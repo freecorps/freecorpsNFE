@@ -1,7 +1,9 @@
 # Exportação privada de documentos
 
 A exportação privada reúne documentos NF-e, versões publicadas, itens, eventos e bytes
-originais. É uma operação de leitura, disponível mesmo sem plano ativo ou
+originais. O mesmo mecanismo gera o [lote de XMLs das NFS-e de uma
+competência](#lote-de-xmls-das-nfs-e-por-competência), com formato próprio.
+É uma operação de leitura, disponível mesmo sem plano ativo ou
 com a cota comercial esgotada. O backup operacional inclui outras tabelas e
 envelopes cifrados e segue [o roteiro de recuperação](../operacao/restauracao.md).
 
@@ -19,7 +21,7 @@ liberada ou já desativada ([liberação fiscal](CAPTURE.md#liberação-fiscal-n
 desativar a captura mantém a leitura e a exportação do que foi capturado. A
 chave de produção exporta documentos dessas empresas; ela só é criada depois
 da liberação, que revoga as chaves de `production` anteriores da empresa
-([PROJECTS.md](PROJECTS.md#painel-de-integrações)). A exportação da
+([PROJECTS.md](PROJECTS.md#projetos-no-painel)). A exportação da
 organização em `production` lê só essas empresas e é recusada com
 `ENVIRONMENT_DENIED` quando nenhuma empresa da organização está nesse estado.
 `exports.environments` devolve ao console os ambientes que o gestor pode
@@ -140,8 +142,8 @@ de toda a operação terminar com sucesso.
 
 `running` termina em `succeeded`, `failed`, `revoked` ou `expired`. O Workpool
 executa dois lotes simultâneos e retenta cada lote até três vezes. Um cursor
-persistido e uma sequência de commit impedem partes duplicadas. Falta de
-original ou divergência de hash falha a operação inteira, sem pacote parcial
+persistido e uma sequência de commit impedem partes duplicadas. No pacote de
+documentos, falta de original ou divergência de hash falha a operação inteira, sem pacote parcial
 anunciado como completo. O usuário pode revogar a exportação em andamento.
 
 Há no máximo duas exportações em andamento por organização, duas admissões
@@ -182,7 +184,96 @@ a retenção operacional existente, com referências e resultado, sem conteúdo.
 O scanner de storage reconhece o MIME privado da exportação e apaga blobs
 órfãos de actions interrompidas; não apaga partes vinculadas.
 
+## Lote de XMLs das NFS-e por competência
+
+Para o fechamento contábil (#746), o console exporta os XMLs das NFS-e que uma
+empresa emitiu num ambiente, por competência. É uma exportação como as demais
+(`documentExports`, Workpool, partes, tickets, revogação, prazo de 24 horas e
+limites técnicos), com `selection: { kind: "nfse-competence", companyId,
+competence }`, pedida em Emissões NFS-e por `exports.create` e listada em
+Exportações. A API REST não a oferece: só exporta documento, e uma chave nunca
+é dona deste lote.
+
+**Acesso.** Quem lê as emissões da empresa no console pede o lote: papel
+`owner`, `admin`, `operator` ou `viewer`, com acesso à empresa
+(`issuanceAccess` de leitura), num ambiente que o deployment serve à emissão da
+empresa (`production` no site só depois da liberação da emissão,
+[ADR 0013](../adr/0013-emissao-fiscal-no-site.md)). `developer` e quem não tem
+acesso à empresa são recusados no pedido. O job guarda a associação, a versão
+dela e a versão do acesso à empresa; `exportAllowed` as confere de novo em
+cada leitura, na publicação, na lista, nas partes, no ticket e em cada
+download, como nas outras exportações. Retirar o acesso antes da geração
+recusa cada etapa, sem publicar arquivo, e o Workpool encerra o lote como
+falha; entre a leitura e a publicação, o commit falha o lote com
+`ACCESS_REVOKED` e apaga o arquivo; depois, o ticket e o download respondem
+`NOT_FOUND`. A leitura percorre só o índice da organização, da empresa e do
+ambiente do job: nota de outra empresa, de outra organização ou de outro
+ambiente nunca entra.
+
+**Seleção.** A competência é o mês `AAAA-MM` congelado no snapshot da DPS, a
+data fiscal da nota, e não depende do fuso do navegador: o campo do console é
+um mês, enviado como texto, e o padrão é o mês anterior ao de hoje em Brasília.
+Uma nota da competência entra mesmo se foi emitida ou paga em outro mês. Como a
+competência nunca é posterior à data de emissão, nem esta ao pedido (E0015), a
+leitura percorre as emissões pedidas desde o primeiro dia da competência, à
+meia-noite de Brasília, até o instante do pedido da exportação, 25 por
+consulta, e filtra pela competência do snapshot. Uma emissão pedida depois do
+pedido da exportação fica de fora; a situação de cada nota é a observada
+durante a geração.
+
+**Arquivos.** Cada etapa do worker grava até dois arquivos com a mesma
+sequência (`exportParts.format`):
+
+- `zip`: o XML de cada nota, lido do armazenamento e conferido pelo tamanho e
+  pelo SHA-256 registrados, sem reconstrução: os bytes do ZIP são os
+  preservados. Autorizadas em `autorizadas/NFSe_<chave>.xml`; canceladas em
+  `canceladas/NFSe_<chave>.xml`, com o evento de cancelamento registrado em
+  `canceladas/NFSe_<chave>_evento_cancelamento.xml`. Cada emissão é lida uma
+  vez pelo cursor, então cada nota aparece uma vez. Notas em processamento e
+  rejeitadas não têm XML no lote. Uma etapa sem XML não grava ZIP; um lote
+  grande sai em mais de um ZIP, cada um completo por si. A etapa leva até
+  16 MiB de XML pelo tamanho registrado de cada arquivo: uma página que passaria
+  disso fica para a etapa seguinte, lida uma emissão por vez se preciso.
+- `csv`: um trecho do relatório de conferência, em UTF-8 com BOM, separado por
+  `;` e com decimal de vírgula, sem passar por ponto flutuante. O console baixa
+  os trechos em sequência, confere cada SHA-256 e os junta num arquivo; cada
+  trecho gasta um ticket de download, então um lote com mais de 60 trechos
+  esbarra no limite de 60 tickets por minuto e o console pede nova tentativa
+  depois de um minuto. Cada
+  linha traz situação, série e número da DPS, número da NFS-e, chave,
+  competência, data de emissão, valor em reais, moeda, valor de origem,
+  referência da cobrança Stripe (`in_…`/`cs_…`, quando a emissão veio de uma),
+  os caminhos no ZIP e as observações: cancelamento aguardando ou rejeitado
+  pelo fisco, nota aguardando autorização, rejeição com o código do fisco e XML
+  indisponível. O último trecho fecha com o resumo: quantidades por situação,
+  somas exatas por situação e moeda (origem e reais) e o veredito do lote.
+
+Um XML ausente, maior que 10 MiB ou com tamanho ou hash divergente não falha o
+lote: o arquivo fica fora do ZIP, a coluna dele fica vazia e o relatório marca
+a nota; o outro arquivo da mesma nota, se íntegro, entra (a cancelada sem o
+evento ainda entrega o XML da NFS-e). O lote é **completo**
+quando nenhuma nota aguarda o fisco, nenhum cancelamento está pendente e todo
+XML esperado está no ZIP; senão, o resumo e o console o dão como incompleto. A
+última publicação grava o resumo em `documentExports.conference`, que o console
+mostra na lista, sem baixar arquivo.
+
+O download serve `application/zip` e `text/csv`; os nomes salvos são
+`nfse-<competência>-xml.zip` (ou `-xml-parte-<n>.zip`) e
+`nfse-<competência>-conferencia.csv`. Nenhum arquivo traz ID interno, storage,
+certificado ou chave.
+
 ## Validação
+
+`platform/convex/exportNfse.test.ts` cobre o lote de NFS-e: autorizadas,
+canceladas com o evento, em processamento e rejeitadas, uma nota de outra
+competência pedida no mesmo mês, XML idêntico byte a byte ao armazenado,
+somas exatas em reais e em dólar, competência vazia, mais de uma página de
+emissões sem repetição, XML corrompido marcado, idempotência, papel
+insuficiente, membro sem acesso à empresa, chave de API, acesso retirado antes
+da geração, entre a leitura e a publicação e depois do ticket, outra empresa da
+organização, outra organização e o ambiente `production` sem liberação.
+`apps/console/src/exports/exports-flow.test.tsx` cobre o pedido no console e a
+conferência na lista.
 
 `platform/convex/exports.test.ts` cobre bytes/hashes, idempotência, chaves e
 concessões revogadas, isolamento, membro removido, permissão de gestor,

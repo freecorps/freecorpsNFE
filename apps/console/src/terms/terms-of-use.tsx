@@ -1,7 +1,7 @@
+import { REFUSED_FALLBACK, messageForError } from "../lib/errors";
 import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { TERMS_OF_USE_ARCHIVE } from "../../../../platform/convex/lib/termsOfUseArchive";
@@ -12,6 +12,7 @@ import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
 import { Checkbox } from "../ui/form";
 import { Callout } from "../ui/layout";
+import { Icon } from "../ui/icons";
 
 /**
  * The terms of use as archived (#586), operator clause included: `docs/termos/arquivo/<version>.md`
@@ -57,7 +58,8 @@ export function TermsOfUseText({ version }: { version: string }) {
         role="region"
         aria-label={`Texto dos termos de uso de ${termsOfUseDate(version)}`}
       >
-        <TermsText text={text} />
+        {/* Inside "Criar organização" or the notice's dialog, below their level-2 title. */}
+        <TermsText text={text} headingLevel={3} />
       </div>
       <p className="ui-help">Termos de uso de {termsOfUseDate(version)}.</p>
     </div>
@@ -79,48 +81,165 @@ export function TermsOfUseLink({ version, children }: { version: string; childre
   );
 }
 
+const ACCEPTANCE_LABEL =
+  "Li e aceito os termos de uso, com a cláusula de operadora, e declaro que posso representar a organização";
+
 /**
- * The creation form's acceptance: while a version is current, the text, the link to its page and
- * the box an owner checks. Without the text of the version the server asks for, nothing can be
- * checked.
+ * The creation form's acceptance (#762): the text is too long for a box beside the form, so the
+ * form names the version and opens the text in a wide dialog, where it scrolls with room to read.
+ * Accepting there checks the same box; closing leaves it as it was. The box, its label and what
+ * the server records (version and SHA-256 of the whole text) are the same as before. Without the
+ * text of the version the server asks for, nothing can be checked.
+ */
+export function TermsOfUseFormAcceptance({
+  version,
+  accepted,
+  onChange,
+  disabled,
+  id,
+  error,
+}: {
+  version: string;
+  accepted: boolean;
+  onChange: (accepted: boolean) => void;
+  disabled?: boolean;
+  id?: string;
+  error?: string;
+}) {
+  const [reading, setReading] = useState(false);
+  const shown = archivedTermsOfUse[version] !== undefined;
+  return (
+    <div className="ui-stack">
+      {shown ? (
+        <div className="terms-of-use__summary">
+          <p>
+            <strong>Termos de uso de {termsOfUseDate(version)}</strong>, com a cláusula de
+            operadora. Leia o texto completo antes de aceitar.
+          </p>
+          <div>
+            <Button variant="secondary" disabled={disabled} onClick={() => setReading(true)}>
+              Ler os termos de uso
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <TermsOfUseText version={version} />
+      )}
+      <TermsOfUseCheckbox
+        accepted={accepted && shown}
+        onChange={onChange}
+        disabled={disabled || !shown}
+        id={id}
+        error={error}
+      />
+      <ConfirmDialog
+        open={reading}
+        onOpenChange={setReading}
+        wide
+        title="Termos de uso"
+        tone="primary"
+        cancelLabel="Fechar"
+        confirmLabel="Aceitar os termos"
+        busyLabel="Aceitando…"
+        confirmDisabled={!shown || disabled}
+        onConfirm={async () => {
+          onChange(true);
+          return "";
+        }}
+      >
+        <div className="ui-stack">
+          <TermsOfUseText version={version} />
+          <p className="ui-help">
+            Aceitar marca o aceite no formulário. A organização só é criada quando você o enviar.
+          </p>
+        </div>
+      </ConfirmDialog>
+    </div>
+  );
+}
+
+/** The box an owner checks, with the error a form points at when it is left unchecked. */
+function TermsOfUseCheckbox({
+  accepted,
+  onChange,
+  disabled,
+  id,
+  error,
+}: {
+  accepted: boolean;
+  onChange: (accepted: boolean) => void;
+  disabled?: boolean;
+  id?: string;
+  error?: string;
+}) {
+  return (
+    <>
+      <Checkbox
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error && id ? `${id}-error` : undefined}
+        checked={accepted}
+        disabled={disabled}
+        required
+        onChange={(event) => onChange(event.target.checked)}
+        label={ACCEPTANCE_LABEL}
+      />
+      {error ? (
+        <p id={id ? `${id}-error` : undefined} className="ui-error-text">
+          <Icon name="danger" />
+          <span>{error}</span>
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The notice dialog's acceptance: the text, scrolling inside the dialog, and the box an owner
+ * checks. Without the text of the version the server asks for, nothing can be checked.
  */
 export function TermsOfUseAcceptance({
   version,
   accepted,
   onChange,
   disabled,
+  id,
+  error,
 }: {
   version: string;
   accepted: boolean;
   onChange: (accepted: boolean) => void;
   disabled?: boolean;
+  /** The box's id, for a form that points at it when it is left unchecked. */
+  id?: string;
+  error?: string;
 }) {
   const shown = archivedTermsOfUse[version] !== undefined;
   return (
     <div className="ui-stack">
       <TermsOfUseText version={version} />
-      <Checkbox
-        checked={accepted && shown}
+      <TermsOfUseCheckbox
+        accepted={accepted && shown}
+        onChange={onChange}
         disabled={disabled || !shown}
-        required
-        onChange={(event) => onChange(event.target.checked)}
-        label="Li e aceito os termos de uso, com a cláusula de operadora, e declaro que posso representar a organização"
+        id={id}
+        error={error}
       />
     </div>
   );
 }
 
 function failure(error: unknown) {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  const code =
-    data && typeof data === "object" && "code" in data && typeof data.code === "string"
-      ? data.code
-      : null;
-  if (code === "TERMS_OF_USE_OUTDATED")
-    return "Os termos mudaram enquanto a página estava aberta. Recarregue a página e leia a versão atual.";
-  if (code === "RATE_LIMITED") return "Muitas tentativas. Aguarde um minuto e tente novamente.";
-  if (code === "ACCESS_DENIED") return "Só um proprietário da organização aceita os termos de uso.";
-  return "Não foi possível concluir. Confira sua conexão e tente novamente.";
+  return messageForError(
+    error,
+    {
+      TERMS_OF_USE_OUTDATED:
+        "Os termos mudaram enquanto a página estava aberta. Recarregue a página e leia a versão atual.",
+      ACCESS_DENIED: "Só um proprietário da organização aceita os termos de uso.",
+    },
+    "Não foi possível concluir. Confira sua conexão e tente novamente.",
+    REFUSED_FALLBACK,
+  );
 }
 
 /**
@@ -156,7 +275,7 @@ export function TermsOfUseNotice({
       <Callout
         tone={expired ? "danger" : "warning"}
         role={expired ? "alert" : "status"}
-        title={expired ? "Termos de uso pendentes." : "Novos termos de uso."}
+        title={expired ? "Termos de uso pendentes" : "Novos termos de uso"}
         actions={
           owner ? (
             <Button variant="primary" onClick={() => setOpen(true)}>

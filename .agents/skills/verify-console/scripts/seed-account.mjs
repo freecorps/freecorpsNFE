@@ -104,7 +104,7 @@ await withLocalBrowser(root, "verify-console-seed", async () => {
       await page.getByLabel("Senha", { exact: true }).fill(account.password);
       await page.getByRole("button", { name: "Criar conta", exact: true }).click();
       await page
-        .getByText("Se ainda não houver uma conta com este e-mail", { exact: false })
+        .getByText("Procure o código de verificação de oito dígitos", { exact: false })
         .waitFor();
       await login(account.email, account.password);
       await page.getByRole("alert").filter({ hasText: "Verifique seu e-mail" }).waitFor();

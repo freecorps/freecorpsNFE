@@ -241,7 +241,8 @@ dois leitores, e cada um diz o que garante:
 - `deploymentSwitches` lê, sem validar, as chaves que também valem num
   deployment sem perfil: as prévias de prova (`testing/operationProof.ts`) e os
   destinos de restauração do arquivo frio. São `FNFE_COLD_TIER`,
-  `FNFE_COLD_LOCKED_THROUGH`, `FNFE_COLD_ARCHIVE`, `FNFE_USAGE_LANES` e as
+  `FNFE_COLD_LOCKED_THROUGH`, `FNFE_COLD_ARCHIVE`, `FNFE_USAGE_LANES`,
+  `FNFE_CAPACITY_LANES` e as
   condições de isolamento de `coldArchive:restoreSafety`. Nenhuma delas abre
   caminho fiscal, de contas ou de entrega.
 

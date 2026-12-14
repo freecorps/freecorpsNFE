@@ -150,7 +150,7 @@ export function Grants({ org, company, contextKey }: ScopeProps & { company: Com
           empty={
             <EmptyState
               icon="users"
-              title="Nenhuma pessoa na organização."
+              title="Nenhuma pessoa na organização"
               description="Convide pessoas em Membros para dar acesso a esta empresa."
             />
           }

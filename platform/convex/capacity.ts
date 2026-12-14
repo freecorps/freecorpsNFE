@@ -12,6 +12,7 @@ import {
   reserveCapacity,
   capacityEvent,
   releaseCapacity,
+  setStockTotal,
 } from "./lib/capacityCore";
 
 const tables = [
@@ -249,21 +250,7 @@ async function reconcile(
       ["filesBytes", countedFiles, reservedFiles],
       ["databaseBytes", countedDatabase, reservedDatabase],
     ] as const) {
-      const total = await ctx.db
-        .query("capacityTotals")
-        .withIndex("by_organizationId_and_period_and_metric", (q) =>
-          q.eq("organizationId", organizationId).eq("period", "stock").eq("metric", metric),
-        )
-        .unique();
-      const values = { committed, reserved, updatedAt: Date.now() };
-      if (total) await ctx.db.patch("capacityTotals", total._id, values);
-      else
-        await ctx.db.insert("capacityTotals", {
-          organizationId,
-          period: "stock",
-          metric,
-          ...values,
-        });
+      await setStockTotal(ctx, organizationId, metric, committed, reserved);
     }
   }
   const nextPhase = account.phase + (done ? 1 : 0);

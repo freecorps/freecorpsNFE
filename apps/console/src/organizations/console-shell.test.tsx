@@ -101,15 +101,14 @@ import {
 } from "../session/session-handoff";
 import { OrganizationNavigation } from "./organization-navigation";
 import { OrganizationStart } from "./organization-home";
+import { redirectWithPlan } from "../session/signup-plan";
 import { AccountForm } from "../session/account-forms";
-import { taskEntryHref, taskOnTheWay, taskSearch } from "../console-task";
-import {
-  AcceptInvitation,
-  OrganizationFrame,
-  OrganizationHome,
-  OrganizationSettingsRoute,
-  type Organization,
-} from "./organizations";
+import { destinationEntryHref, taskEntryHref, taskOnTheWay, taskSearch } from "../console-task";
+import type { Organization } from "./organizations";
+import { AcceptInvitation } from "./accept-invitation";
+import { OrganizationFrame } from "./organization-layout";
+import { OrganizationHome } from "./organization-list";
+import { OrganizationSettingsRoute } from "./organization-settings";
 import { OrganizationEntryProvider, useOpenOrganizationEntry } from "./organization-entry";
 
 /** The shell opens the organization's entry (`organization-entry.tsx`); without it, the test does. */
@@ -135,6 +134,8 @@ function org(role: Organization["role"]): Organization {
     ownerCount: 1,
     closure: null,
     termsOfUse: null,
+    custody: null,
+    idleClosure: null,
     capabilities: {
       manageOrganization: manager,
       manageMembers: manager,
@@ -144,6 +145,27 @@ function org(role: Organization["role"]): Organization {
     },
   };
 }
+/**
+ * What the Início shows, split into the two queries it reads: the pending items and the month's
+ * failed imports come from `consoleHome.alerts`, the bell's subscription (#569); the rest from
+ * `consoleHome.summary`.
+ */
+function setHome(home: {
+  pending?: unknown[];
+  month?: ({ failedImports?: number; partial?: boolean } & Record<string, unknown>) | null;
+  [key: string]: unknown;
+}) {
+  const { pending = [], ...summary } = home;
+  const { failedImports = 0, ...month } = home.month ?? {};
+  state.queries["consoleHome:summary"] = { ...summary, month: home.month ? month : home.month };
+  state.queries["consoleHome:alerts"] = {
+    pending,
+    total: pending.length,
+    failedImports,
+    partial: home.month?.partial ?? false,
+  };
+}
+
 beforeEach(() => {
   state.search = {};
   state.params = {};
@@ -293,7 +315,7 @@ describe("menu da organização por papel", () => {
     expect(items()).toEqual([
       "Início",
       "Empresas",
-      "Integrações",
+      "Projetos",
       "Consultar DANFE",
       "Tabelas de referência",
     ]);
@@ -321,7 +343,7 @@ describe("menu da organização por papel", () => {
       "Empresas",
       "Consultar DANFE",
       "Tabelas de referência",
-      "Integrações",
+      "Projetos",
       "Membros",
       "Uso e plano",
       "Exportações",
@@ -369,7 +391,7 @@ describe("Início", () => {
     tasks: homeTasks(),
   };
   it("mostra a tarefa, as pendências com links diretos e as contagens do mês", () => {
-    state.queries["consoleHome:summary"] = summary;
+    setHome(summary);
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.getByRole("heading", { level: 1, name: "Início" })).toBeTruthy();
     expect(screen.queryByText(/organizado/)).toBeNull();
@@ -390,7 +412,7 @@ describe("Início", () => {
     expect(screen.getByText("Documentos recebidos").nextElementSibling?.textContent).toBe("7");
   });
   it("mostra a captura em Produção parada e conta os documentos de Produção (#422)", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       month: { ...summary.month, production: { received: 3 } },
       pending: [
@@ -410,7 +432,7 @@ describe("Início", () => {
           at: Date.UTC(2026, 8, 10, 12),
         },
       ],
-    };
+    });
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     expect(screen.getByText("Captura fiscal (Produção) em atenção")).toBeTruthy();
     // The reason, in the panel's words (#432).
@@ -436,13 +458,13 @@ describe("Início", () => {
       at: Date.UTC(2026, 9, 9),
       code: "ACCESS_REVOKED",
     };
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       pending: [
         { ...item, companyId: "c1", freecorpsCut: true },
         { ...item, companyId: "c2", companyName: "Jatobá Comércio", recordId: "s2" },
       ],
-    };
+    });
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     expect(screen.getByText(/Ipê Serviços · A Freecorps pausou a captura fiscal/)).toBeTruthy();
     // The same code without the mark is a real loss of access, in the words it always had.
@@ -458,7 +480,7 @@ describe("Início", () => {
       at: Date.UTC(2026, 9, 9),
       code: "QUOTA_EXCEEDED",
     };
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       pending: [
         { ...item, companyId: "c1", companyName: "Ipê Serviços", notesQuota: true },
@@ -472,7 +494,7 @@ describe("Início", () => {
           countsNotes: true,
         },
       ],
-    };
+    });
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     expect(
       screen.getByText(
@@ -496,7 +518,7 @@ describe("Início", () => {
       code: "ACCESS_REVOKED",
       freecorpsCut: true,
     };
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       pending: [
         {
@@ -545,19 +567,19 @@ describe("Início", () => {
           origin: { kind: "integration", integration: null },
         },
       ],
-    };
+    });
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     expect(screen.getByText(/Ipê Roxo · /).textContent).toBe(
-      "Ipê Roxo · a captura parou e não consulta a Receita até alguém agir. A integração que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe. Confira o que fazer na captura.",
+      "Ipê Roxo · a captura parou e não consulta a Receita até alguém agir. O projeto que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe. Confira o que fazer na captura.",
     );
     expect(screen.getByText(/Ipê Serviços · A Freecorps pausou/).textContent).toMatch(
-      /A integração “ERP Serra” precisa retomar a captura, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
+      /O projeto “ERP Serra” precisa retomar a captura, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
     );
     expect(screen.getByText(/Jatobá Comércio · A Freecorps pausou/).textContent).toMatch(
-      /A integração que ativou a captura precisa retomá-la, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
+      /O projeto que ativou a captura precisa retomá-la, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
     );
     expect(screen.getByText(/Angico Agro · /).textContent).toMatch(
-      /Espere uma hora\. .* A integração “ERP Serra” precisa retomar a captura, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
+      /Espere uma hora\. .* O projeto “ERP Serra” precisa retomar a captura, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
     );
     expect(screen.getByText(/Cedro Indústria · A Freecorps pausou/).textContent).toMatch(
       /Confira o que fazer na captura\.$/,
@@ -567,14 +589,14 @@ describe("Início", () => {
     );
   });
   it("diz quando não há pendências", () => {
-    state.queries["consoleHome:summary"] = { ...summary, pending: [] };
+    setHome({ ...summary, pending: [] });
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     expect(screen.getByText(/Nenhuma pendência/)).toBeTruthy();
     // A viewer does not import: no header action, and the step says who does.
     expect(screen.queryByRole("link", { name: /Importar XML/ })).toBeNull();
   });
   it("põe as pendências antes da tarefa e diz quantas são", () => {
-    state.queries["consoleHome:summary"] = summary;
+    setHome(summary);
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     const pending = screen.getByRole("region", { name: "Pendências" });
     const task = screen.getByRole("region", { name: "Sua tarefa" });
@@ -582,7 +604,7 @@ describe("Início", () => {
     expect(within(pending).getByText("3 itens precisam de atenção.")).toBeTruthy();
   });
   it("sem pendências, diz que está tudo em dia e guarda o que conferiu num detalhe", () => {
-    state.queries["consoleHome:summary"] = { ...summary, pending: [] };
+    setHome({ ...summary, pending: [] });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     const pending = screen.getByRole("region", { name: "Pendências" });
     expect(within(pending).getByRole("heading", { name: "Tudo em dia" })).toBeTruthy();
@@ -595,7 +617,7 @@ describe("Início", () => {
     expect(pending.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it("agrupa o mês por emissões, documentos e importações, cada grupo com sua lista", () => {
-    state.queries["consoleHome:summary"] = summary;
+    setHome(summary);
     render(<OrganizationStart org={org("operator")} contextKey="k" />);
     const issuances = screen.getByRole("region", { name: "Emissões NFS-e" });
     expect(within(issuances).getByText("Autorizadas").nextElementSibling?.textContent).toBe("3");
@@ -617,7 +639,7 @@ describe("Início", () => {
       ...homeTask(true, ["company", "done", "demo"], ["document", "done", "demo"]),
       demonstrationCompanyId: "demo",
     };
-    state.queries["consoleHome:summary"] = { ...summary, tasks: homeTasks({ import: done }) };
+    setHome({ ...summary, tasks: homeTasks({ import: done }) });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.queryByRole("region", { name: "Sua tarefa" })).toBeNull();
     expect(screen.getByRole("region", { name: "Pendências" })).toBeTruthy();
@@ -632,7 +654,7 @@ describe("Início", () => {
   });
   it("mostra os documentos e as importações mais recentes da empresa lembrada", () => {
     localStorage.setItem("fnfe:console-company:org", "c1");
-    state.queries["consoleHome:summary"] = summary;
+    setHome(summary);
     state.queries["consoleCompany:context"] = {
       id: "c1",
       name: "Ipê Serviços",
@@ -685,7 +707,7 @@ describe("Início", () => {
   });
   it("não mostra as importações recentes a quem não importa", () => {
     localStorage.setItem("fnfe:console-company:org", "c1");
-    state.queries["consoleHome:summary"] = { ...summary, pending: [] };
+    setHome({ ...summary, pending: [] });
     state.queries["consoleCompany:context"] = {
       id: "c1",
       name: "Ipê Serviços",
@@ -700,24 +722,28 @@ describe("Início", () => {
     const recent = screen.getByRole("region", { name: "Recentes" });
     expect(within(recent).getByText("Nenhum documento recebido nesta empresa ainda.")).toBeTruthy();
     expect(within(recent).queryByRole("region", { name: "Últimas importações" })).toBeNull();
+    // A subsection of "Recentes", one level below it (#658).
+    expect(
+      within(recent).getByRole("heading", { level: 3, name: "Últimos documentos" }),
+    ).toBeTruthy();
   });
   it("leva o developer às integrações, sem dados fiscais", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       month: null,
       pending: [],
       tasks: { import: null, issue: null, capture: null, integrate: homeTasks().integrate },
-    };
+    });
     render(<OrganizationStart org={org("developer")} contextKey="k" />);
     expect(screen.queryByText("Neste mês")).toBeNull();
     expect(screen.queryByRole("link", { name: /Documentos/ })).toBeNull();
     // Only its task: no chooser, the integration steps.
     expect(screen.queryByRole("radiogroup")).toBeNull();
-    expect(screen.getByText(/Seu papel trabalha pelas integrações/)).toBeTruthy();
+    expect(screen.getByText(/Seu papel trabalha pelos projetos/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /Criar o projeto/ }).getAttribute("href")).toBe(
       "/app/equipe/developer/projects",
     );
-    expect(stepState("Criar o projeto de integração")).toBe("Próxima etapa");
+    expect(stepState("Criar o projeto")).toBe("Próxima etapa");
     expect(stepState("Criar uma chave de API")).toBe("Aguardando");
   });
 });
@@ -763,11 +789,13 @@ function homeTasks(overrides: Record<string, unknown> = {}) {
   };
 }
 /** The badge of a step, found by its title: beside the title, outside its element. */
+// The step's own title, not the action link that may repeat it ("Criar o projeto").
+const stepTitle = (title: string) => screen.getByText(title, { ignore: "script, style, a, a *" });
 function stepState(title: string) {
-  return screen.getByText(title).parentElement?.querySelector(".ui-badge")?.textContent;
+  return stepTitle(title).parentElement?.querySelector(".ui-badge")?.textContent;
 }
 function stepItem(title: string) {
-  return screen.getByText(title).closest("li")!;
+  return stepTitle(title).closest("li")!;
 }
 const storedTask = () => localStorage.getItem("fnfe:console-task:equipe");
 
@@ -789,7 +817,7 @@ describe("Início por tarefa (#510)", () => {
     (screen.getAllByRole("radio") as HTMLInputElement[]).find((radio) => radio.checked)?.value;
   beforeEach(() => {
     localStorage.clear();
-    state.queries["consoleHome:summary"] = summary;
+    setHome(summary);
   });
 
   it("na primeira visita, começa por importar e leva ao XML de exemplo", () => {
@@ -798,7 +826,7 @@ describe("Início por tarefa (#510)", () => {
     expect(checked()).toBe("importar");
     // No certificate, profile or project on the way to the first import.
     expect(screen.queryByText("Enviar o certificado A1")).toBeNull();
-    expect(screen.queryByText("Criar o projeto de integração")).toBeNull();
+    expect(screen.queryByText("Criar o projeto")).toBeNull();
     expect(stepState("Escolher a empresa")).toBe("Concluída");
     expect(stepState("Importar o primeiro XML")).toBe("Próxima etapa");
     expect(stepItem("Importar o primeiro XML").getAttribute("aria-current")).toBe("step");
@@ -814,16 +842,16 @@ describe("Início por tarefa (#510)", () => {
 
   it("começa o developer pelas integrações e o leitor e o operador pela importação", () => {
     localStorage.setItem("fnfe:console-task:equipe", "importar");
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: { import: null, issue: null, capture: null, integrate: summary.tasks.integrate },
-    };
+    });
     render(<OrganizationStart org={org("developer")} contextKey="k" />);
     // A stored task the role does not work on is ignored.
     expect(screen.getByRole("heading", { name: /Integrar meu sistema/ })).toBeTruthy();
     cleanup();
     localStorage.clear();
-    state.queries["consoleHome:summary"] = summary;
+    setHome(summary);
     for (const role of ["viewer", "operator"] as const) {
       render(<OrganizationStart org={org(role)} contextKey="k" />);
       expect(checked()).toBe("importar");
@@ -876,7 +904,7 @@ describe("Início por tarefa (#510)", () => {
   // (console-shell.browser.test.tsx).
 
   it("diz ao leitor quem pode importar", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         import: {
@@ -889,7 +917,7 @@ describe("Início por tarefa (#510)", () => {
           demonstrationCompanyId: null,
         },
       }),
-    };
+    });
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     // Nothing of it is the viewer's to do: no count of steps, in the chooser or the heading.
     expect(screen.getByRole("radio", { name: /Importar XML/ }).closest("label")?.textContent).toBe(
@@ -909,7 +937,7 @@ describe("Início por tarefa (#510)", () => {
   });
 
   it("diz ao operador sem empresa que a empresa vem de quem administra", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       companies: { count: 0, truncated: false },
       tasks: homeTasks({
@@ -923,7 +951,7 @@ describe("Início por tarefa (#510)", () => {
           demonstrationCompanyId: null,
         },
       }),
-    };
+    });
     render(<OrganizationStart org={org("operator")} contextKey="k" />);
     expect(stepState("Escolher a empresa")).toBe("Bloqueada");
     expect(stepItem("Escolher a empresa").textContent).toContain(
@@ -934,7 +962,7 @@ describe("Início por tarefa (#510)", () => {
   });
 
   it("leva o gestor sem empresa aos primeiros passos", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         import: {
@@ -947,7 +975,7 @@ describe("Início por tarefa (#510)", () => {
           demonstrationCompanyId: null,
         },
       }),
-    };
+    });
     render(<OrganizationStart org={org("admin")} contextKey="k" />);
     expect(stepItem("Escolher a empresa").querySelector("a")?.getAttribute("href")).toBe(
       "/app/equipe/onboarding",
@@ -956,7 +984,7 @@ describe("Início por tarefa (#510)", () => {
 
   it("não oferece nova emissão a quem só tem a empresa de demonstração", () => {
     state.search = { tarefa: "emitir" };
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         issue: homeTask(
@@ -966,7 +994,7 @@ describe("Início por tarefa (#510)", () => {
           ["profile", "blocked", null, "previous"],
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.queryByText("Nova emissão simulada")).toBeNull();
     // The simulated sandbox stays said next to the task.
@@ -975,7 +1003,7 @@ describe("Início por tarefa (#510)", () => {
 
   it("não oferece nova emissão enquanto falta o perfil NFS-e", () => {
     state.search = { tarefa: "emitir" };
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         issue: homeTask(
@@ -986,12 +1014,12 @@ describe("Início por tarefa (#510)", () => {
           ["profile", "todo", "c1"],
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.queryByText("Nova emissão simulada")).toBeNull();
     cleanup();
     // The operator issues but does not configure the profile: nothing it could open now.
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         issue: homeTask(
@@ -1002,7 +1030,7 @@ describe("Início por tarefa (#510)", () => {
           ["profile", "blocked", "c1", "role"],
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("operator")} contextKey="k" />);
     expect(screen.getByRole("radio", { name: /Emitir NFS-e/ }).closest("label")?.textContent).toBe(
       "Emitir NFS-e (simulada)Depende de outro papel",
@@ -1066,10 +1094,10 @@ describe("Início por tarefa (#510)", () => {
   });
 
   it("não guarda a tarefa da URL que o papel não faz", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: { import: null, issue: null, capture: null, integrate: summary.tasks.integrate },
-    };
+    });
     state.search = { tarefa: "emitir" };
     const view = render(<OrganizationStart org={org("developer")} contextKey="k" />);
     expect(screen.getByRole("heading", { name: /Integrar meu sistema/ })).toBeTruthy();
@@ -1101,10 +1129,10 @@ describe("Início por tarefa (#510)", () => {
   });
 
   it("avisa quando as etapas consideram só parte das empresas", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       companies: { count: 10, truncated: true },
-    };
+    });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.getByText(/Etapas calculadas sobre as 10 primeiras empresas/)).toBeTruthy();
   });
@@ -1130,7 +1158,7 @@ describe("Início por tarefa (#510)", () => {
 
   it("explica a captura bloqueada pela Freecorps, por papel ou indisponível", () => {
     localStorage.setItem("fnfe:console-task:equipe", "capturar");
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         capture: homeTask(
@@ -1141,13 +1169,13 @@ describe("Início por tarefa (#510)", () => {
           ["start", "blocked", "c1", "previous"],
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(stepItem("Autorizar a captura").textContent).toContain(
       "A Freecorps bloqueou a captura desta empresa. Fale com o suporte",
     );
     cleanup();
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         capture: homeTask(
@@ -1158,13 +1186,13 @@ describe("Início por tarefa (#510)", () => {
           ["start", "blocked", "c1", "previous"],
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("operator")} contextKey="k" />);
     expect(stepItem("Autorizar a captura").textContent).toContain(
       "Seu papel é Operador. Proprietário ou Administrador autoriza a captura.",
     );
     cleanup();
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         capture: homeTask(
@@ -1177,7 +1205,7 @@ describe("Início por tarefa (#510)", () => {
           ]),
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(screen.getByText("A captura de NF-e não está disponível neste ambiente.")).toBeTruthy();
     expect(document.querySelector(".home-steps")).toBeNull();
@@ -1187,7 +1215,7 @@ describe("Início por tarefa (#510)", () => {
   });
 
   it("em Produção, leva a emissão real a Emissões NFS-e em vez de dizê-la só do Sandbox", () => {
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         issue: homeTask(
@@ -1200,7 +1228,7 @@ describe("Início por tarefa (#510)", () => {
           ]),
         ),
       }),
-    };
+    });
     state.search = { tarefa: "emitir" };
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
     const note = screen.getByText(/emissão real fica em Emissões NFS-e/);
@@ -1219,7 +1247,7 @@ describe("Início por tarefa (#510)", () => {
     }
     // The operator neither manages integrations nor sees an action for them.
     state.search = { tarefa: "integrar" };
-    state.queries["consoleHome:summary"] = {
+    setHome({
       ...summary,
       tasks: homeTasks({
         integrate: homeTask(
@@ -1228,11 +1256,11 @@ describe("Início por tarefa (#510)", () => {
           ["key", "blocked", null, "role"],
         ),
       }),
-    };
+    });
     render(<OrganizationStart org={org("operator")} contextKey="k" />);
     expect(screen.queryByRole("link", { name: /Criar o projeto/ })).toBeNull();
-    expect(stepItem("Criar o projeto de integração").textContent).toContain(
-      "Proprietário, Administrador ou Desenvolvedor cria a integração.",
+    expect(stepItem("Criar o projeto").textContent).toContain(
+      "Proprietário, Administrador ou Desenvolvedor cria o projeto.",
     );
   });
 });
@@ -1252,6 +1280,30 @@ describe("cadastro e verificação", () => {
     expect(state.auth.signUp).not.toHaveBeenCalled();
   });
 
+  it("o botão de cada ação diz o que espera: criar conta e pedir outro código (#732)", async () => {
+    let created: (value: unknown) => void = () => {};
+    state.auth.signUp.mockReturnValue(new Promise((resolve) => (created = resolve)));
+    state.auth.resend.mockReturnValue(new Promise(() => {}));
+    render(<AccountForm mode="signup" />);
+    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("E-mail"), {
+      target: { value: "ana@development.invalid" },
+    });
+    fireEvent.change(screen.getByLabelText("Senha"), {
+      target: { value: "frase longa de teste 123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+    expect(await screen.findByRole("button", { name: "Criando conta…" })).toBeTruthy();
+    await act(async () => created({ data: {}, error: null }));
+    fireEvent.click(await screen.findByRole("button", { name: "Solicitar outro código" }));
+    // Só o botão que pediu o código diz que espera; o principal fica desabilitado, sem mentir.
+    expect(await screen.findByRole("button", { name: "Enviando código…" })).toBeTruthy();
+    const verify = screen.getByRole<HTMLButtonElement>("button", { name: "Verificar e-mail" });
+    expect(verify.disabled).toBe(true);
+    expect(screen.queryByText("Verificando…")).toBeNull();
+    expect(screen.queryByText("Aguarde…")).toBeNull();
+  });
+
   it("continua no mesmo cartão até verificar e entra sozinho, de volta ao convite", async () => {
     state.search = { redirect: "/accept-invitation" };
     state.auth.signUp.mockResolvedValue({ data: {}, error: null });
@@ -1266,7 +1318,7 @@ describe("cadastro e verificação", () => {
       target: { value: "frase longa de teste 123" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
-    expect(await screen.findByText(/Se ainda não houver uma conta com este e-mail/)).toBeTruthy();
+    expect(await screen.findByText(/Procure o código de verificação de oito dígitos/)).toBeTruthy();
     expect(screen.queryByText(/sem confirmação/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Código de oito dígitos"), {
       target: { value: "12345678" },
@@ -1409,6 +1461,21 @@ describe("tarefa pelo cadastro (#510)", () => {
     expect(create).toHaveBeenCalledWith({ name: "Padaria", slug: "padaria" });
   });
 
+  it("na lista, organizações de mesmo nome se distinguem pelo endereço (#649)", () => {
+    state.paginated["organizations:listMine"] = [
+      { id: "o1", name: "Equipe Ipê", slug: "equipe", role: "owner" },
+      { id: "o2", name: "Equipe Ipê", slug: "equipe-sul", role: "viewer" },
+    ];
+    render(<OrganizationHome />);
+    const items = within(screen.getByRole("list", { name: "Organizações disponíveis" }))
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+    expect(items).toEqual([
+      "Equipe IpêProprietário · endereço equipe",
+      "Equipe IpêLeitura · endereço equipe-sul",
+    ]);
+  });
+
   it("na lista, cada organização abre com a tarefa; uma desconhecida não segue", () => {
     state.paginated["organizations:listMine"] = [
       { id: "o1", name: "Equipe Ipê", slug: "equipe", role: "owner" },
@@ -1426,6 +1493,182 @@ describe("tarefa pelo cadastro (#510)", () => {
         .querySelector("a")
         ?.getAttribute("href"),
     ).toBe("/app/equipe");
+  });
+});
+
+describe("plano pelo cadastro (#758)", () => {
+  it("o botão dos preços leva ao cadastro com o destino plano, e só nomes conhecidos seguem", () => {
+    const href = destinationEntryHref("plano");
+    expect(href).toBe("/signup?redirect=%2Fconsole%3Fdestino%3Dplano");
+    // O cadastro aceita o retorno como caminho interno do painel.
+    expect(safeRedirect(new URLSearchParams(href.split("?")[1]).get("redirect"))).toBe(
+      "/console?destino=plano",
+    );
+    expect(taskOnTheWay({ destino: "plano", redirect: "//x" })).toEqual({ destino: "plano" });
+    for (const destino of ["planos", "/app/x/usage", "https://evil.example", ["plano"], 1])
+      expect([destino, taskOnTheWay({ destino })]).toEqual([destino, {}]);
+  });
+
+  it("sem sessão, o cadastro entra no destino plano depois da verificação", async () => {
+    state.search = { redirect: "/console?destino=plano" };
+    state.auth.signUp.mockResolvedValue({ data: {}, error: null });
+    state.auth.verify.mockResolvedValue({ data: {}, error: null });
+    state.auth.signIn.mockResolvedValue({ data: {}, error: null });
+    render(<AccountForm mode="signup" />);
+    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("E-mail"), {
+      target: { value: "ana@development.invalid" },
+    });
+    fireEvent.change(screen.getByLabelText("Senha"), {
+      target: { value: "frase longa de teste 123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+    fireEvent.change(await screen.findByLabelText("Código de oito dígitos"), {
+      target: { value: "12345678" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith({
+        href: "/console?destino=plano",
+        replace: true,
+      }),
+    );
+  });
+
+  it("um redirecionamento para fora do painel cai na casa", () => {
+    state.convexAuth = { isAuthenticated: true, isLoading: false };
+    state.search = { redirect: "https://evil.example/console?destino=plano" };
+    render(<AccountForm mode="signup" />);
+    expect(state.navigate).toHaveBeenCalledWith({ href: "/console", replace: true });
+  });
+
+  it("sem organização, cria a primeira e abre Uso e plano", async () => {
+    state.search = { destino: "plano", tarefa: "importar" };
+    const create = vi.fn().mockResolvedValue({ slug: "padaria" });
+    state.mutations["organizations:create"] = create;
+    state.queries["termsOfUse:current"] = null;
+    render(<OrganizationHome />);
+    fireEvent.change(screen.getByLabelText("Nome da organização"), {
+      target: { value: "Padaria" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar organização" }));
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith({
+        to: "/app/$organizationSlug/usage",
+        params: { organizationSlug: "padaria" },
+      }),
+    );
+  });
+
+  it("plano pago: só nomes conhecidos seguem, e o ciclo desconhecido vira mensal", () => {
+    expect(taskOnTheWay({ plano: "grande", ciclo: "anual" })).toEqual({
+      plano: "grande",
+      ciclo: "anual",
+    });
+    expect(taskOnTheWay({ plano: "grande", ciclo: "semanal" })).toEqual({
+      plano: "grande",
+      ciclo: "mensal",
+    });
+    // O Sandbox não é valor: é onde toda organização começa. Nome interno também não passa.
+    for (const plano of ["sandbox", "essential", "toString", "/app/x", ["grande"]])
+      expect([plano, taskOnTheWay({ plano, ciclo: "anual" })]).toEqual([plano, {}]);
+  });
+
+  it("o plano entra no retorno do cadastro, que guarda a tarefa e o destino", () => {
+    expect(redirectWithPlan(undefined, "intermediario", "mensal")).toBe(
+      "/console?plano=intermediario&ciclo=mensal",
+    );
+    expect(redirectWithPlan("/console?tarefa=importar&destino=plano", "grande", "anual")).toBe(
+      "/console?tarefa=importar&destino=plano&plano=grande&ciclo=anual",
+    );
+    // Voltar ao Sandbox tira o plano escolhido antes.
+    expect(redirectWithPlan("/console?plano=grande&ciclo=anual", undefined, "anual")).toBe(
+      "/console",
+    );
+    expect(redirectWithPlan(undefined, undefined, "mensal")).toBeUndefined();
+    // O convite entra numa organização que já existe: o retorno não muda.
+    expect(redirectWithPlan("/accept-invitation", "grande", "mensal")).toBe("/accept-invitation");
+  });
+
+  it("o cadastro oferece os planos e entra com o escolhido depois da verificação", async () => {
+    state.search = {};
+    state.auth.signUp.mockResolvedValue({ data: {}, error: null });
+    state.auth.verify.mockResolvedValue({ data: {}, error: null });
+    state.auth.signIn.mockResolvedValue({ data: {}, error: null });
+    render(<AccountForm mode="signup" />);
+    const plans = screen.getByRole("radiogroup", { name: "Plano" });
+    const checked = (name: RegExp) =>
+      (within(plans).getByRole("radio", { name }) as HTMLInputElement).checked;
+    expect(checked(/^Sandbox.*Grátis$/)).toBe(true);
+    // O ciclo muda os preços da lista: anual mostra o valor dos 12 meses.
+    expect(checked(/^Intermediário.*R\$\s149 por mês$/)).toBe(false);
+    fireEvent.click(within(plans).getByRole("radio", { name: /Intermediário/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Anual/ }));
+    expect(checked(/^Intermediário.*R\$\s1\.490 por ano$/)).toBe(true);
+    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("E-mail"), {
+      target: { value: "ana@development.invalid" },
+    });
+    fireEvent.change(screen.getByLabelText("Senha"), {
+      target: { value: "frase longa de teste 123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+    fireEvent.change(await screen.findByLabelText("Código de oito dígitos"), {
+      target: { value: "12345678" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith({
+        href: "/console?plano=intermediario&ciclo=anual",
+        replace: true,
+      }),
+    );
+  });
+
+  it("o cadastro a caminho de um convite não oferece planos", () => {
+    state.search = { redirect: "/accept-invitation" };
+    render(<AccountForm mode="signup" />);
+    expect(screen.queryByRole("radiogroup", { name: "Plano" })).toBeNull();
+  });
+
+  it("cria a organização e abre a contratação do plano escolhido", async () => {
+    state.search = { plano: "essencial", ciclo: "anual" };
+    const create = vi.fn().mockResolvedValue({ slug: "padaria" });
+    state.mutations["organizations:create"] = create;
+    state.queries["termsOfUse:current"] = null;
+    render(<OrganizationHome />);
+    expect(screen.getByText("Plano escolhido: Essencial anual")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Nome da organização"), {
+      target: { value: "Padaria" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar organização e contratar" }));
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith({
+        to: "/app/$organizationSlug/contratar",
+        params: { organizationSlug: "padaria" },
+        search: { plano: "essencial", ciclo: "anual" },
+      }),
+    );
+  });
+
+  it("na lista, quem gerencia abre Uso e plano; os outros papéis, o Início", () => {
+    state.paginated["organizations:listMine"] = [
+      { id: "o1", name: "Equipe Ipê", slug: "equipe", role: "owner" },
+      { id: "o2", name: "Filial", slug: "filial", role: "admin" },
+      { id: "o3", name: "Cliente", slug: "cliente", role: "viewer" },
+      { id: "o4", name: "Operação", slug: "operacao", role: "operator" },
+      { id: "o5", name: "Integração", slug: "integracao", role: "developer" },
+    ];
+    state.search = { destino: "plano", tarefa: "importar" };
+    render(<OrganizationHome />);
+    const list = screen.getByRole("list", { name: "Organizações disponíveis" });
+    expect(Array.from(list.querySelectorAll("a"), (a) => a.getAttribute("href"))).toEqual([
+      "/app/equipe/usage",
+      "/app/filial/usage",
+      "/app/cliente?tarefa=importar",
+      "/app/operacao?tarefa=importar",
+      "/app/integracao?tarefa=importar",
+    ]);
   });
 });
 

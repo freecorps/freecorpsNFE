@@ -2,24 +2,36 @@ import { environmentNames, useDeployment } from "../lib/deployment";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
-import { ConvexError } from "convex/values";
+import { operationFailure as failure } from "./operation-messages";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Doc, Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { integrationRecordMessage } from "../companies/company-context";
-import { formatDateTime } from "../lib/format";
-import { actionLabel, actorLabel, codeLabel } from "./operation-labels";
+import { formatDateTime, formatInteger, todayInBrasilia } from "../lib/format";
+import { useMinute } from "../lib/product-components";
+import { sampleValue } from "./metric-value";
+import {
+  actionLabel,
+  actionTitle,
+  actorLabel,
+  codeLabel,
+  UNTITLED_ACTION,
+} from "./operation-labels";
 import { More } from "../lib/load-more";
 import {
   AUDIT_PAGE_SIZE,
   auditArgs,
   defaultAuditFilters,
   operationsOverviewArgs,
+  readTotalsArgs,
 } from "../lib/page-queries";
 import { Button } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
 import { Checkbox, FormField, Input, Select } from "../ui/form";
+import { DataTable } from "../ui/data-table";
+import { ConfirmDialog } from "../ui/dialog";
 import { Icon } from "../ui/icons";
 import {
   Callout,
@@ -37,8 +49,8 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const labels = {
   queue: "Atraso da fila",
-  lease: "Leases vencidas",
-  cursor: "Idade do cursor",
+  lease: "Execuções interrompidas",
+  cursor: "Tempo desde a última captura",
   source: "Falhas na última hora",
   webhook: "Webhook pendente",
   certificate: "Validade do certificado",
@@ -50,7 +62,7 @@ const guidance = {
   cursor:
     "Confira a captura, o certificado e a próxima consulta permitida. Retomar preserva a janela da fonte.",
   source:
-    "Confira o código de falha e a origem da operação. Indisponibilidade da fonte deve respeitar o backoff.",
+    "Confira o código de falha e a origem da operação. Com a fonte indisponível, espere o intervalo entre tentativas que ela pede.",
   webhook:
     "Confira o destino e o histórico. Reenvie pela tela de webhooks preservando o evento original.",
   certificate:
@@ -82,20 +94,6 @@ function field(data: FormData, name: string) {
   const value = data.get(name);
   return typeof value === "string" ? value : "";
 }
-function failure(error: unknown) {
-  const code =
-    error instanceof ConvexError &&
-    typeof error.data === "object" &&
-    error.data &&
-    "code" in error.data
-      ? error.data.code
-      : "";
-  return code === "OPERATION_CONFLICT"
-    ? "Os dados mudaram. Reabra a configuração e tente novamente."
-    : code === "NOT_FOUND" || code === "ACCESS_DENIED"
-      ? "Acesso indisponível. Confira organização, empresa e projeto."
-      : "Não foi possível concluir. Confira os dados e a ação permitida para o estado atual.";
-}
 function Copy({ text }: { text: string }) {
   return (
     <span className="gestao-reference">
@@ -104,14 +102,26 @@ function Copy({ text }: { text: string }) {
     </span>
   );
 }
-/** Referência que abre a investigação pela URL (`?ref=`), sem copiar e colar. */
-function InvestigateLink({ org, reference }: { org: Organization; reference: string }) {
+/**
+ * Referência que abre a investigação pela URL (`?ref=`), sem copiar e colar. O nome acessível
+ * leva a linha (`about`): numa lista de links do leitor de tela, cada um diz a que pertence (#658).
+ */
+function InvestigateLink({
+  org,
+  reference,
+  about,
+}: {
+  org: Organization;
+  reference: string;
+  about: string;
+}) {
   return (
     <Link
       className="ui-link"
       to="/app/$organizationSlug/operations"
       params={{ organizationSlug: org.slug }}
       search={{ ref: reference }}
+      aria-label={`Investigar esta referência: ${about}`}
     >
       Investigar esta referência
     </Link>
@@ -210,8 +220,11 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
     operationsOverviewArgs({ org, contextKey }),
   );
   const audit = useAudit(org, contextKey);
+  const minute = useMinute();
   const remove = useMutation(api.observability.remove);
-  const [removeError, setRemoveError] = useState("");
+  // The dialog and its focus target live here: on success the monitor's card disappears.
+  const [removing, setRemoving] = useState<Doc<"operationalMonitors"> | null>(null);
+  const monitorList = useRef<HTMLDivElement>(null);
   const reference = referenceFrom(useSearch({ strict: false }));
   const navigate = useNavigate();
   const [editing, setEditing] = useState<Doc<"operationalMonitors"> | "new" | null>(null);
@@ -297,12 +310,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
             </Button>
           }
         >
-          <div className="gestao-stack">
-            {removeError ? (
-              <Callout tone="danger" role="alert">
-                {removeError}
-              </Callout>
-            ) : null}
+          <div className="gestao-stack" ref={monitorList} tabIndex={-1}>
             {editing ? (
               <MonitorForm
                 key={editing === "new" ? "new" : `${editing._id}:${editing.generation}`}
@@ -317,7 +325,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
               <EmptyState
                 icon="gauge"
                 headingLevel={3}
-                title="Nenhum monitor configurado."
+                title="Nenhum monitor configurado"
                 description="Escolha a empresa, o projeto e o responsável."
               />
             ) : null}
@@ -330,8 +338,8 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                 description={
                   <>
                     Projeto: {names.project(m.projectId) ?? "projeto sem nome disponível"} ·
-                    Responsável: {names.actor(m.ownerMembershipId)} · Última avaliação:{" "}
-                    {m.checkedAt ? formatDateTime(m.checkedAt) : "aguardando"}
+                    Responsável: {names.actor(m.ownerMembershipId)} · Última mudança nas métricas:{" "}
+                    {m.checkedAt ? formatDateTime(m.checkedAt) : "aguardando a primeira avaliação"}
                   </>
                 }
                 actions={
@@ -343,22 +351,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                       Editar monitor
                     </Button>
                     {!m.enabled ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={async () => {
-                          setRemoveError("");
-                          try {
-                            await remove({
-                              organizationId: org.id,
-                              monitorId: m._id,
-                              expectedGeneration: m.generation,
-                            });
-                          } catch (e) {
-                            setRemoveError(failure(e));
-                          }
-                        }}
-                      >
+                      <Button size="sm" variant="ghost" onClick={() => setRemoving(m)}>
                         Remover monitor pausado
                       </Button>
                     ) : null}
@@ -368,30 +361,33 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                 <div className="ui-stack">
                   {!m.enabled && m.stopped ? <MonitorStopped stopped={m.stopped} /> : null}
                   <dl className="gestao-stats">
-                    {m.metrics.map((sample) => (
-                      <div key={sample.kind}>
-                        <dt>{labels[sample.kind]}</dt>
-                        <dd>
-                          {sample.value === null
-                            ? "Sem medição"
-                            : sample.kind === "lease" || sample.kind === "source"
-                              ? `${sample.capped ? "≥ " : ""}${sample.value}`
-                              : sample.kind === "certificate"
-                                ? `${Math.ceil(sample.value / DAY)} dias`
-                                : `${Math.floor(sample.value / 60_000)} min`}
-                          {sample.sources ? (
-                            <small>
-                              {sample.sources
-                                .map((s) => `${s.source}: ${s.capped ? "≥" : ""}${s.count}`)
-                                .join(" · ")}
-                            </small>
-                          ) : null}
-                          {sample.capped ? (
-                            <small>Observação limitada; não comprova recuperação.</small>
-                          ) : null}
-                        </dd>
-                      </div>
-                    ))}
+                    {m.metrics.map((sample) => {
+                      const value = sampleValue(sample, minute);
+                      return (
+                        <div key={sample.kind}>
+                          <dt>{labels[sample.kind]}</dt>
+                          <dd>
+                            {value === null
+                              ? "Sem medição"
+                              : sample.kind === "lease" || sample.kind === "source"
+                                ? `${sample.capped ? "≥ " : ""}${value}`
+                                : sample.kind === "certificate"
+                                  ? `${Math.ceil(value / DAY)} dias`
+                                  : `${Math.floor(value / 60_000)} min`}
+                            {sample.sources ? (
+                              <small>
+                                {sample.sources
+                                  .map((s) => `${s.source}: ${s.capped ? "≥" : ""}${s.count}`)
+                                  .join(" · ")}
+                              </small>
+                            ) : null}
+                            {sample.capped ? (
+                              <small>Observação limitada; não comprova recuperação.</small>
+                            ) : null}
+                          </dd>
+                        </div>
+                      );
+                    })}
                   </dl>
                   {overview.alerts
                     .filter((a) => a.monitorId === m._id)
@@ -404,7 +400,11 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                           Aberto em {formatDateTime(a.openedAt)}. {guidance[a.kind]}
                         </p>
                         <div className="ui-actions">
-                          <InvestigateLink org={org} reference={a.target} />
+                          <InvestigateLink
+                            org={org}
+                            reference={a.target}
+                            about={`${labels[a.kind]} · ${monitorName(m)}`}
+                          />
                           <Link
                             className="ui-link"
                             to="/app/$organizationSlug/companies/$companyId"
@@ -442,6 +442,34 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
             ))}
           </div>
         </Card>
+        <ConfirmDialog
+          open={removing !== null}
+          onOpenChange={(open) => {
+            if (!open) setRemoving(null);
+          }}
+          title={
+            removing
+              ? `Remover o monitor de ${monitorName(removing)} no projeto ${names.project(removing.projectId) ?? "sem nome disponível"}?`
+              : "Remover este monitor?"
+          }
+          description="O monitor pausado sai da lista e os alertas abertos dele somem. As notificações já enviadas e a trilha de ações continuam. Para voltar a monitorar, configure o monitoramento de novo."
+          confirmLabel="Confirmar remoção"
+          busyLabel="Removendo…"
+          onConfirm={async () => {
+            if (!removing) return "";
+            try {
+              await remove({
+                organizationId: org.id,
+                monitorId: removing._id,
+                expectedGeneration: removing.generation,
+              });
+              return "";
+            } catch (e) {
+              return failure(e, "remove");
+            }
+          }}
+          returnFocusTo={() => monitorList.current}
+        />
         <Card title="Notificações no painel" flush>
           {overview.notifications.length ? (
             <ul className="gestao-list">
@@ -469,13 +497,14 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
             <EmptyState
               icon="inbox"
               headingLevel={3}
-              title="Nenhuma notificação."
+              title="Nenhuma notificação"
               description="A abertura e a recuperação dos alertas aparecem aqui."
             />
           )}
         </Card>
       </div>
       <Audit org={org} contextKey={contextKey} audit={audit} />
+      <ReadTotals org={org} contextKey={contextKey} filters={audit.filters} />
     </Page>
   );
 }
@@ -524,7 +553,8 @@ function Investigation({
         ) : !rows.length ? (
           <Callout tone="info" role="status">
             Nenhuma ocorrência encontrada nesta organização. Confira se a referência foi copiada
-            inteira e se pertence à organização atual.
+            inteira e se pertence à organização atual. Uma consulta do seu sistema que deu certo não
+            tem registro próprio: ela aparece somada em “Leituras da API”.
           </Callout>
         ) : (
           <AuditRows org={org} contextKey={contextKey} rows={rows} current={reference} />
@@ -606,7 +636,7 @@ function OperationControl({
             <Button
               variant={op.state === "paused" ? "primary" : "secondary"}
               loading={busy}
-              loadingLabel="Aguarde…"
+              loadingLabel={op.state === "paused" ? "Retomando…" : "Pausando…"}
               onClick={async () => {
                 setBusy(true);
                 setError("");
@@ -618,7 +648,7 @@ function OperationControl({
                   });
                 } catch (e) {
                   // Operations an integration started are paused and resumed through its API.
-                  setError(integrationRecordMessage(e) ?? failure(e));
+                  setError(integrationRecordMessage(e) ?? failure(e, "control"));
                 } finally {
                   setBusy(false);
                 }
@@ -677,10 +707,19 @@ function AuditItem({
   const company = last.companyId ? names.company(last.companyId) : undefined;
   const project = last.projectId ? names.project(last.projectId) : undefined;
   const detailsId = `audit-${first._id}`;
+  const title = actionTitle(last.action);
+  // A linha no nome dos controles: a mesma ação se repete na lista, a hora a distingue (#658).
+  const about = `${title ?? last.action}, ${formatDateTime(last.createdAt)}`;
   return (
     <li>
       <div className="ops-audit__head">
-        <strong className="gestao-row__title">{actionLabel(last.action)}</strong>
+        <strong className="gestao-row__title">
+          {title ?? (
+            <>
+              {UNTITLED_ACTION} <code>{last.action}</code>
+            </>
+          )}
+        </strong>
         <span className="gestao-meta gestao-time">
           {count > 1
             ? `${count} vezes, de ${formatDateTime(Math.min(first.createdAt, last.createdAt))} a ${formatDateTime(Math.max(first.createdAt, last.createdAt))}`
@@ -695,18 +734,19 @@ function AuditItem({
           {last.environment === "production" ? (
             <> · Ambiente: {environmentNames.production}</>
           ) : null}
-          {last.code && last.action !== `operation.${last.code}` ? (
-            <> · {codeLabel(last.code)}</>
-          ) : null}
+          {last.code && title !== codeLabel(last.code) ? <> · {codeLabel(last.code)}</> : null}
           {last.status ? <> · HTTP {last.status}</> : null}
         </p>
         <div className="ops-audit__actions">
-          {reference !== current ? <InvestigateLink org={org} reference={reference} /> : null}
+          {reference !== current ? (
+            <InvestigateLink org={org} reference={reference} about={about} />
+          ) : null}
           <button
             type="button"
             className="ops-audit__toggle"
             aria-expanded={open}
             aria-controls={detailsId}
+            aria-label={`Detalhes técnicos: ${about}`}
             onClick={() => setOpen((value) => !value)}
           >
             Detalhes técnicos
@@ -769,8 +809,8 @@ function Audit({
             const next = {
               actor: field(data, "actor").trim(),
               action: field(data, "action").trim(),
-              from: Date.parse(`${field(data, "from")}T00:00:00Z`),
-              until: Date.parse(`${field(data, "until")}T23:59:59.999Z`),
+              from: Date.parse(`${field(data, "from")}T00:00:00-03:00`),
+              until: Date.parse(`${field(data, "until")}T23:59:59.999-03:00`),
             };
             if (
               !Number.isFinite(next.from) ||
@@ -813,24 +853,24 @@ function Audit({
             ))}
           </datalist>
           <div className="gestao-narrow">
-            <FormField id="audit-from" label="De, em UTC">
+            <FormField id="audit-from" label="De, no horário de Brasília">
               <Input
                 id="audit-from"
                 name="from"
                 type="date"
                 required
-                defaultValue={new Date(filters.from).toISOString().slice(0, 10)}
+                defaultValue={todayInBrasilia(filters.from)}
               />
             </FormField>
           </div>
           <div className="gestao-narrow">
-            <FormField id="audit-until" label="Até, em UTC">
+            <FormField id="audit-until" label="Até, no horário de Brasília">
               <Input
                 id="audit-until"
                 name="until"
                 type="date"
                 required
-                defaultValue={new Date(filters.until).toISOString().slice(0, 10)}
+                defaultValue={todayInBrasilia(filters.until)}
               />
             </FormField>
           </div>
@@ -859,7 +899,7 @@ function Audit({
           <EmptyState
             icon="inbox"
             headingLevel={3}
-            title="Nenhum registro neste período e filtro."
+            title="Nenhum registro neste período e filtro"
             description="Amplie o período ou limpe os filtros de ator e ação."
           />
         ) : (
@@ -869,6 +909,111 @@ function Audit({
       <div className="gestao-footer">
         <More {...page} />
       </div>
+    </Card>
+  );
+}
+type ReadTotal = FunctionReturnType<typeof api.observability.readTotals>["totals"][number];
+/**
+ * As leituras REST com sucesso do seu sistema (#641): sem linha própria na trilha, somadas por
+ * chave, rota e minuto no servidor e aqui por chave e rota, no período do filtro da auditoria.
+ */
+function ReadTotals({
+  org,
+  contextKey,
+  filters,
+}: {
+  org: Organization;
+  contextKey: string;
+  filters: ReturnType<typeof useAudit>["filters"];
+}) {
+  const answer = useQuery(
+    api.observability.readTotals,
+    readTotalsArgs({ org, contextKey }, filters),
+  );
+  // A period that starts in the current hour has no closed hour to sum yet.
+  const thisHourOnly = filters.from > readTotalsArgs({ org, contextKey }, filters).until;
+  const names = useNames(org, contextKey, {
+    actors: answer?.totals.map((row) => `key:${row.keyId}`),
+    projectIds: answer?.totals.map((row) => row.projectId),
+  });
+  const rows = [...(answer?.totals ?? [])].sort((a, b) => b.count - a.count);
+  return (
+    <Card
+      title="Leituras da API"
+      description="Consultas do seu sistema que deram certo, somadas por chave e rota no período da auditoria, até o início desta hora. Elas não têm registro próprio na trilha; erros, operações, eventos e alterações continuam lá, um por chamada."
+      flush
+    >
+      {answer?.capped ? (
+        <div className="gestao-body">
+          <Callout tone="info" role="status">
+            O período tem mais leituras do que a tela soma de uma vez: os totais cobrem os minutos
+            mais recentes e são um mínimo. Diminua o período para ver a soma completa.
+          </Callout>
+        </div>
+      ) : null}
+      <DataTable<ReadTotal>
+        label="Leituras da API por chave e rota"
+        rows={rows}
+        rowKey={(row) => `${row.keyId}:${row.route}`}
+        loading={
+          answer === undefined ? { label: "Carregando leituras da API…", rows: 2 } : undefined
+        }
+        empty={
+          <EmptyState
+            icon="inbox"
+            headingLevel={3}
+            title={
+              thisHourOnly
+                ? "Leituras desta hora ainda não somadas"
+                : "Nenhuma leitura neste período"
+            }
+            description={
+              thisHourOnly
+                ? "O período começa nesta hora. As consultas dela entram aqui quando ela terminar."
+                : "As consultas com sucesso do seu sistema aparecem aqui, somadas por minuto."
+            }
+          />
+        }
+        columns={[
+          {
+            key: "route",
+            header: "Consulta",
+            primary: true,
+            cell: (row) => actionLabel(`http.${row.route}`),
+          },
+          {
+            key: "key",
+            header: "Chave",
+            cell: (row) => (
+              <>
+                {names.actor(`key:${row.keyId}`)}
+                <small className="gestao-meta">
+                  {names.project(row.projectId) ?? "Projeto sem nome disponível"} ·{" "}
+                  {environmentNames[row.environment]}
+                </small>
+              </>
+            ),
+          },
+          {
+            key: "count",
+            header: "Chamadas",
+            align: "end",
+            cell: (row) => formatInteger(row.count),
+          },
+          {
+            key: "duration",
+            header: "Duração média",
+            align: "end",
+            cell: (row) =>
+              row.count ? `${formatInteger(Math.round(row.durationMs / row.count))} ms` : "—",
+          },
+          {
+            key: "last",
+            header: "Última, por minuto",
+            cell: (row) => formatDateTime(row.lastMinute),
+          },
+        ]}
+      />
     </Card>
   );
 }
@@ -935,7 +1080,7 @@ function MonitorForm({
       });
       onClose();
     } catch (e) {
-      setError(failure(e));
+      setError(failure(e, "monitor"));
     } finally {
       setBusy(false);
     }

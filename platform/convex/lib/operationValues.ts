@@ -120,7 +120,15 @@ export function canonicalRequest(json: string): string {
   };
   return JSON.stringify(normalize(JSON.parse(json) as unknown, 0));
 }
-export function backoff(attempt: number) {
-  const base = Math.min(300_000, 1_000 * 2 ** Math.min(attempt, 9));
+/**
+ * Base of the wait between two attempts of an NFS-e issuance or cancellation (#679). Its failures
+ * are the authority's: unavailable (5xx), rate limited (429), a transport timeout to reconcile.
+ * Those last minutes, so the six attempts span about 17 minutes (60 s, 120 s, 240 s, then the
+ * 5-minute ceiling) before the operation pauses, instead of the minute the 1-second base gives.
+ */
+export const ISSUANCE_BACKOFF_BASE_MS = 30_000;
+/** The wait before the attempt after `attempt`: the base doubled per attempt, up to 5 minutes. */
+export function backoff(attempt: number, baseMs = 1_000) {
+  const base = Math.min(300_000, baseMs * 2 ** Math.min(attempt, 9));
   return { backoffMs: base, jitterMs: Math.floor((Math.random() * base) / 4) };
 }

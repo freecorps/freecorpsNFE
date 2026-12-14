@@ -26,7 +26,7 @@ function measure(path) {
     sha256: createHash("sha256").update(bytes).digest("hex"),
   };
 }
-const files = [...bundles.map((file) => `assets/${file}`), "landing.css"].map(measure);
+const files = bundles.map((file) => `assets/${file}`).map(measure);
 const allChunksGzipBytes = files.reduce((total, file) => total + file.gzipBytes, 0);
 console.log(
   JSON.stringify(

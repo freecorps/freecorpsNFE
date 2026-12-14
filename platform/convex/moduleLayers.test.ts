@@ -16,6 +16,7 @@ const domains: [name: string, modules: string[]][] = [
     [
       "environment",
       "buildInfo",
+      "lib/boundCursor",
       "lib/clock",
       "lib/convexDeployment",
       "lib/environmentAccess",
@@ -35,10 +36,12 @@ const domains: [name: string, modules: string[]][] = [
       "telemetryRetention",
       "lib/accessSchema",
       "lib/apiUsageRetention",
+      "lib/chainGuard",
       "lib/observabilitySchema",
       "lib/operationSources",
       "lib/operationalAudit",
       "lib/operationalRetention",
+      "lib/restReadTotals",
       "lib/retentionClasses",
     ],
   ],
@@ -75,9 +78,21 @@ const domains: [name: string, modules: string[]][] = [
       "lib/termsOfUse*",
     ],
   ],
-  // Estoque dos registros fiscais e a contagem da lista de documentos (#39), que todo escritor
-  // de `documentListings`, inclusive os genéricos (purga, arquivo frio), mantém na mesma mutation.
-  ["capacity", ["capacity", "lib/capacity*", "lib/listingCount", "lib/purge"]],
+  // Estoque dos registros fiscais, a contagem da lista de documentos (#39) e a dos resumos da
+  // captura (#618), que todo escritor de `documentListings` e `fiscalDocuments`, inclusive os
+  // genéricos (purga, arquivo frio), mantém na mesma mutation.
+  [
+    "capacity",
+    [
+      "capacity",
+      "capacityLanes",
+      "lib/capacity*",
+      "lib/countQueue",
+      "lib/listingCount",
+      "lib/purge",
+      "lib/summaryCount",
+    ],
+  ],
   [
     "usage",
     [
@@ -97,11 +112,13 @@ const domains: [name: string, modules: string[]][] = [
   [
     "operations",
     [
+      "chainInspection",
       "operationRest",
       "operationWorker",
       "operations",
       "lib/operationAccess",
       "lib/operationCore",
+      "lib/operationRecovery",
       "lib/operationValues",
     ],
   ],
@@ -116,6 +133,7 @@ const domains: [name: string, modules: string[]][] = [
       "document*",
       "import*",
       "refusalReprocess",
+      "summaryCountBackfill",
       "unclassifiedMigration",
       "lib/danfeValues",
       "lib/document*",
@@ -144,7 +162,7 @@ const domains: [name: string, modules: string[]][] = [
   ["stripe", ["stripe*", "lib/stripe*"]],
   ["references", ["reference*", "lib/reference*"]],
   ["registry", ["registry*", "lib/registry*"]],
-  ["exports", ["assistedExport", "export*", "lib/export*"]],
+  ["exports", ["assistedExport", "export*", "lib/export*", "lib/nfseExport"]],
   // Arquivo frio, guarda fiscal e reidratação.
   [
     "archive",
@@ -174,7 +192,18 @@ const domains: [name: string, modules: string[]][] = [
       "lib/unguardedClosure",
     ],
   ],
-  ["monitoring", ["observability", "lib/operationalMetrics"]],
+  // Monitores da organização, os erros inesperados da plataforma (#665) e o /health (#682).
+  [
+    "monitoring",
+    [
+      "observability",
+      "platformErrors",
+      "health",
+      "lib/operationalMetrics",
+      "lib/monitorChain",
+      "lib/platformErrorReport",
+    ],
+  ],
   // Transporte REST comum: telemetria, consumo e admissão de cada pedido.
   ["rest", ["capabilityRest", "rest", "lib/externalHttp", "lib/restAdmission", "lib/restLimits"]],
   ["console", ["consoleHome", "deployment", "lib/consoleTasks"]],
@@ -195,6 +224,8 @@ const upward: Record<string, string> = {
     "as ações de operador sobre o termo do plano conferem login e motivo como o gate de emissão (ADR 0004, §8)",
   "lib/operationCore -> lib/captureAttention":
     "uma operação de captura pausada vira atenção do stream; captureAttention fica fora de captureCore para isso",
+  "lib/operationRecovery -> lib/captureSupervision":
+    "os alertas de operação (#667) usam a tabela, o log e o e-mail dos alertas da captura",
   "lib/operationCore -> lib/siteCapture":
     "a continuação de uma captura do site herda a liberação da empresa como origem (ADR 0007, §4)",
   "lib/issuanceCore -> lib/stripeAccess":

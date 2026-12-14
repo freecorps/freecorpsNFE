@@ -1,6 +1,5 @@
 import { useState, type ReactNode, type FormEvent } from "react";
 import { useQuery } from "../lib/convex-query";
-import { ConvexError } from "convex/values";
 import { ErrorBoundary } from "../lib/route-errors";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
@@ -269,32 +268,24 @@ function ReferenceError({
   return (
     <ErrorBoundary
       resetKey={resetKey}
-      fallback={(error) => {
-        const data = error instanceof ConvexError ? error.data : null;
-        const code = data && typeof data === "object" && "code" in data ? data.code : null;
-        const unavailable = code === "REFERENCE_UNAVAILABLE";
-        return (
-          <Callout
-            tone={unavailable ? "warning" : "danger"}
-            role="alert"
-            headingLevel={2}
-            title={
-              unavailable ? "Tabela ainda indisponível" : "Não foi possível consultar a tabela"
-            }
-            actions={
-              <Button icon="arrowRight" onClick={retry}>
-                Tentar novamente
-              </Button>
-            }
-          >
-            <p>
-              {unavailable
-                ? "Nenhuma versão completa foi publicada. Tente novamente após a atualização."
-                : "Confira sua conexão e o acesso à empresa. Os dados anteriores não confirmam esta consulta."}
-            </p>
-          </Callout>
-        );
-      }}
+      fallback={() => (
+        <Callout
+          tone="danger"
+          role="alert"
+          headingLevel={2}
+          title="Não foi possível consultar a tabela"
+          actions={
+            <Button icon="arrowRight" onClick={retry}>
+              Tentar novamente
+            </Button>
+          }
+        >
+          <p>
+            Confira sua conexão e o acesso à empresa. Os dados anteriores não confirmam esta
+            consulta.
+          </p>
+        </Callout>
+      )}
     >
       {children}
     </ErrorBoundary>
@@ -469,6 +460,17 @@ function Results({
         <SkeletonBlock label="Consultando a tabela…" lines={4} />
       </Card>
     );
+  // An expected state, answered as a value: the query follows the table and shows it once a
+  // complete version is published, with no retry to press (#647).
+  if ("unavailable" in result)
+    return (
+      <Callout tone="warning" role="status" headingLevel={2} title="Tabela ainda indisponível">
+        <p>
+          Nenhuma versão completa desta tabela foi publicada. A consulta aparece aqui assim que a
+          atualização terminar.
+        </p>
+      </Callout>
+    );
   const rows =
     "page" in result
       ? result.page
@@ -523,7 +525,7 @@ function Results({
               title={
                 "status" in result
                   ? labels[result.status]
-                  : "Nenhum resultado para esta pesquisa nesta versão."
+                  : "Nenhum resultado para esta pesquisa nesta versão"
               }
               description="Confira o código, a tabela e a data de referência."
             />

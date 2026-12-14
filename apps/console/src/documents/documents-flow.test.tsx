@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { Documents } from "./documents";
 
 const state = vi.hoisted(() => ({
@@ -341,6 +342,46 @@ it("shows the real origin of a captured document in its data", () => {
   expect(screen.queryByText("XML importado")).toBeNull();
 });
 
+it("says what an imported XML's authorization does not prove, and not for a captured one", () => {
+  state.search = { ...state.search, document: "document" };
+  const detail = (source: "imported-xml" | "distribution-xml") => ({
+    model: "55",
+    summary: { ...captured, source, fiscalStatus: "authorized" },
+    payload: {
+      kind: "event",
+      type: "110111",
+      sequence: 1,
+      occurredAt: "2026-10-03T09:00:00-03:00",
+      author: { document: "11222333000181" },
+    },
+    version: {
+      id: "version",
+      source,
+      sha256: "ab".repeat(32),
+      processorVersion: "1",
+      parserVersion: "1",
+      normalizerVersion: "1",
+    },
+    previousFiscalSituation: null,
+    fiscalSituation: null,
+  });
+  state.queries["documents:canProcess"] = false;
+  state.queries["documents:detail"] = detail("imported-xml");
+  const view = render(<Documents org={org} contextKey="test" />);
+  expect(
+    screen.getByText(/cadeia ICP-Brasil e a origem do protocolo não são verificadas/),
+  ).toBeTruthy();
+  expect(screen.queryByText(/assinatura válida/i)).toBeNull();
+  state.queries["documents:detail"] = detail("distribution-xml");
+  view.rerender(<Documents org={org} contextKey="test" />);
+  expect(screen.queryByText(/cadeia ICP-Brasil/)).toBeNull();
+  // An imported NFS-e has no protocol of a SEFAZ: the warning is not about it.
+  state.queries["documents:detail"] = { ...detail("imported-xml"), model: "nfse" };
+  view.rerender(<Documents org={org} contextKey="test" />);
+  expect(screen.queryByText(/cadeia ICP-Brasil/)).toBeNull();
+  expect(screen.getByText(/A situação fiscal desta NFS-e não foi consultada/)).toBeTruthy();
+});
+
 const detailFixture = {
   contractVersion: "documents/1",
   model: "55",
@@ -430,6 +471,86 @@ it("keeps the list, its page and filters mounted while a document is open", () =
     screen.getByRole("navigation", { name: "Páginas de documentos" }).querySelectorAll("button"),
   );
   expect((first as HTMLButtonElement).disabled).toBe(true);
+});
+
+describe("o foco ao abrir, voltar e filtrar (#657)", () => {
+  // The person already used the keyboard on the page (`personActed`).
+  beforeEach(() => fireEvent.keyDown(document.body, { key: "Tab" }));
+  it("leva o foco ao nome do documento aberto e o devolve à linha ao voltar", () => {
+    state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: null };
+    state.queries["documents:detail"] = detailFixture;
+    state.queries["documents:canProcess"] = false;
+    const view = render(<Documents org={org} contextKey="test" />);
+    const row = screen.getByRole("button", { name: "NF-e 7" });
+    row.focus();
+    fireEvent.click(row);
+    state.search = { company: "company", document: "document" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "NF-e 7" }));
+    screen.getByRole("button", { name: /Voltar à lista de documentos/ }).focus();
+    fireEvent.click(screen.getByRole("button", { name: /Voltar à lista de documentos/ }));
+    state.search = { company: "company" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(document.activeElement).toBe(row);
+  });
+
+  it("devolve o foco ao título da lista quando a linha do documento não está na página", () => {
+    state.search = { company: "company", document: "document" };
+    state.queries["documents:detail"] = detailFixture;
+    state.queries["documents:canProcess"] = false;
+    const view = render(<Documents org={org} contextKey="test" />);
+    screen.getByRole("button", { name: /Voltar à lista de documentos/ }).focus();
+    state.search = { company: "company" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { level: 1, name: "Documentos fiscais" }),
+    );
+  });
+
+  it("mantém o foco no campo que aplicou os filtros e no primeiro campo depois de limpar", () => {
+    const view = render(<Documents org={org} contextKey="test" />);
+    const key = screen.getByLabelText("Identidade do documento");
+    key.focus();
+    fireEvent.change(key, { target: { value: "nfse:1" } });
+    fireEvent.submit(key.closest("form")!);
+    state.search = { company: "company", env: "sandbox", key: "nfse:1" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    // The form started over with the new filters: another node, with the focus.
+    const field = screen.getByLabelText("Identidade do documento");
+    expect(field).not.toBe(key);
+    expect(document.activeElement).toBe(field);
+    screen.getAllByRole("button", { name: "Limpar filtros" })[0]!.focus();
+    fireEvent.click(screen.getAllByRole("button", { name: "Limpar filtros" })[0]!);
+    state.search = { company: "company", env: "sandbox" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(document.activeElement).toBe(screen.getByLabelText("Identidade do documento"));
+  });
+
+  it('leva o foco ao primeiro campo quando o campo usado fechou com "Mais filtros"', () => {
+    state.search = { company: "company", env: "sandbox", from: "2026-09-01" };
+    const view = render(<Documents org={org} contextKey="test" />);
+    const from = screen.getByLabelText("Recebido desde");
+    from.focus();
+    fireEvent.change(from, { target: { value: "" } });
+    fireEvent.submit(from.closest("form")!);
+    state.search = { company: "company", env: "sandbox" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(document.activeElement).toBe(screen.getByLabelText("Identidade do documento"));
+  });
+
+  it("não perde o foco quando outro tamanho de página recarrega a lista", () => {
+    state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: "next" };
+    const view = render(<Documents org={org} contextKey="test" />);
+    const perPage = screen.getByLabelText("Por página");
+    perPage.focus();
+    fireEvent.change(perPage, { target: { value: "50" } });
+    // The other list is still on its way: its skeleton takes the place of the selector.
+    state.queries["documents:list"] = undefined;
+    state.search = { company: "company", env: "sandbox", perPage: "50" };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(screen.queryByLabelText("Por página")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText("Identidade do documento"));
+  });
 });
 
 it("drops the steps once the only company is in use, without it in the URL", () => {
@@ -676,6 +797,57 @@ it("offers the rebuild from evidence only on an NF-e, and names each model", () 
   expect(screen.getByText(/A situação fiscal desta NFS-e não foi consultada/)).toBeTruthy();
 });
 
+describe("a recusa do servidor diz a causa", () => {
+  it.each([
+    ["NOT_FOUND", "Empresa indisponível ou seu acesso a ela mudou. Recarregue a página."],
+    [
+      "SCOPE_DENIED",
+      "Seu papel não lê os documentos fiscais no painel. Um proprietário ou administrador pode mudar seu papel.",
+    ],
+    ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
+    [
+      "NOVO_CODIGO",
+      "O servidor recusou a ação. Recarregue a página para ver a situação atual e tente novamente.",
+    ],
+    [null, "Não foi possível preparar a consulta. Confira sua conexão e recarregue a página."],
+  ])("ao preparar a consulta, com %s", async (code, says) => {
+    state.initialize.mockRejectedValueOnce(
+      code ? new ConvexError({ code }) : new Error("response lost"),
+    );
+    render(<Documents org={org} contextKey="test" />);
+    expect((await screen.findByRole("alert")).textContent).toBe(says);
+  });
+  it.each([
+    [
+      "RATE_LIMITED",
+      "A organização chegou a dez reconstruções por minuto. Aguarde um minuto e tente novamente.",
+    ],
+    [
+      "SCOPE_DENIED",
+      "Seu papel não permite reconstruir a situação. Peça a um proprietário, administrador ou operador.",
+    ],
+    [null, "Não foi possível iniciar a conferência. Confira sua conexão e tente novamente."],
+  ])("ao reconstruir a situação, com %s", async (code, says) => {
+    state.search = { ...state.search, document: "document" };
+    state.queries["documents:canProcess"] = true;
+    state.queries["documents:detail"] = detailFixture;
+    render(<Documents org={org} contextKey="test" />);
+    // The first call prepares the list; the button's call is the rebuild.
+    state.initialize.mockRejectedValueOnce(
+      code ? new ConvexError({ code }) : new Error("response lost"),
+    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reconstruir a situação pelos originais" }),
+      );
+    });
+    expect(state.initialize).toHaveBeenLastCalledWith(
+      expect.objectContaining({ documentId: "document", companyId: "company" }),
+    );
+    expect(await screen.findByText(says)).toBeTruthy();
+  });
+});
+
 it("exports a production document in its own environment", async () => {
   state.environment = "production";
   state.queries["captureRelease:status"] = { state: "released" };
@@ -799,6 +971,7 @@ describe("NF-e purpose and declared totals in the document data", () => {
       tributaryUnit: "UN",
       tributaryQuantity: "2.0000",
       tributaryUnitPrice: "12.3456789012",
+      gtin: { commercial: "SEM GTIN", tributary: "SEM GTIN" },
       nt2026008: { vUnComLiq: "11.2233445566", vProdLiq: "22.45", vICMSPrevisto: "0.00" },
       taxes: [],
     };
@@ -834,7 +1007,58 @@ describe("NF-e purpose and declared totals in the document data", () => {
     expect(screen.queryByText(/sem tributos/)).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
     expect(screen.queryByText(/sem tributos|ICMS previsto/)).toBeNull();
-    expect(document.querySelector(".fiscal-tag")).toBeNull();
+    expect(
+      Array.from(document.querySelectorAll(".fiscal-tag")).map((tag) => tag.textContent),
+    ).toEqual(["cEAN", "cEANTrib"]);
+  });
+  it("shows the declared GTIN of each unit as text and says when a version did not read it", () => {
+    state.queries["documents:detail"] = invoice({});
+    const item = {
+      item: "1",
+      code: "ITEM-69",
+      description: "PRODUTO SINTETICO",
+      ncm: "21069090",
+      cfop: "5102",
+      cest: null,
+      purchaseOrder: null,
+      purchaseOrderItem: null,
+      unit: "CX",
+      quantity: "1.0000",
+      unitPrice: "24.69",
+      total: "24.69",
+      tributaryUnit: "UN",
+      tributaryQuantity: "12.0000",
+      tributaryUnitPrice: "2.0575",
+      gtin: { commercial: "07890000000017", tributary: "7890000000017" },
+      nt2026008: null,
+      taxes: [],
+    };
+    const items = (gtin: unknown) => ({ page: [{ ...item, gtin }], nextCursor: null });
+    state.queries["documents:items"] = items(item.gtin);
+    render(<Documents org={org} contextKey="test" />);
+    fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
+    // Leading zeros kept: the commercial and tributary codes stay apart, as declared.
+    expect(value("GTIN da unidade comercial")).toBe("07890000000017");
+    expect(value("GTIN da unidade tributável")).toBe("7890000000017");
+    expect(row("GTIN da unidade comercial").tag).toBe("cEAN");
+    expect(row("GTIN da unidade tributável").tag).toBe("cEANTrib");
+    expect(screen.queryByText(/Cadastro Centralizado|validado|verificado/)).toBeNull();
+    cleanup();
+    state.queries["documents:items"] = items({ commercial: "", tributary: null });
+    render(<Documents org={org} contextKey="test" />);
+    fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
+    expect(value("GTIN da unidade comercial")).toBe("Vazio no XML");
+    expect(value("GTIN da unidade tributável")).toBe("Não informado no XML");
+    cleanup();
+    // Processed before nfe-parser/10: no guess, a pointer to reprocessing.
+    state.queries["documents:items"] = items(null);
+    render(<Documents org={org} contextKey="test" />);
+    fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
+    expect(row("GTIN").tag).toBe("cEAN · cEANTrib");
+    expect(value("GTIN")).toBe(
+      "Não extraído nesta versão. Reprocesse o documento para lê-lo do XML original.",
+    );
+    expect(screen.queryByText("GTIN da unidade comercial")).toBeNull();
   });
   it("shows the NT 2026.006 payment links only when the XML declares the group", () => {
     const title = "Vinculação com a transação de pagamento";
@@ -913,6 +1137,80 @@ describe("NF-e purpose and declared totals in the document data", () => {
     state.queries["documents:detail"] = invoice({ nt2026006: { gPgtoVinc: [] } });
     render(<Documents org={org} contextKey="test" />);
     expect(screen.getByText("O XML declara o grupo sem nenhum pagamento.")).toBeTruthy();
+  });
+  it("shows the declared payment group with exact values and leaves omitted fields out", () => {
+    const title = "Informações de pagamento";
+    const pix = {
+      indPag: "0" as const,
+      tPag: "17",
+      tPagLabel: "Pagamento Instantâneo (PIX) - Dinâmico",
+      xPag: null,
+      vPag: "1234567.89",
+      dPag: "2026-09-12",
+      CNPJPag: "11222333000181",
+      UFPag: "SP",
+      card: {
+        tpIntegra: "2" as const,
+        CNPJ: "11444777000161",
+        tBand: null,
+        cAut: "AUT-01",
+        CNPJReceb: null,
+        idTermPag: null,
+      },
+    };
+    const other = {
+      indPag: null,
+      tPag: "42",
+      tPagLabel: null,
+      xPag: "MEIO SINTETICO",
+      vPag: "0.10",
+      dPag: null,
+      CNPJPag: null,
+      UFPag: null,
+      card: null,
+    };
+    state.queries["documents:detail"] = invoice({
+      payment: { detPag: [pix, other], vTroco: "5.00" },
+    });
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByRole("heading", { name: title })).toBeTruthy();
+    const entries = screen.getAllByRole("heading", { name: /^Forma de pagamento \d$/ });
+    expect(entries.map((heading) => heading.textContent)).toEqual([
+      "Forma de pagamento 1",
+      "Forma de pagamento 2",
+    ]);
+    const field = (label: string, index = 0) =>
+      Array.from(entries[index]!.closest("li")!.querySelectorAll("dt")).find(
+        (dt) => dt.querySelector(".fiscal-term")?.textContent === label,
+      )?.nextElementSibling?.textContent ?? null;
+    expect(field("Forma de pagamento")).toBe("Pagamento Instantâneo (PIX) - Dinâmico · 17");
+    expect(field("Valor do pagamento")).toBe("R$\u00a01.234.567,89");
+    expect(field("Indicador da forma de pagamento")).toBe("À vista");
+    expect(field("Data do pagamento")).toBe("12/09/2026");
+    expect(field("CNPJ transacional do pagamento")).toBe("11.222.333/0001-81 · SP");
+    expect(field("Tipo de integração")).toBe("Não integrado ao sistema de automação");
+    expect(field("CNPJ da instituição de pagamento")).toBe("11.444.777/0001-61");
+    expect(field("Bandeira da operadora de cartão")).toBeNull();
+    expect(field("Forma de pagamento", 1)).toBe(
+      "Fora da Tabela de Meios de Pagamento de 06/03/2026 · 42",
+    );
+    expect(field("Descrição do meio de pagamento", 1)).toBe("MEIO SINTETICO");
+    expect(field("Valor do pagamento", 1)).toBe("R$\u00a00,10");
+    expect(field("Data do pagamento", 1)).toBeNull();
+    expect(value("Valor do troco")).toBe("R$\u00a05,00");
+    cleanup();
+    state.queries["documents:detail"] = invoice({ payment: { detPag: [], vTroco: null } });
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("O XML não declara nenhuma forma de pagamento.")).toBeTruthy();
+    cleanup();
+    // Not extracted by a version before nfe-parser/9: say so and point to reprocessing.
+    state.queries["documents:detail"] = invoice({ payment: null });
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.queryByRole("heading", { name: title })).toBeNull();
+    expect(row(title).tag).toBe("pag");
+    expect(value(title)).toBe(
+      "Não extraídas nesta versão. Reprocesse o documento para lê-las do XML original.",
+    );
   });
   it("says what is missing instead of showing zero or a guessed value", () => {
     state.queries["documents:detail"] = invoice({

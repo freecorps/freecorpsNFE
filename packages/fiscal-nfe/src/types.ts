@@ -1,5 +1,5 @@
 import type { CheckResult, ExactDecimal, ProcessingVersions } from "@freecorps/fiscal-core";
-export const PARSER_VERSION = "nfe-parser/8";
+export const PARSER_VERSION = "nfe-parser/10";
 export const NORMALIZER_VERSION = "nfe-normalizer/1";
 /**
  * Current rule. `nfe-status/1` stays supported so earlier receipts remain reproducible; `/2` lets
@@ -37,6 +37,16 @@ export interface ProductNetValues {
   vProdLiq: string | null;
   vICMSPrevisto: string | null;
 }
+/**
+ * `prod/cEAN` and `prod/cEANTrib` as declared, read by nfe-parser/10. Codes stay text: leading
+ * zeros, `SEM GTIN` and the empty value the XSD admits are kept as they are, and a value outside
+ * the XSD pattern is kept too, for the XSD step to report. `null` means the XML omits the element.
+ * It is never the result of a query to the Cadastro Centralizado de GTIN.
+ */
+export interface ProductGtin {
+  commercial: string | null;
+  tributary: string | null;
+}
 export interface NfeProduct {
   item: string;
   code: string;
@@ -53,6 +63,7 @@ export interface NfeProduct {
   tributaryUnit: string;
   tributaryQuantity: string;
   tributaryUnitPrice: string;
+  gtin: ProductGtin;
   nt2026008: ProductNetValues;
   taxes: DeclaredTaxField[];
 }
@@ -75,6 +86,32 @@ export interface PaymentLink {
   tpMeioPgto: string;
   CNPJReceb: string;
   CNPJBasePSP: string;
+}
+/**
+ * `detPag/card` of PL_010g, "Grupo de Cartões, PIX, Boletos e outros Pagamentos Eletrônicos".
+ * Every value is the declared text; `null` means the XML omits the element.
+ */
+export interface PaymentCard {
+  tpIntegra: string;
+  CNPJ: string | null;
+  tBand: string | null;
+  cAut: string | null;
+  CNPJReceb: string | null;
+  idTermPag: string | null;
+}
+/**
+ * One `pag/detPag` of PL_010g (group YA of the MOC), "Grupo de detalhamento da forma de
+ * pagamento". `vPag` is the declared decimal text; codes keep their leading zeros.
+ */
+export interface PaymentDetail {
+  indPag: string | null;
+  tPag: string;
+  xPag: string | null;
+  vPag: string;
+  dPag: string | null;
+  CNPJPag: string | null;
+  UFPag: string | null;
+  card: PaymentCard | null;
 }
 export interface Protocol {
   key: string;
@@ -114,6 +151,12 @@ export interface Invoice {
    * declared without `gPgto`, which the XSD refuses.
    */
   nt2026006: { gPgtoVinc: PaymentLink[] | null };
+  /**
+   * `infNFe/pag` (group YA), read since nfe-parser/9: one `detPag` per payment, in the XML order,
+   * and `vTroco`. The XSD requires the group; an XML without it, or with it empty, gives
+   * `detPag: []` and fails the XSD step.
+   */
+  payment: { detPag: PaymentDetail[]; vTroco: string | null };
   products: NfeProduct[];
   protocol: Protocol | null;
 }
@@ -181,9 +224,13 @@ export type NormalizedProduct = Omit<
   taxes: NormalizedTaxField[];
 };
 export type NormalizedModel =
-  | (Omit<Invoice, "total" | "products" | "totals" | "nt2026008"> & {
+  | (Omit<Invoice, "total" | "products" | "totals" | "nt2026008" | "payment"> & {
       total: ExactDecimal;
       nt2026008: { vProdLiqTot: ExactDecimal | null };
+      payment: {
+        detPag: Array<Omit<PaymentDetail, "vPag"> & { vPag: ExactDecimal }>;
+        vTroco: ExactDecimal | null;
+      };
       products: NormalizedProduct[];
       totals: NormalizedTaxField[];
     })

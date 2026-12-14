@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { formatMonth } from "../lib/format";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useQuery } from "../lib/convex-query";
 import type { FunctionReturnType } from "convex/server";
@@ -17,8 +18,10 @@ import {
   type Destination,
 } from "../console-task";
 import type { Organization } from "./organizations";
-import { HomeRecent } from "./home-recent";
-import { clock, pendingTarget, type Pending } from "./pending-items";
+import { useOrganizationScope } from "./organization-scope";
+import { HomeRecent, usePrewarmRecent } from "./home-recent";
+import { alertsArgs, homeSummaryArgs } from "../lib/page-queries";
+import { pendingTarget, useHourClock, useKept, type Pending } from "./pending-items";
 import { pendingText } from "./pending-text";
 import { buttonClass } from "../ui/button";
 import { RadioCard } from "../ui/choice";
@@ -27,9 +30,29 @@ import { Disclosure } from "../ui/disclosure";
 import { Card, Page, PageHeader, SkeletonBlock, StatusBadge } from "../ui/layout";
 
 type Summary = FunctionReturnType<typeof api.consoleHome.summary>;
+type Alerts = FunctionReturnType<typeof api.consoleHome.alerts>;
 
-const monthName = (ms: number) =>
-  new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(ms);
+/**
+ * The Início's two queries on the bell's clock (`useHourClock`): `consoleHome.alerts` with the
+ * bell's arguments, so the Início reuses the shell's subscription (#569), `null` for a role that
+ * does not read fiscal work, which neither asks; and `consoleHome.summary` of the same month.
+ * Each keeps its last answer while the turn of the hour opens the next subscription.
+ */
+function useHome(org: Organization, contextKey: string) {
+  const now = useHourClock();
+  // Another month is another page: its counts never show under the new month's name.
+  const scope = `${org.id}:${contextKey}:${now.monthStart}`;
+  const reads = org.capabilities.readDocuments;
+  const summary = useKept(
+    useQuery(api.consoleHome.summary, homeSummaryArgs({ org, contextKey }, now)),
+    scope,
+  );
+  const alerts = useKept(
+    useQuery(api.consoleHome.alerts, reads ? alertsArgs({ org, contextKey }, now) : "skip"),
+    scope,
+  );
+  return { now, summary, alerts: reads ? alerts : null };
+}
 
 const actionClass = buttonClass({ size: "sm" });
 function PendingLink({ org, item }: { org: Organization; item: Pending }) {
@@ -49,7 +72,7 @@ type LinkTo = Destination & { label: string };
 
 const managers = "Proprietário ou Administrador";
 const writers = "Operador, Administrador ou Proprietário";
-const integrators = "Proprietário, Administrador ou Desenvolvedor cria a integração.";
+const integrators = "Proprietário, Administrador ou Desenvolvedor cria o projeto.";
 /** What each step is, in the words of its task. */
 function stepCopy(task: ConsoleTask, key: Step["key"]): StepCopy {
   const issue = task === "emitir";
@@ -79,7 +102,7 @@ function stepCopy(task: ConsoleTask, key: Step["key"]): StepCopy {
       return {
         title: "Importar o primeiro XML",
         done: "A empresa já tem um documento importado.",
-        todo: "Envie um XML de NF-e (modelo 55) ou NFC-e (modelo 65).",
+        todo: "Envie um XML de NF-e, NFC-e, CT-e ou CT-e OS.",
         role: `${writers} importa o primeiro XML.`,
       };
     case "certificate":
@@ -114,15 +137,15 @@ function stepCopy(task: ConsoleTask, key: Step["key"]): StepCopy {
       };
     case "project":
       return {
-        title: "Criar o projeto de integração",
-        done: "Projeto de integração ativo.",
+        title: "Criar o projeto",
+        done: "Projeto ativo.",
         todo: "O projeto representa o seu sistema; as chaves de API pertencem a ele.",
         role: integrators,
       };
     case "key":
       return {
         title: "Criar uma chave de API",
-        done: "A integração tem uma chave válida.",
+        done: "O projeto tem uma chave válida.",
         todo: "Seu sistema chama a API com uma chave do projeto.",
         role: integrators,
       };
@@ -208,7 +231,7 @@ function TaskReadiness({
         choices.length > 1
           ? "O que você quer fazer? Cada tarefa mostra as etapas que faltam e quem pode fazer cada uma."
           : org.role === "developer"
-            ? "Seu papel trabalha pelas integrações: projetos, chaves de API e webhooks. Os documentos e as emissões ficam com os demais papéis."
+            ? "Seu papel trabalha pelos projetos: chaves de API e webhooks. Os documentos e as emissões ficam com os demais papéis."
             : undefined
       }
     >
@@ -462,16 +485,19 @@ type Month = NonNullable<Summary["month"]>;
 function MonthCounts({
   org,
   month,
+  alerts,
   monthStart,
   companies,
 }: {
   org: Organization;
   month: Month;
+  alerts: Alerts;
   monthStart: number;
   companies: number;
 }) {
   const params = { organizationSlug: org.slug };
-  const partial = month.partial;
+  // The failed imports come with the pending items, and their limit with them.
+  const partial = month.partial || alerts.partial;
   return (
     <section className="ui-section" aria-labelledby="home-month-title">
       <div className="ui-section__header">
@@ -480,7 +506,7 @@ function MonthCounts({
             Neste mês
           </h2>
           <p className="ui-section__description">
-            {`${monthName(monthStart)}, ${
+            {`${formatMonth(monthStart)}, ${
               companies === 1
                 ? "na empresa que você acessa"
                 : `nas ${companies} empresas que você acessa`
@@ -541,7 +567,7 @@ function MonthCounts({
           <dl className="home-kpi__main">
             <Count
               label="Importações com falha"
-              value={month.failedImports}
+              value={alerts.failedImports}
               partial={partial}
               tone="danger"
             />
@@ -573,6 +599,7 @@ function HomeSections({
   org,
   contextKey,
   summary,
+  alerts,
   task,
   onChoose,
   monthStart,
@@ -580,21 +607,23 @@ function HomeSections({
   org: Organization;
   contextKey: string;
   summary: Summary;
+  alerts: Alerts | null;
   task: ConsoleTask;
   onChoose: (task: ConsoleTask) => void;
   monthStart: number;
 }) {
   // The fiscal overview needs a company and a role that reads it (the developer's has none).
-  const month = summary.companies.count > 0 ? summary.month : null;
+  const month = summary.companies.count > 0 && alerts ? summary.month : null;
   return (
     <>
-      {month ? <Pendings org={org} pending={summary.pending} /> : null}
+      {month && alerts ? <Pendings org={org} pending={alerts.pending} /> : null}
       <TaskReadiness org={org} summary={summary} task={task} onChoose={onChoose} />
-      {month ? (
+      {month && alerts ? (
         <>
           <MonthCounts
             org={org}
             month={month}
+            alerts={alerts}
             monthStart={monthStart}
             companies={summary.companies.count}
           />
@@ -606,19 +635,20 @@ function HomeSections({
 }
 
 export function OrganizationStart({ org, contextKey }: { org: Organization; contextKey: string }) {
-  const [{ monthStart, asOf }] = useState(clock);
-  const summary = useQuery(api.consoleHome.summary, {
-    organizationId: org.id,
-    monthStart,
-    asOf,
-    contextKey,
-  });
+  // The pending items come from the bell's subscription, not computed again here (#569).
+  const {
+    now: { monthStart },
+    summary,
+    alerts,
+  } = useHome(org, contextKey);
+  // "Recentes" mounts once the summary answered; its queries go out now, in the same round trip.
+  usePrewarmRecent(org, contextKey);
   // No action in the header: the task's next step, below, is the action, said once.
   const [task, choose] = useTask(org);
   return (
     <Page>
       <PageHeader title="Início" description={`${org.name} · ${membershipRoleLabels[org.role]}`} />
-      {summary === undefined ? (
+      {summary === undefined || alerts === undefined ? (
         <Card>
           <SkeletonBlock label="Carregando o resumo…" lines={4} />
         </Card>
@@ -627,6 +657,7 @@ export function OrganizationStart({ org, contextKey }: { org: Organization; cont
           org={org}
           contextKey={contextKey}
           summary={summary}
+          alerts={alerts}
           task={task}
           onChoose={choose}
           monthStart={monthStart}
@@ -634,4 +665,9 @@ export function OrganizationStart({ org, contextKey }: { org: Organization; cont
       )}
     </Page>
   );
+}
+/** `/app/$organizationSlug`: the organization's home, in the Início's own chunk. */
+export function OrganizationOverviewRoute() {
+  const { org, contextKey } = useOrganizationScope();
+  return <OrganizationStart org={org} contextKey={contextKey} />;
 }

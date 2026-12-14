@@ -1,7 +1,7 @@
 import { importBatchOutcome } from "../../../../platform/convex/lib/importOutcome";
+import { plural } from "../lib/format";
 
 type Tone = "success" | "warning" | "danger" | "pending";
-const plural = (count: number, one: string, many: string) => (count > 1 ? many : one);
 /**
  * Counts and result of a batch. A refused, failed or paused file is what the Início lists as a
  * pending import; here the batch says "Falhou", "Pausada", "Parcial" next to imported files or,

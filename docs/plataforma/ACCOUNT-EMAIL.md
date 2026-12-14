@@ -78,9 +78,18 @@ atomicamente: cinco tentativas por IP/rota para login, cadastro e alteração
 de credencial; três nas rotas OTP; trinta nas demais. Rotas desconhecidas usam
 um único grupo. IPv6 usa /64; clientes atrás do mesmo NAT compartilham limite.
 Uma troca de janela permite a soma dos limites adjacentes em um intervalo curto.
+O login por senha tem ainda dez tentativas por conta e faixa de IP a cada 15
+minutos (`SIGN_IN_PER_ACCOUNT_IP`; IPv4 inteiro, IPv6 /64), de modo que um
+endereço sozinho esgota só a própria cota e o dono entra de outra rede, e um
+teto de cem por conta somando todos os IPs (`SIGN_IN_PER_ACCOUNT`). A chave é o
+e-mail normalizado; as janelas valem para conta existente ou não, e a resposta é
+o mesmo 429. Tentativas espalhadas por muitas faixas ainda podem esgotar o teto
+da conta até a janela seguinte.
 Pedidos de cadastro, reenvio e recuperação têm ainda três solicitações por
-destinatário/minuto, somando todos os IPs, antes de consultar conta ou allowlist.
-O mesmo limite vale para endereços existentes, ausentes e não autorizados.
+destinatário/minuto e dez por destinatário/dia UTC (`ACCOUNT_MAIL_PER_DAY`),
+somando todos os IPs e as rotas de cadastro, reenvio, recuperação e troca de
+e-mail, antes de consultar conta ou allowlist. O mesmo limite vale para
+endereços existentes, ausentes e não autorizados.
 
 Na instalação com clientes (`APP_ENV=installation`), `ACCOUNT_EMAIL_RECIPIENTS=*`
 tira a allowlist: cadastro, recuperação, convite, troca de e-mail e aviso de
@@ -139,11 +148,13 @@ não autorizado, conta ausente ou falha do provedor. Endereços não autorizados
 não criam contas nem enviam e-mail. Respostas de erro na validação de OTP usam
 400 genérico, preservando 429 por excesso de tentativas.
 
-A tela não afirma criação da conta nem envio, e diz o que acontece em cada
-caso sem dizer qual é: "Se ainda não houver uma conta com este e-mail e ele
-estiver autorizado neste painel, enviamos um código de verificação para ele.
-Se você já tem conta, entre ou recupere a senha." Nos perfis locais, que
-aceitam qualquer e-mail, a frase omite a autorização. O reenvio e a
+A tela não afirma criação da conta nem envio, e mostra o mesmo texto em todos
+os casos, sem dizer qual é. Primeiro fala com quem acabou de se cadastrar:
+"Procure o código de verificação de oito dígitos na caixa de entrada de
+<e-mail>. Ele vale por dez minutos." Depois, em texto secundário: "O código só
+chega a e-mail autorizado neste painel. Já tem conta com este e-mail? Entre ou
+recupere a senha.", com os links para o login e a recuperação. Nos perfis
+locais, que aceitam qualquer e-mail, a frase omite a autorização. O reenvio e a
 recuperação seguem o mesmo cuidado ("Se houver uma conta com este e-mail,
 enviamos um código…"). O cadastro continua no mesmo cartão com o campo do
 código e, verificado o e-mail, entra com a senha recém-digitada, mantida só na
@@ -182,7 +193,8 @@ já existentes antes da publicação que passa a exigir verificação. A funçã
 O plugin crossDomain continua transportando `Better-Auth-Cookie` e
 `Set-Better-Auth-Cookie`. Sua representação permanece em `localStorage`, acessível
 a JavaScript. O proxy não transforma esse armazenamento em HttpOnly. A sessão
-expira em sete dias, o JWT em 15 minutos; recuperação revoga sessões anteriores.
+expira em sete dias sem uso e 30 dias depois do login mesmo em uso, o JWT em
+15 minutos; recuperação revoga sessões anteriores.
 Cada consulta confere a sessão no banco, então logout e revogação negam na
 hora, mesmo com um JWT ainda válido. A expiração nega na hora em mutations e
 nas actions que conferem a sessão por conta própria; uma query, e a action que

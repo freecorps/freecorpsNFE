@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
-import { RUNBOOK, alertMail, runbookAnchor } from "./captureSupervisor";
+import { OPERATIONS_RUNBOOK, RUNBOOK, alertMail, runbookAnchor } from "./captureSupervisor";
 import type { Doc, Id } from "./_generated/dataModel";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { captureAttention } from "./lib/captureAttention";
@@ -710,23 +710,210 @@ describe("e-mail operacional", () => {
     expect(JSON.stringify(body)).not.toContain("Empresa sintética");
   });
 
-  it("sem resposta fica incerto, 4xx falha, e nenhum dos dois é reenviado", async () => {
+  /** The pending retries (#693): `deliver` runs scheduled with `retry`, by alert. */
+  const retries = async (f: Fixture) =>
+    (await f.jobs("deliver"))
+      .filter((job) => (job.args[0] as { retry?: boolean }).retry === true)
+      .map((job) => ({
+        alertId: (job.args[0] as { alertId: Id<"captureAlerts"> }).alertId,
+        at: job.scheduledTime,
+      }));
+
+  it("sem resposta fica incerto e nunca é reenviado; enviado também não", async () => {
     const f = await fixture();
     stub(mail);
     const timeout = vi.fn(async () => {
       throw new DOMException("timeout", "TimeoutError");
     });
     vi.stubGlobal("fetch", timeout);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const uncertain = await raised(f, "attention:sintetico:2");
     await f.t.action(internal.captureSupervisor.deliver, { alertId: uncertain });
     await f.t.action(internal.captureSupervisor.deliver, { alertId: uncertain });
+    // Not even a retry call takes it: the provider may have accepted the first e-mail.
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: uncertain, retry: true });
     expect(timeout).toHaveBeenCalledTimes(1);
     expect(await delivery(f, uncertain)).toBe("uncertain");
+    const fetch = ok();
+    vi.stubGlobal("fetch", fetch);
+    const sent = await raised(f, "attention:sintetico:3");
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: sent });
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: sent, retry: true });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await delivery(f, sent)).toBe("sent");
+    expect(await retries(f)).toEqual([]);
+  });
+
+  it("4xx falha e é reenviado uma vez uma hora depois, com outra chave, e para aí (#693)", async () => {
+    const f = await fixture();
+    stub(mail);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const refused = vi.fn(async () => new Response("{}", { status: 403 }));
     vi.stubGlobal("fetch", refused);
-    const failed = await raised(f, "attention:sintetico:3");
+    const failed = await raised(f, "attention:sintetico:10");
+    const first = Date.now();
     await f.t.action(internal.captureSupervisor.deliver, { alertId: failed });
     expect(await delivery(f, failed)).toBe("failed");
+    // An hour after the refusal (the test clock ticks a millisecond per call).
+    expect(await retries(f)).toEqual([
+      { alertId: failed, at: expect.closeTo(first + HOUR, -2) as number },
+    ]);
+    // A repeated first call takes nothing: only the scheduled retry does.
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: failed });
+    expect(refused).toHaveBeenCalledTimes(1);
+    // The provider is back by the retry.
+    f.at(first + HOUR);
+    const fetch = ok();
+    vi.stubGlobal("fetch", fetch);
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: failed, retry: true });
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: failed, retry: true });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await delivery(f, failed)).toBe("sent");
+    const key = (call: unknown[]) =>
+      new Headers((call[1] as RequestInit).headers).get("Idempotency-Key");
+    expect(key(refused.mock.calls[0]!)).toBe(`capture-alert/${failed}`);
+    expect(key(fetch.mock.calls[0]!)).toBe(`capture-alert/${failed}/2`);
+    // Refused twice: the second failure schedules nothing more.
+    vi.stubGlobal("fetch", refused);
+    const twice = await raised(f, "attention:sintetico:11");
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: twice });
+    f.at(Date.now() + HOUR);
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: twice, retry: true });
+    expect(await delivery(f, twice)).toBe("failed");
+    expect(refused).toHaveBeenCalledTimes(3);
+    expect((await retries(f)).filter((job) => job.alertId === twice)).toEqual([
+      expect.objectContaining({ alertId: twice }),
+    ]);
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: twice, retry: true });
+    expect(await delivery(f, twice)).toBe("failed");
+  });
+
+  it("no Email Sending, um endereço recusado depois de outro aceitar não ganha nova tentativa (#693)", async () => {
+    const f = await fixture();
+    stub({
+      ...mail,
+      EMAIL_MODE: "cloudflare",
+      MAIL_API_URL: undefined,
+      MAIL_API_KEY: undefined,
+      CLOUDFLARE_EMAIL_API_TOKEN: "synthetic-provider-token",
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    // The first address took the message and the second bounced: a retry would repeat the first.
+    const bounced = vi.fn(async () =>
+      Response.json({
+        success: true,
+        result: {
+          delivered: ["operacao@operator.invalid"],
+          permanent_bounces: ["plantao@operator.invalid"],
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", bounced);
+    const id = await raised(f, "attention:sintetico:13");
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: id });
+    expect(await delivery(f, id)).toBe("failed");
+    expect(await retries(f)).toEqual([]);
+    expect(bounced).toHaveBeenCalledTimes(1);
+  });
+
+  it("um alerta recusado antes da nova tentativa existir ganha só uma (#693)", async () => {
+    const f = await fixture();
+    stub(mail);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const refused = vi.fn(async () => new Response("{}", { status: 403 }));
+    vi.stubGlobal("fetch", refused);
+    // Claimed by the previous code (no `attempts`) and finished by this one.
+    const id = await f.t.run((ctx) =>
+      ctx.db.insert("captureAlerts", {
+        organizationId: f.scope.organizationId,
+        companyId: f.scope.companyId,
+        kind: "attention",
+        key: "anterior:em-voo",
+        delivery: "sending",
+        sentAt: Date.now(),
+        createdAt: Date.now(),
+      }),
+    );
+    await f.t.mutation(internal.captureSupervisor.finishAlert, {
+      alertId: id,
+      delivery: "failed",
+      nothingSent: true,
+    });
+    expect(await retries(f)).toHaveLength(1);
+    f.at(Date.now() + HOUR);
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: id, retry: true });
+    expect(refused).toHaveBeenCalledTimes(1);
+    expect(await delivery(f, id)).toBe("failed");
+    expect(await retries(f)).toHaveLength(1);
+    const key = new Headers(((refused.mock.calls[0] as unknown[])[1] as RequestInit).headers);
+    expect(key.get("Idempotency-Key")).toBe(`capture-alert/${id}/2`);
+  });
+
+  it("a nova tentativa respeita o teto por hora (#693)", async () => {
+    const f = await fixture();
+    stub(mail);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: 403 })),
+    );
+    const failed = await raised(f, "attention:sintetico:12");
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: failed });
+    f.at(Date.now() + HOUR);
+    await f.t.run(async (ctx) => {
+      for (let n = 0; n < 20; n++)
+        await ctx.db.insert("captureAlerts", {
+          organizationId: f.scope.organizationId,
+          companyId: f.scope.companyId,
+          kind: "attention",
+          key: `teto:${n}`,
+          delivery: "sent",
+          sentAt: Date.now() - 10 * 60_000,
+          createdAt: Date.now() - 10 * 60_000,
+        });
+    });
+    const fetch = ok();
+    vi.stubGlobal("fetch", fetch);
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: failed, retry: true });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await delivery(f, failed)).toBe("suppressed");
+  });
+
+  it("os alertas de operação (#667) têm teto próprio e não seguram o e-mail da captura", async () => {
+    const f = await fixture();
+    stub(mail);
+    const fetch = ok();
+    vi.stubGlobal("fetch", fetch);
+    await f.t.run(async (ctx) => {
+      for (let n = 0; n < 20; n++)
+        await ctx.db.insert("captureAlerts", {
+          organizationId: f.scope.organizationId,
+          companyId: f.scope.companyId,
+          kind: "operation_paused",
+          key: `operacao:${n}`,
+          delivery: "sent",
+          sentAt: Date.now() - 10 * 60_000,
+          createdAt: Date.now() - 10 * 60_000,
+        });
+    });
+    const attention = await raised(f, "attention:sintetico:6");
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: attention });
+    expect(await delivery(f, attention)).toBe("sent");
+    // Another operation alert in the same hour is past its own ceiling.
+    const operation = await f.t.run((ctx) =>
+      ctx.db.insert("captureAlerts", {
+        organizationId: f.scope.organizationId,
+        companyId: f.scope.companyId,
+        kind: "operation_stalled",
+        key: "operacao:nova",
+        delivery: "pending",
+        createdAt: Date.now(),
+      }),
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await f.t.action(internal.captureSupervisor.deliver, { alertId: operation });
+    expect(await delivery(f, operation)).toBe("suppressed");
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("passado o teto por hora, o alerta fica suprimido, registrado e no log", async () => {
@@ -818,7 +1005,7 @@ describe("e-mail operacional", () => {
     );
     // The integration activated it: what to do ends in its resume, as the console says (#607).
     expect(body.text).toContain(
-      "O que fazer: Espere uma hora. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura fiscal. A integração que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe.",
+      "O que fazer: Espere uma hora. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura fiscal. O projeto que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe.",
     );
     expect(body.text).toMatch(
       /^A partir de quando: pode retomar a partir de \d{2}\/\d{2}\/2026 \d{2}:\d{2} \(horário de Brasília\)/m,
@@ -838,7 +1025,7 @@ describe("e-mail operacional", () => {
     expect(body.text).toContain(
       "Último lote: distNSU, cStat 656, NSU pedido 000000000000000, ultNSU 000000000000007, maxNSU 000000000000009",
     );
-    expect(body.text).toContain("captura ativada por integração");
+    expect(body.text).toContain("captura ativada por um projeto");
     expect(body.text).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
     expect(JSON.stringify(body)).not.toContain(CNPJ);
     expect(JSON.stringify(body)).not.toContain("Empresa sintética");
@@ -912,7 +1099,7 @@ describe("e-mail operacional", () => {
     expect(body.text).toContain("sem lacuna conhecida): sim");
     // The integration activated it: what to do is the integration's resume, as the console says.
     expect(body.text).toContain(
-      "O que fazer: Espere o horário da próxima consulta. A integração que ativou a captura precisa retomá-la",
+      "O que fazer: Espere o horário da próxima consulta. O projeto que ativou a captura precisa retomá-la",
     );
     // An alert naming a stream of another company reads nothing of it.
     const foreign = await f.stream({
@@ -1359,8 +1546,8 @@ describe("texto do alerta (#274)", () => {
       "A Receita informou que não há documento depois do último que a captura recebeu (código 589). Nenhum documento foi perdido.",
       "",
       "Risco para documentos: Não: não havia documento depois do último recebido, e o ponto da captura foi mantido.",
-      "Quem age: a empresa. Um Proprietário, Administrador ou Operador retoma no console; numa captura ativada por integração, a integração retoma pela API.",
-      "O que fazer: Retome a captura depois do horário da próxima consulta; ela continua do ponto em que parou. (É o que a empresa lê no console.)",
+      "Quem age: a empresa. Um Proprietário, Administrador ou Operador retoma no painel; numa captura criada por um projeto, o sistema desse projeto retoma pela API.",
+      "O que fazer: Retome a captura depois do horário da próxima consulta; ela continua do ponto em que parou. (É o que a empresa lê no painel.)",
       "A partir de quando: pode retomar a partir de 17/11/2026 12:23 (horário de Brasília), quando termina a espera da Receita.",
     ]);
     expect(text).toContain("captura-fiscal.md#589-consulta-al%C3%A9m-do-%C3%BAltimo-documento");
@@ -1369,7 +1556,7 @@ describe("texto do alerta (#274)", () => {
       "Último lote: consNSU, cStat 589, NSU pedido 000000000000011, ultNSU 000000000000010, maxNSU 000000000000010",
     );
     expect(text).toContain(
-      "Fim da fila confirmado (ultNSU = maxNSU = checkpoint, sem lacuna conhecida): sim",
+      "Fim da fila confirmado (589 no NSU seguinte ao checkpoint, ultNSU e maxNSU no checkpoint ou zerados, sem lacuna conhecida): sim",
     );
   });
 
@@ -1448,6 +1635,40 @@ describe("texto do alerta (#274)", () => {
     expect(quiet.text).toContain("captura-fiscal.md#alertas-da-captura");
   });
 
+  it("os alertas de operação (#667) dizem a operação e apontam a seção do OPERATIONS.md", () => {
+    const operationId = "p".repeat(32) as Id<"operations">;
+    const paused = alertMail({
+      kind: "operation_paused",
+      code: "ATTEMPTS_EXHAUSTED",
+      days: null,
+      streamState: null,
+      organizationId: ids.organizationId,
+      companyId: ids.companyId,
+      streamId: null,
+      operationId,
+      createdAt,
+      stream: null,
+    });
+    expect(paused.subject).toBe("[Freecorps Fiscal] Operação pausada (ATTEMPTS_EXHAUSTED)");
+    expect(paused.text).toMatch(/^Uma operação pausou porque o protocolo desistiu dela/);
+    expect(paused.text).toContain(`Operação: ${operationId}`);
+    expect(paused.text).toContain(encodeURI("OPERATIONS.md#varredura-e-alertas-de-operação"));
+    const stalled = alertMail({
+      kind: "operation_stalled",
+      code: null,
+      days: null,
+      streamState: null,
+      organizationId: ids.organizationId,
+      companyId: ids.companyId,
+      streamId: null,
+      operationId,
+      createdAt,
+      stream: null,
+    });
+    expect(stalled.subject).toBe("[Freecorps Fiscal] Operação parada");
+    expect(stalled.text).toContain("Quem age: a Freecorps.");
+  });
+
   it("cada seção do runbook que o e-mail aponta existe", () => {
     const runbook = readFileSync(join(process.cwd(), RUNBOOK), "utf8");
     const slugs = new Set(
@@ -1470,5 +1691,16 @@ describe("texto do alerta (#274)", () => {
       ...kinds.map((kind) => runbookAnchor({ kind, code: null })),
     ];
     for (const anchor of anchors) expect(slugs, anchor).toContain(anchor);
+    const operations = readFileSync(join(process.cwd(), OPERATIONS_RUNBOOK), "utf8");
+    const operationSlugs = new Set(
+      [...operations.matchAll(/^#{2,4} (.+)$/gm)].map(([, heading]) =>
+        heading!
+          .toLowerCase()
+          .replace(/[^\p{L}\p{N}\s-]/gu, "")
+          .replace(/\s/g, "-"),
+      ),
+    );
+    for (const kind of ["operation_paused", "operation_stalled"] as const)
+      expect(operationSlugs, kind).toContain(runbookAnchor({ kind, code: null }));
   });
 });

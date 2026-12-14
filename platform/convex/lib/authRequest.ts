@@ -51,6 +51,25 @@ const knownRoutes = new Set([
   "/email-otp/request-password-reset",
   "/email-otp/reset-password",
   "/forget-password/email-otp",
+  "/two-factor/enable",
+  "/two-factor/disable",
+  "/two-factor/get-totp-uri",
+  "/two-factor/verify-totp",
+  "/two-factor/verify-backup-code",
+  "/two-factor/generate-backup-codes",
+]);
+/** Routes that check a password or a second-factor code: the tightest IP window. */
+const credentialRoutes = new Set([
+  "/sign-in/email",
+  "/sign-up/email",
+  "/change-password",
+  "/change-email",
+  "/two-factor/enable",
+  "/two-factor/disable",
+  "/two-factor/get-totp-uri",
+  "/two-factor/verify-totp",
+  "/two-factor/verify-backup-code",
+  "/two-factor/generate-backup-codes",
 ]);
 
 export const accountInitiationRoutes = new Set([
@@ -59,6 +78,23 @@ export const accountInitiationRoutes = new Set([
   "/email-otp/request-password-reset",
   "/forget-password/email-otp",
 ]);
+/** Password sign-ins one account accepts per 15 minutes from one IP range. */
+export const SIGN_IN_PER_ACCOUNT_IP = 10;
+/** Password sign-ins one account accepts per 15 minutes, across every IP. */
+export const SIGN_IN_PER_ACCOUNT = 100;
+
+/** The normalized `email` of a JSON body, or null; Better Auth answers a malformed body itself. */
+function emailOf(body: Uint8Array) {
+  try {
+    const input: unknown = JSON.parse(new TextDecoder().decode(body));
+    return input && typeof input === "object" && "email" in input && typeof input.email === "string"
+      ? input.email.trim().toLowerCase() || null
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function accountRequestAccepted() {
   return Response.json(
     { requestAccepted: true, delivery: "unconfirmed" },
@@ -110,11 +146,7 @@ export async function prepareAuthRequest(
   if (!("runMutation" in ctx)) return Response.json({ code: "AUTH_UNAVAILABLE" }, { status: 503 });
   const requestedRoute = path.replace(/^\/api\/auth/, "");
   const route = knownRoutes.has(requestedRoute) ? requestedRoute : "other";
-  const max = route.includes("email-otp")
-    ? 3
-    : ["/sign-in/email", "/sign-up/email", "/change-password", "/change-email"].includes(route)
-      ? 5
-      : 30;
+  const max = route.includes("email-otp") ? 3 : credentialRoutes.has(route) ? 5 : 30;
   const result = await limiter.limit(ctx, "auth-request", {
     key: await digest(`${ip ? ipBucket(ip) : "no-trusted-ip"}|${route}`),
     config: { kind: "fixed window", rate: max, period: 60_000, capacity: max, start: 0 },
@@ -125,6 +157,31 @@ export async function prepareAuthRequest(
       { code: "TOO_MANY_REQUESTS" },
       { status: 429, headers: { "Retry-After": retryAfter, "X-Retry-After": retryAfter } },
     );
+  }
+  // The IP window above cannot see an attack spread over many addresses against one account.
+  // One range spends only its own share of the account, so it cannot lock the owner out alone;
+  // the account-wide ceiling holds a guess spread over many ranges.
+  if (request.method === "POST" && route === "/sign-in/email") {
+    const email = emailOf(body);
+    if (email) {
+      const range = ip ? ipBucket(ip) : "no-trusted-ip";
+      for (const [name, key, rate] of [
+        ["sign-in-account-ip", `${email}|${range}`, SIGN_IN_PER_ACCOUNT_IP],
+        ["sign-in-account", email, SIGN_IN_PER_ACCOUNT],
+      ] as const) {
+        const account = await limiter.limit(ctx, name, {
+          key: await digest(key),
+          config: { kind: "fixed window", rate, capacity: rate, period: 15 * 60_000, start: 0 },
+        });
+        if (!account.ok) {
+          const retryAfter = String(Math.max(1, Math.ceil(account.retryAfter / 1000)));
+          return Response.json(
+            { code: "TOO_MANY_REQUESTS" },
+            { status: 429, headers: { "Retry-After": retryAfter, "X-Retry-After": retryAfter } },
+          );
+        }
+      }
+    }
   }
   if (request.method === "POST" && accountInitiationRoutes.has(requestedRoute)) {
     if (!accounts.enabled) return Response.json({ code: "ACCOUNT_FLOW_DISABLED" }, { status: 400 });
@@ -169,10 +226,26 @@ export async function prepareAuthRequest(
   });
 }
 
+/** Account mail one address may receive per UTC day, across every route and IP. */
+export const ACCOUNT_MAIL_PER_DAY = 10;
+
 export async function limitAccountMail(ctx: GenericCtx<DataModel>, email: string) {
   if (!("runMutation" in ctx)) throw new Error("Account mail requires a write context");
-  return limiter.limit(ctx, "account-mail", {
-    key: await digest(email.trim().toLowerCase()),
+  const key = await digest(email.trim().toLowerCase());
+  const minute = await limiter.limit(ctx, "account-mail", {
+    key,
     config: { kind: "fixed window", rate: 3, capacity: 3, period: 60_000, start: 0 },
+  });
+  if (!minute.ok) return minute;
+  // The minute window alone still lets one inbox receive thousands of messages a day.
+  return limiter.limit(ctx, "account-mail-day", {
+    key,
+    config: {
+      kind: "fixed window",
+      rate: ACCOUNT_MAIL_PER_DAY,
+      capacity: ACCOUNT_MAIL_PER_DAY,
+      period: 86_400_000,
+      start: 0,
+    },
   });
 }

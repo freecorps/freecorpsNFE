@@ -154,8 +154,8 @@ export function EnvironmentSwitchNotice({
       }
       description={
         environment === "production"
-          ? "As notas deste ambiente são reais, com validade fiscal. O console mostra e opera só os dados de Produção."
-          : "A emissão aqui é simulada, sem validade fiscal. O console mostra e opera só os dados do Sandbox."
+          ? "As notas deste ambiente são reais, com validade fiscal. O painel mostra e opera só os dados de Produção."
+          : "A emissão aqui é simulada, sem validade fiscal. O painel mostra e opera só os dados do Sandbox."
       }
     />
   );

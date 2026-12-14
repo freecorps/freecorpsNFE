@@ -5,7 +5,13 @@ import { ConvexError, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { components, internal } from "../_generated/api";
-import { backoff, LEASE_MS, type claimFields, type responseDiagnostic } from "./operationValues";
+import {
+  backoff,
+  ISSUANCE_BACKOFF_BASE_MS,
+  LEASE_MS,
+  type claimFields,
+  type responseDiagnostic,
+} from "./operationValues";
 import { projectAccess } from "./operationAccess";
 import { findCompany } from "./companyAccess";
 import { certificateUsable } from "./certificateAccess";
@@ -16,6 +22,7 @@ import { operationAttention } from "./captureAttention";
 import { originalId } from "./coldArchiveOrigin";
 import { isCaptureKey } from "./captureValues";
 import type { OperationSource } from "./operationSources";
+import { armRecoverySweep, raiseOperationAlert, STOPPED_PAUSES } from "./operationRecovery";
 
 export const poolLimits = { import: 4, capture: 2, webhook: 4, issuance: 2 } as const;
 export const pools = {
@@ -196,6 +203,8 @@ export async function schedule(ctx: MutationCtx, id: Id<"operations">) {
     await ctx.db.patch("operations", id, { workId, recoveryAt });
   }
   await ctx.scheduler.runAt(recoveryAt, internal.operations.recoverOne, { operationId: id });
+  // The backstop of this watchdog (#667): the deployment's sweep, armed while none is scheduled.
+  await armRecoverySweep(ctx);
 }
 type Diagnostic = Infer<typeof responseDiagnostic>;
 /** Bounded copy: media type, at most 20 key names of 64 characters and 10 codes of 8. */
@@ -346,6 +355,10 @@ export async function pauseOperation(
   // to attention with the code and `connection.attention_required`, once (#418).
   if (isSiteCapture(op) && !DECIDED_PAUSES.includes(code))
     await operationAttention(ctx, op, code, cut);
+  // A pause where the protocol gave up waits for a person: Freecorps is told once per pause
+  // (#667). The site's capture already alerts through the stream's attention.
+  else if ((STOPPED_PAUSES as readonly string[]).includes(code))
+    await raiseOperationAlert(ctx, op, "operation_paused", code);
 }
 /**
  * Pause of an attempt that the caller proves sent nothing: a gate, the usage limit, the vault or
@@ -427,7 +440,10 @@ export async function retryOperation(
     await pauseOperation(ctx, op, uncertain ? "RECONCILIATION_REQUIRED" : "ATTEMPTS_EXHAUSTED");
     return;
   }
-  const delay = backoff(op.attempts);
+  const delay = backoff(
+    op.attempts,
+    op.task.workload === "issuance" ? ISSUANCE_BACKOFF_BASE_MS : undefined,
+  );
   await ctx.db.patch("operations", op._id, {
     state: uncertain ? "reconciling" : "retry_wait",
     generation: op.generation + 1,

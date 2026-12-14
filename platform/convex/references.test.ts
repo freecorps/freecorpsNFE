@@ -137,10 +137,11 @@ it("publica uma só geração concorrente, fixa páginas e comprova rollback", a
   await f.publish(first, 2);
   expect((await f.read()).manifest.version).toBe("v1");
   const audit = await f.t.run((ctx) =>
+    // A auditoria não tem mais índice por dataset (#630): nenhuma função a lê por ele.
     ctx.db
       .query("referenceAudit")
-      .withIndex("by_dataset", (q) => q.eq("dataset", "ncm"))
-      .take(10),
+      .take(10)
+      .then((rows) => rows.filter((row) => row.dataset === "ncm")),
   );
   expect(audit).toHaveLength(3);
   expect(audit[2]?.previousVersionId).not.toBe(first);
@@ -335,6 +336,47 @@ it("consulta humana exige sessão e acesso à empresa, inclusive após remoção
   );
   await f.t.run((ctx) => ctx.db.patch("memberships", member, { state: "removed" }));
   await expect(actor.query(api.references.search, input)).rejects.toThrow();
+});
+it("no painel, tabela sem versão publicada é um estado, só depois do acesso; a REST mantém o erro", async () => {
+  const f = await fixture();
+  const input = {
+    organizationId: f.scope.organizationId,
+    companyId: f.scope.companyId,
+    dataset: "ncm" as const,
+    date: f.args.date,
+    contextKey: "test",
+  };
+  // Without a session the access check answers first, as before the table exists.
+  await expect(f.t.query(api.references.search, input)).rejects.toThrow();
+  const { user, client: actor } = await signedIn(f.t, {
+    name: "Referências",
+    email: "references-unavailable@development.invalid",
+  });
+  await expect(actor.query(api.references.search, input)).rejects.toThrow();
+  const now = Date.now();
+  await f.t.run((ctx) =>
+    ctx.db.insert("memberships", {
+      organizationId: f.scope.organizationId,
+      authUserId: user._id,
+      name: "Referências",
+      email: user.email,
+      role: "owner",
+      state: "active",
+      version: 1,
+      joinedAt: now,
+      updatedAt: now,
+    }),
+  );
+  expect(await actor.query(api.references.search, input)).toEqual({
+    unavailable: true,
+    dataset: "ncm",
+    date: f.args.date,
+  });
+  // A malformed query is still refused, not hidden behind the missing table.
+  await expect(actor.query(api.references.search, { ...input, date: "ontem" })).rejects.toThrow(
+    "INVALID_QUERY",
+  );
+  await expect(f.read()).rejects.toThrow("REFERENCE_UNAVAILABLE");
 });
 it("CFOP publica título, nota e indicadores da IT e recusa linha fora do formato", async () => {
   const f = await fixture();

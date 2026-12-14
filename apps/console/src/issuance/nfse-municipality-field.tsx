@@ -34,6 +34,7 @@ export function MunicipalityName({
     code,
   });
   if (result === undefined) return <>Conferindo o código na tabela de municípios…</>;
+  if ("unavailable" in result) return <>{TABLE_UNAVAILABLE}</>;
   const lookup = "entry" in result ? result : null;
   return lookup?.entry ? (
     <>
@@ -68,6 +69,7 @@ function MunicipalityOptions({
     limit: 20,
   });
   if (result === undefined) return <p className="ui-help">Buscando municípios…</p>;
+  if ("unavailable" in result) return <p className="ui-help">{TABLE_UNAVAILABLE}</p>;
   const state = company.address.state;
   const rows = ("page" in result ? result.page : []).filter((row) => row.state === state);
   if (!rows.length)
@@ -88,17 +90,14 @@ function MunicipalityOptions({
     </ul>
   );
 }
-/** The municipality table is optional here: without it, the code is typed by hand. */
+const TABLE_UNAVAILABLE =
+  "Tabela de municípios indisponível agora; confira o código IBGE na fonte oficial.";
+/**
+ * The municipality table is optional here: without it, the code is typed by hand. A table not
+ * yet published comes as a value; the boundary keeps the same answer for a failed query.
+ */
 export function TableBoundary({ children }: { children: ReactNode }) {
-  return (
-    <ErrorBoundary
-      fallback={
-        <>Tabela de municípios indisponível agora; confira o código IBGE na fonte oficial.</>
-      }
-    >
-      {children}
-    </ErrorBoundary>
-  );
+  return <ErrorBoundary fallback={<>{TABLE_UNAVAILABLE}</>}>{children}</ErrorBoundary>;
 }
 export function MunicipalityField({
   org,

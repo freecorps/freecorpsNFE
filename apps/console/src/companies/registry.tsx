@@ -2,6 +2,7 @@ import { UsageErrorNotice, UsageGuidance, isUsageCode } from "../billing/usage-e
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
+import { useOperation } from "../operations/use-operation";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
@@ -9,6 +10,7 @@ import type { RegistryLookup } from "@freecorps/contracts/registry";
 import { messageForError } from "../lib/errors";
 import type { Organization } from "../organizations/organizations";
 import { useNow } from "../lib/product-components";
+import { formatDateTimeSeconds } from "../lib/format";
 import {
   Button,
   Callout,
@@ -28,8 +30,9 @@ export const registryLabels = {
   unavailable: "Fonte indisponível",
   unsupported_format: "Formato não suportado pela fonte",
 };
+/** Com segundos: a próxima consulta libera no instante exato, não no começo do minuto. */
 const date = (value: number | null) =>
-  value === null ? "Não informada" : new Date(value).toLocaleString("pt-BR");
+  value === null ? "Não informada" : formatDateTimeSeconds(value);
 type Company = NonNullable<FunctionReturnType<typeof api.companies.get>>;
 export function Registry({
   org,
@@ -171,7 +174,7 @@ export function Registry({
 }
 /** Failure other than a quota or plan refusal, which `UsageErrorNotice` explains by role. */
 const registryMessages: Record<string, string> = {
-  RATE_LIMITED: "Limite atingido. Aguarde um minuto e tente novamente.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
   COMPANY_CHANGED: "Os dados mudaram. Confira a nova versão antes de confirmar.",
   REGISTRY_CHANGED: "Os dados mudaram. Confira a nova versão antes de confirmar.",
 };
@@ -197,7 +200,7 @@ function Refresh({
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const operation = useQuery(api.operations.get, operationId ? { operationId } : "skip");
+  const operation = useOperation(operationId);
   const now = useNow(refreshAfter);
   const waiting = refreshAfter !== null && refreshAfter > now;
   const pending =

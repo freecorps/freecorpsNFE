@@ -16,6 +16,7 @@ export const markdownElements = [
   "details",
   "Environments",
   "ErrorCodes",
+  "ErrorReasons",
   "kbd",
   "li",
   "Op",

@@ -11,6 +11,13 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { useAsyncAction, useSecretOnce } from "../lib/async-action";
+import {
+  organizationDraftScope,
+  sendDraft,
+  useFormDraft,
+  type DraftValues,
+} from "../lib/form-drafts";
+import { ShortDraftNotices } from "../lib/short-draft-notices";
 import { OneTimeSecret, ScopePicker, scopeLabels } from "./integration-controls";
 import {
   quickstartCompanies,
@@ -37,6 +44,8 @@ import {
   errorText,
   text,
 } from "./project-common";
+import { projectArgs } from "../lib/page-queries";
+import { useRecentLogin } from "../session/recent-login";
 
 // "Conectar meu sistema" (#512): project, company grants and a key in one guided path, through the
 // same mutations as the separate screens. Only the project id goes in the address; every step is
@@ -484,9 +493,9 @@ export function ConnectSystem({ org, contextKey, projectId }: Props & { projectI
   return (
     <Page>
       <PageHeader
-        eyebrow="Integrações"
+        eyebrow="Projetos"
         title="Conectar meu sistema"
-        description="Crie o projeto do aplicativo, conceda as empresas e gere a chave de API, até a primeira chamada. Você pode sair e voltar: o que já foi salvo continua aqui."
+        description="Crie o projeto do seu sistema, conceda as empresas e gere a chave de API, até a primeira chamada. Você pode sair e voltar: o que já foi salvo continua aqui."
       />
       <div className="gestao-stack">
         {projectId ? (
@@ -502,22 +511,38 @@ export function ConnectSystem({ org, contextKey, projectId }: Props & { projectI
   );
 }
 
+const noProject: DraftValues<"connect-project"> = {
+  name: "",
+  externalReference: "",
+  referenceEdited: 0,
+};
 function ProjectStep({ org }: { org: Organization }) {
   const create = useMutation(api.projects.create),
     navigate = useNavigate();
   const { busy, run, notice } = useStepAction(org);
-  const [name, setName] = useState(""),
-    [reference, setReference] = useState<string | null>(null);
+  // What the person typed survives a drop that unmounts the step (#673), only in this tab. The
+  // reference follows the suggestion from the name until the person edits it.
+  const draft = useFormDraft("connect-project", organizationDraftScope(org), {
+    version: 0,
+    values: noProject,
+  });
+  const { name } = draft.values,
+    reference = draft.values.referenceEdited ? draft.values.externalReference : suggestSlug(name);
+  // A send from before the drop, still without an answer: nothing to edit or resend until it comes.
+  const waiting = draft.saving && !busy;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    await run(async (current) => {
-      const result = await create({
-        organizationId: org.id,
-        name: text(form, "name"),
-        externalReference: text(form, "reference"),
-      });
-      if (!current()) return;
+    if (busy || draft.saving) return;
+    const page = window.location.pathname;
+    await run(async () => {
+      // The same reference and name reopen the existing project instead of a duplicate.
+      const result = await sendDraft(
+        draft,
+        () => create({ organizationId: org.id, name, externalReference: reference }),
+        errorText,
+      );
+      // Continues only if the person still is on this step, even after a remount.
+      if (window.location.pathname !== page) return;
       arrivals.set(result.projectId, result.reused);
       // The id goes in the address so a reload or a later visit resumes this project.
       await navigate({
@@ -534,23 +559,27 @@ function ProjectStep({ org }: { org: Organization }) {
   return (
     <Card
       title="1. Projeto"
-      description="Um projeto por aplicativo que chama a API. As chaves pertencem a ele."
+      description="Um projeto por sistema que chama a API. As chaves pertencem a ele."
     >
-      <form className="ui-form" onSubmit={submit} aria-busy={busy}>
-        <FormField id="connect-name" label="Nome do aplicativo">
+      <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting}>
+        <ShortDraftNotices
+          draft={draft}
+          waiting={waiting ? "Aguardando o servidor confirmar a criação do projeto." : null}
+        />
+        <FormField id="connect-name" label="Nome do projeto">
           <Input
             id="connect-name"
             name="name"
             required
             maxLength={100}
             value={name}
-            disabled={busy}
-            onChange={(e) => setName(e.target.value)}
+            disabled={busy || waiting}
+            onChange={(e) => draft.edit({ ...draft.values, name: e.target.value })}
           />
         </FormField>
         <FormField
           id="connect-reference"
-          label="Referência do aplicativo"
+          label="Referência do sistema"
           help="Sugerida pelo nome; ajuste antes de criar. Ela não muda depois. A mesma referência com o mesmo nome reabre o projeto existente, sem criar outro."
         >
           <Input
@@ -558,14 +587,22 @@ function ProjectStep({ org }: { org: Organization }) {
             name="reference"
             required
             maxLength={80}
-            value={reference ?? suggestSlug(name)}
-            disabled={busy}
-            onChange={(e) => setReference(e.target.value)}
+            value={reference}
+            disabled={busy || waiting}
+            onChange={(e) =>
+              draft.edit({ ...draft.values, externalReference: e.target.value, referenceEdited: 1 })
+            }
           />
         </FormField>
         {notice}
         <div>
-          <Button type="submit" variant="primary" loading={busy} loadingLabel="Criando…">
+          <Button
+            type="submit"
+            variant="primary"
+            loading={busy}
+            loadingLabel="Criando…"
+            disabled={waiting}
+          >
             Criar projeto e continuar
           </Button>
         </div>
@@ -575,7 +612,7 @@ function ProjectStep({ org }: { org: Organization }) {
 }
 
 function ConnectProject({ org, contextKey, projectId }: Props & { projectId: string }) {
-  const project = useQuery(api.projects.get, { organizationId: org.id, projectId, contextKey });
+  const project = useQuery(api.projects.get, projectArgs({ org, contextKey }, projectId));
   const [arrival] = useState(() => {
     const reused = arrivals.get(projectId);
     arrivals.delete(projectId);
@@ -586,13 +623,14 @@ function ConnectProject({ org, contextKey, projectId }: Props & { projectId: str
     return (
       <Callout
         tone="warning"
-        title="Projeto indisponível."
+        title="Projeto indisponível"
         headingLevel={2}
         actions={
           <Link
             className="ui-link"
             to="/app/$organizationSlug/developer/$developerSection"
             params={{ organizationSlug: org.slug, developerSection: "connect" }}
+            activeOptions={{ exact: true }}
           >
             Começar com um projeto novo
           </Link>
@@ -818,7 +856,7 @@ function ConnectSteps({
             ? `${companies(targets.length)} em ${environmentLabel[environment]}`
             : null,
           plan.keyDone && key ? `Chave ${key.name} ativa` : null,
-          "Ainda não confirmada pelo console: rode a primeira chamada com a chave.",
+          "Ainda não confirmada pelo painel: rode a primeira chamada com a chave.",
         ]}
       />
       <div role="status" className="ui-visually-hidden">
@@ -827,7 +865,7 @@ function ConnectSteps({
       <Card
         title="2. Empresas e permissões"
         titleRef={plan.current === 1 ? step.heading : undefined}
-        description="O que o aplicativo poderá fazer, com quais empresas e em qual ambiente. Uma concessão que já existe só muda depois da sua confirmação."
+        description="O que o projeto poderá fazer, com quais empresas e em qual ambiente. Uma concessão que já existe só muda depois da sua confirmação."
       >
         <form className="ui-form" onSubmit={save} aria-busy={apply.busy}>
           {secret.secret ? (
@@ -1022,7 +1060,7 @@ function ConnectSteps({
                 </SectionLink>
               }
             >
-              A chave existe, mas a integração só está pronta quando a primeira chamada der certo.
+              A chave existe, mas o sistema só está conectado quando a primeira chamada der certo.
               Importe o XML sintético da empresa de demonstração com o exemplo da aba Primeira
               chamada.
             </Callout>
@@ -1127,6 +1165,7 @@ function KeyStep({
   heading: Ref<HTMLHeadingElement> | undefined;
 }) {
   const create = useAction(api.keys.create);
+  const { guard, dialog } = useRecentLogin();
   const { busy, run, notice } = action;
   const [another, setAnother] = useState(false);
   const [name, setName] = useState<string | null>(null);
@@ -1145,7 +1184,7 @@ function KeyStep({
     const form = new FormData(event.currentTarget);
     const failed = await run(() =>
       secret.receive(async () => {
-        const result = await create({
+        const keyArgs = {
           organizationId: org.id,
           projectId: project.id,
           name: text(form, "name"),
@@ -1153,7 +1192,8 @@ function KeyStep({
           environment,
           companyIds: chosen.map((c) => c.companyId),
           expiresAt: Date.now() + Number(text(form, "days")) * 86400_000,
-        });
+        };
+        const result = await guard(() => create(keyArgs));
         return result.secretOnce;
       }),
     );
@@ -1270,6 +1310,7 @@ function KeyStep({
           </form>
         ) : null}
       </div>
+      {dialog}
     </Card>
   );
 }

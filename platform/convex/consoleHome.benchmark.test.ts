@@ -12,10 +12,12 @@ import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
 import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
 
 /**
- * Reads of `consoleHome.summary` (#285) at the limits it allows: 10 reachable companies (plus
+ * Reads of the Início's two queries, `consoleHome.summary` (#285) and `consoleHome.alerts`, the
+ * bell's, which the Início shares (#569), at the limits they allow: 10 reachable companies (plus
  * one that only marks `truncated`), 101 issuances and 101 received documents of the month and
  * 6 imports of 20 files per company. The rows are clones of records produced by the real
- * importer and by `buildSnapshot`, so their sizes are those of production rows.
+ * importer and by `buildSnapshot`, so their sizes are those of production rows. The ceilings in
+ * `budget.json` are the "tudo no limite" reads measured in #569 plus 10%.
  */
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 9, 15, 15);
@@ -29,6 +31,9 @@ const LIMITS = benchmarkLimits("consoleHome", [
   "bytesRead",
   "documentsRead",
   "databaseQueries",
+  "alertsBytesRead",
+  "alertsDocumentsRead",
+  "alertsDatabaseQueries",
 ] as const);
 
 beforeEach(() => {
@@ -74,33 +79,40 @@ const summaryArgs = {
   contextKey: v.string(),
 };
 type SummaryArgs = { organizationId: Id<"organizations">; monthStart: number; asOf: number };
-const handler = (
-  home.summary as unknown as {
-    _handler: (ctx: QueryCtx, args: SummaryArgs) => Promise<unknown>;
-  }
-)._handler;
+const handlerOf = (fn: unknown) =>
+  (fn as { _handler: (ctx: QueryCtx, args: SummaryArgs) => Promise<unknown> })._handler;
 
 async function scenario(shape: Shape) {
-  let last: Metrics | null = null;
+  const last: { summary: Metrics | null; alerts: Metrics | null } = {
+    summary: null,
+    alerts: null,
+  };
   // Same handler, measured from inside the transaction: auth is included, as in the console.
-  const measured = query({
-    args: summaryArgs,
-    handler: async (ctx, args) => {
-      const begun = performance.now();
-      const result = await handler(ctx, args);
-      const ms = performance.now() - begun;
-      const metrics = await ctx.meta.getTransactionMetrics();
-      last = {
-        databaseQueries: metrics.databaseQueries.used,
-        documentsRead: metrics.documentsRead.used,
-        bytesRead: metrics.bytesRead.used,
-        ms,
-      };
-      return result;
-    },
-  });
+  const measured = (name: keyof typeof last) => {
+    const handler = handlerOf(home[name]);
+    return query({
+      args: summaryArgs,
+      handler: async (ctx, args) => {
+        const begun = performance.now();
+        const result = await handler(ctx, args);
+        const ms = performance.now() - begun;
+        const metrics = await ctx.meta.getTransactionMetrics();
+        last[name] = {
+          databaseQueries: metrics.databaseQueries.used,
+          documentsRead: metrics.documentsRead.used,
+          bytesRead: metrics.bytesRead.used,
+          ms,
+        };
+        return result;
+      },
+    });
+  };
   const f = await fixture({
-    "../../platform/convex/consoleHome.ts": async () => ({ ...home, summary: measured }),
+    "../../platform/convex/consoleHome.ts": async () => ({
+      ...home,
+      summary: measured("summary"),
+      alerts: measured("alerts"),
+    }),
   });
   const owner = await actor(f);
   await f.t.run(async (ctx) => {
@@ -345,31 +357,47 @@ async function scenario(shape: Shape) {
         state: "failed",
       });
     });
-  const runs: Metrics[] = [];
+  const runs: { summary: Metrics; alerts: Metrics }[] = [];
+  const args = {
+    organizationId: f.scope.organizationId,
+    monthStart: MONTH_START,
+    asOf: NOW,
+    contextKey: "benchmark-285",
+  };
   let summary: Awaited<ReturnType<typeof owner.client.query<typeof api.consoleHome.summary>>>;
+  let alerts: Awaited<ReturnType<typeof owner.client.query<typeof api.consoleHome.alerts>>>;
   for (let run = 0; run < 5; run++) {
-    summary = await owner.client.query(api.consoleHome.summary, {
-      organizationId: f.scope.organizationId,
-      monthStart: MONTH_START,
-      asOf: NOW,
-      contextKey: "benchmark-285",
-    });
-    runs.push(last!);
+    summary = await owner.client.query(api.consoleHome.summary, args);
+    alerts = await owner.client.query(api.consoleHome.alerts, args);
+    runs.push({ summary: last.summary!, alerts: last.alerts! });
   }
-  const ms = runs.map((run) => run.ms).sort((a, b) => a - b)[2]!;
+  const median = (name: "summary" | "alerts") =>
+    Math.round(runs.map((run) => run[name].ms).sort((a, b) => a - b)[2]!);
   // Five imports per company are counted; the sixth only marks the month partial.
-  expect(summary!.month?.failedImports).toBe(shape.imports === "failed" ? 50 : 0);
+  expect(alerts!.failedImports).toBe(shape.imports === "failed" ? 50 : 0);
   expect(summary!.companies).toEqual({ count: 10, truncated: true });
   if (shape.production) {
     // 100 counted per company, the 101st only marks the month partial.
     expect(summary!.month?.production).toEqual({ received: 1000 });
-    expect(summary!.pending.filter((item) => item.kind === "capture-attention")).toHaveLength(10);
+    expect(alerts!.pending.filter((item) => item.kind === "capture-attention")).toHaveLength(10);
   } else expect(summary!.month?.production).toBeNull();
-  return { ...runs[0]!, ms: Math.round(ms) };
+  const s = { ...runs[0]!.summary, ms: median("summary") };
+  const a = { ...runs[0]!.alerts, ms: median("alerts") };
+  return {
+    summary: s,
+    alerts: a,
+    // The Início subscribes both: `alerts` is the one the shell's bell already holds.
+    home: {
+      databaseQueries: s.databaseQueries + a.databaseQueries,
+      documentsRead: s.documentsRead + a.documentsRead,
+      bytesRead: s.bytesRead + a.bytesRead,
+      ms: s.ms + a.ms,
+    },
+  };
 }
 
 it("measures the Início summary at the limits it allows", async () => {
-  const results: Record<string, Metrics> = {
+  const results: Record<string, Awaited<ReturnType<typeof scenario>>> = {
     "só a preparação": await scenario({}),
     "emissões autorizadas": await scenario({ issuances: "authorized" }),
     "emissões em processamento": await scenario({ issuances: "processing" }),
@@ -388,9 +416,11 @@ it("measures the Início summary at the limits it allows", async () => {
     mkdirSync(".ci-results/285", { recursive: true });
     writeFileSync(".ci-results/285/summary.json", JSON.stringify(results, null, 2) + "\n");
   }
-  const all = results["tudo no limite"]!;
-  // The query stays well inside a Convex transaction (16 MiB, 32 000 documents, 4 096 ranges).
-  expect(all.bytesRead).toBeLessThan(LIMITS.bytesRead);
-  expect(all.documentsRead).toBeLessThan(LIMITS.documentsRead);
-  expect(all.databaseQueries).toBeLessThan(LIMITS.databaseQueries);
+  const { summary, alerts } = results["tudo no limite"]!;
+  expect(summary.bytesRead).toBeLessThan(LIMITS.bytesRead);
+  expect(summary.documentsRead).toBeLessThan(LIMITS.documentsRead);
+  expect(summary.databaseQueries).toBeLessThan(LIMITS.databaseQueries);
+  expect(alerts.bytesRead).toBeLessThan(LIMITS.alertsBytesRead);
+  expect(alerts.documentsRead).toBeLessThan(LIMITS.alertsDocumentsRead);
+  expect(alerts.databaseQueries).toBeLessThan(LIMITS.alertsDatabaseQueries);
 });

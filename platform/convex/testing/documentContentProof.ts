@@ -42,6 +42,33 @@ export const seed = internalMutation({
       recipient: null,
       total: "1.00",
     };
+    // A CT-e as `importWorker` stores it (#560): the parser's fields, decimals exact.
+    const transport = {
+      kind: "transport",
+      number: "1",
+      series: "1",
+      issuedAt: common.issuedAt,
+      environment: "2",
+      cfop: "5353",
+      operation: "Prestação sintética",
+      purpose: "0",
+      modal: "01",
+      start: null,
+      end: null,
+      issuer,
+      sender: null,
+      shipper: null,
+      receiver: null,
+      recipient: null,
+      taker: { role: null, party: null },
+      values: { total: decimal("1.00"), net: null, receivable: decimal("1.00"), components: [] },
+      taxes: [],
+      ibsCbs: null,
+      documentTotal: null,
+      nfeKeys: [],
+      complementedKeys: [],
+      protocol: null,
+    } as const;
     const documents = {
       "55": {
         ...common,
@@ -64,6 +91,16 @@ export const seed = internalMutation({
         operation: "Venda sintética",
         protocol: null,
         totals: [],
+      },
+      "57": {
+        ...transport,
+        key: "35260911222333000181570010000000691123456780",
+        serviceType: "0",
+      },
+      "67": {
+        ...transport,
+        key: "35260911222333000181670010000000691123456780",
+        serviceType: "6",
       },
       nfse: {
         ...common,

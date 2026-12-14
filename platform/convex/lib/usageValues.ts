@@ -68,6 +68,11 @@ export function planLimit(
   return plan.limits[metric];
 }
 /**
+ * The Sandbox plan (#708): zero new notes a month in Production, so it brings nothing into
+ * Production, by import, capture or issuance; the refusal is PLAN_REQUIRED, as without a plan.
+ */
+export const productionExcluded = (plan: { limits: PlanLimits } | null) => plan?.limits.notes === 0;
+/**
  * The notes quota that gates a new admission of `metric` in `environment`, or null. The notes are
  * the production `documents` (one per `fiscalDocuments`, so per company and key): a summary, the
  * full XML and events of the same key count once, the same key in two companies counts twice.
@@ -104,6 +109,17 @@ export const planFields = {
 /** Whether the plan's term has ended at `now`; a plan without `endsAt` never ends. */
 export function planEnded(plan: { endsAt: number | null }, now: number) {
   return plan.endsAt !== null && plan.endsAt <= now;
+}
+/**
+ * The first of `marks` after `asOf`, or null. A query that reads the console's `asOf` (#45)
+ * answers it as `changesAt`: until then, the passing of time alone does not change its answer,
+ * so the console keeps one subscription and asks again only at that instant (#567).
+ */
+export function nextMark(asOf: number, marks: Array<number | null | undefined>) {
+  let next: number | null = null;
+  for (const mark of marks)
+    if (typeof mark === "number" && mark > asOf && (next === null || mark < next)) next = mark;
+  return next;
 }
 /** The civil UTC month of `now`, `AAAA-MM`: billing months. Quotas use `quotaPeriod`. */
 export function usagePeriod(now: number) {

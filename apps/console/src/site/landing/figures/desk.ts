@@ -58,10 +58,12 @@ export function desk(): Figure {
 
   // Phone lying flat to the right; it lights when the authorization arrives.
   s += box(78, 18, 32, 12, 22, 1.6);
+  // It lights as a copy that fades in over the dark screen (#695).
   s += rect(TOP(79, 19, 33.6), 10, 20, "glass phone", 1.4);
+  s += rect(TOP(79, 19, 33.6), 10, 20, "glass phone phone-on", 1.4);
   s += on(
     TOP(79, 19, 33.6),
-    `<g class="note-card"><rect class="note-bg" x="1.2" y="3" width="7.6" height="5" rx="0.8"/>` +
+    `<g class="note-card moves"><rect class="note-bg" x="1.2" y="3" width="7.6" height="5" rx="0.8"/>` +
       `<polyline class="tick-dark" points="2.4,5.6 3.4,6.6 5,4.6"/><line class="ink dark" x1="5.8" y1="5.6" x2="7.6" y2="5.6"/></g>` +
       `<line class="detail" x1="3.5" y1="18.2" x2="6.5" y2="18.2"/>`,
   );
@@ -75,7 +77,7 @@ export function desk(): Figure {
   );
   s += on(
     FRONT(8, 36, 46),
-    `<path class="steam s1" d="M4 0c-2 -3 2 -5 0 -8s2 -5 0 -8"/><path class="steam s2" d="M8 0c-2 -3 2 -5 0 -8s2 -5 0 -8"/>`,
+    `<g class="moves"><path class="steam s1" d="M4 0c-2 -3 2 -5 0 -8s2 -5 0 -8"/><path class="steam s2" d="M8 0c-2 -3 2 -5 0 -8s2 -5 0 -8"/></g>`,
   );
 
   return { name: "desk", svg: s, viewBox: k.viewBox };

@@ -384,7 +384,7 @@ it("importação admitida antes do vencimento conclui versões e itens após a v
   const version = (await f.t.run((ctx) =>
     ctx.db
       .query("documentVersions")
-      .withIndex("by_operationId", (q) => q.eq("operationId", confirmed.operationId))
+      .withIndex("by_operationId_entryIndex", (q) => q.eq("operationId", confirmed.operationId))
       .first(),
   ))!;
   expect(version.state).toBe("complete");

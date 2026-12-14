@@ -396,7 +396,7 @@ describe("rascunho do cadastro (#31)", () => {
     // A disconnect unmounts the organization's pages; the reconnect mounts them again.
     first.unmount();
     renderCompany();
-    expect(screen.getByText("Recuperamos as alterações que você ainda não salvou.")).toBeTruthy();
+    expect(screen.getByText("Recuperamos as alterações que você ainda não salvou")).toBeTruthy();
     expect(nameField().value).toBe("Oficina Renovada");
     expect(document.activeElement).not.toBe(nameField());
     await act(async () => {
@@ -419,7 +419,7 @@ describe("rascunho do cadastro (#31)", () => {
     renderCompany();
     fireEvent.click(screen.getByRole("button", { name: "Descartar estas alterações" }));
     expect(nameField().value).toBe("Oficina Sintética");
-    expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou.")).toBeNull();
+    expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou")).toBeNull();
   });
 
   it("cancelar a edição não deixa nada para recuperar", () => {
@@ -445,7 +445,7 @@ describe("rascunho do cadastro (#31)", () => {
     serverSaves(view, "Oficina Deles");
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain(
-      "Outra sessão salvou o cadastro desta empresa enquanto você editava.",
+      "Outra sessão salvou o cadastro desta empresa enquanto você editava",
     );
     expect(alert.textContent).toContain("Nada foi sobrescrito.");
     // Mine stays on screen; saving waits for a decision.
@@ -536,7 +536,7 @@ describe("rascunho do cadastro (#31)", () => {
       expect(screen.queryByRole("alert")).toBeNull();
       await act(async () => answer.resolve());
       expect(screen.queryByRole("alert")).toBeNull();
-      expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou.")).toBeNull();
+      expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou")).toBeNull();
       expect(screen.getByLabelText<HTMLInputElement>("CEP").value).toBe("13010999");
       expect(saveButton().disabled).toBe(false);
       cleanup();
@@ -550,7 +550,7 @@ describe("rascunho do cadastro (#31)", () => {
       await act(async () => answer.reject(new Error("COMPANY_CHANGED")));
       renderCompany();
       expect(screen.getByRole("alert").textContent).toContain(
-        "Outra sessão salvou o cadastro desta empresa enquanto você editava.",
+        "Outra sessão salvou o cadastro desta empresa enquanto você editava",
       );
       expect(nameField().value).toBe("Oficina Renovada");
     });
@@ -561,7 +561,7 @@ describe("rascunho do cadastro (#31)", () => {
     editName("Oficina Renovada");
     state.company = null;
     view.rerender(<Companies org={org()} contextKey="k" companyId="c1" />);
-    expect(screen.getByRole("heading", { name: "Empresa indisponível." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Empresa indisponível" })).toBeTruthy();
     // Access comes back: the company opens, the draft does not.
     state.company = declared();
     view.rerender(<Companies org={org()} contextKey="k" companyId="c1" />);

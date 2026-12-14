@@ -13,6 +13,7 @@ const tooling = [
   "apps/console/e2e/**/*.test.ts",
   ".agents/skills/*/scripts/*.test.ts",
   "apps/docs/scripts/**/*.test.ts",
+  "apps/docs/app/**/*.test.ts",
   "tests/{worktree,validation,ci.,fixtureCorpus}*.test.ts",
 ];
 const benchmarks = ["platform/**/*.benchmark.test.ts", "tests/**/*.benchmark.test.ts"];
@@ -298,6 +299,20 @@ export function areaFiles(area) {
   const project = testProjects.find(({ name }) => name === area);
   if (!project) throw new Error(`Unknown test area: ${area}`);
   return filesOf(project);
+}
+
+/**
+ * Globs dos arquivos de teste da área, como entrada de cache das tarefas
+ * `test:<área>` e `ci:test:<área>` (vite.config.ts). O rastreamento automático
+ * não vê um teste novo quando a listagem da pasta dele está fora das entradas
+ * (`!packages/*` e `!apps/*` em `generated`), e a tarefa repetia o recibo sem o
+ * arquivo (#598). Com o glob, criar ou apagar um teste da área muda a chave.
+ * Os `exclude` ficam de fora: um negativo tiraria também o que a execução lê.
+ */
+export function areaInputs(area) {
+  const project = testProjects.find(({ name }) => name === area);
+  if (!project) throw new Error(`Unknown test area: ${area}`);
+  return [...project.include];
 }
 
 /** `vp test run` com todos os projetos do Vitest de uma área. */

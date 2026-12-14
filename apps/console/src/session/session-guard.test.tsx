@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
@@ -15,7 +15,12 @@ const state = vi.hoisted(() => ({
   clearAuth: vi.fn(),
   leave: vi.fn(),
   /** Better Auth's session store, as `useSession` reads it. */
-  authSession: {} as { data: unknown; isPending: boolean; error: { status: number } | null },
+  authSession: {} as {
+    data: unknown;
+    isPending: boolean;
+    isRefetching?: boolean;
+    error: { status: number } | null;
+  },
 }));
 vi.mock("./auth", () => ({
   authClient: { signOut: state.signOut, useSession: () => state.authSession },
@@ -49,6 +54,7 @@ vi.mock("convex/react", async (original) =>
       }
     },
     useConvexAuth: () => ({ isAuthenticated: state.authenticated, isLoading: state.loading }),
+    useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
     useQuery: (reference: Parameters<typeof getFunctionName>[0], args: unknown) => {
       if (args === "skip") return undefined;
       const name = getFunctionName(reference);
@@ -91,7 +97,9 @@ vi.mock("@tanstack/react-router", async (original) => ({
       children as never,
     ),
 }));
-import { ProtectedLayout } from "./session-layout";
+import { PagePending, Pending } from "./session-layout";
+import { ProtectedLayout } from "./protected-layout";
+import { PageSkeleton } from "../ui/layout";
 import { discardDrafts, hasDraft, useFormDraft } from "../lib/form-drafts";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
@@ -177,7 +185,7 @@ it("hands the account to the same shell once session and profile answered", () =
 it("ignores the profile's refusal when the session is gone, and throws it when it matters", () => {
   state.profile = new Error("UNAUTHENTICATED");
   // An ended session: the session message, not the error page.
-  expect(renderToString(createElement(ProtectedLayout))).toContain("Sua sessão não é mais válida.");
+  expect(renderToString(createElement(ProtectedLayout))).toContain("Sua sessão não é mais válida");
   // A product account whose profile is refused (e-mail not verified): the error, as before.
   state.session = { name: "Ana Sintética", role: null };
   expect(() => renderToString(createElement(ProtectedLayout))).toThrow("UNAUTHENTICATED");
@@ -189,14 +197,14 @@ it("shows the login prompt, not the shell, when the stored session no longer exi
   state.session = undefined;
   window.history.replaceState(null, "", "/app/equipe");
   const html = renderToString(createElement(ProtectedLayout));
-  expect(html).toContain("Entre para continuar.");
+  expect(html).toContain("Entre para continuar");
   expect(html).not.toContain("data-shell");
 });
 
 it("ends a token the server no longer accepts instead of sending it to the login", () => {
   // The login would see the authenticated transport and send the person back: no loop.
   const html = renderToString(createElement(ProtectedLayout));
-  expect(html).toContain("Sua sessão não é mais válida.");
+  expect(html).toContain("Sua sessão não é mais válida");
   expect(html).toContain("Sair e entrar novamente");
   expect(html).not.toContain("Ir para o login");
   expect(html).not.toContain("Verificando sua sessão");
@@ -215,7 +223,7 @@ it("waits for the enabled profile query of a product account", () => {
 it("offers login after the authenticated transport ends", () => {
   state.authenticated = false;
   state.session = undefined;
-  expect(renderToString(createElement(ProtectedLayout))).toContain("Entre para continuar.");
+  expect(renderToString(createElement(ProtectedLayout))).toContain("Entre para continuar");
 });
 
 it("returns to the invitation or organization after the login, never to another place", () => {
@@ -258,7 +266,7 @@ it("sends the menu's logout to the landing, ending the session first", async () 
   expect(state.signOut).toHaveBeenCalledTimes(1);
   expect(state.clearAuth).toHaveBeenCalledTimes(1);
   expect(window.localStorage.getItem("fnfe:console-organization")).toBeNull();
-  expect(screen.queryByText("Sua sessão não é mais válida.")).toBeNull();
+  expect(screen.queryByText("Sua sessão não é mais válida")).toBeNull();
 });
 
 /** A company draft left in this tab's memory, as a disconnect leaves it. */
@@ -307,8 +315,37 @@ it("keeps the drafts when only the Convex token failed to refresh, offline", () 
   state.authenticated = false;
   state.authSession = { data: { session: { id: "s" } }, isPending: false, error: { status: 0 } };
   render(createElement(ProtectedLayout));
-  expect(screen.getByText("Entre para continuar.")).toBeTruthy();
+  // Without an answer the session did not end: the console says the server is out of reach
+  // instead of sending the person to the login (#664).
+  expect(screen.getByText("Não conseguimos falar com o servidor")).toBeTruthy();
+  expect(screen.queryByText("Entre para continuar")).toBeNull();
   expect(hasDraft("company-registration", scope)).toBe(true);
+});
+
+it("asking the session again keeps the connection notice, without flashing the login (#664)", () => {
+  state.authenticated = false;
+  state.authSession = { data: { session: { id: "s" } }, isPending: false, error: { status: 0 } };
+  const view = render(createElement(ProtectedLayout));
+  expect(screen.getByText("Não conseguimos falar com o servidor")).toBeTruthy();
+  // Better Auth clears the error while it asks again.
+  state.authSession = {
+    data: { session: { id: "s" } },
+    isPending: false,
+    isRefetching: true,
+    error: null,
+  };
+  view.rerender(createElement(ProtectedLayout));
+  expect(screen.queryByText("Entre para continuar")).toBeNull();
+  expect(screen.getByText("Não conseguimos falar com o servidor")).toBeTruthy();
+});
+
+it("a session Better Auth could not ask for is a connection problem, not a signed-out person (#664)", () => {
+  state.authenticated = false;
+  state.authSession = { data: null, isPending: false, error: { status: 0 } };
+  render(createElement(ProtectedLayout));
+  expect(screen.getByText("Não conseguimos falar com o servidor")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Recarregar a página" })).toBeTruthy();
+  expect(screen.queryByText("Entre para continuar")).toBeNull();
 });
 
 it.each([
@@ -326,7 +363,7 @@ it("discards the drafts when the server refuses the session", () => {
   const scope = leaveDraft();
   state.session = null;
   render(createElement(ProtectedLayout));
-  expect(screen.getByText("Sua sessão não é mais válida.")).toBeTruthy();
+  expect(screen.getByText("Sua sessão não é mais válida")).toBeTruthy();
   expect(hasDraft("company-registration", scope)).toBe(false);
 });
 
@@ -349,7 +386,19 @@ it("stays on the page and says so when the server does not confirm the logout", 
   state.signOut.mockResolvedValue({ error: { status: 503 } });
   render(createElement(ProtectedLayout));
   fireEvent.click(screen.getByRole("button", { name: "Sair" }));
-  expect(await screen.findByText("Não foi possível confirmar a saída.")).toBeTruthy();
+  expect(await screen.findByText("Não foi possível confirmar a saída")).toBeTruthy();
   expect(state.leave).not.toHaveBeenCalled();
   expect(state.clearAuth).not.toHaveBeenCalled();
+});
+
+it("a sessão e o código da página esperam com o mesmo esqueleto de página (#565)", () => {
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  const markup = (node: ReactElement) => render(node).container.innerHTML;
+  expect(markup(createElement(Pending))).toBe(
+    markup(createElement(PageSkeleton, { label: "Verificando sua sessão…" })),
+  );
+  expect(markup(createElement(PagePending))).toBe(
+    markup(createElement(PageSkeleton, { label: "Carregando a página…" })),
+  );
+  vi.restoreAllMocks();
 });

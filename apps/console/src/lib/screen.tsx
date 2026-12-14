@@ -1,0 +1,118 @@
+import { useEffect, useRef } from "react";
+import { useRouterState } from "@tanstack/react-router";
+
+/**
+ * The name of each screen (#657): every route that shows a page declares it in `staticData`
+ * (`routes.tsx`), a text or one made from the route's parameters. The deepest match that has one
+ * names the browser tab, so each screen has its own title (WCAG 2.4.2).
+ */
+declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    title?: string | ((params: Record<string, string>) => string);
+  }
+}
+
+export const productName = "Freecorps Fiscal";
+export const notFoundTitle = "Página não encontrada";
+
+type TitledMatch = {
+  staticData?: { title?: string | ((params: Record<string, string>) => string) };
+  params: Record<string, string>;
+};
+/** The screen's name for the matches the router shows; no named match is a missing page. */
+export function screenTitle(matches: readonly TitledMatch[]): string {
+  for (let index = matches.length - 1; index >= 0; index--) {
+    const match = matches[index];
+    const title = match?.staticData?.title;
+    if (title) return typeof title === "function" ? title(match.params) : title;
+  }
+  return notFoundTitle;
+}
+export const documentTitle = (screen: string) => `${screen} · ${productName}`;
+
+/**
+ * Whether the person already pressed a key or a pointer on this page. The redirects of a cold
+ * load (`/` to `/console` to the organization) are navigations too, and none of them is the
+ * person's: until they act, the focus stays where the browser put it, so the first Tab still
+ * reaches "Pular para o conteúdo".
+ */
+let acted = false;
+export function personActed(): boolean {
+  return acted;
+}
+if (typeof document !== "undefined") {
+  const mark = () => {
+    acted = true;
+  };
+  document.addEventListener("keydown", mark, { capture: true, once: true });
+  document.addEventListener("pointerdown", mark, { capture: true, once: true });
+}
+
+/**
+ * The page's main heading, ready to take the focus: inside the content when there is a shell,
+ * else the first one.
+ */
+export function pageHeading(): HTMLElement | null {
+  const heading =
+    document.querySelector<HTMLElement>("#main h1") ?? document.querySelector<HTMLElement>("h1");
+  if (heading && !heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+  return heading;
+}
+
+/**
+ * Says which screen opened (#657). The tab takes the screen's title; after a navigation to
+ * another address (not the first load, nor a change of filters in the query), the focus goes to
+ * the new page's `h1`, which a screen reader then reads, as a page load would; never before the
+ * person acted on the page (`personActed`). A page whose
+ * heading arrives with its data gets the focus when the heading shows. The focus stays where it
+ * is when it is inside the page (a section link that stays on screen, or a control the person
+ * already reached) or when the person moved it elsewhere meanwhile.
+ */
+export function ScreenAnnouncer() {
+  const title = useRouterState({ select: (state) => screenTitle(state.matches) });
+  useEffect(() => {
+    document.title = documentTitle(title);
+  }, [title]);
+
+  const pathname = useRouterState({ select: (state) => state.resolvedLocation?.pathname });
+  const shown = useRef(pathname);
+  useEffect(() => {
+    if (shown.current === pathname) return;
+    const first = shown.current === undefined;
+    shown.current = pathname;
+    if (first || !personActed()) return;
+    // The element that had the focus when the navigation finished: usually the link followed.
+    const start = document.activeElement;
+    const settle = () => {
+      const active = document.activeElement;
+      // A control of the page keeps the focus; a link of the menu gives it to the heading.
+      if (!focusLost() && (active !== start || document.getElementById("main")?.contains(active)))
+        return true;
+      const heading = pageHeading();
+      if (!heading) return false;
+      heading.focus({ preventScroll: true });
+      return true;
+    };
+    if (settle()) return;
+    const observer = new MutationObserver(() => {
+      if (settle()) observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [pathname]);
+  return null;
+}
+
+/**
+ * Whether the focus has nowhere useful: on the body, on the content's frame, or on a control the
+ * screen just hid (the browser moves it to the body only later).
+ */
+export function focusLost(): boolean {
+  const active = document.activeElement;
+  return (
+    !active ||
+    active === document.body ||
+    active === document.getElementById("main") ||
+    !!active.closest("[hidden]")
+  );
+}

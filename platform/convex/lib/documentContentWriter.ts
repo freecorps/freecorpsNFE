@@ -41,11 +41,12 @@ export function writerRetryDelay(attempt: number) {
 
 /**
  * The queue of the content writers. Each attach and verification rewrites the organization's
- * stock totals (`capacityTotals`), one row per metric, so a batch import that started one writer
- * per version at once collided on those rows until the writes failed for good (OCC). Two at a
- * time keeps the writers of one organization from piling on the same rows, in a pool of their own
- * so imports never wait behind content blobs. The writer retries itself (`writerRetryDelay`), so
- * the pool does not.
+ * stock totals (`capacityTotals`). When those were one row per metric, a batch import that
+ * started one writer per version at once collided on them until the writes failed for good
+ * (OCC); since #579 a total is split in lanes, and two writers meet on a row only when they draw
+ * the same lane. Two at a time still bounds the writers of one organization, in a pool of their
+ * own so imports never wait behind content blobs. The writer retries itself
+ * (`writerRetryDelay`), so the pool does not.
  */
 const contentPool = new Workpool(components.contentPool, {
   maxParallelism: 2,

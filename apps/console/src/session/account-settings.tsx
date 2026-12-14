@@ -1,7 +1,7 @@
+import { REFUSED_FALLBACK, messageForError } from "../lib/errors";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
-import { ConvexError } from "convex/values";
 import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
 import { authClient } from "./auth";
@@ -10,6 +10,7 @@ import { Button } from "../ui/button";
 import { FormField, Input, controlProps } from "../ui/form";
 import { Callout, Card, DescriptionList, Page, PageHeader, SkeletonBlock } from "../ui/layout";
 import { discardDrafts } from "../lib/form-drafts";
+import { TwoFactorCard } from "./two-factor";
 
 const messages: Record<string, string> = {
   INVALID_NAME: "Informe um nome entre 2 e 100 caracteres.",
@@ -18,7 +19,8 @@ const messages: Record<string, string> = {
   CONFIRMATION_MISMATCH: "Digite o e-mail da conta exatamente como aparece acima.",
   ACCOUNT_HAS_MEMBERSHIPS:
     "Sua conta ainda participa de uma organização. Saia de todas antes de excluir a conta.",
-  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
+  RATE_LIMITED:
+    "Muitas tentativas. Aguarde antes de tentar novamente: os códigos por e-mail têm limite por minuto e por dia.",
   EMAIL_UNVERIFIED: "Verifique seu e-mail antes de continuar.",
   UNAUTHENTICATED: "Sua sessão terminou. Entre novamente para continuar.",
 };
@@ -29,12 +31,12 @@ const outcomes = {
   unavailable: "Este e-mail já é usado por outra conta. Escolha outro endereço.",
 } as const;
 function failure(error: unknown) {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  const code =
-    data && typeof data === "object" && "code" in data && typeof data.code === "string"
-      ? data.code
-      : "";
-  return messages[code] ?? "Não foi possível concluir agora. Tente novamente.";
+  return messageForError(
+    error,
+    messages,
+    "Não foi possível concluir agora. Confira sua conexão e tente novamente.",
+    REFUSED_FALLBACK,
+  );
 }
 function text(form: FormData, name: string) {
   const value = form.get(name);
@@ -68,13 +70,14 @@ export function AccountSettings() {
     <Page>
       <PageHeader
         title="Minha conta"
-        description="Seu nome, o e-mail de acesso e a exclusão da conta."
+        description="Seu nome, o e-mail de acesso, a verificação em duas etapas e a exclusão da conta."
       />
-      <div className="gestao-narrow-page">
+      <div className="gestao-narrow-page gestao-narrow-page--cards">
         {session ? (
           <>
             <NameCard name={session.name} />
             <EmailCard email={session.email} />
+            <TwoFactorCard />
             <DeleteCard email={session.email} />
           </>
         ) : (
@@ -212,7 +215,7 @@ function EmailCard({ email }: { email: string }) {
       <div className="ui-stack">
         <DescriptionList items={[{ term: "E-mail atual", value: email }]} />
         {!emailChange ? (
-          <Callout title="Este painel não troca o e-mail de acesso.">
+          <Callout title="Este painel não troca o e-mail de acesso">
             A troca exige um código enviado ao novo endereço, e este painel não envia e-mails de
             conta. Para usar outro endereço, peça a quem administra o painel que ative o envio de
             e-mails de conta.
@@ -325,7 +328,7 @@ function DeleteCard({ email }: { email: string }) {
                     </Link>
                     <span className="gestao-meta">
                       {membershipRoleLabels[item.role]}
-                      {item.onlyOwner ? " · único proprietário" : ""}
+                      {item.onlyOwner ? " · único proprietário" : ""} · endereço {item.slug}
                     </span>
                   </p>
                 </div>

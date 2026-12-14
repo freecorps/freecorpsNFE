@@ -64,7 +64,9 @@ A fonte fornece resumos, NF-e processada e eventos de interesse do ator,
 sem garantir XML completo ou todo o histórico. A disponibilidade retroativa
 é limitada a 90 dias; a geração de NSU começa conforme a utilização e pode
 ser suspensa após 60 dias sem consulta. Manifestação automática está desligada.
-NFC-e, NFS-e e CT-e não são adicionados por este conector.
+NFC-e, NFS-e e CT-e não são adicionados por este conector; o CT-e tem
+conector próprio, ainda sem captura na plataforma
+([fronteira](#fronteira-do-pacote)).
 
 Um evento capturado (`procEventoNFe` ou `resEvento`) entra no histórico da NF-e
 quando o tipo é aceito: cancelamento, CC-e, as quatro manifestações e, desde
@@ -103,6 +105,18 @@ Limites: resposta 2 MiB, até 50 envelopes, 2 MiB por envelope expandido,
 namespace, ambiente, ordem e NSU são conferidos; DTD/entidades são recusadas.
 O XSD fixado exige `ultNSU`/`maxNSU`, inclusive em rejeições: resposta que
 omita esses campos fica em atenção sem inferir cursor.
+
+**Distribuição do CT-e** (#688). O subcaminho
+`@freecorps/fiscal-nfe/cte-distribution` é o conector do serviço
+`CTeDistribuicaoDFe`, com a mesma fronteira: monta `distNSU` e `consNSU`
+(com `cUFAutor`), interpreta a resposta pelo XSD oficial do CT-e e executa
+`distributeCte` com transporte e credencial injetados, sem cursor, relógio nem
+Convex. A leitura dos envelopes e os limites acima são os mesmos, num módulo
+compartilhado com o conector de NF-e. Fonte, diferenças e o que falta
+conferir na primeira rodada real estão em
+[CTE-SCHEMAS.md](CTE-SCHEMAS.md#distribuição-df-e-do-ct-e-688). A plataforma
+ainda não consulta CT-e: o stream no sandbox é a #689, e a liberação própria
+em produção, a #690.
 
 ## Coordenação e recuperação
 
@@ -183,25 +197,25 @@ código (`ACCESS_REVOKED`, `CERTIFICATE_UNAVAILABLE`, `CAPTURE_FISCAL_DENIED`,
 `FISCAL_TRANSPORT_DISABLED`, `FISCAL_PROOF_DENIED`), sem torná-la incerta. Não
 há consulta de reconciliação. A prova da #50 mantém a janela conservadora.
 
-| Situação                                                               | Comportamento                                                                                    |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Lease antiga ou acesso/certificado revogado                            | Recusa persistência/checkpoint; operação para (em produção no site, com atenção)                 |
-| Recusa do cofre antes do envio                                         | Espera ou pausa com o código, sem incerteza nem reconciliação; janela e cota devolvidas no site  |
-| Crash após IO antes do bruto                                           | Resultado incerto; após a janela consulta `consNSU` do próximo NSU                               |
-| Crash com bruto persistido                                             | Reinterpreta o mesmo hash sem nova consulta                                                      |
-| Crash entre envelopes                                                  | Retoma por posição e deduplica stream/NSU/hash                                                   |
-| Crash após checkpoint                                                  | Recibos impedem republicação lógica                                                              |
-| Lacuna após checkpoint conhecido                                       | Persiste lote, avança só prefixo contínuo e recupera NSU faltante em lote (até 6 `consNSU`/h)    |
-| `consNSU` 137 numa lacuna                                              | Localiza o limite do trecho perdido; atenção até o Proprietário aceitar a perda                  |
-| Primeira consulta com histórico limitado                               | Começa no primeiro NSU disponível e informa `HISTORY_LIMITED`                                    |
-| NSU repetido sem progresso ou cursor regressivo                        | Atenção; cursor e janela preservados                                                             |
-| Mesmo NSU com conteúdo diferente                                       | Atenção por integridade; bruto e original anterior preservados                                   |
-| 656                                                                    | Atenção; checkpoint, cursor e modo preservados; espera uma hora                                  |
-| 589 em `consNSU`, `ultNSU = maxNSU = checkpoint`, sem lacuna conhecida | Atenção com rejeição preservada; retomada após a janela usa `distNSU` no mesmo checkpoint        |
-| `consNSU` ausente/incompatível                                         | Atenção; não pula documento indisponível                                                         |
-| 108/109                                                                | Nova operação depois de pelo menos uma hora                                                      |
-| 999 (erro não catalogado)                                              | Nova operação depois de uma hora e do intervalo da empresa; o terceiro seguido dá atenção (#195) |
-| Bruto ausente/adulterado ou XML inválido                               | Atenção operacional; retomar não descarta lote nem contorna erro                                 |
+| Situação                                                                                            | Comportamento                                                                                    |
+| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Lease antiga ou acesso/certificado revogado                                                         | Recusa persistência/checkpoint; operação para (em produção no site, com atenção)                 |
+| Recusa do cofre antes do envio                                                                      | Espera ou pausa com o código, sem incerteza nem reconciliação; janela e cota devolvidas no site  |
+| Crash após IO antes do bruto                                                                        | Resultado incerto; após a janela consulta `consNSU` do próximo NSU                               |
+| Crash com bruto persistido                                                                          | Reinterpreta o mesmo hash sem nova consulta                                                      |
+| Crash entre envelopes                                                                               | Retoma por posição e deduplica stream/NSU/hash                                                   |
+| Crash após checkpoint                                                                               | Recibos impedem republicação lógica                                                              |
+| Lacuna após checkpoint conhecido                                                                    | Persiste lote, avança só prefixo contínuo e recupera NSU faltante em lote (até 6 `consNSU`/h)    |
+| `consNSU` 137 numa lacuna                                                                           | Localiza o limite do trecho perdido; atenção até o Proprietário aceitar a perda                  |
+| Primeira consulta com histórico limitado                                                            | Começa no primeiro NSU disponível e informa `HISTORY_LIMITED`                                    |
+| NSU repetido sem progresso ou cursor regressivo                                                     | Atenção; cursor e janela preservados                                                             |
+| Mesmo NSU com conteúdo diferente                                                                    | Atenção por integridade; bruto e original anterior preservados                                   |
+| 656                                                                                                 | Atenção; checkpoint, cursor e modo preservados; espera uma hora                                  |
+| 589 em `consNSU` do checkpoint + 1, `ultNSU` e `maxNSU` zero ou no checkpoint, sem lacuna conhecida | Atenção com rejeição preservada; retomada após a janela usa `distNSU` no mesmo checkpoint        |
+| `consNSU` ausente/incompatível                                                                      | Atenção; não pula documento indisponível                                                         |
+| 108/109                                                                                             | Nova operação depois de pelo menos uma hora                                                      |
+| 999 (erro não catalogado)                                                                           | Nova operação depois de uma hora e do intervalo da empresa; o terceiro seguido dá atenção (#195) |
+| Bruto ausente/adulterado ou XML inválido                                                            | Atenção operacional; retomar não descarta lote nem contorna erro                                 |
 
 A recuperação encadeia `consNSU`, um segundo entre eles, até 6 por hora por
 stream (3 no dia seguinte a um 656), abaixo do limite de 20/h ([lacunas](#lacunas-e-histórico-limitado-419));
@@ -228,8 +242,11 @@ sigam a mesma sequência; um novo 656 depois da retomada aponta esse conflito,
 que a empresa precisa resolver.
 
 Um resultado incerto não prova que exista o NSU seguinte. Se a consulta pontual
-recebe 589 e a fonte confirma `ultNSU = maxNSU = checkpoint`, sem cursor remoto
-anterior acima do checkpoint, a próxima retomada usa distribuição normal. O
+do NSU seguinte ao checkpoint recebe 589, a própria recusa mostra que o maior
+NSU da fonte não passa do checkpoint. Com `ultNSU` e `maxNSU` iguais ao
+checkpoint ou zerados (em produção a Receita devolve zeros nesse 589) e sem
+cursor remoto anterior acima do checkpoint, a próxima retomada usa
+distribuição normal. O
 registro continua em atenção com `SOURCE_589` e espera pelo menos uma hora;
 não há nova consulta automática, avanço do cursor nem descarte de documentos.
 Resposta regressiva, limite incompatível ou lacuna conhecida mantém a recuperação.
@@ -509,7 +526,7 @@ documento lógico, e só o envelope que o stream já tem sob o mesmo NSU é
 reaproveitado.
 
 **Cotas.** Cada consulta cobra uma captura e reserva bytes como uma consulta
-do stream; os documentos recebidos contam como notas novas no Gratuito da
+do stream; os documentos recebidos contam como notas novas no Essencial, na
 Produção, como na captura. Uma consulta recusada pelo cofre antes do envio
 devolve o que cobrou. Onde não há fonte para consultar (o Sandbox do site), a
 operação termina com `FISCAL_TRANSPORT_DISABLED` antes de cobrar e de contar
@@ -583,16 +600,20 @@ recebeu: "Ver documentos em Produção" (ou "no Sandbox"), que abre
 `/documents?company=…&env=…`, e, quando há, "Ver notas só com resumo (N)",
 que abre a mesma lista com `completeness=summary`. A contagem vem de
 `documents.summaryCount`, com o acesso da lista, contada até 100 ("100+"
-acima disso). Abaixo dos três grupos, "Últimas consultas" mostra até 10
+acima disso) por um agregado que cada escrita do documento mantém, sem reler
+as notas a cada resumo capturado (#618,
+[DOCUMENTS.md](DOCUMENTS.md)). Abaixo dos três grupos, "Últimas consultas" mostra até 10
 consultas, da mais recente para a mais antiga, com hora, resultado e
 documentos recebidos, e lembra que cada consulta enviada conta no limite de
 consultas do plano (com link para Uso e plano para quem administra). No
-Gratuito, em Produção, as consultas não contam: o texto diz que cada nota nova
+Essencial, em Produção, as consultas não contam: o texto diz que cada nota nova
 recebida conta no limite de notas do plano (`captures.get`, `countsNotes`). A
-query `captures.history` tem o acesso de `captures.get`: lê as 200 linhas mais
-recentes de `captureAudit` do stream, só as da organização atual (uma captura
-recebida por transferência não mostra as consultas da organização de origem),
-e cada consulta começa numa linha `query_started` ou `reconciliation_started`.
+query `captures.history` tem o acesso de `captures.get`: lê `captureAudit` do
+stream pelo índice `by_streamId_and_createdAt`, da linha mais recente para trás,
+e para na décima linha `query_started` ou `reconciliation_started`, onde cada
+consulta começa (#571): só lê as linhas das consultas que mostra, até 200. Para
+também na primeira linha de outra organização: uma captura recebida por
+transferência não mostra as consultas da organização de origem.
 O resultado vem do lote que guardou a resposta (`checkpoint_committed`):
 "Respondida" com os documentos do lote (138 ou 137), "Bloqueada por uma hora"
 (656), "Receita fora do ar" (108 e 109) ou "Recusada (código N)"; sem lote,
@@ -659,7 +680,10 @@ próprias, e nenhuma abre nada sem empresa liberada:
 - `FNFE_CAPTURE_FISCAL=enabled`: empresas podem ligar a captura;
 - `FNFE_CAPTURE_TRANSPORT=sefaz`: o adaptador real responde por elas.
 
-`/health` informa `captureFiscal: "enabled"` só com as duas. Cada consulta é
+O resumo do deployment
+([`operatorSummary:deployment`](../operacao/deploy-producao.md#perfil-e-chaves-fiscais-do-site),
+com a deploy key; o `/health` público do site só diz `status` e `sha`)
+informa `captureFiscal: "enabled"` só com as duas. Cada consulta é
 autorizada de novo em `captureProcessing.prepare`, antes de reservar janela
 ou cota, e em `certificateUse.authorize`, antes de abrir o cofre: empresa
 declarada de organização aberta, liberação ativa, stream da própria empresa
@@ -697,14 +721,14 @@ cursor de `production` usa como limiar pelo menos o intervalo mínimo da
 empresa mais uma hora ([OBSERVABILITY.md](OBSERVABILITY.md#monitores-e-alertas)). Desligar a captura no console ou a emergência da Freecorps pausam
 o stream de produção e a operação na hora, com `CAPTURE_RELEASE_WITHDRAWN`;
 uma consulta já enviada fica incerta para a reconciliação. Cada consulta
-exige plano vigente com cotas finitas de capturas (ou de notas, no Gratuito) e
-bytes, inclusive no piloto gratuito. Sem ele, novas consultas param com
-`PLAN_REQUIRED`; plano fora da vigência usa `PLAN_INACTIVE`. Cada consulta
+exige plano vigente com cotas finitas de capturas (ou de notas, no Essencial) e
+bytes. O plano Sandbox (`notes: 0`) não inclui Produção (#708). Sem plano com
+essas cotas, novas consultas param com `PLAN_REQUIRED`; plano fora da vigência usa `PLAN_INACTIVE`. Cada consulta
 admitida consome a cota de capturas do plano no saldo de `production`, separado
 do saldo do sandbox desde a #429 ([USAGE.md](USAGE.md#ambientes)); ao esgotar,
-a captura entra em atenção e volta sozinha quando a cota voltar. No Gratuito,
+a captura entra em atenção e volta sozinha quando a cota voltar. No Essencial,
 em Produção, as consultas não contam e vale a cota de 100 notas novas por mês
-([USAGE.md](USAGE.md#cota-de-notas-do-gratuito)): com ela atingida, a captura
+([USAGE.md](USAGE.md#cota-de-notas-do-essencial)): com ela atingida, a captura
 entra em atenção com `QUOTA_EXCEEDED`, o console e o Início dizem que foi o
 limite de notas (`notesQuota`), e ela volta sozinha no mês seguinte. Consumo do
 sandbox não a pausa. O site recusa
@@ -914,8 +938,8 @@ Ela não libera nem retira empresa e não pede nada ao cliente:
 
 A operação `resume` desfaz a parada, sem aprovação como o
 desbloqueio, e não abre nada sozinho nem reagenda: a próxima checagem de
-cada stream consulta, em até uma hora. `/health` informa `captureFiscal:
-"halted"` enquanto a parada vale. Os adiamentos não contam como falha da
+cada stream consulta, em até uma hora. O resumo do deployment informa
+`captureFiscal: "halted"` enquanto a parada vale. Os adiamentos não contam como falha da
 fonte nos monitores operacionais.
 
 O corte por variável é outra coisa, e o gate o confere antes da parada
@@ -958,12 +982,12 @@ Uma consulta já enviada termina e grava a resposta sem o transporte; sem
 reconcilia primeiro.
 
 O runner (`scripts/deploy/capture-release.mjs`) lê do GitHub quem disparou, confere
-o `/health` do site e chama `captureRelease:set` ou `captureRelease:setHalt`;
-na lista (operação `list`), `captureSupervisor:survey`
+o resumo do deployment (`operatorSummary:deployment`) e chama
+`captureRelease:set` ou `captureRelease:setHalt`; na lista (operação `list`), `captureSupervisor:survey`
 ([visão interna](#supervisão-e-alertas-422)).
-A emergência e a parada geral seguem com aviso quando o `/health` não
-confirma o site; o desbloqueio e a retomada recusam
-([runbook](../operacao/captura-fiscal.md#health-ruim)). Nada dentro do
+A emergência e a parada geral seguem com aviso quando o resumo do
+deployment não confirma o site; o desbloqueio e a retomada recusam
+([runbook](../operacao/captura-fiscal.md#resumo-do-deployment-sem-confirmação)). Nada dentro do
 Convex prova que a chamada veio do workflow: quem tem a deploy key ou o
 painel do deployment consegue chamar a função interna. O controle é
 operacional.
@@ -1133,8 +1157,10 @@ a transação não cria outro.
 Só o limite mais grave de cada tipo é registrado numa verificação: uma
 empresa liberada com cinco dias de A1 recebe o alerta de 7 dias, não também o
 de 30. Uma consulta respondida inicia outro período sem consulta, que volta a
-avisar aos 30 dias. Sandbox e o alvo da #50 não geram alerta: lá não há
-liberação.
+avisar aos 30 dias. Sandbox e o alvo da #50 não geram estes alertas da
+captura: lá não há liberação. A mesma tabela guarda também os alertas de
+operação `operation_paused` e `operation_stalled`, de qualquer ambiente
+([OPERATIONS.md](OPERATIONS.md#varredura-e-alertas-de-operação)).
 
 **Verificação por empresa, sem cron.** A liberação (`captureRelease.enable`)
 arma `captureSupervisor.check` para a empresa. Cada execução consome a sua
@@ -1171,7 +1197,9 @@ agendamento explícito por registro, com geração, fora de `crons.ts`, que
 continua vazio, e que `FNFE_CRONS` não desliga. Só existe com uma empresa
 liberada, e liberar exige `FNFE_CAPTURE_FISCAL=enabled`; worktrees, previews e
 a validação não têm nada agendado. Uma agenda geral do site continua
-dependendo da decisão própria que a ADR pede.
+dependendo da decisão própria que a ADR pede. A
+[varredura de recuperação das operações](OPERATIONS.md#varredura-e-alertas-de-operação)
+é uma agenda do deployment inteiro, registrada lá como exceção à ADR.
 
 **Sinal para a Freecorps.** Cada alerta gera, na mesma transação, uma linha de
 log `capture_alert` em JSON (`console.warn`), com tipo, código, dias, estado do
@@ -1183,8 +1211,8 @@ atenção em Produção. O site não tem log stream declarado
 ([OBSERVABILITY.md](OBSERVABILITY.md)); com um, a linha `capture_alert` serve
 para a mesma contagem fora do Convex.
 
-O destino do alerta é o **e-mail operacional** da Freecorps, enviado uma vez
-por alerta pelo [Ember Mail](../operacao/email.md), o mesmo das contas:
+O destino do alerta é o **e-mail operacional** da Freecorps, um e-mail por
+alerta, com uma nova tentativa se recusado, pelo [Ember Mail](../operacao/email.md), o mesmo das contas:
 
 - `FNFE_CAPTURE_ALERT_EMAIL`: de um a cinco endereços, separados por vírgula.
   No site, é `operacao@nfe.freecorps.com.br`, a
@@ -1198,10 +1226,20 @@ por alerta pelo [Ember Mail](../operacao/email.md), o mesmo das contas:
 
 Sem algum deles, o alerta fica `unconfigured`: registrado, no log e na lista.
 O envio (`captureSupervisor.deliver`) toma o alerta `pending` uma vez
-(`sending`) e termina em `sent`, `failed` (4xx) ou `uncertain` (sem resposta);
-nenhum é reenviado sozinho. Um alerta que fica em `sending` é um envio
-interrompido no meio e vale como `uncertain`. Com 20 e-mails entregues ao provedor na última
-hora, o alerta seguinte fica `suppressed`, para que um evento em massa (o
+(`sending`) e termina em `sent`, `failed` (o provedor recusou) ou `uncertain`
+(sem resposta). Um `failed` do Ember Mail, cuja recusa garante que nada saiu,
+ganha uma nova tentativa, uma só, uma hora depois (#693), com outra chave de
+idempotência (`capture-alert/<id>/2`); se falhar de novo, fica `failed`. No
+Email Sending da Cloudflare (`EMAIL_MODE=cloudflare`), `failed` pode ser o
+retorno de um endereço depois de outro ter recebido, e não há nova tentativa.
+O campo `attempts` conta os e-mails entregues ao provedor. Um `sent` e um
+`uncertain` nunca são reenviados: o provedor pode ter aceitado o
+e-mail sem resposta, e nada diz se aceitou (prova:
+`platform/convex/captureSupervisor.test.ts` › "4xx falha e é reenviado uma vez
+uma hora depois, com outra chave, e para aí (#693)"). Um alerta que fica em
+`sending` é um envio interrompido no meio e vale como `uncertain`. Com 20
+e-mails entregues ao provedor na última hora, o alerta seguinte, inclusive uma
+nova tentativa, fica `suppressed`, para que um evento em massa (o
 transporte removido para todas as empresas, por exemplo) não inunde a caixa.
 Um alerta `suppressed` não vira e-mail nem depois: ele existe só no log (a
 linha `capture_alert` da criação e uma `capture_alert_delivery` com
@@ -1254,7 +1292,7 @@ arma a supervisão que faltar; não muda liberação, stream nem dado do cliente
 (Proprietário, Administrador e, com acesso à empresa, Operador e Leitura), a
 "Captura fiscal (Produção)" em atenção e a sem consulta respondida há 30 dias
 ou mais, pausada ou não, enquanto a liberação vale. A pendência em atenção
-traz o motivo, com as palavras do painel (`code` em `consoleHome.summary`), e
+traz o motivo, com as palavras do painel (`code` em `consoleHome.alerts`), e
 o link abre a aba da captura, onde está o que fazer. As contagens do mês
 passam a separar os documentos recebidos em Produção
 ([frontend](../desenvolvimento/frontend.md#início)).
@@ -1284,7 +1322,7 @@ Ligar e desligar no dia a dia: [captura-fiscal.md](../operacao/captura-fiscal.md
 3. Gravar `FNFE_CAPTURE_FISCAL=enabled` no deployment do site para que a
    seção apareça no console e as empresas possam ligar.
 4. Gravar `FNFE_CAPTURE_TRANSPORT=sefaz` só quando a primeira empresa
-   estiver pronta, e conferir `captureFiscal: "enabled"` no `/health`.
+   estiver pronta, e conferir `captureFiscal: "enabled"` no resumo do deployment.
 5. O corte de emergência de tudo é a parada geral pelo GitHub
    (`capture-fiscal.yml`, operação `halt`) ou, sem o GitHub, remover qualquer uma das
    duas no painel do Convex.

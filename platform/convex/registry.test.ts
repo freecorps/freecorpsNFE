@@ -709,6 +709,12 @@ it("REST valida contrato, consulta cache e reserva atualização idempotente", a
     { headers },
   );
   expect(invalid.status).toBe(400);
+  // Fourteen digits pass the contract; the check digits are the domain's, and it says so (#660).
+  expect((await invalid.json()).error).toMatchObject({
+    code: "INVALID_REQUEST",
+    reason: "INVALID_VALUE",
+    field: "cnpj",
+  });
   await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { kind: "demonstration" }));
   const demo = await f.t.fetch(`${path}?companyId=${f.scope.companyId}`, { headers });
   expect(demo.status).toBe(404);

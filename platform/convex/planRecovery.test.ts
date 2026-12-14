@@ -596,13 +596,22 @@ describe("proteções de retomada para estado legado sintético", () => {
       const f = await restoredFixture();
       const limit = f.args.capacity![metric === "temporaryBytes" ? "exportsBytes" : metric];
       await f.t.run(async (ctx) => {
-        const total = (await ctx.db
+        // Every lane of the total gives way to one row past the limit (#579).
+        const lanes = await ctx.db
           .query("capacityTotals")
           .withIndex("by_organizationId_and_period_and_metric", (q) =>
             q.eq("organizationId", f.organizationId).eq("period", "stock").eq("metric", metric),
           )
-          .unique())!;
-        await ctx.db.patch("capacityTotals", total._id, { committed: limit, reserved: 1 });
+          .collect();
+        for (const lane of lanes) await ctx.db.delete("capacityTotals", lane._id);
+        await ctx.db.insert("capacityTotals", {
+          organizationId: f.organizationId,
+          period: "stock",
+          metric,
+          committed: limit,
+          reserved: 1,
+          updatedAt: Date.now(),
+        });
       });
       await refusesAtomically(
         f.t,

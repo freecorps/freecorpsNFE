@@ -7,11 +7,35 @@ pela identidade verificada correspondente cria ou reativa o membership.
 Uma conta pode participar de várias organizações com papéis diferentes.
 
 A sessão Better Auth dura sete dias e, ao ser consultada após 24 horas desde
-a criação ou última renovação, passa a valer por mais sete dias. Fechar o site
+a criação ou última renovação, passa a valer por mais sete dias, sem passar de
+30 dias desde o login (`SESSION_MAX_AGE`); depois disso, pede login de novo. Fechar o site
 e voltar no mesmo navegador preserva o login enquanto a sessão estiver válida
 e o armazenamento da origem não tiver sido apagado. Logout, revogação e
 recuperação de senha continuam invalidando a sessão no servidor. Sessões
 já vencidas exigem novo login; a mudança de prazo não as reativa.
+
+Ativar a emissão real, criar ou rotacionar uma chave de API e enviar um
+certificado A1 exigem um login por senha feito nos últimos 15 minutos
+(`requireRecentLogin`, em `platform/convex/lib/organizationAccess.ts`). A
+renovação da sessão não conta como login. Sem isso, o servidor recusa com
+`RECENT_LOGIN_REQUIRED`, depois da checagem de papel, e não grava nada. O
+console então pede a senha da conta, entra de novo e repete a ação uma vez
+(`apps/console/src/session/recent-login.tsx`).
+
+A verificação em duas etapas é opcional para cada pessoa, em "Minha conta":
+um aplicativo autenticador (TOTP, plugin `twoFactor` do Better Auth) e dez
+códigos de recuperação de uso único, guardados cifrados. Ativar, desativar e
+gerar novos códigos pedem a senha; a ativação só termina quando o primeiro
+código do aplicativo confere. Com ela ativa, `/sign-in/email` não abre sessão:
+responde `twoFactorRedirect` e o console pede o código do aplicativo ou um
+código de recuperação, inclusive no diálogo de login recente. Dez códigos
+errados seguidos bloqueiam a verificação por 15 minutos (padrão do plugin), e
+as rotas `/two-factor/*` que conferem senha ou código têm a janela de cinco
+pedidos por minuto e IP. Código por e-mail não é segundo fator aqui: o servidor
+recusa `/two-factor/send-otp`, `/two-factor/verify-otp` e a ativação com
+`method: "otp"` (`TWO_FACTOR_METHOD_UNAVAILABLE`). Quem perde o aplicativo e
+os códigos de recuperação não recupera a conta sozinho pelo e-mail: a
+recuperação de senha não desliga o segundo fator.
 
 ## Matriz do recorte B02/F01
 
@@ -52,6 +76,9 @@ organizationId, membershipId, invitationId e papel enviados pelo cliente
 nunca substituem essas verificações. Alvos de edição precisam pertencer à
 mesma organização autorizada. A lista de memberships de uma pessoa, membros,
 convites e atividade é paginada com índices e páginas de até 50 registros.
+O nome da organização pode se repetir; onde o console lista organizações (a
+lista em `/app`, o seletor da lateral, a paleta e "Excluir conta"), o endereço
+(slug, único) aparece junto do nome para distingui-las.
 
 `ownerCount` e `memberCount` são atualizados na mesma transação que cria,
 aceita, remove ou altera um vínculo. O documento da organização participa
@@ -71,7 +98,9 @@ servidor. Nenhum código de convite aparece na auditoria ou nos DTOs de lista.
    [Empresas no convite](#empresas-no-convite)), e aciona **Enviar convite**. O código só
    chega à pessoa por e-mail: sem e-mail de contas (`accountPolicy`, fora do
    perfil local), `account.capabilities.invitationEmail` é `false` e o console
-   não oferece o envio nem "Aceitar convite" nos menus.
+   não oferece o envio nem "Aceitar convite" nos menus. Enquanto essa resposta
+   não chega, o formulário aparece com **Enviar convite** desabilitado, e a
+   lista de empresas rola dentro de uma altura fixa.
 2. Uma action gera 32 bytes aleatórios e envia apenas o SHA-256 para uma
    mutation interna. Ela revalida o gestor e reserva `sending`. Existe no
    máximo um convite válido pendente/em envio por organização e e-mail.
@@ -125,6 +154,14 @@ operator e viewer só acessam empresas com concessão (veja
 [COMPANIES.md](COMPANIES.md#permissões)); para eles o gestor marca até 20
 empresas no convite. O convite guarda só a intenção, em `companyIds`; nada é
 concedido antes do aceite.
+
+Até 10 empresas, a escolha é uma grade com todas. Acima disso, o console mostra
+as marcadas no topo, uma lista de altura fixa e uma busca por nome ou início do
+CNPJ. A busca é a query `companies.search`, só para owner e admin, que lê a
+organização inteira pelo índice de texto `search_name` e, quando o texto pode
+ser o início de um CNPJ, também pelo prefixo do CNPJ, e devolve no máximo 20
+empresas (`companySearchLimit`). Texto acima de 160 caracteres é recusado com
+`INVALID_SEARCH`; da busca por nome valem os 16 primeiros termos.
 
 No envio, `invitations.send` recusa empresa removida ou de outra organização
 com `COMPANY_UNAVAILABLE`, sem distinguir os dois casos, e lista para owner ou
@@ -213,7 +250,10 @@ reabertura pelo console.
 
 ## Gratuito parado
 
-Uma organização aberta no Gratuito, ou sem plano, com dados de Produção e 12
+O nome é o da #498: o plano que então era gratuito virou o Sandbox na #708, e a
+regra vale para a organização sem plano pago (`free_idle`) com dados de
+Produção, como as anteriores à #708. Uma organização aberta no Sandbox (o antigo
+Gratuito), ou sem plano, com dados de Produção e 12
 meses (365 dias) sem atividade recebe aviso e tem 60 dias para exportar. Sem
 atividade nesse prazo, a Freecorps a encerra e apaga os dados, sem nova janela
 e sem a guarda D01
@@ -238,9 +278,10 @@ vencido, que segue a inadimplência
 ([ADR 0014, §2](../adr/0014-guarda-so-com-a-conta-ativa.md#2-inadimplência-bloqueio-no-vencimento-e-70-dias-para-exportar));
 a que só tem Sandbox segue a [seção dela](#organização-só-com-sandbox).
 
-- **Console.** `sandboxClosure.status` devolve também o `kind`. O console
-  mostra, em todas as páginas da organização, a data do encerramento, em
-  Brasília, que ela está sem uso há 12 meses, que os dados e os documentos
+- **Console.** O aviso pendente chega com o contexto da organização
+  (`organizations.context`, campo `idleClosure`, a mesma resposta de
+  `sandboxClosure.status`) e traz também o `kind`. O console mostra, em todas
+  as páginas da organização, a data do encerramento, em Brasília, que ela está sem uso há 12 meses, que os dados e os documentos
   fiscais são apagados sem novo prazo para exportar, que a guarda exigida em
   lei é do emitente e do destinatário e que a conta de cada pessoa continua.
 - **Durante os 60 dias.** A organização segue aberta e usa tudo, inclusive a
@@ -290,7 +331,8 @@ Continua permitido, em qualquer desses estados, pelo console:
 - ler o que não é fiscal: membros, convites, atividade da organização,
   empresas, membros e atividade da empresa, projetos, chaves, certificados,
   conexões Stripe, liberação da captura, endpoints de webhook, termos de uso,
-  plano, cobrança, uso e o estado do arquivo (`archiveNotice.status`);
+  plano, cobrança, uso e o estado do arquivo (`archiveNotice.status` e o
+  campo `custody` de `organizations.context`, que o console lê);
 - contratar, renovar ou mudar de plano só em `archived`: do congelamento à
   remoção e durante a reidratação, a troca recebe `ORGANIZATION_ARCHIVING`
   (`allocateOffer`, `usage:assignPlan` e o início do Checkout e da mudança de
@@ -336,7 +378,12 @@ plano aguardando pagamento ou assinatura de cartão renovando não recebe aviso.
 
 - **Console.** `sandboxClosure.status`, lida por qualquer membro ativo,
   devolve o aviso pendente (`noticeId`, `closeAt`) e `canAct` para owners e
-  admins; sem aviso, `null`. O console mostra, em todas as páginas da
+  admins; sem aviso, `null`. O contexto da organização
+  (`organizations.context`) traz a mesma resposta no campo `idleClosure`, e é
+  dele que o console lê o aviso, no mesmo desenho das páginas (#621);
+  `sandboxClosure.status` fica para as abas abertas antes. Com a organização
+  encerrada, o campo é `null`, e `sandboxClosure.status` recusa com
+  `ORGANIZATION_CLOSED`. O console mostra, em todas as páginas da
   organização, a data a partir da qual ela será encerrada, em Brasília, que
   ela não tem documento com validade fiscal, que os dados são apagados depois
   do encerramento e que a conta de cada pessoa continua.
@@ -374,7 +421,7 @@ termos de uso 1.5, seção 5A). Não há carência:
   nunca antes de 08/01/2027, a vigência dos termos 1.5 para quem já existia).
   Cancelar, "Não renovar" ou rescindir não abrem a linha: cancelar o plano
   não encerra a organização (termos 1.5, seção 5A), que fica sem plano em
-  vigor. Plano Gratuito, personalizado, atribuído sem tier ou coberto por um
+  vigor. Plano Sandbox, personalizado, atribuído sem tier ou coberto por um
   termo anual pago também não abrem.
 - **Avisos.** Na abertura, e de novo 10 dias antes de `closeAt`, sai um
   e-mail a cada owner e admin ativo, pelo mesmo canal e
@@ -418,11 +465,11 @@ não mostra o prazo; ele mostra o plano vencido e a fatura em aberto
 A organização contrata pelos termos de uso, com a cláusula de operadora,
 aceitos por um owner no console (#586). Os textos e as versões estão em
 [Termos](../termos/README.md#termos-de-uso). A versão em vigor é
-`termos-de-uso-2026-12-09` (1.5), que entrou no console em 09/12/2026 e
-substituiu a 1.4, de 09/11/2026, a 1.3, de 05/11/2026 (#169), a 1.2, de
+`termos-de-uso-2026-12-13` (1.8), que entrou no console em 13/12/2026 e
+substituiu a 1.7, de 12/12/2026, a 1.6, de 11/12/2026, a 1.5, de 09/12/2026, a 1.4, de 09/11/2026, a 1.3, de 05/11/2026 (#169), a 1.2, de
 04/11/2026 (ADR 0012), a 1.1, de 02/11/2026 (#142), e a 1.0, de 01/11/2026
 (#428): as organizações criadas desde então a aceitam na criação, e as que já
-existiam têm até 08/01/2027, meia-noite de Brasília, para aceitar.
+existiam têm até 12/01/2027, meia-noite de Brasília, para aceitar.
 
 - **Criação.** `termsOfUse.current` devolve a versão em vigor ao formulário
   de criação. `organizations.create` recebe a versão que a pessoa leu

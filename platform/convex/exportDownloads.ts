@@ -10,6 +10,7 @@ import { recordAudit } from "./lib/operationalAudit";
 import { observedAction } from "./lib/externalHttp";
 import { publicError } from "./lib/publicErrors";
 import { hashApiKey } from "./lib/apiKeyCrypto";
+import { partFormat } from "./lib/exportSchema";
 
 export const ticketValue = v.object({ token: v.string(), expiresAt: v.number() });
 export async function issueTicket(ctx: MutationCtx, partId: Id<"exportParts">, keyHash?: string) {
@@ -54,6 +55,7 @@ export const authorize = internalMutation({
     sequence: v.number(),
     sha256: v.string(),
     size: v.number(),
+    format: partFormat,
   }),
   handler: async (ctx, args) => {
     const ticket = await ctx.db
@@ -89,9 +91,16 @@ export const authorize = internalMutation({
       sequence: part.sequence,
       sha256: part.sha256,
       size: part.size,
+      format: part.format ?? ("jsonl" as const),
     };
   },
 });
+/** What the route serves for each part format; an NFS-e export has ZIPs and CSV fragments. */
+const served = {
+  jsonl: { type: "application/gzip", extension: "jsonl.gz" },
+  zip: { type: "application/zip", extension: "zip" },
+  csv: { type: "text/csv; charset=utf-8", extension: "csv" },
+} as const;
 // freecorps-access: ticket — o token de download é conferido por exportDownloads.authorize
 export const route = observedAction(async (ctx, request) => {
   const origin = request.headers.get("Origin");
@@ -129,8 +138,8 @@ export const route = observedAction(async (ctx, request) => {
         ...cors,
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
-        "Content-Type": "application/gzip",
-        "Content-Disposition": `attachment; filename="export-${part.sequence}.jsonl.gz"`,
+        "Content-Type": served[part.format].type,
+        "Content-Disposition": `attachment; filename="export-${part.sequence}.${served[part.format].extension}"`,
       },
     });
   } catch (error) {

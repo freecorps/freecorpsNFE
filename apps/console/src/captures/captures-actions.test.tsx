@@ -187,7 +187,7 @@ describe("pausar", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Pausar captura" }));
     });
     expect(within(dialog).getByRole("alert").textContent).toBe(
-      "A captura mudou em outra sessão. Confira os dados atualizados e tente de novo.",
+      "A captura mudou em outra sessão. Confira os dados atualizados e tente novamente.",
     );
   });
 
@@ -395,7 +395,7 @@ describe("sem captura", () => {
     expect(block.contains(notice)).toBe(true);
     // The button it names is still there, and nothing says a capture started.
     expect(screen.getByRole("button", { name: "Ativar captura no sandbox" })).toBeTruthy();
-    expect(screen.getByText("A captura ainda não foi ativada para esta empresa.")).toBeTruthy();
+    expect(screen.getByText("A captura ainda não foi ativada para esta empresa")).toBeTruthy();
   });
 
   it("um código vazio também vai como transferência, nunca como ativação", async () => {
@@ -426,7 +426,7 @@ describe("sem captura", () => {
     expect(within(production).queryByRole("heading", { level: 3 })).toBeNull();
     // Produção alone: no test capture beside it, and no start.
     expect(screen.queryByText("Captura de teste (Sandbox)")).toBeNull();
-    expect(screen.queryByText("A captura ainda não foi ativada para esta empresa.")).toBeNull();
+    expect(screen.queryByText("A captura ainda não foi ativada para esta empresa")).toBeNull();
     expect(screen.queryByText(/Quem opera documentos/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Iniciar captura fiscal" })).toBeNull();
     expect(
@@ -469,7 +469,7 @@ describe("falhas de ação", () => {
     });
     const notice = focusedFailure();
     expect(notice.textContent).toBe(
-      "A captura mudou em outra sessão. Confira os dados atualizados e tente de novo.",
+      "A captura mudou em outra sessão. Confira os dados atualizados e tente novamente.",
     );
     // Right after the action row, not at the top of the panel.
     const actions = sync.parentElement!;

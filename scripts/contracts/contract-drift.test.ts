@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import { routes } from "../../packages/contracts/src/external";
+import { operationDocs } from "../../packages/contracts/src/operationDocs";
 import { renderContractArtifacts, staleContractArtifacts } from "../lib/contract-artifacts.mjs";
 import { openApi } from "../lib/external-contract.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
@@ -18,6 +19,8 @@ const derivedFromRoutes = ["docs/v1.0/openapi.json", "docs/v1.0/API-REFERENCE.md
 const derivedWithSdk = [...derivedFromRoutes, "packages/sdk/src/resources.ts"];
 type Route = (typeof routes)[keyof typeof routes];
 const mutable = routes as unknown as typeof routes & Record<string, Route | undefined>;
+type Doc = (typeof operationDocs)[keyof typeof operationDocs];
+const mutableDocs = operationDocs as unknown as Record<string, Doc | undefined>;
 
 const regenerate = (artifacts: Record<string, string>) => {
   const folder = mkdtempSync(join(tmpdir(), "fnfe-contract-drift-"));
@@ -53,7 +56,11 @@ it.each([
     derived: derivedWithSdk,
     apply: () => {
       mutable.driftProbe = { ...mutable.getExport, path: "/v1/drift-probe/{exportId}" };
-      return () => void delete mutable.driftProbe;
+      mutableDocs.driftProbe = operationDocs.getExport;
+      return () => {
+        delete mutable.driftProbe;
+        delete mutableDocs.driftProbe;
+      };
     },
   },
 ])(
@@ -70,6 +77,22 @@ it.each([
     expect(staleContractArtifacts(await renderContractArtifacts(openApi()), root)).toEqual([]);
   },
 );
+
+it.each([
+  { gap: "documentation", strip: () => undefined },
+  { gap: "summary", strip: (doc: Doc) => ({ ...doc, summary: " " }) },
+  { gap: "description", strip: (doc: Doc) => ({ ...doc, description: "" }) },
+  { gap: "example", strip: (doc: Doc) => ({ ...doc, example: undefined }) },
+])("refuses to generate an operation without $gap (#661)", ({ strip }) => {
+  const doc = operationDocs.getExport;
+  mutableDocs.getExport = strip(doc) as Doc | undefined;
+  try {
+    expect(() => openApi()).toThrow("Operação sem resumo, descrição ou exemplo: getExport");
+  } finally {
+    mutableDocs.getExport = doc;
+  }
+  expect(openApi().paths["/v1/exports/{exportId}"]?.get).toMatchObject({ summary: doc.summary });
+});
 
 it("rejects a hand-edited or missing derived file while the contract is unchanged", async () => {
   const current = await renderContractArtifacts(openApi());

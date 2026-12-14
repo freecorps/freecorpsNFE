@@ -13,7 +13,7 @@ import type { Organization } from "../organizations/organizations";
 import { Feedback, SectionLink } from "./project-sections";
 import { OneTimeSecret, ScopePicker, scopeNames } from "./integration-controls";
 import { useAsyncAction, useSecretOnce } from "../lib/async-action";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, plural } from "../lib/format";
 import { More } from "../lib/load-more";
 import { Button } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
@@ -30,6 +30,7 @@ import {
   environmentLabel,
 } from "./project-common";
 import { useProductEnvironment } from "../lib/product-environment";
+import { useRecentLogin } from "../session/recent-login";
 
 type Key = FunctionReturnType<typeof api.keys.list>["page"][number];
 function datetime(ms: number) {
@@ -101,7 +102,8 @@ export function Keys({
         <span className="gestao-cell">
           <span>{environmentLabel[k.environment]}</span>
           <span className="gestao-meta">
-            {scopeNames(k.scopes)} · {k.companyIds.length} empresa(s)
+            {scopeNames(k.scopes)} · {k.companyIds.length}{" "}
+            {plural(k.companyIds.length, "empresa", "empresas")}
           </span>
         </span>
       ),
@@ -205,8 +207,8 @@ export function Keys({
                 <EmptyState
                   icon="code"
                   headingLevel={3}
-                  title="Nenhuma chave criada neste projeto."
-                  description="Crie a primeira chave para o aplicativo chamar a API."
+                  title="Nenhuma chave criada neste projeto"
+                  description="Crie a primeira chave para o seu sistema chamar a API."
                 />
               }
             />
@@ -284,6 +286,7 @@ export function KeyForm({
 }) {
   const create = useAction(api.keys.create),
     rotate = useAction(api.keys.rotate);
+  const { guard, dialog } = useRecentLogin();
   const { secret, discard, receive } = useSecretOnce();
   // Rotation keeps the same companies at most; a new key lists every granted company.
   const listed = previous
@@ -347,13 +350,10 @@ export function KeyForm({
     };
     await run(() =>
       receive(async () => {
-        const result = await (previous
-          ? rotate({
-              ...args,
-              keyId: previous.id,
-              overlapMs: Number(text(form, "overlap")) * 3600_000,
-            })
-          : create(args));
+        const overlapMs = Number(text(form, "overlap")) * 3600_000;
+        const result = await guard(() =>
+          previous ? rotate({ ...args, keyId: previous.id, overlapMs }) : create(args),
+        );
         return result.secretOnce;
       }),
     );
@@ -491,7 +491,7 @@ export function KeyForm({
               <FormField
                 id="key-overlap"
                 label="Coexistência da chave anterior"
-                help="O prazo respeita a expiração anterior. Atualize a chave no aplicativo consumidor antes do fim da janela."
+                help="O prazo respeita a expiração anterior. Atualize a chave no seu sistema antes do fim da janela."
               >
                 <Select
                   {...controlProps("key-overlap", undefined, true)}
@@ -524,6 +524,7 @@ export function KeyForm({
           </div>
         </form>
       )}
+      {dialog}
     </Card>
   );
 }

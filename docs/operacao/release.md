@@ -32,7 +32,7 @@ usam patch. O contrato REST/OpenAPI tem versão própria e gate de compatibilida
 não deduza sua versão de `0.1.0` do SDK. O SDK também tem gate: `sdk:compat`
 exige o incremento quando a API TypeScript muda ou o contrato sobe de major
 ([Versão do SDK](../v1.0/SDK.md#versão-do-sdk)). Quem publica é o mantenedor,
-por entrega aceita, sem cadência fixa (#135). O contrato está na versão 9.0.0, ainda não publicada; a 8.0.0 foi
+por entrega aceita, sem cadência fixa (#135). O contrato está na versão 9.0.0, publicada com o SDK 0.3.0 em 12/12/2026; a 8.0.0 foi
 publicada com o SDK em 01/11/2026. Cada major desde a 2.0.0 ampliou enums, variantes ou
 campos obrigatórios. Consumidores com enums fechados precisam seguir a
 migração documentada em [SDK.md](../v1.0/SDK.md#versionamento) e nas
@@ -106,7 +106,7 @@ publica pacotes nem constitui anúncio de disponibilidade geral.
       o mantenedor prepara e aprova o mesmo tarball (passo 4 de
       [Publicar um lote aceito](#publicar-um-lote-aceito)). O primeiro lote, de 01/11/2026, está em
       evidence/83/2026-11-01; o do SDK com o nome novo, em evidence/73/2026-11-03; o do
-      SDK 0.2.0, em evidence/149/2026-12-08.
+      SDK 0.2.0, em evidence/149/2026-12-08; o do SDK 0.3.0, em evidence/659/2026-12-12.
 - [ ] Na mudança que registra o recibo da publicação, gravar em
       `packages/contracts/published.json` a versão do contrato publicado, o commit
       dos bytes publicados e o SHA-256 de `docs/v1.0/openapi.json` nesse commit,
@@ -129,7 +129,9 @@ publica pacotes nem constitui anúncio de disponibilidade geral.
    demais precisam já estar no registry com os bytes de um lote anterior.
 3. O mantenedor aceita na #83 cada linha: pacote, versão, hash, `rights` e
    `release-acceptance`.
-4. Com `npm login` na conta da organização `freecorps`, no mesmo checkout:
+4. Com `npm login` na conta da organização `freecorps`, feito fora do
+   repositório (dentro dele o npm recusa com `EBADDEVENGINES`, porque o
+   `package.json` da raiz declara o Bun), no mesmo checkout:
    `node scripts/distribution/publish-packages.mjs <evidência>/accepted.json`. O script
    confere SHA, prova e hash de cada tarball, publica na ordem das dependências
    e pede o código 2FA a cada pacote. Repetir pula o que já está publicado com

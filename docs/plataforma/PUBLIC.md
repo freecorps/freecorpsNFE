@@ -25,20 +25,32 @@ HTML estático com `renderToStaticMarkup`, e o plugin em
 é hidratada.
 
 O login fica a um toque em qualquer largura (#452): no cabeçalho da landing,
-"Entrar" fica ao lado de "Criar conta" também no telefone (abaixo de 380 px a
-marca perde a palavra "fiscal" para os dois caberem); o rodapé repete
+"Entrar" fica ao lado de "Criar conta" também no telefone (abaixo de 440 px a
+marca perde a palavra "fiscal" para os dois e o menu caberem, e abaixo de
+360 px fica só o símbolo); o rodapé repete
 "Entrar"; nos guias, o botão da barra do topo dá lugar, abaixo de 1024 px, a
 um item "Entrar" no menu lateral
 (antes e depois).
+
+O cabeçalho leva a Demonstração, Cobertura, Desenvolvedores, Planos (a seção
+de preços, #757) e Docs. Abaixo de 960 px, esses links vão para um menu
+`details`/`summary`, que abre sem JavaScript; o script da landing só o fecha
+depois de um link, no Escape ou num toque fora (#705). No telefone, os links do
+rodapé têm 44 px de altura.
 
 "Criar conta", "Experimentar com dados fictícios" e "Começar pelo painel" levam a
 `/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar` (#510), montado por
 `taskEntryHref` em `apps/console/src/console-task.ts`: depois do cadastro e da
 verificação (ou direto, com a sessão aberta), o console abre o Início com a
 tarefa "Importar XML". "Começar pela API" leva a `taskEntryHref("integrar")`,
-que abre o Início em "Integrar meu sistema" (#33). O endereço de entrada de cada tarefa
-(`importar`, `emitir`, `capturar`, `integrar`) é permanente depois de
-publicado e usa só o `?redirect=` que o login já tinha; nunca leva id de
+que abre o Início em "Integrar meu sistema" (#33). "Criar conta e escolher o
+plano", da seção de preços, leva a `destinationEntryHref("plano")`
+(`/signup?redirect=%2Fconsole%3Fdestino%3Dplano`, #758), que termina o
+cadastro em Uso e plano da organização. O próprio cadastro oferece os planos:
+o pago escolhido abre a etapa de contratação, com o caminho para o Stripe, logo
+depois da criação da primeira organização. O endereço de entrada de cada tarefa
+(`importar`, `emitir`, `capturar`, `integrar`) e de cada destino (`plano`) é
+permanente depois de publicado e usa só o `?redirect=` que o login já tinha; nunca leva id de
 organização ou empresa. `scripts/console/prove-public-site.mjs` aceita as telas do
 console também com consulta.
 
@@ -51,12 +63,49 @@ estáticos sem servidor, usa o mesmo Vite+ do repositório e mantém as URLs
 referência da API é gerada de `docs/v1.0/openapi.json` por `fumadocs-openapi`,
 uma página por operação em `/docs/api/<operationId>`, sem playground. Cada
 página recebe só o trecho do OpenAPI que a operação usa. Título e item da
-navegação vêm de `app/lib/operation-titles.ts`, em português, com o
-`operationId` em fonte mono sob o título; operação do contrato sem título, ou
-título de operação que saiu do contrato, falha a checagem de tipos e o build.
+navegação são o resumo (`summary`) da operação no contrato, em português, com
+"Operação: `operationId`" sob o título; operação sem resumo falha o
+`contracts:generate` e o build (#661).
+O corpo mostra a descrição da operação no contrato e o escopo da chave; a
+descrição da página (busca e prévia de link) é a primeira frase dessa
+descrição, distinta em cada operação (#706). A coluna de exemplo
+(`app/components/api-page.tsx`) troca a da biblioteca: seletores nativos com
+nome para leitor de tela, rótulos em português e o código colorido por
+`app/lib/example-highlight.ts`, um tokenizador de curl, fetch e JSON que roda
+igual no prerender e no navegador, sem baixar o Shiki (cerca de 65 KB
+comprimidos em sete requisições). Os guias seguem com Shiki no build. O
+interruptor "Schema" do cartão de resposta saiu, porque o schema já está no
+corpo da página, e a linguagem escolhida vale para as páginas seguintes da
+mesma visita, não mais entre visitas.
+O chunk da referência leva só o que a página roda (#715): o
+`fumadocs-openapi` importa no topo dos módulos o pipeline remark, o
+playground, o diálogo de callbacks e o Select e o Menu do Base UI, e o plugin
+`freecorps-openapi-substitutes` de `apps/docs/vite.config.ts` troca esses
+imports, no prerender e no navegador, por `app/lib/openapi-unused.ts` (stubs
+que falham com o nome do que foi chamado) e por elementos nativos
+(`app/components/native-controls.tsx`): um `<select>` para a variante de um
+tipo união e um botão com popover para o "…" das migalhas do schema. As
+descrições do contrato saem de
+`app/components/description-markdown.tsx`, que gera o mesmo HTML do remark
+para parágrafos e `código`; o build recusa descrição do contrato com outra
+marcação (link, ênfase, lista, entidade), operação com callbacks e operação
+com mais de uma forma de autenticação, e uma regra
+de troca que deixa de casar, depois de atualizar a biblioteca, também falha o
+build. O chunk caiu de 146 KB para 57 KB comprimidos.
 A interface da referência é um chunk à parte, que as páginas de guia não
-baixam. A busca é estática:
+baixam; numa página de referência aberta direto, o módulo da rota espera esse
+chunk antes de hidratar, para o React não trocar a página pré-renderizada por
+um vazio no meio da carga. A busca é estática:
 o build grava `/docs/search.json` e o navegador busca localmente, sem servidor.
+Cada página da referência entra no índice também com o `operationId` e a rota
+(`app/lib/search-index.ts`): `listDocuments` ou `POST /v1/issuances` levam à
+página da operação (#707).
+
+O fim de cada página mostra a data do último commit que mudou o guia, no fuso
+de Brasília (`app/lib/updated.server.ts`, lida do Git no build; fora de um
+checkout Git ou num clone raso a data some), e os links para a página anterior e a próxima do
+menu, num `<nav>` com nome e `rel="prev"` e `rel="next"`
+(`app/components/page-nav.tsx`). As páginas da referência têm só os links.
 
 Os guias seguem cinco grupos na navegação: Começar (visão geral, primeira
 chamada, conceitos, ajuda e condições de acesso), Guias (importação pelo
@@ -95,12 +144,18 @@ toda chave mostrada é a do XML de exemplo; as regras de cópia dos guias
 
 Os guias também saem em Markdown para agentes de IA: `/docs/llms.txt`
 (índice), `/docs/llms-full.txt` (todos os guias) e `/docs/<página>.md`.
+Cada operação da referência sai em `/docs/api/<operationId>.md`, escrito por
+`app/lib/api-markdown.ts` do mesmo documento por operação que a página HTML
+usa: rota, autenticação, parâmetros, corpo, respostas com cabeçalhos e
+exemplos, e uma seção por schema citado. O `llms.txt` lista as operações sob
+a referência, e o build falha se uma operação do contrato fica sem `.md`.
 `includeProcessedMarkdown` do fumadocs-mdx guarda o Markdown de cada página
 com os elementos de `markdownElements` (`app/lib/source.ts`) como marcadores,
 e `app/lib/markdown.server.ts` os escreve a partir das props, com as tabelas
 do contrato lidas do mesmo OpenAPI das páginas HTML. Um elemento novo nos
 guias entra nessa lista e ganha um renderizador; elemento listado sem
-renderizador falha o build. Links entre guias apontam para o `.md`. O
+renderizador falha o build. Links entre guias, e deles para uma operação,
+apontam para o `.md`. O
 React Router não tem rota para `<slug>.md`, então o build prerenderiza
 `/docs/markdown.json` e `apps/docs/scripts/build.mjs` o separa em arquivos.
 
@@ -152,9 +207,25 @@ copie o diretório interno de documentação inteiro para o site.
 
 O tema da documentação é o da landing: fundo noturno com neutros esverdeados,
 um único acento (fósforo), pílulas nos controles, painéis de 16px e blocos de
-código de 12px, só escuro. Os tokens de `landing/landing.css` estão mapeados nas
+código de 12px. Desde a #707 a documentação segue o tema do sistema, com a
+paleta clara do painel, e o leitor escolhe Claro, Escuro ou Sistema no topo
+(no menu lateral do celular). A escolha usa a chave `fnfe:console-theme` do
+painel: vale nos dois lugares. Cada token de `app.css` é
+`light-dark(claro, escuro)`, então a página segue `prefers-color-scheme` mesmo
+sem JavaScript; as classes `light` e `dark` que o `next-themes` põe no `<html>`
+antes da primeira pintura fixam a escolha, e a cor da barra do navegador
+(`theme-color`) acompanha a escolha explícita. O fósforo como texto ou linha fina
+usa `--accent`, mais escuro no claro, para manter o contraste. A landing
+continua só escura ([DESIGN.md](../../DESIGN.md#cor)). Os tokens de
+`landing/landing.css` estão mapeados nas
 variáveis `--color-fd-*` do Fumadocs em `apps/docs/app/app.css`, com Geist e
-Geist Mono servidas de `apps/console/public/fonts/` (licença OFL ao lado). O
+Geist Mono declaradas em `apps/console/src/ui/fonts.css`, as mesmas da landing
+e do painel; os arquivos ficam em `apps/console/public/fonts/` (licença OFL ao
+lado) e o build os serve com hash em `/assets/`. O `<head>` de cada página pede
+os pesos 400, 500 e 600 da Geist com `preload`, junto da folha de estilo: sem
+isso, num celular lento a fonte chegava depois da primeira pintura e o texto
+pulava ao trocar de fonte (CLS de 0,2 em `/docs/primeira-chamada` a 375 px,
+0,02 depois; #707). O
 realce de código usa um tema Shiki próprio (`app/lib/code-theme.ts`) que troca
 as cores inline por classes. O texto corrido fica um tom abaixo do texto
 principal, para que títulos, negrito e links se destaquem; código inline usa o
@@ -192,10 +263,11 @@ pelo Worker, que faz duas leituras internas da camada de assets.
 `/docs/404` é a rota `docs/404` do app da documentação (`not-found.tsx`),
 prerenderizada em `docs/404.html`. O build retira dela os scripts: hidratada
 em outro endereço, a rota de guia do React Router tentaria carregar dados que
-não existem. Saem também os botões do layout (busca e menu do celular), que
-sem JavaScript não fariam nada. A página é HTML estático com os estilos e a
+não existem. Fica só o script do `next-themes`, que aplica o tema escolhido
+antes da pintura. Saem também os botões do layout (busca, menu do celular e
+escolha de tema), que sem JavaScript não fariam nada. A página é HTML estático com os estilos e a
 navegação em links, fica fora do sitemap, mantém `X-Robots-Tag: noindex`, e
-a prova do site confere o link de volta e a ausência de script e botão.
+a prova do site confere o link de volta e a ausência de módulo e botão.
 Como `docs/404.html` é um arquivo, o próprio `/docs/404` está em
 `run_worker_first` (coberto por `/docs/*` desde a #425), e o Worker responde a
 ele também com 404.
@@ -208,16 +280,52 @@ conforme [DESIGN.md](../../DESIGN.md#ícone-de-aba). O `index.html` e o
 de 16, 32 e 48 pixels. A landing, o console e os guias recebem esses arquivos
 da raiz do mesmo site.
 
-Cache: `/assets/*` (console) e `/docs/assets/*` (documentação) têm
-`public, max-age=31536000, immutable`. Os estáticos de nome fixo, `theme.js`,
-`landing.css`, `/fonts/*`, `/landing/*`, `favicon.png` e `favicon.ico`, têm
-`no-cache`: o navegador guarda a cópia e a revalida pelo ETag a cada uso, e um
-arquivo inalterado custa um 304. O nome fica fixo porque `theme.js` é o script
-clássico do `index.html` e do `console.html`, o `robots.txt` cita `landing.css`, `/fonts/` e
-`/landing/`, a documentação carrega as mesmas fontes, `/fonts/` guarda as
-licenças delas e os favicons são pedidos pelo nome. O resto fica com o `no-store` da regra `/*`,
-inclusive HTML, `docs.data` e os `.data` das páginas, `search.json`,
-`llms*.txt`, os `.md`, `robots.txt` e os exemplos para baixar. Todo nome
+Para a tela inicial do celular (#633), o `index.html`, o `console.html` e o
+layout da documentação declaram também `apple-touch-icon.png` (180 × 180),
+`manifest.webmanifest`, com os ícones de 192 e 512 pixels em `public/icons/`,
+e `apple-mobile-web-app-title`, que dá ao iOS o mesmo nome curto do manifest
+em vez do `<title>` da página
+([DESIGN.md](../../DESIGN.md#ícone-de-aba)). O manifest abre `/app` com
+`display: browser`: o atalho abre o painel no navegador, com barra de endereço,
+voltar e os redirecionamentos de pagamento e de download como numa aba comum;
+o modo `standalone` pediria tratar as áreas seguras da tela antes. A CSP libera
+`manifest-src 'self'`, sem a qual o `default-src 'none'` recusaria o manifest.
+
+Cache (#574), por tipo de arquivo:
+
+- `/assets/*` (console) e `/docs/assets/*` (documentação) têm
+  `public, max-age=31536000, immutable`. Em `/assets/` ficam também as folhas da
+  landing (`landing-<hash>.css` e `landing-below-<hash>.css`) e as cópias com hash das fontes
+  (`geist-*-<hash>.woff2`) e do poster do hero (`hero-field-<hash>.png`):
+  `apps/console/site-assets.ts` deriva o hash só dos bytes, e o build da
+  documentação, separado, escreve o mesmo endereço que o console emite. Uma
+  declaração só, `apps/console/src/ui/fonts.css`, serve à landing, aos guias e
+  ao painel, que baixam cada peso uma vez para o site todo. O build do console
+  para se um guia citar em `/assets/` um arquivo que ele não emite.
+- A landing (`/`) e as páginas HTML dos guias têm `no-cache`, posto pelo Worker
+  (`asset-fallback.ts`): o HTML é o mesmo para todo visitante e não leva
+  sessão, então a visita repetida custa um 304 pelo ETag e uma versão nova
+  aparece na visita seguinte. A regra fica no Worker porque, no `_headers`, a
+  regra exata `/` rodou antes de `/*` no Worker publicado (ver a indexação,
+  abaixo).
+- Os estáticos de nome fixo, `theme.js`, `/fonts/*`, `/landing/*`,
+  `favicon.png`, `favicon.ico`, `apple-touch-icon.png`, `manifest.webmanifest`
+  e `/icons/*`, têm `no-cache`, que revalida pelo ETag a cada
+  uso. `theme.js` é o script clássico do `console.html` (a landing não o
+  carrega), `/fonts/` guarda as licenças ao lado das fontes, `/landing/` a
+  imagem de prévia que os links pedem pelo nome, e os favicons, os ícones da
+  tela inicial e o manifest são pedidos pelo nome.
+- O resto fica com o `no-store` da regra `/*`, inclusive o HTML do painel
+  (`console.html`, também a resposta das rotas internas), `docs.data` e os
+  `.data` das páginas, `search.json`, `llms*.txt`, os `.md`, `robots.txt` e os
+  exemplos para baixar.
+
+Medição no `wrangler dev` sobre o build publicado, no Chromium, antes e depois
+da #574: a segunda visita à landing passou de 9 requisições à rede (HTML
+inteiro, 72 KB, e 8 revalidações) para 2 (o HTML em 304 e o favicon), e ir da
+landing ao painel ou aos guias deixou de baixar as 4 fontes de novo. O
+Chromium já restaurava a landing do bfcache com `no-store`; o efeito em outros
+navegadores não foi medido. Todo nome
 em `/docs/assets` traz o hash do conteúdo: os do Vite, os scripts
 `inline/<hash>.js` e a folha `inline-<hash>.css` do build da documentação.
 `apps/docs/scripts/build.mjs` recusa um arquivo ali sem hash, que ficaria
@@ -232,6 +340,23 @@ própria (`scripts/lib/selfhost-server.mjs`) e o servidor de desenvolvimento
 do console usam a mesma regra (`apps/console/page-request.mjs`) e também
 respondem `docs/404.html` com status 404 para uma página ausente sob `/docs`,
 inclusive com `.html`; sem esse arquivo, o 404 é curto.
+
+### Cabeçalhos de segurança
+
+A camada de assets aplica `public/_headers` só a arquivo existente. O que o
+Worker responde (proxy de autenticação, proxy da REST, fallback de endereço
+ausente) ou repassa do backend sai por `withSecurityHeaders`, de
+`apps/console/security-headers.ts`, nos dois Workers do console:
+`Strict-Transport-Security: max-age=31536000`, `X-Content-Type-Options:
+nosniff` e `Cross-Origin-Opener-Policy: same-origin`, sobrescrevendo o que o
+backend mandar. O `/*` de `_headers` traz os mesmos valores, e
+`apps/console/security-headers.test.ts` confere que não divergem. O HSTS
+ainda não tem `includeSubDomains`: ele entra quando todo host da zona estiver
+confirmado em HTTPS.
+
+`/.well-known/security.txt` (`public/.well-known/security.txt`) aponta os
+canais privados do [SECURITY.md](../../SECURITY.md) e vence em `Expires`;
+renove a data antes dela, no máximo um ano à frente.
 
 ### CSP
 
@@ -274,8 +399,10 @@ linguagem comum, sem contrato de API; uma demonstração curta em três passos,
 com os rótulos do console, dados fictícios e sem certificado, e o XML de
 exemplo para baixar; como funciona; cobertura com o que cada caminho pede e o
 estado ao lado de cada capacidade (disponível, simulada, prevista, só
-consulta), incluindo que a captura depende da oferta da Freecorps no ambiente
-e de um plano atribuído e que parte das NF-e capturadas chega só como resumo; e os
+consulta), incluindo que a captura depende de um plano ativo, escolhido no
+painel em Uso e plano, e que parte das NF-e capturadas chega só como resumo,
+com a captura e a emissão ligadas aos guias `/docs/captura-nfe` e
+`/docs/emitir-nfse`; e os
 dois caminhos de começar, painel ou API. Stripe, Reforma Tributária e
 instalação própria ficam depois, num grupo "Em construção e outros caminhos"
 (`#em-construcao`) em escala menor, com as ilustrações preservadas e acesso
@@ -293,7 +420,8 @@ da [tabela de promessas](#promessas-e-evidências) (decisão do responsável em
 pela qual a página descrevia o produto completo, incluindo capacidades ainda em
 construção; a versão das PRs #236 e #237 seguia a decisão anterior. O teste em
 `tests/publicSite.test.ts` recusa na landing renderizada as promessas
-retiradas: outros modelos fora da célula marcada como prevista, contagens de
+retiradas: o MDF-e fora da célula marcada como prevista ou de uma frase que o
+diz previsto, contagens de
 cobertura nacional, nota autorizada, ambiente `production` e emissão nos
 exemplos, captura anunciada a todos, backup e SLA, entre outras.
 
@@ -332,15 +460,44 @@ Em 08/12/2026, depois da primeira NFS-e de produção (#6), o mantenedor
 aprovou anunciar a emissão real: landing e guias dizem que a plataforma emite
 NFS-e nacional na Sefin Nacional, por empresa que ativa a emissão real no
 console, e que o sandbox simula o fisco ([ISSUANCE.md](ISSUANCE.md)). A
-landing cita a nota de teste de 08/12/2026 como única prova em produção. Os
+landing cita as duas notas de teste de produção, a de 08/12/2026, pedida pelo
+painel, e a de 09/12/2026, pela API ([ACCEPTANCE.md](../v1.0/ACCEPTANCE.md)). Os
 dois testes recusam a emissão de NF-e, NFC-e ou CT-e, a emissão aberta a
 todos, a emissão pelos sistemas próprios das prefeituras e as frases antigas
 de emissão só no sandbox ou desligada.
 
+Em 11/12/2026 (#702) a landing passou a seguir o que vale na produção: a
+importação de NF-e 55, NFC-e 65, CT-e 57 e CT-e OS 67 ([IMPORTS.md](IMPORTS.md)),
+com o MDF-e como único modelo previsto; a contratação dos planos pelo painel,
+em Uso e plano, com o catálogo e o anual ligados desde 09/12/2026
+([BILLING.md](BILLING.md)) e uma chamada para criar a conta; no Gratuito, a
+importação conta no sandbox e a produção, pelas 100 notas novas do mês
+([USAGE.md](USAGE.md#cota-de-notas-do-essencial)); e o exemplo de
+`x-fnfe-signature` no formato de `signWebhook`, que o teste passa por
+`verifyWebhook`. A página usa "painel", como os guias, explica o sandbox na
+primeira ocorrência e descreve as quatro estações sem identificadores de
+código, que ficam na seção de desenvolvedores.
+
+Em 11/12/2026 (#708) a seção de preços passou a mostrar Essencial (R$ 50 por
+mês), Intermediário e Grande, lidos de `PLATFORM_PLANS`; o Sandbox, o antigo
+Gratuito, deixou de ser coluna e aparece no texto da seção como o teste sem
+custo e sem cartão, que não inclui a Produção. A frase da #702 sobre o
+Gratuito, acima, descreve o que valia até então. Desde a #720, a coluna do
+Essencial mostra também o anual, "ou R$ 500 por ano", como as outras
+([BILLING.md](BILLING.md#plano-anual)).
+
 A página tem tema escuro único e figuras isométricas no estilo iso-glow (MIT, `LICENSES/iso-glow-MIT.txt`),
 uma por módulo em `landing/figures/`, cada uma com o próprio CSS e, quando
-reage a clique ou hover, um `.client.ts`. O plugin junta `landing/landing.css`,
-`landing/sections/*.css` e `landing/figures/*.css` em `/landing.css`. O HTML
+reage a clique ou hover, um `.client.ts`. O plugin monta duas folhas (#575),
+servidas em `/<nome>.css` no `vp dev` e em `/assets/<nome>-<hash>.css` no build.
+`landing.css`, a única que bloqueia a primeira pintura, junta `src/ui/fonts.css`,
+`landing/landing.css` (tokens, cabeçalho, vocabulário das figuras e hero) e
+`landing/figures/plant.css`, a figura do hero. `landing-below.css` junta
+`landing/below.css`, `landing/sections/*.css` e as demais figuras; o HTML a liga
+logo depois do hero, então o Chrome pinta o hero sem esperá-la e segura só o
+que vem depois do link (medido no Chrome; Firefox e Safari não foram medidos). O `index.html` pré-carrega o poster do hero e a Geist
+400 e 600, e o build troca esses endereços pelas cópias com hash que a folha
+cita. O HTML
 sai aceso no estado final e funciona sem JavaScript. `landing/client.ts`
 acrescenta as demos, as interações das figuras e, em desktop com WebGPU, os
 shaders do pacote `shaders`, carregados sob demanda, sem telemetria e em meia
@@ -349,9 +506,27 @@ resolução. As cenas ficam em `landing/shader-scenes.ts`; o plugin
 que elas citam, no build e no `vp dev`, e falha se a versão instalada não for a
 revisada (#456, medições em `docs/v1.0/evidence/456/`). O módulo não é pedido
 em celular, com economia de dados, poucos recursos ou movimento reduzido.
+Cada cena nasce quando o canvas chega a uma tela de distância e só roda
+enquanto está na tela com a aba visível; fora disso guarda o último quadro
+(#608). Os `.client.ts` das figuras vão dentro do script da landing, sem um
+pedido por figura. O pipeline fixado anda por animações de rolagem que só
+mexem em `transform`, `opacity` e `filter`, rodadas pelo compositor sem
+recalcular o estilo da página a cada quadro; o brilho, a borda acesa e os
+números apagados são camadas que aparecem por opacidade. As figuras do
+pipeline e da grade de documentos também só animam `transform` e `opacity`
+(#695): a cor acesa é uma cópia que aparece por opacidade, e o traço que
+corre ou se desenha desliza sob um recorte fixo (`run` em
+`landing/figures/kit.ts`). Partes que se movem trocam o
+`vector-effect: non-scaling-stroke`, que recalcula o layout a cada quadro,
+pela variável `--hair`, um pixel de tela em unidades da figura, que o script
+da landing mede ao redimensionar.
 Antes do shader, o hero mostra `public/landing/hero-field.png`, o
-primeiro quadro do mesmo shader. Animações de figura pausam fora da tela e as
-seções abaixo da dobra usam `content-visibility: auto`. O mapa de cobertura
+primeiro quadro do mesmo shader. A figura do hero roda três ciclos de 7 s
+(um no celular e em tela de toque) e para no último quadro. Animações de figura pausam fora da tela e as
+seções abaixo da dobra usam `content-visibility: auto`, com uma altura
+reservada perto da real (`contain-intrinsic-size: auto`); abaixo de 640 px,
+a reserva é a altura medida a 375 px, para a página não crescer na rolagem e
+as âncoras do rodapé pararem no título (#705). O mapa de cobertura
 usa contornos do Natural Earth (domínio público).
 A CSP em `public/_headers` não permite estilo inline, e o teste em
 `tests/publicSite.test.ts` recusa na landing atributos `style`, scripts e
@@ -390,25 +565,28 @@ ao lado de licenças e da privacidade da consulta CNPJ.
 
 A página só repete condições registradas: conta e organização abertas pelo
 cadastro; importação só no sandbox; a emissão de NFS-e simulada no sandbox e,
-em produção, para a empresa cujo `owner` ou `admin` ativa a emissão real; a
+em produção, para a empresa cujo Proprietário ou Administrador ativa a emissão real; a
 captura de NF-e em produção, por empresa, quando a Freecorps a oferece no
-ambiente e `owner` ou `admin` a ativa, com consulta, exportação e webhooks dos
-documentos capturados e plano atribuído pela Freecorps
+ambiente e o Proprietário ou o Administrador a ativa, com consulta, exportação e webhooks dos
+documentos capturados e plano vigente
 ([USAGE.md](USAGE.md#ambientes)); termos de uso e política de privacidade
 publicados em 01/11/2026, em `/termos` e `/privacidade`, ligados no rodapé
-([termos](../termos/README.md)); e o catálogo de planos desligado. Preços,
-cotas e o Gratuito permanente foram aprovados em 27/10/2026
-([PLATFORM-PLAN-PROPOSAL.md](PLATFORM-PLAN-PROPOSAL.md)), mas não são
-ofertados, e a página não os cita: a liberação do catálogo e da oferta
-(#549), os meios de pagamento (#556) e os termos (#428) ficam nomeados como
-decisão do mantenedor pendente. Em 27/10/2026 o mantenedor decidiu que,
-enquanto o catálogo estiver desligado, os pedidos de plano, como o da captura
-em produção, vão ao canal geral de ajuda, que vale para todas as
-organizações. Os níveis de suporte por plano da proposta (Gratuito com
-documentação e comunidade, e-mail a partir do Intermediário) só passam a
-valer com a liberação do catálogo (#549). Fora de `ajuda.mdx`, os guias não
-citam o endereço: o `PLAN_REQUIRED` de `captura-nfe` e o pedido de mais
-capacidade de `contrato#limites` ligam para `/docs/ajuda#pedir-ajuda`. A
+([termos](../termos/README.md)); e os planos. O catálogo está ligado na
+produção desde 09/12/2026 ([BILLING.md](BILLING.md)): a seção `#planos` diz
+que um Proprietário ou Administrador ativa o plano em "Uso e plano", o
+Sandbox na hora e os pagos (Essencial, Intermediário e Grande) por cartão, e liga para os preços na landing
+(`/#planos`), sem repeti-los. O Personalizado continua pelo canal de ajuda:
+o cartão Personalizado da landing e as mensagens de "Uso e plano" que mandam
+falar com a Freecorps nomeiam `suporte@` como link `mailto:`, com o endereço
+de `apps/console/src/lib/support.ts` (#760).
+Até 09/12/2026 o catálogo ficou desligado e, por decisão do mantenedor de
+27/10/2026, os pedidos de plano iam ao canal geral de ajuda; a #704 tirou
+esse texto dos guias. Os níveis de suporte por plano da proposta (Gratuito com
+documentação e comunidade, e-mail a partir do Intermediário) estavam
+condicionados à liberação do catálogo (#549); a página continua tratando
+`suporte@` como canal geral, sem nível por plano. Fora de `ajuda.mdx`, os guias não citam o endereço: o
+`PLAN_REQUIRED` de `captura-nfe` e a cota atingida de `contrato#limites`
+ligam para `/docs/ajuda#planos`. A
 primeira resposta segue a decisão de 27/10/2026 em
 [suporte-email.md](../operacao/suporte-email.md): "respondemos assim que
 possível, sem prazo garantido". Não há SLA. Os limites técnicos não são
@@ -425,7 +603,9 @@ painel em `developer-quickstart.tsx` continua igual ao da tabela da primeira
 chamada, porque o teste de paridade compara o texto sem os links. O teste
 `publica ajuda e condições de acesso só com o que foi decidido` de
 `tests/publicSite.test.ts` exige os três endereços e os links de entrada e
-recusa preço, prazo de resposta e gratuidade permanente na página. A página
+recusa preço, prazo de resposta e gratuidade permanente na página, além do
+texto de catálogo desligado ou de plano atribuído pela Freecorps em qualquer
+guia. A página
 cita o endereço de suporte e entrou na `main` depois do ensaio da caixa em
 27/10/2026 (passo 4 de
 [suporte-email.md](../operacao/suporte-email.md#estado-em-27102026)).
@@ -451,7 +631,7 @@ Os campos são os que o parser da plataforma entrega ao console, lidos como
 texto e conferidos com `decimal` do `fiscal-core`, e a exibição usa os
 helpers do console (`apps/console/src/lib/format.ts`: `formatBRL`,
 `formatBRLExact`, `formatDecimal`, `formatIsoDate`, `groupKey`). O leitor
-repete as recusas de leitura da importação (2 MB, UTF-8, DOCTYPE e
+repete as recusas de leitura da importação (2 MiB, UTF-8, DOCTYPE e
 entidades) e as checagens de forma do parser: data de emissão no calendário,
 `nNF`, `serie` e `nItem`, item repetido, até 990 itens, dígito da chave,
 exatamente um entre CNPJ e CPF e versão 4.00 da nota e do `nfeProc`. Resumo,
@@ -531,6 +711,34 @@ do `index.html`. Nessas respostas o Worker grava também
 `X-Robots-Tag: noindex`. Hospedagens alternativas precisam preservar os
 headers e servir o `console.html` às rotas do painel, como faz o servidor de
 instalação.
+
+Os textos legais públicos (#711) são rotas do painel, mas não saem do
+fallback: todo build grava, a partir do `console.html` compilado, um HTML por
+endereço (`termos.html`, `privacidade.html`, `termos/uso/<versão>.html` e
+`privacidade/<versão>.html`), com o título que a aba mostra (#657), a meta
+description e o texto da versão no lugar de "Carregando o painel…". O texto
+vai no HTML porque os scripts do painel ficam em `/assets/`, que o
+`robots.txt` não libera ao robô; o painel o substitui pela página completa ao
+carregar. Nessas páginas a folha do painel, que o `console.html` só
+pré-carrega, entra como `stylesheet`, para a primeira pintura do texto já
+sair com o tema. A lista, os títulos e as descrições vêm de
+`apps/console/src/terms/legal-pages.ts`, e a camada de assets serve cada
+arquivo antes do Worker. No opt-in, só o endereço estável, `/termos` e
+`/privacidade`, que mostra a versão publicada mais recente e diz desde quando
+ela vale, entra na busca: meta `index, follow`, canonical,
+prévia de link, sitemap, `Allow` exato no `robots.txt` e uma regra absoluta na
+origem pública que tira o `X-Robots-Tag`, como a da raiz. Os endereços por
+versão, inclusive o da versão atual, ficam `noindex` e fora do sitemap, para
+a busca não mostrar um texto substituído como o vigente; o `robots.txt` libera
+`/termos/uso/` e `/privacidade/` para o robô ler esse `noindex`, já que um
+endereço bloqueado e linkado ainda pode aparecer no resultado. Essa divisão é a
+recomendação da #711, confirmada pelo mantenedor em 12/12/2026. No `wrangler dev`
+sobre o build com origem, `/termos` e `/privacidade` responderam sem
+`X-Robots-Tag` no host público e com ele em outro host; as versões, um
+endereço de versão inexistente e `/termos/captura-fiscal/<versão>` seguiram
+`noindex`. O servidor de instalação (`scripts/lib/selfhost-server.mjs`) faz o mesmo que a
+camada de assets: um endereço sem extensão nem barra final recebe o
+`<endereço>.html` que o build gravou, e o resto do painel, o `console.html`.
 Robots não é autorização: dados continuam protegidos pelo backend.
 
 A meta `robots` dos guias é escrita pelo plugin do console, não pelo app de
@@ -554,9 +762,11 @@ ganha também a prévia de link: `og:type`, `og:site_name`, `og:locale`,
 guias: `public/landing/share-preview.png`, PNG de 1200 × 630 abaixo de 300 KB
 com o nome e a oferta sobre o campo do hero, servida de `/landing/`, que o
 `robots.txt` libera (#421). Todo build, com ou sem origem, recusa página
-pública sem título ou descrição. Só a landing leva um bloco schema.org
+pública sem título ou descrição. A landing leva um bloco schema.org
 (`application/ld+json`) com `Organization`, `WebSite` e `SoftwareApplication`,
-sem `Offer` enquanto o catálogo de planos está desligado. O bloco é dado, não script: o navegador não
+sem `Offer` enquanto o catálogo de planos está desligado. Cada guia e página da
+referência leva `TechArticle` (título, descrição, endereço, `dateModified` da
+data no fim da página) e `BreadcrumbList` até `/docs/` (#707). O bloco é dado, não script: o navegador não
 o executa e a CSP não precisa liberá-lo, e `prove-public-site.mjs` aceita
 apenas esse tipo inline e confere que o JSON é válido. O candidato sem origem
 não leva nenhuma dessas tags.
@@ -568,16 +778,16 @@ O plano de publicação permanece em [release.md](../operacao/release.md).
 
 ## Promessas e evidências
 
-| Mensagem                                             | Evidência ou condição                                                                                                                                                                            |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Importação NF-e 55 sem certificado, XML → itens/JSON | Importação, consulta e quickstart.                                                                                                                                                               |
-| SDK e receptor independente                          | Contrato e SDK; no npm desde 01/11/2026 (recibo), na 0.2.0 desde 08/12/2026 (#149), com tag e release de 09/12/2026. A 0.2.0 embute o contrato 8.0.0; a API já serve o 9.0.0.                    |
-| Webhooks assinados com retentativas                  | Entrega e negativos e ativação hospedada de 07/10; envio depende da instalação, sem garantia de ordem ou efeito exatamente uma vez.                                                              |
-| Emissão de NFS-e na Sefin Nacional                   | Com validade fiscal só para a empresa que ativa a emissão real (ADR 0013); duas notas de teste em produção, autorizadas e canceladas: 08/12/2026 pelo console (#6) e 09/12/2026 pela API (#388). |
-| Captura fiscal de NF-e por empresa, sem manifestação | Rodada de produção da #50 com avanço real do NSU e primeira captura no site, de uma empresa piloto, com recibo de lotes e hashes lido do deployment. Formulação aprovada em 26/10/2026.          |
-| Instalação própria                                   | Ensaio Docker, integrado pela #115; #82 encerrada em 05/10/2026 no escopo técnico local, sem backup fora do host nem custódia (#51). O repositório é público desde 03/11/2026.                   |
-| Licenças distintas                                   | [Matriz vigente](../../LICENSING.md), integrada pela #116; #83 conserva bloqueios de distribuição.                                                                                               |
-| Contas novas e mesmo endereço                        | Corte concluído. Não há migração dos documentos descartados nem das sessões Clerk.                                                                                                               |
+| Mensagem                                                                                                     | Evidência ou condição                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Importação NF-e 55, NFC-e 65, CT-e 57 e CT-e OS 67 sem certificado, XML → JSON, com itens na NF-e e na NFC-e | Importação, consulta e quickstart; NFC-e desde a #540 e CT-e desde a #560, provados só com XML sintético ([ACCEPTANCE.md](../v1.0/ACCEPTANCE.md)).                                               |
+| SDK e receptor independente                                                                                  | Contrato e SDK; no npm desde 01/11/2026 (recibo), na 0.2.0 desde 08/12/2026 (#149), com tag e release de 09/12/2026. A 0.2.0 embute o contrato 8.0.0; a API já serve o 9.0.0.                    |
+| Webhooks assinados com retentativas                                                                          | Entrega e negativos e ativação hospedada de 07/10; envio depende da instalação, sem garantia de ordem ou efeito exatamente uma vez.                                                              |
+| Emissão de NFS-e na Sefin Nacional                                                                           | Com validade fiscal só para a empresa que ativa a emissão real (ADR 0013); duas notas de teste em produção, autorizadas e canceladas: 08/12/2026 pelo console (#6) e 09/12/2026 pela API (#388). |
+| Captura fiscal de NF-e por empresa, sem manifestação                                                         | Rodada de produção da #50 com avanço real do NSU e primeira captura no site, de uma empresa piloto, com recibo de lotes e hashes lido do deployment. Formulação aprovada em 26/10/2026.          |
+| Instalação própria                                                                                           | Ensaio Docker, integrado pela #115; #82 encerrada em 05/10/2026 no escopo técnico local, sem backup fora do host nem custódia (#51). O repositório é público desde 03/11/2026.                   |
+| Licenças distintas                                                                                           | [Matriz vigente](../../LICENSING.md), integrada pela #116; #83 conserva bloqueios de distribuição.                                                                                               |
+| Contas novas e mesmo endereço                                                                                | Corte concluído. Não há migração dos documentos descartados nem das sessões Clerk.                                                                                                               |
 
 Anunciar a emissão de NFS-e com validade fiscal só por empresa que ativa a
 emissão real, com o sandbox simulado ao lado. Não anunciar emissão de NF-e ou
@@ -585,7 +795,7 @@ NFC-e, cálculo tributário,
 captura de NFS-e, importação de lotes NFS-e ABRASF (retirada em 02/11/2026,
 [IMPORTS.md](IMPORTS.md#lotes-nfs-e-abrasf-retirados)), importação de NFS-e
 nacional ou outros leiautes municipais,
-outros modelos, XML garantido, histórico ilimitado, SLA, toda a stack como
+MDF-e e outros modelos fora desses, XML garantido, histórico ilimitado, SLA, toda a stack como
 FOSS, backup como garantia ou tempo de integração medido por piloto externo.
 A conexão Stripe, sem evento real do Stripe, aparece só como em construção.
 A captura de NF-e segue a formulação da seção [Captura fiscal no
@@ -721,7 +931,7 @@ Decisões de 09/12/2026:
   nacional" buscam a emissão doméstica da própria nota, o caminho sem prova
   em produção. Entram quando uma nota doméstica for autorizada em produção. A
   única rota provada, a exportação do Simples, recebe
-  `NFSE_ROUTE_UNSUPPORTED` com competência a partir de 01/01/2027.
+  `NFSE_ROUTE_UNSUPPORTED` no 01.05 com competência a partir de 03/2027.
 - **Volumes antes do orçamento.** Quem tem acesso à conta do Google Ads
   confere no Planejador de palavras-chave o volume mensal e a faixa de lance
   de cada palavra e registra aqui a faixa e a data da consulta. O orçamento

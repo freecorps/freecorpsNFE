@@ -333,3 +333,41 @@ it("counts and lists the documents that arrived only as the summary (#433)", asy
     more: true,
   });
 });
+it("shows the ten newest queries of the current custody with many rows each (#571)", async () => {
+  const f = await fixture();
+  const owner = await person(f.t, f.scope.organizationId, "owner");
+  await f.command("activate");
+  const other = await fixture(f.t);
+  await f.t.run(async (ctx) => {
+    const stream = (await ctx.db.query("captureStreams").first())!;
+    const row = (organizationId: Id<"organizations">, action: string, createdAt: number) =>
+      ctx.db.insert("captureAudit", {
+        streamId: stream._id,
+        organizationId,
+        action,
+        actor: "system",
+        checkpoint: stream.checkpoint,
+        createdAt,
+      });
+    const base = Date.now();
+    // Two queries of the custody the capture came from, then twelve of the current one, each
+    // with its outcome and a row that says nothing about it.
+    for (let q = 0; q < 2; q++) await row(other.scope.organizationId, "query_started", base + q);
+    for (let q = 0; q < 12; q++) {
+      await row(f.scope.organizationId, "query_started", base + 100 + q * 10);
+      await row(f.scope.organizationId, q % 2 ? "query_refused" : "resumed", base + 101 + q * 10);
+      await row(f.scope.organizationId, "interval_postponed", base + 102 + q * 10);
+    }
+  });
+  const history = await owner.query(api.captures.history, companyScope(f));
+  expect(history.map((entry) => entry.outcome)).toEqual(
+    Array.from({ length: 10 }, (_, i) => (i % 2 ? "unanswered" : "not-sent")),
+  );
+  // With fewer than ten queries of its own, the stream stops at the rows of the custody before.
+  await f.t.run(async (ctx) => {
+    for (const row of await ctx.db.query("captureAudit").collect())
+      if (row.organizationId === f.scope.organizationId && row.createdAt >= Date.now() + 140)
+        await ctx.db.delete("captureAudit", row._id);
+  });
+  expect(await owner.query(api.captures.history, companyScope(f))).toHaveLength(4);
+});

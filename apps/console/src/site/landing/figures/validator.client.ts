@@ -1,3 +1,5 @@
+import { restartLoops } from "./loops.ts";
+
 // The console counts the sheets that pass the schema. Clicking it reruns the
 // validation now: the belt indexes, the curtain sweeps and the count goes up.
 export function mount(svg: SVGSVGElement, options: { reducedMotion: boolean }): void {
@@ -19,6 +21,6 @@ export function mount(svg: SVGSVGElement, options: { reducedMotion: boolean }): 
       show();
       return;
     }
-    for (const animation of svg.getAnimations({ subtree: true })) animation.currentTime = 0;
+    restartLoops(svg);
   });
 }

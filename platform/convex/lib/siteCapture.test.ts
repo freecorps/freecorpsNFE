@@ -155,7 +155,7 @@ describe("transporte real no site", () => {
         runAttempt: 1,
       });
     const health = async () =>
-      ((await (await f.t.fetch("/health")).json()) as { captureFiscal: string }).captureFiscal;
+      (await f.t.query(internal.operatorSummary.deployment, {})).captureFiscal;
     const view = async () =>
       JSON.parse(
         await f.t.mutation(internal.captureRest.dispatch, {
@@ -190,7 +190,7 @@ describe("transporte real no site", () => {
     expect(before.nextAllowedAt).toBeLessThanOrEqual(Date.now());
     await halt("resume");
     expect(await health()).toBe("enabled");
-    // Without the variables, the resume opens nothing and /health keeps saying disabled.
+    // Without the variables, the resume opens nothing and the summary keeps saying disabled.
     vi.stubEnv("FNFE_CAPTURE_TRANSPORT", undefined);
     await halt("halt");
     expect(await health()).toBe("disabled");

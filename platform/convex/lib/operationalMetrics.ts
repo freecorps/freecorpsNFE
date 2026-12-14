@@ -138,6 +138,7 @@ export async function operationalMetrics(
       value: oldest ? now - oldest.nextAttemptAt : 0,
       capped: false,
       target: oldest?._id ?? "queue",
+      ...(oldest ? { anchor: oldest.nextAttemptAt } : {}),
     },
     {
       kind: "lease",
@@ -150,6 +151,7 @@ export async function operationalMetrics(
       value: ownedStream ? now - (ownedStream.lastSuccessAt ?? ownedStream.createdAt) : null,
       capped: false,
       target: ownedStream?._id ?? "cursor",
+      ...(ownedStream ? { anchor: ownedStream.lastSuccessAt ?? ownedStream.createdAt } : {}),
     },
     {
       kind: "source",
@@ -163,12 +165,34 @@ export async function operationalMetrics(
       value: delivery ? now - delivery.createdAt : 0,
       capped: endpoints.length > MAX_ENDPOINTS,
       target: delivery?._id ?? "webhook",
+      ...(delivery ? { anchor: delivery.createdAt } : {}),
     },
     {
       kind: "certificate",
       value: cert?.metadata ? cert.metadata.notAfter - now : null,
       capped: false,
       target: cert?._id ?? "certificate",
+      ...(cert?.metadata ? { anchor: cert.metadata.notAfter } : {}),
     },
   ];
 }
+
+type Metric = Infer<typeof metric>;
+/**
+ * Whether two samples say the same (#571): the same counts, target and anchor. A time metric
+ * with an anchor only ages between evaluations; its `value` follows from the anchor and the
+ * clock, so it is not compared.
+ */
+export function sameSample(a: Metric, b: Metric) {
+  return (
+    a.kind === b.kind &&
+    a.capped === b.capped &&
+    a.target === b.target &&
+    a.anchor === b.anchor &&
+    (a.anchor !== undefined || a.value === b.value) &&
+    JSON.stringify(a.sources?.map((s) => [s.source, s.count, s.capped]) ?? null) ===
+      JSON.stringify(b.sources?.map((s) => [s.source, s.count, s.capped]) ?? null)
+  );
+}
+export const sameMetrics = (a: Metric[], b: Metric[]) =>
+  a.length === b.length && a.every((sample, i) => sameSample(sample, b[i]!));

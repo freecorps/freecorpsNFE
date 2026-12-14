@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 
 /**
@@ -36,6 +36,8 @@ const world = vi.hoisted(() => {
     asked: [] as Array<{ slug: string; contextKey: string }>,
     /** Every other subscription, by function name. */
     subscribed: [] as string[],
+    /** The arguments of each `consoleHome.alerts` render, serialized. */
+    alerts: [] as string[],
     navigate: vi.fn(),
     /** What the router's outlet shows below the layout; a heading unless a test sets a page. */
     page: null as null | (() => React.ReactNode),
@@ -80,6 +82,8 @@ vi.mock("@tanstack/react-router", async () => {
       </>
     ),
     useNavigate: () => world.navigate,
+    // No route tree here: the menu's idle preload finds no page to download.
+    useRouter: () => ({ routesByPath: {}, loadRouteChunk: () => undefined }),
     useParams: () => useWorld().params,
     useMatches: ({ select }: { select: (matches: World["matches"]) => unknown }) =>
       select(useWorld().matches),
@@ -115,6 +119,7 @@ vi.mock("convex/react", async () => {
       const closure = Object.values(now.contexts).find((org) => org?.id === organizationId)
         ?.closure as { state: string } | null | undefined;
       world.subscribed.push(name);
+      if (name === "consoleHome:alerts") world.alerts.push(JSON.stringify(args));
       if (closure && (name !== "deployment:environments" || closure.state !== "closing"))
         throw new Error("ORGANIZATION_CLOSED");
       if (name === "deployment:environments") return ["sandbox"];
@@ -136,14 +141,14 @@ vi.mock("../lib/convex-query", async (original) => ({
   ...(await original<typeof import("../lib/convex-query")>()),
   OrganizationQueryCache: ({ children }: { children: React.ReactNode }) => children,
 }));
-vi.mock("./archive-notice", () => ({
-  ArchiveNotice: () => null,
-  SandboxClosureNotice: () => null,
-}));
 
 import { useParams } from "@tanstack/react-router";
+import { useQuery } from "convex/react";
+import { api } from "../../../../platform/convex/_generated/api";
+import { alertsArgs } from "../lib/page-queries";
+import { useHourClock } from "./pending-items";
 import { AppShell } from "./app-shell";
-import { OrganizationLayout } from "./organizations";
+import { OrganizationLayout } from "./organization-layout";
 import { prewarmOrganization } from "./organization-prewarm";
 import { useOrganizationScope } from "./organization-scope";
 import { discardDrafts, hasDraft, useFormDraft, type DraftScope } from "../lib/form-drafts";
@@ -157,6 +162,8 @@ const context = (slug: string, name: string, role: string) => ({
   membershipVersion: 1,
   closure: null,
   termsOfUse: null,
+  custody: null,
+  idleClosure: null,
   capabilities: {
     manageOrganization: role === "owner",
     manageMembers: role === "owner",
@@ -238,6 +245,7 @@ beforeEach(() => {
   });
   world.asked.length = 0;
   world.subscribed.length = 0;
+  world.alerts.length = 0;
   world.navigate = vi.fn();
   world.page = null;
   discardDrafts();
@@ -284,7 +292,7 @@ describe("a organização no shell", () => {
     world.set({ ...route("/app/equipe", "overview"), contexts: { equipe: undefined } });
     openConsole();
     expect(shown()).toEqual({ organization: null, topbar: "Freecorps Fiscal" });
-    expect(screen.getByRole("navigation", { name: "Navegação do console" })).toBeTruthy();
+    expect(screen.getByRole("navigation", { name: "Navegação do painel" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Página da organização" })).toBeNull();
     serve({ contexts: { equipe } });
     expect(shown().organization).toBe("Equipe Ipê");
@@ -295,7 +303,7 @@ describe("a organização no shell", () => {
     world.set({ ...route("/app/equipe", "overview"), contexts: { equipe: null } });
     openConsole();
     expect(shown().organization).toBeNull();
-    expect(screen.getByRole("heading", { name: "Organização indisponível." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Organização indisponível" })).toBeTruthy();
   });
 
   it("trocar de organização tira a anterior antes de navegar e só mostra a nova quando ela responde", () => {
@@ -330,7 +338,7 @@ describe("a organização no shell", () => {
     go("/app");
     expect(shown()).toEqual({ organization: null, topbar: "Freecorps Fiscal" });
     expect(screen.getByRole("link", { name: "Freecorps Fiscal, início" })).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "Navegação do console" });
+    const nav = screen.getByRole("navigation", { name: "Navegação do painel" });
     expect(within(nav).getByRole("link", { name: "Organizações" })).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Navegação da organização" })).toBeNull();
   });
@@ -412,6 +420,8 @@ describe("a organização no shell", () => {
 });
 
 describe("a organização encerrada no shell (#524)", () => {
+  // The palette is a lazy chunk (#566): imported once, before `findBy` waits for it.
+  beforeAll(() => import("./shell-palette"));
   const day = 86_400_000;
   const closed = (state: "closing" | "purging") => ({
     ...jatoba,
@@ -432,7 +442,7 @@ describe("a organização encerrada no shell (#524)", () => {
     expect(currentItem()).toBe("Documentos");
     // The owner closes the organization with the page open: the context brings the closure.
     serve({ contexts: { equipe, jatoba: closed("closing") } });
-    expect(screen.getByRole("heading", { name: "Organização encerrada." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Organização encerrada" })).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain(
       "O encerramento foi solicitado em 09/12/2026",
     );
@@ -455,29 +465,44 @@ describe("a organização encerrada no shell (#524)", () => {
       contexts: { equipe, jatoba: closed("purging") },
     });
     openConsole();
-    expect(screen.getByRole("heading", { name: "Organização encerrada." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Organização encerrada" })).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toContain("O prazo de exportação terminou.");
     expect(world.subscribed).not.toContain("deployment:environments");
     expect(world.subscribed).not.toContain("consoleHome:alerts");
   });
 
   /** What the shell offers to create: the "Novo" menu and the palette's groups. */
-  function offered() {
+  async function offered() {
     const menu = !!screen.queryByRole("button", { name: /^Novo/ });
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    const palette = screen.getByRole("dialog");
+    // The palette arrives in its own chunk (#566).
+    const palette = await screen.findByRole("dialog");
     const actions = !!within(palette).queryByRole("group", { name: "Ações" });
     const exports = !!within(palette).queryByRole("option", { name: /Exportações/ });
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
     return { menu, actions, exports };
   }
 
-  it("encerrada, o menu Novo e a paleta não oferecem criação, e a paleta segue levando às exportações (#529)", () => {
+  it("encerrada, o menu Novo e a paleta não oferecem criação, e a paleta segue levando às exportações (#529)", async () => {
     world.set(route("/app/jatoba/documents", "documents"));
     openConsole();
-    expect(offered()).toEqual({ menu: true, actions: true, exports: true });
+    expect(await offered()).toEqual({ menu: true, actions: true, exports: true });
     serve({ contexts: { equipe, jatoba: closed("closing") } });
-    expect(offered()).toEqual({ menu: false, actions: false, exports: true });
+    expect(await offered()).toEqual({ menu: false, actions: false, exports: true });
+  });
+
+  it("o Início e o sino pedem as pendências com os mesmos argumentos, uma assinatura só (#569)", () => {
+    // The Início's call, as `OrganizationStart` makes it: the page's scope and the shared clock.
+    function HomeAlerts() {
+      const scope = useOrganizationScope();
+      useQuery(api.consoleHome.alerts, alertsArgs(scope, useHourClock()));
+      return null;
+    }
+    world.page = () => <HomeAlerts />;
+    world.set(route("/app/equipe", "overview"));
+    openConsole();
+    expect(new Set(world.alerts).size).toBe(1);
+    expect(world.alerts.length).toBeGreaterThan(1);
   });
 
   it("a organização aberta continua com o sino e o seletor", () => {
@@ -486,5 +511,63 @@ describe("a organização encerrada no shell (#524)", () => {
     expect(world.subscribed).toEqual(
       expect.arrayContaining(["deployment:environments", "consoleHome:alerts"]),
     );
+  });
+});
+
+describe("os avisos de arquivamento e encerramento (#621)", () => {
+  const day = 86_400_000;
+  const idle = (canAct: boolean) => ({
+    noticeId: "notice-1",
+    kind: "sandbox",
+    closeAt: Date.UTC(2027, 0, 8, 3),
+    canAct,
+  });
+  const custody = {
+    runId: "run-1",
+    state: "archived",
+    reason: "free_inactive",
+    archivedAt: Date.UTC(2026, 11, 1, 15) - day,
+  };
+
+  it("chegam com o contexto, no mesmo desenho da página, sem assinatura própria", () => {
+    world.set({
+      ...route("/app/jatoba/documents", "documents"),
+      contexts: { equipe, jatoba: { ...jatoba, custody, idleClosure: idle(true) } },
+    });
+    openConsole();
+    // The first render that shows the page already has both notices above it: nothing of theirs
+    // is still on its way to push it down.
+    const page = screen.getByRole("heading", { name: "Página da organização" });
+    const notices = [...document.querySelectorAll(".gestao-closure")];
+    expect(notices).toHaveLength(2);
+    for (const notice of notices)
+      expect(notice.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText("Organização arquivada desde 30/11/2026.")).toBeTruthy();
+    expect(screen.getByText("Organização será encerrada a partir de 08/01/2027")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Manter ativa" })).toBeTruthy();
+    expect(world.subscribed).not.toContain("archiveNotice:status");
+    expect(world.subscribed).not.toContain("sandboxClosure:status");
+  });
+
+  it("quem não pode manter a organização ativa vê o aviso sem a ação", () => {
+    world.set({
+      ...route("/app/equipe/documents", "documents"),
+      contexts: { equipe: { ...equipe, idleClosure: idle(false) }, jatoba },
+    });
+    openConsole();
+    expect(
+      screen.getByText("Um proprietário ou administrador pode manter a organização ativa."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Manter ativa" })).toBeNull();
+  });
+
+  it("o aviso some quando o contexto deixa de trazê-lo", () => {
+    world.set({
+      ...route("/app/jatoba/documents", "documents"),
+      contexts: { equipe, jatoba: { ...jatoba, idleClosure: idle(true) } },
+    });
+    openConsole();
+    serve({ contexts: { equipe, jatoba } });
+    expect(screen.queryByText(/Organização será encerrada/)).toBeNull();
   });
 });

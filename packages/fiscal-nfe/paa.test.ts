@@ -6,7 +6,7 @@ import { sign, unsignedNfe } from "./tests/danfeFixtures";
 
 /**
  * NF-e e cancelamento emitidos por Provedor de Assinatura e Autorização (NT 2026.001 v1.02b;
- * ADR 0016). Tudo é sintético: o par RSA de 1024 bits faz o papel da chave que a PES entrega ao
+ * ADR 0017). Tudo é sintético: o par RSA de 1024 bits faz o papel da chave que a PES entrega ao
  * vínculo, e o `ds:Signature` usa o certificado sintético do corpus, que não é do emitente, no
  * lugar do certificado ICP-Brasil do PAA. CNPJs fictícios com dígito válido.
  */

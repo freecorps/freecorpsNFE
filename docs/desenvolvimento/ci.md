@@ -77,7 +77,8 @@ inteiro antes do deploy. A compilação e o smoke do publicador continuam
 valendo para ela. Desde 04/11/2026 o `CI` roda também no push na `main`, ao lado
 do deploy e sem bloqueá-lo: repete do cache o que a PR já aprovou e executa só
 as tarefas cujas entradas a combinação mudou. Uma falha ali aparece depois da
-publicação, como sinal para corrigir. A publicação de validação e a da produção
+publicação, como sinal para corrigir, e abre a issue do
+[alerta de CI vermelho na main](#ci-vermelho-na-main). A publicação de validação e a da produção
 fiscal da emissão, ambas manuais, continuam validando o SHA que publicam, sem
 cache.
 
@@ -168,6 +169,15 @@ listagens dessas pastas e os caches das ferramentas; o conteúdo de cada arquivo
 lido nelas continua entrada. A raiz não pode sair assim (`!.` exclui a árvore
 inteira), e `node scripts/ci/ci.mjs identity` cria `.browser-results` antes do
 grafo.
+
+Sem a listagem de `packages/*` e `apps/*`, um arquivo de teste novo direto
+nessas pastas (`packages/fiscal-nfe/paa.test.ts`, `apps/console/*.test.ts`) não
+mudava a chave: `ci:test:<área>` repetia o recibo de um run sem o arquivo, e
+`ci:tests` reprovava pela contagem, em todo run da PR (#598). Por isso as
+tarefas `test:<área>` e `ci:test:<área>` têm também como entrada os globs de
+teste da área (`areaInputs` em `scripts/lib/test-projects.mjs`): criar ou
+apagar um teste da área executa a tarefa
+(`cache miss: 'x.test.ts' added in 'packages/fiscal-nfe'`).
 
 Medido em clones novos no mesmo caminho, um por execução, como no runner
 (Windows local, dois workers por área, 04/11/2026): o grafo da `main` sem cache
@@ -425,19 +435,20 @@ com o 6.0.
 
 `budget.json`, na raiz, guarda dois tipos de teto: o gzip (nível 9, arquivo a
 arquivo) dos chunks principais do console e os limites que os benchmarks da
-plataforma com teto (`companiesList`, `consoleHome`, `exports`,
-`capacityContention`, `captureEnvelopes` e `coldTierPassage`, em
+plataforma com teto (`companiesList`, `consoleHome`, `consoleHomeInvalidation`,
+`exports`, `capacityContention`, `captureEnvelopes`, `coldTierPassage` e
+`consoleSubscriptions`, em
 `platform/convex/*.benchmark.test.ts`) afirmam. Cada número é um teto: maior
 afrouxa.
 
 Os chunks principais são o que a primeira visita carrega: `theme.js`
-(clássico e bloqueante nos dois HTML), os módulos de entrada da landing
+(clássico e bloqueante no `console.html`), os módulos de entrada da landing
 (`assets/index.js`, do `index.html`) e do painel (`assets/console.js`, do
 `console.html`), o `main.js` e o `main.css` que o painel importa,
-`console-shared.js`, `rolldown-runtime.js` e `landing.css`,
-que só a landing pede (`PRINCIPAL_CHUNKS` em `scripts/lib/budget.mjs`). Os nomes saem sem o hash de
+`console-shared.js`, `rolldown-runtime.js`, `assets/landing.css` e
+`assets/landing-below.css`, que só a landing pede (`PRINCIPAL_CHUNKS` em `scripts/lib/budget.mjs`). Os nomes saem sem o hash de
 conteúdo. `total` soma todo JS e CSS de `assets/`, inclusive os chunks
-preguiçosos das rotas, mais `theme.js` e `landing.css`, de modo que crescer
+preguiçosos das rotas, mais `theme.js`, de modo que crescer
 qualquer um deles aparece ao menos ali.
 
 Antes do gzip, cada nome de asset com hash citado no texto vira o nome
@@ -568,6 +579,11 @@ de conflitos, que só os insights do deployment mostram. `capacityContention.ben
 importações, captura e exportações concorrentes da mesma organização (#67) e
 afirma em `budget.json` os tetos de transações, de transações que tocam
 `capacityTotals`, de gravações nessa tabela e de gravações sem movimento (zero).
+Como os totais ficam em faixas (#579), afirma também o teto da faixa mais
+disputada (`hottestLane`): quantas transações leram ou gravaram uma mesma
+faixa, contando como leitura de todas as faixas a transação que lê o total
+inteiro (`wideReads`). O sorteio das faixas usa semente fixa, então a medida se
+repete.
 Na captura, afirma também que uma conta de capacidade pronta, inclusive a
 aberta pela ativação (#309), só é lida: nenhuma gravação em `capacityAccounts`.
 O teto de transações conta só as funções do app (`appTransactions`), sem o
@@ -909,6 +925,9 @@ sockets ou executáveis hostis.
   `scripts/contracts/prove-contract-drift.mjs` continua como prova manual do
   comando completo. Os arquivos de `/developer/` não são artefato versionado:
   o build do console os copia das fontes (`apps/console/developer-plugin.ts`).
+  Os exemplos `.ts` saem como `text/plain; charset=utf-8` por uma regra de
+  `public/_headers`; sem ela a camada de assets os servia como `video/mp2t` e
+  o navegador baixava o arquivo (#707).
 - Corpus compartilhado com versão, hash, procedência e resultado esperado por
   etapa ([corpus versionado](../../tests/fixtures/fiscal-v1/README.md), com
   bytes sintéticos). Cobertura do corpus e licença para distribuição são
@@ -1091,25 +1110,25 @@ documento cita não aparece como órfão.
 Cada script fica na pasta do seu domínio, com o teste ao lado. Os helpers que
 mais de um domínio usa ficam em `scripts/lib/`.
 
-| Pasta           | Conteúdo                                                                          |
-| --------------- | --------------------------------------------------------------------------------- |
-| `backup/`       | Backup offsite, exportação incremental, custódia e provas de restauração          |
-| `billing/`      | Conferência da conta Stripe e estado da migração de uso                           |
-| `build/`        | Build dos pacotes fiscais, typecheck e fronteiras entre pacotes                   |
-| `ci/`           | Executores do CI (`ci`, `ci-changes`, `validate-local`, `prove-acceptance`)       |
-| `cold-tier/`    | Arquivo frio, travas no R2 e provas locais e hospedadas do tier frio              |
-| `console/`      | Build e publicação do console, prova do site público e medições de bundle         |
-| `contracts/`    | Geração e deriva dos contratos, build e prova do SDK                              |
-| `deploy/`       | Publicação hospedada e da produção NFS-e, gate de emissão, liberação da captura   |
-| `distribution/` | Provas dos pacotes npm e publicação                                               |
-| `fiscal/`       | Prova fiscal, schemas NF-e e NFS-e, corpus, referências, captura e certificados   |
-| `licenses/`     | Inventário de licenças, licenças próprias e avisos dos pacotes                    |
-| `proofs/`       | Provas hospedadas e locais sem domínio mais estreito                              |
-| `public-copy/`  | Varredura pública, `pre-push` e varredura de credenciais                          |
-| `repo/`         | Catálogo de `bun run help` e guardas do próprio repositório                       |
-| `triage/`       | Label de tamanho das PRs, issues sem resposta, alerta de workflow e reenvio do CI |
-| `validation/`   | Deployment de validação e diagnóstico do smoke                                    |
-| `worktree/`     | `bun run dev` e testes do ciclo de vida dos worktrees                             |
+| Pasta           | Conteúdo                                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------------------- |
+| `backup/`       | Backup offsite, exportação incremental, custódia e provas de restauração                                |
+| `billing/`      | Conferência da conta Stripe e estado da migração de uso                                                 |
+| `build/`        | Build dos pacotes fiscais, typecheck e fronteiras entre pacotes                                         |
+| `ci/`           | Executores do CI (`ci`, `ci-changes`, `validate-local`, `prove-acceptance`)                             |
+| `cold-tier/`    | Arquivo frio, travas no R2 e provas locais e hospedadas do tier frio                                    |
+| `console/`      | Build e publicação do console, prova do site público e medições de bundle                               |
+| `contracts/`    | Geração e deriva dos contratos, build e prova do SDK                                                    |
+| `deploy/`       | Publicação hospedada e da produção NFS-e, gate de emissão, liberação da captura                         |
+| `distribution/` | Provas dos pacotes npm e publicação                                                                     |
+| `fiscal/`       | Prova fiscal, schemas NF-e e NFS-e, corpus, referências, captura e certificados                         |
+| `licenses/`     | Inventário de licenças, licenças próprias e avisos dos pacotes                                          |
+| `proofs/`       | Provas hospedadas e locais sem domínio mais estreito                                                    |
+| `public-copy/`  | Varredura pública, `pre-push` e varredura de credenciais                                                |
+| `repo/`         | Catálogo de `bun run help` e guardas do próprio repositório                                             |
+| `triage/`       | Label de tamanho das PRs, issues sem resposta, alertas de workflow, de site e de deploy e reenvio do CI |
+| `validation/`   | Deployment de validação e diagnóstico do smoke                                                          |
+| `worktree/`     | `bun run dev` e testes do ciclo de vida dos worktrees                                                   |
 
 Seis arquivos ficam na raiz de `scripts/`, porque algo de fora do checkout os
 chama pelo caminho:
@@ -1288,6 +1307,38 @@ O alerta não cobre a própria falha: uma política que impeça todo workflow de
 iniciar também impede este, e então o sinal é a ausência dos checks
 obrigatórios `Validate` e `Public scan`, que travam o merge.
 
+### Site fora do ar
+
+O workflow `Uptime monitor` (`.github/workflows/uptime-monitor.yml`) roda por
+`workflow_dispatch`, que o Cron Trigger do Worker de produção pede a cada 5
+minutos, e pelo `schedule` de 5 minutos, de reserva, com `issues: write` e sem
+segredo.
+Ele lê o `/health` da API e o `/build.json` do console e abre ou fecha a issue
+`uptime-alert`; o roteiro está em
+[monitoramento.md](../operacao/monitoramento.md#site-fora-do-ar).
+
+### Deploy vermelho
+
+O workflow `Deploy alert` (`.github/workflows/deploy-alert.yml`) roda por
+`workflow_run` quando um run de `Deploy production` da `main` termina. Roda o
+código da `main`, com `actions: read` e `issues: write`, sem segredo e sem
+checkout do código do run. Falha (`failure` ou `timed_out`) abre a issue
+`deploy-alert`, atribuída ao dono, ou comenta na aberta; o run verde do topo
+da `main` comenta e fecha a issue (`scripts/triage/deploy-alert.mjs`). O
+roteiro está em
+[monitoramento.md](../operacao/monitoramento.md#deploy-vermelho).
+
+### CI vermelho na main
+
+O workflow `CI alert` (`.github/workflows/ci-alert.yml`) roda por
+`workflow_run` quando o CI de um push na `main` termina: o deploy não espera
+esse CI ([Produção sem nova validação](#produção-sem-nova-validação)). Roda o
+código da `main`, com `issues: write`, sem segredo e sem checkout do código do
+run. Só o run do topo da `main` conta: falha (`failure` ou `timed_out`) abre
+a issue `ci-alert`, atribuída ao dono, ou comenta na aberta; verde comenta e
+fecha a issue (`scripts/triage/ci-alert.mjs`). O roteiro está em
+[monitoramento.md](../operacao/monitoramento.md#ci-vermelho-na-main).
+
 ### Reenvio por falha de infraestrutura
 
 Uma falha da máquina, e não da mudança, derruba o `Validate`: o download do
@@ -1390,16 +1441,15 @@ Bun `1.4.0`, Node `24.22.1`, Vite+ `1.5.1` e dependências resolvidas pelo
 não usa cache de dependências e executa `vp install --frozen-lockfile` em runner
 novo. O único cache é o do Vite Task ([Cache do grafo](#cache-do-grafo)). Um
 checkout limpo precisa compilar, e as publicações manuais rodam o grafo com
-`--no-cache`. O patch de tipos do Better Auth também é aplicado pelo lockfile.
+`--no-cache`.
 
-A atualização de dependências mantém Better Auth em 1.6.x, conforme o peer
+A atualização de dependências mantém Better Auth em 1.7.x, conforme o peer
 do adaptador Convex, e React/tipos em 19.2.x; mudar de linha fica separado.
 TypeScript 6 continua disponível para os scripts que usam sua API JavaScript;
 o alias `typescript-7` atende às checagens nativas. Os tipos do Node seguem a
 linha 24 do CI. Vite+ e seu alias `vite` avançam juntos, com `oxfmt`, `oxlint`
 e `oxlint-tsgolint` na versão exata que o Vite+ exige; a linha 1.x traz o
-Vitest 5. Mudanças de linha do plugin React e xmldom ficam separadas. O
-adaptador `@convex-dev/better-auth` preserva a versão do patch local em `patchedDependencies`.
+Vitest 5. Mudanças de linha do plugin React e xmldom ficam separadas.
 
 A regra anterior pedia OS, arquitetura, Node, Bun e hash do lockfile na chave de
 qualquer cache. Ela valia para um cache que o Actions restaura sem conferir o
@@ -1691,7 +1741,8 @@ hospedados (B07) conserva o recibo registrado. Ficam no histórico do Git.
 As demais provas `scripts/<domínio>/prove-*` são roteiros próprios, fora do CI
 obrigatório e sem esse executor. Exigem ambiente local, Convex local ou
 operador, e não usam dados fiscais reais. Entre elas: `prove-usage-load.mjs`
-(10 mil e 100 mil documentos sintéticos), `prove-operations.mjs` (Workpool
+(10 mil e 100 mil documentos sintéticos), `prove-import-batch.mjs` (lote de
+15 XMLs sem retentativa esgotada), `prove-operations.mjs` (Workpool
 real e fonte HTTP loopback), `prove-selfhost.mjs` (servidor Docker, receptor
 HTTPS e recuperação) e `prove-smoke-diagnostics.mjs` (também executado por
 `tests/validationSmoke.test.ts`). O catálogo de `bun run help` lista cada
@@ -1710,8 +1761,9 @@ confere o próprio alvo antes de escrever:
   antes de qualquer chamada de rede. Os outros roteiros abaixo não passam por
   esse helper nem por esse teste.
 - `prove-hosted-rate-limits.mjs` exige a credencial do operador da instalação
-  `elated-possum-295`, confere que o `/health` público serve o SHA informado
-  com `appEnv: installation` e `productEnv: sandbox`, e só cria orçamentos
+  `elated-possum-295`, confere que o `/health` público serve o SHA informado,
+  lê com a mesma credencial `operatorSummary:deployment` (`appEnv:
+  installation` e `productEnv: sandbox`) e só cria orçamentos
   sintéticos com prefixo aleatório no componente `rateLimiter`. No fim, reseta
   cada um e confere que nenhum ficou com a configuração de partições. O
   [README do componente](../../packages/convex-rate-limiter/README.md) a exige

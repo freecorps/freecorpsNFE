@@ -42,10 +42,26 @@ documento cobre a implementação do console.
   inicializa (CSS, tema, link de convite, token antecipado e render);
   `convex-client.ts` cria o cliente Convex; `routes.tsx` compõe a árvore de
   rotas, os loaders de consulta antecipada e o router; `session-layout.tsx`
-  tem o quadro raiz, o erro de rota e o layout protegido; `login.tsx` e
+  tem o quadro raiz, o erro de rota e as telas de sessão;
+  `protected-layout.tsx` tem o layout protegido, com o shell; `login.tsx` e
   `console-home.tsx` têm o login e as páginas de `/console`. A dependência
   segue em um sentido só: `main.tsx` → `routes.tsx` → layouts e páginas; nenhum
   deles importa `main.tsx` ou `routes.tsx`.
+- Cada rota baixa só o próprio código (#566). O `main` leva React, o router, o
+  login e as telas de sessão; o layout protegido (shell, lateral e conferência
+  da sessão), as páginas de `/console`, a lista de organizações
+  (`organization-list.tsx`), o layout da organização
+  (`organization-layout.tsx`), o Início (`organization-home.tsx`), Membros e
+  Configurações (`organization-settings.tsx`), o aceite de convite
+  (`accept-invitation.tsx`) e cada página são chunks preguiçosos, cada um com o
+  seu `lazyRouteComponent`. `organizations.tsx` guarda só o tipo
+  `Organization` e o endereço sugerido. O texto dos termos de uso só baixa
+  quando o servidor aponta uma versão: o aviso de aceite pendente no layout e
+  o aceite no formulário de criação da lista são `lazy`. A paleta de comandos e a ajuda de atalhos
+  (`shell-palette.tsx`, `shortcuts-help.tsx`) baixam com o navegador ocioso ou
+  no primeiro uso. Um import estático novo entre esses módulos junta os chunks
+  de novo: confira com a medição por rota de
+  [docs/v1.0/evidence/566](../v1.0/evidence/566/README.md).
 
 ### React Compiler
 
@@ -94,7 +110,7 @@ confira as leituras de relógio, URL e armazenamento no render dela: hoje
 `todayInBrasilia()` em `DraftForm` (`issuance-form.tsx`) e em `ProfileForm`
 (`nfse-profile.tsx`), `Date.now()` em `PlanCatalog` (`plans.tsx`) e
 `window.location`, `browserSessionHint()` e `hasPendingInvitation()` em
-`ProtectedLayout` (`session-layout.tsx`) só estão certos porque essas funções
+`ProtectedLayout` (`protected-layout.tsx`) só estão certos porque essas funções
 são puladas.
 
 Com o compilador, um pai que renderiza de novo com as mesmas props devolve os
@@ -148,7 +164,7 @@ a sessão e desenha o shell uma vez; navegar troca apenas a página dentro dele.
 | `…/references`                                                              | Tabelas de referência (municípios, NCM, CFOP e IBS/CBS)                 |
 | `…/usage`                                                                   | Uso e plano                                                             |
 | `…/operations`                                                              | Operação e suporte, investigação por `?ref=`                            |
-| `…/developer/:secao` e `…/developer/:secao/:projectId`                      | Integrações: `projects`, `keys`, `webhooks`, `stripe` e `quickstart`    |
+| `…/developer/:secao` e `…/developer/:secao/:projectId`                      | Projetos: `projects`, `keys`, `webhooks`, `stripe` e `quickstart`       |
 | `…/developer/connect` e `…/developer/connect/:projectId`                    | Conectar meu sistema: projeto, concessões e chave em um percurso        |
 
 Prefixo organizacional `/app/:organizationSlug`: o slug serve à navegação; o
@@ -160,14 +176,57 @@ mostra a organização autorizada uma vez por endereço e por conexão e entrega
 `org` e `contextKey` à página abaixo. Cada página tem seu chunk, carregado pelo router
 (`lazyRouteComponent`) junto com o layout, sem esperar
 `organizations.context`. Passar o mouse ou o foco num link baixa o chunk
-(`defaultPreload: "intent"`); os dados continuam nas assinaturas Convex. Os
-módulos pequenos usados por mais de uma página (controles de `ui/`,
+(`defaultPreload: "intent"`); os dados continuam nas assinaturas Convex. No
+toque não há hover: com a organização aberta, o shell baixa o código das
+páginas do menu do papel com o navegador ocioso, uma por vez e na ordem do
+menu (`menu-preload.ts`), sem rodar os `loader`s, que pedem consultas (#605).
+Os módulos pequenos usados por mais de uma página (controles de `ui/`,
 formatação, seletor de empresa, componentes de produto) saem num chunk só,
 `console-shared`, definido em `apps/console/vite.config.ts`. Enquanto o código
 chega, a página anterior fica por 150 ms e depois dá lugar a "Carregando a
-página…" dentro do shell, por pelo menos 300 ms (`defaultPendingMs` e
-`defaultPendingMinMs`). "Verificando sua sessão…" aparece só enquanto a sessão
-é conferida. Voltar e avançar restauram a rolagem.
+página…" dentro do shell, até a página ficar pronta, sem tempo mínimo
+(`defaultPendingMs` e `defaultPendingMinMs: 0`). Na carga a frio, o aviso
+"Carregando o painel…" do `console.html`, no meio da tela com um indicador
+girando (`session/boot-loading.css`, a única folha bloqueante do painel, com
+as cores do tema que `public/theme.js` aplica), continua até o router mostrar
+a primeira rota (`session/boot-notice.tsx`), sem quadro vazio entre os dois;
+o React o redesenha igual, com o indicador no mesmo ângulo.
+As fontes não têm `preload`: medido em 4G lento, ele atrasou a primeira
+pintura sem tirar deslocamento ([evidência](../v1.0/evidence/605/README.md)).
+"Verificando sua sessão…" aparece só enquanto a sessão é conferida. As
+esperas da sessão, da organização e do código da página usam o mesmo
+`PageSkeleton` (`ui/layout.tsx`), com a geometria de `PageHeader` e de um
+`Card`, e os esqueletos pulsam numa fase comum: a carga passa de uma etapa à
+outra sem mudar nada na tela, e o Início chega com o cabeçalho e o cartão no
+mesmo lugar (#565). Voltar e avançar restauram a rolagem.
+
+Cada rota que mostra uma página declara o nome da tela em `staticData.title`
+(texto, ou função dos parâmetros para as seções de `settings` e `developer`),
+e a aba do navegador mostra "<tela> · Freecorps Fiscal" (`lib/screen.tsx`,
+#657). Rota nova sem título quebra o teste que percorre a árvore em
+`navigation.test.tsx`. Depois de uma navegação para outro caminho, o foco vai
+ao `h1` da página nova, que o leitor de tela lê como leria uma página
+carregada; a página cujo título chega com os dados recebe o foco quando ele
+aparece. O foco fica onde está na carga a frio e nos redirecionamentos dela
+(nada move o foco antes de a pessoa usar o teclado ou o ponteiro, para o
+primeiro Tab ainda chegar a "Pular para o conteúdo"), numa troca só de
+parâmetros de busca e quando já está num controle da página (as abas de `TabNav` de um
+projeto, por exemplo) ou a pessoa o levou a outro lugar enquanto esperava.
+
+Dentro da página, o que espera dado reserva o tamanho do que vai chegar
+(#645). Um formulário que depende de uma resposta do servidor
+(`account.capabilities` no cadastro, na verificação, na recuperação e no
+convite de Membros) aparece de imediato no tamanho final e só o envio espera,
+desabilitado e anunciado; um texto que promete algo ainda não confirmado
+guarda o lugar invisível (`ui-reserve`). Num painel sem e-mail de contas o
+cartão ainda troca uma vez, pelo aviso de indisponível, e o cadastro de quem
+provavelmente já tem sessão (`session-hint.ts`) espera com o esqueleto, porque
+segue para o console. A primeira página de uma tabela espera com
+`DataTable loading`, que mantém o cabeçalho e desenha linhas de esqueleto com
+o `placeholder` de cada coluna, nas classes da célula de verdade. A Geist Mono
+tem um fallback com as métricas dela (`Geist Mono Fallback` em
+`ui/tokens.css`): no Windows a pilha cai na Consolas, mais estreita, e o CNPJ
+mudava a quebra de linha quando a fonte chegava.
 
 ### Casa e redirecionamento
 
@@ -195,10 +254,34 @@ verificação e o login devolvem a `/console?tarefa=importar`. `/console` e
 `/app` aceitam só uma tarefa conhecida (`taskSearch`; o resto da consulta,
 inclusive outro `redirect`, cai); a casa a leva a `/app/<endereço>?tarefa=…`
 da organização que `organizations.landing` abre, ou a `/app?tarefa=…`, cuja
-lista e cuja criação da primeira organização abrem o Início com ela. O valor
-nunca leva id de organização ou empresa: a organização é autorizada pelo
+lista e cuja criação da primeira organização abrem o Início com ela. O
+destino (#758) segue o mesmo caminho: `destinationEntryHref("plano")` monta
+`/signup?redirect=%2Fconsole%3Fdestino%3Dplano`, `/console` e `/app` aceitam
+só um `destino` conhecido (`entrySearch`), e `organizationEntry` abre
+`/app/<endereço>/usage` (Uso e plano) em vez do Início, pela casa, pela lista
+ou pela criação da primeira organização. Só quem gerencia a organização
+(proprietário ou administrador) vai a Uso e plano: a casa lê
+`manageOrganization` de `organizations.landing`, e a lista, o papel de cada
+organização; os outros papéis abrem o Início com a tarefa. O destino é um nome
+de lista fechada, nunca um caminho, e a página confere o papel no servidor. O valor nunca leva
+id de organização ou empresa: a organização é autorizada pelo
 servidor quando o Início carrega. O convite (`?redirect=/accept-invitation`)
 continua com prioridade, e os endereços diretos `/app/<endereço>/…` não mudam.
+
+O cadastro também oferece os planos (`session/signup-plan.tsx`). O plano pago
+escolhido entra no retorno pelo mesmo caminho, com `redirectWithPlan` (no
+mesmo módulo, fora do bundle principal): `plano` (`essencial`, `intermediario`, `grande`) e `ciclo` (`mensal`,
+`anual`), de lista fechada (`planSearch`). O Sandbox não tem valor, porque é
+onde toda organização começa, e o retorno a caminho de um convite não oferece
+planos (`plansAtSignup`). Com plano pago, `organizationEntry` abre a etapa de
+contratação (`/app/<slug>/contratar?plano=&ciclo=`, `billing/hire.tsx`): o
+plano, o preço de hoje e o da renovação, "Pagar com cartão no Stripe" e
+"Continuar no Sandbox por enquanto". Ela chama `billing.checkout` com
+`back: "contratar"`, e o Stripe volta para ela com `cobranca=retorno` ou
+`cancelado`; na volta, a etapa pede uma conferência, espera a confirmação pela
+assinatura de `billing.overview` e abre Uso e plano quando o plano pago entra
+em vigor. A escolha não compra nada; `billing.checkout` confere papel,
+catálogo, admissão e preço.
 
 Quando o transporte ainda tem um token que o servidor não reconhece
 (`access.session` nulo), a tela oferece "Sair e entrar novamente" em vez de
@@ -211,7 +294,10 @@ Voltar reabrir a página protegida.
 ### Shell, paleta e menu
 
 O console autenticado vive num shell único (`app-shell.tsx`): lateral com o
-seletor de organização (nome e papel; troca e "Todas as organizações"), a busca
+seletor de organização (nome e papel; troca e "Todas as organizações"; a lista
+`organizations.listMine` só é assinada com o menu aberto ou com o ponteiro ou o
+foco no botão, e por mais um minuto depois, para que reabrir logo em seguida
+mostre as páginas já carregadas; o nome atual vem do contexto), a busca
 "Buscar ou ir para…" (⌘K / Ctrl+K), a navegação, o indicador único do ambiente
 (com o perfil do build, quando há um, e a versão no título) e, no rodapé,
 o menu da conta: tema, "Todas as organizações", "Aceitar convite" e "Sair".
@@ -352,15 +438,16 @@ organização (`sidebar-tools.tsx`). "Novo" abre, pelo
 papel, Emitir NFS-e e Importar XML (quem opera documentos), Consultar DANFE
 (todos) e Convidar pessoa (quem administra membros); com uma ação só, o botão
 some. O sino mostra as pendências da organização pela query
-`consoleHome.alerts`: os mesmos itens, na mesma ordem e com os mesmos textos
-(`pending-items.tsx`) das pendências do Início, sem as contagens do mês, os
-documentos e a prontidão das tarefas. Por não ler documentos fiscais, nota nova
-não a refaz. O número (até "9+") ganha a cor de atenção quando há certificado
+`consoleHome.alerts`, a mesma que o Início assina, com os mesmos argumentos
+(`alertsArgs`), então o console mantém uma assinatura só para os dois (#569):
+os mesmos itens, na mesma ordem e com os mesmos textos (`pending-items.tsx`).
+Por não ler documentos fiscais, nota nova não a refaz. O número (até "9+") ganha a cor de atenção quando há certificado
 ou captura entre as pendências; cada item leva à emissão, à importação ou à aba
 da empresa, e o último, ao Início. Como o Início lista as mesmas 10 primeiras,
 o sino diz quantas mostra ("aqui as 10 mais urgentes") em vez de prometer
-outras lá. O relógio do sino (arredondado à hora) é refeito a cada minuto,
-porque a lateral fica montada por horas. Some para quem não lê o trabalho fiscal
+outras lá. O relógio do sino e do Início (`useHourClock`, arredondado à hora,
+um só para todos) é refeito a cada minuto, porque a lateral fica montada por
+horas. Some para quem não lê o trabalho fiscal
 no console.
 
 Atalhos de teclado (`ui/shortcuts.ts`) valem fora de campos de texto e de
@@ -375,6 +462,10 @@ organização vem da rota: o shell abre a entrada do endereço
 (`organization-entry.tsx`, pelo `$organizationSlug` e pela conexão), assina
 `organizations.context` e a entrega ao layout da organização, e os dois
 desenham a mesma resposta no mesmo render, sem efeito que a empurre de volta.
+Os avisos acima das páginas (termos de uso, custódia do arquivo e encerramento
+por inatividade) vêm nessa resposta (`termsOfUse`, `custody` e `idleClosure`),
+sem assinatura por página: aparecem no primeiro desenho do layout e não
+empurram o conteúdo depois (#621).
 O item marcado vem do `staticData` da página. Navegar na mesma organização só
 atualiza o item marcado; enquanto o servidor não autorizou, e ao trocar, sair
 ou perder a conexão, o seletor e o menu somem junto com o conteúdo.
@@ -385,11 +476,11 @@ diário. Primeiro o trabalho, sem rótulo: Início, Documentos, Importar XML
 (para quem opera documentos), Emissões NFS-e e Empresas, que sobe porque
 certificado vencido ou captura parada travam o resto. Depois Consultas, para
 qualquer membro: Consultar DANFE e Tabelas de referência. Por fim Organização, o que
-se ajusta de vez em quando: Integrações, Membros, Uso e plano, Exportações
+se ajusta de vez em quando: Projetos, Membros, Uso e plano, Exportações
 (para quem lê documentos; a exportação de uma nota fica no próprio documento),
 Operação e suporte e Configurações, conforme as capacidades. O developer não vê
-o trabalho fiscal, que lê só pelas integrações
-([ADR 0005](../adr/0005-console-sem-projeto.md)); para ele, Integrações sobe
+o trabalho fiscal, que lê só pela API dos projetos
+([ADR 0005](../adr/0005-console-sem-projeto.md)); para ele, Projetos sobe
 para o grupo do trabalho.
 Esconder o item é orientação: a rota direta mostra a mensagem de papel e o
 servidor continua negando. Até 960 px, a lateral vira uma gaveta aberta por
@@ -403,9 +494,65 @@ própria quando a altura é pequena.
 Um erro de página fica no lugar da página, com o shell em volta. Só as recusas
 de sessão e acesso (`UNAUTHENTICATED`, `EMAIL_UNVERIFIED`, `ACCESS_DENIED`)
 mostram "Não foi possível confirmar o acesso" com "Verificar sessão
-novamente"; os demais mostram "Não foi possível carregar esta página." com
-"Tentar de novo", que refaz a página sem sair dela. Mudar de endereço ou de
+novamente"; `NOT_FOUND` (registro removido ou fora das organizações da
+pessoa, que o servidor não distingue) mostra "Registro não encontrado"; os
+demais mostram "Não foi possível carregar esta página". Os dois últimos têm
+"Tentar novamente", que refaz a página sem sair dela. Mudar de endereço ou de
 sessão esquece o erro (`route-errors.tsx`).
+
+### Sem conexão ou servidor fora
+
+O console lê a conexão por dois sinais que já chegam como eventos, sem
+consultar o servidor de novo nem trocar assinatura por polling
+(`lib/connection.ts`, #664): o `online`/`offline` do navegador, que sabe na
+hora que a rede caiu, e o estado do WebSocket do Convex, que percebe o
+servidor que parou de responder. Sem rede, o problema é `offline`; com rede e
+o WebSocket fechado por 5 s seguidos (`UNREACHABLE_MS`), é `unreachable`. Uma
+reconexão mais curta não mostra nada.
+
+- **Carga inicial.** No lugar de "Verificando sua sessão…", a espera mostra
+  "Sem conexão com a internet" ou "Não conseguimos falar com o servidor".
+  Uma sessão que o Better Auth não conseguiu pedir (erro de rede, não 401)
+  também é servidor fora, e não "Entre para continuar": sem resposta não há
+  prova de que a sessão terminou. O Better Auth pede a sessão de novo quando o
+  navegador volta a ficar online, e o layout protegido pede de novo a cada
+  nova conexão do Convex, que marca a volta do servidor; enquanto pede, o
+  aviso fica (o Better Auth limpa o erro durante o novo pedido).
+- **No meio do uso.** Uma faixa no rodapé de toda tela (`ConnectionBanner`,
+  `role="status"`) diz o mesmo sem tirar a página do lugar, e conta as
+  mutations que o cliente Convex segura e reenvia quando a conexão volta ("1
+  alteração aguarda a conexão para ser enviada e ainda não foi confirmada.").
+  As actions sem resposta aparecem à parte ("1 pedido ainda não teve resposta
+  do servidor e não foi confirmado."), sem prometer envio: a que já tinha
+  saído quando a conexão caiu é recusada pelo cliente, não reenviada. Enquanto a faixa está à vista, o fim
+  da página ganha espaço embaixo dela; a faixa fica acima da gaveta do
+  celular e abaixo de diálogos e menus. Só a
+  resposta do servidor confirma cada uma; a tela de sucesso vem depois dela.
+  Quando a página já diz o problema no lugar dela, a faixa some
+  (`useClaimConnectionMessage`), para não repetir a mensagem.
+- **Navegação.** O `lazyRouteComponent` do roteador recarrega o documento
+  quando o código de uma rota não baixa, o que resolve um deploy que trocou o
+  chunk, mas sem rede termina na página de erro do navegador, fora do console.
+  As rotas usam `routeComponent` (`routes.tsx`), que, com o navegador
+  offline ou nos 10 s depois do evento `online` (`RECONNECT_GRACE_MS`; o
+  evento costuma vir antes de o DNS responder), troca essa falha por
+  `PageOfflineError`: a rota mostra "Esta página não carregou: sem conexão
+  com a internet." com "Tentar novamente" e baixa o código sozinha no evento
+  `online` e a cada nova conexão do Convex. Fora disso, a recarga do deploy
+  continua.
+- **Ação.** Sem rede, a ação é conferir a conexão, e não há botão de
+  recarregar, que terminaria na página de erro do navegador. Com o servidor
+  fora, "Recarregar a página" fica ao lado do aviso. Nos dois casos as
+  assinaturas voltam sozinhas quando o WebSocket reconecta.
+
+O layout da organização continua desmontando formulários e consultas
+privadas quando o WebSocket cai ([Entrada de contexto](#entrada-de-contexto)).
+Abrir o console sem rede nenhuma não chega ao código do painel: o navegador
+mostra a própria página de erro, porque o console não tem service worker. Numa
+rede sem internet de fato (portal cativo), o navegador se diz online: o aviso
+é o de servidor fora, e recarregar ali também termina na página de erro do
+navegador. Um token do Convex que venceu sem rede e não foi renovado continua
+levando a "Entre para continuar" depois que a sessão do Better Auth responde.
 
 ### Padrões de página
 
@@ -421,7 +568,14 @@ formulário do monitor está fechado.
 
 ### Início
 
-O Início (`organization-home.tsx`, `consoleHome.summary`) mostra, nas empresas
+O Início (`organization-home.tsx`) lê duas queries: `consoleHome.summary`, com
+as contagens do mês e a prontidão das tarefas, e `consoleHome.alerts`, a do
+sino, com as pendências e as importações com falha do mês (#569). `summary` não
+lê arquivo de importação, operação nem captura em atenção: os arquivos de uma
+importação em curso mudam a cada passo e só `alerts` precisa deles. A rota
+pede as duas na mesma ida (o developer, que não lê o trabalho fiscal, só
+`summary`); as duas e o sino seguem o mesmo relógio (`useHourClock`) e a mesma
+chave de contexto (`pageContextKey`). O Início mostra, nas empresas
 que o membro acessa: a tarefa escolhida e suas etapas (abaixo); as pendências
 (certificado vencido ou vencendo em até 30 dias,
 "Captura fiscal (Produção)" em atenção ou sem consulta respondida há 30 dias
@@ -438,9 +592,11 @@ alguma empresa que o membro lê tem Produção, liberada ou retirada, os
 documentos recebidos aparecem separados em sandbox e Produção. Não há etapa
 de projeto ou concessão. A consulta é limitada a 10 empresas, aos 100 registros
 mais recentes de cada uma no mês, em cada ambiente, e às 5 importações mais recentes; ao atingir
-um limite, a contagem aparece com "+". No limite, a consulta cabe com folga
-nos limites de uma transação Convex
-(medição da #285). O mês e o relógio vêm do
+um limite, a contagem aparece com "+". No limite, cada consulta cabe com folga
+nos limites de uma transação Convex (medição da #285); os tetos de
+`consoleHome` em `budget.json` são a leitura medida na #569 mais 10%, e
+`consoleHome.invalidation.benchmark.test.ts` conta quantas vezes cada uma
+roda de novo durante uma importação. O mês e o relógio vêm do
 navegador. O developer vê só a tarefa de integração, sem dados fiscais.
 Cada tela tem título próprio e direto.
 
@@ -534,21 +690,40 @@ O developer recebe só `integrate`; as outras tarefas vêm `null`.
 ### Carga a frio
 
 Abrir o console direto num endereço recebe o `console.html`, o HTML do painel
-(cerca de 0,5 KB gzip), e não o `index.html` da landing (62 KB gzip, sem cache)
-com `landing.css` (26 KB gzip), que o painel baixava antes só para esconder
+(cerca de 0,5 KB gzip), e não o `index.html` da landing (62 KB gzip)
+com a folha dela (26 KB gzip), que o painel baixava antes só para esconder
 (#165). Os dois HTML são entradas do `vite.config.ts` com módulos próprios:
 `src/entry.ts` só importa o cliente da landing (e o shader, preguiçoso), e
-`src/console-entry.ts` só o painel. As fontes do console vêm do `main.css`
-(`@fontsource`, `font-display: swap`) e as da landing de `landing.css`; o
-navegador só pede os pesos que a página usa. `public/theme.js` aplica o tema
-antes da pintura. Quando o navegador guarda uma
+`src/console-entry.ts` só o painel. As fontes vêm de uma declaração só,
+`src/ui/fonts.css` (`font-display: swap`), que o painel importa, a folha da
+landing começa por ela e os guias importam; no build, os três citam as mesmas
+cópias com hash em `/assets/`, e quem vai da landing ao cadastro não baixa as
+fontes de novo (#574). O navegador só pede os pesos que a página usa.
+`public/theme.js` aplica o tema do painel antes da pintura; a landing não o
+carrega. O cache por tipo de arquivo está em
+[PUBLIC.md](../plataforma/PUBLIC.md#endereços-ausentes-favicon-e-cache). Quando o navegador guarda uma
 sessão Better Auth (o cookie que o plugin cross-domain mantém em
 `localStorage["better-auth_cookie"]`, com `session_token` não vencido;
 `session-hint.ts`), o `console-entry.ts` carrega `session-boot.ts` junto do `main`, e o
 token Convex e o `get-session` são pedidos em paralelo enquanto o código baixa.
-O `main` espera essas respostas por até 4 s (`earlyAuthWaitMs`) antes do
-primeiro render e entrega o token ao provider como `initialToken`. Em `/app`,
-o chunk de organizações sai junto do `main`. O cliente Convex abre a conexão
+O `main` espera essas respostas por até 500 ms depois de carregar
+(`earlyAuthWaitMs`) antes do primeiro render e entrega o token ao provider como
+`initialToken`; sem resposta nesse prazo, renderiza sem ele e o provider pede o
+token. Até o primeiro render, o `console.html` mostra o aviso "Carregando o
+painel…" no fundo do tema. Com sessão guardada, o render seguinte já é a
+moldura com o esqueleto da página; sem ela, o mesmo esqueleto aparece sem a
+moldura até a tela de sessão. Nas páginas atrás do login (`/console`, `/app`,
+`/account`, `/accept-invitation` e `/termos/captura-fiscal`), o
+`console-entry.ts` pede junto do `main` o chunk do layout protegido; em
+`/app`, também o da lista de organizações, e em `/app/<endereço>` o do layout
+da organização, com o do Início na raiz dela. `/console` pede as próprias
+páginas, o layout e o Início da organização, para onde redireciona. No build, o `console.html` declara
+`modulepreload` do `main` e dos chunks que ele importa, `preload` do
+`main.css` (preload, e não folha, para não atrasar o aviso) e `preconnect` à
+origem do Convex (`console-preload.ts`), que adianta ao menos a resolução do
+nome antes do WebSocket. O login pré-carrega, com o navegador ocioso, o layout
+protegido, as páginas de `/console` e o layout e o Início da organização,
+para onde a entrada leva; a lista de organizações pré-carrega os dois últimos. O cliente Convex abre a conexão
 na avaliação do `main` e reutiliza o primeiro token até perto do vencimento
 (`initialAuthTokenReuse`).
 
@@ -595,13 +770,17 @@ as perde.
   assim na lista.
 - **De quem é.** A chave junta o membership (pessoa e organização) e sua
   versão, a organização, a empresa e sua `accessVersion`, e o formulário.
-  Papel ou concessão alterados deixam o rascunho anterior inalcançável.
+  Papel ou concessão alterados deixam o rascunho anterior inalcançável. Os
+  formulários da própria organização, fora de empresa, usam
+  `organizationDraftScope`: só o membership, e o id do registro quando há um
+  (o projeto renomeado), para que o rascunho de um projeto não apareça no de
+  outro.
 - **Quando volta.** Só quando o formulário monta de novo, e ele só monta
   depois de `organizations.context` e `companies.get` responderem autorizados
   com a chave nova. Durante a queda e a revalidação não há formulário nem
   botão de salvar; a tela de reconexão avisa que as alterações ficam
   guardadas. O formulário abre já em edição, sem tirar o foco, com
-  "Recuperamos as alterações que você ainda não salvou." e a opção de
+  "Recuperamos as alterações que você ainda não salvou" e a opção de
   descartá-las. Sair para outra aba da empresa e voltar recupera do mesmo
   jeito; salvar ou cancelar apaga o rascunho.
 - **Quando vai embora.** Sair da conta ou a sessão terminar de outro jeito,
@@ -634,22 +813,53 @@ as perde.
   `NFSE_PROFILE_CHANGED`).
 
 Formulários cobertos: edição do cadastro da empresa (`companies.tsx`,
-`company-registration`) e perfil de emissão NFS-e (`nfse-profile.tsx`,
-`nfse-profile`). Os demais ficam de fora:
+`company-registration`), perfil de emissão NFS-e (`nfse-profile.tsx`,
+`nfse-profile`) e, desde a #673, os formulários curtos da organização: "Criar
+projeto" (`projects.tsx`, `project-create`), "Criar projeto e continuar" do
+percurso guiado (`connect-system.tsx`, `connect-project`), nome do projeto
+(`project-name`) e nome da organização (`organization-settings.tsx`,
+`organization-name`).
 
-| Formulário                                                | Por quê                                                                                                  |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| Certificado A1, API keys, webhooks, Stripe, login e conta | Carregam senha, PFX, chave ou segredo                                                                    |
-| Cadastro de empresa nova (`company-create.tsx`)           | A consulta CNPJ tem estado próprio no servidor; elegível, fica para uma mudança que religue a consulta   |
-| Pedido de emissão NFS-e (`issuance-form.tsx`)             | Pedido fiscal com confirmação de produção; recuperá-lo pede regra própria para não reenviar sem revisão  |
-| Nome da organização, convite, papel, projeto e concessões | Um ou dois campos ou uma escolha: refazer custa menos que guardar e-mail de terceiros e listas de acesso |
-| Número inicial da DPS (`dps-numbering.tsx`)               | Um número que trava na primeira emissão; o servidor confere a série e a versão                           |
+Nos formulários curtos valem as mesmas regras, com três particularidades:
+
+- **Criar não tem versão.** O rascunho parte do formulário vazio e nunca entra
+  em conflito. Reenviar não duplica: `projects.create` devolve o projeto
+  existente quando referência e nome coincidem (`reused`), e o cliente Convex
+  reenvia, depois da reconexão, a mutation que a queda interrompeu. Enquanto
+  esse envio não tem resposta, o formulário recuperado mostra "Aguardando o
+  servidor confirmar a criação do projeto." e não aceita outro envio. Com a
+  resposta, o projeto abre se a pessoa continua na mesma página; senão, ele
+  só aparece na lista.
+- **Nomes seguem o texto salvo.** O servidor não guarda versão do nome da
+  organização, e a do projeto também muda ao desativá-lo. A versão do
+  rascunho é o próprio nome salvo (`textVersion`): outra sessão que troque o
+  nome durante a edição gera o conflito descrito acima, e desativar o projeto
+  não. O nome do projeto continua salvo com `expectedVersion`.
+- **O sucesso espera a resposta.** "Nome da organização atualizado." e a
+  abertura do projeto só acontecem com a resposta do servidor; uma recusa
+  depois da reconexão devolve o rascunho com o aviso de recuperado e o motivo
+  ("O envio feito antes da queda foi recusado"), que some quando a pessoa
+  edita. A mensagem de sucesso da tela desmontada não reaparece: o campo já
+  mostra o nome salvo.
+
+Os demais ficam de fora:
+
+| Formulário                                                | Por quê                                                                                                 |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Certificado A1, API keys, webhooks, Stripe, login e conta | Carregam senha, PFX, chave ou segredo                                                                   |
+| Cadastro de empresa nova (`company-create.tsx`)           | A consulta CNPJ tem estado próprio no servidor; elegível, fica para uma mudança que religue a consulta  |
+| Pedido de emissão NFS-e (`issuance-form.tsx`)             | Pedido fiscal com confirmação de produção; recuperá-lo pede regra própria para não reenviar sem revisão |
+| Convite, papel e concessões                               | Uma escolha ou o e-mail de terceiros com listas de acesso; o convite é uma action, que a queda recusa   |
+| Número inicial da DPS (`dps-numbering.tsx`)               | Um número que trava na primeira emissão; o servidor confere a série e a versão                          |
 
 Uploads não entram no rascunho: a importação retoma pelo estado persistido do
 lote, e só quando a pessoa pede "Retomar esta importação"
 ([IMPORTS.md](../plataforma/IMPORTS.md)). Provas em `form-drafts.test.tsx`,
-`form-drafts-frame.test.tsx`, `companies.test.tsx`, `nfse-profile.test.tsx`,
-`session-guard.test.tsx` e `imports-review.test.tsx`.
+`form-drafts-frame.test.tsx`, `short-form-drafts-frame.test.tsx` (queda
+durante o envio de "Criar projeto" e do nome da organização),
+`companies.test.tsx`, `nfse-profile.test.tsx`, `session-guard.test.tsx`,
+`imports-review.test.tsx` e na jornada `apps/console/e2e/connection.mjs`
+([navegador.md](navegador.md#rede-e-servidor-fora)).
 
 ### Contexto de empresa
 
@@ -671,8 +881,8 @@ primeiros passos; os demais, que o acesso é dado por pessoa em Empresas),
 empresa da URL sem acesso ("Empresa indisponível") ou papel sem permissão, com
 o papel necessário (leitura: Leitura, Operador, Administrador ou Proprietário;
 escrita: Operador, Administrador ou Proprietário). Desenvolvedores são
-orientados às integrações. Registros criados por uma integração mostram a
-origem ("Origem: Console" ou "Integração X", de `recordOrigin`), e a tela não
+orientados aos projetos. Registros criados pela API de um projeto mostram a
+origem ("Origem: Painel" ou "Projeto X", de `recordOrigin`), e a tela não
 oferece as escritas que o servidor recusaria (`INTEGRATION_RECORD`);
 cancelar NFS-e vale para qualquer origem, e aceitar a perda de uma lacuna da
 captura também (#442), só para o Proprietário e com motivo. Mensagens de cota seguem o papel
@@ -746,9 +956,12 @@ nunca numa consulta, então o cache não guarda segredo. O padrão da auditoria
 
 O `loader` da rota (na navegação e, com `defaultPreload: "intent"`, ao passar o
 mouse ou focar o link) pede as primeiras consultas com `convex.prewarmQuery`
-junto com o chunk: lista de empresas e empresa aberta, Uso e plano, panorama
-e auditoria de Operação e suporte e, nas telas fiscais, a lista de empresas e
-a confirmação da empresa da URL ou lembrada (ou `sole`). O loader só pede
+junto com o chunk: resumo do Início, lista de empresas e empresa aberta,
+membros (Configurações › Membros), primeiros passos, Exportações, projetos e
+projeto aberto da área do desenvolvedor, Uso e plano (consumo, planos e
+cobrança, na mesma hora cheia), panorama e auditoria de
+Operação e suporte e, no Início e nas telas fiscais, a lista de empresas e a
+confirmação da empresa da URL ou lembrada (ou `sole`). O loader só pede
 dentro da organização que o layout mostra, com o escopo autorizado e a mesma
 `contextKey` (`shownOrganizationScope`, só memória, limpo ao sair, trocar de
 organização ou membership e desconectar). Os argumentos saem de
@@ -757,9 +970,37 @@ distingue assinaturas pelos argumentos serializados, ordem das chaves
 incluída. Uma assinatura pedida e não usada fecha em 5 s, fora do cache da
 organização. Documentos pede a primeira página da lista (`usePrewarm`)
 enquanto o servidor confirma a empresa; uma empresa sem acesso responde só à
-confirmação, e a lista nunca aparece para ela. Pedir antes não autoriza nada:
-cada consulta confere o acesso no servidor. Prova em `query-cache.test.tsx` e
-`navigation.test.tsx`.
+confirmação, e a lista nunca aparece para ela. Emissões faz o mesmo com o
+contexto da emissão, o perfil NFS-e, a liberação de Produção e a primeira
+página da lista. O perfil NFS-e usa os mesmos argumentos em Emissões, no
+formulário, em Empresa › Fiscal e no Stripe (`nfseProfileArgs`, com a
+`contextKey` da organização): ir de uma tela a outra encontra a assinatura no
+cache. O Início pede, junto do resumo, os documentos e as
+importações de "Recentes" da empresa lembrada (ou, uma ida depois, da única
+empresa, `sole`), em vez de esperar o resumo para montar a seção. Em
+`/console`, `organizations.landing` sai junto de `access.session`, e o chunk
+de organizações baixa junto do `main` (`console-entry.ts`). Pedir antes não
+autoriza nada: cada consulta confere o acesso no servidor. Prova em
+`query-cache.test.tsx`, `navigation.test.tsx` e `console-home.test.tsx`; `page-queries.browser.test.tsx`
+conta as idas ao servidor até a tela preencher (`FakeConvex({ roundTrips:
+true })`): Início com empresa lembrada e Emissões em uma ida, Início sem
+empresa lembrada em duas; e confere que o perfil NFS-e é uma assinatura só de
+Emissões para Empresa › Fiscal.
+
+### Assinaturas que dependem do relógio
+
+Uma query não lê o relógio (#45): a tela envia `asOf`. Para a assinatura não
+mudar a cada minuto, `plans.overview` e `billing.overview` devolvem
+`changesAt`, o primeiro instante depois de `asOf` em que a resposta muda só
+pelo tempo (início ou fim do plano, fim de termo ou do mês do termo,
+fechamento do upgrade, expiração do Checkout, fim do período de cota, fim da
+janela do Sandbox). `useServerClock` começa na hora cheia, a mesma que o
+loader de Uso e plano pede, e só avança para `changesAt` quando ele chega; o
+que muda nos dados continua chegando pela assinatura. Com a tela aberta, cada
+consulta fica com uma assinatura e uma execução até o próximo marco, em vez de
+uma nova por minuto com a anterior viva no cache. Prova em
+`plans-subscriptions.test.tsx`, com o cache real contando assinaturas, e nos
+testes de `changesAt` em `planTerms.test.ts` e `billingMonthly.test.ts`.
 
 ## Sessão, convite e formulários de conta
 
@@ -811,7 +1052,19 @@ nenhuma cor solta.
   (`--font-mono`, classe `ui-mono`) para chaves, CNPJ e códigos.
 - Um foco: contorno de 2 px em `--color-focus`, afastado 2 px. Movimento de 120
   a 180 ms (`--duration-fast`, `--duration`, `--ease-out`), zerado com
-  `prefers-reduced-motion`. A paleta de comandos abre sem animação.
+  `prefers-reduced-motion`; transições não usam duração fora dos tokens (os
+  laços de carregamento, spinner e skeleton, têm o próprio ritmo).
+  Diálogo, menu e paleta de comandos entram e saem: a saída usa
+  `--duration-fast`, e `ui/presence.ts` mantém a camada montada, inerte, com
+  `data-state="closed"` até a animação terminar, mostrando o conteúdo que tinha
+  aberta (`useOpenSnapshot`).
+- Toque: com `pointer: coarse`, todo controle da lateral (na gaveta e na
+  lateral aberta em tela larga), das abas e dos menus mede pelo menos 44 px; na
+  lateral recolhida, os itens de navegação e a busca mantêm 36 px de altura. Realce de `:hover` fica dentro de
+  `@media (hover: hover) and (pointer: fine)`, como nos botões, para não ficar
+  preso depois do toque. Gaveta, diálogo e paleta travam a rolagem da página
+  (`lockDocumentScroll` em `ui/focus.ts`), e as áreas roláveis deles usam
+  `overscroll-behavior: contain`.
 - Breakpoints: 640 px (telefone: uma coluna, tabelas viram cartões), 960 px
   (a lateral vira gaveta) e 1280 px (conteúdo limitado a `--content-width`).
 
@@ -847,15 +1100,21 @@ telefone, com `role` explícitos), `StatusBadge` (sempre com texto), `Callout`
 foco devolvido), `CopyButton`, `Tabs` (setas, Home e End), `TabNav` (abas como
 links de rota, com `aria-current="page"`), `CursorPager`, `DisabledReason`
 (motivo ao lado do botão, por `aria-describedby`; uma cópia perto de outro
-controle vai com `aria-hidden` e o controle aponta o original), `Skeleton`,
+controle vai com `aria-hidden` e o controle aponta o original), `Skeleton` e `SkeletonText`,
 `Disclosure` (`details` nativo, controlável para só consultar ao abrir),
 `CodeBlock` (JSON e XML como texto, focável), `Progress`, `Menu` (menu button WAI-ARIA,
 `MenuItem`, `MenuRadioItem`, `MenuGroup`) e `CommandPalette`. "Carregar mais"
 das assinaturas paginadas é `More` (`load-more.tsx`).
 
 Regras de uso: uma ação primária por área; ações destrutivas pedem
-`ConfirmDialog`; estado não
-depende só de cor; texto do usuário quebra (`overflow-wrap: anywhere`); números
+`ConfirmDialog`, inclusive remover membro e remover monitor; o botão que
+espera o servidor diz o verbo da ação (`busyLabel` obrigatório no
+`ConfirmDialog`, `loadingLabel` no `Button`: "Salvando…", "Abrindo o
+Stripe…"), nunca "Aguarde…"; título de página, cartão, aviso, estado vazio e
+diálogo não leva ponto final (a pergunta mantém "?", o andamento mantém "…"),
+e a descrição é frase, com ponto; quando o título também vira aviso lido em
+voz alta, a frase lida ganha o ponto; contagem usa `plural`, nunca "(s)";
+estado não depende só de cor; texto do usuário quebra (`overflow-wrap: anywhere`); números
 em `tabular-nums`; nada de hover que mexa layout em toque. A referência interna
 fica em `/console/componentes`, só no desenvolvimento, com os dois temas e o
 seletor "Dados de exemplo / Pior caso". Os estilos dela (`dev/component-reference.css`)
@@ -863,8 +1122,8 @@ entram por `main.tsx` só sob `import.meta.env.DEV` e ficam fora do `main.css` p
 
 Arranjos próprios ficam na camada `ui`, só com tokens: a moldura da organização
 (lateral, busca, seletor de ambiente, gaveta) em `app-shell.css`, o início da
-organização em `organization-home.css`, conta e textos públicos em
-`auth-layout.css`, os arranjos que várias telas compõem (pilha, texto de apoio, lista em cartão,
+organização em `organization-home.css`, conta, textos públicos e o seletor de
+plano do cadastro em `auth-layout.css`, os arranjos que várias telas compõem (pilha, texto de apoio, lista em cartão,
 linha com título e metadados, rodapé de cartão, grupo de campos, grade de opções,
 referência copiável, nota secundária, motivo de recusa focável, lista dentro de um `Callout`
 e a liberação e o texto dos termos da captura; os nomes mantêm o prefixo de origem,
@@ -969,9 +1228,9 @@ foco vai ao link. Os dados
 consultados ficam só no estado do componente, fora da URL e do armazenamento
 do navegador. Uma região `role="status"` anuncia cada estado.
 
-**Integrações.** O projeto tem abas próprias (Empresas e acesso, Chaves de API,
+**Projetos.** O projeto tem abas próprias (Empresas e acesso, Chaves de API,
 Webhooks, Primeira chamada), escopos agrupados por intenção e confirmação modal
-para ações destrutivas ([PROJECTS.md](../plataforma/PROJECTS.md#painel-de-integrações)).
+para ações destrutivas ([PROJECTS.md](../plataforma/PROJECTS.md#projetos-no-painel)).
 "Salvar concessão" indica por que está indisponível, a única empresa vem
 pré-selecionada e "Editar acesso" abre a concessão existente. Webhooks ficam
 em `…/developer/webhooks/:projeto` ([WEBHOOKS.md](../plataforma/WEBHOOKS.md)).
@@ -1059,9 +1318,22 @@ seguem as mesmas regras, e o preço unitário sai com todas as casas, como no
 DANFE. A alíquota sai por `formatRate`, como no DANFE e no DANFSe (`2.5000`
 vira `2,50%`); o console não completa casas em quantidade, e `formatBRL`
 arredonda totais para centavos de propósito. `formatDateTime` e as demais
-funções de epoch são para instantes do sistema, no fuso do navegador. Mensagens
-de erro por código do servidor passam por `messageForError` (`errors.ts`), com
-a tabela de cada área. CNPJ alfanumérico aceita letras e não usa teclado
+funções de epoch são para instantes do sistema, no fuso do navegador; prazo
+contratado, que o servidor calcula em UTC (vigência do plano, período de
+cota), sai por `formatBrasiliaInstant` no horário de Brasília, igual em
+qualquer fuso; a tela diz uma vez que é esse o horário e não fala em UTC.
+Tamanho de arquivo sai em KB e MB, múltiplos de 1.024 (`formatBytes`), sem
+KiB nem MiB. A forma da palavra para uma contagem sai de `plural`, com 0 no
+plural ("0 arquivos"), e o número inteiro de uma contagem ou limite sai de
+`formatInteger` ("3.945"). Mensagens de erro por código do servidor passam
+por `messageForError` (`errors.ts`), com
+a tabela de cada área. Sessão, situação da organização, limite por minuto e
+plano vêm da tabela comum (`commonMessages`), que a da área substitui quando
+a tela tem uma ação mais precisa. Um código que nenhuma tabela conhece é uma
+recusa do servidor, não falha de conexão: a tela diz isso (`refused`) e
+reserva "confira sua conexão" para a falha sem resposta. Recusa que outra
+tentativa não muda (documento sem DANFE, XML original indisponível) não
+oferece "Tentar novamente". CNPJ alfanumérico aceita letras e não usa teclado
 exclusivamente numérico.
 
 ### Ações assíncronas
@@ -1082,6 +1354,33 @@ esquecer a falha, um `resetKey`.
 - Teclado e foco: diálogos prendem e devolvem o foco; abas usam setas, Home e
   End; erros de formulário são associados ao campo; status usa texto além de
   cor; movimento respeita `prefers-reduced-motion`.
+- Foco depois de navegar e de enviar (#657): trocar de tela o leva ao `h1`
+  ([Árvore de rotas](#árvore-de-rotas)). Em Documentos, abrir um documento o
+  leva ao nome dele e voltar o devolve à linha de origem, ou ao título da
+  lista quando a linha não está na página; aplicar ou limpar filtros e trocar
+  o tamanho da página o mantêm no controle usado, ou no primeiro campo quando
+  esse controle saiu da tela (inclusive dentro de "Mais filtros" fechado).
+  Formulários podem desabilitar campos, botões ou um `fieldset` inteiro
+  enquanto enviam: o `FocusKeeper` de `lib/focus-keeper.tsx`, montado no
+  `Frame`, devolve o foco ao controle quando ele volta a ficar ativo e o foco
+  ainda está no `body`; um clique ou o foco em outro lugar no meio do caminho
+  cancela a devolução. A paginação de Documentos ainda não devolve o foco.
+- Página atual (#658): o `Link` do TanStack Router põe `aria-current="page"`
+  em todo link cujo destino é prefixo da rota aberta, e o valor passado à mão
+  não vence. Link para uma rota acima da tela (voltar à lista, "Importar XML"
+  dentro de Consultar DANFE, "Voltar à organização") leva
+  `activeOptions={{ exact: true }}`; a lateral decide pelo `current` de cada
+  destino. `navigation.test.tsx` confere que cada tela marca só o próprio
+  destino.
+- Nomes repetidos (#658): ação que se repete por linha leva a linha no nome
+  acessível, começando pelo texto visível ("Revogar <chave>", "Detalhes
+  técnicos: <ação>, <hora>", "Como conta: <unidade>").
+- Formulário envia e aponta o que falta, sem botão desabilitado sem motivo:
+  "Criar organização" leva o foco ao primeiro campo pendente, inclusive o
+  aceite dos termos (#658).
+- Cores forçadas (alto contraste do Windows) apagam `box-shadow` e fundos: o
+  botão ganha borda `ButtonText`, e o item atual da lateral e a aba atual
+  ganham `Highlight`/`HighlightText` (`ui.css` e `app-shell.css`).
 - XML, JSON e texto de terceiros são renderizados como texto (`CodeBlock`),
   nunca como HTML executável.
 - Redirecionamentos internos passam por `safeRedirect`; a CSP não aceita script

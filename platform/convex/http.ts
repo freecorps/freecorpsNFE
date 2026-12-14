@@ -1,10 +1,8 @@
 import { httpRouter } from "convex/server";
 import { httpAction } from "./_generated/server";
-import { internal } from "./_generated/api";
 import { requirePlatformEnvironment } from "./environment";
 import { authComponent, createAuth } from "./auth";
-import { buildSha } from "./buildInfo";
-import { companyRoute } from "./rest";
+import { companyRoute, unknownRoute } from "./rest";
 import { route as operationRoute } from "./operationRest";
 import { route as importRoute } from "./importRest";
 import { route as issuanceRoute } from "./issuanceRest";
@@ -21,6 +19,8 @@ import { route as registryRoute } from "./registryRest";
 import { route as captureRoute, recoverRoute } from "./captureRest";
 import { route as stripeRoute } from "./stripeRest";
 import { route as billingRoute } from "./billingRest";
+import { errorReportRoute } from "./platformErrors";
+import { healthResponse } from "./health";
 
 const http = httpRouter();
 http.route({ path: "/v1/exports", method: "POST", handler: exportRoute });
@@ -70,33 +70,18 @@ authComponent.registerRoutesLazy(http, createAuth, {
   trustedOrigins: () => [requirePlatformEnvironment().siteUrl],
   cors: { allowedOrigins: [] },
 });
+// Unexpected errors the Worker relays, signed (#665, `platformErrors.ts`).
+http.route({ path: "/errors", method: "POST", handler: errorReportRoute });
 // freecorps-access: sem-tenant — saúde pública do deployment, sem dado de organização
 http.route({
   path: "/health",
   method: "GET",
-  handler: httpAction(async (ctx) => {
-    try {
-      const { appEnv, productEnv, fiscalEnv, issuanceFiscal, captureFiscal } =
-        requirePlatformEnvironment();
-      // `halted`: both variables open the capture, but the persisted general stop closes it (#424).
-      const halted =
-        captureFiscal === "enabled" &&
-        (await ctx.runQuery(internal.captureRelease.haltState, {})).halted;
-      return Response.json(
-        {
-          status: "ok",
-          appEnv,
-          productEnv,
-          fiscalEnv,
-          issuanceFiscal,
-          captureFiscal: halted ? "halted" : captureFiscal,
-          sha: buildSha,
-        },
-        { headers: { "Cache-Control": "no-store" } },
-      );
-    } catch {
-      return Response.json({ status: "misconfigured" }, { status: 503 });
-    }
-  }),
+  // The profile, one read of the database and the revision (`health.ts`, #682).
+  handler: httpAction(async (ctx) => await healthResponse(ctx)),
 });
+// Any other path under `/v1/` answers the public error body, not the router's text (#660). The
+// longest prefix wins, so every route above keeps its own path; a preflight of such a path gets
+// the same refusal, without CORS permission.
+for (const method of ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"] as const)
+  http.route({ pathPrefix: "/v1/", method, handler: unknownRoute });
 export default http;

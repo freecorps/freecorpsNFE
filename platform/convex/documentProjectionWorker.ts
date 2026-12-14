@@ -8,6 +8,13 @@ import {
   replacedInterpretations,
   type ProcessedNfe,
 } from "@freecorps/fiscal-nfe";
+import {
+  cteEvidenceIdentity,
+  deriveCteSituation,
+  processCte,
+  type ProcessedCte,
+} from "@freecorps/fiscal-nfe/cte";
+import type { DocumentModel } from "@freecorps/contracts";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
@@ -31,10 +38,34 @@ function compact(value: ProcessedNfe): ProcessedNfe {
       : null,
   };
 }
+/** CT-e 57 and CT-e OS 67 (#560) have their own parser and situation rule (`cte-status/1`). */
+const isCte = (model: DocumentModel) => model === "57" || model === "67";
+/** The interpretation of an original by the current code, with its snapshot and fingerprint. */
+function interpret(
+  model: DocumentModel,
+  bytes: Uint8Array,
+  options: { source: Doc<"documentArtifacts">["source"]; evaluatedAt: string },
+) {
+  if (isCte(model)) {
+    const processed = processCte(bytes, options);
+    return {
+      processed,
+      snapshot: JSON.stringify({ ...processed, normalized: null }),
+      fingerprint: sha256(cteEvidenceIdentity(processed)),
+    };
+  }
+  const processed = processNfe(bytes, options);
+  return {
+    processed,
+    snapshot: JSON.stringify(compact(processed)),
+    fingerprint: sha256(fiscalEvidenceIdentity(processed)),
+  };
+}
 async function original(
   ctx: ActionCtx,
   artifact: Doc<"documentArtifacts"> | undefined,
   version: Doc<"documentVersions">,
+  model: DocumentModel,
 ) {
   // Hot or cold (ADR 0010, decision 8): a cold object is checked by `readOriginal`.
   const source = artifact ? originalSourceOf(artifact) : null;
@@ -45,15 +76,10 @@ async function original(
   const preserved = JSON.parse((await versionContent(ctx.storage, version)).result) as {
     signature: { evaluatedAt: string };
   };
-  const processed = processNfe(bytes, {
+  return interpret(model, bytes, {
     source: artifact.source,
     evaluatedAt: preserved.signature.evaluatedAt,
   });
-  return {
-    processed,
-    snapshot: JSON.stringify(compact(processed)),
-    fingerprint: sha256(fiscalEvidenceIdentity(processed)),
-  };
 }
 const sha256 = (identity: string) => createHash("sha256").update(identity).digest("hex");
 const identity = { documentId: v.id("fiscalDocuments"), generation: v.number() };
@@ -62,7 +88,8 @@ export const rebuild = internalAction({
   returns: v.null(),
   handler: async (ctx, args) => {
     const target = { documentId: args.documentId, generation: args.generation };
-    const variants = new Map<string, Map<string, ProcessedNfe>>();
+    const variants = new Map<string, Map<string, ProcessedNfe | ProcessedCte>>();
+    let model: DocumentModel = "55";
     // One stored version per original, to reread its bytes when interpretations differ.
     const sources = new Map<
       string,
@@ -71,9 +98,9 @@ export const rebuild = internalAction({
     let count = 0,
       cursor: string | null = null;
     const add = (snapshot: string, fingerprint: string) => {
-      const evidence = JSON.parse(snapshot) as ProcessedNfe;
+      const evidence = JSON.parse(snapshot) as ProcessedNfe | ProcessedCte;
       const id = evidence.metadata!.originalSha256;
-      const group = variants.get(id) ?? new Map<string, ProcessedNfe>();
+      const group = variants.get(id) ?? new Map<string, ProcessedNfe | ProcessedCte>();
       if (!group.has(fingerprint)) count++;
       group.set(fingerprint, evidence);
       variants.set(id, group);
@@ -82,6 +109,7 @@ export const rebuild = internalAction({
       while (true) {
         const batch: {
           rows: Doc<"documentFiscalEvidence">[];
+          model: DocumentModel;
           verifyOriginals: boolean;
           versions: Doc<"documentVersions">[];
           artifacts: Doc<"documentArtifacts">[];
@@ -97,6 +125,7 @@ export const rebuild = internalAction({
           },
         });
         if (!batch) return null;
+        model = batch.model;
         for (const row of batch.rows) {
           const version = batch.versions.find((v) => v._id === row.versionId);
           add(await evidenceSnapshot(ctx.storage, row, version), row.fingerprint);
@@ -110,6 +139,7 @@ export const rebuild = internalAction({
               ctx,
               batch.artifacts.find((a) => a._id === version!.artifactId),
               version!,
+              model,
             );
             add(current.snapshot, current.fingerprint);
           }
@@ -129,24 +159,35 @@ export const rebuild = internalAction({
       // replaces a variant that an older schema catalog refused only at the XSD step. Compact
       // snapshots lack items and totals, so the full current interpretation does the comparison;
       // both rows stay in documentFiscalEvidence and in the version history.
-      for (const [id, group] of variants) {
+      // The CT-e has one pinned catalog: none of its interpretations replaces another.
+      for (const [id, group] of isCte(model) ? [] : variants) {
         const source = group.size > 1 ? sources.get(id) : undefined;
         if (!source) continue;
-        const current = await original(ctx, source.artifact, source.version).catch(() => null);
+        const current = await original(ctx, source.artifact, source.version, model).catch(
+          () => null,
+        );
         if (!current || !group.has(current.fingerprint)) continue;
-        const others = [...group].map(([fingerprint, evidence]) => ({ fingerprint, evidence }));
-        for (const fingerprint of replacedInterpretations(current.processed, others, sha256))
+        const others = [...group].map(([fingerprint, evidence]) => ({
+          fingerprint,
+          evidence: evidence as ProcessedNfe,
+        }));
+        for (const fingerprint of replacedInterpretations(
+          current.processed as ProcessedNfe,
+          others,
+          sha256,
+        ))
           group.delete(fingerprint);
       }
       // Full fingerprints retain disagreements in fields omitted from compact snapshots.
       const disagreements = [...variants]
         .filter(([, group]) => group.size > 1)
         .map(([id]) => `PROCESSING_DISAGREEMENT:${id}`);
-      const situation = deriveFiscalSituation(
-        [...variants.values()]
-          .filter((group) => group.size === 1)
-          .map((group) => group.values().next().value!),
-      );
+      const single = [...variants.values()]
+        .filter((group) => group.size === 1)
+        .map((group) => group.values().next().value!);
+      const situation = isCte(model)
+        ? deriveCteSituation(single as ProcessedCte[])
+        : deriveFiscalSituation(single as ProcessedNfe[]);
       situation.conflicts = [...new Set([...situation.conflicts, ...disagreements])].sort();
       if (situation.conflicts.length) situation.reportedStatus = "conflict";
       await ctx.runMutation(internal.documentProjection.finish, {
@@ -190,6 +231,7 @@ export const backfill = internalAction({
                 ctx,
                 batch.artifacts.find((a) => a._id === version.artifactId),
                 version,
+                batch.model,
               );
         await ctx.runMutation(internal.documentProjection.record, {
           versionId: version._id,

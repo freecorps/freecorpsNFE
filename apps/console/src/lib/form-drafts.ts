@@ -71,6 +71,12 @@ export const draftAllowlists = {
     exchangeReference: "text",
     activities: { list: nfseActivity },
   },
+  // Short forms of the organization (#673): free text the person typed, never a secret.
+  "project-create": { name: "text", externalReference: "text" },
+  // `referenceEdited` is 1 once the person typed the reference, 0 while it follows the name.
+  "connect-project": { name: "text", externalReference: "text", referenceEdited: "choice" },
+  "project-name": { name: "text" },
+  "organization-name": { name: "text" },
 } as const satisfies Record<string, Record<string, FieldSpec>>;
 
 export type DraftForm = keyof typeof draftAllowlists;
@@ -146,14 +152,52 @@ export type DraftScope = {
   companyId: string;
   /** Opaque: changes whenever the company access of this person changes. */
   accessVersion: string;
+  /** What else tells two drafts of the same form apart, such as the project being renamed. */
+  subject?: string;
 };
+/**
+ * Scope of a form of the organization itself, outside any company: the membership and, when the
+ * form edits one record (a project), its id. A role change still leaves the draft unreachable.
+ */
+export function organizationDraftScope(
+  org: { id: string; membershipId: string; membershipVersion: number },
+  subject = "",
+): DraftScope {
+  return {
+    membershipId: org.membershipId,
+    membershipVersion: org.membershipVersion,
+    organizationId: org.id,
+    companyId: "",
+    accessVersion: "",
+    subject,
+  };
+}
+/**
+ * Version of a record the server keeps without one for the form (an organization's name) or
+ * whose version also moves for fields outside the form (a project's state): the saved text
+ * itself, digested (FNV-1a). Another session's change to that text is then a conflict, and a
+ * change elsewhere in the record is not.
+ */
+export function textVersion(text: string) {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index++)
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  return hash >>> 0;
+}
 /**
  * `saving`: a save of this draft is in flight, possibly from a form that already unmounted (a
  * drop during the save). `saved`: it succeeded; the version it created is the person's own, not
  * a conflict, and there is nothing to recover.
  */
 type Status = "editing" | "saving" | "saved";
-type Entry = { baseVersion: number; base: unknown; mine: unknown; status: Status };
+type Entry = {
+  baseVersion: number;
+  base: unknown;
+  mine: unknown;
+  status: Status;
+  /** Why the last save failed, for a form that remounted before the answer came. */
+  failure?: string;
+};
 type Lease = { key: string; owner: string; companyId: string; epoch: number };
 
 const entries = new Map<string, { owner: string; companyId: string; entry: Entry }>();
@@ -174,6 +218,7 @@ function leaseOf(form: DraftForm, scope: DraftScope): Lease {
     scope.organizationId,
     scope.companyId,
     scope.accessVersion,
+    scope.subject ?? "",
     form,
   ]);
   return { key, owner: ownerOf(scope), companyId: scope.companyId, epoch };
@@ -246,13 +291,14 @@ function store(lease: Lease, entry: Entry | null) {
  * must reach the draft wherever it is. Never after a discard (another generation), and only from
  * the status `from`, so it never revives a draft or touches one that moved on.
  */
-function settle(lease: Lease, from: Status[], to: Status) {
+function settle(lease: Lease, from: Status[], to: Status, failure?: string) {
   const item = entries.get(lease.key);
   if (lease.epoch !== epoch || !item || !from.includes(item.entry.status)) return;
-  item.entry = { ...item.entry, status: to };
+  item.entry = { ...item.entry, status: to, failure };
   emit();
 }
 const statusOf = (lease: Lease) => entries.get(lease.key)?.entry.status;
+const failureOf = (lease: Lease) => entries.get(lease.key)?.entry.failure;
 
 export type DraftConflict<V> = { version: number; theirs: V };
 export type DraftState<V> = {
@@ -328,12 +374,21 @@ export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
   const [state, setState] = useState(initial.state);
   const [restored, setRestored] = useState(initial.restored);
   const [seen, setSeen] = useState(initial.seen);
+  // A send from this very form shows its own failure; `failure` is for a send from before a drop.
+  const [sentHere, setSentHere] = useState(false);
   const status = useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     () => statusOf(lease),
+  );
+  const failure = useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => failureOf(lease),
   );
   // A save that succeeded leaves nothing recovered on screen, even when it created no version
   // (the server found nothing to change after normalizing).
@@ -388,6 +443,8 @@ export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
     conflict: state.conflict,
     /** The form opened with edits recovered from before a reconnect. */
     restored,
+    /** Why a save sent before a reconnect failed; editing the draft clears it. */
+    failure: sentHere ? undefined : failure,
     /** A save of these edits is in flight (maybe from before a reconnect): wait for its answer. */
     saving: status === "saving",
     edit: (mine: Values) => {
@@ -417,6 +474,7 @@ export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
     },
     /** Right before the mutation: the save's answer reaches the draft even after an unmount. */
     submitting: () => {
+      setSentHere(true);
       settle(lease, ["editing"], "saving");
     },
     /** The mutation succeeded: the draft is done, wherever the form is now. */
@@ -424,14 +482,38 @@ export function useFormDraft<F extends DraftForm, V extends DraftValues<F>>(
       settle(lease, ["saving"], "saved");
     },
     /** The mutation failed: the draft is the person's again, and a newer version is a conflict. */
-    failed: () => {
-      settle(lease, ["saving"], "editing");
+    failed: (failure?: string) => {
+      settle(lease, ["saving"], "editing", failure);
     },
     /** The person cancelled: nothing to recover. */
     close: () => {
       store(lease, null);
     },
   };
+}
+
+/**
+ * Sends a draft's save and settles the draft with the answer, wherever the form is by then: a
+ * drop that unmounts the form during the send leaves the draft waiting, never editable, so the
+ * person cannot send it twice before the first answer. The answer arrives once (the Convex client
+ * resends a mutation the drop interrupted, and the mutations behind these forms converge on one
+ * effect); a failure gives the draft back to the person.
+ */
+export async function sendDraft<T>(
+  draft: { submitting: () => void; saved: () => void; failed: (failure?: string) => void },
+  send: () => Promise<T>,
+  /** The failure as the form shows it, kept for the form that remounts before the answer. */
+  describe: (error: unknown) => string,
+) {
+  draft.submitting();
+  try {
+    const result = await send();
+    draft.saved();
+    return result;
+  } catch (error) {
+    draft.failed(describe(error));
+    throw error;
+  }
 }
 
 /** Where a value sits in a form's values: a field, a group field or an item field of a list. */

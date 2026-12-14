@@ -5,49 +5,58 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { authClient } from "./auth";
 import { checkFields, fieldProps, focusFirstError, type FieldErrors } from "./account-validation";
 import { afterLoginHref, rememberEmail, rememberedEmail, safeRedirect } from "./session-handoff";
+import { browserSessionHint } from "./session-hint";
 import { adClickId } from "../../../../platform/ad-click";
 import { AuthLayout } from "./auth-layout";
 import { local } from "../lib/environment";
 import { Button, buttonClass } from "../ui/button";
 import { Callout, SkeletonBlock } from "../ui/layout";
 import { FormField, Input } from "../ui/form";
+import { planSearch } from "../console-task";
+import { SignupPlan, plansAtSignup, redirectWithPlan } from "./signup-plan";
 
 type Mode = "signup" | "verify-email" | "forgot-password" | "reset-password";
-const content: Record<Mode, { title: string; description: string; submit: string }> = {
-  signup: {
-    title: "Crie sua conta.",
-    // Os perfis locais aceitam qualquer e-mail; os outros, só os autorizados no painel
-    // (`ACCOUNT_EMAIL_RECIPIENTS`), e aceitam os demais sem criar conta.
-    description: local
-      ? "Use um e-mail que você possa verificar. A senha precisa ter entre 16 e 128 caracteres."
-      : "Use um e-mail autorizado neste painel e que você possa verificar. A senha precisa ter entre 16 e 128 caracteres.",
-    submit: "Criar conta",
-  },
-  "verify-email": {
-    title: "Verifique seu e-mail.",
-    description:
-      "Informe o código de oito dígitos. Ele expira em dez minutos e só pode ser usado uma vez.",
-    submit: "Verificar e-mail",
-  },
-  "forgot-password": {
-    title: "Recupere seu acesso.",
-    description: "Informe o e-mail da sua conta. Enviaremos um código para redefinir a senha.",
-    submit: "Solicitar código",
-  },
-  "reset-password": {
-    title: "Escolha uma nova senha.",
-    description:
-      "Use o código de recuperação. Ao trocar a senha, suas sessões anteriores serão encerradas.",
-    submit: "Salvar nova senha",
-  },
-};
+const content: Record<Mode, { title: string; description: string; submit: string; busy: string }> =
+  {
+    signup: {
+      title: "Crie sua conta",
+      // Os perfis locais aceitam qualquer e-mail; os outros, só os autorizados no painel
+      // (`ACCOUNT_EMAIL_RECIPIENTS`), e aceitam os demais sem criar conta.
+      description: local
+        ? "Use um e-mail que você possa verificar. A senha precisa ter entre 16 e 128 caracteres."
+        : "Use um e-mail autorizado neste painel e que você possa verificar. A senha precisa ter entre 16 e 128 caracteres.",
+      submit: "Criar conta",
+      busy: "Criando conta…",
+    },
+    "verify-email": {
+      title: "Verifique seu e-mail",
+      description:
+        "Informe o código de oito dígitos. Ele expira em dez minutos e só pode ser usado uma vez.",
+      submit: "Verificar e-mail",
+      busy: "Verificando…",
+    },
+    "forgot-password": {
+      title: "Recupere seu acesso",
+      description: "Informe o e-mail da sua conta. Enviaremos um código para redefinir a senha.",
+      submit: "Solicitar código",
+      busy: "Enviando código…",
+    },
+    "reset-password": {
+      title: "Escolha uma nova senha",
+      description:
+        "Use o código de recuperação. Ao trocar a senha, suas sessões anteriores serão encerradas.",
+      submit: "Salvar nova senha",
+      busy: "Salvando…",
+    },
+  };
 /**
  * The server answers signup, new code and recovery the same way whether or not an account
  * exists (no account oracle). The texts say what happens in each case without telling which.
+ * After signup (#763) the card speaks first to who just signed up, the code to look for, and only
+ * then, in secondary text equal for everyone, to who already had an account or an e-mail outside
+ * the authorized list. It never states that the account was created or the code sent.
  */
-const SIGNUP_SENT = local
-  ? "Se ainda não houver uma conta com este e-mail, enviamos um código de verificação para ele. Se você já tem conta, entre ou recupere a senha."
-  : "Se ainda não houver uma conta com este e-mail e ele estiver autorizado neste painel, enviamos um código de verificação para ele. Se você já tem conta, entre ou recupere a senha.";
+const SIGNUP_AUTHORIZED = local ? "" : "O código só chega a e-mail autorizado neste painel. ";
 const CODE_RESENT =
   "Se este e-mail tiver um cadastro aguardando verificação, enviamos um novo código. Use sempre o código mais recente.";
 const RECOVERY_SENT =
@@ -65,7 +74,8 @@ function failure(error: { code?: string; status?: number }, mode: Mode) {
   if (error.status === 503 || error.code === "ACCOUNT_EMAIL_UNAVAILABLE")
     return "O envio de e-mail está indisponível agora. Aguarde alguns minutos e solicite um novo código.";
   if (error.status === 429)
-    return "Muitas tentativas. Aguarde um minuto antes de tentar novamente.";
+    // The recipient's budget has a minute and a day window: a minute is not always enough.
+    return "Muitas tentativas para este e-mail. Aguarde antes de tentar novamente: há limite por minuto e por dia.";
   if (mode === "verify-email" || mode === "reset-password")
     return "Código inválido, expirado ou já utilizado. Confira os dados ou solicite outro código.";
   return "Não foi possível concluir. Confira os dados; se já tiver uma conta, use a recuperação de senha.";
@@ -83,13 +93,24 @@ export function AccountForm({ mode }: { mode: Mode }) {
     redirect?: unknown;
     gclid?: unknown;
   };
-  const redirect = safeRedirect(search.redirect);
+  const asked = safeRedirect(search.redirect);
+  // The plan is chosen on the signup form and travels in the redirect, like the task (#510), to
+  // the organization the account creates; an invitation's redirect carries none.
+  const offerPlans = mode === "signup" && plansAtSignup(asked);
+  const [chosen, setChosen] = useState(() =>
+    planSearch(Object.fromEntries(new URLSearchParams(asked?.split("?")[1] ?? ""))),
+  );
+  const redirect = offerPlans
+    ? redirectWithPlan(asked, chosen.plano, chosen.ciclo ?? "mensal")
+    : asked;
   // #425: the ad click goes along to the login and with the sign-in that ends the signup.
   const gclid = adClickId(search.gclid);
   const forward = { ...(redirect ? { redirect } : {}), ...(gclid ? { gclid } : {}) };
   const navigate = useNavigate();
   const [email, setEmail] = useState(() => initialEmail(search));
   const [busy, setBusy] = useState(false);
+  // Asking another code also blocks the form, but the main button is not what is waiting.
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState("");
   const [errors, setErrors] = useState<FieldErrors>({});
   const [message, setMessage] = useState("");
@@ -134,6 +155,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (waiting) return;
     const element = event.currentTarget;
     const form = new FormData(element);
     const field = (name: string) => {
@@ -189,12 +211,14 @@ export function AccountForm({ mode }: { mode: Mode }) {
     }
   }
   async function resend() {
+    if (waiting) return;
     const found = checkFields({ email });
     setErrors(found);
     setError("");
     setMessage("");
     if (found.email) return;
     setBusy(true);
+    setResending(true);
     try {
       const result = await authClient.emailOtp.sendVerificationOtp({
         email: email.trim(),
@@ -206,9 +230,20 @@ export function AccountForm({ mode }: { mode: Mode }) {
       setError("Não foi possível solicitar outro código. Tente novamente.");
     } finally {
       setBusy(false);
+      setResending(false);
     }
   }
-  if (capabilities === undefined || signedIn || (beforeSignup && isLoading))
+  // The form is drawn at once, in its final size, and only the submit waits for the answers
+  // (#645): a short skeleton in its place made the whole card jump when they arrived. Where the
+  // server turns out to refuse registration the card still changes, once, to the notice. The
+  // skeleton stays for who is leaving to the console: already signed in, or probably so while
+  // the session check runs (`browserSessionHint`).
+  const waiting = capabilities === undefined || (beforeSignup && isLoading);
+  // What promises a sent e-mail keeps its place, unseen, until the server says it sends one:
+  // without `registration` the card below takes the form's place.
+  const reserve =
+    capabilities === undefined ? { className: "ui-reserve", "aria-hidden": true } : {};
+  if (signedIn || (beforeSignup && isLoading && browserSessionHint()))
     return (
       <AuthLayout>
         <section className="auth-card" aria-label="Opções de acesso">
@@ -216,7 +251,7 @@ export function AccountForm({ mode }: { mode: Mode }) {
         </section>
       </AuthLayout>
     );
-  if (!capabilities.registration)
+  if (capabilities?.registration === false)
     return (
       <AuthLayout>
         <section className="auth-card" aria-labelledby="account-title">
@@ -244,14 +279,19 @@ export function AccountForm({ mode }: { mode: Mode }) {
     </Link>
   );
   const finished = (mode !== "signup" && done) || verified;
+  const columns = step === "signup" && offerPlans;
   return (
     <AuthLayout>
-      <section className="auth-card" aria-labelledby="account-title">
+      <section
+        // With the plans, the account fields and the plans sit side by side on a wide screen.
+        className={columns ? "auth-card auth-card--plans" : "auth-card"}
+        aria-labelledby="account-title"
+      >
         <p className="auth-card__eyebrow">
           Sua conta · {mode === "signup" ? "Primeiro acesso" : "Segurança"}
         </p>
         <h1 id="account-title" className="auth-card__title">
-          {mode === "signup" && done ? "Confirme seu e-mail." : text.title}
+          {mode === "signup" && done ? "Confirme seu e-mail" : text.title}
         </h1>
         {finished ? (
           <div className="auth-status" role="status">
@@ -279,17 +319,33 @@ export function AccountForm({ mode }: { mode: Mode }) {
           <>
             {mode === "signup" && done ? (
               <div className="auth-card__description" role="status">
-                <Callout tone="info">
-                  <p>{SIGNUP_SENT}</p>
-                </Callout>
+                <p>
+                  Procure o código de verificação de oito dígitos na caixa de entrada de{" "}
+                  <strong>{email.trim()}</strong>. Ele vale por dez minutos.
+                </p>
                 <p className="auth-note">
-                  Código enviado para <strong>{email.trim()}</strong>. Ele vale por dez minutos.
+                  {SIGNUP_AUTHORIZED}Já tem conta com este e-mail?{" "}
+                  <Link to="/login" search={forward} onClick={() => rememberEmail(email)}>
+                    Entre
+                  </Link>{" "}
+                  ou{" "}
+                  <Link to="/forgot-password" search={forward} onClick={() => rememberEmail(email)}>
+                    recupere a senha
+                  </Link>
+                  .
                 </p>
               </div>
             ) : (
-              <p className="auth-card__description">{text.description}</p>
+              <p className="auth-card__description">
+                <span {...reserve}>{text.description}</span>
+              </p>
             )}
-            <form className="ui-form" onSubmit={submit} aria-busy={busy} noValidate>
+            <form
+              className={columns ? "ui-form signup-form" : "ui-form"}
+              onSubmit={submit}
+              aria-busy={busy}
+              noValidate
+            >
               {step === "signup" && (
                 <FormField id="name" label="Seu nome" error={errors.name}>
                   <Input
@@ -349,6 +405,14 @@ export function AccountForm({ mode }: { mode: Mode }) {
                   />
                 </FormField>
               )}
+              {step === "signup" && offerPlans && (
+                <SignupPlan
+                  plan={chosen.plano}
+                  cycle={chosen.ciclo ?? "mensal"}
+                  disabled={busy}
+                  onChange={(plano, ciclo) => setChosen(plano ? { plano, ciclo } : {})}
+                />
+              )}
               {error && (
                 <div id="account-error">
                   <Callout tone="danger" role="alert">
@@ -361,11 +425,31 @@ export function AccountForm({ mode }: { mode: Mode }) {
                   <p>{message}</p>
                 </Callout>
               )}
-              <Button type="submit" variant="primary" block loading={busy} loadingLabel="Aguarde…">
+              <Button
+                type="submit"
+                variant="primary"
+                block
+                loading={(busy && !resending) || waiting}
+                disabled={resending}
+                loadingLabel={
+                  waiting
+                    ? "Carregando…"
+                    : step === "verify-email"
+                      ? content["verify-email"].busy
+                      : text.busy
+                }
+              >
                 {step === "verify-email" ? "Verificar e-mail" : text.submit}
               </Button>
               {step === "verify-email" && (
-                <Button variant="ghost" block disabled={busy} onClick={resend}>
+                <Button
+                  variant="ghost"
+                  block
+                  loading={resending}
+                  loadingLabel="Enviando código…"
+                  disabled={busy || waiting}
+                  onClick={resend}
+                >
                   Solicitar outro código
                 </Button>
               )}
@@ -384,7 +468,9 @@ export function AccountForm({ mode }: { mode: Mode }) {
             enviado à internet.
           </p>
         ) : !finished ? (
-          <p className="auth-note">Confira sua caixa de entrada e a pasta de spam.</p>
+          <p className="auth-note">
+            <span {...reserve}>Confira sua caixa de entrada e a pasta de spam.</span>
+          </p>
         ) : null}
         <nav className="auth-links" aria-label="Conta">
           <Link to="/login" search={forward}>

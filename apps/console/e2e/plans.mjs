@@ -181,7 +181,7 @@ await withLocalBrowser(root, "plans", async () => {
     await page.getByLabel("Senha", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Criar conta", exact: true }).click();
     await page
-      .getByText("Se ainda não houver uma conta com este e-mail", { exact: false })
+      .getByText("Procure o código de verificação de oito dígitos", { exact: false })
       .waitFor();
     step("verify-and-login-ui");
     const messages = await rpc("query", "mail:inbox", { email });
@@ -228,11 +228,9 @@ await withLocalBrowser(root, "plans", async () => {
     const initial = await overview();
     report.disabledGate = initial.enabled ? "not-exercised-already-enabled" : "passed";
     if (!initial.enabled) {
-      await page
-        .getByText("A contratação de planos está indisponível no momento.", { exact: true })
-        .waitFor();
+      await page.getByText("Contratação de planos indisponível", { exact: true }).waitFor();
       assert.equal(
-        await page.getByRole("button", { name: "Ativar gratuito", exact: true }).count(),
+        await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).count(),
         0,
       );
       assert.equal(initial.subscription, null);
@@ -280,14 +278,14 @@ await withLocalBrowser(root, "plans", async () => {
       admissionsUntil: Date.now() + 24 * 60 * 60 * 1000,
       evidence,
     });
-    await page.getByRole("button", { name: "Ativar gratuito", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).waitFor();
     await capture("02-catalog-desktop");
     step("activate-free-ui");
-    await page.getByRole("button", { name: "Ativar gratuito", exact: true }).click();
+    await page.getByRole("button", { name: "Ativar Sandbox", exact: true }).click();
     const dialog = page.getByRole("alertdialog");
     await dialog.getByRole("button", { name: "Confirmar ativação", exact: true }).click();
     await dialog.waitFor({ state: "hidden" });
-    await page.getByRole("heading", { name: "Gratuito", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Sandbox", exact: true }).waitFor();
     assert.equal(await page.getByText("Plano vigente", { exact: true }).isVisible(), true);
     const free = await waitForQuery(overview, (data) => data.subscription?.tier === "free");
     const freeUsage = await usage();
@@ -297,11 +295,15 @@ await withLocalBrowser(root, "plans", async () => {
     report.scenarios.push("free-activated-ui-and-persisted-with-100-imports-no-expiry");
 
     step("paid-tiers-by-card-ui");
-    // The paid tiers are sold only by card, in Cobrança (#125): nothing to ask for here.
+    // The paid tiers are sold only by card, in Cobrança (#125): nothing to ask for here. Without
+    // Stripe configured, Cobrança says once that the card is unavailable, and the paid rows have
+    // no action that would fail (#759, #761).
     assert.equal(
-      await page.getByText("Assine pelo cartão em Cobrança.", { exact: true }).count(),
-      2,
+      await page.getByText("Pagamento por cartão indisponível", { exact: true }).count(),
+      1,
     );
+    assert.equal(await page.getByRole("row").filter({ hasText: "indisponível" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: /no cartão$/ }).count(), 0);
     assert.equal(await page.getByRole("button", { name: /^Solicitar/ }).count(), 0);
     assert.equal(await page.getByText(/Pix/).count(), 0);
     assert.deepEqual((await overview()).subscription, free.subscription);
@@ -312,7 +314,7 @@ await withLocalBrowser(root, "plans", async () => {
     step("direct-route-reload-mobile");
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    await page.getByRole("heading", { name: "Gratuito", exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Sandbox", exact: true }).waitFor();
     await capture("05-reloaded-mobile");
     report.scenarios.push("direct-usage-route-reload-mobile-390-no-horizontal-overflow-and-axe");
     assert.equal(report.rateLimits.length, 0, "No rate-limited responses expected");

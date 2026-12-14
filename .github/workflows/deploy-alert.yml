@@ -1,0 +1,49 @@
+name: Deploy alert
+
+# Opens an issue with the `deploy-alert` label, assigned to the owner, when a run of Deploy
+# production on main ends in failure, and comments on it and closes it when the run of main's tip
+# ends green (#682, scripts/triage/deploy-alert.mjs, docs/operacao/monitoramento.md). Without it a
+# red deploy
+# reaches only GitHub's default e-mail to whoever pushed. workflow_run runs main's code with the
+# base repository's token; it checks out no code of the run it reads, has no secret, only reads
+# the run's jobs and main's tip and writes issues. A run that did not start (startup_failure) is
+# left to the Startup failure alert.
+on:
+  workflow_run:
+    workflows: [Deploy production]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-alert
+  cancel-in-progress: false
+
+jobs:
+  alert:
+    name: Open or close the deploy alert
+    if: github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/lib/github-api.mjs
+            scripts/triage/deploy-alert.mjs
+          sparse-checkout-cone-mode: false
+      - name: Open, comment on or close the alert
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          DEPLOY_RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CHECK_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ALERT_ASSIGNEE: wolf-stievano
+        run: node scripts/triage/deploy-alert.mjs

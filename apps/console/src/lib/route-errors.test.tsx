@@ -69,13 +69,22 @@ describe("erros de página", () => {
         <Page code="NOT_FOUND" />
       </ErrorBoundary>,
     );
+    // A record that is gone, or one outside the person's organizations: no connection advice.
+    expect(screen.getByRole("heading", { name: "Registro não encontrado" })).toBeTruthy();
+    expect(screen.queryByText(/Confira sua conexão/)).toBeNull();
+    cleanup();
+    render(
+      <ErrorBoundary resetKey="/app/equipe">
+        <Page code="RATE_LIMITED" />
+      </ErrorBoundary>,
+    );
     expect(
-      screen.getByRole("heading", { name: "Não foi possível carregar esta página." }),
+      screen.getByRole("heading", { name: "Não foi possível carregar esta página" }),
     ).toBeTruthy();
     expect(screen.queryByText("Não foi possível confirmar o acesso")).toBeNull();
     expect(screen.queryByRole("link", { name: /sessão/ })).toBeNull();
     failing = false;
-    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
     expect(screen.getByRole("heading", { name: "Documentos" })).toBeTruthy();
     spy.mockRestore();
   });
@@ -93,7 +102,7 @@ describe("erros de página", () => {
         <Counted />
       </ErrorBoundary>,
     );
-    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
     failing = false;
     view.rerender(
       <ErrorBoundary resetKey="/app/equipe/issuances">

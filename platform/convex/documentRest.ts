@@ -22,7 +22,10 @@ import { documentAccess, loadScopedDocument } from "./lib/documentCore";
 import { auditDanfe, danfeHeaders, resolveDanfe, serveDanfe } from "./documentDanfe";
 import { danfeResolution } from "./lib/danfeValues";
 import { fiscalStatuses, type FiscalStatus } from "@freecorps/contracts";
-import type { ContentPlan } from "./lib/documentContentPlan";
+import { selectedPlan } from "./lib/documentContentPlan";
+import { selection } from "./lib/documentRender";
+// The read routes under `/v1/documents`; the HTTP action refuses any other path before access.
+const readPath = /^\/v1\/documents(?:\/([^/]+)(?:\/(items|events|versions|json|files))?)?$/;
 const fields = {
   keyHash: v.string(),
   environment: v.string(),
@@ -48,12 +51,26 @@ async function parse(
   return scope;
 }
 /**
- * Routes whose response needs a version's content answer with the plan, never the data: the
- * route hands them to `documentContentNode.restRead`, which reads the blobs and renders.
+ * Whether the company still has documents of before the listings (`listedAt` absent), the gap
+ * `initialize` closes. A read asks this query first and writes only when it is true (#568).
  */
-const planned = (plan: ContentPlan) => JSON.stringify({ $plan: plan });
-/** The paths `dispatch` answers with a plan (`planned`). */
-export const plannedPath = /^\/v1\/documents\/[^/]+(?:\/(?:items|events|versions|json))?$/;
+export const pending = internalQuery({
+  args: { keyHash: v.string(), environment: v.string(), company: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const scope = await parse(ctx, args);
+    const gap = await ctx.db
+      .query("fiscalDocuments")
+      .withIndex("by_companyId_environment_listedAt", (q) =>
+        q
+          .eq("companyId", scope.companyId)
+          .eq("environment", scope.environment)
+          .eq("listedAt", undefined),
+      )
+      .first();
+    return gap !== null;
+  },
+});
 export const initialize = internalMutation({
   args: { keyHash: v.string(), environment: v.string(), company: v.string() },
   returns: v.null(),
@@ -63,6 +80,11 @@ export const initialize = internalMutation({
     return null;
   },
 });
+/**
+ * The read routes. Those whose response holds a version's content (detail, `json`, `items`,
+ * `events`, `versions`) come rendered when the content is inline, else as the plan (`selection`)
+ * the route hands to `documentContentNode.restRead`, which reads the blobs (#640).
+ */
 export const dispatch = internalQuery({
   args: fields,
   returns: v.string(),
@@ -81,10 +103,8 @@ export const dispatch = internalQuery({
         ),
       );
     }
-    const match = /^\/v1\/documents(?:\/([^/]+)(?:\/(items|events|versions|json|files))?)?$/.exec(
-      args.path,
-    );
-    if (!match) return deny("NOT_FOUND");
+    const match = readPath.exec(args.path);
+    if (!match) return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
     const allowed = !match[1]
       ? ["companyId", "cursor", "limit", "status", "source", "from", "to", "key"]
       : match[2] === "items"
@@ -128,7 +148,7 @@ export const dispatch = internalQuery({
       versionId = params.get("versionId") ?? undefined;
     if (match[2] === "items") {
       if (!versionId) return deny("INVALID_REQUEST");
-      return planned(
+      return selection(
         await documentItems(ctx, { ...scope, documentId, versionId, cursor, limit }, args.keyHash),
       );
     }
@@ -137,7 +157,7 @@ export const dispatch = internalQuery({
         await documentFiles(ctx, { ...scope, documentId, cursor, limit }, args.keyHash),
       );
     if (["events", "versions"].includes(match[2] ?? ""))
-      return planned(
+      return selection(
         await documentVersions(
           ctx,
           {
@@ -150,7 +170,7 @@ export const dispatch = internalQuery({
           args.keyHash,
         ),
       );
-    return planned(
+    return selection(
       await getDocument(
         ctx,
         { ...scope, documentId, ...(versionId ? { versionId } : {}) },
@@ -228,7 +248,7 @@ export const danfe = internalMutation({
 export const route = jsonRoute(
   { notFound: "Documento não encontrado.", maxBody: 1024 },
   async ({ ctx, request, url, requestId, route, ...input }) => {
-    if (request.url.length > 8192) return deny("INVALID_REQUEST");
+    if (request.url.length > 8192) return deny("INVALID_REQUEST", { reason: "URL_TOO_LONG" });
     const args = {
       keyHash: input.keyHash,
       environment: input.environment,
@@ -280,6 +300,9 @@ export const route = jsonRoute(
       );
       return new Response(blob, { headers: { ...danfeHeaders(name), "X-Request-Id": requestId } });
     }
+    // An unknown path says so before the company check, as in the other resources (#660).
+    if (url.pathname !== "/v1/document-artifacts" && !readPath.test(url.pathname))
+      return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
     const dispatchArgs = { ...args, path: url.pathname, search: url.search };
     let data: string;
     if (url.pathname === "/v1/documents") {
@@ -292,10 +315,14 @@ export const route = jsonRoute(
         data = await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);
       }
     } else {
-      await ctx.runMutation(internal.documentRest.initialize, args);
-      data = plannedPath.test(url.pathname)
-        ? await ctx.runAction(internal.documentContentNode.restRead, dispatchArgs)
-        : await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);
+      // Like the list: query first, and the legacy backfill only when the company has a gap.
+      if (await ctx.runQuery(internal.documentRest.pending, args))
+        await ctx.runMutation(internal.documentRest.initialize, args);
+      data = await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);
+      // Inline content came rendered from the query; a blob goes to the Node reader, which
+      // selects again around the read (`readSelected`), so access and version hold to the end.
+      if (selectedPlan(data))
+        data = await ctx.runAction(internal.documentContentNode.restRead, dispatchArgs);
     }
     return { data: JSON.parse(data) as unknown };
   },

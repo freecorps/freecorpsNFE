@@ -108,7 +108,7 @@ await withLocalBrowser(root, "issuances", async () => {
     await page.getByLabel("Senha", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Criar conta", exact: true }).click();
     await page
-      .getByText("Se ainda não houver uma conta com este e-mail", { exact: false })
+      .getByText("Procure o código de verificação de oito dígitos", { exact: false })
       .waitFor();
     await page.goto(`${site}/verify-email`);
     await page.getByLabel("E-mail", { exact: true }).fill(email);
@@ -147,8 +147,9 @@ await withLocalBrowser(root, "issuances", async () => {
       organizationId: org.id,
       companyId,
       municipalityCode: "3550308",
-      // Simples ME/EPP: since 01/12/2026 a non-opting provider needs the IBS/CBS classification
-      // (Ato Conjunto RFB/CGIBS 4/2026), which this synthetic activity does not carry.
+      // Simples ME/EPP: a non-opting provider already needs the IBS/CBS classification (Ato
+      // Conjunto RFB/CGIBS 4/2026, as amended by the 7/2026), which this synthetic activity does
+      // not carry.
       opSimpNac: 3,
       regApTribSN: 1,
       regEspTrib: 0,

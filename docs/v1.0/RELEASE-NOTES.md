@@ -65,14 +65,17 @@ O que fazer:
 A 6.0.0, da mesma janela, acrescentou o evento `connection.release_withdrawn`.
 Um destino que não assina um evento novo não recebe nada novo.
 
-**Contrato 9.0.0, ainda não publicado.** A API no ar já responde pelo 9.0.0,
+**Contrato 9.0.0, publicado com o SDK 0.3.0 em 12/12/2026.** A API no ar responde pelo 9.0.0,
 que acrescentou à emissão NFS-e os campos `exchangeRule` e `invoiceDate` e o
 complemento do endereço do tomador ([SDK.md](SDK.md)). O SDK 0.2.0 embute o
 8.0.0. Como a API passa a devolver `exchangeRule` em toda emissão em moeda
 estrangeira, inclusive nas anteriores ao 9.0.0, e os objetos de resposta são
 estritos, a 0.2.0 recusa com `INVALID_RESPONSE` essas emissões e a página da
-lista de emissões que traz uma delas. A emissão em reais e as demais
-rotas continuam legíveis. O 9.0.0 também traz a tabela de CFOP em
+lista de emissões que traz uma delas. A emissão em reais continua legível. A
+0.2.0 também recusa toda resposta de `getCapabilities`, que traz a versão do
+contrato, e todo documento, JSON e versão de NF-e, que ganharam `payment`
+(#13); com ela, quem segue a documentação não chega ao documento importado
+(#659). O 9.0.0 também traz a tabela de CFOP em
 `/v1/references/cfop` (#545) e as tabelas do IBS/CBS em
 `/v1/references/cst-ibs-cbs`, `/v1/references/cclasstrib` e
 `/v1/references/ccredpres` (#546), sem mudar as respostas de municípios, NCM e
@@ -80,9 +83,21 @@ CFOP. O enum `model` ganha `"65"` (NFC-e importada, #540), com o mesmo
 payload da NF-e 55; a 0.2.0 recusa com `INVALID_RESPONSE` o documento e a
 página da lista que trazem uma NFC-e e a resposta de `getCapabilities`, e um
 `switch` exaustivo sobre
-`model` precisa do caso novo ou de um ramo padrão.
-A 0.3.0, que embute o 9.0.0, não foi publicada;
-ela também roda no Cloudflare Workers sem `fetch` adaptado (#472).
+`model` precisa do caso novo ou de um ramo padrão. O enum também ganha `"57"`
+e `"67"` (CT-e e CT-e OS importados, #560), com `payload.kind` próprio
+(`transport` e `transport-event`) e a regra de situação `cte-status/1`; a
+0.2.0 recusa da mesma forma as respostas que trazem um CT-e. Cada item de NF-e ganha
+`gtin` (#10), com o GTIN da unidade comercial (`cEAN`) e da tributável
+(`cEANTrib`) como texto declarado; a 0.2.0 recusa com `INVALID_RESPONSE` toda
+página de itens de NF-e.
+A 0.3.0, que embute o 9.0.0, foi publicada no npm em 12/12/2026 (#659);
+ela também roda no Cloudflare Workers sem `fetch` adaptado (#472). A 0.3.0
+descarta das respostas os campos que não conhece, e um campo novo do
+contrato deixa de quebrar a leitura; valor novo num enum ainda falha com
+`INVALID_RESPONSE`, que passa a dizer o caminho do campo recusado em
+`detail`. `getCapabilities` devolve `apiVersion` como versão semântica, não
+mais o literal da versão, e um SDK anterior lê a resposta de um major novo
+(#659, [SDK.md](SDK.md#leitura-tolerante-a-campo-novo)).
 
 **Campos fiscais da NF-e.** `declaredTotals.vNF` e `declaredTotals.vNFTot`
 trazem os dois totais como declarados; `vNFTot` ausente é `null`, nunca
@@ -102,6 +117,13 @@ declarado (#501). Cada pagamento traz o código do meio de pagamento
 que continua como declarado; as regras de validação dessa NT não são
 avaliadas.
 Documentos anteriores vêm com `nt2026006: null` até o reprocessamento.
+`payment` traz o grupo `pag` da NF-e (#13): cada forma de pagamento
+(`detPag`) com o código `tPag`, a descrição da tabela nacional de meios de
+pagamento de 06/03/2026 em `tPagLabel` (ou `null` fora dela), o valor `vPag`
+em decimal exato e os dados de cartão ou pagamento eletrônico, além do
+`vTroco`. O grupo é lido como declarado: não confirma pagamento nem
+liquidação, e a soma não é conferida com o total. Documentos anteriores vêm
+com `payment: null` até o reprocessamento.
 
 **Eventos da Reforma Tributária.** Os eventos do fornecedor 112110 a 112150
 (NT 2025.002 v1.40), importados ou capturados, entram no histórico da NF-e e
@@ -273,6 +295,9 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
   levantamento datado e `bun run xml:portal` (#389).
 - Evento 110300, Vinculação Pagamento (NT 2026.006), no histórico da NF-e,
   importado ou capturado, sem mudar a situação nem confirmar pagamento (#405).
+- Informações de pagamento da NF-e (`pag`), com valores em decimal exato e a
+  descrição da forma de pagamento na tabela nacional, sem confirmar
+  pagamento (#13).
 - O autor de um evento do emitente precisa ser o emitente da chave de acesso
   (#532).
 - Recusas técnicas de um leitor anterior são reprocessadas a pedido no
@@ -284,11 +309,12 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
 ### Integração
 
 - Contrato REST `/v1` descrito em OpenAPI 3.1, com envelope de erro estável (`code`, `message`, `retryable`, `requestId`).
-  A API no ar está no contrato 9.0.0; o último registrado como publicado é o
-  8.0.0, embutido no SDK. As mudanças do contrato estão em [SDK.md](SDK.md).
-- SDK TypeScript `@freecorps/freecorpsnfe-sdk` 0.2.0, com um método por
-  recurso da API, e verificador de webhook sem dependências SaaS. Publicado
-  no npm em 08/12/2026 (#149); a 0.1.0 saiu em 01/11/2026 como
+  A API no ar está no contrato 9.0.0, publicado com o SDK 0.3.0 em
+  12/12/2026. As mudanças do contrato estão em [SDK.md](SDK.md).
+- SDK TypeScript `@freecorps/freecorpsnfe-sdk` 0.3.0, com um método por
+  recurso da API, leitura tolerante a campo novo e verificador de webhook sem
+  dependências SaaS. Publicado no npm em 12/12/2026 (#659); a 0.2.0 saiu em
+  08/12/2026 (#149) e a 0.1.0 saiu em 01/11/2026 como
   `@freecorps/sdk`, nome que mudou em 03/11/2026 (#73), com
   `@freecorps/fiscal-core`, `@freecorps/fiscal-nfe` e `@freecorps/fiscal-nfse`,
   que continuam na 0.1.0.

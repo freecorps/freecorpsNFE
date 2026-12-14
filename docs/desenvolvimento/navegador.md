@@ -33,7 +33,7 @@ do navegador. Os relatórios de domínio existentes continuam nos caminhos
 indicados por cada roteiro. Um recibo `running` ou `incomplete` não é aprovação.
 O recibo de preparação não copia credenciais, respostas ou ambiente.
 
-Os onze runners locais usam `withLocalBrowser(root, journey, callback)`, de
+Os doze runners locais usam `withLocalBrowser(root, journey, callback)`, de
 `scripts/lib/local-browser.mjs`. Apenas os imports e o cálculo da raiz ficam
 fora do callback. Ele abrange a preparação posterior ao preflight, a aquisição
 do navegador, contextos e páginas, a jornada, o diagnóstico, o fechamento e a
@@ -140,8 +140,8 @@ deployment não mudam. Não publica nem contrata plano externo.
 ## Jornada de planos
 
 `node --experimental-strip-types apps/console/e2e/plans.mjs` liga o catálogo
-de planos no Convex local (`plans:configure`) e ativa o plano gratuito pelo
-console. Com o catálogo ligado, toda organização sem plano, antiga ou nova,
+de planos no Convex local (`plans:configure`) e ativa o plano sem custo pelo
+console, o plano Sandbox desde a #708. Com o catálogo ligado, toda organização sem plano, antiga ou nova,
 é recusada ao cadastrar empresa e em outras operações, e
 `plans:configure` não desliga o catálogo. Por isso, ao terminar, com sucesso
 ou falha, o roteiro devolve o catálogo ao estado em que o encontrou, pela
@@ -159,11 +159,12 @@ Quando a restauração responde, o relatório registra `catalogRestore`:
 não tem `catalogRestore`: o código do erro fica em `errors`, e a jornada
 inteira é reprovada.
 
-A organização da jornada mantém a linha de plano gratuito, sem prazo. Com o
+A organização da jornada mantém a linha de plano sem custo, sem prazo. Com o
 catálogo desligado, só a capacidade deixa de considerar esse plano; as cotas
 dele continuam valendo para essa organização (por exemplo, 100 importações
-e 100 notas por período). Se o catálogo for ligado de novo, essa
-organização tem plano gratuito sem alocação e ocupa capacidade que nenhum
+por período no Sandbox; em Produção, o Sandbox não admite notas). Se o
+catálogo for ligado de novo, essa
+organização tem plano sem custo e sem alocação e ocupa capacidade que nenhum
 orçamento conta, o que só acontece no banco local; ficam também as linhas
 dela em `platformFreeClaims`, `capacityAccounts` e `usagePlanAudit`.
 
@@ -173,7 +174,7 @@ A restauração não acontece quando:
   `catalogRestore: "skipped-already-enabled"`, e nada do que a jornada fez
   nesse catálogo é desfeito: `plans:configure` grava nova versão, nova
   evidência e novo `admissionsUntil` e pode aumentar os orçamentos, e a
-  ativação do plano gratuito acrescenta a alocação da organização;
+  ativação do plano sem custo acrescenta a alocação da organização;
 - outra configuração grava o catálogo entre a leitura da jornada e o seu
   `plans:configure`. A escrita da jornada é recusada, a restauração não
   reconhece a linha como da jornada e recusa, e o catálogo fica como o
@@ -226,7 +227,10 @@ da landing: "Experimentar com dados fictícios" abre o cadastro com
 sozinha, `/console` leva a tarefa a `/app?tarefa=importar`, e a primeira
 organização abre o Início em `/app/<endereço>?tarefa=importar` com "Importar
 XML" escolhida. Com a sessão aberta, "Criar conta" da landing leva direto ao
-mesmo Início. Uma conta sintética, uma organização, sem axe.
+mesmo Início. Depois, numa sessão nova, "Criar conta e escolher o plano" da
+seção de preços (#758) abre `?redirect=/console?destino=plano`, e a primeira
+organização da segunda conta abre em `/app/<endereço>/usage`, com "Plano e
+cobrança" à vista. Duas contas sintéticas, uma organização cada, sem axe.
 
 ## Jornada candidata de importação
 
@@ -388,7 +392,7 @@ Usar somente as contas sintéticas da validação hospedada, sem instalação lo
 | ----- | --------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | M0-01 | Anônimo                           | Abrir `/console/diagnostico`                    | Solicitação de login, sem dados                                                                                         |
 | M0-02 | Operador                          | Entrar, abrir Diagnóstico e atualizar a página  | Diagnóstico autorizado; persistência preservada                                                                         |
-| M0-03 | Viewer                            | Entrar e digitar a URL de diagnóstico           | "Diagnóstico restrito.", sem dados e com a sessão ativa; visão geral continua disponível                                |
+| M0-03 | Viewer                            | Entrar e digitar a URL de diagnóstico           | "Diagnóstico restrito", sem dados e com a sessão ativa; visão geral continua disponível                                 |
 | M0-04 | Sem concessão                     | Entrar                                          | Conta autenticada abre Organizações, sem o painel M0; diagnóstico restrito                                              |
 | M0-05 | Cada perfil                       | Sair, atualizar e usar Voltar                   | Nenhuma informação protegida reaparece                                                                                  |
 | M0-06 | Anônimo                           | Navegar com Tab/Shift+Tab/Enter                 | Foco visível, ordem coerente e nenhum bloqueio                                                                          |
@@ -465,6 +469,23 @@ cenários no console local: acesso direto, sugestão sem sobrescrita, atualizaç
 com cache, confirmação seletiva, reload, stale, indisponibilidade, ausência e
 formato não suportado. Inclui desktop/mobile e axe. Usa cache sintético e não
 chama o provedor. Recibos e limites.
+
+## Rede e servidor fora
+
+`node --experimental-strip-types apps/console/e2e/connection.mjs` cria uma
+conta e uma organização sintéticas e exercita seis cenários do console sem
+rede ou sem servidor (#664): carga inicial com o backend fora, rede cortada no
+meio do uso (desktop e 390 px), servidor que para de responder, navegação sem
+rede para uma página ainda não baixada, convite enviado sem rede e servidor que
+cai no meio do envio de "Criar projeto" (#673). Neste, a mensagem da mutation
+chega ao servidor e a conexão fecha antes da resposta; o reenvio do cliente
+fica retido no navegador até a captura do formulário recuperado, em espera e
+bloqueado, e a lista termina com um projeto só. Cada um
+espera a mensagem e a ação na tela e a volta sozinha quando a conexão retorna,
+com axe e sem rolagem horizontal. O "servidor fora" bloqueia no navegador o
+HTTP e o WebSocket das portas do Convex local; o backend continua no ar. A
+rede cortada é a emulação do Playwright (`context.setOffline`). As capturas e
+o `report.json` ficam em `.browser-results/connection`.
 
 ### Conferência posterior
 

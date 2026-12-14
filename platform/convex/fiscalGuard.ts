@@ -533,7 +533,7 @@ async function expireBatch(
               (n) =>
                 ctx.db
                   .query("documentVersions")
-                  .withIndex("by_operationId", (q) => q.eq("operationId", operation._id))
+                  .withIndex("by_operationId_entryIndex", (q) => q.eq("operationId", operation._id))
                   .take(n),
               version,
             ),
@@ -608,7 +608,7 @@ async function expireBatch(
         (n) =>
           ctx.db
             .query("usageTotals")
-            .withIndex("by_organizationId_and_period_and_metric_and_environment", (q) =>
+            .withIndex("by_organizationId_and_period_and_metric_and_environment_and_lane", (q) =>
               q.eq("organizationId", organizationId),
             )
             .take(n),

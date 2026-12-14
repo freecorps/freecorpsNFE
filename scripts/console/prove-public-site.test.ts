@@ -54,6 +54,7 @@ describe("prova do site público: links para o console", () => {
       "/login",
       "/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar",
       "/signup?redirect=%2Fconsole%3Ftarefa%3Dintegrar",
+      "/signup?redirect=%2Fconsole%3Fdestino%3Dplano",
     ]) {
       const result = prove(href, href);
       expect([href, result.status, result.stderr]).toEqual([href, 0, ""]);
@@ -67,6 +68,8 @@ describe("prova do site público: links para o console", () => {
       "/signup?redirect=%2F%2Fevil.example",
       "/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar&x=1",
       "/signup?redirect=%2Fconsole%3Ftarefa%3Dexcluir",
+      "/signup?redirect=%2Fconsole%3Fdestino%3Dplanos",
+      "/signup?redirect=%2Fconsole%3Fdestino%3D%2Fapp",
       "/login?redirect=%2Fconsole%3Ftarefa%3Dimportar",
       "/console?tarefa=importar",
     ]) {

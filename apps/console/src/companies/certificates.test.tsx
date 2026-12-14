@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { Certificates, uploadErrors } from "./certificates";
+import { ConvexError } from "convex/values";
+import { Certificates, certificateError, uploadErrors } from "./certificates";
 
 const state = vi.hoisted(() => ({ upload: vi.fn(), revoke: vi.fn() }));
 vi.mock("convex/react", () => ({
@@ -44,7 +45,7 @@ it("valida arquivo e senha antes de enviar, com mensagens em pt-BR", () => {
   expect(uploadErrors(file("a.txt", 10), "").pfx).toMatch(/\.pfx ou \.p12/);
   expect(uploadErrors(file("a.pfx", 0), "").pfx).toMatch(/vazio/);
   expect(uploadErrors(file("a.p12", 300 * 1024), "").pfx).toBe(
-    "O arquivo tem 300 KiB; o limite é 256 KiB.",
+    "O arquivo tem 300 KB; o limite é 256 KB.",
   );
   expect(uploadErrors(file("a.PFX", 10), "x".repeat(1025)).password).toMatch(/1024 bytes/);
   expect(uploadErrors(file("a.PFX", 10), "")).toEqual({});
@@ -53,6 +54,8 @@ it("valida arquivo e senha antes de enviar, com mensagens em pt-BR", () => {
 it("sem arquivo, o erro aparece junto ao seletor em pt-BR e nada sai", async () => {
   render(<Certificates org={org} company={company} certificates={page([])} />);
   const input = screen.getByLabelText("Arquivo A1/PFX");
+  // O limite sai em KB, a unidade que a pessoa lê no computador (#732).
+  expect(screen.getByText("Arquivo .pfx ou .p12 de até 256 KB.")).toBeTruthy();
   expect(screen.getByText("Escolher arquivo")).toBeTruthy();
   expect(screen.getByText("Nenhum arquivo escolhido")).toBeTruthy();
   const form = input.closest("form")!;
@@ -102,4 +105,43 @@ it("desativar pede confirmação num diálogo, devolve o foco ao cancelar e revo
     companyId: "c1",
     id: "cert1",
   });
+});
+
+it.each([
+  [
+    "CERTIFICATE_CHANGED",
+    "Este envio mudou em outra sessão ou seu acesso foi alterado. Selecione o arquivo e envie de novo.",
+  ],
+  [
+    "DEMONSTRATION_READ_ONLY",
+    "A empresa de demonstração não recebe certificado. Cadastre a sua empresa para enviar o A1.",
+  ],
+  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
+  ["OUTRO_CODIGO", "Não foi possível concluir a ação. Confira seu acesso e tente novamente."],
+])("o envio do A1 recusado com %s mostra a causa", (code, text) => {
+  // The upload form reads the file through FormData, which jsdom leaves empty: the refusal is
+  // checked on the message the form shows, the same one the deactivation below renders.
+  expect(certificateError(new ConvexError({ code }))).toBe(text);
+});
+
+it("desativar recusado mostra a causa no diálogo", async () => {
+  state.revoke.mockRejectedValue(new ConvexError({ code: "UNAUTHENTICATED" }));
+  render(<Certificates org={org} company={company} certificates={page([active])} />);
+  fireEvent.click(screen.getByRole("button", { name: "Desativar versão 1" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar desativação" }));
+  });
+  expect(screen.getByRole("alertdialog").textContent).toContain(
+    "Sua sessão terminou. Entre novamente para continuar.",
+  );
+});
+
+it("desativar sem resposta fala da conexão, não do acesso", async () => {
+  state.revoke.mockRejectedValue(new Error("rede"));
+  render(<Certificates org={org} company={company} certificates={page([active])} />);
+  fireEvent.click(screen.getByRole("button", { name: "Desativar versão 1" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar desativação" }));
+  });
+  expect(screen.getByRole("alertdialog").textContent).toContain("Confira sua conexão");
 });

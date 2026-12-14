@@ -145,6 +145,12 @@ await expect.element(screen.getByRole("button", { name: "Iniciar captura fiscal"
 - **Espere pela tela.** Depois da montagem, cliques e respostas chegam como
   chegariam à pessoa: afirme com `expect.element(...)`, que tenta de novo até
   o limite, ou `expect.poll` para um valor fora da tela.
+- **Outro fuso.** Em Node, `process.env.TZ` não muda o fuso de um worker do
+  Vitest. No Chromium, `cdp().send("Emulation.setTimezoneOverride", ...)`
+  muda; importe a tela depois do override, porque os formatadores de
+  `format.ts` fixam o fuso ao serem criados, e devolva `timezoneId: ""` no
+  `afterAll`, porque a página é a mesma para os outros arquivos
+  (`apps/console/src/lib/format-timezone.browser.test.tsx`).
 
 Os três primeiros, um por arquivo de fluxo (`captures-production`,
 `console-shell` e `imports-review`), saíram de jsdom na #146. Medidos no

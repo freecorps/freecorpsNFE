@@ -7,6 +7,7 @@ import {
   contractVersion,
   environments,
   errors,
+  reasons,
   events,
   largestPage,
   operations,
@@ -51,8 +52,18 @@ const renderers: Record<string, (data: PlaceholderData) => string> = {
   Environments: () => list(environments),
   ErrorCodes: () =>
     table(
-      ["Código", "HTTP", "Significado"],
-      errors.map((error) => [`\`${error.code}\``, String(error.status), error.meaning]),
+      ["Código", "HTTP", "Repetível", "Significado"],
+      errors.map((error) => [
+        `\`${error.code}\``,
+        String(error.status),
+        error.retryable ? "sim" : "não",
+        error.meaning,
+      ]),
+    ),
+  ErrorReasons: () =>
+    table(
+      ["Causa", "Significado"],
+      reasons.map((item) => [`\`${item.reason}\``, item.meaning]),
     ),
   kbd: ({ children }) => children.trim(),
   li: ({ children }) => `- ${children.trim()}\n`,
@@ -63,10 +74,11 @@ const renderers: Record<string, (data: PlaceholderData) => string> = {
   },
   Operations: () =>
     table(
-      ["Rota", "Operação SDK", "Escopo", "Retry automático", "Página máxima"],
+      ["Rota", "operationId", "Método do SDK", "Escopo", "Repetição automática", "Página máxima"],
       operations.map((op) => [
         `\`${op.method} ${op.path}\``,
         op.operationId,
+        op.sdkMethod ? `\`${op.sdkMethod}\`` : "-",
         op.scope,
         op.retry,
         op.pageLimit ? String(op.pageLimit) : "-",
@@ -93,11 +105,14 @@ type Guide = Extract<ReturnType<typeof source.getPages>[number], { type: "docs" 
 const guides = () => source.getPages().filter((page): page is Guide => page.type === "docs");
 const file = (page: Guide) => `${page.slugs.join("/") || "index"}.md`;
 
-// Links between guides point to their Markdown, the copy an agent reads. The
-// API reference stays HTML; its Markdown is the OpenAPI.
+// Links between pages point to their Markdown, the copy an agent reads: the
+// guides and each operation of the reference (/docs/api/<slug>.md). The
+// reference's folder has no page of its own and keeps its link.
 const toMarkdownLinks = (markdown: string) =>
-  markdown.replace(/\]\(\/docs\/?([a-z0-9-]*)(#[a-z0-9-]+)?\)/g, (link, slug: string, hash = "") =>
-    slug === "api" ? link : `](/docs/${slug || "index"}.md${hash})`,
+  markdown.replace(
+    /\]\(\/docs\/?((?:api\/)?[a-z0-9-]*)(#[a-z0-9-]+)?\)/g,
+    (link, slug: string, hash = "") =>
+      slug === "api" || slug === "api/" ? link : `](/docs/${slug || "index"}.md${hash})`,
   );
 
 /** One guide in Markdown, with its title and description on top. */
@@ -139,11 +154,16 @@ export function llmsIndex() {
   for (const node of source.getPageTree().children) {
     if (node.type === "separator")
       out.push("", `## ${typeof node.name === "string" ? node.name : ""}`, "");
-    else if (node.type === "folder")
+    else if (node.type === "folder") {
       out.push(
-        `- [Referência da API](/developer/openapi.json): o OpenAPI completo, com ${operations.length} operações, schemas, escopos e erros. Versão ${contractVersion}.`,
+        `- [Referência da API](/developer/openapi.json): o OpenAPI completo, com ${operations.length} operações, schemas, escopos e erros. Versão ${contractVersion}. Cada operação também em Markdown:`,
       );
-    else {
+      for (const item of walk(node.children)) {
+        const page = item.type === "page" ? source.getNodePage(item) : undefined;
+        if (page?.type === "api")
+          out.push(`  - [${page.data.title}](${page.url}.md): ${page.data.description ?? ""}`);
+      }
+    } else {
       const page = source.getNodePage(node);
       if (page?.type === "docs")
         out.push(`- [${page.data.title}](/docs/${file(page)}): ${page.data.description ?? ""}`);

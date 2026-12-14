@@ -92,6 +92,7 @@ const form = (transport: "simulated" | "producao", onCreated = vi.fn(), closed =
   state.queries["nfseProfiles:get"] = { opSimpNac: 1, activities: [activity], version: 1 };
   render(
     <IssuanceForm
+      contextKey="k"
       scope={scope}
       transport={transport}
       onCreated={onCreated}

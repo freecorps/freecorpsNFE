@@ -1,0 +1,1 @@
+- Essencial anual a R$ 500 no cartão, 12 meses pelo preço de 10. O anual sobe no meio do termo para o Intermediário ou o Grande, pela diferença dos meses restantes, e pode subir mais de uma vez; cada mudança tem 7 dias para ser desfeita. O preço anual `fnfe_plan_essential_annual_brl` precisa existir no Stripe para o Essencial anual ser vendido (#720).

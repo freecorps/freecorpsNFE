@@ -150,8 +150,10 @@
     font-size: var(--text-sm);
     color: var(--color-text-muted);
   }
-  .home-quiet > .ui-disclosure__summary:hover {
-    color: var(--color-text);
+  @media (hover: hover) and (pointer: fine) {
+    .home-quiet > .ui-disclosure__summary:hover {
+      color: var(--color-text);
+    }
   }
   .home-quiet > .ui-disclosure__body {
     padding-inline: 0;
@@ -365,6 +367,12 @@
     }
     .home-clear {
       grid-template-columns: auto minmax(0, 1fr);
+      align-items: start;
+    }
+    /* One column beside the mark: in the first column the link widened it and pushed the
+       text away from the mark (#647). */
+    .home-clear__details {
+      grid-column: 2;
     }
   }
 }

@@ -5,6 +5,7 @@ import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { Captures, queueStatus, syncBlock } from "./captures";
 import { Registry } from "../companies/registry";
+import { formatDateTimeSeconds } from "../lib/format";
 
 const state = vi.hoisted(() => ({
   queries: {} as Record<string, unknown>,
@@ -107,7 +108,9 @@ describe("captura", () => {
     const sync = screen.getByRole("button", { name: "Sincronizar" }) as HTMLButtonElement;
     expect(sync.disabled).toBe(true);
     const reason = document.getElementById(sync.getAttribute("aria-describedby")!)!;
-    expect(reason.textContent).toContain(new Date(NOW + 3600_000).toLocaleString("pt-BR"));
+    expect(reason.textContent).toContain(formatDateTimeSeconds(NOW + 3600_000));
+    // O prazo sai com os segundos: o botão libera no instante exato, não no começo do minuto.
+    expect(formatDateTimeSeconds(NOW + 3600_000)).toMatch(/^\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}:00$/);
     // Pausing stays available while the source window is closed.
     expect(
       (screen.getByRole("button", { name: "Pausar captura" }) as HTMLButtonElement).disabled,
@@ -138,7 +141,7 @@ describe("captura", () => {
     expect(document.getElementById(sync.getAttribute("aria-describedby")!)!.textContent).toMatch(
       /consulta à fonte está em andamento/,
     );
-    expect(screen.queryByText(new Date(NOW - 2_000 + 3600_000).toLocaleString("pt-BR"))).toBeNull();
+    expect(screen.queryByText(formatDateTimeSeconds(NOW - 2_000 + 3600_000))).toBeNull();
   });
 
   it("diz se a fila na fonte está em dia ou ainda tem documentos", () => {
@@ -169,12 +172,12 @@ describe("captura", () => {
       origin: { kind: "integration", integration: "ERP sintético" },
     });
     render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByText("Origem: Integração ERP sintético")).toBeTruthy();
+    expect(screen.getByText("Origem: Projeto ERP sintético")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Sincronizar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Pausar captura" })).toBeNull();
     expect(
       screen.getByText(
-        "Criada pela integração ERP sintético: sincronizar, pausar, retomar e transferir ficam com a integração. Aqui, só o Proprietário aceita perdas.",
+        "Criada pelo projeto ERP sintético: sincronizar, pausar, retomar e transferir ficam com o sistema desse projeto. Aqui, só o Proprietário aceita perdas.",
       ),
     ).toBeTruthy();
   });
@@ -222,7 +225,7 @@ describe("captura", () => {
     });
     const notice = document.activeElement as HTMLElement;
     expect(notice.textContent).toBe(
-      "A empresa não tem um certificado A1 válido e ativo. Envie ou ative o certificado A1 da empresa em Certificado e tente de novo.",
+      "A empresa não tem um certificado A1 válido e ativo. Envie ou ative o certificado A1 da empresa em Certificado e tente novamente.",
     );
     expect(notice.querySelector("a")).toBeNull();
   });
@@ -257,7 +260,7 @@ describe("consulta CNPJ", () => {
     expect(button.disabled).toBe(true);
     expect(
       document.getElementById(button.getAttribute("aria-describedby")!)!.textContent,
-    ).toContain(new Date(NOW + 86_400_000).toLocaleString("pt-BR"));
+    ).toContain(formatDateTimeSeconds(NOW + 86_400_000));
     await act(async () => {
       vi.advanceTimersByTime(86_400_000 + 100);
     });
@@ -313,7 +316,7 @@ describe("consulta CNPJ", () => {
       fireEvent.click(screen.getByRole("button", { name: "Atualizar consulta" }));
     });
     const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe("Limite atingido. Aguarde um minuto e tente novamente.");
+    expect(alert.textContent).toBe("Muitas tentativas. Aguarde um minuto e tente novamente.");
     expect(alert.querySelector("a")).toBeNull();
   });
 });

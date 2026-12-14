@@ -1,6 +1,6 @@
 ---
 title: Emitir NFS-e
-description: Peça uma emissão, acompanhe o estado, baixe o XML e o DANFSe e cancele. Ensaie no sandbox, com o fisco simulado, e emita em produção na Sefin Nacional depois de ativar a emissão real da empresa.
+description: Peça uma emissão, acompanhe o estado, baixe o XML e o DANFSe e cancele. Ensaie no sandbox e emita em produção depois de ativar a emissão real.
 contract: true
 ---
 
@@ -15,21 +15,21 @@ contract: true
 
 1. **Uma empresa declarada.** A empresa de demonstração não emite. Cadastre a sua em <Ui>Empresas</Ui>.
 2. **O perfil de emissão.** Na empresa, preencha o <Ui>Perfil de emissão</Ui>: município, regime no Simples Nacional, série da DPS e pelo menos uma atividade com CNAE, item da LC 116 e código de tributação nacional. Salvar o perfil não emite nada.
-3. **A concessão.** Um `owner` ou `admin` concede ao projeto `documents:issue` para emitir e `documents:cancel` para cancelar, em sandbox. Produção entra na concessão só depois da ativação da emissão real ([Emitir em produção](#producao)).
+3. **A concessão.** Um Proprietário ou um Administrador concede ao projeto `documents:issue` para emitir e `documents:cancel` para cancelar, em sandbox. Produção entra na concessão só depois da ativação da emissão real ([Emitir em produção](#producao)).
 4. **A chave.** Gere uma chave do projeto com esses escopos, no mesmo ambiente.
 
-Pelo painel, quem tem papel `owner`, `admin` ou `operator` emite em <Ui>Emissões NFS-e</Ui> → <Ui>Nova emissão</Ui>, sem chave.
+Pelo painel, quem tem papel Proprietário, Administrador ou Operador emite em <Ui>Emissões NFS-e</Ui> → <Ui>Nova emissão</Ui>, sem chave.
 
 ## Emitir em produção [#producao]
 
 A emissão em `production` existe para a empresa que ativa a emissão real. Antes disso, toda chave de `production` recebe `NOT_FOUND` nas rotas de emissão daquela empresa.
 
 1. Na empresa, envie o certificado A1 dela, ativo e com o mesmo CNPJ, e preencha o perfil de emissão. A empresa de demonstração não emite.
-2. Um `owner` ou `admin` escolhe <Ui>Produção</Ui> no seletor de ambiente da lateral, abre <Ui>Emissões NFS-e</Ui>, lê e aceita os termos da emissão fiscal e clica em <Ui>Ativar emissão real</Ui>.
+2. Um Proprietário ou um Administrador escolhe <Ui>Produção</Ui> no seletor de ambiente da lateral, abre <Ui>Emissões NFS-e</Ui>, lê e aceita os termos da emissão fiscal e clica em <Ui>Ativar emissão real</Ui>. Enviar o A1, ativar a emissão real e gerar a chave pedem a senha de novo quando o último login tem mais de 15 minutos ([confirmação de senha](/docs/conceitos#login)).
 3. Ativar revoga as chaves de API de `production` que alcançam a empresa com `documents:issue` ou `documents:cancel`; as chaves da captura continuam. Depois da ativação, inclua `production` na concessão do projeto, com `documents:issue` e `documents:cancel`, e gere uma chave nova.
 4. Peça a emissão como abaixo, com a chave de `production` e `X-Environment: production`.
 
-Em `production`, o pedido também é recusado antes de reservar número quando a descrição traz o marcador `[simular:` (`ISSUANCE_FIELD_INVALID`, `field` `description`), quando o motivo do cancelamento o traz (`CANCEL_REASON_INVALID`) e quando o município resolve para um canal sem autorização vista em produção (`NFSE_ROUTE_UNSUPPORTED`). A exportação do Simples Nacional com competência a partir de 01/01/2027 também recebe `NFSE_ROUTE_UNSUPPORTED`, até haver classificação oficial do IBS e da CBS para ela.
+Em `production`, o pedido também é recusado antes de reservar número quando a descrição traz o marcador `[simular:` (`ISSUANCE_FIELD_INVALID`, `field` `description`), quando o motivo do cancelamento o traz (`CANCEL_REASON_INVALID`) e quando o município resolve para um canal sem autorização vista em produção (`NFSE_ROUTE_UNSUPPORTED`). A exportação do Simples Nacional também recebe `NFSE_ROUTE_UNSUPPORTED` a partir de 01/01/2027 nos subitens gerais e a partir de 01/03/2027 nos subitens 1.03, 1.05, 1.09 e 16.01 (Ato Conjunto RFB/CGIBS nº 7/2026), até haver classificação oficial do IBS e da CBS para ela.
 
 O que já foi provado em produção: em 08/12/2026, uma NFS-e de teste de exportação do Simples Nacional de Campinas, com tomador sem NIF, pedida pelo painel, foi autorizada pela Sefin Nacional e cancelada. Em 09/12/2026, outra igual foi pedida e cancelada pela API REST, com a chave de um projeto, e os webhooks `issuance.authorized` e `issuance.cancelled` chegaram assinados ao receptor de referência, que não repetiu o efeito no reenvio. Nota doméstica, com NIF ou de outro município ainda não tem prova em produção.
 
@@ -82,7 +82,7 @@ Valor e alíquota são sempre texto. Um número JSON é recusado com `INVALID_RE
 
 ### Câmbio da exportação [#cambio]
 
-Na exportação, o valor em reais da nota sai da PTAX do Banco Central do dia útil anterior a uma data de referência. A regra de câmbio fica no perfil de emissão da empresa, no console: cotação de venda ou de compra, valor arredondado ou truncado no centavo e a data de referência, a da emissão (padrão) ou a da fatura. Com a data da fatura, o pedido de exportação traz `invoiceDate`; sem ela, a API responde `ISSUANCE_INVOICE_DATE_REQUIRED`. Fora dessa regra, `invoiceDate` é recusada com `ISSUANCE_INVOICE_DATE_NOT_ALLOWED`. A emissão em moeda estrangeira devolve a regra congelada no aceite em `exchangeRule` e, quando a regra a usa, a data em `invoiceDate`; mudar o perfil depois não muda a nota.
+Na exportação, o valor em reais da nota sai da PTAX do Banco Central do dia útil anterior a uma data de referência. A regra de câmbio fica no perfil de emissão da empresa, no painel: cotação de venda ou de compra, valor arredondado ou truncado no centavo e a data de referência, a da emissão (padrão) ou a da fatura. Com a data da fatura, o pedido de exportação traz `invoiceDate`; sem ela, a API responde `ISSUANCE_INVOICE_DATE_REQUIRED`. Fora dessa regra, `invoiceDate` é recusada com `ISSUANCE_INVOICE_DATE_NOT_ALLOWED`. A emissão em moeda estrangeira devolve a regra congelada no aceite em `exchangeRule` e, quando a regra a usa, a data em `invoiceDate`; mudar o perfil depois não muda a nota.
 
 ## Acompanhar o estado [#estado]
 
@@ -100,6 +100,8 @@ Acompanhe por <Op id="getIssuance" />, com `companyId` na query, ou pelos webhoo
 ## Baixar o XML e o DANFSe [#arquivos]
 
 Com a emissão autorizada, `issuance.artifacts` lista os arquivos, cada um com `kind`, `sha256` e `size`. Baixe por <Op id="downloadIssuanceArtifact" />: `nfse` é o XML da nota e `danfse` é o PDF.
+
+Para o fechamento contábil, o painel exporta de uma vez os XMLs das notas de uma competência: em Emissões NFS-e, escolha a empresa e o ambiente e use "Exportar XMLs da competência". O mês é o da competência da nota, não o da emissão nem o do pagamento. O pacote fica em Exportações por 24 horas, com um ZIP dos XMLs originais, sem alteração (as autorizadas em `autorizadas/`; as canceladas e seus eventos em `canceladas/`), e um relatório `.csv` de conferência: cada nota com situação, valores em reais e, na exportação, moeda e valor de origem, as somas por moeda e as pendências. O lote só sai pelo painel; a API não tem essa rota.
 
 ## Cancelar [#cancelar]
 
@@ -135,3 +137,9 @@ No sandbox, um marcador na descrição do serviço escolhe o que o provedor simu
 | `[simular:duplicada]`    | O reenvio recebe "DPS já existe" e a consulta seguinte encontra a nota          |
 
 No motivo do cancelamento, `[simular:rejeicao]` rejeita com `SIM200` e `[simular:timeout]` registra o cancelamento e perde a resposta.
+
+## Próximos passos [#proximos]
+
+- Receba `issuance.*` sem consultar a emissão em laço, em [Receber webhooks](/docs/webhooks).
+- Veja o que separa a NFS-e emitida da NF-e importada em [NF-e e NFS-e](/docs/nfe-e-nfse).
+- Códigos de erro, idempotência e limites estão no [contrato da API](/docs/contrato).

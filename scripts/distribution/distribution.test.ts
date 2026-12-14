@@ -46,7 +46,7 @@ describe("distribuição aceita na #83", () => {
     const manifest = JSON.parse(files[0]!.bytes.toString());
     manifest.name = "@freecorps/freecorpsnfe-sdk";
     manifest.license = "MIT";
-    manifest.version = "0.2.0";
+    manifest.version = "0.3.0";
     files[0]!.bytes = Buffer.from(JSON.stringify(manifest));
     files.push({ path: "types/sdk/src/index.d.ts", bytes: Buffer.from("export {};") });
     const decision = checkPackageFiles(files, manifest.name).distribution;
@@ -58,7 +58,7 @@ describe("distribuição aceita na #83", () => {
     const manifest = JSON.parse(files[0]!.bytes.toString());
     manifest.name = "@freecorps/freecorpsnfe-sdk";
     manifest.license = "MIT";
-    manifest.version = "0.3.0";
+    manifest.version = "0.4.0";
     files.push({ path: "types/sdk/src/index.d.ts", bytes: Buffer.from("export {};") });
     files[0]!.bytes = Buffer.from(JSON.stringify(manifest));
     expect(() => checkPackageFiles(files, manifest.name)).toThrow("privado");

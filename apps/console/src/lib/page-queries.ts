@@ -67,13 +67,113 @@ export const companyScope = (
 });
 
 const HOUR = 3_600_000;
+
+/**
+ * The month and the clock of the Início come from the browser: the query does not read the time.
+ * The hour is rounded so the subscription stays the same while the page is open, and the route's
+ * prewarm and the page ask the same one.
+ */
+export function clock() {
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  return {
+    monthStart,
+    asOf: Math.max(monthStart, Math.floor(now.getTime() / HOUR) * HOUR),
+  };
+}
+/** `consoleHome.summary` of the Início. */
+export const homeSummaryArgs = (
+  { org, contextKey }: Scope,
+  { monthStart, asOf }: ReturnType<typeof clock>,
+) => ({ organizationId: org.id, monthStart, asOf, contextKey });
+/**
+ * `consoleHome.alerts`, of the Início and of the shell's bell: the same arguments in both, so
+ * they share one subscription (#569).
+ */
+export const alertsArgs = homeSummaryArgs;
+/** How many rows of each list "Recentes" of the Início shows; the full list is one click away. */
+export const RECENT_ROWS = 5;
+/** `documents.list` of "Recentes"; `imports.recent` takes the company scope as it is. */
+export const recentDocumentsArgs = (scope: ReturnType<typeof companyScope>) => ({
+  ...scope,
+  cursor: null,
+  limit: RECENT_ROWS,
+});
+
+/** `issuanceConsole.context`: the company of Emissões, in the environment of the screen. */
+export const issuanceContextArgs = (scope: ReturnType<typeof companyScope>) => ({
+  organizationId: scope.organizationId,
+  company: scope.companyId,
+  environment: scope.environment,
+});
+export const ISSUANCES_PAGE_SIZE = 20;
+/** `issuanceConsole.list` of Emissões, with the filters already turned into the server's. */
+export const issuanceListArgs = <F extends object = Record<never, never>>(
+  scope: ReturnType<typeof companyScope>,
+  filters?: F,
+) => ({ ...scope, ...filters });
+/**
+ * `nfseProfiles.get` of a company, with the organization's entry key: Emissões, its form,
+ * Empresa › Fiscal and the Stripe settings ask the same subscription, so going from one to
+ * another finds the profile already there (#567).
+ */
+export const nfseProfileArgs = (
+  { org, contextKey }: Scope,
+  companyId: Id<"companies"> | string,
+) => ({
+  organizationId: org.id,
+  companyId: companyId as Id<"companies">,
+  contextKey,
+});
+/** `issuanceFiscal.status`: the company's real issuance release, on the site's Produção. */
+export const issuanceReleaseArgs = (scope: {
+  organizationId: Id<"organizations">;
+  companyId: Id<"companies">;
+}) => ({ organizationId: scope.organizationId, companyId: scope.companyId });
+
+/** `organizations.members` of the members' settings. */
+export const MEMBERS_PAGE_SIZE = 20;
+export const membersArgs = ({ org, contextKey }: Scope) => ({ organizationId: org.id, contextKey });
+/** `onboarding.get` of the first steps. */
+export const onboardingArgs = ({ org, contextKey }: Scope) => ({
+  organizationId: org.id,
+  contextKey,
+});
+/** `exports.list` of Exportações: only the organization (the page remounts per context). */
+export const EXPORTS_PAGE_SIZE = 10;
+export const exportsListArgs = ({ org }: Pick<Scope, "org">) => ({ organizationId: org.id });
+/** `projects.list` of the developer's area. */
+export const PROJECTS_PAGE_SIZE = 20;
+export const projectsListArgs = ({ org, contextKey }: Scope) => ({
+  organizationId: org.id,
+  contextKey,
+});
+/** `projects.get` of a project; the segment is untrusted text, checked there. */
+export const projectArgs = ({ org, contextKey }: Scope, projectId: string) => ({
+  organizationId: org.id,
+  projectId,
+  contextKey,
+});
+
 /**
  * The usage page opens on the quota period holding `asOf`, which the server resolves from the
  * plan (ADR 0012): the console no longer computes the period key. `asOf` moves by the hour, so the
  * route's prewarm and the page share one subscription; the page moves it to the period's end
- * when that end passes.
+ * when that end passes. The plans and billing cards of the same page start at the same hour and
+ * move only to the `changesAt` their answer names (#567).
  */
 export const usageAsOf = (now = Date.now()) => now - (now % HOUR);
+/** `plans.overview` of Uso e plano. */
+export const plansOverviewArgs = ({ org, contextKey }: Scope, asOf: number) => ({
+  organizationId: org.id,
+  contextKey,
+  asOf,
+});
+/** `billing.overview` of Uso e plano: only the organization; the card remounts per context. */
+export const billingOverviewArgs = ({ org }: Pick<Scope, "org">, asOf: number) => ({
+  organizationId: org.id,
+  asOf,
+});
 /** A past period is asked by its key, as the server listed it in `recent`. */
 export const usageArgs = ({ org, contextKey }: Scope, asOf: number, period?: string) => ({
   organizationId: org.id,
@@ -97,6 +197,20 @@ export const AUDIT_PAGE_SIZE = 20;
 export function defaultAuditFilters(now = Date.now()): AuditFilters {
   const hour = Math.floor(now / HOUR) * HOUR;
   return { actor: "", action: "", from: hour - 7 * DAY, until: hour + DAY };
+}
+/**
+ * The successful REST reads (#641) of the audit's period, up to the start of the current hour; the
+ * actor and action filters do not apply. Every REST read writes a total of the current minute: a
+ * period that stops at the hour keeps those writes out of the subscription, so the page does not
+ * run the query again on each read, and the arguments move only by the hour.
+ */
+export function readTotalsArgs(
+  { org, contextKey }: Scope,
+  filters: AuditFilters,
+  now = Date.now(),
+) {
+  const until = Math.min(filters.until, Math.floor(now / HOUR) * HOUR - 1);
+  return { organizationId: org.id, contextKey, from: Math.min(filters.from, until), until };
 }
 export const auditArgs = ({ org, contextKey }: Scope, filters: AuditFilters) => ({
   organizationId: org.id,

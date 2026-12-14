@@ -1,0 +1,33 @@
+{
+  "label": "r2-antes",
+  "measuredAt": "2026-12-10T23:28:23.700Z",
+  "results": [
+    {
+      "route": "getOperation",
+      "status": 200,
+      "samples": 40,
+      "medianMs": 161,
+      "p90Ms": 176.1,
+      "minMs": 144.4,
+      "maxMs": 190.6
+    },
+    {
+      "route": "getCapabilities",
+      "status": 200,
+      "samples": 40,
+      "medianMs": 77.6,
+      "p90Ms": 115.8,
+      "minMs": 74.1,
+      "maxMs": 2096.1
+    },
+    {
+      "route": "listDocuments (404)",
+      "status": 404,
+      "samples": 40,
+      "medianMs": 111.2,
+      "p90Ms": 155.8,
+      "minMs": 105.6,
+      "maxMs": 1933.8
+    }
+  ]
+}

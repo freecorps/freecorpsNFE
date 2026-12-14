@@ -2,7 +2,7 @@ import { releasedProductionScopes, type IntegrationScope } from "@freecorps/cont
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { requirePlatformEnvironment } from "../environment";
-import { captureReleaseState } from "./fiscalCaptureRelease";
+import { captureReleaseState, captureReleaseStateOf } from "./fiscalCaptureRelease";
 import { issuanceReleaseState } from "./issuanceRelease";
 
 export type ProductEnvironment = "sandbox" | "production";
@@ -74,6 +74,12 @@ export async function environmentServed(
   company: Doc<"companies">,
   environment: ProductEnvironment,
   purpose: EnvironmentPurpose,
+  /**
+   * The company's capture release, when the caller already read it with `captureRelease` in the
+   * same query and needs it again; omitted, it is read here. Only from a query, or with no write
+   * to the release between the read and this check: a stale row would answer for the old state.
+   */
+  captureReleaseRow?: Doc<"captureReleases"> | null,
 ): Promise<boolean> {
   if (company.kind === "demonstration" && environment !== "sandbox") return false;
   const base = baseEnvironment();
@@ -82,7 +88,13 @@ export async function environmentServed(
   if (issuancePurposes.has(purpose) && (await issuanceReleaseState(ctx, company)) !== "none")
     return true;
   if (!releasedPurposes.has(purpose)) return false;
-  const release = await captureReleaseState(ctx, company);
+  // A row of another company is never taken for this one's: it is read again.
+  const release =
+    captureReleaseRow === null ||
+    (captureReleaseRow?.companyId === company._id &&
+      captureReleaseRow.organizationId === company.organizationId)
+      ? captureReleaseStateOf(captureReleaseRow)
+      : await captureReleaseState(ctx, company);
   return release === "released" || (release === "withdrawn" && withdrawnPurposes.has(purpose));
 }
 

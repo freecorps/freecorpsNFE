@@ -193,7 +193,7 @@ function messages(
       beforeResume: production
         ? "Espere uma hora. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura fiscal."
         : "Espere uma hora.",
-      actionTodo: "Tente de novo depois do horário da próxima consulta.",
+      actionTodo: "Tente novamente depois do horário da próxima consulta.",
     },
     REPEATED_NSU: {
       action: "resume",
@@ -271,7 +271,7 @@ function messages(
     ACCESS_REVOKED: {
       action: "resume",
       reason:
-        "Mudou o acesso que mantinha a captura: o papel de quem a iniciou, a integração que a ativou ou o certificado.",
+        "Mudou o acesso que mantinha a captura: o papel de quem a iniciou, o projeto que a ativou ou o certificado.",
       todo: "Confira os acessos e o certificado e retome a captura.",
       beforeResume: "Confira os acessos e o certificado.",
     },
@@ -284,7 +284,7 @@ function messages(
       ...(production
         ? {}
         : { beforeResume: "Envie ou ative o certificado A1 da empresa em Certificado." }),
-      actionTodo: "Envie ou ative o certificado A1 da empresa em Certificado e tente de novo.",
+      actionTodo: "Envie ou ative o certificado A1 da empresa em Certificado e tente novamente.",
     },
     CAPTURE_FISCAL_DENIED: {
       action: "resume",
@@ -312,9 +312,10 @@ function messages(
     PLAN_REQUIRED: {
       action: "usage",
       reason:
-        "Esta captura exige um plano atribuído à organização, com cotas de consultas e de bytes, inclusive no plano gratuito.",
-      todo: "Solicite o plano à Freecorps; a captura volta sozinha quando ele for atribuído.",
-      actionTodo: "Solicite o plano à Freecorps; os documentos já recebidos continuam disponíveis.",
+        "Esta captura exige um plano pago atribuído à organização, com cotas de notas ou de consultas e de bytes. O plano Sandbox não inclui Produção.",
+      todo: "Contrate um plano em Uso e plano; a captura volta sozinha quando ele estiver em vigência.",
+      actionTodo:
+        "Contrate um plano em Uso e plano; os documentos já recebidos continuam disponíveis.",
     },
     CAPACITY_INVENTORY_REQUIRED: {
       action: "usage",
@@ -351,7 +352,7 @@ function messages(
     OPERATION_CONFLICT: {
       action: "none",
       reason: "A captura mudou em outra sessão.",
-      todo: "Confira os dados atualizados e tente de novo.",
+      todo: "Confira os dados atualizados e tente novamente.",
     },
     GAP_NOT_ACCEPTABLE: {
       action: "none",
@@ -372,8 +373,8 @@ function messages(
     INTEGRATION_ACCESS_REVOKED: {
       action: "none",
       reason:
-        "A integração que ativou esta captura perdeu o acesso a ela: a chave foi revogada ou venceu, a integração foi desativada ou a concessão da empresa mudou.",
-      todo: "Nada foi aceito. Peça a quem administra a integração que retome a captura com uma chave válida; depois, a perda pode ser aceita aqui.",
+        "O projeto que ativou esta captura perdeu o acesso a ela: a chave foi revogada ou venceu, o projeto foi desativado ou a concessão da empresa mudou.",
+      todo: "Nada foi aceito. Peça a quem administra o projeto que retome a captura com uma chave válida; depois, a perda pode ser aceita aqui.",
     },
     CAPTURE_PAUSED: {
       action: "resume",
@@ -387,8 +388,8 @@ function messages(
     ORGANIZATION_CLOSED: { action: "none", reason: "A organização está em encerramento." },
     RATE_LIMITED: {
       action: "wait",
-      reason: "Muitas tentativas seguidas.",
-      todo: "Aguarde um minuto e tente de novo.",
+      reason: "Muitas tentativas.",
+      todo: "Aguarde um minuto e tente novamente.",
     },
     ACCESS_DENIED: { action: "none", reason: MANAGERS },
     SCOPE_DENIED: { action: "none", reason: MANAGERS },
@@ -459,7 +460,7 @@ const FREECORPS_CUT: CaptureMessage = {
 
 /**
  * The harmless 589 (#274): a query of the next document after an uncertain result, answered with
- * `ultNSU = maxNSU = checkpoint` and no known gap (`rejectedProbeReachedEnd`). Nothing was left
+ * `ultNSU` and `maxNSU` at the checkpoint or zeroed and no known gap (`rejectedProbeReachedEnd`). Nothing was left
  * behind; the resume reads the queue again from the same point once the source's hour is over.
  */
 function sourceEndMessage(production: boolean): CaptureMessage {
@@ -506,8 +507,8 @@ export type CaptureOrigin = { kind: "console" | "integration"; integration: stri
 /** The resume of an integration's capture, which only the integration does, by the API (#607). */
 export function integrationResume(integration: string | null, condition?: string) {
   const sentence = integration
-    ? `a integração “${integration}” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe.`
-    : "a integração que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe.";
+    ? `o projeto “${integration}” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe.`
+    : "o projeto que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe.";
   return condition ? `${condition}, ${sentence}` : sentence[0]!.toUpperCase() + sentence.slice(1);
 }
 
@@ -561,7 +562,7 @@ const releaseMessages: Record<string, string> = {
   CAPTURE_RELEASE_NOT_RELEASED: "A captura fiscal já está desativada.",
   CAPTURE_TERMS_ALREADY_ACCEPTED: "Os termos atuais já foram aceitos para esta empresa.",
   ORGANIZATION_CLOSED: "A organização está em encerramento.",
-  RATE_LIMITED: "Muitas tentativas seguidas. Aguarde um minuto.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
   SCOPE_DENIED: "Somente Proprietário ou Administrador ativa, desativa ou muda a captura fiscal.",
 };
 export const releaseFailureText = (code: string) =>

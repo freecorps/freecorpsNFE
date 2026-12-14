@@ -15,6 +15,7 @@ export const checks = {
   "lib/operationAccess": [
     "projectAccess",
     "authenticateKey",
+    "keyInForce",
     "keyAccess",
     "memberAccess",
     "humanAccess",
@@ -46,6 +47,8 @@ export const utilities = {
     "companyCnpj",
     "summary",
     "findCompany",
+    "reachableCompanies",
+    "reachableCompaniesPage",
     "companyAudit",
     "onboardingState",
     "companyByCnpj",
@@ -78,6 +81,7 @@ export const utilities = {
     "audit",
     "withdrawMembership",
     "limitOrganizationAction",
+    "requireRecentLogin",
     "boundedPagination",
   ],
   "lib/projectAccess": [

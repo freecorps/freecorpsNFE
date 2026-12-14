@@ -128,6 +128,24 @@ function classify(pkg, path) {
         "Especificação técnica oficial, conteúdo inalterado; decisão do mantenedor de 20/10/2026; W3C Software Notice",
       sources: [`${dir}/schemas/cte/manifest.json`, `${dir}/src/cte/schemas.json`],
     };
+  // fiscal-nfe/cte-distribution: XSDs da distribuição DF-e do CT-e, catálogo próprio (#688).
+  if (path === "schemas/cte-distribution/manifest.json")
+    return {
+      ...own,
+      kind: "manifesto dos XSDs",
+      sources: [`${dir}/schemas/cte-distribution/manifest.json`],
+    };
+  if (path === "dist/cte-distribution/schemas.json")
+    return {
+      kind: "XSDs oficiais incorporados",
+      origin: "Portal Nacional do CT-e",
+      concession:
+        "Especificação técnica oficial, conteúdo inalterado; decisão do mantenedor de 20/10/2026",
+      sources: [
+        `${dir}/schemas/cte-distribution/manifest.json`,
+        `${dir}/src/cte-distribution/schemas.json`,
+      ],
+    };
   if (path === "dist/cte/schema-policy.json")
     return { ...own, kind: "política de schemas", sources: [`${dir}/src/cte/schema-policy.json`] };
   if (pkg === "sdk") {

@@ -1,6 +1,8 @@
-import { useRef, useState, type ReactNode } from "react";
+import { messageForError } from "../lib/errors";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { useAction, useMutation } from "convex/react";
-import { useMinute, useSettled } from "../lib/product-components";
+import { useServerClock, useSettled } from "../lib/product-components";
+import { plansOverviewArgs, usageAsOf } from "../lib/page-queries";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import { ConvexError } from "convex/values";
@@ -8,7 +10,7 @@ import type { Organization } from "../organizations/organizations";
 import { useQuery } from "../lib/convex-query";
 import { useAsyncAction } from "../lib/async-action";
 import { ErrorBoundary } from "../lib/route-errors";
-import { formatBRL, formatUtcInstant } from "../lib/format";
+import { formatBRL, formatInteger, formatBrasiliaInstant } from "../lib/format";
 import { formatBytes } from "./usage-format";
 import { Button } from "../ui/button";
 import { RadioCard } from "../ui/choice";
@@ -16,15 +18,26 @@ import { DataTable } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
 import { Icon } from "../ui/icons";
 import { Callout, Card, DescriptionList, StatusBadge } from "../ui/layout";
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "../lib/support";
+
+/** The help channel, named and one click away (#760). */
+export function SupportLink() {
+  return (
+    <a className="ui-link" href={SUPPORT_MAILTO}>
+      {SUPPORT_EMAIL}
+    </a>
+  );
+}
 
 type Cycle = "monthly" | "annual";
 const plansApi = api.plans;
 export type PlansOverview = FunctionReturnType<typeof plansApi.overview>;
 type Offer = PlansOverview["offers"][number];
 type Term = PlansOverview["terms"][number];
-const integer = new Intl.NumberFormat("pt-BR");
+type Upgrade = Term["upgrades"][number];
 export const tierNames: Record<string, string> = {
-  free: "Gratuito",
+  free: "Sandbox",
+  essential: "Essencial",
   intermediate: "Intermediário",
   large: "Grande",
   custom: "Personalizado",
@@ -34,13 +47,26 @@ export function price(cents: number) {
   const digits = String(cents).padStart(3, "0");
   return formatBRL(`${digits.slice(0, -2)}.${digits.slice(-2)}`);
 }
-/** An instant in UTC, never in the browser's time zone. */
-export const utcDateTime = (ms: number) =>
-  `${new Date(ms).toLocaleString("pt-BR", { timeZone: "UTC" })} UTC`;
 /** The tier a term has in its last month, the one it renews at. */
 const lastTier = (term: Term) => term.segments.at(-1)?.tier ?? term.tier;
 const monthsLeft = (months: number) =>
   months === 1 ? "pelo último mês" : `pelos ${months} meses restantes`;
+type UpgradeOffer = Term["upgrades"][number];
+/** The line under the upgrade buttons; the months are said once only when every offer shares them. */
+function upgradeHelp(offers: UpgradeOffer[], closed: (item: UpgradeOffer) => boolean) {
+  const open = offers.filter((item) => !closed(item));
+  if (open.length === 0) return "Pelo cartão, a mudança fecha nas últimas 72 horas do plano anual.";
+  const shared = open.every((item) => item.months === open[0]?.months)
+    ? open[0]?.months
+    : undefined;
+  const list = open
+    .map(
+      (item) =>
+        `${tierNames[item.tier]} por ${price(item.amountCents)}${shared === undefined ? ` ${monthsLeft(item.months)}` : ""}`,
+    )
+    .join(" ou ");
+  return `${list}${shared === undefined ? "" : `, ${monthsLeft(shared)}`}, com o mês corrente inteiro. O fim do plano anual não muda.`;
+}
 /**
  * Annual codes (ADR 0010, decision 9), shared with the billing card. `SUBSCRIPTION_RENEWING`
  * names the console's button for "Não renovar".
@@ -52,7 +78,7 @@ export const annualMessages: Record<string, string> = {
   ANNUAL_TERM_REQUIRED:
     "Não há plano anual em vigor agora para mudar de plano. Confira a situação atual.",
   ANNUAL_TERM_SCHEDULED:
-    "Há um plano anual agendado, ainda não começado ou já pago como renovação. A mudança para o Grande abre depois que ele começar.",
+    "Há um plano anual agendado, ainda não começado ou já pago como renovação. A mudança de plano abre depois que ele começar.",
   ANNUAL_TERM_RESCINDED:
     "O plano anual desta assinatura foi rescindido pelo suporte. A renovação não pode ser retomada.",
   SUBSCRIPTION_RENEWING:
@@ -64,7 +90,7 @@ export const annualMessages: Record<string, string> = {
  */
 const availableFrom = (availableAt: unknown) =>
   typeof availableAt === "number"
-    ? ` Disponível a partir de ${formatUtcInstant(availableAt)}.`
+    ? ` Disponível a partir de ${formatBrasiliaInstant(availableAt)}.`
     : "";
 /** The code of a refusal and the date it ends with, shared with the billing card. */
 export function refusalOf(error: unknown) {
@@ -76,19 +102,24 @@ export function refusalOf(error: unknown) {
 }
 function failure(error: unknown) {
   const { code, availability } = refusalOf(error);
-  return code && planMessages[code]
+  return code && Object.hasOwn(planMessages, code)
     ? planMessages[code] + availability
-    : "Não foi possível concluir. Confira a situação do plano e tente novamente.";
+    : messageForError(
+        error,
+        {},
+        "Não foi possível concluir. Confira a situação do plano e tente novamente.",
+      );
 }
 const planMessages: Record<string, string> = {
   ...annualMessages,
   ACCESS_DENIED:
     "Seu acesso mudou. Apenas o proprietário e administradores podem contratar planos.",
   UNAUTHENTICATED: "Sua sessão terminou. Entre novamente para continuar.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
   PLANS_DISABLED: "A contratação de planos está indisponível no momento.",
   PLAN_UNAVAILABLE: "Este plano está indisponível. Confira as opções atualizadas.",
   FREE_PLAN_UNAVAILABLE:
-    "O plano gratuito não está disponível para esta organização. Confira o plano atual.",
+    "O plano Sandbox não está disponível para esta organização. Confira o plano atual.",
   PLAN_REQUEST_UNAVAILABLE:
     "Esta contratação mudou ou não está mais disponível. Confira a situação atual.",
   ORGANIZATION_CLOSED: "Esta organização foi encerrada. Não é possível contratar um plano.",
@@ -108,6 +139,13 @@ const planMessages: Record<string, string> = {
     "Pelo cartão, a mudança fecha 45 minutos antes do fim de cada mês do plano anual e nas últimas 72 horas do plano anual.",
 };
 
+/**
+ * The card action of a paid plan row, which Cobrança owns and the Usage page provides (#759);
+ * without it, the row points to Cobrança.
+ */
+export const PlanCardContext = createContext<((tier: string, cycle: Cycle) => ReactNode) | null>(
+  null,
+);
 export function Plans({ org, contextKey }: { org: Organization; contextKey: string }) {
   const scope = `${org.id}:${contextKey}:${org.role}`;
   return (
@@ -116,7 +154,7 @@ export function Plans({ org, contextKey }: { org: Organization; contextKey: stri
       fallback={(error, reset) => (
         <Callout
           tone="warning"
-          title="Não foi possível carregar os planos."
+          title="Não foi possível carregar os planos"
           actions={<Button onClick={reset}>Tentar novamente</Button>}
         >
           {failure(error)}
@@ -128,27 +166,42 @@ export function Plans({ org, contextKey }: { org: Organization; contextKey: stri
   );
 }
 function PlansQuery({ org, contextKey }: { org: Organization; contextKey: string }) {
-  // The server's query never reads the clock (#45): the page passes the minute.
-  const asOf = useMinute();
+  // The server's query never reads the clock (#45): the page passes the hour, as the route's
+  // loader asks, and then the instant the answer says it changes (#567).
+  const [asOf, follow] = useServerClock(usageAsOf);
   const data = useSettled(
-    useQuery(plansApi.overview, { organizationId: org.id, contextKey, asOf }),
+    useQuery(plansApi.overview, plansOverviewArgs({ org, contextKey }, asOf)),
     org.id,
   );
+  follow(data?.changesAt);
   if (data === undefined)
     return (
       <p className="gestao-help" aria-busy="true">
         Carregando planos…
       </p>
     );
+  // The one notice of the section while nothing can be bought (#761): Cobrança says nothing
+  // more. Off, the catalog refuses no operation to an organization without any plan row
+  // (`requireActivePlan`); a row out of its period is refused, so only the row's absence says so.
   if (!data.enabled)
-    return <Callout>A contratação de planos está indisponível no momento.</Callout>;
+    return (
+      <Callout title="Contratação de planos indisponível">
+        {data.subscription
+          ? "Por enquanto, não é possível assinar nem mudar de plano por aqui."
+          : "Enquanto isso, a organização pode operar no ambiente Sandbox sem plano, com o consumo medido, para integrar e testar."}{" "}
+        Volte a esta página mais tarde ou fale com o suporte em <SupportLink />.
+      </Callout>
+    );
   return <PlanCatalog org={org} data={data} />;
 }
 function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) {
+  const cardAction = useContext(PlanCardContext);
   const claimFree = useMutation(plansApi.claimFree);
   const checkout = useAction(api.billing.checkout);
   const action = useAsyncAction(failure);
-  const [selection, setSelection] = useState<"free" | "upgrade" | null>(null);
+  const [selection, setSelection] = useState<
+    { kind: "free" } | { kind: "upgrade"; tier: Upgrade["tier"] } | null
+  >(null);
   const [cycle, setCycle] = useState<Cycle>("monthly");
   const [message, setMessage] = useState("");
   // Keep the same intention after an uncertain response, including closing and reopening.
@@ -168,20 +221,28 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
   const blocked = !canManage || action.busy || !!archived;
   // The annual is shown only while the server sells it; switched off, the monthly comes back.
   const annualView = data.annualEnabled && cycle === "annual";
-  const upgradable = data.terms.find((term) => term.upgrade);
-  const upgradeClosed = !!upgradable?.upgrade && Date.now() >= upgradable.upgrade.closesAt;
+  const upgradable = data.terms.find((term) => term.upgrades.length > 0);
+  // The upgrade chosen, as the server still offers it: gone, the dialog says so.
+  const chosen =
+    selection?.kind === "upgrade"
+      ? upgradable?.upgrades.find((item) => item.tier === selection.tier)
+      : undefined;
+  // Each upgrade carries its own window and months: nothing assumes they match.
+  const closed = (item: { closesAt: number }) => Date.now() >= item.closesAt;
+  const chosenClosed = !!chosen && closed(chosen);
   async function confirm() {
     if (!canManage) return failure(new ConvexError({ code: "ACCESS_DENIED" }));
     setMessage("");
-    if (selection === "free" && data.availability.canClaimFree) {
+    if (selection?.kind === "free" && data.availability.canClaimFree) {
       return action.run(() => claimFree({ organizationId: org.id }), {
         quiet: true,
-        done: () => setMessage("Plano gratuito ativado. Consulte os limites no plano atual."),
+        done: () =>
+          setMessage("Plano Sandbox ativado. Para operar em Produção, assine um plano pago."),
       });
     }
-    if (selection === "upgrade" && upgradable?.upgrade) {
+    if (upgradable && chosen) {
       const month = new Date().toISOString().slice(0, 7);
-      const tier = upgradable.upgrade.tier;
+      const tier = chosen.tier;
       const key = (keys.current[
         `${checkoutState.generation}:upgrade:${upgradable.id}:${tier}:${month}`
       ] ??= crypto.randomUUID());
@@ -200,15 +261,23 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
           tone="warning"
           title={archived ? "Organização em arquivo econômico" : "Arquivamento programado"}
         >
-          {archived
-            ? "O acesso operacional está bloqueado. Consulte a Freecorps sobre a recuperação dos dados."
-            : `Arquivamento previsto a partir de ${new Date(data.archive.eligibleAt).toLocaleDateString("pt-BR")}. Procure o atendimento para manter a operação ativa.`}
+          {archived ? (
+            <>
+              O acesso operacional está bloqueado. Para recuperar os dados, escreva para{" "}
+              <SupportLink />.
+            </>
+          ) : (
+            <>
+              Arquivamento previsto a partir de {formatBrasiliaInstant(data.archive.eligibleAt)}.
+              Para manter a operação ativa, escreva para <SupportLink />.
+            </>
+          )}
         </Callout>
       ) : null}
       {data.stock ? (
         <Card
           title="Estoque e transferências"
-          description="O estoque soma Sandbox e Produção. Os limites mensais de transferência renovam em UTC."
+          description="O estoque soma Sandbox e Produção. Os limites mensais de transferência renovam a cada mês do plano, com as cotas de uso."
         >
           {!data.stock.ready ? (
             <p>Inventário pendente. Novas entradas aguardam conferência.</p>
@@ -255,22 +324,21 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
           key={term.id}
           term={term}
           actions={
-            canManage && term.upgrade ? (
+            canManage && term.upgrades.length > 0 ? (
               <>
-                <Button
-                  disabled={blocked || upgradeClosed}
-                  onClick={() => {
-                    setMessage("");
-                    setSelection("upgrade");
-                  }}
-                >
-                  Mudar para {tierNames[term.upgrade.tier]} anual
-                </Button>
-                <p className="gestao-help">
-                  {upgradeClosed
-                    ? "Pelo cartão, a mudança fecha nas últimas 72 horas do plano anual."
-                    : `${price(term.upgrade.amountCents)} ${monthsLeft(term.upgrade.months)}, com o mês corrente inteiro. O fim do plano anual não muda.`}
-                </p>
+                {term.upgrades.map((item) => (
+                  <Button
+                    key={item.tier}
+                    disabled={blocked || closed(item)}
+                    onClick={() => {
+                      setMessage("");
+                      setSelection({ kind: "upgrade", tier: item.tier });
+                    }}
+                  >
+                    Mudar para {tierNames[item.tier]} anual
+                  </Button>
+                ))}
+                <p className="gestao-help">{upgradeHelp(term.upgrades, closed)}</p>
               </>
             ) : null
           }
@@ -278,7 +346,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
       ))}
       <Card
         title="Escolha seu plano"
-        description="Comece sem taxa de configuração. As cotas de uso renovam a cada mês do plano, em UTC."
+        description="Comece sem taxa de configuração. As cotas de uso renovam a cada mês do plano."
         flush
       >
         {!canManage || data.annualEnabled ? (
@@ -315,7 +383,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
           rowKey={(item) => item.tier}
           empty={
             <Callout>
-              Nenhum plano disponível para contratação no momento. Consulte o canal de atendimento.
+              Nenhum plano disponível para contratação no momento. Escreva para <SupportLink />.
             </Callout>
           }
           columns={[
@@ -348,7 +416,7 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                 return (
                   <>
                     {price(item.monthlyCents)}
-                    {item.tier === "free" ? <p>Sem vencimento</p> : <p>por mês</p>}
+                    {item.tier === "free" ? <p>Só Sandbox, sem vencimento</p> : <p>por mês</p>}
                   </>
                 );
               },
@@ -356,19 +424,23 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
             {
               key: "companies",
               header: "Empresas",
-              cell: (item) => integer.format(item.capacity.companies),
+              cell: (item) => formatInteger(item.capacity.companies),
             },
             { key: "limits", header: "O que inclui", cell: (item) => <OfferLimits offer={item} /> },
             {
               key: "action",
               header: "Contratação",
               cell: (item) => {
-                // The paid tiers are sold by card, in Cobrança. Only managers see Cobrança; the
-                // others already read who can contract above.
+                // The paid tiers are sold by card, in Cobrança, which gives the row its action.
+                // Only managers see Cobrança; the others already read who can contract above.
                 if (item.tier !== "free")
-                  return canManage ? (
-                    <p className="gestao-help">Assine pelo cartão em Cobrança.</p>
-                  ) : null;
+                  return canManage
+                    ? (cardAction?.(item.tier, annualView ? "annual" : "monthly") ?? (
+                        <p className="gestao-help">Assine pelo cartão em Cobrança.</p>
+                      ))
+                    : null;
+                // Active, the Sandbox shows its state, not an action that cannot be used (#764).
+                if (activeTier === "free") return <StatusBadge tone="success">Ativo</StatusBadge>;
                 return (
                   <>
                     <Button
@@ -376,16 +448,15 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
                       disabled={blocked || !data.availability.canClaimFree}
                       onClick={() => {
                         setMessage("");
-                        setSelection("free");
+                        setSelection({ kind: "free" });
                       }}
                     >
-                      Ativar gratuito
+                      Ativar Sandbox
                     </Button>
                     {!data.availability.canClaimFree ? (
                       <p className="gestao-help">
-                        {activeTier === "free"
-                          ? "O plano gratuito já está ativo."
-                          : "Gratuito indisponível para esta organização. Consulte o plano atual ou o atendimento."}
+                        Sandbox indisponível para esta organização. Consulte o plano atual ou
+                        escreva para <SupportLink />.
                       </p>
                     ) : null}
                   </>
@@ -397,7 +468,12 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
       </Card>
       <Card
         title="Personalizado"
-        description="Precisa de outras cotas ou de mais empresas? Solicite um orçamento pelo canal de atendimento."
+        description={
+          <>
+            Precisa de outras cotas ou de mais empresas? Peça um orçamento por e-mail a{" "}
+            <SupportLink />.
+          </>
+        }
       >
         <p>
           Informe a quantidade de empresas e o volume mensal esperado para receber uma proposta.
@@ -413,32 +489,32 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
           if (!open) setSelection(null);
         }}
         title={
-          selection === "free"
-            ? "Ativar plano gratuito?"
-            : `Mudar para ${tierNames[upgradable?.upgrade?.tier ?? "large"]} anual?`
+          selection?.kind === "upgrade"
+            ? `Mudar para ${tierNames[selection.tier]} anual?`
+            : "Ativar plano Sandbox?"
         }
         description={
-          selection === "free"
-            ? "R$ 0,00, sem vencimento, para 1 empresa. As cotas de uso renovam mensalmente, em UTC."
-            : upgradable?.upgrade
-              ? `${price(upgradable.upgrade.amountCents)} ${monthsLeft(upgradable.upgrade.months)} do plano anual, de ${formatUtcInstant(upgradable.upgrade.from)} a ${formatUtcInstant(upgradable.endsAt)}, com o mês corrente inteiro. ${
+          selection?.kind !== "upgrade"
+            ? "R$ 0,00, sem vencimento, para 1 empresa, só no Sandbox: a Produção exige um plano pago. As cotas de uso renovam todo mês, às 21:00 do último dia, no horário de Brasília."
+            : upgradable && chosen
+              ? `${price(chosen.amountCents)} ${monthsLeft(chosen.months)} do plano anual, de ${formatBrasiliaInstant(chosen.from)} a ${formatBrasiliaInstant(upgradable.endsAt)}, com o mês corrente inteiro. ${
                   upgradable.renews
-                    ? `A data de renovação continua ${formatUtcInstant(upgradable.endsAt)}, e a renovação passa a ser do ${tierNames[upgradable.upgrade.tier]} anual.`
-                    : `O plano anual continua terminando em ${formatUtcInstant(upgradable.endsAt)}, sem renovação.`
+                    ? `A data de renovação continua ${formatBrasiliaInstant(upgradable.endsAt)}, e a renovação passa a ser do ${tierNames[chosen.tier]} anual.`
+                    : `O plano anual continua terminando em ${formatBrasiliaInstant(upgradable.endsAt)}, sem renovação.`
                 }`
               : "Esta mudança não está mais disponível. Confira o plano anual atualizado."
         }
-        confirmLabel={selection === "free" ? "Confirmar ativação" : "Ir para o Stripe"}
-        busyLabel={selection === "free" ? "Ativando…" : "Aguarde…"}
+        confirmLabel={selection?.kind === "upgrade" ? "Ir para o Stripe" : "Confirmar ativação"}
+        busyLabel={selection?.kind === "upgrade" ? "Abrindo o Stripe…" : "Ativando…"}
         tone="primary"
         onConfirm={confirm}
         confirmDisabled={
           !canManage ||
-          (selection === "free" && !data.availability.canClaimFree) ||
-          (selection === "upgrade" && (!upgradable?.upgrade || upgradeClosed))
+          (selection?.kind === "free" && !data.availability.canClaimFree) ||
+          (selection?.kind === "upgrade" && (!chosen || chosenClosed))
         }
       >
-        {selection === "upgrade" ? (
+        {selection?.kind === "upgrade" ? (
           <p>Você será levado ao Stripe. O plano muda quando o Stripe confirmar o pagamento.</p>
         ) : null}
       </ConfirmDialog>
@@ -481,22 +557,22 @@ function AnnualTerm({ term, actions }: { term: Term; actions: ReactNode }) {
                   value: term.segments
                     .map(
                       (segment) =>
-                        `${tierNames[segment.tier]} anual a partir de ${formatUtcInstant(segment.fromPeriod)}`,
+                        `${tierNames[segment.tier]} anual a partir de ${formatBrasiliaInstant(segment.fromPeriod)}`,
                     )
                     .join("; "),
                 },
               ]
             : []),
           { term: "Forma de pagamento", value: "Cartão, pelo Stripe" },
-          { term: "Início", value: formatUtcInstant(term.firstPeriod) },
+          { term: "Início", value: formatBrasiliaInstant(term.firstPeriod) },
           rescinded
             ? {
                 term: "Acesso até",
-                value: formatUtcInstant(term.accessEndsAt ?? term.endsAt),
+                value: formatBrasiliaInstant(term.accessEndsAt ?? term.endsAt),
               }
             : {
                 term: term.renews ? "Fim e renovação" : "Fim",
-                value: formatUtcInstant(term.endsAt),
+                value: formatBrasiliaInstant(term.endsAt),
               },
         ]}
       />
@@ -523,9 +599,9 @@ function AnnualTerm({ term, actions }: { term: Term; actions: ReactNode }) {
               : "No cartão, este plano anual não renova: termina nessa data, e os meses pagos continuam até lá."}
           </p>
           <p className="gestao-help">
-            Rescindir, com reembolso, é pelo suporte da Freecorps: até 7 dias da cobrança, o
-            reembolso é integral; depois, é o total pago menos os meses usados, pelo preço mensal
-            cheio.
+            Rescindir, com reembolso, é pelo suporte da Freecorps, em <SupportLink />: até 7 dias da
+            cobrança, o reembolso é integral; depois, é o total pago menos os meses usados, pelo
+            preço mensal cheio.
           </p>
         </>
       )}
@@ -542,35 +618,45 @@ function OfferLimits({ offer }: { offer: Offer }) {
       </summary>
       <DescriptionList
         items={[
-          // The free tier limits Production by new notes; imports and captures are its sandbox quota.
-          ...(limits.notes !== undefined
+          // The Sandbox plan keeps Production out (#708); the Essencial limits it by new notes, and
+          // imports and captures are their Sandbox quota.
+          ...(limits.notes === 0
             ? [
-                {
-                  term: "Notas novas em Produção por mês",
-                  value: `${integer.format(limits.notes)}, somando importação e captura`,
-                },
-                { term: "Importações por mês no Sandbox", value: integer.format(limits.imports) },
+                { term: "Produção", value: "Não inclui" },
+                { term: "Importações por mês no Sandbox", value: formatInteger(limits.imports) },
                 {
                   term: "Consultas de captura por mês no Sandbox",
-                  value: integer.format(limits.captures),
+                  value: formatInteger(limits.captures),
                 },
               ]
-            : [
-                { term: "Importações por mês", value: integer.format(limits.imports) },
-                { term: "Consultas de captura por mês", value: integer.format(limits.captures) },
-              ]),
-          { term: "Consultas de CNPJ por mês", value: integer.format(limits.registry) },
+            : limits.notes !== undefined
+              ? [
+                  {
+                    term: "Notas novas em Produção por mês",
+                    value: `${formatInteger(limits.notes)}, somando importação e captura`,
+                  },
+                  { term: "Importações por mês no Sandbox", value: formatInteger(limits.imports) },
+                  {
+                    term: "Consultas de captura por mês no Sandbox",
+                    value: formatInteger(limits.captures),
+                  },
+                ]
+              : [
+                  { term: "Importações por mês", value: formatInteger(limits.imports) },
+                  { term: "Consultas de captura por mês", value: formatInteger(limits.captures) },
+                ]),
+          { term: "Consultas de CNPJ por mês", value: formatInteger(limits.registry) },
           { term: "Volume recebido por mês", value: formatBytes(limits.bytes) },
-          { term: "Avisos por webhook por mês", value: integer.format(limits.deliveries) },
-          { term: "Operações simultâneas", value: integer.format(offer.concurrency) },
+          { term: "Avisos por webhook por mês", value: formatInteger(limits.deliveries) },
+          { term: "Operações simultâneas", value: formatInteger(offer.concurrency) },
           { term: "Arquivos armazenados", value: formatBytes(capacity.filesBytes) },
           { term: "Dados dos documentos armazenados", value: formatBytes(capacity.databaseBytes) },
-          { term: "Membros", value: integer.format(capacity.members) },
-          { term: "Projetos", value: integer.format(capacity.projects) },
+          { term: "Membros", value: formatInteger(capacity.members) },
+          { term: "Projetos", value: formatInteger(capacity.projects) },
           { term: "Downloads por mês", value: formatBytes(capacity.downloadsBytes) },
-          { term: "Exportações por mês", value: integer.format(capacity.exportsCount) },
+          { term: "Exportações por mês", value: formatInteger(capacity.exportsCount) },
           { term: "Volume exportado por mês", value: formatBytes(capacity.exportsBytes) },
-          { term: "Leituras pela API por mês", value: integer.format(capacity.restReads) },
+          { term: "Leituras pela API por mês", value: formatInteger(capacity.restReads) },
         ]}
       />
     </details>

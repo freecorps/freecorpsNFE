@@ -154,6 +154,11 @@ export const referenceResult = v.union(
     entry: v.union(v.object(entryFields), v.null()),
   }),
 );
+/** The console's answer: also the table with no complete version published yet. */
+export const consoleReferenceResult = v.union(
+  ...referenceResult.members,
+  v.object({ unavailable: v.literal(true), dataset, date: v.string() }),
+);
 export const referenceTables = {
   referenceVersions: defineTable({
     storageId: v.optional(v.id("_storage")),
@@ -188,5 +193,5 @@ export const referenceTables = {
     generation: v.number(),
     reason: v.string(),
     createdAt: v.number(),
-  }).index("by_dataset", ["dataset"]),
+  }),
 };

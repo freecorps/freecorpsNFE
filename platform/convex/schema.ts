@@ -156,6 +156,24 @@ export default defineSchema({
       "environment",
     ])
     .index("by_organizationId_and_environment", ["organizationId", "environment"]),
+  /**
+   * The deployment's recovery sweep (#667, `lib/operationRecovery.ts`): one row, the generation
+   * of the chain and its scheduled run. A run of another generation does nothing, so arming twice
+   * never runs two chains.
+   */
+  operationRecovery: defineTable({
+    key: v.literal("sweep"),
+    generation: v.number(),
+    scheduledId: v.optional(v.id("_scheduled_functions")),
+    sweptAt: v.optional(v.number()),
+    /** The generation whose sweep first failed, while the following ones keep failing. */
+    failingSince: v.optional(v.number()),
+    /**
+     * Where the inspection of the other chains goes on (#679, `chainInspection.ts`): the
+     * creation time of the last monitor run and retention row it read; 0 starts over.
+     */
+    chainCursor: v.optional(v.object({ monitors: v.number(), retention: v.number() })),
+  }).index("by_key", ["key"]),
   idempotencyRecords: defineTable({
     organizationId: v.id("organizations"),
     projectId: v.id("projects"),
@@ -308,7 +326,9 @@ export default defineSchema({
     .index("by_organizationId_and_cnpj", ["organizationId", "cnpj"])
     .index("by_organizationId", ["organizationId"])
     // The Freecorps capture workflows find a company by its CNPJ across organizations (#424).
-    .index("by_cnpj", ["cnpj"]),
+    .index("by_cnpj", ["cnpj"])
+    // The invitation's choice finds a company by name among hundreds (#649).
+    .searchIndex("search_name", { searchField: "name", filterFields: ["organizationId"] }),
   companyGrants: defineTable({
     organizationId: v.id("organizations"),
     companyId: v.id("companies"),

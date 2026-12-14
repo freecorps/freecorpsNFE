@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { environmentNames, type ProductEnvironment } from "../lib/deployment";
-import { useNow } from "../lib/product-components";
+import { Refused, downloadFailure, useNow } from "../lib/product-components";
 import { useProductEnvironment } from "../lib/product-environment";
 import { Link, useParams } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
@@ -24,8 +24,65 @@ import {
   StatusBadge,
   type Tone,
 } from "../ui/layout";
+import { EXPORTS_PAGE_SIZE, exportsListArgs } from "../lib/page-queries";
+import {
+  formatBRL,
+  formatCnpj,
+  formatCompetenceLong,
+  formatDateTime,
+  formatInteger,
+  formatMoney,
+  plural,
+} from "../lib/format";
+import { messageForError } from "../lib/errors";
+import { usageAudience, usageMessagesFor, type UsageAudience } from "../billing/usage-messages";
 
-const date = (value: number) => new Date(value).toLocaleString("pt-BR");
+/**
+ * Recusas do pedido de exportação (`createExport` em `platform/convex/exports.ts`). Dois pedidos
+ * no mesmo minuto ou duas exportações em preparo respondem `RATE_LIMITED`: esperar um minuto
+ * resolve o primeiro caso, e o segundo pede o fim de uma delas, na lista. Uma organização
+ * encerrada só exporta enquanto a janela de exportação está aberta, e é ela que recusa aqui.
+ */
+const exportMessages: Record<string, string> = {
+  RATE_LIMITED:
+    "A organização chegou ao limite de exportações: duas por minuto e duas em preparo ao mesmo tempo. Aguarde um minuto, ou o fim de uma exportação em preparo na lista, e solicite de novo.",
+  SCOPE_DENIED: "Seu acesso a esta empresa mudou. Recarregue a página para ver o acesso atual.",
+  ENVIRONMENT_DENIED:
+    "Este ambiente não tem dados para exportar nesta organização. Escolha outro ambiente no topo da página.",
+};
+/**
+ * Só a exportação da organização inteira é de gestores; a de um documento ou das NFS-e de uma
+ * competência, de quem lê a empresa.
+ */
+type Selection = "organization" | "document" | "nfse";
+const selectionMessages: Record<Selection, Record<string, string>> = {
+  organization: {
+    ACCESS_DENIED: "Só proprietários e administradores exportam a organização inteira.",
+    // Only this selection admits a closed organization while its export window is open.
+    ORGANIZATION_CLOSED: "O prazo para exportar os dados desta organização encerrada terminou.",
+  },
+  document: {
+    NOT_FOUND: "Documento indisponível ou seu acesso a ele mudou. Recarregue a página.",
+  },
+  nfse: {
+    NOT_FOUND: "Empresa indisponível ou seu acesso a ela mudou. Recarregue a página.",
+    SCOPE_DENIED:
+      "Seu papel não lê as emissões desta empresa. Proprietários, administradores, operadores e leitores com acesso à empresa exportam.",
+    INVALID_REQUEST: "Escolha um mês de competência válido.",
+    ENVIRONMENT_DENIED: "Este ambiente não tem emissões desta empresa para exportar.",
+  },
+};
+/** Mensagem da recusa de um pedido de exportação, com a orientação de plano pelo papel. */
+export function exportError(error: unknown, selection: Selection, audience?: UsageAudience) {
+  return messageForError(
+    error,
+    { ...usageMessagesFor(audience), ...exportMessages, ...selectionMessages[selection] },
+    // Sem resposta: a chave é preservada, e a retentativa devolve o pedido já aceito.
+    "Não foi possível confirmar o pedido. Confira sua conexão e tente novamente: a mesma solicitação não cria duas exportações.",
+    "O servidor recusou a exportação. Recarregue a página e tente novamente.",
+  );
+}
+
 const states = {
   queued: "Na fila",
   running: "Processando",
@@ -75,9 +132,9 @@ export function ExportDocument({
       setRequested(job.id);
       setKey(crypto.randomUUID());
       return "";
-    } catch {
+    } catch (error) {
       // The key is kept: a retry after a lost answer returns the request already accepted.
-      return "Não foi possível solicitar a exportação. Confira o acesso ou aguarde um minuto e tente de novo.";
+      return exportError(error, "document");
     }
   }
   return (
@@ -112,19 +169,22 @@ export function ExportDocument({
   );
 }
 /** What happened to the request just made, from the live list: queued, ready or failed. */
-function DocumentExportFeedback({
+export function DocumentExportFeedback({
   exportId,
   organizationId,
   organizationSlug,
+  label,
 }: {
   exportId: Id<"documentExports">;
   organizationId: Id<"organizations">;
   organizationSlug: string;
+  /** Nome da exportação no retorno, para quem troca de empresa ou pede outro mês na mesma tela. */
+  label?: string;
 }) {
   const { results } = usePaginatedQuery(
     api.exports.list,
     { organizationId },
-    { initialNumItems: 10 },
+    { initialNumItems: EXPORTS_PAGE_SIZE },
   );
   const job = results.find((row) => row.id === exportId);
   // The package expires while the page is open: the clock turns at `expiresAt`.
@@ -139,16 +199,16 @@ function DocumentExportFeedback({
     return (
       <Callout tone="danger" role="alert">
         <p>
-          A exportação {state === "failed" ? "falhou" : states[state].toLowerCase()}. Nenhuma parte
-          incompleta ficou disponível; solicite outra. {link}
+          {label ?? "A exportação"} {state === "failed" ? "falhou" : states[state].toLowerCase()}.
+          Nenhuma parte incompleta ficou disponível; solicite outra. {link}
         </p>
       </Callout>
     );
   return (
     <p role="status" className="ui-help">
       {state === "succeeded"
-        ? "Exportação pronta para baixar. "
-        : `Exportação solicitada: ${states[state].toLowerCase()}. `}
+        ? `${label ?? "Exportação"} pronta para baixar. `
+        : `${label ?? "Exportação"} solicitada: ${states[state].toLowerCase()}. `}
       {link}
     </p>
   );
@@ -161,13 +221,22 @@ function stateOf(job: ListedJob, clock: number) {
 const partCount = (n: number) => `${n} ${n === 1 ? "parte" : "partes"}`;
 /** O que foi exportado, em termos do usuário; o id interno fica na referência de suporte. */
 export function describeExport(job: ListedJob, organizationName: string) {
+  if (job.selection.kind === "nfse-competence") {
+    const d = job.description;
+    const company =
+      d && "cnpj" in d && d.cnpj ? `${d.companyName}, CNPJ ${formatCnpj(d.cnpj)}` : "";
+    return {
+      title: `XMLs das NFS-e de ${formatCompetenceLong(job.selection.competence)}`,
+      detail: `${company || "Empresa"}: notas da competência, em ZIP, com o relatório de conferência.`,
+    };
+  }
   if (job.selection.kind === "organization")
     return {
       title: "Todos os documentos da organização",
-      detail: `${organizationName}: documentos publicados até ${date(job.createdAt)}.`,
+      detail: `${organizationName}: documentos publicados até ${formatDateTime(job.createdAt)}.`,
     };
   const d = job.description;
-  return d
+  return d && "model" in d && d.model && d.fiscalKey
     ? {
         title: `${modelLabels[d.model]} e histórico`,
         detail: `${d.companyName}, chave ${d.fiscalKey}.`,
@@ -183,8 +252,8 @@ export function Exports({ org }: { org: Organization }) {
     [openId, setOpenId] = useState<Id<"documentExports"> | null>(null);
   const { results, status, loadMore } = usePaginatedQuery(
     api.exports.list,
-    { organizationId: org.id },
-    { initialNumItems: 10 },
+    exportsListArgs({ org }),
+    { initialNumItems: EXPORTS_PAGE_SIZE },
   );
   const [clock, setClock] = useState(Date.now);
   useEffect(() => {
@@ -217,9 +286,9 @@ export function Exports({ org }: { org: Organization }) {
       setRequestedId(job.id);
       setKey(crypto.randomUUID());
       return "";
-    } catch {
+    } catch (error) {
       // A chave é preservada: a retentativa devolve o mesmo pedido se o servidor já o aceitou.
-      return "Não foi possível solicitar. Confira o acesso ou aguarde um minuto e tente novamente.";
+      return exportError(error, "organization", usageAudience(org));
     }
   }
   return (
@@ -260,7 +329,8 @@ export function Exports({ org }: { org: Organization }) {
       <div className="fiscal-stack">
         <p className="ui-help">
           O pacote contém os documentos fiscais da organização. Certificados, senhas e chaves ficam
-          fora da exportação. Para exportar uma nota, abra o detalhe em Documentos.
+          fora da exportação. Para exportar uma nota, abra o detalhe em Documentos. Os XMLs das
+          NFS-e de uma competência, em ZIP e com relatório de conferência, são pedidos em Emissões.
         </p>
         <Disclosure summary="Como abrir os arquivos .jsonl.gz">
           <p>
@@ -360,7 +430,7 @@ function RequestFeedback({
         {state === "queued"
           ? "Exportação solicitada e na fila. O preparo começa em instantes; você pode sair desta tela."
           : state === "running"
-            ? `Processando: ${partCount(job!.parts)} pronta(s) até agora.`
+            ? `Processando: ${partCount(job!.parts)} ${plural(job!.parts, "pronta", "prontas")} até agora.`
             : state === "succeeded"
               ? `Exportação pronta: ${partCount(job!.parts)} para baixar.`
               : state === "revoked"
@@ -406,8 +476,8 @@ function ExportRow({
             className="fiscal-figures"
             items={[
               { key: "environment", term: "Ambiente", value: environmentNames[job.environment] },
-              { key: "created", term: "Solicitada em", value: date(job.createdAt) },
-              { key: "expires", term: "Disponível até", value: date(job.expiresAt) },
+              { key: "created", term: "Solicitada em", value: formatDateTime(job.createdAt) },
+              { key: "expires", term: "Disponível até", value: formatDateTime(job.expiresAt) },
               {
                 key: "parts",
                 term: "Partes preparadas",
@@ -416,11 +486,7 @@ function ExportRow({
               {
                 key: "bytes",
                 term: "Tamanho",
-                value: (
-                  <span className="fiscal-num">
-                    {new Intl.NumberFormat("pt-BR").format(job.bytes)} bytes
-                  </span>
-                ),
+                value: <span className="fiscal-num">{formatInteger(job.bytes)} bytes</span>,
               },
             ]}
           />
@@ -441,6 +507,9 @@ function ExportRow({
               ) : null}
             </p>
           </Disclosure>
+          {job.conference && job.selection.kind === "nfse-competence" ? (
+            <Conference conference={job.conference} competence={job.selection.competence} />
+          ) : null}
           {state === "failed" ? (
             <Callout tone="danger" role="alert">
               <p>
@@ -477,12 +546,23 @@ function ExportRow({
               try {
                 await revoke({ exportId: job.id });
                 return "";
-              } catch {
-                return "Não foi possível revogar. Confira seu acesso e tente novamente.";
+              } catch (error) {
+                return messageForError(
+                  error,
+                  { NOT_FOUND: "Esta exportação não está mais disponível. Recarregue a página." },
+                  "Não foi possível revogar. Confira sua conexão e tente novamente.",
+                  "O servidor recusou a revogação. Recarregue a página e tente novamente.",
+                );
               }
             }}
           />
-          {opened && available ? <Parts exportId={job.id} /> : null}
+          {opened && available ? (
+            job.selection.kind === "nfse-competence" ? (
+              <NfseParts exportId={job.id} competence={job.selection.competence} />
+            ) : (
+              <Parts exportId={job.id} />
+            )
+          ) : null}
         </div>
       </Card>
     </li>
@@ -497,45 +577,17 @@ function Parts({ exportId }: { exportId: Id<"documentExports"> }) {
   const ticket = useMutation(api.exportDownloads.ticket);
   const [busy, setBusy] = useState<string | null>(null),
     [error, setError] = useState("");
-  const active = useRef(true),
-    controller = useRef<AbortController | null>(null);
-  useEffect(() => {
-    active.current = true;
-    return () => {
-      active.current = false;
-      controller.current?.abort();
-    };
-  }, []);
+  const { active, controller } = useDownloadLifetime();
   async function download(part: (typeof results)[number]) {
     setBusy(part.id);
     setError("");
     controller.current = new AbortController();
     try {
-      const grant = await ticket({ partId: part.id });
+      const bytes = await fetchPart(ticket, part, controller.current.signal);
       if (!active.current) return;
-      const response = await fetch(`${import.meta.env.VITE_API_URL}/v1/export-download`, {
-        headers: { "X-Download-Token": grant.token },
-        signal: controller.current.signal,
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error();
-      const bytes = await response.arrayBuffer();
-      const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) =>
-        b.toString(16).padStart(2, "0"),
-      ).join("");
-      if (hash !== part.sha256 || bytes.byteLength !== part.size) throw new Error();
-      if (!active.current) return;
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/gzip" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `export-${exportId}-${part.sequence}.jsonl.gz`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
-      if (active.current)
-        setError(
-          "Download indisponível. O prazo ou seu acesso pode ter mudado. Tente novamente para obter um novo ticket.",
-        );
+      save([bytes], "application/gzip", `export-${exportId}-${part.sequence}.jsonl.gz`);
+    } catch (failure) {
+      if (active.current) setError(downloadError(failure));
     } finally {
       if (active.current) setBusy(null);
     }
@@ -579,6 +631,259 @@ function Parts({ exportId }: { exportId: Id<"documentExports"> }) {
               Mais arquivos
             </Button>
           </div>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+type Ticket = ReturnType<typeof useMutation<typeof api.exportDownloads.ticket>>;
+type PartFile = { id: Id<"exportParts">; sha256: string; size: number };
+/** Bytes of one part, through a one-minute ticket, after checking its size and SHA-256. */
+async function fetchPart(ticket: Ticket, part: PartFile, signal: AbortSignal) {
+  const grant = await ticket({ partId: part.id });
+  const response = await fetch(`${import.meta.env.VITE_API_URL}/v1/export-download`, {
+    headers: { "X-Download-Token": grant.token },
+    signal,
+    cache: "no-store",
+  });
+  // The route charges the download quota and answers in the public vocabulary.
+  if (!response.ok) throw await downloadFailure(response, "arquivo");
+  const bytes = await response.arrayBuffer();
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
+  if (hash !== part.sha256 || bytes.byteLength !== part.size) throw new Error();
+  return bytes;
+}
+function save(chunks: ArrayBuffer[], type: string, name: string) {
+  const url = URL.createObjectURL(new Blob(chunks, { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+/** The ticket answers with a code, the route with its JSON body; a corrupted transfer has neither. */
+function downloadError(failure: unknown) {
+  return failure instanceof Refused
+    ? failure.message
+    : messageForError(
+        failure,
+        {
+          NOT_FOUND: "O prazo desta exportação terminou ou seu acesso mudou. Recarregue a página.",
+          RATE_LIMITED: "Muitos downloads em sequência. Aguarde um minuto e tente novamente.",
+        },
+        "Download indisponível. O prazo ou seu acesso pode ter mudado. Tente novamente para obter um novo ticket.",
+      );
+}
+/** Leaving the screen aborts the transfer and drops its result. */
+function useDownloadLifetime() {
+  const active = useRef(true),
+    controller = useRef<AbortController | null>(null);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      controller.current?.abort();
+    };
+  }, []);
+  return { active, controller };
+}
+
+type Conference = NonNullable<ListedJob["conference"]>;
+/** The report's summary, persisted when the NFS-e export ended (#746). */
+function Conference({ conference, competence }: { conference: Conference; competence: string }) {
+  const totals = conference.totals.filter((row) => row.situation === "authorized");
+  if (conference.notes === 0)
+    return (
+      <Callout tone="info">
+        <p>
+          Nenhuma NFS-e com competência em {formatCompetenceLong(competence)} nesta empresa e
+          ambiente.
+        </p>
+      </Callout>
+    );
+  return (
+    <div className="fiscal-stack">
+      <DescriptionList
+        className="fiscal-figures"
+        items={[
+          { key: "notes", term: "Notas na competência", value: count(conference.notes) },
+          { key: "authorized", term: "Autorizadas", value: count(conference.authorized) },
+          { key: "cancelled", term: "Canceladas", value: count(conference.cancelled) },
+          { key: "processing", term: "Aguardando o fisco", value: count(conference.processing) },
+          { key: "rejected", term: "Rejeitadas", value: count(conference.rejected) },
+          // Só aparecem quando há o que conferir; o aviso abaixo explica o lote incompleto.
+          ...(conference.cancellationPending
+            ? [
+                {
+                  key: "cancellationPending",
+                  term: "Cancelamentos aguardando o fisco",
+                  value: count(conference.cancellationPending),
+                },
+              ]
+            : []),
+          ...(conference.unavailable
+            ? [
+                {
+                  key: "unavailable",
+                  term: "Sem XML no ZIP",
+                  value: count(conference.unavailable),
+                },
+              ]
+            : []),
+          ...totals.map((row) => ({
+            key: `total-${row.currency}`,
+            term:
+              row.currency === "BRL" ? "Total autorizado" : `Total autorizado em ${row.currency}`,
+            value: (
+              <span className="fiscal-num">
+                {row.currency === "BRL"
+                  ? formatBRL(row.brl)
+                  : `${formatMoney(row.amount, row.currency)} (${formatBRL(row.brl)})`}
+              </span>
+            ),
+          })),
+        ]}
+      />
+      {conference.complete ? null : (
+        <Callout tone="warning">
+          <p>
+            Lote incompleto:{" "}
+            {[
+              conference.processing
+                ? `${conference.processing} ${plural(conference.processing, "nota aguarda", "notas aguardam")} o fisco`
+                : "",
+              conference.cancellationPending
+                ? `${conference.cancellationPending} ${plural(conference.cancellationPending, "cancelamento aguarda", "cancelamentos aguardam")} o fisco`
+                : "",
+              conference.unavailable
+                ? `${conference.unavailable} ${plural(conference.unavailable, "nota está", "notas estão")} sem XML no ZIP`
+                : "",
+            ]
+              .filter(Boolean)
+              .join("; ")}
+            . Confira as observações do relatório antes de enviar à contabilidade, ou solicite outra
+            exportação depois que o fisco responder.
+          </p>
+        </Callout>
+      )}
+    </div>
+  );
+}
+const count = (n: number) => <span className="fiscal-num">{formatInteger(n)}</span>;
+
+/**
+ * The files of an NFS-e export: one ZIP per prepared part, with the XMLs, and the conference
+ * report, whose fragments are joined in sequence into one CSV after each one is checked.
+ */
+function NfseParts({
+  exportId,
+  competence,
+}: {
+  exportId: Id<"documentExports">;
+  competence: string;
+}) {
+  const { results, status, loadMore } = usePaginatedQuery(
+    api.exports.parts,
+    { exportId },
+    { initialNumItems: 50 },
+  );
+  // The report needs every fragment: the list keeps loading until the last one.
+  useEffect(() => {
+    if (status === "CanLoadMore") loadMore(50);
+  }, [status, loadMore]);
+  const ticket = useMutation(api.exportDownloads.ticket);
+  const [busy, setBusy] = useState<string | null>(null),
+    [error, setError] = useState("");
+  const { active, controller } = useDownloadLifetime();
+  // In sequence, whatever order the query returns: the report's fragments join only this way.
+  const inOrder = [...results].sort((a, b) => a.sequence - b.sequence);
+  const zips = inOrder.filter((part) => part.format === "zip");
+  const report = inOrder.filter((part) => part.format === "csv");
+  const loaded = status === "Exhausted";
+  async function download(id: string, parts: PartFile[], type: string, name: string) {
+    setBusy(id);
+    setError("");
+    controller.current = new AbortController();
+    try {
+      const chunks = [];
+      for (const part of parts)
+        chunks.push(await fetchPart(ticket, part, controller.current.signal));
+      if (!active.current) return;
+      save(chunks, type, name);
+    } catch (failure) {
+      if (active.current) setError(downloadError(failure));
+    } finally {
+      if (active.current) setBusy(null);
+    }
+  }
+  return (
+    <Card flat title="Arquivos para download" headingLevel={3}>
+      <div className="fiscal-stack">
+        <p className="ui-help">
+          O relatório lista cada nota da competência, com a situação, os valores e o arquivo no ZIP.
+          Os XMLs são os originais preservados, sem alteração; o download confere o SHA-256 de cada
+          arquivo antes de salvar.
+        </p>
+        {!loaded ? <SkeletonBlock label="Carregando arquivos…" lines={2} /> : null}
+        {error ? (
+          <Callout tone="danger" role="alert">
+            <p>{error}</p>
+          </Callout>
+        ) : null}
+        {loaded ? (
+          <ul className="fiscal-list">
+            <li className="fiscal-key">
+              <Button
+                size="sm"
+                icon="download"
+                loading={busy === "report"}
+                loadingLabel="Conferindo…"
+                disabled={busy !== null || !report.length}
+                onClick={() =>
+                  void download(
+                    "report",
+                    report,
+                    "text/csv;charset=utf-8",
+                    `nfse-${competence}-conferencia.csv`,
+                  )
+                }
+              >
+                Baixar relatório de conferência (.csv)
+              </Button>
+            </li>
+            {zips.map((part, index) => (
+              <li key={part.id} className="fiscal-key">
+                <Button
+                  size="sm"
+                  icon="download"
+                  loading={busy === part.id}
+                  loadingLabel="Conferindo…"
+                  disabled={busy !== null}
+                  onClick={() =>
+                    void download(
+                      part.id,
+                      [part],
+                      "application/zip",
+                      zips.length === 1
+                        ? `nfse-${competence}-xml.zip`
+                        : `nfse-${competence}-xml-parte-${index + 1}.zip`,
+                    )
+                  }
+                >
+                  {zips.length === 1
+                    ? "Baixar XMLs (.zip)"
+                    : `Baixar XMLs, parte ${index + 1} de ${zips.length} (.zip)`}
+                </Button>
+                <code title="SHA-256">{part.sha256}</code>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {loaded && !zips.length ? (
+          <p className="ui-help">Nenhum XML nesta competência: o relatório mostra o que houve.</p>
         ) : null}
       </div>
     </Card>

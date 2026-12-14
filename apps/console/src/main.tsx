@@ -5,13 +5,12 @@ import { RouterProvider } from "@tanstack/react-router";
 import { authClient } from "./session/auth";
 import { convex } from "./lib/convex-client";
 import { settledEarlyToken } from "./session/session-boot";
+import { BootNotice, readBootNotice } from "./session/boot-notice";
 import { captureInvitationLink } from "./session/session-handoff";
 import { router } from "./routes";
-import "@fontsource/geist/latin-400.css";
-import "@fontsource/geist/latin-500.css";
-import "@fontsource/geist/latin-600.css";
-import "@fontsource/geist-mono/latin-400.css";
-import "@fontsource/geist-mono/latin-500.css";
+import { installErrorReporting } from "./lib/error-report";
+// As mesmas fontes, nos mesmos endereços, da landing e dos guias (#574).
+import "./ui/fonts.css";
 // Tokens primeiro (declaram a camada `ui`), depois a base e os componentes.
 import "./ui/tokens.css";
 import "./ui/ui.css";
@@ -40,27 +39,34 @@ import { applyTheme } from "./ui/theme";
 // nenhuma outra, então chegar depois do resto não muda a cascata.
 if (import.meta.env.DEV) void import("./dev/component-reference.css");
 
+// Erros fora do React chegam ao operador com a rota-modelo, nunca o endereço (#665).
+installErrorReporting(() => router.state.matches.at(-1)?.routeId);
+
 // public/theme.js já aplicou o tema; aqui só a meta theme-color e o color-scheme definitivos.
 applyTheme();
 
 // The invitation link carries its code in the fragment: keep it in memory, out of the address.
 if (typeof window !== "undefined") captureInvitationLink(window.location, window.history);
 
+const root = document.getElementById("root")!;
+// The notice of console.html, the first paint while this code downloads (boot-notice.tsx).
+const bootNotice = readBootNotice(root);
 // With a session in this browser, its Convex token was asked while this code downloaded
 // (session-boot.ts): the provider starts authenticated by it and confirms the session meanwhile.
 // Any failure of that head start renders without the token, never leaves the page blank.
 void settledEarlyToken()
   .catch(() => null)
-  .then((initialToken) =>
-    createRoot(document.getElementById("root")!).render(
+  .then((initialToken) => {
+    createRoot(root).render(
       <StrictMode>
         <ConvexBetterAuthProvider
           client={convex}
           authClient={authClient}
           initialToken={initialToken}
         >
+          <BootNotice router={router} notice={bootNotice} />
           <RouterProvider router={router} />
         </ConvexBetterAuthProvider>
       </StrictMode>,
-    ),
-  );
+    );
+  });

@@ -39,8 +39,7 @@ export const stripeTables = {
     updatedAt: v.number(),
   })
     .index("by_projectId_and_companyId_and_environment", ["projectId", "companyId", "environment"])
-    .index("by_companyId_and_environment", ["companyId", "environment"])
-    .index("by_organizationId", ["organizationId"]),
+    .index("by_companyId_and_environment", ["companyId", "environment"]),
   /**
    * One row per Stripe event received with a valid signature, deduplicated by the Stripe event id.
    * Holds what Stripe said about the customer (personal data: retention `closure`).
@@ -64,6 +63,11 @@ export const stripeTables = {
     /** Taker completed by a person in the console; wins over what Stripe sent. */
     taker: v.optional(issuanceTaker),
     completedBy: v.optional(v.string()),
+    /**
+     * Person who released a charge the connection's scope could not tell apart (#745): mixed
+     * products, lines left out, or a checkout with no lines. Without it, such a charge never issues.
+     */
+    scopeConfirmedBy: v.optional(v.string()),
     issuanceId: v.optional(v.id("issuances")),
     /**
      * New issuance after a rejected one: the idempotency key becomes `stripe:{id}:{attempt}`,

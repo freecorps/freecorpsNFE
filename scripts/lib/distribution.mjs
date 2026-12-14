@@ -23,7 +23,9 @@ export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex"
 // renamed to @freecorps/freecorpsnfe-sdk on #72, was accepted again under that name
 // on #73, on 2026-11-03, for the hash in docs/v1.0/evidence/73/2026-11-03. Its 0.2.0,
 // with the per-resource methods, is accepted on #149 for the hash recorded in
-// docs/v1.0/evidence/149/2026-12-08; the other packages stay on 0.1.0.
+// docs/v1.0/evidence/149/2026-12-08. Its 0.3.0, with contract 9.0.0 and the tolerant reading
+// of #659, is accepted on #659 for the hash in docs/v1.0/evidence/659/2026-12-12; the other
+// packages stay on 0.1.0.
 // The legal reviews and the XSD permission were replaced by the maintainer
 // decisions of 2026-10-20; the schemas still have to match their manifest.
 const acceptance = {
@@ -31,11 +33,11 @@ const acceptance = {
   record: "docs/v1.0/evidence/83/2026-11-01/README.md",
 };
 const acceptanceRecords = {
-  "@freecorps/freecorpsnfe-sdk": "docs/v1.0/evidence/149/2026-12-08/README.md",
+  "@freecorps/freecorpsnfe-sdk": "docs/v1.0/evidence/659/2026-12-12/README.md",
 };
 // Accepted version per package: accepting a new version of one package does not touch the others.
 const acceptedVersions = new Map([
-  ["@freecorps/freecorpsnfe-sdk", "0.2.0"],
+  ["@freecorps/freecorpsnfe-sdk", "0.3.0"],
   ["@freecorps/fiscal-core", "0.1.0"],
   ["@freecorps/fiscal-nfe", "0.1.0"],
   ["@freecorps/fiscal-nfse", "0.1.0"],
@@ -43,7 +45,7 @@ const acceptedVersions = new Map([
 /**
  * The version of a package the maintainer accepted for publication, or null. A later version
  * is prepared private, without publishConfig, until its own acceptance updates this record,
- * as the SDK 0.2.0 of #149 did (docs/operacao/release.md).
+ * as the SDK 0.2.0 of #149 and 0.3.0 of #659 did (docs/operacao/release.md).
  * @param {string} name
  */
 export const acceptedVersion = (name) => acceptedVersions.get(name) ?? null;
@@ -121,7 +123,7 @@ export function checkPackageFiles(entries, expectedName, corpus) {
   const licenses = packageLicenses;
   const paths = new Set();
   const allowed =
-    /^(?:package\.json|README\.md|LICENSE(?:-MIT)?|NOTICE|LICENSING\.md|THIRD_PARTY_NOTICES\.txt|schemas\/(?:cte\/)?manifest\.json|(?:dist|types)\/[\w./-]+\.(?:js|mjs|cjs|ts|json)|(?:index|webhooks)\.js)$/;
+    /^(?:package\.json|README\.md|LICENSE(?:-MIT)?|NOTICE|LICENSING\.md|THIRD_PARTY_NOTICES\.txt|schemas\/(?:cte\/|cte-distribution\/)?manifest\.json|(?:dist|types)\/[\w./-]+\.(?:js|mjs|cjs|ts|json)|(?:index|webhooks)\.js)$/;
   for (const { path, bytes } of entries) {
     if (
       !allowed.test(path) ||

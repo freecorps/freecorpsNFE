@@ -1,7 +1,19 @@
-> **Versão 1.5 publicada em 09/12/2026.** O texto em vigor é o arquivo
+> **Versão 1.8 publicada em 13/12/2026.** O texto atual é o arquivo
+> [`termos-de-uso-2026-12-13.md`](../termos/arquivo/termos-de-uso-2026-12-13.md),
+> com a [cláusula de operadora](OPERADORA-DRAFT.md) no fim. Ela descreve a
+> subida do anual para qualquer plano anual maior, inclusive do Essencial, e
+> chama o console de painel e a dona das chaves de projeto
+> ([versão 1.8](#versão-18-de-13122026)). A 1.7,
+> [`termos-de-uso-2026-12-12.md`](../termos/arquivo/termos-de-uso-2026-12-12.md),
+> foi publicada em 12/12/2026 e troca o plano Gratuito pelo plano Sandbox, só
+> de teste, e leva a Produção aos planos pagos, a partir do Essencial
+> ([versão 1.7](#versão-17-de-12122026)). A 1.6,
+> [`termos-de-uso-2026-12-11.md`](../termos/arquivo/termos-de-uso-2026-12-11.md),
+> foi publicada em 11/12/2026 e descreve a emissão real de NFS-e e os modelos
+> novos da importação ([versão 1.6](#versão-16-de-11122026)). A 1.5,
 > [`termos-de-uso-2026-12-09.md`](../termos/arquivo/termos-de-uso-2026-12-09.md),
-> com a [cláusula de operadora](OPERADORA-DRAFT.md) no fim. Ela traz a guarda
-> só com a conta ativa ([decisão](#decisão-de-09122026)). A 1.4,
+> foi publicada em 09/12/2026 e traz a guarda só com a conta ativa
+> ([decisão](#decisão-de-09122026)). A 1.4,
 > [`termos-de-uso-2026-11-09.md`](../termos/arquivo/termos-de-uso-2026-11-09.md),
 > foi publicada em 09/11/2026 e troca a Blacksmith pelo GitHub nos itens 7 e 8
 > da cláusula. A 1.3,
@@ -28,13 +40,13 @@ infraestrutura própria segue a licença do repositório
 
 | Seção | Fonte                                                                                                                                                                                                    |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | [README](../../README.md#o-que-dá-para-fazer), [ACCEPTANCE.md](ACCEPTANCE.md#capacidades-e-limites), [ISSUANCE.md](../plataforma/ISSUANCE.md), [LAUNCH.md](LAUNCH.md) e ADR 0007, §3                     |
-| 2     | [ADR 0007](../adr/0007-captura-fiscal-no-site.md), §1 e §2, e a tabela "Efeito" de [CAPTURE.md](../plataforma/CAPTURE.md#liberação-fiscal-no-site)                                                       |
+| 1     | [README](../../README.md#o-que-dá-para-fazer), [ACCEPTANCE.md](ACCEPTANCE.md#capacidades-e-limites), [ISSUANCE.md](../plataforma/ISSUANCE.md), [LAUNCH.md](LAUNCH.md), ADR 0007, §3, e ADR 0013          |
+| 2     | [ADR 0007](../adr/0007-captura-fiscal-no-site.md), §1 e §2, a tabela "Efeito" de [CAPTURE.md](../plataforma/CAPTURE.md#liberação-fiscal-no-site) e [ADR 0013](../adr/0013-emissao-fiscal-no-site.md)     |
 | 3     | [ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md), [PROJECTS.md](../plataforma/PROJECTS.md) e [ACCOUNT-EMAIL.md](../plataforma/ACCOUNT-EMAIL.md)                                                        |
 | 4     | [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), §6, [USAGE.md](../plataforma/USAGE.md#admissão-e-recuperação)                                                                                    |
 | 5     | [USAGE.md](../plataforma/USAGE.md#plano-e-autorização) e [EXPORTS.md](../plataforma/EXPORTS.md): a exportação não depende de plano nem de cota                                                           |
 | 6     | D04 e D05 em [RETENTION.md](../plataforma/RETENTION.md#proposta-operacional-de-06102026): RPO e RTO são metas internas, "não é SLA contratado"; [OPERATIONS.md](../plataforma/OPERATIONS.md)             |
-| 8     | `captureRelease.set` e a [retirada de emergência](../operacao/captura-fiscal.md)                                                                                                                         |
+| 8     | `captureRelease.set`, `issuanceFiscal.set` e as retiradas de emergência da [captura](../operacao/captura-fiscal.md) e da [emissão](../plataforma/ISSUANCE.md#liberação-da-emissão-real)                  |
 | 9     | [Encerramento implementado](../plataforma/RETENTION.md#encerramento-implementado-d01), [Minha conta](../plataforma/RIGHTS.md#exclusão-de-conta) e [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md) |
 
 ## Decisões de 28/10/2026
@@ -188,3 +200,110 @@ dessas organizações espera o "vai" do dono
 [runbook](../operacao/expurgo-encerrados.md)). A publicação
 segue a seção 11: aviso por e-mail e no console, e 30 dias para o aceite, até
 08/01/2027.
+
+## Versão 1.6, de 11/12/2026
+
+A [#703](https://github.com/freecorps/freecorpsNFE/issues/703) mostrou que a
+1.5 descreve um serviço menor do que o de hoje. A 1.6 corrige a descrição sem
+mudar prazos, preços, guarda nem cobrança; o texto segue para aprovação do
+dono na PR, sem revisão jurídica. Cada mudança e a fonte que a sustenta:
+
+| Onde                                | Mudança                                                                                                                  | Fonte                                                                                                                                                          |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Título e seção 1                    | Nome comercial Freecorps Fiscal                                                                                          | [ARQUITETURA.md](../ARQUITETURA.md), "Marca e distribuição", decisão de 18/10/2026                                                                             |
+| Seção 1, importação                 | NFC-e 65, CT-e 57 e CT-e OS 67, além da NF-e 55                                                                          | `documentModel` em `packages/contracts/src/external.ts` (#540, #560)                                                                                           |
+| Seção 1, emissão                    | Sandbox sem validade fiscal; Produção pela Sefin Nacional, com validade, para a empresa que libera no console            | [ISSUANCE.md](../plataforma/ISSUANCE.md#ambientes-e-transporte), `PRODUCTION_ORIGINS` em `issuanceWorker.ts`, ADR 0013 e os termos `emissao-fiscal-2026-12-06` |
+| Seção 1, fora do serviço            | Sai "emissão de nota com validade fiscal"; entram NF-e, NFC-e e CT-e e a escolha de alíquotas e classificação            | A emissão usa os dados que a empresa informa ([ISSUANCE.md](../plataforma/ISSUANCE.md#issuanceinput)); a captura é só da distribuição de NF-e                  |
+| Seção 2                             | Produção também para a empresa que liberou a emissão real                                                                | `requireProductionGate` em `issuance.ts` e `environmentIsolation.test.ts`                                                                                      |
+| Seção 4                             | Emitir só por empresa representada; conferir os dados da NFS-e antes de emitir                                           | Termos da emissão, segundo parágrafo                                                                                                                           |
+| Seção 4, segurança                  | Canal `seguranca@nfe.freecorps.com.br`                                                                                   | `apps/console/public/.well-known/security.txt` e [SECURITY.md](../../SECURITY.md)                                                                              |
+| Seção 5A                            | "Upgrade" e "Downgrade" viram "Mudança para um plano maior" e "menor"                                                    | Só redação                                                                                                                                                     |
+| Seções 6 e 10                       | O fisco na emissão; a Sefin Nacional e os dados das notas pedidas pelo cliente                                           | [ISSUANCE.md](../plataforma/ISSUANCE.md#transmissão-e-reconciliação)                                                                                           |
+| Seção 8                             | Suspensão da emissão real; ela para também cancelamento e novas tentativas                                               | `emergency_withdraw` em [ISSUANCE.md](../plataforma/ISSUANCE.md#liberação-da-emissão-real)                                                                     |
+| Cláusula, itens 1 a 4               | Emissão e cancelamento a pedido do cliente; DPS e DANFSe; os modelos novos; o fisco como autoridade                      | [ISSUANCE.md](../plataforma/ISSUANCE.md#documento-emitido-artefatos-uso-e-auditoria)                                                                           |
+| Seções 1 e 4, cláusula, itens 3 e 4 | Conexão Stripe: emissão automática a cada pagamento avisado, configurações a conferir e os dados dos clientes do cliente | [STRIPE.md](../plataforma/STRIPE.md) e `stripeEvents.taker` em `platform/convex/lib/stripeSchema.ts`                                                           |
+| Cláusula, item 12, e anexo          | Auditoria da emissão; parada geral da emissão; verificação em duas etapas opcional                                       | `issuanceEvents`, `FNFE_ISSUANCE_FISCAL` e o plugin `twoFactor` em `platform/convex/auth.ts`                                                                   |
+
+A emissão de NFS-e é medida (`issuances`) sem cota de plano, e a seção 5
+continua sem citá-la entre as cotas. A publicação segue a seção 11: o aviso
+por e-mail sai na publicação, e as organizações que já existiam têm até
+10/01/2027, meia-noite de Brasília, para aceitar, inclusive as que ainda não
+tinham aceitado a 1.5. Os prazos que a 1.5 trouxe continuam contados de
+08/01/2027 (`DELINQUENCY_EFFECTIVE_AT` e `FREE_IDLE_FROM`): a 1.6 repete
+essas regras sem mudá-las.
+
+## Versão 1.7, de 12/12/2026
+
+A [#708](https://github.com/freecorps/freecorpsNFE/issues/708) trocou o plano
+de entrada: o dono decidiu em 11/12/2026 que o antigo Gratuito vira o plano
+Sandbox, a R$ 0 e só para teste, e que a Produção passa a pedir um plano pago,
+a partir do Essencial, de R$ 50 por mês no cartão (PR
+[#721](https://github.com/freecorps/freecorpsNFE/pull/721)). A 1.6 ainda
+falava do Gratuito nas seções 5 e 9. A 1.7 muda só isso; o texto segue para
+aprovação do dono na PR, sem revisão jurídica
+([#719](https://github.com/freecorps/freecorpsNFE/issues/719)). Cada mudança
+e a fonte que a sustenta:
+
+| Onde                           | Mudança                                                                                                                                          | Fonte                                                                                                                                                           |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Seção 5, primeiro parágrafo    | O plano Sandbox no lugar do Gratuito; os planos pagos começam no Essencial; o mês civil UTC vale para o Sandbox                                  | `PLATFORM_PLANS` em `platform/convex/lib/planCatalog.ts` (`free` com o nome Sandbox, `essential` pago) e [ADR 0012](../adr/0012-periodo-por-aniversario.md)     |
+| Seção 5, parágrafo novo        | O Sandbox não tem custo e não admite importação, captura nem emissão novas em Produção; para isso, plano pago ou atribuído que inclua a Produção | `notes: 0` do Sandbox, `requireNotes`, `capturePlanMissing` e `requireProductionPlan` em `platform/convex/lib/usageCore.ts`; [USAGE.md](../plataforma/USAGE.md) |
+| Seção 5, medição               | A captura sem plano pede plano com cotas que incluam a Produção, não mais "inclusive o Gratuito"                                                 | `capturePlanMissing`, que recusa também o Sandbox                                                                                                               |
+| Seção 5, prazo e multiplicação | "Sem prazo de teste" e a proibição de multiplicar o plano gratuito passam ao Sandbox                                                             | Decisão da #708: o Sandbox fica sem custo e sem vencimento                                                                                                      |
+| Seção 9, guarda                | A guarda com a conta ativa cita o plano Sandbox no lugar do Gratuito                                                                             | [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), §1                                                                                                      |
+| Seção 9, inatividade           | O encerramento por 12 meses sem atividade vale para a organização com dados de Produção no plano Sandbox ou sem plano                            | `refusal` do tipo `free_idle` em `platform/convex/sandboxClosure.ts` e [Gratuito parado](../plataforma/ORGANIZATIONS.md#gratuito-parado)                        |
+
+O preço do Essencial fica fora do texto, como o dos outros planos: vale o que
+o console mostra na contratação (seção 5). A seção 5A não muda: o Essencial
+segue as regras dos planos pagos, e o anual dele ainda não está à venda
+([BILLING.md](../plataforma/BILLING.md)). Uma linha de plano gravada antes da #708 mantém os
+limites da ativação ([USAGE.md](../plataforma/USAGE.md)); a única
+organização no antigo Gratuito com Produção é a da própria Freecorps.
+
+A 1.7 descreve o catálogo da #721: a PR dos termos só é mergeada depois dela,
+no dia em que entra no console, porque `since` conta os 30 dias. A publicação
+segue a seção 11: o aviso por e-mail sai na publicação, e as organizações que
+já existiam têm até 11/01/2027, meia-noite de Brasília, para aceitar,
+inclusive as que ainda não tinham aceitado a 1.6. Os prazos que a 1.5 trouxe
+continuam contados de 08/01/2027 (`DELINQUENCY_EFFECTIVE_AT` e
+`FREE_IDLE_FROM`).
+
+## Versão 1.8, de 13/12/2026
+
+A PR [#724](https://github.com/freecorps/freecorpsNFE/pull/724) pôs à venda o
+Essencial anual e deixou o anual subir para qualquer plano anual maior, mais
+de uma vez no mesmo período. A 1.7 só descrevia a subida do Intermediário
+para o Grande, e o arrependimento devolvia "o período e a renovação ao
+Intermediário", errado para quem saiu do Essencial. A 1.8 também aplica aos
+termos a troca de nomes da
+[#736](https://github.com/freecorps/freecorpsNFE/issues/736): a pessoa lê
+"painel", e "projeto" nomeia a dona das chaves. O texto segue para aprovação
+do dono na PR, sem revisão jurídica. Cada mudança e a fonte que a sustenta:
+
+| Onde                                  | Mudança                                                                                                                                                                                                                              | Fonte                                                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Seção 5A, mudança para um plano maior | O anual sobe para qualquer anual maior (Essencial para Intermediário ou Grande; Intermediário para Grande), pela diferença dos anuais a partir do plano do mês em curso, mais de uma vez                                             | `termUpgradeCents` e `upgradeTerm`; [Upgrade do anual](../plataforma/BILLING.md#upgrade-do-anual)                       |
+| Seção 5A, arrependimento              | Cada mudança desfeita em 7 dias volta ao plano anterior a ela, da última para a primeira, cada uma no próprio prazo; a renovação volta junto só se ainda não foi cobrada (`undoTermUpgrade` só troca o preço com `endsAt` no futuro) | `plans:undoTermUpgrade`; [Rescisão do anual](../plataforma/BILLING.md#rescisão-do-anual)                                |
+| Seção 5A, reembolso depois dos 7 dias | Antes da conta dos meses usados, voltam inteiras as mudanças ainda nos 7 dias, da última para a primeira; a mais recente fora do prazo não volta, e as devolvidas saem do total (`rescindOne` em `platform/convex/lib/planCore.ts`)  | `termRescission` em `platform/convex/lib/planTerms.ts`; [Rescisão do anual](../plataforma/BILLING.md#rescisão-do-anual) |
+| Todo o texto                          | "Painel" no lugar de "console"                                                                                                                                                                                                       | [#672](https://github.com/freecorps/freecorpsNFE/issues/672) e #736                                                     |
+| Seção 9 e item 11 da cláusula         | O encerramento desativa os projetos, os webhooks e as conexões Stripe e revoga as chaves; "projetos" no lugar de "integrações" na lista do que é apagado                                                                             | `organizationClosure.revoke` em `platform/convex/organizationClosure.ts`                                                |
+| Item 5 da cláusula e anexo técnico    | "Painel de administração do Convex" no lugar de "painel do deployment", para não confundir com o painel do cliente                                                                                                                   | Item 7 da cláusula, que já nomeia o Convex                                                                              |
+
+A soma de duas subidas no mesmo mês "não passa" da subida direta, em vez de "é igual": cada cobrança arredonda para baixo, e só com os preços atuais a soma bate ao centavo.
+
+O prazo de 7 dias é conferido quando a equipe desfaz a mudança ou rescinde (`withinWithdrawal` com o instante da ação), não quando o cliente pede; a 1.8 não muda isso, que vale desde a 1.0 também para a cobrança anual.
+
+Os preços continuam fora do texto, salvo o exemplo do Intermediário que já
+estava na 1.7: vale o que o painel mostra na contratação (seção 5). A 1.8
+precisa entrar no console no dia de `since`, porque ele conta os 30 dias da
+seção 11: se a PR for mergeada em outro dia, o arquivo, a versão e as datas
+mudam para o dia da publicação. As organizações que já existiam têm até
+12/01/2027, meia-noite de Brasília, para aceitar, inclusive as que ainda não
+tinham aceitado a 1.7. Os prazos que a 1.5 trouxe continuam contados de
+08/01/2027 (`DELINQUENCY_EFFECTIVE_AT` e `FREE_IDLE_FROM`).
+
+A política de privacidade recebe a mesma troca de nomes na 1.4, publicada
+junto, de 13/12/2026, sem mudar o tratamento
+([versão 1.4](PRIVACY-DRAFT.md#versão-14-de-13122026)). O dono decidiu em
+12/12/2026 publicar a troca agora, e não esperar outro motivo, como a #736
+previa; a #774, que trazia a 5A, foi juntada a esta PR (#756).

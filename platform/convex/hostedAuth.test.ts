@@ -7,7 +7,15 @@ import {
   recipientAllowed,
 } from "../account-policy.mjs";
 import { accountSenderName } from "./lib/accountMail";
+import {
+  ACCOUNT_MAIL_PER_DAY,
+  SIGN_IN_PER_ACCOUNT,
+  SIGN_IN_PER_ACCOUNT_IP,
+} from "./lib/authRequest";
 import { platformTest, type PlatformTest } from "../../tests/helpers/platform";
+import { totpCode, totpSecret } from "../../tests/helpers/totp";
+import { transactionLedger } from "../../tests/helpers/transactionLedger";
+import { capSessionRenewal, SESSION_MAX_AGE } from "./auth";
 
 const origin = "https://freecorpsnfe-validation.freecorps.workers.dev";
 const site = "https://modest-seal-118.convex.site";
@@ -242,6 +250,44 @@ it("refuses unsigned calls, forged IPs and foreign origins before creating an ac
     "Local mailbox unavailable",
   );
 });
+// A hundred password checks reach the account-wide ceiling; under the parallel suite they take
+// longer than the default 30 seconds.
+it("limits password sign-ins per account and IP range, under an account-wide ceiling", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 11, 10, 3));
+  try {
+    const t = platformTest();
+    const otp = await signup(t);
+    expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+    const signIn = async (ip: string, input = { email, password: "wrong-password-1" }) =>
+      (await request(t, "/sign-in/email", input, ip)).status;
+    // One address spends its share of the account, a minute's IP window at a time.
+    const attacker = "198.51.100.1";
+    const statuses: number[] = [];
+    for (let i = 1; i <= SIGN_IN_PER_ACCOUNT_IP; i++) {
+      statuses.push(await signIn(attacker));
+      if (i % 5 === 0) vi.setSystemTime(Date.now() + 61_000);
+    }
+    expect(statuses).toEqual(Array(SIGN_IN_PER_ACCOUNT_IP).fill(401));
+    expect(await signIn(attacker)).toBe(429);
+    expect(await signIn(attacker, { email: email.toUpperCase(), password })).toBe(429);
+    // The owner, from another address, still signs in: one range cannot lock the account.
+    expect(await signIn("198.51.100.2", { email, password })).toBe(200);
+    // Guesses spread over many ranges stop at the account-wide ceiling.
+    let spent = SIGN_IN_PER_ACCOUNT_IP + 1;
+    for (let range = 1; spent < SIGN_IN_PER_ACCOUNT; range++, spent++)
+      expect(await signIn(`2001:db8:${range.toString(16)}::1`)).toBe(401);
+    expect(await signIn("2001:db8:ffff::1")).toBe(429);
+    expect(await signIn("2001:db8:fffe::1", { email, password })).toBe(429);
+    // Another account is not affected.
+    expect(await signIn("2001:db8:fffd::1", { email: "outra@example.com", password })).toBe(401);
+    vi.setSystemTime(Date.UTC(2026, 11, 10, 3, 15, 1));
+    expect(await signIn(attacker, { email, password })).toBe(200);
+  } finally {
+    vi.useRealTimers();
+  }
+}, 60_000);
+
 it("atomically limits parallel clients and shares an IPv6 /64 bucket", async () => {
   const t = platformTest();
   const attempts = await Promise.all(
@@ -305,6 +351,182 @@ it.each(["validation", "installation"])(
   },
 );
 
+it("refuses a renewal of an unknown session instead of renewing it without a ceiling", () => {
+  const now = Date.UTC(2026, 11, 10);
+  const renewal = { expiresAt: new Date(now + 7 * 86400_000) };
+  expect(capSessionRenewal(renewal, undefined, now)).toBe(false);
+  expect(capSessionRenewal(renewal, { createdAt: now - 31 * 86400_000 }, now)).toBe(false);
+  expect(capSessionRenewal(renewal, { createdAt: now - 25 * 86400_000 }, now)).toEqual({
+    data: { expiresAt: new Date(now + 5 * 86400_000) },
+  });
+  expect(capSessionRenewal(renewal, { createdAt: now }, now)).toBeUndefined();
+  // Updates that do not renew pass untouched.
+  expect(capSessionRenewal({}, undefined, now)).toBeUndefined();
+});
+
+it("ends a session daily in use 30 days after its login", async () => {
+  vi.stubEnv("APP_ENV", "installation");
+  vi.stubEnv("API_URL", "https://api.example.invalid");
+  const t = platformTest();
+  const otp = await signup(t);
+  expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+  const startedAt = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  const login = await request(t, "/sign-in/email", { email, password });
+  const cookie = login.headers
+    .get("set-better-auth-cookie")!
+    .match(/__Secure-better-auth\.session_token=[^;,\s]+/)![0];
+  const session = async () =>
+    (await request(t, "/get-session", undefined, undefined, cookie)).json();
+  // Used every day, the session renews as before until the renewal would pass the ceiling.
+  for (let days = 1; days <= 23; days++) {
+    vi.setSystemTime(startedAt + days * day);
+    expect(new Date((await session()).session.expiresAt).getTime()).toBe(
+      startedAt + (days + 7) * day,
+    );
+  }
+  vi.setSystemTime(startedAt + 24 * day);
+  const capped = await session();
+  expect(new Date(capped.session.expiresAt).getTime()).toBe(startedAt + SESSION_MAX_AGE * 1000);
+  const actor = t.withIdentity({ subject: capped.user.id, sessionId: capped.session.id });
+  vi.setSystemTime(startedAt + 29 * day);
+  expect((await session())?.user.email).toBe(email);
+  // Past the ceiling, neither Better Auth nor a mutation accepts it, however recent the use.
+  vi.setSystemTime(startedAt + SESSION_MAX_AGE * 1000 + 1000);
+  expect(await session()).toBeNull();
+  await expect(actor.mutation(api.account.rename, { name: "Outro nome" })).rejects.toThrow(
+    "UNAUTHENTICATED",
+  );
+  // A new login starts a new ceiling.
+  expect((await request(t, "/sign-in/email", { email, password }, "203.0.113.9")).status).toBe(200);
+});
+
+/** The Better Auth cookies a response sets, as the console's cross-domain client keeps them. */
+function cookiesOf(response: Response, previous = "") {
+  const jar = new Map(
+    previous
+      .split("; ")
+      .filter(Boolean)
+      .map((pair) => [pair.slice(0, pair.indexOf("=")), pair] as const),
+  );
+  for (const [, name, value] of (response.headers.get("set-better-auth-cookie") ?? "").matchAll(
+    /(__Secure-better-auth\.[a-z_]+)=([^;,\s]*)/g,
+  ))
+    if (value) jar.set(name!, `${name}=${value}`);
+    else jar.delete(name!);
+  return [...jar.values()].join("; ");
+}
+
+it("asks an enrolled person for the authenticator code or a single-use backup code", async () => {
+  vi.stubEnv("APP_ENV", "installation");
+  vi.stubEnv("API_URL", "https://api.example.invalid");
+  const t = platformTest();
+  const otp = await signup(t);
+  expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+  const first = await request(t, "/sign-in/email", { email, password });
+  const cookie = cookiesOf(first);
+  // Codes by e-mail are not a second factor here.
+  expect(
+    (await request(t, "/two-factor/enable", { password, method: "otp" }, undefined, cookie)).status,
+  ).toBe(403);
+  expect((await request(t, "/two-factor/send-otp", {}, undefined, cookie)).status).toBe(403);
+  const enabled = await request(t, "/two-factor/enable", { password }, undefined, cookie);
+  expect(enabled.status).toBe(200);
+  const { totpURI, backupCodes } = (await enabled.json()) as {
+    totpURI: string;
+    backupCodes: string[];
+  };
+  expect(backupCodes).toHaveLength(10);
+  const secretKey = totpSecret(totpURI);
+  // Until the first code confirms the app, the password alone still signs in.
+  expect(
+    (await (await request(t, "/sign-in/email", { email, password }, "203.0.113.2")).json()).token,
+  ).toBeTruthy();
+  vi.setSystemTime(Date.now() + 61_000);
+  expect(
+    (await request(t, "/two-factor/verify-totp", { code: totpCode(secretKey) }, undefined, cookie))
+      .status,
+  ).toBe(200);
+
+  // From now on the password opens only the second step: no session, no Convex token.
+  vi.setSystemTime(Date.now() + 61_000);
+  const pending = await request(t, "/sign-in/email", { email, password }, "203.0.113.3");
+  expect(await pending.json()).toMatchObject({ twoFactorRedirect: true });
+  const step = cookiesOf(pending);
+  expect(step).not.toContain("session_token");
+  expect(
+    await (await request(t, "/get-session", undefined, "203.0.113.3", step)).json(),
+  ).toBeNull();
+  expect(
+    (await request(t, "/two-factor/verify-totp", { code: "000000" }, "203.0.113.3", step)).status,
+  ).toBe(401);
+  const verified = await request(
+    t,
+    "/two-factor/verify-totp",
+    { code: totpCode(secretKey) },
+    "203.0.113.3",
+    step,
+  );
+  expect(verified.status).toBe(200);
+  const session = await (
+    await request(t, "/get-session", undefined, "203.0.113.3", cookiesOf(verified, step))
+  ).json();
+  expect(session?.user.email).toBe(email);
+
+  // A backup code works once.
+  vi.setSystemTime(Date.now() + 61_000);
+  const backup = async (ip: string) => {
+    const again = await request(t, "/sign-in/email", { email, password }, ip);
+    return request(
+      t,
+      "/two-factor/verify-backup-code",
+      { code: backupCodes[0] },
+      ip,
+      cookiesOf(again),
+    );
+  };
+  expect((await backup("203.0.113.4")).status).toBe(200);
+  expect((await backup("203.0.113.5")).status).toBe(401);
+
+  // New backup codes and disabling ask the password; the new codes replace the old ones.
+  const signedIn = cookiesOf(verified, step);
+  const own = (path: string, body: Record<string, unknown>) =>
+    request(t, path, body, "203.0.113.3", signedIn);
+  expect((await own("/two-factor/generate-backup-codes", {})).status).toBe(400);
+  expect(
+    (await own("/two-factor/generate-backup-codes", { password: `${password}x` })).status,
+  ).toBe(400);
+  const renewed = await own("/two-factor/generate-backup-codes", { password });
+  expect(renewed.status).toBe(200);
+  const fresh = ((await renewed.json()) as { backupCodes: string[] }).backupCodes;
+  expect(fresh).toHaveLength(10);
+  const withCode = async (code: string, ip: string) => {
+    const again = await request(t, "/sign-in/email", { email, password }, ip);
+    return request(t, "/two-factor/verify-backup-code", { code }, ip, cookiesOf(again));
+  };
+  expect((await withCode(backupCodes[1]!, "203.0.113.6")).status).toBe(401);
+  expect((await withCode(fresh[0]!, "203.0.113.7")).status).toBe(200);
+
+  // Guessing codes meets the credential limit: five tries a minute per address.
+  vi.setSystemTime(Date.now() + 61_000);
+  const guess = await request(t, "/sign-in/email", { email, password }, "203.0.113.8");
+  const guessStep = cookiesOf(guess);
+  const tries = [];
+  for (let i = 0; i < 6; i++)
+    tries.push(
+      (await request(t, "/two-factor/verify-totp", { code: "000000" }, "203.0.113.8", guessStep))
+        .status,
+    );
+  expect(tries).toEqual([401, 401, 401, 401, 401, 429]);
+
+  expect((await own("/two-factor/disable", {})).status).toBe(400);
+  expect((await own("/two-factor/disable", { password: `${password}x` })).status).toBe(400);
+  expect((await own("/two-factor/disable", { password })).status).toBe(200);
+  // Disabled, the password alone signs in again.
+  const plain = await request(t, "/sign-in/email", { email, password }, "203.0.113.9");
+  expect(((await plain.json()) as { token?: string }).token).toBeTruthy();
+});
+
 it("verifies, recovers without account enumeration, and revokes the old password and session", async () => {
   const t = platformTest();
   const otp = await signup(t);
@@ -359,6 +581,35 @@ it("rejects expired codes and reports provider failure without echoing provider 
   expect(result).toEqual({ requestAccepted: true, delivery: "unconfirmed" });
   expect(JSON.stringify(result)).not.toContain("private provider diagnostic");
 });
+it("caps the mail one recipient receives per UTC day, minute after minute", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 11, 10, 3));
+  try {
+    const t = platformTest();
+    const otp = await signup(t);
+    expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+    // Signup already spent one message; two per minute stay under the minute window.
+    const statuses: number[] = [];
+    for (let minute = 1; statuses.length < ACCOUNT_MAIL_PER_DAY + 1; minute++) {
+      vi.setSystemTime(Date.UTC(2026, 11, 10, 3, minute));
+      for (let i = 0; i < 2; i++)
+        statuses.push(
+          (await request(t, "/email-otp/request-password-reset", { email }, `203.0.113.${minute}`))
+            .status,
+        );
+    }
+    expect(statuses.slice(0, ACCOUNT_MAIL_PER_DAY - 1)).toEqual(
+      Array(ACCOUNT_MAIL_PER_DAY - 1).fill(202),
+    );
+    expect(new Set(statuses.slice(ACCOUNT_MAIL_PER_DAY - 1))).toEqual(new Set([429]));
+    // The next UTC day starts a new budget.
+    vi.setSystemTime(Date.UTC(2026, 11, 11, 0, 1));
+    expect((await request(t, "/email-otp/request-password-reset", { email })).status).toBe(202);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("limits delivery per recipient across IPs and refuses a removed account", async () => {
   const t = platformTest();
   const otp = await signup(t);
@@ -553,4 +804,48 @@ it("records date, time and IP of authenticated access and purges them after six 
   expect(await t.mutation(internal.accessRecords.sweep, {})).toBe(2);
   expect(await records()).toEqual([]);
   expect(await t.run((ctx) => ctx.db.query("accessRetention").collect())).toEqual([]);
+});
+it("abrir o painel em paralelo roda no máximo uma mutation de registro por usuário, IP e hora", async () => {
+  const t = platformTest();
+  const otp = await signup(t);
+  expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+  const login = await request(t, "/sign-in/email", { email, password }, "203.0.113.7");
+  expect(login.status).toBe(200);
+  const cookie = login.headers
+    .get("set-better-auth-cookie")!
+    .match(/__Secure-better-auth\.session_token=[^;,\s]+/)![0];
+  // The console asks for the session and the Convex token together when the panel opens (#580).
+  const open = async (ip: string) => {
+    const responses = await Promise.all([
+      request(t, "/get-session", undefined, ip, cookie),
+      request(t, "/convex/token", undefined, ip, cookie),
+    ]);
+    expect(responses.map((r) => r.status)).toEqual([200, 200]);
+  };
+  const ledger = transactionLedger();
+  try {
+    // Same IP and hour as the sign-in: already recorded, three reloads write nothing.
+    for (let i = 0; i < 3; i++) await open("203.0.113.7");
+    // A new network: two tabs open together, one record. convex-test serializes transactions;
+    // in the deployment two tabs whose reads both precede the insert may each run `record`, which
+    // still converges on one row (its own read-then-insert), at most once per tab.
+    await Promise.all([open("2001:db8::5"), open("2001:db8::5")]);
+    // A session read alone is not an access record; the token the console asks next is.
+    expect((await request(t, "/get-session", undefined, "198.51.100.4", cookie)).status).toBe(200);
+    // The next hour counts again, once.
+    vi.setSystemTime(Date.now() + 3_600_000);
+    await open("203.0.113.7");
+    await open("203.0.113.7");
+    await ledger.finish(t);
+  } finally {
+    ledger.stop();
+  }
+  const mutations = ledger.transactions.filter((tx) =>
+    tx.functions.includes("accessRecords:record"),
+  );
+  expect(mutations).toHaveLength(2);
+  const rows = await t.run((ctx) => ctx.db.query("accessRecords").collect());
+  expect(rows.map(({ ip }) => ip)).toEqual(["203.0.113.7", "2001:db8::5", "203.0.113.7"]);
+  expect(new Set(rows.map(({ userId }) => userId)).size).toBe(1);
+  expect(rows[2]!.hour - rows[0]!.hour).toBe(3_600_000);
 });

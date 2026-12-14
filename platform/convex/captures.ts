@@ -559,17 +559,27 @@ export const history = query({
     await captureAccess(ctx, scope, false);
     const stream = await scopedStream(ctx, scope);
     if (!stream) return [];
-    const rows = (
-      await ctx.db
-        .query("captureAudit")
-        .withIndex("by_streamId", (q) => q.eq("streamId", stream._id))
-        .order("desc")
-        .take(HISTORY_ROWS)
-    )
-      .filter((row) => row.organizationId === stream.organizationId)
-      // Oldest first by first creation (ADR 0009, §5, item 6): rehydrated rows got a new
-      // `_creationTime`, after the audits written while the organization was archived.
-      .sort((a, b) => firstCreation(a) - firstCreation(b));
+    // Newest first, back to the `HISTORY_SHOWN`th query start (#571): every row read belongs to
+    // a query the panel shows. A row of another organization ends the reading, as the rows
+    // before it are of the custody the capture came from; `HISTORY_ROWS` bounds a stream with
+    // many rows between two queries.
+    const read: Doc<"captureAudit">[] = [];
+    let starts = 0;
+    for await (const row of ctx.db
+      .query("captureAudit")
+      .withIndex("by_streamId_and_createdAt", (q) => q.eq("streamId", stream._id))
+      .order("desc")) {
+      if (row.organizationId !== stream.organizationId) break;
+      read.push(row);
+      if (QUERY_STARTS.includes(row.action) && ++starts === HISTORY_SHOWN) break;
+      if (read.length === HISTORY_ROWS) break;
+    }
+    // Oldest first by `createdAt`, then by first creation (ADR 0009, §5, item 6): rehydrated
+    // rows got a new `_creationTime`, after the audits written while the organization was
+    // archived.
+    const rows = read.sort(
+      (a, b) => a.createdAt - b.createdAt || firstCreation(a) - firstCreation(b),
+    );
     type Entry = {
       at: number;
       kind: "query" | "recovery";

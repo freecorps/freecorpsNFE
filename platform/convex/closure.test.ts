@@ -72,6 +72,7 @@ const excluded = [
   "documentDownloads",
   "operationalAudit",
   "operationalMonitors",
+  "operationalMonitorRuns",
   "registryLookups",
 ] as const satisfies TableNames[];
 

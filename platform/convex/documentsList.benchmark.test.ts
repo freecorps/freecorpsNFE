@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { listDocuments } from "./documents";
-import { countListing } from "./lib/listingCount";
+import { backfillListings } from "./lib/listingCount";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
 import { backfillListingCount } from "../../tests/helpers/listingCount";
 import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
@@ -144,11 +144,9 @@ it("opens any page by position at about the reads of one page by cursor", async 
         const documentId = await ctx.db.insert("fiscalDocuments", copy.doc);
         const versionId = await ctx.db.insert("documentVersions", { ...copy.version, documentId });
         await ctx.db.patch("fiscalDocuments", documentId, { publishedVersionId: versionId });
-        for (const row of copy.listings) {
-          const listing = { ...row, documentId };
-          await ctx.db.insert("documentListings", listing);
-          await countListing(ctx, null, listing);
-        }
+        const listings = copy.listings.map((row) => ({ ...row, documentId }));
+        for (const listing of listings) await ctx.db.insert("documentListings", listing);
+        await backfillListings(ctx, listings);
       }
     });
   // Besides marking the count ready, the backfill replaces every item already in the trees, which

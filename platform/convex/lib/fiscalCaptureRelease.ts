@@ -102,7 +102,13 @@ export async function captureReleaseState(
   ctx: QueryCtx,
   company: Doc<"companies">,
 ): Promise<"none" | "released" | "withdrawn"> {
-  const release = await captureRelease(ctx, company);
+  return captureReleaseStateOf(await captureRelease(ctx, company));
+}
+
+/** `captureReleaseState` of a release already read with `captureRelease`. */
+export function captureReleaseStateOf(
+  release: Doc<"captureReleases"> | null,
+): "none" | "released" | "withdrawn" {
   // A block of a company never released keeps production closed, reading included.
   if (!release?.releasedBefore) return "none";
   return release.released && fiscalCaptureEnabled() ? "released" : "withdrawn";

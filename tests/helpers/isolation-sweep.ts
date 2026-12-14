@@ -477,6 +477,8 @@ export const plainText = new Set([
   "street",
   "terms",
   "termsOfUse",
+  // The search text of the invitation's choice (#649): a filter inside the organization chosen.
+  "text",
   "to",
   "token",
   "transferToken",

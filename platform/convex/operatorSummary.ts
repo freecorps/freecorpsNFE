@@ -1,9 +1,12 @@
 import { v } from "convex/values";
 import { internalQuery } from "./_generated/server";
+import { buildSha } from "./buildInfo";
+import { requirePlatformEnvironment } from "./environment";
 import { freecorpsTarget } from "./issuanceFiscal";
 import { certificateHead } from "./lib/certificateAccess";
 import { certificateState } from "./lib/certificateValues";
 import { companyKind } from "./lib/companyValues";
+import { captureFiscalHalted } from "./lib/fiscalCaptureRelease";
 import { issuanceRelease, issuanceReleaseState } from "./lib/issuanceRelease";
 import { dpsSequencesOf, nfseProfileOf, sequenceView } from "./lib/nfseProfile";
 import {
@@ -170,6 +173,206 @@ export const companyFiscal = internalQuery({
           next: view.next,
         };
       }),
+    };
+  },
+});
+
+/**
+ * The deployment's profile and fiscal switches, for operators and the release, gate and proof
+ * scripts, which call it with the deploy key (`bunx convex run operatorSummary:deployment`).
+ * The anonymous `/health` of the installation (the hosted site) answers only `status` and `sha`,
+ * so nobody outside learns from it whether the real issuance or capture is open.
+ */
+export const deployment = internalQuery({
+  args: {},
+  returns: v.object({
+    status: v.literal("ok"),
+    appEnv: v.union(v.literal("development"), v.literal("validation"), v.literal("installation")),
+    productEnv: v.union(v.literal("sandbox"), v.literal("production")),
+    fiscalEnv: v.string(),
+    issuanceFiscal: v.union(v.literal("enabled"), v.literal("disabled")),
+    // `halted`: both variables open the capture, but the persisted general stop closes it (#424).
+    captureFiscal: v.union(v.literal("enabled"), v.literal("disabled"), v.literal("halted")),
+    sha: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx) => {
+    const { appEnv, productEnv, fiscalEnv, issuanceFiscal, captureFiscal } =
+      requirePlatformEnvironment();
+    const halted = captureFiscal === "enabled" && (await captureFiscalHalted(ctx));
+    return {
+      status: "ok" as const,
+      appEnv,
+      productEnv,
+      fiscalEnv,
+      issuanceFiscal,
+      captureFiscal: halted ? ("halted" as const) : captureFiscal,
+      sha: buildSha,
+    };
+  },
+});
+
+/** How many rows of each kind `stopped` reads at most: a count at the cap reads as "or more". */
+const STOPPED_CAP = {
+  operations: 50,
+  organizations: 1000,
+  deliveries: 200,
+  imports: 200,
+  alerts: 500,
+};
+const tally = v.object({
+  count: v.number(),
+  /** The read stopped at the cap: there are at least `count`. */
+  capped: v.boolean(),
+  /** The oldest date of the kind (ms since the epoch), or null when there is none. */
+  oldestAt: v.union(v.number(), v.null()),
+});
+const byKey = v.array(v.object({ key: v.string(), count: v.number() }));
+function countBy<T>(rows: T[], key: (row: T) => string) {
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(key(row), (counts.get(key(row)) ?? 0) + 1);
+  return [...counts]
+    .map(([k, count]) => ({ key: k, count }))
+    .sort((a, b) => b.count - a.count || (a.key < b.key ? -1 : 1));
+}
+function oldest(values: number[]) {
+  return values.length ? Math.min(...values) : null;
+}
+
+/**
+ * What is stopped across every organization of the deployment (#679), for
+ * `bunx convex run operatorSummary:stopped`: operations paused or failed by task, the webhook
+ * deliveries waiting or paused, the last ones that failed by code (#693: a destination down for
+ * days ends its deliveries as `failed`, not paused), the import batches still open and the
+ * delivery of the capture alerts. Numbers, states, task names and dates only: no organization,
+ * company, request or response, so a script around it cannot print a customer's data. Each read is bounded
+ * (`STOPPED_CAP`); a count at the cap says `capped`, and then the oldest date, tasks and codes
+ * cover only the rows read (the operations of the first organizations read). Ages are now minus `oldestAt`: a query does
+ * not read the clock.
+ */
+export const stopped = internalQuery({
+  args: {},
+  returns: v.object({
+    operations: v.object({
+      paused: v.object({ ...tally.fields, byTask: byKey, byCode: byKey }),
+      failed: v.object({ ...tally.fields, byTask: byKey, byCode: byKey }),
+      /** More organizations than were read: the operation counts cover only the first ones. */
+      organizationsCapped: v.boolean(),
+    }),
+    webhooks: v.object({
+      waiting: tally,
+      paused: tally,
+      /**
+       * The last failed deliveries read (#693), by code: a failure stays until a resend, so this
+       * is the latest ones, with the date of the newest attempt, not a count of open incidents.
+       */
+      failed: v.object({
+        read: v.number(),
+        capped: v.boolean(),
+        /** When the newest one's last attempt was scheduled. */
+        latestAt: v.union(v.number(), v.null()),
+        byCode: byKey,
+      }),
+    }),
+    imports: v.object({ open: tally }),
+    captureAlerts: v.object({
+      /** The last alerts read, newest first, counted by delivery state. */
+      read: v.number(),
+      byDelivery: byKey,
+      oldestUndeliveredAt: v.union(v.number(), v.null()),
+    }),
+  }),
+  handler: async (ctx) => {
+    const organizations = await ctx.db.query("organizations").take(STOPPED_CAP.organizations + 1);
+    const operationsIn = async (state: "paused" | "failed") => {
+      const rows: Array<{ task: string; code: string; updatedAt: number }> = [];
+      for (const organization of organizations.slice(0, STOPPED_CAP.organizations)) {
+        const left = STOPPED_CAP.operations + 1 - rows.length;
+        if (left <= 0) break;
+        const page = await ctx.db
+          .query("operations")
+          .withIndex("by_organizationId_and_state", (q) =>
+            q.eq("organizationId", organization._id).eq("state", state),
+          )
+          .take(left);
+        for (const op of page)
+          rows.push({ task: op.task.name, code: op.code ?? "", updatedAt: op.updatedAt });
+      }
+      const kept = rows.slice(0, STOPPED_CAP.operations);
+      return {
+        count: kept.length,
+        capped: rows.length > STOPPED_CAP.operations,
+        oldestAt: oldest(kept.map((row) => row.updatedAt)),
+        byTask: countBy(kept, (row) => row.task),
+        byCode: countBy(kept, (row) => row.code),
+      };
+    };
+    const paused = await operationsIn("paused");
+    const failed = await operationsIn("failed");
+
+    const deliveriesIn = async (states: Array<"queued" | "retry_wait" | "paused">) => {
+      const dates: number[] = [];
+      let capped = false;
+      for (const state of states) {
+        const page = await ctx.db
+          .query("webhookDeliveries")
+          .withIndex("by_state_and_nextAttemptAt", (q) => q.eq("state", state))
+          .take(STOPPED_CAP.deliveries + 1);
+        capped ||= page.length > STOPPED_CAP.deliveries;
+        dates.push(...page.slice(0, STOPPED_CAP.deliveries).map((row) => row.createdAt));
+      }
+      return { count: dates.length, capped, oldestAt: oldest(dates) };
+    };
+
+    const failedDeliveries = await ctx.db
+      .query("webhookDeliveries")
+      .withIndex("by_state_and_nextAttemptAt", (q) => q.eq("state", "failed"))
+      .order("desc")
+      .take(STOPPED_CAP.deliveries + 1);
+    const failedKept = failedDeliveries.slice(0, STOPPED_CAP.deliveries);
+
+    const open = await ctx.db
+      .query("imports")
+      .withIndex("by_completedAt_and_createdAt", (q) => q.eq("completedAt", undefined))
+      .take(STOPPED_CAP.imports + 1);
+    const openKept = open.slice(0, STOPPED_CAP.imports);
+
+    const alerts = await ctx.db
+      .query("captureAlerts")
+      .withIndex("by_createdAt")
+      .order("desc")
+      .take(STOPPED_CAP.alerts);
+    const undelivered = alerts.filter((row) =>
+      ["pending", "sending", "failed", "uncertain"].includes(row.delivery),
+    );
+
+    return {
+      operations: {
+        paused,
+        failed,
+        organizationsCapped: organizations.length > STOPPED_CAP.organizations,
+      },
+      webhooks: {
+        waiting: await deliveriesIn(["queued", "retry_wait"]),
+        paused: await deliveriesIn(["paused"]),
+        failed: {
+          read: failedKept.length,
+          capped: failedDeliveries.length > STOPPED_CAP.deliveries,
+          latestAt: failedKept[0]?.nextAttemptAt ?? null,
+          byCode: countBy(failedKept, (row) => row.code ?? "UNKNOWN"),
+        },
+      },
+      imports: {
+        open: {
+          count: openKept.length,
+          capped: open.length > STOPPED_CAP.imports,
+          oldestAt: openKept[0]?.createdAt ?? null,
+        },
+      },
+      captureAlerts: {
+        read: alerts.length,
+        byDelivery: countBy(alerts, (row) => row.delivery),
+        oldestUndeliveredAt: oldest(undelivered.map((row) => row.createdAt)),
+      },
     };
   },
 });

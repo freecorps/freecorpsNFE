@@ -8,8 +8,10 @@ import {
   draftAllowlists,
   draftDifferences,
   hasDraft,
+  organizationDraftScope,
   reconcile,
   sanitize,
+  textVersion,
   useFormDraft,
   type DraftScope,
 } from "./form-drafts";
@@ -285,5 +287,36 @@ describe("conflito com uma versão nova", () => {
         address: { ...address, city: "Jundiaí" },
       }),
     ).toEqual([{ path: ["address", "city"], theirs: "Campinas", mine: "Jundiaí" }]);
+  });
+});
+
+describe("formulários curtos da organização (#673)", () => {
+  const org = { id: "org", membershipId: "m1", membershipVersion: 1 };
+  const typeName = (subject: string, name: string) => {
+    const { result, unmount } = renderHook(() =>
+      useFormDraft("project-name", organizationDraftScope(org, subject), {
+        version: textVersion("Antigo"),
+        values: { name: "Antigo" as string },
+      }),
+    );
+    act(() => result.current.edit({ name }));
+    unmount();
+  };
+  it("o rascunho do nome de um projeto não aparece no de outro", () => {
+    typeName("p1", "Novo nome");
+    expect(hasDraft("project-name", organizationDraftScope(org, "p1"))).toBe(true);
+    expect(hasDraft("project-name", organizationDraftScope(org, "p2"))).toBe(false);
+  });
+  it("sobrevive ao descarte de uma empresa e vai embora com outro membership", () => {
+    typeName("p1", "Novo nome");
+    discardCompanyDrafts("c1");
+    // The discard advanced the generation; a fresh form of the same scope still reads it.
+    expect(hasDraft("project-name", organizationDraftScope(org, "p1"))).toBe(true);
+    claimDrafts({ membershipId: "m1", membershipVersion: 2 });
+    expect(hasDraft("project-name", organizationDraftScope(org, "p1"))).toBe(false);
+  });
+  it("a versão textual muda só quando o texto salvo muda", () => {
+    expect(textVersion("Equipe")).toBe(textVersion("Equipe"));
+    expect(textVersion("Equipe")).not.toBe(textVersion("Equipe "));
   });
 });

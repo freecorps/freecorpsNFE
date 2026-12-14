@@ -6,6 +6,30 @@ import {
   errorResponse,
   toJsonSchema,
 } from "../../packages/contracts/src/external.ts";
+import {
+  operationDocs,
+  transferDocs,
+  exampleValues,
+} from "../../packages/contracts/src/operationDocs.ts";
+
+/**
+ * Every operation publishes a summary, a description and an example (#661); one missing stops the
+ * generation instead of reaching the OpenAPI without them.
+ * @param {string} operationId
+ * @param {any} doc
+ */
+function documented(operationId, doc) {
+  if (!doc?.summary?.trim() || !doc.description?.trim() || !doc.example)
+    throw new Error(`Operação sem resumo, descrição ou exemplo: ${operationId}`);
+  return doc;
+}
+/** Example of the request header each operation needs, when the operation docs leave it out. */
+const headerExample = (name, route, doc) =>
+  name === "X-Environment"
+    ? (doc.example.environment ?? "sandbox")
+    : route.path.includes("webhook")
+      ? exampleValues.webhookIdempotencyKey
+      : exampleValues.idempotencyKey;
 
 export function openApi() {
   /** @type {Record<string, object>} */
@@ -21,8 +45,47 @@ export function openApi() {
   });
   schemas.Error = json(errorResponse);
   schemas.UploadResponse = json(uploadResponse);
-  Object.assign(paths, transferPaths);
+  for (const [path, methods] of Object.entries(transferPaths))
+    paths[path] = Object.fromEntries(
+      Object.entries(methods).map(([method, operation]) => {
+        const doc = documented(operation.operationId, transferDocs[operation.operationId]);
+        const { responses, parameters, ...rest } = operation;
+        return [
+          method,
+          {
+            operationId: operation.operationId,
+            summary: doc.summary,
+            description: doc.description,
+            ...rest,
+            parameters: parameters.map((parameter) => ({
+              ...parameter,
+              example: doc.example.parameters[parameter.name],
+            })),
+            responses:
+              doc.example.response === undefined
+                ? responses
+                : Object.fromEntries(
+                    Object.entries(responses).map(([status, response]) => [
+                      status,
+                      status === "default"
+                        ? response
+                        : {
+                            ...response,
+                            content: Object.fromEntries(
+                              Object.entries(response.content).map(([type, media]) => [
+                                type,
+                                { ...media, example: doc.example.response },
+                              ]),
+                            ),
+                          },
+                    ]),
+                  ),
+          },
+        ];
+      }),
+    );
   for (const [name, route] of Object.entries(routes)) {
+    const doc = documented(name, operationDocs[name]);
     const input = json(route.input);
     schemas[`${name}Request`] = input;
     schemas[`${name}Response`] = json(route.output);
@@ -42,6 +105,9 @@ export function openApi() {
           in: location,
           required: group.required?.includes(key) ?? false,
           schema,
+          ...(key in doc.example.request[location]
+            ? { example: doc.example.request[location][key] }
+            : {}),
         });
     }
     if (route.retry === "idempotent")
@@ -68,8 +134,12 @@ export function openApi() {
             },
           }
         : headers;
+    for (const parameter of parameters)
+      if (parameter.in === "header") parameter.example = headerExample(parameter.name, route, doc);
     (paths[route.path] ??= {})[route.method.toLowerCase()] = {
       operationId: name,
+      summary: doc.summary,
+      description: doc.description,
       parameters,
       "x-scope": route.scope,
       "x-retry-policy": route.retry,
@@ -78,14 +148,24 @@ export function openApi() {
         : {
             requestBody: {
               required: true,
-              content: { "application/json": { schema: input.properties.body } },
+              content: {
+                "application/json": {
+                  schema: input.properties.body,
+                  example: doc.example.request.body,
+                },
+              },
             },
           }),
       responses: {
         [route.status]: {
           description: "Sucesso",
           headers: success,
-          content: content(`${name}Response`),
+          content: {
+            "application/json": {
+              ...content(`${name}Response`)["application/json"],
+              example: doc.example.response,
+            },
+          },
         },
         default: {
           description:

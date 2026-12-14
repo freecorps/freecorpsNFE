@@ -22,19 +22,19 @@ projeto nem concessão ([ADR 0005](../adr/0005-console-sem-projeto.md)).
 Owner/admin/operator consultam e reprocessam; viewer consulta; developer lê
 pelas integrações, não pelo painel.
 
-| Método e caminho                           | Conteúdo                                                                                                   |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| `GET /v1/documents`                        | `page`, `nextCursor`, `indexing`; filtros `status`, `source`, `from`, `to`, `key`, `limit`, `cursor`       |
-| `GET /v1/documents/{id}`                   | Envelope documental `documents/1`, `model` `55`, `65` ou `nfse`, resumo, payload, versão e situação fiscal |
-| `GET /v1/documents/{id}/json`              | O mesmo DTO público do detalhe; aceita `versionId` histórico                                               |
-| `GET /v1/documents/{id}/items`             | Itens da `versionId` obrigatória, com cursor e valores exatos                                              |
-| `GET /v1/documents/{id}/events`            | Histórico paginado de `kind=event` (padrão) ou `event-summary`                                             |
-| `GET /v1/documents/{id}/versions`          | Versões publicadas, origem e payload, incluindo resultados anteriores                                      |
-| `GET /v1/documents/{id}/files`             | Artefatos originais distintos com nome, tamanho, SHA-256 e disponibilidade                                 |
-| `GET /v1/document-artifacts`               | Originais sem documento reconhecido e respectivo diagnóstico                                               |
-| `GET /v1/document-artifacts/{id}/original` | Bytes originais como attachment, autorização revalidada antes de responder                                 |
-| `GET /v1/documents/{id}/danfe`             | PDF do DANFE da NF-e 55 como attachment, gerado na primeira chamada ([DANFE](#danfe))                      |
-| `POST /v1/documents/{id}/reprocess`        | JSON vazio e `Idempotency-Key`; HTTP 202 com `operationId`, `reused` e `Location` da operação              |
+| Método e caminho                           | Conteúdo                                                                                                               |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/documents`                        | `page`, `nextCursor`, `indexing`; filtros `status`, `source`, `from`, `to`, `key`, `limit`, `cursor`                   |
+| `GET /v1/documents/{id}`                   | Envelope documental `documents/1`, `model` `55`, `57`, `65`, `67` ou `nfse`, resumo, payload, versão e situação fiscal |
+| `GET /v1/documents/{id}/json`              | O mesmo DTO público do detalhe; aceita `versionId` histórico                                                           |
+| `GET /v1/documents/{id}/items`             | Itens da `versionId` obrigatória, com cursor e valores exatos                                                          |
+| `GET /v1/documents/{id}/events`            | Histórico paginado de `kind=event` (padrão) ou `event-summary`                                                         |
+| `GET /v1/documents/{id}/versions`          | Versões publicadas, origem e payload, incluindo resultados anteriores                                                  |
+| `GET /v1/documents/{id}/files`             | Artefatos originais distintos com nome, tamanho, SHA-256 e disponibilidade                                             |
+| `GET /v1/document-artifacts`               | Originais sem documento reconhecido e respectivo diagnóstico                                                           |
+| `GET /v1/document-artifacts/{id}/original` | Bytes originais como attachment, autorização revalidada antes de responder                                             |
+| `GET /v1/documents/{id}/danfe`             | PDF do DANFE da NF-e 55 como attachment, gerado na primeira chamada ([DANFE](#danfe))                                  |
+| `POST /v1/documents/{id}/reprocess`        | JSON vazio e `Idempotency-Key`; HTTP 202 com `operationId`, `reused` e `Location` da operação                          |
 
 JSON usa `{ data, requestId }`; erros usam `{ error, requestId }`. Campos de
 query desconhecidos ou duplicados são rejeitados. Datas `from`/`to` são
@@ -66,6 +66,14 @@ grava o hash conferido contra o arquivo e depois só muda vínculos ou a
 passagem para a camada fria; `insertFiscal` e `patchFiscal` recusam a tabela
 (#110).
 A emissão de tickets é limitada a 60 por minuto por organização e membro.
+Nas rotas de ticket (`/v1/document-download`, `/v1/export-download` e
+`/v1/import-upload`), cada ticket desconhecido ou expirado (404, ou 409
+`UPLOAD_EXPIRED`) conta para o endereço de origem assinado pelo Worker (/64 no
+IPv6): 30 por minuto (`TICKET_MISSES_PER_MINUTE`). Esgotado o orçamento, o
+endereço recebe 429 `RATE_LIMITED` com `Retry-After` antes de qualquer busca,
+até a janela virar. Outras recusas (capacidade, arquivo, acesso revogado) não
+contam. Fora da instalação, chamada direta não tem endereço confiável e não
+entra nesse limite: um balde único deixaria qualquer um travar todos.
 Os metadados de `importFiles` aceitos são preservados junto da procedência;
 não há política de exclusão dessa linha nesta entrega.
 
@@ -96,7 +104,8 @@ documento como alvo ([OBSERVABILITY.md](OBSERVABILITY.md)). O botão só aparece
 na versão atual de uma NF-e 55 completa cujo original está disponível.
 
 Só a NF-e modelo 55 cuja versão publicada tem o XML completo tem DANFE; a
-NFC-e 65 responde `DANFE_UNAVAILABLE`, e o console não oferece o botão.
+NFC-e 65, o CT-e 57 e o CT-e OS 67 respondem `DANFE_UNAVAILABLE`, e o console
+não oferece o botão; o DACTE não existe na plataforma.
 Resumo, evento sem nota, NFS-e e XML recusado pelo gerador respondem
 `DANFE_UNAVAILABLE` (409). Um histórico com mais de 100 versões de evento ou
 mais de 20 cancelamentos distintos responde o mesmo código, com mensagem
@@ -143,9 +152,16 @@ evento de uso próprio, porque a geração não é uma operação fiscal.
 ## Campos projetados e omitidos
 
 O envelope comum carrega IDs públicos, modelo `55`, `65` (NFC-e, só nota
-completa, [IMPORTS.md](IMPORTS.md#nfc-e-modelo-65)) ou `nfse`, identidade,
-datas, completude, processamento e situação fiscal. `payload.kind` discrimina
-`invoice`, `summary`, `event`, `event-summary` e `service-invoice`.
+completa, [IMPORTS.md](IMPORTS.md#nfc-e-modelo-65)), `57` e `67` (CT-e e CT-e
+OS, [IMPORTS.md](IMPORTS.md#ct-e-modelo-57-e-ct-e-os-modelo-67)) ou `nfse`,
+identidade, datas, completude, processamento e situação fiscal. `payload.kind`
+discrimina `invoice`, `summary`, `event`, `event-summary`, `service-invoice`,
+`transport` e `transport-event`. O `total` do envelope de um CT-e é o
+`vTPrest`; o `number`, o `nCT`, e um CT-e conhecido só pelos eventos lê o
+número da chave, como a NF-e. `GET /v1/documents/{id}/events` traz, num CT-e,
+os eventos `transport-event` com o filtro padrão `kind=event`;
+`event-summary` só existe na NF-e. A situação fiscal do CT-e usa a regra
+`cte-status/1`.
 O `number` do envelope é o `nNF` da NF-e completa e o número da NFS-e. Resumo
 e evento não trazem `nNF`: nesses casos, o número vem da chave de acesso,
 posições 26 a 34, sem os zeros à esquerda, que o leiaute não permite no `nNF`.
@@ -161,14 +177,16 @@ nem eventos NF-e. Sua situação fiscal permanece desconhecida. A aba de arquivo
 informa que o download preserva o XML original completo, incluindo todas as
 NFS-e do lote.
 
-| Representação    | Projeção explícita                                                                                                                                                      |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| NF-e completa    | chave, ambiente fiscal declarado, número, série, emissão, natureza da operação, finalidade, emitente/destinatário, total, `vNF`/`vNFTot`, totais declarados e protocolo |
-| Resumo           | chave, emitente, emissão, total, status declarado, número de protocolo e recebimento                                                                                    |
-| Evento           | chave, autor, tipo, sequência, ocorrência, descrição, ambiente, cancelamento, correção, manifestação e recibo                                                           |
-| Resumo de evento | chave, autor, tipo, sequência, ocorrência, descrição, protocolo e registro                                                                                              |
-| Item             | número, código, descrição, NCM, CFOP, CEST, pedido/item do pedido, unidades comercial/tributária, quantidades, preços, total e tributos declarados                      |
-| Versão           | IDs públicos de versão/operação/artefato, SHA-256, origem, importação/publicação, parser, normalizador, processador, schema, diagnóstico e quantidade de itens          |
+| Representação    | Projeção explícita                                                                                                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| NF-e completa    | chave, ambiente fiscal declarado, número, série, emissão, natureza da operação, finalidade, emitente/destinatário, total, `vNF`/`vNFTot`, totais declarados e protocolo                                                                                 |
+| Resumo           | chave, emitente, emissão, total, status declarado, número de protocolo e recebimento                                                                                                                                                                    |
+| Evento           | chave, autor, tipo, sequência, ocorrência, descrição, ambiente, cancelamento, correção, manifestação e recibo                                                                                                                                           |
+| Resumo de evento | chave, autor, tipo, sequência, ocorrência, descrição, protocolo e registro                                                                                                                                                                              |
+| CT-e             | chave, ambiente, número, série, emissão, CFOP, natureza, `tpCTe`, modal, serviço, início/fim, emitente, remetente, expedidor, recebedor, destinatário, tomador, `vPrest`, `imp`, resumo de IBS/CBS, `vTotDFe`, chaves de NF-e transportadas e protocolo |
+| Evento de CT-e   | chave, ambiente, autor, tipo, sequência, ocorrência, descrição, cancelamento, correção, desacordo, cancelamento do desacordo e recibo                                                                                                                   |
+| Item             | número, código, GTIN comercial/tributável, descrição, NCM, CFOP, CEST, pedido/item do pedido, unidades comercial/tributária, quantidades, preços, total e tributos declarados                                                                           |
+| Versão           | IDs públicos de versão/operação/artefato, SHA-256, origem, importação/publicação, parser, normalizador, processador, schema, diagnóstico e quantidade de itens                                                                                          |
 
 Valores monetários, quantidades, alíquotas e tributos decimais preservam a string
 declarada e são conferidos contra coeficiente/escala antes da projeção. Não há
@@ -303,6 +321,92 @@ leiaute e das regras de 2027, que a plataforma não avalia.
 
 Como `purpose`, os campos de `nt2026008` ficam fora do fingerprint da evidência
 fiscal; reprocessar um original antigo não cria divergência por causa deles.
+
+### Informações de pagamento (`pag`)
+
+Desde o `nfe-parser/9` (#13), o parser lê o grupo `infNFe/pag` da NF-e e da
+NFC-e (grupo YA do MOC), e a projeção o entrega em `payment`: um item por
+`detPag`, até 100, na ordem do XML, e o `vTroco`. A NT 2026.006 v1.00, página
+3, diz que o grupo de vinculação do split payment "não exclui a obrigação de
+preenchimento dos campos dos grupos 'YA. Informações de Pagamento'"; ler o
+`pag` é a base sobre a qual o vínculo e uma futura conferência se apoiam. As
+descrições são as do XSD do PL_010g:
+
+| Campo              | Descrição no XSD                                                                              | No console                            |
+| ------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `indPag`           | "Indicador da Forma de Pagamento: 0-Pagamento à Vista; 1-Pagamento à Prazo"                   | À vista ou A prazo                    |
+| `tPag`             | "Forma de Pagamento"                                                                          | Descrição da tabela nacional e código |
+| `xPag`             | "Descrição do Meio de Pagamento"                                                              | Texto declarado                       |
+| `vPag`             | "Valor do Pagamento"                                                                          | Valor em reais                        |
+| `dPag`             | "Data do Pagamento"                                                                           | Data, sem fuso                        |
+| `CNPJPag`, `UFPag` | "CNPJ transacional do pagamento" e a UF desse CNPJ                                            | CNPJ com a pontuação e UF             |
+| `card/tpIntegra`   | "Tipo de Integração do processo de pagamento com o sistema de automação"                      | Integrado ou não integrado            |
+| `card/CNPJ`        | "CNPJ da instituição de pagamento"                                                            | CNPJ com a pontuação                  |
+| `card/tBand`       | "Bandeira da operadora de cartão"                                                             | Código                                |
+| `card/cAut`        | "Número de autorização da operação com cartões, PIX, boletos e outros pagamentos eletrônicos" | Texto declarado                       |
+| `card/CNPJReceb`   | "CNPJ do beneficiário do pagamento"                                                           | CNPJ com a pontuação                  |
+| `card/idTermPag`   | "Identificador do terminal de pagamento"                                                      | Texto declarado                       |
+| `vTroco`           | "Valor do Troco"                                                                              | Valor em reais                        |
+
+`vPag` e `vTroco` são decimais exatos (`TDec_1302`), lidos e normalizados
+pelos helpers de `@freecorps/fiscal-core`: o texto declarado e a escala
+passam inteiros para a REST, sem ponto flutuante nem arredondamento. Códigos e
+CNPJs ficam como texto, com os zeros à esquerda. Um campo opcional que o XML
+omite é `null`, nunca zero.
+
+| Situação                                         | `payment`                          |
+| ------------------------------------------------ | ---------------------------------- |
+| Grupo com pagamentos                             | `{ "detPag": [ … ], "vTroco": … }` |
+| Grupo ausente ou sem `detPag`, recusado pelo XSD | `{ "detPag": [], "vTroco": … }`    |
+| Versão processada antes do `nfe-parser/9`        | `null`; reprocesse o documento     |
+
+O parser confere os formatos do PL_010g, nem mais nem menos: `tPag` e `tBand`
+com dois dígitos; `indPag` 0 ou 1; `tpIntegra` 1 ou 2; `dPag` como data do
+calendário dos anos 2000 (`TData`); `CNPJPag`, `card/CNPJ` e
+`card/CNPJReceb` com 14 posições; `UFPag` como uma das 27 UFs, só junto do
+`CNPJPag`; `xPag` (2 a 60), `cAut` (1 a 128) e `idTermPag` (1 a 40) como
+`TString`. Um valor fora desses formatos recusa a importação com
+`XML_FIELD_INVALID`, um `vPag` ou `vTroco` que não é decimal não negativo com
+`XML_DECIMAL_INVALID`; mais de duas casas decimais falham a etapa de normalização (`NORMALIZATION_INVALID` em `checks.normalization`)
+e mais de 100 `detPag` com `XML_LIMIT_EXCEEDED`. Reprocessar um documento cujo
+original tem o grupo nesse estado grava uma versão recusada, que não
+substitui a publicada. O formato exato do decimal (`TDec_1302`: até 13
+dígitos inteiros, duas casas, sem zero à esquerda) fica com a etapa XSD, como em
+`vNF`: um `vPag` de `1.5` é lido e a nota sai com `XSD_INVALID`. A anotação do
+XSD diz que `vPag` "poderá ser omitida quando a tag tPag=90", mas o elemento
+não tem `minOccurs="0"`; o parser segue o schema e recusa o `detPag` sem
+`vPag`.
+
+#### Forma de pagamento (`tPag`)
+
+O XSD confere só os dois dígitos de `tPag`. `tPagLabel` traz a descrição do
+código na
+[Tabela de Meios de pagamento](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=uekMIW1ydFM%3D)
+nacional publicada em 06/03/2026 (XLSX com SHA-256
+`f85d4a6d50390f824921703d166d3f2f4ec637b7244fa922248ef14e782d8a2d`), coluna
+"Descrição", sem os espaços finais de 05 e 24. A tabela fica em
+`packages/contracts/src/documents.ts` (`nfePaymentTypeLabels`, com
+`nfePaymentTypeLabelsSource`). É a mesma tabela que traz os códigos 15, 17,
+18, 20, 23 e 24 do `tpMeioPgto`, mas o `gPgtoVinc` usa as descrições do IT
+DFe 2026.001 ([abaixo](#meio-de-pagamento-tpmeiopgto)); as duas listas de
+rótulos ficam separadas porque vêm de fontes diferentes.
+
+Um código fora da tabela continua como declarado, com `tPagLabel: null`, e o
+console mostra "Fora da Tabela de Meios de Pagamento de 06/03/2026" com o
+código. O rótulo é derivado na projeção, não gravado: uma versão nova da
+tabela não exige reprocessar.
+
+**O que a plataforma não avalia.** O grupo descreve o pagamento declarado
+pelo emitente. A plataforma não confere `vPag` com `vNF` nem com o troco,
+não aplica as regras de validação do MOC sobre o grupo (por exemplo, `xPag`
+exigido para `tPag` 99, ou `card` para cartões) e não confirma pagamento,
+liquidação financeira ou recolhimento de IBS e CBS. O grupo não muda a
+situação fiscal e, como `nt2026006`, fica fora do fingerprint da evidência
+fiscal: reprocessar um original antigo não cria `PROCESSING_DISAGREEMENT`.
+
+No console, o cartão "Informações de pagamento" aparece na aba Dados de toda
+NF-e completa lida pelo `nfe-parser/9`; numa versão anterior, a aba diz que o
+grupo não foi extraído e pede o reprocessamento.
 
 ### Vinculação com a transação de pagamento (NT 2026.006)
 
@@ -445,6 +549,46 @@ storage, credenciais, assinatura/certificado bruto e campos fora da lista
 explícita. A omissão do DTO não altera o modelo fiscal nem os bytes preservados.
 XML é exibido com nó de texto React, sem interpretar HTML.
 
+### GTIN dos itens
+
+O parser `nfe-parser/10` lê `prod/cEAN` e `prod/cEANTrib` de cada item, e a
+projeção os entrega em `gtin.commercial` e `gtin.tributary`, nos itens
+(`/items` e exportação). O XSD do PL_010g descreve `cEAN` como "GTIN (Global
+Trade Item Number) do produto, antigo código EAN ou código de barras" e
+`cEANTrib` como "GTIN (Global Trade Item Number) da unidade tributável, antigo
+código EAN ou código de barras", com o padrão
+`SEM GTIN|[0-9]{0}|[0-9]{8}|[0-9]{12,14}`.
+
+| No XML                                     | `gtin.commercial` / `gtin.tributary`                  | No console                                                                      |
+| ------------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Código de 8, 12, 13 ou 14 dígitos          | O texto declarado, com os zeros à esquerda            | O código, em fonte monoespaçada                                                 |
+| `SEM GTIN`                                 | `"SEM GTIN"`                                          | `SEM GTIN`                                                                      |
+| Elemento vazio, que o XSD admite           | `""`                                                  | Vazio no XML                                                                    |
+| Elemento ausente, que o XSD recusa         | `null`                                                | Não informado no XML                                                            |
+| Valor fora do padrão (letras, 7 dígitos)   | O texto declarado; a etapa XSD registra `XSD_INVALID` | O texto declarado                                                               |
+| Versão processada antes do `nfe-parser/10` | `gtin: null` no item                                  | "Não extraído nesta versão. Reprocesse o documento para lê-lo do XML original." |
+
+O código nunca vira número. O parser não confere o padrão nem o dígito
+verificador: recusar o código no parser faria um original já aceito virar
+recusa ao ser reprocessado, e as regras de GTIN da NT 2021.003 têm cronograma
+por grupo de mercadoria, que não vale como bloqueio de importação histórica. O
+XSD continua recusando o que está fora do padrão, com o efeito de sempre sobre
+a situação fiscal. Como em todo campo declarado, um elemento dentro de `cEAN` ou `cEANTrib`, ou um
+texto acima de 10.000 caracteres, recusa a importação com `XML_FIELD_INVALID`;
+o XSD também recusa esses XML, e reprocessar um original assim, aceito antes
+do `nfe-parser/10`, dá uma versão recusada, com a anterior preservada no
+histórico. A plataforma não consulta o Cadastro Centralizado de GTIN
+(CCG): `gtin` é o que o emitente declarou, nunca um resultado de verificação
+cadastral.
+
+Uma versão processada antes do `nfe-parser/10` tem `gtin: null`. O
+reprocessamento pelo console, por `POST /v1/documents/{documentId}/reprocess`
+ou pelo SDK extrai os códigos do XML original numa versão nova; as versões
+antigas continuam no histórico com `null`. Como `purpose`, `nt2026008` e
+`nt2026006`, `gtin` fica fora do fingerprint da evidência fiscal: reprocessar
+um original antigo não cria `PROCESSING_DISAGREEMENT` nem outro
+`document.event_received`.
+
 ## Paginação e situação fiscal
 
 Listagem usa quatro entradas por documento no índice empresa/ambiente/filtro/
@@ -471,7 +615,19 @@ página passam pelo mesmo acesso da lista (organização, empresa, ambiente e
 concessão) antes de qualquer leitura. A REST continua só por cursor e não
 recebe `position`.
 
-Cada escrita em `documentListings` atualiza a contagem na mesma mutation: a
+Cada escrita em `documentListings` enfileira a mudança da contagem na mesma
+mutation (#670, `lib/countQueue.ts`): o componente roda no modo em fila do
+`@convex-dev/aggregate`, e o worker dele aplica a fila na ordem dos commits.
+Nenhum escritor grava os nós da árvore. Antes, numa empresa com menos de 16
+notas a árvore inteira cabia numa folha, e a publicação e a projeção de duas
+notas simultâneas sempre colidiam ali; a publicação, a transação mais longa do
+processamento, chegava a esgotar as retentativas. A árvore segue cada escrita
+confirmada da tabela assim que a fila drena, em milissegundos: total e página
+por posição mostram o que o worker já aplicou e se atualizam pela assinatura,
+e a REST, que lê a tabela, não espera. Enquanto a fila tem escrita, o
+componente recusa leitura e escrita síncronas (`PENDING_OPERATIONS`), então
+todo escritor passa `{ async: true }` e todo leitor `stale: true`. Os
+escritores são a
 inserção, a reescrita e a remoção de `lib/capacityCore.ts` (importação,
 captura, reprocessamento, reconstrução da projeção), a purga de
 `lib/purge.ts` (encerramento da organização, guarda fiscal, planos), a remoção
@@ -490,13 +646,17 @@ de situação troca só as duas chaves da situação.
 Se a contagem divergir da tabela, a lista não quebra: um documento da árvore
 que não existe mais no escopo fica fora da página, que sai com menos linhas, e
 o log registra `document_listing_drift` com empresa, ambiente, `filterKey` e
-documento. O reparo é `documentListingBackfill:rebuild` com
+documento. Um documento removido há instantes, cuja saída da árvore ainda está
+na fila, também cai nesse caso até a fila drenar; só um registro que persiste
+indica divergência. O reparo é `documentListingBackfill:rebuild` com
 `{"companyId":…,"environment":…,"cursor":null}`: ele esvazia as árvores da
 empresa nesse ambiente e insere de novo cada linha de `documentListings`, 100
 por página, cada página agendando a próxima (log `document_listing_rebuild` até
-`isDone: true`). Até a última página, total e páginas dessa empresa contam só
-o que já voltou. Repetir é seguro, e escritas concorrentes mantêm a contagem
-por conta própria.
+`isDone: true`). O esvaziamento da primeira página espera a fila da contagem
+ficar vazia: enquanto houver escrita na fila, a chamada se reagenda um segundo
+depois, devolve `cursor: null` e o log mostra `waiting: "count_queue"`. Até a
+última página, total e páginas dessa empresa contam só o que já voltou.
+Repetir é seguro, e escritas concorrentes enfileiram a própria contagem.
 
 Dois caminhos ficam sem contagem e paginam por cursor, com `position` nulo; o
 console mostra só "Página anterior"/"Próxima página" com as páginas já
@@ -522,11 +682,10 @@ As escritas são síncronas, na transação de quem escreve. Como a chave é a d
 os documentos novos de uma empresa entram no mesmo canto da árvore e se
 serializam nela, como já fazem no índice; o modo assíncrono do componente
 evitaria isso ao custo de uma contagem atrasada, e não é usado. Hoje isso não
-cria um gargalo novo, porque essas escritas já se serializam por organização
-em `capacityTotals`. Quando a #67 tirar as escritas de listagem de
-`capacityTotals`, a borda direita da árvore passa a ser o ponto de
-serialização de cada empresa; se a contenção aparecer, o modo assíncrono do
-componente é a alternativa.
+cria um gargalo novo, porque essas escritas se serializavam por organização
+em `capacityTotals`. Desde que a #579 dividiu esses totais em faixas, a borda
+direita da árvore passa a ser o ponto de serialização de cada empresa; se a
+contenção aparecer, o modo assíncrono do componente é a alternativa.
 
 `documentFiscalEvidence` materializa cada variante de `nfe-status/1` por
 SHA-256 original e fingerprint da interpretação canônica do próprio pacote
@@ -665,7 +824,8 @@ em cada deployment com dados, conferindo o alvo pelo mesmo documento; o log
 mostra `document_listing_backfill` até `isDone: true`, e só a última página
 marca a contagem como pronta. Até lá, a lista mostra anterior/próxima sem
 total, como antes. Repetir é seguro: a migração só insere o que falta, e
-desde a publicação cada escritor mantém a contagem. Um deployment novo, sem
+desde a publicação cada escritor enfileira a mudança da contagem, que aparece
+quando a fila drena. Um deployment novo, sem
 listagens, também precisa da execução, que termina na primeira página. O
 backup incremental leva as tabelas do componente (`documentListingCount` em
 `COMPONENT_PATHS`), então a restauração dele traz tabela e contagem juntas.
@@ -673,6 +833,45 @@ Uma importação que traga só as tabelas do app deixa a contagem incoerente com
 a tabela; nesse caso refaça a contagem de cada empresa com
 `documentListingBackfill:rebuild`
 ([Total e página por posição](#total-e-página-por-posição-39)).
+Reverter o modo em fila (#670) para escritas síncronas não pede migração: as
+árvores são as mesmas. Enquanto a fila tiver escrita, porém, o código síncrono
+recebe `PENDING_OPERATIONS` em toda leitura e escrita da contagem: a
+publicação, as ações do painel que reescrevem listagens, `documents.list` com
+`page` e `documents.summaryCount`. Antes de reverter, espere a fila esvaziar
+(tabela `pendingOperations` do componente `documentListingCount` vazia no
+painel do Convex) e publique o código anterior fora de um lote de importação
+ou captura.
+
+A fila fica no próprio componente. `pendingOperations` guarda o que ainda não
+foi aplicado; uma operação que o worker não consegue aplicar vai para
+`deadLetterOperations`, com o erro, e o log do componente registra
+`[aggregate] dead-lettering`. As escritas daqui são idempotentes
+(`insertIfDoesNotExist`, `deleteIfExists`) e não deveriam chegar lá; uma que
+chegue deixa a contagem divergente, e o reparo é o `rebuild` da empresa. Se a
+fila parar de drenar (o worker sem loop agendado, por exemplo depois de uma
+importação de snapshot), o
+[`kick` do batch worker](https://github.com/get-convex/batch-worker) reinicia
+o loop: `bunx convex run --component documentListingCount/batchWorker lib:kick
+'{"name":"ops"}'`, conferindo o alvo antes, como todo comando que escreve. O
+`rebuild` que espera a fila tenta por até 5 minutos e então para com
+`waiting: "count_queue_exhausted"` no log.
+A contagem dos resumos da captura (#618) segue o mesmo rito: depois da
+publicação, rode `summaryCountBackfill:run` com `{"cursor":null}` uma vez em
+cada deployment com dados, conferindo o alvo; ela percorre `fiscalDocuments`
+100 linhas por página, o log mostra `summary_count_backfill` até
+`isDone: true`, e só a última página marca a contagem como pronta; a marca
+entra na fila depois das inserções da página, então só aparece quando elas já
+foram aplicadas. Até lá, `documents.summaryCount` lê o índice como antes. Repetir é seguro, e um
+deployment novo também precisa da execução. Se a contagem de uma empresa
+divergir da tabela (uma escrita fora dos escritores, uma importação só das
+tabelas do app), refaça-a com `summaryCountBackfill:rebuild` e
+`{"organizationId":…,"companyId":…,"environment":…,"cursor":null}` (log
+`summary_count_rebuild`; como o da lista, o esvaziamento espera a fila
+vazia). As provas locais de `platform/convex/testing/`
+escrevem `fiscalDocuments` por nome, fora da contagem: num deployment do
+worktree já com backfill, elas podem deixar a contagem diferente da tabela,
+e o `rebuild` repara; a lista delas está em
+`platform/convex/lib/listingCount.test.ts`.
 Num ambiente que a página de importação não lê (Produção da captura liberada), a seção fica
 na aba Captura da empresa, e o aviso de Documentos aponta para lá; quem tem papel
 de desenvolvedor, sem essa aba, a vê no fim da própria lista. Abas consultam itens,
@@ -692,9 +891,23 @@ console): o servidor lê o índice de completude do documento, do mais recente
 para o mais antigo, e aplica os outros filtros a cada linha lida, então uma
 página pode vir menor que o limite e ainda ter a seguinte.
 `documents.summaryCount` conta essas notas até 100 para o painel da captura,
-pulando as que a lista esconde (ainda não publicadas, emitidas) sem que elas
-ocupem o lugar das outras; lê no máximo 1.000 linhas do índice e, passando
-disso, diz que pode haver mais.
+sem as que a lista esconde (ainda não publicadas, emitidas). O total vem de
+uma árvore do `@convex-dev/aggregate` por organização, empresa e ambiente
+(`lib/summaryCount.ts`, #618), no mesmo componente da contagem da lista, que
+guarda cada documento que é resumo, está publicado e não foi emitido. Toda
+escrita de `fiscalDocuments` passa por `insertFiscal`, `patchFiscal`,
+`deleteFiscal` ou `countRowWrite`, que enfileiram, na mesma mutation, a
+entrada ou a saída do documento da árvore (a mesma fila da contagem da lista,
+#670): a publicação, a chegada do XML completo, a
+remoção pela purga e a passagem pelo arquivo frio. A entrada é o id do documento e a
+escrita é idempotente, então a retentativa de um worker ou uma segunda entrega
+da mesma nota não contam duas vezes. A query lê no máximo 27 linhas, qualquer
+que seja o número de resumos (prova:
+`platform/convex/consoleSubscriptions.benchmark.test.ts` › "o resumo da Captura lê
+linhas com teto, com poucos ou muitos resumos (#618)"). Enquanto o
+backfill não termina no deployment, ela lê o índice como antes: pula as notas
+escondidas sem que ocupem o lugar das outras, lê no máximo 1.000 linhas e,
+passando disso, diz que pode haver mais.
 A API REST não muda.
 
 Provas de backend, navegador e critérios de aceite: evidence/72.

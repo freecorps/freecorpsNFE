@@ -3,6 +3,14 @@ title: Conceitos
 description: Quem é dono de quê na plataforma. Organizações, projetos, empresas, ambientes, escopos e chaves de API, e como a autorização é conferida em cada chamada.
 ---
 
+<Callout title="Vocabulário destes guias">
+  **Painel** é a aplicação web em `nfe.freecorps.com.br`, onde as pessoas entram. **Sandbox**
+  (`sandbox`) é o ambiente de teste do produto, sem efeito fiscal; **produção** (`production`) é o
+  ambiente com o fisco de verdade. **Homologação** é o ambiente de teste do próprio fisco, e
+  **demonstração** é só a empresa fictícia que acompanha o XML de exemplo. Os papéis aparecem pelo
+  nome do painel; o identificador da API está na [tabela de papéis](#papeis).
+</Callout>
+
 ## Organização, projeto e empresa [#entidades]
 
 | Conceito        | O que é                                                                                |
@@ -16,21 +24,27 @@ Uma chave de API só alcança as empresas que o projeto recebeu por concessão. 
 
 ## Pessoas e papéis [#papeis]
 
-As pessoas entram no painel com e-mail e senha. Ter conta não dá acesso a nada: é preciso ser membro de uma organização, por criação ou por convite.
+As pessoas entram no painel com e-mail e senha e, se ativaram a verificação em duas etapas, com o código do aplicativo autenticador. Ter conta não dá acesso a nada: é preciso ser membro de uma organização, por criação ou por convite.
 
-| Papel       | Pode                                                                            |
-| ----------- | ------------------------------------------------------------------------------- |
-| `owner`     | Tudo, inclusive convidar admins e encerrar a organização                        |
-| `admin`     | Administrar membros, empresas e projetos e conceder qualquer escopo             |
-| `developer` | Gerir os próprios projetos e chaves, com escopos de leitura e `webhooks:manage` |
-| `operator`  | Operar documentos e emissões pelo painel                                        |
-| `viewer`    | Consultar                                                                       |
+| Papel no painel | Na API      | Pode                                                                            |
+| --------------- | ----------- | ------------------------------------------------------------------------------- |
+| Proprietário    | `owner`     | Tudo, inclusive convidar administradores e encerrar a organização               |
+| Administrador   | `admin`     | Administrar membros, empresas e projetos e conceder qualquer escopo             |
+| Desenvolvedor   | `developer` | Gerir os próprios projetos e chaves, com escopos de leitura e `webhooks:manage` |
+| Operador        | `operator`  | Operar documentos e emissões pelo painel                                        |
+| Leitura         | `viewer`    | Consultar                                                                       |
+
+## Login e confirmação de senha [#login]
+
+A verificação em duas etapas é opcional e se ativa por pessoa, em <Ui>Minha conta</Ui>, com um aplicativo autenticador (TOTP). A ativação entrega dez códigos de recuperação de uso único; guarde-os fora do computador. Com ela ativa, o login pede o código do aplicativo ou um código de recuperação. Ativar, desativar e gerar novos códigos pedem a senha. Código por e-mail não serve como segundo fator. Quem perde o aplicativo e os códigos não recupera a conta sozinho: a recuperação de senha não desliga a verificação em duas etapas.
+
+Algumas ações pedem a senha de novo quando o último login por senha tem mais de 15 minutos: gerar ou rotacionar uma chave de API, enviar um certificado A1 e ativar a emissão real. O painel pede a senha (e o código, com a verificação em duas etapas ativa) e repete a ação uma vez. Continuar usando o painel não conta como login.
 
 ## Ambientes [#ambientes]
 
 Cada chave pertence a um único ambiente, `sandbox` ou `production`, e toda chamada repete o ambiente no header `X-Environment`. Um header diferente do ambiente da chave recebe `ENVIRONMENT_DENIED`.
 
-O sandbox do produto, a homologação do fisco e a produção fiscal são coisas diferentes. No ambiente hospedado, a importação roda só em `sandbox`, e a emissão em `sandbox` usa transporte simulado. `production` existe para uma empresa depois que ela ativa no console a [captura fiscal](/docs/captura-nfe#ativar), que serve à captura, aos documentos capturados, à exportação e aos webhooks dela, ou a [emissão real](/docs/emitir-nfse#producao), que emite e cancela NFS-e na Sefin Nacional. Uma chave de `production` para empresa sem a ativação correspondente recebe `ENVIRONMENT_DENIED` ou, na emissão, `NOT_FOUND`.
+O sandbox do produto, a homologação do fisco e a produção fiscal são coisas diferentes. No ambiente hospedado, a importação roda só em `sandbox`, e a emissão em `sandbox` usa transporte simulado. `production` existe para uma empresa depois que ela ativa no painel a [captura fiscal](/docs/captura-nfe#ativar), que serve à captura, aos documentos capturados, à exportação e aos webhooks dela, ou a [emissão real](/docs/emitir-nfse#producao), que emite e cancela NFS-e na Sefin Nacional. Uma chave de `production` para empresa sem a ativação correspondente recebe `ENVIRONMENT_DENIED` ou, na emissão, `NOT_FOUND`.
 
 ## Escopos [#escopos]
 
@@ -53,7 +67,7 @@ Os escopos da chave precisam caber na concessão do projeto para a empresa.
 
 ## Chaves de API [#chaves]
 
-- A chave começa com `fnfe_` e é exibida uma única vez, ao ser criada ou rotacionada. A plataforma guarda só o hash.
+- A chave começa com `fnfe_` e é exibida uma única vez, ao ser criada ou rotacionada. A plataforma guarda só o hash. Criar e rotacionar pedem um login por senha dos últimos 15 minutos ([confirmação de senha](#login)).
 - Envie-a em `Authorization: Bearer SUA_CHAVE`. A sessão do painel não substitui a chave.
 - Toda chave tem data de expiração. Para renovar, crie uma chave nova e revogue a anterior.
 - Uma chave alcança até 50 empresas do projeto.
@@ -70,3 +84,9 @@ Os escopos da chave precisam caber na concessão do projeto para a empresa.
 | **Revisão**   | `resourceVersion`, um inteiro que sobe a cada mudança pública do recurso. Os webhooks o repetem. |
 
 A identidade de um documento combina organização, empresa, ambiente, modelo e chave de acesso. Importar o mesmo XML de novo não cria outro documento.
+
+## Próximos passos [#proximos]
+
+- Faça a [primeira chamada](/docs/primeira-chamada), com uma chave do sandbox e o XML de exemplo.
+- Para operar sem programar, siga [Importar XML pelo painel](/docs/importar-pelo-painel).
+- Autenticação, erros e limites de cada rota estão no [contrato da API](/docs/contrato).

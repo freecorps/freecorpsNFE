@@ -10,21 +10,23 @@ import { requirePlatformEnvironment } from "../environment";
 import { closureOf, exportWindowOpen } from "./organizationClosure";
 import { clockOf } from "./clock";
 import { assertOrganizationHot } from "./coldArchiveCore";
+import type { PublicErrorReason } from "@freecorps/contracts/external";
 
 /**
  * Refuses with `code`. `availableAt`, when known, is the instant the refused sale becomes
  * available (ADR 0012, one paid plan at a time): the console shows it beside the code. `field`
  * names the request field that was refused, as a dotted path the REST answer repeats
- * (`error.field`).
+ * (`error.field`), and `reason` the check that refused it (`error.reason`, #660).
  */
 export function deny(
   code = "ACCESS_DENIED",
-  detail: { availableAt?: number | null; field?: string } = {},
+  detail: { availableAt?: number | null; field?: string; reason?: PublicErrorReason } = {},
 ): never {
   throw new ConvexError({
     code,
     ...(typeof detail.availableAt === "number" ? { availableAt: detail.availableAt } : {}),
     ...(detail.field ? { field: detail.field } : {}),
+    ...(detail.reason ? { reason: detail.reason } : {}),
   });
 }
 /** The code of a `deny` refusal, or null for any other error. */
@@ -64,6 +66,33 @@ export async function sessionUser(
   });
   return user ?? null;
 }
+/** How recent the login must be for an action that asks for the password again. */
+export const RECENT_LOGIN_MS = 15 * 60_000;
+/**
+ * The caller logged in within `RECENT_LOGIN_MS`: the session's `createdAt` is the password
+ * login, which renewals keep. Releasing real issuance, creating or rotating an API key and
+ * sending an A1 ask for it, so a session token taken from the browser cannot do them alone.
+ * Only a mutation reads the clock. It adds to the access check of the action, never replaces
+ * it: the lint lists it as a utility, so a function still needs its own access helper.
+ */
+export async function requireRecentLogin(ctx: MutationCtx) {
+  const identity = await ctx.auth.getUserIdentity();
+  const session =
+    identity && typeof identity.sessionId === "string"
+      ? await ctx.runQuery(components.betterAuth.adapter.findOne, {
+          model: "session",
+          where: [{ field: "_id", value: identity.sessionId }],
+        })
+      : null;
+  const now = Date.now();
+  if (
+    !session ||
+    session.userId !== identity?.subject ||
+    session.expiresAt <= now ||
+    session.createdAt <= now - RECENT_LOGIN_MS
+  )
+    return deny("RECENT_LOGIN_REQUIRED");
+}
 export async function requireUser(ctx: QueryCtx | MutationCtx | ActionCtx) {
   requirePlatformEnvironment();
   const user = await sessionUser(ctx);
@@ -91,22 +120,57 @@ export async function findMembership(
  * `ORGANIZATION_ARCHIVED` from the freeze to the end of the rehydration.
  */
 export type CustodyOption = { archived?: "allowed" };
-/** A closed organization only admits the export of its data, while the window lasts. */
+type MembershipOptions = { closed?: "export"; outsider?: "NOT_FOUND" } & CustodyOption;
+/**
+ * What `requireMembership` proved. `hot` says the cold-custody check ran (no `archived:
+ * "allowed"`); `closure` is not null only for a closed organization whose export was admitted.
+ */
+export type Member = {
+  user: AuthUser;
+  membership: Doc<"memberships">;
+  organization: Doc<"organizations">;
+  closure: Awaited<ReturnType<typeof closureOf>>;
+  hot: boolean;
+};
+/**
+ * What the caller already proved in the same function (#570): the user of `requireUser`, or a
+ * `Member`. A `Member` of the same organization whose options cover the ones asked now is the
+ * answer; anything else runs the check again, reusing only the user.
+ */
+export type Proven = { user: AuthUser } | Member;
+function covers(proven: Proven, organizationId: Id<"organizations">, options: MembershipOptions) {
+  return (
+    "membership" in proven &&
+    proven.organization._id === organizationId &&
+    (proven.hot || options.archived === "allowed") &&
+    (proven.closure === null || options.closed === "export")
+  );
+}
+/**
+ * A closed organization only admits the export of its data, while the window lasts. `proven`
+ * is what the same function already checked; it saves reading the session, the user and the
+ * membership again, never the check.
+ */
 export async function requireMembership(
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
-  options: { closed?: "export" } & CustodyOption = {},
-) {
-  const user = await requireUser(ctx);
+  options: MembershipOptions = {},
+  proven?: Proven,
+): Promise<Member> {
+  if (proven && covers(proven, organizationId, options)) return proven as Member;
+  const user = proven?.user ?? (await requireUser(ctx));
   const membership = await findMembership(ctx, organizationId, user._id);
-  if (!membership || membership.state !== "active") return deny();
+  // `outsider: "NOT_FOUND"`: a call that reached the organization through a record's id answers
+  // as if the id did not exist, so a non-member cannot tell a foreign record from a missing one.
+  if (!membership || membership.state !== "active") return deny(options.outsider);
   const organization = await ctx.db.get("organizations", organizationId);
   if (!organization) return deny();
-  if (options.archived !== "allowed") await assertOrganizationHot(ctx, organizationId);
+  const hot = options.archived !== "allowed";
+  if (hot) await assertOrganizationHot(ctx, organizationId);
   const closure = await closureOf(ctx, organizationId);
   if (closure && !(options.closed === "export" && exportWindowOpen(closure, clockOf(ctx))))
     return deny("ORGANIZATION_CLOSED");
-  return { user, membership, organization, closure };
+  return { user, membership, organization, closure, hot };
 }
 export function requireManager(membership: Doc<"memberships">) {
   if (membership.role !== "owner" && membership.role !== "admin") deny();

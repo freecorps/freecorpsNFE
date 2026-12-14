@@ -11,6 +11,9 @@ import { safeRedirect } from "../session/session-handoff";
 import { buttonClass } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
 import { Card, DescriptionList, Page, PageHeader } from "../ui/layout";
+import { TermsText } from "./terms-text";
+
+export { TermsText, termsBlocks } from "./terms-text";
 
 /**
  * The capture terms as archived (#428): `docs/termos/arquivo/<version>.md` is the only copy of each
@@ -55,69 +58,6 @@ export function termsStanding(
     .toISOString()
     .slice(0, 10);
   return `Substituída em ${formatIsoDate(next[1].since)}; vale para as ativações feitas antes até ${formatIsoDate(lastDay)}, prazo para aceitar a nova`;
-}
-
-type Block =
-  | { kind: "heading"; text: string }
-  | { kind: "paragraph"; text: string }
-  | { kind: "list"; items: string[] };
-/**
- * The archived texts use paragraphs, one per line, lists of "- " items and, in the longer ones
- * (terms of use, privacy policy), section titles: a block of one line "## Title". Anything else
- * (another title level, emphasis, a link, an indented line) would show here as raw marks, so it
- * throws: the tests read every archived file through this function.
- */
-export function termsBlocks(text: string): Block[] {
-  return text
-    .trimEnd()
-    .split(/\n{2,}/)
-    .map((block) => {
-      const heading = /^## ([^\s#*_`<>[\]][^\n#*_`<>[\]]*)$/.exec(block);
-      if (heading) return { kind: "heading", text: heading[1]! };
-      const lines = block.split("\n");
-      const unsupported = lines.find((line) => /^\s|^#|^\d+[.)]\s|[*_`<>[\]]/.test(line));
-      if (unsupported !== undefined)
-        throw new Error(`Termos com marcação não suportada: ${unsupported}`);
-      const items = lines.filter((line) => line.startsWith("- "));
-      if (items.length === lines.length)
-        return { kind: "list", items: items.map((line) => line.slice(2)) };
-      if (items.length) throw new Error(`Lista misturada com parágrafo: ${block}`);
-      return { kind: "paragraph", text: lines.join(" ") };
-    });
-}
-
-/** The text of the terms; a paragraph that opens a list stays with it, as one lead. */
-export function TermsText({ text }: { text: string }) {
-  const blocks = termsBlocks(text);
-  const shown: ReactNode[] = [];
-  const render = (block: Block, key: number) =>
-    block.kind === "heading" ? (
-      <h2 key={key} className="capture-terms__heading">
-        {block.text}
-      </h2>
-    ) : block.kind === "paragraph" ? (
-      <p key={key}>{block.text}</p>
-    ) : (
-      <ul key={key}>
-        {block.items.map((item, index) => (
-          <li key={index}>{item}</li>
-        ))}
-      </ul>
-    );
-  for (let i = 0; i < blocks.length; i++) {
-    const block = blocks[i]!,
-      next = blocks[i + 1];
-    if (block.kind === "paragraph" && next?.kind === "list") {
-      shown.push(
-        <div className="capture-terms__lead" key={i}>
-          {render(block, 0)}
-          {render(next, 1)}
-        </div>,
-      );
-      i++;
-    } else shown.push(render(block, i));
-  }
-  return <div className="capture-terms">{shown}</div>;
 }
 
 /**
@@ -182,7 +122,7 @@ export function CaptureTermsPage() {
   if (text === undefined || archived === undefined)
     return (
       <Notice
-        title="Versão dos termos não encontrada."
+        title="Versão dos termos não encontrada"
         action={<TermsLink version={CAPTURE_TERMS_VERSION}>Ler os termos em vigor</TermsLink>}
       >
         Confira o endereço. Os termos em vigor são os de {termsDate(CAPTURE_TERMS_VERSION)}.
@@ -192,7 +132,7 @@ export function CaptureTermsPage() {
     <Page>
       <PageHeader
         title="Termos da captura fiscal"
-        description={`Termos de ${termsDate(version)}, como o console os mostra a quem ativa a captura fiscal de uma empresa.`}
+        description={`Termos de ${termsDate(version)}, como o painel os mostra a quem ativa a captura fiscal de uma empresa.`}
         actions={<BackLink href={voltar} />}
       />
       <div className="gestao-narrow-page ui-stack">

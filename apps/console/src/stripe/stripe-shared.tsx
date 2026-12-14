@@ -1,5 +1,5 @@
+import { messageForError } from "../lib/errors";
 import type { FunctionReturnType } from "convex/server";
-import { ConvexError } from "convex/values";
 import { api } from "../../../../platform/convex/_generated/api";
 import { scopeLabels } from "../projects/integration-controls";
 import { formatDateTime } from "../lib/format";
@@ -25,6 +25,8 @@ export const errorMessages: Record<string, string> = {
   STRIPE_DESCRIPTION_INVALID:
     "Informe a descrição do serviço com até 2.000 caracteres, sem caracteres de controle.",
   STRIPE_TRIGGER_REQUIRED: "Marque pelo menos um gatilho: faturas pagas ou checkout avulso pago.",
+  STRIPE_PRODUCTS_INVALID:
+    "Informe até 50 produtos do Stripe pelo id (prod_…), um por linha, sem espaços.",
   STRIPE_CANCEL_SCOPE_REQUIRED: `Para cancelar a nota sozinha, a concessão da empresa neste projeto precisa de ${scopeLabels["documents:cancel"]} (documents:cancel) no ambiente da conexão.`,
   STRIPE_ISSUER_EMAIL_REQUIRED:
     "Cadastre o e-mail do prestador no perfil NFS-e da empresa: a conexão usa sempre o e-mail do perfil.",
@@ -53,11 +55,12 @@ export const errorMessages: Record<string, string> = {
   NOT_FOUND: "Conexão ou evento indisponível para o seu acesso.",
 };
 export function stripeError(error: unknown) {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  const code = data && typeof data === "object" && "code" in data ? data.code : "";
-  return typeof code === "string" && errorMessages[code]
-    ? errorMessages[code]
-    : "Não foi possível concluir. Confira seu acesso e tente novamente.";
+  return messageForError(
+    error,
+    errorMessages,
+    "Não foi possível concluir. Confira sua conexão e tente novamente.",
+    "Não foi possível concluir. Confira seu acesso e tente novamente.",
+  );
 }
 
 /** What the last signature failure means for the person configuring the endpoint. */

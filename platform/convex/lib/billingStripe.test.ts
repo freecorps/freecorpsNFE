@@ -8,6 +8,8 @@ import {
   readCatalogPrices,
   readInvoice,
   readSubscriptions,
+  StripeApiError,
+  stripeApi,
 } from "./billingStripe";
 import { addMonths } from "./annualTerms";
 import {
@@ -60,6 +62,42 @@ describe("leitura do Stripe", () => {
       readSubscriptions({ data: [sub("a", 1, false), sub("b", 2, false)] }, "cus_1"),
     ).toMatchObject({ current: { id: "b" }, duplicates: true });
     expect(readSubscriptions({ data: [sub("a", 1, false)] }, "cus_other").current).toBeNull();
+  });
+
+  it("uma recusa do Stripe guarda só um código fechado, nunca o texto da resposta", async () => {
+    const config = billingConfig(false)!;
+    const refuse = async (error: Json) => {
+      vi.stubGlobal("fetch", async () => Response.json({ error }, { status: 402 }));
+      try {
+        return await stripeApi(config, "GET", "/v1/customers/cus_x").then(() => null);
+      } catch (thrown) {
+        return thrown instanceof StripeApiError ? [thrown.code, thrown.message] : thrown;
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    };
+    expect(await refuse({ code: "resource_missing", message: "No such customer" })).toEqual([
+      "resource_missing",
+      "STRIPE_402_resource_missing",
+    ]);
+    // Free text where a code goes falls back to the type, and then to ERROR.
+    const text = "No such customer: 'cus_x'; a@example.com";
+    expect(await refuse({ code: text, type: "invalid_request_error" })).toEqual([
+      "invalid_request_error",
+      "STRIPE_402_invalid_request_error",
+    ]);
+    // Up to 64 characters is a code; 65 is not.
+    const longest = "x".repeat(64);
+    expect(await refuse({ code: longest })).toEqual([longest, `STRIPE_402_${longest}`]);
+    expect(await refuse({ code: "x".repeat(65), type: "invalid_request_error" })).toEqual([
+      "invalid_request_error",
+      "STRIPE_402_invalid_request_error",
+    ]);
+    expect(await refuse({ code: text, type: "x".repeat(65) })).toEqual([
+      "ERROR",
+      "STRIPE_402_ERROR",
+    ]);
+    expect(new StripeApiError(500, text).message).toBe("STRIPE_500_ERROR");
   });
 
   it("só aceita configuração completa e chave real fora da instalação é recusada", () => {
@@ -196,9 +234,16 @@ describe("leitura do Stripe", () => {
 
   it("aceita só o preço anual exato, por tier, sem afetar o mensal", () => {
     const monthly = [
+      price("price_essential", "fnfe_plan_essential_monthly_brl", 5000),
       price("price_int", "fnfe_plan_intermediate_monthly_brl", 14900),
       price("price_large", "fnfe_plan_large_monthly_brl", 49900),
     ];
+    // Without the Essencial's monthly price (#708), the other paid plans are still read.
+    expect(readCatalogPrices({ data: monthly.slice(1) }, false)).toEqual({
+      intermediate: PRICES.intermediate,
+      large: PRICES.large,
+    });
+    expect(readCatalogPrices({ data: monthly.slice(0, 2) }, false)).toBeNull();
     const read = (yearly: Json[]) => ({
       monthly: readCatalogPrices({ data: [...monthly, ...yearly] }, false),
       annual: readAnnualPrices({ data: [...monthly, ...yearly] }, false),
@@ -208,6 +253,7 @@ describe("leitura do Stripe", () => {
       annual: {
         intermediate: { priceId: "price_int_year", productId: "prod_int_year" },
         large: { priceId: "price_large_year", productId: "prod_large_year" },
+        essential: { priceId: "price_essential_year", productId: "prod_essential_year" },
       },
     });
     const [intermediate, large] = YEARLY_PRICES;

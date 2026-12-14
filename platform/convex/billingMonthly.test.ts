@@ -103,6 +103,47 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
     expect(await f.t.run((ctx) => ctx.db.query("billingEvents").collect())).toHaveLength(2);
   });
 
+  it("do Sandbox ao Essencial no cartão: R$ 50, Produção com 100 notas, e o Intermediário sobe pela diferença (#708)", async () => {
+    const f = await fixture();
+    vi.setSystemTime(JAN_31 + 250);
+    const owner = await person(f.t, f.organizationId, "owner");
+    await owner.mutation(api.plans.claimFree, { organizationId: f.organizationId });
+    expect(await f.plan()).toMatchObject({ catalogTier: "free", endsAt: null });
+    expect((await f.plan())!.limits.notes).toBe(0);
+    await owner.action(api.billing.checkout, {
+      organizationId: f.organizationId,
+      tier: "essential",
+      key: "essential-start",
+    });
+    const session = Object.fromEntries(f.fake.sent("/v1/checkout/sessions").at(-1)!.params);
+    expect(session).toMatchObject({
+      mode: "subscription",
+      "line_items[0][price]": "price_essential",
+    });
+    const customer = (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))!.customerId;
+    const sub = f.fake.subscribe(customer, "essential");
+    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 5000, "essential"));
+    await sync(f);
+    expect(await f.plan()).toMatchObject({
+      catalogTier: "essential",
+      endsAt: FEB_28,
+      periodAnchor: JAN_31,
+    });
+    expect((await f.plan())!.limits.notes).toBe(100);
+    // The Intermediário costs the difference for the rest of the month already paid.
+    await owner.action(api.billing.checkout, {
+      organizationId: f.organizationId,
+      tier: "intermediate",
+      key: "essential-upgrade",
+    });
+    const checkouts = await f.t.run((ctx) => ctx.db.query("billingCheckouts").collect());
+    expect(checkouts.at(-1)).toMatchObject({
+      kind: "upgrade",
+      tier: "intermediate",
+      grantCents: 14900 - 5000,
+    });
+  });
+
   it("uma fatura cujo período não é um mês da âncora vai para uma pessoa, sem mexer no plano", async () => {
     const f = await fixture();
     const { customer } = await startCard(f);
@@ -139,12 +180,23 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
     const owner = await person(f.t, f.organizationId, "owner");
     const at = (asOf: number) =>
       owner.query(api.billing.overview, { asOf, organizationId: f.organizationId });
-    // The minute the console asked about, before the grant: no plan yet, and its start.
-    expect(await at(startsAt - 1)).toMatchObject({ plan: null, planStartsAt: startsAt });
+    // The instant the console asked about, before the grant: no plan yet, and its start, which
+    // is also when the answer changes (#567). From the start, the next change is the plan's end.
+    expect(await at(startsAt - 1)).toMatchObject({
+      plan: null,
+      planStartsAt: startsAt,
+      changesAt: startsAt,
+    });
     expect(await at(startsAt)).toMatchObject({
       plan: { tier: "intermediate" },
       planStartsAt: null,
+      changesAt: NOV_10,
     });
+    // The plans card moves its capacity periods from the civil month to the plan's anniversary
+    // months at the anchor, and asks again then.
+    const plans = (asOf: number) =>
+      owner.query(api.plans.overview, { asOf, organizationId: f.organizationId, contextKey: "k" });
+    expect((await plans(OCT - 1)).changesAt).toBe(OCT);
   });
 
   it("a fatura de uma assinatura fora da lista lê a âncora pelo id; sem âncora, espera a próxima conferência", async () => {
@@ -199,7 +251,7 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
       .at(-1)!
       .params.get("line_items[0][price_data][product_data][name]");
     expect(name).toBe(
-      "Mudança para Grande, diferença do mês do plano iniciado em 10/10/2026 às 12:00 UTC",
+      "Mudança para Grande, diferença do mês do plano iniciado em 10/10/2026 às 09:00 (horário de Brasília)",
     );
     f.fake.invoice({
       customer,

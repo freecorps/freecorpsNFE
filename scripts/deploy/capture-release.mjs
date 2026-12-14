@@ -4,10 +4,11 @@
 // `alert_test`, one test of the alert e-mail (#463). The checks are in `scripts/lib/capture-release.mjs`
 // and, for the run, `scripts/lib/issuance-gate.mjs`. Order, each step closed before the next: the
 // versioned plan of the site, the dispatch inputs, the run read from the GitHub API, the deploy
-// key of the site, its `/health` as the hosted site, and only then the internal Convex function.
-// A `/health` that does not confirm the site stops `unblock` and `resume`; the stops go on with a
-// warning (`healthGate`). The log and the public receipt show codes, ids and outcomes; the full
-// answer goes only into the receipt sealed for the custodians (`scripts/lib/sealed-receipt.mjs`).
+// key of the site, its summary (`operatorSummary:deployment`) as the hosted site, and only then
+// the internal Convex function. A summary that does not confirm the site stops `unblock` and
+// `resume`; the stops go on with a warning (`healthGate`). The log and the public receipt show
+// codes, ids and outcomes; the full answer goes only into the receipt sealed for the custodians
+// (`scripts/lib/sealed-receipt.mjs`).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { GateRefusal, deployKeyFor, gateConfig, verifiedRun } from "../lib/issuance-gate.mjs";
@@ -102,12 +103,13 @@ try {
     workflows: CAPTURE_WORKFLOWS,
   });
   const key = deployKeyFor(process.env.CONVEX_DEPLOY_KEY, target.deployment);
-  const health = await fetch(`${target.site}/health`, {
-    redirect: "error",
-    signal: AbortSignal.timeout(30_000),
-  })
-    .then((response) => (response.ok ? response.json() : null))
-    .catch(() => null);
+  // The profile and switches of the deployment the key opens; the anonymous `/health` only says
+  // it is up. A failed read is an unconfirmed site, which `healthGate` weighs per action.
+  const health = await convex(target, key, {
+    type: "query",
+    path: "operatorSummary:deployment",
+    args: {},
+  }).catch(() => null);
   const checked = healthGate(action, health);
   // A workflow annotation, so the warning shows on the run's summary.
   if (!checked.verified) console.log(`::warning title=Health não confirmado::${checked.warning}`);

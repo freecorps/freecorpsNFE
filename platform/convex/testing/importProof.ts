@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery, internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { IMPORT_MIME } from "../lib/importValues";
+import { capacityTotal } from "../lib/capacityCore";
 import { confirmFile } from "../imports";
 import { requireLocalProof } from "./operationProof";
 
@@ -17,7 +18,7 @@ export const ready = internalQuery({
       .take(1);
     await ctx.db
       .query("imports")
-      .withIndex("by_organizationId_and_companyId_and_projectId_and_environment")
+      .withIndex("by_organizationId_and_companyId_and_environment")
       .take(1);
     await ctx.db.query("documentVersions").withIndex("by_artifactId_and_publishedAt").take(1);
     return "imports-published-history/2" as const;
@@ -99,6 +100,68 @@ export const original = internalAction({
         "",
       ),
       size: bytes.byteLength,
+    };
+  },
+});
+/**
+ * The issuer CNPJ of the synthetic notes on the company of a batch proof (#652); only for an
+ * organization that `operationProof.prepare` created with the `import652-` marker.
+ */
+export const issuer = internalMutation({
+  args: { companyId: v.id("companies"), cnpj: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    requireLocalProof();
+    const company = (await ctx.db.get("companies", args.companyId))!;
+    const org = await ctx.db.get("organizations", company.organizationId);
+    if (!org?.slug.startsWith("import652-")) throw new Error("IMPORT_PROOF_SCOPE");
+    await ctx.db.patch("companies", company._id, { cnpj: args.cnpj });
+    return null;
+  },
+});
+/**
+ * A batch proof's outcome: whether the batch completed, and each stock total of the organization
+ * (the sum of its lanes) beside its ledger, which counts each file and record once.
+ */
+export const batch = internalQuery({
+  args: { importId: v.id("imports") },
+  returns: v.object({
+    completed: v.boolean(),
+    filesBytes: v.object({ total: v.number(), ledger: v.number() }),
+    databaseBytes: v.object({ total: v.number(), ledger: v.number() }),
+  }),
+  handler: async (ctx, args) => {
+    requireLocalProof();
+    const batch = (await ctx.db.get("imports", args.importId))!;
+    const organizationId = batch.organizationId;
+    // The same sum of every lane the quota reads, whatever the number of lanes (#671).
+    const total = async (metric: "filesBytes" | "databaseBytes") => {
+      const stock = await capacityTotal(ctx, organizationId, metric, Date.now());
+      return stock ? stock.committed + stock.reserved : 0;
+    };
+    const sum = (rows: { size: number }[]) => rows.reduce((n, row) => n + row.size, 0);
+    return {
+      completed: batch.completedAt !== undefined,
+      filesBytes: {
+        total: await total("filesBytes"),
+        ledger: sum(
+          await ctx.db
+            .query("capacityFiles")
+            .withIndex("by_organizationId_and_storageId", (q) =>
+              q.eq("organizationId", organizationId),
+            )
+            .take(1000),
+        ),
+      },
+      databaseBytes: {
+        total: await total("databaseBytes"),
+        ledger: sum(
+          await ctx.db
+            .query("capacityRecords")
+            .withIndex("by_organizationId_and_key", (q) => q.eq("organizationId", organizationId))
+            .take(4000),
+        ),
+      },
     };
   },
 });

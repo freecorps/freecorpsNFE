@@ -182,10 +182,11 @@ de IBS/CBS. Os códigos são decisão da contabilidade; os exemplos do formulár
 Campinas e não foram conferidos para cada regime.
 
 A classificação IBS/CBS continua opcional ao salvar o perfil, mas a emissão a
-exige em qualquer canal quando o Ato Conjunto RFB/CGIBS 4/2026 torna o grupo
-obrigatório para o fato gerador da nota: não optante desde 01/10/2026, ou
-desde 01/12/2026 nos subitens 1.03, 1.05, 1.09 e 16.01; optante do Simples
-Nacional, MEI incluído, desde 01/01/2027. Sem ela, o pedido é recusado com
+exige em qualquer canal quando o Ato Conjunto RFB/CGIBS 4/2026, na redação do
+Ato Conjunto RFB/CGIBS 7/2026, torna o grupo obrigatório para o fato gerador da
+nota: não optante desde 01/10/2026; optante do Simples Nacional, MEI incluído,
+desde 01/01/2027; os dois, desde 01/03/2027 nos subitens 1.03, 1.05, 1.09 e
+16.01. Sem ela, o pedido é recusado com
 `NFSE_ROUTE_PROFILE_INCOMPLETE` e `missing: ["ibsCbs"]`. O formulário mostra,
 para o regime escolhido, a competência a partir da qual a classificação é
 exigida, montada da mesma tabela do servidor (`IBSCBS_RULES`), e avisa da

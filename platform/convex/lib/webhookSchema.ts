@@ -64,8 +64,8 @@ export const webhookTables = {
   })
     .index("by_endpointId", ["endpointId"])
     .index("by_endpointId_and_state_and_createdAt", ["endpointId", "state", "createdAt"])
-    // No reader today: reserved for a redelivery sweep. Recreating it later
-    // would require a backfill of the whole table, so it stays declared.
+    // Read by `operatorSummary.stopped` (#679) and reserved for a redelivery sweep. Recreating it
+    // later would require a backfill of the whole table, so it stays declared.
     .index("by_state_and_nextAttemptAt", ["state", "nextAttemptAt"]),
   webhookAttempts: defineTable({
     deliveryId: v.id("webhookDeliveries"),

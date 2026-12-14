@@ -4,7 +4,13 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { deploymentSwitches } from "../environment";
 import type { Doc, Id } from "../_generated/dataModel";
 import { components } from "../_generated/api";
-import { noteLimit, planEnded, planLimit, type UsageMetric } from "./usageValues";
+import {
+  noteLimit,
+  planEnded,
+  planLimit,
+  productionExcluded,
+  type UsageMetric,
+} from "./usageValues";
 import { quotaPeriod } from "./quotaPeriod";
 import type { environment } from "./projectValues";
 import { deny } from "./organizationAccess";
@@ -84,7 +90,7 @@ const environmentLanes = (
 ) =>
   ctx.db
     .query("usageTotals")
-    .withIndex("by_organizationId_and_period_and_metric_and_environment", (q) =>
+    .withIndex("by_organizationId_and_period_and_metric_and_environment_and_lane", (q) =>
       q
         .eq("organizationId", organizationId)
         .eq("period", period)
@@ -117,7 +123,7 @@ export const periodTotals = (
 ) =>
   ctx.db
     .query("usageTotals")
-    .withIndex("by_organizationId_and_period_and_metric_and_environment", (q) =>
+    .withIndex("by_organizationId_and_period_and_metric_and_environment_and_lane", (q) =>
       q.eq("organizationId", organizationId).eq("period", period).eq("metric", metric),
     )
     .take(2 * USAGE_LANES);
@@ -147,6 +153,8 @@ export async function requireNotes(
   quantity = 1,
   held = 0,
 ) {
+  // A limit of zero is the Sandbox plan's: Production needs another plan, not next month.
+  if (limit === 0) throw new ConvexError({ code: "PLAN_REQUIRED" });
   const total = sumTotals(
     (await periodTotals(ctx, organizationId, period, "documents")).filter(countedIn("production")),
   );
@@ -191,9 +199,21 @@ export async function requireActivePlan(ctx: QueryCtx, organizationId: Id<"organ
   return plan;
 }
 /**
+ * Production issuance (#708): refused under the Sandbox plan, which keeps Production out. Without a
+ * plan, the stock check before it decides (`checkCapacity`), as before.
+ */
+export async function requireProductionPlan(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  environment: UsageEnvironment,
+) {
+  if (environment === "production" && productionExcluded(await planFor(ctx, organizationId)))
+    deny("PLAN_REQUIRED");
+}
+/**
  * Production capture, on every deployment and the #50 proof included, needs a plan assigned to the organization with finite
- * `captures` (or `notes`, which gates Production in its place) and `bytes` quotas, the free tier
- * included (#429): without one, a new query is
+ * `captures` (or `notes`, which gates Production in its place) and `bytes` quotas, the Sandbox plan
+ * excluded (#429, #708): without one, a new query is
  * refused with PLAN_REQUIRED, and only `usage.assignPlan` lifts it. The plan's term stays
  * PLAN_INACTIVE (`requireActivePlan`). Sandbox, imports and the other metrics keep metering an
  * organization without a plan. Work already admitted (a query charged under its usage key, a
@@ -202,6 +222,7 @@ export async function requireActivePlan(ctx: QueryCtx, organizationId: Id<"organ
 export const capturePlanRequired = (environment: UsageEnvironment) => environment === "production";
 export const capturePlanMissing = (plan: Doc<"usagePlans"> | null) =>
   !plan ||
+  productionExcluded(plan) ||
   (plan.limits.notes === undefined && plan.limits.captures === null) ||
   plan.limits.bytes === null;
 export async function requireCapturePlan(
@@ -651,12 +672,34 @@ export async function rateUsage(
   });
   if (!result.ok) deny("RATE_LIMITED");
 }
+/** A stable slot to start probing from, so distinct keys rarely probe the same slots. */
+function firstSlot(key: string, limit: number) {
+  let hash = 2166136261;
+  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 16777619);
+  return (hash >>> 0) % limit;
+}
+const slotLease = (ctx: QueryCtx, organizationId: Id<"organizations">, slot: number) =>
+  ctx.db
+    .query("usageLeases")
+    .withIndex("by_organizationId_and_slot_and_expiresAt", (q) =>
+      q.eq("organizationId", organizationId).eq("slot", slot),
+    );
+/**
+ * Takes or renews the organization's concurrency lease of `key`, at most the plan's
+ * `concurrency` (8 without a plan) at once. Each lease holds one numbered slot below the limit
+ * (#579): a new one probes the slots from `firstSlot(key)` and takes the first free one, so two
+ * claims of one organization read the same documents only when they probe the same slot, not
+ * whenever either writes the organization's leases. A lease with no slot (taken before the
+ * slots, or with `FNFE_CAPACITY_LANES=off`) or in a slot at or above a lowered limit still counts:
+ * while one is active, the claim counts every active lease, as before the slots.
+ */
 export async function acquireUsageLease(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
   key: string,
   expiresAt: number,
 ) {
+  const now = Date.now();
   const own = await ctx.db
     .query("usageLeases")
     .withIndex("by_organizationId_and_key", (q) =>
@@ -664,16 +707,52 @@ export async function acquireUsageLease(
     )
     .unique();
   const limit = (await planFor(ctx, organizationId))?.concurrency ?? 8;
-  const active = await ctx.db
-    .query("usageLeases")
-    .withIndex("by_organizationId_and_expiresAt", (q) =>
-      q.eq("organizationId", organizationId).gt("expiresAt", Date.now()),
-    )
-    .take(33);
-  if (active.filter((row) => row.key !== key).length >= limit) return false;
-  if (own) await ctx.db.patch("usageLeases", own._id, { expiresAt });
-  else await ctx.db.insert("usageLeases", { organizationId, key, expiresAt });
-  return true;
+  const slots = deploymentSwitches().capacityLanes;
+  // An active lease in a slot below the limit is already counted: renewing it adds nothing.
+  if (slots && own && own.slot !== undefined && own.slot < limit && own.expiresAt > now) {
+    await ctx.db.patch("usageLeases", own._id, { expiresAt });
+    return true;
+  }
+  const outside =
+    !slots ||
+    (await ctx.db
+      .query("usageLeases")
+      .withIndex("by_organizationId_and_slot_and_expiresAt", (q) =>
+        q.eq("organizationId", organizationId).eq("slot", undefined).gt("expiresAt", now),
+      )
+      .first()) !== null ||
+    (
+      await ctx.db
+        .query("usageLeases")
+        .withIndex("by_organizationId_and_slot_and_expiresAt", (q) =>
+          q.eq("organizationId", organizationId).gte("slot", limit),
+        )
+        .take(33)
+    ).some((row) => row.expiresAt > now && row.key !== key);
+  if (outside) {
+    const active = await ctx.db
+      .query("usageLeases")
+      .withIndex("by_organizationId_and_expiresAt", (q) =>
+        q.eq("organizationId", organizationId).gt("expiresAt", now),
+      )
+      .take(33);
+    if (active.filter((row) => row.key !== key).length >= limit) return false;
+    if (!slots) {
+      if (own) await ctx.db.patch("usageLeases", own._id, { expiresAt });
+      else await ctx.db.insert("usageLeases", { organizationId, key, expiresAt });
+      return true;
+    }
+  }
+  for (let i = 0, start = firstSlot(key, limit); i < limit; i++) {
+    const slot = (start + i) % limit;
+    const held = await slotLease(ctx, organizationId, slot).unique();
+    if (held && held.key !== key && held.expiresAt > now) continue;
+    if (own && own._id !== held?._id) await ctx.db.delete("usageLeases", own._id);
+    if (held) await ctx.db.patch("usageLeases", held._id, { key, expiresAt });
+    else await ctx.db.insert("usageLeases", { organizationId, key, expiresAt, slot });
+    return true;
+  }
+  return false;
 }
 export async function releaseUsageLease(
   ctx: MutationCtx,

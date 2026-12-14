@@ -161,20 +161,26 @@ export async function documentEvent(
     operationIds: causeOperationId ? [causeOperationId] : version ? [version.operationId] : [],
   });
 }
-/** Completion concerns the original batch. Reprocessing does not reopen that batch. */
+/**
+ * Ends the batch once every file ended: `completedAt` and `import.completed`, once. Completion
+ * concerns the original batch; reprocessing does not reopen it. The files are read in admission
+ * order and the check stops at the first one still in flight, so it reads only up to that file.
+ */
 export async function completeImport(ctx: MutationCtx, importId: Id<"imports">) {
   const batch = await ctx.db.get("imports", importId);
   if (!batch || batch.completedAt !== undefined) return;
-  const files = await ctx.db
+  const files: Doc<"importFiles">[] = [];
+  for await (const file of ctx.db
     .query("importFiles")
-    .withIndex("by_importId", (q) => q.eq("importId", importId))
-    .take(21);
-  if (!files.length || files.length > 20) throw new Error("Invalid import size");
-  for (const file of files) {
+    .withIndex("by_importId", (q) => q.eq("importId", importId))) {
+    files.push(file);
+    if (files.length > 20) throw new Error("Invalid import size");
     if (file.state === "expired") continue;
+    if (file.state !== "accepted") return;
     const op = file.operationId ? await ctx.db.get("operations", file.operationId) : null;
     if (!op || !["succeeded", "failed"].includes(op.state)) return;
   }
+  if (!files.length) throw new Error("Invalid import size");
   await ctx.db.patch("imports", batch._id, { completedAt: Date.now() });
   await emitEvent(ctx, {
     organizationId: batch.organizationId,

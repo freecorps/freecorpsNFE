@@ -165,14 +165,14 @@ export async function usageJourney({
     { organizationId: scope.organizationId, companyId: scope.companyId },
     true,
   );
-  const switcher = page.getByRole("radiogroup", { name: "Ambiente do console", exact: true });
+  const switcher = page.getByRole("radiogroup", { name: "Ambiente do painel", exact: true });
   const sandboxOption = switcher.getByRole("radio", { name: "Sandbox", exact: true });
   const productionOption = switcher.getByRole("radio", { name: "Produção", exact: true });
   await sandboxOption.focus();
   await page.keyboard.press("ArrowRight");
   await switcher.getByRole("radio", { name: "Produção", exact: true, checked: true }).waitFor();
   await page.getByText("Limite atingido em Produção. Novas operações", { exact: false }).waitFor();
-  await page.locator(".gestao-metric__value", { hasText: "512 KiB" }).waitFor();
+  await page.locator(".gestao-metric__value", { hasText: "512 KB" }).waitFor();
   await both("usage-production");
   await productionOption.focus();
   await page.keyboard.press("ArrowLeft");
@@ -182,9 +182,7 @@ export async function usageJourney({
   await page
     .getByText("Limite atingido em Produção. Novas operações", { exact: false })
     .waitFor({ state: "detached" });
-  await page
-    .locator(".gestao-metric__value", { hasText: "512 KiB" })
-    .waitFor({ state: "detached" });
+  await page.locator(".gestao-metric__value", { hasText: "512 KB" }).waitFor({ state: "detached" });
   await page.goto(`${site}/app/${slug}/imports?company=${scope.companyId}`);
   await page
     .getByLabel("Arraste os XMLs aqui ou escolha os arquivos")
@@ -250,7 +248,7 @@ export async function usageJourney({
   await page.emulateMedia({ colorScheme: "light" });
   await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
   await settle();
-  await page.getByRole("button", { name: "Cancelar uploads pendentes", exact: true }).click();
+  await page.getByRole("button", { name: "Cancelar envios pendentes", exact: true }).click();
   const cancelText = "2 envios cancelados; esses arquivos não serão processados.";
   await page.getByText(cancelText, { exact: true }).waitFor();
   // Whatever the server or the network answers late, the sequence does not resume.

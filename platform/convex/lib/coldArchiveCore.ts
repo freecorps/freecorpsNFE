@@ -196,7 +196,7 @@ export async function assertPlanChangeable(
     throw new ConvexError({
       code: "ORGANIZATION_ARCHIVING",
       message:
-        "O arquivamento ou a reativação da organização está em curso. Tente de novo quando terminar.",
+        "O arquivamento ou a reativação da organização está em curso. Tente novamente quando terminar.",
     });
 }
 /**

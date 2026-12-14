@@ -22,6 +22,7 @@ import {
 import { formatMoney, todayInBrasilia } from "../lib/format";
 import { exchangeRuleIn } from "./exchange-rule";
 import { usageErrorMessage } from "../billing/usage-messages";
+import { commonMessages, messageForError } from "../lib/errors";
 
 // Draft of the issuance form, without React: the empty and resubmitted drafts, the validation
 // that mirrors the server, the request sent and the reading of the server's refusals.
@@ -31,7 +32,7 @@ type Input = FunctionArgs<typeof api.issuanceConsole.request>["input"];
 export type Transport = FunctionReturnType<typeof api.issuanceConsole.context>["transport"];
 export const transportLabels: Record<Transport, string> = {
   simulated: "Simulador do sandbox, sem validade fiscal",
-  "producao-restrita": "Produção restrita do fisco (homologação)",
+  "producao-restrita": "Homologação do fisco (produção restrita)",
   producao: "Produção",
 };
 /** What each transport does with the DPS, said before the request. */
@@ -39,7 +40,7 @@ export const transportNotes: Record<Transport, string> = {
   simulated:
     "Sandbox: o simulador responde no lugar do fisco. A NFS-e sai com chave sintética, sem validade fiscal, e nada é enviado à Receita ou à prefeitura.",
   "producao-restrita":
-    "A DPS vai ao fisco de verdade, no ambiente de produção restrita (homologação), assinada com o certificado A1 da empresa. A nota não tem validade fiscal, mas o número da DPS e a resposta ficam registrados no fisco.",
+    "A DPS vai ao fisco de verdade, na homologação (produção restrita), assinada com o certificado A1 da empresa. A nota não tem validade fiscal, mas o número da DPS e a resposta ficam registrados no fisco.",
   producao: "A DPS vai ao fisco em produção, assinada com o certificado A1 da empresa.",
 };
 
@@ -411,12 +412,20 @@ export function issuanceError(error: unknown): { message: string; field?: string
     };
   const code = String(data.code);
   const field = "field" in data && typeof data.field === "string" ? data.field : undefined;
-  const detail = "message" in data && typeof data.message === "string" ? data.message : "";
+  // The server's detail completes the texts of this area (the route, the profile) and an unknown
+  // code; a common refusal, like the archived organization, already says it and would read twice.
+  const fromCommon = !Object.hasOwn(serverMessages, code) && Object.hasOwn(commonMessages, code);
+  const detail =
+    !fromCommon && "message" in data && typeof data.message === "string" ? data.message : "";
   // Quota and plan: the console's shared text, without the role here; the form shows it by role.
   const message =
     usageErrorMessage(error) ??
-    serverMessages[code] ??
-    `O servidor recusou o pedido (${code}). Revise os dados e tente de novo.`;
+    messageForError(
+      error,
+      serverMessages,
+      "",
+      `O servidor recusou o pedido (${code}). Revise os dados e tente novamente.`,
+    );
   return { message: detail ? `${message} ${detail}` : message, ...(field ? { field } : {}) };
 }
 

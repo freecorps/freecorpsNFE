@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./button";
 import { holdModalLayer, restoreFocus, trapTab } from "./focus";
+import { useOpenSnapshot, usePresence } from "./presence";
 
 /**
  * Confirmação modal de uma ação com efeito. Abre com o foco em "Cancelar" (a opção segura),
@@ -16,7 +17,7 @@ export function ConfirmDialog({
   description,
   children,
   confirmLabel,
-  busyLabel = "Aguarde…",
+  busyLabel,
   cancelLabel = "Cancelar",
   tone = "danger",
   onConfirm,
@@ -24,6 +25,7 @@ export function ConfirmDialog({
   settleMs = 0,
   initialFocus,
   confirmDisabled = false,
+  wide = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -31,7 +33,8 @@ export function ConfirmDialog({
   description?: ReactNode;
   children?: ReactNode;
   confirmLabel: string;
-  busyLabel?: string;
+  /** O que o botão diz enquanto o servidor responde, com o verbo da ação ("Revogando…"). */
+  busyLabel: string;
   cancelLabel?: string;
   tone?: "danger" | "primary";
   onConfirm: () => Promise<string>;
@@ -47,8 +50,12 @@ export function ConfirmDialog({
   initialFocus?: () => HTMLElement | null;
   /** Confirmar fica desabilitado enquanto falta o dado que a decisão pede. */
   confirmDisabled?: boolean;
+  /** Mais largo, para um texto longo de ler antes de decidir, como os termos de uso. */
+  wide?: boolean;
 }) {
   const id = useId();
+  const backdrop = useRef<HTMLDivElement>(null);
+  const { mounted: shown, closing } = usePresence(open, backdrop);
   const panel = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(null);
@@ -75,7 +82,19 @@ export function ConfirmDialog({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- returnFocusTo and initialFocus are read when opening or closing, not a reason to reopen.
   }, [open]);
-  if (!open || typeof document === "undefined") return null;
+  const view = useOpenSnapshot(open, {
+    title,
+    description,
+    children,
+    confirmLabel,
+    busyLabel,
+    cancelLabel,
+    tone,
+    confirmDisabled,
+    busy,
+    error,
+  });
+  if (!shown || typeof document === "undefined") return null;
   /** A click that belongs to the gesture that opened the dialog, not a decision. */
   function settling(event: { detail: number }) {
     return settleMs > 0 && (event.detail > 1 || Date.now() - openedAt.current < settleMs);
@@ -103,19 +122,23 @@ export function ConfirmDialog({
   }
   return createPortal(
     <div
+      ref={backdrop}
       className="ui-dialog-backdrop"
+      data-state={closing ? "closed" : "open"}
+      // Na saída, a camada só anima: nada nela recebe clique, toque ou foco.
+      inert={closing || undefined}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !settling(event)) close();
       }}
     >
       <div
         ref={panel}
-        className="ui-dialog"
+        className={wide ? "ui-dialog ui-dialog--wide" : "ui-dialog"}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        aria-describedby={description ? `${id}-description` : undefined}
-        aria-busy={busy || undefined}
+        aria-describedby={view.description ? `${id}-description` : undefined}
+        aria-busy={view.busy || undefined}
         tabIndex={-1}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
@@ -127,17 +150,17 @@ export function ConfirmDialog({
         }}
       >
         <h2 id={`${id}-title`} className="ui-dialog__title">
-          {title}
+          {view.title}
         </h2>
-        {description && (
+        {view.description && (
           <p id={`${id}-description`} className="ui-dialog__description">
-            {description}
+            {view.description}
           </p>
         )}
-        {children && <div className="ui-dialog__body">{children}</div>}
-        {error && (
+        {view.children && <div className="ui-dialog__body">{view.children}</div>}
+        {view.error && (
           <p className="ui-error-text" role="alert">
-            {error}
+            {view.error}
           </p>
         )}
         <div className="ui-dialog__actions">
@@ -147,23 +170,23 @@ export function ConfirmDialog({
             onClick={(event) => {
               if (!settling(event)) close();
             }}
-            disabled={busy}
+            disabled={view.busy}
           >
-            {cancelLabel}
+            {view.cancelLabel}
           </Button>
           <Button
-            variant={tone}
-            loading={busy}
-            loadingLabel={busyLabel}
-            disabled={confirmDisabled}
+            variant={view.tone}
+            loading={view.busy}
+            loadingLabel={view.busyLabel}
+            disabled={view.confirmDisabled}
             onClick={(event) => {
               if (!settling(event)) void confirm();
             }}
           >
-            {confirmLabel}
+            {view.confirmLabel}
           </Button>
         </div>
-        {busy && (
+        {view.busy && (
           <p className="ui-visually-hidden" role="status">
             Aguardando a confirmação do servidor.
           </p>
@@ -200,6 +223,8 @@ export function NoticeDialog({
   settleMs?: number;
 }) {
   const id = useId();
+  const backdrop = useRef<HTMLDivElement>(null);
+  const { mounted: shown, closing } = usePresence(open, backdrop);
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const opener = useRef<Element | null>(null);
@@ -216,14 +241,19 @@ export function NoticeDialog({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- returnFocusTo is read when closing, not a reason to reopen.
   }, [open]);
-  if (!open || typeof document === "undefined") return null;
+  const view = useOpenSnapshot(open, { title, description, children, closeLabel });
+  if (!shown || typeof document === "undefined") return null;
   /** A click that belongs to the gesture that opened the notice, not a dismissal. */
   function settling(event: { detail: number }) {
     return settleMs > 0 && (event.detail > 1 || Date.now() - openedAt.current < settleMs);
   }
   return createPortal(
     <div
+      ref={backdrop}
       className="ui-dialog-backdrop"
+      data-state={closing ? "closed" : "open"}
+      // Na saída, a camada só anima: nada nela recebe clique, toque ou foco.
+      inert={closing || undefined}
       // Only the button closes it: a click outside does nothing, not even take the focus away.
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) event.preventDefault();
@@ -235,7 +265,7 @@ export function NoticeDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${id}-title`}
-        aria-describedby={description ? `${id}-description` : undefined}
+        aria-describedby={view.description ? `${id}-description` : undefined}
         tabIndex={-1}
         onKeyDown={(event) => {
           // Esc does not close it either; it only stays away from the console's shortcuts.
@@ -247,14 +277,14 @@ export function NoticeDialog({
         }}
       >
         <h2 id={`${id}-title`} className="ui-dialog__title">
-          {title}
+          {view.title}
         </h2>
-        {description && (
+        {view.description && (
           <p id={`${id}-description`} className="ui-dialog__description">
-            {description}
+            {view.description}
           </p>
         )}
-        {children && <div className="ui-dialog__body">{children}</div>}
+        {view.children && <div className="ui-dialog__body">{view.children}</div>}
         <div className="ui-dialog__actions">
           <Button
             ref={button}
@@ -263,7 +293,7 @@ export function NoticeDialog({
               if (!settling(event)) onClose();
             }}
           >
-            {closeLabel}
+            {view.closeLabel}
           </Button>
         </div>
       </div>

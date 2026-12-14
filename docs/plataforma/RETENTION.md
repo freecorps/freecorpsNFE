@@ -13,7 +13,8 @@ não concede aceite fiscal, contratual ou de privacidade.
 
 **Situação em 29/10/2026.** O dono do projeto decidiu guardar as notas de
 organizações ativas em duas camadas: quente no banco por 3 meses no Gratuito
-e 12 meses nos planos pagos, e fria depois, até completar no mínimo cinco
+(desde a #708, o plano Sandbox, que só guarda notas de Produção de contas
+anteriores) e 12 meses nos planos pagos, inclusive o Essencial, e fria depois, até completar no mínimo cinco
 anos, pela contagem da D01, com o conteúdo derivado do XML em blobs
 imutáveis conferidos por hash
 ([ADR 0010](../adr/0010-guarda-em-camadas-e-custo-dos-planos.md)). Até a
@@ -40,7 +41,7 @@ separada do aviso dessa funcionalidade.
 
 | Classe e finalidade                                                                       | Prazo e destino implementados                                                                                                                                                                                                                                                                                                                                                                           | Fonte                                                                                                        |
 | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Auditoria HTTP, diagnóstico de requisições                                                | 30 dias desde a gravação, com remoção por organização. Apenas campos permitidos; sem corpo, headers ou XML.                                                                                                                                                                                                                                                                                             | `platform/convex/lib/operationalAudit.ts`                                                                    |
+| Auditoria HTTP, diagnóstico de requisições                                                | 30 dias desde a gravação, com remoção por organização. Apenas campos permitidos; sem corpo, headers ou XML. Desde a #641, a leitura REST com sucesso e sem referência fica só no total por chave, rota e minuto (`restReadTotals`), que sai 30 dias depois do minuto.                                                                                                                                   | `platform/convex/lib/operationalAudit.ts`, `platform/convex/lib/restReadTotals.ts`                           |
 | Projeção operacional, investigação e suporte                                              | 365 dias desde a gravação. A remoção da projeção não apaga a auditoria original do domínio.                                                                                                                                                                                                                                                                                                             | `platform/convex/lib/operationalAudit.ts`                                                                    |
 | Notificações no painel                                                                    | 30 dias desde a criação. O prazo não define o ciclo de vida do alerta atual.                                                                                                                                                                                                                                                                                                                            | `platform/convex/observability.ts`                                                                           |
 | Amostras de falha por fonte                                                               | 7 dias; o monitor consulta uma janela de uma hora.                                                                                                                                                                                                                                                                                                                                                      | `platform/convex/lib/operationCore.ts`                                                                       |
@@ -345,8 +346,10 @@ dos provedores, de três ou sete dias, não atende a esse prazo.
 
 A tabela `accessRecords` de `platform/convex` guarda usuário, IP e data/hora
 de cada acesso autenticado ao console. Grava a primeira ocorrência por
-usuário, IP e hora, depois de login, leitura de sessão ou emissão de token
-bem-sucedidos. O IP é o que o Worker assina; um IP enviado pelo chamador
+usuário, IP e hora, depois de login ou emissão de token do Convex
+bem-sucedidos; toda sessão ativa do console pede esse token. Antes de gravar,
+o Convex consulta se a hora já tem registro e só executa a mutation quando
+ainda não tem; abas abertas ao mesmo tempo convergem para um registro. O IP é o que o Worker assina; um IP enviado pelo chamador
 nunca é aceito, e o modo local não grava. Cada registro expira em 184 dias,
 o máximo de seis meses consecutivos. Uma única tarefa agendada, revista no
 máximo a cada sete dias, remove os vencidos em lotes de 100. A tabela não
@@ -362,7 +365,15 @@ A assinatura cobre método, caminho, IP e horário, com validade de 30 segundos.
 O corpo não é assinado, para que uploads e downloads passem direto pelo Worker;
 a chave de API continua autenticando a chamada. Depois da admissão, o Convex
 grava `key:<id>` ou `member:<id>`, IP e hora em `accessRecords`, com a mesma
-deduplicação por hora e o mesmo prazo de 184 dias do console. Uma assinatura
+deduplicação por hora e o mesmo prazo de 184 dias do console. Numa chamada
+admitida com chave de API, o registro sai depois da rota, na mesma transação
+que a telemetria da requisição (a linha em `operationalAudit` ou, numa leitura
+com sucesso, o total por minuto da #641); num ticket de download ou
+numa recusa por limite de chamadas, sai logo na admissão. Se a gravação
+depois da rota falhar, a telemetria daquela chamada se perde e o log registra
+`telemetry_unavailable`; o registro de acesso é gravado de novo numa
+transação própria (#641), e só se perde se ela também falhar
+(`access_record_unavailable`). Uma assinatura
 forjada, vencida ou recebida sem proxy configurado é recusada com
 `INVALID_REQUEST`.
 
@@ -476,7 +487,11 @@ Depois de um restore, antes de liberar o acesso:
    com o `authUserId`, conforme
    [Atendimento a direitos](RIGHTS.md#depois-de-um-restore).
 
-A limpeza de uploads órfãos e os monitores não entram nessa recuperação.
+A limpeza de uploads órfãos e os monitores não entram nessa recuperação. Uma
+cadeia deles que o restore deixar com a data vencida e sem execução agendada é
+armada de novo pela varredura de recuperação; a limpeza e a retenção, também
+pelo próximo pedido
+([OPERATIONS.md](OPERATIONS.md#varredura-e-alertas-de-operação)).
 
 ### Guarda implementada, D01
 
@@ -595,7 +610,7 @@ guarda mais do que essa versão promete, nunca menos.
   dela e não dependem do ambiente: `usagePlans`, `usagePlanAudit`,
   `termsOfUseAcceptances`, `platformPlanTerms`,
   `platformPlanReceipts`, `platformPlanAllocations`, `platformFreeClaims`,
-  `billingAccounts`, `billingCheckouts`, `billingGrants`, `billingEvents`,
+  `billingAccounts`, `billingConferences`, `billingCheckouts`, `billingGrants`, `billingEvents`,
   `capacityAccounts`, `capacityEvents` e `capacityTotals`. Os rastreadores
   por linha e por arquivo (`capacityRecords`, `capacityFiles`) saem com a
   linha ou o arquivo que acompanham. A contagem soma em `expired`, como no
@@ -729,7 +744,7 @@ Pela [ADR 0014, §4](../adr/0014-guarda-so-com-a-conta-ativa.md#4-encerramento-s
 o encerramento apaga os documentos fiscais ao fim da janela de exportação,
 sem a guarda D01. Dois caminhos chegam ao fim de uma janela que já correu e
 encerram sem janela nova: o
-[Gratuito parado](ORGANIZATIONS.md#gratuito-parado) (#498) e a
+[Gratuito parado](ORGANIZATIONS.md#gratuito-parado) (#498, hoje a organização sem plano pago) e a
 [inadimplência](ORGANIZATIONS.md#inadimplência) (#497), no 70º dia depois do
 vencimento de um plano pago. Desde 08/01/2027, vigência dos termos de uso 1.5
 (§9) e da política de privacidade 1.2 (§§5-6), os outros três também

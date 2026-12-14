@@ -67,7 +67,7 @@ async function organization(
       await ctx.db.insert("usagePlans", {
         organizationId,
         catalogTier: paid ? "intermediate" : "free",
-        name: paid ? "Intermediário" : "Gratuito",
+        name: paid ? "Intermediário" : "Sandbox",
         startsAt: 0,
         endsAt: !paid ? null : plan === "paid" ? Date.now() + 30 * ARCHIVE_DAY : idle,
         limits: { imports: 100, captures: 0, registry: 0, bytes: 1e8, deliveries: 0 },
@@ -145,7 +145,7 @@ async function drain(t: PlatformTest) {
   }
 }
 
-describe("Aviso do Gratuito parado (ADR 0014, §3)", () => {
+describe("Aviso do Sandbox ou sem plano parado com Produção (ADR 0014, §3)", () => {
   it("só depois de 12 meses sem atividade, com 60 dias até o encerramento", async () => {
     const t = platformTest();
     const organizationId = await organization(t, { idleDays: 364 });
@@ -183,7 +183,7 @@ describe("Aviso do Gratuito parado (ADR 0014, §3)", () => {
     await notice(t, organizationId);
   });
 
-  it("só para o Gratuito com Produção: sem plano entra; pago, vencido, só Sandbox ou encerrada não", async () => {
+  it("só para o Sandbox ou sem plano com Produção: sem plano entra; pago, vencido, só Sandbox ou encerrada não", async () => {
     const t = platformTest();
     await notice(t, await organization(t, { plan: "none" }), "free-idle-none");
     await expect(
@@ -236,7 +236,7 @@ describe("Aviso do Gratuito parado (ADR 0014, §3)", () => {
       siteUrl: "https://console.example.invalid/app",
     });
     expect(mail.subject).toBe("A organização Parada será encerrada a partir de 26/11/2026");
-    expect(mail.text).toContain("no plano Gratuito, está há 12 meses sem atividade");
+    expect(mail.text).toContain("sem plano pago, está há 12 meses sem atividade");
     expect(mail.text).toContain(
       "Você tem até 26/11/2026, 60 dias contados deste aviso, para exportar os XMLs",
     );

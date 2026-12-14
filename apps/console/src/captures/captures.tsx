@@ -1,3 +1,4 @@
+import { errorCode, messageForError } from "../lib/errors";
 import {
   UsageErrorNotice,
   UsageGuidance,
@@ -28,11 +29,24 @@ import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
 import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
-import { ActionFailure, CopyButton, OriginLabel, useNow } from "../lib/product-components";
+import {
+  ActionFailure,
+  CopyButton,
+  OriginLabel,
+  projectName,
+  useNow,
+} from "../lib/product-components";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
-import { formatDate, formatDateRange, formatDateTime, formatShortDateTime } from "../lib/format";
+import {
+  formatDate,
+  formatDateRange,
+  formatDateTime,
+  formatDateTimeSeconds,
+  formatInteger,
+  formatShortDateTime,
+} from "../lib/format";
 import {
   Button,
   buttonClass,
@@ -55,15 +69,19 @@ import {
 
 /** Failure of an action other than a quota or plan refusal. */
 function actionError(e: unknown, production: boolean) {
-  const code = e instanceof ConvexError ? String(e.data?.code) : "";
   return (
     integrationRecordMessage(e) ??
-    captureFailureText(code, production) ??
-    "Não foi possível concluir a ação. Confira seu acesso e tente novamente."
+    captureFailureText(errorCode(e), production) ??
+    messageForError(
+      e,
+      {},
+      "Não foi possível concluir a ação. Confira sua conexão e tente novamente.",
+      "Não foi possível concluir a ação. Confira seu acesso e tente novamente.",
+    )
   );
 }
-const date = (time: number | null) =>
-  time ? new Date(time).toLocaleString("pt-BR") : "Ainda não ocorreu";
+/** Com segundos: o botão libera no instante exato, não no começo do minuto. */
+const date = (time: number | null) => (time ? formatDateTimeSeconds(time) : "Ainda não ocorreu");
 type Scope = {
   organizationId: Id<"organizations">;
   companyId: Id<"companies">;
@@ -416,8 +434,8 @@ function Capture({
             production
               ? writable
                 ? "Falta um passo: Iniciar captura fiscal"
-                : "A captura fiscal está ativada, mas ainda não começou."
-              : "A captura ainda não foi ativada para esta empresa."
+                : "A captura fiscal está ativada, mas ainda não começou"
+              : "A captura ainda não foi ativada para esta empresa"
           }
           description={
             writable
@@ -593,9 +611,7 @@ function Capture({
             items={[
               {
                 term: "Documentos recebidos da fonte",
-                value: (
-                  <span className="capture-number">{stream.received.toLocaleString("pt-BR")}</span>
-                ),
+                value: <span className="capture-number">{formatInteger(stream.received)}</span>,
               },
               {
                 term: "Fila na fonte",
@@ -659,7 +675,7 @@ function Capture({
           open={accepting}
           onOpenChange={setAccepting}
           title={`Aceitar a perda de ${records(lost.count)}?`}
-          description={`A captura volta a ler do primeiro registro que a Receita ainda tem${controlled ? "" : `, na ${integrationName(stream.origin)}, com a chave dela`}. ${lossOutcome(production)}; a decisão não pode ser desfeita e fica registrada com o seu nome e o motivo.`}
+          description={`A captura volta a ler do primeiro registro que a Receita ainda tem${controlled ? "" : `, no ${integrationName(stream.origin)}, com a chave dele`}. ${lossOutcome(production)}; a decisão não pode ser desfeita e fica registrada com o seu nome e o motivo.`}
           confirmLabel="Aceitar a perda"
           busyLabel="Registrando…"
           settleMs={350}
@@ -770,7 +786,7 @@ function DocumentLinks({
             params={{ organizationSlug: org.slug }}
             search={{ ...search, completeness: "summary" }}
           >
-            {`Ver notas só com resumo (${summaries.count.toLocaleString("pt-BR")}${summaries.more ? "+" : ""})`}
+            {`Ver notas só com resumo (${formatInteger(summaries.count)}${summaries.more ? "+" : ""})`}
           </Link>
         </li>
       ) : null}
@@ -865,7 +881,7 @@ function QueryHistory({
             align: "end",
             cell: (entry) => (
               <span className="capture-number">
-                {entry.documents === null ? "—" : entry.documents.toLocaleString("pt-BR")}
+                {entry.documents === null ? "—" : formatInteger(entry.documents)}
               </span>
             ),
           },
@@ -897,9 +913,9 @@ function QueryHistory({
  * here (#442). Not `integrationManaged`, which says the console changes nothing of the record.
  */
 const integrationCapture = (origin: Stream["origin"]) =>
-  `${origin.integration ? `Criada pela integração ${origin.integration}` : "Criada por uma integração"}: sincronizar, pausar, retomar e transferir ficam com a integração. Aqui, só o Proprietário aceita perdas.`;
+  `${origin.integration ? `Criada pelo ${projectName("projeto", origin.integration)}` : "Criada por um projeto"}: sincronizar, pausar, retomar e transferir ficam com o sistema desse projeto. Aqui, só o Proprietário aceita perdas.`;
 const integrationName = (origin: Stream["origin"]) =>
-  origin.integration ? `integração “${origin.integration}”` : "integração que a ativou";
+  origin.integration ? `projeto “${origin.integration}”` : "projeto que a ativou";
 
 /**
  * What the badge does not say by itself, right below it (#432): the reason and "O que fazer" of
@@ -937,7 +953,7 @@ function SituationNotice({
             ? "Somente o Proprietário decide aceitar a perda e continuar."
             : controlled
               ? "Se não há outro jeito de receber essas notas, aceite a perda para a captura continuar."
-              : `Esta captura é da ${integrationName(stream.origin)}. Se não há outro jeito de receber essas notas, aceite a perda: a captura continua na integração, com a chave dela.`
+              : `Esta captura é do ${integrationName(stream.origin)}. Se não há outro jeito de receber essas notas, aceite a perda: a captura continua no projeto, com a chave dele.`
         }
       />
     );
@@ -1160,7 +1176,7 @@ type LostGap = NonNullable<Stream["gap"]["lost"]>;
  * generated (NT 2014.002 v1.40, §3.6). So a range of NSU is "up to" that many notes or events.
  */
 const records = (count: number) =>
-  `até ${count.toLocaleString("pt-BR")} ${count === 1 ? "nota ou evento" : "notas ou eventos"}`;
+  `até ${formatInteger(count)} ${count === 1 ? "nota ou evento" : "notas ou eventos"}`;
 /** What happens to the lost records: the same words in the notice and the dialog. */
 const consequence = (production: boolean) =>
   production
@@ -1382,8 +1398,8 @@ export function Captures({
     return (
       <Card title="Captura de NF-e">
         <Callout tone="info">
-          A captura pelo console exige papel de Leitura, Operador, Administrador ou Proprietário.
-          Desenvolvedores acompanham as conexões pelas integrações.
+          A captura pelo painel exige papel de Leitura, Operador, Administrador ou Proprietário.
+          Desenvolvedores acompanham as conexões pelos projetos.
         </Callout>
       </Card>
     );
@@ -1417,7 +1433,7 @@ export function Captures({
         }
       >
         Este endereço acompanha uma recuperação pela chave{" "}
-        {followed.environment === "production" ? "em Produção" : "no Sandbox"}, e o console está{" "}
+        {followed.environment === "production" ? "em Produção" : "no Sandbox"}, e o painel está{" "}
         {inProduction ? "em Produção" : "no Sandbox"}.
       </Callout>
     ) : null;

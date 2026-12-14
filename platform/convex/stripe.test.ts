@@ -11,14 +11,25 @@ import {
   planIssuance,
   readCharge,
   readEnvelope,
+  scopeOf,
   verifyStripeSignature,
   type StripeEnvelope,
 } from "./lib/stripeEvent";
 import { splitStreet } from "./lib/stripeAddress";
+import { processEvent, stepLimits } from "./stripe";
 import { normalizeIssuanceInput } from "./lib/issuanceCore";
 import { canonicalEntries, sha256 } from "./lib/referenceDataset";
-import type { StripeCharge, StripeConnectionConfig } from "./lib/stripeValues";
+import {
+  MAX_EVENT_BYTES,
+  type StripeCharge,
+  type StripeConnectionConfig,
+} from "./lib/stripeValues";
 import { platformTest, type PlatformTest, person } from "../../tests/helpers/platform";
+import { chunked } from "../../tests/helpers/http";
+import { PRODREST, xmlOf } from "../../tests/helpers/issuance";
+// Same source module the platform resolves under test, so the XSD catalog is registered once.
+import { buildDps, validateDpsXml } from "../../packages/fiscal-nfse/src/index";
+import { dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
 
 /**
  * Stripe connection (ADR 0006). Every customer, id and secret is synthetic; the issuances run on
@@ -339,6 +350,59 @@ describe("leitura do evento do Stripe", () => {
     }
   });
 
+  it("lê o produto de cada linha da fatura nas formas de API e diz quando a lista não é completa (#745)", () => {
+    const products = (lines: object) =>
+      (readCharge(envelope(invoicePaid({ lines }))) as { charge: StripeCharge }).charge;
+    // API 2025-03-31 on, earlier `price.product` (id or expanded) and `plan.product`, repeated.
+    expect(
+      products({
+        data: [
+          { pricing: { type: "price_details", price_details: { product: "prod_A" } } },
+          { price: { id: "price_1", product: "prod_B" } },
+          { price: { product: { id: "prod_C", object: "product" } } },
+          { plan: { product: "prod_A" } },
+        ],
+      }),
+    ).toMatchObject({ products: ["prod_A", "prod_B", "prod_C"] });
+    expect(products({ data: [{ price: { product: "prod_A" } }] }).productsIncomplete).toBe(
+      undefined,
+    );
+    // A line with no product, or lines the event left out.
+    expect(
+      products({ data: [{ price: { product: "prod_A" } }, { description: "Ajuste" }] }),
+    ).toMatchObject({ products: ["prod_A"], productsIncomplete: true });
+    expect(products({ data: [{ price: { product: "prod_A" } }], has_more: true })).toMatchObject({
+      productsIncomplete: true,
+    });
+    // A checkout event carries no lines.
+    const session = (readCharge(envelope(checkout())) as { charge: StripeCharge }).charge;
+    expect(session.products).toBe(undefined);
+  });
+
+  it("decide o escopo pelos produtos de todas as linhas, nunca por uma só (#745)", () => {
+    const {
+      products: _,
+      productsIncomplete: __,
+      ...base
+    } = (readCharge(envelope(invoicePaid())) as { charge: StripeCharge }).charge;
+    const charge = (products?: string[], productsIncomplete?: true) =>
+      ({
+        ...base,
+        ...(products ? { products } : {}),
+        ...(productsIncomplete ? { productsIncomplete } : {}),
+      }) as StripeCharge;
+    const scoped = config({ products: ["prod_A", "prod_A2"] });
+    expect(scopeOf(config(), charge())).toBe("in");
+    expect(scopeOf(config({ products: [] }), charge(["prod_B"]))).toBe("in");
+    expect(scopeOf(scoped, charge(["prod_A", "prod_A2"]))).toBe("in");
+    expect(scopeOf(scoped, charge(["prod_B"]))).toBe("OUT_OF_SCOPE");
+    expect(scopeOf(scoped, charge(["prod_A", "prod_B"]))).toBe("STRIPE_SCOPE_MIXED");
+    expect(scopeOf(scoped, charge(["prod_A", "prod_B"], true))).toBe("STRIPE_SCOPE_MIXED");
+    expect(scopeOf(scoped, charge(["prod_A"], true))).toBe("STRIPE_SCOPE_UNKNOWN");
+    expect(scopeOf(scoped, charge(["prod_B"], true))).toBe("STRIPE_SCOPE_UNKNOWN");
+    expect(scopeOf(scoped, charge())).toBe("STRIPE_SCOPE_UNKNOWN");
+  });
+
   it("separa rua e número da linha única do Stripe", () => {
     expect(splitStreet("548 Market St", "S/N")).toEqual({ street: "Market St", number: "548" });
     expect(splitStreet("Rua das Flores, 120", "S/N")).toEqual({
@@ -368,7 +432,13 @@ describe("leitura do evento do Stripe", () => {
         taker: {
           kind: "foreign",
           nif: "123456789",
-          address: { country: "CA", street: "Market St", number: "548", district: "Suite 100" },
+          address: {
+            country: "CA",
+            street: "Market St",
+            number: "548",
+            complement: "Suite 100",
+            district: "N/A",
+          },
         },
       },
     });
@@ -402,6 +472,56 @@ describe("leitura do evento do Stripe", () => {
     });
   });
 
+  it("leva a linha 2 do endereço no exterior ao complemento, com bairro N/A (#744)", () => {
+    const foreignAddress = (line2: string | undefined) => {
+      const { line2: _omit, ...rest } = address;
+      return { ...rest, line1: "123 Example Rd", ...(line2 === undefined ? {} : { line2 }) };
+    };
+    const takerOf = (event: object) => {
+      const reading = readCharge(envelope(event));
+      if (reading.kind !== "charge") throw new Error(reading.kind);
+      return planIssuance({ config: config(), charge: reading.charge });
+    };
+    for (const [key, make] of [
+      ["fatura", (a: object) => invoicePaid({ customer_address: a })],
+      [
+        "checkout",
+        (a: object) =>
+          checkout({
+            customer_details: { name: "Example Grocery Inc.", address: a, tax_ids: [] },
+          }),
+      ],
+    ] as const) {
+      const withUnit = takerOf(make(foreignAddress("  Unit   42 ")));
+      expect(withUnit.kind === "ready" && withUnit.input.taker.address, key).toEqual({
+        country: "CA",
+        city: "Toronto",
+        postalCode: "M5V 2T6",
+        state: "ON",
+        street: "Example Rd",
+        number: "123",
+        complement: "Unit 42",
+        district: "N/A",
+      });
+      // The request is valid as is: the unit goes to `xCpl`, the default to `xBairro`.
+      if (withUnit.kind === "ready") normalizeIssuanceInput(withUnit.input);
+      const withoutUnit = takerOf(make(foreignAddress(undefined)));
+      expect(withoutUnit.kind === "ready" && withoutUnit.input.taker.address, key).toMatchObject({
+        district: "N/A",
+      });
+      expect(
+        withoutUnit.kind === "ready" && "complement" in withoutUnit.input.taker.address,
+        key,
+      ).toBe(false);
+      // Longer than `xCpl` takes: held for a person to shorten, never cut.
+      expect(takerOf(make(foreignAddress(`Unit 42, ${"b".repeat(150)}`))), key).toEqual({
+        kind: "pending",
+        market: "export",
+        missing: ["complement"],
+      });
+    }
+  });
+
   it("normaliza o CPF ou CNPJ do Stripe como o console, e o inválido segue recusado", () => {
     const base = (readCharge(envelope(invoicePaid())) as { charge: StripeCharge }).charge;
     const plan = (type: string, value: string) =>
@@ -428,6 +548,12 @@ describe("leitura do evento do Stripe", () => {
     expect(document("br_cnpj", "12abc34501de35")).toBe("12ABC34501DE35");
     expect(document("br_cnpj", "11.222.333/0001-81")).toBe("11222333000181");
     expect(document("br_cpf", "529.982.247-25")).toBe("52998224725");
+    // The national taker keeps line 2 as the district (#744 changes only the foreign one).
+    const national = plan("br_cpf", "529.982.247-25");
+    expect(national.kind === "ready" && national.input.taker.address).toMatchObject({
+      district: "Suite 100",
+    });
+    expect(national.kind === "ready" && "complement" in national.input.taker.address).toBe(false);
     for (const value of ["12.abc.345/01de-35", "11.222.333/0001-81", "529.982.247-25"]) {
       const ready = plan(value.length > 14 ? "br_cnpj" : "br_cpf", value);
       if (ready.kind !== "ready") throw new Error(ready.kind);
@@ -563,6 +689,35 @@ async function drive(t: T, operationId: Id<"operations">, steps = 3) {
   }
 }
 
+describe("orçamento da etapa do evento", () => {
+  it("deixa à etapa o que resta na transação menos a reserva do failEvent, nunca negativo", async () => {
+    const metric = (remaining: number) => ({ used: 0, remaining });
+    const meta = {
+      getTransactionMetrics: async () => ({
+        bytesRead: metric(16 * 1024 * 1024),
+        bytesWritten: metric(1024),
+        databaseQueries: metric(4096),
+        documentsRead: metric(32_000),
+        documentsWritten: metric(16_000),
+        functionsScheduled: metric(1000),
+        scheduledFunctionArgsBytes: metric(0),
+        filesWritten: metric(0),
+        fileWriteBytes: metric(0),
+        filesRead: metric(0),
+        fileReadBytes: metric(0),
+      }),
+    };
+    expect(await stepLimits({ meta } as unknown as Parameters<typeof stepLimits>[0])).toEqual({
+      bytesRead: 15 * 1024 * 1024,
+      bytesWritten: 0,
+      databaseQueries: 3996,
+      documentsRead: 31_800,
+      documentsWritten: 15_980,
+      functionsScheduled: 990,
+    });
+  });
+});
+
 describe("conexão Stripe", () => {
   it("só owner ou admin configura, e só com perfil, atividade e concessão de emissão", async () => {
     const f = await fixture();
@@ -649,6 +804,40 @@ describe("conexão Stripe", () => {
       body: "{}",
     });
     expect(unknown.status).toBe(404);
+  });
+
+  it("recusa corpo acima do limite sem tamanho declarado, mesmo assinado, sem pôr o guia em erro", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    const pulled = { bytes: 0 };
+    const post = async (event: object) => {
+      const body = JSON.stringify(event);
+      pulled.bytes = 0;
+      const response = await f.t.fetch(`/v1/stripe/connections/${id}/events`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "stripe-signature": sign(body) },
+        body: chunked(body, pulled),
+        duplex: "half",
+      } as RequestInit);
+      return { status: response.status, body: (await response.json()) as { code: string } };
+    };
+    expect(
+      await post({ ...invoicePaid({}, "evt_big"), pad: "x".repeat(4 * MAX_EVENT_BYTES) }),
+    ).toEqual({
+      status: 413,
+      body: { code: "EVENT_TOO_LARGE" },
+    });
+    // Reading stops at the cap; the rest of the body is never pulled.
+    expect(pulled.bytes).toBeLessThan(MAX_EVENT_BYTES + 2 * 65_536);
+    expect(await events(f)).toEqual([]);
+    const [listed] = await f.owner.query(api.stripe.listConnections, {
+      organizationId: f.where.organizationId,
+      projectId: f.where.projectId,
+    });
+    expect(listed).toMatchObject({ lastFailureAt: null, lastFailureCode: null });
+    // The same path still takes a small event sent in chunks.
+    expect((await post(invoicePaid({}, "evt_small"))).status).toBe(200);
+    expect(await events(f)).toHaveLength(1);
   });
 
   it("chamada sem assinatura é recusada sem pôr o guia em erro (#395)", async () => {
@@ -778,6 +967,11 @@ describe("conexão Stripe", () => {
     expect(done!.state).toBe("authorized");
     const snapshot = JSON.parse(done!.snapshot) as Record<string, unknown>;
     expect(snapshot).toMatchObject({ market: "export", taker: { nif: "123456789" } });
+    // Line 2 of the address abroad is the complement, and the district takes the default (#744).
+    const [dps] = await xmlOf(f.t, issuance!._id, "dps");
+    expect(dps).toContain(
+      "<xLgr>Market St</xLgr><nro>548</nro><xCpl>Suite 100</xCpl><xBairro>N/A</xBairro>",
+    );
   });
 
   it("envia a data da fatura do Stripe só quando a regra de câmbio do perfil a usa (#381)", async () => {
@@ -886,6 +1080,7 @@ describe("conexão Stripe", () => {
           state: "ON",
           street: "King St W",
           number: "100",
+          complement: "Floor 3",
           district: "N/A",
         },
       },
@@ -895,6 +1090,12 @@ describe("conexão Stripe", () => {
     expect(released!.state).toBe("issued");
     const [issuance] = await issuances(f);
     expect(issuance!.projectId).toBe(f.where.projectId);
+    // The complement a person typed is frozen with the taker and reaches the DPS (#744).
+    const snapshot = JSON.parse(issuance!.snapshot) as FrozenSnapshot;
+    expect(snapshot.taker.address).toMatchObject({ complement: "Floor 3", district: "N/A" });
+    const dps = buildDps(dpsInputOf(snapshot, issuance!.exchange!.brlAmount)).xml;
+    expect(dps).toContain("<nro>100</nro><xCpl>Floor 3</xCpl><xBairro>N/A</xBairro>");
+    expect(validateDpsXml(dps, PRODREST)).toEqual({ valid: true });
   });
 
   it("emite sozinha para o tomador nacional com CNPJ alfanumérico em minúsculas", async () => {
@@ -1093,7 +1294,252 @@ describe("conexão Stripe", () => {
     expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(0);
   });
 
-  it("o registro já agenda a emissão: resposta perdida e reenvio não deixam o evento parado", async () => {
+  it("duas aplicações na mesma conta Stripe: cada conexão emite só as cobranças dos seus produtos (#745)", async () => {
+    const f = await fixture();
+    // Application A sells a plan (prod_A) with a setup fee (prod_A2); application B sells prod_B.
+    const a = await connect(f, { products: ["prod_A", "prod_A2"] });
+    const b = await connect(f, { products: ["prod_B"] });
+    const line = (product: string, description = product) => ({
+      description,
+      pricing: { type: "price_details", price_details: { price: `price_${product}`, product } },
+    });
+    const invoice = (id: string, pi: string, lines: object[], event: string) =>
+      invoicePaid({ id, payment_intent: pi, lines: { data: lines, has_more: false } }, event);
+    // Every event reaches both endpoints, as Stripe does with two endpoints of one account.
+    const both = async (event: object) => {
+      await deliver(f, a, event);
+      await deliver(f, b, event);
+    };
+    // First subscription invoice of A, with the setup fee; then a renewal with a proration line.
+    await both(invoice("in_a1", "pi_a1", [line("prod_A"), line("prod_A2")], "evt_a1"));
+    await both(
+      invoice("in_a2", "pi_a2", [line("prod_A"), line("prod_A", "Ajuste proporcional")], "evt_a2"),
+    );
+    // B's invoice.
+    await both(invoice("in_b1", "pi_b1", [line("prod_B")], "evt_b1"));
+    // A mixed invoice: never attributed whole to one application.
+    await both(invoice("in_m1", "pi_m1", [line("prod_A"), line("prod_B")], "evt_m1"));
+    // A one-off Checkout carries no lines.
+    await both(checkout({ id: "cs_9", payment_intent: "pi_9" }, "evt_cs9"));
+    // Stripe resends one event: no second effect.
+    await both(invoice("in_a1", "pi_a1", [line("prod_A"), line("prod_A2")], "evt_a1"));
+    const rows = async (connectionId: Id<"stripeConnections">) =>
+      (await events(f))
+        .filter((e) => e.connectionId === connectionId)
+        .map((e) => [e.stripeEventId, e.state, e.code ?? null]);
+    expect(await rows(a)).toEqual([
+      ["evt_a1", "issued", null],
+      ["evt_a2", "issued", null],
+      ["evt_b1", "ignored", "OUT_OF_SCOPE"],
+      ["evt_m1", "failed", "STRIPE_SCOPE_MIXED"],
+      ["evt_cs9", "failed", "STRIPE_SCOPE_UNKNOWN"],
+    ]);
+    expect(await rows(b)).toEqual([
+      ["evt_a1", "ignored", "OUT_OF_SCOPE"],
+      ["evt_a2", "ignored", "OUT_OF_SCOPE"],
+      ["evt_b1", "issued", null],
+      ["evt_m1", "failed", "STRIPE_SCOPE_MIXED"],
+      ["evt_cs9", "failed", "STRIPE_SCOPE_UNKNOWN"],
+    ]);
+    expect(await issuances(f)).toHaveLength(3);
+    // A refund of B's charge finds no note in A; the one of A's charge reaches A's note only.
+    const refundOf = (charge: string, pi: string, event: string) => {
+      const r = refund(true, event);
+      return { ...r, data: { object: { ...r.data.object, id: charge, payment_intent: pi } } };
+    };
+    await both(refundOf("ch_b1", "pi_b1", "evt_rb1"));
+    await both(refundOf("ch_a1", "pi_a1", "evt_ra1"));
+    const reversals = async (connectionId: Id<"stripeConnections">) =>
+      (await rows(connectionId)).filter(([event]) => String(event).startsWith("evt_r"));
+    expect(await reversals(a)).toEqual([
+      ["evt_rb1", "refund", "NO_ISSUANCE"],
+      ["evt_ra1", "refund", "CANCEL_SUGGESTED"],
+    ]);
+    expect(await reversals(b)).toEqual([
+      ["evt_rb1", "refund", "CANCEL_SUGGESTED"],
+      ["evt_ra1", "refund", "NO_ISSUANCE"],
+    ]);
+    // A full refund of the checkout held by the scope stops it in both connections.
+    await both(refundOf("ch_9", "pi_9", "evt_r9"));
+    for (const connectionId of [a, b])
+      expect((await rows(connectionId)).filter(([e]) => e === "evt_cs9" || e === "evt_r9")).toEqual(
+        [
+          ["evt_cs9", "ignored", "CHARGE_REVERSED"],
+          ["evt_r9", "refund", "ISSUANCE_STOPPED"],
+        ],
+      );
+    // A person who knows the mixed invoice is A's releases it in A; it issues once. Released in B
+    // too, it stays the same payment: no second NFS-e.
+    const held = async (connectionId: Id<"stripeConnections">) =>
+      (await events(f)).find(
+        (e) => e.connectionId === connectionId && e.stripeEventId === "evt_m1",
+      )!;
+    const step = async () => {
+      vi.runOnlyPendingTimers();
+      await f.t.finishInProgressScheduledFunctions();
+    };
+    const inA = await held(a);
+    await f.owner.mutation(api.stripe.retryEvent, { eventId: inA._id });
+    await step();
+    expect(await held(a)).toMatchObject({ state: "issued", scopeConfirmedBy: expect.any(String) });
+    await f.owner.mutation(api.stripe.retryEvent, { eventId: (await held(b))._id });
+    await step();
+    expect(await held(b)).toMatchObject({ state: "ignored", code: "DUPLICATE_CHARGE" });
+    expect(await issuances(f)).toHaveLength(4);
+  });
+
+  it("o escopo vale de novo ao liberar, e a lista vazia mantém a emissão de toda cobrança (#745)", async () => {
+    const f = await fixture();
+    // Only the scheduled Stripe step: the fiscal worker would move the clock past the session.
+    const step = async () => {
+      vi.runOnlyPendingTimers();
+      await f.t.finishInProgressScheduledFunctions();
+    };
+    // An existing connection, with no scope: a charge with no product still issues.
+    const id = await connect(f);
+    await deliver(f, id, invoicePaid());
+    expect((await events(f))[0]).toMatchObject({ state: "issued" });
+    // Held for missing data before the scope existed.
+    await deliver(
+      f,
+      id,
+      checkout(
+        {
+          id: "cs_5",
+          payment_intent: "pi_5",
+          customer_details: { name: "Sem Endereço", address: { country: "CA" } },
+        },
+        "evt_cs5",
+      ),
+    );
+    const connection = (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!;
+    const saved = await f.owner.mutation(api.stripe.updateConnection, {
+      connectionId: id,
+      expectedVersion: connection.version,
+      name: connection.name,
+      config: config({ products: [" prod_A ", "prod_A", ""] }),
+      active: true,
+    });
+    expect(saved.config.products).toEqual(["prod_A"]);
+    // The id the account chose for a product is a product id too.
+    const custom = await f.owner.mutation(api.stripe.updateConnection, {
+      connectionId: id,
+      expectedVersion: saved.version,
+      name: connection.name,
+      config: config({ products: ["prod_A", "plano-ouro"] }),
+      active: true,
+    });
+    expect(custom.config.products).toEqual(["prod_A", "plano-ouro"]);
+    // Completing the taker is not vouching for the scope: the checkout names no product.
+    const held = (await events(f))[1]!;
+    await f.owner.mutation(api.stripe.completeEvent, {
+      eventId: held._id,
+      taker: {
+        kind: "foreign",
+        nifAbsence: 2,
+        name: "Sem Endereço Inc.",
+        address: {
+          country: "CA",
+          city: "Toronto",
+          postalCode: "M5V 2T6",
+          state: "ON",
+          street: "King St W",
+          number: "100",
+          district: "N/A",
+        },
+      },
+    });
+    await step();
+    expect(await f.t.run((ctx) => ctx.db.get("stripeEvents", held._id))).toMatchObject({
+      state: "failed",
+      code: "STRIPE_SCOPE_UNKNOWN",
+    });
+    expect(await issuances(f)).toHaveLength(1);
+    // A charge of another product, recorded and then re-checked, is never issued, even released.
+    await deliver(
+      f,
+      id,
+      invoicePaid(
+        { id: "in_7", payment_intent: "pi_7", lines: { data: [{ price: { product: "prod_B" } }] } },
+        "evt_b7",
+      ),
+    );
+    const foreign = (await events(f))[2]!;
+    expect(foreign).toMatchObject({ state: "ignored", code: "OUT_OF_SCOPE" });
+    expect(await code(f.owner.mutation(api.stripe.retryEvent, { eventId: foreign._id }))).toBe(
+      "STRIPE_EVENT_NOT_RELEASABLE",
+    );
+    // Completing the taker again is still not vouching for it.
+    await f.owner.mutation(api.stripe.completeEvent, {
+      eventId: held._id,
+      taker: (await f.t.run((ctx) => ctx.db.get("stripeEvents", held._id)))!.taker!,
+    });
+    await step();
+    const again = (await f.t.run((ctx) => ctx.db.get("stripeEvents", held._id)))!;
+    expect(again).toMatchObject({ state: "failed", code: "STRIPE_SCOPE_UNKNOWN" });
+    expect(again.scopeConfirmedBy).toBe(undefined);
+    // Retrying the held checkout is the person vouching for it.
+    await f.owner.mutation(api.stripe.retryEvent, { eventId: held._id });
+    await step();
+    expect(await f.t.run((ctx) => ctx.db.get("stripeEvents", held._id))).toMatchObject({
+      state: "issued",
+    });
+    // A charge whose every line is of the scope issues by itself.
+    await deliver(
+      f,
+      id,
+      invoicePaid(
+        { id: "in_8", payment_intent: "pi_8", lines: { data: [{ price: { product: "prod_A" } }] } },
+        "evt_a8",
+      ),
+    );
+    expect((await events(f))[3]).toMatchObject({ state: "issued" });
+    for (const products of [
+      ["prod_A B"],
+      ["prod_A,prod_B"],
+      Array.from({ length: 51 }, (_, i) => `prod_${i}`),
+      Array.from({ length: 51 }, () => "prod_A"),
+    ])
+      expect(
+        await code(
+          f.owner.mutation(api.stripe.createConnection, {
+            ...f.where,
+            name: "x",
+            config: config({ products }),
+          }),
+        ),
+      ).toBe("STRIPE_PRODUCTS_INVALID");
+  });
+
+  it("a fatura gravada antes de o escopo estreitar não sai depois dele (#745)", async () => {
+    const f = await fixture();
+    const id = await connect(f, { products: ["prod_A"] });
+    const envelope = readEnvelope(
+      JSON.stringify(
+        invoicePaid({ lines: { data: [{ price: { product: "prod_A" } }] } }, "evt_q1"),
+      ),
+    ) as StripeEnvelope;
+    await f.t.mutation(internal.stripe.record, {
+      connectionId: id,
+      stripeEventId: envelope.id,
+      type: envelope.type,
+      livemode: envelope.livemode,
+      reading: readCharge(envelope),
+    });
+    const connection = (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!;
+    await f.owner.mutation(api.stripe.updateConnection, {
+      connectionId: id,
+      expectedVersion: connection.version,
+      name: connection.name,
+      config: config({ products: ["prod_Z"] }),
+      active: true,
+    });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await events(f))[0]).toMatchObject({ state: "ignored", code: "OUT_OF_SCOPE" });
+    expect(await issuances(f)).toHaveLength(0);
+  });
+
+  it("o registro já agenda a emissão numa mutation: resposta perdida e reenvio não deixam o evento parado", async () => {
     const f = await fixture();
     const id = await connect(f);
     const envelope = readEnvelope(JSON.stringify(invoicePaid()));
@@ -1107,6 +1553,11 @@ describe("conexão Stripe", () => {
       reading: readCharge(envelope),
     });
     expect((await events(f))[0]!.state).toBe("queued");
+    // What `record` scheduled is a mutation, which Convex retries after its own internal errors.
+    // A scheduled action runs at most once and, lost, left the charge here (not simulable here).
+    const scheduled = await f.t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+    expect(scheduled.map((s) => s.name)).toContain("stripe:processEvent");
+    expect((processEvent as { isMutation?: boolean }).isMutation).toBe(true);
     // Stripe resends; the event is known, and the scheduled step still issues once.
     expect(await deliver(f, id, invoicePaid())).toEqual({
       status: 200,

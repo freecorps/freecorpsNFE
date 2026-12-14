@@ -62,7 +62,8 @@ function slotFace(
     k.FRONT(x, FRONT_Y, top),
     `<text class="label" x="${w / 2}" y="${v - 3.2}" text-anchor="middle">${label}</text>` +
       `<rect class="slot" x="${w / 2 - 12}" y="${v - 0.8}" width="24" height="1.8" rx="0.6"/>` +
-      `<circle class="led hot src-led" data-src="${id}" cx="${w - 4}" cy="${v + 4}" r="1.3"/>`,
+      `<circle class="led hot src-led" data-src="${id}" cx="${w - 4}" cy="${v + 4}" r="1.3"/>` +
+      `<circle class="led hot src-led-on" data-src="${id}" cx="${w - 4}" cy="${v + 4}" r="1.3"/>`,
   );
 }
 
@@ -153,7 +154,8 @@ function tray(k: K) {
   s += k.on(
     k.FRONT(x, y + d, 20),
     `<text class="label" x="7" y="5.6">ENTRADA</text>` +
-      `<rect class="strip lit tray-strip" x="${w - 18}" y="3.2" width="12" height="1.6" rx="0.6"/>`,
+      `<rect class="strip lit tray-strip" x="${w - 18}" y="3.2" width="12" height="1.6" rx="0.6"/>` +
+      `<rect class="strip lit tray-strip-hi" x="${w - 18}" y="3.2" width="12" height="1.6" rx="0.6"/>`,
   );
   return s;
 }
@@ -169,6 +171,6 @@ function flyer(k: K, id: string, slotZ: number) {
   ];
   return (
     `<clipPath id="intake-clip-${id}"><path d="M${pts.map((p) => p.join(" ")).join("L")}Z"/></clipPath>` +
-    `<g clip-path="url(#intake-clip-${id})"><g class="flyer fly-${id}" data-flyer="${id}">${doc(k, LAND.x, LAND.y, LAND.z, 0, true)}</g></g>`
+    `<g clip-path="url(#intake-clip-${id})"><g class="flyer moves fly-${id}" data-flyer="${id}">${doc(k, LAND.x, LAND.y, LAND.z, 0, true)}</g></g>`
   );
 }

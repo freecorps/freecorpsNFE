@@ -1,8 +1,15 @@
 import { recordAudit } from "./operationalAudit";
 import { companyCapabilities, normalizeCnpj, type CompanyAddress } from "@freecorps/contracts";
 import type { Doc, Id } from "../_generated/dataModel";
+import type { PaginationOptions, PaginationResult } from "convex/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import { deny, requireManager, requireMembership, type CustodyOption } from "./organizationAccess";
+import {
+  boundedPagination,
+  deny,
+  requireManager,
+  requireMembership,
+  type CustodyOption,
+} from "./organizationAccess";
 
 export function cleanText(value: string, max: number, required = true) {
   const result = value.trim();
@@ -73,6 +80,77 @@ export async function findCompany(
   )
     return null;
   return { company, accessVersion: `grant:${grant.version}:${membership.version}` };
+}
+/**
+ * As linhas que dizem quais empresas o membro alcança (#577): quem gere lê as empresas da
+ * organização; os demais, as próprias concessões vivas, na época de acesso atual. Quem chama já
+ * passou por `requireMembership`; cada concessão ainda passa por `reachedCompany`.
+ */
+function reachableRows(ctx: QueryCtx, membership: Doc<"memberships">) {
+  if (companyCapabilities(membership.role).manage)
+    return ctx.db
+      .query("companies")
+      .withIndex("by_organizationId", (q) => q.eq("organizationId", membership.organizationId));
+  return ctx.db
+    .query("companyGrants")
+    .withIndex("by_membershipId_and_membershipEpoch_and_active", (q) =>
+      q
+        .eq("membershipId", membership._id)
+        .eq("membershipEpoch", membership.companyAccessEpoch ?? 0)
+        .eq("active", true),
+    );
+}
+/** A empresa de uma linha de `reachableRows`, pela mesma regra de `findCompany`. */
+async function reachedCompany(
+  ctx: QueryCtx,
+  membership: Doc<"memberships">,
+  row: Doc<"companies"> | Doc<"companyGrants">,
+) {
+  if (!("companyId" in row)) return row;
+  if (row.organizationId !== membership.organizationId) return null;
+  return (await findCompany(ctx, membership, row.companyId))?.company ?? null;
+}
+/**
+ * As primeiras `limit` empresas que o membro alcança, para resumos limitados como o Início.
+ * Quem gere lê até `limit + 1` empresas; os demais, até `scan + 1` concessões, conferidas uma a
+ * uma até achar mais de `limit`. `truncated` quando havia mais empresas ou mais concessões que
+ * `scan`: a resposta não é a lista inteira.
+ */
+export async function reachableCompanies(
+  ctx: QueryCtx,
+  membership: Doc<"memberships">,
+  limit: number,
+  scan = limit,
+) {
+  const manages = companyCapabilities(membership.role).manage;
+  const rows: Array<Doc<"companies"> | Doc<"companyGrants">> = await reachableRows(
+    ctx,
+    membership,
+  ).take((manages ? limit : Math.max(limit, scan)) + 1);
+  const companies: Doc<"companies">[] = [];
+  for (const row of rows.slice(0, manages ? limit + 1 : scan)) {
+    const company = await reachedCompany(ctx, membership, row);
+    if (company) companies.push(company);
+    if (companies.length > limit) break;
+  }
+  const truncated = companies.length > limit || rows.length > (manages ? limit : scan);
+  return { companies: companies.slice(0, limit), truncated };
+}
+/**
+ * Uma página das empresas que o membro alcança, para listas paginadas. Uma concessão que não
+ * passa em `findCompany` sai da página, sem mudar o cursor.
+ */
+export async function reachableCompaniesPage(
+  ctx: QueryCtx,
+  membership: Doc<"memberships">,
+  paginationOpts: PaginationOptions,
+): Promise<PaginationResult<Doc<"companies">>> {
+  const result: PaginationResult<Doc<"companies"> | Doc<"companyGrants">> = await reachableRows(
+    ctx,
+    membership,
+  ).paginate(boundedPagination(paginationOpts));
+  const page = await Promise.all(result.page.map((row) => reachedCompany(ctx, membership, row)));
+  return { ...result, page: page.filter((company) => company !== null) };
 }
 export async function requireCompany(
   ctx: QueryCtx,

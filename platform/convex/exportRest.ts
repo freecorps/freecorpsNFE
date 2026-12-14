@@ -26,7 +26,7 @@ export const dispatch = internalMutation({
     if (args.environment !== key.environment) return deny("ENVIRONMENT_DENIED");
     const url = new URL(args.url);
     const request = parseRequest(args.method, url, JSON.parse(args.body));
-    if (!request) return deny("NOT_FOUND");
+    if (!request) return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
     if (args.method === "POST" && url.pathname === "/v1/exports") {
       const body = JSON.parse(args.body) as { companyId: string; documentId: string };
       const companyId = ctx.db.normalizeId("companies", body.companyId);

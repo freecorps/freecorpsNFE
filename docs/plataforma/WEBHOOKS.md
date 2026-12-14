@@ -172,8 +172,8 @@ Efeitos em outros sistemas exigem sua própria transação/outbox ou idempotênc
 `examples/cloudflare-webhook-receiver/` faz o mesmo para os eventos
 `issuance.*` num Worker Cloudflare com D1, em que um `batch` grava evento e
 efeito juntos, e lê a nota por `GET /v1/issuances/{id}` antes de aplicar. Ele
-usa o `fetch` padrão: desde a 0.3.0, ainda não publicada, o SDK roda no
-Workers sem adaptador; com a 0.2.0 do npm, passe o `fetch` de
+usa o `fetch` padrão: desde a 0.3.0, o SDK roda no
+Workers sem adaptador; com a 0.2.0, passe o `fetch` de
 [SDK.md](../v1.0/SDK.md#chamar-a-api-pelo-sdk). Publicação e evidência estão em
 [emissao-nfse.md](../operacao/emissao-nfse.md#webhook-ao-app-consumidor).
 
@@ -267,6 +267,74 @@ ao operador que o efeito no consumidor precisa ser deduplicado.
 Habilitar `https` é uma decisão operacional explícita para aquele deployment.
 O runner da entrega de webhooks habilita apenas seu banco local sintético, usa receptor
 temporário e restaura `disabled` no `finally`. Não altera os gates fiscais.
+
+### Destino fora por dias
+
+Roteiro para quando o receptor do cliente fica fora do ar por horas ou dias
+(#693). O ponto de partida: **nenhuma entrega volta sozinha** quando o destino
+é corrigido.
+
+**O que acontece com as entregas.** Com o destino sem resposta (falha de
+rede, 5xx ou 429 sem `Retry-After`), o ciclo de seis tentativas espera 5, 10,
+20, 40 e 80 segundos entre elas, mais o jitter e a duração de cada
+tentativa, e acaba em poucos minutos. A entrega fica então `failed` com o código da última tentativa
+(`NETWORK_ERROR`, `HTTP_5xx`, `HTTP_429` ou `DELIVERY_UNCERTAIN`); um 3xx ou
+4xx (exceto 429) falha já na primeira tentativa, com `HTTP_<status>`. Cada
+evento novo do período cria a sua entrega, que falha do mesmo jeito. `paused` não é
+este caso: pausa é envio desativado, concessão revogada ou limite de uso.
+
+**Antes de uma parada prevista.** Se o receptor ainda responde (página de
+manutenção, proxy), responda `503` ou `429` com `Retry-After`: cada tentativa
+espera até 24 horas, e as seis tentativas cobrem cerca de cinco dias sem
+reenvio manual. Não desative o destino para a parada: com o destino desligado
+os eventos novos não criam entrega para ele, e nada do período poderá ser
+reenviado.
+
+**O que o cliente faz, com o destino de volta.**
+
+1. Confirme que o receptor responde 2xx e verifica a assinatura com o teste
+   sintético (`POST /v1/webhook-endpoints/:id/test`, ou "Enviar teste sintético" no
+   detalhe do destino no console).
+2. Liste as entregas do destino, da mais nova para a mais antiga:
+   `GET /v1/webhook-deliveries?endpointId=...&limit=50&cursor=...`
+   (`client.webhooks.listDeliveries`), ou o histórico do destino em
+   `/app/:organizacao/developer/webhooks/:projeto?company=...&endpoint=...`.
+   Pare ao passar do começo da parada (`createdAt`).
+3. Para cada item com `state` `failed` e `canRetry` verdadeiro, reenvie com
+   `POST /v1/webhook-deliveries/:id/retry`, corpo
+   `{ "expectedGeneration": <generation do item> }` e `Idempotency-Key`
+   estável para aquele item e geração, como `resend-<id>-<generation>`
+   (`client.webhooks.retryDelivery`). No console é o botão "Reenviar entrega".
+   Uma resposta perdida se repete com a mesma chave e devolve a mesma entrega,
+   sem outro reenvio. O teto é de cinco reenvios por minuto por destino
+   (`RATE_LIMITED`): espere o minuto e siga.
+4. Uma entrega com os três reenvios gastos (`canRetry` falso, `resends` 3) não
+   volta mais pelo webhook. Leia o estado atual pela API, como
+   `GET /v1/documents/{id}` ou `GET /v1/issuances/{id}`, ou liste os
+   documentos do período.
+
+**Por que o reenvio não duplica efeito no receptor.** O reenvio é da mesma
+entrega: mesmo `eventId` (`X-Fnfe-Event-Id`), mesmo `deliveryId` e os mesmos
+bytes do corpo; só o timestamp e a assinatura são novos (prova:
+`platform/convex/webhooks.test.ts` › "retries a failed attempt with the same
+event bytes and identity, verifiable by the receiver"). O receptor que grava o
+`eventId` junto com o efeito, como `examples/webhook-receiver.mjs`, responde
+2xx a um evento já visto sem repetir o efeito. A ordem não é garantida: o
+reenvio de um evento antigo pode chegar depois de um novo do mesmo recurso, e
+o receptor descarta o que tiver `X-Fnfe-Resource-Version` menor que a versão
+que já guardou.
+
+**O que a Freecorps faz.** `bunx convex run operatorSummary:stopped` traz em
+`webhooks.failed` as últimas 200 entregas com falha contadas por código, com a
+data em que a mais recente teve a última tentativa agendada; uma onda de
+`NETWORK_ERROR` ou `HTTP_5xx` é sinal de destino fora. A consulta não diz de
+qual organização é, por desenho ([OPERATIONS.md](OPERATIONS.md#varredura-e-alertas-de-operação)). O cliente
+fica sabendo pelo monitor de webhook em `/app/:organizacao/operations`, que
+mede a idade da entrega pendente mais antiga, inclusive `failed` e `paused`
+([OBSERVABILITY.md](OBSERVABILITY.md)), ou pelo próprio receptor. A Freecorps
+não reenvia nem edita entregas pelo cliente: o reenvio é uma ação auditada do
+projeto. No suporte, o cliente informa a referência de suporte da entrega
+(`deliveryId`), que o console mostra em cada item do histórico.
 
 O aceite funcional consolidado distingue
 a entrega comprovada ao receptor HTTPS de teste da ativação no serviço

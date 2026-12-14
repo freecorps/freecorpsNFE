@@ -13,6 +13,7 @@
       "packages/sdk/src/resources.ts",
       "packages/sdk/src/webhooks.ts",
       "packages/contracts/src/external.ts",
+      "packages/contracts/src/labels.ts",
       "packages/contracts/src/references.ts",
       "packages/contracts/src/registry.ts",
       "packages/contracts/src/webhooks.ts",

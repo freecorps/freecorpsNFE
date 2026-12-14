@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
+import { nfseProfileArgs } from "../lib/page-queries";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
@@ -47,7 +48,7 @@ import {
   referenceLabels,
   roundingLabels,
 } from "./exchange-rule";
-import { formatRate, todayInBrasilia } from "../lib/format";
+import { formatDateTime, formatRate, todayInBrasilia } from "../lib/format";
 import { draftDifferences, hasDraft, useFormDraft, type DraftScope } from "../lib/form-drafts";
 import { DraftConflictNotice, DraftRecovered } from "../companies/draft-notices";
 import {
@@ -437,7 +438,7 @@ function ProfileForm({
       ) : null}
       <ErrorSummary
         id="nfse-profile-errors"
-        title={profile ? "O perfil não foi salvo." : "O perfil não foi criado."}
+        title={profile ? "O perfil não foi salvo" : "O perfil não foi criado"}
         errors={errors}
         fields={fieldOrder(draft)}
         general={general}
@@ -906,11 +907,7 @@ function ProfileContent({
   company: Company;
   contextKey: string;
 }) {
-  const profile = useQuery(api.nfseProfiles.get, {
-    organizationId: org.id,
-    companyId: company.id,
-    contextKey,
-  });
+  const profile = useQuery(api.nfseProfiles.get, nfseProfileArgs({ org, contextKey }, company.id));
   // A draft recovered after a reconnect reopens the form with it, without moving the focus.
   const [message, setMessage] = useState(""),
     [editing, setEditing] = useState<false | "opened" | "recovered">(() =>
@@ -950,7 +947,7 @@ function ProfileContent({
           editing
             ? "Os campos só mudam no servidor quando você salvar. O servidor confere as mesmas regras de novo."
             : profile
-              ? `Versão ${profile.version}, atualizada em ${new Date(profile.updatedAt).toLocaleString("pt-BR")}.`
+              ? `Versão ${profile.version}, atualizada em ${formatDateTime(profile.updatedAt)}.`
               : manage
                 ? "Nenhum perfil configurado. Crie o perfil para liberar a emissão desta empresa."
                 : "Nenhum perfil configurado. Um proprietário ou administrador pode criá-lo."

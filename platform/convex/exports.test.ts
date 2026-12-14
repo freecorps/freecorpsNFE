@@ -10,6 +10,7 @@ import { readBatch } from "./exportSource";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { keepInline, writeContent } from "../../tests/helpers/document-footprint";
 import { platformTest } from "../../tests/helpers/platform";
+import { cte, processed, signedCte } from "../../packages/fiscal-nfe/tests/cteFixtures";
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 beforeEach(() => {
   vi.useFakeTimers();
@@ -478,12 +479,21 @@ it("requires manager for organization export and removal invalidates a human tic
     ctx.db.patch("memberships", owner.membershipId, { state: "removed", version: 2 }),
   );
   expect((await f.download(token)).status).toBe(404);
+  // Outside the organization the export answers as a missing id would: nothing tells it exists.
   await expect(
     owner.client.query(api.exports.parts, {
       exportId: job.id,
       paginationOpts: { numItems: 20, cursor: null },
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("NOT_FOUND");
+  await expect(owner.client.mutation(api.exports.revoke, { exportId: job.id })).rejects.toThrow(
+    "NOT_FOUND",
+  );
+  const outsider = await actor(f, "owner");
+  await f.t.run((ctx) => ctx.db.delete("memberships", outsider.membershipId));
+  await expect(outsider.client.mutation(api.exports.revoke, { exportId: job.id })).rejects.toThrow(
+    "NOT_FOUND",
+  );
 });
 it("organization package includes its documents and unclassified originals but excludes another tenant", async () => {
   const f = await fixture(),
@@ -1007,4 +1017,27 @@ it("exports the payload and the items from the content blob (ADR 0010, B5)", asy
   expect(rows.filter((row) => row.type === "item").length).toBeGreaterThan(0);
   expect(text).not.toContain("ADULTERADO");
   expect(text).not.toContain("$content");
+});
+
+it("exports a CT-e with its own payload and original, without items (#560)", async () => {
+  const bytes = new Uint8Array(Buffer.from(processed(signedCte(cte()))));
+  const f = await fixture({}, bytes),
+    job = await f.create("export-cte");
+  expect((await f.finish(job.id)).state).toBe("succeeded");
+  const part = await f.part(job.id),
+    response = await f.download(await f.ticket(part.id));
+  const rows = gunzipSync(new Uint8Array(await response.arrayBuffer()))
+    .toString()
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  expect(rows.find((row) => row.type === "original").content).toBe(
+    Buffer.from(bytes).toString("base64"),
+  );
+  expect(rows.some((row) => row.type === "item")).toBe(false);
+  expect(rows.find((row) => row.type === "version").payload).toMatchObject({
+    kind: "transport",
+    values: { total: "1234.56" },
+    ibsCbs: { cbs: "11.11" },
+  });
 });

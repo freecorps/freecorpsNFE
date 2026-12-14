@@ -41,7 +41,7 @@ Também em 27/10/2026, o mantenedor decidiu que, enquanto o catálogo de planos
 estiver desligado, os pedidos de plano, como o da captura em produção, chegam
 por esta caixa, aberta a todas as organizações. Os níveis de suporte por
 plano de [PLATFORM-PLAN-PROPOSAL.md](../plataforma/PLATFORM-PLAN-PROPOSAL.md)
-(Gratuito com documentação e comunidade, e-mail a partir do Intermediário)
+(Sandbox e Essencial com documentação e comunidade, e-mail a partir do Intermediário)
 só valem com a liberação do catálogo, na #549.
 
 `INBOUND_EMAIL_SECRET`, `FNFE_PRIVACY_SEND_MODE`,

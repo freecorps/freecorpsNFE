@@ -4,11 +4,18 @@ import {
   nfeDebitNoteTypeLabels,
   nfePaymentMeansLabels,
   nfePaymentMeansLabelsSource,
+  nfePaymentTypeLabels,
+  nfePaymentTypeLabelsSource,
   nfePurposeLabels,
   projectNfePayload,
   projectNfeItem,
+  projectCtePayload,
+  projectDocumentPayload,
+  documentModelOfKey,
 } from "./src/documents";
-import { nfeItem, nfePayload } from "./src/external";
+import { ctePayload, nfeItem, nfePayload } from "./src/external";
+import { processCte } from "../fiscal-nfe/src/cte";
+import { cte, cteKey, event, processed, signedCte } from "../fiscal-nfe/tests/cteFixtures";
 import { processNfe } from "../fiscal-nfe/src/index";
 import { fixture } from "../../tests/helpers/nfe-corpus";
 
@@ -206,6 +213,32 @@ describe("NT 2026.008 fields in the public projection", () => {
     expect(projectNfeItem(storedItem).nt2026008).toBeNull();
   });
 });
+describe("GTIN of the item in the public projection", () => {
+  const model = processNfe(fixture("invoice-authorized")).normalized!.document;
+  if (model.kind !== "invoice") throw new Error("invoice required");
+  it("projects the declared codes as text and passes the public schema", () => {
+    const item = projectNfeItem(model.products[0]);
+    expect(item.gtin).toEqual({ commercial: "SEM GTIN", tributary: "SEM GTIN" });
+    expect(nfeItem.parse(item)).toEqual(item);
+    const declared = projectNfeItem({
+      ...model.products[0]!,
+      gtin: { commercial: "07890000000017", tributary: "" },
+    });
+    expect(declared.gtin).toEqual({ commercial: "07890000000017", tributary: "" });
+    expect(nfeItem.parse(declared)).toEqual(declared);
+  });
+  it("tells an omitted element apart from a version processed before nfe-parser/10", () => {
+    const omitted = { ...model.products[0]!, gtin: { commercial: null, tributary: null } };
+    expect(projectNfeItem(omitted).gtin).toEqual({ commercial: null, tributary: null });
+    const { gtin: _gtin, ...stored } = model.products[0]!;
+    expect(projectNfeItem(stored).gtin).toBeNull();
+    expect(nfeItem.parse(projectNfeItem(stored)).gtin).toBeNull();
+  });
+  it("refuses a stored code that is not text", () => {
+    const numeric = { ...model.products[0]!, gtin: { commercial: 7890000000017, tributary: null } };
+    expect(() => projectNfeItem(numeric)).toThrow("DOCUMENT_INVALID");
+  });
+});
 describe("NT 2026.006 gPgtoVinc in the public projection", () => {
   const model = processNfe(fixture("invoice-payment-link")).normalized!.document;
   if (model.kind !== "invoice") throw new Error("invoice required");
@@ -287,5 +320,105 @@ describe("NT 2026.006 gPgtoVinc in the public projection", () => {
     const payload = projectNfePayload(stored);
     expect(payload).toMatchObject({ nt2026006: null });
     expect(nfePayload.parse(payload)).toEqual(payload);
+  });
+});
+
+it("projects a stored CT-e and its event through the public CT-e payload only (#560)", () => {
+  const stored = (xml: string) => {
+    const doc = processCte(Buffer.from(xml)).normalized!.document;
+    return { ...doc, kind: doc.kind === "event" ? "transport-event" : "transport" };
+  };
+  const transport = projectDocumentPayload({ ...stored(processed(signedCte(cte()))), secret: 1 });
+  expect(ctePayload.parse(transport)).toEqual(transport);
+  expect(JSON.stringify(transport)).not.toMatch(/secret|"model"|digest/);
+  expect(transport).toMatchObject({ kind: "transport", values: { total: "1234.56" } });
+  const cancel = projectDocumentPayload(stored(event()));
+  expect(ctePayload.parse(cancel)).toMatchObject({ kind: "transport-event", type: "110111" });
+  // An NF-e key under a CT-e payload, or a CT-e under the NF-e one, is not a stored shape.
+  const nfeKey = cteKey("57").slice(0, 20) + "55" + cteKey("57").slice(22);
+  expect(() => projectCtePayload({ ...stored(processed(signedCte(cte()))), key: nfeKey })).toThrow(
+    "DOCUMENT_MODEL_INVALID",
+  );
+  expect(() => projectNfePayload({ ...stored(event()), kind: "event" })).toThrow(
+    "DOCUMENT_MODEL_INVALID",
+  );
+  expect([cteKey("57"), cteKey("67"), nfeKey].map(documentModelOfKey)).toEqual(["57", "67", "55"]);
+});
+
+describe("NF-e payment group (pag) in the public projection", () => {
+  const authorized = fixture("invoice-authorized").toString();
+  const group = "<pag><detPag><tPag>01</tPag><vPag>24.69</vPag></detPag></pag>";
+  const card =
+    "<card><tpIntegra>1</tpIntegra><CNPJ>11444777000161</CNPJ><tBand>01</tBand><cAut>AUT-01</cAut><CNPJReceb>11222333000181</CNPJReceb><idTermPag>T1</idTermPag></card>";
+  const detailed = `<pag><detPag><indPag>1</indPag><tPag>17</tPag><vPag>10.00</vPag><dPag>2026-09-12</dPag><CNPJPag>11222333000181</CNPJPag><UFPag>SP</UFPag>${card}</detPag><detPag><tPag>42</tPag><xPag>MEIO SINTETICO</xPag><vPag>9999999999999.99</vPag></detPag><vTroco>0.31</vTroco></pag>`;
+  const project = (pag: string) => {
+    const model = processNfe(Buffer.from(authorized.replace(group, pag))).normalized!.document;
+    const payload = projectNfePayload(model);
+    expect(nfePayload.parse(payload)).toEqual(payload);
+    if (payload.kind !== "invoice") throw new Error("invoice required");
+    return payload;
+  };
+  it("projects each payment as declared, with exact decimal text and the national label", () => {
+    expect(project(detailed).payment).toEqual({
+      detPag: [
+        {
+          indPag: "1",
+          tPag: "17",
+          tPagLabel: "Pagamento Instantâneo (PIX) - Dinâmico",
+          xPag: null,
+          vPag: "10.00",
+          dPag: "2026-09-12",
+          CNPJPag: "11222333000181",
+          UFPag: "SP",
+          card: {
+            tpIntegra: "1",
+            CNPJ: "11444777000161",
+            tBand: "01",
+            cAut: "AUT-01",
+            CNPJReceb: "11222333000181",
+            idTermPag: "T1",
+          },
+        },
+        {
+          indPag: null,
+          tPag: "42",
+          tPagLabel: null,
+          xPag: "MEIO SINTETICO",
+          vPag: "9999999999999.99",
+          dPag: null,
+          CNPJPag: null,
+          UFPag: null,
+          card: null,
+        },
+      ],
+      vTroco: "0.31",
+    });
+  });
+  it("labels every code of the national table of 2026-03-06", () => {
+    expect(nfePaymentTypeLabelsSource).toBe("Tabela de Meios de Pagamento de 06/03/2026");
+    expect(Object.keys(nfePaymentTypeLabels)).toHaveLength(23);
+    for (const [code, label] of Object.entries(nfePaymentTypeLabels))
+      expect(
+        project(group.replace("<tPag>01</tPag>", `<tPag>${code}</tPag>`)).payment!.detPag[0],
+      ).toMatchObject({ tPag: code, tPagLabel: label });
+  });
+  it("tells a version before nfe-parser/9 apart from an XML without the group", () => {
+    expect(project("").payment).toEqual({ detPag: [], vTroco: null });
+    const model = processNfe(fixture("invoice-authorized")).normalized!.document;
+    const { payment: _payment, ...stored } = model as typeof model & { payment?: unknown };
+    const payload = projectNfePayload(stored);
+    expect(payload).toMatchObject({ payment: null });
+    expect(nfePayload.parse(payload)).toEqual(payload);
+  });
+  it("refuses a stored payment whose decimal representation disagrees", () => {
+    const model = processNfe(fixture("invoice-authorized")).normalized!.document;
+    if (model.kind !== "invoice") throw new Error("invoice required");
+    const detail = model.payment.detPag[0]!;
+    expect(() =>
+      projectNfePayload({
+        ...model,
+        payment: { ...model.payment, detPag: [{ ...detail, vPag: { ...detail.vPag, scale: 1 } }] },
+      }),
+    ).toThrow("DOCUMENT_INVALID");
   });
 });

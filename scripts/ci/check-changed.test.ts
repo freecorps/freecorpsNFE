@@ -150,7 +150,7 @@ describe("etapas", () => {
     for (const file of [
       "apps/console/src/styles/app.css",
       "apps/console/console.html",
-      "patches/@convex-dev%2Fbetter-auth@0.12.5.patch",
+      "patches/exemplo@1.0.0.patch",
       "docs/termos/arquivo/exemplo.md",
       "budget.json",
       "scripts/lib/budget.mjs",

@@ -55,9 +55,11 @@ Regras:
 - **Contraste vem primeiro.** Sobre textura, figura ou shader, o texto de apoio
   sobe para `--muted-hi` e ganha uma poça de noite atrás (veja o hero). Botão
   fantasma sobre fundo animado tem fundo próprio.
-- A noite faz parte da identidade: a landing é só escura. O console deixa
-  cada pessoa escolher Claro, Escuro ou Sistema (padrão), conforme o
+- A noite faz parte da identidade: a landing é só escura. O console e a
+  documentação (`/docs`) deixam cada pessoa escolher Claro, Escuro ou Sistema
+  (padrão), com a mesma escolha nos dois, conforme o
   [sistema visual do console](docs/desenvolvimento/frontend.md#sistema-visual).
+  Quem lê guia passa tempo no texto, e o sistema claro pede página clara (#707).
 
 ## Ícone de aba
 
@@ -66,6 +68,14 @@ noite, com cantos arredondados. A landing, o console e a documentação usam
 os mesmos arquivos em `apps/console/public/`: `favicon.png` de 48 × 48 e
 `favicon.ico` com versões de 16, 32 e 48 pixels. Preserve as três peças do
 símbolo e os espaços entre elas ao preparar outros tamanhos.
+
+Na tela inicial do celular, o mesmo símbolo vem em quadrado cheio de noite,
+sem cantos nem transparência, porque o sistema aplica a própria máscara:
+`apple-touch-icon.png` de 180 × 180 para o iOS e, no `manifest.webmanifest`,
+`icons/icon-192.png` e `icons/icon-512.png` com o símbolo na proporção do
+favicon, mais `icons/icon-maskable-512.png` com o símbolo reduzido a 80 % para
+caber no círculo seguro dos ícones adaptáveis do Android. O nome sob o ícone é
+"Freecorps"; o nome completo, "Freecorps Fiscal".
 
 ## Tipo
 
@@ -130,6 +140,9 @@ papéis. Cada figura é uma máquina que representa uma etapa real do produto.
 - Anime apenas `transform`, `opacity` e cor. Curva padrão
   `cubic-bezier(0.23, 1, 0.32, 1)`; botões respondem em 160 a 200ms e se
   comprimem para `scale(0.97)` no clique.
+- Diálogos entram em 180ms; menus e a paleta de comandos, em 120ms. Todos
+  entram com fade e `scale(0.97)` e saem pelo mesmo caminho em 120ms: a saída
+  nunca é mais lenta que a entrada nem um corte seco.
 - Animação de figura pausa fora da tela. Poucos grupos animam, não centenas de
   nós.
 - Sem JavaScript ou com `prefers-reduced-motion`, tudo aparece no estado final,

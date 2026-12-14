@@ -92,6 +92,14 @@
     outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
+  /* O título que recebe o foco ao trocar de tela (#657): o contorno abraça o texto, não a coluna. */
+  h1[tabindex="-1"] {
+    width: fit-content;
+    max-width: 100%;
+  }
+  h1[tabindex="-1"]:focus-visible {
+    outline-offset: 4px;
+  }
   .ui-visually-hidden {
     position: absolute;
     width: 1px;
@@ -223,6 +231,18 @@
   }
   .ui-button--link:not(:disabled):hover {
     text-decoration-color: currentColor;
+  }
+  /*
+   * Cores forçadas (alto contraste do Windows) apagam o box-shadow que desenha a borda: o botão
+   * viraria texto solto. A borda do sistema o devolve; o link em texto segue sublinhado (#658).
+   */
+  @media (forced-colors: active) {
+    .ui-button:not(.ui-button--link) {
+      border: 1px solid ButtonText;
+    }
+    .ui-button:not(.ui-button--link):is(:disabled, [aria-disabled="true"]) {
+      border-color: GrayText;
+    }
   }
   .ui-button--sm {
     min-height: var(--control-h-sm);
@@ -572,6 +592,10 @@
   .ui-table td[data-primary] {
     font-weight: var(--weight-medium);
   }
+  /* A name that selects its row: the text, not the button's padding, lines up with the header. */
+  .ui-table td[data-primary] > .ui-table__value > .ui-button--sm:first-child {
+    margin-inline-start: calc(var(--space-3) * -1);
+  }
   .ui-table__value {
     min-width: 0;
   }
@@ -737,6 +761,30 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     margin-top: var(--space-3);
+  }
+
+  /* ---------------------------------------------------------------- Aviso de conexão */
+  /* Embaixo da tela, sobre o conteúdo, sem tirar a página do lugar (lib/connection-notice.tsx). */
+  .connection-banner {
+    position: fixed;
+    right: var(--space-4);
+    bottom: var(--space-4);
+    left: var(--space-4);
+    /* Acima da gaveta do celular (50), abaixo dos diálogos (60) e dos menus (70). */
+    z-index: 55;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .connection-banner > .ui-callout {
+    width: min(100%, 560px);
+    pointer-events: auto;
+    box-shadow: var(--elevation-2);
+  }
+
+  /* Enquanto a faixa está à vista, o fim da página sobe acima dela. */
+  :root:has(.connection-banner > .ui-callout) .ui-page {
+    padding-bottom: 144px;
   }
 
   /* ---------------------------------------------------------------- EmptyState */
@@ -954,7 +1002,11 @@
     color: var(--color-text);
     background: var(--color-surface-float);
     box-shadow: var(--elevation-2);
+    overscroll-behavior: contain;
     animation: ui-pop var(--duration) var(--ease-out);
+  }
+  .ui-dialog--wide {
+    width: min(100%, 720px);
   }
   .ui-dialog:focus-visible {
     outline: none;
@@ -993,6 +1045,39 @@
       transform: scale(0.97);
     }
   }
+  /*
+   * Saída das camadas (diálogo, menu, paleta): o caminho de volta da entrada, mais curto
+   * (`--duration-fast`). O componente fica montado com `data-state="closed"` até ela terminar
+   * (`ui/presence.ts`); com movimento reduzido o token vale 0 ms e a camada some na hora.
+   */
+  @keyframes ui-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes ui-pop-out {
+    to {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+  :is(.ui-dialog-backdrop, .ui-palette-backdrop)[data-state="closed"] {
+    animation: ui-fade-out var(--duration-fast) ease-out forwards;
+  }
+  :is(.ui-dialog-backdrop, .ui-palette-backdrop)[data-state="closed"] > *,
+  .ui-menu[data-state="closed"] {
+    animation: ui-pop-out var(--duration-fast) var(--ease-out) forwards;
+  }
+  /*
+   * Enquanto gaveta, diálogo ou paleta estão abertos, a página atrás não rola (`lockDocumentScroll`
+   * em `ui/focus.ts`). A calha da barra de rolagem fica reservada para o conteúdo não pular.
+   */
+  :root[data-scroll-lock] {
+    overflow: hidden;
+  }
+  :root[data-scroll-lock="gutter"] {
+    scrollbar-gutter: stable;
+  }
   @media (max-width: 640px) {
     .ui-dialog__actions {
       flex-direction: column-reverse;
@@ -1021,8 +1106,9 @@
     color: var(--color-text);
     background: var(--color-surface-float);
     box-shadow: var(--elevation-2);
+    overscroll-behavior: contain;
     transform-origin: var(--menu-origin, top left);
-    animation: ui-pop 140ms var(--ease-out);
+    animation: ui-pop var(--duration-fast) var(--ease-out);
   }
   .ui-menu__item {
     display: flex;
@@ -1044,10 +1130,14 @@
     background: transparent;
     cursor: pointer;
   }
-  .ui-menu__item:hover,
   .ui-menu__item:focus {
     outline: none;
     background: var(--color-surface-hover);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-menu__item:hover {
+      background: var(--color-surface-hover);
+    }
   }
   .ui-menu__item:focus-visible {
     outline: 2px solid var(--color-focus);
@@ -1064,6 +1154,11 @@
     min-width: 0;
     flex: 1;
     overflow-wrap: anywhere;
+  }
+  .ui-menu__item-detail {
+    display: block;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
   }
   .ui-menu__item-meta {
     margin-left: auto;
@@ -1139,8 +1234,15 @@
       background-color var(--duration-fast) ease,
       color var(--duration-fast) ease;
   }
-  .ui-tabs__tab:hover {
-    color: var(--color-text);
+  @media (hover: hover) and (pointer: fine) {
+    .ui-tabs__tab:hover {
+      color: var(--color-text);
+    }
+  }
+  @media (pointer: coarse) {
+    .ui-tabs__tab {
+      min-height: var(--control-h);
+    }
   }
   .ui-tabs__tab[aria-selected="true"] {
     color: var(--color-text);
@@ -1170,6 +1272,13 @@
     color: var(--color-text);
     background: var(--color-surface-1);
     box-shadow: var(--elevation-1);
+  }
+  /* Sem a sombra, a aba atual ficaria igual às outras: leva a cor de seleção do sistema (#658). */
+  @media (forced-colors: active) {
+    .ui-tabs__tab:is([aria-selected="true"], [aria-current="page"]) {
+      color: HighlightText;
+      background: Highlight;
+    }
   }
   .ui-tabs__panel {
     margin-top: var(--space-4);
@@ -1210,8 +1319,10 @@
   .ui-disclosure[open] > .ui-disclosure__summary > .ui-icon {
     transform: none;
   }
-  .ui-disclosure__summary:hover {
-    background: var(--color-surface-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .ui-disclosure__summary:hover {
+      background: var(--color-surface-hover);
+    }
   }
   .ui-disclosure__body {
     display: grid;
@@ -1283,8 +1394,10 @@
       box-shadow var(--duration-fast) ease,
       background-color var(--duration-fast) ease;
   }
-  .ui-choice:hover {
-    background: var(--color-surface-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .ui-choice:hover {
+      background: var(--color-surface-hover);
+    }
   }
   .ui-choice:has(input:checked) {
     background: var(--color-surface-selected);
@@ -1364,8 +1477,10 @@
       background-color var(--duration-fast) var(--ease-out),
       transform var(--duration-fast) var(--ease-out);
   }
-  button.ui-pagination__page:hover {
-    background: var(--color-surface-hover);
+  @media (hover: hover) and (pointer: fine) {
+    button.ui-pagination__page:hover {
+      background: var(--color-surface-hover);
+    }
   }
   button.ui-pagination__page:active {
     transform: scale(0.97);
@@ -1480,21 +1595,25 @@
     display: block;
     height: 12px;
     border-radius: 6px;
-    background: linear-gradient(
-      90deg,
-      var(--color-surface-2) 25%,
-      var(--color-surface-selected) 50%,
-      var(--color-surface-2) 75%
-    );
-    background-size: 200% 100%;
-    animation: ui-shimmer 1.6s ease-in-out infinite;
+    background: var(--color-surface-selected);
+    /*
+     * Pulso de opacidade, que o compositor anima sem repintar. `Skeleton` (`ui/layout.tsx`) aplica
+     * a duração e a fase de `skeletonPulseMs`, que põem cada esqueleto na mesma fase.
+     */
+    animation: ui-pulse 1.6s ease-in-out infinite;
   }
-  @keyframes ui-shimmer {
-    from {
-      background-position: 100% 0;
-    }
-    to {
-      background-position: -100% 0;
+  /* Na linha de um texto (o título e a descrição de `PageSkeleton`): a linha mantém a altura do texto. */
+  .ui-skeleton.ui-skeleton--text {
+    display: inline-block;
+    vertical-align: middle;
+  }
+  /* Text that keeps its place, unseen, until the server confirms it (#645). */
+  .ui-reserve {
+    visibility: hidden;
+  }
+  @keyframes ui-pulse {
+    50% {
+      opacity: 0.45;
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -1514,6 +1633,7 @@
     align-items: start;
     padding: min(14vh, 120px) var(--space-4) var(--space-4);
     background: var(--color-overlay);
+    animation: ui-fade var(--duration-fast) ease-out;
   }
   .ui-palette {
     display: flex;
@@ -1525,6 +1645,8 @@
     color: var(--color-text);
     background: var(--color-surface-float);
     box-shadow: var(--elevation-2);
+    transform-origin: top center;
+    animation: ui-pop var(--duration-fast) var(--ease-out);
   }
   .ui-palette__search {
     display: flex;
@@ -1559,6 +1681,7 @@
     padding: var(--space-2);
     list-style: none;
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .ui-palette__group {
     margin: 0;

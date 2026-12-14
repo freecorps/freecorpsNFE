@@ -69,8 +69,16 @@ const status = (state: "none" | "released" | "withdrawn" | "cut") => ({
   acceptedTerms: null,
 });
 const work = () =>
-  render(<IssuanceWork org={org} scope={scope} search={{}} change={() => {}} actions={null} />)
-    .container;
+  render(
+    <IssuanceWork
+      org={org}
+      contextKey="k"
+      scope={scope}
+      search={{}}
+      change={() => {}}
+      actions={null}
+    />,
+  ).container;
 
 describe("Emissões em Produção no site", () => {
   it("antes da liberação, só a liberação: nenhuma leitura da lista de Produção", () => {
@@ -153,6 +161,7 @@ describe("Emissões em Produção no site", () => {
     render(
       <IssuanceWork
         org={org}
+        contextKey="k"
         scope={{ ...scope, environment: "sandbox" }}
         search={{}}
         change={() => {}}

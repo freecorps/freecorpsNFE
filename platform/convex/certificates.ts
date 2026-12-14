@@ -4,7 +4,12 @@ import { query, mutation, internalMutation, internalQuery } from "./_generated/s
 import { internal } from "./_generated/api";
 import schema from "./schema";
 import { requireCompany } from "./lib/companyAccess";
-import { deny, limitOrganizationAction, boundedPagination } from "./lib/organizationAccess";
+import {
+  deny,
+  limitOrganizationAction,
+  boundedPagination,
+  requireRecentLogin,
+} from "./lib/organizationAccess";
 import {
   certificateScope,
   certificateSummary as summaryValidator,
@@ -40,6 +45,7 @@ export const reserve = internalMutation({
       true,
     );
     if (company.kind === "demonstration") return deny("DEMONSTRATION_READ_ONLY");
+    await requireRecentLogin(ctx);
     await limitOrganizationAction(ctx, "certificate-upload", args.organizationId, 5);
     const head = await certificateHead(ctx, company._id),
       version = head?.nextVersion ?? 1;

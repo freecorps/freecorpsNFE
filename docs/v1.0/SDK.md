@@ -1,7 +1,7 @@
 # Contrato externo, SDK e quickstart
 
 A API de documentos da plataforma usa `platform/convex`. O SDK está no npm como
-`@freecorps/freecorpsnfe-sdk` 0.2.0, publicada em 08/12/2026 (#149). Até 03/11/2026 ele se chamava `@freecorps/sdk`, nome com que a
+`@freecorps/freecorpsnfe-sdk` 0.3.0, publicada em 12/12/2026 (#659), com o contrato 9.0.0; a 0.2.0 saiu em 08/12/2026 (#149). Até 03/11/2026 ele se chamava `@freecorps/sdk`, nome com que a
 0.1.0 foi publicada em 01/11/2026 (#83). Plataforma e motor usam a licença Freecorps 1.0; o SDK cliente usa MIT; distribuição e bloqueios
 por artefato estão no arquivo `LICENSING.md` da raiz do repositório.
 
@@ -92,9 +92,9 @@ em moeda estrangeira, inclusive as anteriores à 9.0.0, que passam a trazer a
 regra, e a página de `listIssuances` que contém uma delas; os dois códigos de
 erro novos também chegam a ele como `INVALID_RESPONSE`, e `invoiceDate` é
 recusada antes do envio com `INVALID_REQUEST`. A emissão em reais não traz os
-campos e continua legível. Atualize para o SDK 0.3.0, ainda não publicado, que
+campos e continua legível. Atualize para o SDK 0.3.0, que
 embute o contrato 9.0.0, antes de emitir ou ler exportações pela 9.0.0. As
-demais rotas não mudam. Ainda na 9.0.0, não publicada, `createIssuance` aceita
+demais rotas não mudam. Ainda na 9.0.0, `createIssuance` aceita
 o complemento opcional do endereço do tomador, nacional ou no exterior
 (`taker.address.complement`, até 156 caracteres, #473), que a DPS leva em
 `xCpl`; o SDK 0.2.0 o recusa antes do envio com `INVALID_REQUEST`. O 9.0.0
@@ -110,6 +110,32 @@ empresa liberada só para a captura. O SDK 0.2.0
 recusa com `INVALID_RESPONSE` o documento, as versões e a página da lista que
 trazem uma NFC-e, e a resposta de `getCapabilities`. Um `switch` exaustivo sobre `model` precisa de um caso
 para `"65"` ou de um ramo padrão; o enum continua crescendo de forma aditiva.
+Ainda no 9.0.0, o enum ganha `"57"` e `"67"`, do CT-e e do CT-e OS importados
+(#560), com payload próprio: `payload.kind: "transport"` para o documento e
+`"transport-event"` para os eventos dele, com chave de modelo 57 ou 67.
+`fiscalSituation.ruleVersion` aceita `cte-status/1`, e
+`GET /v1/documents/{id}/events` devolve, num CT-e, os `transport-event` com o
+filtro padrão. O SDK 0.2.0 recusa com `INVALID_RESPONSE` o documento, as
+versões, os eventos e a página da lista que trazem um CT-e, e a resposta de
+`getCapabilities`; um `switch` exaustivo sobre `model` ou `payload.kind`
+precisa dos casos novos ou de um ramo padrão.
+Ainda no 9.0.0, cada item de NF-e ganha `gtin` (#10), com `commercial`
+(`cEAN`) e `tributary` (`cEANTrib`) como texto declarado, `null` no objeto
+para uma versão processada antes do `nfe-parser/10`
+([DOCUMENTS.md](../plataforma/DOCUMENTS.md#gtin-dos-itens)). Como o objeto do
+item é estrito, o SDK 0.2.0 recusa com `INVALID_RESPONSE` toda página de
+`documents.items`; leia os itens pelo SDK 0.3.0.
+
+Ainda na 9.0.0, a NF-e completa ganha `payment` (#13): o grupo `pag`, com um
+item por `detPag` (`indPag`, `tPag`, `tPagLabel`, `xPag`, `vPag`, `dPag`,
+`CNPJPag`, `UFPag` e `card`) e o `vTroco`. `vPag` e `vTroco` são decimais
+exatos em texto, como os demais valores; `payment: null` indica versão
+processada antes do `nfe-parser/9`
+([DOCUMENTS.md](../plataforma/DOCUMENTS.md#informações-de-pagamento-pag)). Como
+os objetos de resposta são estritos, o SDK 0.2.0 recusa com
+`INVALID_RESPONSE` toda resposta que traz o payload de uma NF-e ou NFC-e
+completa, inclusive de versões anteriores, que passam a trazer
+`payment: null`; o SDK 0.3.0 embute o campo.
 
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os
@@ -130,6 +156,14 @@ bun run sdk:build
 bun run sdk:prove
 ```
 
+Resumo, descrição e exemplo de pedido e resposta de cada operação ficam em
+`packages/contracts/src/operationDocs.ts`, fora de `external.ts` para o SDK não
+embutir os exemplos (#661). Os tipos ligam cada exemplo à sua rota, e
+`packages/contracts/operationDocs.test.ts` valida cada um com os schemas da
+rota e confere que só usa CNPJ, CPF e chaves fictícios com dígito válido. A
+geração recusa operação sem resumo, descrição ou exemplo. A referência gerada
+lista o formato de paginação de cada lista.
+
 O gerador produz [OpenAPI](openapi.json) e a referência em
 `docs/v1.0/API-REFERENCE.md` no repositório. Ele não lê variáveis de ambiente
 ou credenciais. O check recusa artefatos desatualizados. Os downloads de
@@ -142,8 +176,10 @@ Desde a decisão do mantenedor de 26/10/2026, o gate compara o contrato com o
 publicado aceita mudanças. A fonte de verdade é
 [`packages/contracts/published.json`](../../packages/contracts/published.json):
 `published: null` registrava que nada tinha sido publicado. Desde a
-publicação de 01/11/2026, o registro guarda a versão 8.0.0, o commit e o SHA-256
-de `docs/v1.0/openapi.json` naquele commit. O gate lê esse arquivo pelo Git e recusa commit, hash ou versão
+publicação de 12/12/2026, o registro guarda a versão 9.0.0, o commit do merge
+de onde saiu o SDK 0.3.0 (#784) e o SHA-256 de `docs/v1.0/openapi.json`
+naquele commit; o 8.0.0, de 01/11/2026, tinha o commit no repositório
+arquivado e deixou a cópia em `packages/contracts/published/openapi-8.0.0.json`. O gate lê esse arquivo pelo Git e recusa commit, hash ou versão
 que não batam com o registro. O CI não consulta o npm.
 
 | Situação                                              | Gate                                        |
@@ -163,7 +199,7 @@ permitidas; mudanças em uma operação/schema existente, inclusive algumas
 mudanças aditivas, exigem incremento major explícito. Isso evita aprovar
 silenciosamente keywords desconhecidas, mas pode recusar mudanças compatíveis.
 Um incremento major não substitui a revisão
-de migração/versionamento da API pelo mantenedor. A versão do contrato é 9.0.0, ainda não publicada;
+de migração/versionamento da API pelo mantenedor. A versão do contrato é 9.0.0, publicada em 12/12/2026 com o SDK 0.3.0;
 documentos usam `documents/1`, e o envelope webhook usa `1`.
 
 A captura NF-e amplia enums de origem com `distribution-xml`, de eventos com
@@ -171,7 +207,7 @@ A captura NF-e amplia enums de origem com `distribution-xml`, de eventos com
 recebeu major 2 conforme essa política conservadora; o suporte documental a
 NFS-e ABRASF elevou o contrato para major 3, a emissão NFS-e, para major 4, o endereço obrigatório do tomador no exterior, para major 5, o evento
 `connection.release_withdrawn`, para major 6, os totais, a finalidade e
-os campos da NT 2026.008 da NF-e, para major 7, o evento `connection.history_limited`, para major 8, e a data da fatura na emissão, para major 9. Antes de publicado, o 8.0.0 também recebeu o erro `SOURCE_COOLDOWN` com `error.nextAllowedAt` e o campo `sourceMaxNsu` da conexão NF-e (decisão de 28/10/2026, #600, PR #602), sem outro major. Um tarball 8.0.0 gerado antes da #602 não conhece `sourceMaxNsu` e recusa `getCapture` e `controlCapture` com `INVALID_RESPONSE`; só o pacote gerado depois dela vale como 8.0.0. O 8.0.0 recebeu ainda o erro `ORGANIZATION_ARCHIVED` (409), da organização em custódia fria (ADR 0009, §3), que antes chegava como `SCOPE_DENIED` (403), também sem outro major, pela mesma regra de major não publicado; um tarball anterior recebe essa resposta como `INVALID_RESPONSE`. Pela mesma regra, o 8.0.0 recebeu o campo opcional `originalId` nos documentos, versões, arquivos, importações, operações, emissões e artefatos de emissão e em `resource` do envelope de webhook (ADR 0009, §6, [IDs depois da reativação](#ids-depois-da-reativação)); só um recurso reidratado o traz, e um tarball anterior recusa essa resposta com `INVALID_RESPONSE`, enquanto o verificador de webhook anterior aceita o envelope. Também sem outro major, o 8.0.0 recebeu a rota `downloadDanfe` (`GET /v1/documents/{documentId}/danfe`, #402) e o erro `DANFE_UNAVAILABLE` (409); um tarball anterior recebe esse erro como `INVALID_RESPONSE`. As rotas existentes continuam em `/v1`. O DTO documental
+os campos da NT 2026.008 da NF-e, para major 7, o evento `connection.history_limited`, para major 8, e a data da fatura na emissão, para major 9. Antes de publicado, o 8.0.0 também recebeu o erro `SOURCE_COOLDOWN` com `error.nextAllowedAt` e o campo `sourceMaxNsu` da conexão NF-e (decisão de 28/10/2026, #600, PR #602), sem outro major. Um tarball 8.0.0 gerado antes da #602 não conhece `sourceMaxNsu` e recusa `getCapture` e `controlCapture` com `INVALID_RESPONSE`; só o pacote gerado depois dela vale como 8.0.0. O 8.0.0 recebeu ainda o erro `ORGANIZATION_ARCHIVED` (409), da organização em custódia fria (ADR 0009, §3), que antes chegava como `SCOPE_DENIED` (403), também sem outro major, pela mesma regra de major não publicado; um tarball anterior recebe essa resposta como `INVALID_RESPONSE`. Pela mesma regra, o 8.0.0 recebeu o campo opcional `originalId` nos documentos, versões, arquivos, importações, operações, emissões e artefatos de emissão e em `resource` do envelope de webhook (ADR 0009, §6, [IDs depois da reativação](#ids-depois-da-reativação)); só um recurso reidratado o traz, e um tarball anterior recusa essa resposta com `INVALID_RESPONSE`, enquanto o verificador de webhook anterior aceita o envelope. Também sem outro major, o 8.0.0 recebeu a rota `downloadDanfe` (`GET /v1/documents/{documentId}/danfe`, #402) e o erro `DANFE_UNAVAILABLE` (409); um tarball anterior recebe esse erro como `INVALID_RESPONSE`. Ainda não publicado, o 9.0.0 recebeu o campo opcional `error.reason`, a causa da recusa, o código `METHOD_NOT_ALLOWED` (405) do método que o endereço público não encaminha e `error.field` com dígitos e `_` (`files.0.sha256`) (#660). O efeito vale para quem chama a API publicada, não só para o pacote: o SDK 0.2.0 valida o corpo de erro em modo estrito e recebe essas recusas como `INVALID_RESPONSE`, com o status original; o SDK do 9.0.0 trata uma causa que ainda não conhece como ausente. As rotas existentes continuam em `/v1`. O DTO documental
 segue em `documents/1`, porque a 7.0.0 só acrescenta campos e não muda o
 significado de nenhum; o envelope de webhook não muda de versão. Consumidores com enum fechado devem atualizar
 o SDK/schema antes de ativar captura ou assinar o novo evento. O 8.0.0
@@ -192,8 +228,8 @@ publicada, versão do contrato que ela embute, data, SHA-256 do tarball e o
 `packages/sdk/published/<versão>/`. O SHA-256 cobre uma linha
 `<sha256>  <caminho>` por arquivo, em ordem de caminho. O gate recusa uma cópia
 editada e um registro cuja versão ou hash difira do `accepted.json`. Hoje o
-registro guarda a 0.2.0 de 08/12/2026, com o contrato 8.0.0
-(`docs/v1.0/evidence/149/2026-12-08`).
+registro guarda a 0.3.0 de 12/12/2026, com o contrato 9.0.0
+(`docs/v1.0/evidence/659/2026-12-12`).
 
 A comparação gera um `compat.ts` em memória (a cópia fica em
 `.ci-results/135/compat.ts`, e o relatório em `.ci-results/135/sdk-compat.json`)
@@ -266,7 +302,11 @@ distribuição recusa um tarball público numa versão que o registro de aceite 
 [métodos por recurso](#chamar-a-api-pelo-sdk) (#149), preparada privada depois
 da 0.1.0 publicada. A 0.2.0 entrou nesse registro para o aceite do
 mantenedor na #149 e foi publicada em 08/12/2026; o lote, o hash do tarball e o
-recibo estão em `docs/v1.0/evidence/149/2026-12-08`.
+recibo estão em `docs/v1.0/evidence/149/2026-12-08`. A 0.3.0, com o
+contrato 9.0.0 e a [leitura tolerante](#leitura-tolerante-a-campo-novo) (#659),
+entrou no registro para o aceite do mantenedor na #659 e foi publicada em
+12/12/2026; o lote, o hash do tarball e o recibo estão em
+`docs/v1.0/evidence/659/2026-12-12`.
 
 ## Chamar a API pelo SDK
 
@@ -278,11 +318,7 @@ operação só por `call`:
 const companies = await client.companies.list({ limit: 20 });
 const document = await client.documents.get(documentId, { companyId });
 const xml = await client.documents.downloadOriginal(artifactId, { companyId });
-await client.webhooks.rotateSecret(
-  endpointId,
-  { expectedVersion: 3, overlapMs: 3_600_000 },
-  { idempotencyKey: "rotacao-42" },
-);
+await client.webhooks.rotateSecret(endpointId, { expectedVersion: 3, overlapMs: 3_600_000 });
 ```
 
 A coluna "Método do SDK" da [referência gerada](API-REFERENCE.md) liga cada
@@ -330,7 +366,7 @@ destino: pede com `redirect: "manual"` e recusa qualquer resposta 3xx, ou o
 redirecionamento opaco do navegador, como `NETWORK_ERROR`, sem pedir o
 destino. O `fetch`, o padrão ou o passado em `fetch` nas opções, é chamado
 como função, sem o cliente como `this`; o padrão é o `globalThis.fetch` do
-momento de cada pedido. Desde a 0.3.0, ainda não publicada, isso deixa o SDK
+momento de cada pedido. Desde a 0.3.0, isso deixa o SDK
 rodar no Cloudflare Workers sem adaptador (#472): o workerd recusa `fetch` com
 outro `this` e aceita só `"follow"` e `"manual"`. A 0.2.0 pede
 `redirect: "error"` e chama o `fetch` como método do cliente; no Workers, ela
@@ -356,19 +392,20 @@ Os bytes de `@freecorps/sdk` 0.1.0 são os aceitos na #83; o SHA-256 de cada tar
 de instalação pelo registry estão em `docs/v1.0/evidence/83/2026-11-01`. Os do pacote com o
 nome novo, publicado em 03/11/2026, estão em `docs/v1.0/evidence/73/2026-11-03`. Os da
 0.2.0, publicada em 08/12/2026, e o consumidor limpo instalado do registry estão em
-`docs/v1.0/evidence/149/2026-12-08`.
+`docs/v1.0/evidence/149/2026-12-08`; os da 0.3.0, publicada em 12/12/2026, em
+`docs/v1.0/evidence/659/2026-12-12`.
 
 O roteiro completo para o consumidor fica em `/docs/` da instalação,
 com downloads, PowerShell, Bash e diagnósticos. A geração abaixo é para
 quem tem acesso ao código-fonte e quer testar um tarball local.
 
 Com Bun 1.4.0 e dependências instaladas, `bun run sdk:build` produz
-`.ci-results/74/freecorps-freecorpsnfe-sdk-0.2.0.tgz`. Copie esse arquivo para um consumidor
+`.ci-results/74/freecorps-freecorpsnfe-sdk-0.3.0.tgz`. Copie esse arquivo para um consumidor
 limpo, junto dos três exemplos em `examples/`. Não copie `node_modules`.
 
 ```sh
 npm init -y
-npm install ./freecorps-freecorpsnfe-sdk-0.2.0.tgz
+npm install ./freecorps-freecorpsnfe-sdk-0.3.0.tgz
 ```
 
 O artefato contém JS ESM e declarações TypeScript, com Zod como dependência.
@@ -430,13 +467,13 @@ e o token de upload entram no curl por stdin, sem argumentos de processo ou URL.
 
 `GET /v1/capabilities` exige chave vigente e ambiente correto. Informa capacidades
 implementadas, não concede permissões nem depende dos escopos da chave. Numa
-chave de sandbox, `models` traz `55`, `65` e `nfse`; a NF-e 55 e a NFC-e 65
-entram por importação,
+chave de sandbox, `models` traz `55`, `57`, `65`, `67` e `nfse`; a NF-e 55, a
+NFC-e 65, o CT-e 57 e o CT-e OS 67 entram por importação,
 e a NFS-e é emitida em sandbox, com transporte simulado; numa chave de
 `production`, a empresa que ativou a emissão real emite na Sefin Nacional. As NFS-e ABRASF
 importadas antes de 02/11/2026 continuam legíveis.
-`models` acompanha `capabilities`: `55` aparece com `documents.read`, `65`
-só com `documents.import` (#540), e `nfse`
+`models` acompanha `capabilities`: `55` aparece com `documents.read`, `65`,
+`57` e `67` só com `documents.import` (#540, #560), e `nfse`
 só com `documents.issue`, o único caminho por onde uma NFS-e entra desde a
 retirada da importação ABRASF. Numa chave de sandbox, `capabilities` lista `companies.read`, `documents.import`,
 `documents.read`, `documents.issue`, `documents.cancel`, `webhooks`,
@@ -489,6 +526,27 @@ e controles de operação não são repetidos automaticamente. Os downloads bin�
 no upload, consulte a importação antes de obter outro ticket. Timeouts não apagam
 nem desfazem o que o servidor já aceitou.
 
+### Leitura tolerante a campo novo
+
+Desde a 0.3.0 (contrato 9.0.0, #659), o SDK lê cada resposta, inclusive o
+corpo de erro, sem os campos que não conhece: um campo que um contrato mais
+novo acrescentar a um objeto é descartado, em qualquer profundidade, e a
+chamada devolve o que o SDK conhece. O resto da validação continua: tipo,
+formato, campo obrigatório e valor de enum fora da lista ainda falham com
+`INVALID_RESPONSE`. Um modelo, evento ou estado novo continua exigindo
+atualizar o SDK. Nessa falha, `detail` (também na mensagem) diz o caminho do
+primeiro campo recusado e o código do Zod, como
+`resposta fora do contrato do SDK em data.payload.model (invalid_value)`, ou
+o status quando ele não é o documentado.
+
+Os schemas do contrato continuam estritos: o servidor não envia campo fora do
+contrato, e o OpenAPI mantém `additionalProperties: false`. A tolerância vale
+só para a leitura no SDK. `getCapabilities` devolve `apiVersion` como versão
+semântica, não como o literal da versão embutida, para que um SDK anterior
+leia a resposta de um major mais novo; compare-a com a do SDK se precisar
+saber se ele está atrasado. A 0.2.0, do contrato 8.0.0, não tem essa
+tolerância.
+
 ### IDs depois da reativação
 
 Uma organização aberta que passou pelo arquivo econômico volta com IDs novos
@@ -526,7 +584,12 @@ decimal (`"1500.00"`, `"2.5"`); um número é recusado antes da rede.
 Erros de validação da emissão trazem `FreecorpsError.field` com o caminho do
 campo (`taker.document`), e `FreecorpsError.missing` lista os campos do perfil
 que faltam à emissão, pelo canal do município ou pelo IBS/CBS
-(`NFSE_ROUTE_PROFILE_INCOMPLETE`). O transporte do sandbox é simulado e a NFS-e sai com
+(`NFSE_ROUTE_PROFILE_INCOMPLETE`). Toda recusa traz a mensagem da API em
+`FreecorpsError.detail`, repetida em `message` (`Freecorps: INVALID_REQUEST:
+Valor acima do máximo: limit.`), e, quando a API diz qual verificação recusou o
+pedido, a causa em `FreecorpsError.reason` (`MALFORMED_JSON`, `REQUIRED`,
+`UNKNOWN_FIELD`, lista no schema `Error` do [openapi.json](openapi.json)), com o campo em
+`field` (#660). Decida pelo `code`; `reason` explica e pode ganhar valores. O transporte do sandbox é simulado e a NFS-e sai com
 "sem validade fiscal". O exemplo `examples/nfse-issuance.ts` emite, acompanha o
 estado e baixa o XML autorizado; o mesmo método baixa o PDF do DANFSe (artefato `danfse`).
 
@@ -583,7 +646,8 @@ exigem sua própria outbox/idempotência; o exemplo não promete exatamente uma 
 
 ## Passo a passo no Windows PowerShell
 
-Use Node 22.23.4+ ou 24.22.1+ e mantenha os arquivos do exemplo numa pasta exclusiva.
+Use Node 22.13 ou mais recente, exigido pelo `node:sqlite` do receptor; o ensaio usou
+Node 22.23.4. Mantenha os arquivos do exemplo numa pasta exclusiva.
 O ensaio usou três terminais nessa pasta: túnel, receptor e importação.
 O SDK já deve estar instalado para executar o receptor ou o exemplo TypeScript.
 

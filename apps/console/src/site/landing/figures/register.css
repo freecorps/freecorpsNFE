@@ -1,7 +1,13 @@
 /* NFC-e till. One 6 s sale: three items keyed (the total grows on the
    customer display), the total key, the receipt feeds out of the printer,
    the drawer opens and closes, the receipt is torn off. Without motion the
-   figure rests at the end of the sale: total shown, receipt printed. */
+   figure rests at the end of the sale: total shown, receipt printed.
+   Everything moves by transform and opacity alone (#695): keys and the LED
+   light as copies that fade in over them; --hair is one CSS pixel in viewBox
+   units at 1440 px (client.ts measures it). */
+.fig-register {
+  --hair: 0.81;
+}
 .fig-register .keycap {
   stroke: var(--line-2);
   stroke-width: 1;
@@ -13,6 +19,17 @@
 .fig-register .key-go.top {
   fill: var(--glow);
   stroke: var(--glow-hi);
+  filter: url(#iso-soft);
+}
+.fig-register .key-on.top {
+  fill: var(--glow);
+}
+.fig-register .key-on,
+.fig-register .prn-led-on {
+  opacity: 0;
+}
+.fig-register .led.prn-led-on {
+  fill: var(--glow);
   filter: url(#iso-soft);
 }
 .fig-register .amt {
@@ -29,6 +46,7 @@
 }
 .fig-register .ink.heavy {
   stroke-width: 1.6;
+  --px: 1.6;
 }
 .fig-register .receipt-paper.lit {
   filter: url(#iso-soft);
@@ -62,17 +80,27 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .fig-register .kA.top {
+  .fig-register .key-on.kA {
     animation: reg-key-a 6s ease-out infinite;
   }
-  .fig-register .kB.top {
+  .fig-register .key-on.kB {
     animation: reg-key-b 6s ease-out infinite;
   }
-  .fig-register .kC.top {
+  .fig-register .key-on.kC {
     animation: reg-key-c 6s ease-out infinite;
   }
+  /* The total key idles dim under its lit copy. */
   .fig-register .key-go.top {
+    fill: #18261e;
+    stroke: var(--line-2);
+  }
+  .fig-register .key-on.key-go {
+    fill: var(--glow);
+    stroke: var(--glow-hi);
     animation: reg-key-go 6s ease-out infinite;
+  }
+  .fig-register .amt {
+    visibility: visible;
   }
   .fig-register .a0 {
     animation: reg-a0 6s step-end infinite;
@@ -89,7 +117,7 @@
   .fig-register .feed {
     animation: reg-feed 6s infinite;
   }
-  .fig-register .prn-led {
+  .fig-register .prn-led-on {
     animation: reg-led 6s step-end infinite;
   }
   .fig-register .drawer {
@@ -97,15 +125,16 @@
   }
 }
 
+/* Each item key flashes as it is keyed. */
 @keyframes reg-key-a {
   0%,
   7%,
   14%,
   100% {
-    fill: #18261e;
+    opacity: 0;
   }
   8% {
-    fill: var(--glow);
+    opacity: 1;
   }
 }
 @keyframes reg-key-b {
@@ -113,10 +142,10 @@
   19%,
   26%,
   100% {
-    fill: #18261e;
+    opacity: 0;
   }
   20% {
-    fill: var(--glow);
+    opacity: 1;
   }
 }
 @keyframes reg-key-c {
@@ -124,69 +153,66 @@
   31%,
   38%,
   100% {
-    fill: #18261e;
+    opacity: 0;
   }
   32% {
-    fill: var(--glow);
+    opacity: 1;
   }
 }
-/* The total key idles dim and lights when the sale is closed. */
+/* The total key lights when the sale is closed. */
 @keyframes reg-key-go {
   0%,
   41% {
-    fill: #18261e;
-    stroke: var(--line-2);
+    opacity: 0;
   }
   42%,
   97% {
-    fill: var(--glow);
-    stroke: var(--glow-hi);
+    opacity: 1;
   }
   100% {
-    fill: #18261e;
-    stroke: var(--line-2);
+    opacity: 0;
   }
 }
 @keyframes reg-a0 {
   0% {
-    visibility: visible;
+    opacity: 1;
   }
   9%,
   100% {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 @keyframes reg-a1 {
   0% {
-    visibility: hidden;
+    opacity: 0;
   }
   9% {
-    visibility: visible;
+    opacity: 1;
   }
   21%,
   100% {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 @keyframes reg-a2 {
   0% {
-    visibility: hidden;
+    opacity: 0;
   }
   21% {
-    visibility: visible;
+    opacity: 1;
   }
   33%,
   100% {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 @keyframes reg-a3 {
   0% {
-    visibility: hidden;
+    opacity: 0;
   }
   33%,
   100% {
-    visibility: visible;
+    opacity: 1;
   }
 }
 /* Paper feeds up out of the slot; the jump back at the end of the loop is the
@@ -202,19 +228,17 @@
     transform: translate(0, 0);
   }
 }
+/* The feed LED is on while the receipt prints. */
 @keyframes reg-led {
   0% {
-    fill: #23332b;
-    filter: none;
+    opacity: 0;
   }
   46% {
-    fill: var(--glow);
-    filter: url(#iso-soft);
+    opacity: 1;
   }
   80%,
   100% {
-    fill: #23332b;
-    filter: none;
+    opacity: 0;
   }
 }
 @keyframes reg-drawer {

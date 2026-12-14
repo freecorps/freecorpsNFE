@@ -140,7 +140,7 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
         "line_items[0][price_data][currency]": "brl",
         "line_items[0][price_data][unit_amount]": "233333",
         "line_items[0][price_data][product_data][name]":
-          "Mudança para Grande anual, do mês do plano anual iniciado em 10/02/2027 às 12:00 UTC ao fim do plano anual",
+          "Mudança para Grande anual, do mês do plano anual iniciado em 10/02/2027 às 09:00 (horário de Brasília) ao fim do plano anual",
         "invoice_creation[enabled]": "true",
         "invoice_creation[invoice_data][metadata][kind]": "upgrade",
         "invoice_creation[invoice_data][metadata][cycle]": "annual",

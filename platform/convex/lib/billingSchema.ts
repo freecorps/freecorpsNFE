@@ -56,11 +56,12 @@ export const billingTables = {
     renewalTier: v.optional(paidTier),
     subscription: v.optional(billingSubscription),
     openInvoice: v.optional(billingOpenInvoice),
-    syncedAt: v.optional(v.number()),
     /**
-     * When the conference that wrote `subscription` began reading Stripe. A conference that began
-     * earlier and finishes later does not overwrite it with an older read (#401).
+     * Legacy, written before #600: the marks of the last conference now live in
+     * `billingConferences`, so a conference that changes nothing leaves this row alone. Still read
+     * as a floor until the next change rewrites the row without them.
      */
+    syncedAt: v.optional(v.number()),
     readAt: v.optional(v.number()),
     syncError: v.optional(v.string()),
     /**
@@ -76,6 +77,22 @@ export const billingTables = {
   })
     .index("by_organizationId_and_livemode", ["organizationId", "livemode"])
     .index("by_customerId", ["customerId"]),
+  /**
+   * The marks of the last conference of one account (#600), apart from it: every conference
+   * writes here, and `billingAccounts` is written only when what Stripe says changed, so the
+   * mutations that read the account (events, Checkout, retries) do not collide with a conference
+   * that confirmed the same state. Conferences of the same account still serialize here.
+   */
+  billingConferences: defineTable({
+    accountId: v.id("billingAccounts"),
+    organizationId: v.id("organizations"),
+    /** When the last conference began reading Stripe; an older read that ends later is stale (#401). */
+    readAt: v.number(),
+    /** When the last conference was recorded: "Última conferência com o Stripe". */
+    syncedAt: v.number(),
+  })
+    .index("by_accountId", ["accountId"])
+    .index("by_organizationId", ["organizationId"]),
   /** A server-priced Checkout Session. Its return URL proves nothing; the paid invoice does. */
   billingCheckouts: defineTable({
     organizationId: v.id("organizations"),

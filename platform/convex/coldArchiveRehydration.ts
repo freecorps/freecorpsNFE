@@ -169,7 +169,7 @@ async function assertFits(
     const total = await capacityTotal(ctx, organizationId, metric, now);
     const required = (total?.committed ?? 0) + (total?.reserved ?? 0) + need[metric];
     if (required > plan.capacity[metric]) {
-      const fits = (["free", "intermediate", "large"] as const).find(
+      const fits = (["essential", "intermediate", "large"] as const).find(
         (tier) => PLATFORM_PLANS[tier].capacity[metric] >= required,
       );
       throw new ConvexError({

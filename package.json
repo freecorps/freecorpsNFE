@@ -117,7 +117,8 @@
   },
   "overrides": {
     "sharp": "0.35.5",
-    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1"
+    "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
+    "ws": "8.23.2"
   },
   "devEngines": {
     "packageManager": {
@@ -125,8 +126,5 @@
       "version": "1.4.0",
       "onFail": "download"
     }
-  },
-  "patchedDependencies": {
-    "@convex-dev/better-auth@0.12.5": "patches/@convex-dev%2Fbetter-auth@0.12.5.patch"
   }
 }

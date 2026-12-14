@@ -153,6 +153,8 @@ const isolationOverrides: Record<string, Record<string, unknown>> = {
   "keys:rotate": { scopes: ["documents:read"], expiresAt: Date.UTC(2027, 0, 1) },
   "companies:create": { cnpj: "11222333000181", name: "Empresa sintética", address },
   "companies:update": { name: "Empresa sintética", address },
+  // The names of A's companies carry its marker: the search answers with them.
+  "companies:search": { text: "inquilino" },
   "observability:audit": { from: 0, until: 300 * 86_400_000 },
   "issuanceConsole:cancel": { reasonCode: "1", reason: "Cancelamento sintético de teste" },
   "webhooks:create": {

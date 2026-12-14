@@ -158,6 +158,28 @@ export async function signedIn(
   return { user, session, client };
 }
 
+/** A new password login of `userId`, as the console makes when it asks for the password again. */
+export async function loginAgain(t: PlatformTest, userId: string) {
+  const now = Date.now();
+  const session = await t.mutation(components.betterAuth.adapter.create, {
+    input: {
+      model: "session",
+      data: {
+        userId,
+        expiresAt: now + 3600_000,
+        token: crypto.randomUUID(),
+        createdAt: now,
+        updatedAt: now,
+      },
+    },
+  });
+  return t.withIdentity({
+    subject: userId,
+    sessionId: session._id,
+    issuer: process.env.CONVEX_SITE_URL,
+  });
+}
+
 /** An active membership of `role` for a signed-in `user`, under its name and e-mail. */
 export function membership(
   t: PlatformTest,

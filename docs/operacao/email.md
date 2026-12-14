@@ -94,7 +94,10 @@ mesmo ciclo da caixa anterior, definido por caixa no serviço
 Os alertas da captura (`FNFE_CAPTURE_ALERT_EMAIL`) continuam indo para
 `operacao@` e para o [endereço de plantão](operacao-email.md#aviso-fora-do-console).
 Trate cada alerta pelo [runbook](captura-fiscal.md#alertas-da-captura),
-registre o que foi feito numa nota interna e encerre a conversa.
+registre o que foi feito numa nota interna e encerre a conversa. Os
+e-mails de erro inesperado da plataforma vão aos mesmos endereços, com o
+assunto `[Freecorps NF-e] Erro inesperado`, e seguem o
+[roteiro deles](monitoramento.md#erro-inesperado).
 
 ## Troca
 

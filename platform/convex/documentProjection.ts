@@ -7,7 +7,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { ProcessedNfe } from "@freecorps/fiscal-nfe";
 import type { DocumentModel } from "@freecorps/contracts";
 import schema from "./schema";
-import { fiscalView, projectionState } from "./lib/documentValues";
+import { documentModel, fiscalView, projectionState } from "./lib/documentValues";
 import { documentAccess, updateListings, type DocumentScope } from "./lib/documentCore";
 import { companyScopeFields } from "./lib/operationValues";
 import { documentEvent } from "./lib/webhookOutbox";
@@ -40,7 +40,7 @@ export async function recordEvidence(
       snapshot,
       versionId: version._id,
     });
-    if (version.kind === "event") {
+    if (version.kind === "event" || version.kind === "transport-event") {
       const doc = (await ctx.db.get("fiscalDocuments", version.documentId))!;
       await documentEvent(
         ctx,
@@ -73,6 +73,7 @@ export const evidencePage = internalQuery({
     v.null(),
     v.object({
       rows: v.array(schema.doc("documentFiscalEvidence")),
+      model: documentModel,
       verifyOriginals: v.boolean(),
       versions: v.array(schema.doc("documentVersions")),
       artifacts: v.array(schema.doc("documentArtifacts")),
@@ -99,6 +100,7 @@ export const evidencePage = internalQuery({
     ).filter((a) => a !== null);
     return {
       rows: batch.page,
+      model: doc.model,
       verifyOriginals: doc.projectionVerifyOriginals ?? false,
       versions,
       artifacts,
@@ -115,6 +117,8 @@ export const evidencePage = internalQuery({
 const projectsSituation: Record<DocumentModel, boolean> = {
   "55": true,
   "65": true,
+  "57": true,
+  "67": true,
   nfse: false,
 };
 export async function requestProjection(
@@ -168,6 +172,7 @@ export const page = internalQuery({
     v.object({
       versions: v.array(schema.doc("documentVersions")),
       artifacts: v.array(schema.doc("documentArtifacts")),
+      model: documentModel,
       cursor: v.string(),
       done: v.boolean(),
     }),
@@ -187,6 +192,7 @@ export const page = internalQuery({
     return {
       versions: batch.page,
       artifacts: artifacts.filter((a) => a !== null),
+      model: doc.model,
       cursor: batch.continueCursor,
       done: batch.isDone,
     };

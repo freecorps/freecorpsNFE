@@ -289,3 +289,19 @@ it("cCredPres mostra a alíquota em % ou a regra como a IT escreveu, por tributo
     screen.getByText("apropriaViaNF=1, ind_gCBSCredPres=1, ind_gIBSCredPres=1, indNFe=1"),
   ).toBeTruthy();
 });
+it("tabela ainda não publicada é um aviso, sem erro no console do navegador", () => {
+  localStorage.setItem("fnfe:console-company:a", "empresa-a");
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  state.answers = {
+    "deployment:current": { environment: "sandbox" },
+    "consoleCompany:context": company,
+    "references:search": { unavailable: true, dataset: "ncm", date: "2026-12-10" },
+  };
+  render(<References org={org("a")} contextKey="k" />);
+  const notice = screen.getByRole("status");
+  expect(notice.textContent).toContain("Tabela ainda indisponível");
+  // The query follows the table: no retry to press, and nothing reads as a failure.
+  expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(logged).not.toHaveBeenCalled();
+});

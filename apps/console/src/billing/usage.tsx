@@ -4,15 +4,15 @@ import { useQuery } from "../lib/convex-query";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { usageArgs, usageAsOf } from "../lib/page-queries";
-import { formatUtcInstant } from "../lib/format";
+import { formatDateTime, formatInteger, formatBrasiliaInstant } from "../lib/format";
 import { environmentNames, type ProductEnvironment } from "../lib/deployment";
 import { useProductEnvironment } from "../lib/product-environment";
 import { FormField, Select } from "../ui/form";
 import { Icon, type IconName } from "../ui/icons";
 import { counted, formatBytes, usedPercent } from "./usage-format";
 import { planEnded, planLimit } from "../../../../platform/convex/lib/usageValues";
-import { Plans } from "./plans";
-import { PlanBilling } from "./plans-billing";
+import { PlanCardContext, Plans } from "./plans";
+import { PlanBilling, PlanCardAction, type CardRequest } from "./plans-billing";
 import { Callout, Page, PageHeader, SkeletonBlock, StatusBadge } from "../ui/layout";
 
 /** Título, explicação em linguagem de usuário e o critério técnico de contagem, em detalhe. */
@@ -59,7 +59,7 @@ const descriptions: Record<string, [string, string, string]> = {
   ],
 };
 /**
- * Em Produção, um plano com cota de notas (o Gratuito, ADR 0010) conta os documentos únicos como
+ * Em Produção, um plano com cota de notas (o Essencial, ADR 0010) conta os documentos únicos como
  * notas novas e limita por elas as importações e as consultas de captura.
  */
 const notesDescription: [string, string, string] = [
@@ -67,8 +67,6 @@ const notesDescription: [string, string, string] = [
   "Cada nota que entrou em Produção neste mês, por importação ou captura, conta uma vez por empresa. Resumo, XML completo e eventos da mesma nota contam uma vez só. Ao chegar ao limite, novas importações e consultas de captura são recusadas; o que já foi aceito entra inteiro.",
   "Uma nota nova por empresa, publicada pela primeira vez na medição: a NF-e pela chave de acesso, a NFS-e pelo número. Reprocessamento, resumo, XML completo e eventos da mesma nota não somam; a mesma nota em outra empresa soma. Os reservados são arquivos de importação aguardando processamento: cada um ocupa uma nota até ser processado ou expirar.",
 ];
-const integer = new Intl.NumberFormat("pt-BR");
-const date = (time: number) => new Date(time).toLocaleString("pt-BR");
 type Overview = FunctionReturnType<typeof api.usage.overview>;
 type Row = Overview["environments"]["sandbox"][number];
 type Period = Overview["period"];
@@ -78,8 +76,8 @@ type Period = Overview["period"];
  */
 const periodLabel = (period: Period) =>
   period.endsAt === null
-    ? `Desde ${formatUtcInstant(period.startsAt)}`
-    : `Desde ${formatUtcInstant(period.startsAt)}, renova em ${formatUtcInstant(period.endsAt)}`;
+    ? `Desde ${formatBrasiliaInstant(period.startsAt)}`
+    : `Desde ${formatBrasiliaInstant(period.startsAt)}, renova em ${formatBrasiliaInstant(period.endsAt)}`;
 /**
  * Where `asOf` moves so the current period follows the plan: the latest instant between `asOf`
  * and `now` that changes it, the current period's end or the plan's anchor or start (a plan
@@ -122,6 +120,8 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
   const [asOf, setAsOf] = useState(() => usageAsOf());
   /** A past period chosen in the list, by its key; null follows the current one. */
   const [chosen, setChosen] = useState<string | null>(null);
+  /** The plan a row of "Escolha seu plano" asked Cobrança to subscribe by card (#759). */
+  const [cardRequest, setCardRequest] = useState<CardRequest | null>(null);
   const { environment } = useProductEnvironment();
   // Only advances presentation of calendar/vigency. Usage itself comes from a subscription.
   useEffect(() => {
@@ -139,10 +139,10 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
   const header = (
     <PageHeader
       title="Uso e plano"
-      description="Quanto a organização usou no período, o que está reservado e o plano que a limita."
+      description="Quanto a organização usou no período, o que está reservado e o plano que a limita. Vigência e períodos no horário de Brasília."
       actions={
         <div className="gestao-period">
-          <FormField id="usage-period" label="Período de consumo, em UTC">
+          <FormField id="usage-period" label="Período de consumo, no horário de Brasília">
             <Select
               id="usage-period"
               disabled={!data}
@@ -185,7 +185,7 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
     <Page>
       {header}
       {inactive ? (
-        <Callout tone="danger" role="alert" title="Plano fora da vigência.">
+        <Callout tone="danger" role="alert" title="Plano fora da vigência">
           Novas operações estão bloqueadas. Documentos e exportações autorizadas continuam
           disponíveis.
         </Callout>
@@ -200,8 +200,14 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
           </p>
         </div>
         <PlanSummary plan={plan} inactive={inactive} updated={updated} />
-        <PlanBilling org={org} contextKey={contextKey} />
-        <Plans org={org} contextKey={contextKey} />
+        <PlanBilling org={org} contextKey={contextKey} request={cardRequest} />
+        <PlanCardContext
+          value={(tier, cycle) => (
+            <PlanCardAction org={org} tier={tier} cycle={cycle} onRequest={setCardRequest} />
+          )}
+        >
+          <Plans org={org} contextKey={contextKey} />
+        </PlanCardContext>
       </section>
       <section className="ui-card ui-card--flush usage-units" aria-labelledby="usage-units">
         <header className="ui-card__header">
@@ -258,16 +264,22 @@ function PlanSummary({
         term: "Vigência",
         value:
           plan.endsAt === null
-            ? `Sem vencimento, a partir de ${date(plan.startsAt)}. As cotas renovam a cada mês, em UTC.`
-            : `${date(plan.startsAt)} até ${date(plan.endsAt)}`,
+            ? `Sem vencimento, a partir de ${formatBrasiliaInstant(plan.startsAt)}. ${
+                // Without an anchor the quotas follow the civil UTC month (ADR 0012): its start,
+                // 00:00 UTC on the 1st, is 21:00 of the last day in Brasília.
+                plan.periodAnchor === undefined
+                  ? "As cotas renovam todo mês, às 21:00 do último dia, no horário de Brasília."
+                  : "As cotas renovam a cada mês do plano."
+              }`
+            : `${formatBrasiliaInstant(plan.startsAt)} até ${formatBrasiliaInstant(plan.endsAt)}`,
       },
-      { term: "Concorrência", value: integer.format(plan.concurrency) },
+      { term: "Concorrência", value: formatInteger(plan.concurrency) },
     );
   facts.push(
     updated
       ? {
           term: "Última agregação",
-          value: date(updated),
+          value: formatDateTime(updated),
           note: "Totais atualizados pelas operações confirmadas no servidor.",
         }
       : { term: "Última agregação", value: "Ainda não há consumo registrado neste período." },
@@ -361,7 +373,7 @@ function Metric({
   const full = limit !== null && used >= limit;
   const share = limit === null ? 0 : usedPercent(used, limit);
   const bytes = row.metric === "bytes";
-  const amount = (value: number) => (bytes ? formatBytes(value) : integer.format(value));
+  const amount = (value: number) => (bytes ? formatBytes(value) : formatInteger(value));
   const [title, plain, technical] =
     row.metric === "documents" && byNotes(plan, environment)
       ? notesDescription
@@ -413,6 +425,8 @@ function Metric({
         className="gestao-metric__toggle"
         aria-expanded={about}
         aria-controls={`${id}-about`}
+        // Oito "Como conta" na tela: o nome diz de qual unidade (#658).
+        aria-label={`Como conta: ${title}`}
         onClick={() => setAbout((open) => !open)}
       >
         Como conta
@@ -450,7 +464,7 @@ function Metric({
     </article>
   );
 }
-/** The bytes as stored, for whoever needs the number behind "9,6 KiB". */
+/** The bytes as stored, for whoever needs the number behind "9,6 KB". */
 function exactBytes(row: Row, limit: number | null) {
   const committed = counted(row.committed, "byte confirmado", "bytes confirmados");
   const reserved = counted(row.reserved, "reservado", "reservados");

@@ -303,7 +303,7 @@ describe("o estado persistido", () => {
     expect(within(group()).queryByText("Enviando")).toBeNull();
     const notice = screen.getByRole("heading", { name: "Recuperação em Produção" }).parentElement!
       .parentElement!;
-    expect(notice.textContent).toContain("o console está no Sandbox");
+    expect(notice.textContent).toContain("o painel está no Sandbox");
     fireEvent.click(screen.getByRole("button", { name: "Trocar para Produção" }));
     expect(state.choose).toHaveBeenCalledWith("production");
   });

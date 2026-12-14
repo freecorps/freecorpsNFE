@@ -47,6 +47,8 @@ export const documentTables = {
     documentId: v.id("fiscalDocuments"),
     // Variant key: the fingerprint defined with nfe-status/1. nfe-status/2 (#395) keeps the same
     // fingerprint and only changes how variants of one original are resolved, so rows are shared.
+    // A CT-e's rows (#560) keep this label too, with the fingerprint of `cteEvidenceIdentity`;
+    // its situation comes from `cte-status/1`.
     ruleVersion: v.literal("nfe-status/1"),
     originalSha256: v.string(),
     fingerprint: v.string(),
@@ -91,7 +93,6 @@ export const documentTables = {
     expiresAt: v.number(),
   })
     .index("by_tokenHash", ["tokenHash"])
-    .index("by_expiresAt", ["expiresAt"])
     .index("by_organizationId", ["organizationId"]),
   /**
    * The DANFE PDF of an NF-e 55, derived from its preserved XML (#402). A cache: one row per

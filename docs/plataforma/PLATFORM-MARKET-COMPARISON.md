@@ -93,13 +93,18 @@ teste gratuito de outro fornecedor.
 
 ## Pacote aprovado e limites da comparação
 
-| Condição                              | Gratuito | Intermediário | Grande     | Personalizado                   |
-| ------------------------------------- | -------- | ------------- | ---------- | ------------------------------- |
-| Preço do catálogo, ainda não ofertado | R$ 0     | R$ 149/mês    | R$ 499/mês | Por orçamento, sem piso público |
-| Implantação obrigatória               | Não      | Não           | Não        | Não                             |
-| Arquivos acumulados                   | 128 MiB  | 512 MiB       | 2 GiB      | Orçado                          |
-| Banco lógico                          | 32 MiB   | 64 MiB        | 256 MiB    | Orçado                          |
-| Empresas                              | 1        | 5             | 10         | Orçado                          |
+| Condição                              | Sandbox | Essencial | Intermediário | Grande     | Personalizado                   |
+| ------------------------------------- | ------- | --------- | ------------- | ---------- | ------------------------------- |
+| Preço do catálogo, ainda não ofertado | R$ 0    | R$ 50/mês | R$ 149/mês    | R$ 499/mês | Por orçamento, sem piso público |
+| Implantação obrigatória               | Não     | Não       | Não           | Não        | Não                             |
+| Arquivos acumulados                   | 128 MiB | 128 MiB   | 512 MiB       | 2 GiB      | Orçado                          |
+| Banco lógico                          | 32 MiB  | 32 MiB    | 64 MiB        | 256 MiB    | Orçado                          |
+| Empresas                              | 1       | 1         | 5             | 10         | Orçado                          |
+
+Desde 11/12/2026 (#708), o antigo Gratuito é o Sandbox, sem Produção, e a
+entrada em Produção é o Essencial, de R$ 50/mês, com as cotas do antigo
+Gratuito. A pesquisa de mercado acima é anterior e não foi refeita para esse
+preço: não compara volume nem disposição a pagar.
 
 A [tabela completa](PLATFORM-PLAN-PROPOSAL.md) fixa as cotas mensais e por
 organização. Consultoria de R$ 180/h é opcional e não condiciona a contratação.
@@ -135,11 +140,11 @@ e não comprova reativação na origem. O ensaio real em banco isolado passou,
 mas a origem recusou recriar IDs apagados. Essas margens são condicionais e
 não autorizam oferecer os planos.
 
-O Gratuito exige subsídio recorrente previamente alocado.
+O Sandbox (antigo Gratuito) exige subsídio recorrente previamente alocado.
 A provisão de R$ 17,00/mês cobre o custo exato em estresse de R$ 16,8030583304
 no cenário modelado, sujeito à medição da operação.
 Usar 10% da margem modelada exigiria quatro Intermediários na base ou cinco
-no estresse por Gratuito. São estimativas condicionais,
+no estresse por Sandbox. São estimativas condicionais,
 sem liberar vagas nem financiar guarda com conversão futura.
 
 O script `paid-plans.mjs` contém

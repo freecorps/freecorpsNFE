@@ -17,7 +17,7 @@ describe("resumo do certificado na página da empresa", () => {
   it("mostra a versão ativa persistida, mesmo atrás de envios mais novos", () => {
     const status = certificateStatus([cert(3, "rejected"), cert(2, "active", true)], "Exhausted");
     expect(status.tone).toBe("success");
-    expect(status.text).toMatch(/^Versão 2 ativa, válida até \d{2}\/\d{2}\/2027$/);
+    expect(status.text).toMatch(/^Versão 2 ativa, válida até \d{2}\/\d{2}\/2027, \d{2}:\d{2}$/);
   });
   it("avisa uma nova versão em validação sem esconder a ativa", () => {
     const status = certificateStatus([cert(2, "validating"), cert(1, "active")], "Exhausted");

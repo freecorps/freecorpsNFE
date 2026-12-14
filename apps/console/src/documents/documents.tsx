@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ExportDocument } from "../exports/exports";
 import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
 import { usePrewarm } from "../lib/prewarm";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
+import type { DocumentModel } from "@freecorps/contracts/documents";
+// The labels module has no zod: importing values from `documents` would bring the REST schemas.
 import {
   fiscalStatuses,
   nfePaymentMeansLabelsSource,
-  type DocumentModel,
+  nfePaymentTypeLabelsSource,
   type FiscalStatus,
-} from "@freecorps/contracts/documents";
+} from "@freecorps/contracts/labels";
 import { api } from "../../../../platform/convex/_generated/api";
 import { useContent } from "./content";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
@@ -18,7 +20,9 @@ import type { Organization } from "../organizations/organizations";
 import { environmentNames, useDeployment, type ProductEnvironment } from "../lib/deployment";
 import { useProductEnvironment } from "../lib/product-environment";
 import { companyScope } from "../lib/page-queries";
+import { focusLost, pageHeading, personActed } from "../lib/screen";
 import { Reprocess } from "./document-reprocess";
+import { documentError } from "./document-errors";
 import { useFiscalRead } from "./fiscal-read";
 import { kindLabels, Original } from "./document-original";
 import { documentName, FiscalStatusLabel, statusLabels } from "./document-labels";
@@ -45,6 +49,7 @@ import {
   formatBRL,
   formatBRLExact,
   formatCnpj,
+  formatCpf,
   formatDateTime,
   formatDecimal,
   formatIsoDate,
@@ -253,7 +258,7 @@ function DocumentEnvironments(props: {
     return (
       <Callout tone="info" title={`Endereço de ${environmentNames[search.env]}`} headingLevel={3}>
         <p>
-          Este endereço abre documentos de {environmentNames[search.env]}, e o console está em{" "}
+          Este endereço abre documentos de {environmentNames[search.env]}, e o painel está em{" "}
           {environmentNames[environment]}.
         </p>
         {offered?.includes(search.env) ? (
@@ -301,10 +306,30 @@ function DocumentScope({
   const { organizationId, companyId, environment } = scope;
   const detail = !!search.document;
   const list = useListPosition(!detail);
+  // Closing a document gives the focus back to its row, or to the list's title when the row is
+  // not on the page shown (#657). The list stays mounted (hidden) under the document.
+  const listRef = useRef<HTMLDivElement>(null);
+  const shownDocument = useRef(search.document);
+  useEffect(() => {
+    const closed = shownDocument.current;
+    shownDocument.current = search.document;
+    if (!closed || search.document || !focusLost()) return;
+    const row = listRef.current?.querySelector<HTMLElement>(
+      `[data-document-row="${CSS.escape(closed)}"]`,
+    );
+    (row ?? pageHeading())?.focus({ preventScroll: true });
+  }, [search.document]);
   useEffect(() => {
     let active = true;
-    void initialize({ organizationId, companyId, environment }).catch(() => {
-      if (active) setError("Não foi possível preparar a consulta. Confira seu acesso.");
+    void initialize({ organizationId, companyId, environment }).catch((failure: unknown) => {
+      if (active)
+        setError(
+          documentError(
+            failure,
+            "prepare",
+            "Não foi possível preparar a consulta. Confira sua conexão e recarregue a página.",
+          ),
+        );
     });
     return () => {
       active = false;
@@ -321,7 +346,7 @@ function DocumentScope({
       {/* The list stays mounted under an open document, so its page, filters and scroll are
           there when the person comes back. */}
       {list.mounted ? (
-        <div hidden={detail}>
+        <div hidden={detail} ref={listRef}>
           <DocumentList
             org={org}
             scope={scope}
@@ -349,6 +374,17 @@ function DocumentScope({
   );
 }
 const listSources = ["imported-xml", "distribution-xml"] as const;
+/** The list's filters and page size, as one value: another value is another list. */
+const filterKey = (search: Search) =>
+  JSON.stringify([
+    search.status,
+    search.key,
+    search.from,
+    search.to,
+    search.source,
+    search.completeness,
+    search.perPage,
+  ]);
 const pageSizes = [20, 50] as const;
 /** The list's filters as the URL carries them; `invalid` when the list cannot be asked. */
 function listFilters(search: Search) {
@@ -404,15 +440,25 @@ function DocumentList({
   open: (document: string) => void;
 }) {
   // The page belongs to the filters it was opened with: other filters start at the first page.
-  const filters = JSON.stringify([
-    search.status,
-    search.key,
-    search.from,
-    search.to,
-    search.source,
-    search.completeness,
-    search.perPage,
-  ]);
+  const filters = filterKey(search);
+  // The form starts over with other filters (`key={filters}`), and the field or button that
+  // applied them would leave the focus on the body (#657): it comes back to the same control, or
+  // to the first field when that control left (the "Limpar filtros" of a list with no filters).
+  const refocus = useRef<string | null>(null);
+  function applyFilters(next: Search) {
+    if (filterKey(next) !== filters)
+      refocus.current = document.activeElement?.id || "documents-filter-key";
+    change(next);
+  }
+  useEffect(() => {
+    const id = refocus.current;
+    refocus.current = null;
+    if (!id || !focusLost()) return;
+    // A field of "Mais filtros" whose panel closed with the new filters cannot take the focus.
+    const control = document.getElementById(id);
+    const reachable = control && !control.closest("details:not([open])") ? control : null;
+    (reachable ?? document.getElementById("documents-filter-key"))?.focus();
+  }, [filters]);
   // By position when the server counts the list (#39), by cursor where it does not.
   const [paging, setPaging] = useState({ filters, cursor: firstPage, page: 1 });
   const current = paging.filters === filters ? paging : { cursor: firstPage, page: 1 };
@@ -435,7 +481,7 @@ function DocumentList({
   // them (#433).
   const env = scope.environment;
   function clearFilters() {
-    change({ company: scope.companyId, env, perPage: search.perPage });
+    applyFilters({ company: scope.companyId, env, perPage: search.perPage });
   }
   const perPage = search.perPage === "50" ? 50 : 20;
   const importable = scope.environment === useDeployment().environment;
@@ -462,7 +508,7 @@ function DocumentList({
         id="documents-per-page"
         value={String(perPage)}
         onChange={(event) =>
-          change({
+          applyFilters({
             ...search,
             perPage: event.currentTarget.value === "50" ? "50" : undefined,
           })
@@ -483,7 +529,7 @@ function DocumentList({
       const value = data.get(name);
       return typeof value === "string" ? value.trim() || undefined : undefined;
     };
-    change({
+    applyFilters({
       company: scope.companyId,
       env,
       status: field("status"),
@@ -526,10 +572,14 @@ function DocumentList({
             </Select>
           </FormField>
           <div className="fiscal-filters__actions">
-            <Button type="submit" variant="primary">
+            <Button id="documents-filter-apply" type="submit" variant="primary">
               Aplicar filtros
             </Button>
-            {hasFilters && <Button onClick={clearFilters}>Limpar filtros</Button>}
+            {hasFilters && (
+              <Button id="documents-filter-clear" onClick={clearFilters}>
+                Limpar filtros
+              </Button>
+            )}
           </div>
           <Disclosure
             className="fiscal-filters__more"
@@ -652,6 +702,7 @@ function DocumentList({
                         <Button
                           variant="link"
                           className="fiscal-row-link"
+                          data-document-row={doc.id}
                           onClick={() => open(doc.id)}
                         >
                           {documentName(doc)}
@@ -764,8 +815,8 @@ const tabIds = ["dados", "itens", "eventos", "arquivos", "json"] as const;
 type TabId = (typeof tabIds)[number];
 /**
  * What the detail offers for each model, as on the server: the DANFE exists only for NF-e 55; the
- * rebuild from evidence, for NF-e 55 and NFC-e 65 (#540). A model added to `documentModels` fails to compile here until it
- * answers.
+ * rebuild from evidence, for NF-e 55, NFC-e 65 (#540), CT-e 57 and CT-e OS 67 (#560), whose
+ * DACTE stays out. A model added to `documentModels` fails to compile here until it answers.
  */
 const modelDetail: Record<
   DocumentModel,
@@ -783,6 +834,18 @@ const modelDetail: Record<
     situationHelp:
       "Essa situação vem das evidências preservadas. Reprocessar o XML não realiza uma nova consulta à SEFAZ.",
   },
+  "57": {
+    danfe: false,
+    rebuild: true,
+    situationHelp:
+      "Essa situação vem do protocolo e do cancelamento preservados. Reprocessar o XML não realiza uma nova consulta à SEFAZ.",
+  },
+  "67": {
+    danfe: false,
+    rebuild: true,
+    situationHelp:
+      "Essa situação vem do protocolo e do cancelamento preservados. Reprocessar o XML não realiza uma nova consulta à SEFAZ.",
+  },
   nfse: {
     danfe: false,
     rebuild: false,
@@ -790,6 +853,13 @@ const modelDetail: Record<
       "A situação fiscal desta NFS-e não foi consultada. Reprocessar relê o lote original completo.",
   },
 };
+/**
+ * An imported XML carries its own signature and protocol: the platform checks that the signature
+ * matches the embedded certificate, not the ICP-Brasil chain nor who issued the protocol. Only
+ * the distribution comes from the SEFAZ itself.
+ */
+const IMPORTED_TRUST_HELP =
+  "No XML importado, a assinatura confere com o certificado embutido, mas a cadeia ICP-Brasil e a origem do protocolo não são verificadas.";
 function DocumentDetail({
   org,
   scope,
@@ -817,15 +887,28 @@ function DocumentDetail({
   const canProcess = useQuery(api.documents.canProcess, scope);
   const rebuild = useMutation(api.documents.rebuild),
     [rebuildError, setRebuildError] = useState("");
+  // Opened from the list (whose row the screen hid) or on another version: the focus goes to the
+  // document's name, which a screen reader then reads (#657).
+  const heading = useRef<HTMLHeadingElement>(null);
+  const loaded = detail !== undefined;
+  useEffect(() => {
+    if (loaded && personActed() && focusLost()) heading.current?.focus({ preventScroll: true });
+  }, [loaded]);
   if (!detail) return <SkeletonBlock label="Carregando o documento…" lines={5} />;
   const select = (version: string) => change({ ...search, version });
   const rebuildPending = detail.summary.projectionState === "pending";
+  const danfe =
+    modelDetail[detail.model].danfe &&
+    detail.payload.kind === "invoice" &&
+    detail.version.originalAvailable &&
+    !search.version;
   return (
     <>
       <div className="fiscal-stack">
         <PageHeader
           eyebrow={`Documentos / ${environmentNames[scope.environment]} · ${kindLabels[detail.payload.kind]} · ${companyName}`}
           title={documentName(detail.summary)}
+          titleRef={heading}
           description={
             <span className="fiscal-meta">
               <FiscalStatusLabel status={detail.summary.fiscalStatus} />
@@ -862,10 +945,7 @@ function DocumentDetail({
           </div>
         </dl>
         <div className="fiscal-record-actions">
-          {modelDetail[detail.model].danfe &&
-          detail.payload.kind === "invoice" &&
-          detail.version.originalAvailable &&
-          !search.version ? (
+          {danfe ? (
             // Two siblings: each its own key, or React may drop or repeat one of them (#272).
             <Danfe
               key={`danfe:${detail.summary.id}`}
@@ -889,10 +969,15 @@ function DocumentDetail({
                 aria-describedby={rebuildPending ? "document-rebuild-reason" : undefined}
                 onClick={() => {
                   setRebuildError("");
-                  void rebuild({ ...scope, documentId: detail.summary.id }).catch(() =>
-                    setRebuildError(
-                      "Não foi possível iniciar a conferência. Tente novamente em um minuto.",
-                    ),
+                  void rebuild({ ...scope, documentId: detail.summary.id }).catch(
+                    (failure: unknown) =>
+                      setRebuildError(
+                        documentError(
+                          failure,
+                          "rebuild",
+                          "Não foi possível iniciar a conferência. Confira sua conexão e tente novamente.",
+                        ),
+                      ),
                   );
                 }}
               >
@@ -907,12 +992,24 @@ function DocumentDetail({
           ) : null}
           {canProcess ? <Reprocess org={org} scope={scope} documentId={detail.summary.id} /> : null}
         </div>
+        {/* Below the whole row: under the button alone it broke into narrow lines (#647). */}
+        {danfe ? (
+          <p className="ui-help">
+            O DANFE é gerado do XML preservado; a nota é o XML. A primeira geração leva alguns
+            segundos.
+          </p>
+        ) : null}
         {rebuildError ? (
           <Callout tone="danger" role="alert">
             <p>{rebuildError}</p>
           </Callout>
         ) : null}
-        <p className="ui-help">{modelDetail[detail.model].situationHelp}</p>
+        <p className="ui-help">
+          {modelDetail[detail.model].situationHelp}
+          {detail.model !== "nfse" && detail.summary.source === "imported-xml"
+            ? ` ${IMPORTED_TRUST_HELP}`
+            : ""}
+        </p>
         {detail.summary.projectionState !== "ready" ? (
           <Callout tone="info" role="status">
             <p>
@@ -976,7 +1073,7 @@ function PublicJson({ detail }: { detail: Detail }) {
       title="JSON da API"
       description={
         <>
-          O mesmo conteúdo que uma integração recebe em{" "}
+          O mesmo conteúdo que um sistema integrado recebe em{" "}
           <code className="ui-mono">GET /v1/documents/{"{id}"}/json</code>: o contrato público{" "}
           <code className="ui-mono">{detail.contractVersion}</code>, com valores decimais como texto
           exato. Não inclui dados internos de processamento nem o XML; o original fica em “Arquivos
@@ -1006,6 +1103,95 @@ function PublicJson({ detail }: { detail: Detail }) {
   );
 }
 type Invoice = Extract<Detail["payload"], { kind: "invoice" }>;
+type Transport = Extract<Detail["payload"], { kind: "transport" }>;
+type CteParty = NonNullable<Transport["sender"]>;
+/** `toma3/toma` and `toma4/toma` of the pinned CT-e 4.00 XSD. */
+const takerRoles: Record<string, string> = {
+  "0": "Remetente",
+  "1": "Expedidor",
+  "2": "Recebedor",
+  "3": "Destinatário",
+  "4": "Outro",
+};
+/** `tpCTe` of the pinned CT-e 4.00 XSD. */
+const ctePurposes: Record<string, string> = {
+  "0": "CT-e normal",
+  "1": "CT-e complementar",
+  "3": "CT-e substituto",
+};
+const partyText = (party: CteParty) =>
+  `${party.name ?? "Nome não informado"} · ${party.kind === "CNPJ" ? formatCnpj(party.document) : formatCpf(party.document)}`;
+/** CT-e 57 and CT-e OS 67 (#560): the service, its values and IBS/CBS as declared. */
+function transportFields(data: Transport) {
+  const missing = <span className="fiscal-absent">Não informado no XML</span>;
+  const place = (value: Transport["start"]) =>
+    value ? `${value.municipality} / ${value.state}` : missing;
+  return [
+    {
+      key: "operation",
+      term: <FieldTerm label="Natureza da operação" tag="natOp" />,
+      value: data.operation,
+    },
+    {
+      key: "purpose",
+      term: <FieldTerm label="Tipo do CT-e" tag="tpCTe" />,
+      value: codeValue({ code: data.purpose, label: ctePurposes[data.purpose] ?? null }),
+    },
+    { key: "cfop", term: <FieldTerm label="CFOP" tag="CFOP" />, value: data.cfop },
+    {
+      key: "taker",
+      term: <FieldTerm label="Tomador do serviço" tag="toma" />,
+      value: data.taker.party
+        ? `${partyText(data.taker.party)}${data.taker.role ? ` (${takerRoles[data.taker.role]})` : ""}`
+        : missing,
+    },
+    {
+      key: "start",
+      term: <FieldTerm label="Início da prestação" tag="xMunIni" />,
+      value: place(data.start),
+    },
+    {
+      key: "end",
+      term: <FieldTerm label="Fim da prestação" tag="xMunFim" />,
+      value: place(data.end),
+    },
+    {
+      key: "total",
+      term: <FieldTerm label="Valor total da prestação" tag="vTPrest" />,
+      value: <span className="fiscal-num">{formatBRL(data.values.total)}</span>,
+    },
+    {
+      key: "receivable",
+      term: <FieldTerm label="Valor a receber" tag="vRec" />,
+      value: <span className="fiscal-num">{formatBRL(data.values.receivable)}</span>,
+    },
+    ...declaredValues([
+      ["Valor total líquido da prestação", "vTPrestLiq", data.values.net],
+      ["Base de cálculo do IBS/CBS", "vBC", data.ibsCbs?.base],
+      ["Valor do IBS", "vIBS", data.ibsCbs?.ibs],
+      ["Valor da CBS", "vCBS", data.ibsCbs?.cbs],
+      ["Valor total do documento fiscal", "vTotDFe", data.documentTotal],
+    ]),
+    ...(data.nfeKeys.length
+      ? [
+          {
+            key: "nfe",
+            term: <FieldTerm label="NF-e transportadas" tag="infNFe/chave" />,
+            value: (
+              <ul className="fiscal-key-choices">
+                {data.nfeKeys.map((key, index) => (
+                  // A key may repeat: the XSD does not forbid it.
+                  <li key={index} className="fiscal-key">
+                    <code>{groupKey(key)}</code>
+                  </li>
+                ))}
+              </ul>
+            ),
+          },
+        ]
+      : []),
+  ];
+}
 /**
  * A field read from the XML: the official description in pt-BR, and the tag under it as quiet
  * mono text, always in the same place, so a wrapped label never moves the tag or the value.
@@ -1054,6 +1240,46 @@ function declaredValues(
           },
         ],
   );
+}
+type Item = FunctionReturnType<typeof api.documentContentNode.documentItemsRead>["page"][number];
+/**
+ * `cEAN` and `cEANTrib` as declared, never checked against the Cadastro Centralizado de GTIN.
+ * `SEM GTIN` and the empty value are what the XML says; a version from before nfe-parser/10 says
+ * nothing about the codes, so it asks for reprocessing, as for the purpose.
+ */
+function gtinFields(gtin: Item["gtin"]) {
+  if (gtin === null)
+    return [
+      {
+        key: "gtin",
+        term: <FieldTerm label="GTIN" tag="cEAN · cEANTrib" />,
+        value: (
+          <span className="fiscal-absent">
+            Não extraído nesta versão. Reprocesse o documento para lê-lo do XML original.
+          </span>
+        ),
+      },
+    ];
+  const code = (value: string | null) =>
+    value === null ? (
+      <span className="fiscal-absent">Não informado no XML</span>
+    ) : value === "" ? (
+      <span className="fiscal-absent">Vazio no XML</span>
+    ) : (
+      <span className="ui-mono">{value}</span>
+    );
+  return [
+    {
+      key: "cEAN",
+      term: <FieldTerm label="GTIN da unidade comercial" tag="cEAN" />,
+      value: code(gtin.commercial),
+    },
+    {
+      key: "cEANTrib",
+      term: <FieldTerm label="GTIN da unidade tributável" tag="cEANTrib" />,
+      value: code(gtin.tributary),
+    },
+  ];
 }
 /** Purpose apart from the operation nature and the fiscal situation; both totals as declared. */
 function invoiceFields(data: Invoice) {
@@ -1118,6 +1344,20 @@ function invoiceFields(data: Invoice) {
         data.nt2026008?.vProdLiqTot,
       ],
     ]),
+    // Before nfe-parser/9 the payment group was not read: say so, as for the purpose.
+    ...(data.payment === null
+      ? [
+          {
+            key: "payment",
+            term: <FieldTerm label="Informações de pagamento" tag="pag" />,
+            value: (
+              <span className="fiscal-absent">
+                Não extraídas nesta versão. Reprocesse o documento para lê-las do XML original.
+              </span>
+            ),
+          },
+        ]
+      : []),
     // A version from before nfe-parser/6 cannot say whether the XML has the group: say so, as
     // for the purpose. An XML without the group shows nothing; one with it gets its own card.
     ...(data.nt2026006 === null
@@ -1210,6 +1450,136 @@ function PaymentLinks({ links }: { links: PaymentLink[] }) {
     </Card>
   );
 }
+type Payment = NonNullable<Invoice["payment"]>;
+const paymentTerms: Record<"0" | "1", string> = { "0": "À vista", "1": "A prazo" };
+/**
+ * `infNFe/pag` as declared: one entry per `detPag`, in the XML order, with the national table's
+ * description beside the code. Optional elements the XML omits are left out, not shown as zero.
+ */
+function Payments({ payment }: { payment: Payment }) {
+  const unlisted = `Fora da ${nfePaymentTypeLabelsSource}`;
+  const optional = (key: string, label: string, tag: string, value: ReactNode | null) =>
+    value === null ? [] : [{ key, term: <FieldTerm label={label} tag={tag} />, value }];
+  const mono = (value: string | null) =>
+    value === null ? null : <span className="ui-mono">{value}</span>;
+  const cnpj = (value: string | null) =>
+    value === null ? null : <span className="ui-mono">{formatCnpj(value)}</span>;
+  return (
+    <Card
+      title="Informações de pagamento"
+      description={
+        <>
+          Grupo <span className="ui-mono">pag</span> da NF-e, como declarado no XML. Não confirma
+          pagamento nem liquidação.
+        </>
+      }
+    >
+      {payment.detPag.length ? (
+        <ul className="fiscal-list">
+          {payment.detPag.map((detail, index) => (
+            <li key={index} className="fiscal-item">
+              <h3 className="fiscal-item__title">Forma de pagamento {index + 1}</h3>
+              <DescriptionList
+                className="fiscal-figures"
+                items={[
+                  {
+                    key: "type",
+                    term: <FieldTerm label="Forma de pagamento" tag="tPag" />,
+                    value: codeValue({ code: detail.tPag, label: detail.tPagLabel }, unlisted),
+                  },
+                  ...optional("description", "Descrição do meio de pagamento", "xPag", detail.xPag),
+                  {
+                    key: "amount",
+                    term: <FieldTerm label="Valor do pagamento" tag="vPag" />,
+                    value: <span className="fiscal-num">{formatBRL(detail.vPag)}</span>,
+                  },
+                  ...optional(
+                    "term",
+                    "Indicador da forma de pagamento",
+                    "indPag",
+                    detail.indPag === null ? null : paymentTerms[detail.indPag],
+                  ),
+                  ...optional(
+                    "date",
+                    "Data do pagamento",
+                    "dPag",
+                    detail.dPag === null ? null : formatIsoDate(detail.dPag),
+                  ),
+                  ...optional(
+                    "transactional",
+                    "CNPJ transacional do pagamento",
+                    "CNPJPag",
+                    detail.CNPJPag === null ? null : (
+                      <>
+                        {cnpj(detail.CNPJPag)} · {detail.UFPag}
+                      </>
+                    ),
+                  ),
+                  ...(detail.card
+                    ? [
+                        {
+                          key: "integration",
+                          term: <FieldTerm label="Tipo de integração" tag="tpIntegra" />,
+                          value:
+                            detail.card.tpIntegra === "1"
+                              ? "Integrado ao sistema de automação"
+                              : "Não integrado ao sistema de automação",
+                        },
+                        ...optional(
+                          "institution",
+                          "CNPJ da instituição de pagamento",
+                          "CNPJ",
+                          cnpj(detail.card.CNPJ),
+                        ),
+                        ...optional(
+                          "brand",
+                          "Bandeira da operadora de cartão",
+                          "tBand",
+                          mono(detail.card.tBand),
+                        ),
+                        ...optional(
+                          "authorization",
+                          "Número de autorização",
+                          "cAut",
+                          mono(detail.card.cAut),
+                        ),
+                        ...optional(
+                          "beneficiary",
+                          "CNPJ do beneficiário do pagamento",
+                          "CNPJReceb",
+                          cnpj(detail.card.CNPJReceb),
+                        ),
+                        ...optional(
+                          "terminal",
+                          "Identificador do terminal de pagamento",
+                          "idTermPag",
+                          mono(detail.card.idTermPag),
+                        ),
+                      ]
+                    : []),
+                ]}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="ui-help">O XML não declara nenhuma forma de pagamento.</p>
+      )}
+      {payment.vTroco === null ? null : (
+        <DescriptionList
+          className="fiscal-figures"
+          items={[
+            {
+              key: "change",
+              term: <FieldTerm label="Valor do troco" tag="vTroco" />,
+              value: <span className="fiscal-num">{formatBRL(payment.vTroco)}</span>,
+            },
+          ]}
+        />
+      )}
+    </Card>
+  );
+}
 function DocumentData({ detail }: { detail: Detail }) {
   const data = detail.payload;
   const common = [
@@ -1231,42 +1601,52 @@ function DocumentData({ detail }: { detail: Detail }) {
     },
   ];
   const specific =
-    data.kind === "invoice" || data.kind === "summary" || data.kind === "service-invoice"
+    data.kind === "transport"
       ? [
           {
             key: "issuer",
             term: "Emitente",
-            value: (
-              <>
-                {data.issuer.name} ·{" "}
-                <span className="ui-mono">{formatCnpj(data.issuer.document)}</span>
-              </>
-            ),
+            value: partyText(data.issuer),
           },
           { key: "issued", term: "Data de emissão", value: formatIsoDate(data.issuedAt) },
-          ...(data.kind === "invoice"
-            ? invoiceFields(data)
-            : [
-                {
-                  key: "total",
-                  term: "Total declarado",
-                  value: <span className="fiscal-num">{formatBRL(data.total)}</span>,
-                },
-              ]),
+          ...transportFields(data),
         ]
-      : [
-          {
-            key: "event",
-            term: "Tipo / sequência do evento",
-            value: `${data.type} / ${data.sequence}`,
-          },
-          { key: "occurred", term: "Ocorrência", value: data.occurredAt },
-          {
-            key: "author",
-            term: "Autor",
-            value: <span className="ui-mono">{data.author.document}</span>,
-          },
-        ];
+      : data.kind === "invoice" || data.kind === "summary" || data.kind === "service-invoice"
+        ? [
+            {
+              key: "issuer",
+              term: "Emitente",
+              value: (
+                <>
+                  {data.issuer.name} ·{" "}
+                  <span className="ui-mono">{formatCnpj(data.issuer.document)}</span>
+                </>
+              ),
+            },
+            { key: "issued", term: "Data de emissão", value: formatIsoDate(data.issuedAt) },
+            ...(data.kind === "invoice"
+              ? invoiceFields(data)
+              : [
+                  {
+                    key: "total",
+                    term: "Total declarado",
+                    value: <span className="fiscal-num">{formatBRL(data.total)}</span>,
+                  },
+                ]),
+          ]
+        : [
+            {
+              key: "event",
+              term: "Tipo / sequência do evento",
+              value: `${data.type} / ${data.sequence}`,
+            },
+            { key: "occurred", term: "Ocorrência", value: data.occurredAt },
+            {
+              key: "author",
+              term: "Autor",
+              value: <span className="ui-mono">{data.author.document}</span>,
+            },
+          ];
   const paymentLinks = data.kind === "invoice" ? data.nt2026006?.gPgtoVinc : null;
   const card = (
     <Card title="Dados do documento">
@@ -1334,10 +1714,12 @@ function DocumentData({ detail }: { detail: Detail }) {
       </div>
     </Card>
   );
-  return paymentLinks ? (
+  const payment = data.kind === "invoice" ? data.payment : null;
+  return payment || paymentLinks ? (
     <div className="fiscal-stack">
       {card}
-      <PaymentLinks links={paymentLinks} />
+      {payment ? <Payments payment={payment} /> : null}
+      {paymentLinks ? <PaymentLinks links={paymentLinks} /> : null}
     </div>
   ) : (
     card
@@ -1361,6 +1743,10 @@ function Items({ scope, detail }: { scope: Scope; detail: Detail }) {
       <Card title="Itens">
         {detail.payload.kind === "summary" ? (
           <SummaryOnly />
+        ) : detail.payload.kind === "transport" || detail.payload.kind === "transport-event" ? (
+          <p className="ui-help">
+            O CT-e não tem itens: os valores da prestação e as NF-e transportadas estão em Dados.
+          </p>
         ) : (
           <p className="ui-help">Este artefato não contém os itens de uma NF-e completa.</p>
         )}
@@ -1393,6 +1779,7 @@ function Items({ scope, detail }: { scope: Scope; detail: Detail }) {
                         </span>
                       ),
                     },
+                    ...gtinFields(item.gtin),
                     {
                       key: "quantity",
                       term: "Quantidade",
@@ -1482,7 +1869,10 @@ function Versions({
                 }}
               >
                 <option value="event">Evento completo</option>
-                <option value="event-summary">Resumo de evento</option>
+                {/* Event summaries come only from the NF-e distribution. */}
+                {detail.model === "55" ? (
+                  <option value="event-summary">Resumo de evento</option>
+                ) : null}
               </Select>
             </FormField>
           </div>
@@ -1522,7 +1912,9 @@ function Versions({
                         },
                       ]}
                     />
-                    {payload.kind === "event" || payload.kind === "event-summary" ? (
+                    {payload.kind === "event" ||
+                    payload.kind === "event-summary" ||
+                    payload.kind === "transport-event" ? (
                       <p>
                         Evento {payload.type}, sequência {payload.sequence}, ocorrido em{" "}
                         {payload.occurredAt}.
@@ -1578,12 +1970,10 @@ function Danfe({
     });
   return (
     <div className="fiscal-action">
-      <Button icon="download" disabled={download.busy} onClick={start}>
+      {/* The document's main action: the other ones archive or maintain it (#647). */}
+      <Button variant="primary" icon="download" disabled={download.busy} onClick={start}>
         Baixar DANFE (PDF)
       </Button>
-      <p className="ui-help">
-        Gerado do XML preservado; a nota é o XML. A primeira geração leva alguns segundos.
-      </p>
       <DownloadFeedback state={download.state} onRetry={start} />
     </div>
   );

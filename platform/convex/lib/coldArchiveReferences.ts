@@ -155,6 +155,9 @@ export const ARCHIVE_ID_REFERENCES = {
   // the operation's lease, and the freeze proves no operation of the organization is running, so
   // it can only name an operation that already ended; `registryStore` ignores it then.
   "registryCache.pendingOperationId": "kept",
+  // A Freecorps alert (#667) records the operation as it was seen; its e-mail already left with
+  // that ID, and the alert is never read back through it.
+  "captureAlerts.operationId": "kept",
   "registryCalls.operationId": "rewritten",
   "stripeEvents.issuanceId": "rewritten",
 } as const satisfies Record<string, ReferenceAction>;

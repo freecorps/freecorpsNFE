@@ -43,12 +43,25 @@ export const CERTIFICATE_DAYS = [0, 7, 30] as const;
 export const STALL_GRACE = CAPTURE_HOUR;
 /** Alert e-mails handed to the provider in any hour, for the whole deployment. */
 export const ALERT_MAIL_HOURLY_LIMIT = 20;
+/**
+ * E-mails an alert may hand to the provider (#693): the first and, when the provider refused it
+ * (`failed`, nothing left), one more. An `uncertain` e-mail is never sent again: the provider may
+ * have accepted it, and no answer tells whether it did.
+ */
+export const ALERT_MAIL_ATTEMPTS = 2;
+/**
+ * How long a `failed` alert waits for its retry: past the hour of its first attempt, so a provider
+ * outage of minutes is over and the retry counts in the next hour's ceiling, not the same one.
+ */
+export const ALERT_MAIL_RETRY_DELAY = CAPTURE_HOUR;
 
 export type CaptureAlertKind = Infer<typeof captureAlertKind>;
 export type CaptureFinding = {
   kind: CaptureAlertKind;
   key: string;
   streamId?: Id<"captureStreams">;
+  /** The operation of an operation alert (#667). */
+  operationId?: Id<"operations">;
   code?: string;
   days?: number;
   streamState?: Doc<"captureStreams">["state"];
@@ -117,6 +130,7 @@ export async function raiseCaptureAlert(
       organizationId: company.organizationId,
       companyId: company._id,
       streamId: finding.streamId ?? null,
+      operationId: finding.operationId ?? null,
       delivery: destination ? "pending" : "unconfigured",
     }),
   );

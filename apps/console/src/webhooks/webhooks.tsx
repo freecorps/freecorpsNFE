@@ -11,11 +11,13 @@ import {
   type WebhookEventType,
 } from "@freecorps/contracts/webhooks";
 import { ConvexError } from "convex/values";
+import { errorCode, messageForError } from "../lib/errors";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { More } from "../lib/load-more";
+import { formatDateTimeSeconds, plural } from "../lib/format";
 import { Feedback, SectionLink } from "../projects/project-sections";
 import { OneTimeSecret, scopeLabels } from "../projects/integration-controls";
 import { useAsyncAction, useSecretOnce } from "../lib/async-action";
@@ -61,10 +63,9 @@ const states: Record<Delivery["state"], [Tone, string]> = {
   failed: ["danger", "Falha"],
   paused: ["neutral", "Pausada"],
 };
+/** Com segundos: tentativas do mesmo minuto ficam em ordem legível. */
 function date(value: number | null) {
-  return value === null
-    ? "—"
-    : new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "medium" }).format(value);
+  return value === null ? "—" : formatDateTimeSeconds(value);
 }
 /** The refusal of the destination URL, shown on the URL field instead of above the buttons. */
 export const urlRefused =
@@ -76,23 +77,36 @@ function refusedField(error: unknown) {
     ? data.field
     : "";
 }
-function message(error: unknown) {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  const code = data && typeof data === "object" && "code" in data ? data.code : "";
-  if (code === "INVALID_REQUEST" && refusedField(error) === "url") return urlRefused;
+/**
+ * O que `INVALID_REQUEST` recusou em cada ação: no formulário, nome e eventos (a URL tem o
+ * próprio texto, pelo `field`); na troca de segredo, a janela de coexistência; no teste, o
+ * destino desligado.
+ */
+const invalidRequest = {
+  save: "Confira o nome, de até 100 caracteres, e escolha ao menos um evento.",
+  rotate: "Escolha uma das janelas de coexistência da lista, de zero a 24 horas.",
+  test: "Ative o destino antes de enviar um teste.",
+  retry: "Este reenvio não foi aceito. Recarregue a página e tente novamente.",
+} as const;
+type WebhookAction = keyof typeof invalidRequest;
+export function webhookError(error: unknown, action: WebhookAction) {
+  if (errorCode(error) === "INVALID_REQUEST" && refusedField(error) === "url") return urlRefused;
   // Quota and plan never come from these mutations: they pause the delivery, whose row explains
   // them by role.
-  const messages: Record<string, string> = {
-    ENDPOINT_CHANGED: "O destino mudou. Confira os dados e tente novamente.",
-    ENDPOINT_LIMIT: "Esta empresa atingiu o limite de 20 destinos por ambiente.",
-    ROTATION_IN_PROGRESS: "Aguarde o fim da coexistência antes de uma nova rotação.",
-    RATE_LIMITED: "Muitas solicitações. Aguarde um minuto.",
-    INVALID_REQUEST: "Confira o nome, de até 100 caracteres, e escolha ao menos um evento.",
-    OPERATION_CONFLICT: "A entrega mudou ou atingiu o limite de reenvios. Confira o histórico.",
-  };
-  return typeof code === "string" && messages[code]
-    ? messages[code]
-    : "Não foi possível concluir. Confira seu acesso e tente novamente.";
+  return messageForError(
+    error,
+    {
+      ENDPOINT_CHANGED: "O destino mudou. Confira os dados e tente novamente.",
+      ENDPOINT_LIMIT: "Esta empresa atingiu o limite de 20 destinos por ambiente.",
+      ROTATION_IN_PROGRESS: "Aguarde o fim da coexistência antes de uma nova rotação.",
+      RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
+      INVALID_REQUEST: invalidRequest[action],
+      OPERATION_CONFLICT: "A entrega mudou ou atingiu o limite de reenvios. Confira o histórico.",
+      NOT_FOUND: "Este destino ou entrega não está mais disponível. Recarregue a página.",
+    },
+    "Não foi possível concluir. Confira sua conexão e tente novamente.",
+    "Não foi possível concluir. Confira seu acesso e tente novamente.",
+  );
 }
 /** Why a granted company cannot hold webhook destinations; the list filters by the same rule. */
 export function webhookCompanyBlocker(
@@ -142,7 +156,7 @@ export function Webhooks({
     <>
       <Card
         title="Webhooks"
-        description="Receba mudanças no seu aplicativo por eventos assinados, com histórico e reenvio. Uma entrega repetida mantém o mesmo evento."
+        description="Receba mudanças no seu sistema por eventos assinados, com histórico e reenvio. Uma entrega repetida mantém o mesmo evento."
         actions={
           <StatusBadge tone={environment === "production" ? "info" : "warning"}>
             {environmentNames[environment]}
@@ -192,7 +206,7 @@ export function Webhooks({
           <EmptyState
             icon="building"
             headingLevel={3}
-            title="O projeto ainda não tem empresas concedidas."
+            title="O projeto ainda não tem empresas concedidas"
             actions={
               <SectionLink org={org} projectId={projectId} section="projects">
                 Conceder acesso em Empresas e acesso
@@ -323,7 +337,7 @@ function EndpointList({
             <EmptyState
               icon="layers"
               headingLevel={3}
-              title="Nenhum destino cadastrado para esta empresa."
+              title="Nenhum destino cadastrado para esta empresa"
               description="Cadastre a URL que recebe os eventos e envie um teste sintético."
             />
           }
@@ -388,7 +402,7 @@ export function EndpointForm({
   const { busy, error, run } = useAsyncAction((failure) => {
     refusedNow.current = refusedField(failure);
     setRefused(refusedNow.current);
-    return message(failure);
+    return webhookError(failure, "save");
   });
   const formId = endpoint ? "webhook-edit" : "webhook-create";
   const urlError = error && refused === "url" ? error : "";
@@ -466,7 +480,7 @@ export function EndpointForm({
                 type="url"
                 required
                 maxLength={2048}
-                placeholder="https://seu-aplicativo.com.br/webhooks"
+                placeholder="https://seu-sistema.com.br/webhooks"
                 defaultValue={endpoint?.url}
                 disabled={busy}
               />
@@ -527,10 +541,15 @@ function EndpointDetail({
     [rotating, setRotating] = useState(false),
     [notice, setNotice] = useState(""),
     [confirmOff, setConfirmOff] = useState(false);
-  const { busy, error, run, clearError } = useAsyncAction(message);
+  // The refusal is read for the action that ran: the test and the switch refuse different fields.
+  const acting = useRef<WebhookAction>("test");
+  const { busy, error, run, clearError } = useAsyncAction((failure) =>
+    webhookError(failure, acting.current),
+  );
   const area = useRef<HTMLDivElement>(null);
   function act(kind: "test" | "toggle") {
     setNotice("");
+    acting.current = kind === "test" ? "test" : "save";
     if (kind === "test")
       return run(() => test({ endpointId: endpoint.id, key: crypto.randomUUID() }), {
         done: (result) =>
@@ -638,10 +657,10 @@ function EndpointDetail({
     </div>
   );
 }
-function Rotation({ endpoint, close }: { endpoint: Endpoint; close: () => void }) {
+export function Rotation({ endpoint, close }: { endpoint: Endpoint; close: () => void }) {
   const rotate = useMutation(api.webhooks.rotate);
   const { secret, discard, receive } = useSecretOnce();
-  const { busy, error, run } = useAsyncAction(message);
+  const { busy, error, run } = useAsyncAction((failure) => webhookError(failure, "rotate"));
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -733,7 +752,7 @@ function DeliveryHistory({
         <EmptyState
           icon="inbox"
           headingLevel={3}
-          title="Nenhuma entrega."
+          title="Nenhuma entrega"
           description="Envie um teste sintético para conferir o destino."
         />
       )}
@@ -754,7 +773,7 @@ function DeliveryRow({ org, delivery: d }: { org: Organization; delivery: Delive
       await retry({ deliveryId: d.id, expectedGeneration: d.generation, key: crypto.randomUUID() });
       return "";
     } catch (e) {
-      return message(e);
+      return webhookError(e, "retry");
     }
   }
   const [tone, state] = states[d.state];
@@ -784,8 +803,8 @@ function DeliveryRow({ org, delivery: d }: { org: Organization; delivery: Delive
         </div>
       </div>
       <p className="gestao-meta">
-        {d.attempts} tentativa(s) · {date(d.createdAt)} · Versão {d.resourceVersion} · Próxima
-        tentativa: {date(d.nextAttemptAt)}
+        {d.attempts} {plural(d.attempts, "tentativa", "tentativas")} · {date(d.createdAt)} · Versão{" "}
+        {d.resourceVersion} · Próxima tentativa: {date(d.nextAttemptAt)}
         {d.durationMs !== null ? ` · Duração ${d.durationMs} ms` : ""}
       </p>
       <p className="gestao-meta">

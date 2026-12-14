@@ -135,7 +135,7 @@ async function audit(
     const rows = (
       await ctx.db
         .query("usageTotals")
-        .withIndex("by_organizationId_and_period_and_metric_and_environment", (q) =>
+        .withIndex("by_organizationId_and_period_and_metric_and_environment_and_lane", (q) =>
           q.eq("organizationId", organizationId).eq("period", PERIOD).eq("metric", metric),
         )
         .collect()

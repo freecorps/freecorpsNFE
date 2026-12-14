@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ConvexError } from "convex/values";
+import { commonMessages, errorCode } from "./errors";
+import { usageMessages } from "../billing/usage-messages";
 import { Button } from "../ui/button";
 import { Callout, StatusBadge } from "../ui/layout";
 import { todayInBrasilia } from "./format";
@@ -76,19 +77,57 @@ export function useNow(deadline: number | null | undefined) {
 const MINUTE = 60_000;
 const minuteOf = (now: number) => now - (now % MINUTE);
 /**
- * The console's clock for a query that never reads its own (#45), rounded to the minute so the
- * subscription changes when the minute turns, not on every render.
+ * The browser's clock rounded to the minute, for what the screen shows (a time since, a stale
+ * sample): the render changes when the minute turns, not on every render.
  */
 export function useMinute() {
   const [minute, setMinute] = useState(() => minuteOf(Date.now()));
+  // Each firing re-arms, even in the same minute: a clock set back (NTP) lands the timer before
+  // the turn, React drops the equal `minute`, and an effect keyed on it alone never ran again (#628).
+  const [tick, setTick] = useState(0);
   useEffect(() => {
     const timer = setTimeout(
-      () => setMinute(minuteOf(Date.now())),
+      () => {
+        setMinute(minuteOf(Date.now()));
+        setTick((count) => count + 1);
+      },
       Math.max(minute + MINUTE - Date.now(), 0) + 50,
     );
     return () => clearTimeout(timer);
-  }, [minute]);
+  }, [minute, tick]);
   return minute;
+}
+/** The longest wait `setTimeout` keeps; a later instant re-arms when this one fires. */
+const LONGEST_TIMER = 2 ** 31 - 1;
+/**
+ * The console's clock for a query that never reads its own (#45) and answers `changesAt`, the
+ * next instant its answer changes by time alone (#567). `asOf` starts at the hour, as the route's
+ * loader asks (`usageAsOf`), and moves only to `changesAt` when it comes: while nothing is due,
+ * the page keeps one subscription, and what changes in the data still arrives through it. The
+ * page hands each answer's `changesAt` to `follow`, in the render.
+ */
+export function useServerClock(initial: () => number) {
+  const [asOf, setAsOf] = useState(initial);
+  const [changesAt, setChangesAt] = useState<number | null>(null);
+  // A timer that fired before its instant (a wait longer than `LONGEST_TIMER`) re-arms.
+  const [rearm, setRearm] = useState(0);
+  const due = changesAt !== null && changesAt > asOf ? changesAt : null;
+  useEffect(() => {
+    if (due === null) return;
+    // A timer, not a check in the render: an instant already past (the page asked at the hour)
+    // is asked at once, and a browser clock behind the server waits for it.
+    const timer = setTimeout(
+      () => (Date.now() >= due ? setAsOf(due) : setRearm((count) => count + 1)),
+      Math.min(Math.max(due - Date.now(), 0), LONGEST_TIMER),
+    );
+    return () => clearTimeout(timer);
+  }, [due, rearm]);
+  // Ajustado durante o render: a resposta nova já arma o instante no mesmo render que a mostra.
+  const follow = (next: number | null | undefined) => {
+    const value = typeof next === "number" ? next : null;
+    if (value !== changesAt) setChangesAt(value);
+  };
+  return [asOf, follow] as const;
 }
 /**
  * The civil day of Brasília, "AAAA-MM-DD", for a query that asks a table by date. It turns when
@@ -135,15 +174,18 @@ export function ActionFailure({ failure, children }: { failure: unknown; childre
 
 /** Who created a record, from the server (`recordOrigin`). */
 export type RecordOrigin = { kind: "console" | "integration"; integration: string | null };
+/** A project's name after the word "projeto", unless the name already starts with it (#647). */
+export const projectName = (prefix: string, name: string) =>
+  /^projeto(\s|$)/i.test(name) ? name : `${prefix} ${name}`;
 export const originLabel = (origin: RecordOrigin) =>
   origin.kind === "console"
-    ? "Console"
+    ? "Painel"
     : origin.integration
-      ? `Integração ${origin.integration}`
-      : "Integração";
+      ? projectName("Projeto", origin.integration)
+      : "Projeto";
 /** Why the console offers no change on an integration's record; the server refuses it too. */
 export const integrationManaged = (origin: RecordOrigin) =>
-  `${origin.integration ? `Criado pela integração ${origin.integration}` : "Criado por uma integração"}; gerencie pela integração. O console altera só o que foi criado nele.`;
+  `${origin.integration ? `Criado pelo ${projectName("projeto", origin.integration)}` : "Criado por um projeto"}; gerencie pelo sistema desse projeto. O painel altera só o que foi criado nele.`;
 export function OriginLabel({ origin }: { origin: RecordOrigin }) {
   return <StatusBadge tone="neutral">Origem: {originLabel(origin)}</StatusBadge>;
 }
@@ -168,7 +210,8 @@ type Phase =
   | { phase: "preparing" }
   | { phase: "downloading" }
   | { phase: "done"; message: string }
-  | { phase: "failed"; message: string };
+  /** `final`: a new attempt cannot change the answer, and the feedback offers no retry. */
+  | { phase: "failed"; message: string; final?: boolean };
 /** Seconds each step waits before saying it did not answer, instead of spinning forever. */
 export const DOWNLOAD_TICKET_TIMEOUT = 20_000;
 export const DOWNLOAD_FETCH_TIMEOUT = 45_000;
@@ -182,16 +225,109 @@ function within<T>(promise: Promise<T>, ms: number) {
     }),
   ]).finally(() => clearTimeout(timer));
 }
-function ticketFailure(error: unknown, label: string) {
+const capital = (label: string) => `${label[0]!.toUpperCase()}${label.slice(1)}`;
+/**
+ * Recusa do arquivo pelo código, no ticket (`ConvexError`) ou no download (`error.code` da
+ * resposta JSON). Sem DANFE e sem XML guardado, tentar novamente não muda nada: a mensagem diz
+ * o que resta. `conflict` é o texto da tela para o documento sem DANFE.
+ */
+function refusal(code: string, label: string, conflict?: string) {
+  switch (code) {
+    case "RATE_LIMITED":
+      return `Muitos downloads em sequência. Aguarde um minuto e tente baixar o ${label} novamente.`;
+    case "NOT_FOUND":
+    case "SCOPE_DENIED":
+      return `${capital(label)} indisponível ou seu acesso mudou.`;
+    case "DANFE_UNAVAILABLE":
+    case "DANFE_EVIDENCE_LIMIT":
+      return (
+        conflict ??
+        "Não há DANFE para este documento: ele só existe para a NF-e modelo 55 com o XML completo preservado. O XML original continua disponível."
+      );
+    case "ORIGINAL_UNAVAILABLE":
+      return `O ${label} não pode ser entregue: um arquivo original deste documento não está mais guardado. Fale com o suporte informando a chave do documento.`;
+    case "UNAVAILABLE":
+      return `O servidor não conseguiu entregar o ${label} agora. Tente novamente em alguns minutos.`;
+  }
+  return Object.hasOwn(commonMessages, code) ? commonMessages[code]! : null;
+}
+/** Códigos em que outra tentativa recebe a mesma resposta. */
+const finalCodes = new Set(["DANFE_UNAVAILABLE", "DANFE_EVIDENCE_LIMIT", "ORIGINAL_UNAVAILABLE"]);
+function ticketFailure(error: unknown, label: string, conflict?: string) {
   if (error instanceof Timeout)
-    return `A preparação do ${label} não respondeu. Confira sua conexão e tente de novo.`;
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  const code = data && typeof data === "object" && "code" in data ? String(data.code) : "";
-  if (code === "RATE_LIMITED")
-    return `Muitos downloads em sequência. Aguarde um minuto e tente o ${label} de novo.`;
-  if (code === "NOT_FOUND" || code === "SCOPE_DENIED")
-    return `${label[0]!.toUpperCase()}${label.slice(1)} indisponível ou seu acesso mudou.`;
-  return `Não foi possível preparar o ${label}. Tente de novo.`;
+    return {
+      message: `A preparação do ${label} não respondeu. Confira sua conexão e tente novamente.`,
+    };
+  const code = errorCode(error);
+  return {
+    message:
+      refusal(code, label, conflict) ??
+      (code
+        ? `O servidor recusou o ${label}. Recarregue a página e tente novamente.`
+        : `Não foi possível preparar o ${label}. Confira sua conexão e tente novamente.`),
+    final: finalCodes.has(code),
+  };
+}
+/** O `error` do corpo JSON de uma resposta recusada, ou vazio se o corpo não o tem. */
+async function responseError(response: Response) {
+  try {
+    const body: unknown = await response.json();
+    const error = body && typeof body === "object" && "error" in body ? body.error : null;
+    if (!error || typeof error !== "object") return { code: "" };
+    return {
+      code: "code" in error && typeof error.code === "string" ? error.code : "",
+      message: "message" in error && typeof error.message === "string" ? error.message : "",
+      retryable: "retryable" in error ? error.retryable : undefined,
+    };
+  } catch {
+    return { code: "" };
+  }
+}
+/**
+ * A rota REST devolve o vocabulário público (`platform/convex/lib/publicErrors.ts`): a cota do
+ * plano chega como `RATE_LIMITED` sem retentativa, e plano fora da vigência ou termos pendentes
+ * como `SCOPE_DENIED` com o próprio texto em pt-BR. Esperar não resolve nenhum dos dois.
+ */
+function planRefusal(error: Awaited<ReturnType<typeof responseError>>) {
+  if (error.code === "RATE_LIMITED" && error.retryable === false)
+    return usageMessages.QUOTA_EXCEEDED!;
+  // The key wording ("A chave ...") never reaches a console session; any other text is the plan's.
+  if (error.code === "SCOPE_DENIED" && error.message && !error.message.startsWith("A chave"))
+    return error.message;
+  return null;
+}
+/** A download the route refused, with the message the screen shows. */
+export class Refused extends Error {
+  readonly final: boolean;
+  constructor(message: string, final: boolean) {
+    super(message);
+    this.final = final;
+  }
+}
+/**
+ * Recusa do download pela resposta: o código do corpo e, sem ele, o status HTTP. Exportado para
+ * os downloads que não passam por `useTicketDownload`, como as partes de uma exportação.
+ */
+export async function downloadFailure(response: Response, label: string, conflict?: string) {
+  const error = await responseError(response);
+  const { code } = error;
+  const plan = planRefusal(error);
+  if (plan) return new Refused(plan, true);
+  const message =
+    refusal(code, label, conflict) ??
+    (response.status === 404
+      ? `${capital(label)} indisponível ou seu acesso mudou.`
+      : response.status === 409 && conflict
+        ? conflict
+        : response.status === 429
+          ? refusal("RATE_LIMITED", label)!
+          : response.status >= 500
+            ? refusal("UNAVAILABLE", label)!
+            : `O servidor recusou o ${label}. Recarregue a página e tente novamente.`);
+  return new Refused(
+    message,
+    finalCodes.has(code) || (!code && response.status === 409 && !!conflict),
+  );
 }
 
 /**
@@ -224,7 +360,8 @@ export function useTicketDownload() {
     try {
       token = (await within(ticket(), DOWNLOAD_TICKET_TIMEOUT)).token;
     } catch (error) {
-      if (live()) setState({ phase: "failed", message: ticketFailure(error, options.label) });
+      if (live())
+        setState({ phase: "failed", ...ticketFailure(error, options.label, options.conflict) });
       return null;
     }
     if (!live()) return null;
@@ -236,14 +373,7 @@ export function useTicketDownload() {
         signal: abort.signal,
         cache: "no-store",
       });
-      if (!response.ok)
-        throw new Error(
-          response.status === 404
-            ? `${options.label[0]!.toUpperCase()}${options.label.slice(1)} indisponível ou seu acesso mudou.`
-            : response.status === 409 && options.conflict
-              ? options.conflict
-              : `O servidor não entregou o ${options.label} (HTTP ${response.status}). Tente de novo.`,
-        );
+      if (!response.ok) throw await downloadFailure(response, options.label, options.conflict);
       const blob = await response.blob();
       if (!live()) return null;
       if (options.save !== false) saveBlob(blob, options.name);
@@ -259,11 +389,13 @@ export function useTicketDownload() {
       if (live())
         setState({
           phase: "failed",
+          // A timeout while reading the refusal is still a transfer that may answer next time.
+          final: !abort.signal.aborted && error instanceof Refused && error.final,
           message: abort.signal.aborted
-            ? `O ${options.label} não chegou a tempo. Confira sua conexão e tente de novo.`
+            ? `O ${options.label} não chegou a tempo. Confira sua conexão e tente novamente.`
             : error instanceof Error && error.message
               ? error.message
-              : `Falha de conexão ao baixar o ${options.label}. Tente de novo.`,
+              : `Falha de conexão ao baixar o ${options.label}. Tente novamente.`,
         });
       return null;
     } finally {
@@ -300,9 +432,11 @@ export function DownloadFeedback({
         tone="danger"
         role="alert"
         actions={
-          <Button size="sm" onClick={onRetry}>
-            Tentar de novo
-          </Button>
+          state.final ? undefined : (
+            <Button size="sm" onClick={onRetry}>
+              Tentar novamente
+            </Button>
+          )
         }
       >
         <p>{state.message}</p>

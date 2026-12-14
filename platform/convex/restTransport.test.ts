@@ -6,6 +6,8 @@ import { hashApiKey } from "./lib/apiKeyCrypto";
 import { jsonAnswer } from "./lib/externalHttp";
 import { publicError } from "./lib/publicErrors";
 import { platformTest } from "../../tests/helpers/platform";
+import { transactionLedger } from "../../tests/helpers/transactionLedger";
+import { signApiRequest } from "../auth-transport";
 
 beforeEach(() => {
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -189,6 +191,18 @@ it("mapeia erros de domínio para o vocabulário público sem copiar texto livre
   expect(
     publicError(new ConvexError({ code: "ISSUANCE_FIELD_INVALID", field: "<script>" })).error,
   ).not.toHaveProperty("field");
+  // Only a cause of the contract reaches the wire, with its own message (#660).
+  expect(
+    publicError(new ConvexError({ code: "INVALID_REQUEST", reason: "BODY_TOO_LARGE" })).error,
+  ).toEqual({
+    code: "INVALID_REQUEST",
+    message: "O corpo JSON passa do limite de 16 KiB.",
+    retryable: false,
+    reason: "BODY_TOO_LARGE",
+  });
+  expect(
+    publicError(new ConvexError({ code: "INVALID_REQUEST", reason: "renderer" })).error,
+  ).not.toHaveProperty("reason");
   for (const error of [
     new Error("segredo interno"),
     new ConvexError({ code: "ACCESS_DENIED", message: "segredo interno" }),
@@ -196,5 +210,274 @@ it("mapeia erros de domínio para o vocabulário público sem copiar texto livre
     const result = publicError(error);
     expect(result).toMatchObject({ status: 503, error: { code: "UNAVAILABLE", retryable: true } });
     expect(JSON.stringify(result)).not.toContain("segredo");
+  }
+});
+
+/** Calls through the public address, as in the installation: the Worker signs the client IP. */
+async function throughWorker(path: string, ip = "203.0.113.7") {
+  const proxySecret = "c".repeat(64);
+  vi.stubEnv("APP_ENV", "validation");
+  vi.stubEnv("SITE_URL", "https://freecorpsnfe-validation.freecorps.workers.dev");
+  vi.stubEnv("EMAIL_MODE", "disabled");
+  vi.stubEnv("AUTH_PROXY_MODE", "signed");
+  vi.stubEnv("AUTH_PROXY_SECRET", proxySecret);
+  return signApiRequest(
+    { method: "GET", url: `https://backend.example.invalid${path}` },
+    ip,
+    proxySecret,
+  );
+}
+
+it("uma leitura autenticada escreve só o rate limit e a telemetria, e a consulta de operação não escreve", async () => {
+  const f = await fixture();
+  const { operationId } = await f.t.mutation(internal.operations.reserve, {
+    organizationId: f.scope.organizationId,
+    projectId: f.scope.projectId,
+    companyId: f.scope.companyId,
+    environment: "sandbox",
+    keyHash: await hashApiKey(`fnfe_${"a".repeat(43)}`),
+    key: "polling",
+    request: "{}",
+    task: {
+      name: "proof.import",
+      workload: "import",
+      scope: "documents:import",
+      executor: "testing/operationTransport:execute",
+      reconciler: "testing/operationTransport:reconcile",
+      checkpoint: "testing/operationProof:checkpoint",
+    },
+  });
+  const path = `/v1/operations/${operationId}`;
+  const signed = await throughWorker(path);
+  const ledger = transactionLedger();
+  let transactions;
+  try {
+    const result = await f.call(path, { headers: signed });
+    expect([result.status, result.body.data.id]).toEqual([200, operationId]);
+    transactions = await ledger.finish(f.t);
+  } finally {
+    ledger.stop();
+  }
+  const writers = transactions
+    .filter((tx) => tx.writes.some((w) => !w.rolledBack))
+    .map((tx) => (tx.component === "" ? tx.functions[0] : `component:${tx.component}`));
+  // One write besides the rate limit: the access record and the audit row, together.
+  expect(writers).toEqual(["component:rateLimiter", "observability:recordRequest"]);
+  expect(transactions.some((tx) => tx.functions[0] === "operationRest:read")).toBe(true);
+  expect(transactions.some((tx) => tx.functions[0]?.startsWith("operationRest:control"))).toBe(
+    false,
+  );
+  const [audit, access] = await f.t.run(async (ctx) => [
+    await ctx.db.query("operationalAudit").collect(),
+    await ctx.db.query("accessRecords").collect(),
+  ]);
+  expect(audit.filter((row) => row.action === "http.getOperation")).toMatchObject([
+    { actor: `key:${f.scope.keyId}`, target: operationId, operationId, status: 200 },
+  ]);
+  expect(access).toMatchObject([{ actor: `key:${f.scope.keyId}`, ip: "203.0.113.7" }]);
+});
+
+it("recusa da rota e limite de chamadas guardam o registro de acesso; só a recusa da rota audita", async () => {
+  const f = await fixture();
+  const records = () =>
+    f.t.run(async (ctx) => ({
+      access: await ctx.db.query("accessRecords").collect(),
+      audit: (await ctx.db.query("operationalAudit").collect()).filter((row) =>
+        row.action.startsWith("http."),
+      ),
+    }));
+  const missing = `/v1/operations/${"o".repeat(32)}`;
+  const refused = await f.call(missing, { headers: await throughWorker(missing, "203.0.113.8") });
+  expect([refused.status, refused.body.error.code]).toEqual([404, "NOT_FOUND"]);
+  let seen = await records();
+  expect(seen.access).toMatchObject([{ actor: `key:${f.scope.keyId}`, ip: "203.0.113.8" }]);
+  expect(seen.audit).toMatchObject([
+    { action: "http.getOperation", actor: `key:${f.scope.keyId}`, status: 404 },
+  ]);
+  // Spend the key's budget of 60 calls a minute from another address.
+  const other = await throughWorker(missing, "203.0.113.9");
+  let limited = false;
+  for (let call = 0; call < 61 && !limited; call++)
+    limited = (await f.call(missing, { headers: other })).status === 429;
+  expect(limited).toBe(true);
+  // A refused call from a new address still leaves its access record.
+  const late = await f.call(missing, { headers: await throughWorker(missing, "203.0.113.10") });
+  expect([late.status, late.body.error.code]).toEqual([429, "RATE_LIMITED"]);
+  seen = await records();
+  expect(seen.access.map((row) => row.ip).sort()).toEqual([
+    "203.0.113.10",
+    "203.0.113.8",
+    "203.0.113.9",
+  ]);
+  // The refusals are never audited as requests: only the sampled diagnostic.
+  expect(seen.audit.filter((row) => row.status === 429).map((row) => row.action)).toEqual([
+    "http.rateLimited",
+  ]);
+  // A key revoked while its call ran: the access stays recorded, the request is not audited.
+  await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: 1 }));
+  await f.t.mutation(internal.observability.recordRequest, {
+    keyId: f.scope.keyId,
+    organizationId: f.scope.organizationId,
+    ip: "203.0.113.11",
+    requestId: crypto.randomUUID(),
+    route: "getOperation",
+    status: 401,
+    durationMs: 1,
+    read: true,
+  });
+  const after = await records();
+  expect(after.access.map((row) => row.ip)).toContain("203.0.113.11");
+  expect(after.audit).toHaveLength(seen.audit.length);
+});
+
+const totalsOf = (f: Awaited<ReturnType<typeof fixture>>) =>
+  f.t.run(async (ctx) => ({
+    totals: await ctx.db.query("restReadTotals").collect(),
+    audit: (await ctx.db.query("operationalAudit").collect()).filter((row) =>
+      row.action.startsWith("http."),
+    ),
+    access: await ctx.db.query("accessRecords").collect(),
+  }));
+
+it("leitura de sucesso sem referência só soma por chave, rota e minuto; o registro de acesso continua (#641)", async () => {
+  const f = await fixture();
+  const path = "/v1/capabilities";
+  for (let call = 0; call < 3; call++) {
+    const result = await f.call(path, { headers: await throughWorker(path) });
+    expect(result.status).toBe(200);
+  }
+  const seen = await totalsOf(f);
+  // No row of its own: the reads are only summed.
+  expect(seen.audit).toEqual([]);
+  expect(seen.totals.reduce((sum, row) => sum + row.count, 0)).toBe(3);
+  for (const row of seen.totals) {
+    expect(row).toMatchObject({
+      organizationId: f.scope.organizationId,
+      projectId: f.scope.projectId,
+      environment: "sandbox",
+      keyId: f.scope.keyId,
+      route: "getCapabilities",
+    });
+    expect(row.minute % 60_000).toBe(0);
+    expect(row.maxDurationMs).toBeLessThanOrEqual(row.durationMs);
+    expect(row.expiresAt).toBe(row.minute + 30 * 86_400_000);
+  }
+  // Marco Civil: the access record of the key and the signed address, as before.
+  expect(seen.access).toMatchObject([{ actor: `key:${f.scope.keyId}`, ip: "203.0.113.7" }]);
+});
+
+it("erro, resposta com operationId ou eventId e escrita sem referência geram linha; leitura de sucesso não (#641)", async () => {
+  const f = await fixture();
+  const base = {
+    keyId: f.scope.keyId,
+    organizationId: f.scope.organizationId,
+    ip: "203.0.113.20",
+    durationMs: 5,
+  };
+  const record = (fields: {
+    route: string;
+    status: number;
+    read: boolean;
+    operationId?: string;
+    eventId?: string;
+  }) =>
+    f.t.mutation(internal.observability.recordRequest, {
+      ...base,
+      requestId: crypto.randomUUID(),
+      ...fields,
+    });
+  await record({ route: "getDocument", status: 404, read: true });
+  await record({ route: "getOperation", status: 200, read: true, operationId: "fora-do-escopo" });
+  await record({ route: "listWebhookDeliveries", status: 200, read: true, eventId: "evt_x" });
+  await record({ route: "createWebhookEndpoint", status: 201, read: false });
+  await record({ route: "listDocuments", status: 200, read: true });
+  const seen = await totalsOf(f);
+  expect(seen.audit).toHaveLength(4);
+  expect(seen.audit.map((row) => [row.action, row.status])).toEqual(
+    expect.arrayContaining([
+      ["http.createWebhookEndpoint", 201],
+      ["http.getDocument", 404],
+      ["http.getOperation", 200],
+      ["http.listWebhookDeliveries", 200],
+    ]),
+  );
+  // A reference outside the key's scope still gives the row, without linking it.
+  expect(seen.audit.find((row) => row.action === "http.getOperation")?.operationId).toBeUndefined();
+  expect(seen.totals.map((row) => [row.route, row.count])).toEqual([["listDocuments", 1]]);
+  expect(seen.access).toMatchObject([{ actor: `key:${f.scope.keyId}`, ip: "203.0.113.20" }]);
+  // A key revoked during the call: access recorded, nothing summed.
+  await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: 1 }));
+  await record({ route: "listDocuments", status: 200, read: true });
+  expect((await totalsOf(f)).totals.map((row) => row.count)).toEqual([1]);
+});
+
+it("leituras concorrentes da mesma chave somam sem perder nenhuma, em até oito documentos por minuto (#641)", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 11, 13, 12, 0, 10));
+  const f = await fixture();
+  try {
+    await Promise.all(
+      Array.from({ length: 40 }, (_, i) =>
+        f.t.mutation(internal.observability.recordRequest, {
+          keyId: f.scope.keyId,
+          organizationId: f.scope.organizationId,
+          requestId: crypto.randomUUID(),
+          route: "getCapabilities",
+          status: 200,
+          durationMs: i,
+          read: true,
+        }),
+      ),
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+  const { totals } = await totalsOf(f);
+  expect(totals.reduce((sum, row) => sum + row.count, 0)).toBe(40);
+  expect(totals.reduce((sum, row) => sum + row.durationMs, 0)).toBe((39 * 40) / 2);
+  expect(Math.max(...totals.map((row) => row.maxDurationMs))).toBe(39);
+  expect(new Set(totals.map((row) => row.minute))).toEqual(new Set([Date.UTC(2026, 11, 13, 12)]));
+  // One document per lane at most.
+  expect(totals.length).toBeLessThanOrEqual(8);
+  expect(new Set(totals.map((row) => row.lane)).size).toBe(totals.length);
+});
+
+it("conflito persistente no total não apaga o registro de acesso (#641)", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 11, 13, 12, 0, 10));
+  try {
+    const f = await fixture();
+    const minute = Date.UTC(2026, 11, 13, 12);
+    // Two documents in every lane: the total's `.unique()` throws, as a conflict that exhausts its
+    // retries would, and the whole `recordRequest` transaction is rolled back.
+    await f.t.run(async (ctx) => {
+      for (let lane = 0; lane < 8; lane++)
+        for (let copy = 0; copy < 2; copy++)
+          await ctx.db.insert("restReadTotals", {
+            organizationId: f.scope.organizationId,
+            projectId: f.scope.projectId,
+            environment: "sandbox",
+            keyId: f.scope.keyId,
+            route: "getCapabilities",
+            minute,
+            lane,
+            count: 1,
+            durationMs: 1,
+            maxDurationMs: 1,
+            expiresAt: minute + 30 * 86_400_000,
+          });
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const path = "/v1/capabilities";
+    const result = await f.call(path, { headers: await throughWorker(path, "203.0.113.30") });
+    expect(result.status).toBe(200);
+    expect(warn.mock.calls.map(([line]) => JSON.parse(String(line)).type)).toEqual([
+      "telemetry_unavailable",
+    ]);
+    const seen = await totalsOf(f);
+    expect(seen.totals.reduce((sum, row) => sum + row.count, 0)).toBe(16);
+    expect(seen.access).toMatchObject([{ actor: `key:${f.scope.keyId}`, ip: "203.0.113.30" }]);
+  } finally {
+    vi.useRealTimers();
   }
 });

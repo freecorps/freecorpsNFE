@@ -362,7 +362,7 @@ export const routines = {
   "scripts/fiscal/sync-cte-schemas.py": [
     "pacotes",
     "portal do CT-e (com --download)",
-    "Única entrada de XSD do CT-e: fixa o pacote e gera o catálogo offline (docs/plataforma/CTE-SCHEMAS.md)",
+    "Única entrada de XSD do CT-e: fixa os pacotes do leiaute e da distribuição DF-e e gera os catálogos offline (docs/plataforma/CTE-SCHEMAS.md)",
   ],
   "scripts/fiscal/sync-nfe-schemas.py": [
     "pacotes",
@@ -394,10 +394,20 @@ export const routines = {
     "produção sandbox elated-possum-295 (escreve)",
     "Contenção do rateLimiter com orçamentos sintéticos, removidos no fim; exige o SHA publicado (packages/convex-rate-limiter/README.md)",
   ],
+  "scripts/proofs/prove-import-batch.mjs": [
+    "plataforma",
+    "worktree",
+    "Lote de 15 XMLs pela REST no Convex local; falha se uma transação esgotar as retentativas com o último conflito em importFiles ou capacityTotals (docs/plataforma/IMPORTS.md)",
+  ],
   "scripts/proofs/prove-operations.mjs": [
     "plataforma",
     "worktree",
     "Workpool real e fonte HTTP loopback com bun run dev ativo (docs/plataforma/OPERATIONS.md)",
+  ],
+  "scripts/proofs/prove-stripe-sandbox.mjs": [
+    "plataforma",
+    "worktree e Stripe em modo de teste (escreve no Stripe)",
+    "Ensaio da conexão Stripe com eventos reais do Stripe Sandbox e emissão simulada; exige bun run dev e stripe login; grava .ci-results/747 (docs/plataforma/STRIPE.md)",
   ],
   "scripts/proofs/prove-usage-load.mjs": [
     "plataforma",

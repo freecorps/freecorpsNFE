@@ -16,6 +16,15 @@ import { MAX_IMPORT_BYTES } from "./lib/importValues";
 import { LEASE_MS } from "./lib/operationValues";
 import type { Id } from "./_generated/dataModel";
 import { fixture, completedImport } from "../../tests/helpers/imports";
+import { listingCounts } from "../../tests/helpers/listingCount";
+import {
+  cte,
+  cteKey,
+  cteOs,
+  issuerCnpj,
+  processed,
+  signedCte,
+} from "../../packages/fiscal-nfe/tests/cteFixtures";
 
 /** XML import through REST: private bytes, idempotency, processor versions, resumption and isolation. */
 usePlatformEnvironment({
@@ -225,6 +234,15 @@ it("idempotências distintas e workers concorrentes convergem para uma nota lóg
   expect(await f.t.run((ctx) => ctx.db.query("fiscalDocuments").take(3))).toHaveLength(1);
   expect(await f.t.run((ctx) => ctx.db.query("documentArtifacts").take(3))).toHaveLength(2);
   expect([first.code, second.code].sort()).toEqual(["DUPLICATE", "IMPORTED"]);
+  // A worker that runs the same operation again is a retry: it changes nothing, and the list's
+  // count (#670), queued by every write, holds the one logical note once.
+  await f.t.action(internal.operationWorker.run, {
+    operationId: ops[0]!.operationId,
+    generation: 1,
+  });
+  const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(counts.counted).toEqual(counts.listed);
+  expect(counts.counted["*:*"]).toEqual([first.documentId]);
 });
 it("NFC-e 65 importa, converge no reenvio e não colide com a NF-e 55 da mesma numeração (#540)", async () => {
   const nfce = xmlFixture("nfce-authorized"),
@@ -282,6 +300,72 @@ it("NFC-e 65 importa, converge no reenvio e não colide com a NF-e 55 da mesma n
     "GET",
   );
   expect([danfe.status, (await danfe.json()).error.code]).toEqual([409, "DANFE_UNAVAILABLE"]);
+});
+it("CT-e 57 e CT-e OS 67 importam pela REST, convergem no reenvio e respeitam empresa, leiaute e projeto (#560)", async () => {
+  const f = await fixture();
+  await f.t.run(async (ctx) => {
+    await ctx.db.patch("companies", f.scope.companyId, { cnpj: issuerCnpj });
+    const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+    await ctx.db.patch("apiKeys", key._id, { scopes: [...key.scopes, "documents:read"] });
+    const grant = (await ctx.db
+      .query("projectCompanies")
+      .withIndex("by_projectId_and_companyId", (q) =>
+        q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+      )
+      .unique())!;
+    await ctx.db.patch("projectCompanies", grant._id, {
+      scopes: [...grant.scopes, "documents:read"],
+    });
+  });
+  const run = async (xml: string, key: string) => {
+    const data = Buffer.from(xml);
+    const batch = await f.reserve(data, key);
+    await f.upload(batch, data);
+    const op = await f.confirm(batch);
+    await f.t.action(internal.operationWorker.run, { operationId: op.operationId, generation: 1 });
+    return (await f.result(batch)).files[0]!;
+  };
+  const cteXml = processed(signedCte(cte())),
+    osXml = processed(signedCte(cteOs(), "CTeOS"), "67");
+  const first = await run(cteXml, "cte"),
+    again = await run(cteXml, "cte-again"),
+    os = await run(osXml, "cte-os");
+  expect([first.code, again.code, os.code]).toEqual(["IMPORTED", "DUPLICATE", "IMPORTED"]);
+  expect(again.documentId).toBe(first.documentId);
+  expect(os.documentId).not.toBe(first.documentId);
+  const docs = await f.t.run((ctx) => ctx.db.query("fiscalDocuments").take(5));
+  const stored = docs.map((doc) => [doc.model, doc.fiscalKey] as const);
+  expect(stored.sort(([a], [b]) => a.localeCompare(b))).toEqual([
+    ["57", cteKey("57")],
+    ["67", cteKey("67")],
+  ]);
+  // A layout version outside the pinned list, and a CT-e naming none of the company's CNPJ, keep
+  // only the original.
+  const outdated = await run(cteOs({ version: "3.00" }), "cte-os-3");
+  expect([outdated.code, outdated.documentId]).toEqual(["XML_SCHEMA_UNSUPPORTED", null]);
+  await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj: "00000000000191" }));
+  const foreign = await run(cteXml, "foreign");
+  expect([foreign.code, foreign.documentId]).toEqual(["COMPANY_MISMATCH", null]);
+  await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj: issuerCnpj }));
+  const path = `/v1/documents/${first.documentId}?companyId=${f.scope.companyId}`;
+  const detail = await f.request(path, "GET");
+  expect(detail.status).toBe(200);
+  expect((await detail.json()).data.payload).toMatchObject({
+    kind: "transport",
+    key: cteKey("57"),
+    issuer: { document: issuerCnpj },
+  });
+  // The project's company grant is what lets the key read the CT-e.
+  await f.t.run(async (ctx) => {
+    const grant = (await ctx.db
+      .query("projectCompanies")
+      .withIndex("by_projectId_and_companyId", (q) =>
+        q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+      )
+      .unique())!;
+    await ctx.db.delete("projectCompanies", grant._id);
+  });
+  expect((await f.request(path, "GET")).status).toBe(404);
 });
 it("arquivo de outra importação e storage já vinculado são recusados", async () => {
   const f = await fixture(),
@@ -405,6 +489,10 @@ it("duas versões reais do processador preservam original e resultado anterior",
   expect(createHash("sha256").update(new Uint8Array(original)).digest("hex")).toBe(
     after.artifact.sha256,
   );
+  // The reprocessing moved the note's listings to its new situation; the count followed them.
+  const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
+  expect(counts.counted).toEqual(counts.listed);
+  expect(counts.counted["*:*"]).toEqual([after.document._id]);
 });
 it("historico preserva versao publicada apos mais de dez reprocessamentos sem sucesso", async () => {
   const f = await fixture(),
@@ -418,7 +506,7 @@ it("historico preserva versao publicada apos mais de dez reprocessamentos sem su
   const original = (await f.t.run((ctx) =>
     ctx.db
       .query("documentVersions")
-      .withIndex("by_operationId", (q) => q.eq("operationId", accepted.operationId))
+      .withIndex("by_operationId_entryIndex", (q) => q.eq("operationId", accepted.operationId))
       .unique(),
   ))!;
   for (let index = 0; index < 12; index++) {
@@ -539,7 +627,7 @@ it("revogacao entre resultado e checkpoint impede publicacao na mesma transacao"
   const version = (await f.t.run((ctx) =>
     ctx.db
       .query("documentVersions")
-      .withIndex("by_operationId", (q) => q.eq("operationId", op._id))
+      .withIndex("by_operationId_entryIndex", (q) => q.eq("operationId", op._id))
       .unique(),
   ))!;
   expect(version.state).toBe("staging");

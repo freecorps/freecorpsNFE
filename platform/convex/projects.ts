@@ -1,11 +1,11 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
 import { requireEntitySlot } from "./lib/planCore";
-import { companyCapabilities, grantableScopes } from "@freecorps/contracts";
+import { grantableScopes } from "@freecorps/contracts";
 import { query, mutation, type QueryCtx } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
 import { boundedPagination, deny, limitOrganizationAction } from "./lib/organizationAccess";
-import { cleanText, findCompany } from "./lib/companyAccess";
+import { cleanText, findCompany, reachableCompaniesPage } from "./lib/companyAccess";
 import { companyKind } from "./lib/companyValues";
 import { environment, integrationScope, projectState, projectSummary } from "./lib/projectValues";
 import { baseEnvironment, environmentOffered } from "./lib/environmentAccess";
@@ -265,32 +265,9 @@ export const grantCandidates = query({
       offeredEnvironments: await companyEnvironments(ctx, company),
       grantVersion: (await projectGrant(ctx, project._id, company._id))?.version ?? 0,
     });
-    if (companyCapabilities(membership.role).manage) {
-      const result = await ctx.db
-        .query("companies")
-        .withIndex("by_organizationId", (q) => q.eq("organizationId", args.organizationId))
-        .paginate(boundedPagination(args.paginationOpts));
-      return { ...result, page: await Promise.all(result.page.map(describe)) };
-    }
     // A developer grants only the companies of their own live concessions.
-    const result = await ctx.db
-      .query("companyGrants")
-      .withIndex("by_membershipId_and_membershipEpoch_and_active", (q) =>
-        q
-          .eq("membershipId", membership._id)
-          .eq("membershipEpoch", membership.companyAccessEpoch ?? 0)
-          .eq("active", true),
-      )
-      .paginate(boundedPagination(args.paginationOpts));
-    const page = [];
-    for (const grant of result.page) {
-      const found =
-        grant.organizationId === args.organizationId
-          ? await findCompany(ctx, membership, grant.companyId)
-          : null;
-      if (found) page.push(await describe(found.company));
-    }
-    return { ...result, page };
+    const result = await reachableCompaniesPage(ctx, membership, args.paginationOpts);
+    return { ...result, page: await Promise.all(result.page.map(describe)) };
   },
 });
 async function companyEnvironments(ctx: QueryCtx, company: Doc<"companies">) {

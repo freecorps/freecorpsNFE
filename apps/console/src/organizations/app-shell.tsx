@@ -1,20 +1,22 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Link, useNavigate, useParams, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useParams, useRouter, useRouterState } from "@tanstack/react-router";
 import { usePaginatedQuery, useQuery } from "convex/react";
 import { membershipRoleLabels } from "@freecorps/contracts/organizations";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "./organizations";
 import {
   OrganizationEntryProvider,
+  pageContextKey,
   useOpenOrganizationEntry,
   useRoutedOrganizationView,
 } from "./organization-entry";
@@ -24,23 +26,23 @@ import {
   organizationDestinations,
   type CurrentView,
 } from "./organization-navigation";
-import { ShortcutsHelp, type ShortcutSection } from "./shortcuts-help";
+import type { ShortcutSection } from "./shortcuts-help";
 import { AlertsBell, SidebarTools } from "./sidebar-tools";
 import { useKeyBindings } from "../ui/shortcuts";
-import { Icon, type IconName } from "../ui/icons";
+import { Icon } from "../ui/icons";
 import { IconButton } from "../ui/button";
 import { EnvironmentStamp } from "../lib/environment-stamp";
 import { ProductEnvironmentProvider, useProductEnvironment } from "../lib/product-environment";
 import { environmentNames, type Deployment, type ProductEnvironment } from "../lib/deployment";
 import { Skeleton } from "../ui/layout";
+import { QUERY_CACHE_EXPIRATION_MS } from "../lib/convex-query";
 import { Menu, MenuGroup, MenuHeader, MenuItem, MenuRadioItem, MenuSeparator } from "../ui/menu";
-import { CommandPalette, type Command } from "../ui/command-palette";
-import { themeLabels, useTheme, type ThemePreference } from "../ui/theme";
-import { focusableIn, trapTab } from "../ui/focus";
-import {
-  rememberedOrganizationSlug,
-  subscribeRememberedOrganization,
-} from "../session/session-handoff";
+import { themeLabels, useTheme } from "../ui/theme";
+import { focusableIn, lockDocumentScroll, trapTab } from "../ui/focus";
+import { HomeLink } from "./home-link";
+import { themeIcon } from "../ui/theme-icons";
+import { preloadInTurn, preloadWhenIdle } from "../lib/when-idle";
+import { menuPageChunks } from "./menu-preload";
 
 /**
  * A organização aberta no shell: a entrada que o próprio shell abre para o endereço do router
@@ -49,7 +51,7 @@ import {
  * trocar de organização, sair dela ou perder a conexão, volta a `null` no mesmo render em que a
  * página muda, e o menu da organização some junto com o conteúdo.
  */
-type ShellOrganization = {
+export type ShellOrganization = {
   org: Organization;
   contextKey: string;
   current: CurrentView;
@@ -65,11 +67,6 @@ export type ShellTools = {
 };
 
 const initial = (text: string) => (text.trim()[0] ?? "?").toLocaleUpperCase("pt-BR");
-const themeIcon: Record<ThemePreference, IconName> = {
-  light: "sun",
-  dark: "moon",
-  system: "monitor",
-};
 
 /**
  * O caminho do início da seção aberta: trocar de ambiente volta para ele, porque o registro, o
@@ -129,7 +126,7 @@ export function EnvironmentBadge({
       <div
         className="app-env-toggle"
         role="radiogroup"
-        aria-label="Ambiente do console"
+        aria-label="Ambiente do painel"
         style={{ "--env-index": index } as CSSProperties}
         onKeyDown={(event) => {
           const step =
@@ -295,20 +292,44 @@ function PendingAccount() {
   );
 }
 
-/** Seletor de organização no topo da lateral ("Equipe Ipê ▾"). */
+/**
+ * How long the switcher keeps its list after the person stops using it: the minute the
+ * organization's query cache keeps a page. Closing and reopening within it shows every page
+ * already loaded, with no "Carregando…" (#627).
+ */
+export const SWITCHER_LIST_HOLD_MS = QUERY_CACHE_EXPIRATION_MS;
+
+/**
+ * Seletor de organização no topo da lateral ("Equipe Ipê ▾"). A lista só é assinada enquanto a
+ * pessoa vai usá-la: o menu aberto, ou o ponteiro ou o foco no botão, que a pedem antes do clique
+ * (#567), e por `SWITCHER_LIST_HOLD_MS` depois. Soltar a assinatura descarta as páginas que
+ * "Carregar mais" trouxe, então ela fica um pouco além do interesse (#627). O botão mostra a
+ * organização atual, que já vem do contexto.
+ */
 function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
   const { org, contextKey, onSwitch } = value;
   const navigate = useNavigate();
+  const [subscribed, setSubscribed] = useState(false);
+  const release = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const onInterest = useCallback((interested: boolean) => {
+    clearTimeout(release.current);
+    if (interested) setSubscribed(true);
+    else release.current = setTimeout(() => setSubscribed(false), SWITCHER_LIST_HOLD_MS);
+  }, []);
+  useEffect(() => () => clearTimeout(release.current), []);
   const { results, status, loadMore } = usePaginatedQuery(
     api.organizations.listMine,
-    { contextKey },
+    subscribed ? { contextKey } : "skip",
     { initialNumItems: 20 },
   );
-  const listed = results.some((item) => item.slug === org.slug);
+  // The current organization comes from the context and stays first, the same item while the
+  // list loads: the focus the menu gave it on opening is not lost when the list arrives.
+  const others = results.filter((item) => item.slug !== org.slug);
   return (
     <Menu
       matchWidth
       triggerClassName="app-switcher"
+      onInterest={onInterest}
       trigger={
         <>
           <span className="app-mark" aria-hidden="true">
@@ -324,19 +345,23 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
       }
     >
       <MenuGroup label="Organizações">
-        {!listed && (
-          <MenuRadioItem checked value={org.slug} onSelect={() => undefined}>
-            {org.name}
-          </MenuRadioItem>
-        )}
-        {results.map((item) => (
+        <MenuRadioItem
+          checked
+          value={org.slug}
+          meta={membershipRoleLabels[org.role]}
+          detail={`endereço ${org.slug}`}
+          onSelect={() => undefined}
+        >
+          {org.name}
+        </MenuRadioItem>
+        {others.map((item) => (
           <MenuRadioItem
             key={item.id}
-            checked={item.slug === org.slug}
+            checked={false}
             value={item.slug}
             meta={membershipRoleLabels[item.role]}
+            detail={`endereço ${item.slug}`}
             onSelect={() => {
-              if (item.slug === org.slug) return;
               onSwitch();
               void navigate({
                 to: "/app/$organizationSlug",
@@ -347,6 +372,11 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
             {item.name}
           </MenuRadioItem>
         ))}
+        {status === "LoadingFirstPage" && (
+          <MenuItem disabled onSelect={() => undefined}>
+            Carregando…
+          </MenuItem>
+        )}
         {(status === "CanLoadMore" || status === "LoadingMore") && (
           <MenuItem keepOpen disabled={status === "LoadingMore"} onSelect={() => loadMore(20)}>
             {status === "LoadingMore" ? "Carregando…" : "Carregar mais"}
@@ -364,37 +394,6 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
         Todas as organizações
       </MenuItem>
     </Menu>
-  );
-}
-
-/** O início: a última organização deste navegador, direto, ou `/console`, que a encontra. */
-export function HomeLink({
-  className,
-  children,
-  ...rest
-}: {
-  className?: string;
-  children: ReactNode;
-  "aria-label"?: string;
-}) {
-  const slug = useSyncExternalStore(
-    subscribeRememberedOrganization,
-    rememberedOrganizationSlug,
-    () => undefined,
-  );
-  return slug ? (
-    <Link
-      to="/app/$organizationSlug"
-      params={{ organizationSlug: slug }}
-      className={className}
-      {...rest}
-    >
-      {children}
-    </Link>
-  ) : (
-    <Link to="/console" className={className} {...rest}>
-      {children}
-    </Link>
   );
 }
 
@@ -424,7 +423,7 @@ function GeneralNavigation({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const current = (path: string) => (pathname === path ? "page" : undefined);
   return (
-    <nav className="app-nav" aria-label="Navegação do console">
+    <nav className="app-nav" aria-label="Navegação do painel">
       <div className="app-nav__group">
         <Link
           to="/app"
@@ -497,180 +496,24 @@ function PlatformTools({ tools, onNavigate }: { tools: ShellTools; onNavigate: (
   );
 }
 
-type ShellActions = {
+export type ShellActions = {
   collapsed: boolean;
   toggleSidebar: () => void;
   openShortcuts: () => void;
 };
-
 /**
- * Comandos da paleta: os mesmos destinos da lateral, com o atalho de cada um, as ações rápidas,
- * as outras organizações, a lateral, os atalhos e o tema. Montada só com a paleta aberta, então a
- * lista de organizações só é pedida quando alguém vai usá-la.
+ * The command palette and the shortcuts help, in their own chunk (#566): asked when the browser is
+ * idle after the shell appears, or at the first use, never before the page.
  */
-function ShellPalette({
-  organization,
-  invitations,
-  actions,
-  onClose,
-}: {
-  organization: ShellOrganization | null;
-  invitations: boolean;
-  actions: ShellActions;
-  onClose: () => void;
-}) {
-  const navigate = useNavigate();
-  const { results } = usePaginatedQuery(
-    api.organizations.listMine,
-    organization ? { contextKey: organization.contextKey } : "skip",
-    { initialNumItems: 20 },
-  );
-  const commands = useCommands(organization, invitations, actions);
-  const switching = useMemo(
-    () =>
-      organization
-        ? results
-            .filter((item) => item.slug !== organization.org.slug)
-            .map((item): Command => ({
-              id: `org:${item.slug}`,
-              label: item.name,
-              group: "Trocar de organização",
-              icon: "layers",
-              keywords: `organização trocar ${membershipRoleLabels[item.role]}`,
-              hint: membershipRoleLabels[item.role],
-              run: () => {
-                organization.onSwitch();
-                void navigate({
-                  to: "/app/$organizationSlug",
-                  params: { organizationSlug: item.slug },
-                });
-              },
-            }))
-        : [],
-    [organization, results, navigate],
-  );
-  // As outras organizações entram antes das preferências, depois do que é desta.
-  const all = useMemo(() => {
-    const at = commands.findIndex((command) => command.group === "Console");
-    return at < 0
-      ? [...commands, ...switching]
-      : [...commands.slice(0, at), ...switching, ...commands.slice(at)];
-  }, [commands, switching]);
-  return <CommandPalette open onClose={onClose} commands={all} />;
-}
-
-/** Comandos da paleta: os mesmos destinos da lateral, as ações rápidas e o tema. */
-function useCommands(
-  organization: ShellOrganization | null,
-  invitations: boolean,
-  actions: ShellActions,
-): Command[] {
-  const navigate = useNavigate();
-  const theme = useTheme();
-  return useMemo(() => {
-    const commands: Command[] = [];
-    if (organization) {
-      const { org, current } = organization;
-      // A closed organization creates nothing (#529): the palette keeps only its navigation.
-      if (org.capabilities.operateDocuments && !org.closure)
-        commands.push(
-          {
-            id: "action:issuance",
-            label: "Nova emissão NFS-e",
-            group: "Ações",
-            icon: "plus",
-            keywords: "emitir nfse nota serviço",
-            run: () =>
-              void navigate({
-                to: "/app/$organizationSlug/issuances",
-                params: { organizationSlug: org.slug },
-                search: { view: "new" },
-              }),
-          },
-          {
-            id: "action:import",
-            label: "Importar XML",
-            group: "Ações",
-            icon: "upload",
-            keywords: "enviar arquivo nfe",
-            run: () =>
-              void navigate({
-                to: "/app/$organizationSlug/imports",
-                params: { organizationSlug: org.slug },
-              }),
-          },
-        );
-      for (const destination of organizationDestinations(org))
-        commands.push({
-          id: `go:${destination.key}`,
-          label: destination.label,
-          group: `Ir para · ${org.name}`,
-          icon: destination.icon,
-          keywords: destination.keywords,
-          hint: destination.current(current) ? "Aberta" : undefined,
-          shortcut: ["G", destination.shortcut.toLocaleUpperCase("pt-BR")],
-          run: () =>
-            void navigate({
-              to: destination.to as "/app/$organizationSlug",
-              params: destination.params as { organizationSlug: string },
-            }),
-        });
-    }
-    commands.push(
-      {
-        id: "go:organizations",
-        label: "Todas as organizações",
-        group: "Console",
-        icon: "layers",
-        keywords: "trocar organização lista",
-        run: () => {
-          organization?.onSwitch();
-          void navigate({ to: "/app" });
-        },
-      },
-      ...(invitations
-        ? [
-            {
-              id: "go:invitation",
-              label: "Aceitar convite",
-              group: "Console",
-              icon: "users",
-              keywords: "código entrar organização",
-              run: () => void navigate({ to: "/accept-invitation" }),
-            } satisfies Command,
-          ]
-        : []),
-      {
-        id: "shell:sidebar",
-        label: actions.collapsed ? "Expandir menu lateral" : "Recolher menu lateral",
-        group: "Preferências",
-        icon: "sidebar",
-        keywords: "lateral menu barra esconder mostrar ícones",
-        shortcut: ["["],
-        run: actions.toggleSidebar,
-      },
-      {
-        id: "shell:shortcuts",
-        label: "Atalhos de teclado",
-        group: "Preferências",
-        icon: "keyboard",
-        keywords: "teclas ajuda atalho",
-        shortcut: ["?"],
-        run: actions.openShortcuts,
-      },
-      ...(["light", "dark", "system"] as const).map((option): Command => ({
-        id: `theme:${option}`,
-        label: `Tema: ${themeLabels[option]}`,
-        group: "Preferências",
-        icon: themeIcon[option],
-        keywords: "aparência cor modo claro escuro sistema",
-        hint: theme.preference === option ? "Atual" : undefined,
-        run: () => theme.setPreference(option),
-      })),
-    );
-    return commands;
-  }, [organization, invitations, actions, navigate, theme]);
-}
+const loadPalette = () => import("./shell-palette");
+/**
+ * How long the organization's first page has the network to itself before the menu's pages start
+ * downloading: on a slow 4G, the Início's code and data arrive within it (#605).
+ */
+export const menuPreloadDelayMs = 2000;
+const ShellPalette = lazy(() => loadPalette().then((m) => ({ default: m.ShellPalette })));
+const loadShortcutsHelp = () => import("./shortcuts-help");
+const ShortcutsHelp = lazy(() => loadShortcutsHelp().then((m) => ({ default: m.ShortcutsHelp })));
 
 const SIDEBAR_KEY = "freecorps:sidebar";
 /** A lateral recolhida (só ícones) é uma preferência deste navegador, lembrada entre visitas. */
@@ -799,6 +642,13 @@ export function AppShell({
   const closure = organization?.org.closure ?? null;
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
+  // A paleta continua montada depois de fechar, até a saída terminar (`onExited`).
+  const [paletteMounted, setPaletteMounted] = useState(false);
+  if (palette && !paletteMounted) setPaletteMounted(true);
+  const paletteExited = useCallback(() => setPaletteMounted(false), []);
+  // The palette and the help arrive while the browser is idle, so the first "/" or "?" opens them
+  // at once.
+  useEffect(() => preloadWhenIdle(loadPalette, loadShortcutsHelp), []);
   const navigate = useNavigate();
   const sidebar = useRef<HTMLElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -824,6 +674,18 @@ export function AppShell({
     () => (organization ? organizationDestinations(organization.org) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `organization` is rebuilt each render; the org object is what matters.
     [organization?.org],
+  );
+  // The menu's pages download while the browser is idle, one at a time and in the menu's order,
+  // so the first tap on each opens it without its chunk on the way (#605). They start after the
+  // page on screen had its time to arrive, and only their code: their queries wait for the
+  // navigation.
+  const router = useRouter();
+  useEffect(
+    () =>
+      destinations.length
+        ? preloadInTurn(menuPageChunks(router, destinations), menuPreloadDelayMs)
+        : undefined,
+    [router, destinations],
   );
   useKeyBindings(
     {
@@ -897,8 +759,11 @@ export function AppShell({
     wide.addEventListener?.("change", onChange);
     return () => wide.removeEventListener?.("change", onChange);
   }, []);
+  // Aberta, a gaveta recebe o foco e trava a rolagem da página atrás dela.
   useEffect(() => {
-    if (drawer) focusableIn(sidebar.current)[0]?.focus();
+    if (!drawer) return;
+    focusableIn(sidebar.current)[0]?.focus();
+    return lockDocumentScroll();
   }, [drawer]);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -946,7 +811,7 @@ export function AppShell({
             ref={sidebar}
             id="app-sidebar"
             className="app-sidebar"
-            aria-label="Menu do console"
+            aria-label="Menu do painel"
             onKeyDown={(event) => {
               if (!drawer) return;
               if (event.key === "Escape") {
@@ -958,7 +823,10 @@ export function AppShell({
             <div className="app-head">
               {organization ? <OrganizationSwitcher value={organization} /> : <Brand />}
               {account && !closure && organization?.org.capabilities.readDocuments && (
-                <AlertsBell org={organization.org} contextKey={organization.contextKey} />
+                <AlertsBell
+                  org={organization.org}
+                  contextKey={pageContextKey(organization.contextKey, organization.org)}
+                />
               )}
             </div>
             <button type="button" className="app-search" onClick={() => setPalette(true)}>
@@ -1022,15 +890,22 @@ export function AppShell({
           </main>
         </ShellFrame>
       </ProductEnvironmentProvider>
-      {palette && (
-        <ShellPalette
-          organization={organization}
-          invitations={invitations}
-          actions={actions}
-          onClose={() => setPalette(false)}
-        />
-      )}
-      <ShortcutsHelp open={help} onClose={() => setHelp(false)} sections={shortcutSections} />
+      {/* One boundary each: the help arriving never hides an open palette, nor the reverse. */}
+      <Suspense fallback={null}>
+        {paletteMounted && (
+          <ShellPalette
+            open={palette}
+            organization={organization}
+            invitations={invitations}
+            actions={actions}
+            onClose={() => setPalette(false)}
+            onExited={paletteExited}
+          />
+        )}
+      </Suspense>
+      <Suspense fallback={null}>
+        {help && <ShortcutsHelp open onClose={() => setHelp(false)} sections={shortcutSections} />}
+      </Suspense>
     </OrganizationEntryProvider>
   );
 }

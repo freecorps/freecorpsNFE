@@ -18,7 +18,13 @@ import {
   requireMembership,
 } from "./lib/organizationAccess";
 import { PLATFORM_PLANS, isCatalogTier, paidTier } from "./lib/planCatalog";
-import { allocateOffer, annualEnabled, markTermRenewalStop } from "./lib/planCore";
+import {
+  allocateOffer,
+  annualEnabled,
+  annualOn,
+  markTermRenewalStop,
+  planSettings,
+} from "./lib/planCore";
 import {
   rescindedSubscription,
   subscriptionHasTerm,
@@ -32,7 +38,7 @@ import {
 import { assertPlanChangeable } from "./lib/coldArchiveCore";
 import { closureOf } from "./lib/organizationClosure";
 import { planFor } from "./lib/usageCore";
-import { planEnded } from "./lib/usageValues";
+import { nextMark, planEnded } from "./lib/usageValues";
 import { periodKey, quotaPeriod } from "./lib/quotaPeriod";
 import { billingOpenInvoice, billingSubscription, checkoutKind } from "./lib/billingSchema";
 import {
@@ -65,7 +71,9 @@ import {
   needsPerson,
   accountOf,
   applyInvoice,
+  conferenceOf,
   openCheckout,
+  checkoutEndsAt,
   paidByCard,
   periodStart,
   renews,
@@ -120,10 +128,11 @@ async function catalogPrices(
   cfg: BillingConfig,
 ): Promise<{ monthly: CatalogPrices; annual: AnnualPrices }> {
   const body = await stripeApi(cfg, "GET", "/v1/prices", {
-    "lookup_keys[0]": PRICE_LOOKUP_KEYS.intermediate,
-    "lookup_keys[1]": PRICE_LOOKUP_KEYS.large,
-    "lookup_keys[2]": ANNUAL_PRICE_LOOKUP_KEYS.intermediate,
-    "lookup_keys[3]": ANNUAL_PRICE_LOOKUP_KEYS.large,
+    ...Object.fromEntries(
+      [...Object.values(PRICE_LOOKUP_KEYS), ...Object.values(ANNUAL_PRICE_LOOKUP_KEYS)].map(
+        (key, index) => [`lookup_keys[${index}]`, key],
+      ),
+    ),
     active: true,
     limit: 10,
   });
@@ -145,8 +154,9 @@ const reviewItem = v.object({
   createdAt: v.number(),
 });
 /**
- * The card's billing. `asOf` is the console's clock, rounded to the minute: a query never reads
- * the clock (#45). It only shapes what the page shows and enables; the mutations decide.
+ * The card's billing. `asOf` is the console's clock: a query never reads the clock (#45). It only
+ * shapes what the page shows and enables; the mutations decide. `changesAt` is the next instant
+ * the answer changes by time alone, where the console asks again (#567).
  */
 export const overview = query({
   args: { ...scope, asOf: v.number() },
@@ -203,6 +213,11 @@ export const overview = query({
      * console asked about. The console asks again at that instant (#528).
      */
     planStartsAt: v.union(v.number(), v.null()),
+    /**
+     * The plan catalog is on (`plans:overview`'s `enabled`). Off, the Checkout is refused with
+     * `PLANS_DISABLED`, and the catalog's own notice is the one that tells it (#761).
+     */
+    catalog: v.boolean(),
     /** The annual switch (`annualEnabled`): the annual Checkout is on sale. */
     annualEnabled: v.boolean(),
     /**
@@ -216,6 +231,11 @@ export const overview = query({
      * (`termsEnd`, ADR 0012, one paid plan at a time): its own subscription renews a card term.
      */
     annualBlocked: v.boolean(),
+    /**
+     * The first instant after `asOf` at which this answer changes with no write: the plan's start
+     * or end, the end of a term in force, the expiry of the open Checkout (#567).
+     */
+    changesAt: v.union(v.number(), v.null()),
   }),
   handler: async (ctx, args) => {
     const { membership } = await requireMembership(ctx, args.organizationId, {
@@ -239,8 +259,13 @@ export const overview = query({
           }
         : null;
     const planStartsAt = current && current.startsAt > now ? current.startsAt : null;
-    const annualOnSale = await annualEnabled(ctx);
-    const annualBlocked = (await termsEnd(ctx, args.organizationId, now)) !== null;
+    const settings = await planSettings(ctx);
+    const catalog = settings?.enabled === true;
+    const annualOnSale = annualOn(settings);
+    // `termsEnd`: one paid plan at a time (ADR 0012), until the last term in force ends.
+    const holding = await termsInForce(ctx, args.organizationId, now);
+    const annualBlocked = holding.length > 0;
+    const marks = [current?.startsAt, current?.endsAt, ...holding.map((term) => term.endsAt)];
     if (!cfg)
       return {
         card: false,
@@ -249,17 +274,17 @@ export const overview = query({
         reviews: [],
         plan,
         planStartsAt,
+        catalog,
         annualEnabled: annualOnSale,
         subscriptionTerm: false,
         annualBlocked,
+        changesAt: nextMark(now, marks),
       };
     const account = await accountOf(ctx, args.organizationId, cfg.livemode);
     const subscriptionId = account?.subscription?.id;
     const subscriptionTerm =
       subscriptionId !== undefined &&
-      (await termsInForce(ctx, args.organizationId, now)).some(
-        (term) => term.stripeSubscriptionId === subscriptionId,
-      );
+      holding.some((term) => term.stripeSubscriptionId === subscriptionId);
     const checkout = await openCheckout(ctx, args.organizationId, now);
     const events = await ctx.db
       .query("billingEvents")
@@ -286,7 +311,7 @@ export const overview = query({
             renewalTier: account.renewalTier ?? null,
             subscription: account.subscription ?? null,
             openInvoice: account.openInvoice ?? null,
-            syncedAt: account.syncedAt ?? null,
+            syncedAt: (await conferenceOf(ctx, account)).syncedAt ?? null,
             syncError: account.syncError ?? null,
           }
         : null,
@@ -358,9 +383,11 @@ export const overview = query({
       ].sort((a, b) => b.createdAt - a.createdAt),
       plan,
       planStartsAt,
+      catalog,
       annualEnabled: annualOnSale,
       subscriptionTerm,
       annualBlocked,
+      changesAt: nextMark(now, [...marks, checkout && checkoutEndsAt(checkout)]),
     };
   },
 });
@@ -416,6 +443,8 @@ export const prepareCheckout = internalMutation({
       archived: "allowed",
     });
     requireManager(membership);
+    // Each one calls Stripe; the same budget as `refresh`, per person.
+    await limitOrganizationAction(ctx, "billing-checkout", user._id, 5);
     await assertPlanChangeable(ctx, args.organizationId);
     const annual = args.cycle === "annual";
     const upgrade = args.start === "upgrade";
@@ -626,13 +655,24 @@ export const dropCheckout = internalMutation({
   },
 });
 
-/** An instant as the console writes it (`formatUtcInstant`): "10/11/2026 às 12:00 UTC". */
-function utcText(at: number) {
-  const date = new Date(at);
+/**
+ * An instant as the console writes it (`formatBrasiliaInstant`), with the zone the Stripe page has
+ * nowhere else: "10/11/2026 às 09:00 (horário de Brasília)". Brasília has no daylight saving since
+ * 2019, so the fixed UTC−3 is exact for every period a checkout can name.
+ */
+function brasiliaText(at: number) {
+  const date = new Date(at - 3 * 3_600_000);
   const two = (value: number) => String(value).padStart(2, "0");
   const seconds = date.getUTCSeconds() ? `:${two(date.getUTCSeconds())}` : "";
-  return `${two(date.getUTCDate())}/${two(date.getUTCMonth() + 1)}/${date.getUTCFullYear()} às ${two(date.getUTCHours())}:${two(date.getUTCMinutes())}${seconds} UTC`;
+  return `${two(date.getUTCDate())}/${two(date.getUTCMonth() + 1)}/${date.getUTCFullYear()} às ${two(date.getUTCHours())}:${two(date.getUTCMinutes())}${seconds} (horário de Brasília)`;
 }
+
+/** The plan as the console's contracting step names it in its address (`entryPlans`). */
+const entryNames = {
+  essential: "essencial",
+  intermediate: "intermediario",
+  large: "grande",
+} as const;
 
 const metadata = (prefix: string, fields: Record<string, string | number>): Params =>
   Object.fromEntries(
@@ -650,12 +690,17 @@ export const checkout = action({
     key: v.string(),
     cycle: v.optional(v.union(v.literal("monthly"), v.literal("annual"))),
     start: v.optional(v.literal("upgrade")),
+    // The page Stripe returns to: Uso e plano, or the contracting step that follows the
+    // organization created with a plan chosen in the signup. A closed value: the server builds the
+    // address, never the caller.
+    back: v.optional(v.literal("contratar")),
   },
   returns: v.object({ url: v.string() }),
   handler: async (ctx, args): Promise<{ url: string }> => {
     const cfg = await managerConfig(ctx, args.organizationId);
+    const { back: _back, ...intention } = args;
     const prepared = await ctx.runMutation(internal.billing.prepareCheckout, {
-      ...args,
+      ...intention,
       livemode: cfg.livemode,
     });
     if (prepared.url) return { url: prepared.url };
@@ -663,8 +708,9 @@ export const checkout = action({
       const { monthly: prices, annual: annualPrices } = await catalogPrices(cfg);
       const yearly = annualPrices[args.tier];
       // Without its yearly price the annual is not sold, nor the upgrade that renews at it; the
-      // monthly is unaffected.
-      if (prepared.annual && !yearly) throw new StripeApiError(0, "PRICE_MISMATCH");
+      // monthly is unaffected. Without the Essencial's monthly price, only the Essencial (#708).
+      const monthlyPrice = prices[args.tier];
+      if (prepared.annual ? !yearly : !monthlyPrice) throw new StripeApiError(0, "PRICE_MISMATCH");
       let customerId = prepared.customerId;
       if (!customerId) {
         const customer = await stripeApi(
@@ -685,7 +731,11 @@ export const checkout = action({
         });
       }
       const { siteUrl } = requirePlatformEnvironment();
-      const back = `${siteUrl}/app/${encodeURIComponent(prepared.slug)}/usage?cobranca=`;
+      const page = `${siteUrl}/app/${encodeURIComponent(prepared.slug)}`;
+      const back =
+        args.back === "contratar"
+          ? `${page}/contratar?plano=${entryNames[args.tier]}&ciclo=${prepared.annual ? "anual" : "mensal"}&cobranca=`
+          : `${page}/usage?cobranca=`;
       const offer = PLATFORM_PLANS[args.tier];
       const marks = {
         organizationId: args.organizationId,
@@ -721,8 +771,8 @@ export const checkout = action({
               ...oneOff(
                 0,
                 prepared.annual
-                  ? `Mudança para ${offer.name} anual, do mês do plano anual iniciado em ${utcText(periodStart(prepared.period))} ao fim do plano anual`
-                  : `Mudança para ${offer.name}, diferença do mês do plano iniciado em ${utcText(periodStart(prepared.period))}`,
+                  ? `Mudança para ${offer.name} anual, do mês do plano anual iniciado em ${brasiliaText(periodStart(prepared.period))} ao fim do plano anual`
+                  : `Mudança para ${offer.name}, diferença do mês do plano iniciado em ${brasiliaText(periodStart(prepared.period))}`,
               ),
               "invoice_creation[enabled]": true,
               ...metadata("invoice_creation[invoice_data][metadata]", marks),
@@ -730,7 +780,7 @@ export const checkout = action({
           : {
               ...common,
               mode: "subscription",
-              "line_items[0][price]": (prepared.annual ? yearly! : prices[args.tier]).priceId,
+              "line_items[0][price]": (prepared.annual ? yearly! : monthlyPrice!).priceId,
               "line_items[0][quantity]": 1,
               // Neither cycle has an anchor, one-off item, trial, coupon or proration (ADR 0012,
               // slices 2a and 2b): Stripe charges the whole month or year at the signing, anchors
@@ -775,10 +825,12 @@ export const prepareRenewal = internalMutation({
   },
   returns: v.object({ subscriptionId: v.string() }),
   handler: async (ctx, args) => {
-    const { membership } = await requireMembership(ctx, args.organizationId, {
+    const { user, membership } = await requireMembership(ctx, args.organizationId, {
       archived: "allowed",
     });
     requireManager(membership);
+    // Each one calls Stripe; the same budget as `refresh`, per person.
+    await limitOrganizationAction(ctx, "billing-renewal", user._id, 5);
     await assertPlanChangeable(ctx, args.organizationId);
     const account = await accountOf(ctx, args.organizationId, args.livemode);
     const subscription = account?.subscription;
@@ -884,10 +936,12 @@ export const portalTarget = internalMutation({
   args: { ...scope, livemode: v.boolean() },
   returns: v.object({ customerId: v.string(), slug: v.string() }),
   handler: async (ctx, args) => {
-    const { membership, organization } = await requireMembership(ctx, args.organizationId, {
+    const { user, membership, organization } = await requireMembership(ctx, args.organizationId, {
       archived: "allowed",
     });
     requireManager(membership);
+    // Each one calls Stripe; the same budget as `refresh`, per person.
+    await limitOrganizationAction(ctx, "billing-portal", user._id, 5);
     const account = await accountOf(ctx, args.organizationId, args.livemode);
     if (!account) return deny("SUBSCRIPTION_REQUIRED");
     return { customerId: account.customerId, slug: organization.slug };
@@ -944,10 +998,12 @@ export const prepareAbandon = internalMutation({
   args: scope,
   returns: v.union(v.null(), v.string()),
   handler: async (ctx, args) => {
-    const { membership } = await requireMembership(ctx, args.organizationId, {
+    const { user, membership } = await requireMembership(ctx, args.organizationId, {
       archived: "allowed",
     });
     requireManager(membership);
+    // Each one calls Stripe; the same budget as `refresh`, per person.
+    await limitOrganizationAction(ctx, "billing-abandon", user._id, 5);
     const row = await openCheckout(ctx, args.organizationId, Date.now());
     if (!row) return null;
     if (!row.sessionId) {
@@ -1001,8 +1057,29 @@ export const syncTarget = internalQuery({
   },
 });
 
+/** Same JSON value, whatever the order of the keys: a stored document against one rebuilt. */
+function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a);
+  const kb = Object.keys(b);
+  return (
+    ka.length === kb.length &&
+    ka.every(
+      (key) =>
+        Object.hasOwn(b, key) &&
+        sameValue((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+    )
+  );
+}
+
 const priceValue = v.object({ priceId: v.string(), productId: v.string() });
-const pricesValue = v.object({ intermediate: priceValue, large: priceValue });
+const pricesValue = v.object({
+  essential: v.optional(priceValue),
+  intermediate: priceValue,
+  large: priceValue,
+});
 /**
  * Applies what Stripe says now. The facts are read fresh from the API, so the order in which
  * the webhooks arrived does not matter, and each invoice is weighed once. Conferences of the
@@ -1073,7 +1150,8 @@ export const reconcile = internalMutation({
       });
     }
     const account = (await ctx.db.get("billingAccounts", first._id))!;
-    if (account.readAt !== undefined && args.readAt < account.readAt) return "stale";
+    const last = await conferenceOf(ctx, account);
+    if (last.readAt !== undefined && args.readAt < last.readAt) return "stale";
     const sub = args.subscription;
     const priced = sub ? pricedTier(args.prices, args.annualPrices, sub.priceId) : null;
     const tier = priced?.tier ?? null;
@@ -1087,7 +1165,21 @@ export const reconcile = internalMutation({
       (invoice) => invoice.status === "open" && invoice.attempted && invoice.amountDue > 0,
     );
     const now = Date.now();
-    await ctx.db.replace("billingAccounts", account._id, {
+    // Every conference leaves its marks; only one that changed what Stripe says rewrites the
+    // account, so the mutations reading it do not collide with a conference that confirmed it (#600).
+    if (last.row)
+      await ctx.db.patch("billingConferences", last.row._id, {
+        readAt: args.readAt,
+        syncedAt: now,
+      });
+    else
+      await ctx.db.insert("billingConferences", {
+        accountId: account._id,
+        organizationId: account.organizationId,
+        readAt: args.readAt,
+        syncedAt: now,
+      });
+    const reconciled: Omit<Doc<"billingAccounts">, "_id" | "_creationTime"> = {
       organizationId: account.organizationId,
       customerId: account.customerId,
       livemode: account.livemode,
@@ -1107,15 +1199,20 @@ export const reconcile = internalMutation({
       ...(open
         ? { openInvoice: { id: open.id, amountDueCents: open.amountDue, url: open.hostedUrl } }
         : {}),
-      syncedAt: now,
-      readAt: args.readAt,
       ...(args.duplicates ? { syncError: "SUBSCRIPTION_DUPLICATE" } : {}),
       // Dropped only when the whole conference succeeds (`syncSucceeded`): a price switch that
       // fails after this still counts as the next failure in a row.
       ...(account.syncRetry ? { syncRetry: account.syncRetry } : {}),
       createdAt: account.createdAt,
-      updatedAt: now,
-    });
+      updatedAt: account.updatedAt,
+    };
+    // The legacy marks (`syncedAt`, `readAt`) leave the account at its next rewrite.
+    const { _id, _creationTime, syncedAt: _s, readAt: _r, ...stored } = account;
+    if (!sameValue(stored, reconciled))
+      await ctx.db.replace("billingAccounts", account._id, { ...reconciled, updatedAt: now });
+    // The price switch is keyed by the previous conference, as when every conference rewrote the
+    // account: each conference sends its own key.
+    const previous = Math.max(account.updatedAt, last.syncedAt ?? 0);
     // A monthly subscription, even at a price that no longer verifies, moves to the verified
     // price of `renewalTier`. An annual one never moves to a monthly price, verified or not
     // (`annual` reads the yearly lookup key or interval): it would reset the anchor and charge at
@@ -1134,7 +1231,8 @@ export const reconcile = internalMutation({
       // of the tier that a term bought by this subscription already reached, so its renewal is
       // the larger tier (ADR 0010, decision 9). Down only after that upgrade was withdrawn within
       // 7 days (`plans:undoTermUpgrade`): back to the yearly price of the tier the term returned
-      // to. Never to a monthly price.
+      // to, even across several upgrades withdrawn before this conference (#720). Never to a
+      // monthly price.
       const yearly = args.annualPrices[renewalTier];
       if (priced?.cycle !== "annual" || !yearly) return null;
       const up = PLATFORM_PLANS[renewalTier].annualCents > PLATFORM_PLANS[priced.tier].annualCents;
@@ -1143,10 +1241,7 @@ export const reconcile = internalMutation({
           (term) =>
             term.stripeSubscriptionId === sub.id &&
             termTierAt(term, now) === renewalTier &&
-            (up ||
-              !!term.undoneUpgrades?.some(
-                (undone) => undone.tier === priced.tier && undone.fromTier === renewalTier,
-              )),
+            (up || undoneDownTo(term, priced.tier, renewalTier)),
         )
       )
         return null;
@@ -1154,20 +1249,43 @@ export const reconcile = internalMutation({
         subscriptionId: sub.id,
         itemId: sub.itemId,
         priceId: yearly.priceId,
-        key: `fnfe-renewal:${sub.id}:${yearly.priceId}:${account.updatedAt}`,
+        key: `fnfe-renewal:${sub.id}:${yearly.priceId}:${previous}`,
         annual: true,
       };
     }
-    const priceId = args.prices[renewalTier].priceId;
+    // A renewal to the Essencial waits while its price is missing (#708); the subscription keeps
+    // its price until a later conference finds it.
+    const priceId = args.prices[renewalTier]?.priceId;
+    if (!priceId) return null;
     return {
       subscriptionId: sub.id,
       itemId: sub.itemId,
       priceId,
-      key: `fnfe-renewal:${sub.id}:${priceId}:${account.updatedAt}`,
+      key: `fnfe-renewal:${sub.id}:${priceId}:${previous}`,
       annual: false,
     };
   },
 });
+
+/**
+ * Whether the upgrades withdrawn from `term` lead from `from` down to `to`: each withdrawn upgrade
+ * goes from the tier it bought back to the one it left, so two withdrawn in a row, Grande to
+ * Intermediário and then to Essencial, take the renewal from Grande to Essencial.
+ */
+function undoneDownTo(
+  term: Pick<Doc<"platformPlanTerms">, "undoneUpgrades">,
+  from: typeof paidTier.type,
+  to: typeof paidTier.type,
+) {
+  let tier = from;
+  // Each step goes to a cheaper tier, so there are at most as many as tiers.
+  for (let step = 0; step < 3 && tier !== to; step++) {
+    const undone = term.undoneUpgrades?.findLast((row) => row.tier === tier);
+    if (!undone) return false;
+    tier = undone.fromTier;
+  }
+  return tier === to;
+}
 
 const INVOICE_PAGE = 20;
 const MAX_INVOICE_PAGES = 10;
@@ -1471,7 +1589,12 @@ async function organizationOf(ctx: MutationCtx, customerId: string | undefined) 
     .first();
   return account?.organizationId;
 }
-/** Records an authenticated event once. Its processing reads Stripe again, so order is moot. */
+/**
+ * Records an authenticated event once. Its processing reads Stripe again, so order is moot. It
+ * does not read the customer's account: a conference rewriting the account at the same moment
+ * does not collide with it (#600); `processEvent` finds the organization. An event of the other
+ * mode, which nothing processes, is the exception: it reads the account to keep its organization.
+ */
 export const recordEvent = internalMutation({
   args: {
     stripeEventId: v.string(),
@@ -1493,18 +1616,13 @@ export const recordEvent = internalMutation({
         .first()
     )
       return false;
-    const account = args.customerId
-      ? await ctx.db
-          .query("billingAccounts")
-          .withIndex("by_customerId", (q) => q.eq("customerId", args.customerId!))
-          .first()
-      : null;
     const { review, modeMatches, ...fields } = args;
     const now = Date.now();
     const ignored = !modeMatches ? "LIVEMODE_MISMATCH" : null;
+    const organizationId = ignored ? await organizationOf(ctx, args.customerId) : undefined;
     const id = await ctx.db.insert("billingEvents", {
       ...fields,
-      ...(account ? { organizationId: account.organizationId } : {}),
+      ...(organizationId ? { organizationId } : {}),
       state: ignored ? "ignored" : "received",
       ...(ignored ? { code: ignored } : review ? { code: review } : {}),
       review: false,
@@ -1545,6 +1663,8 @@ export const finishEvent = internalMutation({
   args: {
     eventId: v.id("billingEvents"),
     customerId: v.optional(v.string()),
+    /** The organization `processEvent` found, so this mutation need not read the account. */
+    organizationId: v.optional(v.id("organizations")),
     error: v.optional(v.string()),
   },
   returns: v.null(),
@@ -1552,8 +1672,12 @@ export const finishEvent = internalMutation({
     const event = await ctx.db.get("billingEvents", args.eventId);
     if (!event || event.state !== "received") return null;
     const now = Date.now();
-    // A dispute names only the charge: the customer read from it finds the organization.
-    const organizationId = event.organizationId ?? (await organizationOf(ctx, args.customerId));
+    // The organization the processing found; without it (configuration unreadable), the customer
+    // recorded, or the one a dispute's charge named, finds it.
+    const organizationId =
+      event.organizationId ??
+      args.organizationId ??
+      (await organizationOf(ctx, args.customerId ?? event.customerId));
     // Flagged whether or not the conference succeeds: a person must answer a dispute in time.
     const review = !!organizationId && !event.resolvedBy && REVIEW_TYPES.includes(event.type);
     const found = {
@@ -1606,6 +1730,7 @@ export const processEvent = internalAction({
     const target = await ctx.runQuery(internal.billing.eventTarget, args);
     if (!target) return null;
     let customerId = target.customerId ?? undefined;
+    let organizationId: Id<"organizations"> | undefined = target.organizationId ?? undefined;
     try {
       // Inside the try: a broken configuration ends the event with its code, after the retries.
       const cfg = config();
@@ -1622,17 +1747,21 @@ export const processEvent = internalAction({
         );
         if (typeof charge.customer === "string") customerId = charge.customer;
       }
-      const organizationId =
-        target.organizationId ??
-        (customerId
-          ? await ctx.runQuery(internal.billing.organizationOfCustomer, { customerId })
-          : null);
+      if (!organizationId && customerId)
+        organizationId =
+          (await ctx.runQuery(internal.billing.organizationOfCustomer, { customerId })) ??
+          undefined;
       if (organizationId) await syncOrganization(ctx, organizationId, cfg);
-      await ctx.runMutation(internal.billing.finishEvent, { ...args, customerId });
+      await ctx.runMutation(internal.billing.finishEvent, { ...args, customerId, organizationId });
     } catch (error) {
       const code = failureCode(error);
       console.error("billing.event", code);
-      await ctx.runMutation(internal.billing.finishEvent, { ...args, customerId, error: code });
+      await ctx.runMutation(internal.billing.finishEvent, {
+        ...args,
+        customerId,
+        organizationId,
+        error: code,
+      });
     }
     return null;
   },

@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
+import { usePresence } from "./presence";
 
 type Placement = "bottom-start" | "bottom-end" | "top-start" | "top-end";
 const MenuContext = createContext<{ close: (returnFocus?: boolean) => void } | null>(null);
@@ -34,6 +35,7 @@ export function Menu({
   placement = "bottom-start",
   matchWidth = false,
   header,
+  onInterest,
   children,
 }: {
   /** Conteúdo visível do botão. */
@@ -46,14 +48,27 @@ export function Menu({
   matchWidth?: boolean;
   /** Texto fixo acima dos itens (quem está conectado), fora do papel `menu`. */
   header?: ReactNode;
+  /**
+   * Whether the person is about to use the menu: open, or the pointer or the focus on its button.
+   * A menu whose items come from a query subscribes only meanwhile.
+   */
+  onInterest?: (interested: boolean) => void;
   children: ReactNode;
 }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const { mounted: shown, closing } = usePresence(open, menu);
   const [focusOnOpen, setFocusOnOpen] = useState<"first" | "last">("first");
   const [position, setPosition] = useState<CSSProperties>({});
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  // Durante a saída o painel ainda aparece: os itens não podem virar "Carregando…" no fade.
+  const interested = shown || hovered || focused;
+  useEffect(() => {
+    onInterest?.(interested);
+  }, [onInterest, interested]);
 
   const close = useCallback((returnFocus = true) => {
     setOpen(false);
@@ -140,6 +155,10 @@ export function Menu({
         aria-controls={open ? `${id}-menu` : undefined}
         aria-label={triggerLabel}
         onClick={() => (open ? close(false) : show("first"))}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         onKeyDown={(event) => {
           if (event.key === "ArrowDown") {
             event.preventDefault();
@@ -152,10 +171,18 @@ export function Menu({
       >
         {trigger}
       </button>
-      {open &&
+      {shown &&
         createPortal(
           <MenuContext.Provider value={{ close }}>
-            <div ref={menu} className="ui-menu" style={position} onKeyDown={onMenuKey}>
+            <div
+              ref={menu}
+              className="ui-menu"
+              data-state={closing ? "closed" : "open"}
+              // Na saída, o painel só anima: nada nele recebe clique, toque ou foco.
+              inert={closing || undefined}
+              style={position}
+              onKeyDown={onMenuKey}
+            >
               {header}
               <div id={`${id}-menu`} role="menu" aria-labelledby={`${id}-button`}>
                 {children}
@@ -216,12 +243,15 @@ export function MenuRadioItem({
   icon,
   checked,
   meta,
+  detail,
   value,
   onSelect,
   children,
 }: {
   icon?: IconName;
   checked: boolean;
+  /** Segunda linha, discreta, que distingue opções de mesmo nome (#649). */
+  detail?: ReactNode;
   /** Identificador da opção (`data-value`), para quem automatiza a tela. */
   value?: string;
   meta?: ReactNode;
@@ -243,7 +273,10 @@ export function MenuRadioItem({
       }}
     >
       {icon && <Icon name={icon} />}
-      <span className="ui-menu__item-text">{children}</span>
+      <span className="ui-menu__item-text">
+        {children}
+        {detail && <span className="ui-menu__item-detail">{detail}</span>}
+      </span>
       {meta && <span className="ui-menu__item-meta">{meta}</span>}
       {checked && <Icon name="check" className="ui-menu__item-check" />}
     </button>

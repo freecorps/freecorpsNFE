@@ -145,20 +145,20 @@ describe("mensagens da captura (#432)", () => {
         expect(integration.todo ?? "", message.reason).not.toMatch(/\b[Rr]etome\b/);
         if (message.action === "resume")
           expect(integration.todo, message.reason).toContain(
-            `ntegração “ERP Serra” precisa retomar a captura, ${viaApi}`,
+            `projeto “ERP Serra” precisa retomar a captura, ${viaApi}`,
           );
       }
       // The Freecorps cut, by name or without one.
       const cut = stopMessage({ code: "ACCESS_REVOKED", freecorpsCut: true }, true)!;
       expect(forOrigin(cut, named).todo).toBe(
-        `A integração “ERP Serra” precisa retomar a captura, ${viaApi} A captura continua do ponto em que parou.`,
+        `O projeto “ERP Serra” precisa retomar a captura, ${viaApi} A captura continua do ponto em que parou.`,
       );
       expect(forOrigin(cut, unnamed).todo).toBe(
-        `A integração que ativou a captura precisa retomá-la, ${viaApi} A captura continua do ponto em que parou.`,
+        `O projeto que ativou a captura precisa retomá-la, ${viaApi} A captura continua do ponto em que parou.`,
       );
       // What the person still does comes first.
       expect(forOrigin(captureMessage("REPEATED_NSU", production)!, named).todo).toMatch(
-        /^Confira se outro sistema, como o ERP ou o contador, consulta .+ por este CNPJ\. A integração “ERP Serra” precisa retomar/,
+        /^Confira se outro sistema, como o ERP ou o contador, consulta .+ por este CNPJ\. O projeto “ERP Serra” precisa retomar/,
       );
       // And what comes after the resume, after it.
       for (const code of [
@@ -169,14 +169,14 @@ describe("mensagens da captura (#432)", () => {
         "TASK_FAILED",
       ])
         expect(forOrigin(captureMessage(code, production)!, unnamed).todo, code).toBe(
-          `A integração que ativou a captura precisa retomá-la, ${viaApi} Se acontecer de novo, fale com o suporte da Freecorps com os detalhes técnicos abaixo.`,
+          `O projeto que ativou a captura precisa retomá-la, ${viaApi} Se acontecer de novo, fale com o suporte da Freecorps com os detalhes técnicos abaixo.`,
         );
       expect(forOrigin(captureMessage("RECONCILIATION_UNAVAILABLE", production)!, named).todo).toBe(
-        `A integração “ERP Serra” precisa retomar a captura, ${viaApi} A captura localiza até onde vai o trecho perdido, e depois o Proprietário decide aqui se aceita a perda.`,
+        `O projeto “ERP Serra” precisa retomar a captura, ${viaApi} A captura localiza até onde vai o trecho perdido, e depois o Proprietário decide aqui se aceita a perda.`,
       );
       // An optional resume stays optional.
       expect(forOrigin(captureMessage("CAPTURE_INACTIVE", production)!, named).todo).toBe(
-        `Se quiser voltar a receber documentos, a integração “ERP Serra” precisa retomar a captura, ${viaApi}`,
+        `Se quiser voltar a receber documentos, o projeto “ERP Serra” precisa retomar a captura, ${viaApi}`,
       );
       // A todo that does not ask to resume stays.
       const support = captureMessage("BATCH_UNAVAILABLE", production)!;
@@ -195,7 +195,7 @@ describe("mensagens da captura (#432)", () => {
       "Outra organização já captura esta empresa. Peça a ela um código de transferência.",
     );
     // The action's own words when they differ from the panel's.
-    expect(captureFailureText("CERTIFICATE_UNAVAILABLE", true)).toMatch(/e tente de novo\.$/);
+    expect(captureFailureText("CERTIFICATE_UNAVAILABLE", true)).toMatch(/e tente novamente\.$/);
     expect(captureFailureText("UNHEARD_OF", true)).toBeNull();
     // A code with nothing to receive (#461): check it with the origin, or start the capture by the
     // button of that environment.
@@ -232,7 +232,7 @@ describe("mensagens da captura (#432)", () => {
       risk: expect.stringMatching(/^Não:/),
     });
     expect(forOrigin(end, { kind: "integration", integration: "ERP" }).todo).toBe(
-      "Espere o horário da próxima consulta. A integração “ERP” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe. A captura continua do ponto em que parou.",
+      "Espere o horário da próxima consulta. O projeto “ERP” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe. A captura continua do ponto em que parou.",
     );
     // The mark is only for the 589: another code keeps its own words.
     expect(stopMessage({ code: "SOURCE_999", sourceEnd: true }, true)).toEqual(
@@ -348,7 +348,7 @@ describe("mensagens da captura (#432)", () => {
         integration: "ERP Serra",
       }).todo,
     ).toBe(
-      "Fale com o suporte da Freecorps e espere a confirmação da correção. A integração “ERP Serra” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe. Os documentos recebidos continuam disponíveis.",
+      "Fale com o suporte da Freecorps e espere a confirmação da correção. O projeto “ERP Serra” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe. Os documentos recebidos continuam disponíveis.",
     );
     expect(captureMessage("SOURCE_589", true)!.action).toBe("support");
     expect(captureMessage("SOURCE_108", true)!.action).toBe("wait");

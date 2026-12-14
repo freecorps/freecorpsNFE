@@ -13,6 +13,7 @@ import {
   referenceVersion,
 } from "./references.js";
 import { registryLookup } from "./registry.js";
+import { fiscalStatuses } from "./labels.js";
 
 export const apiVersion = "9.0.0";
 export const toJsonSchema = z.toJSONSchema;
@@ -27,7 +28,7 @@ export const exactDecimal = z
   .string()
   .regex(/^-?\d+(?:\.\d+)?$/)
   .describe("Decimal exato, preservado como string; nunca converter para ponto flutuante.");
-export const fiscalStatus = z.enum(["unknown", "authorized", "cancelled", "denied", "conflict"]);
+export const fiscalStatus = z.enum(fiscalStatuses);
 const party = object({
   kind: z.enum(["CPF", "CNPJ"]),
   document: text,
@@ -170,6 +171,75 @@ export const nfePayload = z.discriminatedUnion("kind", [
       .describe(
         "Campos da NT 2026.006, validados pelo PL_010g. null: versão processada antes do parser nfe-parser/6; reprocessar o documento os extrai do XML original.",
       ),
+    payment: object({
+      detPag: z
+        .array(
+          object({
+            indPag: z
+              .enum(["0", "1"])
+              .nullable()
+              .describe(
+                'detPag/indPag, "Indicador da Forma de Pagamento": 0, à vista; 1, a prazo; null quando o XML não o informa.',
+              ),
+            tPag: text
+              .regex(/^\d{2}$/)
+              .describe(
+                'detPag/tPag, "Forma de Pagamento", com os dois dígitos declarados. O XSD só confere o formato; um código fora da tabela nacional continua aqui como declarado.',
+              ),
+            tPagLabel: nullableText.describe(
+              "Descrição de tPag na Tabela de Meios de Pagamento nacional publicada em 06/03/2026; null para código fora dela. Derivada do código, não declarada no XML.",
+            ),
+            xPag: nullableText.describe(
+              'detPag/xPag, "Descrição do Meio de Pagamento", como declarada; null quando o XML não a informa.',
+            ),
+            vPag: exactDecimal.describe('detPag/vPag, "Valor do Pagamento", como declarado.'),
+            dPag: nullableText.describe(
+              'detPag/dPag, "Data do Pagamento" (AAAA-MM-DD), como declarada; null quando o XML não a informa.',
+            ),
+            CNPJPag: nullableText.describe(
+              'detPag/CNPJPag, "CNPJ transacional do pagamento", como declarado; null quando o XML não o informa.',
+            ),
+            UFPag: nullableText.describe(
+              "detPag/UFPag, UF do CNPJ transacional; informada só junto de CNPJPag.",
+            ),
+            card: object({
+              tpIntegra: z
+                .enum(["1", "2"])
+                .describe(
+                  'card/tpIntegra, "Tipo de Integração do processo de pagamento com o sistema de automação da empresa": 1, integrado; 2, não integrado.',
+                ),
+              CNPJ: nullableText.describe('card/CNPJ, "CNPJ da instituição de pagamento".'),
+              tBand: nullableText.describe(
+                'card/tBand, "Bandeira da operadora de cartão", com os dois dígitos declarados.',
+              ),
+              cAut: nullableText.describe(
+                'card/cAut, "Número de autorização da operação com cartões, PIX, boletos e outros pagamentos eletrônicos".',
+              ),
+              CNPJReceb: nullableText.describe(
+                'card/CNPJReceb, "CNPJ do beneficiário do pagamento".',
+              ),
+              idTermPag: nullableText.describe(
+                'card/idTermPag, "Identificador do terminal de pagamento".',
+              ),
+            })
+              .nullable()
+              .describe(
+                'detPag/card, "Grupo de Cartões, PIX, Boletos e outros Pagamentos Eletrônicos"; null quando o XML não o informa.',
+              ),
+          }),
+        )
+        .max(100)
+        .describe(
+          'infNFe/pag/detPag, "Grupo de detalhamento da forma de pagamento", um item por detPag, na ordem do XML. Vazio só num XML sem o grupo pag ou com o grupo sem detPag, que o XSD recusa.',
+        ),
+      vTroco: exactDecimal
+        .nullable()
+        .describe('pag/vTroco, "Valor do Troco", como declarado; null quando o XML não o informa.'),
+    })
+      .nullable()
+      .describe(
+        "Informações de pagamento da NF-e (grupo pag), como declaradas. Não confirmam pagamento nem liquidação. null: versão processada antes do parser nfe-parser/9; reprocessar o documento as extrai do XML original.",
+      ),
     protocol: protocol.nullable(),
   }),
   object({
@@ -222,6 +292,22 @@ export const nfeItem = object({
   tributaryUnit: text,
   tributaryQuantity: exactDecimal,
   tributaryUnitPrice: exactDecimal,
+  gtin: object({
+    commercial: text
+      .nullable()
+      .describe(
+        'prod/cEAN, GTIN da unidade comercial, como declarado: texto com zeros à esquerda, "SEM GTIN" ou vazio. null: o XML não traz o elemento.',
+      ),
+    tributary: text
+      .nullable()
+      .describe(
+        'prod/cEANTrib, GTIN da unidade tributável, como declarado: texto com zeros à esquerda, "SEM GTIN" ou vazio. null: o XML não traz o elemento.',
+      ),
+  })
+    .nullable()
+    .describe(
+      "GTIN declarado no item, sem consulta ao Cadastro Centralizado de GTIN. Um código fora do padrão do XSD é mantido e a etapa XSD o recusa. null no objeto: versão processada antes do parser nfe-parser/10; reprocessar o documento o extrai do XML original.",
+    ),
   nt2026008: object({
     vUnComLiq: exactDecimal
       .nullable()
@@ -265,16 +351,132 @@ export const nfsePayload = object({
   description: text,
   values: z.array(object({ name: text, value: exactDecimal })),
 });
-export const documentPayload = z.union([nfePayload, nfsePayload]);
-export const documentKey = z.union([key, nfseKey]);
+/** CT-e 57 and CT-e OS 67 share the NF-e key layout with their own model (#560). */
+export const cteKey = z.string().regex(/^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(57|67)[0-9]{22}$/);
+const ctePlace = object({
+  municipalityCode: text.describe("Código IBGE do município (cMunIni ou cMunFim)."),
+  municipality: text,
+  state: text,
+});
+const cteReceipt = object({
+  key: cteKey.nullable(),
+  environment: fiscalEnvironment,
+  type: nullableText,
+  sequence: nullableText,
+  status: text.describe("cStat do retEventoCTe: 135 registrado e vinculado ao CT-e."),
+  number: nullableText,
+  registeredAt: nullableText,
+});
+export const ctePayload = z
+  .discriminatedUnion("kind", [
+    object({
+      kind: z.literal("transport"),
+      key: cteKey,
+      environment: fiscalEnvironment,
+      number: text,
+      series: text,
+      issuedAt: text,
+      cfop: text,
+      operation: text.describe("Natureza da operação (natOp), como declarada."),
+      purpose: text.describe("tpCTe: 0 normal, 1 complementar, 3 substituto."),
+      modal: text.describe("ide/modal, com os dois dígitos declarados."),
+      serviceType: text.describe("ide/tpServ, como declarado."),
+      start: ctePlace
+        .nullable()
+        .describe("Início da prestação; null no CT-e OS que não o informa."),
+      end: ctePlace.nullable().describe("Fim da prestação; null no CT-e OS que não o informa."),
+      issuer: party,
+      sender: party.nullable().describe("rem; null quando o XML não o informa."),
+      shipper: party.nullable().describe("exped; null quando o XML não o informa."),
+      receiver: party.nullable().describe("receb; null quando o XML não o informa."),
+      recipient: party.nullable().describe("dest; null quando o XML não o informa."),
+      taker: object({
+        role: z
+          .enum(["0", "1", "2", "3", "4"])
+          .nullable()
+          .describe(
+            "toma3/toma ou toma4/toma do CT-e: 0 remetente, 1 expedidor, 2 recebedor, 3 destinatário, 4 outro. null no CT-e OS, cujo grupo toma é o próprio tomador.",
+          ),
+        party: party
+          .nullable()
+          .describe("O tomador resolvido; null quando o grupo apontado falta."),
+      }),
+      values: object({
+        total: exactDecimal.describe("vPrest/vTPrest, como declarado."),
+        net: exactDecimal
+          .nullable()
+          .describe("vPrest/vTPrestLiq da RTC; null quando o XML não o informa."),
+        receivable: exactDecimal.describe("vPrest/vRec, como declarado."),
+        components: z.array(object({ name: text, value: exactDecimal })),
+      }),
+      taxes: z.array(tax).describe("Cada folha de imp, com o caminho a partir de imp."),
+      ibsCbs: object({
+        cst: text,
+        classification: text.describe("cClassTrib, como declarado."),
+        base: exactDecimal.nullable(),
+        ibsState: exactDecimal.nullable(),
+        ibsMunicipality: exactDecimal.nullable(),
+        ibs: exactDecimal.nullable(),
+        cbs: exactDecimal.nullable(),
+        simpleNational: object({ ibs: exactDecimal.nullable(), cbs: exactDecimal.nullable() })
+          .nullable()
+          .describe("gTribSN da NT 2026.005 (Simples Nacional); null sem o grupo."),
+      })
+        .nullable()
+        .describe(
+          "Resumo de imp/IBSCBS; null quando o XML não traz o grupo. Os demais campos do grupo ficam em taxes.",
+        ),
+      documentTotal: exactDecimal
+        .nullable()
+        .describe("imp/vTotDFe; null quando o XML não o informa."),
+      nfeKeys: z
+        .array(text)
+        .describe("Chaves de NF-e de infCTeNorm/infDoc/infNFe, na ordem do XML. Vazia no CT-e OS."),
+      complementedKeys: z
+        .array(text)
+        .describe("infCteComp/chCTe de um CT-e complementar, na ordem do XML."),
+      protocol: object({
+        key: cteKey,
+        environment: fiscalEnvironment,
+        status: text.describe("cStat do protCTe: 100 ou 150 autorizado."),
+        number: nullableText,
+        receivedAt: text,
+      }).nullable(),
+    }),
+    object({
+      kind: z.literal("transport-event"),
+      key: cteKey,
+      environment: fiscalEnvironment,
+      author: party,
+      type: text.describe(
+        "tpEvento: 110111 cancelamento, 110110 carta de correção, 610110 prestação em desacordo, 610111 cancelamento do desacordo.",
+      ),
+      sequence: text,
+      occurredAt: text,
+      description: text,
+      cancellation: object({ protocolNumber: text, reason: text }).nullable(),
+      correction: object({
+        items: z.array(object({ group: text, field: text, value: text, item: nullableText })),
+        conditions: text,
+      }).nullable(),
+      disagreement: object({ observation: text }).nullable(),
+      disagreementCancellation: object({ protocolNumber: text }).nullable(),
+      receipt: cteReceipt.nullable(),
+    }),
+  ])
+  .describe(
+    "CT-e 57 e CT-e OS 67 importados (#560): transport é o documento, transport-event um evento dele.",
+  );
+export const documentPayload = z.union([nfePayload, nfsePayload, ctePayload]);
+export const documentKey = z.union([key, nfseKey, cteKey]);
 /**
  * The fiscal models the platform stores. The single source: Convex validators and the console
  * derive from it, and each consumer that decides by model keys a `Record` on it (#136).
  */
 export const documentModel = z
-  .enum(["55", "65", "nfse"])
+  .enum(["55", "57", "65", "67", "nfse"])
   .describe(
-    "Modelo do documento: 55 (NF-e), 65 (NFC-e, desde #540) ou nfse. A lista cresce de forma aditiva; trate um valor desconhecido sem falhar.",
+    "Modelo do documento: 55 (NF-e), 65 (NFC-e, desde #540), 57 (CT-e) e 67 (CT-e OS), desde #560, ou nfse. A lista cresce de forma aditiva; trate um valor desconhecido sem falhar.",
   );
 /**
  * The first ID of a resource that came back from the cold archive under a new ID (ADR 0009, §6).
@@ -299,7 +501,7 @@ export const documentSummary = object({
   total: exactDecimal
     .nullable()
     .describe(
-      "O mesmo total do payload; na NF-e 55 e na NFC-e 65 é vNF, nunca vNFTot. null em eventos.",
+      "O mesmo total do payload; na NF-e 55 e na NFC-e 65 é vNF, nunca vNFTot; no CT-e e no CT-e OS é vTPrest. null em eventos.",
     ),
   completeness: z.enum(["full-xml", "summary", "event-only"]),
   source: z.enum(["imported-xml", "distribution-xml"]),
@@ -329,11 +531,11 @@ export const documentVersion = object({
 });
 export const fiscalSituation = object({
   ruleVersion: z
-    .enum(["nfe-status/1", "nfe-status/2"])
+    .enum(["nfe-status/1", "nfe-status/2", "cte-status/1"])
     .describe(
-      "Regra que produziu a situação. nfe-status/2 deixa a interpretação de um catálogo de schemas mais novo substituir a recusa apenas na etapa XSD por um catálogo mais antigo; uma situação gravada antes continua com nfe-status/1 até a próxima reconstrução.",
+      "Regra que produziu a situação. nfe-status/2 deixa a interpretação de um catálogo de schemas mais novo substituir a recusa apenas na etapa XSD por um catálogo mais antigo; uma situação gravada antes continua com nfe-status/1 até a próxima reconstrução. cte-status/1 é a do CT-e e do CT-e OS (#560): protocolo e evento de cancelamento preservados.",
     ),
-  key: key.nullable(),
+  key: z.union([key, cteKey]).nullable(),
   reportedStatus: fiscalStatus,
   basis: z.literal("preserved-claims"),
   assurance: z.literal("unverified-origin"),
@@ -517,8 +719,43 @@ export const publicErrorStatus = {
   CANCEL_REASON_INVALID: 400,
   ISSUANCE_NOT_CANCELLABLE: 409,
   ISSUANCE_TRANSPORT_CHANGED: 409,
+  // #660: a method the public address (the Worker) does not forward (`DELETE`, `PUT`). The backend
+  // answers any other unrouted method as `NOT_FOUND` with `UNKNOWN_ROUTE`, as its 404 did before.
+  METHOD_NOT_ALLOWED: 405,
   UNAVAILABLE: 503,
 } as const;
+/**
+ * Machine-readable cause of a refusal (#660), beside `code`: `code` and the status stay the
+ * contract a client branches on, and `reason` says which check refused the request.
+ */
+export const publicErrorReasons = [
+  "MALFORMED_JSON",
+  "UNSUPPORTED_MEDIA_TYPE",
+  "BODY_REQUIRED",
+  "BODY_TOO_LARGE",
+  "URL_TOO_LONG",
+  "IDEMPOTENCY_KEY_REQUIRED",
+  "IDEMPOTENCY_KEY_INVALID",
+  "DUPLICATE_PARAMETER",
+  "UNKNOWN_PARAMETER",
+  "UNKNOWN_FIELD",
+  "REQUIRED",
+  "INVALID_TYPE",
+  "INVALID_FORMAT",
+  "INVALID_VALUE",
+  "BELOW_MINIMUM",
+  "ABOVE_MAXIMUM",
+  "ENVIRONMENT_REQUIRED",
+  "ENVIRONMENT_UNKNOWN",
+  "UNKNOWN_ROUTE",
+] as const;
+export type PublicErrorReason = (typeof publicErrorReasons)[number];
+/**
+ * Codes the API answers with `retryable: true`. A plan quota keeps the public `RATE_LIMITED`
+ * code with `retryable: false`: waiting a minute does not refill it.
+ */
+export const retryablePublicErrors = ["UNAVAILABLE", "RATE_LIMITED", "SOURCE_COOLDOWN"] as const;
+export type RetryablePublicError = (typeof retryablePublicErrors)[number];
 export const errorResponse = object({
   error: object({
     code: z.enum(
@@ -531,11 +768,16 @@ export const errorResponse = object({
     retryable: z.boolean(),
     /**
      * Request field that failed validation, as a dotted path (`taker.document`; `url` of a
-     * refused webhook destination, with `INVALID_REQUEST`).
+     * refused webhook destination, with `INVALID_REQUEST`; `files.0.sha256` with the item index).
      */
     field: z
       .string()
-      .regex(/^[A-Za-z][A-Za-z.]{0,79}$/)
+      .regex(/^[A-Za-z][A-Za-z0-9_.]{0,79}$/)
+      .optional(),
+    /** Which check refused the request (#660), beside `code`. */
+    reason: z
+      .enum(publicErrorReasons)
+      .describe("Causa da recusa, legível por máquina; `code` e o status continuam o contrato.")
       .optional(),
     /** Profile fields the issuance still needs (`NFSE_ROUTE_PROFILE_INCOMPLETE`). */
     missing: z
@@ -1152,8 +1394,16 @@ export const routes = {
   ),
   documentEvents: r(
     "/v1/documents/{documentId}/events",
-    get(documentPath, { ...smallPage, kind: z.enum(["event", "event-summary"]).optional() }),
-    page(object({ version: documentVersion, payload: nfePayload })),
+    get(documentPath, {
+      ...smallPage,
+      kind: z
+        .enum(["event", "event-summary"])
+        .optional()
+        .describe(
+          "event (padrão) traz os eventos completos; num CT-e ou CT-e OS, os de payload.kind transport-event. event-summary só existe na NF-e 55.",
+        ),
+    }),
+    page(object({ version: documentVersion, payload: z.union([nfePayload, ctePayload]) })),
   ),
   documentVersions: r(
     "/v1/documents/{documentId}/versions",
@@ -1270,7 +1520,11 @@ export const routes = {
     "/v1/capabilities",
     get({}, {}),
     object({
-      apiVersion: z.literal(apiVersion),
+      // A semver, not the literal: a literal made every older SDK refuse this read on each major (#659).
+      apiVersion: z
+        .string()
+        .regex(/^\d+\.\d+\.\d+$/)
+        .describe("Versão do contrato que a API responde; pode ser mais nova que a do SDK."),
       environment,
       models: z.array(documentModel),
       capabilities: z.array(text),
@@ -1457,12 +1711,21 @@ export function matchRoute(method: string, pathname: string) {
   }
   return null;
 }
+/** A query parameter sent more than once (#660): the transport answers `DUPLICATE_PARAMETER`. */
+export class DuplicateParameterError extends Error {
+  readonly parameter: string;
+  constructor(parameter: string) {
+    super("INVALID_REQUEST");
+    this.name = "DuplicateParameterError";
+    this.parameter = parameter;
+  }
+}
 export function parseRequest(method: string, url: URL, body: unknown) {
   const match = matchRoute(method, url.pathname);
   if (!match) return null;
   const query: Record<string, unknown> = {};
   for (const [name, value] of url.searchParams) {
-    if (Object.hasOwn(query, name)) throw new Error("INVALID_REQUEST");
+    if (Object.hasOwn(query, name)) throw new DuplicateParameterError(name);
     query[name] = ["limit", "from", "to"].includes(name)
       ? value.trim()
         ? Number(value)

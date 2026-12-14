@@ -44,12 +44,13 @@ function claims(document: NfeModel | undefined) {
     purpose: _purpose,
     nt2026008: _total,
     nt2026006: _paymentLink,
+    payment: _payment,
     products,
     ...rest
   } = document;
   return {
     ...rest,
-    products: products.map(({ nt2026008: _item, ...product }) => product),
+    products: products.map(({ nt2026008: _item, gtin: _gtin, ...product }) => product),
   };
 }
 /** Canonical interpretation used to detect disagreements for the same original bytes. */

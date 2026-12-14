@@ -294,10 +294,10 @@ it("explica que o registro de integração é gerido pela integração", () => {
     integrationRecordMessage(
       new ConvexError({ code: "INTEGRATION_RECORD", integration: "ERP Jatobá" }),
     ),
-  ).toMatch(/^Criado pela integração ERP Jatobá; gerencie pela integração\./);
+  ).toMatch(/^Criado pelo projeto ERP Jatobá; gerencie pelo sistema desse projeto\./);
   expect(
     integrationRecordMessage(new ConvexError({ code: "INTEGRATION_RECORD", integration: null })),
-  ).toMatch(/^Criado por uma integração/);
+  ).toMatch(/^Criado por um projeto/);
   expect(integrationRecordMessage(new ConvexError({ code: "NOT_FOUND" }))).toBeUndefined();
   expect(integrationRecordMessage(new Error("x"))).toBeUndefined();
 });

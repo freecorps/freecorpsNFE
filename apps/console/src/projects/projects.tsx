@@ -20,7 +20,16 @@ import { TabNav, tabLinkClass } from "../ui/tabs";
 import { CompanyGrants, type GrantSelection } from "./project-grants";
 import { Keys } from "./project-keys";
 import { useAsyncAction } from "../lib/async-action";
-import { type Props, type Project, errorText, Loading, text } from "./project-common";
+import {
+  organizationDraftScope,
+  sendDraft,
+  textVersion,
+  useFormDraft,
+  type DraftValues,
+} from "../lib/form-drafts";
+import { ShortDraftNotices } from "../lib/short-draft-notices";
+import { type Props, type Project, errorText, Loading } from "./project-common";
+import { PROJECTS_PAGE_SIZE, projectArgs, projectsListArgs } from "../lib/page-queries";
 
 type ProjectRow = FunctionReturnType<typeof api.projects.list>["page"][number];
 export function Projects({
@@ -29,14 +38,33 @@ export function Projects({
   projectId,
   section = "projects",
 }: Props & { projectId?: string; section?: string }) {
-  if (
-    !org.capabilities.manageIntegrations ||
-    !(section === "connect" || projectSections.some(([target]) => target === section))
-  )
+  // An unknown section is a missing page, not a permission matter.
+  if (!(section === "connect" || projectSections.some(([target]) => target === section)))
+    return (
+      <Page>
+        <div role="alert">
+          <PageHeader
+            title="Página não encontrada"
+            description="Confira o endereço ou escolha uma página no menu da organização."
+            actions={
+              <Link
+                className={buttonClass()}
+                to="/app/$organizationSlug"
+                params={{ organizationSlug: org.slug }}
+                activeOptions={{ exact: true }}
+              >
+                Voltar à organização
+              </Link>
+            }
+          />
+        </div>
+      </Page>
+    );
+  if (!org.capabilities.manageIntegrations)
     return (
       <Page>
         <PageHeader
-          title="Página indisponível para seu papel."
+          title="Página indisponível para seu papel"
           description="Escolha uma das páginas disponíveis no menu da organização."
         />
       </Page>
@@ -62,24 +90,37 @@ export function Projects({
     <ProjectList org={org} contextKey={contextKey} section={section} />
   );
 }
+const noProject: DraftValues<"project-create"> = { name: "", externalReference: "" };
 function ProjectList({ org, contextKey, section }: Props & { section: string }) {
   const { results, status, loadMore } = usePaginatedQuery(
     api.projects.list,
-    { organizationId: org.id, contextKey },
-    { initialNumItems: 20 },
+    projectsListArgs({ org, contextKey }),
+    { initialNumItems: PROJECTS_PAGE_SIZE },
   );
   const create = useMutation(api.projects.create),
     navigate = useNavigate();
   const { busy, error, run } = useAsyncAction(errorText);
+  // What the person typed survives a drop that unmounts the form (#673), only in this tab.
+  const draft = useFormDraft("project-create", organizationDraftScope(org), {
+    version: 0,
+    values: noProject,
+  });
+  // A send from before the drop, still without an answer: nothing to edit or resend until it comes.
+  const waiting = draft.saving && !busy;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    if (busy || draft.saving) return;
+    const values = draft.values,
+      page = window.location.pathname;
     await run(async () => {
-      const result = await create({
-        organizationId: org.id,
-        name: text(form, "name"),
-        externalReference: text(form, "reference"),
-      });
+      // Sending again with the same reference and name reopens the project instead of a duplicate.
+      const result = await sendDraft(
+        draft,
+        () => create({ organizationId: org.id, ...values }),
+        errorText,
+      );
+      // Opens the project only if the person still is on this page, even after a remount.
+      if (window.location.pathname !== page) return;
       await navigate({
         to: "/app/$organizationSlug/developer/$developerSection/$projectId",
         params: {
@@ -123,14 +164,14 @@ function ProjectList({ org, contextKey, section }: Props & { section: string }) 
   return (
     <Page>
       <PageHeader
-        eyebrow={`Integrações · ${projectSections.find(([target]) => target === section)?.[1] ?? "Projetos"}`}
-        title={section === "projects" ? "Projetos e integrações" : "Escolha um projeto"}
-        description="Um projeto representa um aplicativo integrador. As chaves de API e os webhooks dele só alcançam as empresas, os escopos e os ambientes concedidos ao projeto."
+        eyebrow={`Projetos · ${projectSections.find(([target]) => target === section)?.[1] ?? "Projetos"}`}
+        title={section === "projects" ? "Projetos" : "Escolha um projeto"}
+        description="Um projeto representa um sistema que chama a API. As chaves de API e os webhooks dele só alcançam as empresas, os escopos e os ambientes concedidos ao projeto."
         actions={<ConnectLink org={org} />}
       />
       <div className="gestao-grid">
         <Card
-          title="Projetos"
+          title="Projetos da organização"
           description="Abra um projeto para conceder empresas, criar chaves e cadastrar webhooks."
           flush
         >
@@ -159,15 +200,27 @@ function ProjectList({ org, contextKey, section }: Props & { section: string }) 
             <More status={status} loadMore={loadMore} />
           </div>
         </Card>
-        <Card title="Criar projeto" description="Um projeto por aplicativo que chama a API.">
-          <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+        <Card title="Criar projeto" description="Um projeto por sistema que chama a API.">
+          <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting}>
+            <ShortDraftNotices
+              draft={draft}
+              waiting={waiting ? "Aguardando o servidor confirmar a criação do projeto." : null}
+            />
             <FormField id="project-name" label="Nome do projeto">
-              <Input id="project-name" name="name" required maxLength={100} disabled={busy} />
+              <Input
+                id="project-name"
+                name="name"
+                required
+                maxLength={100}
+                value={draft.values.name}
+                onChange={(event) => draft.edit({ ...draft.values, name: event.target.value })}
+                disabled={busy || waiting}
+              />
             </FormField>
             {/* The server takes free text (trimmed, up to 80 characters, no control characters). */}
             <FormField
               id="project-reference"
-              label="Referência do aplicativo"
+              label="Referência do sistema"
               help="Texto livre de até 80 caracteres, único nesta organização, como erp-loja ou Portal de compras. Não muda depois de criada; criar de novo com a mesma referência e o mesmo nome reaproveita o projeto."
             >
               <Input
@@ -175,12 +228,22 @@ function ProjectList({ org, contextKey, section }: Props & { section: string }) 
                 name="reference"
                 required
                 maxLength={80}
-                disabled={busy}
+                value={draft.values.externalReference}
+                onChange={(event) =>
+                  draft.edit({ ...draft.values, externalReference: event.target.value })
+                }
+                disabled={busy || waiting}
               />
             </FormField>
             <Feedback error={error} />
             <div>
-              <Button type="submit" variant="primary" loading={busy} loadingLabel="Criando…">
+              <Button
+                type="submit"
+                variant="primary"
+                loading={busy}
+                loadingLabel="Criando…"
+                disabled={waiting}
+              >
                 Criar projeto
               </Button>
             </div>
@@ -217,7 +280,7 @@ function ProjectContext({
   projectId,
   section,
 }: Props & { projectId: string; section: string }) {
-  const project = useQuery(api.projects.get, { organizationId: org.id, projectId, contextKey });
+  const project = useQuery(api.projects.get, projectArgs({ org, contextKey }, projectId));
   const [companyId, select] = useState(""),
     [saved, setSaved] = useState("");
   if (project === undefined)
@@ -230,13 +293,14 @@ function ProjectContext({
     return (
       <Page>
         <PageHeader
-          title="Projeto indisponível."
+          title="Projeto indisponível"
           description="Confira o endereço ou solicite acesso à organização."
           actions={
             <Link
               className="ui-button ui-button--secondary"
               to="/app/$organizationSlug/developer/$developerSection"
               params={{ organizationSlug: org.slug, developerSection: "projects" }}
+              activeOptions={{ exact: true }}
             >
               Ver os projetos
             </Link>
@@ -300,7 +364,7 @@ function ProjectDetail({
       <PageHeader
         eyebrow={
           <>
-            Integração · Referência <span className="ui-mono">{project.externalReference}</span>
+            Projeto · Referência <span className="ui-mono">{project.externalReference}</span>
           </>
         }
         title={project.name}
@@ -364,17 +428,30 @@ function ProjectSettings({ org, project }: { org: Organization; project: Project
     change = useAsyncAction(errorText);
   const [confirming, setConfirming] = useState(false);
   const stateArea = useRef<HTMLDivElement>(null);
+  // The new name survives a drop (#673); another session's rename meanwhile is a conflict. The
+  // draft follows the saved name, not the project version, which deactivating also moves.
+  const draft = useFormDraft("project-name", organizationDraftScope(org, project.id), {
+    version: textVersion(project.name),
+    values: { name: project.name },
+  });
+  const waiting = draft.saving && !busy;
   async function rename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    if (busy || draft.saving || draft.conflict) return;
+    const { name } = draft.values;
     await run(() =>
-      update({
-        organizationId: org.id,
-        projectId: project.id,
-        name: text(form, "name"),
-        state: project.state,
-        expectedVersion: project.version,
-      }),
+      sendDraft(
+        draft,
+        () =>
+          update({
+            organizationId: org.id,
+            projectId: project.id,
+            name,
+            state: project.state,
+            expectedVersion: project.version,
+          }),
+        errorText,
+      ),
     );
   }
   function setState(state: Project["state"]) {
@@ -395,7 +472,13 @@ function ProjectSettings({ org, project }: { org: Organization; project: Project
   return (
     <div className="gestao-grid gestao-grid--even">
       <Card title="Configuração do projeto">
-        <form className="ui-form" onSubmit={rename} aria-busy={busy}>
+        <form className="ui-form" onSubmit={rename} aria-busy={busy || waiting}>
+          <ShortDraftNotices
+            draft={draft}
+            subject="o nome do projeto"
+            field={{ key: "name", label: "Nome do projeto" }}
+            waiting={waiting ? "Aguardando o servidor salvar o nome do projeto." : null}
+          />
           <FormField
             id="edit-project-name"
             label="Nome do projeto"
@@ -408,15 +491,21 @@ function ProjectSettings({ org, project }: { org: Organization; project: Project
             <Input
               {...controlProps("edit-project-name", undefined, true)}
               name="name"
-              defaultValue={project.name}
+              value={draft.values.name}
+              onChange={(event) => draft.edit({ name: event.target.value })}
               required
               maxLength={100}
-              disabled={busy}
+              disabled={busy || waiting}
             />
           </FormField>
           <Feedback error={error} />
           <div>
-            <Button type="submit" loading={busy} loadingLabel="Salvando…">
+            <Button
+              type="submit"
+              loading={busy}
+              loadingLabel="Salvando…"
+              disabled={waiting || !!draft.conflict}
+            >
               Salvar nome
             </Button>
           </div>
@@ -456,7 +545,7 @@ function ProjectSettings({ org, project }: { org: Organization; project: Project
         open={confirming}
         onOpenChange={setConfirming}
         title={`Desativar ${project.name}?`}
-        description="Todas as chaves de API deste projeto deixam de funcionar imediatamente. Reativar o projeto não as recupera; os aplicativos precisarão de chaves novas."
+        description="Todas as chaves de API deste projeto deixam de funcionar imediatamente. Reativar o projeto não as recupera; os sistemas precisarão de chaves novas."
         confirmLabel="Desativar projeto"
         cancelLabel="Manter ativo"
         busyLabel="Desativando…"

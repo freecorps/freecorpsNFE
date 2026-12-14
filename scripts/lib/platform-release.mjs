@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve, relative } from "node:path";
-import { isProjectRepository } from "./repository.mjs";
+import { isProjectRepository, LOCAL_REPOSITORY } from "./repository.mjs";
 import { probeHash } from "./validation-deploy.mjs";
 import { smokeFailureDetails, smokeDiagnosticText } from "./smoke-diagnostic.mjs";
 import { subprocessFailureDetails } from "./publication-subprocess.mjs";
@@ -236,11 +236,15 @@ export function releaseWorker(target, root) {
       pattern: new URL(origin).hostname,
       custom_domain: true,
     })),
+    // UPTIME_DISPATCH_TOKEN stays out of `required`: the owner sets it on the Worker, and until
+    // then the Cron Trigger does nothing (docs/operacao/monitoramento.md#site-fora-do-ar).
     secrets: { required: ["AUTH_PROXY_SECRET"] },
+    triggers: { crons: ["*/5 * * * *"] },
     vars: {
       BACKEND_SITE_URL: target.site,
       CONSOLE_ORIGIN: target.frontend,
       API_ORIGIN: target.api,
+      UPTIME_REPOSITORY: LOCAL_REPOSITORY,
     },
     assets: {
       directory: resolve(root, ".selfhost/hosted/dist"),
@@ -250,6 +254,7 @@ export function releaseWorker(target, root) {
       // `/docs/*` also covers `/docs/404`, which Wrangler refuses as a redundant rule.
       run_worker_first: [
         "/api/auth/*",
+        "/api/errors",
         "/v1/*",
         "/health",
         "/",

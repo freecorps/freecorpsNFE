@@ -52,6 +52,14 @@ export function normalizeNfe(parsed: ParsedNfe): NormalizedNfe {
         totals: taxes(doc.totals, "total"),
         // NT 2026.008: vProdLiqTot and vICMSPrevisto are 13v2, vUnComLiq 11v0-10, like vUnCom.
         nt2026008: { vProdLiqTot: optional(doc.nt2026008.vProdLiqTot, FIELD_SCALES.amount) },
+        // vPag and vTroco are TDec_1302, like vNF.
+        payment: {
+          detPag: doc.payment.detPag.map((detail) => ({
+            ...detail,
+            vPag: exact(detail.vPag, FIELD_SCALES.amount),
+          })),
+          vTroco: optional(doc.payment.vTroco, FIELD_SCALES.amount),
+        },
         products: doc.products.map((item) => ({
           ...item,
           quantity: exact(item.quantity, FIELD_SCALES.quantity),

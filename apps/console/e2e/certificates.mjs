@@ -62,7 +62,7 @@ await withLocalBrowser(root, "certificates", async () => {
     await page.getByLabel("Senha", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Criar conta", exact: true }).click();
     await page
-      .getByText("Se ainda não houver uma conta com este e-mail", { exact: false })
+      .getByText("Procure o código de verificação de oito dígitos", { exact: false })
       .waitFor();
     const mails = await rpc("query", "mail:inbox", { email });
     await page.goto(`${site}/verify-email`);
@@ -114,7 +114,7 @@ await withLocalBrowser(root, "certificates", async () => {
       report.scenarios.push("baseline-company");
     } else {
       await page
-        .getByText("Nenhum certificado enviado para esta empresa.", { exact: true })
+        .getByText("Nenhum certificado enviado para esta empresa", { exact: true })
         .waitFor();
       await capture("empty-desktop");
       const material = syntheticCertificate();

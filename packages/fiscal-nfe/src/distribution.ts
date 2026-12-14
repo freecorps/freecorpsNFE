@@ -4,20 +4,19 @@
  * que a captura carregue só o XML protegido e o XSD, sem a verificação de assinatura (xml-crypto)
  * nem a normalização de `processNfe`. A entrada principal continua reexportando tudo.
  */
-import { gunzipSync } from "node:zlib";
-import { createHash } from "node:crypto";
 import { normalizeCnpj, validateAccessKey } from "@freecorps/fiscal-core";
-import { child, children, decodeXml, dom, fail, NFE_NS, serialize, text, value } from "./xml.js";
+import { child, decodeXml, dom, fail, NFE_NS, serialize, text, value } from "./xml.js";
 import { validateDistributionSchema } from "./schema.js";
+import {
+  DISTRIBUTION_LIMITS,
+  normalizeNsu,
+  readDistributionAnswer,
+  type DistributionEnvelope,
+  type DistributionResponse,
+} from "./distributionEnvelopes.js";
 
+export { DISTRIBUTION_LIMITS, normalizeNsu, type DistributionEnvelope, type DistributionResponse };
 export const DISTRIBUTION_VERSION = "nfe-distribution/1";
-export const DISTRIBUTION_LIMITS = {
-  response: 2 * 1024 * 1024,
-  envelope: 2 * 1024 * 1024,
-  expanded: 16 * 1024 * 1024,
-  ratio: 200,
-  envelopes: 50,
-} as const;
 export const DISTRIBUTION_ENDPOINTS = {
   sandbox: "https://hom1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx",
   production: "https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx",
@@ -34,28 +33,6 @@ export type DistributionRequest = {
   | { mode: "consChNFe"; accessKey: string; nsu?: never }
 );
 export type DistributionMode = NonNullable<DistributionRequest["mode"]>;
-/**
- * `eventType` is the `tpEvento` of a `resEvento` or `procEventoNFe` envelope, read without
- * depending on the parser accepting that event (#29); `null` for any other envelope or when the
- * field is missing or out of the `^\d{6}$` format.
- */
-export type DistributionEnvelope = {
-  nsu: string;
-  schema: string;
-  xml: Uint8Array;
-  sha256: string;
-  eventType: string | null;
-};
-export type DistributionResponse = {
-  status: string;
-  lastNsu: string | null;
-  maxNsu: string | null;
-  envelopes: DistributionEnvelope[];
-};
-export function normalizeNsu(input: string): string {
-  if (!/^\d{1,15}$/.test(input)) return fail("DISTRIBUTION_NSU_INVALID");
-  return input.padStart(15, "0");
-}
 export function distributionRequest(input: DistributionRequest) {
   const cnpj = normalizeCnpj(input.cnpj);
   if (!cnpj || cnpj !== input.cnpj) return fail("DISTRIBUTION_CNPJ_INVALID");
@@ -107,67 +84,7 @@ export function parseDistribution(
   validateDistributionSchema(serialize(root), "retDistDFeInt");
   if (text(root, "tpAmb") !== (environment === "production" ? "1" : "2"))
     return fail("DISTRIBUTION_ENVIRONMENT_MISMATCH");
-  const last = value(root, "ultNSU", true),
-    max = value(root, "maxNSU", true);
-  const status = text(root, "cStat");
-  const batch = child(root, "loteDistDFeInt", true);
-  const docs = batch ? children(batch, "docZip") : [];
-  if (docs.length > DISTRIBUTION_LIMITS.envelopes || (status !== "138" && docs.length))
-    return fail("DISTRIBUTION_RESPONSE_INVALID");
-  if (
-    (status === "137" || status === "138") &&
-    (!last || !max || (status === "138" && !docs.length))
-  )
-    return fail("DISTRIBUTION_RESPONSE_INVALID");
-  const lastNsu = last ? normalizeNsu(last) : null,
-    maxNsu = max ? normalizeNsu(max) : null;
-  if (lastNsu && maxNsu && lastNsu > maxNsu) return fail("DISTRIBUTION_RESPONSE_INVALID");
-  let expanded = 0;
-  const seen = new Set<string>();
-  const envelopes = docs.map((node): DistributionEnvelope => {
-    const schema = node.getAttribute("schema");
-    if (!schema?.trim()) return fail("DISTRIBUTION_RESPONSE_INVALID");
-    const nsu = normalizeNsu(node.getAttribute("NSU") ?? "");
-    if (seen.has(nsu)) return fail("DISTRIBUTION_DUPLICATE_NSU");
-    seen.add(nsu);
-    const encoded = (node.textContent ?? "").replace(/\s/g, "");
-    if (
-      !encoded ||
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)
-    )
-      return fail("DISTRIBUTION_BASE64_INVALID");
-    const compressed = Buffer.from(encoded, "base64");
-    let xml: Buffer;
-    try {
-      xml = gunzipSync(compressed, {
-        maxOutputLength: Math.min(
-          DISTRIBUTION_LIMITS.envelope,
-          compressed.length * DISTRIBUTION_LIMITS.ratio,
-          DISTRIBUTION_LIMITS.expanded - expanded,
-        ),
-      });
-    } catch {
-      return fail("DISTRIBUTION_EXPANSION_LIMIT_OR_INVALID_GZIP");
-    }
-    expanded += xml.length;
-    const decoded = decodeXml(xml);
-    return {
-      nsu,
-      schema,
-      xml,
-      sha256: createHash("sha256").update(xml).digest("hex"),
-      eventType: envelopeEventType(decoded),
-    };
-  });
-  if (
-    envelopes.some(
-      (e, i) =>
-        (i > 0 && e.nsu <= envelopes[i - 1]!.nsu) ||
-        (mode !== "consChNFe" && lastNsu !== null && e.nsu > lastNsu),
-    )
-  )
-    return fail("DISTRIBUTION_SEQUENCE_INVALID");
-  return { status, lastNsu, maxNsu, envelopes };
+  return readDistributionAnswer(root, NFE_NS, envelopeEventType, mode !== "consChNFe");
 }
 // Root of an event envelope, after the optional declaration and comments. Only these are parsed
 // again, so a 2 MiB `procNFe` does not pay a second DOM to answer `null`. A comment body cannot

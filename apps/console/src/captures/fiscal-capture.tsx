@@ -1,12 +1,12 @@
+import { errorCode, messageForError } from "../lib/errors";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { api } from "../../../../platform/convex/_generated/api";
 import { ActionFailure, useNow } from "../lib/product-components";
 import { TermsLink, TermsText, archivedTerms, termsDate } from "../terms/capture-terms";
-import { formatDateTime } from "../lib/format";
+import { formatBrasiliaDate, formatDateTime } from "../lib/format";
 import { releaseFailureText } from "../../../../platform/convex/lib/captureMessages";
 import {
   Button,
@@ -21,8 +21,18 @@ import {
 } from "../ui";
 
 export type ReleaseStatus = FunctionReturnType<typeof api.captureRelease.status>;
-const errorMessage = (e: unknown) =>
-  releaseFailureText(e instanceof ConvexError ? String(e.data?.code) : "");
+/** Sem texto da captura para o código, sessão e plano vêm da tabela comum. */
+const errorMessage = (e: unknown) => {
+  const text = releaseFailureText(errorCode(e));
+  return text !== releaseFailureText("")
+    ? text
+    : messageForError(
+        e,
+        {},
+        "Não foi possível concluir a ação. Confira sua conexão e tente novamente.",
+        text,
+      );
+};
 const intervals = [1, 2, 4, 6, 12, 24];
 const hoursLabel = (hours: number) => (hours === 1 ? "1 hora" : `${hours} horas`);
 /** What the minimum interval means, in the words of the issue (#432). */
@@ -262,10 +272,6 @@ function AcceptedTerms({
   );
 }
 
-const brasiliaDay = new Intl.DateTimeFormat("pt-BR", {
-  dateStyle: "short",
-  timeZone: "America/Sao_Paulo",
-});
 /**
  * New terms for a release that holds (#428): until the deadline the capture goes on; past it, the
  * queries wait for the acceptance. Owners and admins read the new text and accept it here; the
@@ -288,7 +294,7 @@ function TermsUpdate({
     [failure, setFailure] = useState<{ message: string } | null>(null);
   const termsShown = archivedTerms[update.version] !== undefined;
   // The deadline is the midnight in Brasília that ends its last day, whatever the reader's zone.
-  const deadline = brasiliaDay.format(update.deadline - 1);
+  const deadline = formatBrasiliaDate(update.deadline - 1);
   // The server returns the deadline, not whether it passed: its query never reads the clock.
   const expired = useNow(update.deadline) >= update.deadline;
   async function submit() {

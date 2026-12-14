@@ -212,5 +212,10 @@ export function deploymentSwitches() {
     coldArchive: process.env.FNFE_COLD_ARCHIVE ?? null,
     /** `FNFE_USAGE_LANES`: anything but `off` spreads reservations over the lanes. */
     usageLanes: process.env.FNFE_USAGE_LANES !== "off",
+    /**
+     * `FNFE_CAPACITY_LANES`: anything but `off` spreads the capacity totals over lanes and the
+     * concurrency leases over numbered slots (#579).
+     */
+    capacityLanes: process.env.FNFE_CAPACITY_LANES !== "off",
   };
 }

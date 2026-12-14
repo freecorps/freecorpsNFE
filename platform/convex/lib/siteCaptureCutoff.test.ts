@@ -71,7 +71,7 @@ describe("continuidade da captura em Produção", () => {
         environment: "production",
       }))!;
     const home = (who: Awaited<ReturnType<typeof person>>, organizationId: Id<"organizations">) =>
-      who.query(api.consoleHome.summary, {
+      who.query(api.consoleHome.alerts, {
         organizationId,
         monthStart: Date.now() - 86_400_000,
         asOf: Date.now(),

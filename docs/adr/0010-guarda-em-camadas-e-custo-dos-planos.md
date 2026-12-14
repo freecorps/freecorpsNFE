@@ -260,7 +260,7 @@ Resolve a antiga pendência 5
 
 Implementada na fase D2, com a decisão 11: `notes` no catálogo do Gratuito,
 contada pela unidade Documento de Produção e conferida na admissão
-([USAGE.md](../plataforma/USAGE.md#cota-de-notas-do-gratuito)).
+([USAGE.md](../plataforma/USAGE.md#cota-de-notas-do-essencial)).
 
 Lote NFS-e ([#649](https://github.com/freecorps/freecorpsNFE-arquivo/issues/649)):
 cada arquivo admitido reserva uma nota provisória, mas um lote NFS-e publica
@@ -450,6 +450,27 @@ gravada. Um blob ausente, com hash errado ou com referência parcial responde
   preenche;
 - o worker de projeção fiscal, inclusive o `snapshot` da evidência, conferido
   por `snapshotSha256` quando a linha não o tiver.
+
+Nota de 11/12/2026 (#650): o resumo de importação na REST não exige mais o
+segundo plano igual. Ele muda a cada arquivo que o lote processa, e as três
+divergências respondiam 503 a quem acompanhava o lote. A
+resposta sai quando o segundo plano ainda pede, com a mesma chave, cada versão
+e blob que o primeiro leu (`sameNeeds` em `documentContentNode.ts`); dados e
+versões novas podem divergir, e a resposta é o lote como a primeira seleção o
+viu. A segunda query continua conferindo o acesso, e uma recusa ali vence o
+retrato. Os demais leitores mantêm o plano igual.
+
+Nota de 11/12/2026 (#640): na REST de documentos e de importação, o passo 2
+só existe quando o plano pede um blob. Sem blob, a própria query monta a
+resposta com as partes que leu em linha, na mesma transação que conferiu o
+acesso (`selection` em `lib/documentRender.ts`), e a rota responde sem
+chamar a action Node. Com blob, a rota paga uma seleção a mais antes da
+action, que ainda seleciona, lê, monta e confirma com a segunda seleção como
+antes. A seleção da rota não vai à action como argumento: num plano misto,
+as partes em linha podem passar do limite de argumentos. Página sem
+conteúdo, como os eventos de uma nota sem eventos, e versão sem blob deixam
+de pagar a action. Conteúdo em linha acima de `QUERY_RENDER_CHARS` vai à
+action, como antes.
 
 A listagem e o número das notas de um lote vêm do `card`. O DANFE sabe pelo
 `card.cancellation` quais eventos são cancelamentos com resposta da SEFAZ.
@@ -760,3 +781,47 @@ As demais não estão decididas.
 - Converter as cotas dos planos pagos para notas.
 - Limitar a guarda a um mês; o dono considerou e escolheu as camadas
   ([#642](https://github.com/freecorps/freecorpsNFE-arquivo/issues/642)).
+
+## Emenda de 11/12/2026 (#708)
+
+Decidida pelo dono do projeto em 11/12/2026. O texto acima fica como foi
+decidido; esta emenda diz o que mudou nos planos, e o que ela não cita
+continua valendo.
+
+- **O "Gratuito" das decisões 4, 10 e 11 e do restante desta ADR passa a ser o
+  Sandbox** (chave interna `free`): R$ 0, sem vencimento, só Sandbox, com
+  `notes: 0`. Nenhuma entrada nova em Produção (importação, captura ou emissão
+  NFS-e) é admitida; a recusa é `PLAN_REQUIRED`. As cotas e a capacidade do
+  Sandbox são as do antigo Gratuito, o subsídio de R$ 17,00 continua e a
+  guarda quente dele continua de 3 meses (decisão 3).
+- **A cota de 100 notas novas por mês em Produção (decisão 10) passa para o
+  Essencial**, plano novo (chave `essential`) de R$ 50,00 por mês no cartão,
+  com as demais cotas e a capacidade do antigo Gratuito, sem subsídio e com a
+  guarda quente de 12 meses dos planos pagos. A soma de importação e captura, a
+  unidade Documento e a definição de nota (decisão 11) não mudam.
+- **O preço anual do Essencial, R$ 500 (12 meses pelo preço de 10, decisão 9),
+  está decidido e não está à venda.** Entra numa PR seguinte, com o desenho do
+  upgrade do anual do Essencial.
+- Plano gravado antes da mudança mantém os limites gravados na linha
+  (`usagePlans`). O custo do Essencial a R$ 50 está em
+  [PLATFORM-COSTS.md](../plataforma/PLATFORM-COSTS.md#resultado-condicional-com-um-bucket).
+
+## Emenda de 11/12/2026 (#720)
+
+Pedida pelo dono do projeto na #720. A emenda anterior deixou o anual do
+Essencial decidido e fora de venda; esta o põe à venda e amplia o upgrade da
+decisão 9, que o texto acima descreve só do Intermediário para o Grande.
+
+- **O Essencial anual é vendido a R$ 500** (12 meses pelo preço de 10), pelo
+  preço anual `fnfe_plan_essential_annual_brl`. Sem esse preço no Stripe, o
+  anual do Essencial é recusado antes da cobrança.
+- **O upgrade do anual vai a qualquer tier acima do que o termo tem no mês**:
+  do Essencial ao Intermediário ou ao Grande, e do Intermediário ao Grande. O
+  preço é a regra da decisão 9 com o preço anual do tier de partida:
+  (anual do destino − anual do tier do mês) / 12 por mês restante, com o
+  corrente inteiro.
+- **Um termo pode subir mais de uma vez.** Cada upgrade é uma cobrança
+  própria, com os 7 dias de arrependimento dela; "Desfazer upgrade" volta o
+  último, e uma rescisão fora dos 7 dias da cobrança anual devolve inteiros
+  os upgrades ainda nos 7 dias, do último ao primeiro. Os meses usados
+  continuam pesados pelo preço mensal cheio do tier de cada mês.

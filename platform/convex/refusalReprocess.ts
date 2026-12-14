@@ -16,6 +16,7 @@ import { findCompany } from "./lib/companyAccess";
 import { consoleProject, ensureConsoleProject } from "./lib/projectAccess";
 import {
   NFE_PARSER_VERSION,
+  CURRENT_PARSERS,
   PROCESSOR_VERSION,
   refusalTask,
   reprocessTask,
@@ -176,7 +177,7 @@ async function olderRefusal(
     latest.publishedAt === undefined ||
     latest.entryIndex !== undefined ||
     !TECHNICAL_REFUSALS.has(latest.code) ||
-    latest.parserVersion === NFE_PARSER_VERSION
+    CURRENT_PARSERS.has(latest.parserVersion)
   )
     return null;
   return (await busy(ctx, op, artifact)) ? "busy" : "candidate";

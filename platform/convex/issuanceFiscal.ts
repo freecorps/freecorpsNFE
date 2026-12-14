@@ -27,6 +27,7 @@ import {
   deny,
   limitOrganizationAction,
   requireMembership,
+  requireRecentLogin,
   type CustodyOption,
 } from "./lib/organizationAccess";
 import { closureOf } from "./lib/organizationClosure";
@@ -272,6 +273,7 @@ export const enable = mutation({
   handler: async (ctx, args) => {
     const { membership, company } = await memberCompany(ctx, args);
     if (!manager(membership)) return deny("SCOPE_DENIED");
+    await requireRecentLogin(ctx);
     await limitOrganizationAction(ctx, "issuance-release", args.organizationId);
     if (baseEnvironment() !== "sandbox" || !fiscalIssuanceEnabled())
       return deny("ISSUANCE_RELEASE_UNAVAILABLE");

@@ -354,6 +354,11 @@ describe("Organização arquivada: o que continua permitido (ADR 0009, §2)", ()
         state,
         archivedAt: state === "archived" ? NOW - DAY : null,
       });
+      // The console reads the same standing with the organization's context (#621).
+      const slug = (await f.t.run((ctx) => ctx.db.get("organizations", org)))!.slug;
+      expect(
+        (await client.query(api.organizations.context, { slug, contextKey: "k" }))?.custody,
+      ).toEqual(await client.query(api.archiveNotice.status, { organizationId: org }));
       await expect(
         client.query(api.consoleHome.summary, {
           organizationId: org,

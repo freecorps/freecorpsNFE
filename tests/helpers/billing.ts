@@ -4,6 +4,7 @@ import { api, internal } from "../../platform/convex/_generated/api";
 import { platformTest, person } from "./platform";
 import type { CatalogPrices } from "../../platform/convex/lib/billingStripe";
 import { addMonths, termEndsAt } from "../../platform/convex/lib/annualTerms";
+import { PLATFORM_PLANS } from "../../platform/convex/lib/planCatalog";
 
 /**
  * Fixtures of the card subscription suites through Stripe (#556): a synthetic Stripe API answered
@@ -38,7 +39,19 @@ export function useStripeKeys() {
 }
 
 export type Json = Record<string, unknown>;
+/** The fake's monthly price and product of each paid tier, as `PRICES`. */
+const MONTHLY_PRICE = {
+  essential: "price_essential",
+  intermediate: "price_int",
+  large: "price_large",
+};
+const MONTHLY_PRODUCT = {
+  essential: "prod_essential",
+  intermediate: "prod_int",
+  large: "prod_large",
+};
 export const PRICES: CatalogPrices = {
+  essential: { priceId: "price_essential", productId: "prod_essential" },
   intermediate: { priceId: "price_int", productId: "prod_int" },
   large: { priceId: "price_large", productId: "prod_large" },
 };
@@ -56,6 +69,7 @@ export const price = (id: string, lookup: string, amount: number, interval = "mo
 export const YEARLY_PRICES = [
   price("price_int_year", "fnfe_plan_intermediate_annual_brl", 149000, "year"),
   price("price_large_year", "fnfe_plan_large_annual_brl", 499000, "year"),
+  price("price_essential_year", "fnfe_plan_essential_annual_brl", 50000, "year"),
 ];
 
 /** A minimal Stripe: what the platform calls, what it sent, and failures on demand. */
@@ -80,6 +94,7 @@ export function fakeStripe() {
     invoices: [] as Json[],
     charges: new Map<string, Json>(),
     prices: [
+      price("price_essential", "fnfe_plan_essential_monthly_brl", 5000),
       price("price_int", "fnfe_plan_intermediate_monthly_brl", 14900),
       price("price_large", "fnfe_plan_large_monthly_brl", 49900),
     ] as Json[],
@@ -190,7 +205,7 @@ export function fakeStripe() {
      */
     subscribe(
       customer: string,
-      tier: "intermediate" | "large",
+      tier: "essential" | "intermediate" | "large",
       periodEnd?: number,
       anchor = s(Date.now()) * 1000,
     ) {
@@ -209,7 +224,7 @@ export function fakeStripe() {
           data: [
             {
               id: "si_1",
-              price: tier === "large" ? "price_large" : "price_int",
+              price: MONTHLY_PRICE[tier],
               current_period_end: s(periodEnd ?? addMonths(anchor, 1)),
             },
           ],
@@ -264,8 +279,8 @@ export const startInvoice = (
         pricing: {
           type: "price_details",
           price_details: {
-            price: tier === "large" ? "price_large" : "price_int",
-            product: tier === "large" ? "prod_large" : "prod_int",
+            price: MONTHLY_PRICE[tier as keyof typeof MONTHLY_PRICE],
+            product: MONTHLY_PRODUCT[tier as keyof typeof MONTHLY_PRODUCT],
           },
         },
       },
@@ -300,7 +315,11 @@ export const cycleInvoice = (
   ...fields,
 });
 export const yearlyPriceOf = (tier: string) =>
-  tier === "large" ? "price_large_year" : "price_int_year";
+  tier === "large"
+    ? "price_large_year"
+    : tier === "essential"
+      ? "price_essential_year"
+      : "price_int_year";
 /**
  * The first invoice of an annual Checkout (ADR 0012, slice 2b): the whole year charged at the
  * signing, the yearly line from `start`, the subscription's anchor, to the same day and time a
@@ -312,7 +331,7 @@ export const annualStartInvoice = (
   organizationId: string,
   {
     tier = "intermediate",
-    amount = tier === "large" ? 499000 : 149000,
+    amount = PLATFORM_PLANS[tier as "intermediate"].annualCents,
     start = s(Date.now()) * 1000,
     end = termEndsAt(start),
     paidAt = Date.now(),
@@ -454,7 +473,10 @@ export async function processEvents(f: Fixture) {
   for (const event of pending)
     await f.t.action(internal.billing.processEvent, { eventId: event._id });
 }
-export async function startCard(f: Fixture, tier: "intermediate" | "large" = "intermediate") {
+export async function startCard(
+  f: Fixture,
+  tier: "essential" | "intermediate" | "large" = "intermediate",
+) {
   const { url } = await f.owner.action(api.billing.checkout, {
     organizationId: f.organizationId,
     tier,
@@ -462,4 +484,26 @@ export async function startCard(f: Fixture, tier: "intermediate" | "large" = "in
   });
   const customer = (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))!.customerId;
   return { url, customer };
+}
+/**
+ * Holds the next reading of the subscription list: Stripe answers with what it has now, and the
+ * conference gets the answer only after `release`, as a request that took longer.
+ */
+export function holdNextSubscriptionList() {
+  const stripe = globalThis.fetch;
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let read!: () => void;
+  const reading = new Promise<void>((resolve) => (read = resolve));
+  let held = false;
+  vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
+    const response = await stripe(input, init);
+    if (held || new URL(String(input)).pathname !== "/v1/subscriptions") return response;
+    held = true;
+    const body = await response.json();
+    read();
+    await released;
+    return Response.json(body);
+  });
+  return { reading, release };
 }

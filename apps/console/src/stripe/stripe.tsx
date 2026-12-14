@@ -103,7 +103,7 @@ export function StripeConnections({
     <>
       <Card
         title="Stripe"
-        description="Emita NFS-e a cada cobrança paga no Stripe. O Stripe chama a plataforma direto: o aplicativo não precisa escutar o Stripe nem guardar os dados fiscais do cliente."
+        description="Emita NFS-e a cada cobrança paga no Stripe. O Stripe chama a plataforma direto: o seu sistema não precisa escutar o Stripe nem guardar os dados fiscais do cliente."
         actions={
           <Button
             variant="primary"
@@ -143,7 +143,7 @@ export function StripeConnections({
               <EmptyState
                 icon="layers"
                 headingLevel={3}
-                title="Nenhuma conexão Stripe neste projeto."
+                title="Nenhuma conexão Stripe neste projeto"
                 description="Crie uma conexão para uma empresa e um ambiente; o passo a passo mostra o que fazer no painel do Stripe."
               />
             }

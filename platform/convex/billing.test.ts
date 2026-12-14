@@ -3,6 +3,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { activateCatalogPlan } from "./lib/planCore";
+import { conferenceOf } from "./lib/billingCore";
 import {
   OCT,
   NOV,
@@ -26,8 +27,11 @@ import {
   processEvents,
   serverNow,
   startCard,
+  holdNextSubscriptionList,
   type Fixture,
 } from "../../tests/helpers/billing";
+import { chunked } from "../../tests/helpers/http";
+import { MAX_EVENT_BYTES } from "./lib/stripeValues";
 
 /**
  * Card subscriptions through Stripe (#556): the card portal, permissions and isolation,
@@ -52,6 +56,64 @@ describe("portal de cartão e faturas", () => {
       expect(call.params.get("customer")).toBe(customer);
       expect(call.params.get("expand[0]")).toBe("configuration");
     }
+  });
+
+  it("limita cada gestor a cinco aberturas por minuto, sem afetar outro gestor", async () => {
+    const f = await fixture();
+    await startCard(f);
+    const admin = await person(f.t, f.organizationId, "admin");
+    const open = (manager: typeof admin) =>
+      code(manager.action(api.billing.portal, { organizationId: f.organizationId }));
+    for (let i = 0; i < 5; i++) expect(await open(f.owner)).toBe("OK");
+    expect(await open(f.owner)).toBe("RATE_LIMITED");
+    // The refused call never reaches Stripe.
+    expect(f.fake.sent("/v1/billing_portal/sessions")).toHaveLength(5);
+    expect(await open(admin)).toBe("OK");
+    // Abandoning and changing the renewal have budgets of their own, per person.
+    for (let i = 0; i < 5; i++)
+      expect(
+        await code(
+          f.owner.action(api.billing.abandonCheckout, { organizationId: f.organizationId }),
+        ),
+      ).toBe("OK");
+    expect(
+      await code(f.owner.action(api.billing.abandonCheckout, { organizationId: f.organizationId })),
+    ).toBe("RATE_LIMITED");
+  });
+
+  it("limita checkout e mudança de renovação por gestor, cada um no próprio orçamento", async () => {
+    const f = await fixture();
+    const start = () =>
+      code(
+        f.owner.action(api.billing.checkout, {
+          organizationId: f.organizationId,
+          tier: "intermediate",
+          key: "limit-checkout-key",
+        }),
+      );
+    // The same intention answers the open session; each call still spends the budget.
+    for (let i = 0; i < 5; i++) expect(await start()).toBe("OK");
+    expect(await start()).toBe("RATE_LIMITED");
+    expect(f.fake.sent("/v1/checkout/sessions")).toHaveLength(1);
+    const g = await fixture();
+    const { customer } = await startCard(g);
+    const sub = g.fake.subscribe(customer, "intermediate");
+    g.fake.invoice(startInvoice(customer, sub.id, g.organizationId, 14900));
+    await deliver(g, { type: "invoice.paid", data: { object: { id: "in_1", customer } } });
+    await processEvents(g);
+    const change = (value: "cancel" | "resume") =>
+      code(
+        g.owner.action(api.billing.changeRenewal, {
+          organizationId: g.organizationId,
+          change: value,
+        }),
+      );
+    for (let i = 0; i < 5; i++)
+      expect(await change(i % 2 ? "resume" : "cancel")).not.toBe("RATE_LIMITED");
+    const sent = g.fake.state.calls.length;
+    expect(await change("cancel")).toBe("RATE_LIMITED");
+    // The refusal comes before any call to Stripe.
+    expect(g.fake.state.calls).toHaveLength(sent);
   });
 
   it.each([
@@ -121,6 +183,19 @@ describe("cartão sem configuração", () => {
     vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "");
     vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", "");
     expect(await f.billing()).toMatchObject({ card: false, account: null, checkout: null });
+  });
+
+  it("billing:overview diz se o catálogo de planos está ligado, com ou sem cartão (#761)", async () => {
+    const f = await fixture();
+    expect(await f.billing()).toMatchObject({ card: true, catalog: true });
+    await f.t.run(async (ctx) => {
+      const settings = await ctx.db.query("platformPlanSettings").first();
+      await ctx.db.patch("platformPlanSettings", settings!._id, { enabled: false });
+    });
+    expect(await f.billing()).toMatchObject({ card: true, catalog: false });
+    vi.stubEnv("STRIPE_BILLING_SECRET_KEY", "");
+    vi.stubEnv("STRIPE_BILLING_WEBHOOK_SECRET", "");
+    expect(await f.billing()).toMatchObject({ card: false, catalog: false });
   });
 });
 
@@ -222,6 +297,35 @@ describe("permissões e isolamento", () => {
     expect(await deliver(f, event, "")).toEqual({ status: 400, code: "SIGNATURE_MISSING" });
     expect(await f.t.run((ctx) => ctx.db.query("billingEvents").collect())).toEqual([]);
   });
+
+  it("recusa corpo acima do limite sem tamanho declarado, mesmo assinado, sem registrar nada", async () => {
+    const f = await fixture();
+    const pulled = { bytes: 0 };
+    const post = async (body: string) => {
+      pulled.bytes = 0;
+      const response = await f.t.fetch("/v1/billing/stripe/events", {
+        method: "POST",
+        headers: { "stripe-signature": sign(body) },
+        body: chunked(body, pulled),
+        duplex: "half",
+      } as RequestInit);
+      return { status: response.status, code: ((await response.json()) as { code: string }).code };
+    };
+    const event = { type: "invoice.paid", data: { object: { id: "in_1" } } };
+    const big = JSON.stringify({
+      id: "evt_big",
+      livemode: false,
+      ...event,
+      pad: "x".repeat(4 * MAX_EVENT_BYTES),
+    });
+    expect(await post(big)).toEqual({ status: 413, code: "EVENT_TOO_LARGE" });
+    // Reading stops at the cap; the rest of the body is never pulled.
+    expect(pulled.bytes).toBeLessThan(MAX_EVENT_BYTES + 2 * 65_536);
+    expect(await f.t.run((ctx) => ctx.db.query("billingEvents").collect())).toEqual([]);
+    // The same path still takes a small event sent in chunks.
+    const small = JSON.stringify({ id: "evt_small", livemode: false, ...event });
+    expect(await post(small)).toEqual({ status: 200, code: "RECEIVED" });
+  });
 });
 
 describe("ciclo da assinatura", () => {
@@ -257,6 +361,23 @@ describe("ciclo da assinatura", () => {
       }).toString(),
     });
     expect(response.status).toBe(400);
+  });
+
+  it("com a etapa de contratação, o Stripe volta a ela com o plano mensal pago", async () => {
+    const f = await fixture();
+    await f.owner.action(api.billing.checkout, {
+      organizationId: f.organizationId,
+      tier: "intermediate",
+      key: "contratar-mensal",
+      back: "contratar",
+    });
+    const [created] = f.fake.sent("/v1/checkout/sessions");
+    expect(created!.params.get("success_url")).toMatch(
+      /\/app\/[^/]+\/contratar\?plano=intermediario&ciclo=mensal&cobranca=retorno$/,
+    );
+    expect(created!.params.get("cancel_url")).toMatch(
+      /\/contratar\?plano=intermediario&ciclo=mensal&cobranca=cancelado$/,
+    );
   });
 
   it("contrata pelo Checkout, só ativa com a fatura paga e não repete o efeito", async () => {
@@ -995,7 +1116,7 @@ describe("retomada da conferência (#398)", () => {
     f.fake.invoice(cycleInvoice(customer, sub.id, NOV_10));
     (sub.items.data[0] as Json).current_period_end = s(DEC_10);
     // Someone edits the price in the Stripe dashboard: every conference reads PRICE_MISMATCH.
-    const edited = f.fake.state.prices[0]!;
+    const edited = f.fake.state.prices.find((price) => price.id === "price_int")!;
     const amount = edited.unit_amount;
     edited.unit_amount = 15900;
     await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
@@ -1074,29 +1195,12 @@ describe("retomada da conferência (#398)", () => {
 });
 
 describe("conferências simultâneas (#401)", () => {
-  const account = (f: Fixture) => f.t.run((ctx) => ctx.db.query("billingAccounts").first());
-  /**
-   * Holds the next reading of the subscription list: Stripe answers with what it has now, and the
-   * conference gets the answer only after `release`, as a request that took longer.
-   */
-  function holdNextSubscriptionList() {
-    const stripe = globalThis.fetch;
-    let release!: () => void;
-    const released = new Promise<void>((resolve) => (release = resolve));
-    let read!: () => void;
-    const reading = new Promise<void>((resolve) => (read = resolve));
-    let held = false;
-    vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
-      const response = await stripe(input, init);
-      if (held || new URL(String(input)).pathname !== "/v1/subscriptions") return response;
-      held = true;
-      const body = await response.json();
-      read();
-      await released;
-      return Response.json(body);
+  /** The account with the marks of its last conference, kept apart since #600. */
+  const account = (f: Fixture) =>
+    f.t.run(async (ctx) => {
+      const row = await ctx.db.query("billingAccounts").first();
+      return row && { ...row, readAt: (await conferenceOf(ctx, row)).readAt };
     });
-    return { reading, release };
-  }
 
   it("a conferência que leu antes e grava depois não volta a assinatura ao estado antigo", async () => {
     const f = await fixture();

@@ -3,6 +3,7 @@ import { convex, crossDomain } from "@convex-dev/better-auth/plugins";
 import { betterAuth } from "better-auth/minimal";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins/email-otp";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import authConfig from "./auth.config";
@@ -16,17 +17,41 @@ import {
   prepareAuthRequest,
 } from "./lib/authRequest";
 import { authProxyHeaders } from "../auth-transport";
+import { accessHour } from "./accessRecords";
 
 export const authComponent = createClient<DataModel>(components.betterAuth);
 
-// Successful authenticated reads through the signed proxy count as application access.
-const accessRoutes = new Set(["/sign-in/email", "/get-session", "/convex/token"]);
+// A successful sign-in or Convex token through the signed proxy counts as application access.
+// Every live console session asks for the token, so `/get-session`, which the panel sends
+// alongside it, adds no record and only raced it into the same row (#580).
+const accessRoutes = new Set(["/sign-in/email", "/convex/token"]);
 async function accessUser(path: string, response: Response): Promise<unknown> {
   const body = await response.clone().json();
   if (path !== "/convex/token") return body?.user?.id;
   const payload = String(body?.token ?? "").split(".")[1] ?? "";
   const base64 = payload.replace(/-/g, "+").replace(/_/g, "/");
   return JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "="))).sub;
+}
+
+/** Seconds a session lives after its login, however often it is renewed. */
+export const SESSION_MAX_AGE = 30 * 24 * 60 * 60;
+
+/**
+ * The renewal of a session, capped at SESSION_MAX_AGE from its login. A renewal whose session
+ * is unknown, or already past the ceiling, is refused (`false`): Better Auth then drops it.
+ */
+export function capSessionRenewal(
+  data: { expiresAt?: Date | string | number | null },
+  current: { createdAt: Date | string | number } | undefined,
+  now: number,
+) {
+  if (!data.expiresAt) return undefined;
+  if (!current) return false;
+  const limit = new Date(current.createdAt).getTime() + SESSION_MAX_AGE * 1000;
+  if (limit <= now) return false;
+  if (new Date(data.expiresAt).getTime() > limit)
+    return { data: { ...data, expiresAt: new Date(limit) } };
+  return undefined;
 }
 
 export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
@@ -44,7 +69,18 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
     secret,
     trustedOrigins: [siteUrl],
     hooks: {
-      before: createAuthMiddleware(async ({ request, body, query }) => {
+      before: createAuthMiddleware(async ({ request, body, query, path }) => {
+        // The second factor is an authenticator app (TOTP) or a backup code; codes by e-mail
+        // would make the mailbox, already the recovery path, the second factor too.
+        if (
+          path === "/two-factor/send-otp" ||
+          path === "/two-factor/verify-otp" ||
+          (path === "/two-factor/enable" && body?.method === "otp")
+        )
+          throw new APIError("FORBIDDEN", {
+            code: "TWO_FACTOR_METHOD_UNAVAILABLE",
+            message: "Two-factor method unavailable",
+          });
         for (const values of [body, query]) {
           for (const field of [
             "callbackURL",
@@ -90,6 +126,16 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
       expiresIn: 7 * 24 * 60 * 60,
       updateAge: 24 * 60 * 60,
       cookieCache: { enabled: false },
+    },
+    databaseHooks: {
+      session: {
+        update: {
+          // The daily renewal never carries a session past SESSION_MAX_AGE from its login; a
+          // session already past it is not renewed, so Better Auth drops it and asks for login.
+          before: async (data, context) =>
+            capSessionRenewal(data, context?.context.session?.session, Date.now()),
+        },
+      },
     },
     rateLimit: {
       enabled: local,
@@ -162,6 +208,9 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
             }),
           ]
         : []),
+      // Optional for each person: an authenticator app (TOTP) and ten single-use backup codes,
+      // stored encrypted. Ten wrong codes lock the second factor for 15 minutes (plugin default).
+      twoFactor({ issuer: senderName, backupCodeOptions: { amount: 10 } }),
       crossDomain({ siteUrl }),
       // Every console function rechecks the session in the database (`sessionUser`), so logout and
       // revocation deny at once. A query does not read the clock (#43): past `expiresAt` it
@@ -182,7 +231,12 @@ export function createAuth(ctx: GenericCtx<DataModel>, provision = false) {
       if (ip && response.ok && accessRoutes.has(path) && "runMutation" in ctx) {
         try {
           const userId = await accessUser(path, response);
-          if (typeof userId === "string")
+          // Read first: within the hour the row already exists and no mutation runs (#580).
+          const hour = accessHour(Date.now());
+          if (
+            typeof userId === "string" &&
+            !(await ctx.runQuery(internal.accessRecords.recorded, { userId, ip, hour }))
+          )
             await ctx.runMutation(internal.accessRecords.record, { userId, ip });
         } catch {
           console.warn("ACCESS_RECORD_UNAVAILABLE");

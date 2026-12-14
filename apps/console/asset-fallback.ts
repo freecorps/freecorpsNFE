@@ -13,6 +13,9 @@
 // - Everything else, missing scripts, images and data files, gets a short
 //   404 that no cache keeps.
 //
+// A file that exists keeps the rules of `_headers`, except the landing and the
+// guides' pages, which the Worker marks `no-cache` (publicPageCache).
+//
 // The asset layer applies `_headers` only to the address it was asked for, so
 // the fallback HTML carries the rules of `/console` or `/docs/404`. Both keep
 // the `noindex` of `/*`; the panel's fallback still sets `X-Robots-Tag`
@@ -67,10 +70,35 @@ export const docsNotFound = "/docs/404";
 // console.html, by the asset layer's html_handling.
 export const consolePage = "/console";
 
+// The landing and the guides' pages are the same static HTML for every visitor and carry no
+// session, so the browser may keep a copy if it asks first: with the ETag of the asset layer, a
+// repeat visit costs a 304 instead of the whole page, and "back" may restore it (#574). The
+// panel's HTML (console.html, also the answer to its deep links) keeps the no-store of `/*`.
+// The rule lives here and not in `_headers`: an exact "/" rule there ran before "/*" on the
+// deployed Worker (docs/plataforma/PUBLIC.md), and `/docs/*` already detaches the noindex.
+export const publicPageCache = "no-cache";
+
+export function isPublicPage(pathname: string) {
+  return pathname === "/" || (isDocsPath(pathname) && isPagePath(pathname));
+}
+
+function withPageCache(response: Response) {
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", publicPageCache);
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export async function serveAsset(request: Request, assets: Assets) {
   const url = new URL(request.url);
   if (url.pathname !== docsNotFound) {
     const response = await assets.fetch(request);
+    // 304 too: the browser takes the headers of the revalidation for its copy.
+    if ((response.status === 200 || response.status === 304) && isPublicPage(url.pathname))
+      return withPageCache(response);
     if (response.status !== 404) return response;
   }
   if (!isPageRequest(request, url)) return notFound(request);

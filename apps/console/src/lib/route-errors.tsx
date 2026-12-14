@@ -2,6 +2,7 @@ import { Component, type ReactNode } from "react";
 import { ConvexError } from "convex/values";
 import { Button, buttonClass } from "../ui/button";
 import { Page, PageHeader } from "../ui/layout";
+import { reportError } from "./error-report";
 
 /**
  * Codes with which the server says the session or the access is no longer valid
@@ -69,12 +70,23 @@ export function ErrorNotice({ error, onRetry }: { error: unknown; onRetry: () =>
         A sessão pode ter expirado ou sua permissão foi alterada.
       </Notice>
     );
+  // A record that is gone and one outside the person's organizations answer alike (NOT_FOUND).
+  if (data && typeof data === "object" && "code" in data && data.code === "NOT_FOUND")
+    return (
+      <Notice
+        title="Registro não encontrado"
+        action={<Button onClick={onRetry}>Tentar novamente</Button>}
+      >
+        Ele pode ter sido removido, ou você não tem mais acesso a ele. Você continua no painel e
+        nada foi alterado.
+      </Notice>
+    );
   return (
     <Notice
-      title="Não foi possível carregar esta página."
-      action={<Button onClick={onRetry}>Tentar de novo</Button>}
+      title="Não foi possível carregar esta página"
+      action={<Button onClick={onRetry}>Tentar novamente</Button>}
     >
-      Confira sua conexão e tente de novo. Você continua no console e nada foi alterado.
+      Confira sua conexão e tente novamente. Você continua no painel e nada foi alterado.
     </Notice>
   );
 }
@@ -103,6 +115,10 @@ export class ErrorBoundary extends Component<
   }
   static getDerivedStateFromError(error: unknown) {
     return { failed: true, error };
+  }
+  // A defect, not a domain answer, reaches the operator (#665); the notice stays the same.
+  override componentDidCatch(error: unknown) {
+    reportError(error);
   }
   reset = () => this.setState({ failed: false, error: null });
   override render() {

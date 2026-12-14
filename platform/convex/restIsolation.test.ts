@@ -183,6 +183,8 @@ const notByKey = [
   "POST /v1/import-upload",
   "POST /v1/billing/stripe/events",
   "POST /v1/stripe/connections/*",
+  // #660: the catch-all of unknown paths, which answers NOT_FOUND without reading anything.
+  ...["GET", "POST", "PUT", "DELETE", "PATCH"].map((method) => `${method} /v1/*`),
 ];
 
 it("sweeps a contract operation on every key route of the HTTP router", () => {
@@ -193,6 +195,8 @@ it("sweeps a contract operation on every key route of the HTTP router", () => {
     const probe = op.path.replace(/\{[^}]+\}/g, "x");
     const route = http.lookup(probe, op.method as "GET");
     expect(route, `${op.name} sem rota no roteador`).not.toBeNull();
+    // Falling into the catch-all of unknown paths is not having a route.
+    expect(route![2], `${op.name} sem rota no roteador`).not.toBe("/v1/*");
     hit.add(`${op.method} ${route![2]}`);
   }
   const keyRoutes = http

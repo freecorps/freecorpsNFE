@@ -275,9 +275,9 @@ it("preserves selected originals when switching to a new import fails", async ()
     }),
   );
   const selected = () => screen.getByText("original.xml").closest("li")!.textContent;
-  expect(selected()).toMatch(/original\.xml.*1 KiB/);
+  expect(selected()).toMatch(/original\.xml.*1 KB/);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Nova importação" })));
-  expect(selected()).toMatch(/original\.xml.*1 KiB/);
+  expect(selected()).toMatch(/original\.xml.*1 KB/);
 });
 
 it("resumes an uploaded original after refresh without reserving or uploading again", async () => {
@@ -501,13 +501,13 @@ it("reads an integration's batch without offering the writes the server refuses"
   render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
   expect(screen.queryByRole("button", { name: /Retomar processamento/ })).toBeNull();
   expect(screen.queryByRole("button", { name: /Reprocessar/ })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Cancelar uploads pendentes" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cancelar envios pendentes" })).toBeNull();
   const resume = screen.getByRole("button", { name: "Retomar esta importação" });
   expect((resume as HTMLButtonElement).disabled).toBe(true);
   expect(document.getElementById(resume.getAttribute("aria-describedby")!)!.textContent).toMatch(
-    /Criado pela integração ERP sintético; gerencie pela integração/,
+    /Criado pelo projeto ERP sintético; gerencie pelo sistema desse projeto/,
   );
-  expect(screen.getAllByText(/Integração ERP sintético/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/Projeto ERP sintético/).length).toBeGreaterThan(0);
 });
 
 it("says why resuming is unavailable and mentions cancel only when the button exists", () => {
@@ -518,7 +518,7 @@ it("says why resuming is unavailable and mentions cancel only when the button ex
   expect(document.getElementById(resume.getAttribute("aria-describedby")!)!.textContent).toMatch(
     /Nenhum arquivo desta importação aguarda envio/,
   );
-  expect(screen.queryByText(/Cancelar uploads pendentes/)).toBeNull();
+  expect(screen.queryByText(/Cancelar envios pendentes/)).toBeNull();
 });
 
 it("shows the five newest imports, plus the open one and any still running", () => {
@@ -566,7 +566,7 @@ it("lists recent imports with date, files, result and origin", () => {
   expect(rows[0]!.textContent).toMatch(/Concluída/);
   expect(rows[1]!.textContent).toMatch(/2 arquivos · 1 importado · 1 recusado/);
   expect(rows[1]!.textContent).toMatch(/Parcial/);
-  expect(rows[1]!.textContent).toMatch(/Integração ERP sintético/);
+  expect(rows[1]!.textContent).toMatch(/Projeto ERP sintético/);
 });
 
 it("never reads a paused, refused or unsent batch as concluded (#507)", () => {
@@ -741,7 +741,7 @@ it("never starts the second file after cancelling during the first, even with a 
   await batch.click("Retomar esta importação");
   await batch.settle("imports:upload", "a.xml", ticket);
   expect(batch.sentFiles()).toEqual(["a.xml"]);
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   // A's cancellation is still on its way to the server: nothing else may start meanwhile.
   expect(batch.calls()).toEqual(["imports:upload a.xml", "imports:cancel a.xml"]);
   // The run is over: nothing says it is still sending, and nothing new can start.
@@ -783,7 +783,7 @@ it("never starts the second file after cancelling during the first, even with a 
   expect(document.activeElement?.querySelector("[role]")).toBeNull();
 });
 
-const limits = "Até 20 arquivos · 2 MiB por XML";
+const limits = "Até 20 arquivos · 2 MB por XML";
 const dropInput = () =>
   screen.getByLabelText("Arraste os XMLs aqui ou escolha os arquivos") as HTMLInputElement;
 /** What the drop area shows under its label, and what the input is described by. */
@@ -819,7 +819,7 @@ it("says inside the drop area why it is unavailable, read once, in every block (
   });
   // Cancelling: the area shows the reason written under the buttons, and points to that one,
   // so it is read once.
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   const cancel = "Aguarde a resposta do cancelamento.";
   expect(dropArea()).toEqual({
     disabled: true,
@@ -887,7 +887,7 @@ it("leaves the focus where the person took it during a slow cancel and announces
   const live = document.getElementById("import-cancel-status")!;
   expect(live.getAttribute("role")).toBe("status");
   expect(live.textContent).toBe("");
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   const elsewhere = document.body.appendChild(document.createElement("button"));
   elsewhere.focus();
   await batch.settle("imports:cancel", "a.xml");
@@ -919,7 +919,7 @@ it("drops the progress of an upload stopped by the cancel, even when its cancel 
     } as ProgressEvent),
   );
   expect(screen.getByRole("progressbar", { name: "Envio de a.xml" })).toBeTruthy();
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   await batch.refuse("imports:cancel", "a.xml", new Error("Server Error"));
   await batch.settle("imports:cancel", "b.xml");
   expect(screen.queryByRole("progressbar")).toBeNull();
@@ -936,7 +936,7 @@ it.each([
     await batch.settle("imports:upload", "a.xml", ticket);
     await act(async () => FakeUpload.sent[0]!.finish());
   }
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   if (late === "imports:upload") {
     await batch.settle("imports:cancel", "a.xml");
     await batch.settle(late, "a.xml", ticket);
@@ -960,7 +960,7 @@ it.each([
 
 it("keeps a file the server already accepted and cancels only the rest", async () => {
   const batch = await twoFileBatch();
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   await batch.refuse("imports:cancel", "a.xml", accepted());
   await batch.settle("imports:cancel", "b.xml");
   expect(
@@ -973,7 +973,7 @@ it("keeps a file the server already accepted and cancels only the rest", async (
 
 it("does not announce a cancellation when every pending file was already accepted", async () => {
   const batch = await twoFileBatch();
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   await batch.refuse("imports:cancel", "a.xml", accepted());
   await batch.refuse("imports:cancel", "b.xml", accepted());
   expect(
@@ -988,7 +988,7 @@ it("resumes in a new run after a partial cancel without reviving the cancelled o
   const batch = await twoFileBatch();
   await batch.click("Retomar esta importação");
   // A's ticket is still on its way; the server refuses B's cancellation.
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   await batch.settle("imports:cancel", "a.xml");
   await batch.refuse("imports:cancel", "b.xml", new Error("Server Error"));
   expect(screen.getByText(/Não foi possível cancelar todos/)).toBeTruthy();
@@ -1032,7 +1032,7 @@ it("keeps the controls blocked while the chosen files are still being read", asy
     screen.getByLabelText("Arraste os XMLs aqui ou escolha os arquivos") as HTMLInputElement;
   await act(async () => fireEvent.change(input(), { target: { files: [file] } }));
   await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar uploads pendentes" })),
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar envios pendentes" })),
   );
   expect(state.mutate.mock.calls).toEqual([["imports:cancel", { fileId: "a.xml" }]]);
   // No run was stopped: the reading of the files still holds the controls.
@@ -1212,7 +1212,7 @@ it("waits for the answer longer than the idle limit once every byte was handed o
     await act(async () => request.handOver());
     await act(async () => vi.advanceTimersByTime(60_000));
     expect(request.aborted).toBe(false);
-    // A 6-byte XML: one minute for the server plus one second per 8 KiB started.
+    // A 6-byte XML: one minute for the server plus one second per 8 KB started.
     await act(async () => vi.advanceTimersByTime(999));
     expect(request.aborted).toBe(false);
     await act(async () => vi.advanceTimersByTime(1));
@@ -1388,7 +1388,7 @@ it("does not confirm or go on when the cancel arrives during the re-read", async
   let reread!: (value: unknown) => void;
   state.query.mockImplementationOnce(() => new Promise((resolve) => (reread = resolve)));
   await act(async () => FakeUpload.sent[0]!.onerror?.());
-  await batch.click("Cancelar uploads pendentes");
+  await batch.click("Cancelar envios pendentes");
   await batch.settle("imports:cancel", "a.xml");
   await batch.settle("imports:cancel", "b.xml");
   // The re-read answers late, even saying A arrived: the cancelled run does nothing with it.
@@ -1451,7 +1451,7 @@ it.each([
   expect(FakeUpload.sent).toHaveLength(0);
 });
 
-it("leaves a confirmation refused for another reason to the usual message", async () => {
+it("reads a confirmation refused for another reason as a refusal, not as a change of access", async () => {
   state.result.files = [{ id: "a", name: "a.xml", state: "uploaded", sha256: "00".repeat(32) }];
   state.query.mockImplementation(async () => ({ files: state.result.files }));
   // Never sent by `getFile` at the confirmation: not read as a change of access.
@@ -1460,9 +1460,46 @@ it("leaves a confirmation refused for another reason to the usual message", asyn
   await act(async () =>
     fireEvent.click(screen.getByRole("button", { name: "Retomar esta importação" })),
   );
-  expect(screen.getByRole("alert").textContent).toMatch(
-    /Um ou mais arquivos não foram confirmados/,
+  expect(screen.getByRole("alert").textContent).toBe(
+    "O servidor recusou a ação. Recarregue a página para ver a situação atual e tente novamente.",
   );
+});
+
+it.each([
+  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
+  ["RATE_LIMITED", "Muitas tentativas. Aguarde um minuto e tente novamente."],
+])("a confirmation refused with %s says the cause the server gave", async (code, says) => {
+  state.result.files = [{ id: "a", name: "a.xml", state: "uploaded", sha256: "00".repeat(32) }];
+  state.query.mockImplementation(async () => ({ files: state.result.files }));
+  state.mutate.mockRejectedValue(new ConvexError({ code }));
+  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Retomar esta importação" })),
+  );
+  expect(screen.getByRole("alert").textContent).toBe(says);
+});
+
+it.each([
+  ["NOT_FOUND", "Arquivo ou empresa indisponível, ou seu acesso mudou. Recarregue a página."],
+  [
+    "OPERATION_CONFLICT",
+    "Este arquivo não pode ser reprocessado: só um XML aceito volta a ser lido, e o lote de NFS-e ABRASF fica só para leitura.",
+  ],
+  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
+  [
+    "NOVO_CODIGO",
+    "O servidor recusou a ação. Recarregue a página para ver a situação atual e tente novamente.",
+  ],
+  [null, "Não foi possível iniciar. Tente novamente para recuperar a mesma solicitação."],
+])("reprocessing a file refused with %s says the cause the server gave", async (code, says) => {
+  state.result.files = [{ id: "ok", name: "nota.xml", state: "succeeded", code: "IMPORTED" }];
+  state.mutate.mockRejectedValue(code ? new ConvexError({ code }) : new Error("response lost"));
+  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+  await act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Reprocessar nota.xml" })),
+  );
+  expect(state.mutate).toHaveBeenCalledWith("importProcessing:reprocess", expect.anything());
+  expect(screen.getByRole("alert").textContent).toBe(says);
 });
 
 it("names the file whose reservation no longer takes an upload after the re-read", async () => {
@@ -1600,7 +1637,7 @@ describe("importar o XML de exemplo (#510)", () => {
       .mockRejectedValueOnce(new DOMException("The operation timed out.", "TimeoutError"))
       // A valid file behind an error status: the status alone refuses it.
       .mockResolvedValueOnce(answer(example, { ok: false, status: 503 }))
-      // A 200 that is not the file (an HTML page), one past 2 MiB, one declaring more than 2 MiB.
+      // A 200 that is not the file (an HTML page), one past 2 MB, one declaring more than 2 MB.
       .mockResolvedValueOnce(answer("<!doctype html><html></html>"))
       .mockResolvedValueOnce(answer(`<?xml version="1.0"?>${" ".repeat(2 * 1024 * 1024)}`))
       .mockResolvedValueOnce(answer(example, { headers: { "Content-Length": "3000000" } }))
@@ -1626,11 +1663,11 @@ describe("importar o XML de exemplo (#510)", () => {
       );
       expect(again).not.toBe(alert);
       alert = again;
-      // The same button, still focused: no second "Tentar de novo" appears and vanishes.
+      // The same button, still focused: no second "Tentar novamente" appears and vanishes.
       expect(button()).toBe(action);
       expect(document.activeElement).toBe(action);
     }
-    expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
     expect(reserves()).toEqual([]);
     await act(async () => fireEvent.click(action));
     await waitFor(() => expect(reserves()).toHaveLength(1));
@@ -1679,7 +1716,7 @@ describe("importar o XML de exemplo (#510)", () => {
     // The example is the chosen file now, not something the person picked.
     await waitFor(() =>
       expect(reason(button()!)).toBe(
-        "O exemplo já está escolhido. Use “Importar arquivos” para tentar o exemplo de novo.",
+        "O exemplo já está escolhido. Use “Importar arquivos” para tentar o exemplo novamente.",
       ),
     );
   });
@@ -1773,4 +1810,20 @@ describe("importar o XML de exemplo (#510)", () => {
       "second",
     ]);
   });
+});
+
+it("explica as recusas de segurança e de padrão do XML sem jargão (#732)", () => {
+  state.result.files = [
+    { id: "a", name: "inseguro.xml", state: "succeeded", code: "XML_UNSAFE" },
+    { id: "b", name: "estranho.xml", state: "succeeded", code: "XML_NAMESPACE_UNSUPPORTED" },
+    { id: "c", name: "grande.xml", state: "succeeded", code: "XML_TOO_LARGE" },
+  ];
+  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+  const text = (name: string) => screen.getByText(name).closest("li")!.textContent;
+  expect(text("inseguro.xml")).toMatch(
+    /O XML traz declarações que não aceitamos por segurança\. Envie o XML como o fisco o entregou/,
+  );
+  expect(text("estranho.xml")).toMatch(/O XML não segue o padrão da NF-e, NFC-e, CT-e ou CT-e OS/);
+  expect(text("grande.xml")).toMatch(/O XML passa do limite de 2 MB/);
+  expect(document.body.textContent).not.toMatch(/DTD|namespace|MiB/);
 });

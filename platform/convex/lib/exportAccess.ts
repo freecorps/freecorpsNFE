@@ -2,7 +2,9 @@ import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { deny, requireMembership, requireManager } from "./organizationAccess";
 import { findCompany } from "./companyAccess";
-import { authenticateKey, keyAccess, projectAccess } from "./operationAccess";
+import { READ_ROLES, authenticateKey, keyAccess, projectAccess } from "./operationAccess";
+import { ISSUE_SCOPE } from "./issuanceValues";
+import { assertOrganizationHot } from "./coldArchiveCore";
 import { readTask } from "./documentCore";
 import { canManageProject } from "./projectAccess";
 import { deploymentSwitches, requirePlatformEnvironment } from "../environment";
@@ -23,6 +25,7 @@ export async function exportAllowed(
   // The destination job of an assisted export has no actor: no ticket is ever issued for it,
   // and it only runs where the organization does not exist (ADR 0009, §7).
   if (job.assisted) return assertAssistedDestination(ctx, job.organizationId);
+  if (job.selection.kind === "nfse-competence") return nfseExportAllowed(ctx, job);
   // An organization export outside the base environment needs a company served there, and
   // reads only those companies (`exportSource`); a document export follows its company
   // (`projectAccess` checks it again below).
@@ -83,6 +86,33 @@ export async function exportAllowed(
   }
 }
 /**
+ * The NFS-e of a competence (#746) are read as the console reads the company's issuances
+ * (`issuanceConsole`): the requesting member, still active with the same version, with the
+ * same access to the company and a reading role, in an environment the deployment serves for
+ * the company's issuance. There is no project nor key: API keys never own this export.
+ */
+async function nfseExportAllowed(ctx: QueryCtx, job: Doc<"documentExports">) {
+  if (job.selection.kind !== "nfse-competence" || !job.membershipId) return deny("NOT_FOUND");
+  // Archived, the issuances left the hot tables; closed, only an organization export remains.
+  await assertOrganizationHot(ctx, job.organizationId);
+  if (await closureOf(ctx, job.organizationId)) return deny("NOT_FOUND");
+  const company = await ctx.db.get("companies", job.selection.companyId);
+  if (!company || company.organizationId !== job.organizationId) return deny("NOT_FOUND");
+  if (!(await environmentServed(ctx, company, job.environment, ISSUE_SCOPE)))
+    return deny("ENVIRONMENT_DENIED");
+  const member = await ctx.db.get("memberships", job.membershipId);
+  if (
+    !member ||
+    member.state !== "active" ||
+    member.organizationId !== job.organizationId ||
+    member.version !== job.membershipVersion ||
+    !READ_ROLES.includes(member.role)
+  )
+    return deny("NOT_FOUND");
+  const access = await findCompany(ctx, member, company._id);
+  if (!access || access.accessVersion !== job.accessVersion) return deny("NOT_FOUND");
+}
+/**
  * Refuses the isolated generation of an assisted export (ADR 0009, §7) anywhere but in a
  * disposable restore destination: there the package brought only the `fiscal` class, so the
  * organization's row is absent, and crons, issuance and the fiscal capture are off, as
@@ -111,6 +141,7 @@ export async function exportActor(ctx: QueryCtx, job: Doc<"documentExports">, ke
     // §2 and §7); every other one keeps the archive refusal.
     const { membership } = await requireMembership(ctx, job.organizationId, {
       closed: "export",
+      outsider: "NOT_FOUND",
       ...(job.assistedRequestId ? { archived: "allowed" as const } : {}),
     });
     if (membership._id !== job.membershipId) return deny("NOT_FOUND");

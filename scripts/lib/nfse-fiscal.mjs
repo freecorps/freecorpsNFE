@@ -15,8 +15,8 @@ export const NFSE_WORKFLOW = ".github/workflows/nfse-fiscal.yml";
 /**
  * The environment holds the site's deploy key (`FNFE_SITE_DEPLOY_KEY`), limited to `main`, with no
  * reviewers: the capture's, because both operate the same deployment. `stops` marks the action that
- * only closes something, which goes on when `/health` cannot confirm the site (`healthGate`);
- * `issuance` marks the one that names a note.
+ * only closes something, which goes on when the deployment summary cannot confirm the site
+ * (`healthGate`); `issuance` marks the one that names a note.
  */
 export const NFSE_WORKFLOWS = {
   probe: { file: NFSE_WORKFLOW, environment: "capture-fiscal-emergency", stops: false },
@@ -43,10 +43,11 @@ const workflowOf = (action) =>
     : refuse("ACTION_INVALID", "Ação desconhecida.");
 
 /**
- * What a `/health` that does not confirm the site means for each action. The emergency withdraw
- * goes on with a warning: a site that is down or misconfigured is exactly when it is needed, the
- * deploy key is still bound to the plan's deployment (`deployKeyFor`), and Convex refuses a
- * deployment that is not sandbox-based (`ISSUANCE_RELEASE_DEPLOYMENT_DENIED`). The others refuse.
+ * What a deployment summary that does not confirm the site means for each action. The emergency
+ * withdraw goes on with a warning: a site that is down or misconfigured is exactly when it is
+ * needed, the deploy key is still bound to the plan's deployment (`deployKeyFor`), and Convex
+ * refuses a deployment that is not sandbox-based (`ISSUANCE_RELEASE_DEPLOYMENT_DENIED`). The
+ * others refuse.
  */
 export function healthGate(action, health) {
   const workflow = workflowOf(action);
@@ -58,8 +59,8 @@ export function healthGate(action, health) {
     return {
       verified: false,
       warning:
-        "O /health do site não confirmou installation e sandbox; a retirada segue mesmo assim, " +
-        "e o Convex recusa um deployment que não seja o site.",
+        "O resumo do deployment não confirmou installation e sandbox; a retirada segue mesmo " +
+        "assim, e o Convex recusa um deployment que não seja o site.",
     };
   }
 }

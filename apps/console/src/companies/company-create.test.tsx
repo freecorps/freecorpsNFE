@@ -370,7 +370,7 @@ describe("cadastro com consulta do CNPJ", () => {
     expect(screen.getByRole("alert").textContent).toMatch(
       /deixaram de valer.*Os campos voltaram ao que você digitou/,
     );
-    expect(screen.getByText("Esta consulta não está mais disponível.")).toBeTruthy();
+    expect(screen.getByText("Esta consulta não está mais disponível")).toBeTruthy();
     expect(field("Nome da empresa").value).toBe("Nome digitado");
     expect(field("Logradouro").value).toBe("");
     expect(screen.queryByRole("checkbox", { name: /Usar nome/ })).toBeNull();
@@ -394,7 +394,7 @@ describe("cadastro com consulta do CNPJ", () => {
     expect(screen.getByRole("alert").textContent).toMatch(
       /deixaram de valer.*Os campos voltaram ao que você digitou/,
     );
-    expect(screen.getByText("Os dados desta consulta venceram.")).toBeTruthy();
+    expect(screen.getByText("Os dados desta consulta venceram")).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe(
       "Os dados consultados deixaram de valer. Os campos voltaram ao que você digitou.",
     );
@@ -516,7 +516,7 @@ describe("cadastro com consulta do CNPJ", () => {
     expect(box("Usar nome").checked).toBe(true);
     mutations({ "registry:lookup": () => ({ kind: "lookup", lookupId: "l2", reused: false }) });
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar CNPJ" })));
-    expect(screen.getByText("CNPJ não encontrado na base da fonte.")).toBeTruthy();
+    expect(screen.getByText("CNPJ não encontrado na base da fonte")).toBeTruthy();
     expect(screen.getByRole("alert").textContent).toMatch(/deixaram de valer/);
     expect(screen.getByRole("status").textContent).toBe(
       "Os dados consultados deixaram de valer. Os campos voltaram ao que você digitou.",

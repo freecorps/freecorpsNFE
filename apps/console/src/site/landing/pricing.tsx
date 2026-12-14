@@ -1,9 +1,13 @@
 import { PLATFORM_PLANS } from "../../../../../platform/convex/lib/planCatalog";
+import { destinationEntryHref } from "../../console-task.ts";
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "../../lib/support.ts";
+import { Arrow } from "./shell.tsx";
 
 // Plans, read from the catalog the server enforces (planCatalog.ts), so the
-// page never shows a price or quota the platform does not have. The catalog is
-// still switched off (docs/plataforma/PLATFORM-PLAN-PROPOSAL.md): the copy says
-// so, and support response times stay out until they are measured.
+// page never shows a price or quota the platform does not have. The catalog and
+// the annual term are on in production since 09/12/2026 (docs/plataforma/BILLING.md):
+// the plan is chosen at the signup and paid in the contracting step right after the organization is created, so the call leads to the
+// signup. Support response times stay out until they are measured.
 
 const integer = new Intl.NumberFormat("pt-BR");
 /**
@@ -18,7 +22,9 @@ const reais = (cents: number) => {
   return `R$ ${whole}${centavos === "00" ? "" : `,${centavos}`}`;
 };
 
-const { free, intermediate, large } = PLATFORM_PLANS;
+// The Sandbox plan (`free`) is no column: it is the free test every account starts in, said in
+// the heading; Production starts at the Essencial (#708).
+const { essential, intermediate, large } = PLATFORM_PLANS;
 
 type Column = {
   id: string;
@@ -36,18 +42,18 @@ type Column = {
 
 const columns: Column[] = [
   {
-    id: "gratuito",
-    name: free.name,
-    price: reais(free.monthlyCents),
-    cadence: "para sempre",
-    annual: "Sem cartão e sem vencimento",
-    // In Production the free plan caps new notes, imports and captures together
-    // (ADR 0010, decision 10), so its imports are that cap with captures counted in.
-    volume: `${integer.format(free.limits.notes)}, somando as capturas da empresa`,
-    companies: free.capacity.companies,
-    members: free.capacity.members,
-    projects: free.capacity.projects,
-    concurrency: free.concurrency,
+    id: "essencial",
+    name: essential.name,
+    price: reais(essential.monthlyCents),
+    cadence: "por mês",
+    annual: `ou ${reais(essential.annualCents)} por ano`,
+    // The hosted import runs only in the sandbox (docs/ajuda), so the row names it; in Production
+    // the Essencial caps the new notes instead (ADR 0010, decision 10), said below.
+    volume: integer.format(essential.limits.imports),
+    companies: essential.capacity.companies,
+    members: essential.capacity.members,
+    projects: essential.capacity.projects,
+    concurrency: essential.concurrency,
     support: "Documentação",
   },
   {
@@ -82,7 +88,7 @@ const rows: { label: string; value: (column: Column) => string }[] = [
   { label: "Empresas", value: (c) => integer.format(c.companies) },
   { label: "Membros", value: (c) => integer.format(c.members) },
   { label: "Projetos de integração", value: (c) => integer.format(c.projects) },
-  { label: "Importações por mês", value: (c) => c.volume },
+  { label: "Importações por mês no sandbox", value: (c) => c.volume },
   { label: "Operações simultâneas", value: (c) => integer.format(c.concurrency) },
   { label: "Suporte", value: (c) => c.support },
 ];
@@ -93,9 +99,15 @@ export function Pricing() {
       <div className="section-head">
         <h2 id="pricing-title">Preço fechado. Sem taxa de implantação.</h2>
         <p>
-          Os planos estão aprovados, mas a contratação ainda não abriu. Até lá, toda conta usa o
-          sandbox sem custo.
+          Escolha o plano ao criar a conta e pague no cartão logo depois de criar a organização.
+          Depois, quem é proprietário ou administrador muda o plano no painel, em Uso e plano. O
+          plano Sandbox, o ambiente de teste, não tem custo nem pede cartão; a captura e a emissão
+          da empresa em produção começam no Essencial.
         </p>
+        <a className="btn btn-primary" href={destinationEntryHref("plano")}>
+          Criar conta e escolher o plano
+          <Arrow />
+        </a>
       </div>
       <div className="price-board">
         {columns.map((column) => (
@@ -130,12 +142,24 @@ export function Pricing() {
             Mais empresas, membros ou volume. Preço por orçamento, sem piso público, e prazo
             acordado com você.
           </p>
+          <p>
+            Peça um orçamento por e-mail a{" "}
+            <a className="link" href={SUPPORT_MAILTO}>
+              {SUPPORT_EMAIL}
+            </a>
+            .
+          </p>
         </div>
         <ul className="price-terms">
           <li>Cartão pelo Stripe</li>
           <li>Anual: 12 meses pelo preço de 10</li>
           <li>Cancelamento sem multa, vale até o fim do período pago</li>
           <li>Rescindir o anual devolve o pago menos os meses usados, a preço mensal</li>
+          <li>
+            No Essencial, a importação e a captura da empresa em produção contam{" "}
+            {integer.format(essential.limits.notes)} notas novas por mês e, no limite, pausam até o
+            mês seguinte
+          </li>
           <li>Emissão com validade fiscal fora dos planos</li>
         </ul>
       </div>

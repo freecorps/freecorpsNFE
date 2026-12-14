@@ -43,11 +43,21 @@ it("limits the public HTTP interface to health and reports invalid configuration
   const t = convexTest(schema, modules);
   const health = await t.fetch("/health");
   expect(health.status).toBe(200);
-  // Unpublished development code must not claim a verified commit.
-  expect((await health.json()).sha).toBeNull();
+  // Validation keeps describing itself to the scripts that compare it (`sameRevision`); only the
+  // site's own profile hides its switches. Unpublished code must not claim a verified commit.
+  expect(await health.json()).toEqual({
+    status: "ok",
+    appEnv: "validation",
+    productEnv: "sandbox",
+    fiscalEnv: validationTarget.environment.FISCAL_ENV,
+    issuanceFiscal: "disabled",
+    captureFiscal: "disabled",
+    sha: null,
+  });
   expect((await t.fetch("/v1/issue", { method: "POST" })).status).toBe(404);
   vi.stubEnv("APP_ENV", "production");
-  expect((await t.fetch("/health")).status).toBe(503);
+  const broken = await t.fetch("/health");
+  expect([broken.status, broken.headers.get("cache-control")]).toEqual([503, "no-store"]);
 });
 
 it("registers no jobs even if a cron environment variable is accidentally enabled", async () => {

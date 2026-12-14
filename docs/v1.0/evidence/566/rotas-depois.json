@@ -1,0 +1,90 @@
+{
+  "/login": [
+    "console.html",
+    "_console-shared.js",
+    "src/main.tsx"
+  ],
+  "/signup": [
+    "console.html",
+    "_console-shared.js",
+    "src/main.tsx",
+    "src/session/account-forms.tsx"
+  ],
+  "/console": [
+    "console.html",
+    "_console-shared.js",
+    "src/main.tsx",
+    "src/session/protected-layout.tsx",
+    "src/session/console-home.tsx",
+    "src/organizations/organization-layout.tsx",
+    "src/organizations/organization-home.tsx"
+  ],
+  "/app": [
+    "console.html",
+    "_console-shared.js",
+    "src/main.tsx",
+    "src/session/protected-layout.tsx",
+    "src/organizations/organization-list.tsx"
+  ],
+  "/app/:org": [
+    "console.html",
+    "_console-shared.js",
+    "src/main.tsx",
+    "src/session/protected-layout.tsx",
+    "src/organizations/organization-layout.tsx",
+    "src/organizations/organization-home.tsx"
+  ],
+  "/app/:org/documents": [
+    "console.html",
+    "_console-shared.js",
+    "src/main.tsx",
+    "src/session/protected-layout.tsx",
+    "src/organizations/organization-layout.tsx",
+    "src/documents/documents.tsx"
+  ],
+  "/app/:org/companies": [
+    "console.html",
+    "_console-shared.js",
+    "src/main.tsx",
+    "src/session/protected-layout.tsx",
+    "src/organizations/organization-layout.tsx",
+    "src/companies/companies.tsx"
+  ],
+  "/app/:org/issuances": [
+    "console.html",
+    "_console-shared.js",
+    "src/main.tsx",
+    "src/session/protected-layout.tsx",
+    "src/organizations/organization-layout.tsx",
+    "src/issuance/issuances.tsx"
+  ],
+  "/app/:org/developer/:s": [
+    "console.html",
+    "_console-shared.js",
+    "src/main.tsx",
+    "src/session/protected-layout.tsx",
+    "src/organizations/organization-layout.tsx",
+    "src/projects/projects.tsx"
+  ],
+  "/app/:org/settings/members": [
+    "console.html",
+    "_console-shared.js",
+    "src/main.tsx",
+    "src/session/protected-layout.tsx",
+    "src/organizations/organization-layout.tsx",
+    "src/organizations/organization-settings.tsx"
+  ],
+  "/accept-invitation": [
+    "console.html",
+    "_console-shared.js",
+    "src/main.tsx",
+    "src/session/protected-layout.tsx",
+    "src/organizations/accept-invitation.tsx"
+  ],
+  "/termos": [
+    "console.html",
+    "_console-shared.js",
+    "src/main.tsx",
+    "src/terms/public-texts.tsx"
+  ]
+}

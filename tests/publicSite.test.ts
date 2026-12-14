@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -6,23 +6,34 @@ import { join } from "node:path";
 import { createElement, type FC } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { landing } from "../apps/console/src/site/render.tsx";
-import { taskEntryHref } from "../apps/console/src/console-task.ts";
+import { destinationEntryHref, taskEntryHref } from "../apps/console/src/console-task.ts";
 import { safeRedirect } from "../apps/console/src/session/session-handoff.ts";
 import { developerPlugin, developerSources } from "../apps/console/developer-plugin.ts";
 import {
   indexableHeaders,
+  landingSheets,
   landingStyles,
+  landingStylesheets,
+  legalPageFile,
   publicSitePlugin,
   publication,
   sharePreview,
 } from "../apps/console/site-plugin.ts";
-import { ContractProvider, ErrorCodes, Operations } from "../apps/docs/app/components/contract.tsx";
+import { hashedFileName, withHashedUrls } from "../apps/console/site-assets.ts";
+import {
+  ContractProvider,
+  ErrorCodes,
+  ErrorReasons,
+  Operations,
+} from "../apps/docs/app/components/contract.tsx";
 import { contractData } from "../apps/docs/app/lib/contract.server.ts";
 import { baseOptions } from "../apps/docs/app/lib/layout.tsx";
-import { apiSlug } from "../apps/docs/app/lib/openapi.ts";
-import { publicErrorStatus } from "../packages/contracts/src/external.ts";
+import { apiOperations, apiSlug, type Spec } from "../apps/docs/app/lib/openapi.ts";
+import { initAdvancedSearch, withOperation } from "../apps/docs/app/lib/search-index.ts";
+import { publicErrorStatus, retryablePublicErrors } from "../packages/contracts/src/external.ts";
 import { validateAccessKey } from "../packages/fiscal-core/src/accessKey.ts";
-import { webhookEvents } from "../packages/contracts/src/webhooks.ts";
+import { verifyWebhook, webhookEvents } from "../packages/contracts/src/webhooks.ts";
+import { signatureExample } from "../apps/console/src/site/landing/build.tsx";
 import { normalizeNfe, parseNfeModel } from "../packages/fiscal-nfe/src/index.ts";
 import { exampleXml, NfeView } from "../apps/docs/app/components/xml-viewer.tsx";
 import {
@@ -33,7 +44,13 @@ import {
   ViewerError,
 } from "../apps/docs/app/lib/nfe-viewer.ts";
 import { formatBRL, formatBRLExact, groupKey } from "../apps/console/src/lib/format.ts";
+import { legalPages } from "../apps/console/src/terms/legal-pages.ts";
+import { documentTitle } from "../apps/console/src/lib/screen.tsx";
 // The project already uses jsdom at runtime; this test needs only its document surface.
+// The published terms of use: the platform's setup takes them away (tests/setup/terms-of-use.ts),
+// and the build writes /termos from them (#711).
+vi.mock("../platform/convex/lib/termsOfUseArchive", async (importOriginal) => importOriginal());
+
 const { JSDOM }: { JSDOM: new (html: string) => { window: { document: Document } } } =
   createRequire(import.meta.url)("jsdom");
 const parse = (html: string) => new JSDOM(html).window.document;
@@ -89,7 +106,14 @@ function docsFixture() {
   const page = (title: string) =>
     `<!doctype html><html lang="pt-BR"><head><title>${title}</title><meta name="description" content="Guia ${title} &amp; &quot;exemplo&quot;"/></head><body><main><h1>${title}</h1></main></body></html>`;
   writeFileSync(join(dir, "docs/index.html"), page("Início"));
-  writeFileSync(join(dir, "docs/contrato.html"), page("Contrato"));
+  // The date the guide's footer shows (page-nav.tsx), read back into its schema.org data.
+  writeFileSync(
+    join(dir, "docs/contrato.html"),
+    page("Contrato").replace(
+      "</main>",
+      '<footer class="page-end"><p class="page-updated">Atualizado em <time dateTime="2026-12-11">11/12/2026</time></p></footer></main>',
+    ),
+  );
   writeFileSync(join(dir, "docs/404.html"), page("Página não encontrada"));
   writeFileSync(join(dir, "docs/assets/app.js"), "export {};");
   writeFileSync(join(dir, "docs.data"), "[]");
@@ -117,7 +141,12 @@ describe("distribuição pública estática", () => {
     for (const origin of ["", "https://fiscal.example"]) {
       const html = publicSitePlugin(origin).transformIndexHtml(shell, { path: "/console.html" });
       const doc = parse(html);
-      expect(doc.querySelector('link[rel="stylesheet"]')).toBeNull();
+      // Only the loading notice's own small sheet: the landing's stays out.
+      expect(
+        Array.from(doc.querySelectorAll('link[rel="stylesheet"]'), (link) =>
+          link.getAttribute("href"),
+        ),
+      ).toEqual(["/src/session/boot-loading.css"]);
       expect(doc.querySelector("[data-landing], #public-site")).toBeNull();
       expect(doc.querySelector('link[rel="canonical"]')).toBeNull();
       expect(doc.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
@@ -126,6 +155,85 @@ describe("distribuição pública estática", () => {
       expect(doc.querySelector('script[type="module"]')?.getAttribute("src")).toBe(
         "/src/console-entry.ts",
       );
+    }
+  });
+
+  it("dá às páginas legais título, descrição e texto próprios e indexa só as vigentes (#711)", () => {
+    // The built console.html, as Vite writes it: the scripts at their hashed addresses.
+    const shell = readFileSync("apps/console/console.html", "utf8").replace(
+      '<script type="module" src="/src/console-entry.ts"></script>',
+      '<script type="module" crossorigin src="/assets/console-AbCd1234.js"></script><link rel="preload" as="style" crossorigin href="/assets/main-AbCd1234.css">',
+    );
+    const write = (origin: string) => {
+      const dir = mkdtempSync(join(tmpdir(), "console-"));
+      writeFileSync(join(dir, "console.html"), shell);
+      publicSitePlugin(origin).writeBundle({ dir });
+      return {
+        dir,
+        page: (path: string) => parse(readFileSync(join(dir, legalPageFile(path)), "utf8")),
+      };
+    };
+    const pages = legalPages();
+    expect(pages.filter((page) => page.indexable).map((page) => page.path)).toEqual([
+      "/termos",
+      "/privacidade",
+    ]);
+    expect(pages.filter((page) => !page.indexable).length).toBeGreaterThanOrEqual(2);
+    const candidate = write("");
+    const published = write("https://fiscal.example");
+    try {
+      for (const page of pages) {
+        for (const [build, origin] of [
+          [candidate, ""],
+          [published, "https://fiscal.example"],
+        ] as const) {
+          const doc = build.page(page.path);
+          // The tab the router names (#657) is the one the HTML already has.
+          expect(doc.title).toBe(documentTitle(page.title));
+          expect(
+            doc.querySelector('meta[name="description"]')?.getAttribute("content"),
+            page.path,
+          ).toBe(page.description);
+          // The panel's scripts, and the text where the loading notice was, for who reads the
+          // HTML without them.
+          expect(doc.querySelector('script[type="module"]')?.getAttribute("src")).toBe(
+            "/assets/console-AbCd1234.js",
+          );
+          // The panel's stylesheet applies to the text, the first paint (console.html only
+          // preloads it).
+          expect(
+            doc.querySelector('link[rel="stylesheet"][href="/assets/main-AbCd1234.css"]'),
+          ).not.toBeNull();
+          expect(doc.querySelector('link[rel="preload"][as="style"]')).toBeNull();
+          expect(doc.querySelector("#root h1")?.textContent).toBe(page.title);
+          expect(doc.querySelectorAll("#root h2").length, page.path).toBeGreaterThan(3);
+          expect(doc.getElementById("root")?.textContent).not.toContain("Carregando");
+          expect(doc.getElementById("root")?.textContent).toContain(page.version);
+          const indexed = origin !== "" && page.indexable;
+          expect(doc.querySelector('meta[name="robots"]')?.getAttribute("content"), page.path).toBe(
+            indexed ? "index, follow" : "noindex, nofollow, noarchive",
+          );
+          expect(doc.querySelector('link[rel="canonical"]')?.getAttribute("href") ?? null).toBe(
+            indexed ? `${origin}${page.path}` : null,
+          );
+        }
+      }
+      // An earlier version names its date; the stable address does not.
+      expect(published.page("/termos").title).toBe("Termos de uso · Freecorps Fiscal");
+      expect(published.page("/termos/uso/termos-de-uso-2026-11-01").title).toBe(
+        "Termos de uso de 01/11/2026 · Freecorps Fiscal",
+      );
+    } finally {
+      rmSync(candidate.dir, { recursive: true, force: true });
+      rmSync(published.dir, { recursive: true, force: true });
+    }
+    // A console.html without the loading notice would publish the page without its text.
+    const dir = mkdtempSync(join(tmpdir(), "console-"));
+    try {
+      writeFileSync(join(dir, "console.html"), shell.replace("Carregando o painel…", ""));
+      expect(() => publicSitePlugin("").writeBundle({ dir })).toThrow(/aviso de carregamento/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 
@@ -245,10 +353,29 @@ describe("distribuição pública estática", () => {
     const track = parse(landing()).querySelector(".pipeline-track");
     expect(track?.getAttribute("tabindex")).toBe("0");
     expect(track?.getAttribute("aria-labelledby")).toBe("pipeline-title");
-    const css = readFileSync("apps/console/src/site/landing/landing.css", "utf8");
+    const css = readFileSync("apps/console/src/site/landing/below.css", "utf8");
     const proof = /\.stack-card code \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(proof).not.toMatch(/overflow(?:-x)?:\s*(?:auto|scroll)/);
     expect(proof).not.toMatch(/white-space:\s*nowrap/);
+  });
+
+  // #705: under 960px the header links hide; a details menu carries the same ones, Docs
+  // included, and opens without JavaScript. #757: the pricing section is one of them.
+  it("leva aos links do cabeçalho por um menu que abre sem JavaScript no telefone", () => {
+    const doc = parse(landing());
+    const header = doc.querySelector("header")!;
+    const links = (selector: string) =>
+      Array.from(header.querySelectorAll(`${selector} a`)).map((a) => [
+        a.textContent?.trim(),
+        a.getAttribute("href"),
+      ]);
+    expect(links(".top-nav")).toContainEqual(["Docs", "/docs/"]);
+    expect(links(".top-nav")).toContainEqual(["Planos", "#planos"]);
+    expect(doc.querySelector("main section#planos")).not.toBeNull();
+    expect(links("details.top-menu > nav.top-menu-panel")).toEqual(links(".top-nav"));
+    expect(header.querySelector("details.top-menu > summary")?.getAttribute("aria-label")).toBe(
+      "Menu",
+    );
   });
 
   // #452: the phone layout lost "Entrar". Header, footer and the docs side menu
@@ -278,10 +405,12 @@ describe("distribuição pública estática", () => {
   it("leva cada chamada ao sandbox ao cadastro com a tarefa correspondente", () => {
     const entry = taskEntryHref("importar");
     const api = taskEntryHref("integrar");
+    const plan = destinationEntryHref("plano");
     expect(entry).toBe("/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar");
     for (const [href, target] of [
       [entry, "/console?tarefa=importar"],
       [api, "/console?tarefa=integrar"],
+      [plan, "/console?destino=plano"],
     ] as const) {
       const redirect = new URL(href, "https://example.test").searchParams.get("redirect");
       expect(safeRedirect(redirect)).toBe(target);
@@ -294,6 +423,8 @@ describe("distribuição pública estática", () => {
       ["Experimentar com dados fictícios", entry],
       ["Começar pelo painel", entry],
       ["Começar pela API", api],
+      // #758: the pricing call ends the signup in Uso e plano, not in the Início.
+      ["Criar conta e escolher o plano", plan],
       ["Experimentar com dados fictícios", entry],
     ]);
   });
@@ -323,7 +454,12 @@ describe("distribuição pública estática", () => {
         cell.querySelector("h3")?.textContent ?? "",
       ).not.toBeNull();
     expect(doc.querySelector(".doc-nfse .status")?.textContent).toBe("Disponível");
-    expect(doc.querySelector(".doc-cte .status")?.textContent).toBe("Previsto");
+    // NFC-e 65 (#540) and CT-e 57/67 (#560) are imported; only the MDF-e is still planned (#702).
+    for (const cell of [".doc-nfce", ".doc-cte"]) {
+      expect(doc.querySelector(`${cell} .status`)?.textContent, cell).toBe("Disponível");
+      expect(doc.querySelector(`${cell} .bento-code`)?.textContent, cell).toMatch(/importação/);
+    }
+    expect(doc.querySelector(".doc-mdfe .status")?.textContent).toBe("Previsto");
     const needs = Array.from(
       doc.querySelectorAll(".needs-list div"),
       (row) => row.textContent ?? "",
@@ -336,7 +472,18 @@ describe("distribuição pública estática", () => {
     // conditions), and every tag names its status in words, not only by its dot.
     const capture = needs.find((row) => /Capturar/.test(row));
     expect(capture).toMatch(/só como resumo/);
-    expect(capture).toMatch(/Freecorps ofereça a captura.*plano/s);
+    // Since 09/12/2026 the organization picks its plan in the console (BILLING.md, #702).
+    expect(capture).toMatch(/plano ativo.*Uso e plano/s);
+    // Both per-company paths lead to their guides (#702).
+    for (const [path, guide] of [
+      ["Capturar", "/docs/captura-nfe"],
+      ["Emitir NFS-e", "/docs/emitir-nfse"],
+    ] as const) {
+      const row = Array.from(doc.querySelectorAll(".needs-list div")).find((div) =>
+        div.querySelector("dt")?.textContent?.includes(path),
+      );
+      expect(row?.querySelector(`dd a[href='${guide}']`), path).not.toBeNull();
+    }
     for (const tag of doc.querySelectorAll(".status"))
       expect(tag.textContent).toMatch(/Disponível|Simulada|Previsto|Só consulta/);
     // The group of what is not the first task nests its headings under its own h2.
@@ -359,6 +506,55 @@ describe("distribuição pública estática", () => {
   });
 
   // Since 03/11/2026 plans are sold by card only (docs/plataforma/BILLING.md).
+  // The catalog and the annual term are on in production since 09/12/2026 (BILLING.md, #702):
+  // the section leads to the console instead of saying the contracting has not opened.
+  it("leva à contratação dos planos pelo painel", () => {
+    const pricing = parse(landing()).getElementById("planos");
+    const text = pricing?.textContent ?? "";
+    expect(text).not.toMatch(/ainda não abriu|catálogo (está )?desligado/i);
+    expect(text).toMatch(/Escolha o plano ao criar a conta/);
+    expect(pricing?.querySelector("a.btn[href^='/signup']")?.textContent).toMatch(
+      /escolher o plano/,
+    );
+    // Imports run in the sandbox; the Essencial's Production cap is on new notes (#708). The
+    // Sandbox plan is the free test, not a column.
+    const entry = pricing?.querySelector(".price-essencial")?.textContent ?? "";
+    expect(entry).toContain("Importações por mês no sandbox100");
+    expect(entry).toMatch(/Essencial\s*R\$ 50\s*por mês/);
+    // Its annual, 12 months for the price of 10, is the catalog's (#720).
+    expect(entry).toMatch(/ou R\$ 500 por ano/);
+    expect(pricing?.querySelector(".price-gratuito")).toBeNull();
+    expect(pricing?.textContent).toMatch(/plano Sandbox, o ambiente de teste, não tem custo/);
+    expect(pricing?.querySelector(".price-terms")?.textContent).toMatch(
+      /No Essencial, a importação e a captura da empresa em produção contam 100 notas novas por mês e, no limite, pausam/,
+    );
+  });
+
+  // The landing's signature example has the shape the platform signs (#702): milliseconds, the
+  // secret version and the HMAC. Only the MAC fails, because the example is not a real delivery.
+  it("mostra a assinatura de webhook no formato que o validador aceita", async () => {
+    const doc = parse(landing());
+    const shown = Array.from(
+      doc.querySelectorAll("code, .replay-hook .sub"),
+      (el) => el.textContent?.match(/x-fnfe-signature: (t=\S+)/)?.[1],
+    ).filter(Boolean);
+    expect(shown).toEqual([signatureExample, signatureExample]);
+    const timestamp = Number(/^t=(\d+);/.exec(signatureExample)![1]);
+    const verification = await verifyWebhook({
+      body: new TextEncoder().encode("{}"),
+      headers: {
+        "x-fnfe-event-id": "evt_exemplo",
+        "x-fnfe-delivery-id": "dlv_exemplo",
+        "x-fnfe-resource-version": "1",
+        "x-fnfe-webhook-version": "1",
+        "x-fnfe-signature": signatureExample,
+      },
+      secrets: [{ version: 1, secret: "segredo-ficticio" }],
+      now: timestamp,
+    });
+    expect(verification).toEqual({ ok: false, code: "SIGNATURE_INVALID" });
+  });
+
   it("anuncia na landing só o cartão como forma de pagamento", () => {
     const terms = parse(landing()).querySelector(".price-terms")?.textContent ?? "";
     expect(terms).toContain("Cartão pelo Stripe");
@@ -383,15 +579,17 @@ describe("distribuição pública estática", () => {
         root.textContent ?? "",
         ...Array.from(root.querySelectorAll("[aria-label]"), (el) => el.getAttribute("aria-label")),
       ].join("\n");
-    // Models outside the offer may only show up in their own bento cell, marked as planned.
-    const planned = /\b(NFC-e|CT-e|MDF-e)\b/;
+    // Models outside the offer may only show up in their own bento cell, marked as planned, or in
+    // a sentence that says they are planned. NFC-e and CT-e are imported since #540 and #560.
+    const planned = /\bMDF-e\b/;
     for (const cell of doc.querySelectorAll(".bento-cell")) {
       if (!planned.test(cell.querySelector("h3")?.textContent ?? "")) continue;
       expect(read(cell), cell.querySelector("h3")?.textContent ?? "").toMatch(/previsto/i);
       cell.remove();
     }
     const text = read(doc.body);
-    expect(text).not.toMatch(planned);
+    for (const sentence of text.split(/(?<=\.)\s+/).filter((s) => planned.test(s)))
+      expect(sentence).toMatch(/previsto/i);
     for (const claim of [
       /\d\.\d{3} (prefeituras|municípios|jeitos)/i,
       /\b5\.?570\b/,
@@ -439,7 +637,9 @@ describe("distribuição pública estática", () => {
     const stats = Array.from(doc.querySelectorAll("#cobertura .stats div"), (row) =>
       Array.from(row.children, (cell) => cell.textContent),
     );
-    expect(stats).toContainEqual(["NFS-e de produção, de teste e cancelada", "1"]);
+    // Two production NFS-e so far, both tests: 08/12 by the console and 09/12 by the API (ACCEPTANCE.md).
+    expect(stats).toContainEqual(["NFS-e de teste em produção, canceladas", "2"]);
+    expect(stats).toContainEqual(["modelos importados", "4"]);
     expect(text).toMatch(/autorizada e cancelada pela Sefin Nacional em 08\/12\/2026/);
     for (const claim of [
       /(disponível|aberta|liberada) para (todas as empresas|qualquer empresa|todos)/i,
@@ -559,14 +759,17 @@ describe("distribuição pública estática", () => {
     expect(help).not.toMatch(/rascunhos, sem vigência/);
     // First response: no deadline (maintainer's decision of 27/10/2026, suporte-email.md).
     expect(help).toContain("Respondemos assim que possível, sem prazo garantido.");
-    // While the catalog is off, plan requests go to the help channel (decision of 27/10/2026),
-    // and the plan errors elsewhere link to it instead of naming the address.
-    expect(help).toMatch(/peça o plano[^.]*\(#pedir-ajuda\)/);
-    expect(guides["captura-nfe"]).toMatch(
-      /solicitar o plano à Freecorps\]\(\/docs\/ajuda#pedir-ajuda\)/,
-    );
-    expect(guides.contrato).toMatch(/solicitar um plano\]\(\/docs\/ajuda#pedir-ajuda\)/);
-    expect(help).toMatch(/catálogo de planos está desligado/);
+    // The catalog is on in production since 09/12/2026 (BILLING.md, #35): the organization
+    // activates its plan in the console, and the plan errors elsewhere link to the help section
+    // that says how (#704). The prices stay on the landing, the page that owns them.
+    expect(help).toContain("](/#planos)");
+    expect(help).toMatch(/ativa o plano em <Ui>Uso e plano<\/Ui>/);
+    expect(guides["captura-nfe"]).toMatch(/\[ativa o plano\]\(\/docs\/ajuda#planos\)/);
+    expect(guides.contrato).toMatch(/\[ativar um plano maior\]\(\/docs\/ajuda#planos\)/);
+    for (const [name, source] of Object.entries(guides))
+      expect(source, name).not.toMatch(
+        /catálogo (de planos )?está desligado|atribuído pela Freecorps|solicitar o plano à Freecorps/,
+      );
     for (const claim of [
       /R\$\s?\d/,
       /\d+\s*(dias? úteis|horas? úteis|dias? corridos)/i,
@@ -586,6 +789,11 @@ describe("distribuição pública estática", () => {
     );
     for (const guide of ["contrato", "primeira-chamada", "importar-pelo-painel"])
       expect(guides[guide], guide).toContain("](/docs/ajuda#pedir-ajuda)");
+    // The Personalizado card names the same channel and opens it in one click (#760).
+    expect(
+      parse(landing()).querySelector(".price-custom a[href='mailto:suporte@nfe.freecorps.com.br']")
+        ?.textContent,
+    ).toBe("suporte@nfe.freecorps.com.br");
     // Only the help page names the support address; the other guides link to it.
     for (const [name, source] of Object.entries(guides))
       if (name !== "ajuda") expect(source, name).not.toContain("suporte@");
@@ -654,7 +862,7 @@ describe("distribuição pública estática", () => {
     // Accepting a gap's loss is the owner's, with a reason, for console and integration captures
     // alike (#442, owner's decision of 26/10/2026); it is no longer "in decision".
     expect(guide).not.toMatch(/em decisão/i);
-    expect(guide).toMatch(/só o `owner`/);
+    expect(guide).toMatch(/só o Proprietário/);
     expect(guide).toMatch(/motivo/);
     for (const code of [
       "SOURCE_COOLDOWN",
@@ -672,12 +880,241 @@ describe("distribuição pública estática", () => {
     const shell = readFileSync("apps/console/index.html", "utf8");
     const page = publicSitePlugin("").transformIndexHtml(shell, home);
     expect(page).toContain('href="/landing.css"');
+    // The landing does not load the panel's theme script (#574).
+    expect(page).not.toContain("theme.js");
+    // The build links the copy named by its content, under the immutable /assets/.
+    const plugin = publicSitePlugin("");
+    plugin.configResolved({ command: "build" });
+    const built = plugin.transformIndexHtml(shell, home);
+    const [critical, below] = landingStylesheets();
+    expect(critical!.fileName).toMatch(/^assets\/landing-[\w-]{8}\.css$/);
+    expect(below!.fileName).toMatch(/^assets\/landing-below-[\w-]{8}\.css$/);
+    for (const { fileName, source } of [critical!, below!]) {
+      expect(built).toContain(`href="/${fileName}"`);
+      expect(source).not.toMatch(/url\(\/(fonts|landing)\//);
+    }
+    expect(built).not.toMatch(/"\/landing(?:-below)?\.css"/);
+    expect(critical!.source).toMatch(/url\(\/assets\/geist-latin-400-normal-[\w-]{8}\.woff2\)/);
+    expect(critical!.source).toMatch(/url\(\/assets\/hero-field-[\w-]{8}\.png\)/);
+    // The head's preloads ask for the same hashed copies the stylesheet cites, not the fixed
+    // addresses, or the browser would download each file twice (#575).
+    const preloads = Array.from(parse(built).head.querySelectorAll('link[rel="preload"]'), (link) =>
+      link.getAttribute("href"),
+    );
+    expect(preloads).toHaveLength(3);
+    for (const href of preloads) expect(critical!.source).toContain(`url(${href})`);
+    expect(() => plugin.transformIndexHtml(shell.replace("/landing.css", "/x.css"), home)).toThrow(
+      /sem a folha/,
+    );
+    // A preload whose attributes the swap does not recognize stops the build.
+    const reordered = shell.replace(
+      '<link rel="preload" href="/landing/hero-field.png" as="image"',
+      '<link as="image" href="/landing/hero-field.png" rel="preload"',
+    );
+    expect(reordered).not.toBe(shell);
+    expect(() => plugin.transformIndexHtml(reordered, home)).toThrow(/Preload sem a cópia/);
     expect(page).toContain("data-landing");
-    const styles = landingStyles();
-    expect(styles).toContain(".landing {");
-    expect(styles).toContain("/* figures/plant.css */");
-    expect(styles).toContain("/* sections/coverage.css */");
-    expect(styles).not.toMatch(/@import/);
+    const blocking = landingSheets["landing.css"]();
+    const later = landingSheets["landing-below.css"]();
+    expect(blocking).toContain(".landing {");
+    expect(blocking).toContain("/* figures/plant.css */");
+    expect(later).toContain("/* sections/coverage.css */");
+    expect(later).toContain("/* figures/intake.css */");
+    expect(later).not.toContain("/* figures/plant.css */");
+    for (const css of [blocking, later]) expect(css).not.toMatch(/@import/);
+  });
+
+  // #575: the head waits only for what the hero paints with (its stylesheet, the poster and
+  // the two Geist weights); the rest of the styles arrive after the hero, without blocking it.
+  it("bloqueia a primeira pintura só com o estilo do cabeçalho e do hero", () => {
+    const shell = readFileSync("apps/console/index.html", "utf8");
+    const doc = parse(publicSitePlugin("").transformIndexHtml(shell, home));
+    expect(
+      Array.from(doc.head.querySelectorAll('link[rel="stylesheet"]'), (l) =>
+        l.getAttribute("href"),
+      ),
+    ).toEqual(["/landing.css"]);
+    const preloads = Array.from(doc.head.querySelectorAll('link[rel="preload"]'), (link) => ({
+      href: link.getAttribute("href"),
+      as: link.getAttribute("as"),
+      cors: link.hasAttribute("crossorigin"),
+    }));
+    expect(preloads).toEqual([
+      { href: "/landing/hero-field.png", as: "image", cors: false },
+      { href: "/fonts/geist-latin-400-normal.woff2", as: "font", cors: true },
+      { href: "/fonts/geist-latin-600-normal.woff2", as: "font", cors: true },
+    ]);
+    const critical = landingSheets["landing.css"]();
+    for (const { href } of preloads) expect(critical).toContain(`url(${href})`);
+    const below = doc.body.querySelector('link[rel="stylesheet"][href="/landing-below.css"]');
+    expect(below?.previousElementSibling?.classList.contains("hero")).toBe(true);
+    expect(doc.body.querySelectorAll('link[rel="stylesheet"]')).toHaveLength(1);
+    // No rule of the later stylesheet, inside a media query or not, reaches the header or the
+    // hero: one that did would restyle them after the first paint. Each selector runs on the
+    // rendered page, its pseudo-elements and state pseudo-classes taken off; .js stands for
+    // the class client.ts adds, and is-live the class it puts on a figure on screen. An
+    // invalid selector throws, so no rule is skipped in silence.
+    doc.querySelector("[data-landing]")?.classList.add("js");
+    for (const svg of doc.querySelectorAll("svg.iso, svg.map")) svg.classList.add("is-live");
+    const above = new Set(doc.querySelectorAll("header.top, header.top *, .hero, .hero *"));
+    expect(above.size).toBeGreaterThan(100);
+    const selectors = (
+      landingSheets["landing-below.css"]()
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "")
+        .replace(/@(?:property|font-face)[^{]*\{[^{}]*\}/g, "")
+        // Media and support conditions open a block of rules; only their selectors count.
+        .replace(/@(?:media|supports)[^{]*\{/g, "{")
+        .match(/[^{};]+(?=\{)/g) ?? []
+    )
+      .flatMap((list) => list.split(/,(?![^(]*\))/))
+      .map((selector) =>
+        selector
+          .replace(/::?(?:before|after|placeholder|marker|selection)\b/g, "")
+          .replace(/:(?:hover|focus-visible|focus-within|focus|active|visited)\b/g, "")
+          .trim(),
+      )
+      .filter(Boolean);
+    expect(selectors.length).toBeGreaterThan(500);
+    const reaching = selectors.filter((selector) =>
+      Array.from(doc.querySelectorAll(selector)).some((el) => above.has(el)),
+    );
+    expect(reaching).toEqual([]);
+  });
+
+  // #575: the hero figure ran 22 endless animations over blurred SVG, on phones too.
+  it("roda a figura do hero por ciclos contados e para, sem animar com movimento reduzido", () => {
+    const css = readFileSync("apps/console/src/site/landing/figures/plant.css", "utf8");
+    expect(css).not.toMatch(/\binfinite\b/);
+    const motion = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
+    const animations = motion.match(/animation: plant-[\w-]+ [^;]+;/g) ?? [];
+    expect(animations).toHaveLength(22);
+    for (const animation of animations)
+      expect(animation).toMatch(/ var\(--plant-(?:cycles|flows)\) forwards;$/);
+    // Outside the no-preference blocks no rule animates the figure.
+    const still = css.split(/@media \(prefers-reduced-motion: no-preference\)[^{]*\{/)[0];
+    expect(still).not.toMatch(/animation:/);
+    expect(css).toMatch(
+      /\(max-width: 640px\),\s*\(prefers-reduced-motion: no-preference\) and \(pointer: coarse\) \{\s*\.fig-plant \{\s*--plant-cycles: 1;\s*--plant-flows: 8;/,
+    );
+  });
+
+  // #695: cor, traço e visibilidade animados repintavam as figuras a cada quadro.
+  it("anima as figuras do pipeline e da grade só com transform e opacidade", () => {
+    const figures = [
+      "intake",
+      "validator",
+      "transmitter",
+      "delivery",
+      "crate",
+      "register",
+      "desk",
+      "truck",
+      "manifest",
+      "city-hall",
+    ];
+    for (const figure of figures) {
+      const css = readFileSync(`apps/console/src/site/landing/figures/${figure}.css`, "utf8");
+      const keyframes = [...css.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?)\n\}/g)];
+      expect(keyframes.length, figure).toBeGreaterThan(0);
+      for (const [, name, body] of keyframes) {
+        const properties = new Set([...body!.matchAll(/^\s+([\w-]+):/gm)].map((m) => m[1]));
+        properties.delete("animation-timing-function");
+        for (const property of properties)
+          expect(["transform", "opacity"], `${name}: ${property}`).toContain(property);
+      }
+      // Sem preferência declarada por movimento, nenhuma regra anima a figura.
+      const still = css.split(/@media \(prefers-reduced-motion: no-preference\)[^{]*\{/)[0];
+      expect(still, figure).not.toMatch(/animation(?:-name)?:/);
+    }
+  });
+
+  it("afina o traço da faixa acesa do transmissor pela escala da corrida", () => {
+    const doc = parse(landing());
+    const leg = doc.querySelector("#transmitter-lane-0")?.parentElement;
+    const scale = leg?.getAttribute("transform")?.match(/scale\(([\d.]+)\)/)?.[1];
+    const css = readFileSync("apps/console/src/site/landing/figures/transmitter.css", "utf8");
+    const divisor = css.match(/\.lane-dash \{[^}]*calc\(var\(--hair\) \* 1\.4 \/ ([\d.]+)\)/)?.[1];
+    expect(scale).toBeTruthy();
+    expect(divisor).toBeTruthy();
+    expect(Number(scale)).toBeCloseTo(Number(divisor), 3);
+  });
+
+  it("anda o pipeline fixado só com propriedades que o compositor anima", () => {
+    const css = readFileSync("apps/console/src/site/landing/below.css", "utf8");
+    // A custom property animated by scroll restyles every element that reads it each frame.
+    expect(css).not.toMatch(/@property/);
+    const start = css.indexOf("@supports (animation-timeline: view())", css.indexOf(".pipeline {"));
+    const pinned = css.slice(start, css.indexOf("/* Documents bento"));
+    const names = new Set(
+      [...pinned.matchAll(/animation(?:-name)?: ([\w-]+)/g)]
+        .map((match) => match[1]!)
+        .filter((name) => name !== "none"),
+    );
+    // The last four are the unpinned version for phones: the swiped track and the terms.
+    expect([...names].sort()).toEqual(
+      [
+        "gather",
+        "light-up",
+        "station-swipe",
+        "station-swipe-figure",
+        "pipe-in",
+        "pipe-out",
+        "rail-fill",
+        "station-arrive",
+        "station-develop",
+        "station-glow",
+        "station-leave",
+        "station-visit",
+        "walk",
+      ].sort(),
+    );
+    for (const name of names) {
+      const body = css.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\n\\}`))?.[1];
+      expect(body, name).toBeTruthy();
+      const properties = new Set([...body!.matchAll(/^\s+([\w-]+):/gm)].map((match) => match[1]));
+      properties.delete("animation-timing-function");
+      for (const property of properties)
+        expect(["transform", "opacity", "scale", "filter"], `${name}: ${property}`).toContain(
+          property,
+        );
+    }
+    // Only motion-tolerant readers on wide screens get the pinned walk.
+    expect(pinned).toMatch(
+      /^@supports \(animation-timeline: view\(\)\) \{\s*@media \(prefers-reduced-motion: no-preference\) and \(min-width: 821px\)/,
+    );
+  });
+
+  it("mantém no trilho o nome de cada estação e acende a estação pela rolagem lateral no celular", () => {
+    const doc = parse(landing());
+    const stations = Array.from(doc.querySelectorAll(".station .station-name"), (name) =>
+      name.textContent!.replace(/^\d+/, "").trim(),
+    );
+    expect(stations).toHaveLength(4);
+    // O celular esconde o nome à vista; ele continua no botão para o leitor de tela.
+    expect(
+      Array.from(doc.querySelectorAll(".pipeline-rail button"), (button) => ({
+        station: button.getAttribute("data-station"),
+        name: button.querySelector(".rail-name")?.textContent,
+      })),
+    ).toEqual(stations.map((name, i) => ({ station: String(i), name })));
+    const css = readFileSync("apps/console/src/site/landing/below.css", "utf8");
+    const phones = css.slice(css.indexOf("@media (max-width: 820px) {\n  /* The rail closes"));
+    const hidden = phones.match(/\.rail-name \{([^}]*)\}/)?.[1];
+    expect(hidden).toMatch(/clip-path: inset\(50%\)/);
+    expect(hidden).not.toMatch(/display: none|visibility: hidden/);
+    expect(phones).toMatch(/\.pipeline-rail button \{[^}]*width: 44px;\s*height: 44px;/);
+    // Sem fixar a seção, a estação acende pela entrada e saída no próprio carrossel.
+    expect(phones).toMatch(
+      /@supports \(animation-timeline: view\(\)\) \{\s*@media \(prefers-reduced-motion: no-preference\) and \(max-width: 820px\)/,
+    );
+    expect(phones).toMatch(
+      /\.station \{\s*animation: station-swipe linear both;\s*animation-timeline: view\(inline\);/,
+    );
+    for (const name of ["station-swipe", "station-swipe-figure"]) {
+      const body = css.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\n\\}`))?.[1];
+      expect(body, name).toMatch(/entry 0% \{[\s\S]*entry 100%,\s*exit 0% \{[\s\S]*exit 100% \{/);
+    }
   });
 
   it("deriva todas as operações e escopos do contrato versionado", () => {
@@ -709,15 +1146,32 @@ describe("distribuição pública estática", () => {
       (row) => Array.from(row.querySelectorAll("td"), (cell) => cell.textContent ?? ""),
     );
     expect(rows.map(([code]) => code)).toEqual(codes);
-    for (const [code, status, meaning] of rows) {
+    for (const [code, status, retryable, meaning] of rows) {
       expect(status, code).toBe(String(publicErrorStatus[code as keyof typeof publicErrorStatus]));
+      // The "Repetível" column is what the API answers in `retryable` (lib/publicErrors.ts).
+      expect(retryable, code).toBe(
+        (retryablePublicErrors as readonly string[]).includes(code!) ? "sim" : "não",
+      );
       expect(meaning?.length, code).toBeGreaterThan(10);
     }
+    const reasons = Array.from(
+      contract(ErrorReasons).querySelectorAll('[aria-label="Causas de erro"] tbody tr'),
+      (row) => Array.from(row.querySelectorAll("td"), (cell) => cell.textContent ?? ""),
+    );
+    expect(reasons.map(([reason]) => reason)).toEqual(
+      api.components.schemas.Error.properties.error.properties.reason.enum,
+    );
+    for (const [reason, meaning] of reasons) expect(meaning?.length, reason).toBeGreaterThan(10);
     const data = contractData();
     expect(data.environments).toEqual(expect.arrayContaining(["sandbox", "production"]));
     expect(data.events).toEqual([...webhookEvents]);
     // The contract and webhook pages render these lists through their MDX components.
-    for (const component of ["<Environments />", "<ErrorCodes />", "<Operations />"])
+    for (const component of [
+      "<Environments />",
+      "<ErrorCodes />",
+      "<ErrorReasons />",
+      "<Operations />",
+    ])
       expect(guides.contrato).toContain(component);
     expect(guides.webhooks).toContain("<WebhookEvents />");
   });
@@ -731,7 +1185,7 @@ describe("distribuição pública estática", () => {
       ),
     );
     const components =
-      /<(Op|Environments|WebhookEvents|PageRange|Tolerance|ContractVersion|ErrorCodes|Operations)\b/;
+      /<(Op|Environments|WebhookEvents|PageRange|Tolerance|ContractVersion|ErrorCodes|ErrorReasons|Operations)\b/;
     for (const [name, source] of Object.entries(guides)) {
       for (const [, id] of source.matchAll(/<Op id="([^"]+)"/g))
         expect(ids.has(id!), `${name}: ${id}`).toBe(true);
@@ -778,6 +1232,38 @@ describe("distribuição pública estática", () => {
     expect(policy.replaceAll("'wasm-unsafe-eval'", "")).not.toContain("unsafe-eval");
   });
 
+  it("a landing e o painel levam à tela inicial o símbolo e o nome do produto (#633)", () => {
+    const pngSize = (path: string) => {
+      const png = readFileSync(`apps/console/public${path}`);
+      expect(png.subarray(1, 4).toString("latin1"), path).toBe("PNG");
+      return `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`;
+    };
+    // O Safari preencheria o nome com o <title>; o meta fixa o mesmo short_name do manifest.
+    const pages = [
+      "apps/console/index.html",
+      "apps/console/console.html",
+      "apps/docs/app/root.tsx",
+    ];
+    for (const page of pages) {
+      const html = readFileSync(page, "utf8");
+      expect(html, page).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />');
+      expect(html, page).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
+      expect(html, page).toContain(
+        '<meta name="apple-mobile-web-app-title" content="Freecorps" />',
+      );
+    }
+    expect(pngSize("/apple-touch-icon.png")).toBe("180x180");
+    const manifest = JSON.parse(
+      readFileSync("apps/console/public/manifest.webmanifest", "utf8"),
+    ) as { name: string; start_url: string; icons: { src: string; sizes: string }[] };
+    expect(manifest.name).toBe("Freecorps Fiscal");
+    expect(manifest.start_url).toBe("/app");
+    for (const icon of manifest.icons) expect(pngSize(icon.src), icon.src).toBe(icon.sizes);
+    // Sem manifest-src, o default-src 'none' da CSP recusa o manifest.
+    const headers = readFileSync("apps/console/public/_headers", "utf8");
+    expect(/Content-Security-Policy: (.+)/.exec(headers)![1]).toContain("manifest-src 'self';");
+  });
+
   it("copia a documentação compilada e prepara indexação só no opt-in", () => {
     const docs = docsFixture();
     try {
@@ -796,9 +1282,22 @@ describe("distribuição pública estática", () => {
           "docs/contrato.html",
           "docs/assets/app.js",
           "docs.data",
-          "landing.css",
+          ...landingStylesheets().map(({ fileName }) => fileName),
+          // Every font, cited or not by the landing (the guides and the panel cite them too),
+          // and the hero's poster, under their hashed names (#574).
+          ...readdirSync("apps/console/public/fonts")
+            .filter((file) => file.endsWith(".woff2"))
+            .map((file) =>
+              hashedFileName(file, readFileSync(join("apps/console/public/fonts", file))),
+            ),
+          hashedFileName(
+            "hero-field.png",
+            readFileSync("apps/console/public/landing/hero-field.png"),
+          ),
         ]),
       );
+      expect(candidate.has("landing.css")).toBe(false);
+      expect(candidate.has("landing-below.css")).toBe(false);
       expect(candidate.has("docs/removida.html")).toBe(false);
       expect(candidate.has("files.json")).toBe(false);
       // One robots meta per guide, written by the build: apps/docs renders none, or React would
@@ -825,8 +1324,51 @@ describe("distribuição pública estática", () => {
       expect(og("image")).toBe("https://fiscal.example/landing/share-preview.png");
       expect(candidate.get("docs/contrato.html")).not.toContain("og:");
       expect(published.get("docs/404.html")).not.toContain("og:");
+      // schema.org for each guide (#707): the article with its date, and the trail to the home.
+      const data = (html: string | undefined) =>
+        Array.from(parse(html!).querySelectorAll('script[type="application/ld+json"]'), (block) =>
+          JSON.parse(block.textContent!),
+        );
+      expect(data(candidate.get("docs/contrato.html"))).toEqual([]);
+      expect(data(published.get("docs/404.html"))).toEqual([]);
+      const [contract] = data(published.get("docs/contrato.html"));
+      const [article, trail] = contract["@graph"];
+      expect(article).toMatchObject({
+        "@type": "TechArticle",
+        headline: "Contrato",
+        description: 'Guia Contrato & "exemplo"',
+        url: "https://fiscal.example/docs/contrato",
+        dateModified: "2026-12-11",
+        inLanguage: "pt-BR",
+      });
+      expect(trail.itemListElement.map((item: { item: string }) => item.item)).toEqual([
+        "https://fiscal.example/docs/",
+        "https://fiscal.example/docs/contrato",
+      ]);
+      const [home] = data(published.get("docs/index.html"));
+      expect(home["@graph"][0].dateModified).toBeUndefined();
+      expect(home["@graph"][1].itemListElement).toHaveLength(1);
+      // JSON inside HTML: the guide's "&" reaches the block escaped.
+      const block = parse(published.get("docs/contrato.html")!).querySelector(
+        'script[type="application/ld+json"]',
+      )!.textContent!;
+      expect(block).not.toMatch(/[<>&]/);
+      // The landing's stylesheet, fonts and poster, and nothing else of /assets/.
+      expect(published.get("robots.txt")).toContain(
+        "Allow: /assets/landing-\nAllow: /assets/geist-\nAllow: /assets/hero-field-\n",
+      );
+      expect(published.get("robots.txt")).not.toMatch(/Allow: \/assets\/\n|landing\.css/);
       const sitemap = published.get("sitemap.xml")!;
       expect(sitemap).toContain("https://fiscal.example/docs/contrato");
+      // The legal texts in effect enter the search; the versions stay out, crawlable so that
+      // their noindex is read (#711).
+      expect(sitemap).toContain("<loc>https://fiscal.example/termos</loc>");
+      expect(sitemap).toContain("<loc>https://fiscal.example/privacidade</loc>");
+      expect(sitemap).not.toMatch(/\/termos\/|\/privacidade\//);
+      expect(published.get("robots.txt")).toContain(
+        "Allow: /termos$\nAllow: /privacidade$\nAllow: /termos/uso/\nAllow: /privacidade/\n",
+      );
+      expect(published.get("robots.txt")).not.toContain("captura-fiscal");
       expect(sitemap).not.toMatch(/login|console|prototipo|signup|assets/);
       const headers = published.get("_headers")!;
       expect(headers).toContain("/*\n  X-Robots-Tag: noindex");
@@ -834,6 +1376,9 @@ describe("distribuição pública estática", () => {
       expect(headers).toContain("\nhttps://fiscal.example/\n  ! X-Robots-Tag\n");
       expect(headers).not.toContain("\n/\n");
       expect(headers).toContain("\n/docs/*\n  ! X-Robots-Tag\n");
+      for (const path of ["/termos", "/privacidade"])
+        expect(headers).toContain(`\nhttps://fiscal.example${path}\n  ! X-Robots-Tag\n`);
+      expect(headers).not.toMatch(/\n\/termos|\n\/privacidade|\/termos\/uso/);
       expect(headers).not.toContain("/docs/contrato");
       expect(headers).not.toContain("/console\n  !");
       // The not-found page answers missing addresses: never indexable.
@@ -843,6 +1388,83 @@ describe("distribuição pública estática", () => {
       expect(published.get("docs/404.html")).not.toContain("canonical");
       expect(sitemap).not.toContain("/docs/404");
       expect(headers).toContain("\n/docs/404\n  X-Robots-Tag: noindex, nofollow, noarchive\n");
+    } finally {
+      rmSync(docs, { recursive: true, force: true });
+    }
+  });
+
+  it("dá às fontes um endereço só, derivado dos bytes, e recusa guia que cita outro", () => {
+    // One declaration for the landing, the guides and the panel (#574).
+    const fonts = readFileSync("apps/console/src/ui/fonts.css", "utf8");
+    expect(landingStyles().startsWith(fonts)).toBe(true);
+    expect(readFileSync("apps/docs/app/app.css", "utf8")).toContain(
+      '@import "../../console/src/ui/fonts.css";',
+    );
+    expect(readFileSync("apps/console/src/main.tsx", "utf8")).toContain('import "./ui/fonts.css";');
+    for (const file of ["apps/console/src/site/landing/landing.css", "apps/docs/app/app.css"])
+      expect(readFileSync(file, "utf8"), file).not.toContain("@font-face");
+    // The same bytes give the same address in either build; other bytes, another one.
+    expect(hashedFileName("a.woff2", "x")).toBe(hashedFileName("a.woff2", "x"));
+    expect(hashedFileName("a.woff2", "y")).not.toBe(hashedFileName("a.woff2", "x"));
+    const css = withHashedUrls(fonts);
+    expect(css).not.toContain("url(/fonts/");
+    expect(withHashedUrls('a{background:url("/landing/hero-field.png")}')).toMatch(
+      /url\("\/assets\/hero-field-[\w-]{8}\.png"\)/,
+    );
+    const docs = docsFixture();
+    try {
+      const files = JSON.parse(readFileSync(join(docs, "files.json"), "utf8")) as string[];
+      writeFileSync(join(docs, "files.json"), JSON.stringify([...files, "docs/assets/app.css"]));
+      const run = () => publicSitePlugin("", docs).generateBundle.call({ emitFile: () => {} });
+      writeFileSync(join(docs, "docs/assets/app.css"), css);
+      expect(run).not.toThrow();
+      // A stale docs build, or a font removed from public/fonts/: the build stops.
+      writeFileSync(
+        join(docs, "docs/assets/app.css"),
+        `${css}@font-face{src:url(/assets/geist-latin-900-normal-AAAAAAAA.woff2)}`,
+      );
+      expect(run).toThrow(/geist-latin-900-normal-AAAAAAAA/);
+      // A docs build without the swap still cites the fixed address: the font would be
+      // downloaded twice on the site.
+      writeFileSync(join(docs, "docs/assets/app.css"), fonts);
+      expect(run).toThrow(/cita \/fonts\/ ou \/landing\//);
+      // The panel's stylesheet citing a public file the build does not copy (#574).
+      writeFileSync(join(docs, "docs/assets/app.css"), css);
+      const panel = {
+        "assets/main-AbCd1234.css": {
+          type: "asset",
+          source: withHashedUrls("a{background:url(/landing/share-preview.png)}"),
+        },
+      };
+      expect(() =>
+        publicSitePlugin("", docs).generateBundle.call({ emitFile: () => {} }, {}, panel),
+      ).toThrow(/main-AbCd1234\.css cita arquivos que o build não emite: \/assets\/share-preview-/);
+      // Dev serves the docs build, so it answers the hashed copies too.
+      let use: ((req: unknown, res: unknown, next: () => void) => void) | undefined;
+      publicSitePlugin("", docs).configureServer({
+        middlewares: { use: (handler: typeof use) => (use = handler) },
+      } as unknown as Parameters<ReturnType<typeof publicSitePlugin>["configureServer"]>[0]);
+      const font = /\/assets\/geist-latin-400-normal-[\w-]{8}\.woff2/.exec(css)![0];
+      const sent: { type?: string; body?: unknown } = {};
+      use!(
+        { url: font, method: "GET", headers: {} },
+        {
+          setHeader: (name: string, value: string) => {
+            if (name === "Content-Type") sent.type = value;
+          },
+          end: (body: unknown) => (sent.body = body),
+        },
+        () => {
+          throw new Error("não serviu a cópia");
+        },
+      );
+      expect(sent.type).toBe("font/woff2");
+      expect(
+        Buffer.compare(
+          sent.body as Buffer,
+          readFileSync("apps/console/public/fonts/geist-latin-400-normal.woff2"),
+        ),
+      ).toBe(0);
     } finally {
       rmSync(docs, { recursive: true, force: true });
     }
@@ -903,7 +1525,7 @@ describe("distribuição pública estática", () => {
       "/docs/llms.txt",
       "/docs/assets/app-12345678.js",
       "/docs.data",
-      "/landing.css",
+      "/assets/landing-AbCd1234.css",
       "/console",
     ])
       expect(robots(many, path), path).toBe(noindex);
@@ -1099,6 +1721,29 @@ describe("arquivos de /developer/", () => {
     expect(copy.split("\n")).toHaveLength(lines.length);
     for (const line of lines.filter((line) => !line.includes("](../")))
       expect(copy).toContain(line);
+  });
+
+  it("serve os exemplos .ts como texto, não como vídeo", () => {
+    // The asset layer types `.ts` as video/mp2t; a `_headers` rule replaces it (checked in
+    // `wrangler dev`). One splat per rule, matching any run of characters, as the layer reads it.
+    const headers = readFileSync("apps/console/public/_headers", "utf8");
+    const contentType = (path: string) => {
+      let value: string | undefined;
+      for (const block of headers.split(/\n(?=\S)/)) {
+        const [rule = "", ...lines] = block.split("\n");
+        const pattern = rule.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+        if (!rule.startsWith("/") || !new RegExp(`^${pattern.join(".*")}$`).test(path)) continue;
+        for (const line of lines.map((text) => text.trim()))
+          if (line.startsWith("Content-Type: ")) value = line.slice(14);
+      }
+      return value;
+    };
+    const typescript = Object.keys(developerSources).filter((name) => name.endsWith(".ts"));
+    expect(typescript.length).toBeGreaterThan(0);
+    for (const name of typescript)
+      expect(contentType(`/developer/${name}`), name).toBe("text/plain; charset=utf-8");
+    for (const path of ["/developer/openapi.json", "/developer/SDK.md", "/docs/index.ts"])
+      expect(contentType(path), path).toBeUndefined();
   });
 
   it("cobre todo endereço de /developer/ que o console e os guias citam", () => {
@@ -1348,5 +1993,93 @@ describe("visualizador de XML de NF-e", () => {
     const meta = JSON.parse(readFileSync(join(content, "meta.json"), "utf8")).pages as string[];
     expect(meta.indexOf("visualizar-xml-nfe")).toBeGreaterThan(meta.indexOf("---Guias---"));
     expect(meta.indexOf("visualizar-xml-nfe")).toBeLessThan(meta.indexOf("---Referência---"));
+  });
+});
+
+describe("busca da documentação", () => {
+  // The reference as the docs index it (app/routes/search.ts): one page per operation of the
+  // versioned contract, titled in Portuguese, searched with the engine the browser runs.
+  const operations = apiOperations(api as Spec);
+  const pages = operations.map((op) => {
+    const url = `/docs/api/${apiSlug(op.operationId)}`;
+    const index = {
+      id: url,
+      url,
+      // The page title is the operation's summary in the contract (openapi.server.ts).
+      title: (api.paths as Record<string, Record<string, { summary: string }>>)[op.path]![
+        op.method
+      ]!.summary,
+      structuredData: { headings: [], contents: [] },
+    };
+    return { op, index };
+  });
+  const engine = (indexed: boolean) =>
+    initAdvancedSearch({
+      indexes: pages.map(({ op, index }) => (indexed ? withOperation(index, op) : index)),
+    });
+  const firstPage = async (search: ReturnType<typeof engine>, term: string) =>
+    (await search.search(term)).find((hit) => hit.type === "page")?.url;
+
+  it("leva o identificador de cada operação à página dela", async () => {
+    const search = engine(true);
+    expect(await firstPage(search, "listDocuments")).toBe("/docs/api/listdocuments");
+    expect(await firstPage(search, "createIssuance")).toBe("/docs/api/createissuance");
+    for (const { op, index } of pages)
+      expect(await firstPage(search, op.operationId), op.operationId).toBe(index.url);
+  });
+
+  it("acha a operação pela rota, e sem o identificador só pelo título", async () => {
+    const route = operations.find((op) => op.operationId === "createIssuance")!;
+    expect(await firstPage(engine(true), `${route.method.toUpperCase()} ${route.path}`)).toBe(
+      "/docs/api/createissuance",
+    );
+    // The index before #707: the Portuguese title reached the page, the identifier did not.
+    expect(await firstPage(engine(false), "listDocuments")).toBeUndefined();
+    expect(await firstPage(engine(false), "Listar documentos")).toBe("/docs/api/listdocuments");
+  });
+
+  it("deixa o índice de um guia como estava", () => {
+    const guide = {
+      id: "/docs/conceitos",
+      url: "/docs/conceitos",
+      title: "Conceitos",
+      structuredData: { headings: [], contents: [{ heading: undefined, content: "Texto" }] },
+    };
+    expect(withOperation(guide, undefined)).toBe(guide);
+  });
+});
+
+describe("estrutura dos guias", () => {
+  // What each guide is outside its code blocks, where `#` starts a comment, not a heading.
+  const prose = (source: string) => source.replace(/^```[\s\S]*?^```/gm, "");
+
+  it("descreve cada guia em até 160 caracteres, o que a busca mostra inteiro", () => {
+    for (const [name, source] of Object.entries(guides)) {
+      const description = /^description: (.+)$/m.exec(source)?.[1] ?? "";
+      expect(description.length, name).toBeGreaterThan(0);
+      expect(description.length, name).toBeLessThanOrEqual(160);
+    }
+  });
+
+  it("desce os títulos um nível por vez, a partir do título da página", () => {
+    for (const [name, source] of Object.entries(guides)) {
+      let level = 1;
+      for (const [, marks] of prose(source).matchAll(/^(#{1,6}) /gm)) {
+        expect(
+          marks!.length,
+          `${name}: h${level} seguido de h${marks!.length}`,
+        ).toBeLessThanOrEqual(level + 1);
+        level = marks!.length;
+      }
+    }
+  });
+
+  it("não repete o id do conteúdo, alvo do link de pular, nem deixa cabeçalho de tabela vazio", () => {
+    for (const [name, source] of Object.entries(guides)) {
+      expect(prose(source), name).not.toMatch(/\[#conteudo\]/);
+      for (const [row] of prose(source).matchAll(/^\|.*\|\n\|\s*:?-{3,}/gm))
+        for (const cell of row.split("\n")[0]!.split("|").slice(1, -1))
+          expect(cell.trim(), `${name}: ${row.split("\n")[0]}`).not.toBe("");
+    }
   });
 });

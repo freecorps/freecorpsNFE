@@ -207,7 +207,7 @@ it("o gestor abre o formulário pelo resumo; sem dados, cada campo diz o que fal
   // Summary on top, focused, with a link per field.
   const summary = screen.getByRole("alert");
   expect(document.activeElement).toBe(summary);
-  expect(summary.textContent).toContain("O perfil não foi criado.");
+  expect(summary.textContent).toContain("O perfil não foi criado");
   const link = screen.getByRole("link", { name: /Atividade 1, CNAE: Informe o CNAE/ });
   fireEvent.click(link);
   expect(document.activeElement).toBe(screen.getByLabelText("CNAE"));
@@ -543,14 +543,14 @@ it("envia o PIS/COFINS só com o CST, oferece só retenções sem retenção e o
 it("a nota do IBS/CBS sai da tabela do servidor, por regime e data", () => {
   expect(ibsCbsNote(1, "2026-10-23")).toEqual({
     requirement:
-      "Para não optante, a emissão exige a classificação IBS/CBS a partir da competência 10/2026, ou a partir da competência 12/2026 nos subitens 1.03, 1.05, 1.09 e 16.01. No canal de Campinas, ela é sempre exigida.",
+      "Para não optante, a emissão exige a classificação IBS/CBS a partir da competência 10/2026, ou a partir da competência 03/2027 nos subitens 1.03, 1.05, 1.09 e 16.01. No canal de Campinas, ela é sempre exigida.",
     export: "Exportação que já exige a classificação ainda não é emitida.",
   });
   // MEI and ME/EPP are the Simples: 2027, and no export refused before it.
   for (const opSimpNac of [2, 3] as const) {
     expect(ibsCbsNote(opSimpNac, "2026-12-31")).toEqual({
       requirement:
-        "Para optante do Simples Nacional, a emissão exige a classificação IBS/CBS a partir da competência 01/2027. No canal de Campinas, ela é sempre exigida.",
+        "Para optante do Simples Nacional, a emissão exige a classificação IBS/CBS a partir da competência 01/2027, ou a partir da competência 03/2027 nos subitens 1.03, 1.05, 1.09 e 16.01. No canal de Campinas, ela é sempre exigida.",
       export: null,
     });
     expect(ibsCbsNote(opSimpNac, "2027-01-01").export).not.toBeNull();
@@ -656,10 +656,11 @@ it("busca o município pelo nome, só da UF da empresa, e mostra o nome do códi
 
 it("sem a tabela de municípios, o código continua editável e o motivo aparece", async () => {
   state.profile = null;
-  state.references.mockImplementation(() => {
-    throw new ConvexError({ code: "REFERENCE_UNAVAILABLE" });
-  });
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  state.references.mockImplementation(() => ({
+    unavailable: true,
+    dataset: "municipalities",
+    date: "2026-10-08",
+  }));
   render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
   await openForm("Criar perfil de emissão");
   fireEvent.change(screen.getByLabelText("Código IBGE do município"), {
@@ -763,7 +764,7 @@ describe("rascunho do perfil (#31)", () => {
     await editSeries("7");
     first.unmount();
     render(<NfseProfile org={org} company={company(true)} contextKey="k2" />);
-    expect(screen.getByText("Recuperamos as alterações que você ainda não salvou.")).toBeTruthy();
+    expect(screen.getByText("Recuperamos as alterações que você ainda não salvou")).toBeTruthy();
     expect(series().value).toBe("7");
     await submit(/Salvar perfil/);
     expect(state.mutate).toHaveBeenCalledWith(
@@ -787,7 +788,7 @@ describe("rascunho do perfil (#31)", () => {
     view.rerender(<NfseProfile org={org} company={company(true)} contextKey="k-nova" />);
     const alert = screen.getByRole("alert");
     expect(alert.textContent).toContain(
-      "Outra sessão salvou o perfil de emissão enquanto você editava.",
+      "Outra sessão salvou o perfil de emissão enquanto você editava",
     );
     expect(series().value).toBe("7");
     expect(saveButton().disabled).toBe(true);
@@ -831,7 +832,7 @@ describe("rascunho do perfil (#31)", () => {
     expect(saveButton().disabled).toBe(true);
     await act(async () => resolve({ version: 3, changed: true }));
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou.")).toBeNull();
+    expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou")).toBeNull();
     expect(saveButton().disabled).toBe(false);
   });
 

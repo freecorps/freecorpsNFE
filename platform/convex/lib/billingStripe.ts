@@ -14,18 +14,24 @@ export const STRIPE_API_VERSION = "2025-03-31.basil";
 const STRIPE_API = "https://api.stripe.com";
 const TIMEOUT_MS = 20_000;
 export const PRICE_LOOKUP_KEYS = {
+  essential: "fnfe_plan_essential_monthly_brl",
   intermediate: "fnfe_plan_intermediate_monthly_brl",
   large: "fnfe_plan_large_monthly_brl",
 } as const;
-/** Yearly prices of the annual plan (ADR 0010, decision 9), optional: see `readAnnualPrices`. */
-export const ANNUAL_PRICE_LOOKUP_KEYS = {
+/**
+ * Yearly prices of the annual plan (ADR 0010, decision 9), optional: see `readAnnualPrices`. A
+ * tier whose yearly price is missing in Stripe is not sold annually (`checkout` refuses before
+ * any session); the Essencial's annual ships with #720.
+ */
+export const ANNUAL_PRICE_LOOKUP_KEYS: Record<PaidTier, string> = {
+  essential: "fnfe_plan_essential_annual_brl",
   intermediate: "fnfe_plan_intermediate_annual_brl",
   large: "fnfe_plan_large_annual_brl",
-} as const;
+};
 export type PaidTier = keyof typeof PRICE_LOOKUP_KEYS;
 const PAID_TIERS = Object.keys(PRICE_LOOKUP_KEYS) as PaidTier[];
 const isPaidTier = (value: unknown): value is PaidTier =>
-  value === "intermediate" || value === "large";
+  typeof value === "string" && (PAID_TIERS as string[]).includes(value);
 
 export type BillingConfig = { secretKey: string; webhookSecret: string; livemode: boolean };
 
@@ -47,14 +53,23 @@ export function billingConfig(installation: boolean): BillingConfig | null {
   return { secretKey: secretKey!, webhookSecret: webhookSecret!, livemode };
 }
 
+/**
+ * Shape of the codes a failure keeps: Stripe's own (`resource_missing`, `card_error`) and ours
+ * (`TRANSPORT`). Anything else in the answer is free text and never reaches logs or the database.
+ */
+const STRIPE_CODE = /^[A-Za-z0-9_]{1,64}$/;
+const isStripeCode = (value: unknown): value is string =>
+  typeof value === "string" && STRIPE_CODE.test(value);
+
 /** A Stripe answer that is not a success. `status` 0 is a transport failure or timeout. */
 export class StripeApiError extends Error {
   readonly status: number;
   readonly code: string;
   constructor(status: number, code: string) {
-    super(`STRIPE_${status}_${code}`);
+    const safe = isStripeCode(code) ? code : "ERROR";
+    super(`STRIPE_${status}_${safe}`);
     this.status = status;
-    this.code = code;
+    this.code = safe;
   }
   /** Will not change on retry: a 4xx other than 409/429, or an answer we refuse to use. */
   get definitive() {
@@ -95,7 +110,9 @@ export async function stripeApi(
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     const error = obj(obj(body)?.error);
-    throw new StripeApiError(response.status, str(error?.code) ?? str(error?.type) ?? "ERROR");
+    // Only the code or type, never `message`: it can echo the request and is not ours to store.
+    const code = [error?.code, error?.type].find(isStripeCode) ?? "ERROR";
+    throw new StripeApiError(response.status, code);
   }
   const json = obj(body);
   if (!json) throw new StripeApiError(response.status, "MALFORMED");
@@ -136,14 +153,19 @@ export function readPortalSession(body: Json, customerId: string, livemode: bool
 }
 
 export type Price = { priceId: string; productId: string };
-export type CatalogPrices = Record<PaidTier, Price>;
+/**
+ * The monthly prices. The Intermediário and the Grande are required; the Essencial's is optional
+ * (#708): without it only the Essencial is not sold, and the paid plans in force keep being read.
+ */
+export type CatalogPrices = Record<Exclude<PaidTier, "essential">, Price> & { essential?: Price };
 /** Per tier: a missing or wrong yearly price stops only the annual grants of that tier. */
 export type AnnualPrices = Partial<Record<PaidTier, Price>>;
 export type Cycle = "monthly" | "annual";
 
 /** The prices in `body` with the lookup keys of `cycle` that charge exactly the catalog. */
 function readPrices(body: Json, livemode: boolean, cycle: Cycle) {
-  const keys = cycle === "annual" ? ANNUAL_PRICE_LOOKUP_KEYS : PRICE_LOOKUP_KEYS;
+  const keys: Record<PaidTier, string> =
+    cycle === "annual" ? ANNUAL_PRICE_LOOKUP_KEYS : PRICE_LOOKUP_KEYS;
   const found: AnnualPrices = {};
   for (const price of list(body)) {
     const tier = PAID_TIERS.find((name) => keys[name] === price.lookup_key);
@@ -185,11 +207,7 @@ export function readCatalogPrices(body: Json, livemode: boolean): CatalogPrices 
 export const readAnnualPrices = (body: Json, livemode: boolean): AnnualPrices =>
   readPrices(body, livemode, "annual");
 export const tierOfPrice = (prices: CatalogPrices, priceId: string | null): PaidTier | null =>
-  priceId === prices.intermediate.priceId
-    ? "intermediate"
-    : priceId === prices.large.priceId
-      ? "large"
-      : null;
+  PAID_TIERS.find((tier) => priceId !== null && prices[tier]?.priceId === priceId) ?? null;
 /** Tier and cycle of a verified price, monthly or yearly; `null` for any other price. */
 export function pricedTier(
   prices: CatalogPrices,
@@ -499,7 +517,7 @@ export function invoiceGrant(
       // The first month: the recurring line at the monthly price of the tier bought, charged at
       // the signing and running to the same day and time next month.
       const tier = marks.tier;
-      const line = invoice.lines.find((item) => item.priceId === prices[tier].priceId);
+      const line = invoice.lines.find((item) => item.priceId === prices[tier]?.priceId);
       return line ? month(tier, line) : { kind: "review", code: "INVOICE_UNEXPECTED" };
     }
     if (!annual[marks.tier]) return { kind: "review", code: "PRICE_UNKNOWN" };

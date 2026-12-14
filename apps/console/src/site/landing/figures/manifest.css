@@ -1,5 +1,10 @@
 /* MDF-e rig: road, wheels and headlight pool as in .fig-truck, plus the
-   manifest board that fills in line by line. */
+   manifest board that fills in line by line. Everything moves by transform
+   and opacity alone (#695): the lines are written as runs (kit.ts); --hair is
+   one CSS pixel in viewBox units at 1440 px (client.ts measures it). */
+.fig-manifest {
+  --hair: 1.14;
+}
 .fig-manifest .face.road {
   fill: #08100c;
   stroke: var(--line);
@@ -86,19 +91,13 @@
 .fig-manifest .m-rule {
   stroke-width: 0.6;
 }
-.fig-manifest .m-line {
-  stroke-width: 1.3;
-  stroke-dasharray: 1;
-}
+
 .fig-manifest .m-seal {
   fill: none;
   stroke: var(--glow-ink);
   stroke-width: 0.8;
 }
-.fig-manifest .m-check {
-  stroke-width: 1.2;
-  stroke-dasharray: 1;
-}
+
 @media (prefers-reduced-motion: no-preference) {
   .fig-manifest .dashes {
     animation: manifest-road 1.75s linear infinite;
@@ -143,84 +142,118 @@
     transform: rotate(360deg);
   }
 }
+/* Each line is a run in hundredths: drawn from -100 (empty) to 0 (whole),
+   wiped back the same way, and parked at -150 in between, where not even its
+   round cap shows (an empty dash draws nothing). */
 @keyframes manifest-l0 {
   0%,
   4% {
-    stroke-dashoffset: 1;
+    transform: translateX(-150px);
+  }
+  4.01% {
+    transform: translateX(-100px);
   }
   14%,
   90% {
-    stroke-dashoffset: 0;
+    transform: translateX(0);
   }
-  96%,
+  96% {
+    transform: translateX(-100px);
+  }
+  96.01%,
   100% {
-    stroke-dashoffset: 1;
+    transform: translateX(-150px);
   }
 }
 @keyframes manifest-l1 {
   0%,
   16% {
-    stroke-dashoffset: 1;
+    transform: translateX(-150px);
+  }
+  16.01% {
+    transform: translateX(-100px);
   }
   26%,
   90% {
-    stroke-dashoffset: 0;
+    transform: translateX(0);
   }
-  96%,
+  96% {
+    transform: translateX(-100px);
+  }
+  96.01%,
   100% {
-    stroke-dashoffset: 1;
+    transform: translateX(-150px);
   }
 }
 @keyframes manifest-l2 {
   0%,
   28% {
-    stroke-dashoffset: 1;
+    transform: translateX(-150px);
+  }
+  28.01% {
+    transform: translateX(-100px);
   }
   38%,
   90% {
-    stroke-dashoffset: 0;
+    transform: translateX(0);
   }
-  96%,
+  96% {
+    transform: translateX(-100px);
+  }
+  96.01%,
   100% {
-    stroke-dashoffset: 1;
+    transform: translateX(-150px);
   }
 }
 @keyframes manifest-l3 {
   0%,
   40% {
-    stroke-dashoffset: 1;
+    transform: translateX(-150px);
+  }
+  40.01% {
+    transform: translateX(-100px);
   }
   50%,
   90% {
-    stroke-dashoffset: 0;
+    transform: translateX(0);
   }
-  96%,
+  96% {
+    transform: translateX(-100px);
+  }
+  96.01%,
   100% {
-    stroke-dashoffset: 1;
+    transform: translateX(-150px);
   }
 }
 @keyframes manifest-check {
   0%,
   56% {
-    stroke-dashoffset: 1;
+    transform: translateX(-150px);
+  }
+  56.01% {
+    transform: translateX(-100px);
   }
   64%,
   90% {
-    stroke-dashoffset: 0;
+    transform: translateX(0);
   }
-  96%,
+  96% {
+    transform: translateX(-100px);
+  }
+  96.01%,
   100% {
-    stroke-dashoffset: 1;
+    transform: translateX(-150px);
   }
 }
 @keyframes manifest-seal {
   0% {
-    visibility: hidden;
+    opacity: 0;
   }
   54% {
-    visibility: visible;
+    opacity: 1;
   }
-  94% {
-    visibility: hidden;
+  94%,
+  100% {
+    opacity: 0;
   }
 }

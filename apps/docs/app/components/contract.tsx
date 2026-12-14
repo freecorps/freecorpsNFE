@@ -75,6 +75,7 @@ export function ErrorCodes() {
           <tr>
             <th>Código</th>
             <th>HTTP</th>
+            <th>Repetível</th>
             <th>Significado</th>
           </tr>
         </thead>
@@ -85,7 +86,33 @@ export function ErrorCodes() {
                 <code>{error.code}</code>
               </td>
               <td>{error.status}</td>
+              <td>{error.retryable ? "sim" : "não"}</td>
               <td>{error.meaning}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function ErrorReasons() {
+  return (
+    <div className="contract-table" tabIndex={0} role="region" aria-label="Causas de erro">
+      <table>
+        <thead>
+          <tr>
+            <th>Causa</th>
+            <th>Significado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {useContract().reasons.map((item) => (
+            <tr key={item.reason}>
+              <td>
+                <code>{item.reason}</code>
+              </td>
+              <td>{item.meaning}</td>
             </tr>
           ))}
         </tbody>
@@ -101,9 +128,10 @@ export function Operations() {
         <thead>
           <tr>
             <th>Rota</th>
-            <th>Operação SDK</th>
+            <th>operationId</th>
+            <th>Método do SDK</th>
             <th>Escopo</th>
-            <th>Retry automático</th>
+            <th>Repetição automática</th>
             <th>Página máxima</th>
           </tr>
         </thead>
@@ -116,6 +144,7 @@ export function Operations() {
                 </code>
               </td>
               <td>{op.operationId}</td>
+              <td>{op.sdkMethod ? <code>{op.sdkMethod}</code> : "-"}</td>
               <td>{op.scope}</td>
               <td>{op.retry}</td>
               <td>{op.pageLimit ?? "-"}</td>

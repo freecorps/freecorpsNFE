@@ -45,6 +45,18 @@ RPO de 24 horas. A #244 corrigiu a busca pelo id; as execuções manuais de
 e o [`check`](https://github.com/freecorps/freecorpsNFE-arquivo/actions/runs/39258800492) manuais com os novos custodiantes. A violação foi registrada na
 [#51](https://github.com/freecorps/freecorpsNFE-arquivo/issues/51#issuecomment-6256889730).
 
+Em dezembro de 2026 o agendador do GitHub passou a atrasar os crons deste
+repositório em 2 a 17 horas e a descartar parte dos disparos, inclusive em
+minutos fora do pico. De 06/12 a 10/12, o `snapshot` agendado para 03:00 e
+15:00 UTC rodou uma vez por dia, e o intervalo entre cópias chegou a 25,6 h
+(09/12 16:18 a 10/12 17:55 UTC). Em 08/12, o ciclo das 15:00 só começou às
+01:13 do dia seguinte, coincidiu com uma publicação e falhou; a cópia íntegra
+seguinte veio de um disparo manual, 34 h 30 min depois da anterior, e a
+violação do RPO ficou registrada na
+[#439](https://github.com/freecorps/freecorpsNFE/issues/439#issuecomment-7554881097).
+O `check`, no mesmo agendador, atrasava junto. A #666 trocou os dois horários
+fixos pelo disparo de hora em hora descrito abaixo.
+
 ## Como funciona
 
 O plano versionado usa o formato 2 incremental, descrito em
@@ -54,17 +66,82 @@ snapshots anteriores à ativação, até expirarem. A ativação seguiu o
 [gate](#gate-de-ativação-e-retenção-de-objetos); o primeiro snapshot no
 formato 2 em produção é conferido na #688.
 
-O workflow `Offsite backup` (`.github/workflows/offsite-backup.yml`) tem dois
-jobs. Os dois executam `scripts/backup/backup-offsite.mjs` com o plano
-`deploy/offsite-backup.json` e o alvo de `deploy/platform-release.json`.
+O workflow `Offsite backup` (`.github/workflows/offsite-backup.yml`) tem três
+jobs, `due`, `snapshot` e `check`. Todos executam
+`scripts/backup/backup-offsite.mjs` com o plano `deploy/offsite-backup.json` e
+o alvo de `deploy/platform-release.json`, cada um em VM efêmera do runner
+`ubuntu-24.04` do GitHub.
 
-O job `snapshot` roda às 00:00 e às 12:00 de Brasília (03:00/15:00 UTC), no
-runner `ubuntu-24.04` do GitHub, em VM efêmera:
+### Disparo de hora em hora
+
+O GitHub atrasa e descarta execuções agendadas, então o ciclo não depende de
+um horário fixo. O cron dispara aos 23 minutos de cada hora, fora do início e
+da meia hora, quando o agendador fica mais carregado. A cada disparo:
+
+1. O job `due` lista as cópias no R2 com o token somente leitura, sem baixar
+   nada, e mede a idade da cópia completa mais nova, a que tem manifesto e
+   cifra. O resumo do run mostra essa idade.
+2. Se ela tem 11 horas ou mais (`cadenceHours` menos um disparo), ou se não
+   há cópia, o job `snapshot` roda. Senão, o disparo termina ali. A partir de
+   14 horas, com o alerta já aberto, as tentativas se espaçam para as horas
+   UTC divisíveis por 3. Assim uma falha que não se resolve sozinha não
+   exporta a produção nem comenta no alerta a cada hora: são cerca de oito
+   tentativas por dia até a correção.
+3. O job `check` roda depois de toda tentativa de `snapshot`, qualquer que
+   seja o resultado, inclusive timeout, e também quando o `due` não termina
+   com sucesso.
+
+Com os disparos em dia, as cópias saem a cerca de 12 horas uma da outra,
+abaixo do alerta de 13 horas. Um `snapshot` que falha, por exemplo ao
+coincidir com uma publicação, ou um disparo descartado é repetido no
+seguinte, uma hora depois, sem esperar o próximo ciclo de 12 horas. O workflow
+roda um disparo por vez (grupo de concorrência `offsite-backup`); um disparo
+novo substitui o que ainda espera na fila, inclusive um disparo manual. Depois
+de um disparo manual, confira com
+`gh run list --workflow offsite-backup.yml --limit 3` que ele não aparece como
+cancelado; se aparecer, dispare-o de novo.
+
+O disparo manual tem três opções: `auto` faz um disparo como o agendado,
+`snapshot` força uma cópia seguida do `check`, e `check` confere a cópia
+mais nova sozinho.
+
+### Agendador parado
+
+O `check` roda no mesmo agendador que dispara o backup: se o GitHub parar
+de disparar, nenhum dos dois roda e nenhuma issue abre. Por isso o primeiro
+passo do `due`, antes de qualquer outro, faz um GET na URL do secret
+`OFFSITE_BACKUP_HEARTBEAT_URL`, de um monitor externo do tipo dead man's
+switch ([#677](https://github.com/freecorps/freecorpsNFE/issues/677)). O
+monitor espera um aviso por hora, com tolerância de 12 horas: 13 horas sem
+aviso, ele manda o alerta ao mantenedor por um caminho fora do GitHub.
+
+O aviso não usa token do GitHub e não dá acesso a nada. Quem tiver a URL só
+consegue avisar o monitor, o que esconderia uma parada; por isso ela fica no
+environment, como os demais secrets. O passo nunca reprova o disparo: sem o
+secret, ou com uma URL que não é HTTPS, ele termina com um aviso no run; se o
+GET falha depois de três novas tentativas, o passo aparece com falha e o
+disparo segue. Um aviso que não chega por muitas horas é exatamente o que o
+monitor relata.
+
+Ao receber o alerta do monitor:
+
+1. Veja os últimos disparos: `gh run list --workflow offsite-backup.yml --limit 20`.
+   Nenhum run recente confirma a parada do agendador; runs recentes com o
+   passo `Ping the scheduler monitor` em falha apontam para a URL ou para o
+   monitor.
+2. Com o agendador parado, dispare à mão um disparo
+   (`gh workflow run offsite-backup.yml -f job=auto`), que também avisa o
+   monitor, e repita a cada 12 horas até os disparos agendados voltarem.
+   Confira a página de status do GitHub Actions.
+
+### Snapshot
+
+O job `snapshot`:
 
 1. Lê o SHA publicado em `/health` e as variáveis do deployment. Das chaves de
    custódia, guarda só fingerprints SHA-256 com prefixo de domínio, nunca o valor.
 2. Executa `convex export --include-file-storage` e confere o SHA de novo.
-   Se houve publicação no meio, falha, e o próximo ciclo repete.
+   Se houve publicação no meio, falha, e o disparo seguinte repete.
 3. Confere o CRC de cada entrada do zip e o sha256 de cada arquivo de storage
    contra os metadados do Convex. O export nomeia cada arquivo com uma
    extensão derivada do `contentType`, como `_storage/<id>.xml`; a conferência
@@ -122,9 +199,7 @@ recusados por padrão. Logo depois do merge, dispare um snapshot para que o
 mais recente já saia autenticado:
 
 ```sh
-gh workflow run offsite-backup.yml -f job=snapshot
-# ao terminar
-gh workflow run offsite-backup.yml -f job=check
+gh workflow run offsite-backup.yml -f job=snapshot   # o check roda em seguida
 ```
 
 O recibo do `snapshot` registra `manifestAuthentication` com o esquema
@@ -161,9 +236,10 @@ O snapshot não contém código, variáveis de ambiente nem funções agendadas.
 O código vem do `codeSha` do manifesto; as variáveis, da custódia separada.
 As funções agendadas seguem o [roteiro de D05](../plataforma/RETENTION.md#prova-de-d05).
 
-O job `check` roda 90 minutos depois de cada snapshot, em outra VM do GitHub,
-sem depender da execução do snapshot. A perda de uma VM não impede o monitor;
-uma indisponibilidade do GitHub Actions pode impedir os dois jobs de iniciar.
+### Check
+
+O job `check` roda logo depois de cada tentativa de snapshot, em outra VM do
+GitHub, e não depende do sucesso dela. A perda de uma VM não impede o monitor.
 Com um token R2 somente leitura, ele:
 
 - procura o manifesto mais recente e baixa a cifra para conferir tamanho e hash;
@@ -180,6 +256,10 @@ Com um token R2 somente leitura, ele:
   compressão do export do Convex pode subestimá-lo. O aviso chega enquanto o
   último backup ainda está dentro do RPO.
 
+O `check` depende do mesmo agendador que o `snapshot`. Se o GitHub não
+iniciar nenhum disparo por mais de 13 horas, nenhum dos dois roda e nenhum
+alerta abre; veja [Limites](#limites).
+
 ## Alerta
 
 Uma falha do `check` abre a issue `Alerta: backup externo D04`, com o rótulo
@@ -187,15 +267,19 @@ Uma falha do `check` abre a issue `Alerta: backup externo D04`, com o rótulo
 estiver aberta. O texto lista os `problems` do recibo, para que um alerta novo
 não se confunda com um aviso de capacidade ainda aberto. O próximo `check`
 bem-sucedido fecha a issue. O GitHub também avisa por e-mail quem editou o
-workflow por último quando um run agendado falha.
+workflow por último quando um run agendado falha. Um `snapshot` que falha
+sempre, por credencial ou export, gera esse e-mail e um comentário no alerta
+a cada tentativa, de hora em hora até 14 horas e a cada 3 horas depois.
 
 Ao receber o alerta:
 
 1. Abra o run indicado e o recibo `offsite-backup-check-*`.
-2. Confira o último run do `snapshot`. Falha de credencial, de export ou de
-   publicação concorrente se resolve executando de novo:
-   `gh workflow run offsite-backup.yml -f job=snapshot` e, depois,
-   `-f job=check`.
+2. Confira o último run do `snapshot`. Uma publicação concorrente se resolve
+   sozinha no disparo seguinte. Falha de credencial ou de export pede
+   correção e depois um snapshot manual, que roda o `check` em seguida:
+   `gh workflow run offsite-backup.yml -f job=snapshot`. Confira que o run
+   não foi substituído por um disparo agendado (veja
+   [Disparo de hora em hora](#disparo-de-hora-em-hora)).
 3. Hash divergente ou snapshot sem manifesto: não apague nada. Preserve o
    objeto para investigação e gere outro snapshot.
 4. Cópia acima de 15 dias: confira a regra de lifecycle do bucket.
@@ -252,8 +336,16 @@ de custódia. Nenhum valor secreto entra no repositório, em issues ou em logs.
    chave no Convex, atualize o cofre. Mantenha as versões antigas enquanto
    alguma cópia retida ou algum envelope depender delas, ou seja, por pelo
    menos 14 dias depois da última cópia que as usa.
-7. **Primeira execução.** `gh workflow run offsite-backup.yml -f job=snapshot`
-   e, ao terminar, `-f job=check`. Confira os dois recibos.
+7. **Primeira execução.** `gh workflow run offsite-backup.yml -f job=snapshot`,
+   que roda o `check` em seguida. Confira os dois recibos.
+8. **Monitor do agendador.** Num serviço de dead man's switch que alerte por
+   e-mail (Healthchecks.io, por exemplo), crie um check com período de
+   1 hora e tolerância de 12 horas, com o alerta para o e-mail do
+   mantenedor. Guarde a URL de aviso, HTTPS, como secret
+   `OFFSITE_BACKUP_HEARTBEAT_URL` do environment `offsite-backup`. Dispare
+   `gh workflow run offsite-backup.yml -f job=auto` e confira que o passo
+   `Ping the scheduler monitor` passou sem aviso e que o monitor registrou o
+   aviso ([agendador parado](#agendador-parado)).
 
 ### Troca de custodiante
 
@@ -271,11 +363,14 @@ destrua-a depois.
 O R2 cobra armazenamento (US$ 0,015/GB-mês, com 10 GB gratuitos) e
 operações. Não cobra saída. São 28 cópias retidas. O tamanho real fica no
 recibo do `snapshot`, em `ciphertext.bytes`; multiplique por 28 para estimar
-o volume. As operações somam poucas centenas por mês. Os jobs `snapshot` e
-`check` rodam no runner padrão do GitHub, gratuito em repositório público.
+o volume. As operações somam poucas centenas por mês, mais uma listagem do
+bucket por hora no job `due`. Os três jobs rodam no runner padrão do GitHub,
+gratuito em repositório público; o `due` ocupa cerca de um minuto por hora.
 
 O custo também inclui a origem: leitura do banco e dos arquivos, geração e
-download do ZIP no Convex, cerca de 60 vezes em um mês de 30 dias. A saída
+download do ZIP no Convex, cerca de 60 vezes em um mês de 30 dias, mais as
+repetições de um snapshot que falhou, até oito por dia enquanto a falha
+durar. A saída
 gratuita do R2 não elimina essas cobranças. Confira a
 [comparação de custos e hipóteses](../plataforma/PLATFORM-COSTS.md#referência-anterior-export-completo-reproduzível)
 antes de definir cotas comerciais. `maxSnapshotBytes` vem do plano
@@ -328,8 +423,9 @@ Para restaurar em um deployment novo:
    `bunx convex env remove FNFE_CAPTURE_TRANSPORT` e repita a conferência.
 
 4. Importe com `convex import --replace <snapshot.zip>`, conferindo o alvo.
-5. Antes de abrir o acesso, confira de novo: o `/health` do deployment
-   restaurado responde `captureFiscal: "disabled"`. Qualquer outro valor
+5. Antes de abrir o acesso, confira de novo, com a deploy key do passo 3:
+   `bunx convex run operatorSummary:deployment` no deployment restaurado
+   responde `captureFiscal: "disabled"`. Qualquer outro valor
    (`enabled`, `halted`) quer dizer que uma das variáveis voltou; volte ao
    passo 3.
 6. Siga o [roteiro de D05](../plataforma/RETENTION.md#prova-de-d05) antes de liberar o acesso.
@@ -413,6 +509,15 @@ deployment de nuvem.
 
 ## Limites
 
+- O agendador do GitHub é o único gatilho do ciclo, e o `check` depende dele.
+  O disparo de hora em hora tolera atrasos e descartes isolados. Uma parada
+  de mais de 13 horas só gera alerta pelo monitor externo do
+  [agendador parado](#agendador-parado); sem o secret
+  `OFFSITE_BACKUP_HEARTBEAT_URL`, a cópia atrasa sem alerta. O monitor avisa,
+  não dispara: a cópia volta com um disparo manual ou com o agendador. Um
+  gatilho fora do GitHub exigiria um token com `Actions: write`, capaz de
+  disparar também `deploy.yml`, `capture-fiscal.yml` e `nfse-fiscal.yml`, e
+  ficou de fora ([#677](https://github.com/freecorps/freecorpsNFE/issues/677)).
 - O formato 1 ainda lê o export inteiro em memória, mantém o preflight de
   64 MiB por tabela e recusa plano acima de 1 GiB. Na leitura, soma os
   tamanhos declarados antes de descompactar e recusa o ZIP quando a soma
@@ -499,7 +604,7 @@ O fluxo é:
 
 O preflight e a resolução de referências não são uma transação com o
 snapshot Convex. A garantia é de completude verificada: uma corrida que
-impede obter bytes e metadados impede a publicação. O próximo ciclo tenta
+impede obter bytes e metadados impede a publicação. O disparo seguinte tenta
 de novo. O monitor lê as cifras de banco e objetos e alerta sobre ausência
 ou corrupção. A cópia de origem é incremental; essa verificação no R2
 continua lendo todos os objetos referenciados.

@@ -14,8 +14,70 @@ recebido em `X-Request-Id`. Resposta JSON e header usam a mesma referência.
 Os registros HTTP contêm nome da rota do contrato, status e duração; nunca
 URL completa, corpo, cookie, API key ou mensagem de exceção.
 
-Uma chave válida vincula a ocorrência ao seu projeto. Referências de operações
-em respostas autorizadas são conferidas no banco antes da associação. Upload e download privados registram status e duração sem ler o corpo na
+Uma chave válida vincula a ocorrência ao seu projeto. A chave é a que a
+admissão resolveu: depois da rota, uma única transação grava o registro de
+acesso do IP assinado e a telemetria da requisição, conferindo a chave pelo id,
+sem nova busca pelo hash (#568). A telemetria só sai enquanto a chave vale:
+revogada durante a chamada, ou com a organização arquivada ou em
+encerramento, a chamada fica só no registro de acesso. Referências de operações
+em respostas autorizadas são conferidas no banco antes da associação.
+
+### Linha por chamada e total das leituras (#641)
+
+Decisão do dono de 13/12/2026, registrada na
+[#641](https://github.com/freecorps/freecorpsNFE/issues/641): a chamada REST
+com chave ganha uma linha própria `http.<rota>` em `operationalAudit` quando
+termina em erro (status >= 400), quando a resposta carrega `operationId` ou
+`eventId` (as que a investigação correlaciona) e quando não é leitura (todo
+método além de `GET`, para que uma alteração sem referência continue com o
+seu `requestId` na trilha). Uma referência fora do escopo da chave não é
+associada, mas a linha sai do mesmo jeito.
+
+A leitura (`GET`) com sucesso e sem referência não tem linha: soma-se em
+`restReadTotals`, um total por chave, rota e minuto com a contagem, a soma e o
+maior valor das durações. O escopo (organização, projeto e ambiente) vem da
+chave, nunca da chamada. Cada chave, rota e minuto se espalha por até oito
+documentos (`lane` sorteada), para que leituras simultâneas da mesma chave
+quase nunca escrevam o mesmo. O limitador da chave é um balde de 60 com
+reposição contínua, então um minuto de relógio pode somar até cerca de 120
+leituras de uma chave, dentro das 120 da organização. A soma lê e grava o
+documento na transação de `recordRequest`: um conflito faz o Convex repetir a
+transação inteira, então uma repetição não conta a chamada duas vezes, e duas
+primeiras leituras do mesmo documento não criam dois. Uma nova tentativa do
+seu sistema é outra chamada, com outro `requestId`, e conta outra leitura. O
+total sai 30 dias depois do minuto, pela mesma limpeza da telemetria HTTP, e
+com a organização no encerramento.
+
+Por isso o `requestId` de uma leitura bem-sucedida não abre nada na
+investigação, e a tela diz onde ela aparece. O registro de acesso
+(`accessRecords`, Marco Civil) não muda: continua por chave, IP e hora em toda
+chamada admitida, sem amostragem.
+
+Na medição da contenção, com 50 leituras simultâneas da mesma chave no Convex
+local, um documento só perdia leituras por conflito esgotado (9 em 250),
+quatro perderam 1 em 750 e oito nenhuma em 1.000
+([evidence/641](../v1.0/evidence/641/README.md)). Quando a transação de
+`recordRequest` falha assim, ou por qualquer outro motivo, a chamada perde o
+total (ou a linha) e o log registra `telemetry_unavailable`; o registro de
+acesso, que caiu com ela, é gravado de novo numa transação própria
+(`accessRecords.recordActor`), e só falta se essa também falhar
+(`access_record_unavailable`). A prova está em
+`platform/convex/restTransport.test.ts` › "conflito persistente no total não
+apaga o registro de acesso".
+
+No painel, o cartão "Leituras da API" da tela de Operações soma os totais por
+chave e rota no período do filtro da auditoria, até o início da hora atual
+(os filtros de ator e ação não se aplicam), com chamadas, duração média e o
+último minuto. Um período que começa na hora atual ainda não tem hora fechada
+para somar, e o cartão diz isso. Parar na hora cheia mantém fora da assinatura o minuto que as
+leituras estão gravando: a tela não roda a query de novo a cada leitura da
+API. A query `observability.readTotals`, de gestor, lê até 1.000 documentos
+mais recentes do período dentro da organização pedida, cada um de uma chave,
+rota, minuto e faixa; quando há mais, a tela avisa que os totais são um
+mínimo. Com o período padrão de 7 dias, uma integração que lê toda hora passa
+desse teto: uma rota lida a cada minuto cobre cerca das últimas 17 horas. Os
+totais por minuto não são consolidados por hora ou dia; para ver a soma
+completa, diminua o período. Upload e download privados registram status e duração sem ler o corpo na
 instrumentação. A conclusão autorizada grava a referência na auditoria do
 escopo do ticket. Erros sem escopo autorizado ficam somente nos logs. Falhas
 de autenticação não geram auditoria persistida. Chaves inválidas identificadas
@@ -64,10 +126,18 @@ gestor e a organização. Buscar pelo formulário grava o `ref` na URL, e
 tem "Investigar esta referência".
 
 Ações e códigos aparecem em pt-BR pelo mapa central de
-`apps/console/src/operations/operation-labels.ts`; uma ação sem tradução aparece pelo
-código, sem sumir. O código bruto, o ator e a referência continuam em
-"Detalhes técnicos" de cada registro. Registros iguais seguidos da mesma
-operação ou alvo (mesma ação, ator, código e status) aparecem agrupados, com a
+`apps/console/src/operations/operation-labels.ts`. O título de cada registro é
+sempre uma frase, nunca o código: as chamadas REST (`http.<rota>`) dizem o que
+o seu sistema fez ("Importação confirmada pelo seu sistema"), e uma ação ainda
+sem título aparece como "Ação sem título no painel", com o código ao lado, sem
+sumir. O teste `operation-labels.test.ts` lê as ações nas chamadas das funções
+que gravam a trilha em `platform/convex`, as rotas do contrato e os eventos de
+webhook, e falha quando alguma fica sem título; sufixos que chegam por
+constante ficam numa lista no próprio teste. A trilha gravada não muda: o
+código bruto, o ator e a referência continuam em "Detalhes técnicos" de cada
+registro e no filtro por ação.
+
+Registros iguais seguidos da mesma operação ou alvo (mesma ação, ator, código e status) aparecem agrupados, com a
 contagem e o intervalo; eventos de outras operações no meio não separam o
 grupo, e uma etapa diferente da mesma operação separa.
 
@@ -89,9 +159,29 @@ Monitores pausados podem ser removidos por owner/admin, liberando a cota;
 a auditoria e as notificações anteriores conservam seu prazo de retenção.
 Somente um monitor existe para a mesma combinação de projeto/empresa/ambiente.
 
-A ativação agenda uma avaliação imediata e, depois, uma por minuto. A geração
-consumida impede que uma chamada repetida crie uma segunda cadeia. Pausar cancela
-o próximo agendamento. Revogar o responsável, projeto ou concessão desativa o
+A ativação agenda uma avaliação imediata e, depois, uma por minuto. A cadeia
+fica em `operationalMonitorRuns`, à parte do monitor (#571): cada avaliação
+consome o `tick` com que foi agendada e agenda a seguinte com o próximo, de modo
+que uma avaliação repetida ou antiga não faz nada e uma chamada sem `tick` (as
+agendadas antes da #571, ou à mão) assume a cadeia cancelando o agendamento
+pendente. O monitor e seus alertas, que o painel de Operações assina, só são
+regravados quando a métrica muda: as métricas de tempo (fila, cursor, webhook e
+certificado) guardam em `anchor` o instante de que contam, o console conta a
+partir dele com o próprio relógio, e `checkedAt` do monitor passa a ser a última
+mudança; a hora da última avaliação fica no `checkedAt` da cadeia. Com 20
+monitores e métricas estáveis, `observability.overview` deixa de rodar de novo a
+cada avaliação (benchmark `consoleSubscriptions`). Pausar cancela o próximo
+agendamento e apaga a cadeia. A avaliação roda numa subtransação
+(`observability.evaluateMonitor`) e o próximo minuto é agendado fora dela: uma
+exceção desfaz só aquela avaliação, gera uma linha `chain_error` e a cadeia
+segue; uma cadeia que parou mesmo assim é armada de novo pela varredura de
+recuperação (#679, [OPERATIONS.md](OPERATIONS.md#varredura-e-alertas-de-operação)).
+
+Sem `checkedAt` regravado a cada minuto, o painel não mostra que a cadeia está
+viva: mostra a última mudança nas métricas e conta as idades a partir da
+âncora. Reverter a #571 em produção deixa as avaliações pendentes com `tick`,
+que o validador antigo recusa: cada monitor ativo para sem aviso e precisa ser
+salvo de novo no console (ou pausado e reativado) depois da reversão. Revogar o responsável, projeto ou concessão desativa o
 monitor, e o painel diz por quê (#422): a avaliação grava em `stopped` o
 código e a hora, `CAPTURE_RELEASE_WITHDRAWN` quando um monitor de `production`
 parou porque a captura fiscal da empresa foi retirada (no console, pela
@@ -158,8 +248,8 @@ hora para nova notificação; a configuração não altera a fila fiscal.
    autorizada no ambiente próprio, aguarde validação e confira versão ativa.
    Não compartilhar PFX, senha ou XML para identificar o incidente.
 5. Autenticação: verificar avisos de consulta sem índice e leitura da limpeza
-   `rateLimit.lastRequest`. O patch da versão 0.12.5 acrescenta esse índice,
-   preservando o índice por chave, limites, contadores e janelas existentes.
+   `rateLimit.lastRequest`. O componente `@convex-dev/better-auth` declara
+   esse índice (0.13.1 no lockfile), ao lado do índice por chave.
 6. Publicação com defeito: não tem monitor próprio. Reverta pelo procedimento
    de [Reverter uma publicação](../operacao/deploy-producao.md#reverter-uma-publicação):
    o revert entra por PR, mantém o schema do Convex que a produção já usa e
@@ -213,19 +303,19 @@ O inventário por classe, os responsáveis e as evidências ainda necessárias
 estão em [RETENTION.md](RETENTION.md). Inclui os metadados de limitação de
 requisições, que não têm TTL e cujo reset altera o saldo disponível.
 
-| Classe                                              | Política desta implementação                                                          |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Rastros HTTP persistidos                            | 30 dias, somente campos permitidos                                                    |
-| Recibos REST de empresas                            | 30 dias completos; compactação em totais por projeto/ambiente/rota, conforme USAGE.md |
-| Notificações no painel                              | 30 dias                                                                               |
-| Amostras de falha por fonte                         | 7 dias; janela de alerta de uma hora                                                  |
-| Projeção de auditoria operacional                   | 365 dias; auditorias originais preservadas                                            |
-| Registros de acesso do console e da API REST        | 184 dias em `accessRecords`, conforme RETENTION.md                                    |
-| Logs do runtime Convex                              | Retenção do provedor; revisar configuração e eventual exportação antes do público     |
-| Cache cadastral                                     | Mantém expurgo e prazo definidos em REGISTRY.md                                       |
-| Tentativas de operação/webhook e auditoria original | Conservadas; após o encerramento, guarda fiscal e expurgo conforme RETENTION.md       |
-| XML, lotes brutos, versões e identidade fiscal      | Conservados; após o encerramento, guarda fiscal e expurgo conforme RETENTION.md       |
-| PFX/senhas                                          | Ciclo de vida do cofre em CERTIFICATES.md; nunca copiados para telemetria             |
+| Classe                                              | Política desta implementação                                                           |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Rastros HTTP persistidos                            | 30 dias, somente campos permitidos; leituras com sucesso só no total por minuto (#641) |
+| Recibos REST de empresas                            | 30 dias completos; compactação em totais por projeto/ambiente/rota, conforme USAGE.md  |
+| Notificações no painel                              | 30 dias                                                                                |
+| Amostras de falha por fonte                         | 7 dias; janela de alerta de uma hora                                                   |
+| Projeção de auditoria operacional                   | 365 dias; auditorias originais preservadas                                             |
+| Registros de acesso do console e da API REST        | 184 dias em `accessRecords`, conforme RETENTION.md                                     |
+| Logs do runtime Convex                              | Retenção do provedor; revisar configuração e eventual exportação antes do público      |
+| Cache cadastral                                     | Mantém expurgo e prazo definidos em REGISTRY.md                                        |
+| Tentativas de operação/webhook e auditoria original | Conservadas; após o encerramento, guarda fiscal e expurgo conforme RETENTION.md        |
+| XML, lotes brutos, versões e identidade fiscal      | Conservados; após o encerramento, guarda fiscal e expurgo conforme RETENTION.md        |
+| PFX/senhas                                          | Ciclo de vida do cofre em CERTIFICATES.md; nunca copiados para telemetria              |
 
 O primeiro registro arma a próxima expiração por organização. A limpeza usa
 índices organização+expiresAt, remove até 50 itens por classe e continua em outra
@@ -262,6 +352,19 @@ O backend escreve linhas JSON com ids internos, rota, estado e duração:
 e-mail, API key ou PFX. Isso vale para o que o código escreve; os provedores
 acrescentam metadados próprios, como URL, IP do cliente e user agent nos logs
 de invocação do Worker, e erros não tratados do runtime podem trazer stack.
+
+Desde a [#665](../operacao/monitoramento.md#erro-inesperado), o backend
+escreve também `platform_error` (origem, tipo, lugar e o começo do
+fingerprint), `platform_error_delivery` e `platform_error_unavailable`. Os
+erros inesperados do console, do Worker de produção e da REST ficam na tabela
+`platformErrors` por até 30 dias depois da última ocorrência, e o primeiro de
+cada um vai por e-mail aos endereços de `FNFE_CAPTURE_ALERT_EMAIL`, a caixa
+de operação do Ember Mail, que guarda pela configuração dela (tabela abaixo).
+O relato passa pelo saneamento de `platform/error-report.ts` no navegador, no
+Worker e no Convex: rota-modelo, tipo, quadro do bundle, revisão e a
+mensagem só quando é uma frase conhecida do motor JavaScript sobre um nome do
+código, sem dígitos. A tabela e o e-mail são destinos novos desde
+o inventário de 09/12 e entram na próxima conferência.
 
 ### Destinos conferidos
 

@@ -103,6 +103,15 @@ export function todayInBrasilia(now: number = Date.now()): string {
   return brasilia.format(now);
 }
 
+/** Epoch em milissegundos → "02/10/2026", o dia civil de Brasília, qualquer que seja o fuso do navegador. */
+export const formatBrasiliaDate = (ms: number) => formatIsoDate(todayInBrasilia(ms));
+
+/** Epoch em milissegundos → "outubro de 2026", o mês no fuso de quem lê, como `formatDateTime`. */
+export function formatMonth(ms: number): string {
+  const date = new Date(ms);
+  return `${months[date.getMonth()]} de ${date.getFullYear()}`;
+}
+
 /** "52998224725" → "529.982.247-25"; outro texto volta como veio. */
 export function formatCpf(value: string): string {
   return value.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
@@ -118,11 +127,23 @@ export function countryName(code: string): string {
   }
 }
 
+/**
+ * A forma da palavra para a contagem: singular só para 1, plural para 0 e para os demais, como
+ * se fala no Brasil ("0 arquivos", "1 arquivo", "2 arquivos"). Devolve só a palavra; quem chama
+ * põe o número.
+ */
+export const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
+
+/** Contagem inteira em pt-BR, com milhar por ponto: 3945 → "3.945". Para quantidades, não dinheiro. */
+export function formatInteger(value: number | bigint): string {
+  return integerFormat.format(value);
+}
+
 /** CEP de oito dígitos "13010000" → "13010-000"; outro texto volta como veio. */
 export const formatCep = (cep: string) => cep.replace(/^(\d{5})(\d{3})$/, "$1-$2");
 
 /**
- * Epoch em milissegundos → "02/10/2026 14:03", no fuso do navegador. Para instantes do
+ * Epoch em milissegundos → "02/10/2026, 14:03", no fuso do navegador. Para instantes do
  * sistema (criação, eventos, tentativas); data e hora fiscal do XML usam `formatIsoDate`.
  */
 export function formatDateTime(ms: number): string {
@@ -130,7 +151,7 @@ export function formatDateTime(ms: number): string {
 }
 
 /**
- * Epoch em milissegundos → "02/10/2026 14:03:27", no mesmo fuso de `formatDateTime`. Para
+ * Epoch em milissegundos → "02/10/2026, 14:03:27", no mesmo fuso de `formatDateTime`. Para
  * históricos em que a ordem de eventos do mesmo minuto precisa ficar legível.
  */
 export function formatDateTimeSeconds(ms: number): string {
@@ -173,8 +194,8 @@ export function formatDateRange(from: number, to: number, start = false): string
   return start ? range[0]!.toUpperCase() + range.slice(1) : range;
 }
 
-const utcParts = new Intl.DateTimeFormat("pt-BR", {
-  timeZone: "UTC",
+const brasiliaParts = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
@@ -184,16 +205,19 @@ const utcParts = new Intl.DateTimeFormat("pt-BR", {
   hourCycle: "h23",
 });
 /**
- * Epoch em milissegundos → "01/12/2026 às 00:00 UTC", com os segundos só quando não são zero
- * ("27/11/2026 às 11:59:29 UTC"). Para inícios e fins de período: o fim é o instante em que o
- * período seguinte começa, e a frase diz isso ("renova em", "termina em"), sem "até".
+ * Epoch em milissegundos → "30/11/2026 às 21:00", no horário de Brasília, com os segundos só
+ * quando não são zero ("27/11/2026 às 08:59:29"). Para prazos contratados, que o servidor
+ * calcula em UTC (vigência do plano, período de cota, ADR 0012): a tela mostra o mesmo instante
+ * no horário de Brasília, igual em qualquer fuso do navegador, e diz uma vez que é esse o
+ * horário. O fim é o instante em que o período seguinte começa, e a frase diz isso ("renova
+ * em", "termina em"), sem "até".
  */
-export function formatUtcInstant(ms: number): string {
-  const parts = utcParts.formatToParts(ms);
+export function formatBrasiliaInstant(ms: number): string {
+  const parts = brasiliaParts.formatToParts(ms);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
     parts.find((p) => p.type === type)?.value ?? "";
   const seconds = part("second") === "00" ? "" : `:${part("second")}`;
-  return `${part("day")}/${part("month")}/${part("year")} às ${part("hour")}:${part("minute")}${seconds} UTC`;
+  return `${part("day")}/${part("month")}/${part("year")} às ${part("hour")}:${part("minute")}${seconds}`;
 }
 
 /**

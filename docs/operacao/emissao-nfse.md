@@ -81,8 +81,8 @@ bunx convex env set FNFE_NFSE_SANDBOX_TRANSPORT producao-restrita
 ```
 
 A lista primeiro: com a variável de transporte sozinha, nenhuma empresa sai do
-simulador. A tela de emissão da empresa passa a mostrar "Produção restrita do
-fisco (homologação)"; as demais continuam no simulador.
+simulador. A tela de emissão da empresa passa a mostrar "Homologação do
+fisco (produção restrita)"; as demais continuam no simulador.
 
 ### 4. Verificar mTLS e adesão, sem emitir
 
@@ -301,8 +301,9 @@ registrado na #197 antes da janela. Hoje (23/10/2026) estão todos pendentes:
    à Sefin, salvo o `cTribMun` da atividade marcada para enviá-lo também à
    Sefin Nacional, se o contador o informa. O CST e o tipo de retenção do
    PIS/COFINS da atividade vão à Sefin quando preenchidos; confira-os com o
-   contador. O IBS/CBS do Simples só passa a ir em fatos geradores desde
-   01/01/2027, e a exportação com ele é recusada
+   contador. O IBS/CBS do Simples no 01.05 só passa a ir em fatos geradores
+   desde 01/03/2027 (Ato Conjunto RFB/CGIBS 7/2026), e a exportação com ele é
+   recusada
    ([Grupo IBSCBS](../plataforma/ISSUANCE.md#grupo-ibscbs)).
 4. Série da Sefin: a série principal do perfil (`dpsSeries`, não a de
    Campinas), entre 1 e 49999 (E0010). Em "Número inicial da DPS", ambiente
@@ -333,7 +334,7 @@ registrado na #197 antes da janela. Hoje (23/10/2026) estão todos pendentes:
 3. Exportação pelo console, como no passo 5: competência 2026-11, mercado
    exportação, USD `1.00`, descrição "TESTE DE INTEGRAÇÃO - SEM VALOR
    FISCAL", sem alíquota nem retenção. Antes de enviar, "Para onde a nota
-   vai" precisa mostrar "Produção restrita do fisco (homologação)" e "Sefin
+   vai" precisa mostrar "Homologação do fisco (produção restrita)" e "Sefin
    Nacional (ADN)"; com "Campinas (IMA, padrão nacional)", a data ainda é
    31/10 em Brasília: não envie. Uma nota por vez.
 4. No detalhe da emissão, confira o mesmo destino e transporte gravados.
@@ -430,7 +431,9 @@ publicado à parte nem cadastrado de novo. O contrato está em
 
 - **Chave geral.** `FNFE_ISSUANCE_FISCAL=enabled` no deployment do site deixa
   as empresas liberarem. Ausente, ou com outro valor, é o corte geral. O
-  `/health` informa `issuanceFiscal`. `FNFE_ISSUANCE_ENV` e
+  resumo do deployment
+  ([`operatorSummary:deployment`](deploy-producao.md#perfil-e-chaves-fiscais-do-site))
+  informa `issuanceFiscal`. `FNFE_ISSUANCE_ENV` e
   `FNFE_NFSE_PRODUCTION_COMPANIES`, do deployment separado, derrubam o perfil
   se existirem, mesmo vazias.
 - **Liberação pela empresa.** `issuanceFiscal.enable` e `disable`, para
@@ -459,9 +462,10 @@ publicado à parte nem cadastrado de novo. O contrato está em
     `Cancelamento diverge` no run.
 
   As verificações estão em `scripts/lib/nfse-fiscal.mjs`, e as do run em
-  `scripts/lib/issuance-gate.mjs`. Um `/health` que não confirma o site recusa
-  tudo, menos a retirada, que segue com aviso. O recibo público e o recibo
-  selado vão ao artifact do run.
+  `scripts/lib/issuance-gate.mjs`. Um resumo do deployment
+  (`operatorSummary:deployment`) que não confirma o site recusa tudo, menos a
+  retirada, que segue com aviso. O recibo público e o recibo selado vão ao
+  artifact do run.
 
 ### Pré-condições para a primeira liberação
 
@@ -549,7 +553,12 @@ operação: "Retomar operação" no console ou `POST /v1/operations/{id}/retry`,
 que concede uma reconciliação além do limite
 ([OPERATIONS.md](../plataforma/OPERATIONS.md#recuperação-e-limites)). A
 reconciliação consulta a DPS antes de qualquer reenvio. Uma operação esgotada
-sem incerteza pausa com `ATTEMPTS_EXHAUSTED`.
+sem incerteza pausa com `ATTEMPTS_EXHAUSTED`. Com o fisco fora (503, 429 ou
+timeout), a emissão espera de 1 a 5 minutos entre tentativas e só pausa depois
+de cerca de 17 minutos (#679,
+[OPERATIONS.md](../plataforma/OPERATIONS.md#recuperação-e-limites)); a pausa
+gera o alerta `operation_paused`, e `operatorSummary:stopped` lista as
+emissões pausadas de todas as organizações.
 
 **Com o GitHub ou o Actions fora do ar**, o caminho é a chave geral, no painel
 do Convex do site. Registre na [#6](https://github.com/freecorps/freecorpsNFE/issues/6)
@@ -559,7 +568,8 @@ registrada.
 ### Ordem prevista até a primeira nota
 
 1. Com as pré-condições cumpridas, ligar `FNFE_ISSUANCE_FISCAL=enabled` no
-   site e conferir `issuanceFiscal: enabled` no `/health`.
+   site e conferir `issuanceFiscal: enabled` no resumo do deployment
+   (`operatorSummary:deployment`).
 2. Na empresa Freecorps, já cadastrada no site com A1 e perfil NFS-e, o
    proprietário libera a emissão no console, aceitando os termos.
 3. Rodar o probe de produção da empresa (`environment: "producao"`) e

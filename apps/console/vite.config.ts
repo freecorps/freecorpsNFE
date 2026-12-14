@@ -1,8 +1,10 @@
 import { defineConfig } from "vite-plus";
 import { thirdPartyNotices } from "../../scripts/lib/bundle-notices.mjs";
+import { consolePreload } from "./console-preload.ts";
 import { developerPlugin } from "./developer-plugin.ts";
 import { shadersPlugin } from "./shaders-plugin.ts";
 import { consoleReact } from "./react-compiler.ts";
+import { hashedPublicUrls } from "./site-assets.ts";
 import { publicSitePlugin } from "./site-plugin.ts";
 import { worktreePlugin } from "./worktree-plugin.ts";
 import { zxingPlugin } from "./zxing-plugin.ts";
@@ -11,10 +13,12 @@ export default defineConfig({
   plugins: [
     consoleReact(),
     publicSitePlugin(),
+    hashedPublicUrls(),
     developerPlugin(),
     shadersPlugin(),
     worktreePlugin(),
     zxingPlugin(),
+    consolePreload(),
     thirdPartyNotices("third-party-notices.txt"),
   ],
   build: {

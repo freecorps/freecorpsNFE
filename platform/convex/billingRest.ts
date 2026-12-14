@@ -3,6 +3,7 @@ import { internal } from "./_generated/api";
 import { requirePlatformEnvironment } from "./environment";
 import { verifyStripeSignature } from "./lib/stripeEvent";
 import { MAX_EVENT_BYTES } from "./lib/stripeValues";
+import { readLimitedText } from "./lib/externalHttp";
 import { billingConfig, readBillingEnvelope } from "./lib/billingStripe";
 
 /**
@@ -21,9 +22,9 @@ export const route = httpAction(async (ctx, request) => {
   if (!config) return answer(404, "NOT_FOUND");
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > MAX_EVENT_BYTES) return answer(413, "EVENT_TOO_LARGE");
-  const body = await request.text();
-  if (new TextEncoder().encode(body).byteLength > MAX_EVENT_BYTES)
-    return answer(413, "EVENT_TOO_LARGE");
+  // The declared length is only a shortcut: the cap holds on the bytes read, before the signature.
+  const body = await readLimitedText(request, MAX_EVENT_BYTES);
+  if (body === null) return answer(413, "EVENT_TOO_LARGE");
   const signature = await verifyStripeSignature(
     body,
     request.headers.get("stripe-signature"),

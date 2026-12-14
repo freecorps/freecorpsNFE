@@ -23,6 +23,13 @@
     width: 100%;
     max-width: 640px;
   }
+  /* Vários cartões na coluna estreita guardam entre si o mesmo espaço que `Page` dá aos cartões
+     das telas largas, como em Configurações da organização. Herdar o `gap` de `.ui-page`
+     acompanha também a redução dele em telas estreitas. */
+  .gestao-narrow-page--cards {
+    display: grid;
+    gap: inherit;
+  }
   .gestao-closure {
     width: 100%;
     max-width: var(--content-width);
@@ -31,10 +38,53 @@
   .gestao-closure .ui-callout p + p {
     margin-top: var(--space-2);
   }
-  /* Os termos de uso inteiros cabem no diálogo de aceite rolando só o texto. */
+  /* Os termos de uso inteiros cabem no diálogo de leitura e aceite rolando só o texto. */
   .terms-of-use__text {
     max-height: 50dvh;
     overflow-y: auto;
+    /* URLs and long names break instead of widening the text past the box at 320 px. */
+    overflow-wrap: anywhere;
+    /* From the text color, so the edge reads in both themes; black vanished on the dark surface. */
+    --terms-scroll-shadow: color-mix(in srgb, var(--color-text) 22%, transparent);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+    /*
+     * Scroll shadows (#647): the covers move with the text and hide the shadows at each end;
+     * while there is more text above or below, the shadow on that edge stays in sight.
+     */
+    background:
+      linear-gradient(var(--color-surface-2) 30%, transparent) top / 100% var(--space-8) no-repeat
+        local,
+      linear-gradient(transparent, var(--color-surface-2) 70%) bottom / 100% var(--space-8)
+        no-repeat local,
+      radial-gradient(farthest-side at 50% 0, var(--terms-scroll-shadow), transparent) top / 100%
+        var(--space-3) no-repeat scroll,
+      radial-gradient(farthest-side at 50% 100%, var(--terms-scroll-shadow), transparent) bottom /
+        100% var(--space-3) no-repeat scroll,
+      var(--color-surface-2);
+  }
+  /* In the wide reading dialog (#762), the text takes the height the title and buttons leave. */
+  .ui-dialog--wide .terms-of-use__text {
+    max-height: max(12rem, calc(100dvh - 17rem));
+  }
+  /* On a phone the buttons stack and the text wraps more: it leaves them more room. */
+  @media (max-width: 30rem) {
+    .ui-dialog--wide .terms-of-use__text {
+      max-height: max(12rem, calc(100dvh - 22rem));
+    }
+  }
+  /* The creation form names the version and opens the text in that dialog (#762). */
+  .terms-of-use__summary {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-2);
+    box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+  }
+  .terms-of-use__summary p {
+    margin: 0;
   }
   .gestao-period {
     width: 200px;
@@ -121,6 +171,10 @@
   .gestao-time {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  /* Valor curto numa coluna estreita (#649): quebra entre palavras, nunca dentro de uma. */
+  .gestao-whole-words {
+    overflow-wrap: normal;
   }
   .ui-card--flush > .gestao-body {
     display: grid;
@@ -574,9 +628,11 @@
     cursor: pointer;
     white-space: nowrap;
   }
-  .gestao-metric__toggle:hover {
-    color: var(--color-text);
-    background: var(--color-surface-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .gestao-metric__toggle:hover {
+      color: var(--color-text);
+      background: var(--color-surface-hover);
+    }
   }
   .gestao-metric__toggle:focus-visible {
     outline: none;
@@ -796,8 +852,10 @@
     background: none;
     cursor: pointer;
   }
-  .ops-audit__toggle:hover {
-    color: var(--color-text);
+  @media (hover: hover) and (pointer: fine) {
+    .ops-audit__toggle:hover {
+      color: var(--color-text);
+    }
   }
   .ops-audit__toggle:focus-visible {
     outline: none;
@@ -864,5 +922,30 @@
     .gestao-inline-form > .gestao-narrow {
       flex: 1 1 100%;
     }
+  }
+}
+
+/* A etapa de contratação depois da organização criada com plano pago (`billing/hire.tsx`). */
+@layer ui {
+  /* The contracting step: one decision, in a column as wide as its reading. */
+  .hire {
+    display: grid;
+    gap: var(--space-6);
+    width: min(100%, 640px);
+  }
+  /* The price list, the decision and its note, each with room to be read on its own. */
+  .hire .ui-card__body,
+  .hire__card {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .hire .ui-card__body > .gestao-help {
+    margin: 0;
+  }
+  .hire__waiting {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin: 0;
   }
 }

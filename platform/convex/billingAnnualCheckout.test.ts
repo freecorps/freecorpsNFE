@@ -39,7 +39,7 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
   /** Signed on 31/01/2027 at 10:00:07 UTC: the anchor of the chain. */
   const JAN_31 = Date.UTC(2027, 0, 31, 10, 0, 7);
   const JAN_31_2028 = Date.UTC(2028, 0, 31, 10, 0, 7);
-  type Tier = "intermediate" | "large";
+  type Tier = "essential" | "intermediate" | "large";
   async function annualOn(f: Fixture, { yearly = true } = {}) {
     await f.t.mutation(internal.plans.configureAnnual, {
       enabled: true,
@@ -246,6 +246,27 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     expect(await allocations(f)).toEqual([[f.organizationId, "large"]]);
   });
 
+  it("a etapa de contratação do cadastro recebe a volta do Stripe com o plano e o ciclo pagos", async () => {
+    vi.setSystemTime(JAN_31 + 250);
+    const f = await fixture();
+    await annualOn(f);
+    await f.owner.action(api.billing.checkout, {
+      organizationId: f.organizationId,
+      tier: "large",
+      key: "contratar-anual",
+      cycle: "annual",
+      back: "contratar",
+    });
+    expect(sentParams(f)).toMatchObject({
+      success_url: expect.stringMatching(
+        /\/app\/[^/]+\/contratar\?plano=grande&ciclo=anual&cobranca=retorno$/,
+      ),
+      cancel_url: expect.stringMatching(
+        /\/contratar\?plano=grande&ciclo=anual&cobranca=cancelado$/,
+      ),
+    });
+  });
+
   it("uma cadeia de 29/02/2028 renova em 28/02/2029, 2030 e 2031 e em 29/02/2032, sem deriva", async () => {
     const at = (year: number, day: number) => Date.UTC(year, 1, day, 10, 0, 7);
     const FEB_29 = at(2028, 29);
@@ -386,7 +407,7 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     f.fake.state.prices.push(...(YEARLY_PRICES as Json[]));
     expect(await code(annualCheckout(f))).toBe("ANNUAL_DISABLED");
     expect(f.fake.state.calls).toEqual([]);
-    f.fake.state.prices.splice(2);
+    f.fake.state.prices.splice(3);
     await annualOn(f, { yearly: false });
     expect(await code(annualCheckout(f))).toBe("BILLING_UNAVAILABLE");
     expect(await code(annualCheckout(f, { key: "annual-card-retry" }))).toBe("BILLING_UNAVAILABLE");
@@ -408,6 +429,55 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
       availableAt: termEndsAt(firstPeriod),
     });
     expect(f.fake.state.calls).toEqual([]);
+  });
+
+  it("vende o Essencial anual a R$ 500 pelo preço anual dele, e o pagamento abre o termo do Essencial (#720)", async () => {
+    const f = await fixture();
+    await annualOn(f);
+    expect(await code(annualCheckout(f, { tier: "essential" }))).toBe("OK");
+    expect(sentParams(f)).toMatchObject({
+      mode: "subscription",
+      "line_items[0][price]": "price_essential_year",
+    });
+    expect(sentMarks(f)).toMatchObject({ kind: "start", tier: "essential", grantCents: "50000" });
+    const { sub, invoice } = payAnnual(f, await customerOf(f), { tier: "essential" });
+    await sync(f);
+    expect(await terms(f)).toMatchObject([
+      {
+        tier: "essential",
+        state: "active",
+        paidCents: 50000,
+        references: [invoice.id],
+        stripeSubscriptionId: sub.id,
+      },
+    ]);
+    expect(await f.plan()).toMatchObject({ catalogTier: "essential" });
+  });
+
+  it("sem o preço anual do Essencial no Stripe, recusa antes de abrir sessão e libera a vaga; o mensal dele e o anual dos outros continuam (#720)", async () => {
+    const f = await fixture();
+    await annualOn(f, { yearly: false });
+    f.fake.state.prices.push(
+      ...(YEARLY_PRICES as Json[]).filter(
+        (price) => price.lookup_key !== "fnfe_plan_essential_annual_brl",
+      ),
+    );
+    expect(await code(annualCheckout(f, { tier: "essential" }))).toBe("BILLING_UNAVAILABLE");
+    expect(sessions(f)).toEqual([]);
+    expect(await f.t.run((ctx) => ctx.db.query("billingCheckouts").collect())).toMatchObject([
+      { tier: "essential", state: "expired" },
+    ]);
+    expect(await code(annualCheckout(f, { key: "annual-card-int" }))).toBe("OK");
+    expect(sentParams(f)).toMatchObject({ "line_items[0][price]": "price_int_year" });
+  });
+
+  it("sem o preço mensal do Essencial no Stripe, só o Essencial fica sem venda (#708)", async () => {
+    const f = await fixture();
+    f.fake.state.prices.splice(0, 1);
+    expect(await code(startCard(f, "essential"))).toBe("BILLING_UNAVAILABLE");
+    expect(sessions(f)).toEqual([]);
+    expect(await code(startCard(f))).toBe("OK");
+    expect(sentParams(f)).toMatchObject({ "line_items[0][price]": "price_int" });
   });
 
   it("recusa com Checkout aberto", async () => {

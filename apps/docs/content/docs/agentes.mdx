@@ -5,13 +5,14 @@ description: A documentação em Markdown, o OpenAPI e as regras que um agente d
 
 ## Arquivos para o agente [#arquivos]
 
-| Arquivo                                                       | Conteúdo                                                                       |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| <a href="/docs/llms.txt">/docs/llms.txt</a>                   | Índice das páginas, com um resumo de cada uma                                  |
-| <a href="/docs/llms-full.txt">/docs/llms-full.txt</a>         | Todas as páginas em Markdown, num arquivo só                                   |
-| `/docs/<página>.md`                                           | Uma página em Markdown, como <a href="/docs/contrato.md">/docs/contrato.md</a> |
-| <a href="/developer/openapi.json">/developer/openapi.json</a> | O contrato completo, com schemas, escopos e erros                              |
-| <a href="/developer/SDK.md">/developer/SDK.md</a>             | O guia completo do SDK                                                         |
+| Arquivo                                                       | Conteúdo                                                                                                           |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| <a href="/docs/llms.txt">/docs/llms.txt</a>                   | Índice das páginas, com um resumo de cada uma                                                                      |
+| <a href="/docs/llms-full.txt">/docs/llms-full.txt</a>         | Todas as páginas em Markdown, num arquivo só                                                                       |
+| `/docs/<página>.md`                                           | Uma página em Markdown, como <a href="/docs/contrato.md">/docs/contrato.md</a>                                     |
+| `/docs/api/<operação>.md`                                     | Uma operação da referência em Markdown, como <a href="/docs/api/createissuance.md">/docs/api/createissuance.md</a> |
+| <a href="/developer/openapi.json">/developer/openapi.json</a> | O contrato completo, com schemas, escopos e erros                                                                  |
+| <a href="/developer/SDK.md">/developer/SDK.md</a>             | O guia completo do SDK                                                                                             |
 
 Dê ao agente o `llms-full.txt` e o OpenAPI. Os dois cabem no contexto dos modelos atuais e respondem a quase toda pergunta de integração. As tabelas de operações e de erros do Markdown saem do mesmo contrato que gera a API, então não ficam desatualizadas.
 
@@ -25,8 +26,8 @@ Cole este bloco nas instruções do projeto, como `AGENTS.md` ou `CLAUDE.md`:
 Integração com a API REST da Freecorps Fiscal (https://api.nfe.freecorps.com.br).
 Documentação: https://nfe.freecorps.com.br/docs/llms-full.txt
 Contrato: https://nfe.freecorps.com.br/developer/openapi.json
-SDK: @freecorps/freecorpsnfe-sdk no npm (TypeScript, ESM). Sem o SDK, chame a API REST
-pelo contrato.
+SDK: @freecorps/freecorpsnfe-sdk no npm (TypeScript, ESM), 0.3.0 ou acima; a 0.2.0 não lê
+documentos, itens nem capacidades da API atual (INVALID_RESPONSE).
 
 Regras:
 

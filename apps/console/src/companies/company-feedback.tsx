@@ -1,4 +1,4 @@
-import { messageForError } from "../lib/errors";
+import { REFUSED_FALLBACK, messageForError } from "../lib/errors";
 import { Button, Icon, SkeletonBlock } from "../ui";
 
 // Messages and feedback shared by the company pages: registration, access, status and the first
@@ -20,7 +20,7 @@ export const companyMessages: Record<string, string> = {
   COMPANY_HAS_HISTORY:
     "Esta empresa já tem histórico na plataforma e não pode ser excluída. Atualize a página para ver a situação atual.",
   CONFIRMATION_MISMATCH: "O CNPJ digitado não confere com o desta empresa.",
-  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto antes de tentar novamente.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
   ACCESS_DENIED: "Seu acesso mudou ou esta ação não está disponível para seu papel.",
   UNAUTHENTICATED: "Sua sessão terminou. Entre novamente para continuar.",
 };
@@ -29,6 +29,7 @@ export const errorText = (error: unknown) =>
     error,
     companyMessages,
     "Não foi possível concluir. Confira sua conexão e tente novamente.",
+    REFUSED_FALLBACK,
   );
 /** Result of an action next to its button: the error first, then the confirmation. */
 export function Feedback({ error, message }: { error: string; message?: string }) {

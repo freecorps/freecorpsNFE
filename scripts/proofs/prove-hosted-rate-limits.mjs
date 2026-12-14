@@ -33,9 +33,20 @@ assert.equal(healthResponse.status, 200, `Health HTTP ${healthResponse.status}`)
 const health = await healthResponse.json();
 assert.equal(health.sha, expectedSha, "Production does not serve the expected SHA");
 assert.equal(health.status, "ok");
-assert.equal(health.appEnv, "installation");
-assert.equal(health.productEnv, "sandbox");
-const identity = { deployment: credential.deploymentName, health };
+// The anonymous /health of the site says only status and SHA; the profile comes with the key.
+const summary = await post("/api/query", {
+  path: "operatorSummary:deployment",
+  args: {},
+  format: "json",
+});
+assert.equal(summary.status, "success", "operatorSummary:deployment failed");
+assert.equal(summary.value.appEnv, "installation");
+assert.equal(summary.value.productEnv, "sandbox");
+const identity = {
+  deployment: credential.deploymentName,
+  health,
+  environment: { appEnv: summary.value.appEnv, productEnv: summary.value.productEnv },
+};
 
 async function post(path, body) {
   const response = await fetch(target.cloud + path, {

@@ -476,7 +476,7 @@ function Gallery({ theme, dataset }: { theme: "light" | "dark"; dataset: Dataset
       <EmptyState
         headingLevel={3}
         title="Nenhuma importação ainda"
-        description="Envie XML de NF-e (modelo 55) ou NFC-e (modelo 65) para ver itens, totais e o JSON de cada nota."
+        description="Envie XML de NF-e, NFC-e, CT-e ou CT-e OS para ver valores, eventos e o JSON de cada documento."
         actions={
           <>
             <Button variant="primary" icon="upload">

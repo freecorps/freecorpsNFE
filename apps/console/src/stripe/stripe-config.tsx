@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
+import { formatCompetence, todayInBrasilia } from "../lib/format";
 import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "../lib/convex-query";
+import { nfseProfileArgs } from "../lib/page-queries";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { DEFAULT_DESCRIPTION } from "../../../../platform/convex/lib/stripeValues";
@@ -29,6 +31,8 @@ export type ConfigDraft = {
   checkouts: boolean;
   foreignWithoutNif: Config["foreignWithoutNif"];
   refundPolicy: Config["refundPolicy"];
+  /** `prod_…` ids, one per line or separated by commas or spaces. */
+  products: string;
   active: boolean;
 };
 export function draftOf(connection?: Pick<Connection, "name" | "config" | "active">): ConfigDraft {
@@ -44,6 +48,7 @@ export function draftOf(connection?: Pick<Connection, "name" | "config" | "activ
     checkouts: c?.checkouts ?? true,
     foreignWithoutNif: c?.foreignWithoutNif ?? "hold",
     refundPolicy: c?.refundPolicy ?? "notify",
+    products: (c?.products ?? []).join("\n"),
     active: connection?.active ?? true,
   };
 }
@@ -52,6 +57,7 @@ export function configOf(d: ConfigDraft): Config {
   const domestic = d.market !== "export";
   const exported = d.market !== "domestic";
   const rate = d.issRate.trim().replace(",", ".");
+  const products = productsOf(d.products);
   return {
     market: d.market,
     ...(domestic ? { domesticActivityCode: d.domesticActivityCode } : {}),
@@ -62,15 +68,16 @@ export function configOf(d: ConfigDraft): Config {
     checkouts: d.checkouts,
     foreignWithoutNif: d.foreignWithoutNif,
     refundPolicy: d.refundPolicy,
+    ...(products.length ? { products } : {}),
   };
+}
+/** The ids typed in the scope field, without blanks or repeats; the server validates them. */
+export function productsOf(text: string) {
+  return [...new Set(text.split(/[\s,;]+/).filter(Boolean))];
 }
 /** Same substitution the server does, over a sample charge. */
 export function descriptionPreview(template: string, now = Date.now()) {
-  const month = new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    month: "2-digit",
-    year: "numeric",
-  }).format(now);
+  const month = formatCompetence(todayInBrasilia(now).slice(0, 7));
   const text = template
     .replaceAll("{itens}", "Plano Pro (mensal)")
     .replaceAll("{cobranca}", "A1B2C3-0001")
@@ -99,7 +106,7 @@ export function ConfigForm({
   submitLabel: string;
   onSubmit: (draft: ConfigDraft) => Promise<void>;
 }) {
-  const profile = useQuery(api.nfseProfiles.get, { organizationId: org.id, companyId, contextKey });
+  const profile = useQuery(api.nfseProfiles.get, nfseProfileArgs({ org, contextKey }, companyId));
   const [draft, setDraft] = useState(() => draftOf(connection)),
     [notice, setNotice] = useState("");
   const { busy, error, run } = useAsyncAction(stripeError);
@@ -244,6 +251,28 @@ export function ConfigForm({
               />
             </div>
           </fieldset>
+          <FormField
+            id={`${id}-products`}
+            label="Produtos desta conexão"
+            optional
+            help={
+              <>
+                Ids <code>prod_…</code> do Stripe, um por linha. Com a lista, só emitem as faturas
+                em que toda linha é de um desses produtos; as de outros produtos ficam ignoradas e
+                as mistas, ou sem produto nas linhas, como o checkout avulso, esperam alguém
+                liberar. Em branco, toda cobrança paga do endpoint emite.
+              </>
+            }
+          >
+            <Textarea
+              {...controlProps(`${id}-products`, undefined, true)}
+              rows={2}
+              spellCheck={false}
+              placeholder="prod_…"
+              value={draft.products}
+              onChange={(e) => set("products", e.target.value)}
+            />
+          </FormField>
           {exported ? (
             <div className="ui-field">
               <p className="ui-label" id={`${id}-nif`}>

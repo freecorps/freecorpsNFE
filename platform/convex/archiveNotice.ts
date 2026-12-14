@@ -4,8 +4,9 @@ import type { Id } from "./_generated/dataModel";
 import { mutation, query, type ActionCtx } from "./_generated/server";
 import { requirePlatformEnvironment } from "./environment";
 import { accountSenderName, sendAccountMail } from "./lib/accountMail";
-import { archiveStatus, FISCAL_READ_WINDOW } from "./lib/coldArchiveCore";
-import { archiveNoticeMailState, archiveState } from "./lib/coldArchiveSchema";
+import { FISCAL_READ_WINDOW } from "./lib/coldArchiveCore";
+import { archiveNoticeMailState } from "./lib/coldArchiveSchema";
+import { custodyStanding, custodyStandingOf } from "./lib/organizationNotices";
 import { requireMembership } from "./lib/organizationAccess";
 
 /**
@@ -25,35 +26,17 @@ const SEND_CONCURRENCY = 10;
 /** Notices listed per state by `sandboxClosure:mailStatus`, and resumed per `resumePending`. */
 export const STUCK_LIST = 100;
 
-const openReason = v.union(v.literal("free_inactive"), v.literal("paid_expired"));
-
 /**
  * The custody of an open organization, for any active member: `null` outside it, from `frozen` to
- * `restoring`. A run still in its notice is `null` too: none is created any more (ADR 0014, §3).
+ * `restoring`. The console reads it in `organizations.context` (#621); this stays for the tabs
+ * opened before that.
  */
 export const status = query({
   args: { organizationId: v.id("organizations") },
-  returns: v.union(
-    v.null(),
-    v.object({
-      runId: v.id("coldArchiveRuns"),
-      state: archiveState,
-      reason: openReason,
-      /** When the archive was proven and the hot copy started to go; only once `archived`. */
-      archivedAt: v.union(v.number(), v.null()),
-    }),
-  ),
+  returns: v.union(v.null(), custodyStanding),
   handler: async (ctx, { organizationId }) => {
     await requireMembership(ctx, organizationId, { archived: "allowed" });
-    const run = await archiveStatus(ctx, organizationId);
-    if (!run || run.state === "hot" || run.state === "notice" || run.reason === "closed")
-      return null;
-    return {
-      runId: run._id,
-      state: run.state,
-      reason: run.reason,
-      archivedAt: run.state === "archived" ? (run.verifiedAt ?? run.updatedAt) : null,
-    };
+    return custodyStandingOf(ctx, organizationId);
   },
 });
 

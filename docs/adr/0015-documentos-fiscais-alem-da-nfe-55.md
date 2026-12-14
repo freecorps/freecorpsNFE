@@ -8,6 +8,12 @@ Esta ADR fixa a ordem em que a plataforma passa a receber e a emitir
 documentos fiscais eletrônicos além da NF-e 55 e da NFS-e. Ela não habilita
 nenhum documento novo: cada entrega tem issue, contrato e prova próprios.
 
+## Situação em 10/12/2026
+
+> A definição da emissão de NF-e 55 citada no §2 saiu na
+> [ADR 0016](0016-primeira-emissao-nfe-55.md). A ordem desta ADR não muda: a
+> emissão de NFC-e continua depois da entrega da NF-e 55, com ADR própria.
+
 ## Contexto
 
 A plataforma recebe NF-e modelo 55 (importação e captura) e emite NFS-e

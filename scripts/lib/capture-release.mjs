@@ -19,8 +19,8 @@ export const CAPTURE_WORKFLOW = ".github/workflows/capture-fiscal.yml";
  * The environment holds the site's deploy key, limited to `main`; no reviewers. `scope` says what
  * the action names: one company, the whole deployment, or nothing (`read` and `alert`, without
  * inputs).
- * `stops` marks the actions that only close something, which go on when `/health` cannot confirm
- * the site (`healthGate`).
+ * `stops` marks the actions that only close something, which go on when the deployment summary
+ * cannot confirm the site (`healthGate`).
  */
 export const CAPTURE_WORKFLOWS = {
   emergency_withdraw: {
@@ -89,7 +89,7 @@ export function siteTarget(plan) {
   };
 }
 
-/** The deployment answers as the hosted site (`/health`), before any call. */
+/** The deployment answers as the hosted site (`operatorSummary:deployment`), before any call. */
 export function siteHealth(health) {
   if (
     health?.status !== "ok" ||
@@ -98,15 +98,16 @@ export function siteHealth(health) {
   )
     refuse(
       "DEPLOYMENT_NOT_SITE",
-      "O /health do deployment não responde como o site hospedado (installation, sandbox).",
+      "O resumo do deployment (operatorSummary:deployment) não responde como o site hospedado " +
+        "(installation, sandbox).",
     );
 }
 
 /**
- * What a `/health` that does not confirm the site means for each action (#424). The actions that
- * only stop (`stops`) go on with a warning: a site that is down or misconfigured is exactly when
- * the stop is needed, the deploy key is still bound to the plan's deployment (`deployKeyFor`), and
- * the Convex function refuses a deployment that is not sandbox-based
+ * What a deployment summary that does not confirm the site means for each action (#424). The
+ * actions that only stop (`stops`) go on with a warning: a site that is down or misconfigured is
+ * exactly when the stop is needed, the deploy key is still bound to the plan's deployment
+ * (`deployKeyFor`), and the Convex function refuses a deployment that is not sandbox-based
  * (`CAPTURE_RELEASE_DEPLOYMENT_DENIED`). The actions that let something run again (`unblock`,
  * `resume`) keep refusing until the site answers as itself.
  */
@@ -120,8 +121,8 @@ export function healthGate(action, health) {
     return {
       verified: false,
       warning:
-        "O /health do site não confirmou installation e sandbox; a parada segue mesmo assim, " +
-        "e o Convex recusa um deployment que não seja o site.",
+        "O resumo do deployment não confirmou installation e sandbox; a parada segue mesmo " +
+        "assim, e o Convex recusa um deployment que não seja o site.",
     };
   }
 }

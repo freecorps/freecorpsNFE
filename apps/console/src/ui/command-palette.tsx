@@ -1,7 +1,8 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
 import { holdModalLayer, restoreFocus } from "./focus";
+import { usePresence } from "./presence";
 
 export type Command = {
   id: string;
@@ -79,29 +80,62 @@ export function filterCommands(commands: Command[], query: string) {
 
 /**
  * Paleta de comandos (⌘K / Ctrl+K): navegação e ações rápidas. Uma caixa de busca com lista
- * (`combobox` + `listbox`); setas escolhem, Enter executa, Esc fecha e devolve o foco. Abre sem
- * animação: é um atalho de teclado usado muitas vezes por dia.
+ * (`combobox` + `listbox`); setas escolhem, Enter executa, Esc fecha e devolve o foco. Entra e sai
+ * com o fade curto (`--duration-fast`) do diálogo: no toque ela é aberta pela lupa, e sumir de
+ * uma vez parecia falha; no teclado, 120 ms não atrasam quem digita, porque o foco já está na
+ * busca desde o primeiro quadro.
  */
 export function CommandPalette({
   open,
   onClose,
+  onExited,
   commands,
 }: {
   open: boolean;
   onClose: () => void;
+  /** Chamado quando a saída termina, para quem monta a paleta só enquanto ela aparece. */
+  onExited?: () => void;
   commands: Command[];
 }) {
-  if (!open || typeof document === "undefined") return null;
-  return createPortal(<Palette onClose={onClose} commands={commands} />, document.body);
+  const backdrop = useRef<HTMLDivElement>(null);
+  const { mounted: shown, closing } = usePresence(open, backdrop);
+  const exited = !open && !shown;
+  useEffect(() => {
+    if (exited) onExited?.();
+  }, [exited, onExited]);
+  if (!shown || typeof document === "undefined") return null;
+  return createPortal(
+    <Palette ref={backdrop} closing={closing} onClose={onClose} commands={commands} />,
+    document.body,
+  );
 }
 
-function Palette({ onClose, commands }: { onClose: () => void; commands: Command[] }) {
+function Palette({
+  ref,
+  closing,
+  onClose,
+  commands,
+}: {
+  ref: Ref<HTMLDivElement>;
+  closing: boolean;
+  onClose: () => void;
+  commands: Command[];
+}) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const opener = useRef<Element | null>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const [recent] = useState(readRecent);
+  // Reaberta durante a saída, a paleta recomeça vazia, como numa abertura nova.
+  const [wasClosing, setWasClosing] = useState(closing);
+  if (wasClosing !== closing) {
+    setWasClosing(closing);
+    if (!closing) {
+      setQuery("");
+      setActive(0);
+    }
+  }
   const results = useMemo(
     () => (query.trim() ? filterCommands(commands, query) : withRecent(commands, recent)),
     [commands, query, recent],
@@ -115,7 +149,9 @@ function Palette({ onClose, commands }: { onClose: () => void; commands: Command
     });
     return [...map.entries()];
   }, [results]);
+  // A camada modal vale enquanto a paleta está aberta, não durante a saída.
   useEffect(() => {
+    if (closing) return;
     opener.current = document.activeElement;
     const release = holdModalLayer();
     input.current?.focus();
@@ -123,7 +159,7 @@ function Palette({ onClose, commands }: { onClose: () => void; commands: Command
       release();
       restoreFocus(opener.current);
     };
-  }, []);
+  }, [closing]);
   useEffect(() => {
     document.getElementById(`${id}-option-${active}`)?.scrollIntoView?.({ block: "nearest" });
   }, [active, id]);
@@ -161,7 +197,10 @@ function Palette({ onClose, commands }: { onClose: () => void; commands: Command
   }
   return (
     <div
+      ref={ref}
       className="ui-palette-backdrop"
+      data-state={closing ? "closed" : "open"}
+      inert={closing || undefined}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

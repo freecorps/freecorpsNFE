@@ -211,14 +211,19 @@ it("names the url field when the destination is refused, through REST and the co
     message: expect.any(String),
     retryable: false,
   });
-  // A url that is not text is refused by the contract before the domain, without a field.
+  // A url that is not text is refused by the contract before the domain, which names the field
+  // and the cause (#660).
   const untyped = await f.rest("/v1/webhook-endpoints", "POST", {
     ...input,
     companyId: f.scope.companyId,
     url: 123,
   });
   expect(untyped.status).toBe(400);
-  expect((await untyped.json()).error).not.toHaveProperty("field");
+  expect((await untyped.json()).error).toMatchObject({
+    code: "INVALID_REQUEST",
+    reason: "INVALID_TYPE",
+    field: "url",
+  });
   // Nothing was created or changed by the refusals.
   const stored = await f.t.run((ctx) => ctx.db.query("webhookEndpoints").collect());
   expect(stored.map((s) => [s.url, s.version])).toEqual([
@@ -778,6 +783,9 @@ it("publishes document and import events from real XML processing without duplic
       generation: 1,
     });
     await f.t.mutation(internal.importProcessing.published, { operationId: operation.operationId });
+    // The batch ends in its own transaction, which the publication schedules (#652); like the
+    // publication above, the test runs it by hand.
+    await f.t.mutation(internal.imports.complete, { importId: batch.importId });
     return batch;
   }
   await imported("first-import");

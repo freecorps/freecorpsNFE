@@ -13,12 +13,13 @@ import { DataTable } from "./data-table";
 import { Disclosure } from "./disclosure";
 import { CodeBlock, Progress } from "./code-block";
 import { RadioCard } from "./choice";
-import { Callout, Card } from "./layout";
+import { Callout, Card, PageSkeleton, Skeleton } from "./layout";
 import { readThemePreference, setThemePreference, THEME_STORAGE_KEY } from "./theme";
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("Button", () => {
@@ -42,16 +43,16 @@ describe("Card", () => {
   it("nomeia a seção pelo título e, com titleRef, deixa o título receber o foco", () => {
     const ref = createRef<HTMLHeadingElement>();
     render(
-      <Card id="ancora" title="Cadastrar uma empresa." titleRef={ref}>
+      <Card id="ancora" title="Cadastrar uma empresa" titleRef={ref}>
         Conteúdo
       </Card>,
     );
-    const region = screen.getByRole("region", { name: "Cadastrar uma empresa." });
+    const region = screen.getByRole("region", { name: "Cadastrar uma empresa" });
     expect(region.id).toBe("ancora");
     expect(ref.current?.tabIndex).toBe(-1);
     ref.current?.focus();
     expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "Cadastrar uma empresa." }),
+      screen.getByRole("heading", { name: "Cadastrar uma empresa" }),
     );
     cleanup();
     render(<Card title="Sem foco">Conteúdo</Card>);
@@ -163,6 +164,7 @@ describe("ConfirmDialog", () => {
             onOpenChange={setOpen}
             title="Pausar?"
             confirmLabel="Pausar"
+            busyLabel="Pausando…"
             onConfirm={vi.fn()}
             returnFocusTo={() => screen.getByRole("heading", { name: "Captura" })}
           />
@@ -512,6 +514,227 @@ describe("DataTable", () => {
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.getByText("Nenhuma emissão")).toBeTruthy();
   });
+
+  it("carregando, mantém a tabela com linhas de esqueleto no lugar das linhas e do vazio (#645)", () => {
+    const columns = [
+      {
+        key: "doc",
+        header: "Documento",
+        primary: true,
+        placeholder: <span className="marca">sob medida</span>,
+        cell: (row: { id: string }) => row.id,
+      },
+      { key: "total", header: "Total", cell: () => "R$ 1,00" },
+    ];
+    const { container } = render(
+      <DataTable
+        label="Emissões"
+        columns={columns}
+        rows={[{ id: "NFS-e 1" }]}
+        rowKey={(r) => r.id}
+        empty={<p>Nenhuma emissão</p>}
+        loading={{ label: "Carregando as emissões…", rows: 2 }}
+      />,
+    );
+    // The header stays, the rows wait: two skeleton rows, out of the accessibility tree.
+    expect(screen.getByRole("table", { name: "Emissões" })).toBeTruthy();
+    expect(screen.getAllByRole("columnheader")).toHaveLength(2);
+    expect(screen.getByRole("status").textContent).toBe("Carregando as emissões…");
+    expect(screen.queryByText("NFS-e 1")).toBeNull();
+    expect(screen.queryByText("Nenhuma emissão")).toBeNull();
+    const placeholders = container.querySelectorAll('tbody tr[aria-hidden="true"]');
+    expect(placeholders).toHaveLength(2);
+    // Each cell keeps the data-label of its column, and a column draws its own placeholder.
+    expect(placeholders[0]!.querySelector("[data-primary] .marca")).toBeTruthy();
+    expect(placeholders[0]!.querySelector('[data-label="Total"] .ui-skeleton')).toBeTruthy();
+  });
+});
+
+/**
+ * O jsdom não anima: `getAnimations` some e as camadas saem na hora. Aqui cada camada ganha uma
+ * saída controlada pelo teste, que termina quando `finish` é chamado.
+ */
+function stubExitAnimation({ endTime = 120 } = {}) {
+  let finish = () => {};
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const animation = { effect: { getComputedTiming: () => ({ endTime }) }, finished };
+  Object.defineProperty(Element.prototype, "getAnimations", {
+    configurable: true,
+    value: () => [animation],
+  });
+  return {
+    finish: () => act(async () => finish()),
+    restore: () => delete (Element.prototype as { getAnimations?: unknown }).getAnimations,
+  };
+}
+
+describe("saída das camadas", () => {
+  it("o diálogo fica montado, inerte, até a saída terminar, sem segurar a página", async () => {
+    const exit = stubExitAnimation();
+    try {
+      render(<DialogHarness onConfirm={vi.fn()} />);
+      const trigger = screen.getByRole("button", { name: "Revogar acesso" });
+      trigger.focus();
+      fireEvent.click(trigger);
+      expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(true);
+      const dialog = screen.getByRole("alertdialog");
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      const backdrop = dialog.parentElement!;
+      expect(backdrop.isConnected).toBe(true);
+      expect(backdrop.getAttribute("data-state")).toBe("closed");
+      expect(backdrop.hasAttribute("inert")).toBe(true);
+      // A página volta na hora: foco em quem abriu e rolagem destravada, durante a saída.
+      expect(document.activeElement).toBe(trigger);
+      expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(false);
+      await exit.finish();
+      expect(backdrop.isConnected).toBe(false);
+    } finally {
+      exit.restore();
+    }
+  });
+
+  it("reabrir durante a saída mantém o diálogo aberto", async () => {
+    const exit = stubExitAnimation();
+    try {
+      render(<DialogHarness onConfirm={vi.fn()} />);
+      const trigger = screen.getByRole("button", { name: "Revogar acesso" });
+      fireEvent.click(trigger);
+      fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+      fireEvent.click(trigger);
+      await exit.finish();
+      const backdrop = screen.getByRole("alertdialog").parentElement!;
+      expect(backdrop.getAttribute("data-state")).toBe("open");
+      expect(backdrop.hasAttribute("inert")).toBe(false);
+    } finally {
+      exit.restore();
+    }
+  });
+
+  it("na saída, o diálogo mostra o que tinha aberto, não o estado já fechado", async () => {
+    const exit = stubExitAnimation();
+    try {
+      function Harness() {
+        const [target, setTarget] = useState<string | null>(null);
+        return (
+          <>
+            <button onClick={() => setTarget("Produção")}>Trocar</button>
+            <NoticeDialog
+              open={target !== null}
+              onClose={() => setTarget(null)}
+              title={`Você está agora em ${target ?? "Sandbox"}`}
+              settleMs={0}
+            />
+          </>
+        );
+      }
+      render(<Harness />);
+      fireEvent.click(screen.getByRole("button", { name: "Trocar" }));
+      fireEvent.click(screen.getByRole("button", { name: "Entendi" }));
+      const backdrop = document.querySelector(".ui-dialog-backdrop")!;
+      expect(backdrop.getAttribute("data-state")).toBe("closed");
+      expect(backdrop.textContent).toContain("Você está agora em Produção");
+      await exit.finish();
+    } finally {
+      exit.restore();
+    }
+  });
+
+  it("depois de confirmar, a saída mantém o botão em espera", async () => {
+    const exit = stubExitAnimation();
+    try {
+      let resolve: (failure: string) => void = () => {};
+      render(<DialogHarness onConfirm={() => new Promise<string>((done) => (resolve = done))} />);
+      fireEvent.click(screen.getByRole("button", { name: "Revogar acesso" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirmar revogação" }));
+      await act(async () => resolve(""));
+      const backdrop = document.querySelector(".ui-dialog-backdrop")!;
+      expect(backdrop.getAttribute("data-state")).toBe("closed");
+      expect(backdrop.textContent).toContain("Revogando…");
+      await exit.finish();
+    } finally {
+      exit.restore();
+    }
+  });
+
+  it("a paleta reaberta durante a saída recomeça vazia", async () => {
+    const exit = stubExitAnimation();
+    try {
+      function Harness() {
+        const [open, setOpen] = useState(false);
+        return (
+          <>
+            <button onClick={() => setOpen(true)}>Buscar</button>
+            <CommandPalette
+              open={open}
+              onClose={() => setOpen(false)}
+              commands={[{ id: "1", label: "Documentos", group: "Ir para", run: () => undefined }]}
+            />
+          </>
+        );
+      }
+      render(<Harness />);
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: "inexistente" } });
+      fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+      expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("");
+      await exit.finish();
+    } finally {
+      exit.restore();
+    }
+  });
+
+  it("um indicador em laço não segura a camada", () => {
+    const exit = stubExitAnimation({ endTime: Infinity });
+    try {
+      render(<DialogHarness onConfirm={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Revogar acesso" }));
+      fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+      expect(document.querySelector(".ui-dialog-backdrop")).toBeNull();
+    } finally {
+      exit.restore();
+    }
+  });
+
+  it("menu e paleta também saem animados", async () => {
+    const exit = stubExitAnimation();
+    try {
+      function Harness() {
+        const [open, setOpen] = useState(false);
+        return (
+          <>
+            <Menu trigger="Conta">
+              <MenuItem onSelect={() => undefined}>Sair</MenuItem>
+            </Menu>
+            <button onClick={() => setOpen(true)}>Buscar</button>
+            <CommandPalette
+              open={open}
+              onClose={() => setOpen(false)}
+              commands={[{ id: "1", label: "Documentos", group: "Ir para", run: () => undefined }]}
+            />
+          </>
+        );
+      }
+      render(<Harness />);
+      fireEvent.click(screen.getByRole("button", { name: "Conta" }));
+      fireEvent.keyDown(screen.getByRole("menuitem", { name: "Sair" }), { key: "Escape" });
+      const menu = document.querySelector(".ui-menu")!;
+      expect(menu.getAttribute("data-state")).toBe("closed");
+      expect(menu.hasAttribute("inert")).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+      fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
+      const palette = document.querySelector(".ui-palette-backdrop")!;
+      expect(palette.getAttribute("data-state")).toBe("closed");
+      expect(palette.hasAttribute("inert")).toBe(true);
+      await exit.finish();
+      expect(menu.isConnected).toBe(false);
+      expect(palette.isConnected).toBe(false);
+    } finally {
+      exit.restore();
+    }
+  });
 });
 
 describe("tema", () => {
@@ -601,5 +824,30 @@ describe("Disclosure, CodeBlock, Progress, RadioCard e Callout com título", () 
       </Callout>,
     );
     expect(screen.getByRole("heading", { level: 2, name: "Empresa indisponível" })).toBeTruthy();
+  });
+});
+
+describe("PageSkeleton", () => {
+  it("desenha a mesma página em cada etapa da carga, só o anúncio muda", () => {
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    const session = render(<PageSkeleton label="Verificando sua sessão…" />);
+    expect(screen.getByRole("status").textContent).toBe("Verificando sua sessão…");
+    const sessionMarkup = session.container.innerHTML;
+    session.unmount();
+    const page = render(<PageSkeleton label="Carregando a página…" />);
+    expect(page.container.innerHTML).toBe(
+      sessionMarkup.replace("Verificando sua sessão…", "Carregando a página…"),
+    );
+  });
+
+  it("um esqueleto montado depois continua o pulso na mesma fase", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(250);
+    const first = render(<Skeleton />);
+    const firstDelay = (first.container.firstChild as HTMLElement).style.animationDelay;
+    now.mockReturnValue(250 + 3 * 1600);
+    const later = render(<Skeleton />);
+    expect(firstDelay).toBe("-250ms");
+    expect((later.container.firstChild as HTMLElement).style.animationDelay).toBe(firstDelay);
+    expect((later.container.firstChild as HTMLElement).style.animationDuration).toBe("1600ms");
   });
 });

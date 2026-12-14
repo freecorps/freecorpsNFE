@@ -16,15 +16,15 @@ integração não enxerga lotes criados pelo painel, e o painel lê mas não alt
 lotes de integração (envio, confirmação, cancelamento, reprocessamento e
 retomada respondem `INTEGRATION_RECORD`).
 
-| Método e caminho                                       | Entrada e resultado                                                                                                                     |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /v1/imports`                                     | `Idempotency-Key`; JSON com `companyId` e `files`, cada arquivo com `name`, `size`, `sha256`. Retorna `importId`, `fileIds` e `reused`. |
-| `GET /v1/imports/{importId}`                           | Estado e resultado completo por arquivo, sem URL de download ou ID de storage.                                                          |
-| `POST /v1/imports/{importId}/files/{fileId}/upload`    | Emite URL do endpoint de envio e token restrito ao arquivo por até 15 minutos.                                                          |
-| `POST /v1/import-upload`                               | Bytes originais com `X-Upload-Token`. Confere tamanho e SHA-256 antes de armazenar e revalida acesso ao vincular.                       |
-| `POST /v1/imports/{importId}/files/{fileId}/confirm`   | Confere metadados privados, aceita uma operação e invalida o token. Repetição recupera a operação inicial.                              |
-| `POST /v1/imports/{importId}/files/{fileId}/reprocess` | `Idempotency-Key`; aceita processamento do original existente na versão atual.                                                          |
-| `GET /v1/imports/{importId}/files/{fileId}/history`    | Até dez versões recentes, retornando somente as concluídas com operação bem-sucedida.                                                   |
+| Método e caminho                                       | Entrada e resultado                                                                                                                                                                                         |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /v1/imports`                                     | `Idempotency-Key`; JSON com `companyId` e `files`, cada arquivo com `name`, `size`, `sha256`. Retorna `importId`, `fileIds` e `reused`.                                                                     |
+| `GET /v1/imports/{importId}`                           | Estado e resultado completo por arquivo, sem URL de download ou ID de storage.                                                                                                                              |
+| `POST /v1/imports/{importId}/files/{fileId}/upload`    | Emite URL do endpoint de envio e token restrito ao arquivo por até 15 minutos.                                                                                                                              |
+| `POST /v1/import-upload`                               | Bytes originais com `X-Upload-Token`. Confere tamanho e SHA-256 antes de armazenar e revalida acesso ao vincular. Recusas contam no limite por endereço das rotas de ticket ([DOCUMENTS.md](DOCUMENTS.md)). |
+| `POST /v1/imports/{importId}/files/{fileId}/confirm`   | Confere metadados privados, aceita uma operação e invalida o token. Repetição recupera a operação inicial.                                                                                                  |
+| `POST /v1/imports/{importId}/files/{fileId}/reprocess` | `Idempotency-Key`; aceita processamento do original existente na versão atual.                                                                                                                              |
+| `GET /v1/imports/{importId}/files/{fileId}/history`    | Até dez versões recentes, retornando somente as concluídas com operação bem-sucedida.                                                                                                                       |
 
 Respostas aceitas usam HTTP 200 e envelope `data`. A confirmação aceita
 trabalho assíncrono; o cliente acompanha seu estado. JSON é limitado a 16 KiB.
@@ -115,7 +115,7 @@ conferirem com a reserva.
 
 Cancelar um envio pendente expira a reserva e remove seu blob. Cancelar um
 arquivo já aceito recebe `ALREADY_ACCEPTED`; não desfaz processamento. No
-painel, "Cancelar uploads pendentes" encerra de vez a sequência em curso, antes
+painel, "Cancelar envios pendentes" encerra de vez a sequência em curso, antes
 de ouvir o servidor: o envio ativo é abortado e a resposta tardia de ticket,
 upload ou confirmação não inicia o arquivo seguinte. Cada arquivo pendente é
 cancelado por conta própria, e o aviso conta só o que o servidor confirmou:
@@ -220,6 +220,28 @@ completa de itens, inclusive o prefixo já gravado. Versões antigas concluídas
 continuam legíveis; staging sem esse hash não pode retomar. Revogação interrompe também a aceitação do
 resultado e pausa a operação.
 
+O lote termina (`completedAt` e `import.completed`, uma vez) numa transação
+própria, `imports.complete`, que a publicação ou a falha definitiva de cada
+arquivo agenda (#652). Ela lê os arquivos em ordem e para no primeiro ainda em
+curso. A publicação de um arquivo lê só a própria linha de `importFiles`: o
+ticket, o upload e a confirmação dos arquivos seguintes, que o cliente envia
+enquanto os anteriores processam, não a invalidam. Antes, cada um deles
+reiniciava a publicação, que esgotava as retentativas, e o erro citava a tabela
+do último conflito (`importFiles`, `capacityTotals` ou a árvore da contagem da
+listagem). A expiração e o cancelamento já leem o lote e continuam concluindo
+na própria transação. O teste `platform/convex/importBatchContention.test.ts`
+prova o conjunto de leitura num lote de 15; `bun scripts/proofs/prove-import-batch.mjs`,
+com `bun run dev` ativo, envia o mesmo lote ao Convex local e falha se
+qualquer transação esgotar as retentativas, se o estoque somado das faixas divergir de `capacityFiles` e
+`capacityRecords` ou se o stream de logs não trouxer as conferências do lote. O
+erro de retentativas esgotadas cita só a tabela da última tentativa; o roteiro
+resume os conflitos retentados por tabela e função. Publicações simultâneas da
+mesma empresa disputavam a folha única da árvore da contagem da listagem e
+esgotavam as retentativas ali em cerca de 1 de 5 lotes; desde a #670 elas só
+enfileiram a mudança da contagem
+([DOCUMENTS.md](DOCUMENTS.md#total-e-página-por-posição-39)). Os conflitos
+retentados nas faixas de `capacityTotals` seguem na #671.
+
 O histórico usa o índice `by_artifactId_and_publishedAt`. A operação marca
 `publishedAt` por callback interno na mesma transação que confirma seu sucesso.
 O limite de dez se aplica às publicações concluídas; tentativas em staging ou
@@ -247,7 +269,8 @@ custo.
 
 Hoje um XML ABRASF enviado pelo console, pela REST ou pelo SDK é recusado como
 qualquer leiaute desconhecido, com `XML_NAMESPACE_UNSUPPORTED`. A importação
-aceita NF-e modelo 55 (nota completa, resumo ou evento) e NFC-e modelo 65.
+aceita NF-e modelo 55 (nota completa, resumo ou evento), NFC-e modelo 65 e
+CT-e modelo 57 e CT-e OS modelo 67, com os eventos deles.
 
 ### NFC-e modelo 65
 
@@ -256,7 +279,8 @@ Desde a #540, a importação aceita a NFC-e modelo 65 completa, como `NFe` ou
 NF-e e passa pelas mesmas etapas: XSD do PL_010g, identidade, assinatura e
 evidência do protocolo. O documento sai com `model: "65"` e o mesmo
 `payload.kind: "invoice"` da NF-e 55, inclusive os grupos `IBSCBS` e
-`IBSCBSTot` da NT 2025.002 e o `gPgtoVinc`, lidos como declarados. O grupo
+`IBSCBSTot` da NT 2025.002, o `gPgtoVinc` e o grupo de pagamento `pag`,
+lidos como declarados. O grupo
 `infNFeSupl`, com o QR code do cupom, fica no XML original e aparece em
 `unsupportedFields` como não projetado, sem recusar a nota.
 
@@ -278,6 +302,47 @@ situação do protocolo), captura e recuperação pela chave, que a distribuiç�
 DF-e só faz para a NF-e 55, o DANFE NFC-e
 ([DANFE.md](DANFE.md#não-atendido)), a leitura do QR code para busca e a
 emissão.
+
+### CT-e modelo 57 e CT-e OS modelo 67
+
+Desde a #560, a importação aceita o CT-e e o CT-e OS do leiaute 4.00, como
+documento (`CTe`, `CTeOS`) ou com o protocolo (`cteProc`, `cteOSProc`), e os
+eventos 110111 (cancelamento), 110110 (carta de correção), 610110 (prestação
+em desacordo) e 610111 (cancelamento do desacordo), como `eventoCTe` ou
+`procEventoCTe`, pelo console, pela REST e pelo SDK. Um XML fora do namespace
+da NF-e vai ao leitor do CT-e
+([CTE-SCHEMAS.md](CTE-SCHEMAS.md)), com XSD do pacote fixado, identidade,
+assinatura e evidência do protocolo. O que não é CT-e continua
+`XML_NAMESPACE_UNSUPPORTED`; leiaute fora de 4.00, `XML_SCHEMA_UNSUPPORTED`;
+evento fora dos quatro, `XML_EVENT_UNSUPPORTED`.
+
+O documento sai com `model: "57"` ou `"67"` e `payload.kind: "transport"`;
+um evento sai como `payload.kind: "transport-event"` no mesmo documento,
+pela chave do CT-e ([DOCUMENTS.md](DOCUMENTS.md#campos-projetados-e-omitidos)).
+O CT-e não tem itens (`itemCount` 0). A deduplicação usa o índice de todos os
+modelos, por organização, empresa, ambiente, modelo e chave; um reenvio
+converge para o mesmo documento com `DUPLICATE`.
+
+A empresa precisa aparecer no CT-e: emitente, remetente, expedidor,
+recebedor, destinatário ou tomador; no CT-e OS, emitente ou tomador. Fora
+disso, `COMPANY_MISMATCH`. Um evento é da empresa quando ela é o autor ou o
+emitente da chave, ou quando ela já guarda o CT-e daquela chave no mesmo
+ambiente: o tomador importa o cancelamento do emitente depois do CT-e. O
+cancelamento processado antes de o CT-e ser publicado é recusado com
+`COMPANY_MISMATCH`, inclusive no mesmo lote, em que cada arquivo é uma
+operação própria e a ordem não é garantida; "Reprocessar recusas técnicas"
+não o pega. Reenvie o XML do evento depois que o CT-e aparecer em Documentos.
+
+A situação fiscal segue a regra `cte-status/1`: o protocolo 100 ou 150
+autoriza, 110 ou 301 denega, e o cancelamento 110111 com recibo 135 cancela.
+Carta de correção, desacordo e recibo 136 (registrado sem vínculo) ficam no
+histórico sem mudar a situação. Divergências entre evidências viram
+`conflict`, como na NF-e. Nada consulta a SEFAZ.
+
+Ficam fora o DACTE ([ADR 0015](../adr/0015-documentos-fiscais-alem-da-nfe-55.md),
+decisão 4), a captura do tomador
+([#542](https://github.com/freecorps/freecorpsNFE/issues/542)), a recuperação
+pela chave e a emissão.
 
 As NFS-e já importadas ficam só para leitura. Continuam na lista, na consulta,
 no download do lote original e na exportação, como `model: nfse` e
@@ -329,7 +394,7 @@ ou pausado.
 
 O desfecho de cada arquivo é uma regra pura,
 `platform/convex/lib/importOutcome.ts`, que o console e o Início
-(`consoleHome.summary`) usam (#507). Um lote com arquivo recusado, com falha ou
+(`consoleHome.alerts`, que o Início e o sino assinam) usam (#507). Um lote com arquivo recusado, com falha ou
 pausado é uma pendência do Início, uma vez por lote, mesmo com outros arquivos
 ainda em andamento; a tela diz "Requer atenção" nesse caso. O Início lê o
 código publicado na resposta da operação, sem carregar a versão inteira.
@@ -358,7 +423,7 @@ o botão, porque o processador não muda quando o parser muda; a tela aponta
 "Reprocessar recusas técnicas" em "Arquivos recusados", no fim da página
 ([abaixo](#recusas-técnicas-de-um-leitor-anterior)). "Retomar esta
 importação" desabilitado diz por quê (nenhum arquivo aguarda envio, falta o XML
-original de tal arquivo, cancelamento aguardando resposta, lote de integração), e o aviso sobre "Cancelar uploads pendentes" só
+original de tal arquivo, cancelamento aguardando resposta, lote de integração), e o aviso sobre "Cancelar envios pendentes" só
 aparece com o botão. Lotes de integração não oferecem envio, retomada,
 cancelamento nem reprocessamento; o servidor continua respondendo
 `INTEGRATION_RECORD`. Evidência em

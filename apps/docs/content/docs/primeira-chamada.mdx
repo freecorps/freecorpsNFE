@@ -3,7 +3,9 @@ title: Primeira chamada
 description: Importe uma NF-e sintética no sandbox, acompanhe o processamento e consulte o documento normalizado. Leva poucos minutos e não exige certificado fiscal.
 ---
 
-Você vai precisar de Node 22.23.4 ou mais recente e de curl. O exemplo, `quickstart-curl.mjs`, é um script Node que executa curl em cada chamada à API e entrega a chave ao curl pela entrada padrão, fora da linha de comando. As variáveis vêm em PowerShell, com a alternativa em Bash logo abaixo; o comando de importação é o mesmo nos dois.
+Você vai precisar de Node 22 ou mais recente e de curl. O exemplo, `quickstart-curl.mjs`, é um script Node que executa curl em cada chamada à API e entrega a chave ao curl pela entrada padrão, fora da linha de comando. Sem Node, faça as mesmas chamadas uma a uma no [passo a passo com curl](/docs/importar-xml#curl). As variáveis vêm em PowerShell, com a alternativa em Bash logo abaixo; o comando de importação é o mesmo nos dois.
+
+## Passo a passo [#passos]
 
 <Steps>
 <Step>
@@ -14,8 +16,10 @@ Você vai precisar de Node 22.23.4 ou mais recente e de curl. O exemplo, `quicks
    recebido por e-mail e crie uma organização.
 2. Em <Ui>Primeiros passos</Ui>, clique em <Ui>Explorar demonstração</Ui>. Isso cria a empresa fictícia do XML de exemplo.
 3. Crie o projeto, conceda a ele a empresa de demonstração e gere a chave, por um destes caminhos:
-   - **Guiado.** Em <Ui>Integrações</Ui>, clique em <Ui>Conectar meu sistema</Ui> e escolha a empresa de demonstração, o ambiente <Ui>Sandbox</Ui> e as permissões <Ui>Importar XML e consultar documentos</Ui>. O percurso cria o projeto, a concessão e a chave e termina com um link para a aba <Ui>Primeira chamada</Ui>.
+   - **Guiado.** Em <Ui>Projetos</Ui>, clique em <Ui>Conectar meu sistema</Ui> e escolha a empresa de demonstração, o ambiente <Ui>Sandbox</Ui> e as permissões <Ui>Importar XML e consultar documentos</Ui>. O percurso cria o projeto, a concessão e a chave e termina com um link para a aba <Ui>Primeira chamada</Ui>.
    - **Pelas abas do projeto.** Crie um projeto e, em <Ui>Empresas e acesso</Ui>, conceda a ele essa empresa no ambiente `sandbox` com o grupo <Ui>Importar e consultar documentos</Ui>. Depois, em <Ui>Chaves de API</Ui>, gere uma chave Sandbox para essa empresa.
+
+   Gerar a chave pede a senha de novo quando o seu último login tem mais de 15 minutos ([confirmação de senha](/docs/conceitos#login)).
 
    Nos dois caminhos, a chave precisa dos escopos `documents:import` (<Ui>Importar XML</Ui>) e `documents:read` (<Ui>Consultar documentos</Ui>). O exemplo não precisa de outro: ele não lista empresas nem cadastra webhook.
 
@@ -117,7 +121,7 @@ Abra <Ui>Documentos</Ui> na mesma empresa, em sandbox. A nota está lá, com os 
 
 ## Se algo falhar [#erros]
 
-A mensagem de erro começa pela etapa em que o script parou: `reserva`, `importação`, `envio`, `confirmação`, `processamento`, `resultado`, `documento` ou `itens`. Um erro da API traz depois o código e o `requestId`, por exemplo `Error: reserva: SCOPE_DENIED; requestId=…`. Guarde os dois para o [suporte](/docs/ajuda#pedir-ajuda), nunca a chave. Na tabela, `…:` vale para qualquer etapa.
+A mensagem de erro começa pela etapa em que o script parou: `reserva`, `importação`, `envio`, `confirmação`, `processamento`, `resultado`, `documento` ou `itens`. Um erro da API sai numa linha com o código, a causa quando a API a informa, a mensagem e o `requestId`, por exemplo `reserva: INVALID_REQUEST (IDEMPOTENCY_KEY_REQUIRED): Informe o cabeçalho Idempotency-Key nesta escrita.; requestId=…`. Guarde os dois para o [suporte](/docs/ajuda#pedir-ajuda), nunca a chave. Na tabela, `…:` vale para qualquer etapa.
 
 | O script imprime                                                     | Causa e o que fazer                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

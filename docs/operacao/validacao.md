@@ -224,7 +224,8 @@ registrado exige investigar o código publicado antes de continuar.
 
 O time compartilha limites e consumo entre projetos. Rever o custo no dashboard
 ao habilitar ações recorrentes. Não há alerta automático ou monitor externo
-provisionado no bootstrap. Deployments `dev` podem mostrar detalhes de erros aos
+provisionado no bootstrap; os da produção estão em
+[monitoramento.md](monitoramento.md). Deployments `dev` podem mostrar detalhes de erros aos
 clientes; este ambiente recebe apenas dados sintéticos.
 
 Previews por PR são opcionais e ficam para outra entrega. Se introduzidos,
@@ -272,13 +273,15 @@ página de não encontrado da documentação sob `/docs` e 404 sem cache aos
 arquivos ausentes ([PUBLIC.md](../plataforma/PUBLIC.md#endereços-ausentes-favicon-e-cache)).
 Os headers incluem CSP restrita aos hosts de validação, HTTPS, `no-store`,
 proteção contra iframe e `noindex`. Só `/assets/*` e `/docs/assets/*`, onde
-os builds do console e da documentação gravam JavaScript, CSS e fontes com o
-hash do conteúdo no nome, trocam o `no-store` por
+os builds do console e da documentação gravam JavaScript, CSS, fontes e o
+poster da landing com o hash do conteúdo no nome, trocam o `no-store` por
 `public, max-age=31536000, immutable` (`! Cache-Control` desliga o header
-herdado da regra `/*`). `landing.css`, `theme.js`, `/fonts/*`, `/landing/*`,
-`favicon.png` e `favicon.ico` têm nome fixo e trocam o `no-store` por
-`no-cache`, que revalida pelo ETag; HTML e as páginas, dados e índices de
-`/docs` continuam `no-store`. Assets são públicos; dados exigem autenticação
+herdado da regra `/*`). `theme.js`, `/fonts/*`, `/landing/*`,
+`favicon.png`, `favicon.ico`, `apple-touch-icon.png`, `manifest.webmanifest`
+e `/icons/*` têm nome fixo e trocam o `no-store` por
+`no-cache`, que revalida pelo ETag. O Worker dá `no-cache` também ao HTML da
+landing e dos guias; o HTML do painel e os dados e índices de `/docs`
+continuam `no-store`. Assets são públicos; dados exigem autenticação
 e autorização no backend. `noindex` não é controle de acesso.
 
 O build fixa as URLs cloud/site em `platform/validation.json`, recusa variáveis
@@ -300,10 +303,8 @@ console novo. Para testar autenticação remota, usar a URL de validação; loca
 não faz parte das origens confiáveis. Para desenvolvimento local da nova
 plataforma, usar o perfil `platform` dos [scripts de worktree](../worktrees.md).
 
-Better Auth `1.6.33` e `@convex-dev/better-auth` `0.12.5` estão fixados no lockfile.
-Um [patch](../../patches/README.md) corrige a inferência de tipos do provider
-React, traz da 0.13.0 o cache de token por sessão desse provider e acrescenta
-um índice ao schema do componente.
+Better Auth `1.7.30` e `@convex-dev/better-auth` `0.13.1` estão fixados no
+lockfile, sem patch ([histórico](../../patches/README.md#better-auth-retirado)).
 
 `baseURL` usa `https://modest-seal-118.convex.site`. `trustedOrigins`, CORS e
 callbacks relativos aceitam apenas o painel indicado acima. Login usa e-mail e
@@ -317,7 +318,8 @@ da origem do painel. Isso evita depender de cookies de terceiros, mas **não é
 uma sessão protegida por cookie HttpOnly no host do painel**. A CSP e a ausência
 de scripts externos reduzem a exposição a scripts injetados; não adicionar HTML
 arbitrário ou scripts de terceiros ao console. O backend configura cookies
-seguros, sessão de sete dias, renovação durante o uso após 24 horas e JWT de 15 minutos.
+seguros, sessão de sete dias, renovação durante o uso após 24 horas, teto de 30 dias
+desde o login e JWT de 15 minutos.
 Cache de cookie de sessão está desativado. As funções protegidas conferem
 também a sessão atual no banco com `sessionUser`; um JWT ainda válido não
 autoriza sessão revogada. Sessão vencida é recusada em mutations e nas actions

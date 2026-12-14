@@ -89,19 +89,27 @@ export function crate(): Figure {
     .join("");
   // A dim printed copy underneath and the lit copy on top, revealed by a clip
   // that follows the scan line (left to right), so the label lights as read.
+  // The clip window slides in (wipe) while the copy slides back the same
+  // distance (wipe-hold) and stays put: both are transforms, where scaling the
+  // clip's own rect would repaint every frame (#695). Inside, a still copy of
+  // the clip keeps the lit label's glow from showing left of the window's
+  // final place, where the window passes on its way in.
   const print = (ink: string) =>
     `<text class="scr big-code ${ink}" x="9" y="11.4">NF-e 55</text>${bars.replaceAll('class="bar"', `class="bar ${ink}"`)}` +
     `<text class="scr tiny ${ink}" x="9" y="23.2">DANFE</text>`;
   s += on(
     FRONT(4, 92, 72),
-    `<clipPath id="fig-crate-wipe"><rect class="wipe" x="6" y="3" width="36" height="24"/></clipPath>` +
+    `<clipPath id="fig-crate-wipe"><rect x="6" y="3" width="36" height="24"/></clipPath>` +
+      `<clipPath id="fig-crate-label"><rect x="6" y="3" width="36" height="24"/></clipPath>` +
       `<rect class="tag label-dim" x="6" y="5" width="36" height="20" rx="1.2"/>${print("ink-dim")}` +
-      `<g clip-path="url(#fig-crate-wipe)"><rect class="tag lit label-card" x="6" y="5" width="36" height="20" rx="1.2"/>${print("ink-lit")}` +
-      `<g class="read"><circle class="read-dot" cx="38.4" cy="18.8" r="2.5"/><polyline class="read-tick" points="37.1,18.8 38.1,19.9 39.9,17.7"/></g></g>` +
-      `<g class="scan"><rect class="scan-halo" x="-2.5" y="2" width="5" height="26"/><line class="scan-core" x1="0" y1="2" x2="0" y2="28"/></g>`,
+      `<g class="wipe moves" clip-path="url(#fig-crate-wipe)"><g class="wipe-hold"><g clip-path="url(#fig-crate-label)">` +
+      `<rect class="tag lit label-card" x="6" y="5" width="36" height="20" rx="1.2"/>` +
+      `<rect class="tag lit label-hi" x="6" y="5" width="36" height="20" rx="1.2"/>${print("ink-lit")}` +
+      `<g class="read"><circle class="read-dot" cx="38.4" cy="18.8" r="2.5"/><polyline class="read-tick" points="37.1,18.8 38.1,19.9 39.9,17.7"/></g></g></g></g>` +
+      `<g class="scan moves"><rect class="scan-halo" x="-2.5" y="2" width="5" height="26"/><line class="scan-core" x1="0" y1="2" x2="0" y2="28"/></g>`,
   );
 
-  s += `<g class="drop">${carton(k, 52, 48, 42, 48, 44, 30)}</g>`;
+  s += `<g class="drop moves">${carton(k, 52, 48, 42, 48, 44, 30)}</g>`;
 
   // Hand pallet truck: forks in the side pockets, heel, pump body on its
   // steering wheel, and the upright handle with its loop grip.

@@ -1,7 +1,6 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { query, mutation, internalMutation, type QueryCtx } from "./_generated/server";
-import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import {
@@ -19,15 +18,26 @@ import {
   defaultThresholds,
   effectiveThresholds,
   operationalMetrics,
+  sameMetrics,
 } from "./lib/operationalMetrics";
-import { authenticateKey } from "./lib/operationAccess";
+import { recordActorAccess } from "./accessRecords";
+import { addRestRead } from "./lib/restReadTotals";
 import { projectGrant } from "./lib/projectAccess";
 import { baseEnvironment, environmentServed } from "./lib/environmentAccess";
 import { captureReleaseState } from "./lib/fiscalCaptureRelease";
-import { humanAccess } from "./lib/operationAccess";
+import { humanAccess, keyInForce } from "./lib/operationAccess";
 import { operationSummary } from "./lib/operationValues";
 import { summary } from "./lib/operationCore";
 import { armRetention } from "./lib/operationalRetention";
+import { CHAIN_LIMITS, logChainError } from "./lib/chainGuard";
+import { armRecoverySweep } from "./lib/operationRecovery";
+import { internal } from "./_generated/api";
+import {
+  cancelPending,
+  monitorRun,
+  scheduleEvaluation,
+  stopMonitorChain,
+} from "./lib/monitorChain";
 
 async function manager(ctx: QueryCtx, organizationId: Id<"organizations">) {
   const access = await requireMembership(ctx, organizationId);
@@ -38,10 +48,10 @@ export const operation = query({
   args: { organizationId: v.id("organizations"), operationId: v.id("operations") },
   returns: operationSummary.omit("result"),
   handler: async (ctx, a) => {
-    await manager(ctx, a.organizationId);
+    const access = await manager(ctx, a.organizationId);
     const op = await ctx.db.get("operations", a.operationId);
     if (!op || op.organizationId !== a.organizationId) return deny("NOT_FOUND");
-    await humanAccess(ctx, op, false);
+    await humanAccess(ctx, op, false, access);
     const { result: _result, ...safe } = summary(op);
     return safe;
   },
@@ -106,6 +116,78 @@ export const audit = query({
       maximumRowsRead: Math.min(a.paginationOpts.maximumRowsRead ?? 100, 100),
       maximumBytesRead: Math.min(a.paginationOpts.maximumBytesRead ?? 1_048_576, 1_048_576),
     });
+  },
+});
+/**
+ * Documents of `restReadTotals` one answer of `readTotals` reads at most: each is a key, route,
+ * minute and lane, so it covers fewer minutes when a key reads often.
+ */
+export const READ_TOTALS_LIMIT = 1000;
+const readTotal = v.object({
+  keyId: v.id("apiKeys"),
+  projectId: v.id("projects"),
+  environment: scopeFields.environment,
+  route: v.string(),
+  count: v.number(),
+  durationMs: v.number(),
+  maxDurationMs: v.number(),
+  firstMinute: v.number(),
+  lastMinute: v.number(),
+});
+/**
+ * The successful REST reads of the organization's keys in a period (#641), summed by key and
+ * route. It reads the most recent `READ_TOTALS_LIMIT` documents of the period; `capped` says older
+ * ones were left out, so the counts are a lower bound.
+ */
+export const readTotals = query({
+  args: {
+    organizationId: v.id("organizations"),
+    from: v.number(),
+    until: v.number(),
+    contextKey: v.string(),
+  },
+  returns: v.object({ totals: v.array(readTotal), capped: v.boolean() }),
+  handler: async (ctx, a) => {
+    await manager(ctx, a.organizationId);
+    if (
+      !Number.isSafeInteger(a.from) ||
+      !Number.isSafeInteger(a.until) ||
+      a.until < a.from ||
+      a.until - a.from > 366 * DAY
+    )
+      deny("INVALID_REQUEST");
+    const rows = await ctx.db
+      .query("restReadTotals")
+      .withIndex("by_organizationId_and_minute", (q) =>
+        q.eq("organizationId", a.organizationId).gte("minute", a.from).lte("minute", a.until),
+      )
+      .order("desc")
+      .take(READ_TOTALS_LIMIT + 1);
+    const capped = rows.length > READ_TOTALS_LIMIT;
+    const totals = new Map<string, Infer<typeof readTotal>>();
+    for (const row of rows.slice(0, READ_TOTALS_LIMIT)) {
+      const id = `${row.keyId}:${row.projectId}:${row.environment}:${row.route}`;
+      const total = totals.get(id);
+      if (!total) {
+        totals.set(id, {
+          keyId: row.keyId,
+          projectId: row.projectId,
+          environment: row.environment,
+          route: row.route,
+          count: row.count,
+          durationMs: row.durationMs,
+          maxDurationMs: row.maxDurationMs,
+          firstMinute: row.minute,
+          lastMinute: row.minute,
+        });
+        continue;
+      }
+      total.count += row.count;
+      total.durationMs += row.durationMs;
+      total.maxDurationMs = Math.max(total.maxDurationMs, row.maxDurationMs);
+      total.firstMinute = Math.min(total.firstMinute, row.minute);
+    }
+    return { totals: [...totals.values()], capped };
   },
 });
 export const investigate = query({
@@ -348,7 +430,7 @@ export const configure = mutation({
       ).length >= 20
     )
       deny("RATE_LIMITED");
-    if (existing?.scheduledId) await ctx.scheduler.cancel(existing.scheduledId);
+    if (existing) await stopMonitorChain(ctx, existing);
     const { expectedGeneration, ...fields } = a;
     const generation = expectedGeneration + 1;
     const id =
@@ -367,11 +449,14 @@ export const configure = mutation({
         stopped: undefined,
       });
     if (a.enabled) {
-      const scheduledId = await ctx.scheduler.runAfter(0, internal.observability.evaluate, {
-        monitorId: id,
-        generation,
-      });
-      await ctx.db.patch("operationalMonitors", id, { scheduledId });
+      await scheduleEvaluation(
+        ctx,
+        { _id: id, organizationId: a.organizationId, generation },
+        0,
+        null,
+      );
+      // The recovery sweep inspects the monitor chains while any exists (#679).
+      await armRecoverySweep(ctx);
     }
     await recordAudit(ctx, {
       organizationId: a.organizationId,
@@ -398,7 +483,7 @@ export const remove = mutation({
     if (!monitor || monitor.organizationId !== a.organizationId) return deny("NOT_FOUND");
     if (monitor.enabled || monitor.generation !== a.expectedGeneration)
       return deny("OPERATION_CONFLICT");
-    if (monitor.scheduledId) await ctx.scheduler.cancel(monitor.scheduledId);
+    await stopMonitorChain(ctx, monitor);
     const alerts = await ctx.db
       .query("operationalAlerts")
       .withIndex("by_monitorId_and_kind", (q) => q.eq("monitorId", monitor._id))
@@ -415,11 +500,56 @@ export const remove = mutation({
   },
 });
 export const evaluate = internalMutation({
-  args: { monitorId: v.id("operationalMonitors"), generation: v.number() },
+  args: {
+    monitorId: v.id("operationalMonitors"),
+    generation: v.number(),
+    /**
+     * The chain's tick this evaluation was scheduled with (#571). Absent on an evaluation
+     * scheduled before #571 or called by hand: that one takes the chain over, cancelling the
+     * evaluation already scheduled, so there is still one chain.
+     */
+    tick: v.optional(v.number()),
+  },
   returns: v.null(),
   handler: async (ctx, a) => {
     const monitor = await ctx.db.get("operationalMonitors", a.monitorId);
     if (!monitor?.enabled || monitor.generation !== a.generation) return null;
+    const run = await monitorRun(ctx, monitor._id);
+    // Each invocation consumes its tick; duplicate or stale scheduled invocations are no-ops.
+    if (a.tick !== undefined && run?.tick !== a.tick) return null;
+    if (a.tick === undefined) {
+      await cancelPending(ctx, run?.scheduledId);
+      await cancelPending(ctx, monitor.scheduledId);
+    }
+    const now = Date.now();
+    // The evaluation is a subtransaction (#679): an exception rolls back only its writes, and the
+    // next evaluation is still scheduled below, so a failing minute never ends the chain.
+    let outcome: "stopped" | "evaluated" | "failed";
+    try {
+      outcome = await ctx.runMutation(
+        internal.observability.evaluateMonitor,
+        { monitorId: monitor._id, generation: monitor.generation, now },
+        { transactionLimits: CHAIN_LIMITS },
+      );
+    } catch (thrown) {
+      outcome = "failed";
+      logChainError("monitor", monitor._id, thrown);
+    }
+    if (outcome === "stopped") return null;
+    await scheduleEvaluation(ctx, monitor, 60_000, run, now);
+    return null;
+  },
+});
+/**
+ * One evaluation of a monitor, called only by `evaluate` as a subtransaction: `stopped` when the
+ * monitor lost its access (the chain ends here), otherwise its alerts are written.
+ */
+export const evaluateMonitor = internalMutation({
+  args: { monitorId: v.id("operationalMonitors"), generation: v.number(), now: v.number() },
+  returns: v.union(v.literal("stopped"), v.literal("evaluated")),
+  handler: async (ctx, a) => {
+    const monitor = await ctx.db.get("operationalMonitors", a.monitorId);
+    if (!monitor?.enabled || monitor.generation !== a.generation) return "stopped";
     const owner = await ctx.db.get("memberships", monitor.ownerMembershipId);
     const project = await ctx.db.get("projects", monitor.projectId);
     const grant = await projectGrant(ctx, monitor.projectId, monitor.companyId);
@@ -444,6 +574,7 @@ export const evaluate = internalMutation({
         (await captureReleaseState(ctx, company)) !== "released"
           ? "CAPTURE_RELEASE_WITHDRAWN"
           : "ACCESS_REVOKED";
+      await stopMonitorChain(ctx, monitor);
       await ctx.db.patch("operationalMonitors", monitor._id, {
         enabled: false,
         generation: monitor.generation + 1,
@@ -457,9 +588,9 @@ export const evaluate = internalMutation({
         target: monitor._id,
         code,
       });
-      return null;
+      return "stopped";
     }
-    const now = Date.now(),
+    const now = a.now,
       metrics = await operationalMetrics(ctx, monitor, now),
       limits = await effectiveThresholds(ctx, monitor);
     for (const sample of metrics) {
@@ -476,11 +607,18 @@ export const evaluate = internalMutation({
       if (!firing && sample.capped) continue; // A truncated observation cannot prove recovery.
       if (!firing && previous?.state !== "open") continue;
       if (firing && previous?.state === "open") {
-        await ctx.db.patch("operationalAlerts", previous._id, {
-          value: sample.value,
-          target: sample.target,
-          threshold,
-        });
+        // An open alert is rewritten only when it says something else (#571): the panel reads
+        // it, and a time metric that only aged would run the panel again every minute.
+        if (
+          previous.target !== sample.target ||
+          previous.threshold !== threshold ||
+          (sample.anchor === undefined && previous.value !== sample.value)
+        )
+          await ctx.db.patch("operationalAlerts", previous._id, {
+            value: sample.value,
+            target: sample.target,
+            threshold,
+          });
         continue;
       }
       const state = firing ? ("open" as const) : ("recovered" as const);
@@ -531,37 +669,56 @@ export const evaluate = internalMutation({
         code: sample.kind,
       });
     }
-    // Each invocation consumes its generation; duplicate scheduled invocations become no-ops.
-    const generation = monitor.generation + 1;
-    const scheduledId = await ctx.scheduler.runAfter(60_000, internal.observability.evaluate, {
-      monitorId: monitor._id,
-      generation,
-    });
-    await ctx.db.patch("operationalMonitors", monitor._id, {
-      metrics,
-      checkedAt: now,
-      generation,
-      scheduledId,
-    });
-    return null;
+    // The monitor, which the panel reads, changes only with its metrics (#571); the tick and
+    // the time of this evaluation go to the run.
+    if (!sameMetrics(monitor.metrics, metrics))
+      await ctx.db.patch("operationalMonitors", monitor._id, {
+        metrics,
+        checkedAt: now,
+        scheduledId: undefined,
+      });
+    return "evaluated";
   },
 });
+/**
+ * The one write after a REST call with an API key (#568): the access record of the signed client
+ * address and the request's telemetry. The transport passes the key the admission query resolved
+ * (`usage.restAdmissionScope`) instead of the secret. The access record is kept for every admitted
+ * call, as the admission kept it before; the telemetry only while the key is still in force
+ * (`keyInForce`): nothing for a key revoked during the call or for an organization archived or
+ * closing. References stay inside the key's organization, project, environment and grants.
+ *
+ * The telemetry (#641): a row in `operationalAudit` for an error (status >= 400), a response that
+ * carries an `operationId` or `eventId`, and any call that is not a read; a successful read
+ * without a reference only adds to `restReadTotals`, by key, route and minute.
+ */
 export const recordRequest = internalMutation({
   args: {
-    keyHash: v.string(),
+    keyId: v.id("apiKeys"),
+    organizationId: v.id("organizations"),
+    /** The client address the Worker signed; absent on direct calls outside the installation. */
+    ip: v.optional(v.string()),
     requestId: v.string(),
     route: v.string(),
     status: v.number(),
     durationMs: v.number(),
+    /** A `GET`: when it succeeds without a reference, it is only summed (#641). */
+    read: v.boolean(),
     operationId: v.optional(v.string()),
     eventId: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, a) => {
+    if (a.ip) await recordActorAccess(ctx, `key:${a.keyId}`, a.ip);
     let key;
     try {
-      key = await authenticateKey(ctx, a.keyHash);
+      key = await keyInForce(ctx, await ctx.db.get("apiKeys", a.keyId));
     } catch {
+      return null;
+    }
+    if (key.organizationId !== a.organizationId) return null;
+    if (a.read && a.status < 400 && !a.operationId && !a.eventId) {
+      await addRestRead(ctx, key, a);
       return null;
     }
     let operationId: Id<"operations"> | undefined;

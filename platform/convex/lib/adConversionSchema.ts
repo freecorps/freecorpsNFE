@@ -25,7 +25,5 @@ export const adConversionTables = {
     expiresAt: v.number(),
     // The next job: the report while pending, the purge at `expiresAt` once settled.
     jobId: v.id("_scheduled_functions"),
-  })
-    .index("by_userId", ["userId"])
-    .index("by_expiresAt", ["expiresAt"]),
+  }).index("by_userId", ["userId"]),
 };

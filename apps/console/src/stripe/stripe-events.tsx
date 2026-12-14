@@ -72,13 +72,19 @@ const eventCodes: Record<string, string> = {
     "Checkout de assinatura ou configuração: a nota sai do invoice.paid da fatura.",
   CHECKOUT_INVOICED: "Este checkout também gera fatura: a nota sai do invoice.paid dela.",
   OUT_OF_MARKET: "O país do cliente está fora do mercado configurado na conexão.",
+  OUT_OF_SCOPE:
+    "As linhas desta fatura são de produtos fora da lista da conexão: a cobrança é de outra aplicação.",
+  STRIPE_SCOPE_MIXED:
+    "A fatura tem linhas de produtos da conexão e de outros produtos: a emissão automática parou. Se a cobrança inteira é desta aplicação, use “Tentar novamente”.",
+  STRIPE_SCOPE_UNKNOWN:
+    "O evento não diz o produto de todas as linhas (checkout avulso, linha sem produto ou fatura com muitas linhas): a emissão automática parou. Se a cobrança é desta aplicação, use “Tentar novamente”.",
   LIVEMODE_MISMATCH: "Evento de teste numa conexão de Produção: só eventos reais emitem.",
   TRIGGER_DISABLED: "Este tipo de cobrança está desligado em “Quando emitir”.",
   DUPLICATE_CHARGE: "Esta cobrança já chegou em outro evento; a nota é a do primeiro.",
   CONNECTION_DISABLED: "A conexão estava desativada quando o evento chegou.",
   EVENT_MALFORMED: "O evento veio sem os campos esperados e não pôde ser lido.",
   NOT_FOUND:
-    "A conexão perdeu a autorização: a concessão do projeto para a empresa foi revogada ou alterada, ou o projeto foi desativado, depois que ela foi salva. Um proprietário ou administrador restabelece a concessão ou reativa o projeto e salva a conexão de novo; numa cobrança, use “Tentar de novo” em seguida.",
+    "A conexão perdeu a autorização: a concessão do projeto para a empresa foi revogada ou alterada, ou o projeto foi desativado, depois que ela foi salva. Um proprietário ou administrador restabelece a concessão ou reativa o projeto e salva a conexão de novo; numa cobrança, use “Tentar novamente” em seguida.",
   STRIPE_ACTIVITY_MISSING: "A conexão não tem atividade para o mercado deste cliente.",
   STRIPE_CURRENCY_UNSUPPORTED:
     "Moeda não suportada para o mercado: nacional em BRL; exterior em USD, CAD, EUR ou GBP.",
@@ -104,6 +110,7 @@ const missingLabels: Record<string, string> = {
   document: "CPF ou CNPJ",
   municipality: "município (cidade e UF)",
   street: "endereço (linha 1)",
+  complement: "complemento (a linha 2 passa de 156 caracteres)",
   postalCode: "CEP ou postal code",
   country: "país",
   city: "cidade",
@@ -169,7 +176,7 @@ export function EventList({ org, connection }: { org: Organization; connection: 
         <EmptyState
           icon="inbox"
           headingLevel={3}
-          title="Nenhum evento."
+          title="Nenhum evento"
           description="Envie um evento de teste pelo painel do Stripe para conferir a conexão."
         />
       )}
@@ -201,7 +208,10 @@ function EventRow({
   const customer = e.charge?.customer;
   const rejected = e.state === "issued" && e.issuance?.state === "rejected" && !e.reversed;
   const cancelFailed = e.state === "refund" && e.refundAction === "failed";
-  const canComplete = Boolean(e.charge) && (e.state === "pending_data" || e.state === "failed");
+  // Held by the connection's product scope: only an explicit retry vouches for the charge (#745).
+  const scopeHeld = e.state === "failed" && Boolean(e.code?.startsWith("STRIPE_SCOPE_"));
+  const canComplete =
+    Boolean(e.charge) && !scopeHeld && (e.state === "pending_data" || e.state === "failed");
   const canRetry = Boolean(e.charge) && !e.reversed && (e.state === "failed" || rejected);
   function runRetry() {
     return run(() => retry({ eventId: e.id }));
@@ -229,9 +239,9 @@ function EventRow({
             <Button
               size="sm"
               disabled={busy}
-              onClick={() => (rejected ? setConfirm(true) : void runRetry())}
+              onClick={() => (rejected || scopeHeld ? setConfirm(true) : void runRetry())}
             >
-              Tentar de novo
+              Tentar novamente
             </Button>
           ) : null}
         </div>
@@ -276,8 +286,8 @@ function EventRow({
       ) : null}
       {rejected ? (
         <Callout tone="danger">
-          O fisco rejeitou a nota. Corrija o motivo e use “Tentar de novo”: sai um novo pedido, com
-          outro número de DPS.
+          O fisco rejeitou a nota. Corrija o motivo e use “Tentar novamente”: sai um novo pedido,
+          com outro número de DPS.
         </Callout>
       ) : null}
       <Feedback error={error} />
@@ -288,9 +298,13 @@ function EventRow({
         open={confirm}
         onOpenChange={setConfirm}
         tone="primary"
-        title="Emitir de novo esta cobrança?"
-        description="A nota anterior foi rejeitada e o número dela fica consumido. O novo pedido usa outro número de DPS."
-        confirmLabel="Emitir de novo"
+        title={scopeHeld ? "Esta cobrança é desta aplicação?" : "Emitir de novo esta cobrança?"}
+        description={
+          scopeHeld
+            ? "A nota sai pelo valor inteiro da cobrança, com todas as linhas. Confirme só se nenhuma delas é de outra aplicação na mesma conta Stripe."
+            : "A nota anterior foi rejeitada e o número dela fica consumido. O novo pedido usa outro número de DPS."
+        }
+        confirmLabel={scopeHeld ? "Emitir por esta conexão" : "Emitir de novo"}
         busyLabel="Enviando…"
         onConfirm={runRetry}
         returnFocusTo={() => row.current}

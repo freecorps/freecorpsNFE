@@ -3,8 +3,10 @@ import { api, internal } from "./_generated/api";
 import { requirePlatformEnvironment } from "./environment";
 import { environmentOffered, environmentServed } from "./lib/environmentAccess";
 import { ISSUANCE_TERMS_SHA256, ISSUANCE_TERMS_VERSION } from "./lib/issuanceTerms";
+import { PLATFORM_PLANS } from "./lib/planCatalog";
 import {
   SYNTHETIC_ISSUER_CNPJ,
+  loginAgain,
   person,
   stubBuildSha,
   usePlatformEnvironment,
@@ -146,6 +148,22 @@ describe("perfil", () => {
 });
 
 describe("liberação pelo console", () => {
+  it("liberar pede login recente; sem ele nada muda e o operador segue recusado pelo papel", async () => {
+    const f = await released();
+    const operator = await released({ role: "operator" });
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+    await expect(f.enable()).rejects.toThrow("RECENT_LOGIN_REQUIRED");
+    await expect(operator.enable()).rejects.toThrow("SCOPE_DENIED");
+    expect(await f.status()).toMatchObject({ state: "none" });
+    expect((await f.history()).events).toEqual([]);
+    const userId = (await f.t.run((ctx) => ctx.db.get("memberships", f.member.membershipId)))!
+      .authUserId;
+    const again = await loginAgain(f.t, userId);
+    expect(
+      await again.mutation(api.issuanceFiscal.enable, { ...f.ids, terms: ISSUANCE_TERMS_VERSION }),
+    ).toMatchObject({ version: 1 });
+  });
+
   it("o proprietário libera com os termos: histórico, estado, auditoria e chaves revogadas", async () => {
     const f = await released();
     expect(await f.status()).toMatchObject({
@@ -318,6 +336,33 @@ describe("emissão, retirada e emergência", () => {
       `issuance.fiscal_withdrawn:member:${f.member.membershipId}`,
     ]);
     expect(await code(f.disable())).toBe("ISSUANCE_RELEASE_NOT_RELEASED");
+  });
+
+  it("no plano Sandbox, a empresa liberada não emite em produção até ter um plano pago (#708)", async () => {
+    const f = await released();
+    await f.enable();
+    await f.newKey();
+    const assign = (tier: "free" | "essential", expectedVersion: number) =>
+      f.t.mutation(internal.usage.assignPlan, {
+        organizationId: f.ids.organizationId,
+        name: PLATFORM_PLANS[tier].name,
+        startsAt: 0,
+        endsAt: null,
+        limits: PLATFORM_PLANS[tier].limits,
+        concurrency: 1,
+        actor: "test",
+        reason: "plano do catálogo",
+        expectedVersion,
+      });
+    await assign("free", 0);
+    expect(await code(f.request("no-sandbox"))).toBe("PLAN_REQUIRED");
+    expect((await f.rows()).issuances).toEqual([]);
+    await assign("essential", 1);
+    const issuance = await issue(f, "no-essencial");
+    expect(await f.issuanceRow(issuance.id)).toMatchObject({
+      environment: "production",
+      state: "authorized",
+    });
   });
 
   it("a chave geral desligada corta tudo, até o cancelamento", async () => {

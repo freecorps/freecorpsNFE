@@ -1,3 +1,4 @@
+import { denyIdempotencyKey } from "./lib/publicErrors";
 import {
   reserveCapacity,
   commitCapacity,
@@ -18,7 +19,13 @@ import {
 } from "./_generated/server";
 import { components, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { exportSelection, exportSummary, partSummary } from "./lib/exportSchema";
+import {
+  exportSelection,
+  exportSummary,
+  nfseConference,
+  partFormat,
+  partSummary,
+} from "./lib/exportSchema";
 import { exportActor, exportAllowed, summarizeExport, summarizePart } from "./lib/exportAccess";
 import {
   deny,
@@ -39,12 +46,17 @@ import {
   organizationEnvironmentServed,
   type ProductEnvironment,
 } from "./lib/environmentAccess";
+import { findCompany } from "./lib/companyAccess";
+import { issuanceAccess } from "./lib/issuanceCore";
+import { isCompetence } from "./lib/issuanceRules";
+import { initialNfseCheckpoint } from "./lib/nfseExport";
 
 const pool = new Workpool(components.exportPool, {
   maxParallelism: 2,
   retryActionsByDefault: true,
 });
 export const stepArgs = { exportId: v.id("documentExports"), sequence: v.number() };
+const storedPart = v.object({ storageId: v.id("_storage"), sha256: v.string(), size: v.number() });
 export async function enqueue(ctx: MutationCtx, exportId: Id<"documentExports">, sequence: number) {
   await pool.enqueueAction(
     ctx,
@@ -67,7 +79,7 @@ export async function createExport(
   },
   keyHash?: string,
 ) {
-  if (!/^[\x21-\x7e]{1,128}$/.test(args.key)) return deny("INVALID_REQUEST");
+  if (!/^[\x21-\x7e]{1,128}$/.test(args.key)) return denyIdempotencyKey(args.key);
   const { member, key } = keyHash
     ? { member: null, key: await authenticateKey(ctx, keyHash) }
     : {
@@ -89,6 +101,19 @@ export async function createExport(
       ))
     )
       return deny("ENVIRONMENT_DENIED");
+  } else if (args.selection.kind === "nfse-competence") {
+    // Console only; the member reads the company's issuances (`issuanceConsole`).
+    if (!member) return deny("SCOPE_DENIED");
+    if (!isCompetence(args.selection.competence)) return deny("INVALID_REQUEST");
+    const scope = {
+      organizationId: args.organizationId,
+      companyId: args.selection.companyId,
+      environment,
+    };
+    await issuanceAccess(ctx, scope, "read");
+    const access = await findCompany(ctx, member, scope.companyId);
+    if (!access) return deny("NOT_FOUND");
+    epochs = { accessVersion: access.accessVersion };
   } else {
     const scope = { ...args.selection, organizationId: args.organizationId, environment };
     await loadDocument(ctx, scope, args.selection.documentId, keyHash);
@@ -130,7 +155,11 @@ export async function createExport(
         args.selection.kind === "document" &&
         (prior.selection.documentId !== args.selection.documentId ||
           prior.selection.companyId !== args.selection.companyId ||
-          prior.selection.projectId !== args.selection.projectId))
+          prior.selection.projectId !== args.selection.projectId)) ||
+      (prior.selection.kind === "nfse-competence" &&
+        args.selection.kind === "nfse-competence" &&
+        (prior.selection.companyId !== args.selection.companyId ||
+          prior.selection.competence !== args.selection.competence))
     )
       return deny("IDEMPOTENCY_CONFLICT");
     return summarizeExport(prior, Date.now());
@@ -154,7 +183,11 @@ export async function createExport(
       ? { membershipId: member._id, membershipVersion: member.version }
       : { keyId: key!._id }),
     state: "running",
-    checkpoint: JSON.stringify({ phase: "documents", cursor: null, pagination: "keyset-v1" }),
+    checkpoint: JSON.stringify(
+      args.selection.kind === "nfse-competence"
+        ? initialNfseCheckpoint()
+        : { phase: "documents", cursor: null, pagination: "keyset-v1" },
+    ),
     sequence: 0,
     bytes: 0,
     createdAt: now,
@@ -191,13 +224,18 @@ export const create = mutation({
         documentId: v.id("fiscalDocuments"),
         companyId: v.id("companies"),
       }),
+      v.object({
+        kind: v.literal("nfse-competence"),
+        companyId: v.id("companies"),
+        competence: v.string(),
+      }),
     ),
     key: v.string(),
   },
   returns: exportSummary,
   handler: async (ctx, { selection, environment, ...rest }) => {
     const args = { ...rest, environment: environment ?? baseEnvironment() };
-    if (selection.kind === "organization") return createExport(ctx, { ...args, selection });
+    if (selection.kind !== "document") return createExport(ctx, { ...args, selection });
     const { membership } = await requireMembership(ctx, args.organizationId);
     const projectId = await ensureConsoleProject(ctx, membership);
     return createExport(ctx, { ...args, selection: { ...selection, projectId } });
@@ -232,8 +270,15 @@ const exportDescription = v.union(
     model: documentModel,
     fiscalKey: v.string(),
   }),
+  v.object({ companyName: v.string(), cnpj: v.string() }),
 );
 async function describeExport(ctx: QueryCtx, job: Doc<"documentExports">) {
+  if (job.selection.kind === "nfse-competence") {
+    const company = await ctx.db.get("companies", job.selection.companyId);
+    return company?.organizationId === job.organizationId
+      ? { companyName: company.name, cnpj: company.cnpj }
+      : null;
+  }
   if (job.selection.kind !== "document") return null;
   const [company, document] = await Promise.all([
     ctx.db.get("companies", job.selection.companyId),
@@ -249,7 +294,12 @@ async function describeExport(ctx: QueryCtx, job: Doc<"documentExports">) {
 }
 export const list = query({
   args: { organizationId: v.id("organizations"), paginationOpts: paginationOptsValidator },
-  returns: paginationResultValidator(exportSummary.extend({ description: exportDescription })),
+  returns: paginationResultValidator(
+    exportSummary.extend({
+      description: exportDescription,
+      conference: v.union(nfseConference, v.null()),
+    }),
+  ),
   handler: async (ctx, args) => {
     const { membership } = await requireMembership(ctx, args.organizationId, {
       closed: "export",
@@ -267,7 +317,11 @@ export const list = query({
     for (const job of result.page) {
       try {
         await exportAllowed(ctx, job);
-        page.push({ ...summarizeExport(job, null), description: await describeExport(ctx, job) });
+        page.push({
+          ...summarizeExport(job, null),
+          description: await describeExport(ctx, job),
+          conference: job.conference ?? null,
+        });
       } catch {
         /* fail closed */
       }
@@ -277,7 +331,8 @@ export const list = query({
 });
 export const parts = query({
   args: { exportId: v.id("documentExports"), paginationOpts: paginationOptsValidator },
-  returns: paginationResultValidator(partSummary),
+  // The console also reads the part's format; the REST manifest keeps `partSummary`.
+  returns: paginationResultValidator(partSummary.extend({ format: partFormat })),
   handler: async (ctx, args) => {
     const job = await ctx.db.get("documentExports", args.exportId);
     if (!job) return deny("NOT_FOUND");
@@ -288,7 +343,13 @@ export const parts = query({
       .query("exportParts")
       .withIndex("by_exportId_and_sequence", (q) => q.eq("exportId", job._id))
       .paginate(boundedPagination(args.paginationOpts));
-    return { ...result, page: result.page.map(summarizePart) };
+    return {
+      ...result,
+      page: result.page.map((part) => ({
+        ...summarizePart(part),
+        format: part.format ?? ("jsonl" as const),
+      })),
+    };
   },
 });
 export const revoke = mutation({
@@ -314,23 +375,32 @@ export const commit = internalMutation({
     ...stepArgs,
     checkpoint: v.string(),
     done: v.boolean(),
-    part: v.optional(
-      v.object({ storageId: v.id("_storage"), sha256: v.string(), size: v.number() }),
-    ),
+    part: v.optional(storedPart),
+    // NFS-e export (#746): the step's XMLs go in `part` as a ZIP and its report rows here.
+    report: v.optional(storedPart),
+    conference: v.optional(nfseConference),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const job = await ctx.db.get("documentExports", args.exportId);
+    const nfse = job?.selection.kind === "nfse-competence";
+    const files = [
+      ...(args.part ? [{ ...args.part, ...(nfse ? { format: "zip" as const } : {}) }] : []),
+      ...(args.report ? [{ ...args.report, format: "csv" as const }] : []),
+    ];
+    const size = files.reduce((total, file) => total + file.size, 0);
     const discard = async () => {
-      if (args.part) {
+      for (const file of files) {
         const linked = await ctx.db
           .query("exportParts")
-          .withIndex("by_storageId", (q) => q.eq("storageId", args.part!.storageId))
+          .withIndex("by_storageId", (q) => q.eq("storageId", file.storageId))
           .unique();
-        if (!linked) await ctx.storage.delete(args.part.storageId);
+        if (!linked) await ctx.storage.delete(file.storageId);
       }
       return null;
     };
+    // Only an NFS-e export writes a report, and only it ends with a conference.
+    if (job && !nfse && (args.report || args.conference)) return discard();
     if (
       !job ||
       job.sequence !== args.sequence ||
@@ -346,7 +416,7 @@ export const commit = internalMutation({
       await ctx.scheduler.runAfter(0, internal.exports.expire, { exportId: job._id });
       return null;
     }
-    if (job.sequence >= 10_000 || job.bytes + (args.part?.size ?? 0) > 2 * 1024 ** 3) {
+    if (job.sequence >= 10_000 || job.bytes + size > 2 * 1024 ** 3) {
       await ctx.db.patch("documentExports", job._id, {
         state: "failed",
         code: "EXPORT_LIMIT_EXCEEDED",
@@ -359,47 +429,28 @@ export const commit = internalMutation({
     // capacity, audit nor Workpool: the operator drives each step and publishes the parts in the
     // origin, where the Freecorps pays for them.
     const assisted = !!job.assisted;
-    if (args.part && assisted)
-      await ctx.db.insert("exportParts", {
-        ...args.part,
-        exportId: job._id,
-        sequence: job.sequence,
-      });
-    else if (args.part) {
-      await trackStoredFile(
-        ctx,
-        job.organizationId,
-        args.part.storageId,
-        `export:${job._id}:${args.sequence}`,
-        { temporary: true },
-      );
-      await commitCapacity(
-        ctx,
-        job.organizationId,
-        "temporaryBytes",
-        `export:${job._id}:${args.sequence}`,
-        0,
-      );
-      await commitCapacity(
-        ctx,
-        job.organizationId,
-        "exportsBytes",
-        `export:${job._id}:${args.sequence}`,
-        args.part.size,
-      );
-      await ctx.db.insert("exportParts", {
-        ...args.part,
-        exportId: job._id,
-        sequence: job.sequence,
-      });
+    const key = `export:${job._id}:${args.sequence}`;
+    if (files.length && !assisted) {
+      for (const file of files)
+        await trackStoredFile(ctx, job.organizationId, file.storageId, key, { temporary: true });
+      await commitCapacity(ctx, job.organizationId, "temporaryBytes", key, 0);
+      await commitCapacity(ctx, job.organizationId, "exportsBytes", key, size);
+    } else if (!assisted) {
+      // An NFS-e step that met no note of the competence writes no file: its reservation of
+      // `reservePart` is released here, or it would hold 20 MiB until the inventory runs.
+      await releaseCapacity(ctx, job.organizationId, "temporaryBytes", key);
+      await releaseCapacity(ctx, job.organizationId, "exportsBytes", key);
     }
+    for (const file of files)
+      await ctx.db.insert("exportParts", { ...file, exportId: job._id, sequence: job.sequence });
     if (args.done && !assisted)
       await commitCapacity(ctx, job.organizationId, "exportsCount", `export:${job._id}`);
     await ctx.db.patch("documentExports", job._id, {
       checkpoint: args.checkpoint,
       sequence: job.sequence + 1,
-      bytes: job.bytes + (args.part?.size ?? 0),
+      bytes: job.bytes + size,
       state: args.done ? "succeeded" : "running",
+      ...(args.done && args.conference ? { conference: args.conference } : {}),
     });
     if (assisted) return null;
     if (!args.done) await enqueue(ctx, job._id, job.sequence + 1);

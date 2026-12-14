@@ -3,7 +3,9 @@ import { beforeEach, afterEach, it, expect, vi } from "vite-plus/test";
 import { internal, api } from "./_generated/api";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { PARSER_VERSION } from "../../packages/fiscal-nfe/src/index";
-import { NFE_PARSER_VERSION } from "./lib/importValues";
+import { CTE_PARSER_VERSION, NFE_PARSER_VERSION } from "./lib/importValues";
+import { CTE_PARSER_VERSION as CTE_PACKAGE_PARSER } from "../../packages/fiscal-nfe/src/cte";
+import { cteOs, event, takerCnpj } from "../../packages/fiscal-nfe/tests/cteFixtures";
 import type { Id } from "./_generated/dataModel";
 import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
@@ -31,6 +33,22 @@ afterEach(() => {
 
 it("pins the parser the mutations compare to the NF-e package (#499)", () => {
   expect(NFE_PARSER_VERSION).toBe(PARSER_VERSION);
+  expect(CTE_PARSER_VERSION).toBe(CTE_PACKAGE_PARSER);
+});
+
+it("leaves CT-e refusals of the current CT-e parser out of the sweep (#560)", async () => {
+  const f = await documentsFixture();
+  await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj: takerCnpj }));
+  const outdated = await f.importXml(Buffer.from(cteOs({ version: "3.00" })));
+  const unsupported = await f.importXml(Buffer.from(event({ type: "610112" })));
+  expect([outdated.file.code, unsupported.file.code]).toEqual([
+    "XML_SCHEMA_UNSUPPORTED",
+    "XML_EVENT_UNSUPPORTED",
+  ]);
+  expect(outdated.version.parserVersion).toBe(CTE_PARSER_VERSION);
+  const owner = await actor(f.t, f.scope.organizationId, "owner");
+  const run = await owner.client.mutation(api.refusalReprocess.request, f.queryScope);
+  expect(JSON.parse((await drive(f, run.operationId)).response!)).toEqual({ requested: 0 });
 });
 
 type DocumentsFixture = Awaited<ReturnType<typeof documentsFixture>>;

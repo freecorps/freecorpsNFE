@@ -6,6 +6,7 @@ import {
   type PublicDocumentSummary,
   type PublicDocumentVersion,
 } from "@freecorps/contracts";
+import { encodeBoundCursor } from "./boundCursor";
 import { payloadOf } from "./documentCore";
 import { inlineParts, part, type ContentPlan, type PlannedParts } from "./documentContentPlan";
 
@@ -38,7 +39,7 @@ export type ImportSummaryData = {
 };
 
 export const itemsCursor = (binding: string, position: number) =>
-  btoa(JSON.stringify({ binding, cursor: String(position) }));
+  encodeBoundCursor(binding, String(position));
 
 const renderers = {
   detail: (data: DetailData, parts: PlannedParts): PublicDocument => ({
@@ -89,6 +90,35 @@ export function renderPlan(plan: ContentPlan, parts: PlannedParts): unknown {
     | undefined;
   if (!render) throw new ConvexError({ code: "INVALID_REQUEST", reason: "renderer" });
   return render(plan.data, parts);
+}
+
+/**
+ * Inline content a query renders itself, in characters. Rendering parses each `result`; above
+ * this (a `/versions` page of large versions kept inline), the plan goes to the Node reader, the
+ * runtime whose headroom ADR 0010 measured, as before #640.
+ */
+export const QUERY_RENDER_CHARS = 2_000_000;
+
+function inlineChars(parts: PlannedParts) {
+  let chars = 0;
+  for (const part of Object.values(parts))
+    chars +=
+      (part.result?.length ?? 0) +
+      (part.fiscalEvidence?.length ?? 0) +
+      (part.items ?? []).reduce((sum, item) => sum + item.length, 0);
+  return chars;
+}
+
+/**
+ * What a REST selection query returns (#640): the response itself when every need was answered
+ * inline, read in the query's own transaction; otherwise `{ $plan }`, which only the Node reader
+ * (`documentContentNode.readSelected`) resolves, confirming the blob with a second selection.
+ */
+export function selection(plan: ContentPlan): string {
+  const parts = inlineParts(plan);
+  return JSON.stringify(
+    parts && inlineChars(parts) <= QUERY_RENDER_CHARS ? renderPlan(plan, parts) : { $plan: plan },
+  );
 }
 
 /**

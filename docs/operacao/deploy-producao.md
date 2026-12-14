@@ -19,7 +19,9 @@ de e-mail ficam no [Ember Mail](email.md), fora deste repositório. A
 
 O workflow `Deploy production` publica uma atualização a cada push na `main`.
 A validação é o `Validate` da PR; o push não roda o CI de novo
-([CI](../desenvolvimento/ci.md#produção-sem-nova-validação)). Backend e
+([CI](../desenvolvimento/ci.md#produção-sem-nova-validação)). O CI do push
+na `main` não segura o deploy; quando ele termina vermelho, o
+[alerta de CI](monitoramento.md#ci-vermelho-na-main) abre uma issue. Backend e
 frontend recebem o mesmo SHA.
 A limpeza inicial não faz parte do deploy e nunca se repete em um retry.
 
@@ -81,6 +83,11 @@ As credenciais existentes podem ser reutilizadas. A variável
 e o build do console a recusa (`consoleEnvironment`). Better Auth, proxy assinado e e-mail são
 configurados no backend e no Worker conforme [instalacao-propria.md](instalacao-propria.md).
 O segredo `AUTH_PROXY_SECRET` precisa ser igual nos dois serviços.
+O Worker de produção também tem o Cron Trigger de 5 minutos que dispara o
+`Uptime monitor`, com a variável `UPTIME_REPOSITORY` e o segredo opcional
+`UPTIME_DISPATCH_TOKEN`, que o deploy não exige nem apaga
+([monitoramento.md](monitoramento.md#disparo-pelo-worker)). Os "crons
+desligados" abaixo são os do Convex.
 O workflow não cria contas humanas nem configura secrets. A operação
 `bootstrap` cria somente a sonda sintética de persistência, de forma idempotente,
 e, como o `release`, chama o aviso dos termos de uso descrito abaixo.
@@ -127,15 +134,11 @@ aceita `FNFE_CAPTURE_TRANSPORT` só ausente, `disabled` ou `sefaz`, o adaptador
 da [captura fiscal no site](../plataforma/CAPTURE.md#liberação-fiscal-no-site).
 Publicar preserva `FNFE_CAPTURE_FISCAL`, `FNFE_CAPTURE_TRANSPORT` e
 `FNFE_CAPTURE_ALERT_EMAIL`, o endereço dos
-[alertas da captura](../plataforma/CAPTURE.md#supervisão-e-alertas-422); o
-`/health` informa `captureFiscal`. O smoke recusa um
-`/health` do backend sem `issuanceFiscal` (`enabled` ou `disabled`), uma API
-pública cujo `issuanceFiscal` difira do backend e, na API, também `productEnv`
-ou `fiscalEnv` fora do sandbox. A emissão
-NFS-e real roda neste deployment, liberada por empresa, com
-`FNFE_ISSUANCE_FISCAL=enabled` como chave geral; o `/health` a informa em
-`issuanceFiscal` ([ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site),
-ADR 0013).
+[alertas da captura](../plataforma/CAPTURE.md#supervisão-e-alertas-422) e dos
+[erros inesperados](monitoramento.md#erro-inesperado). A
+emissão NFS-e real roda neste deployment, liberada por empresa, com
+`FNFE_ISSUANCE_FISCAL=enabled` como chave geral
+([ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site), ADR 0013).
 
 A [conversão dos anúncios](../plataforma/PUBLIC.md#conversão-dos-anúncios-425)
 fica desligada sem `FNFE_AD_CONVERSIONS=enabled`; as credenciais
@@ -143,6 +146,26 @@ fica desligada sem `FNFE_AD_CONVERSIONS=enabled`; as credenciais
 Convex, como os outros segredos, e a publicação as preserva. O Worker de
 produção passa `/`, `/docs` e `/docs/*` (menos `/docs/assets/*`) pelo código
 antes dos assets, para levar o clique do anúncio aos links de cadastro.
+
+### Perfil e chaves fiscais do site
+
+O `/health` do site, no `convex.site` e na API, responde a qualquer um só
+`status` e `sha`. Perfil e chaves ficam com quem tem a deploy key:
+
+```sh
+cd platform
+export CONVEX_DEPLOY_KEY='prod:elated-possum-295|…'   # colar, sem gravar em arquivo
+bunx convex run operatorSummary:deployment
+```
+
+A resposta traz `appEnv` (`installation`), `productEnv` (`sandbox`),
+`fiscalEnv` (`disabled`), `issuanceFiscal` (`enabled` com a chave geral da
+emissão ligada), `captureFiscal` (`enabled`, `halted` com a parada geral, ou
+`disabled`) e `sha`. O smoke da publicação lê o mesmo resumo e recusa o que
+não for o site, inclusive `issuanceFiscal` fora de `enabled` ou `disabled`;
+os workflows da captura e da emissão o leem antes de agir. Validação e
+desenvolvimento local, que nunca abrem emissão nem captura reais, continuam
+descrevendo o perfil no próprio `/health`.
 
 ## Atualizações automáticas
 
@@ -246,15 +269,26 @@ agent de navegador e `Accept: text/html`; o HTML não pode conter
 `cloudflareinsights`. O token OAuth do Wrangler não tem acesso à API
 `rum/site_info`, que exige `Account Settings`; a mudança é feita no painel.
 
+### Versão mínima de TLS
+
+Desde 12/12/2026 a zona `freecorps.com.br` aceita só TLS 1.2 e 1.3, inclusive
+em `nfe.freecorps.com.br`. A configuração fica no painel da Cloudflare, em
+SSL/TLS, **Edge Certificates**, **Minimum TLS Version** = **TLS 1.2**, e vale
+para a zona inteira. Para conferir,
+`curl --tlsv1.1 --tls-max 1.1 https://nfe.freecorps.com.br/` deve falhar na
+negociação, e `curl --tlsv1.2 --tls-max 1.2 https://nfe.freecorps.com.br/`
+deve responder 200.
+
 ## Backup externo
 
-O workflow `Offsite backup` lê a produção, mas não publica nada. A cada
-12 horas, uma VM do GitHub exporta `elated-possum-295` com uma chave de
-deploy própria, guardada no environment `offsite-backup`, e envia a cópia
-cifrada ao R2. Outra VM do GitHub confere a cópia 90 minutos depois. Ele
-usa o grupo de concorrência `offsite-backup-*`, nunca `production`, para não
-cancelar uma publicação pendente. Um snapshot que coincide com uma publicação
-falha e é repetido no ciclo seguinte. Configuração, alerta e recuperação estão
+O workflow `Offsite backup` lê a produção, mas não publica nada. Dispara de
+hora em hora e, quando a cópia mais nova tem 11 horas, uma VM do GitHub
+exporta `elated-possum-295` com uma chave de deploy própria, guardada no
+environment `offsite-backup`, e envia a cópia cifrada ao R2. Outra VM do
+GitHub confere a cópia logo depois. Ele usa o grupo de concorrência
+`offsite-backup`, nunca `production`, para não cancelar uma publicação
+pendente. Um snapshot que coincide com uma publicação falha e é repetido no
+disparo seguinte, uma hora depois. Configuração, alerta e recuperação estão
 em [Backup externo](backup.md).
 
 ## Primeira instalação e reexecução manual

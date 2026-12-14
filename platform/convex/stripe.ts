@@ -4,7 +4,6 @@ import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
-  internalAction,
   internalMutation,
   internalQuery,
   mutation,
@@ -34,10 +33,17 @@ import { scopeFields } from "./lib/operationValues";
 import { readReferences } from "./lib/referenceRead";
 import { referenceSearch } from "../../packages/contracts/src/references";
 import { encryptSecret } from "./lib/webhookSecrets";
-import { coversCharge, invoiceDateOf, planIssuance, type ChargeReading } from "./lib/stripeEvent";
+import {
+  coversCharge,
+  invoiceDateOf,
+  planIssuance,
+  scopeOf,
+  type ChargeReading,
+} from "./lib/stripeEvent";
 import { refundActionOf, reversalCode } from "./lib/stripeReversal";
 import {
   MAX_CONNECTIONS,
+  MAX_SCOPE_PRODUCTS,
   connectionView,
   stripeCharge,
   stripeConnectionConfig,
@@ -146,6 +152,13 @@ async function validateConfig(
   // Same shape the issuance accepts (at most 5%, 4 places); the issuance checks it again.
   if (issRate !== undefined && (!needsDomestic || !validIssRate(issRate)))
     deny("STRIPE_ISS_RATE_INVALID");
+  // An empty scope is no scope: every charge of the endpoint belongs to the connection (#745).
+  // Stripe ids are `prod_…` unless the account chose its own: printable, no spaces, as the console
+  // splits them.
+  if ((config.products ?? []).length > MAX_SCOPE_PRODUCTS) deny("STRIPE_PRODUCTS_INVALID");
+  const products = [...new Set((config.products ?? []).map((p) => p.trim()).filter(Boolean))];
+  if (products.some((p) => p.length > 255 || !/^[\x21-\x7E]+$/.test(p) || /[,;]/.test(p)))
+    deny("STRIPE_PRODUCTS_INVALID");
   return {
     name: trimmed,
     config: {
@@ -158,6 +171,7 @@ async function validateConfig(
       checkouts: config.checkouts,
       foreignWithoutNif: config.foreignWithoutNif,
       refundPolicy: config.refundPolicy,
+      ...(products.length ? { products } : {}),
     },
   };
 }
@@ -510,7 +524,14 @@ export const retryEvent = mutation({
   handler: async (ctx, args) => {
     const { event, user } = await releaseAccess(ctx, args.eventId);
     if (event.state === "pending_data" || event.state === "failed") {
-      await requeue(ctx, event, { completedBy: user._id });
+      await requeue(ctx, event, {
+        completedBy: user._id,
+        // Retrying a charge held by the scope is the person vouching that the whole charge belongs
+        // to this connection (#745). Completing the taker is not.
+        ...(event.state === "failed" && event.code?.startsWith("STRIPE_SCOPE_")
+          ? { scopeConfirmedBy: user._id }
+          : {}),
+      });
       return null;
     }
     const issuance = event.issuanceId ? await ctx.db.get("issuances", event.issuanceId) : null;
@@ -711,6 +732,9 @@ async function recordEvent(
     // the events, and whether the PaymentIntent link came yet, out of it.
     if (charge.kind === "checkout" && charge.invoiced && connection.config.invoices)
       return ignore("CHECKOUT_INVOICED", keys);
+    // A charge of another application on the same Stripe account (#745). One the scope cannot
+    // tell apart is queued and held by `issueEvent`, which checks the scope again before issuing.
+    if (scopeOf(connection.config, charge) === "OUT_OF_SCOPE") return ignore("OUT_OF_SCOPE", keys);
     const live = (rows: Doc<"stripeEvents">[]) =>
       rows.find((e) => e.state !== "ignored" && e.state !== "refund");
     // The same payment under another id, when both sides already name its PaymentIntent.
@@ -840,6 +864,31 @@ async function reversed(ctx: QueryCtx, event: Doc<"stripeEvents">) {
   );
 }
 
+/** Whether another connection of the company and environment already issued the charge. */
+async function issuedElsewhere(
+  ctx: QueryCtx,
+  connection: Doc<"stripeConnections">,
+  chargeId: string,
+) {
+  const others = await ctx.db
+    .query("stripeConnections")
+    .withIndex("by_companyId_and_environment", (q) =>
+      q.eq("companyId", connection.companyId).eq("environment", connection.environment),
+    )
+    .take(100);
+  for (const other of others) {
+    if (other._id === connection._id) continue;
+    const rows = await ctx.db
+      .query("stripeEvents")
+      .withIndex("by_connectionId_and_chargeId", (q) =>
+        q.eq("connectionId", other._id).eq("chargeId", chargeId),
+      )
+      .take(20);
+    if (rows.some((e) => e.state === "issued")) return true;
+  }
+  return false;
+}
+
 /** IBGE code of a Brazilian customer's city, from the municipalities reference; none if unsure. */
 async function municipalityOf(ctx: QueryCtx, city?: string, state?: string) {
   if (!city || !state) return undefined;
@@ -886,6 +935,32 @@ export const issueEvent = internalMutation({
         updatedAt: now,
       });
       return null;
+    }
+    // Checked here, not only when recorded: the scope may have changed, and a release goes through
+    // here too (#745). Only a person who released a held charge vouches for an uncertain one.
+    const scope = scopeOf(connection.config, event.charge);
+    if (scope === "OUT_OF_SCOPE" || (scope !== "in" && !event.scopeConfirmedBy)) {
+      await ctx.db.patch("stripeEvents", event._id, {
+        state: scope === "OUT_OF_SCOPE" ? "ignored" : "failed",
+        code: scope,
+        missing: undefined,
+        updatedAt: now,
+      });
+      return null;
+    }
+    // A mixed invoice is held in the connection of each application; released in more than one,
+    // it would become two NFS-e of the same payment. The first one issued keeps it.
+    if (scope !== "in") {
+      const issued = await issuedElsewhere(ctx, connection, event.charge.id);
+      if (issued) {
+        await ctx.db.patch("stripeEvents", event._id, {
+          state: "ignored",
+          code: "DUPLICATE_CHARGE",
+          missing: undefined,
+          updatedAt: now,
+        });
+        return null;
+      }
     }
     const customer = event.charge.customer;
     const municipalityCode =
@@ -1049,17 +1124,64 @@ function errorCode(error: unknown) {
 }
 
 /**
- * Runs one step in its own transaction, so a refusal rolls back everything the step wrote and
- * only the code is kept. Scheduled by `record` and by the console's release.
+ * What the step may consume: the transaction's own remaining budget minus a reserve, read at run
+ * time rather than copied from Convex's limits. A step that runs out is refused like any other,
+ * and the reserve lets `failEvent` (a few reads, two writes) still write its code.
  */
-export const processEvent = internalAction({
+const STEP_RESERVE = {
+  bytesRead: 1024 * 1024,
+  bytesWritten: 1024 * 1024,
+  databaseQueries: 100,
+  documentsRead: 200,
+  documentsWritten: 20,
+  functionsScheduled: 10,
+};
+export async function stepLimits(ctx: Pick<MutationCtx, "meta">) {
+  const m = await ctx.meta.getTransactionMetrics();
+  const keep = (key: keyof typeof STEP_RESERVE) =>
+    Math.max(0, m[key].remaining - STEP_RESERVE[key]);
+  return {
+    bytesRead: keep("bytesRead"),
+    bytesWritten: keep("bytesWritten"),
+    databaseQueries: keep("databaseQueries"),
+    documentsRead: keep("documentsRead"),
+    documentsWritten: keep("documentsWritten"),
+    functionsScheduled: keep("functionsScheduled"),
+  };
+}
+
+/**
+ * Runs one step as a subtransaction, so a refusal rolls back everything the step wrote and only
+ * the code is kept. Scheduled by `record`, by the console's release and by the NFS-e outcome.
+ *
+ * A mutation, not an action: Convex runs a scheduled mutation exactly once and retries it after
+ * its own internal errors, while a scheduled action runs at most once. An action lost before it
+ * wrote left a paid charge `queued` with no NFS-e, or a refund `CANCEL_QUEUED` with no
+ * cancellation, and nothing would move it again.
+ *
+ * The `catch` takes every error the step throws, not only refusals: a defect rethrown here would
+ * fail the scheduled mutation for good (Convex retries only its own errors) and leave the row
+ * `queued` in silence. As `failed` with a code, a person sees it and releases it again.
+ */
+export const processEvent = internalMutation({
   args: { eventId: v.id("stripeEvents"), step: v.union(v.literal("issue"), v.literal("cancel")) },
   returns: v.null(),
   handler: async (ctx, args) => {
     try {
+      // Inside the `try`: a failure to read the budget also leaves a code, never a silent `queued`.
+      const transactionLimits = await stepLimits(ctx);
       if (args.step === "issue")
-        await ctx.runMutation(internal.stripe.issueEvent, { eventId: args.eventId });
-      else await ctx.runMutation(internal.stripe.cancelEvent, { eventId: args.eventId });
+        await ctx.runMutation(
+          internal.stripe.issueEvent,
+          { eventId: args.eventId },
+          { transactionLimits },
+        );
+      else
+        await ctx.runMutation(
+          internal.stripe.cancelEvent,
+          { eventId: args.eventId },
+          { transactionLimits },
+        );
     } catch (error) {
       await ctx.runMutation(internal.stripe.failEvent, { ...args, code: errorCode(error) });
     }

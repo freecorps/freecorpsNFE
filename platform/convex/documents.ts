@@ -16,6 +16,7 @@ import { contentNeed, ITEMS_PAGE_BYTES, type ContentPlan } from "./lib/documentC
 import type { DetailData, ItemsData, VersionsData } from "./lib/documentRender";
 import { originalId } from "./lib/coldArchiveOrigin";
 import { denialCode, deny } from "./lib/organizationAccess";
+import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { requestProjection } from "./documentProjection";
 import { mutation } from "./_generated/server";
@@ -28,6 +29,12 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { originalAvailable } from "./lib/documentOriginalRead";
 import { syncNfseBatch, unclassifiedOrigin } from "./lib/unclassifiedArtifacts";
 import { listingCountReady, listingNamespace, listingPage } from "./lib/listingCount";
+import {
+  SUMMARY_COMPLETENESS,
+  summaryCountReady,
+  summaryNamespace,
+  summaryTotal,
+} from "./lib/summaryCount";
 
 export type ListFilters = {
   status?: "unknown" | "authorized" | "cancelled" | "denied" | "conflict";
@@ -38,8 +45,6 @@ export type ListFilters = {
   /** Console only (#433): NF-e that arrived only as the summary, without items. */
   completeness?: "summary";
 };
-/** `fiscalDocuments.completeness` of a document whose best version is the summary (`resNFe`). */
-const SUMMARY_COMPLETENESS = 1;
 type ListArgs = DocumentScope &
   ListFilters & {
     cursor: string | null;
@@ -114,16 +119,7 @@ async function listDocumentRows(
     args.key ?? null,
     args.completeness ?? null,
   ]);
-  let cursor: string | null = null;
-  if (args.cursor) {
-    try {
-      const decoded = JSON.parse(atob(args.cursor)) as { binding: string; cursor: string };
-      if (decoded.binding !== binding || typeof decoded.cursor !== "string") throw new Error();
-      cursor = decoded.cursor;
-    } catch {
-      return deny("INVALID_CURSOR");
-    }
-  }
+  const cursor = decodeBoundCursor(args.cursor, binding);
   if (args.key) {
     if (cursor) return deny("INVALID_CURSOR");
     const doc = await ctx.db
@@ -189,9 +185,7 @@ async function listDocumentRows(
     }
     return {
       page: rows,
-      nextCursor: batch.isDone
-        ? null
-        : btoa(JSON.stringify({ binding, cursor: batch.continueCursor })),
+      nextCursor: nextBoundCursor(binding, batch),
       indexing: unindexed.length > 0,
       position: null,
     };
@@ -261,9 +255,7 @@ async function listDocumentRows(
   );
   return {
     page: rows,
-    nextCursor: batch.isDone
-      ? null
-      : btoa(JSON.stringify({ binding, cursor: batch.continueCursor })),
+    nextCursor: nextBoundCursor(binding, batch),
     indexing: unindexed.length > 0,
     position: null,
   };
@@ -304,20 +296,27 @@ export const list = query({
 
 /** At most this many summaries are counted; above it the console shows "100+". */
 const SUMMARY_COUNTED = 100;
-/** Rows of the index read at most: past it the count says there may be others. */
+/** Rows of the index the scan reads at most: past it the count says there may be others. */
 const SUMMARY_SCANNED = 1_000;
 /**
  * Console (#433): how many documents of the company and environment arrived only as the summary
  * (`resNFe`), without items, for the link of the capture panel. Counted up to `SUMMARY_COUNTED`;
- * `more` says there are others. Rows the list hides (not published yet, emitted) are skipped and
- * do not take the place of the ones it shows, up to `SUMMARY_SCANNED` rows read. The same access
- * as the list.
+ * `more` says there are others. Rows the list hides (not published yet, emitted) do not count.
+ * The same access as the list.
+ *
+ * The total comes from the aggregate of `lib/summaryCount.ts` (#618), a fixed number of reads
+ * however many summaries the company has. Until its backfill ends on the deployment, the query
+ * scans the index as before, skipping hidden rows up to `SUMMARY_SCANNED` rows read.
  */
 export const summaryCount = query({
   args: companyScopeFields,
   returns: v.object({ count: v.number(), more: v.boolean() }),
   handler: async (ctx, args) => {
     await documentAccess(ctx, args);
+    if (await summaryCountReady(ctx)) {
+      const total = await summaryTotal(ctx, summaryNamespace(args));
+      return { count: Math.min(total, SUMMARY_COUNTED), more: total > SUMMARY_COUNTED };
+    }
     const rows = ctx.db
       .query("fiscalDocuments")
       .withIndex("by_organizationId_and_companyId_and_environment_and_completeness", (q) =>
@@ -379,18 +378,14 @@ export async function documentItems(
   if (!Number.isSafeInteger(args.limit) || args.limit < 1 || args.limit > 25)
     return deny("INVALID_PAGINATION");
   const binding = `${args.documentId}:${version._id}`;
-  let from = 0;
-  if (args.cursor) {
-    try {
-      const decoded = JSON.parse(atob(args.cursor)) as { binding: string; cursor: string };
-      if (decoded.binding !== binding || !/^(0|[1-9][0-9]{0,8})$/.test(decoded.cursor))
-        throw new Error();
-      from = Number(decoded.cursor);
-      if (from >= version.itemCount) throw new Error();
-    } catch {
-      return deny("INVALID_CURSOR");
-    }
-  }
+  // A posição do próximo item, que `itemsCursor` emitiu; fora da nota, o cursor é recusado.
+  const from = Number(
+    decodeBoundCursor(
+      args.cursor,
+      binding,
+      (cursor) => /^(0|[1-9][0-9]{0,8})$/.test(cursor) && Number(cursor) < version.itemCount,
+    ) ?? 0,
+  );
   return {
     renderer: "items",
     data: { binding, versionId: String(version._id), from, itemCount: version.itemCount },
@@ -417,22 +412,18 @@ export async function documentVersions(
     (args.kind && !["event", "event-summary"].includes(args.kind))
   )
     return deny("INVALID_REQUEST");
+  // A CT-e's full events are stored as `transport-event` (#560); the `event` filter brings them.
+  const kind =
+    args.kind === "event" && (doc.model === "57" || doc.model === "67")
+      ? "transport-event"
+      : args.kind;
   const binding = `${doc._id}:${args.kind ?? "*"}`;
-  let cursor: string | null = null;
-  if (args.cursor) {
-    try {
-      const decoded = JSON.parse(atob(args.cursor)) as { binding: string; cursor: string };
-      if (decoded.binding !== binding || typeof decoded.cursor !== "string") throw new Error();
-      cursor = decoded.cursor;
-    } catch {
-      return deny("INVALID_CURSOR");
-    }
-  }
-  const query = args.kind
+  const cursor = decodeBoundCursor(args.cursor, binding);
+  const query = kind
     ? ctx.db
         .query("documentVersions")
         .withIndex("by_documentId_kind_publishedAt", (q) =>
-          q.eq("documentId", doc._id).eq("kind", args.kind!).gt("publishedAt", 0),
+          q.eq("documentId", doc._id).eq("kind", kind).gt("publishedAt", 0),
         )
     : ctx.db
         .query("documentVersions")
@@ -446,9 +437,7 @@ export async function documentVersions(
     renderer: "versions",
     data: {
       page: await Promise.all(batch.page.map((version) => versionInfo(ctx, version))),
-      nextCursor: batch.isDone
-        ? null
-        : btoa(JSON.stringify({ binding, cursor: batch.continueCursor })),
+      nextCursor: nextBoundCursor(binding, batch),
     },
     needs: await Promise.all(
       batch.page.map((version, index) => contentNeed(ctx, `v${index}`, version, { result: true })),
@@ -470,9 +459,10 @@ export const canProcess = query({
   args: companyScopeFields,
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    await documentAccess(ctx, args);
+    // Without a key, `documentAccess` answers the member it checked (#570).
+    const read = await documentAccess(ctx, args);
     try {
-      await memberAccess(ctx, { ...args, task: importTask }, true);
+      await memberAccess(ctx, { ...args, task: importTask }, true, read?.member);
       return true;
     } catch (error) {
       if (error instanceof ConvexError && ["NOT_FOUND", "SCOPE_DENIED"].includes(error.data?.code))
@@ -557,16 +547,7 @@ export async function documentFiles(
   if (!Number.isSafeInteger(args.limit) || args.limit < 1 || args.limit > 20)
     return deny("INVALID_PAGINATION");
   const binding = `${args.organizationId}:${args.companyId}:${args.projectId}:${args.environment}:${doc._id}:files`;
-  let cursor: string | null = null;
-  if (args.cursor) {
-    try {
-      const decoded = JSON.parse(atob(args.cursor)) as { binding: string; cursor: string };
-      if (decoded.binding !== binding || typeof decoded.cursor !== "string") throw new Error();
-      cursor = decoded.cursor;
-    } catch {
-      return deny("INVALID_CURSOR");
-    }
-  }
+  const cursor = decodeBoundCursor(args.cursor, binding);
   const batch = await ctx.db
     .query("documentArtifacts")
     .withIndex("by_companyId_environment_documentId_importedAt", (q) =>
@@ -597,9 +578,7 @@ export async function documentFiles(
         };
       }),
     ),
-    nextCursor: batch.isDone
-      ? null
-      : btoa(JSON.stringify({ binding, cursor: batch.continueCursor })),
+    nextCursor: nextBoundCursor(binding, batch),
   };
 }
 export const files = query({
@@ -622,16 +601,7 @@ export async function unclassifiedArtifacts(
     return deny("INVALID_PAGINATION");
   // `nfseBatch`: a cursor of the index read before #44 is refused, never resumed on this one.
   const binding = `${args.companyId}:${args.environment}:unclassified:nfseBatch`;
-  let cursor: string | null = null;
-  if (args.cursor) {
-    try {
-      const decoded = JSON.parse(atob(args.cursor)) as { binding: string; cursor: string };
-      if (decoded.binding !== binding || typeof decoded.cursor !== "string") throw new Error();
-      cursor = decoded.cursor;
-    } catch {
-      return deny("INVALID_CURSOR");
-    }
-  }
+  const cursor = decodeBoundCursor(args.cursor, binding);
   const batch = await ctx.db
     .query("documentArtifacts")
     .withIndex("by_companyId_environment_documentId_nfseBatch_importedAt", (q) =>
@@ -665,9 +635,7 @@ export async function unclassifiedArtifacts(
   );
   return {
     page: page.filter((entry) => entry !== null),
-    nextCursor: batch.isDone
-      ? null
-      : btoa(JSON.stringify({ binding, cursor: batch.continueCursor })),
+    nextCursor: nextBoundCursor(binding, batch),
   };
 }
 /** At most this many files without a document are counted; above it the console says "20+". */

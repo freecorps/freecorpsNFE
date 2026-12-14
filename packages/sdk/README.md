@@ -13,14 +13,28 @@ const client = new FreecorpsClient({
   apiKey: process.env.FREECORPS_API_KEY!,
   environment: "sandbox",
 });
-const companies = await client.companies.list({ limit: 20 });
+const documents = await client.documents.list({ companyId, limit: 20 });
 const document = await client.documents.get(documentId, { companyId });
 ```
 
+O exemplo pede `documents:read` na chave e na concessão da empresa, os mesmos
+escopos da primeira chamada. Listar empresas (`client.companies.list`) pede
+também `companies:read`.
+
 No serviço hospedado, `baseUrl` é `https://api.nfe.freecorps.com.br`, sem `/v1`.
 
-Requer Node 22 ou 24 com Fetch, AbortSignal e Web Crypto. O receptor SQLite de
-referência requer Node 22.13+ ou 24. O subpath `@freecorps/freecorpsnfe-sdk/webhooks` usa
+A 0.3.0 embute o contrato 9.0.0, o que a API responde. A 0.2.0, do contrato
+8.0.0, não lê capacidades, documentos, JSON, versões nem itens de NF-e da API
+atual (`INVALID_RESPONSE`, mesmo com HTTP 200): atualize para a 0.3.0.
+
+Desde a 0.3.0, o SDK descarta das respostas os campos que não conhece, e um
+campo novo da API não quebra mais a leitura. Valor novo num enum (modelo,
+evento, estado) ainda falha com `INVALID_RESPONSE`, e o `detail` do erro diz
+o caminho do campo recusado.
+
+Requer Node 22 ou mais recente, com Fetch, AbortSignal e Web Crypto; os testes
+rodam em Node 22 e 24. O receptor SQLite de referência usa `node:sqlite` e
+requer Node 22.13 ou mais recente. O subpath `@freecorps/freecorpsnfe-sdk/webhooks` usa
 somente Web Crypto; não importa Zod, Convex, React ou bibliotecas de login.
 Outros runtimes não são declarados como testados.
 
@@ -32,11 +46,7 @@ opções `{ idempotencyKey, signal }`:
 
 ```ts
 await client.imports.reserve({ companyId, files }, { idempotencyKey: "lote-42" });
-await client.webhooks.rotateSecret(
-  endpointId,
-  { expectedVersion: 3, overlapMs: 3_600_000 },
-  { idempotencyKey: "rotacao-42" },
-);
+await client.webhooks.rotateSecret(endpointId, { expectedVersion: 3, overlapMs: 3_600_000 });
 const xml = await client.documents.downloadOriginal(artifactId, { companyId });
 ```
 
@@ -45,9 +55,9 @@ que recebe o nome da operação da referência OpenAPI e `path`, `query` e `body
 separados: `client.call("listCompanies", { path: {}, query: { limit: 20 }, body: {} })`.
 As duas formas têm a mesma validação, as mesmas retentativas e o mesmo prazo.
 O timeout padrão de 30 segundos cobre todas as tentativas. `timeoutMs` aceita
-inteiros de 1 a 2.147.483.647 ms; valores fora dessa faixa são recusados antes
-de qualquer chamada. São no máximo dois
-retries, apenas em leituras JSON e operações classificadas como idempotentes. Escritas
+inteiros de 1 a 2.147.483.647 ms e `maxRetries`, de 0 a 5; valores fora dessas
+faixas são recusados antes de qualquer chamada. São no máximo dois
+retries por padrão, apenas em leituras JSON e operações classificadas como idempotentes. Escritas
 idempotentes exigem `idempotencyKey`, preservada byte a byte nas tentativas.
 429/502/503/504 e falha de transporte permitem retry; Retry-After é respeitado
 até o prazo total, inclusive se o gateway não retornar JSON. Um erro JSON com

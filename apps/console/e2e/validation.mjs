@@ -81,7 +81,7 @@ try {
   assert.equal(initial.status(), 200);
   assert.match(initial.headers()["x-robots-tag"], /noindex/);
   assert.match(initial.headers()["content-security-policy"], /frame-ancestors 'none'/);
-  await page.getByRole("heading", { name: "Entre no painel." }).waitFor();
+  await page.getByRole("heading", { name: "Entre no painel" }).waitFor();
   await page.screenshot({ path: join(output, "login-desktop.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -107,7 +107,7 @@ try {
         await page.screenshot({ path: join(output, "console-desktop.png"), fullPage: true });
         await page.getByRole("link", { name: "Diagnóstico" }).click();
         await page.reload();
-        await page.getByRole("heading", { name: "Estado do ambiente." }).waitFor();
+        await page.getByRole("heading", { name: "Estado do ambiente" }).waitFor();
         await page.getByText("Preservado", { exact: true }).waitFor();
         await page.setViewportSize({ width: 390, height: 844 });
         assert.equal(
@@ -138,14 +138,14 @@ try {
     );
     await (await signOutButton(page)).click();
     await page.getByRole("heading", { name: "Encerrando sua sessão…" }).waitFor();
-    assert.equal(await page.getByRole("heading", { name: "Entre para continuar." }).count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "Entre para continuar" }).count(), 0);
     releaseLogout();
     assert.equal((await signedOut).status(), 200);
     // "Sair" ends at the landing.
     await page.waitForURL((address) => address.pathname === "/");
     assert.equal((await query("access:overview", token)).status, "error");
     await page.goto(`${url}/console/diagnostico`);
-    await page.getByRole("heading", { name: "Entre para continuar." }).waitFor();
+    await page.getByRole("heading", { name: "Entre para continuar" }).waitFor();
     console.log(`PASS login, permission and logout: ${account.role}`);
   }
   if (admin) {
@@ -180,7 +180,7 @@ try {
     // A query does not read the clock (#43): the reload asks Better Auth for the session, which
     // refuses the expired one and drops its row; only then the previous JWT is refused.
     await page.reload();
-    await page.getByRole("heading", { name: "Entre para continuar." }).waitFor();
+    await page.getByRole("heading", { name: "Entre para continuar" }).waitFor();
     assert.equal((await query("access:overview", token)).status, "error");
     console.log("PASS expired session rejected with previously valid JWT");
   } else

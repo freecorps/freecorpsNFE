@@ -52,9 +52,32 @@ export function holdModalLayer() {
   const root = typeof document === "undefined" ? null : document.getElementById("root");
   layers++;
   root?.setAttribute("inert", "");
+  const unlock = lockDocumentScroll();
   return () => {
     layers = Math.max(0, layers - 1);
     if (!layers) root?.removeAttribute("inert");
+    unlock();
+  };
+}
+
+/**
+ * Trava a rolagem da página enquanto uma camada cobre o console (gaveta, diálogo, paleta): sem
+ * isso, o arrasto no fundo rola o conteúdo atrás, sobretudo no iOS. Conta as travas como
+ * `holdModalLayer`. Quando a página tinha barra de rolagem, a calha fica reservada (`gutter`)
+ * para o conteúdo não pular de lado ao travar.
+ */
+let scrollLocks = 0;
+export function lockDocumentScroll() {
+  const html = typeof document === "undefined" ? null : document.documentElement;
+  if (html && !scrollLocks++) {
+    const scrollbar = window.innerWidth > html.clientWidth;
+    html.dataset.scrollLock = scrollbar ? "gutter" : "";
+  }
+  let released = false;
+  return () => {
+    if (released || !html) return;
+    released = true;
+    if (!--scrollLocks) delete html.dataset.scrollLock;
   };
 }
 

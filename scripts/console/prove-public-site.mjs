@@ -19,10 +19,12 @@ const appRoutes = new Set([
   "/termos",
   "/privacidade",
 ]);
-// The only console link with a query the public pages may carry: the task entry
-// (`taskEntryHref` in apps/console/src/console-task.ts, #510). Any other query on
-// a console screen, a redirect included, is refused.
-const taskEntry = /^\?redirect=%2Fconsole%3Ftarefa%3D(importar|emitir|capturar|integrar)$/;
+// The only console links with a query the public pages may carry: the task entry
+// (`taskEntryHref` in apps/console/src/console-task.ts, #510) and the destination
+// entry (`destinationEntryHref`, #758). Any other query on a console screen, a
+// redirect included, is refused.
+const taskEntry =
+  /^\?redirect=%2Fconsole%3F(tarefa%3D(importar|emitir|capturar|integrar)|destino%3Dplano)$/;
 const consoleLink = (url) =>
   appRoutes.has(url.pathname) &&
   (url.search === "" || (url.pathname === "/signup" && taskEntry.test(url.search)));
@@ -57,7 +59,13 @@ export function provePublicSite(distPath = "apps/console/dist") {
     // The docs' not-found page is short on purpose; it must lead back to /docs.
     if (file === "docs/404.html") {
       assert.ok(doc.querySelector('main a[href="/docs/"]'), `${file}: link para /docs/`);
-      assert.equal(doc.querySelector("script, button"), null, `${file}: script ou botão`);
+      // Only the classic theme script stays (apps/docs/scripts/build.mjs): React's
+      // modules would hydrate the guide route here.
+      assert.equal(
+        doc.querySelector('button, script[type="module"], link[rel="modulepreload"]'),
+        null,
+        `${file}: módulo ou botão`,
+      );
     } else assert.ok(doc.querySelector("main")?.textContent.length > 500, file);
     assert.equal(doc.querySelector("[style]"), null, `${file}: atributo style`);
     // Content React streamed out of place stays hidden without JavaScript.

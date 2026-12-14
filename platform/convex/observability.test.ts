@@ -176,6 +176,89 @@ it("auditoria indexada restringe organização, papel, período, ação e ator",
     await expect(f.client.query(api.observability.audit, args)).rejects.toThrow();
   }
 });
+it("totais de leitura ficam na organização e no projeto da chave, para o gestor e no período (#641)", async () => {
+  vi.setSystemTime(Date.UTC(2026, 11, 13, 12, 0, 10));
+  const f = await fixture();
+  // A second project of the same organization, with its own key.
+  const keyB = await f.t.run(async (ctx) => {
+    const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+    const project = (await ctx.db.get("projects", f.scope.projectId))!;
+    const { _id, _creationTime, ...projectFields } = project;
+    const projectId = await ctx.db.insert("projects", {
+      ...projectFields,
+      name: "Outro projeto",
+      externalReference: "outro",
+    });
+    const { _id: _k, _creationTime: _c, ...keyFields } = key;
+    const keyId = await ctx.db.insert("apiKeys", { ...keyFields, projectId, keyHash: "outra" });
+    return { keyId, projectId };
+  });
+  const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: "other",
+    suffix: crypto.randomUUID(),
+  });
+  const read = (keyId: typeof keyB.keyId, organizationId: typeof f.scope.organizationId) =>
+    f.t.mutation(internal.observability.recordRequest, {
+      keyId,
+      organizationId,
+      requestId: crypto.randomUUID(),
+      route: "listDocuments",
+      status: 200,
+      durationMs: 7,
+      read: true,
+    });
+  await read(f.scope.keyId, f.scope.organizationId);
+  await read(f.scope.keyId, f.scope.organizationId);
+  await read(keyB.keyId, f.scope.organizationId);
+  await read(other.keyId, other.organizationId);
+  // A key of another organization presented with this one's id writes nothing.
+  await read(other.keyId, f.scope.organizationId);
+  const args = {
+    organizationId: f.scope.organizationId,
+    from: Date.now() - 60_000,
+    until: Date.now() + 60_000,
+    contextKey: "test",
+  };
+  const answer = await f.client.query(api.observability.readTotals, args);
+  expect(answer.capped).toBe(false);
+  expect(
+    answer.totals.map((row) => [row.keyId, row.projectId, row.route, row.count, row.durationMs]),
+  ).toHaveLength(2);
+  expect(
+    answer.totals.map((row) => [row.keyId, row.projectId, row.route, row.count, row.durationMs]),
+  ).toEqual(
+    expect.arrayContaining([
+      [f.scope.keyId, f.scope.projectId, "listDocuments", 2, 14],
+      [keyB.keyId, keyB.projectId, "listDocuments", 1, 7],
+    ]),
+  );
+  const rows = await f.t.run((ctx) => ctx.db.query("restReadTotals").collect());
+  expect(rows.filter((row) => row.organizationId === other.organizationId)).toMatchObject([
+    { keyId: other.keyId, projectId: other.projectId, count: 1 },
+  ]);
+  // Outside the period, nothing.
+  expect(
+    (
+      await f.client.query(api.observability.readTotals, {
+        ...args,
+        from: args.until + 1,
+        until: args.until + 2,
+      })
+    ).totals,
+  ).toEqual([]);
+  // Another organization, no session, invalid period and the other roles are refused.
+  await expect(
+    f.client.query(api.observability.readTotals, { ...args, organizationId: other.organizationId }),
+  ).rejects.toThrow();
+  await expect(f.t.query(api.observability.readTotals, args)).rejects.toThrow();
+  await expect(
+    f.client.query(api.observability.readTotals, { ...args, until: args.from - 1 }),
+  ).rejects.toThrow();
+  for (const role of ["viewer", "operator", "developer"] as const) {
+    await f.t.run((ctx) => ctx.db.patch("memberships", f.ownerMembershipId, { role }));
+    await expect(f.client.query(api.observability.readTotals, args)).rejects.toThrow();
+  }
+});
 it("nomes de ator, empresa e projeto se resolvem só dentro da organização do gestor", async () => {
   const f = await fixture();
   const other = await f.t.mutation(internal.testing.operationProof.prepare, {
@@ -641,6 +724,35 @@ it("retém histórico de domínio e expurga apenas telemetria vencida em lotes",
   expect(remaining.some((r) => r.target === "domain")).toBe(true);
   expect(await f.t.run((ctx) => ctx.db.get("organizations", f.args.organizationId))).not.toBeNull();
 });
+it("total de leituras vence com a telemetria HTTP, 30 dias depois do minuto (#641)", async () => {
+  const f = await fixture();
+  await f.t.mutation(internal.observability.recordRequest, {
+    keyId: f.scope.keyId,
+    organizationId: f.scope.organizationId,
+    requestId: crypto.randomUUID(),
+    route: "listDocuments",
+    status: 200,
+    durationMs: 3,
+    read: true,
+  });
+  const sweep = async () => {
+    const job = (await f.t.run((ctx) =>
+      ctx.db
+        .query("operationalRetention")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", f.args.organizationId))
+        .unique(),
+    ))!;
+    return f.t.mutation(internal.telemetryRetention.sweep, {
+      organizationId: f.args.organizationId,
+      generation: job.generation,
+    });
+  };
+  vi.setSystemTime(Date.now() + 29 * DAY);
+  expect(await sweep()).toBe(0);
+  vi.setSystemTime(Date.now() + 2 * DAY);
+  expect(await sweep()).toBe(1);
+  expect(await f.t.run((ctx) => ctx.db.query("restReadTotals").collect())).toEqual([]);
+});
 it("suporte não retorna resposta da operação e recusa escopos forjados e preferências inválidas", async () => {
   const f = await fixture();
   const op = await f.t.mutation(internal.operations.reserve, {
@@ -832,4 +944,118 @@ it("pausa humana encerra tentativa sem contar indisponibilidade da fonte", async
   expect(await f.t.run((ctx) => ctx.db.query("operationalFailures").collect())).toEqual([]);
   const attempts = await f.t.run((ctx) => ctx.db.query("operationAttempts").collect());
   expect(attempts[0]).toMatchObject({ code: "PAUSED_BY_USER", finishedAt: expect.any(Number) });
+});
+it("métricas estáveis não regravam monitor nem alerta; a cadeia segue com um tick por vez (#571)", async () => {
+  const f = await fixture(),
+    id = await monitor(f);
+  await f.t.run((ctx) =>
+    ctx.db.insert("operations", {
+      ...f.args,
+      task: { name: "synthetic", workload: "import", scope: "documents:import", executor: "x" },
+      request: "{}",
+      requestHash: "hash",
+      projectEpoch: 0,
+      grantEpoch: 0,
+      state: "queued",
+      stage: "ready",
+      generation: 1,
+      fence: 0,
+      attempts: 0,
+      maxAttempts: 6,
+      leaseUntil: 0,
+      nextAttemptAt: Date.now() - 600_000,
+      backoffMs: 0,
+      jitterMs: 0,
+      uncertain: false,
+      createdAt: Date.now() - 600_000,
+      updatedAt: Date.now(),
+    }),
+  );
+  const state = () =>
+    f.t.run(async (ctx) => ({
+      monitor: (await ctx.db.get("operationalMonitors", id))!,
+      alerts: await ctx.db.query("operationalAlerts").collect(),
+      run: (await ctx.db
+        .query("operationalMonitorRuns")
+        .withIndex("by_monitorId", (q) => q.eq("monitorId", id))
+        .unique())!,
+      pending: (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) => job.name.includes("evaluate") && job.state.kind === "pending",
+      ),
+    }));
+  // `configure` scheduled the first evaluation with tick 1.
+  vi.advanceTimersByTime(1);
+  await f.t.finishInProgressScheduledFunctions();
+  const first = await state();
+  const queue = first.monitor.metrics.find((m) => m.kind === "queue")!;
+  expect(queue.value).toBeGreaterThanOrEqual(600_000);
+  expect(queue.anchor! + queue.value!).toBe(first.monitor.checkedAt);
+  expect(first.alerts).toMatchObject([{ kind: "queue", state: "open", value: queue.value }]);
+  expect(first.run).toMatchObject({ tick: 2, checkedAt: first.monitor.checkedAt });
+  expect(first.pending).toHaveLength(1);
+  // Ten minutes later the queue is older, and nothing the panel reads was written.
+  for (let minute = 0; minute < 10; minute++) {
+    vi.advanceTimersByTime(61_000);
+    await f.t.finishInProgressScheduledFunctions();
+  }
+  const later = await state();
+  expect(later.monitor).toEqual(first.monitor);
+  expect(later.alerts).toEqual(first.alerts);
+  expect(later.run.tick).toBe(12);
+  expect(later.run.checkedAt).toBeGreaterThan(first.run.checkedAt! + 600_000);
+  expect(later.pending).toHaveLength(1);
+  // A consumed tick does nothing: no evaluation, no second chain.
+  await f.t.mutation(internal.observability.evaluate, {
+    monitorId: id,
+    generation: later.monitor.generation,
+    tick: 11,
+  });
+  expect(await state()).toEqual(later);
+  // Called without a tick, the evaluation takes the chain over: still one scheduled.
+  await evaluate(f, id);
+  const taken = await state();
+  expect(taken.run.tick).toBe(13);
+  expect(taken.pending).toHaveLength(1);
+  expect(taken.pending[0]!._id).toBe(taken.run.scheduledId);
+  expect(taken.monitor).toEqual(first.monitor);
+  // The queue empties: the panel's monitor and alert change once.
+  await f.t.run(async (ctx) => {
+    for (const op of await ctx.db.query("operations").collect())
+      await ctx.db.patch("operations", op._id, { state: "succeeded" });
+  });
+  await evaluate(f, id);
+  const recovered = await state();
+  expect(recovered.monitor.metrics.find((m) => m.kind === "queue")).toEqual({
+    kind: "queue",
+    value: 0,
+    capped: false,
+    target: "queue",
+  });
+  expect(recovered.monitor.checkedAt).toBe(recovered.run.checkedAt);
+  expect(recovered.alerts).toMatchObject([{ state: "recovered" }]);
+  // Pausing stops the chain: no run, nothing scheduled.
+  await f.client.mutation(api.observability.configure, {
+    ...f.args,
+    ownerMembershipId: f.ownerMembershipId,
+    enabled: false,
+    notify: true,
+    thresholds: defaultThresholds,
+    expectedGeneration: recovered.monitor.generation,
+  });
+  expect(
+    await f.t.run(async (ctx) => ({
+      runs: await ctx.db.query("operationalMonitorRuns").collect(),
+      pending: (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) => job.name.includes("evaluate") && job.state.kind === "pending",
+      ),
+    })),
+  ).toEqual({ runs: [], pending: [] });
+});
+it("ativar um monitor arma a varredura de recuperação, que inspeciona a cadeia dele (#679)", async () => {
+  const f = await fixture();
+  expect(await f.t.run((ctx) => ctx.db.query("operationRecovery").unique())).toBeNull();
+  await monitor(f);
+  const row = (await f.t.run((ctx) => ctx.db.query("operationRecovery").unique()))!;
+  const job = await f.t.run((ctx) => ctx.db.system.get("_scheduled_functions", row.scheduledId!));
+  expect(job).toMatchObject({ name: "operations:sweep", state: { kind: "pending" } });
 });

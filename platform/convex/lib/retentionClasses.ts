@@ -51,6 +51,7 @@ export const retentionClass = {
   platformPlanReceipts: "commercial",
   platformPlanTerms: "commercial",
   billingAccounts: "commercial",
+  billingConferences: "commercial",
   billingCheckouts: "commercial",
   billingGrants: "commercial",
   billingEvents: "commercial",
@@ -100,7 +101,9 @@ export const retentionClass = {
   // of the organization, gone with the closure. The original keeps the `fiscal` guard.
   documentDanfes: "closure",
   operationalAudit: "closure",
+  restReadTotals: "closure",
   operationalMonitors: "closure",
+  operationalMonitorRuns: "closure",
   operationalAlerts: "closure",
   operationalNotifications: "closure",
   operationalFailures: "closure",
@@ -161,6 +164,9 @@ export const retentionClass = {
   emailChanges: "control",
   termsOfUseNoticeRuns: "control",
   importMaintenance: "control",
+  operationRecovery: "control",
+  // Of no organization (#665): leaves 30 days after its last occurrence, by its own job.
+  platformErrors: "control",
   referenceVersions: "reference",
   referenceEntries: "reference",
   referenceActive: "reference",

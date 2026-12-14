@@ -76,25 +76,11 @@ export async function smokePlatform(
       if (result.value.sha !== sha)
         mismatch ??= fail({ ...result.context, observedSha: result.value.sha }, "SHA_MISMATCH");
     }
-    if (
-      api.some((result) => result.value.appEnv !== backend.value.appEnv) ||
-      backend.value.status !== "ok" ||
-      backend.value.appEnv !== "installation" ||
-      backend.value.productEnv !== "sandbox" ||
-      backend.value.fiscalEnv !== "disabled" ||
-      // Every revision since #300 reports it; a missing field is not the hosted site. The site
-      // may issue real NFS-e for released companies (ADR 0013), so both values are the site.
-      !["enabled", "disabled"].includes(backend.value.issuanceFiscal)
-    )
-      throw fail(backend.context, "ENVIRONMENT_MISMATCH");
-    // The Worker could route the public API to another backend: its `/health` must describe the
-    // same site, with the same switch of the real issuance.
-    for (const result of api)
-      if (
-        result.value.productEnv !== "sandbox" ||
-        result.value.fiscalEnv !== "disabled" ||
-        result.value.issuanceFiscal !== backend.value.issuanceFiscal
-      )
+    // The site's anonymous `/health` says only that it is up and which revision it serves.
+    // Development and validation also describe their profile there, so any other key means the
+    // address (the REST one included, through the Worker) does not reach the site.
+    for (const result of [backend, ...api])
+      if (result.value.status !== "ok" || Object.keys(result.value).sort().join() !== "sha,status")
         throw fail(result.context, "ENVIRONMENT_MISMATCH");
     if (frontend.value.environment !== "installation")
       throw fail(frontend.context, "ENVIRONMENT_MISMATCH");
@@ -114,6 +100,27 @@ export async function smokePlatform(
       throw fail(document.context, "POLICY_MISMATCH");
     }
   }
+  // The profile and the switch of the real issuance, read with the deploy key
+  // (`operatorSummary:deployment`). The site may issue real NFS-e for released companies
+  // (ADR 0013), so both values of `issuanceFiscal` are the site.
+  const environment = { phase: "environment", service: "backend" };
+  let deployment;
+  try {
+    deployment = await query("operatorSummary:deployment");
+  } catch {
+    throw fail(environment, "QUERY_FAILED");
+  }
+  if (!deployment || typeof deployment !== "object" || Array.isArray(deployment))
+    throw fail(environment, "INVALID_RESPONSE");
+  if (
+    deployment.status !== "ok" ||
+    deployment.sha !== sha ||
+    deployment.appEnv !== "installation" ||
+    deployment.productEnv !== "sandbox" ||
+    deployment.fiscalEnv !== "disabled" ||
+    !["enabled", "disabled"].includes(deployment.issuanceFiscal)
+  )
+    throw fail(environment, "ENVIRONMENT_MISMATCH");
   let crons;
   try {
     crons = await query("_system/frontend/listCronJobs");

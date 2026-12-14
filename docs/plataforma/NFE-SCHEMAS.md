@@ -225,7 +225,7 @@ importação confere essa assinatura como a de qualquer NF-e e não exige que o
 certificado seja do emitente. A assinatura RSA do `infPAA` e o vínculo com o
 PAA são conferidos pela SVRS e não pela importação: o grupo fica no XML
 original e em `unsupportedFields`. A avaliação do PAA está na
-[ADR 0016](../adr/0016-provedor-de-assinatura-e-autorizacao.md); a prova, em
+[ADR 0017](../adr/0017-provedor-de-assinatura-e-autorizacao.md); a prova, em
 `packages/fiscal-nfe/paa.test.ts`.
 
 ### Retorno com descrição longa

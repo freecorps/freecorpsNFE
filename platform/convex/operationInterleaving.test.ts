@@ -200,7 +200,7 @@ it.each(SEEDS)("semente %i: intercalação preserva as garantias do protocolo", 
   ];
 
   const pauseOrRetry = async (action: "pause" | "retry", generation: number) => {
-    await f.t.mutation(internal.operationRest.access, {
+    await f.t.mutation(internal.operationRest.control, {
       keyHash: f.keyHash,
       environment: "sandbox",
       id: f.operationId,

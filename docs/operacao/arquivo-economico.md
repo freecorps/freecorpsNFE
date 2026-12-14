@@ -41,7 +41,8 @@ Saíram o aviso de arquivamento de organização aberta, o e-mail dele
 (`archiveNotice.deliver`, `mailStatus` e `resumePending`) e o "Manter ativa"
 do arquivo. Ficam, sem caminho novo que os alcance, as regras de custódia da
 ADR 0009, §2, a reidratação com IDs novos e o aviso do console de uma
-organização aberta em custódia (`archiveNotice.status`), porque
+organização aberta em custódia (`archiveNotice.status`, que o console lê
+pelo campo `custody` de `organizations.context`), porque
 `FNFE_COLD_ARCHIVE` nunca foi ligado no hospedado e nenhum run aberto existe;
 a remoção desse código fica para uma PR própria. A organização encerrada sob
 o D01 continua elegível; a que foi encerrada sem guarda (`withoutGuard`) não
@@ -276,7 +277,7 @@ volta ao armazenamento de arquivos; as notas mais antigas voltam com todas as
 linhas e com o conteúdo e o original no bucket frio (emenda 1 da ADR 0010,
 fase C2, na [etapa fria](#etapa-fria-adr-0010-c2)). Num plano pago, a
 reativação começa com a
-contratação ou renovação; no Gratuito, o owner pede pelo suporte, porque o
+contratação ou renovação; no Sandbox, o owner pede pelo suporte, porque o
 console ainda não tem o botão. Em todos os casos, quem executa é o operador:
 
 ```sh
@@ -620,7 +621,9 @@ termina o aviso como `kept_active` e conta como atividade
 
 ## Gratuito parado
 
-Uma organização aberta no Gratuito, ou sem plano, com dados de Produção e 12
+O nome é o da #498; desde a #708 o plano que era gratuito é o Sandbox, e o aviso
+(`free_idle`) vale para a organização sem plano pago. Uma organização aberta no
+Sandbox, ou sem plano, com dados de Produção e 12
 meses (365 dias) sem atividade recebe aviso e tem 60 dias para exportar; sem
 atividade, a Freecorps a encerra sem nova janela e sem a guarda D01
 ([ADR 0014, §§3-4](../adr/0014-guarda-so-com-a-conta-ativa.md#3-gratuito-parado)).
@@ -636,7 +639,7 @@ bunx convex run sandboxClosure:notice '{"organizationId":"<id>","key":"<chave-un
 
 `notice` confere, na mesma transação: organização aberta, sem encerramento,
 com Produção pelo critério de `sandboxOnly` (só com Sandbox,
-`SANDBOX_CLOSURE_SANDBOX_ONLY`: ela recebe o aviso dela), no Gratuito ou sem
+`SANDBOX_CLOSURE_SANDBOX_ONLY`: ela recebe o aviso dela), no Sandbox ou sem
 plano, sem plano pago em vigor nem plano pago vencido
 (`SANDBOX_CLOSURE_PAID_PLAN`; o vencido segue a inadimplência) e 365 dias
 sem atividade (`SANDBOX_CLOSURE_ACTIVE`). A chave de um aviso de outro tipo

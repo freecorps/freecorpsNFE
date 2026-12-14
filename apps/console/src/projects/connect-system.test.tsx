@@ -472,17 +472,17 @@ describe("regras do percurso", () => {
 describe("Conectar meu sistema no console", () => {
   it("fica indisponível para quem não integra", () => {
     open({ ...admin, capabilities: { manageIntegrations: false } } as unknown as Org);
-    expect(screen.getByText("Página indisponível para seu papel.")).toBeTruthy();
+    expect(screen.getByText("Página indisponível para seu papel")).toBeTruthy();
     expect(screen.queryByText("Conectar meu sistema")).toBeNull();
   });
 
   it("sugere a referência pelo nome, aceita ajuste e põe só o projeto no endereço", async () => {
     state.call.mockResolvedValue({ projectId: "p9", reused: false });
     open();
-    fireEvent.change(screen.getByLabelText("Nome do aplicativo"), {
+    fireEvent.change(screen.getByLabelText("Nome do projeto"), {
       target: { value: "ERP Álamo" },
     });
-    const reference = screen.getByLabelText("Referência do aplicativo") as HTMLInputElement;
+    const reference = screen.getByLabelText("Referência do sistema") as HTMLInputElement;
     expect(reference.value).toBe("erp-alamo");
     fireEvent.change(reference, { target: { value: "erp-alamo-matriz" } });
     fireEvent.click(button("Criar projeto e continuar"));
@@ -501,7 +501,7 @@ describe("Conectar meu sistema no console", () => {
   it("depois de criar, leva o foco ao passo seguinte e avisa uma vez que reabriu o projeto", async () => {
     state.call.mockResolvedValue({ projectId: "p1", reused: true });
     open();
-    fireEvent.change(screen.getByLabelText("Nome do aplicativo"), {
+    fireEvent.change(screen.getByLabelText("Nome do projeto"), {
       target: { value: "ERP Loja" },
     });
     fireEvent.click(button("Criar projeto e continuar"));
@@ -526,7 +526,7 @@ describe("Conectar meu sistema no console", () => {
   ])("explica a recusa %s da criação", async (code, message) => {
     state.call.mockRejectedValue(refusal(code));
     open();
-    fireEvent.change(screen.getByLabelText("Nome do aplicativo"), { target: { value: "ERP" } });
+    fireEvent.change(screen.getByLabelText("Nome do projeto"), { target: { value: "ERP" } });
     fireEvent.click(button("Criar projeto e continuar"));
     expect((await screen.findByRole("alert")).textContent).toMatch(message);
     expect(state.navigate).not.toHaveBeenCalled();
@@ -535,7 +535,7 @@ describe("Conectar meu sistema no console", () => {
   it("não mostra projeto de outra organização ou sem acesso", () => {
     state.queries["projects:get"] = null;
     open(admin, "p-de-outra");
-    expect(screen.getByText("Projeto indisponível.")).toBeTruthy();
+    expect(screen.getByText("Projeto indisponível")).toBeTruthy();
   });
 
   it("lê as empresas numa só consulta, sem uma assinatura por empresa", () => {
@@ -706,7 +706,8 @@ describe("Conectar meu sistema no console", () => {
       "keys:create",
       expect.objectContaining({ scopes: importScopes, environment: "sandbox", companyIds: ["c1"] }),
     );
-    expect(stored).not.toHaveBeenCalled();
+    // The session client may write its own keys while the test runs; the secret goes nowhere.
+    expect(JSON.stringify(stored.mock.calls)).not.toContain("segredo");
     expect(window.location.href).not.toContain("segredo");
     stored.mockRestore();
     // Once saved, the person's own action leads to the next step's heading.
@@ -745,7 +746,7 @@ describe("Conectar meu sistema no console", () => {
     expect(screen.getByText(/O segredo só aparece na criação/)).toBeTruthy();
     expect(screen.getByText("Revogar em Chaves de API")).toBeTruthy();
     expect(screen.getByText("Abrir a primeira importação")).toBeTruthy();
-    expect(screen.getByText(/só está pronta quando a primeira chamada der certo/)).toBeTruthy();
+    expect(screen.getByText(/só está conectado quando a primeira chamada der certo/)).toBeTruthy();
     fireEvent.click(button("Gerar outra chave"));
     expect(document.activeElement).toBe(screen.getByLabelText("Nome da chave"));
   });

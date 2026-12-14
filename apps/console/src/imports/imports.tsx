@@ -1,4 +1,5 @@
-import { importCodeMessages } from "./import-messages";
+import { operationFailure } from "../operations/operation-messages";
+import { fileReprocessError, importCodeMessages, importRequestError } from "./import-messages";
 import { RefusedFiles } from "./refused-files";
 import {
   usageMessages,
@@ -12,6 +13,7 @@ import { environmentNames, useDeployment } from "../lib/deployment";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
+import { useOperation } from "../operations/use-operation";
 import { Link, useSearch, useNavigate } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -112,6 +114,9 @@ function refusalOf(
   if (step === "ticket") return null;
   return code === "INVALID_FILE" || code === "FILE_TOO_LARGE" ? "content" : "other";
 }
+/** A confirmation that failed without an answer: the rows below say where each file is. */
+const unconfirmed =
+  "Um ou mais arquivos não foram confirmados. Confira o estado de cada arquivo abaixo e use “Retomar esta importação”.";
 /** Refusals that no new upload or confirmation gets past: the row stops offering either. */
 const unconfirmable = new Set<Refusal>(["reservation", "stored"]);
 /** One sentence per refusal for every file it names, in singular or plural. */
@@ -372,7 +377,7 @@ export function Imports({ org, contextKey }: { org: Organization; contextKey: st
       <PageHeader
         eyebrow={`Documentos / ${environmentNames[environment]}`}
         title="Importar XML"
-        description="Envie até 20 XMLs de NF-e (modelo 55) ou NFC-e (modelo 65), com até 2 MiB cada."
+        description="Envie até 20 XMLs de NF-e (modelo 55), NFC-e (65), CT-e (57) ou CT-e OS (67), e eventos deles, com até 2 MB cada."
         actions={
           <Link
             to="/app/$organizationSlug/imports/danfe"
@@ -563,7 +568,7 @@ export function ImportFlow({
       : files.length && conflicted
         ? "Esta tentativa já foi registrada com outros arquivos. Use “Nova importação” para importar o exemplo."
         : files.length && exampleChosen
-          ? "O exemplo já está escolhido. Use “Importar arquivos” para tentar o exemplo de novo."
+          ? "O exemplo já está escolhido. Use “Importar arquivos” para tentar o exemplo novamente."
           : files.length
             ? "Há arquivos escolhidos. Importe-os ou use “Nova importação” para importar o exemplo."
             : selectBlocked
@@ -589,7 +594,7 @@ export function ImportFlow({
         (file) => !/\.xml$/i.test(file.name) || file.size < 1 || file.size > 2 * 1024 * 1024,
       )
     ) {
-      setError("Escolha de 1 a 20 arquivos XML, com até 2 MiB cada. ZIP não é aceito.");
+      setError("Escolha de 1 a 20 arquivos XML, com até 2 MB cada. ZIP não é aceito.");
       return;
     }
     setBusy(true);
@@ -867,8 +872,7 @@ export function ImportFlow({
           ? usageFailure(
               failure,
               org,
-              integrationRecordMessage(failure) ??
-                "Um ou mais arquivos não foram confirmados. Confira o estado de cada arquivo abaixo e use “Retomar esta importação”.",
+              integrationRecordMessage(failure) ?? importRequestError(failure, unconfirmed),
             )
           : null,
       ].filter(Boolean);
@@ -892,9 +896,10 @@ export function ImportFlow({
             error,
             org,
             integrationRecordMessage(error) ??
-              (usageErrorCode(error) === "IDEMPOTENCY_CONFLICT"
-                ? "Esta tentativa já foi registrada com outros arquivos. Use “Nova importação” e escolha os arquivos de novo."
-                : "Não foi possível confirmar a solicitação. Tente novamente para recuperar a mesma importação."),
+              importRequestError(
+                error,
+                "Não foi possível confirmar a solicitação. Tente novamente para recuperar a mesma importação.",
+              ),
           ),
         );
     } finally {
@@ -996,7 +1001,7 @@ export function ImportFlow({
                 </label>
                 {!selectReason ? (
                   <p id="import-files-limits" className="ui-help">
-                    Até 20 arquivos · 2 MiB por XML
+                    Até 20 arquivos · 2 MB por XML
                   </p>
                 ) : selectReasonOwn ? (
                   <DisabledReason id="import-files-reason">{selectReason}</DisabledReason>
@@ -1010,7 +1015,7 @@ export function ImportFlow({
                     <li key={`${item.sha256}:${index}`}>
                       <Icon name="document" />
                       <span className="fiscal-file-list__name">{item.file.name}</span>
-                      <span className="fiscal-num">{Math.ceil(item.file.size / 1024)} KiB</span>
+                      <span className="fiscal-num">{Math.ceil(item.file.size / 1024)} KB</span>
                     </li>
                   ))}
                 </ul>
@@ -1039,7 +1044,7 @@ export function ImportFlow({
                     loadingLabel="Cancelando…"
                     onClick={() => void cancelUploads()}
                   >
-                    Cancelar uploads pendentes
+                    Cancelar envios pendentes
                   </Button>
                 ) : null}
                 <Button
@@ -1069,7 +1074,7 @@ export function ImportFlow({
               ) : null}
               {cancelable ? (
                 <p className="ui-help">
-                  “Cancelar uploads pendentes” interrompe a sequência e encerra os envios que ainda
+                  “Cancelar envios pendentes” interrompe a sequência e encerra os envios que ainda
                   não terminaram. O processamento já aceito continua registrado.
                 </p>
               ) : null}
@@ -1193,7 +1198,7 @@ export function ImportFlow({
       ) : null}
       <Card
         title="Importações recentes"
-        description="As 10 últimas da empresa, do console e das integrações. Abra uma para ver o resultado por arquivo ou retomar envios pendentes."
+        description="As 10 últimas da empresa, do painel e da API. Abra uma para ver o resultado por arquivo ou retomar envios pendentes."
         flush
       >
         {recent === undefined ? (
@@ -1204,8 +1209,8 @@ export function ImportFlow({
           <EmptyState
             icon="upload"
             headingLevel={3}
-            title="Nenhuma importação nesta empresa ainda."
-            description="As importações enviadas pelo console ou pelas integrações aparecem aqui."
+            title="Nenhuma importação nesta empresa ainda"
+            description="As importações enviadas pelo painel ou pela API aparecem aqui."
           />
         ) : (
           <ul className="fiscal-recent-imports">
@@ -1594,7 +1599,7 @@ function ProcessingActions({
     [busy, setBusy] = useState(false),
     [error, setError] = useState<ReactNode>("");
   const [expanded, setExpanded] = useState(false);
-  const operation = useQuery(api.operations.get, operationId ? { operationId } : "skip");
+  const operation = useOperation(operationId);
   const history = useContent(
     api.contentRead.importHistoryToken,
     api.documentContentNode.importHistoryRead,
@@ -1613,7 +1618,10 @@ function ProcessingActions({
           error,
           org,
           integrationRecordMessage(error) ??
-            "Não foi possível iniciar. Tente novamente para recuperar a mesma solicitação.",
+            fileReprocessError(
+              error,
+              "Não foi possível iniciar. Tente novamente para recuperar a mesma solicitação.",
+            ),
         ),
       );
     } finally {
@@ -1632,8 +1640,8 @@ function ProcessingActions({
       });
     } catch (error) {
       setError(
-        integrationRecordMessage(error) ??
-          "Não foi possível retomar. Confira se o acesso permanece válido.",
+        // Same mutation as Operação e suporte: the same refusal, the same words.
+        integrationRecordMessage(error) ?? operationFailure(error, "control"),
       );
     } finally {
       setBusy(false);

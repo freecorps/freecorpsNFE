@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
+import { nfseProfileArgs } from "../lib/page-queries";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { registryLabels } from "./registry";
 import { ErrorBoundary } from "../lib/route-errors";
+import { formatDateTime } from "../lib/format";
 import { Card, DescriptionList, StatusBadge, buttonClass, type Tone } from "../ui";
 import { tabSearch, type CompanyTab } from "./company-tabs";
 
@@ -41,9 +43,7 @@ export function certificateStatus(
   if (active)
     return {
       text: `Versão ${active.version} ativa${
-        active.metadata
-          ? `, válida até ${new Date(active.metadata.notAfter).toLocaleDateString("pt-BR")}`
-          : ""
+        active.metadata ? `, válida até ${formatDateTime(active.metadata.notAfter)}` : ""
       }${pending ? ` · versão ${latest.version} em validação` : ""}`,
       tone: "success",
     };
@@ -65,11 +65,7 @@ export function certificateStatus(
 }
 /** Same arguments as the profile section, so both share one subscription. */
 function useNfseProfile(org: Organization, company: Company, contextKey: string) {
-  return useQuery(api.nfseProfiles.get, {
-    organizationId: org.id,
-    companyId: company.id,
-    contextKey,
-  });
+  return useQuery(api.nfseProfiles.get, nfseProfileArgs({ org, contextKey }, company.id));
 }
 function NfseProfileLine({
   org,

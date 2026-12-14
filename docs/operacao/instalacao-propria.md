@@ -195,8 +195,10 @@ node ../node_modules/convex/bin/main.js dev --once --typecheck disable --codegen
 ```
 
 Compile os pacotes antes do push. O comando `dev --once` aqui usa o seletor
-explícito, não cria um ambiente anônimo. Confira `/health`, origens e zero
-crons no deployment escolhido depois da publicação.
+explícito, não cria um ambiente anônimo. Depois da publicação, confira no
+deployment escolhido o `/health` (só `status` e `sha`), o perfil por
+`node ../node_modules/convex/bin/main.js run operatorSummary:deployment --env-file CAMINHO_SELETOR`,
+as origens e zero crons.
 
 Copie `deploy/selfhost/hosted.example.json` para um arquivo local e preencha
 as quatro origens. `api` deve ser igual a `API_URL`. O build não publica nem
@@ -210,7 +212,8 @@ Copie `deploy/selfhost/wrangler.example.json` para
 `deploy/selfhost/wrangler.local.jsonc`, ignorado pelo Git. Ajuste nome,
 conta do operador e as três origens
 em `vars`, mantendo a referência ao Worker e ao build. Associe ao Worker o
-host do console e o de `API_ORIGIN`. Cadastre `AUTH_PROXY_SECRET` como secret
+host do console e o de `API_ORIGIN`. O exemplo mantém `workers_dev` e
+`preview_urls` desligados: o Worker responde só nesses domínios. Cadastre `AUTH_PROXY_SECRET` como secret
 do Worker. O proxy confere origem e IP da borda, remove cabeçalhos de
 encaminhamento fornecidos pelo cliente e assina cada pedido. O backend recusa
 autenticação e chamadas REST que contornem o proxy.

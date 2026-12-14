@@ -2,7 +2,7 @@ import { beforeEach, afterEach, it, expect, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { totalFor } from "./lib/usageCore";
-import { reserveCapacity } from "./lib/capacityCore";
+import { capacityTotal, reserveCapacity } from "./lib/capacityCore";
 import { uploadTicket } from "./imports";
 import type { Id } from "./_generated/dataModel";
 import { platformTest } from "../../tests/helpers/platform";
@@ -128,12 +128,7 @@ it("stock writes raise the account revision only while a recount may be running"
   await write("recount-2");
   expect((await t.run((ctx) => ctx.db.get("capacityAccounts", accountId)))?.revision).toBe(2);
   const total = await t.run((ctx) =>
-    ctx.db
-      .query("capacityTotals")
-      .withIndex("by_organizationId_and_period_and_metric", (q) =>
-        q.eq("organizationId", org.organizationId).eq("period", "stock").eq("metric", "filesBytes"),
-      )
-      .unique(),
+    capacityTotal(ctx, org.organizationId, "filesBytes", Date.now()),
   );
   expect(total).toMatchObject({ reserved: 15, committed: 0 });
 });

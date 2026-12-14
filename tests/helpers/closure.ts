@@ -558,12 +558,18 @@ export async function seedGuarded(f: Fixture, environment: "sandbox" | "producti
       planVersion: 1,
       createdAt: now,
     });
-    await ctx.db.insert("billingAccounts", {
+    const accountId = await ctx.db.insert("billingAccounts", {
       organizationId,
       customerId: `cus_guard_${organizationId}`,
       livemode: false,
       createdAt: now,
       updatedAt: now,
+    });
+    await ctx.db.insert("billingConferences", {
+      accountId,
+      organizationId,
+      readAt: now,
+      syncedAt: now,
     });
     await ctx.db.insert("billingCheckouts", {
       organizationId,
@@ -812,8 +818,20 @@ export async function rest(f: Fixture, before: Record<string, string[]>) {
   return f.t.run(async (ctx) => {
     const known = new Set(Object.values(before).flat());
     const rows: Record<string, unknown[]> = {};
+    // The closed organization's stock leaves in whichever lane each deletion draws (#579): a
+    // total it already had may gain lane rows, its own records until the guard ends. A total it
+    // did not have still shows.
+    const lanes = (await ctx.db.query("capacityTotals").collect())
+      .filter((row) => known.has(row._id))
+      .map((row) => JSON.stringify([row.organizationId, row.period, row.metric]));
+    const laneOfKnownTotal = (table: string, row: Record<string, unknown>) =>
+      table === "capacityTotals" &&
+      row.organizationId === f.scope.organizationId &&
+      lanes.includes(JSON.stringify([row.organizationId, row.period, row.metric]));
     for (const table of guarded)
-      rows[table] = (await ctx.db.query(table).collect()).filter((row) => !known.has(row._id));
+      rows[table] = (await ctx.db.query(table).collect()).filter(
+        (row) => !known.has(row._id) && !laneOfKnownTotal(table, row),
+      );
     rows._storage = (await ctx.db.system.query("_storage").collect())
       .map((file) => file._id)
       .filter((id) => !known.has(id));
@@ -825,6 +843,7 @@ export async function rest(f: Fixture, before: Record<string, string[]>) {
 export const ownRecords = [
   "billingAccounts",
   "billingCheckouts",
+  "billingConferences",
   "billingEvents",
   "billingGrants",
   "capacityAccounts",

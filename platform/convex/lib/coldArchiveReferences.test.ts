@@ -28,6 +28,7 @@ import {
   recordArchiveId,
 } from "./coldArchiveIdMap";
 import { storageHolders } from "./storageHolders";
+import { capacityTotal } from "./capacityCore";
 import type { Id } from "../_generated/dataModel";
 
 usePlatformEnvironment({
@@ -290,12 +291,7 @@ async function mapFixture() {
 }
 const stock = (t: ReturnType<typeof platformTest>, organizationId: Id<"organizations">) =>
   t.run(async (ctx) => {
-    const total = await ctx.db
-      .query("capacityTotals")
-      .withIndex("by_organizationId_and_period_and_metric", (q) =>
-        q.eq("organizationId", organizationId).eq("period", "stock").eq("metric", "databaseBytes"),
-      )
-      .unique();
+    const total = await capacityTotal(ctx, organizationId, "databaseBytes", Date.now());
     const records = await ctx.db
       .query("capacityRecords")
       .withIndex("by_organizationId_and_key", (q) => q.eq("organizationId", organizationId))

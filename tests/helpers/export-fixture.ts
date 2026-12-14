@@ -4,6 +4,7 @@ import { internal } from "../../platform/convex/_generated/api";
 import type { Id } from "../../platform/convex/_generated/dataModel";
 import { fixture as xmlFixture } from "./nfe-corpus";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
+import { processCte } from "../../packages/fiscal-nfe/src/cte";
 import { hashApiKey } from "../../platform/convex/lib/apiKeyCrypto";
 import { modules } from "./convex-modules";
 import { platformTest, person } from "./platform";
@@ -20,8 +21,9 @@ export async function fixture(
     keyHash,
     suffix: crypto.randomUUID(),
   });
-  const model = processNfe(bytes).normalized!.document;
-  if (model.kind !== "invoice") throw new Error();
+  // The issuer of an NF-e, or of a CT-e (#560), owns the company.
+  const model = processNfe(bytes).normalized?.document ?? processCte(bytes).normalized?.document;
+  if (model?.kind !== "invoice" && model?.kind !== "transport") throw new Error();
   await t.run(async (ctx) => {
     await ctx.db.patch("companies", scope.companyId, { cnpj: model.issuer.document });
     const scopes = ["documents:read", "documents:import"] as const;

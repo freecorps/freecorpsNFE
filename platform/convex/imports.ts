@@ -1,3 +1,4 @@
+import { denyIdempotencyKey } from "./lib/publicErrors";
 import {
   ensureCapacityReady,
   reserveCapacity,
@@ -5,6 +6,7 @@ import {
   capacityPolicy,
 } from "./lib/capacityCore";
 import { insertOriginal } from "./lib/originalStore";
+import { completeImport } from "./lib/webhookOutbox";
 import { v, type Infer } from "convex/values";
 import {
   mutation,
@@ -112,12 +114,8 @@ export async function reserveImport(
   const scope = { ...args, task: importTask };
   const sourceKey = keyHash ? await keyAccess(ctx, keyHash, scope) : null;
   if (!keyHash) await memberAccess(ctx, scope, true);
-  if (
-    !/^[\x21-\x7e]{1,128}$/.test(args.key) ||
-    args.files.length < 1 ||
-    args.files.length > MAX_IMPORT_FILES
-  )
-    deny("INVALID_REQUEST");
+  if (!/^[\x21-\x7e]{1,128}$/.test(args.key)) denyIdempotencyKey(args.key);
+  if (args.files.length < 1 || args.files.length > MAX_IMPORT_FILES) deny("INVALID_REQUEST");
   for (const file of args.files) {
     if (
       !Number.isSafeInteger(file.size) ||
@@ -456,6 +454,15 @@ export const expire = internalMutation({
       .withIndex("by_importId", (q) => q.eq("importId", args.importId))
       .take(MAX_IMPORT_FILES);
     for (const file of files) if (file.expiresAt <= Date.now()) await expireFile(ctx, file);
+    return null;
+  },
+});
+/** The batch check a file's processing schedules when it ends (`scheduleImportCompletion`). */
+export const complete = internalMutation({
+  args: { importId: v.id("imports") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await completeImport(ctx, args.importId);
     return null;
   },
 });

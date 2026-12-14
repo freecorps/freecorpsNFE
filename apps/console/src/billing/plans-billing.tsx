@@ -1,6 +1,8 @@
+import { messageForError } from "../lib/errors";
 import { useEffect, useRef, useState } from "react";
 import { useAction } from "convex/react";
-import { useMinute, useSettled } from "../lib/product-components";
+import { useServerClock, useSettled } from "../lib/product-components";
+import { billingOverviewArgs, usageAsOf } from "../lib/page-queries";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -9,21 +11,23 @@ import type { Organization } from "../organizations/organizations";
 import { useQuery } from "../lib/convex-query";
 import { useAsyncAction } from "../lib/async-action";
 import { ErrorBoundary } from "../lib/route-errors";
-import { formatUtcInstant } from "../lib/format";
-import { annualMessages, price, refusalOf, tierNames, utcDateTime } from "./plans";
+import { formatBrasiliaInstant } from "../lib/format";
+import { SupportLink, annualMessages, price, refusalOf, tierNames } from "./plans";
 import { Button, buttonClass } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
 import { Callout, Card, DescriptionList, StatusBadge } from "../ui/layout";
 
-type PaidTier = "intermediate" | "large";
+export type PaidTier = "essential" | "intermediate" | "large";
 export type BillingOverview = FunctionReturnType<typeof api.billing.overview>;
-const tiers: PaidTier[] = ["intermediate", "large"];
+const tiers: PaidTier[] = ["essential", "intermediate", "large"];
 // The catalog the server prices with; the server still charges what it computes.
-const monthly: Record<PaidTier, number> = {
+export const monthly: Record<PaidTier, number> = {
+  essential: PLATFORM_PLANS.essential.monthlyCents,
   intermediate: PLATFORM_PLANS.intermediate.monthlyCents,
   large: PLATFORM_PLANS.large.monthlyCents,
 };
-const annual: Record<PaidTier, number> = {
+export const annual: Record<PaidTier, number> = {
+  essential: PLATFORM_PLANS.essential.annualCents,
   intermediate: PLATFORM_PLANS.intermediate.annualCents,
   large: PLATFORM_PLANS.large.annualCents,
 };
@@ -63,13 +67,25 @@ const reviewName = (item: { source: string; code: string }) =>
 const ended = ["canceled", "incomplete_expired"];
 
 /**
+ * The one notice that the card is off while the catalog is on (#761): what it stops and what the
+ * organization can do. The catalog off has its own notice in "Escolha seu plano", and the
+ * Sandbox, when this organization can claim it, has its own button there.
+ */
+const cardUnavailable = (
+  <Callout title="Pagamento por cartão indisponível">
+    Por enquanto, não é possível assinar nem mudar de plano pago pelo cartão. Volte a esta página
+    mais tarde ou fale com o suporte em <SupportLink />.
+  </Callout>
+);
+
+/**
  * The plan in force and its end, the UTC instant it was bought until: a monthly plan ends on an
  * anniversary of its signing (ADR 0012).
  */
 const planUntil = (plan: { tier: string; endsAt: number | null }) =>
-  `${tierNames[plan.tier] ?? plan.tier}${plan.endsAt ? `, até ${formatUtcInstant(plan.endsAt)}` : ", sem vencimento"}`;
+  `${tierNames[plan.tier] ?? plan.tier}${plan.endsAt ? `, até ${formatBrasiliaInstant(plan.endsAt)}` : ", sem vencimento"}`;
 
-function failure(error: unknown) {
+export function failure(error: unknown) {
   // A sale that waits for the plan in force ends with the date it becomes available (ADR 0012).
   const { code, availability } = refusalOf(error);
   const messages: Record<string, string> = {
@@ -92,12 +108,16 @@ function failure(error: unknown) {
     SUBSCRIPTION_REPLACED:
       "Esta assinatura mensal foi substituída por um plano anual. A renovação dela não pode ser retomada.",
     QUOTA_EXCEEDED: "O uso atual não cabe neste plano. Nada foi alterado.",
-    RATE_LIMITED: "Muitas consultas seguidas. Aguarde um minuto.",
+    RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
     ORGANIZATION_CLOSED: "Esta organização foi encerrada.",
   };
-  return code && messages[code]
+  return code && Object.hasOwn(messages, code)
     ? messages[code] + availability
-    : "Não foi possível concluir. Confira a situação da cobrança e tente novamente.";
+    : messageForError(
+        error,
+        {},
+        "Não foi possível concluir. Confira a situação da cobrança e tente novamente.",
+      );
 }
 
 /**
@@ -105,7 +125,15 @@ function failure(error: unknown) {
  * items. Only owners and admins read billing (`billing.overview` refuses the other roles), so the
  * card is not shown to them at all.
  */
-export function PlanBilling({ org, contextKey }: { org: Organization; contextKey: string }) {
+export function PlanBilling({
+  org,
+  contextKey,
+  request,
+}: {
+  org: Organization;
+  contextKey: string;
+  request?: CardRequest | null;
+}) {
   if (org.role !== "owner" && org.role !== "admin") return null;
   return (
     <ErrorBoundary
@@ -113,46 +141,182 @@ export function PlanBilling({ org, contextKey }: { org: Organization; contextKey
       fallback={(error, reset) => (
         <Callout
           tone="warning"
-          title="Não foi possível carregar a cobrança."
+          title="Não foi possível carregar a cobrança"
           actions={<Button onClick={reset}>Tentar novamente</Button>}
         >
           {failure(error)}
         </Callout>
       )}
     >
-      <BillingQuery org={org} />
+      <BillingQuery org={org} request={request} />
     </ErrorBoundary>
   );
 }
-function BillingQuery({ org }: { org: Organization }) {
-  // The server's query never reads the clock (#45): the page passes the minute, or the start of a
-  // plan granted within it, so "Plano e período" follows the grant as the Usage page does (#528).
-  const minute = useMinute();
-  const [granted, setGranted] = useState(0);
-  const asOf = Math.max(minute, granted);
-  const data = useSettled(useQuery(api.billing.overview, { organizationId: org.id, asOf }), org.id);
-  // A timer until the start, not a check in the render: a browser clock a few seconds behind the
-  // server would otherwise wait for the next minute. Each start is after `asOf`, so it ends.
-  const start = data?.planStartsAt ?? null;
-  useEffect(() => {
-    if (start === null || start <= asOf) return;
-    const timer = setTimeout(() => setGranted(start), Math.max(start - Date.now(), 0));
-    return () => clearTimeout(timer);
-  }, [start, asOf]);
+function BillingQuery({ org, request }: { org: Organization; request?: CardRequest | null }) {
+  // The server's query never reads the clock (#45): the page passes the hour, as the route's
+  // loader asks, and then the instant the answer says it changes (`changesAt`, #567): the start of
+  // a plan just granted, so "Plano e período" follows the grant as the Usage page does (#528), an
+  // end or the expiry of a Checkout.
+  const [asOf, follow] = useServerClock(usageAsOf);
+  const data = useSettled(
+    useQuery(api.billing.overview, billingOverviewArgs({ org }, asOf)),
+    org.id,
+  );
+  follow(data?.changesAt);
   if (data === undefined)
     return (
       <p className="gestao-help" aria-busy="true">
         Carregando cobrança…
       </p>
     );
-  return <Billing org={org} data={data} />;
+  return <Billing org={org} data={data} request={request} />;
 }
 
 type Pending =
   | { kind: "checkout"; tier: PaidTier; cycle: "monthly" | "annual" }
   | { kind: "renewal"; change: PaidTier | "cancel" | "resume" }
   | { kind: "abandon" };
-export function Billing({ org, data }: { org: Organization; data: BillingOverview }) {
+/** A plan row's request to subscribe by card: a new object per click. */
+export type CardRequest = { tier: PaidTier; cycle: "monthly" | "annual" };
+
+/** The card subscription as billing reads it: what renews and the paid tier in force. */
+export function cardState(data: BillingOverview) {
+  const sub = data.account?.subscription ?? null;
+  // A paid, cancelled monthly that pays for no plan in force: an annual replaced its month (ADR
+  // 0012), and the rescission of that annual ended the plan or left the access of its month
+  // (#528). A monthly never pays a term's plan. Its periodEnd is no longer the end of a plan, and
+  // nothing is left to resume. An unpaid one stays: its open invoice still brings the plan back.
+  // So does one while the team reviews a payment: a monthly whose grant is under review also has
+  // no plan, and offering a new Checkout beside it could charge twice.
+  const replaced =
+    !!sub &&
+    !sub.annual &&
+    sub.status === "active" &&
+    sub.cancelAtPeriodEnd &&
+    !data.account?.openInvoice &&
+    !data.reviews.length &&
+    (!data.plan || !!data.plan.annual) &&
+    // A plan granted after `asOf` is not in force yet, only until the card asks at its start.
+    data.planStartsAt === null;
+  const live = sub && !ended.includes(sub.status) && !replaced ? sub : null;
+  const renewing = !!live && !live.cancelAtPeriodEnd;
+  const current = data.plan && data.plan.tier in monthly ? (data.plan.tier as PaidTier) : null;
+  const renewal = data.account?.renewalTier ?? live?.tier ?? null;
+  /** The renewal goes back up to the tier of the card monthly in force, with no charge now. */
+  const restores = (tier: PaidTier) =>
+    !!current &&
+    !data.plan?.annual &&
+    !!renewal &&
+    monthly[renewal] < monthly[tier] &&
+    monthly[tier] <= monthly[current];
+  return { live, renewing, current, renewal, restores };
+}
+
+/**
+ * The card action billing offers for one tier and cycle, shared by the Cobrança card and the plan
+ * rows (#759), or null when there is none. `held` says why it waits.
+ */
+export function cardAction(data: BillingOverview, tier: PaidTier, cycle: "monthly" | "annual") {
+  // The catalog off refuses every change of tier (`PLANS_DISABLED`), and its notice says so once
+  // (#761): no button leads to that refusal.
+  if (!data.catalog) return null;
+  const { live, renewing, current, renewal, restores } = cardState(data);
+  const name = tierNames[tier];
+  const open = data.checkout ? "Há um pagamento por cartão em andamento, em Cobrança." : null;
+  const offer = (pending: Pending, label: string, held: string | null = open) => ({
+    pending,
+    label,
+    held,
+  });
+  if (cycle === "annual")
+    return data.annualEnabled && !live?.annual
+      ? offer(
+          { kind: "checkout", tier, cycle },
+          `Assinar ${name} anual no cartão`,
+          open ??
+            (renewing
+              ? "Para assinar o anual, use antes “Cancelar renovação” em Cobrança."
+              : data.annualBlocked
+                ? "Há um plano anual em vigor ou agendado."
+                : null),
+        )
+      : null;
+  if (!live) return offer({ kind: "checkout", tier, cycle }, `Assinar ${name} no cartão`);
+  // The annual upgrade is offered on the term itself; its downgrade is not sold yet.
+  if (live.annual) return null;
+  if (current && monthly[tier] > monthly[current] && renewing)
+    return offer({ kind: "checkout", tier, cycle }, `Mudar para ${name}`);
+  // Below the renewal, or back up to the monthly plan in force, already paid: that undoes a
+  // downgrade scheduled for the renewal.
+  if (
+    renewal &&
+    tier !== renewal &&
+    renewing &&
+    (monthly[tier] < monthly[renewal] || restores(tier))
+  )
+    return offer({ kind: "renewal", change: tier }, `Renovar como ${name}`);
+  return null;
+}
+
+/**
+ * The card action of one paid plan row, the same one the Cobrança card offers; a click opens its
+ * confirmation there (#759). Only owners and admins read billing, so the others see nothing.
+ */
+export function PlanCardAction({
+  org,
+  tier,
+  cycle,
+  onRequest,
+}: {
+  org: Organization;
+  tier: string;
+  cycle: "monthly" | "annual";
+  onRequest: (request: CardRequest) => void;
+}) {
+  if ((org.role !== "owner" && org.role !== "admin") || !Object.hasOwn(monthly, tier)) return null;
+  // Cobrança says why it did not load; the row only leaves the action out.
+  return (
+    <ErrorBoundary key={`${org.id}:${org.role}`} fallback={() => null}>
+      <PlanCardQuery org={org} tier={tier as PaidTier} cycle={cycle} onRequest={onRequest} />
+    </ErrorBoundary>
+  );
+}
+function PlanCardQuery({
+  org,
+  tier,
+  cycle,
+  onRequest,
+}: {
+  org: Organization;
+  tier: PaidTier;
+  cycle: "monthly" | "annual";
+  onRequest: (request: CardRequest) => void;
+}) {
+  // The same arguments as the Cobrança card: the client keeps one subscription for both.
+  const [asOf, follow] = useServerClock(usageAsOf);
+  const data = useSettled(
+    useQuery(api.billing.overview, billingOverviewArgs({ org }, asOf)),
+    org.id,
+  );
+  follow(data?.changesAt);
+  if (data === undefined) return null;
+  // Cobrança says it once, with what to do (#761); the row only leaves the action out.
+  if (!data.card) return null;
+  const offer = cardAction(data, tier, cycle);
+  if (!offer) return null;
+  if (offer.held) return <p className="gestao-help">{offer.held}</p>;
+  return <Button onClick={() => onRequest({ tier, cycle })}>{offer.label}</Button>;
+}
+
+export function Billing({
+  org,
+  data,
+  request = null,
+}: {
+  org: Organization;
+  data: BillingOverview;
+  request?: CardRequest | null;
+}) {
   const checkout = useAction(api.billing.checkout);
   const changeRenewal = useAction(api.billing.changeRenewal);
   const portal = useAction(api.billing.portal);
@@ -185,27 +349,18 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Once per visit: `action` and `refresh` change identity on every render.
   }, [data.card, canManage, org.id]);
 
-  const sub = data.account?.subscription ?? null;
-  // A paid, cancelled monthly that pays for no plan in force: an annual replaced its month (ADR
-  // 0012), and the rescission of that annual ended the plan or left the access of its month
-  // (#528). A monthly never pays a term's plan. Its periodEnd is no longer the end of a plan, and
-  // nothing is left to resume. An unpaid one stays: its open invoice still brings the plan back.
-  // So does one while the team reviews a payment: a monthly whose grant is under review also has
-  // no plan, and offering a new Checkout beside it could charge twice.
-  const replaced =
-    !!sub &&
-    !sub.annual &&
-    sub.status === "active" &&
-    sub.cancelAtPeriodEnd &&
-    !data.account?.openInvoice &&
-    !data.reviews.length &&
-    (!data.plan || !!data.plan.annual) &&
-    // A plan granted after `asOf` is not in force yet, only until the card asks at its start.
-    data.planStartsAt === null;
-  const live = sub && !ended.includes(sub.status) && !replaced ? sub : null;
-  const renewing = !!live && !live.cancelAtPeriodEnd;
-  const current = data.plan && data.plan.tier in monthly ? (data.plan.tier as PaidTier) : null;
-  const renewal = data.account?.renewalTier ?? live?.tier ?? null;
+  const { live, renewing, current, renewal, restores } = cardState(data);
+  // A plan row of "Escolha seu plano" asked for its action: it opens here, if still offered.
+  const [asked, setAsked] = useState(request);
+  if (asked !== request) {
+    setAsked(request);
+    const offer = request && cardAction(data, request.tier, request.cycle);
+    // The row read billing on its own: what changed since, or a request still running here, is
+    // said instead of opening nothing.
+    if (offer && !offer.held && canManage && !action.busy) setPending(offer.pending);
+    else if (request)
+      setMessage("Esta contratação não pode ser aberta agora. Confira as opções em Cobrança.");
+  }
   const method = live ? "Cartão, pelo Stripe" : current ? "Sem cobrança recorrente" : "Nenhum";
   const blocked = !canManage || action.busy || !!data.checkout;
   // An annual subscription that bought no term: its charge is still being read, or it was
@@ -217,13 +372,6 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
    */
   const replaces = (tier: PaidTier) =>
     !!current && !data.plan?.annual && monthly[current] <= monthly[tier];
-  /** The renewal goes back up to the tier of the card monthly in force, with no charge now. */
-  const restores = (tier: PaidTier) =>
-    !!current &&
-    !data.plan?.annual &&
-    !!renewal &&
-    monthly[renewal] < monthly[tier] &&
-    monthly[tier] <= monthly[current];
   const restoring =
     pending?.kind === "renewal" &&
     pending.change !== "cancel" &&
@@ -270,7 +418,7 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
 
   if (!data.card)
     return (
-      <Card title="Cobrança" description="Contratação indisponível no momento.">
+      <Card title="Cobrança" description="Como a organização paga pelo plano.">
         {/* Without the card configured, nothing tells whether a subscription still charges. */}
         <DescriptionList
           items={[
@@ -280,13 +428,14 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
             },
           ]}
         />
-        <p className="gestao-help">O pagamento por cartão está indisponível no momento.</p>
+        {/* With the catalog off, its own notice says that nothing can be bought (#761). */}
+        {data.catalog ? cardUnavailable : null}
       </Card>
     );
   return (
     <Card
       title="Cobrança"
-      description={`Cartão com renovação automática todo ${live?.annual ? "ano" : "mês"}, no dia e horário da contratação, em UTC.`}
+      description={`Cartão com renovação automática todo ${live?.annual ? "ano" : "mês"}, no dia e horário da contratação.`}
       actions={
         live ? (
           <StatusBadge tone={live.status === "active" ? "success" : "warning"}>
@@ -318,16 +467,16 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
               ? "Nenhuma enquanto a cobrança anual está em confirmação ou em análise pela equipe: ela não concedeu um plano anual."
               : renewing && live?.periodEnd && renewal
                 ? live.annual
-                  ? `${price(annual[renewal])} em ${formatUtcInstant(live.periodEnd)} (${tierNames[renewal]} anual, 12 meses)`
-                  : `${price(monthly[renewal])} em ${formatUtcInstant(live.periodEnd)} (${tierNames[renewal]})`
+                  ? `${price(annual[renewal])} em ${formatBrasiliaInstant(live.periodEnd)} (${tierNames[renewal]} anual, 12 meses)`
+                  : `${price(monthly[renewal])} em ${formatBrasiliaInstant(live.periodEnd)} (${tierNames[renewal]})`
                 : live?.cancelAtPeriodEnd && live.periodEnd
-                  ? `Nenhuma. O plano termina em ${formatUtcInstant(live.periodEnd)}`
+                  ? `Nenhuma. O plano termina em ${formatBrasiliaInstant(live.periodEnd)}`
                   : "Nenhuma",
           },
           {
             term: "Última conferência com o Stripe",
             value: data.account?.syncedAt
-              ? utcDateTime(data.account.syncedAt)
+              ? formatBrasiliaInstant(data.account.syncedAt)
               : "Ainda não conferido",
           },
         ]}
@@ -390,10 +539,10 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
                     ? `, depois ${price(monthly[data.checkout.tier])} por mês, no dia e horário do pagamento`
                     : " pela diferença do mês do plano"
                 }`}
-          . O link vale até {utcDateTime(data.checkout.expiresAt)}.
+          . O link vale até {formatBrasiliaInstant(data.checkout.expiresAt)}.
         </Callout>
       ) : null}
-      {canManage && data.annualEnabled && renewing && !live.annual ? (
+      {canManage && data.annualEnabled && renewing && !live?.annual ? (
         <p className="gestao-help">
           Para assinar o anual no cartão, use “Cancelar renovação” antes. O anual do mesmo plano ou
           de um maior é cobrado e começa no pagamento, e substitui o mês pago sem desconto dos dias
@@ -408,60 +557,27 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
       ) : null}
       {!canManage ? null : (
         <div className="ui-actions">
-          {tiers.map((tier) => {
-            if (!live)
+          {(["monthly", "annual"] as const).flatMap((cycle) =>
+            tiers.map((tier) => {
+              const offer = cardAction(data, tier, cycle);
+              if (!offer) return null;
+              const { pending: intention } = offer;
               return (
                 <Button
-                  key={tier}
-                  variant={tier === "intermediate" ? "primary" : "secondary"}
-                  disabled={blocked}
-                  onClick={() => setPending({ kind: "checkout", tier, cycle: "monthly" })}
+                  key={`${tier}-${cycle}`}
+                  variant={
+                    !live && cycle === "monthly" && tier === "intermediate"
+                      ? "primary"
+                      : "secondary"
+                  }
+                  disabled={blocked || !!offer.held}
+                  onClick={() => setPending(intention)}
                 >
-                  Assinar {tierNames[tier]} no cartão
+                  {offer.label}
                 </Button>
               );
-            // The annual upgrade is offered on the term itself; its downgrade is not sold yet.
-            if (live.annual) return null;
-            if (current && monthly[tier] > monthly[current] && renewing)
-              return (
-                <Button
-                  key={tier}
-                  disabled={blocked}
-                  onClick={() => setPending({ kind: "checkout", tier, cycle: "monthly" })}
-                >
-                  Mudar para {tierNames[tier]}
-                </Button>
-              );
-            // Below the renewal, or back up to the monthly plan in force, already paid: that
-            // undoes a downgrade scheduled for the renewal.
-            if (
-              renewal &&
-              tier !== renewal &&
-              renewing &&
-              (monthly[tier] < monthly[renewal] || restores(tier))
-            )
-              return (
-                <Button
-                  key={tier}
-                  disabled={blocked}
-                  onClick={() => setPending({ kind: "renewal", change: tier })}
-                >
-                  Renovar como {tierNames[tier]}
-                </Button>
-              );
-            return null;
-          })}
-          {data.annualEnabled && !live?.annual
-            ? tiers.map((tier) => (
-                <Button
-                  key={`${tier}-annual`}
-                  disabled={blocked || renewing || data.annualBlocked}
-                  onClick={() => setPending({ kind: "checkout", tier, cycle: "annual" })}
-                >
-                  Assinar {tierNames[tier]} anual no cartão
-                </Button>
-              ))
-            : null}
+            }),
+          )}
           {live ? (
             <Button
               disabled={action.busy}
@@ -522,11 +638,11 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
         }
         description={
           pending?.kind === "checkout" && pending.cycle === "annual"
-            ? `Você será levado ao Stripe. ${price(annual[pending.tier])} são cobrados no pagamento, e os 12 meses vão até o mesmo dia e horário do ano seguinte, em UTC.${replaces(pending.tier) ? ` O ${tierNames[current!]} mensal em vigor é substituído na hora, sem desconto dos dias restantes.` : ""} Depois, a renovação é anual, nesse dia e horário.`
+            ? `Você será levado ao Stripe. ${price(annual[pending.tier])} são cobrados no pagamento, e os 12 meses vão até o mesmo dia e horário do ano seguinte.${replaces(pending.tier) ? ` O ${tierNames[current!]} mensal em vigor é substituído na hora, sem desconto dos dias restantes.` : ""} Depois, a renovação é anual, nesse dia e horário.`
             : pending?.kind === "checkout"
               ? live
-                ? `Você será levado ao Stripe para pagar a diferença integral do mês do plano${data.plan?.endsAt ? `, que termina em ${formatUtcInstant(data.plan.endsAt)}` : ""}. O plano muda quando o Stripe confirmar o pagamento, até essa mesma data, e a renovação passa a ser pelo novo plano.`
-                : `Você será levado ao Stripe. ${price(monthly[pending.tier])} são cobrados no pagamento, integrais e sem pró-rata, e o mês vai até o mesmo dia e horário do mês seguinte, em UTC. Depois, ${price(monthly[pending.tier])} por mês, cobrados nesse dia e horário.`
+                ? `Você será levado ao Stripe para pagar a diferença integral do mês do plano${data.plan?.endsAt ? `, que termina em ${formatBrasiliaInstant(data.plan.endsAt)}` : ""}. O plano muda quando o Stripe confirmar o pagamento, até essa mesma data, e a renovação passa a ser pelo novo plano.`
+                : `Você será levado ao Stripe. ${price(monthly[pending.tier])} são cobrados no pagamento, integrais e sem pró-rata, e o mês vai até o mesmo dia e horário do mês seguinte. Depois, ${price(monthly[pending.tier])} por mês, cobrados nesse dia e horário.`
               : pending?.kind === "abandon"
                 ? "O link de pagamento deixa de valer. Se o pagamento já tiver sido feito, ele continua valendo."
                 : pending?.kind === "renewal" && pending.change === "cancel"
@@ -544,7 +660,17 @@ export function Billing({ org, data }: { org: Organization; data: BillingOvervie
                       : "Vale a partir da próxima renovação, se o uso atual couber no plano. O mês pago não muda."
         }
         confirmLabel={pending?.kind === "checkout" ? "Ir para o Stripe" : "Confirmar"}
-        busyLabel="Aguarde…"
+        busyLabel={
+          pending?.kind === "checkout"
+            ? "Abrindo o Stripe…"
+            : pending?.kind === "abandon"
+              ? "Desistindo…"
+              : pending?.kind === "renewal" && pending.change === "cancel"
+                ? "Cancelando a renovação…"
+                : pending?.kind === "renewal" && pending.change === "resume"
+                  ? "Retomando a renovação…"
+                  : "Agendando a renovação…"
+        }
         tone={
           pending?.kind === "abandon" ||
           (pending?.kind === "renewal" && pending.change === "cancel")

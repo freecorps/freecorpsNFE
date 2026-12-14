@@ -4,11 +4,13 @@ import { frame, type Figure, type K } from "./kit.ts";
 // houses. City blocks sit on a diagonal of the street grid, so the row reads
 // wide and low. Windows light in a wave across the town; the flag waves.
 
-// Window classes: lit, plus a band (0 to 7) from the window's screen
-// position, so the CSS lights the town as a wave from left to right.
-function win(k: K, x: number, y: number, z: number) {
+// A window: lit, plus a band (0 to 7) from its screen position, so the CSS
+// lights the town as a wave from left to right. With motion it is the unlit
+// window and a lit copy over it that fades in and out with its band, instead
+// of animating fill and stroke (#695).
+function win(k: K, x: number, y: number, z: number, attrs: string) {
   const band = Math.min(7, Math.max(0, Math.floor((k.P(x, y, z)[0]! / k.w) * 8)));
-  return `window lit wave b${band}`;
+  return `<rect class="window lit wave" ${attrs}/><rect class="window lit wave-on b${band}" ${attrs}/>`;
 }
 
 // Sidewalk block: a low slab with a kerb line.
@@ -35,7 +37,7 @@ function houseEaves(k: K, x: number, y: number, w: number, d: number, h: number,
     const u = n === 1 ? 4 : 4 + i * (w - 26);
     s += k.on(
       k.FRONT(x, y + d, e),
-      `<rect class="${win(k, x + u, y + d, e)}" x="${u}" y="${h * 0.28}" width="${winW}" height="${h * 0.34}"/>`,
+      win(k, x + u, y + d, e, `x="${u}" y="${h * 0.28}" width="${winW}" height="${h * 0.34}"`),
     );
   }
   s += k.on(
@@ -89,11 +91,11 @@ function houseGable(k: K, x: number, y: number, w: number, d: number, h: number,
   let s = `<g class="bldg">${k.box(x, y, z, w, d, h)}`;
   s += k.on(
     k.FRONT(x, y + d, e),
-    `<rect class="${win(k, x + 4, y + d, e)}" x="4" y="${h * 0.26}" width="6" height="${h * 0.36}"/>`,
+    win(k, x + 4, y + d, e, `x="4" y="${h * 0.26}" width="6" height="${h * 0.36}"`),
   );
   s += k.on(
     k.SIDE(x + w, y + d, e),
-    `<rect class="${win(k, x + w, y + d / 2, e)}" x="${d / 2 - 3}" y="${h * 0.26}" width="6" height="${h * 0.36}"/>`,
+    win(k, x + w, y + d / 2, e, `x="${d / 2 - 3}" y="${h * 0.26}" width="6" height="${h * 0.36}"`),
   );
   s += k.on(
     k.FRONT(x, y + d, e),
@@ -166,7 +168,7 @@ function prefeitura(k: K) {
     for (const v of [5, 25])
       s += on(
         FRONT(0, 44, 44),
-        `<rect class="${win(k, u, 44, 44)}" x="${u}" y="${v}" width="5" height="11" rx="2.5"/>` +
+        win(k, u, 44, 44, `x="${u}" y="${v}" width="5" height="11" rx="2.5"`) +
           `<line class="sill" x1="${u - 0.8}" y1="${v + 11.6}" x2="${u + 5.8}" y2="${v + 11.6}"/>`,
       );
   // Side: two rows of four.
@@ -175,7 +177,7 @@ function prefeitura(k: K) {
       const u = 5 + i * 10;
       s += on(
         SIDE(120, 44, 44),
-        `<rect class="${win(k, 120, 44 - u, 44)}" x="${u}" y="${v}" width="5" height="11" rx="2.5"/>` +
+        win(k, 120, 44 - u, 44, `x="${u}" y="${v}" width="5" height="11" rx="2.5"`) +
           `<line class="sill" x1="${u - 0.8}" y1="${v + 11.6}" x2="${u + 5.8}" y2="${v + 11.6}"/>`,
       );
     }
@@ -249,7 +251,7 @@ function flag(k: K, x: number, y: number, z: number, top: number) {
     k.box(x, y, z + 1.6, 1.2, 1.2, top - z - 1.6) +
     k.on(
       k.FRONT(x + 1.2, y + 1.2, top - 1),
-      `<g class="flag"><path class="flag-cloth" d="M0 0C5 -1.6 10 1.6 17 0V10.5C10 12.1 5 8.9 0 10.5Z"/>` +
+      `<g class="flag moves"><path class="flag-cloth" d="M0 0C5 -1.6 10 1.6 17 0V10.5C10 12.1 5 8.9 0 10.5Z"/>` +
         `<circle class="flag-disc" cx="8.5" cy="5.2" r="2.4"/></g>`,
     ) +
     `<circle class="finial" cx="${fx}" cy="${fy - 1}" r="1.2"/>`

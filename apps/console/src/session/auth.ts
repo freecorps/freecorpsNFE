@@ -1,10 +1,10 @@
 import { createAuthClient } from "better-auth/react";
 import { convexClient, crossDomainClient } from "@convex-dev/better-auth/client/plugins";
-import { emailOTPClient } from "better-auth/client/plugins";
+import { emailOTPClient, twoFactorClient } from "better-auth/client/plugins";
 
 export const authClient = createAuthClient({
   baseURL: import.meta.env.PROD ? window.location.origin : import.meta.env.VITE_CONVEX_SITE_URL,
-  plugins: [convexClient(), crossDomainClient(), emailOTPClient()],
+  plugins: [convexClient(), crossDomainClient(), emailOTPClient(), twoFactorClient()],
 });
 
 // The cross-domain cookie lives in localStorage. Refresh the session when another

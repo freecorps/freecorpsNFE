@@ -1,7 +1,14 @@
 import { createOpenAPI } from "fumadocs-openapi/server";
 import openapi from "../../../../docs/v1.0/openapi.json";
-import { apiGroup, apiGroupOrder, apiOperations, apiSlug, type Spec } from "./openapi.ts";
-import { operationTitles } from "./operation-titles.ts";
+import {
+  apiDescription,
+  apiGroup,
+  apiGroupOrder,
+  apiOperations,
+  apiSlug,
+  type Spec,
+} from "./openapi.ts";
+import { operationMarkdown, type OperationInput } from "./api-markdown.ts";
 
 // API reference generated from docs/v1.0/openapi.json at build time. Each
 // operation becomes its own small OpenAPI document, holding only the schemas
@@ -47,10 +54,15 @@ function operationDocument(path: string, method: string): Document {
     paths: {
       [path]: {
         [method]: {
+          // The summary is the page and sidebar title; the operationId shows under it.
           ...operation,
-          // Page and sidebar title; the operationId shows under it on the page.
-          summary: operationTitle(operation.operationId as string),
-          description: scope ? `Escopo da chave: ${scope}.` : "",
+          // What the operation does, from the contract, then the key's scope.
+          description: [
+            typeof operation.description === "string" ? operation.description : "",
+            scope ? `Escopo da chave: \`${scope}\`.` : "",
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
         },
       },
     },
@@ -63,18 +75,31 @@ function operationDocument(path: string, method: string): Document {
 
 const operations = apiOperations(spec as unknown as Spec);
 
-// Every operation of the contract has a Portuguese title, and every title an
-// operation (operation-titles.ts). Either gap stops the build.
-const titles: Record<string, string> = operationTitles;
-export function operationTitle(operationId: string) {
-  const title = titles[operationId];
-  if (!title) throw new Error(`Operação sem título em operation-titles.ts: ${operationId}`);
-  return title;
+// The operation of a reference page, by its slug (`api/<slug>`), for the search index.
+export const operationBySlug = new Map(operations.map((op) => [apiSlug(op.operationId), op]));
+
+// Plain description of each reference page, by slug: meta description, search
+// result and the previous/next cards. The page body keeps the full Markdown.
+const descriptions = new Map(
+  operations.map((op) => [
+    apiSlug(op.operationId),
+    apiDescription(spec.paths[op.path]![op.method] as { description?: string }, op.method, op.path),
+  ]),
+);
+export function apiPageDescription(slug: string) {
+  const description = descriptions.get(slug);
+  if (!description) throw new Error(`Página da referência sem operação: ${slug}`);
+  return description;
 }
-for (const op of operations) operationTitle(op.operationId);
-for (const id of Object.keys(titles))
-  if (!operations.some((op) => op.operationId === id))
-    throw new Error(`Título de operação fora do contrato: ${id}`);
+
+// The page and sidebar title is the operation's summary in the contract, in
+// Portuguese; contracts:generate already refuses an operation without one, and
+// the build stops here too instead of publishing a page without a title.
+for (const op of operations) {
+  const { summary } = spec.paths[op.path]![op.method]!;
+  if (typeof summary !== "string" || !summary.trim())
+    throw new Error(`Operação sem resumo no contrato: ${op.operationId}`);
+}
 
 export const openapiServer = createOpenAPI({
   input: Object.fromEntries(
@@ -99,4 +124,30 @@ export function apiMeta() {
     title: "Referência da API",
     pages: order.flatMap((group) => [`---${group}---`, ...byGroup.get(group)!]),
   };
+}
+
+// /docs/api/<slug>.md for each operation, from the same document as its page
+// (api-markdown.ts), keyed by its file under /docs like the guides.
+export function apiMarkdownFiles() {
+  return Object.fromEntries(
+    operations.map((op) => {
+      const document = operationDocument(op.path, op.method);
+      const operation = document.paths[op.path]![op.method]!;
+      return [
+        `api/${apiSlug(op.operationId)}.md`,
+        operationMarkdown({
+          // Checked above: every operation has a summary.
+          title: operation.summary as string,
+          operationId: op.operationId,
+          method: op.method,
+          path: op.path,
+          server: document.servers![0]!.url,
+          operation: operation as unknown as OperationInput["operation"],
+          security: document.security as OperationInput["security"],
+          securitySchemes: document.components.securitySchemes as OperationInput["securitySchemes"],
+          schemas: document.components.schemas as OperationInput["schemas"],
+        }),
+      ];
+    }),
+  );
 }

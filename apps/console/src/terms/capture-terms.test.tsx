@@ -134,7 +134,7 @@ describe("Termos da captura fiscal arquivados (#428)", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Termos da captura fiscal" }),
     ).toBeTruthy();
-    expect(screen.getByText(/Termos de 22\/10\/2026, como o console/)).toBeTruthy();
+    expect(screen.getByText(/Termos de 22\/10\/2026, como o painel/)).toBeTruthy();
     expect(screen.getByText("Em vigor para novas ativações")).toBeTruthy();
     expect(screen.getByText(CAPTURE_TERMS_VERSION)).toBeTruthy();
     expect(screen.getByText(CAPTURE_TERMS_SHA256)).toBeTruthy();
@@ -154,7 +154,7 @@ describe("Termos da captura fiscal arquivados (#428)", () => {
     cleanup();
     route.version = "captura-fiscal-1999-01-01";
     render(<CaptureTermsPage />);
-    expect(screen.getByRole("alert").textContent).toContain("Versão dos termos não encontrada.");
+    expect(screen.getByRole("alert").textContent).toContain("Versão dos termos não encontrada");
     expect(
       (screen.getByRole("link", { name: "Ler os termos em vigor" }) as HTMLAnchorElement).pathname,
     ).toBe(`/termos/captura-fiscal/${CAPTURE_TERMS_VERSION}`);

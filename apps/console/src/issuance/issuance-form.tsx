@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
+import { nfseProfileArgs } from "../lib/page-queries";
 import { Link, useParams } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { isCalendarDate } from "../../../../packages/fiscal-nfse/src/dates";
@@ -112,6 +113,7 @@ const describedBy = (id: string, error?: string, help?: unknown, preview?: unkno
 
 export function IssuanceForm({
   scope,
+  contextKey,
   transport,
   onCreated,
   onCancel,
@@ -120,6 +122,8 @@ export function IssuanceForm({
   productionClosed = false,
 }: {
   scope: IssuanceScope;
+  /** The organization's entry key: the profile is the same subscription as Emissões' (#567). */
+  contextKey: string;
   transport: Transport;
   onCreated: (issuanceId: string) => void;
   /** Leaves the form without asking anything ("Descartar"). */
@@ -132,11 +136,10 @@ export function IssuanceForm({
   productionClosed?: boolean;
 }) {
   const { organizationSlug = "" } = useParams({ strict: false });
-  const profile = useQuery(api.nfseProfiles.get, {
-    organizationId: scope.organizationId,
-    companyId: scope.companyId,
-    contextKey: `issuance:${scope.companyId}`,
-  });
+  const profile = useQuery(
+    api.nfseProfiles.get,
+    nfseProfileArgs({ org: { id: scope.organizationId }, contextKey }, scope.companyId),
+  );
   const previous = useQuery(
     api.issuanceConsole.resubmission,
     correction ? { ...scope, issuanceId: correction.issuanceId } : "skip",
@@ -1056,6 +1059,7 @@ function DraftForm({
           title="Emitir NFS-e em produção?"
           description="A nota vai ao fisco e, autorizada, tem validade fiscal. Depois disso, só um cancelamento a desfaz."
           confirmLabel="Pedir emissão"
+          busyLabel="Pedindo emissão…"
           cancelLabel="Revisar"
           tone="primary"
           // The second click of a double click, or the second tap, never decides for the person.

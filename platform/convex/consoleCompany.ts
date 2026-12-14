@@ -1,8 +1,8 @@
 import { companyCapabilities } from "@freecorps/contracts";
 import { v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
-import { query, type QueryCtx } from "./_generated/server";
-import { findCompany } from "./lib/companyAccess";
+import type { Doc } from "./_generated/dataModel";
+import { query } from "./_generated/server";
+import { findCompany, reachableCompanies } from "./lib/companyAccess";
 import { READ_ROLES, WRITE_ROLES } from "./lib/operationAccess";
 import { requireMembership } from "./lib/organizationAccess";
 
@@ -64,8 +64,8 @@ const SOLE_SCAN = 20;
  * the URL nor this browser chose one. Same answer as `context` for that company; `null` when the
  * member can open none or more than one. It answers in the same round trip as `companies.list`,
  * instead of the screen waiting for the whole list before asking `context`. Bounded like the
- * picker's first page: past `SOLE_SCAN` companies or grants it is `null` and the person chooses.
- * Every company found goes through `findCompany`, the same check as `context`.
+ * picker's first page: past `SOLE_SCAN` grants it is `null` and the person chooses. Every grant
+ * found goes through `findCompany` (`reachableCompanies`), the same check as `context`.
  */
 export const sole = query({
   args: { organizationId: v.id("organizations"), contextKey: v.string() },
@@ -74,42 +74,7 @@ export const sole = query({
     const { membership } = await requireMembership(ctx, args.organizationId, {
       archived: "allowed",
     });
-    const ids = await candidateIds(ctx, membership, args.organizationId);
-    if (!ids) return null;
-    const found: Doc<"companies">[] = [];
-    for (const id of ids) {
-      const access = await findCompany(ctx, membership, id);
-      if (access) found.push(access.company);
-      if (found.length > 1) return null;
-    }
-    return found.length === 1 ? answer(found[0]!, membership) : null;
+    const { companies, truncated } = await reachableCompanies(ctx, membership, 1, SOLE_SCAN);
+    return companies.length === 1 && !truncated ? answer(companies[0]!, membership) : null;
   },
 });
-/** The companies the member may see, as `companies.list` reads them; `null` past the bound. */
-async function candidateIds(
-  ctx: QueryCtx,
-  membership: Doc<"memberships">,
-  organizationId: Id<"organizations">,
-): Promise<Id<"companies">[] | null> {
-  if (companyCapabilities(membership.role).manage) {
-    // A manager sees every company of the organization: two rows already mean a choice.
-    const rows = await ctx.db
-      .query("companies")
-      .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
-      .take(2);
-    return rows.map((row) => row._id);
-  }
-  const grants = await ctx.db
-    .query("companyGrants")
-    .withIndex("by_membershipId_and_membershipEpoch_and_active", (q) =>
-      q
-        .eq("membershipId", membership._id)
-        .eq("membershipEpoch", membership.companyAccessEpoch ?? 0)
-        .eq("active", true),
-    )
-    .take(SOLE_SCAN + 1);
-  if (grants.length > SOLE_SCAN) return null;
-  return grants.flatMap((grant) =>
-    grant.organizationId === organizationId ? [grant.companyId] : [],
-  );
-}

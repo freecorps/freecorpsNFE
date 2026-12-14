@@ -48,7 +48,7 @@ aqui na publicação, por `bun run changelog:collect`.
   pagamento. Snapshots anteriores convertem pela data da emissão e montam a
   mesma DPS. O contrato REST vai a 9.0.0: a emissão expõe `exchangeRule` (em
   moeda estrangeira) e `invoiceDate` (quando a regra a usa), e o SDK sobe para
-  0.3.0, ainda não publicado; o SDK 0.2.0 recusa com `INVALID_RESPONSE` toda
+  0.3.0, publicado no npm em 12/12/2026 (#659); o SDK 0.2.0 recusa com `INVALID_RESPONSE` toda
   emissão em moeda estrangeira, inclusive as antigas, e a página da lista que
   traz uma delas, e continua lendo a emissão em reais.
 - A empresa escolhe no perfil NFS-e a regra de câmbio da exportação (#369):

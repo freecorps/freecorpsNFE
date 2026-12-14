@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
+import { actor, documentsFixture } from "../../tests/helpers/documents";
 import { platformTest, signedIn, type PlatformTest } from "../../tests/helpers/platform";
 
 /**
@@ -352,10 +353,13 @@ describe("Início do console", () => {
       issuances: { authorized: 2, processing: 2, rejected: 2, cancelled: 0 },
       received: 4,
       production: null,
-      failedImports: 2,
       partial: false,
     });
-    const kinds = summary.pending.map((item) => [item.kind, item.companyId]);
+    // The pending items and the failed imports come from `alerts`, the bell's query (#569).
+    expect(summary).not.toHaveProperty("pending");
+    const alerts = await s.owner.client.query(api.consoleHome.alerts, args(s.a.organizationId));
+    expect(alerts.failedImports).toBe(2);
+    const kinds = alerts.pending.map((item) => [item.kind, item.companyId]);
     // The certificate comes first; the month's rejected, reconciling and failed work follows.
     expect(kinds[0]).toEqual(["certificate-expiring", s.a.first]);
     expect(kinds).toEqual(
@@ -367,14 +371,14 @@ describe("Início do console", () => {
         ["import-failed", s.a.second],
       ]),
     );
-    expect(summary.pending).toHaveLength(7);
+    expect(alerts.pending).toHaveLength(7);
     expect(
-      summary.pending.find(
+      alerts.pending.find(
         (item) => item.kind === "issuance-rejected" && item.companyId === s.a.first,
       )?.recordId,
     ).toBe(s.records.rejected);
     expect(
-      summary.pending.find((item) => item.kind === "import-failed" && item.companyId === s.a.first)
+      alerts.pending.find((item) => item.kind === "import-failed" && item.companyId === s.a.first)
         ?.recordId,
     ).toBe(s.records.importId);
     // The readiness is by task (#510); the single checklist is gone.
@@ -387,7 +391,9 @@ describe("Início do console", () => {
     for (const actor of [s.operator, s.viewer]) {
       const summary = await actor.client.query(api.consoleHome.summary, args(s.a.organizationId));
       expect(summary.companies.count).toBe(1);
-      expect(new Set(summary.pending.map((item) => item.companyId))).toEqual(new Set([s.a.first]));
+      const alerts = await actor.client.query(api.consoleHome.alerts, args(s.a.organizationId));
+      expect(new Set(alerts.pending.map((item) => item.companyId))).toEqual(new Set([s.a.first]));
+      expect(alerts.failedImports).toBe(1);
       expect(summary.month?.issuances).toEqual({
         authorized: 1,
         processing: 1,
@@ -405,7 +411,9 @@ describe("Início do console", () => {
       args(s.a.organizationId),
     );
     expect(outsider.companies.count).toBe(0);
-    expect(outsider.pending).toEqual([]);
+    expect(
+      (await s.outsider.client.query(api.consoleHome.alerts, args(s.a.organizationId))).pending,
+    ).toEqual([]);
     expect(outsider.month?.received).toBe(0);
     expect(outsider.tasks.import?.steps[0]).toMatchObject({
       state: "blocked",
@@ -415,7 +423,7 @@ describe("Início do console", () => {
       api.consoleHome.summary,
       args(s.a.organizationId),
     );
-    expect(developer).toMatchObject({ month: null, pending: [], tasks: { import: null } });
+    expect(developer).toMatchObject({ month: null, tasks: { import: null } });
     expect(developer).not.toHaveProperty("readiness");
   });
 
@@ -426,10 +434,14 @@ describe("Início do console", () => {
       args(s.b.organizationId),
     );
     expect(other.companies.count).toBe(2);
-    expect(other.pending.length).toBeGreaterThan(0);
-    expect(other.pending.every((item) => [s.b.first, s.b.second].includes(item.companyId))).toBe(
-      true,
+    const otherAlerts = await s.otherOwner.client.query(
+      api.consoleHome.alerts,
+      args(s.b.organizationId),
     );
+    expect(otherAlerts.pending.length).toBeGreaterThan(0);
+    expect(
+      otherAlerts.pending.every((item) => [s.b.first, s.b.second].includes(item.companyId)),
+    ).toBe(true);
     expect(
       await code(s.otherOwner.client.query(api.consoleHome.summary, args(s.a.organizationId))),
     ).toBe("ACCESS_DENIED");
@@ -446,21 +458,19 @@ describe("Início do console", () => {
 
   it("o sino lista as pendências do Início, por papel e empresa, sem sair da organização", async () => {
     const s = await setup();
-    const summary = await s.owner.client.query(api.consoleHome.summary, args(s.a.organizationId));
     const alerts = await s.owner.client.query(api.consoleHome.alerts, args(s.a.organizationId));
-    expect(alerts).toEqual({ pending: summary.pending, total: 7, partial: false });
+    expect(alerts).toMatchObject({ total: 7, failedImports: 2, partial: false });
     for (const actor of [s.operator, s.viewer]) {
       const own = await actor.client.query(api.consoleHome.alerts, args(s.a.organizationId));
       expect(new Set(own.pending.map((item) => item.companyId))).toEqual(new Set([s.a.first]));
-      expect(own.pending).toEqual(
-        (await actor.client.query(api.consoleHome.summary, args(s.a.organizationId))).pending,
-      );
+      expect(own).toMatchObject({ total: 4, failedImports: 1 });
     }
     // No company granted, or a role that reads fiscal work only through integrations: nothing.
     for (const actor of [s.outsider, s.developer])
       expect(await actor.client.query(api.consoleHome.alerts, args(s.a.organizationId))).toEqual({
         pending: [],
         total: 0,
+        failedImports: 0,
         partial: false,
       });
     for (const actor of [s.otherOwner, s.stranger])
@@ -535,15 +545,59 @@ describe("Início do console", () => {
   });
 });
 
+describe("documentos do mês depois de uma reprojeção (#572)", () => {
+  it("conta a nota pelo mês em que chegou, não pelo mês em que foi reprocessada", async () => {
+    const LAST_MONTH = Date.UTC(2026, 8, 1);
+    vi.setSystemTime(LAST_MONTH + 19 * DAY);
+    const f = await documentsFixture();
+    const imported = await f.importXml();
+    const documentId = imported.file.documentId!;
+    const listedAt = () =>
+      f.t.run(
+        async (ctx) =>
+          (await ctx.db.get("fiscalDocuments", documentId as Id<"fiscalDocuments">))!.listedAt,
+      );
+    const arrived = await listedAt();
+    expect(arrived).toBeGreaterThanOrEqual(LAST_MONTH);
+    expect(arrived).toBeLessThan(MONTH_START);
+
+    // In the next month the console asks for the document's projection again, with nothing changed.
+    vi.setSystemTime(NOW);
+    const owner = await actor(f.t, f.scope.organizationId, "owner");
+    await owner.client.mutation(api.documents.rebuild, { ...f.queryScope, documentId });
+    await f.rebuild(documentId);
+    expect(await listedAt()).toBe(arrived);
+
+    const month = async (monthStart: number, asOf: number) =>
+      (
+        await owner.client.query(api.consoleHome.summary, {
+          organizationId: f.scope.organizationId,
+          monthStart,
+          asOf,
+          contextKey,
+        })
+      ).month?.received;
+    expect(await month(MONTH_START, NOW)).toBe(0);
+    expect(await month(LAST_MONTH, MONTH_START - 1)).toBe(1);
+  });
+});
+
 describe("destino depois do login", () => {
   it("abre a organização lembrada só para quem ainda é membro dela", async () => {
     const s = await setup();
     expect(await s.owner.client.query(api.organizations.landing, { remembered: "alfa" })).toEqual({
       slug: "alfa",
+      manageOrganization: true,
+    });
+    // #758: the role goes along, so the console does not open Uso e plano for who cannot use it.
+    expect(await s.viewer.client.query(api.organizations.landing, { remembered: "alfa" })).toEqual({
+      slug: "alfa",
+      manageOrganization: false,
     });
     // Another organization's address does not open it, nor reveal that it exists.
     expect(await s.owner.client.query(api.organizations.landing, { remembered: "beta" })).toEqual({
       slug: "alfa",
+      manageOrganization: true,
     });
     expect(
       await s.stranger.client.query(api.organizations.landing, { remembered: "alfa" }),
@@ -552,7 +606,10 @@ describe("destino depois do login", () => {
 
   it("abre a única organização e manda à lista quando há várias sem lembrança", async () => {
     const s = await setup();
-    expect(await s.owner.client.query(api.organizations.landing, {})).toEqual({ slug: "alfa" });
+    expect(await s.owner.client.query(api.organizations.landing, {})).toEqual({
+      slug: "alfa",
+      manageOrganization: true,
+    });
     await s.t.run((ctx) =>
       ctx.db.insert("memberships", {
         organizationId: s.b.organizationId,
@@ -569,6 +626,7 @@ describe("destino depois do login", () => {
     expect(await s.owner.client.query(api.organizations.landing, {})).toBeNull();
     expect(await s.owner.client.query(api.organizations.landing, { remembered: "beta" })).toEqual({
       slug: "beta",
+      manageOrganization: false,
     });
     expect(await s.stranger.client.query(api.organizations.landing, {})).toBeNull();
     expect(await code(s.t.query(api.organizations.landing, {}))).toBe("UNAUTHENTICATED");
@@ -1209,8 +1267,12 @@ describe("captura em Produção no Início", () => {
           createdAt: listedAt,
         });
     });
-  const pending = (summary: { pending: { kind: string; companyId: string }[] }) =>
-    summary.pending.filter((item) => item.kind.startsWith("capture"));
+  const pending = (alerts: { pending: { kind: string; companyId: string }[] }) =>
+    alerts.pending.filter((item) => item.kind.startsWith("capture"));
+  const alertsOf = (
+    actor: { client: Setup["owner"]["client"] },
+    organizationId: Id<"organizations">,
+  ) => actor.client.query(api.consoleHome.alerts, args(organizationId));
 
   it("conta os documentos de Produção e lista a captura em atenção e a parada há 30 dias", async () => {
     vi.stubEnv("FNFE_CAPTURE_FISCAL", "enabled");
@@ -1233,7 +1295,8 @@ describe("captura em Produção no Início", () => {
     const summary = await s.owner.client.query(api.consoleHome.summary, args(s.a.organizationId));
     expect(summary.month?.received).toBe(4);
     expect(summary.month?.production).toEqual({ received: 2 });
-    expect(pending(summary)).toEqual([
+    const alerts = await alertsOf(s.owner, s.a.organizationId);
+    expect(pending(alerts)).toEqual([
       expect.objectContaining({
         kind: "capture-attention",
         companyId: s.a.first,
@@ -1252,21 +1315,16 @@ describe("captura em Produção no Início", () => {
       }),
     ]);
     // Certificates and captures come before the month's issuances and imports.
-    expect(summary.pending.slice(0, 3).map((item) => item.kind)).toEqual([
+    expect(alerts.pending.slice(0, 3).map((item) => item.kind)).toEqual([
       "certificate-expiring",
       "capture-attention",
       "capture-quiet",
     ]);
-    // The bell lists the same captures, in the same order, without reading the documents.
-    const alerts = await s.owner.client.query(api.consoleHome.alerts, args(s.a.organizationId));
-    expect(alerts.pending).toEqual(summary.pending);
     // 29 days is not yet a pending item.
     await s.t.run((ctx) =>
       ctx.db.patch("captureStreams", quiet, { lastSuccessAt: NOW - 29 * DAY }),
     );
-    expect(
-      pending(await s.owner.client.query(api.consoleHome.summary, args(s.a.organizationId))),
-    ).toHaveLength(1);
+    expect(pending(await alertsOf(s.owner, s.a.organizationId))).toHaveLength(1);
   });
 
   it("diz que a captura em atenção é de uma integração, pelo nome dela (#607)", async () => {
@@ -1288,8 +1346,7 @@ describe("captura em Produção no Início", () => {
       });
       await ctx.db.patch("captureStreams", attention, { projectId });
     });
-    const summary = await s.owner.client.query(api.consoleHome.summary, args(s.a.organizationId));
-    expect(pending(summary)).toEqual([
+    expect(pending(await alertsOf(s.owner, s.a.organizationId))).toEqual([
       expect.objectContaining({
         kind: "capture-attention",
         recordId: attention,
@@ -1311,7 +1368,7 @@ describe("captura em Produção no Início", () => {
       });
       await ctx.db.patch("captureStreams", attention, { projectId });
     });
-    const foreign = await s.owner.client.query(api.consoleHome.summary, args(s.a.organizationId));
+    const foreign = await alertsOf(s.owner, s.a.organizationId);
     expect(pending(foreign)).toEqual([
       expect.objectContaining({
         recordId: attention,
@@ -1332,7 +1389,7 @@ describe("captura em Produção no Início", () => {
       const summary = await actor.client.query(api.consoleHome.summary, args(s.a.organizationId));
       // Granted only the first company: its documents, not the other's attention.
       expect(summary.month?.production).toEqual({ received: 2 });
-      expect(pending(summary)).toEqual([]);
+      expect(pending(await alertsOf(actor, s.a.organizationId))).toEqual([]);
     }
     const outsider = await s.outsider.client.query(
       api.consoleHome.summary,
@@ -1343,14 +1400,16 @@ describe("captura em Produção no Início", () => {
       api.consoleHome.summary,
       args(s.a.organizationId),
     );
-    expect(developer).toMatchObject({ month: null, pending: [] });
+    expect(developer).toMatchObject({ month: null });
+    expect(await alertsOf(s.developer, s.a.organizationId)).toMatchObject({ pending: [] });
+    expect(pending(await alertsOf(s.outsider, s.a.organizationId))).toEqual([]);
     // Another organization sees none of it.
     const other = await s.otherOwner.client.query(
       api.consoleHome.summary,
       args(s.b.organizationId),
     );
     expect(other.month?.production).toBeNull();
-    expect(pending(other)).toEqual([]);
+    expect(pending(await alertsOf(s.otherOwner, s.b.organizationId))).toEqual([]);
   });
 
   it("retirada a liberação, os documentos continuam contados e a captura sai das pendências", async () => {
@@ -1365,14 +1424,12 @@ describe("captura em Produção no Início", () => {
     });
     const summary = await s.owner.client.query(api.consoleHome.summary, args(s.a.organizationId));
     expect(summary.month?.production).toEqual({ received: 2 });
-    expect(pending(summary)).toEqual([]);
+    expect(pending(await alertsOf(s.owner, s.a.organizationId))).toEqual([]);
     // Without the deployment switch every release reads as withdrawn: nothing pending either.
     vi.stubEnv("FNFE_CAPTURE_FISCAL", undefined);
     await released(s, s.a.second);
     await stream(s, s.a.second, { state: "attention", code: "SOURCE_CONSUMPTION_BLOCKED" });
-    expect(
-      pending(await s.owner.client.query(api.consoleHome.summary, args(s.a.organizationId))),
-    ).toEqual([]);
+    expect(pending(await alertsOf(s.owner, s.a.organizationId))).toEqual([]);
   });
 
   it("tarefa de captura: autorizar e iniciar são etapas distintas, por papel e por empresa", async () => {

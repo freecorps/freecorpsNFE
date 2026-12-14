@@ -582,7 +582,9 @@ async function createFixture(browser) {
   await page.getByLabel("E-mail", { exact: true }).fill(fixture.email);
   await page.getByLabel("Senha", { exact: true }).fill(fixture.password);
   await page.getByRole("button", { name: "Criar conta", exact: true }).click();
-  await page.getByText("Se ainda não houver uma conta com este e-mail", { exact: false }).waitFor();
+  await page
+    .getByText("Procure o código de verificação de oito dígitos", { exact: false })
+    .waitFor();
   const mail = await convexCall(admin, "query", "mail:inbox", { email: fixture.email });
   await page.goto(`${baseUrl}/verify-email`);
   await page.getByLabel("E-mail", { exact: true }).fill(fixture.email);
@@ -748,7 +750,7 @@ function specs() {
     tour: [
       ["Empresas", page("/companies", "Empresas")],
       ["Documentos", page("/documents", "Documentos fiscais")],
-      ["Emissão NFS-e", page("/issuances", "Emissão de NFS-e")],
+      ["Emissões NFS-e", page("/issuances", "Emissão de NFS-e")],
       ["Operação e suporte", page("/operations", "Operação e suporte")],
       ["Uso e plano", page("/usage", "Uso e plano")],
       ["Início", page("", "Início")],

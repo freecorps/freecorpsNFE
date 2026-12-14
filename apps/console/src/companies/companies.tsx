@@ -45,7 +45,7 @@ import {
 } from "./company-form";
 import { Grants } from "./company-grants";
 import { CompanyStatus, useCertificatePage } from "./company-status";
-import { formatCep } from "../lib/format";
+import { formatCep, formatDateTimeSeconds } from "../lib/format";
 import { Disclosure } from "../ui/disclosure";
 import { companyTabs, resolveTab, tabSearch, type CompanyTab } from "./company-tabs";
 import {
@@ -138,7 +138,7 @@ function CompanyList({ org, contextKey }: ScopeProps) {
             empty={
               <EmptyState
                 icon="building"
-                title="Nenhuma empresa disponível."
+                title="Nenhuma empresa disponível"
                 description={
                   manager
                     ? "Cadastre sua primeira empresa pelo botão acima ou comece pela demonstração."
@@ -231,13 +231,14 @@ function CompanyContext({ org, contextKey, companyId }: ScopeProps & { companyId
       <Page>
         <div role="alert">
           <PageHeader
-            title="Empresa indisponível."
+            title="Empresa indisponível"
             description="Confira o endereço ou solicite acesso à equipe responsável."
             actions={
               <Link
                 className={buttonClass()}
                 to="/app/$organizationSlug/companies"
                 params={{ organizationSlug: org.slug }}
+                activeOptions={{ exact: true }}
               >
                 Voltar às empresas
               </Link>
@@ -392,7 +393,7 @@ function CompanyEditForm({
         ) : null}
         <ErrorSummary
           id="edit-company-errors"
-          title="O cadastro não foi salvo."
+          title="O cadastro não foi salvo"
           errors={form.errors}
           fields={companyFieldOrder}
           general={form.general}
@@ -573,7 +574,7 @@ function Activity({ org, company, contextKey }: ScopeProps & { company: Company 
           empty={
             <EmptyState
               icon="layers"
-              title="Nenhum evento registrado."
+              title="Nenhum evento registrado"
               description="As alterações desta empresa aparecem aqui."
             />
           }
@@ -588,7 +589,8 @@ function Activity({ org, company, contextKey }: ScopeProps & { company: Company 
               key: "at",
               header: "Quando",
               align: "end",
-              cell: (event) => new Date(event.createdAt).toLocaleString("pt-BR"),
+              // Com segundos: eventos do mesmo minuto ficam em ordem legível.
+              cell: (event) => formatDateTimeSeconds(event.createdAt),
             },
           ]}
         />
@@ -797,6 +799,8 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
             className={buttonClass({ variant: "ghost", size: "sm", className: "company-back" })}
             to="/app/$organizationSlug/companies"
             params={{ organizationSlug: org.slug }}
+            // Sem `exact`, o router marcaria a lista como página atual no detalhe (#658).
+            activeOptions={{ exact: true }}
           >
             <Icon name="arrowLeft" />
             Todas as empresas

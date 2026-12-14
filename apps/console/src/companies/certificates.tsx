@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAction, useMutation, type UsePaginatedQueryReturnType } from "convex/react";
-import { ConvexError } from "convex/values";
+import { messageForError } from "../lib/errors";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import { useAsyncAction } from "../lib/async-action";
+import {
+  RECENT_LOGIN_MESSAGE,
+  RECENT_LOGIN_REQUIRED,
+  useRecentLogin,
+} from "../session/recent-login";
+import { formatDateTime } from "../lib/format";
 import {
   Button,
   Callout,
@@ -33,6 +39,7 @@ const states: Record<Certificate["state"], string> = {
   expired: "Expirado",
 };
 const messages: Record<string, string> = {
+  [RECENT_LOGIN_REQUIRED]: RECENT_LOGIN_MESSAGE,
   CERTIFICATE_INVALID: "Não foi possível abrir o certificado. Confira o arquivo e a senha.",
   CERTIFICATE_IDENTITY:
     "O CNPJ do certificado precisa corresponder ao CNPJ completo desta empresa.",
@@ -45,16 +52,21 @@ const messages: Record<string, string> = {
   CERTIFICATE_KEY_UNAVAILABLE: "O cofre está indisponível. Avise a equipe responsável.",
   CERTIFICATE_UPLOAD_FAILED:
     "Não foi possível concluir o envio. Confira seu acesso e tente novamente.",
-  CERTIFICATE_SIZE: "Use um arquivo PFX de até 256 KiB e uma senha de até 1024 bytes.",
+  CERTIFICATE_SIZE: "Use um arquivo PFX de até 256 KB e uma senha de até 1024 bytes.",
   ACCESS_REVOKED:
     "O acesso de quem enviou o certificado foi alterado. Faça um novo envio autorizado.",
-  RATE_LIMITED: "Muitos envios. Aguarde um minuto antes de tentar novamente.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
+  CERTIFICATE_CHANGED:
+    "Este envio mudou em outra sessão ou seu acesso foi alterado. Selecione o arquivo e envie de novo.",
+  DEMONSTRATION_READ_ONLY:
+    "A empresa de demonstração não recebe certificado. Cadastre a sua empresa para enviar o A1.",
 };
-function errorMessage(error: unknown) {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  const code = data && typeof data === "object" && "code" in data ? String(data.code) : "";
-  return (
-    messages[code] ?? "Não foi possível concluir a ação. Confira seu acesso e tente novamente."
+export function certificateError(error: unknown) {
+  return messageForError(
+    error,
+    messages,
+    "Não foi possível concluir a ação. Confira sua conexão e tente novamente.",
+    "Não foi possível concluir a ação. Confira seu acesso e tente novamente.",
   );
 }
 const MAX_PFX = 262144;
@@ -67,15 +79,16 @@ export function uploadErrors(file: File | null, password: string) {
     errors.pfx = "Use o arquivo A1 com extensão .pfx ou .p12.";
   else if (!file.size) errors.pfx = "O arquivo está vazio. Selecione o arquivo A1 novamente.";
   else if (file.size > MAX_PFX)
-    errors.pfx = `O arquivo tem ${Math.ceil(file.size / 1024)} KiB; o limite é 256 KiB.`;
+    errors.pfx = `O arquivo tem ${Math.ceil(file.size / 1024)} KB; o limite é 256 KB.`;
   if (new TextEncoder().encode(password).length > 1024)
     errors.password = "A senha pode ter até 1024 bytes.";
   return errors;
 }
 function Upload({ org, company }: { org: Organization; company: Company }) {
   const upload = useAction(api.certificateWorker.upload);
+  const { guard, dialog } = useRecentLogin();
   const formRef = useRef<HTMLFormElement>(null);
-  const { busy, error, run, clearError } = useAsyncAction(errorMessage);
+  const { busy, error, run, clearError } = useAsyncAction(certificateError);
   const [fileName, setFileName] = useState(""),
     [errors, setErrors] = useState<{ pfx?: string; password?: string }>({});
   useEffect(() => {
@@ -111,7 +124,8 @@ function Upload({ org, company }: { org: Organization; company: Company }) {
       try {
         bytes = await (file as File).arrayBuffer();
         if (!current()) return;
-        await upload({ organizationId: org.id, companyId: company.id, pfx: bytes, password });
+        const pfx = bytes;
+        await guard(() => upload({ organizationId: org.id, companyId: company.id, pfx, password }));
       } finally {
         if (bytes) new Uint8Array(bytes).fill(0);
       }
@@ -166,7 +180,7 @@ function Upload({ org, company }: { org: Organization; company: Company }) {
                 </span>
               </div>
               <p id="certificate-pfx-help" className="ui-help">
-                Arquivo .pfx ou .p12 de até 256 KiB.
+                Arquivo .pfx ou .p12 de até 256 KB.
               </p>
               {errors.pfx && (
                 <p id="certificate-pfx-error" className="ui-error-text">
@@ -225,6 +239,7 @@ function Upload({ org, company }: { org: Organization; company: Company }) {
           </Button>
         </div>
       </form>
+      {dialog}
     </Card>
   );
 }
@@ -254,7 +269,7 @@ function CertificateRow({
       await revoke({ organizationId: org.id, companyId: company.id, id: cert.id });
       return "";
     } catch (error) {
-      return errorMessage(error);
+      return certificateError(error);
     }
   }
   const canDeactivate =
@@ -295,7 +310,7 @@ function CertificateRow({
         <DescriptionList
           items={[
             { term: "Titular", value: <span className="ui-mono">{cert.metadata.cnpj}</span> },
-            { term: "Validade", value: new Date(cert.metadata.notAfter).toLocaleString("pt-BR") },
+            { term: "Validade", value: formatDateTime(cert.metadata.notAfter) },
             {
               term: "Fingerprint SHA-256",
               value: <code className="ui-mono">{cert.metadata.fingerprint}</code>,
@@ -346,7 +361,7 @@ export function Certificates({
         ) : results.length === 0 ? (
           <EmptyState
             icon="document"
-            title="Nenhum certificado enviado para esta empresa."
+            title="Nenhum certificado enviado para esta empresa"
             description="Envie o arquivo A1 acima. A versão aparece aqui enquanto o servidor valida."
           />
         ) : (

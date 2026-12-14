@@ -147,6 +147,8 @@ const organization = {
   ownerCount: 1,
   closure: null,
   termsOfUse: null,
+  custody: null,
+  idleClosure: null,
   capabilities: {
     manageOrganization: true,
     manageMembers: true,
@@ -435,7 +437,7 @@ it("mudança de membership, revogação e saída fecham na hora as assinaturas d
   await respond();
   expect(screen.getByText("Bia Sintética")).toBeTruthy();
   await act(async () => access.set({ revoked: new Set(["equipe"]) }));
-  expect(screen.getByText("Organização indisponível.")).toBeTruthy();
+  expect(screen.getByText("Organização indisponível")).toBeTruthy();
   expect(client.organizationSubscriptions("org")).toEqual([]);
   expect(screen.queryByText("Bia Sintética")).toBeNull();
 
@@ -446,7 +448,7 @@ it("mudança de membership, revogação e saída fecham na hora as assinaturas d
   expect(screen.getByText("Caio Sintético")).toBeTruthy();
   expect(client.organizationSubscriptions("org2").length).toBeGreaterThan(0);
   await act(async () => access.set({ authenticated: false }));
-  expect(screen.getByText("Entre para continuar.")).toBeTruthy();
+  expect(screen.getByText("Entre para continuar")).toBeTruthy();
   expect(client.organizationSubscriptions("org2")).toEqual([]);
   expect(client.watchers.size).toBe(0);
 });

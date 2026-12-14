@@ -1,14 +1,12 @@
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { expect, it, vi } from "vite-plus/test";
-import { SignedXml } from "xml-crypto";
 import { makeFunctionReference } from "convex/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
-import { accessKeyDigit } from "../../packages/fiscal-core/src/accessKey";
-import { corpusRoot, fixture as corpus } from "../../tests/helpers/nfe-corpus";
+import { nfeNumber } from "../../tests/helpers/nfe-numbered";
 import { fixture as importFixture } from "../../tests/helpers/imports";
 import { fixture as exportFixture } from "../../tests/helpers/export-fixture";
 import { claim, fixture as captureFixture, persist } from "../../tests/helpers/captures";
@@ -35,9 +33,12 @@ import {
  * Conflict surface of `capacityTotals` (#67): N concurrent imports, a capture batch of N notes and
  * two concurrent exports in one organization, through the real flows. convex-test serializes
  * transactions, so this counts what each transaction reads and writes in the table
- * (`transactionLedger`), not conflicts; the deployment's insights show those. The capture run also
- * counts transactions per batch, the measure of #163. With FNFE_CONTENTION_OUT=<file> each run
- * appends its full report as a JSON line.
+ * (`transactionLedger`), not conflicts; the deployment's insights show those. A total is split in
+ * lanes (#579): `hottestLane` is the most transactions that read or wrote one lane, the bound on
+ * how many of them can conflict there, and `wideReads` the transactions that read every lane of a
+ * total. The lane draws follow a fixed seed, so a run is repeatable. The capture run also counts
+ * transactions per batch, the measure of #163. With FNFE_CONTENTION_OUT=<file> each run appends
+ * its full report as a JSON line.
  */
 // Tetos em budget.json: aumentar um pede a label budget-increase na PR.
 const LIMITS = benchmarkLimits("capacityContention", [
@@ -50,6 +51,9 @@ const LIMITS = benchmarkLimits("capacityContention", [
   "exportTransactionsTouchingTotals",
   "exportTotalsWrites",
   "zeroDeltaWrites",
+  "importHottestLane",
+  "captureHottestLane",
+  "exportHottestLane",
 ] as const);
 stubBuildSha("a".repeat(40));
 usePlatformEnvironment({
@@ -60,45 +64,6 @@ usePlatformEnvironment({
 });
 
 const N = 5;
-const KEY = "35260911222333000181550010000000691123456787";
-
-/** `invoice-authorized` as note number `n` of the same issuer: new access key, signed again. */
-function nfeNumber(n: number) {
-  const xml = corpus("invoice-authorized").toString("utf8");
-  const base = `${KEY.slice(0, 25)}${String(n).padStart(9, "0")}${KEY.slice(34, 43)}`;
-  const key = base + accessKeyDigit(base);
-  const nfe = xml
-    .match(/<NFe [\s\S]*<\/NFe>/)![0]
-    .replace(/<Signature[\s\S]*<\/Signature>/, "")
-    .replaceAll(KEY, key)
-    .replace("<nNF>69</nNF>", `<nNF>${n}</nNF>`)
-    .replace(`<cDV>${KEY.at(-1)}</cDV>`, `<cDV>${key.at(-1)}</cDV>`);
-  const ds = "http://www.w3.org/2000/09/xmldsig#",
-    c14n = "http://www.w3.org/TR/2001/REC-xml-c14n-20010315";
-  const signer = new SignedXml({
-    privateKey: readFileSync(new URL("synthetic-signing-key.pem", corpusRoot), "utf8"),
-    publicCert: readFileSync(new URL("synthetic-certificate.pem", corpusRoot), "utf8"),
-    signatureAlgorithm: ds + "rsa-sha1",
-    canonicalizationAlgorithm: c14n,
-  });
-  signer.addReference({
-    xpath: "//*[local-name()='infNFe']",
-    transforms: [ds + "enveloped-signature", c14n],
-    digestAlgorithm: ds + "sha1",
-  });
-  signer.computeSignature(nfe, {
-    location: { reference: "//*[local-name()='NFe']", action: "append" },
-  });
-  const signed = signer.getSignedXml();
-  const digest = /<DigestValue>([^<]+)<\/DigestValue>/.exec(signed)![1]!;
-  return Buffer.from(
-    xml
-      .replace(/<NFe [\s\S]*<\/NFe>/, signed)
-      .replaceAll(KEY, key)
-      .replace(/<digVal>[^<]+<\/digVal>/, `<digVal>${digest}</digVal>`),
-  );
-}
-
 /** Capacity policy on, with room for everything this file does (as in capacityFlows.test.ts). */
 const policyOn = (t: PlatformTest, organizationId: Id<"organizations">) =>
   t.run(async (ctx) => {
@@ -154,7 +119,70 @@ const TOTALS = [
   "by_organizationId_and_period_and_metric",
 ] as const;
 /** What a zero-delta write of `capacityTotals` leaves unchanged. */
-const VALUES = ["committed", "reserved"] as const;
+const VALUES = ["committed", "reserved", "allowance"] as const;
+const LANE_INDEX = "by_organizationId_and_period_and_metric_and_lane";
+
+/** Math.random from a fixed seed (mulberry32), for repeatable lane draws. */
+function seedRandom(seed: number) {
+  let state = seed;
+  return vi.spyOn(Math, "random").mockImplementation(() => {
+    state = (state + 0x6d2b79f5) | 0;
+    let n = Math.imul(state ^ (state >>> 15), 1 | state);
+    n = (n + Math.imul(n ^ (n >>> 7), 61 | n)) ^ n;
+    return ((n ^ (n >>> 14)) >>> 0) / 4294967296;
+  });
+}
+
+/**
+ * Per lane row of `capacityTotals`: the transactions that read it (a range fixed on its lane, or
+ * one over every lane of its total) or wrote it. Two transactions can conflict on the table only
+ * where they meet on a row.
+ */
+function laneSurface(transactions: LedgerTransaction[]) {
+  const totalOf = (doc: Record<string, unknown>) =>
+    JSON.stringify([doc.organizationId, doc.period, doc.metric]);
+  const ids = new Map<string, string>();
+  for (const tx of transactions)
+    for (const w of tx.writes)
+      if (w.table === TOTALS[0] && w.doc && w.doc.metric !== undefined)
+        ids.set(w.id, `${totalOf(w.doc)}#${Number(w.doc.lane ?? 0)}`);
+  const lanes = new Map<string, Set<number>>();
+  const wide = new Map<string, Set<number>>();
+  const add = (map: Map<string, Set<number>>, key: string, seq: number) =>
+    (map.get(key) ?? map.set(key, new Set()).get(key)!).add(seq);
+  let wideReads = 0;
+  for (const tx of transactions) {
+    for (const r of tx.ranges) {
+      if (r.table !== TOTALS[0]) continue;
+      const total = JSON.stringify(r.eq.slice(0, 3));
+      if (r.index === LANE_INDEX && r.eq.length === 4)
+        add(lanes, `${total}#${Number(r.eq[3] ?? 0)}`, tx.seq);
+      else if (r.index === TOTALS[2] && r.eq.length === 3) {
+        wideReads++;
+        add(wide, total, tx.seq);
+      }
+    }
+    for (const w of tx.writes)
+      if (w.table === TOTALS[0] && !w.rolledBack && ids.has(w.id))
+        add(lanes, ids.get(w.id)!, tx.seq);
+  }
+  // A wide read meets every lane of its total, written or not.
+  const totals = new Set(
+    [...lanes.keys()].map((key) => key.split("#")[0]!).concat([...wide.keys()]),
+  );
+  const touching = [...totals].flatMap((total) =>
+    Array.from(
+      { length: 8 },
+      (_, lane) =>
+        new Set([...(lanes.get(`${total}#${lane}`) ?? []), ...(wide.get(total) ?? [])]).size,
+    ),
+  );
+  return {
+    hottestLane: Math.max(0, ...touching),
+    wideReads,
+    laneRows: new Set(ids.values()).size,
+  };
+}
 
 /** The databases convex-test holds: the app's and those of the components `register` mounts. */
 const DATABASES = [
@@ -233,6 +261,7 @@ function report(transactions: LedgerTransaction[], operations: number) {
       zeroDeltaWrites: +(zero / operations).toFixed(2),
     },
     rows: surface.rows.map((r) => ({ ...r, key: JSON.parse(r.key).slice(1).join("/") })),
+    ...laneSurface(transactions),
     capacityAccounts: rowSurface(
       transactions,
       "capacityAccounts",
@@ -267,18 +296,19 @@ function writesByFunctionAndMetric(transactions: LedgerTransaction[]) {
 /** committed + reserved of each `capacityTotals` row, by period/metric. */
 const totals = (t: PlatformTest) =>
   t.run(async (ctx) =>
-    Object.fromEntries(
-      (await ctx.db.query("capacityTotals").collect()).map((row) => [
-        `${row.period}/${row.metric}`,
-        row.committed + row.reserved,
-      ]),
-    ),
+    (await ctx.db.query("capacityTotals").collect()).reduce<Record<string, number>>((sums, row) => {
+      // Every lane of a total adds to it.
+      const key = `${row.period}/${row.metric}`;
+      sums[key] = (sums[key] ?? 0) + row.committed + row.reserved;
+      return sums;
+    }, {}),
   );
 
 async function concurrentImports(policy: boolean) {
   const files = Array.from({ length: N }, (_, i) => nfeNumber(100 + i));
   const f = await importFixture(files[0]!);
   if (policy) await policyOn(f.t, f.scope.organizationId);
+  const random = seedRandom(579);
   const before = await totals(f.t);
   const failed = await failedJobs(f.t);
   const ledger = transactionLedger();
@@ -302,12 +332,13 @@ async function concurrentImports(policy: boolean) {
       for (const w of tx.writes)
         if (w.table === TOTALS[0] && w.doc) {
           const key = `${String(w.doc.period)}/${String(w.doc.metric)}`;
-          seen[key] =
-            (seen[key] ?? 0) +
-            Number(w.doc.committed) +
-            Number(w.doc.reserved) -
-            Number(w.before?.committed ?? 0) -
-            Number(w.before?.reserved ?? 0);
+          // A delete's `doc` is the row before it: what leaves the total.
+          const after = w.op === "delete" ? 0 : Number(w.doc.committed) + Number(w.doc.reserved);
+          const prior =
+            w.op === "delete"
+              ? Number(w.doc.committed) + Number(w.doc.reserved)
+              : Number(w.before?.committed ?? 0) + Number(w.before?.reserved ?? 0);
+          seen[key] = (seen[key] ?? 0) + after - prior;
         }
     for (const key of new Set([...Object.keys(after), ...Object.keys(seen)]))
       expect(seen[key] ?? 0, key).toBe((after[key] ?? 0) - (before[key] ?? 0));
@@ -316,6 +347,7 @@ async function concurrentImports(policy: boolean) {
     return report(ledger.transactions, N);
   } finally {
     ledger.stop();
+    random.mockRestore();
   }
 }
 
@@ -324,6 +356,7 @@ async function concurrentExports(policy: boolean) {
   if (policy) await policyOn(f.t, f.scope.organizationId);
   await settle(f.t);
   const failed = await failedJobs(f.t);
+  const random = seedRandom(579);
   const ledger = transactionLedger();
   try {
     const jobs = await Promise.all(
@@ -338,6 +371,7 @@ async function concurrentExports(policy: boolean) {
     return report(ledger.transactions, jobs.length);
   } finally {
     ledger.stop();
+    random.mockRestore();
   }
 }
 
@@ -371,6 +405,7 @@ async function concurrentCapture(policy: boolean, account: "ready" | "notReady" 
     })),
   });
   const failed = await failedJobs(f.t);
+  const random = seedRandom(579);
   const ledger = transactionLedger();
   try {
     await persist(f, token, bytes);
@@ -391,6 +426,7 @@ async function concurrentCapture(policy: boolean, account: "ready" | "notReady" 
     return report(ledger.transactions, N);
   } finally {
     ledger.stop();
+    random.mockRestore();
   }
 }
 
@@ -712,8 +748,11 @@ it(`${N} concurrent imports in one organization, capacity policy off and on`, as
     LIMITS.importAppTransactions,
   );
   withinLimits(on, LIMITS.importTransactionsTouchingTotals, LIMITS.importTotalsWrites);
-  // The policy only adds reads: what is written does not depend on it.
-  expect(on.totalsWrites).toBe(off.totalsWrites);
+  // The policy adds reads and the allowances it sets aside, never units: with it on, a lane
+  // may also be written to receive its share of the limit.
+  expect(on.totalsWrites).toBeGreaterThanOrEqual(off.totalsWrites);
+  for (const result of [off, on])
+    expect(result.hottestLane).toBeLessThanOrEqual(LIMITS.importHottestLane);
 }, 120_000);
 
 it("2 concurrent exports in one organization, capacity policy off and on", async () => {
@@ -721,8 +760,10 @@ it("2 concurrent exports in one organization, capacity policy off and on", async
   const on = await concurrentExports(true);
   record({ flow: "export", policy: false, ...off });
   record({ flow: "export", policy: true, ...on });
-  for (const result of [off, on])
+  for (const result of [off, on]) {
     withinLimits(result, LIMITS.exportTransactionsTouchingTotals, LIMITS.exportTotalsWrites);
+    expect(result.hottestLane).toBeLessThanOrEqual(LIMITS.exportHottestLane);
+  }
 }, 120_000);
 
 it(`a capture batch of ${N} notes in one organization, capacity policy off and on`, async () => {
@@ -751,7 +792,9 @@ it(`a capture batch of ${N} notes in one organization, capacity policy off and o
     LIMITS.captureAppTransactions,
   );
   withinLimits(on, LIMITS.captureTransactionsTouchingTotals, LIMITS.captureTotalsWrites);
-  expect(on.totalsWrites).toBe(off.totalsWrites);
-  for (const result of [notReady, first, firstOn])
-    expect(result.totalsWrites).toBe(off.totalsWrites);
+  expect(on.totalsWrites).toBeGreaterThanOrEqual(off.totalsWrites);
+  for (const result of [notReady, first]) expect(result.totalsWrites).toBe(off.totalsWrites);
+  expect(firstOn.totalsWrites).toBe(on.totalsWrites);
+  for (const result of [off, on, notReady, first, firstOn])
+    expect(result.hottestLane).toBeLessThanOrEqual(LIMITS.captureHottestLane);
 }, 120_000);

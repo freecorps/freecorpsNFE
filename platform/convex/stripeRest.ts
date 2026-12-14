@@ -4,6 +4,7 @@ import { requirePlatformEnvironment } from "./environment";
 import { decryptSecret } from "./lib/webhookSecrets";
 import { readEnvelope, readCharge, verifyStripeSignature } from "./lib/stripeEvent";
 import { MAX_EVENT_BYTES } from "./lib/stripeValues";
+import { readLimitedText } from "./lib/externalHttp";
 
 /**
  * `POST /v1/stripe/connections/{connectionId}/events` (ADR 0006). The id only selects the
@@ -33,9 +34,9 @@ export const route = httpAction(async (ctx, request) => {
   }
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (declared > MAX_EVENT_BYTES) return answer(413, "EVENT_TOO_LARGE");
-  const body = await request.text();
-  if (new TextEncoder().encode(body).byteLength > MAX_EVENT_BYTES)
-    return answer(413, "EVENT_TOO_LARGE");
+  // The declared length is only a shortcut: the cap holds on the bytes read, before the signature.
+  const body = await readLimitedText(request, MAX_EVENT_BYTES);
+  if (body === null) return answer(413, "EVENT_TOO_LARGE");
   const secret = await decryptSecret(target.secret, `stripe:${target.id}`);
   const signature = await verifyStripeSignature(
     body,

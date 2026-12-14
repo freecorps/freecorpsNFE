@@ -1,6 +1,6 @@
+import { commonMessages, messageForError } from "../lib/errors";
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -9,6 +9,11 @@ import { TermsText } from "../terms/capture-terms";
 import { formatDateTime, formatIsoDate } from "../lib/format";
 import { ActionFailure } from "../lib/product-components";
 import { Button, Callout, Checkbox, ConfirmDialog } from "../ui";
+import {
+  RECENT_LOGIN_MESSAGE,
+  RECENT_LOGIN_REQUIRED,
+  useRecentLogin,
+} from "../session/recent-login";
 
 export type IssuanceReleaseStatus = FunctionReturnType<typeof api.issuanceFiscal.status>;
 
@@ -48,12 +53,22 @@ export const issuanceReleaseMessages: Record<string, string> = {
   ISSUANCE_DEMONSTRATION_DENIED: "A empresa de demonstração não emite NFS-e.",
   NFSE_PROFILE_REQUIRED: "Configure o perfil de emissão NFS-e da empresa antes de ativar.",
   ORGANIZATION_CLOSED: "A organização está encerrada.",
-  RATE_LIMITED: "Muitas tentativas seguidas. Espere um pouco e tente de novo.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
+  [RECENT_LOGIN_REQUIRED]: RECENT_LOGIN_MESSAGE,
 };
 export const issuanceReleaseText = (code: string) =>
-  issuanceReleaseMessages[code] ?? "Não foi possível concluir. Tente de novo.";
+  Object.hasOwn(issuanceReleaseMessages, code)
+    ? issuanceReleaseMessages[code]!
+    : Object.hasOwn(commonMessages, code)
+      ? commonMessages[code]!
+      : "Não foi possível concluir. Tente novamente.";
 const errorMessage = (e: unknown) =>
-  issuanceReleaseText(e instanceof ConvexError ? String(e.data?.code) : "");
+  messageForError(
+    e,
+    issuanceReleaseMessages,
+    "Não foi possível concluir. Confira sua conexão e tente novamente.",
+    "Não foi possível concluir. Tente novamente.",
+  );
 
 /** What stays after the issuance is turned off, in every notice that says so. */
 const KEPT =
@@ -95,6 +110,7 @@ export function IssuanceRelease({
 }) {
   const enable = useMutation(api.issuanceFiscal.enable),
     disable = useMutation(api.issuanceFiscal.disable);
+  const { guard, dialog } = useRecentLogin();
   const [accepted, setAccepted] = useState(false),
     [busy, setBusy] = useState(false),
     // A new object per refusal: the same message twice still takes the focus again.
@@ -111,7 +127,7 @@ export function IssuanceRelease({
     setBusy(true);
     setFailure(null);
     try {
-      await enable({ organizationId, companyId, terms: status.terms });
+      await guard(() => enable({ organizationId, companyId, terms: status.terms }));
       setAccepted(false);
     } catch (e) {
       setFailure({ message: errorMessage(e) });
@@ -278,6 +294,7 @@ export function IssuanceRelease({
           <Callout tone="danger">{failure?.message}</Callout>
         </ActionFailure>
       </form>
+      {dialog}
     </div>
   );
 }

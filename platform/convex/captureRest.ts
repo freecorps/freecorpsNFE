@@ -42,7 +42,7 @@ export const dispatch = internalMutation({
   },
 });
 export const route = jsonRoute({ notFound: "Conexão não encontrada." }, async (input) => {
-  if (!input.route) return deny("NOT_FOUND");
+  if (!input.route) return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
   const body = input.route.value.body as {
     companyId: string;
     action: "activate" | "sync" | "pause" | "resume";
@@ -87,7 +87,7 @@ export const recover = internalMutation({
   },
 });
 export const recoverRoute = jsonRoute({ notFound: "Conexão não encontrada." }, async (input) => {
-  if (!input.route) return deny("NOT_FOUND");
+  if (!input.route) return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
   const body = input.route.value.body as { companyId: string; accessKey: string };
   const data = await input.ctx.runMutation(internal.captureRest.recover, {
     keyHash: input.keyHash,

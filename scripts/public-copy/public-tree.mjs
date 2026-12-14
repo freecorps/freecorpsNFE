@@ -700,7 +700,7 @@ export const findingAllowlist = [
   // Decisão 1 de 28/10: o login fica onde o processo exige uma pessoa nomeada
   // e o código o lê; no resto da cópia, o mantenedor é citado pelo papel.
   ...[
-    [".github/CODEOWNERS", 73, "Dono dos caminhos que o GitHub pede para revisar"],
+    [".github/CODEOWNERS", 74, "Dono dos caminhos que o GitHub pede para revisar"],
     [
       "deploy/issuance-gate.json",
       2,
@@ -731,6 +731,21 @@ export const findingAllowlist = [
       1,
       "Pessoa a quem o alerta de workflow que não iniciou é atribuído",
     ],
+    [
+      ".github/workflows/uptime-monitor.yml",
+      1,
+      "Pessoa a quem o alerta de site fora do ar é atribuído",
+    ],
+    [
+      ".github/workflows/deploy-alert.yml",
+      1,
+      "Pessoa a quem o alerta de deploy vermelho é atribuído",
+    ],
+    [
+      ".github/workflows/ci-alert.yml",
+      1,
+      "Pessoa a quem o alerta de CI vermelho na main é atribuído",
+    ],
     // A LGPD (art. 41, §1º) exige divulgar a identidade do encarregado.
     [
       "docs/termos/arquivo/politica-de-privacidade-2026-11-01.md",
@@ -744,6 +759,16 @@ export const findingAllowlist = [
     ],
     [
       "docs/termos/arquivo/politica-de-privacidade-2026-12-09.md",
+      1,
+      "Encarregado identificado na política de privacidade publicada",
+    ],
+    [
+      "docs/termos/arquivo/politica-de-privacidade-2026-12-11.md",
+      1,
+      "Encarregado identificado na política de privacidade publicada",
+    ],
+    [
+      "docs/termos/arquivo/politica-de-privacidade-2026-12-13.md",
       1,
       "Encarregado identificado na política de privacidade publicada",
     ],

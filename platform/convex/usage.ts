@@ -66,6 +66,7 @@ export const restAdmissionScope = internalQuery({
     v.null(),
     v.object({
       organizationId: v.id("organizations"),
+      keyId: v.id("apiKeys"),
       actor: v.string(),
       expiresAt: v.number(),
       chargeReads: v.boolean(),
@@ -82,6 +83,7 @@ export const restAdmissionScope = internalQuery({
     }
     return {
       organizationId: key.organizationId,
+      keyId: key._id,
       actor: `key:${key._id}`,
       expiresAt: key.expiresAt,
       chargeReads: await capacityPolicy(ctx),
@@ -308,7 +310,7 @@ async function countedKeys(ctx: QueryCtx, organizationId: Id<"organizations">) {
     const bound: string | null = below;
     const row: Doc<"usageTotals"> | null = await ctx.db
       .query("usageTotals")
-      .withIndex("by_organizationId_and_period_and_metric_and_environment", (q) =>
+      .withIndex("by_organizationId_and_period_and_metric_and_environment_and_lane", (q) =>
         bound === null
           ? q.eq("organizationId", organizationId)
           : q.eq("organizationId", organizationId).lt("period", bound),

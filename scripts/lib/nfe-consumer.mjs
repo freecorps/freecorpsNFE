@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { processNfe, deriveFiscalSituation, distribute } from "@freecorps/fiscal-nfe";
 import { distribute as distributeSubpath } from "@freecorps/fiscal-nfe/distribution";
 import { DANFE_GENERATOR_VERSION, renderDanfe } from "@freecorps/fiscal-nfe/danfe";
+import { distributeCte } from "@freecorps/fiscal-nfe/cte-distribution";
 import { gzipSync } from "node:zlib";
 import { proveExcludedEvents } from "./nfe-situation-proof.mjs";
 const base = new URL("./corpus/", import.meta.url);
@@ -58,6 +59,21 @@ const first = await distribute(input),
 assert.deepEqual(first, second);
 assert.equal(calls, 2);
 assert.deepEqual(Buffer.from(first.envelopes[0].xml), summary);
+// The `./cte-distribution` subpath of the installed package validates against its own catalog (#688).
+const cte = await distributeCte({
+  cnpj: "00000000000191",
+  uf: "35",
+  environment: "sandbox",
+  nsu: "0",
+  credential: { synthetic: true },
+  transport: async (request) => {
+    assert.match(request.body, /<cUFAutor>35<\/cUFAutor>/);
+    return Buffer.from(
+      `<retDistDFeInt xmlns="http://www.portalfiscal.inf.br/cte" versao="1.00"><tpAmb>2</tpAmb><verAplic>synthetic</verAplic><cStat>137</cStat><xMotivo>Nenhum documento localizado</xMotivo><dhResp>2026-12-11T12:00:00</dhResp><ultNSU>000000000000000</ultNSU><maxNSU>000000000000000</maxNSU></retDistDFeInt>`,
+    );
+  },
+});
+assert.deepEqual([cte.status, cte.envelopes.length], ["137", 0]);
 // The `./danfe` subpath of the installed package renders a PDF from the synthetic authorized NF-e.
 const invoice = readFileSync(
   new URL(manifest.cases.find((c) => c.id === "invoice-authorized").path, base),

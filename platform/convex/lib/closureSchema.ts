@@ -40,7 +40,6 @@ export const closureTables = {
     billingStopFailed: v.optional(v.object({ at: v.number(), code: v.string() })),
   })
     .index("by_organizationId", ["organizationId"])
-    .index("by_state", ["state"])
     .index("by_billingStopFailed_at", ["billingStopFailed.at"]),
   // A fiscal inspection, lawsuit or formal request of an authority keeps the conserved classes
   // of the organization past the guard. The reference points to the restricted register of D02;

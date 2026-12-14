@@ -1,9 +1,10 @@
+import { errorCode, messageForError } from "../lib/errors";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
-import { useQuery } from "../lib/convex-query";
+import { useOperation } from "../operations/use-operation";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import {
@@ -212,7 +213,7 @@ export function recoveryStatus(op: Operation, production: boolean, now: number):
       return {
         tone: "warning",
         label: "Indisponível",
-        text: `${s.Of} recusou a consulta${result.status ? ` (código ${result.status})` : ""}. Tente de novo mais tarde; se a recusa se repetir, fale com o suporte da Freecorps e informe o id da operação.`,
+        text: `${s.Of} recusou a consulta${result.status ? ` (código ${result.status})` : ""}. Tente novamente mais tarde; se a recusa se repetir, fale com o suporte da Freecorps e informe o id da operação.`,
         accessKey,
         pending: false,
       };
@@ -263,9 +264,11 @@ function stopped(op: Operation, production: boolean): RecoveryStatus {
 
 /** Refusal of the request itself, before any operation. */
 function requestFailure(error: unknown, production: boolean): string {
-  const code = error instanceof ConvexError ? String(error.data?.code) : "";
+  const code = errorCode(error);
   if (code === "ACCESS_DENIED" || code === "SCOPE_DENIED")
     return "Somente Operador, Administrador ou Proprietário recupera uma NF-e pela chave. Nada foi enviado.";
+  if (code === "INVALID_REQUEST")
+    return "Confira a chave de acesso: 44 dígitos, com dígito verificador válido. Nada foi enviado.";
   if (code === "NOT_FOUND")
     return "A captura desta empresa não foi encontrada neste ambiente. Recarregue a página; nada foi enviado.";
   if (code === "CAPTURE_PLAN_REQUIRED" || code === "PLAN_REQUIRED")
@@ -273,7 +276,12 @@ function requestFailure(error: unknown, production: boolean): string {
   return (
     integrationRecordMessage(error) ??
     captureFailureText(code, production) ??
-    "Não foi possível pedir a recuperação. Confira sua conexão e tente de novo: a mesma chave reaproveita o pedido, sem duplicar."
+    messageForError(
+      error,
+      {},
+      "Não foi possível pedir a recuperação. Confira sua conexão e tente novamente: a mesma chave reaproveita o pedido, sem duplicar.",
+      "O servidor recusou a recuperação. Recarregue a página e tente novamente; nada foi enviado.",
+    )
   );
 }
 
@@ -461,7 +469,7 @@ function Followed({
   org: UsageOrg;
   onClose: () => void;
 }) {
-  const operation = useQuery(api.operations.get, { operationId });
+  const operation = useOperation(operationId);
   const now = useNow(operation?.nextAttemptAt ?? null);
   const production = scope.environment === "production";
   const status = operation === undefined ? null : recoveryStatus(operation, production, now);

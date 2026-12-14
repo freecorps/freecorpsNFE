@@ -253,7 +253,11 @@ describe("Termos de uso no console (#586)", () => {
     await expect(org.command("before")).resolves.toEqual({ ...before, reused: true });
     expect(publicError(new ConvexError({ code: "TERMS_OF_USE_REQUIRED" }))).toMatchObject({
       status: 403,
-      error: { code: "SCOPE_DENIED", retryable: false },
+      error: {
+        code: "SCOPE_DENIED",
+        retryable: false,
+        message: expect.stringContaining("Um proprietário aceita no painel."),
+      },
     });
     // Reading goes on, for every role; only the owner accepts.
     expect(

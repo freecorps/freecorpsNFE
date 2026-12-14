@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ErrorBoundary } from "../lib/route-errors";
+import { messageForError } from "../lib/errors";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { ConvexError } from "convex/values";
@@ -13,12 +14,24 @@ import {
   CopyButton,
   DownloadFeedback,
   OriginLabel,
+  originLabel,
   ScopeSteps,
   useListPosition,
   useTicketDownload,
 } from "../lib/product-components";
 import { CompanyContext, useCompanyChoice } from "../companies/company-context";
+import { usePrewarm } from "../lib/prewarm";
+import {
+  ISSUANCES_PAGE_SIZE,
+  companyScope,
+  firstPageArgs,
+  issuanceContextArgs,
+  issuanceListArgs,
+  issuanceReleaseArgs,
+  nfseProfileArgs,
+} from "../lib/page-queries";
 import { IssuanceForm, SimulatorTip } from "./issuance-form";
+import { CompetenceExport } from "./competence-export";
 import {
   ProductionNote,
   ProductionSummary,
@@ -216,7 +229,7 @@ const targetShort: Record<string, string> = {
 };
 const transportShort: Record<Transport, string> = {
   simulated: "Simulada",
-  "producao-restrita": "Produção restrita",
+  "producao-restrita": "Homologação",
   producao: "Produção",
 };
 
@@ -338,6 +351,38 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
   // issuance, released in the console; a production deployment serves only its own.
   const environment: ProductEnvironment =
     deployment.environment === "production" ? "production" : chosen;
+  // `IssuanceWork` waits for the server to confirm the company, then for the issuance context
+  // before the list: each step was one more round trip (#564). Its first queries are asked here,
+  // for the company of the URL, this browser or `sole`, so they travel with the confirmation. A
+  // company the member cannot open answers only the confirmation, which says so; nothing below
+  // is shown for it, and the server checks access on every query.
+  // Not for a company refused (`null`) or that the role cannot read: the page shows no work then.
+  const early =
+    deployment.confirmed &&
+    choice.candidate &&
+    choice.company !== null &&
+    choice.company?.canRead !== false
+      ? companyScope(org.id, choice.candidate as Id<"companies">, environment)
+      : null;
+  const siteProduction = environment === "production" && deployment.environment === "sandbox";
+  usePrewarm(api.issuanceConsole.context, early ? issuanceContextArgs(early) : "skip");
+  usePrewarm(
+    api.issuanceConsole.list,
+    // On the site's Produção the list waits for the release, which may say there is none.
+    early && !detail && search.view !== "new" && !siteProduction
+      ? firstPageArgs(issuanceListArgs(early), ISSUANCES_PAGE_SIZE)
+      : "skip",
+  );
+  usePrewarm(
+    api.nfseProfiles.get,
+    early && org.capabilities.operateDocuments
+      ? nfseProfileArgs({ org, contextKey }, early.companyId)
+      : "skip",
+  );
+  usePrewarm(
+    api.issuanceFiscal.status,
+    early && siteProduction ? issuanceReleaseArgs(early) : "skip",
+  );
   return (
     <Page>
       {detail ? null : (
@@ -370,6 +415,7 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
             // Another company or environment is another context: its list and form start over.
             key={`${contextKey}:${company.id}:${environment}`}
             org={org}
+            contextKey={contextKey}
             scope={{ ...scope, environment }}
             search={search}
             change={change}
@@ -425,23 +471,22 @@ function useNarrow(query = "(max-width: 640px)") {
 
 export function IssuanceWork({
   org,
+  contextKey,
   scope,
   search,
   change,
   actions,
 }: {
   org: Organization;
+  /** The organization's entry key, shared by the company's NFS-e profile everywhere (#567). */
+  contextKey: string;
   scope: IssuanceScope;
   search: IssuanceSearch;
   change: (search: IssuanceSearch, options?: { resetScroll?: boolean }) => void;
   /** Action area of the list's page header. */
   actions: HTMLElement | null;
 }) {
-  const selection = useQuery(api.issuanceConsole.context, {
-    organizationId: org.id,
-    company: scope.companyId,
-    environment: scope.environment,
-  });
+  const selection = useQuery(api.issuanceConsole.context, issuanceContextArgs(scope));
   // Filters and the issuance being corrected live here, so opening a detail and coming back
   // keeps them (the route has no search parameters for them).
   const [filters, setFilters] = useState<IssuanceFilters>(noFilters);
@@ -453,7 +498,7 @@ export function IssuanceWork({
   const siteProduction = scope.environment === "production" && deployment.environment === "sandbox";
   const release = useQuery(
     api.issuanceFiscal.status,
-    siteProduction ? { organizationId: scope.organizationId, companyId: scope.companyId } : "skip",
+    siteProduction ? issuanceReleaseArgs(scope) : "skip",
   );
   // With the release not holding (withdrawn, blocked or cut), "Nova emissão" and "Pedir emissão"
   // say so; the release card above says why.
@@ -467,13 +512,7 @@ export function IssuanceWork({
   const mayIssue = selection ? selection.canIssue : org.capabilities.operateDocuments;
   const profile = useQuery(
     api.nfseProfiles.get,
-    mayIssue
-      ? {
-          organizationId: scope.organizationId,
-          companyId: scope.companyId,
-          contextKey: `issuance:${scope.companyId}`,
-        }
-      : "skip",
+    mayIssue ? nfseProfileArgs({ org, contextKey }, scope.companyId) : "skip",
   );
   if (selection === undefined || (siteProduction && release === undefined))
     return <SkeletonBlock label="Carregando a empresa…" lines={2} />;
@@ -500,9 +539,9 @@ export function IssuanceWork({
         <div role="note">
           <Callout tone="warning">
             <p>
-              <strong>Produção restrita.</strong> As DPS desta empresa vão ao fisco de verdade, no
-              ambiente de homologação, assinadas com o certificado A1 da empresa. As notas não têm
-              validade fiscal, mas números e respostas ficam registrados no fisco.
+              <strong>Homologação.</strong> As DPS desta empresa vão ao fisco de verdade, na
+              homologação (produção restrita), assinadas com o certificado A1 da empresa. As notas
+              não têm validade fiscal, mas números e respostas ficam registrados no fisco.
             </p>
           </Callout>
         </div>
@@ -565,6 +604,7 @@ export function IssuanceWork({
               {search.view === "new" && canIssue ? (
                 <IssuanceForm
                   scope={scope}
+                  contextKey={contextKey}
                   transport={transport}
                   correction={correction}
                   org={org}
@@ -669,9 +709,7 @@ function ProfileMissing({ org, companyId }: { org: Organization; companyId: stri
 }
 
 const integrationNote = (origin: Row["origin"]) =>
-  origin.kind === "integration"
-    ? `Integração${origin.integration ? ` ${origin.integration}` : ""}`
-    : null;
+  origin.kind === "integration" ? originLabel(origin) : null;
 function rejectionCode(row: Row) {
   if (row.state !== "rejected") return null;
   return row.rejections[0]?.code ?? (row.code ? codeLabel(row.code) : null);
@@ -710,10 +748,8 @@ function IssuanceList({
   const { invalid, args } = filterArgs(filters);
   const list = usePaginatedQuery(
     api.issuanceConsole.list,
-    invalid ? "skip" : { ...scope, ...args },
-    {
-      initialNumItems: 20,
-    },
+    invalid ? "skip" : issuanceListArgs(scope, args),
+    { initialNumItems: ISSUANCES_PAGE_SIZE },
   );
   useFiscalRead(scope.organizationId, list.status !== "LoadingFirstPage" && !invalid);
   const narrow = useNarrow();
@@ -830,6 +866,10 @@ function IssuanceList({
           Somente leitura: proprietários, administradores e operadores pedem emissões e
           cancelamentos.
         </p>
+      )}
+      {/* A chave descarta o retorno de um pedido anterior ao trocar de empresa ou ambiente. */}
+      {profileMissing ? null : (
+        <CompetenceExport key={`${scope.companyId}:${scope.environment}`} scope={scope} />
       )}
       <Card label="Filtros de emissões">
         <FilterFrame narrow={narrow} filtered={filtered}>
@@ -1405,8 +1445,9 @@ const cancelMessages: Record<string, string> = {
 export function cancelError(error: unknown) {
   const data: unknown = error instanceof ConvexError ? error.data : null;
   const code = data && typeof data === "object" && "code" in data ? String(data.code) : "";
+  // Sessão, acesso e plano vêm da tabela comum; um código fora dela aparece para o suporte.
   return code
-    ? (cancelMessages[code] ?? `O servidor recusou o cancelamento (${code}).`)
+    ? messageForError(error, cancelMessages, "", `O servidor recusou o cancelamento (${code}).`)
     : "Não foi possível confirmar o pedido. Envie de novo: a mesma tentativa não cancela duas vezes.";
 }
 

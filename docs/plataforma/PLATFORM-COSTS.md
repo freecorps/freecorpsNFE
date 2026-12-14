@@ -33,6 +33,16 @@ frio, a transição e a custódia fria de organizações abertas da
 [ADR 0009](../adr/0009-custodia-fria-de-organizacoes-abertas.md). A conta
 anterior fica na [versão de 09/12/2026](https://github.com/freecorps/freecorpsNFE/blob/ba4a29268826c19b9693ce877e788c8150398fde/docs/plataforma/PLATFORM-COSTS.md).
 
+Em 11/12/2026, o dono do projeto decidiu, na
+[#708](https://github.com/freecorps/freecorpsNFE/issues/708), que o plano
+sem custo passa a se chamar **Sandbox** e deixa de incluir a Produção, e que a
+entrada em Produção é o **Essencial**, de R$ 50,00 por mês, com as cotas e a
+capacidade do antigo Gratuito. As menções abaixo a "Gratuito" são o
+envelope de custo desse tamanho de plano e valem para os dois: o Sandbox segue
+subsidiado (R$ 17,00), e o Essencial paga o próprio custo (conta em
+[Resultado condicional com um bucket](#resultado-condicional-com-um-bucket)).
+Os textos datados acima ficam como foram escritos.
+
 Em 29/10/2026, o dono do projeto decidiu reduzir o banco quente em vez de
 espaçar o backup: o conteúdo derivado do XML vai para blobs imutáveis, e as
 notas de organizações ativas ficam quentes por 3 meses no Gratuito e 12 nos
@@ -260,17 +270,17 @@ conjunta de tributos e pagamento, sem afirmar alíquota real. A infraestrutura
 recebe 25% de contingência. Nenhuma franquia compartilhada é descontada outra
 vez por cliente; o crédito de franquia no modelo é zero.
 
-| Orçamento interno mensal                          |  Gratuito | Intermediário |  Grande |
-| ------------------------------------------------- | --------: | ------------: | ------: |
-| Arquivos acumulados                               |   128 MiB |       512 MiB |   2 GiB |
-| Banco lógico                                      |    32 MiB |        64 MiB | 256 MiB |
-| Chamadas Convex, incluindo internas e reatividade |    10 mil |       100 mil | 500 mil |
-| Actions                                           | 0,25 GB-h |        5 GB-h | 20 GB-h |
-| I/O da aplicação, além do backup                  |      1 GB |         10 GB |   20 GB |
-| E-mails                                           |        10 |           100 |     500 |
-| Runner e logs, US$                                |      0,20 |          1,00 |    3,00 |
-| Suporte-alvo, R$                                  |         0 |            12 |      50 |
-| Fixo rateado, R$                                  |         2 |            10 |      30 |
+| Orçamento interno mensal                          | Sandbox e Essencial | Intermediário |  Grande |
+| ------------------------------------------------- | ------------------: | ------------: | ------: |
+| Arquivos acumulados                               |             128 MiB |       512 MiB |   2 GiB |
+| Banco lógico                                      |              32 MiB |        64 MiB | 256 MiB |
+| Chamadas Convex, incluindo internas e reatividade |              10 mil |       100 mil | 500 mil |
+| Actions                                           |           0,25 GB-h |        5 GB-h | 20 GB-h |
+| I/O da aplicação, além do backup                  |                1 GB |         10 GB |   20 GB |
+| E-mails                                           |                  10 |           100 |     500 |
+| Runner e logs, US$                                |                0,20 |          1,00 |    3,00 |
+| Suporte-alvo, R$                                  |                   0 |            12 |      50 |
+| Fixo rateado, R$                                  |                   2 |            10 |      30 |
 
 São envelopes para medir, sem cotas secretas que impeçam a entrega anunciada.
 O rateio deve reconciliar com a parcela corporativa efetiva, sem multiplicar
@@ -297,21 +307,31 @@ objetos pequenos, verificação e restaurações podem excedê-la. Medir esse cu
 
 ### Resultado condicional com um bucket
 
-| Resultado mensal, R$ salvo indicação                |    Gratuito | Intermediário | Grande |
-| --------------------------------------------------- | ----------: | ------------: | -----: |
-| Infraestrutura, US$                                 |        1,58 |          7,01 |  23,14 |
-| Operação na base, com contingência, suporte e fixos |       14,83 |         78,94 | 268,00 |
-| Operação em estresse                                |      16,80* |         87,70 | 296,93 |
-| Receita após 15% de deduções                        | Sem receita |        126,65 | 424,15 |
-| Saldo na base                                       |      -14,83 |         47,71 | 156,15 |
-| Saldo em estresse                                   |      -16,80 |         38,95 | 127,22 |
-| Margem na base sobre a receita bruta                | Sem receita |         32,0% |  31,3% |
-| Margem em estresse                                  | Sem receita |         26,1% |  25,5% |
+| Resultado mensal, R$ salvo indicação                |     Sandbox | Essencial | Intermediário | Grande |
+| --------------------------------------------------- | ----------: | --------: | ------------: | -----: |
+| Infraestrutura, US$                                 |        1,58 |      1,58 |          7,01 |  23,14 |
+| Operação na base, com contingência, suporte e fixos |       14,83 |     14,83 |         78,94 | 268,00 |
+| Operação em estresse                                |      16,80* |    16,80* |         87,70 | 296,93 |
+| Receita após 15% de deduções                        | Sem receita |     42,50 |        126,65 | 424,15 |
+| Saldo na base                                       |      -14,83 |     27,67 |         47,71 | 156,15 |
+| Saldo em estresse                                   |      -16,80 |     25,70 |         38,95 | 127,22 |
+| Margem na base sobre a receita bruta                | Sem receita |     55,3% |         32,0% |  31,3% |
+| Margem em estresse                                  | Sem receita |     51,4% |         26,1% |  25,5% |
 
 *O custo exato é R$ 16,8030583304. O catálogo reserva R$ 17,00 de subsídio
-mensal (`monthlySubsidyCents`); o script compara antes de arredondar. O
-Gratuito segue subsidiado: custa R$ 14,83 por mês na base e R$ 16,80 no
-estresse, sem receita e sem aporte.
+mensal (`monthlySubsidyCents`) ao Sandbox; o script compara antes de
+arredondar. O Sandbox segue subsidiado: custa R$ 14,83 por mês na base e
+R$ 16,80 no estresse, sem receita e sem aporte.
+
+A coluna do Essencial (#708) é aritmética sobre os valores acima, sem rodar de
+novo o script: o plano tem as mesmas cotas e a mesma capacidade do antigo
+Gratuito, então o envelope de custo é o mesmo, e a receita é R$ 50,00 menos os
+15% de deduções (R$ 42,50). O Essencial não recebe subsídio. A tarifa do
+cartão nacional do Stripe (3,99% + R$ 0,39, R$ 2,39 sobre R$ 50,00) cabe
+dentro dessas deduções. A conta não prova margem: o Essencial guarda a nota
+quente por 12 meses, e o modelo mede o banco lógico inteiro quente; a economia
+da camada fria e o custo da guarda de 12 meses para esse tamanho seguem sem
+medição.
 
 As metas pagas são 25% na base e 20% no estresse. Sem a amortização, o
 Intermediário fica R$ 10,46 abaixo do teto de custo da base e R$ 9,15 abaixo
@@ -368,7 +388,7 @@ Esses registros não foram medidos.
 
 ### Subsídio, adesão, upgrade e Personalizado
 
-Reservar ao Gratuito no máximo 10% da margem positiva recebida após custos e
+Reservar ao Sandbox (o antigo Gratuito, que a #708 separou da Produção) no máximo 10% da margem positiva recebida após custos e
 provisões, dentro da capacidade realmente financiada. Com os R$ 17,00 do
 catálogo, seriam quatro Intermediários na base ou cinco no estresse por
 Gratuito; dois Grandes em ambos. Essas relações dependem das hipóteses de
@@ -418,12 +438,12 @@ O aceite comercial não liga a política. Sem o aporte, ligar o catálogo na
 valores, que `plans:configure` grava em `platformPlanSettings` com evidência
 ([BILLING.md](BILLING.md#janela-de-admissão)):
 
-| Valor                       | Campo              | O que limita                                          |
-| --------------------------- | ------------------ | ----------------------------------------------------- |
-| Estoque de arquivos         | `filesBytes`       | Soma dos arquivos reservados por todas as admissões   |
-| Estoque de banco            | `databaseBytes`    | Soma do banco lógico reservado por todas as admissões |
-| Subsídio mensal do Gratuito | `freeMonthlyCents` | Verba mensal total; cada Gratuito reserva R$ 17,00    |
-| Janela de admissão          | `admissionsUntil`  | Até quando a primeira reserva e o upgrade são aceitos |
+| Valor                      | Campo              | O que limita                                          |
+| -------------------------- | ------------------ | ----------------------------------------------------- |
+| Estoque de arquivos        | `filesBytes`       | Soma dos arquivos reservados por todas as admissões   |
+| Estoque de banco           | `databaseBytes`    | Soma do banco lógico reservado por todas as admissões |
+| Subsídio mensal do Sandbox | `freeMonthlyCents` | Verba mensal total; cada Sandbox reserva R$ 17,00     |
+| Janela de admissão         | `admissionsUntil`  | Até quando a primeira reserva e o upgrade são aceitos |
 
 Os três orçamentos saem da parcela da franquia corporativa e do caixa que o
 freecorpsNFE reserva, com a folga operacional de 30% e sem contar a mesma

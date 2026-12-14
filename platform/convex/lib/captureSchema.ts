@@ -149,6 +149,8 @@ export const captureTables = {
     createdAt: v.number(),
   })
     .index("by_streamId", ["streamId"])
+    // The console's last queries (#571) read back from now to the tenth query start.
+    .index("by_streamId_and_createdAt", ["streamId", "createdAt"])
     .index("by_streamId_and_action_and_createdAt", ["streamId", "action", "createdAt"]),
   /**
    * Current fiscal capture release per company on a sandbox-based deployment (ADR 0007, §2 and
@@ -255,6 +257,8 @@ export const captureTables = {
     organizationId: v.id("organizations"),
     companyId: v.id("companies"),
     streamId: v.optional(v.id("captureStreams")),
+    /** The operation of an `operation_paused` or `operation_stalled` alert (#667). */
+    operationId: v.optional(v.id("operations")),
     kind: captureAlertKind,
     /** What makes the alert unique: a repeated finding finds the same key and adds nothing. */
     key: v.string(),
@@ -266,6 +270,11 @@ export const captureTables = {
     delivery: captureAlertDelivery,
     /** When the e-mail was handed to the provider, for the hourly ceiling. */
     sentAt: v.optional(v.number()),
+    /**
+     * E-mails handed to the provider for this alert (#693): 1 after the first, 2 after the one
+     * retry of a `failed` delivery. Absent before the first, and on alerts older than the retry.
+     */
+    attempts: v.optional(v.number()),
     createdAt: v.number(),
   })
     .index("by_key", ["key"])

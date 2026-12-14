@@ -1,0 +1,207 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
+import type { Organization } from "../organizations/organizations";
+import type { BillingOverview } from "./plans-billing";
+import { Hire } from "./hire";
+
+const state = vi.hoisted(() => ({
+  calls: [] as Array<{ name: string; args: unknown }>,
+  results: {} as Record<string, () => Promise<unknown>>,
+  navigate: vi.fn(),
+}));
+vi.mock("convex/react", () => ({
+  useAction: (fn: Parameters<typeof getFunctionName>[0]) => {
+    const name = getFunctionName(fn);
+    return (args: unknown) => {
+      state.calls.push({ name, args });
+      return (state.results[name] ?? (() => Promise.resolve(null)))();
+    };
+  },
+}));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => state.navigate,
+  Link: ({
+    to,
+    params,
+    className,
+    children,
+  }: {
+    to: string;
+    params: { organizationSlug: string };
+    className?: string;
+    children: ReactNode;
+  }) => (
+    <a className={className} href={to.replace("$organizationSlug", params.organizationSlug)}>
+      {children}
+    </a>
+  ),
+}));
+
+const owner = { id: "org-one", slug: "loja", name: "Loja Exemplo", role: "owner" } as Organization;
+const NOV_10 = Date.UTC(2026, 10, 10, 12);
+function overview(patch: Partial<BillingOverview> = {}): BillingOverview {
+  return {
+    card: true,
+    account: null,
+    checkout: null,
+    reviews: [],
+    plan: null,
+    planStartsAt: null,
+    catalog: true,
+    annualEnabled: false,
+    subscriptionTerm: false,
+    annualBlocked: false,
+    changesAt: null,
+    ...patch,
+  };
+}
+const assign = vi.fn();
+beforeEach(() => {
+  vi.stubGlobal("location", { search: "", assign });
+});
+afterEach(() => {
+  cleanup();
+  state.calls = [];
+  state.results = {};
+  state.navigate.mockReset();
+  assign.mockReset();
+});
+type Props = Partial<Parameters<typeof Hire>[0]>;
+const show = (props: Props = {}) =>
+  render(
+    <Hire
+      org={owner}
+      data={overview()}
+      tier="intermediate"
+      cycle="monthly"
+      back={undefined}
+      {...props}
+    />,
+  );
+const pay = () => screen.getByRole("button", { name: "Pagar com cartão no Stripe" });
+
+it("mostra o plano, o preço e leva ao Stripe, que volta à etapa", async () => {
+  state.results["billing:checkout"] = () =>
+    Promise.resolve({ url: "https://checkout.stripe.com/c/pay/cs_1" });
+  show();
+  expect(
+    screen.getByRole("heading", { name: "Falta o pagamento do Intermediário mensal" }),
+  ).toBeTruthy();
+  expect(screen.getByText("R$ 149,00, no pagamento")).toBeTruthy();
+  expect(screen.getByText("R$ 149,00 por mês, renovado no mesmo dia e horário")).toBeTruthy();
+  expect(
+    screen.getByRole("link", { name: "Continuar no Sandbox por enquanto" }).getAttribute("href"),
+  ).toBe("/app/loja");
+  await act(async () => {
+    fireEvent.click(pay());
+  });
+  expect(state.calls).toEqual([
+    {
+      name: "billing:checkout",
+      args: {
+        organizationId: "org-one",
+        tier: "intermediate",
+        key: expect.any(String),
+        back: "contratar",
+      },
+    },
+  ]);
+  expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_1");
+});
+
+it("o anual pede o ciclo, e uma falha do Stripe repete a mesma chave", async () => {
+  state.results["billing:checkout"] = () =>
+    Promise.reject(new ConvexError({ code: "BILLING_UNAVAILABLE" }));
+  show({ data: overview({ annualEnabled: true }), tier: "large", cycle: "annual" });
+  expect(screen.getByText("R$ 4.990,00 por ano, renovado no mesmo dia e horário")).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(pay());
+  });
+  expect(screen.getByRole("alert").textContent).toContain("O Stripe não respondeu");
+  await act(async () => {
+    fireEvent.click(pay());
+  });
+  const [first, second] = state.calls.map((call) => call.args as { key: string; cycle: string });
+  expect(first).toMatchObject({ tier: "large", cycle: "annual", back: "contratar" });
+  expect(second!.key).toBe(first!.key);
+  expect(assign).not.toHaveBeenCalled();
+});
+
+it("o cancelamento no Stripe avisa que nada foi cobrado e oferece pagar de novo", () => {
+  show({ back: "cancelado" });
+  expect(screen.getByRole("status").textContent).toBe("Pagamento não concluído. Nada foi cobrado.");
+  expect(pay()).toBeTruthy();
+});
+
+it("de volta do Stripe, confere uma vez, espera a confirmação e então abre Uso e plano", () => {
+  const view = show({ back: "retorno" });
+  expect(screen.getByText("Esperando a confirmação do Stripe…")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Pagar com cartão no Stripe" })).toBeNull();
+  expect(state.calls).toEqual([{ name: "billing:refresh", args: { organizationId: "org-one" } }]);
+  expect(state.navigate).not.toHaveBeenCalled();
+  // The webhook grants the plan; the subscription brings it here.
+  view.rerender(
+    <Hire
+      org={{ ...owner }}
+      data={overview({ plan: { tier: "intermediate", endsAt: NOV_10 } })}
+      tier="intermediate"
+      cycle="monthly"
+      back="retorno"
+    />,
+  );
+  expect(state.navigate).toHaveBeenCalledWith({
+    to: "/app/$organizationSlug/usage",
+    params: { organizationSlug: "loja" },
+    search: {},
+    replace: true,
+  });
+  expect(state.calls.filter((call) => call.name === "billing:refresh")).toHaveLength(1);
+});
+
+it("um pagamento em análise não promete o plano", () => {
+  show({
+    back: "retorno",
+    data: overview({
+      reviews: [{ source: "event", code: "AMOUNT_MISMATCH", amountCents: 14900, createdAt: 1 }],
+    } as Partial<BillingOverview>),
+  });
+  expect(screen.getByText("Pagamento em análise pela equipe")).toBeTruthy();
+  expect(screen.queryByText("Esperando a confirmação do Stripe…")).toBeNull();
+});
+
+it("sem cartão, com plano pago ou com um pagamento aberto, não oferece outro Checkout", () => {
+  show({ data: overview({ card: false }) });
+  expect(
+    screen.getByRole("heading", { name: "O Intermediário mensal não pode ser contratado agora" }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Pagar com cartão no Stripe" })).toBeNull();
+  cleanup();
+  show({ cycle: "annual" });
+  expect(
+    screen.getByRole("heading", { name: "O Intermediário anual não pode ser contratado agora" }),
+  ).toBeTruthy();
+  cleanup();
+  show({ data: overview({ plan: { tier: "essential", endsAt: NOV_10 } }) });
+  expect(screen.getByRole("heading", { name: "Esta organização já tem plano pago" })).toBeTruthy();
+  cleanup();
+  show({
+    data: overview({
+      checkout: {
+        tier: "intermediate",
+        cycle: "monthly",
+        kind: "start",
+        grantCents: 14900,
+        url: "https://checkout.stripe.com/c/pay/cs_open",
+        expiresAt: NOV_10,
+      },
+    } as Partial<BillingOverview>),
+  });
+  expect(screen.getByRole("link", { name: "Continuar no Stripe" }).getAttribute("href")).toBe(
+    "https://checkout.stripe.com/c/pay/cs_open",
+  );
+  expect(state.calls).toEqual([]);
+});

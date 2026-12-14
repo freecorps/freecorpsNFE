@@ -6,7 +6,12 @@ import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { generateApiKeySecret, hashApiKey } from "./lib/apiKeyCrypto";
 import { keyInput, keySummary, secretOnce } from "./lib/projectValues";
-import { boundedPagination, deny, limitOrganizationAction } from "./lib/organizationAccess";
+import {
+  boundedPagination,
+  deny,
+  limitOrganizationAction,
+  requireRecentLogin,
+} from "./lib/organizationAccess";
 import {
   integrationAudit,
   projectGrant,
@@ -97,6 +102,7 @@ export const store = internalMutation({
     );
     if (project.state !== "active") deny("PROJECT_DISABLED");
     validateScopes(membership, args.scopes);
+    await requireRecentLogin(ctx);
     const now = Date.now();
     if (
       !Number.isSafeInteger(args.expiresAt) ||

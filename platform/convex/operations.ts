@@ -1,3 +1,4 @@
+import { denyIdempotencyKey } from "./lib/publicErrors";
 import { v, type Infer } from "convex/values";
 import { commitCapacity, releaseCapacity } from "./lib/capacityCore";
 import { makeFunctionReference } from "convex/server";
@@ -9,8 +10,7 @@ import { certificatePin } from "./lib/certificateValues";
 import { certificateUsable } from "./lib/certificateAccess";
 import schema from "./schema";
 import { requireActivePlan, rateUsage, acquireUsageLease, recordUsage } from "./lib/usageCore";
-import { completeImport } from "./lib/webhookOutbox";
-import { releaseBatchNotes, releasePendingNote } from "./lib/importCore";
+import { releaseBatchNotes, releasePendingNote, scheduleImportCompletion } from "./lib/importCore";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { deny, requireUser } from "./lib/organizationAccess";
 import { keyAccess, humanAccess, memberAccess, projectAccess } from "./lib/operationAccess";
@@ -40,11 +40,19 @@ import {
   summary,
   waitOperation,
 } from "./lib/operationCore";
+import {
+  OPERATION_STALL_GRACE,
+  RECOVERY_SWEEP_CONTINUE,
+  RECOVERY_SWEEP_INTERVAL,
+  raiseOperationAlert,
+  recoverySweepRow,
+} from "./lib/operationRecovery";
 import { isSiteCaptureQuery, siteCapturePin } from "./lib/siteCapture";
 import { isCaptureProcessing } from "./lib/captureValues";
 // Usage keys use the operation's first ID (ADR 0009, §5, item 5): the same after a rehydration.
 import { firstId } from "./lib/coldArchiveOrigin";
 import { requireTermsOfUse } from "./lib/termsOfUse";
+import { redactedError } from "./lib/chainGuard";
 
 /** Internal ingress for domain mutations. Task references and the request are constructed by the server. */
 export const reserve = internalMutation({
@@ -80,8 +88,8 @@ export const reserve = internalMutation({
       const { membership, accessVersion } = await memberAccess(ctx, args, true);
       human = { sourceMembershipId: membership._id, sourceAccessVersion: accessVersion };
     }
-    if (!/^[\x21-\x7e]{1,128}$/.test(args.key) || !/^[a-z][a-z0-9_.-]{0,79}$/.test(args.task.name))
-      deny("INVALID_REQUEST");
+    if (!/^[\x21-\x7e]{1,128}$/.test(args.key)) denyIdempotencyKey(args.key);
+    if (!/^[a-z][a-z0-9_.-]{0,79}$/.test(args.task.name)) deny("INVALID_REQUEST");
     let request: string, identity: string;
     try {
       request = canonicalRequest(args.request);
@@ -354,7 +362,7 @@ export const recordOutcome = internalMutation({
       if (op.task.workload === "import") await releaseBatchNotes(ctx, op.organizationId, op._id);
       if (file) {
         await releasePendingNote(ctx, op.organizationId, file._id);
-        await completeImport(ctx, file.importId);
+        await scheduleImportCompletion(ctx, file.importId);
       }
     } else {
       const notBefore = result.notBefore;
@@ -472,18 +480,146 @@ export const recoverOne = internalMutation({
     return null;
   },
 });
+/**
+ * Recovers at most one batch of operations past their recovery date, as their watchdog would
+ * (#667). One found more than `OPERATION_STALL_GRACE` late had its watchdog stop: it raises an
+ * `operation_stalled` alert, once per generation and date, before being recovered. `recover`
+ * never repeats an effect that may have left: a `calling` or uncertain attempt goes to
+ * reconciliation, or pauses with `RECONCILIATION_REQUIRED` without a reconciler, and work still
+ * pending in the pool is only observed. A recovered operation leaves the window, so a second
+ * sweep finds nothing to do.
+ *
+ * Each operation is recovered in its own subtransaction (`recoverOne`): one whose recovery throws
+ * (an unexpected record) is rolled back alone, moved one sweep interval ahead so it never holds
+ * the head of the index, logged and alerted once per generation (`RECOVERY_FAILED`); the others
+ * go on.
+ */
 export const recoverBatch = internalMutation({
   args: {},
   returns: v.number(),
   handler: async (ctx) => {
+    const now = Date.now();
     const batch = await ctx.db
       .query("operations")
-      .withIndex("by_recoveryAt", (q) => q.gt("recoveryAt", 0).lte("recoveryAt", Date.now()))
+      .withIndex("by_recoveryAt", (q) => q.gt("recoveryAt", 0).lte("recoveryAt", now))
       .take(RECOVERY_BATCH);
-    for (const op of batch) await recover(ctx, op);
+    for (const op of batch) {
+      const stalled = op.recoveryAt! < now - OPERATION_STALL_GRACE;
+      if (stalled)
+        console.warn(
+          JSON.stringify({
+            type: "operation_stalled",
+            operationId: op._id,
+            organizationId: op.organizationId,
+            state: op.state,
+            stage: op.stage,
+            lateMs: now - op.recoveryAt!,
+          }),
+        );
+      // One alert per incident: the stall once its recovery went through, or the failure, which
+      // already says the operation is stuck.
+      try {
+        await ctx.runMutation(internal.operations.recoverOne, { operationId: op._id });
+        if (stalled) await raiseOperationAlert(ctx, op, "operation_stalled", op.code);
+      } catch (thrown) {
+        await ctx.db.patch("operations", op._id, { recoveryAt: now + RECOVERY_SWEEP_INTERVAL });
+        console.error(
+          JSON.stringify({
+            type: "operation_recovery_error",
+            operationId: op._id,
+            organizationId: op.organizationId,
+            error: redactedError(thrown),
+          }),
+        );
+        await raiseOperationAlert(ctx, op, "operation_stalled", "RECOVERY_FAILED");
+      }
+    }
     return batch.length;
   },
 });
+/**
+ * The error of a failed recovery for the log: its name and the start of its message, cut before
+ * any quoted or structured value a validator may echo from the record, with CNPJ-shaped digits and
+ * any run of 11 or more digits (CPF, access key) masked. One bounded line.
+ */
+/**
+ * One run of the recovery sweep (#667, `lib/operationRecovery.ts`). The batch runs as a
+ * subtransaction with its own limits: a failure rolls back only it, the run still schedules the
+ * next one and logs `operation_recovery_error`, so the chain never stops in silence. It stops by
+ * itself once no operation has a recovery date; scheduling one arms it again.
+ */
+export const sweep = internalMutation({
+  args: { generation: v.number() },
+  returns: v.null(),
+  handler: async (ctx, { generation }) => {
+    const row = await recoverySweepRow(ctx);
+    if (!row || row.generation !== generation) return null;
+    const next = generation + 1;
+    let recovered: number | null = null;
+    let error = "";
+    try {
+      recovered = await ctx.runMutation(
+        internal.operations.recoverBatch,
+        {},
+        {
+          transactionLimits: SWEEP_LIMITS,
+        },
+      );
+    } catch (thrown) {
+      error = redactedError(thrown);
+    }
+    // The other self-rescheduling chains (#679): one whose run is gone is armed again. Its own
+    // subtransaction, so a failure here never undoes the recovery above.
+    try {
+      await ctx.runMutation(
+        internal.chainInspection.inspect,
+        {},
+        { transactionLimits: INSPECTION_LIMITS },
+      );
+    } catch (thrown) {
+      console.error(
+        JSON.stringify({
+          type: "chain_inspection_error",
+          generation,
+          error: redactedError(thrown),
+        }),
+      );
+    }
+    // A monitor chain keeps the sweep too (#679): its inspection is the only way back for a
+    // monitor whose next evaluation is gone, and a monitor has no request that would re-arm it.
+    const pending =
+      recovered === null ||
+      recovered === RECOVERY_BATCH ||
+      (await ctx.db
+        .query("operations")
+        .withIndex("by_recoveryAt", (q) => q.gt("recoveryAt", 0))
+        .first()) !== null ||
+      (await ctx.db.query("operationalMonitorRuns").first()) !== null;
+    const failingSince = recovered === null ? (row.failingSince ?? generation) : undefined;
+    const scheduledId = pending
+      ? await ctx.scheduler.runAfter(
+          recovered === RECOVERY_BATCH ? RECOVERY_SWEEP_CONTINUE : RECOVERY_SWEEP_INTERVAL,
+          internal.operations.sweep,
+          { generation: next },
+        )
+      : undefined;
+    await ctx.db.patch("operationRecovery", row._id, {
+      generation: next,
+      scheduledId,
+      sweptAt: Date.now(),
+      failingSince,
+    });
+    if (failingSince !== undefined)
+      console.error(
+        JSON.stringify({ type: "operation_recovery_error", generation, failingSince, error }),
+      );
+    return null;
+  },
+});
+/** What one batch may consume: twenty recoveries with their audit, schedules and alerts. */
+const SWEEP_LIMITS = { documentsRead: 4000, documentsWritten: 1000, functionsScheduled: 200 };
+/** What one inspection of the other chains may consume: two pages of 50 and their re-arms. */
+const INSPECTION_LIMITS = { documentsRead: 1000, documentsWritten: 300, functionsScheduled: 110 };
 export const onComplete = internalMutation({
   args: vOnCompleteArgs(v.object({ operationId: v.id("operations"), generation: v.number() })),
   returns: v.null(),
@@ -505,10 +641,10 @@ export const get = query({
   args: { operationId: v.id("operations") },
   returns: operationSummary,
   handler: async (ctx, args) => {
-    await requireUser(ctx);
+    const user = await requireUser(ctx);
     const op = await ctx.db.get("operations", args.operationId);
     if (!op) return deny("NOT_FOUND");
-    await humanAccess(ctx, op, false);
+    await humanAccess(ctx, op, false, { user });
     return summary(op);
   },
 });
@@ -549,10 +685,10 @@ export const control = mutation({
   args: { operationId: v.id("operations"), action: controlKind, expectedGeneration: v.number() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requireUser(ctx);
+    const user = await requireUser(ctx);
     const op = await ctx.db.get("operations", args.operationId);
     if (!op) return deny("NOT_FOUND");
-    const user = await humanAccess(ctx, op, true);
+    await humanAccess(ctx, op, true, { user });
     await controlOperation(ctx, op, args.action, args.expectedGeneration, user._id);
     return null;
   },

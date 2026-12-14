@@ -13,25 +13,30 @@ const target = {
 };
 const policy =
   "connect-src 'self' https://backend.example.com wss://backend.example.com https://api.example.com;";
+/** What `operatorSummary:deployment` answers to the deploy key on the hosted site. */
+const deployment = (change: object = {}) => ({
+  status: "ok",
+  sha,
+  appEnv: "installation",
+  productEnv: "sandbox",
+  fiscalEnv: "disabled",
+  issuanceFiscal: "disabled",
+  captureFiscal: "disabled",
+  ...change,
+});
 function fixture(frontendRevisions = [sha]) {
   const request = vi.fn<typeof fetch>(async (input) => {
     const url = input instanceof Request ? input.url : String(input);
-    if (url.endsWith("/health"))
-      return Response.json({
-        status: "ok",
-        sha,
-        appEnv: "installation",
-        productEnv: "sandbox",
-        fiscalEnv: "disabled",
-        issuanceFiscal: "disabled",
-      });
+    if (url.endsWith("/health")) return Response.json({ status: "ok", sha });
     if (url.endsWith("/build.json"))
       return Response.json({ sha: frontendRevisions.shift() ?? sha, environment: "installation" });
     return new Response('<div id="root"></div>', {
       headers: { "content-type": "text/html", "content-security-policy": policy },
     });
   });
-  const query = vi.fn(async () => []);
+  const query = vi.fn(async (path: string): Promise<unknown> =>
+    path === "operatorSummary:deployment" ? deployment() : [],
+  );
   const pause = vi.fn(async () => {});
   return { request, query, pause };
 }
@@ -69,15 +74,8 @@ it.each(["disabled", "enabled"])(
   "aceita o backend que informa issuanceFiscal %s: o site emite com a chave ligada (ADR 0013)",
   async (issuanceFiscal) => {
     const f = fixture();
-    f.request.mockResolvedValueOnce(
-      Response.json({
-        status: "ok",
-        sha,
-        appEnv: "installation",
-        productEnv: "sandbox",
-        fiscalEnv: "disabled",
-        issuanceFiscal,
-      }),
+    f.query.mockImplementation(async (path) =>
+      path === "operatorSummary:deployment" ? deployment({ issuanceFiscal }) : [],
     );
     expect(await publish(f)).toMatchObject({ state: "validated", phase: "complete" });
   },
@@ -130,48 +128,8 @@ it.each([
   [Response.json({ sha: "invalid" }), "INVALID_RESPONSE"],
   [new Response("private", { status: 401 }), "AUTH_FAILED"],
   [new Response("private", { status: 404 }), "HTTP_ERROR"],
-  [
-    Response.json({
-      sha,
-      status: "ok",
-      appEnv: "installation",
-      productEnv: "production",
-      fiscalEnv: "disabled",
-    }),
-    "ENVIRONMENT_MISMATCH",
-  ],
-  [
-    Response.json({
-      sha: previous,
-      status: "ok",
-      appEnv: "installation",
-      productEnv: "sandbox",
-      fiscalEnv: "production",
-    }),
-    "ENVIRONMENT_MISMATCH",
-  ],
-  [
-    Response.json({
-      sha,
-      status: "ok",
-      appEnv: "installation",
-      productEnv: "sandbox",
-      fiscalEnv: "disabled",
-      issuanceFiscal: "production",
-    }),
-    "ENVIRONMENT_MISMATCH",
-  ],
-  // Strict since #198, PR 6: the hosted sandbox has reported the field since #300.
-  [
-    Response.json({
-      sha,
-      status: "ok",
-      appEnv: "installation",
-      productEnv: "sandbox",
-      fiscalEnv: "disabled",
-    }),
-    "ENVIRONMENT_MISMATCH",
-  ],
+  [Response.json({ sha, status: "misconfigured" }), "ENVIRONMENT_MISMATCH"],
+  [Response.json({ sha, status: "ok", appEnv: "validation" }), "ENVIRONMENT_MISMATCH"],
 ] as const)("recusa respostas inválidas sem repetir o smoke (%s)", async (response, code) => {
   const f = fixture();
   f.request.mockResolvedValueOnce(response);
@@ -212,26 +170,24 @@ it("identifica a API pública no recibo quando só ela falha", async () => {
 });
 
 it.each([
-  { issuanceFiscal: "production" },
-  { issuanceFiscal: "" },
-  { issuanceFiscal: undefined },
-  { productEnv: "production" },
-  { fiscalEnv: "production" },
-])("recusa a API pública que não serve o mesmo site (%o)", async (change) => {
+  { status: "misconfigured", sha },
+  // A Worker pointed at validation, which may serve the same revision from main.
+  {
+    status: "ok",
+    sha,
+    appEnv: "validation",
+    productEnv: "sandbox",
+    fiscalEnv: "disabled",
+    issuanceFiscal: "disabled",
+  },
+])("recusa a API pública que não responde como o site (%o)", async (body) => {
   const f = fixture();
   const request = f.request.getMockImplementation()!;
   f.request.mockImplementation(async (input, init) => {
     if (
       (input instanceof Request ? input.url : String(input)) === "https://rest.example.com/health"
     )
-      return Response.json({
-        status: "ok",
-        sha,
-        appEnv: "installation",
-        productEnv: "sandbox",
-        fiscalEnv: "disabled",
-        ...change,
-      });
+      return Response.json(body);
     return request(input, init);
   });
   const receipt = await publish(f, false, { ...target, api: "https://rest.example.com" });
@@ -242,35 +198,66 @@ it.each([
   expect(f.pause).not.toHaveBeenCalled();
 });
 
-it("aceita a API pública com issuanceFiscal disabled", async () => {
+it("aceita a API pública que serve a mesma revisão", async () => {
   const to = { ...target, api: "https://rest.example.com" };
   // The console's CSP has to name the API address too, so the whole smoke can pass.
   const csp = policy.replace(";", " https://rest.example.com;");
-  for (const extra of [{ issuanceFiscal: "disabled" }]) {
+  const f = fixture();
+  const request = f.request.getMockImplementation()!;
+  const api = vi.fn();
+  f.request.mockImplementation(async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (url === "https://rest.example.com/health") {
+      api();
+      return Response.json({ status: "ok", sha });
+    }
+    if (!url.endsWith("/health") && !url.endsWith("/build.json"))
+      return new Response('<div id="root"></div>', {
+        headers: { "content-type": "text/html", "content-security-policy": csp },
+      });
+    return request(input, init);
+  });
+  expect(await publish(f, false, to)).toMatchObject({ state: "validated" });
+  expect(api).toHaveBeenCalled();
+});
+
+it.each([
+  [{ sha: previous }, "ENVIRONMENT_MISMATCH"],
+  [{ appEnv: "validation" }, "ENVIRONMENT_MISMATCH"],
+  [{ productEnv: "production" }, "ENVIRONMENT_MISMATCH"],
+  [{ fiscalEnv: "production" }, "ENVIRONMENT_MISMATCH"],
+  [{ issuanceFiscal: "production" }, "ENVIRONMENT_MISMATCH"],
+  // Strict since #198, PR 6: the hosted sandbox has reported the field since #300.
+  [{ issuanceFiscal: undefined }, "ENVIRONMENT_MISMATCH"],
+] as const)(
+  "confere o perfil pela deploy key e recusa o que não é o site (%o)",
+  async (change, code) => {
     const f = fixture();
-    const request = f.request.getMockImplementation()!;
-    const api = vi.fn();
-    f.request.mockImplementation(async (input, init) => {
-      const url = input instanceof Request ? input.url : String(input);
-      if (url === "https://rest.example.com/health") {
-        api();
-        return Response.json({
-          status: "ok",
-          sha,
-          appEnv: "installation",
-          productEnv: "sandbox",
-          fiscalEnv: "disabled",
-          ...extra,
-        });
-      }
-      if (!url.endsWith("/health") && !url.endsWith("/build.json"))
-        return new Response('<div id="root"></div>', {
-          headers: { "content-type": "text/html", "content-security-policy": csp },
-        });
-      return request(input, init);
+    f.query.mockImplementation(async (path) =>
+      path === "operatorSummary:deployment" ? deployment(change) : [],
+    );
+    expect(await publish(f)).toMatchObject({
+      state: "partial",
+      diagnostic: { phase: "environment", service: "backend", code },
     });
-    expect(await publish(f, false, to)).toMatchObject({ state: "validated" });
-    expect(api).toHaveBeenCalled();
+    expect(f.pause).not.toHaveBeenCalled();
+  },
+);
+
+it("separa falha de leitura e resposta inválida do perfil", async () => {
+  for (const [answer, code] of [
+    [() => Promise.reject(new Error("secret credential")), "QUERY_FAILED"],
+    [() => Promise.resolve(null), "INVALID_RESPONSE"],
+  ] as const) {
+    const f = fixture();
+    f.query.mockImplementation(async (path) =>
+      path === "operatorSummary:deployment" ? answer() : [],
+    );
+    const receipt = await publish(f);
+    expect(receipt).toMatchObject({
+      diagnostic: { phase: "environment", service: "backend", code },
+    });
+    expect(JSON.stringify(receipt)).not.toContain("secret");
   }
 });
 
@@ -313,7 +300,8 @@ it("distingue indisponibilidade, resposta inválida e crons ativos", async () =>
     [[{ name: "unexpected" }], "ENVIRONMENT_MISMATCH"],
   ] as const) {
     const f = fixture();
-    const query = async () => value;
+    const query = async (path: string) =>
+      path === "operatorSummary:deployment" ? deployment() : value;
     try {
       await smokePlatform(sha, target, query, f);
       throw new Error("expected failure");
@@ -324,7 +312,10 @@ it("distingue indisponibilidade, resposta inválida e crons ativos", async () =>
     }
   }
   const f = fixture();
-  f.query.mockRejectedValueOnce(new Error("secret credential"));
+  f.query.mockImplementation(async (path) => {
+    if (path === "operatorSummary:deployment") return deployment();
+    throw new Error("secret credential");
+  });
   const receipt = await publish(f);
   expect(receipt).toMatchObject({
     diagnostic: { phase: "crons", service: "backend", code: "QUERY_FAILED" },

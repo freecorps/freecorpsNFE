@@ -14,8 +14,13 @@
  * 09/11/2026, names GitHub instead of Blacksmith as the sub-processor that runs the jobs, in items 7
  * and 8 of the operator clause; 1.5, on 09/12/2026, keeps fiscal documents only while the
  * organization is active, blocks on an unpaid due date and closes on the 70th day, closes an idle
- * Free plan after notice, and drops the guard after closure (ADR 0014, #495). Publishing
- * a new one adds the file,
+ * Free plan after notice, and drops the guard after closure (ADR 0014, #495); 1.6, on 11/12/2026,
+ * describes the real NFS-e issuance in Production and the NFC-e and CT-e imports, and names the
+ * security channel (#703); 1.7, on 12/12/2026, renames the free plan Sandbox, keeps it out of
+ * Production and moves Production to the paid plans from the Essencial up (#708, #719); 1.8, on
+ * 13/12/2026, lets an annual plan move up to any larger annual one, more than once, each undone back to the plan before it,
+ * and says "painel" for the console and "projeto" for the integration (#724, #672, #736).
+ * Publishing a new one adds the file,
  * its line here and the new current version, in the same change, and that change is deployed the
  * same day: `since` starts the 30 days of notice (docs/termos/README.md).
  */
@@ -44,6 +49,18 @@ export const TERMS_OF_USE_ARCHIVE: Readonly<Record<string, { sha256: string; sin
     sha256: "946859d2724954bed57289e5db0f52a321c6611761c6acb6a37eaf8d8276fa33",
     since: "2026-12-09",
   },
+  "termos-de-uso-2026-12-11": {
+    sha256: "a680e7661b2a285395e8a4b478ccfa35e7bfdf442cac499b1f00cd38c911f9d0",
+    since: "2026-12-11",
+  },
+  "termos-de-uso-2026-12-12": {
+    sha256: "365ea6544329d6411fddfe27cbe9adaf307b924b05eaa955eaf008b2081ebdb9",
+    since: "2026-12-12",
+  },
+  "termos-de-uso-2026-12-13": {
+    sha256: "050d189c466904866819c1216b757a7e3dc6d48022d629deeb4f5c3031a81d5c",
+    since: "2026-12-13",
+  },
 };
 /** Version an owner accepts in the console, at the organization's creation and after each change. */
-export const TERMS_OF_USE_VERSION: string | null = "termos-de-uso-2026-12-09";
+export const TERMS_OF_USE_VERSION: string | null = "termos-de-uso-2026-12-13";

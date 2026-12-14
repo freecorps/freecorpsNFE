@@ -10,6 +10,7 @@
     "./companies": "./src/companies.ts",
     "./projects": "./src/projects.ts",
     "./documents": "./src/documents.ts",
+    "./labels": "./src/labels.ts",
     "./external": "./src/external.ts",
     "./webhooks": "./src/webhooks.ts",
     "./references": "./src/references.ts",

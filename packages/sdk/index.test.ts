@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, afterEach } from "vite-plus/test";
-import { FreecorpsClient } from "./src/index";
+import { FreecorpsClient, FreecorpsError } from "./src/index";
 import { routes, exactDecimal, nfePayload, parseRequest } from "../contracts/src/external";
 import {
   openApi,
@@ -189,10 +189,107 @@ it("does not retry permanent failures or malformed success and preserves request
     client(send).call("getImport", { path: { importId: "import" }, query: {}, body: {} }),
   ).rejects.toMatchObject({ status: 403, code: "SCOPE_DENIED", requestId });
   expect(send).toHaveBeenCalledTimes(1);
-  send.mockResolvedValue(Response.json({ ...reserved, privateStorageId: "private" }));
+  send.mockResolvedValue(Response.json({ ...reserved, data: { ...reserved.data, reused: "yes" } }));
   await expect(
     client(send).call("reserveImport", input, { idempotencyKey: "stable-intent" }),
   ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+});
+describe("a response from a newer contract (#659)", () => {
+  const getImport = { path: { importId: "import" }, query: {}, body: {} };
+  const file = {
+    id: "file",
+    name: "nota.xml",
+    size: 1,
+    sha256: "a".repeat(64),
+    state: "accepted",
+    operationId: null,
+    generation: 1,
+    code: null,
+    documentId: null,
+    versionId: null,
+    result: null,
+  };
+  const batch = { data: { id: "import", createdAt: 1, files: [file] }, requestId };
+  it("reads it without the fields this SDK does not know, at any depth", async () => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        ...batch,
+        data: { ...batch.data, files: [{ ...file, gtin: "789" }], payment: null },
+        trace: "new",
+      }),
+    );
+    await expect(client(send).call("getImport", getImport)).resolves.toEqual(batch);
+  });
+  it("reads capabilities answered by a later contract version", async () => {
+    const capabilities = {
+      apiVersion: "10.0.0",
+      environment: "sandbox",
+      models: ["55"],
+      capabilities: ["documents.read", "documents.future"],
+      webhookEvents: [],
+      limits: { importFiles: 1, importBytes: 1, pageSize: 1, exportBytes: 1 },
+    };
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ data: capabilities, requestId }));
+    const {
+      data: { apiVersion, limits },
+    } = await client(send).capabilities.get();
+    expect(apiVersion).toBe("10.0.0");
+    expect(limits).toEqual({ importFiles: 1, importBytes: 1, pageSize: 1 });
+  });
+  it("still refuses a known field out of the contract and says where", async () => {
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        Response.json({ ...batch, data: { ...batch.data, files: [{ ...file, state: "lost" }] } }),
+      );
+    const failure = await client(send)
+      .call("getImport", getImport)
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(FreecorpsError);
+    expect(failure).toMatchObject({ code: "INVALID_RESPONSE", status: 200 });
+    expect((failure as FreecorpsError).detail).toContain("data.files.0.state");
+    const { name: _missing, ...incomplete } = file;
+    send.mockResolvedValue(
+      Response.json({ ...batch, data: { ...batch.data, files: [incomplete] } }),
+    );
+    await expect(client(send).call("getImport", getImport)).rejects.toMatchObject({
+      code: "INVALID_RESPONSE",
+      detail: expect.stringContaining("data.files.0.name"),
+    });
+  });
+  it("reads an error body with a field this SDK does not know", async () => {
+    const send = vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json(
+        {
+          error: { code: "SCOPE_DENIED", message: "Negado", retryable: false, hint: "new" },
+          requestId,
+        },
+        { status: 403 },
+      ),
+    );
+    await expect(client(send).call("getImport", getImport)).rejects.toMatchObject({
+      status: 403,
+      code: "SCOPE_DENIED",
+      requestId,
+    });
+  });
+  it("reads an upload receipt with a new field and still requires uploaded: true", async () => {
+    const ticket = { url: "https://example.invalid/v1/import-upload", token: "synthetic" };
+    const send = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(Response.json({ data: { uploaded: true, trace: "new" }, requestId }));
+    await expect(client(send).upload(ticket, new Uint8Array())).resolves.toBeUndefined();
+    send.mockResolvedValue(Response.json({ data: { uploaded: false, trace: "new" }, requestId }));
+    await expect(client(send).upload(ticket, new Uint8Array())).rejects.toMatchObject({
+      code: "INVALID_RESPONSE",
+    });
+    send.mockResolvedValue(Response.json({ data: { trace: "new" }, requestId }));
+    await expect(client(send).upload(ticket, new Uint8Array())).rejects.toMatchObject({
+      code: "INVALID_RESPONSE",
+    });
+  });
 });
 describe("Cloudflare Workers fetch (#472)", () => {
   // workerd refuses fetch called with another `this` and only accepts "follow" or "manual".
@@ -516,21 +613,24 @@ describe("contract gate against the last published contract (decision of 26/10/2
       ),
     ).toThrow("snapshot inválido");
   });
-  it("records the contract published with the SDK on 01/11/2026 (#83)", () => {
+  it("records the contract published with the SDK 0.3.0 on 12/12/2026 (#659)", () => {
     const record = JSON.parse(
       readFileSync(new URL("../contracts/published.json", import.meta.url), "utf8"),
     );
     expect(record.published).toEqual({
-      version: "8.0.0",
-      commit: "08e85d807a8687d655066289bac689215f49ebc8",
-      openapiSha256: "edfcb60eb1adaa170d3c7f1232153162d51bd94ad4924132a8e1e79b3e548c1a",
-      publishedAt: "2026-11-01T20:17:03.175Z",
-      snapshot: "packages/contracts/published/openapi-8.0.0.json",
+      version: "9.0.0",
+      commit: "6a20eaa30ac15e7a770654c8a50daeacff28fde1",
+      openapiSha256: "625e03d45bfdf860ab6e83d8f3650ee2061494d75e1b96b27d7f2c1f072a0294",
+      publishedAt: "2026-12-12T22:59:35.739Z",
     });
-    expect(record.note).toMatch(/@freecorps\/sdk@0\.1\.0/);
-    // The commit lives in the archived repository: the versioned copy keeps the same bytes.
-    const copy = readFileSync(new URL(`../../${record.published.snapshot}`, import.meta.url));
-    expect(createHash("sha256").update(copy).digest("hex")).toBe(record.published.openapiSha256);
+    expect(record.note).toMatch(/@freecorps\/freecorpsnfe-sdk@0\.3\.0/);
+    // The 8.0.0 published before the public repository keeps its versioned copy.
+    const copy = readFileSync(
+      new URL("../contracts/published/openapi-8.0.0.json", import.meta.url),
+    );
+    expect(createHash("sha256").update(copy).digest("hex")).toBe(
+      "edfcb60eb1adaa170d3c7f1232153162d51bd94ad4924132a8e1e79b3e548c1a",
+    );
   });
 });
 it("keeps XML filename validation identical in Zod and the generated JSON Schema", () => {
@@ -771,6 +871,60 @@ it("exposes the url field of a refused webhook destination (#314)", async () => 
     }),
   ).rejects.toMatchObject({ status: 400, code: "INVALID_REQUEST", field: "url", requestId });
   expect(send).toHaveBeenCalledTimes(1);
+});
+it("carries the cause and the server's message of a refusal (#660)", async () => {
+  const send = vi.fn<typeof fetch>().mockResolvedValue(
+    Response.json(
+      {
+        error: {
+          code: "INVALID_REQUEST",
+          message: "Valor fora do formato: files.0.sha256.",
+          retryable: false,
+          reason: "INVALID_FORMAT",
+          field: "files.0.sha256",
+        },
+        requestId,
+      },
+      { status: 400 },
+    ),
+  );
+  const error = await client(send)
+    .call("listCompanies", { path: {}, query: {}, body: {} })
+    .catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(FreecorpsError);
+  expect(error).toMatchObject({
+    status: 400,
+    code: "INVALID_REQUEST",
+    reason: "INVALID_FORMAT",
+    field: "files.0.sha256",
+    detail: "Valor fora do formato: files.0.sha256.",
+    message: "Freecorps: INVALID_REQUEST: Valor fora do formato: files.0.sha256.",
+    requestId,
+  });
+  // A cause this version does not know yet reads as absent, not as an invalid response.
+  send.mockResolvedValueOnce(
+    Response.json(
+      {
+        error: {
+          code: "INVALID_REQUEST",
+          message: "Causa nova.",
+          retryable: false,
+          reason: "SOME_FUTURE_CAUSE",
+        },
+        requestId,
+      },
+      { status: 400 },
+    ),
+  );
+  await expect(
+    client(send).call("listCompanies", { path: {}, query: {}, body: {} }),
+  ).rejects.toMatchObject({ code: "INVALID_REQUEST", reason: null, detail: "Causa nova." });
+  // A refusal without a body keeps the bare code in the message.
+  expect(new FreecorpsError(0, "NETWORK_ERROR", null)).toMatchObject({
+    message: "Freecorps: NETWORK_ERROR",
+    reason: null,
+    detail: null,
+  });
 });
 const connection = {
   id: "stream",

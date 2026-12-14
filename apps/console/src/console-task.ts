@@ -40,11 +40,107 @@ export function taskSearch(value: unknown): { tarefa?: ConsoleTask } {
 }
 
 /**
- * `validateSearch` of the addresses the task crosses on its way to the Início (`/console`,
- * `/app`): only a known `tarefa`; anything else in the query (another `redirect`, ids) is dropped.
+ * A page of the organization the entry opens instead of the Início (#758), a closed list like the
+ * task: `plano` is Uso e plano, where the plan is chosen. Only a name, never a path, so the query
+ * cannot point anywhere the console did not list; the page itself checks the member's role.
  */
-export const taskOnTheWay = (search: Record<string, unknown>): { tarefa?: ConsoleTask } =>
-  taskSearch(search.tarefa);
+export const consoleDestinations = ["plano"] as const;
+export type ConsoleDestination = (typeof consoleDestinations)[number];
+export function parseDestination(value: unknown): ConsoleDestination | undefined {
+  return consoleDestinations.find((destination) => destination === value);
+}
+
+/**
+ * The paid plan chosen in the signup, a closed list with the URL value in Portuguese, and its
+ * payment cycle. The Sandbox, free, carries no value: it is where every organization starts. Like
+ * the task, a preference, never a purchase: the organization's owner confirms the charge in
+ * the contracting step, and the server prices and admits it (`billing.checkout`).
+ */
+export const entryPlans = {
+  essencial: "essential",
+  intermediario: "intermediate",
+  grande: "large",
+} as const;
+export type EntryPlan = keyof typeof entryPlans;
+export const entryCycles = { mensal: "monthly", anual: "annual" } as const;
+export type EntryCycle = keyof typeof entryCycles;
+export function parseEntryPlan(value: unknown): EntryPlan | undefined {
+  return typeof value === "string" && Object.hasOwn(entryPlans, value)
+    ? (value as EntryPlan)
+    : undefined;
+}
+export function parseEntryCycle(value: unknown): EntryCycle | undefined {
+  return typeof value === "string" && Object.hasOwn(entryCycles, value)
+    ? (value as EntryCycle)
+    : undefined;
+}
+/** A known plan and its cycle (monthly when absent or unknown), or none. */
+export function planSearch(search: { plano?: unknown; ciclo?: unknown }): {
+  plano?: EntryPlan;
+  ciclo?: EntryCycle;
+} {
+  const plano = parseEntryPlan(search.plano);
+  if (!plano) return {};
+  return { plano, ciclo: parseEntryCycle(search.ciclo) ?? "mensal" };
+}
+
+/** What the entry carries from the signup to the organization: a known task, destination or plan. */
+export type EntrySearch = {
+  tarefa?: ConsoleTask;
+  destino?: ConsoleDestination;
+  plano?: EntryPlan;
+  ciclo?: EntryCycle;
+};
+export function entrySearch(search: {
+  tarefa?: unknown;
+  destino?: unknown;
+  plano?: unknown;
+  ciclo?: unknown;
+}): EntrySearch {
+  const destino = parseDestination(search.destino);
+  return {
+    ...taskSearch(search.tarefa),
+    ...(destino ? { destino } : {}),
+    ...planSearch(search),
+  };
+}
+
+/**
+ * `validateSearch` of the addresses the entry crosses on its way to the organization (`/console`,
+ * `/app`): only a known `tarefa` and `destino`; anything else in the query (another `redirect`,
+ * ids) is dropped.
+ */
+export const taskOnTheWay = (search: Record<string, unknown>): EntrySearch => entrySearch(search);
+
+type OrganizationParams = { organizationSlug: string };
+/**
+ * The first address of the organization the entry opened or created: the contracting step of the
+ * paid plan chosen in the signup, the destination's page, or the Início with the task. The plan and
+ * the destination win and the task is dropped, but only for who can use the page: contracting and
+ * Uso e plano are for who manages the organization (owner, admin), so any other role opens the
+ * Início. The page checks the role again on the server.
+ */
+export function organizationEntry(
+  organizationSlug: string,
+  entry: EntrySearch,
+  manageOrganization: boolean,
+):
+  | {
+      to: "/app/$organizationSlug/contratar";
+      params: OrganizationParams;
+      search: { plano?: EntryPlan; ciclo?: EntryCycle };
+    }
+  | { to: "/app/$organizationSlug/usage"; params: OrganizationParams }
+  | { to: "/app/$organizationSlug"; params: OrganizationParams; search: { tarefa?: ConsoleTask } } {
+  const params = { organizationSlug };
+  if (!manageOrganization)
+    return { to: "/app/$organizationSlug", params, search: taskSearch(entry.tarefa) };
+  // A paid plan chosen in the signup goes on to its contracting step, which leads to Stripe.
+  if (entry.plano)
+    return { to: "/app/$organizationSlug/contratar", params, search: planSearch(entry) };
+  if (entry.destino === "plano") return { to: "/app/$organizationSlug/usage", params };
+  return { to: "/app/$organizationSlug", params, search: taskSearch(entry.tarefa) };
+}
 
 /**
  * The public entry of a task (landing, guides, e-mails): the signup, which returns through the
@@ -55,6 +151,14 @@ export const taskOnTheWay = (search: Record<string, unknown>): { tarefa?: Consol
  */
 export function taskEntryHref(task: ConsoleTask) {
   return `/signup?${new URLSearchParams({ redirect: `/console?tarefa=${task}` })}`;
+}
+
+/**
+ * The public entry of a destination (#758), with the same path as the task's: "Criar conta e
+ * escolher o plano" of the pricing section ends the signup in Uso e plano. Permanent once public.
+ */
+export function destinationEntryHref(destination: ConsoleDestination) {
+  return `/signup?${new URLSearchParams({ redirect: `/console?destino=${destination}` })}`;
 }
 
 /** The tasks the role works on: a developer reads the fiscal work through integrations. */

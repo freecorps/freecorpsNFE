@@ -1,7 +1,12 @@
 /* NF-e pallet. A 6 s loop: a scan line crosses the lit NF-e label and the
    "lida" mark comes on. The last carton is set onto the stack once when the
    figure enters the view and again on every click (client adds .settle).
-   Without motion: stack complete, label lit, mark on. */
+   Without motion: stack complete, label lit, mark on. Everything moves by
+   transform and opacity alone (#695); --hair is one CSS pixel in viewBox
+   units at 1440 px (client.ts measures it). */
+.fig-crate {
+  --hair: 0.57;
+}
 .fig-crate .face.top .tape,
 .fig-crate .tape {
   fill: #1a2820;
@@ -55,13 +60,14 @@
   fill: none;
   stroke: var(--glow);
   stroke-width: 1.2;
+  --px: 1.2;
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
-.fig-crate .wipe {
-  transform-box: fill-box;
-  transform-origin: 0 0;
+.fig-crate .tag.label-hi {
+  fill: var(--glow-hi);
+  opacity: 0;
 }
 .fig-crate .scan {
   visibility: hidden;
@@ -73,8 +79,7 @@
 }
 .fig-crate .scan-core {
   stroke: var(--glow-hi);
-  stroke-width: 1.6;
-  vector-effect: non-scaling-stroke;
+  --px: 1.6;
   filter: url(#iso-glow);
 }
 .fig-crate.is-live {
@@ -83,15 +88,22 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .fig-crate .scan {
-    animation: crate-scan 6s infinite;
+    visibility: visible;
+    opacity: 0;
+    animation:
+      crate-scan 6s infinite,
+      crate-scan-on 6s steps(1, end) infinite;
   }
   .fig-crate .wipe {
     animation: crate-wipe 6s infinite;
   }
+  .fig-crate .wipe-hold {
+    animation: crate-wipe-hold 6s infinite;
+  }
   .fig-crate .read {
     animation: crate-read 6s step-end infinite;
   }
-  .fig-crate .label-card {
+  .fig-crate .label-hi {
     animation: crate-flash 6s infinite;
   }
   .fig-crate.settle .drop {
@@ -99,61 +111,76 @@
   }
 }
 
-/* The scan line crosses the label left to right; the lit copy is revealed
-   right behind it. The label goes back to plain print as the loop restarts. */
+/* The scan line crosses the label left to right, shown from 21 to 41%; the
+   lit copy is revealed right behind it. The label goes back to plain print as
+   the loop restarts. */
 @keyframes crate-scan {
   0%,
-  21% {
-    transform: translate(6px, 0);
-    visibility: hidden;
-  }
   22% {
     transform: translate(6px, 0);
-    visibility: visible;
     animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
   }
-  40% {
+  40%,
+  100% {
     transform: translate(42px, 0);
-    visibility: visible;
+  }
+}
+@keyframes crate-scan-on {
+  0% {
+    opacity: 0;
+  }
+  21.01% {
+    opacity: 1;
   }
   41%,
   100% {
-    transform: translate(42px, 0);
-    visibility: hidden;
+    opacity: 0;
   }
 }
 @keyframes crate-wipe {
   0%,
   22% {
-    transform: scaleX(0);
+    transform: translateX(-36px);
     animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
   }
   40%,
   100% {
-    transform: scaleX(1);
+    transform: translateX(0);
+  }
+}
+@keyframes crate-wipe-hold {
+  0%,
+  22% {
+    transform: translateX(36px);
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  40%,
+  100% {
+    transform: translateX(0);
   }
 }
 @keyframes crate-read {
   0% {
-    visibility: hidden;
+    opacity: 0;
   }
   42%,
   100% {
-    visibility: visible;
+    opacity: 1;
   }
 }
+/* The label flares as it is read: a bright copy over it fades in and out. */
 @keyframes crate-flash {
   0%,
   40% {
-    fill: var(--glow);
+    opacity: 0;
   }
   43% {
-    fill: var(--glow-hi);
+    opacity: 1;
     animation-timing-function: var(--ease-out);
   }
   60%,
   100% {
-    fill: var(--glow);
+    opacity: 0;
   }
 }
 /* Lowered from above, it lands, the cardboard gives a little, it rests. */
