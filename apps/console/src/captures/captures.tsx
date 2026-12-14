@@ -907,13 +907,13 @@ function QueryHistory({
   );
 }
 
-/** "integração “ERP Serra”", or the integration without a name. */
 /**
  * Who manages an integration's capture: the integration, except the loss, which the owner accepts
  * here (#442). Not `integrationManaged`, which says the console changes nothing of the record.
  */
 const integrationCapture = (origin: Stream["origin"]) =>
   `${origin.integration ? `Criada pelo ${projectName("projeto", origin.integration)}` : "Criada por um projeto"}: sincronizar, pausar, retomar e transferir ficam com o sistema desse projeto. Aqui, só o Proprietário aceita perdas.`;
+/** "projeto “ERP Serra”", or the project without a name. */
 const integrationName = (origin: Stream["origin"]) =>
   origin.integration ? `projeto “${origin.integration}”` : "projeto que a ativou";
 

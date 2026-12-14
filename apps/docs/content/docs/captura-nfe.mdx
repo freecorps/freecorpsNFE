@@ -165,7 +165,7 @@ Uma captura parada por mais de 90 dias, ao voltar, encontra um trecho que a font
 
 Seguir em frente exige aceitar a perda, e só o Proprietário da organização decide. No painel, ele vê o período sem consulta e o trecho perdido, escreve o motivo, com até 500 caracteres, e confirma em <Ui>Aceitar a perda e continuar</Ui>. A decisão fica registrada com a pessoa, o trecho e o motivo. Os outros papéis veem a lacuna, sem a ação.
 
-A regra vale também para uma captura iniciada por uma integração. Essa é a única ação do painel sobre ela: a consulta seguinte continua com a chave, o projeto e os webhooks da integração. A API e o SDK não têm essa ação. Quando o Proprietário aceita a perda, a integração recebe o webhook `connection.history_limited`, com os NSU que não vão chegar ([webhooks](/docs/webhooks#eventos)).
+A regra vale também para uma captura iniciada por um projeto, pela API. Essa é a única ação do painel sobre ela: a consulta seguinte continua com a chave e os webhooks do projeto. A API e o SDK não têm essa ação. Quando o Proprietário aceita a perda, o sistema do projeto recebe o webhook `connection.history_limited`, com os NSU que não vão chegar ([webhooks](/docs/webhooks#eventos)).
 
 ## Próximos passos [#proximos]
 
