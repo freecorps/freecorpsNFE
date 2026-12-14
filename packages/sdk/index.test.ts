@@ -554,13 +554,16 @@ describe("annotations inside the published major (decision of 14/12/2026, #661)"
           .page.items.properties.description;
       }),
     ).toContain("schema listMunicipalitiesResponse");
-    // An enum value is data even when it is an object with a `description`.
-    const withEnum = (description: string) => {
-      const document = structuredClone(openApi()) as Json;
-      operation(document).parameters[0].schema.enum = [{ description }];
-      return document as ReturnType<typeof openApi>;
-    };
-    expect(compatibilityFailures(withEnum("a"), withEnum("b"))).toContain("GET /v1/companies");
+    // Enum, const and default values are data even when they are objects with a `description`.
+    for (const keyword of ["enum", "const", "default"]) {
+      const withValue = (description: string) => {
+        const document = structuredClone(openApi()) as Json;
+        operation(document).parameters[0].schema[keyword] =
+          keyword === "enum" ? [{ description }] : { description };
+        return document as ReturnType<typeof openApi>;
+      };
+      expect(compatibilityFailures(withValue("a"), withValue("b"))).toContain("GET /v1/companies");
+    }
     // An error status must repeat what default declared.
     expect(
       changed((document) => {
