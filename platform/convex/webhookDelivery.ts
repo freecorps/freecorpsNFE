@@ -268,7 +268,7 @@ export const recover = internalMutation({
       // nothing left, so it is checked again later, without counting a recovery (#802). Only a
       // job that finished without claiming the delivery is retried.
       const status = d.workId ? await pools.webhook.status(ctx, d.workId) : null;
-      if (status && status.state !== "finished")
+      if (status?.state === "pending" || status?.state === "running")
         await ctx.scheduler.runAfter(LEASE_MS * 2, internal.webhookDelivery.recover, args);
       else await retry(ctx, d, { code: "DELIVERY_UNCERTAIN" });
     }
