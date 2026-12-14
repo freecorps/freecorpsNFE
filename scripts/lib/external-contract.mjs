@@ -196,29 +196,126 @@ export function openApi() {
   };
 }
 
+/** Annotation keywords of OpenAPI and JSON Schema: text and examples for people, never validated. */
+const annotations = new Set(["summary", "description", "example", "examples", "tags"]);
+/** Keywords whose value maps names to objects: the keys there are names, not keywords, so a
+ * property called `description` stays compared. */
+const namedMaps = new Set([
+  "paths",
+  "schemas",
+  "securitySchemes",
+  "responses",
+  "headers",
+  "content",
+  "encoding",
+  "links",
+  "callbacks",
+  "properties",
+  "patternProperties",
+  "dependentSchemas",
+  "$defs",
+  "definitions",
+  "dependentRequired",
+  "mapping",
+  "scopes",
+  "variables",
+  "parameters",
+]);
+/** Keywords whose value is data, compared as it is. */
+const dataValues = new Set(["enum", "const", "default"]);
+
+/**
+ * The document without its annotations (#661): what remains is what a client validates.
+ * @param {unknown} value
+ * @param {boolean} [named] whether `value` is a map of names (see `namedMaps`)
+ * @returns {unknown}
+ */
+function withoutAnnotations(value, named = false) {
+  if (Array.isArray(value)) return value.map((item) => withoutAnnotations(item));
+  if (value === null || typeof value !== "object") return value;
+  /** @type {Record<string, unknown>} */
+  const result = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (named) result[key] = withoutAnnotations(item);
+    else if (annotations.has(key)) continue;
+    else if (dataValues.has(key)) result[key] = item;
+    else result[key] = withoutAnnotations(item, namedMaps.has(key));
+  }
+  return result;
+}
+
+const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+
+/** A new response header only documents what the server sends: a schema and nothing else. */
+const documentationHeader = (header) =>
+  header !== null &&
+  typeof header === "object" &&
+  Object.keys(header).length === 1 &&
+  "schema" in header;
+
+/**
+ * A response stays compatible when everything but its headers is unchanged, every header it
+ * declared stays the same and every new header is documentation.
+ */
+function responseKept(before, after) {
+  if (!after) return false;
+  const { headers: beforeHeaders = {}, ...beforeRest } = before;
+  const { headers: afterHeaders = {}, ...afterRest } = after;
+  return (
+    same(beforeRest, afterRest) &&
+    Object.entries(afterHeaders).every(([name, header]) =>
+      name in beforeHeaders ? same(beforeHeaders[name], header) : documentationHeader(header),
+    ) &&
+    Object.keys(beforeHeaders).every((name) => name in afterHeaders)
+  );
+}
+
+/**
+ * An existing operation keeps everything but annotations. Its responses may gain an error status
+ * (4xx or 5xx) that repeats what `default` already declared, plus documentation headers such as
+ * `Retry-After` on the 429.
+ */
+function operationKept(before, after) {
+  if (!after) return false;
+  const { responses: beforeResponses = {}, ...beforeRest } = withoutAnnotations(before);
+  const { responses: afterResponses = {}, ...afterRest } = withoutAnnotations(after);
+  if (!same(beforeRest, afterRest)) return false;
+  for (const [status, response] of Object.entries(beforeResponses))
+    if (!responseKept(response, afterResponses[status])) return false;
+  return Object.entries(afterResponses).every(
+    ([status, response]) =>
+      status in beforeResponses ||
+      (/^[45]\d\d$/.test(status) &&
+        "default" in beforeResponses &&
+        responseKept(beforeResponses.default, response)),
+  );
+}
+
 /** Conservative compatibility gate: every changed existing operation requires an explicit major version.
- * It may reject an additive change inside an existing operation; this is deliberate and documented.
- * New operations are allowed. This never silently approves an unknown schema keyword. */
+ * Annotations (`summary`, `description`, `example`, `examples`, `tags`), `servers` and `tags` at the
+ * root, an error status that repeats `default` and a new response header are ignored, since they
+ * change neither the bytes of a response nor what a client validates (maintainer decision of
+ * 14/12/2026, #661). Any other change, additive ones included, is refused; this is deliberate and
+ * documented. New operations are allowed. This never silently approves an unknown schema keyword. */
 export function compatibilityFailures(previous, next) {
   const previousMajor = Number(previous.info.version.split(".")[0]);
   const nextMajor = Number(next.info.version.split(".")[0]);
   if (nextMajor < previousMajor) return ["root info.version: major downgrade"];
   if (nextMajor > previousMajor) return [];
   const failures = [];
-  for (const field of ["openapi", "security", "servers"])
-    if (JSON.stringify(previous[field]) !== JSON.stringify(next[field]))
-      failures.push(`root ${field}`);
+  for (const field of ["openapi", "security"])
+    if (!same(previous[field], next[field])) failures.push(`root ${field}`);
   for (const [name, scheme] of Object.entries(previous.components.securitySchemes ?? {}))
-    if (JSON.stringify(scheme) !== JSON.stringify(next.components.securitySchemes?.[name]))
+    if (
+      !same(withoutAnnotations(scheme), withoutAnnotations(next.components.securitySchemes?.[name]))
+    )
       failures.push(`securityScheme ${name}`);
   for (const [path, methods] of Object.entries(previous.paths))
-    for (const [method, operation] of Object.entries(methods)) {
-      const current = next.paths[path]?.[method];
-      if (JSON.stringify(operation) !== JSON.stringify(current))
+    for (const [method, operation] of Object.entries(methods))
+      if (!operationKept(operation, next.paths[path]?.[method]))
         failures.push(`${method.toUpperCase()} ${path}`);
-    }
   for (const [name, schema] of Object.entries(previous.components.schemas))
-    if (JSON.stringify(schema) !== JSON.stringify(next.components.schemas[name]))
+    if (!same(withoutAnnotations(schema), withoutAnnotations(next.components.schemas[name])))
       failures.push(`schema ${name}`);
   return failures;
 }
@@ -229,7 +326,7 @@ const major = (document) => Number(document.info.version.split(".")[0]);
  * Contract gate since the maintainer decision of 26/10/2026: a major that was never published
  * accepts changes. `published` is the last published OpenAPI (null while nothing was published);
  * `base` is the contract the change starts from (the PR base). Lowering the major is refused
- * against both. Inside the published major, every change to an existing operation or schema is
+ * against both. Inside the published major, every structural change to an existing operation or schema is
  * refused by `compatibilityFailures`, with or without a minor bump.
  */
 export function contractGateFailures({ base, published, next }) {

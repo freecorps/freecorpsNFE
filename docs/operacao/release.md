@@ -111,7 +111,8 @@ publica pacotes nem constitui anúncio de disponibilidade geral.
       `packages/contracts/published.json` a versão do contrato publicado, o commit
       dos bytes publicados e o SHA-256 de `docs/v1.0/openapi.json` nesse commit,
       e a data real da publicação. A partir daí o gate de contrato recusa mudança
-      nesse major ([política de 26/10/2026](../v1.0/SDK.md#versionamento)).
+      de estrutura em operação ou schema existente nesse major
+      ([Versionamento](../v1.0/SDK.md#versionamento)).
 - [ ] Se o lote tem o SDK, gravar na mesma mudança o registro da versão
       publicada com `bun run sdk:compat --record <tarball> --accepted
       <evidência>/accepted.json --published-at <data>`. A partir daí o gate do
