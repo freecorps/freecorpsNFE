@@ -345,11 +345,6 @@ export async function issuanceCertificate(
 }
 
 /**
- * Whether a domestic request states the ISS rate (`issRate`): a provider outside the Simples
- * always does; one in the Simples only with withholding, since without it the rate is omitted
- * (E0625). An export never states it (ISS not levied).
- */
-/**
  * Whether a request carries `invoiceDate`: only an export in foreign currency whose profile
  * converts by the PTAX of the invoice date, and then it is required (#381); never otherwise.
  */
@@ -357,6 +352,11 @@ export const invoiceDateRule = (profile: Doc<"nfseProfiles">) =>
   exchangeRuleIn(profile).reference === "invoice"
     ? ("required-on-export" as const)
     : ("not-allowed" as const);
+/**
+ * Whether a domestic request states the ISS rate (`issRate`): a provider outside the Simples
+ * always does; one in the Simples only with withholding, since without it the rate is omitted
+ * (E0625). An export never states it (ISS not levied).
+ */
 export const issRateRule = (profile: Pick<Doc<"nfseProfiles">, "opSimpNac">) =>
   profile.opSimpNac === 1 ? ("always" as const) : ("when-withheld" as const);
 

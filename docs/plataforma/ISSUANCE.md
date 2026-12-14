@@ -383,21 +383,21 @@ certificado, do CNPJ ou da classificação IBS/CBS sai nessa leitura.
 PTAX da data da fatura, a exportação em moeda estrangeira exige
 `invoiceDate`; com a da emissão, o pedido que a envia é recusado.
 
-| `cause`                       | `code`                          | Quando                                                                       |
-| ----------------------------- | ------------------------------- | ---------------------------------------------------------------------------- |
-| `PRODUCTION_NOT_RELEASED`     | `ISSUANCE_PRODUCTION_DISABLED`  | `production` com a liberação retirada pela empresa                           |
-| `PRODUCTION_BLOCKED`          | `ISSUANCE_PRODUCTION_DISABLED`  | `production` bloqueada pela Freecorps                                        |
-| `FISCAL_ISSUANCE_DISABLED`    | `ISSUANCE_PRODUCTION_DISABLED`  | `production` com a [chave geral](#chave-geral-do-site) desligada             |
-| `PLAN_REQUIRED`               | `SCOPE_DENIED`                  | Política de capacidade ligada e organização sem plano (ADR 0012)             |
-| `PLAN_INACTIVE`               | `SCOPE_DENIED`                  | Plano fora da vigência, em qualquer ambiente                                 |
-| `CAPACITY_INVENTORY_REQUIRED` | `SCOPE_DENIED`                  | Política de capacidade ligada e inventário da organização pendente           |
-| `PLAN_WITHOUT_PRODUCTION`     | `SCOPE_DENIED`                  | `production` no plano Sandbox (#708)                                         |
-| `DEMONSTRATION_COMPANY`       | `ISSUANCE_DEMONSTRATION_DENIED` | Empresa de demonstração                                                      |
-| `PROFILE_MISSING`             | `NFSE_PROFILE_REQUIRED`         | Empresa sem perfil NFS-e                                                     |
-| `CERTIFICATE_MISSING`         | `CERTIFICATE_UNAVAILABLE`       | Transporte real sem A1 ativo da empresa                                      |
-| `CERTIFICATE_EXPIRED`         | `CERTIFICATE_UNAVAILABLE`       | Transporte real com o A1 ativo vencido no instante da leitura                |
-| `CERTIFICATE_UNUSABLE`        | `CERTIFICATE_UNAVAILABLE`       | Transporte real com o A1 ativo ainda fora da validade ou incompleto no cofre |
-| `TERMS_OF_USE_REQUIRED`       | `SCOPE_DENIED`                  | Versão dos termos de uso em vigor sem o aceite da organização                |
+| `cause`                       | `code`                          | Quando                                                                                                                                              |
+| ----------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PRODUCTION_NOT_RELEASED`     | `ISSUANCE_PRODUCTION_DISABLED`  | `production` com a liberação retirada pela empresa                                                                                                  |
+| `PRODUCTION_BLOCKED`          | `ISSUANCE_PRODUCTION_DISABLED`  | `production` bloqueada pela Freecorps                                                                                                               |
+| `FISCAL_ISSUANCE_DISABLED`    | `ISSUANCE_PRODUCTION_DISABLED`  | `production` com a [chave geral](#chave-geral-do-site) desligada                                                                                    |
+| `PLAN_REQUIRED`               | `SCOPE_DENIED`                  | Política de capacidade ligada e organização sem plano (ADR 0012); pela REST, a chamada inteira já é recusada com `SCOPE_DENIED` e a causa não chega |
+| `PLAN_INACTIVE`               | `SCOPE_DENIED`                  | Plano fora da vigência, em qualquer ambiente                                                                                                        |
+| `CAPACITY_INVENTORY_REQUIRED` | `SCOPE_DENIED`                  | Política de capacidade ligada e inventário da organização pendente                                                                                  |
+| `PLAN_WITHOUT_PRODUCTION`     | `SCOPE_DENIED`                  | `production` no plano Sandbox (#708)                                                                                                                |
+| `DEMONSTRATION_COMPANY`       | `ISSUANCE_DEMONSTRATION_DENIED` | Empresa de demonstração                                                                                                                             |
+| `PROFILE_MISSING`             | `NFSE_PROFILE_REQUIRED`         | Empresa sem perfil NFS-e                                                                                                                            |
+| `CERTIFICATE_MISSING`         | `CERTIFICATE_UNAVAILABLE`       | Transporte real sem A1 ativo da empresa                                                                                                             |
+| `CERTIFICATE_EXPIRED`         | `CERTIFICATE_UNAVAILABLE`       | Transporte real com o A1 ativo vencido no instante da leitura                                                                                       |
+| `CERTIFICATE_UNUSABLE`        | `CERTIFICATE_UNAVAILABLE`       | Transporte real com o A1 ativo ainda fora da validade ou incompleto no cofre                                                                        |
+| `TERMS_OF_USE_REQUIRED`       | `SCOPE_DENIED`                  | Versão dos termos de uso em vigor sem o aceite da organização                                                                                       |
 
 `code` é o código público: o `POST` responde `SCOPE_DENIED` às recusas de
 plano, inventário e termos, e a `cause` distingue. Os motivos saem dos mesmos
