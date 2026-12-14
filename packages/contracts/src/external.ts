@@ -1066,7 +1066,7 @@ export const issuanceReadiness = object({
   ready: z
     .boolean()
     .describe(
-      "true quando nenhuma verificação que não depende do pedido o recusaria. O pedido ainda confere atividade, rota, IBS/CBS, datas e valores, e o volume contra o estoque, as cotas e a taxa de operações. Sem plano sob a política de capacidade, ou com a organização arquivada, a própria leitura é recusada como toda chamada REST da organização.",
+      "true quando nenhuma verificação que não depende do pedido o recusaria. O pedido ainda confere atividade, rota, IBS/CBS, datas, valores, a alíquota e o cTribMun contra os parâmetros municipais, e o volume contra o estoque, as cotas e a taxa de operações. Sem plano sob a política de capacidade, ou com a organização arquivada, a própria leitura é recusada como toda chamada REST da organização.",
     ),
   blockers: z
     .array(

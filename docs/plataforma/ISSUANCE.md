@@ -413,8 +413,9 @@ de capacidade, ou com a organização arquivada, a própria leitura é recusada,
 como toda chamada REST da organização.
 
 `ready: true` não garante o aceite: atividade, rota e canal (inclusive
-Campinas em `production`), grupo IBSCBS, e-mail, datas e valores dependem do
-pedido, e o estoque de capacidade, as cotas do plano e a taxa de operações
+Campinas em `production`), grupo IBSCBS, e-mail, datas, valores e a conferência da alíquota e do
+`cTribMun` com os parâmetros municipais (#815, que usa a atividade, a
+competência e o `issRate` do pedido) dependem do pedido, e o estoque de capacidade, as cotas do plano e a taxa de operações
 dependem do volume e do instante; só o `POST` confere. A adesão do município
 só aparece quando todas as atividades do perfil vão à Sefin Nacional na data
 de hoje (em Campinas a rota depende do subitem); sem leitura recente do ADN,
