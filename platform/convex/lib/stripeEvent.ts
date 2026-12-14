@@ -274,7 +274,8 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
     const paymentIntentId = ref(o.payment_intent);
     // `invoice_creation` is set when the session is created, so it is there whatever the order
     // of the events; `invoice` may still be empty on a payment that settles later.
-    const invoiced = !!ref(o.invoice) || obj(o.invoice_creation)?.enabled === true;
+    const invoiceId = ref(o.invoice);
+    const invoiced = !!invoiceId || obj(o.invoice_creation)?.enabled === true;
     const currency = (str(o.currency, 3) ?? "").toUpperCase();
     return {
       kind: "charge",
@@ -283,6 +284,7 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
         id,
         ...(paymentIntentId ? { paymentIntentId } : {}),
         ...(invoiced ? { invoiced: true as const } : {}),
+        ...(invoiceId?.startsWith("in_") ? { invoiceId } : {}),
         currency,
         amount: minorToDecimal(amount, currency),
         paidAt: event.created * 1000,

@@ -878,9 +878,10 @@ async function reversed(ctx: QueryCtx, event: Doc<"stripeEvents">) {
 
 /**
  * Whether another connection of the company and environment, in any project, already issued this
- * payment: the same charge id, or the same PaymentIntent under another id (`cs_…` and `in_…`). An
- * NFS-e the tax authority rejected does not count: the payment still has no note, and the
- * connection that issues next keeps it.
+ * payment: the same charge id, the same PaymentIntent under another id (`cs_…` and `in_…`), or the
+ * invoice a Checkout created (`session.invoice`), which ties `cs_…` to `in_…` while the invoice
+ * names no PaymentIntent yet (#811). An NFS-e the tax authority rejected does not count: the
+ * payment still has no note, and the connection that issues next keeps it.
  *
  * Every issuance runs this in the same transaction that marks its own row `issued`. Each row of
  * the other connection with this charge (recorded when its event arrived) is in the index range
@@ -920,6 +921,25 @@ async function issuedElsewhere(
       (await holds(await chargeRowsOf(ctx, other._id, charge.paymentIntentId)))
     )
       return true;
+    // The checkout's invoice issued there, or there a checkout that created this invoice.
+    const invoiceId = charge.invoiceId;
+    const crossed =
+      charge.kind === "invoice"
+        ? await ctx.db
+            .query("stripeEvents")
+            .withIndex("by_connectionId_and_charge_invoiceId", (q) =>
+              q.eq("connectionId", other._id).eq("charge.invoiceId", charge.id),
+            )
+            .take(20)
+        : invoiceId
+          ? await ctx.db
+              .query("stripeEvents")
+              .withIndex("by_connectionId_and_chargeId", (q) =>
+                q.eq("connectionId", other._id).eq("chargeId", invoiceId),
+              )
+              .take(20)
+          : [];
+    if (await holds(crossed)) return true;
   }
   return false;
 }

@@ -294,6 +294,7 @@ export const ARCHIVE_TEXT_UNRELATED = [
   "registryLookups.key",
   "sandboxClosureNotices.key",
   "stripeEvents.charge.id",
+  "stripeEvents.charge.invoiceId",
   "stripeEvents.charge.paymentIntentId",
   "stripeEvents.chargeId",
   "stripeEvents.paymentIntentId",

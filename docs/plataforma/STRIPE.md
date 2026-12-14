@@ -289,16 +289,21 @@ O mesmo pagamento também chega a cada conexão cujo endpoint o recebe: duas
 conexões da empresa e do ambiente na mesma conta Stripe, sem escopo por produto,
 recebem as mesmas cobranças, inclusive em projetos diferentes. Antes de emitir,
 a conexão confere as outras conexões da empresa e do ambiente; se uma delas já
-emitiu a cobrança, pelo mesmo id ou pelo mesmo PaymentIntent, a linha fica
-`ignored` com `DUPLICATE_CHARGE` e o reembolso segue só a conexão que emitiu.
+emitiu a cobrança, pelo mesmo id, pelo mesmo PaymentIntent ou pela fatura que
+o Checkout criou, a linha fica `ignored` com `DUPLICATE_CHARGE` e o reembolso
+segue só a conexão que emitiu.
 A primeira a emitir fica com a nota; se o fisco rejeitar essa NFS-e, ela
 deixa de contar, e a próxima conexão que emitir, em outro projeto, fica com o
 pagamento (no mesmo projeto a chave de idempotência é a mesma: emita de novo
-pela primeira conexão). Entre conexões, o Checkout com fatura só se
-reconhece pelo PaymentIntent: se uma conexão emite só faturas e a outra só
-checkouts, e o `invoice.paid` chega sem PaymentIntent antes do
-`invoice_payment.paid`, as duas emitem. Conexões que recebem os mesmos eventos
-devem ligar os mesmos gatilhos ou separar as cobranças pelo
+pela primeira conexão). Se uma conexão emite só faturas e a outra só
+checkouts, o Checkout com fatura emite uma nota em qualquer ordem de chegada,
+mesmo com o `invoice.paid` sem PaymentIntent antes do `invoice_payment.paid`: a
+linha do checkout guarda o id da fatura que a sessão traz em `invoice` (#811).
+Fica sem essa ligação a sessão cujo evento ainda não nomeia a fatura (só
+`invoice_creation`) e o checkout gravado antes da #811; aí só o PaymentIntent
+reconhece o pagamento, e o `invoice.paid` sem ele, chegando antes da ligação,
+emite de novo. Conexões que recebem os mesmos eventos devem ligar os mesmos
+gatilhos ou separar as cobranças pelo
 [escopo por produto](#escopo-por-produto).
 
 Quando o checkout cede a nota, ela depende do `invoice.paid`: o endpoint
