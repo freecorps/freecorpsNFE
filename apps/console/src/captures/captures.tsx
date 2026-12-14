@@ -913,7 +913,7 @@ function QueryHistory({
  */
 const integrationCapture = (origin: Stream["origin"]) =>
   `${origin.integration ? `Criada pelo ${projectName("projeto", origin.integration)}` : "Criada por um projeto"}: sincronizar, pausar, retomar e transferir ficam com o sistema desse projeto. Aqui, só o Proprietário aceita perdas.`;
-/** "projeto “ERP Serra”", or the project without a name. */
+/** "projeto “ERP Serra”", or "projeto que a ativou" when the project has no name. */
 const integrationName = (origin: Stream["origin"]) =>
   origin.integration ? `projeto “${origin.integration}”` : "projeto que a ativou";
 
