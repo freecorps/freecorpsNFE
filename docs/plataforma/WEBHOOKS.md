@@ -446,8 +446,8 @@ chave: mudar uma operação publicada pede major novo
 ([SDK.md](../v1.0/SDK.md#versionamento)). Edição, exclusão e rotação usam
 versão esperada, portanto uma resposta perdida requer consultar metadados
 antes de nova ação; o segredo da rotação não pode ser recuperado. Teste e
-reenvio mantêm a identidade quando repetidos. Alterar a URL muda as próximas conexões. A seleção de eventos vale
-para novos eventos; entregas existentes preservam o corpo e o destino lógico
+reenvio mantêm a identidade quando repetidos. Alterar a URL muda as próximas
+conexões. A seleção de eventos vale para novos eventos; entregas existentes preservam o corpo e o destino lógico
 escolhido ao criar a outbox. Desativar o destino pausa entregas pendentes.
 
 No console, abra `/app/:organizacao/developer/webhooks/:projeto` e escolha a
