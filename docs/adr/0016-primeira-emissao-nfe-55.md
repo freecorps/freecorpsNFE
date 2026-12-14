@@ -242,8 +242,9 @@ na parte de homologação, da 4.
   plataforma recusa o incoerente, mas não acha o imposto certo.
 - Sem contingência, uma indisponibilidade do autorizador atrasa a nota em vez
   de emiti-la por outro canal.
-- O PAA ([#12](https://github.com/freecorps/freecorpsNFE/issues/12)) segue em
-  avaliação; esta entrega usa o A1 do cofre.
+- O PAA ([#12](https://github.com/freecorps/freecorpsNFE/issues/12)) teve a adoção
+  adiada pela [ADR 0017](0017-provedor-de-assinatura-e-autorizacao.md); esta
+  entrega usa o A1 do cofre.
 - As versões vigentes do MOC e das NTs 2025.002, 2026.004 (CNPJ alfanumérico)
   e 2026.007 (contribuintes exclusivos de IBS/CBS) não foram conferidas nesta
   decisão; a fatia 2 confere cada uma no portal da NF-e antes de começar, e
