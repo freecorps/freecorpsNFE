@@ -1655,7 +1655,8 @@ operador continua a única leitura, com a política e a auditoria acima.
   leitura de produção diz `absent` é recusada com
   `NFSE_MUNICIPAL_CODE_UNKNOWN`, que aponta a atividade e o campo e diz o
   código e a data da leitura. A leitura da produção restrita, de dados de
-  teste, nunca recusa o perfil. O perfil recusa o código mesmo quando a DPS
+  teste, nunca recusa o perfil, nem a de produção feita num ano anterior ao
+  do salvamento (veja acima até quando uma leitura vale). O perfil recusa o código mesmo quando a DPS
   da Sefin não o leva (sem `cTribMunAtSefin`), porque ele vai no canal de
   Campinas e quando a opção for marcada; o aceite confere só o código que a
   DPS declara.
@@ -1676,8 +1677,10 @@ operador continua a única leitura, com a política e a auditoria acima.
     retenção é a do próprio Simples e não se compara. Um regime especial tem
     regras municipais próprias (`regimes_especiais`), que a plataforma ainda
     não interpreta, e também não se compara.
-  - Sem leitura, sem período em `dCompet` ou com leitura de um ano anterior
-    ao de `dCompet`, o aceite segue como antes.
+  - Sem leitura, ou sem período que cubra `dCompet`, o aceite segue como
+    antes. Uma leitura de ano anterior ao de `dCompet` só confere pelo
+    período fechado que cobre `dCompet`; o período aberto e o código
+    `absent` dela não concluem nada.
 - **REST.** O contrato 9.0.0 não muda: os dois códigos internos respondem
   `400 ISSUANCE_ISS_RATE_INVALID` com `field: "issRate"` e
   `409 NFSE_ROUTE_PROFILE_INCOMPLETE` com `missing: ["cTribMun"]`, cada um com
