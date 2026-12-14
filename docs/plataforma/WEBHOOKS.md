@@ -256,7 +256,15 @@ duplicada por tentativa, jitter de até 25% e teto de uma hora.
 `Retry-After` aceita segundos ou data HTTP, limitado a 24 horas. Datas futuras
 são persistidas e respeitadas antes de enfileirar no Workpool, sem action
 dormindo. Lease é de 60 segundos. Resultado tardio de geração antiga ou lease
-vencida não altera a entrega atual. Recuperação de fila também tem orçamento.
+vencida não altera a entrega atual. Recuperação de fila também tem orçamento:
+seis respostas perdidas ou leases vencidas (`DELIVERY_UNCERTAIN`) encerram a
+entrega. A entrega que só espera vaga no Workpool não conta: dois minutos depois
+do despacho, a recuperação pergunta ao Workpool pelo trabalho, e enquanto ele
+está pendente ou rodando apenas confere de novo dois minutos depois, sem
+limite de vezes (#802). Só o
+trabalho que terminou sem reivindicar a entrega conta como perdido e volta a
+ser agendado. Assim, um receptor que não responde atrasa as entregas das outras
+organizações na fila, sem fazê-las falhar.
 O Workpool de webhook existente limita a concorrência a quatro actions.
 
 Há até três reenvios manuais, cada um auditado e idempotente pela chave e

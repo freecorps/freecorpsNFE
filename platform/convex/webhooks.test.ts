@@ -6,6 +6,7 @@ import schema from "./schema";
 import { internal, api } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { emitEvent } from "./lib/webhookOutbox";
+import { pools } from "./lib/operationCore";
 import { verifyWebhook, webhookEvents } from "../../packages/contracts/src/webhooks";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
@@ -871,4 +872,55 @@ it("preserva domínio e entrega quando a correlação opcional aponta para outro
   expect(warn).toHaveBeenCalledTimes(4);
   expect(JSON.stringify(warn.mock.calls)).not.toContain(endpoint.secret);
   warn.mockRestore();
+});
+it("does not count a delivery waiting in the pool as a lost answer, only a job that ended without it (#802)", async () => {
+  const f = await fixture(),
+    e = await f.create(),
+    d = await f.event(e.endpoint.id);
+  const sweep = async () => {
+    const current = await f.inspect(d._id);
+    vi.setSystemTime(Math.max(Date.now() + 120_001, current.nextAttemptAt + 120_001));
+    await f.t.mutation(internal.webhookDelivery.recover, {
+      deliveryId: d._id,
+      generation: current.generation,
+    });
+    return f.inspect(d._id);
+  };
+  await f.t.mutation(internal.webhookDelivery.dispatch, {
+    deliveryId: d._id,
+    generation: (await f.inspect(d._id)).generation,
+  });
+  const dispatched = await f.inspect(d._id);
+  expect(dispatched.workId).toBeTruthy();
+  // The pool has not run the job yet (another receiver holds every slot): it is still pending.
+  // Each sweep leaves the next check scheduled: the delivery is never left without a watchdog.
+  const pendingChecks = () =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter(
+        (job) =>
+          job.name.includes("webhookDelivery:recover") &&
+          job.state.kind === "pending" &&
+          job.scheduledTime > Date.now() &&
+          (job.args[0] as { deliveryId: string }).deliveryId === d._id,
+      ),
+    );
+  for (let i = 0; i < 8; i++) {
+    const swept = await sweep();
+    expect(swept).toMatchObject({ state: "queued", generation: dispatched.generation });
+    expect(swept.recoveries ?? 0).toBe(0);
+    expect(await pendingChecks()).toHaveLength(1);
+  }
+  // A job that ended without claiming the delivery (the action failed before its claim) is
+  // lost: that one counts, and the attempt is scheduled again.
+  const status = vi.spyOn(pools.webhook, "status").mockResolvedValue({ state: "finished" });
+  try {
+    expect(await sweep()).toMatchObject({
+      state: "retry_wait",
+      recoveries: 1,
+      code: "DELIVERY_UNCERTAIN",
+      generation: dispatched.generation + 1,
+    });
+  } finally {
+    status.mockRestore();
+  }
 });
