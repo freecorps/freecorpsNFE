@@ -180,11 +180,14 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
   retryWebhookDelivery: webhookWrite("OPERATION_CONFLICT"),
   getCapabilities: custody,
   // The tickets carry no API key, but the key that issued them is checked again: a revoked one
-  // answers INVALID_API_KEY. The export keeps its environment; the scopes of a key do not change.
-  downloadExportPart: { add: ["NOT_FOUND", "ORIGINAL_UNAVAILABLE"], omit: ["SCOPE_DENIED"] },
+  // answers INVALID_API_KEY. SCOPE_DENIED comes from the plan, not the key's scopes: the download
+  // charges `downloadsBytes` (PLAN_REQUIRED) and the upload reserves `filesBytes` (PLAN_INACTIVE,
+  // PLAN_REQUIRED, CAPACITY_INVENTORY_REQUIRED). The upload keeps the environment of its batch.
+  // A missing part answers NOT_FOUND (`exportDownloads.ts`), never ORIGINAL_UNAVAILABLE.
+  downloadExportPart: { add: ["NOT_FOUND"] },
   uploadImport: {
     add: ["NOT_FOUND", "UPLOAD_EXPIRED", "ACCESS_REVOKED", "INVALID_FILE", "FILE_TOO_LARGE"],
-    omit: ["SCOPE_DENIED", "ENVIRONMENT_DENIED"],
+    omit: ["ENVIRONMENT_DENIED"],
   },
   downloadOriginal: { add: ["ORIGINAL_UNAVAILABLE"] },
   downloadDanfe: { add: ["DANFE_UNAVAILABLE", "ORIGINAL_UNAVAILABLE"] },

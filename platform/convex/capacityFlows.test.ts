@@ -7,6 +7,7 @@ import type { Doc } from "./_generated/dataModel";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { CAPTURE_RESERVED_BYTES } from "./captureProcessing";
 import { createHash } from "node:crypto";
+import { undeclaredError } from "../../tests/helpers/declared-errors";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -390,4 +391,44 @@ it("importação admitida antes do vencimento conclui versões e itens após a v
   expect(version.state).toBe("complete");
   expect(version.writtenItems).toBe(version.itemCount);
   expect(version.itemCount).toBeGreaterThan(0);
+});
+
+// #661: the upload ticket carries no API key, but the plan still decides the reservation of its
+// bytes. A batch reserved while the capacity policy was off reserves them only at the upload; with
+// the policy on by then and no plan, the upload answers SCOPE_DENIED (PLAN_REQUIRED), a refusal the
+// contract declares for `uploadImport`.
+it("ticket de upload sem plano responde SCOPE_DENIED declarado no contrato", async () => {
+  const f = await fixture();
+  const reserved = await f.request(
+    "/v1/imports",
+    "POST",
+    {
+      companyId: f.scope.companyId,
+      files: [
+        {
+          name: "sem-plano.xml",
+          size: f.bytes.length,
+          sha256: createHash("sha256").update(f.bytes).digest("hex"),
+        },
+      ],
+    },
+    "sem-plano",
+  );
+  expect(reserved.status).toBe(200);
+  const batch = (await reserved.json()).data;
+  const upload = (
+    await (
+      await f.request(`/v1/imports/${batch.importId}/files/${batch.fileIds[0]}/upload`, "POST")
+    ).json()
+  ).data;
+  const planId = await activate(f);
+  await f.t.run((ctx) => ctx.db.delete("usagePlans", planId));
+  const response = await f.t.fetch("/v1/import-upload", {
+    method: "POST",
+    headers: { "X-Upload-Token": upload.token },
+    body: new Uint8Array(f.bytes),
+  });
+  const code = (await response.json()).error?.code;
+  expect([response.status, code]).toEqual([403, "SCOPE_DENIED"]);
+  expect(undeclaredError("POST", "/v1/import-upload", response.status, code)).toBeNull();
 });

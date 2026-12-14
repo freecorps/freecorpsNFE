@@ -263,6 +263,14 @@ não muda nem os bytes de uma resposta nem o que um cliente valida:
 Parâmetro novo, mesmo opcional, status de sucesso novo, resposta removida e
 qualquer outra mudança de schema continuam pedindo major.
 
+Desde a #661, cada operação declara um status de erro por código que pode
+responder. Depois de publicados, esses status fazem parte do contrato:
+remover um status declarado, mudar o seu schema ou tirar um cabeçalho dele,
+como o `Retry-After` do 429, exige major; acrescentar um status de erro igual
+ao `default` continua permitido (prova: `packages/sdk/index.test.ts` › "once
+published, refuses removing or changing a declared error status, accepts
+adding one").
+
 Um incremento major não substitui a revisão
 de migração/versionamento da API pelo mantenedor. A versão do contrato é 9.0.0, publicada em 12/12/2026 com o SDK 0.3.0;
 documentos usam `documents/1`, e o envelope webhook usa `1`.

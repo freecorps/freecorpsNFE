@@ -555,6 +555,34 @@ describe("annotations inside the published major (decision of 14/12/2026, #661)"
       }),
     ).toEqual([]);
   });
+  it("once published, refuses removing or changing a declared error status, accepts adding one", () => {
+    // The published contract already declares error statuses: they are part of what it promises.
+    const declared = (edit: (document: Json) => void) => {
+      const document = structuredClone(openApi()) as Json;
+      edit(document);
+      return compatibilityFailures(openApi(), document as ReturnType<typeof openApi>);
+    };
+    const getExport = (document: Json) => operation(document, "/v1/exports/{exportId}");
+    expect(declared((document) => delete getExport(document).responses["404"])).toEqual([
+      "GET /v1/exports/{exportId}",
+    ]);
+    expect(
+      declared((document) => {
+        getExport(document).responses["404"].content["application/json"].schema = {
+          type: "object",
+        };
+      }),
+    ).toEqual(["GET /v1/exports/{exportId}"]);
+    expect(
+      declared((document) => delete getExport(document).responses["429"].headers["Retry-After"]),
+    ).toEqual(["GET /v1/exports/{exportId}"]);
+    expect(
+      declared((document) => {
+        const responses = getExport(document).responses;
+        responses["413"] = { ...structuredClone(responses.default), description: "Novo" };
+      }),
+    ).toEqual([]);
+  });
   it("refuses structural changes, including those that look like annotations", () => {
     // A property named `description` is a field of the response, not an annotation.
     expect(

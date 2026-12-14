@@ -107,7 +107,7 @@
             }
           },
           "403": {
-            "description": "A chave, o plano ou o ambiente não permitem a operação. Códigos: `ENVIRONMENT_DENIED`.",
+            "description": "A chave, o plano ou o ambiente não permitem a operação. Códigos: `SCOPE_DENIED`, `ENVIRONMENT_DENIED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -131,7 +131,7 @@
             }
           },
           "404": {
-            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`, `ORIGINAL_UNAVAILABLE`.",
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -342,6 +342,24 @@
           },
           "401": {
             "description": "Chave ausente, inválida, revogada ou expirada. Códigos: `INVALID_API_KEY`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              }
+            }
+          },
+          "403": {
+            "description": "A chave, o plano ou o ambiente não permitem a operação. Códigos: `SCOPE_DENIED`.",
             "content": {
               "application/json": {
                 "schema": {

@@ -13,7 +13,8 @@ import { operationMarkdown, type OperationInput } from "./api-markdown.ts";
 // API reference generated from docs/v1.0/openapi.json at build time. Each
 // operation becomes its own small OpenAPI document, holding only the schemas
 // it references: the page props carry the document, and the whole contract
-// (500 KB) on every page would be wasteful.
+// (about 1.5 MB since the error statuses of #661) on every page would be
+// wasteful. No size limit depends on it: only the build reads the file.
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Document = {
   openapi: string;

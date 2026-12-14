@@ -51,6 +51,8 @@ export function undeclaredError(
   ).map((name) => ({ name, in: "body" }));
   if (!errorCodes(id, [...(operation.parameters ?? []), ...body]).includes(code as PublicErrorCode))
     return `${id}: ${code} não declarado`;
+  if (publicErrorStatus[code as PublicErrorCode] !== status)
+    return `${id}: ${code} com status ${status}, não ${publicErrorStatus[code as PublicErrorCode]}`;
   if (!operation.responses[String(status)]) return `${id}: status ${status} sem resposta declarada`;
   return null;
 }
