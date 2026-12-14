@@ -175,12 +175,14 @@ export async function requireMembership(
 /**
  * The first check of a person who reached an organization through a record's id, before any
  * other: without an active membership the answer is NOT_FOUND, the same as for an id that does
- * not exist. Only that: custody, closure and role stay with the caller's own check, which follows,
+ * not exist, also without a session. Only that: custody, closure and role stay with the caller's own check, which follows,
  * so a member gets the codes it got before. An API key needs none: `keyAccess` answers NOT_FOUND.
  */
 export async function requireInsider(ctx: QueryCtx, organizationId: Id<"organizations">) {
-  const user = await requireUser(ctx);
-  const membership = await findMembership(ctx, organizationId, user._id);
+  requirePlatformEnvironment();
+  // No session is outside too: `requireUser` would answer UNAUTHENTICATED for an id that exists.
+  const user = await sessionUser(ctx);
+  const membership = user ? await findMembership(ctx, organizationId, user._id) : null;
   if (!membership || membership.state !== "active") deny("NOT_FOUND");
 }
 export function requireManager(membership: Doc<"memberships">) {

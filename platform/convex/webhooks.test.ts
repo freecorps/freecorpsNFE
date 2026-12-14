@@ -899,13 +899,18 @@ it("answers a person of another organization as if the endpoint or delivery did 
       (error: unknown) =>
         error instanceof ConvexError ? (error.data as { code: string }).code : "ERROR",
     );
-  const calls = (endpointId: Id<"webhookEndpoints">, deliveryId: Id<"webhookDeliveries">) => [
-    outsider.query(api.webhooks.deliveries, {
+  type Client = Pick<typeof outsider, "query" | "mutation">;
+  const calls = (
+    client: Client,
+    endpointId: Id<"webhookEndpoints">,
+    deliveryId: Id<"webhookDeliveries">,
+  ) => [
+    client.query(api.webhooks.deliveries, {
       endpointId,
       paginationOpts: { numItems: 5, cursor: null },
     }),
-    outsider.query(api.webhooks.attempts, { deliveryId }),
-    outsider.mutation(api.webhooks.update, {
+    client.query(api.webhooks.attempts, { deliveryId }),
+    client.mutation(api.webhooks.update, {
       endpointId,
       expectedVersion: endpoint.version,
       name: "Destino sintético",
@@ -913,20 +918,23 @@ it("answers a person of another organization as if the endpoint or delivery did 
       events: [...webhookEvents],
       active: false,
     }),
-    outsider.mutation(api.webhooks.rotate, {
+    client.mutation(api.webhooks.rotate, {
       endpointId,
       expectedVersion: endpoint.version,
       overlapMs: 0,
     }),
-    outsider.mutation(api.webhooks.test, { endpointId, key: "outsider-key-1" }),
-    outsider.mutation(api.webhooks.retry, {
+    client.mutation(api.webhooks.test, { endpointId, key: "outsider-key-1" }),
+    client.mutation(api.webhooks.retry, {
       deliveryId,
       expectedGeneration: 0,
       key: "outsider-key-1",
     }),
   ];
-  const foreign = await Promise.all(calls(endpoint.id, delivery._id).map(code));
-  const missing = await Promise.all(calls(gone.endpointId, gone.deliveryId).map(code));
+  const foreign = await Promise.all(calls(outsider, endpoint.id, delivery._id).map(code));
+  const missing = await Promise.all(calls(outsider, gone.endpointId, gone.deliveryId).map(code));
   expect(foreign).toEqual(missing);
   expect(new Set(foreign)).toEqual(new Set(["NOT_FOUND"]));
+  // Without a session either: no UNAUTHENTICATED that only an existing id would get.
+  const anonymous = await Promise.all(calls(f.t, endpoint.id, delivery._id).map(code));
+  expect(new Set(anonymous)).toEqual(new Set(["NOT_FOUND"]));
 });
