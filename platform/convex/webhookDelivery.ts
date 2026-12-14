@@ -42,7 +42,10 @@ export const dispatch = internalMutation({
       d.nextAttemptAt > Date.now()
     )
       return null;
-    await pools.webhook.enqueueAction(ctx, internal.webhookWorker.run, args, { retry: false });
+    const workId = await pools.webhook.enqueueAction(ctx, internal.webhookWorker.run, args, {
+      retry: false,
+    });
+    await ctx.db.patch("webhookDeliveries", d._id, { workId });
     await ctx.scheduler.runAfter(LEASE_MS * 2, internal.webhookDelivery.recover, args);
     return null;
   },
@@ -255,11 +258,20 @@ export const recover = internalMutation({
   handler: async (ctx, args) => {
     const d = await ctx.db.get("webhookDeliveries", args.deliveryId);
     if (!d || d.generation !== args.generation) return null;
-    if (
-      (d.state === "running" && d.leaseUntil <= Date.now()) ||
-      (["queued", "retry_wait"].includes(d.state) && d.nextAttemptAt + LEASE_MS * 2 <= Date.now())
-    )
+    if (d.state === "running" && d.leaseUntil <= Date.now())
       await retry(ctx, d, { code: "DELIVERY_UNCERTAIN" });
+    else if (
+      ["queued", "retry_wait"].includes(d.state) &&
+      d.nextAttemptAt + LEASE_MS * 2 <= Date.now()
+    ) {
+      // A job still waiting in the pool, behind a receiver that does not answer, is not lost:
+      // nothing left, so it is checked again later, without counting a recovery (#802). Only a
+      // job that finished without claiming the delivery is retried.
+      const status = d.workId ? await pools.webhook.status(ctx, d.workId) : null;
+      if (status?.state === "pending" || status?.state === "running")
+        await ctx.scheduler.runAfter(LEASE_MS * 2, internal.webhookDelivery.recover, args);
+      else await retry(ctx, d, { code: "DELIVERY_UNCERTAIN" });
+    }
     return null;
   },
 });
