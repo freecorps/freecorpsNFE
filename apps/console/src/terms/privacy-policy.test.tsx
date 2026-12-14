@@ -66,6 +66,18 @@ describe("Política de privacidade arquivada (#428)", () => {
     }
     expect(PRIVACY_POLICY_ARCHIVE).toHaveProperty(PRIVACY_POLICY_VERSION);
   });
+
+  it("cada versão vale 30 dias depois de publicada, salvo o motivo registrado (#753)", () => {
+    // Section 9: a change in what is processed is noticed at least 30 days before it holds; one
+    // required by law or security may hold earlier, with the reason in `shortNotice`.
+    const day = 86_400_000;
+    for (const [version, entry] of Object.entries(PRIVACY_POLICY_ARCHIVE)) {
+      const days = (Date.parse(entry.effective) - Date.parse(entry.since)) / day;
+      if (days < 30)
+        expect(entry.shortNotice?.trim(), `${version} vale ${days} dias depois`).toBeTruthy();
+      if (entry.noticeWaived !== undefined) expect(entry.noticeWaived.trim(), version).toBeTruthy();
+    }
+  });
 });
 
 describe("Textos legais públicos (#428)", () => {

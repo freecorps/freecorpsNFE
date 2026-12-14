@@ -848,8 +848,9 @@ inclusive na organização que nunca teve Produção, e sai no expurgo do prazo
 (`fiscalGuard`). O membership de quem aceitou sai no expurgo da organização;
 o id fica na linha. A primeira versão entrou em vigor em 01/11/2026 (#428).
 
-`termsOfUseNotices` registra o aviso por e-mail de cada versão nova a uma
-organização (#594): versão, estado do envio, quantos destinatários, quantos
+`termsOfUseNotices` registra o aviso por e-mail de cada versão nova dos termos
+de uso (#594) e da política de privacidade (#753, `subject`) a uma
+organização: versão, estado do envio, quantos destinatários, quantos
 confirmados e quantos fora da allowlist, e horários, sem endereço. É da classe `closure` e sai no expurgo da organização.
 `termsOfUseNoticeRuns`, o cursor da varredura de cada versão, é `control`.
 

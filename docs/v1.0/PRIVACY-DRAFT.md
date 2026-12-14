@@ -58,8 +58,9 @@ PR, sem revisão jurídica.
 
 A seção 9 promete aviso de 30 dias por e-mail e no console a uma mudança no
 que é tratado. Por isso a 1.3 vale a partir de 10/01/2027, 30 dias depois da
-publicação, e `/privacidade` mostra a situação de cada versão. O aviso por
-e-mail da política não é automático
+publicação, e `/privacidade` mostra a situação de cada versão. Na publicação
+da 1.3 o aviso por e-mail da política não era automático, e o dono o
+dispensou (#788); desde a #753 ele sai na publicação
 ([Termos](../termos/README.md#política-de-privacidade)).
 
 ## Versão 1.4, de 13/12/2026

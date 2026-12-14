@@ -440,6 +440,8 @@ export default defineSchema({
   termsOfUseNotices: defineTable({
     organizationId: v.id("organizations"),
     version: v.string(),
+    /** Absent for the terms of use; `privacy-policy` for the policy's notice (#753). */
+    subject: v.optional(v.literal("privacy-policy")),
     state: v.union(
       v.literal("pending"),
       v.literal("sending"),
@@ -481,6 +483,7 @@ export default defineSchema({
       v.literal("organization-invitation"),
       v.literal("email-change"),
       v.literal("terms-of-use"),
+      v.literal("privacy-policy"),
       v.literal("archive-notice"),
       v.literal("sandbox-closure-notice"),
       v.literal("delinquency-notice"),
