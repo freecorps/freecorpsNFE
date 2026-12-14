@@ -1,0 +1,1 @@
+- Uma entrega de webhook a um destino que não responde (falha de rede, 5xx ou 429 sem `Retry-After`) passa a ser tentada por cerca de um dia, e não por cerca de 2,5 minutos: 16 tentativas, com espera de 5 segundos dobrando até o teto de seis horas. Um deploy longo ou uma queda de horas do receptor deixa de exigir reenvio manual. O console lista todas as tentativas da entrega.

@@ -251,13 +251,20 @@ evita guardar XML, segredos ou dados pessoais devolvidos por terceiros.
 | Envio desativado ou concessão revogada     | Pausa visível antes da rede                      |
 | Lease vencida ou resposta perdida          | Nova tentativa do mesmo evento, com geração nova |
 
-Cada ciclo permite até seis tentativas, com base de backoff de 5 segundos,
-duplicada por tentativa, jitter de até 25% e teto de uma hora.
+Cada ciclo permite até 16 tentativas, com base de backoff de 5 segundos,
+duplicada por tentativa, jitter de até 25% e teto de seis horas: um destino
+sem resposta é tentado por cerca de um dia (23 horas mais o jitter), o que
+cobre um deploy longo ou uma queda de horas sem reenvio manual. Uma entrega
+tolera até seis respostas perdidas ou leases vencidas (`DELIVERY_UNCERTAIN`).
 `Retry-After` aceita segundos ou data HTTP, limitado a 24 horas. Datas futuras
 são persistidas e respeitadas antes de enfileirar no Workpool, sem action
 dormindo. Lease é de 60 segundos. Resultado tardio de geração antiga ou lease
 vencida não altera a entrega atual. Recuperação de fila também tem orçamento.
-O Workpool de webhook existente limita a concorrência a quatro actions.
+O Workpool de webhook existente limita a concorrência a quatro actions, para
+o deployment inteiro. Um receptor que não responde ocupa uma vaga por até 15
+segundos em cada uma das 16 tentativas, ao longo do dia; com muitos eventos
+para ele, a fila das outras organizações espera mais, e uma entrega que espera
+mais de dois minutos na fila conta como `DELIVERY_UNCERTAIN`.
 
 Há até três reenvios manuais, cada um auditado e idempotente pela chave e
 geração esperada. Podem reenviar inclusive uma entrega confirmada, avisando
@@ -271,13 +278,18 @@ temporário e restaura `disabled` no `finally`. Não altera os gates fiscais.
 ### Destino fora por dias
 
 Roteiro para quando o receptor do cliente fica fora do ar por horas ou dias
-(#693). O ponto de partida: **nenhuma entrega volta sozinha** quando o destino
-é corrigido.
+(#693). O ponto de partida: depois de cerca de um dia sem resposta, **nenhuma
+entrega volta sozinha** quando o destino é corrigido.
 
 **O que acontece com as entregas.** Com o destino sem resposta (falha de
-rede, 5xx ou 429 sem `Retry-After`), o ciclo de seis tentativas espera 5, 10,
-20, 40 e 80 segundos entre elas, mais o jitter e a duração de cada
-tentativa, e acaba em poucos minutos. A entrega fica então `failed` com o código da última tentativa
+rede, 5xx ou 429 sem `Retry-After`), o ciclo de 16 tentativas espera 5, 10,
+20, 40 segundos e assim por diante, dobrando até o teto de seis horas, mais o
+jitter e a duração de cada tentativa, e acaba em cerca de um dia. Um destino
+que volta nesse prazo recebe as entregas pendentes sozinho, na próxima
+tentativa agendada de cada uma: até seis horas, mais o jitter, depois de voltar.
+Uma entrega em `retry_wait` não se reenvia à mão; o reenvio vale para
+`failed`, `paused` e `delivered`. Passado o prazo, a
+entrega fica `failed` com o código da última tentativa
 (`NETWORK_ERROR`, `HTTP_5xx`, `HTTP_429` ou `DELIVERY_UNCERTAIN`); um 3xx ou
 4xx (exceto 429) falha já na primeira tentativa, com `HTTP_<status>`. Cada
 evento novo do período cria a sua entrega, que falha do mesmo jeito. `paused` não é
@@ -285,7 +297,7 @@ este caso: pausa é envio desativado, concessão revogada ou limite de uso.
 
 **Antes de uma parada prevista.** Se o receptor ainda responde (página de
 manutenção, proxy), responda `503` ou `429` com `Retry-After`: cada tentativa
-espera até 24 horas, e as seis tentativas cobrem cerca de cinco dias sem
+espera até 24 horas, e as 16 tentativas cobrem até cerca de 15 dias sem
 reenvio manual. Não desative o destino para a parada: com o destino desligado
 os eventos novos não criam entrega para ele, e nada do período poderá ser
 reenviado.

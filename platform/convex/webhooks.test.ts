@@ -333,19 +333,65 @@ it("persists Retry-After, survives lost responses, fences old attempts and exhau
     }),
   ).toBe(false);
   post.mockResolvedValue({ status: 503 });
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 14; i++) {
     current = await f.inspect(d._id);
     vi.setSystemTime(current.nextAttemptAt);
     await f.run(d._id);
   }
-  expect(await f.inspect(d._id)).toMatchObject({ state: "failed", attempts: 6 });
+  expect(await f.inspect(d._id)).toMatchObject({ state: "failed", attempts: 16 });
   const attempts = await f.t.run((ctx) =>
     ctx.db
       .query("webhookAttempts")
       .withIndex("by_deliveryId", (q) => q.eq("deliveryId", d._id))
       .collect(),
   );
-  expect(attempts).toHaveLength(6);
+  expect(attempts).toHaveLength(16);
+});
+it("tries a receiver that does not answer for about a day before failing the delivery", async () => {
+  const random = vi.spyOn(Math, "random").mockReturnValue(0);
+  try {
+    const f = await fixture(),
+      e = await f.create(),
+      d = await f.event(e.endpoint.id);
+    post.mockResolvedValue({ status: 503 });
+    const cycle = async () => {
+      const start = Date.now();
+      const waits: number[] = [];
+      for (let i = 0; i < 16; i++) {
+        const current = await f.inspect(d._id);
+        if (i) {
+          waits.push(current.nextAttemptAt - Date.now());
+          vi.setSystemTime(current.nextAttemptAt);
+        }
+        await f.run(d._id);
+      }
+      return { waits, elapsed: Date.now() - start };
+    };
+    const { waits, elapsed } = await cycle();
+    expect(await f.inspect(d._id)).toMatchObject({ state: "failed", attempts: 16 });
+    // 5 s doubling up to the 6 h ceiling: without jitter, the last attempt comes 84,155 s later.
+    // The test clock moves a millisecond per call, so each wait is checked to the second.
+    const backoff = [...Array(15).keys()].map((k) => Math.min(21_600_000, 5_000 * 2 ** k));
+    expect(waits.map((w, k) => Math.floor((w - backoff[k]!) / 1_000))).toEqual(Array(15).fill(0));
+    expect(backoff.slice(-3)).toEqual([20_480_000, 21_600_000, 21_600_000]);
+    expect(Math.floor(elapsed / 60_000)).toBe(Math.floor(84_155_000 / 60_000));
+    // Each of the three manual resends runs a new cycle; the console lists every attempt.
+    for (let resend = 1; resend <= 3; resend++) {
+      const owner = await person(f.t, f.scope.organizationId, "owner");
+      await owner.mutation(api.webhooks.retry, {
+        deliveryId: d._id,
+        expectedGeneration: (await f.inspect(d._id)).generation,
+        key: `resend-key-${resend}`,
+      });
+      await cycle();
+    }
+    expect(await f.inspect(d._id)).toMatchObject({ state: "failed", attempts: 64, resends: 3 });
+    const owner = await person(f.t, f.scope.organizationId, "owner");
+    const listed = await owner.query(api.webhooks.attempts, { deliveryId: d._id });
+    expect(listed.map((a) => a.number)).toEqual([...Array(64).keys()].map((k) => k + 1));
+  } finally {
+    random.mockRestore();
+  }
 });
 it("retries a failed attempt with the same event bytes and identity, verifiable by the receiver", async () => {
   const f = await fixture(),

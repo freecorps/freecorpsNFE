@@ -7,7 +7,14 @@ import type { Doc } from "./_generated/dataModel";
 import schema from "./schema";
 import { pools } from "./lib/operationCore";
 import { endpointAllowed } from "./lib/webhookAccess";
-import { MAX_ATTEMPTS, LEASE_MS, MAX_RETRY_AFTER_MS } from "./lib/webhookValues";
+import {
+  MAX_ATTEMPTS,
+  MAX_BACKOFF_MS,
+  MAX_RECOVERIES,
+  LEASE_MS,
+  MAX_RETRY_AFTER_MS,
+  RETRY_BASE_MS,
+} from "./lib/webhookValues";
 const deliveryArgs = { deliveryId: v.id("webhookDeliveries"), generation: v.number() };
 import {
   checkUsage,
@@ -172,7 +179,7 @@ async function retry(
     ...fields,
   };
   const generation = d.generation + 1;
-  if (d.cycleAttempts >= MAX_ATTEMPTS || (d.recoveries ?? 0) >= MAX_ATTEMPTS) {
+  if (d.cycleAttempts >= MAX_ATTEMPTS || (d.recoveries ?? 0) >= MAX_RECOVERIES) {
     await ctx.db.patch("webhookDeliveries", d._id, {
       ...latestFields,
       generation,
@@ -181,7 +188,7 @@ async function retry(
     });
     return;
   }
-  const backoff = Math.min(3600_000, 5_000 * 2 ** Math.max(0, d.cycleAttempts - 1));
+  const backoff = Math.min(MAX_BACKOFF_MS, RETRY_BASE_MS * 2 ** Math.max(0, d.cycleAttempts - 1));
   const jitter = Math.floor((Math.random() * backoff) / 4);
   const nextAttemptAt = Math.max(
     Date.now() + backoff + jitter,
