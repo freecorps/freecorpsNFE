@@ -3,6 +3,7 @@ import { errorResponse } from "../../packages/contracts/src/external";
 import { internal } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { platformTest } from "../../tests/helpers/platform";
+import { undeclaredError } from "../../tests/helpers/declared-errors";
 
 // #660: each refusal of the REST transport says its cause in `error.reason` (and the field in
 // `error.field`), keeps the `code` and status clients already read, and answers the same
@@ -404,6 +405,8 @@ describe("cada recusa do transporte REST diz a causa no corpo único de erro", (
       reason,
       ...(field ? { field } : {}),
     });
+    // #661: the contract declares this refusal for the operation.
+    expect(undeclaredError(init.method ?? "GET", path.split("?")[0]!, status, code)).toBeNull();
   });
 });
 

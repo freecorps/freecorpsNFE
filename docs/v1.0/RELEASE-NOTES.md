@@ -311,6 +311,11 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
 - Contrato REST `/v1` descrito em OpenAPI 3.1, com envelope de erro estável (`code`, `message`, `retryable`, `requestId`).
   A API no ar está no contrato 9.0.0, publicado com o SDK 0.3.0 em
   12/12/2026. As mudanças do contrato estão em [SDK.md](SDK.md).
+  O `openapi.json` descreve cada parâmetro e declara, em cada operação, as
+  respostas de erro por status com os códigos possíveis, `Retry-After` no 429,
+  `X-Request-Id` também nos downloads e o endereço da API hospedada em
+  `servers`. Só a documentação muda: as respostas e os tipos do SDK continuam
+  os do 9.0.0 (#661).
 - SDK TypeScript `@freecorps/freecorpsnfe-sdk` 0.3.0, com um método por
   recurso da API, leitura tolerante a campo novo e verificador de webhook sem
   dependências SaaS. Publicado no npm em 12/12/2026 (#659); a 0.2.0 saiu em

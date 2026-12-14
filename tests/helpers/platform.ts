@@ -5,6 +5,7 @@ import { components, internal } from "../../platform/convex/_generated/api";
 import type { Doc, Id } from "../../platform/convex/_generated/dataModel";
 import { register } from "../../platform/test-setup";
 import { modules } from "./convex-modules";
+import { undeclaredError } from "./declared-errors";
 
 /**
  * Actors and scopes of the platform integration suites. Each helper grants only what its caller
@@ -27,7 +28,39 @@ export function platformTest(overrides: typeof modules = {}) {
     if (!(key in modules)) throw new Error(`platformTest: no module ${key} to override`);
   const t = convexTest(schema, { ...modules, ...overrides });
   register(t);
+  checkDeclaredErrors(t);
   return t;
+}
+
+/**
+ * Every REST refusal a platform test receives is one the contract declares for the operation
+ * (#661): an undeclared code or status fails the test that met it, so the error list of each
+ * operation follows what the routes answer.
+ */
+function checkDeclaredErrors(t: ReturnType<typeof convexTest>) {
+  const fetch = t.fetch.bind(t);
+  t.fetch = async (path, init) => {
+    const response = await fetch(path, init);
+    if (
+      response.status < 400 ||
+      !(response.headers.get("Content-Type") ?? "").startsWith("application/json")
+    )
+      return response;
+    const body: unknown = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    const error = body && typeof body === "object" && "error" in body ? body.error : null;
+    const code = error && typeof error === "object" && "code" in error ? error.code : null;
+    const problem = undeclaredError(
+      init?.method ?? "GET",
+      new URL(path, "http://contrato.invalid").pathname,
+      response.status,
+      code,
+    );
+    if (problem) throw new Error(`Recusa REST fora do contrato (#661): ${problem}`);
+    return response;
+  };
 }
 
 const buildInfoState = globalThis as typeof globalThis & { __fnfeTestBuildSha?: string | null };

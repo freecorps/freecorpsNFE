@@ -1429,3 +1429,110 @@ export const transferDocs: Record<TransferOperationId, TransferDoc> = {
     },
   },
 };
+
+/**
+ * Description of each request parameter and of the top-level body fields, by name (#661). One
+ * meaning per name across the routes; `fieldDocsByOperation` replaces it where the same name means
+ * something narrower. A parameter whose schema already carries `.describe()` in `external.ts` keeps
+ * that text. The generation refuses a parameter left without a description.
+ */
+export const fieldDocs: Record<string, string> = {
+  "X-Environment":
+    "Ambiente da chave: `sandbox` ou `production`. Ausente, desconhecido ou diferente do ambiente da chave, responde `ENVIRONMENT_DENIED`.",
+  "Idempotency-Key":
+    "Chave escolhida pelo seu sistema para esta escrita. Repetida com o mesmo pedido, devolve o resultado já aceito, sem novo efeito; guarde-a para repetir depois de um timeout.",
+  "X-Download-Token":
+    "Ticket de `exportTicket`, de 72 caracteres, válido por até 60 segundos. Não o registre em log.",
+  "X-Upload-Token":
+    "Ticket de `createUpload` para este arquivo, de 72 caracteres. Não o registre em log.",
+  companyId:
+    "ID da empresa. Precisa estar entre as empresas concedidas à chave; fora delas, a resposta é `NOT_FOUND`.",
+  cursor:
+    "Cursor opaco da próxima página, como veio em `nextCursor`. Omita na primeira página e repita os mesmos filtros nas seguintes.",
+  limit: "Quantidade máxima de itens na página; o máximo da rota está no schema.",
+  documentId: "ID do documento fiscal.",
+  versionId: "ID da versão do documento a ler; sem ele, a versão atual.",
+  exportId: "ID da exportação, devolvido por `createExport`.",
+  partId: "ID da parte da exportação, listado por `exportParts`.",
+  importId: "ID da importação, devolvido por `reserveImport`.",
+  fileId: "ID do arquivo da importação, na ordem de `fileIds` devolvida por `reserveImport`.",
+  operationId: "ID da operação assíncrona, o `operationId` da resposta que a aceitou.",
+  issuanceId: "ID da emissão NFS-e, devolvido por `createIssuance`.",
+  endpointId: "ID do destino de webhook.",
+  deliveryId: "ID da entrega de webhook, listado por `listWebhookDeliveries`.",
+  cnpj: "CNPJ da empresa, 14 posições sem pontuação; as 12 primeiras aceitam letras maiúsculas (CNPJ alfanumérico).",
+  q: "Busca por prefixo do código ou da descrição, sem distinguir acentos nem maiúsculas.",
+  date: "Data de vigência, AAAA-MM-DD. Sem ela, vale a data UTC da requisição; nas páginas seguintes, reenvie a data devolvida.",
+  version:
+    "Versão publicada da tabela; sem ela, vale a versão ativa. Uma versão que não existe responde `NOT_FOUND`.",
+  status: "Filtra pela situação fiscal do documento.",
+  source:
+    "Filtra pela origem do XML: `imported-xml` (importação) ou `distribution-xml` (captura da distribuição DF-e).",
+  from: "Início do período, em milissegundos UTC, inclusivo. O período é o da primeira importação do documento, não o da emissão.",
+  to: "Fim do período, em milissegundos UTC, inclusivo. O período é o da primeira importação do documento, não o da emissão.",
+  key: "Chave de acesso de 44 posições da NF-e ou do CT-e, ou a identidade `nfse:...` da NFS-e.",
+  state: "Filtra pelo estado da emissão.",
+  expectedVersion:
+    "Versão do recurso que o seu sistema leu. Se ele mudou depois da leitura, a escrita é recusada com conflito (409).",
+  expectedGeneration:
+    "Geração (`generation`) que o seu sistema leu. Se ela mudou depois da leitura, a ação é recusada com `OPERATION_CONFLICT`.",
+  files: "Arquivos XML da importação, de 1 a 20, com nome, tamanho em bytes e SHA-256 do conteúdo.",
+  name: "Nome do destino, para reconhecê-lo no painel.",
+  url: "Endereço HTTPS que recebe os eventos assinados.",
+  events: "Eventos que o destino assina.",
+  active: "`false` desliga o destino; `true` o religa.",
+  overlapMs:
+    "Por quantos milissegundos o segredo anterior continua aceito ao lado do novo, até 24 horas.",
+};
+
+/** Descriptions narrower than `fieldDocs` for a name in one operation. */
+export const fieldDocsByOperation: Partial<
+  Record<RouteName | TransferOperationId, Record<string, string>>
+> = {
+  createExport: { documentId: "ID do documento fiscal a exportar." },
+  controlCapture: {
+    action:
+      "`activate` liga a captura da empresa, `sync` pede uma consulta agora, `pause` pausa e `resume` retoma.",
+    expectedVersion:
+      "Versão da conexão que o seu sistema leu; obrigatória em `sync`, `pause` e `resume`. Se ela mudou, a ação é recusada com `OPERATION_CONFLICT`.",
+  },
+  getCompany: {
+    companyId: "ID da empresa, entre as concedidas à chave.",
+    cursor: "Aceito e validado como na lista de empresas, sem efeito na leitura de uma empresa.",
+    limit: "Aceito e validado como na lista de empresas, sem efeito na leitura de uma empresa.",
+  },
+  getMunicipality: { code: "Código IBGE do município, 7 dígitos." },
+  getNcm: { code: "Código NCM, 8 dígitos." },
+  getCfop: { code: "CFOP, 4 dígitos." },
+  getCstIbsCbs: { code: "CST do IBS/CBS, 3 dígitos." },
+  listCstIbsCbsClassifications: {
+    code: "CST do IBS/CBS, 3 dígitos, cujas classificações tributárias (cClassTrib) a lista traz.",
+  },
+  getCClassTrib: { code: "Classificação tributária do IBS/CBS (cClassTrib), 6 dígitos." },
+  getCCredPres: { code: "Código de crédito presumido (cCredPres), 2 dígitos." },
+  documentItems: {
+    versionId:
+      "ID da versão do documento cujos itens a página traz, como em `version.id` de `getDocument`.",
+  },
+  createIssuance: {
+    activityCode:
+      "Código da atividade no perfil NFS-e da empresa; `getIssuanceReadiness` lista as atividades.",
+    market: "`domestic` para o mercado interno, `export` para a exportação de serviço.",
+    taker: "Tomador do serviço, nacional ou estrangeiro conforme `kind`.",
+    description: "Discriminação do serviço, como vai na DPS.",
+    amount:
+      "Valor do serviço: a moeda (BRL no mercado interno) e o valor em decimal exato, como texto.",
+    issWithheld: "`true` quando o tomador retém o ISS.",
+  },
+  cancelIssuance: {
+    reasonCode:
+      "Motivo do cancelamento: `1` erro na emissão, `2` serviço não prestado, `9` outros.",
+    reason: "Justificativa do cancelamento, de 15 a 255 caracteres.",
+  },
+  downloadOriginal: {
+    artifactId: "ID do arquivo original, como em `documentFiles` ou `listArtifacts`.",
+  },
+  downloadIssuanceArtifact: {
+    artifactId: "ID do artefato, listado em `artifacts` da emissão.",
+  },
+};
