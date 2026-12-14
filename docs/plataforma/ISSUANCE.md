@@ -730,6 +730,66 @@ Na REST, a recusa sai com o código e a mensagem genérica de
 `NFSE_ROUTE_UNSUPPORTED`; o motivo e a data da leitura chegam ao painel e às
 funções internas, como os demais motivos da rota.
 
+## Cobertura de municípios
+
+A adesão de cada município também sai, para todos de uma vez, na planilha
+oficial de [Monitoramento das Adesões à
+NFS-e](https://www.gov.br/nfse/pt-br/municipios/monitoramento-adesoes)
+(`municipios-aderentes-AAAAMMDD.xlsx`, aba `Plan1`). A planilha não traz código
+IBGE: identifica o município por UF e nome, com os indicadores
+`AderenteAmbienteNacional` e `AderenteEmissorNacional` (`Sim` ou `Não`). Para
+saber quantas empresas cadastradas caem em município que a emissão não atende
+por inteiro, o operador baixa a planilha (o link do arquivo na página, com
+`/@@download/file` no fim; sem o sufixo, o portal devolve HTML) e a cruza com o
+município das empresas (#817):
+
+```sh
+cd platform
+export CONVEX_DEPLOY_KEY='prod:…'   # colar, sem gravar em arquivo
+bunx convex run operatorSummary:companyMunicipalities > "$TEMP/empresas-municipios.json"
+cd ..
+bun scripts/fiscal/municipal-coverage.ts --sheet "$TEMP/municipios-aderentes.xlsx" --companies "$TEMP/empresas-municipios.json"
+rm "$TEMP/empresas-municipios.json"
+```
+
+`operatorSummary:companyMunicipalities` conta as empresas declaradas (as de
+demonstração ficam fora, só contadas) pelo município do perfil NFS-e, que é o
+da emissão, ou, sem perfil, pela cidade e UF do endereço. Devolve só códigos,
+cidades e contagens, sem organização, CNPJ ou linha de endereço, e lê no
+máximo 4.000 empresas (`capped` diz se parou no limite). O script
+(`scripts/lib/municipal-coverage.ts`) resolve planilha e endereços para IBGE
+pela lista de municípios do IBGE (a mesma fonte das
+[referências](REFERENCES.md)), sem acento, caixa ou pontuação, e pelos
+apelidos de `NAME_ALIASES` para os 13 nomes que a planilha de 24/11/2026
+escreve diferente do IBGE. A saída tem só códigos IBGE e contagens:
+
+| Campo               | Conteúdo                                                                                                  |
+| ------------------- | --------------------------------------------------------------------------------------------------------- |
+| `sheet.unmatched`   | Linhas da planilha (UF e nome do município) que não casaram com o IBGE; uma nova grafia vira apelido      |
+| `municipalities`    | Municípios do IBGE por classe                                                                             |
+| `sheet.rows`        | Linhas lidas da planilha                                                                                  |
+| `companies`         | `read`, `capped` e `demonstration` da query; `unresolved`, endereços cuja cidade não casou                |
+| `companies.byClass` | Empresas por classe                                                                                       |
+| `priority`          | Municípios `simples-only` e `outside` com empresas, das mais às menos empresas, com quantas já têm perfil |
+
+A classe prevê o desfecho da emissão pela rota, pela
+[adesão](#adesão-do-município) e pelo fisco:
+
+| Classe         | Município                                                | Emissão                                                                                                                |
+| -------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `own-route`    | Com regra própria na rota (Campinas, ADR 0004)           | Pelo alvo da regra                                                                                                     |
+| `sefin`        | `AderenteEmissorNacional` `Sim`                          | Todo regime pela Sefin Nacional                                                                                        |
+| `simples-only` | No Ambiente Nacional, `AderenteEmissorNacional` `Não`    | Só o Simples Nacional; o não optante é recusado: `ROUTE_NO_ADHESION` com leitura do ADN de até 24 horas, senão a Sefin |
+| `outside`      | `AderenteAmbienteNacional` `Não`, ou ausente da planilha | Nenhuma: a plataforma transmite e a Sefin recusa (E0039)                                                               |
+
+Na planilha de 24/11/2026, dos 5.571 municípios, 3.550 são `sefin`, 1.994
+`simples-only`, 26 `outside` e Campinas `own-route`. Das 27 capitais, 16
+aderiram ao Emissor Nacional, entre elas Brasília, São Paulo, Rio de Janeiro,
+Belo Horizonte, Curitiba e Recife; Salvador, Fortaleza, Belém, Maceió, Aracaju, João Pessoa,
+Teresina, Campo Grande, Macapá, Porto Velho e Palmas estão no Ambiente
+Nacional sem o Emissor Nacional (`simples-only`). A planilha é um retrato do
+dia; na aceitação vale a leitura do ADN.
+
 ## Grupo IBSCBS
 
 O grupo `IBSCBS` da DPS 1.01 tem ocorrência 0-1 no leiaute. A obrigação de

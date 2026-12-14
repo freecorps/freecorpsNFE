@@ -300,3 +300,71 @@ describe("operatorSummary.stopped", () => {
       expect(text).not.toContain(secret);
   });
 });
+
+describe("operatorSummary.companyMunicipalities", () => {
+  it("conta empresas pelo município do perfil ou do endereço, sem demonstração nem identificação", async () => {
+    const f = await company();
+    const base = {
+      organizationId: f.ids.organizationId,
+      declaredBy: "proof",
+      declaredAt: 0,
+      address: {
+        street: "Rua Sintética",
+        number: "1",
+        complement: "",
+        district: "Centro",
+        city: "São Paulo",
+        state: "SP",
+        postalCode: "01000000",
+      },
+      version: 1,
+      createdAt: 0,
+      updatedAt: 0,
+    };
+    await f.t.run(async (ctx) => {
+      // The profile's municipality (São Paulo) decides, not an address elsewhere.
+      await ctx.db.patch("companies", f.ids.companyId, {
+        address: { ...base.address, city: "Endereço Divergente", state: "MG" },
+      });
+      for (const [cnpj, name] of [
+        ["11222333000181", "Sem Perfil Um Ltda"],
+        ["11444777000161", "Sem Perfil Dois Ltda"],
+      ] as const)
+        await ctx.db.insert("companies", {
+          ...base,
+          cnpj,
+          name,
+          kind: "declared",
+          fieldSources: { name: "declared", address: "declared" },
+        });
+      await ctx.db.insert("companies", {
+        ...base,
+        cnpj: "00000000000191",
+        name: "Demonstração Sintética",
+        kind: "demonstration",
+        address: { ...base.address, city: "Cidade Demo", state: "RJ" },
+        fieldSources: { name: "demonstration", address: "demonstration" },
+      });
+    });
+
+    const result = await f.t.query(internal.operatorSummary.companyMunicipalities, {});
+    expect(result).toEqual({
+      read: 4,
+      capped: false,
+      demonstration: 1,
+      profiles: [{ municipalityCode: "3550308", companies: 1 }],
+      addresses: [{ state: "SP", city: "São Paulo", companies: 2 }],
+    });
+    const text = JSON.stringify(result);
+    for (const secret of [
+      f.ids.organizationId,
+      f.ids.companyId,
+      "11222333000181",
+      "Sem Perfil",
+      "Rua Sintética",
+      "Cidade Demo",
+      "Endereço Divergente",
+    ])
+      expect(text).not.toContain(secret);
+  });
+});

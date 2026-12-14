@@ -329,6 +329,11 @@ export const routines = {
     "local",
     "Regrava o corpus sintético de tests/fixtures/nfe/4.00 (origem no manifest.json da pasta)",
   ],
+  "scripts/fiscal/municipal-coverage.ts": [
+    "plataforma",
+    "planilha de adesão, API do IBGE e saída de operatorSummary:companyMunicipalities (só leitura)",
+    "Cruza a adesão dos municípios à NFS-e com as empresas cadastradas; imprime só IBGE e contagens (docs/plataforma/ISSUANCE.md)",
+  ],
   "scripts/fiscal/prove-capture.mjs": [
     "plataforma",
     "worktree",
