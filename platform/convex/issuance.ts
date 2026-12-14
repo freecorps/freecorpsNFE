@@ -9,25 +9,30 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { certificateHead, certificateUsable } from "./lib/certificateAccess";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { checkCapacity, reserveCapacity } from "./lib/capacityCore";
-import { requireProductionPlan } from "./lib/usageCore";
+import { productionPlanMissing, requireProductionPlan } from "./lib/usageCore";
 import {
   buildSnapshot,
   municipalReadingsFor,
   dpsIdOf,
   hasSimulationMarker,
+  ISSUANCE_BLOCKERS,
+  issRateRule,
   issuanceAccess,
+  issuanceBlocker,
+  issuanceCertificate,
   issuanceEvent,
   issuanceView,
+  issuerRefusals,
   normalizeIssuanceInput,
   PRODUCTION_TARGET,
-  productionRequestAllowed,
+  productionRequestRefusal,
   reserveDpsNumber,
   scopeOf,
   scopedIssuance,
   transportModeFor,
+  type IssuanceBlockerCause,
   type IssuanceScope,
   type ProductionPurpose,
 } from "./lib/issuanceCore";
@@ -80,16 +85,22 @@ async function sha256(text: string) {
  * cancellation also goes on after the company withdraws it, never after a Freecorps block or the
  * general cut (`issuanceReleaseState`).
  */
-async function requireProductionGate(
-  ctx: MutationCtx,
+async function productionGateRefusal(
+  ctx: QueryCtx,
   scope: IssuanceScope,
   purpose: ProductionPurpose,
 ) {
-  if (scope.environment !== "production") return;
-  if (baseEnvironment() !== "sandbox") deny("NOT_FOUND");
+  if (scope.environment !== "production") return null;
+  if (baseEnvironment() !== "sandbox") return deny("NOT_FOUND");
   const company = { _id: scope.companyId, organizationId: scope.organizationId };
-  if (await productionRequestAllowed(ctx, company, purpose)) return;
-  deny("ISSUANCE_PRODUCTION_DISABLED");
+  return productionRequestRefusal(ctx, company, purpose);
+}
+async function requireProductionGate(
+  ctx: QueryCtx,
+  scope: IssuanceScope,
+  purpose: ProductionPurpose,
+) {
+  if (await productionGateRefusal(ctx, scope, purpose)) deny("ISSUANCE_PRODUCTION_DISABLED");
 }
 
 async function existingOperation(
@@ -121,14 +132,8 @@ async function issuanceOfOperation(ctx: MutationCtx, operationId: Id<"operations
 /** Certificate pinned to the operation when the DPS leaves for a real tax authority. */
 async function certificatePin(ctx: MutationCtx, scope: IssuanceScope, mode: TransportMode) {
   if (mode === "simulated") return undefined;
-  const head = await certificateHead(ctx, scope.companyId);
-  const cert = head?.activeId ? await ctx.db.get("certificates", head.activeId) : null;
-  if (
-    !cert ||
-    !(await certificateUsable(ctx, scope, { id: cert._id, version: cert.version }, Date.now()))
-  )
-    return deny("CERTIFICATE_UNAVAILABLE");
-  return { id: cert._id, version: cert.version };
+  const found = await issuanceCertificate(ctx, scope, Date.now());
+  return "pin" in found ? found.pin : deny("CERTIFICATE_UNAVAILABLE");
 }
 
 /**
@@ -164,8 +169,10 @@ export async function requestIssuance(
   await checkCapacity(ctx, scope.organizationId, "databaseBytes", 1);
   await requireProductionPlan(ctx, scope.organizationId, scope.environment);
   if (!company) return deny("NOT_FOUND");
-  if (company.kind === "demonstration") return deny("ISSUANCE_DEMONSTRATION_DENIED");
   const profile = await nfseProfileOf(ctx, scope.companyId);
+  const [refusal] = issuerRefusals(company, profile);
+  if (refusal) return deny(ISSUANCE_BLOCKERS[refusal].code);
+  // Only narrows the type: `issuerRefusals` already named a missing profile.
   if (!profile) return deny("NFSE_PROFILE_REQUIRED");
   const transport = transportModeFor(scope);
   const now = Date.now();
@@ -373,6 +380,68 @@ export async function requestCancellation(
   return {
     reused: false,
     issuance: await issuanceView(ctx, (await ctx.db.get("issuances", issuance._id))!),
+  };
+}
+
+/**
+ * What an API key learns before asking for an issuance (`GET /v1/issuance-readiness`): whether
+ * a request for the company and environment would get past the checks that do not depend on the
+ * request, and, when not, every blocker in the order the request refuses them, so the first one is
+ * the code the request would answer. Each blocker comes from the same predicate `requestIssuance`
+ * calls; route, IBS/CBS, Campinas fields, dates and amounts depend on the request and are checked
+ * only there. It also lists the profile's activities with what a request needs from them. Access
+ * is the request's own (`documents:issue`, environment, company in the key, active grant), and a
+ * production that does not exist for the company answers `NOT_FOUND` here too. `now` is the
+ * instant the certificate validity is read at, from the caller: a query does not read the clock.
+ */
+export async function issuanceReadiness(
+  ctx: QueryCtx,
+  scopeArgs: IssuanceScope,
+  keyHash: string,
+  now: number,
+) {
+  const scope = scopeOf(scopeArgs);
+  await issuanceAccess(ctx, scope, "issue", keyHash);
+  const gate = await productionGateRefusal(ctx, scope, "issue");
+  const company = await ctx.db.get("companies", scope.companyId);
+  if (!company) return deny("NOT_FOUND");
+  const profile = await nfseProfileOf(ctx, scope.companyId);
+  const transport = transportModeFor(scope);
+  const certificate = transport === "simulated" ? null : await issuanceCertificate(ctx, scope, now);
+  const causes: IssuanceBlockerCause[] = [
+    ...(gate ? [gate] : []),
+    ...((await productionPlanMissing(ctx, scope.organizationId, scope.environment))
+      ? (["PLAN_REQUIRED"] as const)
+      : []),
+    ...issuerRefusals(company, profile),
+    ...(certificate && "cause" in certificate ? [certificate.cause] : []),
+  ];
+  return {
+    companyId: scope.companyId,
+    environment: scope.environment,
+    transport,
+    // Only the production transport gives the invoice fiscal validity; the sandbox simulates it
+    // or, for an allowed company, talks to the tax authority's homologation.
+    fiscalValidity: transport === "producao",
+    ready: causes.length === 0,
+    blockers: causes.map(issuanceBlocker),
+    profile: profile
+      ? {
+          version: profile.version,
+          issuerEmailRequired: !profile.issuerEmail,
+          issRate: issRateRule(profile),
+          // At most `MAX_ACTIVITIES` (50) by the profile's own rule: one bounded list, no page.
+          activities: profile.activities.map((activity) => ({
+            code: activity.code,
+            label: activity.label,
+            cnae: activity.cnae,
+            lc116Item: activity.lc116Item,
+            cTribNac: activity.cTribNac,
+            nbs: activity.nbs ?? null,
+            description: activity.description ?? null,
+          })),
+        }
+      : null,
   };
 }
 

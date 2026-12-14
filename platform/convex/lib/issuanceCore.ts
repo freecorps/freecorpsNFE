@@ -13,7 +13,8 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requirePlatformEnvironment } from "../environment";
 import { baseEnvironment } from "./environmentAccess";
-import { issuanceReleaseState } from "./issuanceRelease";
+import { issuanceRelease, issuanceReleaseState } from "./issuanceRelease";
+import { certificateHead, certificateUsable } from "./certificateAccess";
 import { isAmount, isCompetence, isIssRate } from "./issuanceRules";
 import {
   campinasSeries,
@@ -204,20 +205,135 @@ export async function issuanceCertificateAllowed(ctx: QueryCtx, op: Doc<"operati
 export type ProductionPurpose = "issue" | "cancel";
 
 /**
- * Whether the company may ask for a new production invoice or the cancellation of one (ADR 0013):
- * only on the hosted site, a new invoice while the release holds, a cancellation also after the
- * company withdraws it, never after a Freecorps block or the general cut. The request gate
- * (`requireProductionGate`) and the console's `canCancel` read it, so they cannot drift apart.
+ * Why a request the issuance refuses before reading it would be refused, for the company and
+ * environment (`GET /v1/issuance-readiness`). Each cause names the error code the request itself
+ * answers, so the reading and the refusal share one vocabulary; the predicates behind them are the
+ * same functions the request calls (`productionRequestRefusal`, `productionPlanMissing`,
+ * `issuerRefusals`, `issuanceCertificate`).
  */
+export const ISSUANCE_BLOCKERS = {
+  PRODUCTION_NOT_RELEASED: {
+    code: "ISSUANCE_PRODUCTION_DISABLED",
+    message:
+      "A emissão em produção não está liberada para a empresa. Quem administra a empresa libera no painel.",
+  },
+  PRODUCTION_BLOCKED: {
+    code: "ISSUANCE_PRODUCTION_DISABLED",
+    message: "A Freecorps bloqueou a emissão em produção desta empresa.",
+  },
+  FISCAL_ISSUANCE_DISABLED: {
+    code: "ISSUANCE_PRODUCTION_DISABLED",
+    message: "A emissão com validade fiscal está desligada nesta instalação.",
+  },
+  PLAN_REQUIRED: {
+    code: "PLAN_REQUIRED",
+    message: "O plano da organização não inclui produção.",
+  },
+  DEMONSTRATION_COMPANY: {
+    code: "ISSUANCE_DEMONSTRATION_DENIED",
+    message: "Empresa de demonstração não emite NFS-e.",
+  },
+  PROFILE_MISSING: {
+    code: "NFSE_PROFILE_REQUIRED",
+    message: "A empresa não tem perfil NFS-e. Cadastre-o no painel antes de emitir.",
+  },
+  CERTIFICATE_MISSING: {
+    code: "CERTIFICATE_UNAVAILABLE",
+    message: "A empresa não tem certificado A1 ativo no cofre.",
+  },
+  CERTIFICATE_EXPIRED: {
+    code: "CERTIFICATE_UNAVAILABLE",
+    message: "O certificado A1 ativo da empresa está vencido.",
+  },
+  CERTIFICATE_UNUSABLE: {
+    code: "CERTIFICATE_UNAVAILABLE",
+    message:
+      "O certificado A1 ativo da empresa não pode ser usado agora: ainda não começou a valer ou não está completo no cofre.",
+  },
+} as const;
+export type IssuanceBlockerCause = keyof typeof ISSUANCE_BLOCKERS;
+export type IssuanceBlocker = {
+  code: (typeof ISSUANCE_BLOCKERS)[IssuanceBlockerCause]["code"];
+  cause: IssuanceBlockerCause;
+  message: string;
+};
+export const issuanceBlocker = (cause: IssuanceBlockerCause): IssuanceBlocker => ({
+  cause,
+  ...ISSUANCE_BLOCKERS[cause],
+});
+
+/**
+ * Why the company may not ask for a new production invoice or the cancellation of one (ADR 0013),
+ * or `null` when it may: only on the hosted site, a new invoice while the release holds, a
+ * cancellation also after the company withdraws it, never after a Freecorps block or the general
+ * cut. The request gate (`requireProductionGate`), the readiness reading and the console's
+ * `canCancel` read it, so they cannot drift apart.
+ */
+export async function productionRequestRefusal(
+  ctx: QueryCtx,
+  company: Pick<Doc<"companies">, "_id" | "organizationId">,
+  purpose: ProductionPurpose,
+): Promise<"PRODUCTION_NOT_RELEASED" | "PRODUCTION_BLOCKED" | "FISCAL_ISSUANCE_DISABLED" | null> {
+  if (baseEnvironment() !== "sandbox") return "PRODUCTION_NOT_RELEASED";
+  const state = await issuanceReleaseState(ctx, company);
+  if (state === "released" || (purpose === "cancel" && state === "withdrawn")) return null;
+  if (state !== "cut") return "PRODUCTION_NOT_RELEASED";
+  // `cut` is a Freecorps block of the company or the general switch of the deployment.
+  return (await issuanceRelease(ctx, company))?.blocked
+    ? "PRODUCTION_BLOCKED"
+    : "FISCAL_ISSUANCE_DISABLED";
+}
 export async function productionRequestAllowed(
   ctx: QueryCtx,
   company: Pick<Doc<"companies">, "_id" | "organizationId">,
   purpose: ProductionPurpose,
 ) {
-  if (baseEnvironment() !== "sandbox") return false;
-  const state = await issuanceReleaseState(ctx, company);
-  return state === "released" || (purpose === "cancel" && state === "withdrawn");
+  return (await productionRequestRefusal(ctx, company, purpose)) === null;
 }
+
+/**
+ * What the company itself lacks to issue, in the order the request refuses it: a demonstration
+ * company never issues, and the request is checked against the NFS-e profile.
+ */
+export function issuerRefusals(
+  company: Pick<Doc<"companies">, "kind">,
+  profile: Doc<"nfseProfiles"> | null,
+): IssuanceBlockerCause[] {
+  return [
+    ...(company.kind === "demonstration" ? (["DEMONSTRATION_COMPANY"] as const) : []),
+    ...(profile ? [] : (["PROFILE_MISSING"] as const)),
+  ];
+}
+
+/**
+ * The company's active A1 for a real transport, pinned by id and version, or why there is none
+ * usable at `now`: the same `certificateUsable` the vault and the executor check again later.
+ */
+export async function issuanceCertificate(
+  ctx: QueryCtx,
+  scope: Pick<IssuanceScope, "organizationId" | "companyId">,
+  now: number,
+): Promise<
+  | { pin: { id: Id<"certificates">; version: number } }
+  | { cause: "CERTIFICATE_MISSING" | "CERTIFICATE_EXPIRED" | "CERTIFICATE_UNUSABLE" }
+> {
+  const head = await certificateHead(ctx, scope.companyId);
+  const cert = head?.activeId ? await ctx.db.get("certificates", head.activeId) : null;
+  if (!cert || cert.organizationId !== scope.organizationId || cert.companyId !== scope.companyId)
+    return { cause: "CERTIFICATE_MISSING" };
+  const pin = { id: cert._id, version: cert.version };
+  if (await certificateUsable(ctx, scope, pin, now)) return { pin };
+  if (cert.metadata && cert.metadata.notAfter <= now) return { cause: "CERTIFICATE_EXPIRED" };
+  return { cause: "CERTIFICATE_UNUSABLE" };
+}
+
+/**
+ * Whether a domestic request states the ISS rate (`issRate`): a provider outside the Simples
+ * always does; one in the Simples only with withholding, since without it the rate is omitted
+ * (E0625). An export never states it (ISS not levied).
+ */
+export const issRateRule = (profile: Pick<Doc<"nfseProfiles">, "opSimpNac">) =>
+  profile.opSimpNac === 1 ? ("always" as const) : ("when-withheld" as const);
 
 /**
  * The only target with real production in the platform. The Campinas channel (`campinas-adn`)
@@ -639,7 +755,7 @@ export function buildSnapshot(args: {
   // same rate with withholding with L0009 (service not subject to withholding). The old IMA
   // endpoint's "alíquota 0,0000% fora dos limites" no longer applies.
   if (request.market === "domestic") {
-    const rateRequired = !simples || request.issWithheld;
+    const rateRequired = issRateRule(profile) === "always" || request.issWithheld;
     if (rateRequired && request.issRate === undefined)
       invalid("ISSUANCE_ISS_RATE_REQUIRED", "issRate");
     if (!rateRequired && request.issRate !== undefined)

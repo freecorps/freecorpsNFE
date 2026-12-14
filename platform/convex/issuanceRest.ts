@@ -6,7 +6,12 @@ import { internal } from "./_generated/api";
 import { jsonRoute } from "./lib/externalHttp";
 import { authenticateKey } from "./lib/operationAccess";
 import { deny } from "./lib/organizationAccess";
-import { listIssuancePage, requestCancellation, requestIssuance } from "./issuance";
+import {
+  issuanceReadiness,
+  listIssuancePage,
+  requestCancellation,
+  requestIssuance,
+} from "./issuance";
 import {
   issuanceAccess,
   issuanceView,
@@ -142,6 +147,20 @@ export const read = internalQuery({
 });
 
 /**
+ * `GET /v1/issuance-readiness`: whether the company can issue in the key's environment and the
+ * profile's activities (`issuance.issuanceReadiness`). `now` comes from the route, which read the
+ * clock: the certificate's validity is checked at the moment of the call.
+ */
+export const readiness = internalQuery({
+  args: { ...keyFields, now: v.number() },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const scope = await keyScope(ctx, args);
+    return JSON.stringify(await issuanceReadiness(ctx, scope, args.keyHash, args.now));
+  },
+});
+
+/**
  * Authorizes one preserved artifact (XML or DANFSe PDF) of the issuance. A mutation, so the key expiry is checked against
  * the clock on every download; the route calls it again after reading the bytes. With `transferKey`, the first call
  * charges the file to the organization's download bytes, like the other downloads, before any byte is served.
@@ -248,6 +267,14 @@ export const route = jsonRoute(
       });
     }
 
+    if (route?.name === "getIssuanceReadiness") {
+      const data = await ctx.runQuery(internal.issuanceRest.readiness, {
+        ...base,
+        company: url.searchParams.get("companyId")!,
+        now: Date.now(),
+      });
+      return { data: JSON.parse(data) as unknown };
+    }
     if (route?.name !== "listIssuances" && route?.name !== "getIssuance")
       return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
     const limitText = url.searchParams.get("limit") ?? "20";

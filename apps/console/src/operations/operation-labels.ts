@@ -192,6 +192,7 @@ const restRoutes: Record<string, string> = {
   createIssuance: "Emissão NFS-e pedida pelo seu sistema",
   listIssuances: "Consulta de emissões NFS-e pelo seu sistema",
   getIssuance: "Consulta de emissão NFS-e pelo seu sistema",
+  getIssuanceReadiness: "Consulta de prontidão da emissão NFS-e pelo seu sistema",
   cancelIssuance: "Cancelamento de NFS-e pedido pelo seu sistema",
   listWebhookEndpoints: "Consulta de webhooks pelo seu sistema",
   getWebhookEndpoint: "Consulta de webhook pelo seu sistema",

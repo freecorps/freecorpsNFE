@@ -316,6 +316,7 @@ ativo e pela taxa de operações de `operations.reserve`.
 | `GET /v1/issuances/{id}?companyId=`                               | `documents:issue` ou `documents:cancel` | `Issuance`                                                   |
 | `POST /v1/issuances/{id}/cancellation` (`Idempotency-Key` obrig.) | `documents:cancel`                      | `202` `{ reused, issuance }`                                 |
 | `GET /v1/issuances/{id}/artifacts/{artifactId}?companyId=`        | `documents:issue` ou `documents:cancel` | XML ou PDF do DANFSe preservado, `application/octet-stream`  |
+| `GET /v1/issuance-readiness?companyId=`                           | `documents:issue`                       | [prontidão](#prontidão-da-emissão) e atividades do perfil    |
 
 O corpo de `POST /v1/issuances` é `companyId` mais o
 [`IssuanceInput`](#issuanceinput); o de cancelamento é
@@ -351,11 +352,55 @@ respondem a emissão atual; ela e seus artefatos trazem `originalId`, o
 primeiro ID ([SDK.md](../v1.0/SDK.md#ids-depois-da-reativação)). O
 cancelamento compara a chave de idempotência pelo ID como foi enviado.
 
-No SDK, as operações são `client.issuances.create`, `list`, `get` e `cancel`
-(ou `createIssuance`, `listIssuances`, `getIssuance` e `cancelIssuance` por
-`client.call`), e `client.issuances.downloadArtifact` para o XML e o PDF do
-DANFSe (`danfse`, `filename="danfse.pdf"`) ([SDK.md](../v1.0/SDK.md#emissão-nfs-e-em-sandbox),
+No SDK, as operações são `client.issuances.create`, `list`, `get`,
+`getReadiness` e `cancel` (ou `createIssuance`, `listIssuances`, `getIssuance`,
+`getIssuanceReadiness` e `cancelIssuance` por `client.call`; `getReadiness`
+está no SDK 0.3.1, ainda não publicado), e
+`client.issuances.downloadArtifact` para o XML e o PDF do DANFSe (`danfse`, `filename="danfse.pdf"`) ([SDK.md](../v1.0/SDK.md#emissão-nfs-e-em-sandbox),
 [exemplo](../../examples/nfse-issuance.ts)).
+
+### Prontidão da emissão
+
+`GET /v1/issuance-readiness?companyId=` diz ao sistema integrador, antes do
+pedido, se a empresa pode emitir no ambiente da chave e com quais atividades.
+O acesso é o do `POST /v1/issuances`: `documents:issue` na chave e na
+concessão do projeto, a empresa na chave e o `X-Environment` da chave. Quem
+não tem acesso recebe a mesma recusa do pedido, e `production` de empresa
+nunca liberada responde `404` como ele.
+
+| Campo            | O que diz                                                                                                                                      |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `transport`      | `simulated`, `producao-restrita` ou `producao`, o transporte que o pedido usaria                                                               |
+| `fiscalValidity` | `true` só com `producao`; no sandbox a nota é simulada ou vai à homologação do fisco, sem validade fiscal                                      |
+| `ready`          | `true` quando nenhuma verificação que não depende do pedido o recusaria                                                                        |
+| `blockers`       | `{ code, cause, message }` na ordem em que o pedido recusa; `code` é o erro que o `POST` responderia                                           |
+| `profile`        | `null` sem perfil; senão `version`, `issuerEmailRequired`, `issRate` (`always` ou `when-withheld`, no mercado interno) e `activities` (até 50) |
+
+Cada atividade traz `code` (o `activityCode` do pedido), `label`, `cnae`,
+`lc116Item`, `cTribNac`, `nbs` e `description`. Nada do cofre, do
+certificado, do CNPJ ou da classificação IBS/CBS sai nessa leitura.
+
+| `cause`                    | `code`                          | Quando                                                                       |
+| -------------------------- | ------------------------------- | ---------------------------------------------------------------------------- |
+| `PRODUCTION_NOT_RELEASED`  | `ISSUANCE_PRODUCTION_DISABLED`  | `production` com a liberação retirada pela empresa                           |
+| `PRODUCTION_BLOCKED`       | `ISSUANCE_PRODUCTION_DISABLED`  | `production` bloqueada pela Freecorps                                        |
+| `FISCAL_ISSUANCE_DISABLED` | `ISSUANCE_PRODUCTION_DISABLED`  | `production` com a [chave geral](#chave-geral-do-site) desligada             |
+| `PLAN_REQUIRED`            | `PLAN_REQUIRED`                 | `production` no plano Sandbox (#708)                                         |
+| `DEMONSTRATION_COMPANY`    | `ISSUANCE_DEMONSTRATION_DENIED` | Empresa de demonstração                                                      |
+| `PROFILE_MISSING`          | `NFSE_PROFILE_REQUIRED`         | Empresa sem perfil NFS-e                                                     |
+| `CERTIFICATE_MISSING`      | `CERTIFICATE_UNAVAILABLE`       | Transporte real sem A1 ativo da empresa                                      |
+| `CERTIFICATE_EXPIRED`      | `CERTIFICATE_UNAVAILABLE`       | Transporte real com o A1 ativo vencido no instante da leitura                |
+| `CERTIFICATE_UNUSABLE`     | `CERTIFICATE_UNAVAILABLE`       | Transporte real com o A1 ativo ainda fora da validade ou incompleto no cofre |
+
+Os motivos saem dos mesmos predicados que o pedido chama
+(`productionRequestRefusal`, `productionPlanMissing`, `issuerRefusals` e
+`issuanceCertificate` em `platform/convex/lib/issuanceCore.ts` e
+`usageCore.ts`), e `issuanceReadiness.test.ts` confere, estado a estado, que
+o primeiro motivo é o código que o `POST` responde. `ready: true` não garante
+o aceite: atividade, rota e canal (inclusive Campinas em `production`), grupo
+IBSCBS, e-mail, datas, valores, capacidade e cota dependem do pedido ou do
+instante e só o `POST` confere. A numeração não aparece como motivo porque a
+série é obrigatória no perfil.
 
 ## Webhooks
 

@@ -1050,6 +1050,66 @@ export const issuance = object({
   updatedAt: integer,
 });
 const issuanceAccepted = object({ reused: z.boolean(), issuance });
+/**
+ * Whether the company can issue in the key's environment, and the profile's activities. Codes and
+ * causes are text, not enums, so a new cause stays readable by an SDK generated before it.
+ */
+export const issuanceReadiness = object({
+  companyId: id,
+  environment,
+  transport: issuance.shape.transport,
+  fiscalValidity: z
+    .boolean()
+    .describe(
+      "true só com o transporte producao: no sandbox a nota é simulada ou vai à homologação do fisco, sem validade fiscal.",
+    ),
+  ready: z
+    .boolean()
+    .describe(
+      "true quando nenhuma das verificações que não dependem do pedido o recusaria; o pedido ainda confere atividade, rota, datas e valores.",
+    ),
+  blockers: z
+    .array(
+      object({
+        code: text.describe(
+          "Código de erro que o POST /v1/issuances responderia: ISSUANCE_PRODUCTION_DISABLED, PLAN_REQUIRED, ISSUANCE_DEMONSTRATION_DENIED, NFSE_PROFILE_REQUIRED ou CERTIFICATE_UNAVAILABLE.",
+        ),
+        cause: text.describe(
+          "Causa estável: PRODUCTION_NOT_RELEASED, PRODUCTION_BLOCKED, FISCAL_ISSUANCE_DISABLED, PLAN_REQUIRED, DEMONSTRATION_COMPANY, PROFILE_MISSING, CERTIFICATE_MISSING, CERTIFICATE_EXPIRED ou CERTIFICATE_UNUSABLE.",
+        ),
+        message: text,
+      }),
+    )
+    .describe("Na ordem em que o pedido recusa; o primeiro é o código que ele responderia."),
+  profile: object({
+    version: positive,
+    issuerEmailRequired: z
+      .boolean()
+      .describe(
+        "true quando o perfil não tem e-mail do prestador e o pedido precisa de issuerEmail.",
+      ),
+    issRate: z
+      .enum(["always", "when-withheld"])
+      .describe(
+        "Mercado interno: always exige issRate em todo pedido; when-withheld só com issWithheld true e recusa nos demais. Exportação não leva issRate.",
+      ),
+    activities: z
+      .array(
+        object({
+          code: text.describe("Valor de activityCode no pedido de emissão."),
+          label: text,
+          cnae: text,
+          lc116Item: text,
+          cTribNac: text,
+          nbs: nullableText,
+          description: nullableText,
+        }),
+      )
+      .max(50),
+  })
+    .nullable()
+    .describe("Perfil NFS-e em vigor; null quando a empresa não tem perfil."),
+});
 const issuanceRead = "documents:issue ou documents:cancel";
 export const routes = {
   createExport: w(
@@ -1449,6 +1509,12 @@ export const routes = {
     get({ issuanceId: id }, companyQuery),
     issuance,
     issuanceRead,
+  ),
+  getIssuanceReadiness: r(
+    "/v1/issuance-readiness",
+    get({}, companyQuery),
+    issuanceReadiness,
+    "documents:issue",
   ),
   cancelIssuance: route(
     "POST",

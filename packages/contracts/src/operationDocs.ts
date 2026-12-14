@@ -1205,6 +1205,38 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
       response: ok(issuance),
     },
   },
+  getIssuanceReadiness: {
+    summary: "Consultar prontidão da emissão",
+    description:
+      "Diz se a empresa pode emitir NFS-e no ambiente da chave antes do pedido. `ready` é `false` quando alguma verificação que não depende do pedido o recusaria; `blockers` traz cada uma na ordem em que o `createIssuance` recusa, com o código de erro que ele responderia e uma causa estável (perfil NFS-e ausente, certificado A1 ausente, vencido ou inutilizável, produção não liberada ou bloqueada para a empresa, emissão fiscal desligada na instalação, plano sem produção, empresa de demonstração). `transport` e `fiscalValidity` dizem se a nota teria validade fiscal: no sandbox ela é simulada. `profile` lista as atividades do perfil (até 50), cujo `code` vai em `activityCode`, e diz se o pedido precisa de `issuerEmail` e quando leva `issRate`. Rota, IBS/CBS, datas e valores dependem do pedido e só ele confere. Exige `documents:issue`.",
+    example: {
+      request: { path: none, query: company, body: none },
+      response: ok({
+        companyId: v.companyId,
+        environment: "sandbox",
+        transport: "simulated",
+        fiscalValidity: false,
+        ready: true,
+        blockers: [],
+        profile: {
+          version: 3,
+          issuerEmailRequired: false,
+          issRate: "always",
+          activities: [
+            {
+              code: "010101",
+              label: "Desenvolvimento de software sob encomenda",
+              cnae: "6201501",
+              lc116Item: "01.01",
+              cTribNac: "010101",
+              nbs: null,
+              description: null,
+            },
+          ],
+        },
+      }),
+    },
+  },
   cancelIssuance: {
     summary: "Cancelar NFS-e",
     description:

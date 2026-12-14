@@ -150,6 +150,14 @@ formato (8 a 128 caracteres alfanuméricos, `_` ou `-`), antes ignorada no
 cadastro, agora é recusada com 400 `INVALID_REQUEST` e `reason`
 `IDEMPOTENCY_KEY_INVALID`, sem criar o destino.
 
+O 9.0.0 também ganhou a operação `getIssuanceReadiness`
+(`GET /v1/issuance-readiness`), que diz antes do pedido se a empresa pode
+emitir NFS-e no ambiente da chave e lista as atividades do perfil
+([ISSUANCE.md](../plataforma/ISSUANCE.md#prontidão-da-emissão)). O método
+`client.issuances.getReadiness` está no mesmo SDK 0.3.1, ainda não publicado;
+o `sdk:compat` a classifica como aditiva. Com a 0.3.0, chame a rota por
+`fetch`.
+
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os
 tipos TypeScript. `documents.ts` conserva a projeção explícita do modelo fiscal,
@@ -624,8 +632,11 @@ Valor acima do máximo: limit.`), e, quando a API diz qual verificação recusou
 pedido, a causa em `FreecorpsError.reason` (`MALFORMED_JSON`, `REQUIRED`,
 `UNKNOWN_FIELD`, lista no schema `Error` do [openapi.json](openapi.json)), com o campo em
 `field` (#660). Decida pelo `code`; `reason` explica e pode ganhar valores. O transporte do sandbox é simulado e a NFS-e sai com
-"sem validade fiscal". O exemplo `examples/nfse-issuance.ts` emite, acompanha o
-estado e baixa o XML autorizado; o mesmo método baixa o PDF do DANFSe (artefato `danfse`).
+"sem validade fiscal". Antes de emitir, `client.issuances.getReadiness({
+companyId })` (SDK 0.3.1) devolve `ready`, os `blockers` com o código de erro
+que o pedido responderia e as atividades do perfil, cujo `code` vai em
+`activityCode`. O exemplo `examples/nfse-issuance.ts` consulta a prontidão,
+escolhe a atividade, emite, acompanha o estado e baixa o XML autorizado; o mesmo método baixa o PDF do DANFSe (artefato `danfse`).
 
 Na captura NF-e, retomar um bloqueio 656 antes da janela da Receita recebe
 `SOURCE_COOLDOWN` (409); o SDK não repete a chamada e expõe em

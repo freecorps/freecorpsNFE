@@ -7235,6 +7235,115 @@
         }
       }
     },
+    "/v1/issuance-readiness": {
+      "get": {
+        "operationId": "getIssuanceReadiness",
+        "summary": "Consultar prontidão da emissão",
+        "description": "Diz se a empresa pode emitir NFS-e no ambiente da chave antes do pedido. `ready` é `false` quando alguma verificação que não depende do pedido o recusaria; `blockers` traz cada uma na ordem em que o `createIssuance` recusa, com o código de erro que ele responderia e uma causa estável (perfil NFS-e ausente, certificado A1 ausente, vencido ou inutilizável, produção não liberada ou bloqueada para a empresa, emissão fiscal desligada na instalação, plano sem produção, empresa de demonstração). `transport` e `fiscalValidity` dizem se a nota teria validade fiscal: no sandbox ela é simulada. `profile` lista as atividades do perfil (até 50), cujo `code` vai em `activityCode`, e diz se o pedido precisa de `issuerEmail` e quando leva `issRate`. Rota, IBS/CBS, datas e valores dependem do pedido e só ele confere. Exige `documents:issue`.",
+        "parameters": [
+          {
+            "name": "X-Environment",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["sandbox", "production"]
+            },
+            "example": "sandbox"
+          },
+          {
+            "name": "companyId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
+          }
+        ],
+        "x-scope": "documents:issue",
+        "x-retry-policy": "read",
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getIssuanceReadinessResponse"
+                },
+                "example": {
+                  "data": {
+                    "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                    "environment": "sandbox",
+                    "transport": "simulated",
+                    "fiscalValidity": false,
+                    "ready": true,
+                    "blockers": [],
+                    "profile": {
+                      "version": 3,
+                      "issuerEmailRequired": false,
+                      "issRate": "always",
+                      "activities": [
+                        {
+                          "code": "010101",
+                          "label": "Desenvolvimento de software sob encomenda",
+                          "cnae": "6201501",
+                          "lc116Item": "01.01",
+                          "cTribNac": "010101",
+                          "nbs": null,
+                          "description": null
+                        }
+                      ]
+                    }
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Erro com requestId. 401 credencial; 403 escopo/ambiente; 404 recurso fora do acesso; 409 conflito; 429 limite; 503 indisponibilidade.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/issuances/{issuanceId}/cancellation": {
       "post": {
         "operationId": "cancelIssuance",
@@ -27108,6 +27217,175 @@
               "version",
               "createdAt",
               "updatedAt"
+            ],
+            "additionalProperties": false
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["data", "requestId"],
+        "additionalProperties": false
+      },
+      "getIssuanceReadinessRequest": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "query": {
+            "type": "object",
+            "properties": {
+              "companyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": ["companyId"],
+            "additionalProperties": false
+          },
+          "body": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        },
+        "required": ["path", "query", "body"],
+        "additionalProperties": false
+      },
+      "getIssuanceReadinessResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "companyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "environment": {
+                "type": "string",
+                "enum": ["sandbox", "production"]
+              },
+              "transport": {
+                "type": "string",
+                "enum": ["simulated", "producao-restrita", "producao"]
+              },
+              "fiscalValidity": {
+                "type": "boolean",
+                "description": "true só com o transporte producao: no sandbox a nota é simulada ou vai à homologação do fisco, sem validade fiscal."
+              },
+              "ready": {
+                "type": "boolean",
+                "description": "true quando nenhuma das verificações que não dependem do pedido o recusaria; o pedido ainda confere atividade, rota, datas e valores."
+              },
+              "blockers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Código de erro que o POST /v1/issuances responderia: ISSUANCE_PRODUCTION_DISABLED, PLAN_REQUIRED, ISSUANCE_DEMONSTRATION_DENIED, NFSE_PROFILE_REQUIRED ou CERTIFICATE_UNAVAILABLE."
+                    },
+                    "cause": {
+                      "type": "string",
+                      "description": "Causa estável: PRODUCTION_NOT_RELEASED, PRODUCTION_BLOCKED, FISCAL_ISSUANCE_DISABLED, PLAN_REQUIRED, DEMONSTRATION_COMPANY, PROFILE_MISSING, CERTIFICATE_MISSING, CERTIFICATE_EXPIRED ou CERTIFICATE_UNUSABLE."
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["code", "cause", "message"],
+                  "additionalProperties": false
+                },
+                "description": "Na ordem em que o pedido recusa; o primeiro é o código que ele responderia."
+              },
+              "profile": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "issuerEmailRequired": {
+                        "type": "boolean",
+                        "description": "true quando o perfil não tem e-mail do prestador e o pedido precisa de issuerEmail."
+                      },
+                      "issRate": {
+                        "type": "string",
+                        "enum": ["always", "when-withheld"],
+                        "description": "Mercado interno: always exige issRate em todo pedido; when-withheld só com issWithheld true e recusa nos demais. Exportação não leva issRate."
+                      },
+                      "activities": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "string",
+                              "description": "Valor de activityCode no pedido de emissão."
+                            },
+                            "label": {
+                              "type": "string"
+                            },
+                            "cnae": {
+                              "type": "string"
+                            },
+                            "lc116Item": {
+                              "type": "string"
+                            },
+                            "cTribNac": {
+                              "type": "string"
+                            },
+                            "nbs": {
+                              "type": ["string", "null"]
+                            },
+                            "description": {
+                              "type": ["string", "null"]
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "label",
+                            "cnae",
+                            "lc116Item",
+                            "cTribNac",
+                            "nbs",
+                            "description"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": ["version", "issuerEmailRequired", "issRate", "activities"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Perfil NFS-e em vigor; null quando a empresa não tem perfil."
+              }
+            },
+            "required": [
+              "companyId",
+              "environment",
+              "transport",
+              "fiscalValidity",
+              "ready",
+              "blockers",
+              "profile"
             ],
             "additionalProperties": false
           },

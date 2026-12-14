@@ -202,13 +202,19 @@ export async function requireActivePlan(ctx: QueryCtx, organizationId: Id<"organ
  * Production issuance (#708): refused under the Sandbox plan, which keeps Production out. Without a
  * plan, the stock check before it decides (`checkCapacity`), as before.
  */
+export async function productionPlanMissing(
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  environment: UsageEnvironment,
+) {
+  return environment === "production" && productionExcluded(await planFor(ctx, organizationId));
+}
 export async function requireProductionPlan(
   ctx: QueryCtx,
   organizationId: Id<"organizations">,
   environment: UsageEnvironment,
 ) {
-  if (environment === "production" && productionExcluded(await planFor(ctx, organizationId)))
-    deny("PLAN_REQUIRED");
+  if (await productionPlanMissing(ctx, organizationId, environment)) deny("PLAN_REQUIRED");
 }
 /**
  * Production capture, on every deployment and the #50 proof included, needs a plan assigned to the organization with finite

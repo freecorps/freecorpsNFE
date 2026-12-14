@@ -54,6 +54,7 @@ http.route({ path: "/v1/issuances", method: "POST", handler: issuanceRoute });
 http.route({ path: "/v1/issuances", method: "GET", handler: issuanceRoute });
 http.route({ pathPrefix: "/v1/issuances/", method: "GET", handler: issuanceRoute });
 http.route({ pathPrefix: "/v1/issuances/", method: "POST", handler: issuanceRoute });
+http.route({ path: "/v1/issuance-readiness", method: "GET", handler: issuanceRoute });
 http.route({ path: "/v1/imports", method: "POST", handler: importRoute });
 http.route({ pathPrefix: "/v1/imports/", method: "POST", handler: importRoute });
 http.route({ pathPrefix: "/v1/imports/", method: "GET", handler: importRoute });

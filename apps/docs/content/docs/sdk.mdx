@@ -100,7 +100,7 @@ O SDK confere cada resposta contra os schemas da versão do contrato com que foi
 
 A 0.2.0 não tem essa tolerância: qualquer campo novo faz a resposta falhar.
 
-A versão atual é a <ContractVersion />, embutida na 0.3.0. A 0.3.1, ainda não publicada, acrescenta `client.webhooks.deleteEndpoint`, da [exclusão de destino](/docs/webhooks#api); com a 0.3.0, essa rota se chama pela API REST. Atualize se o seu sistema ainda usa a 0.2.0, que embute a 8.0.0 e, contra a API atual, recusa com `INVALID_RESPONSE`:
+A versão atual é a <ContractVersion />, embutida na 0.3.0. A 0.3.1, ainda não publicada, acrescenta `client.webhooks.deleteEndpoint`, da [exclusão de destino](/docs/webhooks#api), e `client.issuances.getReadiness`, da [prontidão da emissão](/docs/emitir-nfse#prontidao); com a 0.3.0, essas rotas se chamam pela API REST. Atualize se o seu sistema ainda usa a 0.2.0, que embute a 8.0.0 e, contra a API atual, recusa com `INVALID_RESPONSE`:
 
 - `capabilities.get`, sempre, porque a resposta traz a versão do contrato;
 - `documents.get`, `documents.json` e as versões de toda NF-e, que ganharam as informações de pagamento (`payment`, `null` nas versões processadas antes delas);

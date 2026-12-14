@@ -340,6 +340,13 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
   `issuance.authorized` e `issuance.cancelled` entregues ao receptor de
   referência (#388). Nota doméstica, com NIF ou de outro município ainda não
   tem prova em produção.
+- Prontidão da emissão NFS-e pela API: `GET /v1/issuance-readiness`
+  (`client.issuances.getReadiness` no SDK 0.3.1, ainda não publicado) diz,
+  para a empresa e o ambiente da chave, se o pedido de emissão passaria pelas
+  verificações que não dependem dele (liberação de produção, chave geral,
+  plano, empresa de demonstração, perfil NFS-e e certificado A1), com o
+  código de erro que o pedido responderia, e lista as atividades do perfil
+  para o `activityCode`. Exige `documents:issue`.
 
 ### Captura de NF-e
 
