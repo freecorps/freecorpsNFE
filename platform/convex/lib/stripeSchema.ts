@@ -86,6 +86,8 @@ export const stripeTables = {
     .index("by_connectionId_and_stripeEventId", ["connectionId", "stripeEventId"])
     .index("by_connectionId_and_chargeId", ["connectionId", "chargeId"])
     .index("by_connectionId_and_paymentIntentId", ["connectionId", "paymentIntentId"])
+    // A checkout row by the invoice its session created: the same payment under `in_…` (#811).
+    .index("by_connectionId_and_charge_invoiceId", ["connectionId", "charge.invoiceId"])
     .index("by_connectionId_and_receivedAt", ["connectionId", "receivedAt"])
     .index("by_connectionId_and_state_and_receivedAt", ["connectionId", "state", "receivedAt"])
     .index("by_issuanceId", ["issuanceId"])

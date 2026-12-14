@@ -336,11 +336,14 @@ describe("leitura do evento do Stripe", () => {
 
   it("marca o checkout que também gera fatura, mesmo antes de a sessão nomeá-la", () => {
     expect(readCharge(envelope(invoicedCheckout()))).toMatchObject({
-      charge: { kind: "checkout", invoiced: true, paymentIntentId: "pi_1" },
+      charge: { kind: "checkout", invoiced: true, paymentIntentId: "pi_1", invoiceId: "in_1" },
     });
-    expect(readCharge(envelope(invoicedCheckout({ invoice: null })))).toMatchObject({
-      charge: { invoiced: true },
-    });
+    expect(
+      readCharge(envelope(invoicedCheckout({ invoice: { id: "in_1", object: "invoice" } }))),
+    ).toMatchObject({ charge: { invoiceId: "in_1" } });
+    const unnamed = readCharge(envelope(invoicedCheckout({ invoice: null })));
+    expect(unnamed).toMatchObject({ charge: { invoiced: true } });
+    expect(unnamed.kind === "charge" && "invoiceId" in unnamed.charge).toBe(false);
     expect(
       readCharge(envelope(checkout({ invoice: "in_1", invoice_creation: null }))),
     ).toMatchObject({ charge: { invoiced: true } });
@@ -1563,6 +1566,55 @@ describe("conexão Stripe", () => {
     expect(inB).toEqual([b, "issued", null]);
     expect(await issuances(f)).toHaveLength(2);
   });
+
+  it.each(["checkout antes", "fatura antes"])(
+    "conexão só de checkouts e conexão só de faturas emitem uma nota pelo Checkout com fatura, %s (#811)",
+    async (order) => {
+      const f = await fixture();
+      const a = await connect(f, { invoices: false });
+      const b = await connect(
+        { ...f, where: { ...f.where, projectId: await otherProject(f) } },
+        { checkouts: false },
+      );
+      const both = async (event: object) => {
+        await deliver(f, a, event);
+        await deliver(f, b, event);
+      };
+      // The invoice names no PaymentIntent yet: only the session's `invoice` ties `in_1` to `cs_1`.
+      const session = invoicedCheckout({}, "evt_cs");
+      const invoice = invoicePaid({ payment_intent: undefined }, "evt_in");
+      for (const event of order === "checkout antes" ? [session, invoice] : [invoice, session])
+        await both(event);
+      await both(invoicePaymentPaid("evt_link"));
+      const row = async (connectionId: Id<"stripeConnections">, stripeEventId: string) => {
+        const e = (await events(f)).find(
+          (e) => e.connectionId === connectionId && e.stripeEventId === stripeEventId,
+        )!;
+        return [e.state, e.code ?? null];
+      };
+      // The first to arrive issues; the other connection's own trigger finds it issued.
+      const checkoutFirst = order === "checkout antes";
+      expect(await row(a, "evt_cs")).toEqual(
+        checkoutFirst ? ["issued", null] : ["ignored", "DUPLICATE_CHARGE"],
+      );
+      expect(await row(b, "evt_in")).toEqual(
+        checkoutFirst ? ["ignored", "DUPLICATE_CHARGE"] : ["issued", null],
+      );
+      expect(await row(a, "evt_in")).toEqual(["ignored", "TRIGGER_DISABLED"]);
+      expect(await row(b, "evt_cs")).toEqual(["ignored", "TRIGGER_DISABLED"]);
+      expect(await issuances(f)).toHaveLength(1);
+      // The refund reaches the note only in the connection that issued it.
+      await both(refund(true, "evt_refund"));
+      expect(await row(a, "evt_refund")).toEqual([
+        "refund",
+        checkoutFirst ? "CANCEL_SUGGESTED" : "NO_ISSUANCE",
+      ]);
+      expect(await row(b, "evt_refund")).toEqual([
+        "refund",
+        checkoutFirst ? "NO_ISSUANCE" : "CANCEL_SUGGESTED",
+      ]);
+    },
+  );
 
   it("o escopo vale de novo ao liberar, e a lista vazia mantém a emissão de toda cobrança (#745)", async () => {
     const f = await fixture();
