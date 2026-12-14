@@ -94,7 +94,9 @@ Fontes: [ISSUANCE.md](../../../docs/plataforma/ISSUANCE.md) e
 - Documentos existentes continuam legíveis, com situação `unknown` para
   sempre. Nenhuma mudança pode tirá-los da leitura nem inferir situação.
 - Rota de emissão que resolve para ABRASF é recusada
-  (`NFSE_ROUTE_UNSUPPORTED`).
+  (`NFSE_ROUTE_UNSUPPORTED`), assim como o não optante do Simples cujo
+  município, na leitura recente do ADN, não aderiu ao Emissor Nacional
+  (`ROUTE_NO_ADHESION`); sem leitura recente, nada se supõe.
 
 ## Captura
 
@@ -125,7 +127,8 @@ Fonte: [CERTIFICATES.md](../../../docs/plataforma/CERTIFICATES.md).
   RSA de pelo menos 2048 bits e CNPJ no OID `2.16.76.1.3.3`; o CN não prova
   identidade.
 - Envelopes AES-256-GCM presos ao contexto. Cada finalidade (`transport`,
-  `capture-production`, `nfse-transport`, `nfse-production`, `nfse-probe`)
+  `capture-production`, `nfse-transport`, `nfse-production`, `nfse-probe`,
+  `nfse-adhesion`)
   tem política própria e não se cruza com outra.
 - `withCertificate` nunca persiste nem registra a chave; `certificateAudit`
   nunca guarda corpo, PFX, senha ou chave. Certificados de teste são gerados

@@ -15,6 +15,7 @@ import { internalAction } from "./_generated/server";
 import { currentCertificateKeyring, decryptCertificate } from "./lib/certificateCrypto";
 import { certificateRequest } from "./lib/certificateTransport";
 import { responseDiagnostic } from "./lib/operationValues";
+import { adhesionFlags } from "./lib/municipalAdhesion";
 
 /**
  * Operator probes of the real NFS-e transport, read-only: GETs to fixed origins, without a body
@@ -145,27 +146,6 @@ function probeTransport(origin: string, material: Material) {
     }
   };
   return { transport, state };
-}
-
-/** Flags of the agreement; the body is `{ parametrosConvenio: {...} }` or the object itself. */
-export function adhesionFlags(body: string) {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    parsed = null;
-  }
-  const outer = (parsed && typeof parsed === "object" ? parsed : {}) as Record<string, unknown>;
-  const inner = (
-    outer.parametrosConvenio && typeof outer.parametrosConvenio === "object"
-      ? outer.parametrosConvenio
-      : outer
-  ) as Record<string, unknown>;
-  const flag = (value: unknown) => (typeof value === "number" ? value : null);
-  return {
-    aderenteAmbienteNacional: flag(inner.aderenteAmbienteNacional),
-    aderenteEmissorNacional: flag(inner.aderenteEmissorNacional),
-  };
 }
 
 export const PARAMETER_BODY_LIMIT = 8 * 1024;
@@ -423,6 +403,27 @@ export const verify = internalAction({
           reads.push({ target: source, host, outcome: state.error ?? "failed", httpStatus: null });
         }
       }
+      // What the ADN answered also feeds the acceptance gate (#814), like an automatic read.
+      const adnWorlds: Record<string, "producao" | "producao-restrita"> = {
+        "adn-producao": "producao",
+        "adn-producao-restrita": "producao-restrita",
+      };
+      await ctx.runMutation(internal.municipalAdhesion.recordProbe, {
+        reads: adhesionResults.flatMap(({ source, httpStatus, code, ...flags }) =>
+          adnWorlds[source]
+            ? [
+                {
+                  world: adnWorlds[source],
+                  municipalityCode: municipality,
+                  httpStatus,
+                  code,
+                  aderenteEmissorNacional: flags.aderenteEmissorNacional,
+                  aderenteAmbienteNacional: flags.aderenteAmbienteNacional,
+                },
+              ]
+            : [],
+        ),
+      });
       const parameterHosts = production
         ? [{ source: "adn-producao", host: productionHost(ADN_HOSTS.producao) }]
         : [

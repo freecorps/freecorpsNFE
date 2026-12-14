@@ -160,6 +160,10 @@ autorizada. Claim perdido não grava nada. A decisão não depende
 de `FISCAL_ENV`, que pertence à captura e fica `disabled` no perfil hospedado
 (`APP_ENV=installation` exige isso).
 
+A leitura da [adesão do município](#adesão-do-município) usa o A1 sem
+operação, sob a mesma política por ambiente, e tem ações próprias
+(`nfse-adhesion` e `nfse-adhesion-production`).
+
 Cada uso entra em `certificateAudit` com a ação `nfse-transport` na produção
 restrita ou `nfse-production` na produção (resultado `authorized`,
 `denied`, `success`, `failed` ou `stale`), e na auditoria operacional como
@@ -580,10 +584,80 @@ de qualquer reenvio.
   subitem da atividade e data da emissão, antes de reservar número. Sem canal
   suportado: `NFSE_ROUTE_UNSUPPORTED` (com `reason` `ROUTE_ABRASF` ou
   `ROUTE_NO_RULE` e a mensagem da regra).
+- **Adesão do município.** Não optante do Simples com rota para a Sefin
+  Nacional cujo município, na leitura do ADN das últimas 24 horas, não aderiu
+  ao Emissor Nacional: `NFSE_ROUTE_UNSUPPORTED` com `reason`
+  `ROUTE_NO_ADHESION`, também antes de reservar número (veja
+  [Adesão do município](#adesão-do-município)).
 - **IBS/CBS.** `ibsCbsRequirement` com regime, subitem e `dCompet`, também
   antes de reservar número. Exportação com o grupo obrigatório:
   `ISSUANCE_EXPORT_IBSCBS_UNSUPPORTED`; grupo obrigatório sem a classificação
   da atividade: `NFSE_ROUTE_PROFILE_INCOMPLETE` com `missing: ["ibsCbs"]`.
+
+## Adesão do município
+
+Desde 01/01/2026 o município escolhe entre autorizar a emissão no ambiente
+nacional e manter emissor próprio, só compartilhando as notas com o ADN. A
+rota (`resolveRoute`) manda todo município fora das regras de Campinas à
+Sefin Nacional, e a Sefin rejeita a DPS do município sem adesão (E0039, ADR
+0004). O optante do Simples emite pelo Emissor Nacional desde 01/11/2026
+(Resolução CGSN 191/2026); o não optante continua no emissor do município que
+não aderiu, que a plataforma não opera (#814).
+
+A plataforma guarda em `municipalAdhesions`, por mundo fiscal (`producao` ou
+`producao-restrita`) e município, o `aderenteEmissorNacional` e o
+`aderenteAmbienteNacional` da última resposta do ADN que trouxe o flag, a data
+dessa leitura (`readAt`) e o desfecho da última tentativa (`attemptedAt`,
+`outcome`). São parâmetros públicos do município, sem organização: a leitura
+usa o A1 da empresa que a disparou, mas a resposta vale para todos.
+
+Na aceitação, depois da rota e antes do número
+(`requireMunicipalAdhesion` em `lib/municipalAdhesion.ts`):
+
+| Situação                                                 | Resultado                                                                                                |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| Rota fora da Sefin Nacional, ou prestador do Simples     | A adesão não é consultada                                                                                |
+| Leitura de até 24 horas com `aderenteEmissorNacional: 0` | `NFSE_ROUTE_UNSUPPORTED`, `reason` `ROUTE_NO_ADHESION`, com município e data da leitura na mensagem      |
+| Leitura de até 24 horas com `aderenteEmissorNacional: 1` | Segue                                                                                                    |
+| Sem leitura, leitura mais velha ou ADN sem resposta      | Segue: a plataforma não supõe nada e a resposta da Sefin decide; com transporte real, agenda uma leitura |
+
+O mundo da leitura é o do transporte: `producao-restrita` para a produção
+restrita e `producao` para a produção e para o simulador, que imita a
+produção. O simulador nunca lê o ADN; usa a leitura de produção que outra
+empresa ou o probe deixaram no deployment.
+
+A leitura automática (`municipalAdhesionRead.read`) é um `GET
+/parametrizacao/{IBGE}/convenio` com o A1 da empresa, só para o host fixo no
+código (`ADHESION_HOSTS`: `adn.nfse.gov.br` ou
+`adn.producaorestrita.nfse.gov.br`, `allowedOrigins` sem redirects). Nada é
+assinado nem enviado ao fisco. Ela é agendada pela aceitação sem leitura
+recente e pelo salvamento do perfil NFS-e (salvar de novo, mesmo sem
+mudança, pede outra leitura), e `municipalAdhesion.authorizeRead` decide na
+própria transação se roda: a mesma política do transporte do ambiente
+(produção só para a empresa com a emissão liberada no site, produção restrita
+só para a empresa da lista, nunca o simulador), A1 ativo e utilizável e no
+máximo uma tentativa por hora por mundo e município. Uma falha só grava o
+desfecho: a leitura boa anterior continua, e nada repete a tentativa antes da
+próxima aceitação ou do próximo salvamento. O uso do A1 entra em
+`certificateAudit` como `nfse-adhesion` (produção restrita) ou
+`nfse-adhesion-production`, com o ator `system`; uma leitura que a política
+pula não abre o A1 nem deixa auditoria. O resultado `success` diz que o ADN
+respondeu, qualquer que seja o status HTTP (um 403 que recusa o certificado
+também); o status fica em `outcome`.
+
+A recusa não agenda leitura: a mutation que recusa desfaz tudo o que fez. Por
+isso, depois de 24 horas sem leitura nova, a próxima aceitação do não optante
+segue, a DPS vai à Sefin e a leitura é agendada; enquanto o município não
+aderir, isso custa no máximo um número por dia e por mundo, o mesmo que a
+rejeição custava antes. No sentido inverso, um município que aderiu continua
+recusado até a leitura vencer, ou até alguém salvar o perfil NFS-e de novo.
+
+O [probe do operador](#verificação-de-mtls-e-adesão) grava do mesmo jeito o
+que leu no ADN restrito e no de produção.
+
+Na REST, a recusa sai com o código e a mensagem genérica de
+`NFSE_ROUTE_UNSUPPORTED`; o motivo e a data da leitura chegam ao painel e às
+funções internas, como os demais motivos da rota.
 
 ## Grupo IBSCBS
 
@@ -1387,14 +1461,14 @@ fonte: `httpStatus`, `aderenteAmbienteNacional`, `aderenteEmissorNacional`,
 `code`) e `parameters` (vazio sem o argumento; veja
 [Parâmetros municipais](#parâmetros-municipais)). Como ler:
 
-| Consulta                                                      | Leitura                                                                                                |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `outcome: "not-found"`, `httpStatus: 404`                     | O fisco aceitou o certificado e a API respondeu com o JSON de ausência. É a prova esperada             |
-| `outcome: "uncertain"`, `code: "CONSULT_INCONCLUSIVE"`, 404   | 404 sem o JSON do fisco (rota, proxy): leia `diagnostic`. Não prova a API; não emita                   |
-| `outcome: "transient"`, `code: "ADN_ACCESS_DENIED"` (401/403) | O gateway recusou o certificado ou o acesso. Não emita                                                 |
-| `outcome: "transient"`, `code: "TRANSPORT_FAILED"`            | Sem resposta: veja `transportError` (`CERTIFICATE_TIMEOUT`, `CERTIFICATE_NETWORK_ERROR`, ...)          |
-| Outro `outcome: "uncertain"` ou `"found"`                     | Resposta fora do esperado. Investigue pelo `diagnostic`                                                |
-| `aderenteEmissorNacional: 1`                                  | O município aderiu ao Emissor Nacional. Com `0`, ver [O que não está provado](#o-que-não-está-provado) |
+| Consulta                                                      | Leitura                                                                                          |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `outcome: "not-found"`, `httpStatus: 404`                     | O fisco aceitou o certificado e a API respondeu com o JSON de ausência. É a prova esperada       |
+| `outcome: "uncertain"`, `code: "CONSULT_INCONCLUSIVE"`, 404   | 404 sem o JSON do fisco (rota, proxy): leia `diagnostic`. Não prova a API; não emita             |
+| `outcome: "transient"`, `code: "ADN_ACCESS_DENIED"` (401/403) | O gateway recusou o certificado ou o acesso. Não emita                                           |
+| `outcome: "transient"`, `code: "TRANSPORT_FAILED"`            | Sem resposta: veja `transportError` (`CERTIFICATE_TIMEOUT`, `CERTIFICATE_NETWORK_ERROR`, ...)    |
+| Outro `outcome: "uncertain"` ou `"found"`                     | Resposta fora do esperado. Investigue pelo `diagnostic`                                          |
+| `aderenteEmissorNacional: 1`                                  | O município aderiu ao Emissor Nacional. Com `0`, ver [Adesão do município](#adesão-do-município) |
 
 ### Verificação da nota autorizada
 
@@ -1574,7 +1648,7 @@ está em `publicErrorStatus` (`packages/contracts/src/external.ts`), e
 | `ISSUANCE_DEMONSTRATION_DENIED`                  | Empresa de demonstração                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `NFSE_PROFILE_REQUIRED`                          | Empresa sem perfil NFS-e                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `NFSE_ACTIVITY_NOT_FOUND`                        | `activityCode` fora do perfil vigente                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `NFSE_ROUTE_UNSUPPORTED`                         | Rota sem canal suportado, ou, em `production`, rota para outro canal que não a Sefin Nacional. Na REST, só código e mensagem; o motivo interno (`ROUTE_ABRASF`, `ROUTE_NO_RULE`, `ROUTE_PRODUCTION`) só chega às funções internas. Na REST, também a exportação recusada por `ISSUANCE_EXPORT_IBSCBS_UNSUPPORTED`, com mensagem própria                                                                                                |
+| `NFSE_ROUTE_UNSUPPORTED`                         | Rota sem canal suportado, ou, em `production`, rota para outro canal que não a Sefin Nacional. Na REST, só código e mensagem; o motivo interno (`ROUTE_ABRASF`, `ROUTE_NO_RULE`, `ROUTE_PRODUCTION`, `ROUTE_NO_ADHESION`) só chega às funções internas. Na REST, também a exportação recusada por `ISSUANCE_EXPORT_IBSCBS_UNSUPPORTED`, com mensagem própria                                                                           |
 | `NFSE_ROUTE_PROFILE_INCOMPLETE`                  | Rota `campinas-adn` sem `cTribMun`, NBS, IBS/CBS ou série na faixa, ou grupo `IBSCBS` obrigatório pelo Ato Conjunto 4/2026 sem a classificação da atividade, em qualquer canal (`missing` lista os campos)                                                                                                                                                                                                                             |
 | `ISSUANCE_ISSUER_EMAIL_REQUIRED`                 | Pedido sem `issuerEmail` e perfil sem e-mail do prestador                                                                                                                                                                                                                                                                                                                                                                              |
 | `ISSUANCE_FIELD_INVALID`                         | Campo de texto, endereço (inclusive o do exterior, todo obrigatório), IBGE, CEP, país ou e-mail inválido (`field` aponta o campo); em `production`, também `description` com `[simular:`                                                                                                                                                                                                                                               |
@@ -1698,6 +1772,11 @@ gerado de uma NFS-e real. O que segue continua sem prova real:
   operação real passou pela reconciliação depois de um timeout; os testes
   cobrem esses casos com A1 sintético e a Sefin substituída. Também fica sem
   prova a leitura do evento de cancelamento por outra consulta (#387).
+- Adesão do município (#814): a leitura automática do ADN e a recusa do não
+  optante antes do número só rodaram com o ADN substituído e A1 sintético.
+  Nenhuma leitura automática foi ao ADN real, e nenhuma DPS de não optante de
+  município com `aderenteEmissorNacional` 0 foi à Sefin de produção para
+  confirmar que ela rejeita (E0039) depois de 01/11/2026.
 - Exportação na IMA: a DPS de exportação passa no XSD e volta com E0187, com
   ou sem NIF. Ela atende à regra 234, mas o `cIndOp` 100501 contraria o
   Anexo VII v1.03.00 para adquirente no exterior; a causa não foi

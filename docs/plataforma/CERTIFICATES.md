@@ -92,7 +92,9 @@ corpo remoto, PFX, senha ou material de chave.
 O uso no transporte tem uma ação por finalidade: `transport` na captura NF-e,
 sob a política `FNFE_FISCAL_PROOF`; `nfse-transport` na emissão NFS-e em
 produção restrita; `nfse-production` na emissão NFS-e na produção fiscal;
-`nfse-probe` na verificação de mTLS feita por operador.
+`nfse-probe` na verificação de mTLS feita por operador; `nfse-adhesion` e
+`nfse-adhesion-production` na leitura automática da adesão do município no
+ADN ([ISSUANCE.md](ISSUANCE.md#adesão-do-município)).
 As políticas não se cruzam e o orçamento da prova de captura só conta
 `transport`. A política da emissão está em
 [ISSUANCE.md](ISSUANCE.md#política-do-cofre-na-emissão).

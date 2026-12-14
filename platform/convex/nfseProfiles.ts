@@ -13,6 +13,8 @@ import {
   sameProfile,
   sequenceView,
 } from "./lib/nfseProfile";
+import { adhesionOf, adhesionWorldOf, scheduleAdhesionRead } from "./lib/municipalAdhesion";
+import { productionRequestAllowed, transportModeFor } from "./lib/issuanceCore";
 
 const scope = { organizationId: v.id("organizations"), companyId: v.id("companies") };
 /** Highest DPS number of the layout (nDPS, 15 digits). */
@@ -43,6 +45,16 @@ export const save = mutation({
     if ((current?.version ?? 0) !== expectedVersion) return deny("NFSE_PROFILE_CHANGED");
     const fields = normalizeNfseProfile(input, company.address.state);
     const now = Date.now();
+    // Reads the municipality's adhesion where the company's issuance is real (#814), even when
+    // the profile did not change: saving again is how a person asks for a new read.
+    for (const environment of ["sandbox", "production"] as const) {
+      const transport = transportModeFor({ environment, companyId });
+      if (transport === "simulated") continue;
+      if (environment === "production" && !(await productionRequestAllowed(ctx, company, "issue")))
+        continue;
+      const row = await adhesionOf(ctx, adhesionWorldOf(transport), fields.municipalityCode);
+      await scheduleAdhesionRead(ctx, { organizationId, companyId, environment }, row, now);
+    }
     if (!current) {
       await ctx.db.insert("nfseProfiles", {
         organizationId,

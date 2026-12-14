@@ -97,6 +97,10 @@ const actions: Record<string, string> = {
   "certificate.capture-production": "Certificado usado na captura em produção",
   "certificate.nfse-probe": "Certificado testado na homologação da NFS-e",
   "certificate.nfse-probe-production": "Certificado testado na produção da NFS-e",
+  "certificate.nfse-adhesion":
+    "Certificado usado na leitura da adesão do município, em homologação",
+  "certificate.nfse-adhesion-production":
+    "Certificado usado na leitura da adesão do município, em produção",
   "capture.activated": "Captura ativada",
   "capture.sync": "Consulta de captura solicitada",
   "capture.pause": "Captura pausada",

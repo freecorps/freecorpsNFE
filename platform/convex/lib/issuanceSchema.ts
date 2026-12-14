@@ -105,6 +105,26 @@ export const issuanceTables = {
     .index("by_companyId_and_environment_and_series", ["companyId", "environment", "series"])
     .index("by_organizationId", ["organizationId"])
     .index("by_organizationId_and_environment", ["organizationId", "environment"]),
+  /**
+   * Adhesion of a municipality to the Emissor Nacional as the ADN answers it
+   * (`GET /parametrizacao/{IBGE}/convenio`), one row per fiscal world and municipality (#814).
+   * Public parameters of the municipality, of no organization: the read uses the A1 of the
+   * company that triggered it, but the answer is the same for everyone. `readAt` and the flags
+   * come from the last answer that carried a flag; `attemptedAt` and `outcome` from the last
+   * attempt, which may have failed without touching them.
+   */
+  municipalAdhesions: defineTable({
+    world: v.union(v.literal("producao"), v.literal("producao-restrita")),
+    municipalityCode: v.string(),
+    /** `aderenteEmissorNacional`: 1 when the municipality takes the DPS in the Sefin Nacional. */
+    emissorNacional: v.optional(v.number()),
+    /** `aderenteAmbienteNacional`, recorded for reading, never decides. */
+    ambienteNacional: v.optional(v.number()),
+    readAt: v.optional(v.number()),
+    attemptedAt: v.number(),
+    /** HTTP status of the last attempt, `pending` while it runs or the sanitized error code. */
+    outcome: v.string(),
+  }).index("by_world_and_municipalityCode", ["world", "municipalityCode"]),
   issuanceCancellations: defineTable({
     ...archiveOriginFields,
     ...scope,

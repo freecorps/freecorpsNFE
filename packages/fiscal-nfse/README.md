@@ -487,7 +487,9 @@ reconfirmado no endpoint novo.
 `resolveRoute` percorre `ROUTE_RULES` em ordem; a primeira regra que casa
 município, regime, subitem e vigência (inclusiva) decide. Cada regra tem fonte
 textual. Fora de Campinas, o padrão é `sefin-nacional`. MEI segue as regras do
-Simples. A rota não confere adesão do município nem credenciamento.
+Simples. A rota não confere adesão do município nem credenciamento; a
+plataforma confere a adesão na aceitação
+([ISSUANCE.md](../../docs/plataforma/ISSUANCE.md#adesão-do-município)).
 
 Campinas (3509502), conforme a [ADR 0004](../../docs/adr/0004-motor-de-emissao-nfse.md):
 

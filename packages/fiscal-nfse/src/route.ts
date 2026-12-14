@@ -5,7 +5,8 @@
  * mudar a regra é mudar dados, com vigência e fonte.
  *
  * A rota não verifica adesão do município ao convênio nacional nem
- * credenciamento do prestador; isso é estado externo, conferido fora daqui.
+ * credenciamento do prestador; isso é estado externo, conferido fora daqui
+ * (a adesão, na aceitação da plataforma: `platform/convex/lib/municipalAdhesion.ts`).
  */
 import { isCalendarDate } from "./dates.js";
 import { fail } from "./errors.js";

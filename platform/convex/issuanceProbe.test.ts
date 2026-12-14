@@ -187,6 +187,15 @@ describe("verificação de mTLS e adesão (issuanceProbe.verify)", () => {
     await installCertificate(f);
     openRestricted(f.where.companyId);
     const authority = answers();
+    const restricted = authority.getMockImplementation()!;
+    authority.mockImplementation(async (target, material) =>
+      target.url.startsWith("https://adn.nfse.gov.br/")
+        ? {
+            status: 200,
+            body: Buffer.from(JSON.stringify({ aderenteEmissorNacional: 1 })),
+          }
+        : restricted(target, material),
+    );
     const result = await probe(f, { productionAdhesion: true });
     expect(result.adhesion.map((a) => a.source)).toEqual([
       "sefin-producao-restrita",
@@ -200,6 +209,33 @@ describe("verificação de mTLS e adesão (issuanceProbe.verify)", () => {
     expect(authority.mock.calls.at(-1)![0].url).toBe(
       "https://adn.nfse.gov.br/parametrizacao/3509502/convenio",
     );
+    // The ADN answers feed the acceptance gate (#814); the restricted one failed, and a failure
+    // records only the attempt. The Sefin's reading of the agreement is not recorded.
+    const rows = await f.t.run((ctx) => ctx.db.query("municipalAdhesions").collect());
+    expect(
+      rows.map(({ world, municipalityCode, emissorNacional, readAt, outcome }) => ({
+        world,
+        municipalityCode,
+        emissorNacional,
+        read: readAt !== undefined,
+        outcome,
+      })),
+    ).toEqual([
+      {
+        world: "producao-restrita",
+        municipalityCode: "3509502",
+        emissorNacional: undefined,
+        read: false,
+        outcome: "CERTIFICATE_NETWORK_ERROR",
+      },
+      {
+        world: "producao",
+        municipalityCode: "3509502",
+        emissorNacional: 1,
+        read: true,
+        outcome: "200",
+      },
+    ]);
   });
 });
 
