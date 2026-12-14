@@ -10,7 +10,7 @@ import {
   requireProject,
   requireGrantableCompany,
 } from "./projectAccess";
-import { deny } from "./organizationAccess";
+import { deny, requireInsider } from "./organizationAccess";
 import { normalizeWebhookUrl } from "./webhookUrl";
 import { webhookEventScope, webhookEvents, type WebhookEventType } from "@freecorps/contracts";
 export type WebhookScope = Pick<
@@ -30,6 +30,7 @@ export async function webhookAccess(ctx: QueryCtx, scope: WebhookScope, keyHash?
 export async function endpointAccess(ctx: QueryCtx, id: Id<"webhookEndpoints">, keyHash?: string) {
   const endpoint = await ctx.db.get("webhookEndpoints", id);
   if (!endpoint) return deny("NOT_FOUND");
+  if (!keyHash) await requireInsider(ctx, endpoint.organizationId);
   const actor = await webhookAccess(ctx, endpoint, keyHash);
   return { endpoint, actor };
 }
@@ -97,6 +98,8 @@ export async function keptEndpointAccess(
 ) {
   const endpoint = await ctx.db.get("webhookEndpoints", id);
   if (!endpoint) return deny("NOT_FOUND");
+  // Before the custody state, which an outsider must not learn either.
+  if (!keyHash) await requireInsider(ctx, endpoint.organizationId);
   if (!(await inCustody(ctx, endpoint.organizationId)))
     return { ...(await endpointAccess(ctx, id, keyHash)), custody: false };
   return { endpoint, actor: await custodyAccess(ctx, endpoint, keyHash), custody: true };
