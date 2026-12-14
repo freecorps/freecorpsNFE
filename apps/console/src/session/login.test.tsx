@@ -468,3 +468,36 @@ describe("verificação em duas etapas no login", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+describe("recusa do login", () => {
+  async function refuse(error: { status: number; code?: string }) {
+    await renderLogin("installation");
+    const { authClient: client } = await import("./auth");
+    vi.mocked(client.signIn.email).mockResolvedValueOnce({ data: null, error } as never);
+    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "ana@example.invalid" } });
+    fireEvent.change(screen.getByLabelText("Senha"), {
+      target: { value: "frase longa de teste 123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar no painel" }));
+    return (await screen.findByRole("alert")).textContent;
+  }
+  it.each([{ status: 401, code: "INVALID_EMAIL_OR_PASSWORD" }, { status: 401 }])(
+    "só a credencial recusada ($status $code) pede para conferir e-mail e senha",
+    async (error) => {
+      expect(await refuse(error)).toBe("Não foi possível entrar. Confira seu e-mail e senha.");
+    },
+  );
+  it.each([
+    { status: 500 },
+    { status: 502, code: "AUTH_REDIRECT_REFUSED" },
+    { status: 503, code: "AUTH_UPSTREAM_UNAVAILABLE" },
+    { status: 403, code: "AUTH_PROXY_REQUIRED" },
+    { status: 413, code: "AUTH_PAYLOAD_TOO_LARGE" },
+    { status: 403, code: "INVALID_ORIGIN" },
+    { status: 405 },
+  ])("falha do servidor ($status $code) diz que o login está indisponível", async (error) => {
+    expect(await refuse(error)).toBe(
+      "O login está indisponível agora. Aguarde alguns minutos e tente novamente.",
+    );
+  });
+});

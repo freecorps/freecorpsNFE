@@ -1289,7 +1289,9 @@ numa empresa nunca liberada esbarra no acesso (`NOT_FOUND`).
 - **Sem perfil NFS-e.** A lista avisa antes de "Nova emissão", que fica
   desabilitado com o motivo, e aponta a aba Fiscal da empresa
   (`/companies/:id?aba=fiscal`).
-- **Lista.** Filtros por situação e período do pedido (dias de Brasília). Em
+- **Lista.** Filtros por situação e período do pedido (dias de Brasília), na
+  URL (`state`, `from`, `to`): recarregar, compartilhar o link ou voltar de
+  uma emissão ou do formulário mantém os filtros. Em
   telas de até 760 px, as emissões viram cartões com situação e valor, e os
   filtros ficam recolhidos enquanto não estão em uso.
 - **Downloads no console.** "Baixar XML/PDF" mostra "Preparando…" e

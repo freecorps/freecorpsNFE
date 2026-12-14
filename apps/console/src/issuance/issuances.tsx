@@ -52,6 +52,8 @@ import {
   formatCnpj,
   formatCompetence,
   formatCompetenceLong,
+  brasiliaDayEnd,
+  brasiliaDayStart,
   formatCep,
   formatCpf,
   formatDateTime,
@@ -83,6 +85,10 @@ export type IssuanceSearch = {
   company?: string;
   issuance?: string;
   view?: string;
+  /** The list's filters: a reload, a shared link or the way back keep them. */
+  state?: string;
+  from?: string;
+  to?: string;
 };
 type Detail = FunctionReturnType<typeof api.issuanceConsole.detail>;
 type View = Detail["issuance"];
@@ -366,11 +372,13 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
       : null;
   const siteProduction = environment === "production" && deployment.environment === "sandbox";
   usePrewarm(api.issuanceConsole.context, early ? issuanceContextArgs(early) : "skip");
+  // The first page the list will ask: with the filters of the URL, as a reload brings them.
+  const filtered = filterArgs(filtersFrom(search));
   usePrewarm(
     api.issuanceConsole.list,
     // On the site's Produção the list waits for the release, which may say there is none.
-    early && !detail && search.view !== "new" && !siteProduction
-      ? firstPageArgs(issuanceListArgs(early), ISSUANCES_PAGE_SIZE)
+    early && !detail && search.view !== "new" && !siteProduction && !filtered.invalid
+      ? firstPageArgs(issuanceListArgs(early, filtered.args), ISSUANCES_PAGE_SIZE)
       : "skip",
   );
   usePrewarm(
@@ -436,10 +444,27 @@ const stateFilterLabels: Record<View["state"], string> = {
   rejected: "Rejeitada",
   cancelled: "Cancelada",
 };
+/**
+ * The list's filters as the URL carries them. A state the list does not know, or a text that is
+ * not a day, is no filter: the date field could not show it.
+ */
+export function filtersFrom(search: IssuanceSearch): IssuanceFilters {
+  const state = search.state ?? "";
+  const day = (value = "") => (Number.isFinite(brasiliaDayStart(value)) ? value : "");
+  return {
+    state: Object.hasOwn(stateFilterLabels, state) ? (state as View["state"]) : "",
+    from: day(search.from),
+    to: day(search.to),
+  };
+}
+/** The filters in use as URL parameters, without the empty ones. */
+function filterSearch({ state, from, to }: IssuanceFilters) {
+  return { ...(state ? { state } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) };
+}
 /** Calendar days of Brasília (UTC−3, no daylight saving) → the server's inclusive milliseconds. */
 export function filterArgs(filters: IssuanceFilters) {
-  const from = filters.from ? Date.parse(`${filters.from}T00:00:00-03:00`) : undefined,
-    to = filters.to ? Date.parse(`${filters.to}T23:59:59.999-03:00`) : undefined;
+  const from = filters.from ? brasiliaDayStart(filters.from) : undefined,
+    to = filters.to ? brasiliaDayEnd(filters.to) : undefined;
   const invalid =
     (from !== undefined && !Number.isFinite(from)) ||
     (to !== undefined && !Number.isFinite(to)) ||
@@ -487,9 +512,12 @@ export function IssuanceWork({
   actions: HTMLElement | null;
 }) {
   const selection = useQuery(api.issuanceConsole.context, issuanceContextArgs(scope));
-  // Filters and the issuance being corrected live here, so opening a detail and coming back
-  // keeps them (the route has no search parameters for them).
-  const [filters, setFilters] = useState<IssuanceFilters>(noFilters);
+  // The filters live in the URL, so a reload keeps them; opening an issuance or the form carries
+  // them along, and coming back finds them. The issuance being corrected lives here.
+  const filters = filtersFrom(search),
+    kept = filterSearch(filters);
+  const setFilters = (next: IssuanceFilters) =>
+    change({ company: scope.companyId, ...filterSearch(next) }, { resetScroll: false });
   const [correction, setCorrection] = useState<{ issuanceId: string; label: string } | null>(null);
   const canIssue = selection?.canIssue ?? false;
   const deployment = useDeployment();
@@ -518,11 +546,12 @@ export function IssuanceWork({
     return <SkeletonBlock label="Carregando a empresa…" lines={2} />;
   const { transport } = selection;
   // Leaving an issuance returns to the list where it was; leaving the form, to its top.
-  const back = () => change({ company: scope.companyId }, { resetScroll: !search.issuance });
+  const back = () =>
+    change({ company: scope.companyId, ...kept }, { resetScroll: !search.issuance });
   const open = (issuance: string) => {
     setCorrection(null);
     list.leave();
-    change({ company: scope.companyId, issuance });
+    change({ company: scope.companyId, issuance, ...kept });
   };
   const notes = (
     <>
@@ -588,7 +617,7 @@ export function IssuanceWork({
               canIssue={canIssue && !!profile}
               onCorrect={(issuanceId, label) => {
                 setCorrection({ issuanceId, label });
-                change({ company: scope.companyId, view: "new" });
+                change({ company: scope.companyId, view: "new", ...kept });
               }}
             />
           </ScopeBoundary>
@@ -644,7 +673,7 @@ export function IssuanceWork({
                     open={open}
                     create={() => {
                       setCorrection(null);
-                      change({ company: scope.companyId, view: "new" });
+                      change({ company: scope.companyId, view: "new", ...kept });
                     }}
                     actions={actions}
                   />

@@ -1,4 +1,5 @@
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
+import { brasiliaDayEnd, brasiliaDayStart } from "./format";
 
 /**
  * Arguments of the first queries of the organization's pages, shared by the page and by its
@@ -197,6 +198,38 @@ export const AUDIT_PAGE_SIZE = 20;
 export function defaultAuditFilters(now = Date.now()): AuditFilters {
   const hour = Math.floor(now / HOUR) * HOUR;
   return { actor: "", action: "", from: hour - 7 * DAY, until: hour + DAY };
+}
+/** Actor and action as the audit's filters accept them: the technical code, without spaces. */
+export const auditReference = /^[A-Za-z0-9_.:/-]{1,120}$/;
+/**
+ * A period of whole days of Brasília ("AAAA-MM-DD") the audit accepts, as the server's inclusive
+ * milliseconds: the end not before the start, at most 366 days. `null` otherwise.
+ */
+export function auditPeriod(from: string, until: string) {
+  const start = brasiliaDayStart(from),
+    end = brasiliaDayEnd(until);
+  return Number.isFinite(start) && Number.isFinite(end) && end >= start && end - start <= 366 * DAY
+    ? { from: start, until: end }
+    : null;
+}
+/**
+ * The audit's filters as the URL carries them (`actor`, `action`, `from` and `until`, in days of
+ * Brasília), so a reload keeps them. A period missing or refused falls back to the default, and
+ * an actor or action outside `auditReference` to none. The router may hand a number for a value
+ * of digits only.
+ */
+export function auditFiltersFrom(search: Record<string, unknown>, now = Date.now()): AuditFilters {
+  const text = (key: string) => {
+    const value = search[key];
+    return typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
+  };
+  const reference = (key: string) => (auditReference.test(text(key)) ? text(key) : "");
+  return {
+    ...defaultAuditFilters(now),
+    ...auditPeriod(text("from"), text("until")),
+    actor: reference("actor"),
+    action: reference("action"),
+  };
 }
 /**
  * The successful REST reads (#641) of the audit's period, up to the start of the current hour; the

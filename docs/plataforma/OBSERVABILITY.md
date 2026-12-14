@@ -7,6 +7,12 @@ O servidor confirma identidade e associação ativa em cada chamada. Operadores,
 desenvolvedores, viewers e chaves de integração não recebem acesso à auditoria
 geral. Ações fiscais continuam nos controles autorizados dos respectivos domínios.
 
+Os filtros da auditoria ficam na URL (`actor`, `action`, `from` e `until`, em
+dias de Brasília), ao lado da referência investigada (`ref`): recarregar ou
+compartilhar o link mantém período, ator e ação. Sem período na URL, ou com um
+que a auditoria recusa (fim antes do início, mais de 366 dias), a tela usa os
+últimos 7 dias.
+
 ## Referências e conteúdo permitido
 
 O wrapper REST gera `requestId` antes da validação e substitui qualquer valor

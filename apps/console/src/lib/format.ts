@@ -103,6 +103,21 @@ export function todayInBrasilia(now: number = Date.now()): string {
   return brasilia.format(now);
 }
 
+/**
+ * Dia civil de Brasília "AAAA-MM-DD" → o primeiro e o último milissegundo dele, para os filtros
+ * de período do servidor. Brasília é UTC−3 o ano inteiro, sem horário de verão desde 2019.
+ * Texto que não é um dia, ou um dia que não existe (30/02, que o `Date.parse` levaria a março),
+ * devolve `NaN`, que quem chama recusa.
+ */
+export function brasiliaDayStart(day: string): number {
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(`${day}T00:00:00-03:00`) : NaN;
+  return Number.isFinite(start) && todayInBrasilia(start) === day ? start : NaN;
+}
+export function brasiliaDayEnd(day: string): number {
+  const start = brasiliaDayStart(day);
+  return Number.isFinite(start) ? start + 86_400_000 - 1 : NaN;
+}
+
 /** Epoch em milissegundos → "02/10/2026", o dia civil de Brasília, qualquer que seja o fuso do navegador. */
 export const formatBrasiliaDate = (ms: number) => formatIsoDate(todayInBrasilia(ms));
 

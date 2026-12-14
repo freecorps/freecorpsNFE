@@ -159,11 +159,11 @@ a sessão e desenha o shell uma vez; navegar troca apenas a página dentro dele.
 | `…/documents`                                                               | Lista, filtros, detalhe e versão por parâmetros de busca                |
 | `…/imports`                                                                 | Importação de XML                                                       |
 | `…/imports/danfe`                                                           | Consulta de NF-e pelo DANFE no portal oficial, sem importar             |
-| `…/issuances`                                                               | Emissão NFS-e em sandbox, detalhe por parâmetro de busca                |
+| `…/issuances`                                                               | Emissão NFS-e, detalhe e filtros (`state`, `from`, `to`) na URL         |
 | `…/exports`                                                                 | Exportações                                                             |
 | `…/references`                                                              | Tabelas de referência (municípios, NCM, CFOP e IBS/CBS)                 |
 | `…/usage`                                                                   | Uso e plano                                                             |
-| `…/operations`                                                              | Operação e suporte, investigação por `?ref=`                            |
+| `…/operations`                                                              | Operação e suporte, `?ref=` e filtros da auditoria na URL               |
 | `…/developer/:secao` e `…/developer/:secao/:projectId`                      | Projetos: `projects`, `keys`, `webhooks`, `stripe` e `quickstart`       |
 | `…/developer/connect` e `…/developer/connect/:projectId`                    | Conectar meu sistema: projeto, concessões e chave em um percurso        |
 

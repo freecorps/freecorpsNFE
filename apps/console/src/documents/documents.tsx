@@ -20,6 +20,7 @@ import type { Organization } from "../organizations/organizations";
 import { environmentNames, useDeployment, type ProductEnvironment } from "../lib/deployment";
 import { useProductEnvironment } from "../lib/product-environment";
 import { companyScope } from "../lib/page-queries";
+import { brasiliaDayEnd, brasiliaDayStart } from "../lib/format";
 import { focusLost, pageHeading, personActed } from "../lib/screen";
 import { Reprocess } from "./document-reprocess";
 import { documentError } from "./document-errors";
@@ -391,8 +392,9 @@ function listFilters(search: Search) {
   const status = fiscalStatuses.includes(search.status as FiscalStatus)
     ? (search.status as FiscalStatus)
     : undefined;
-  const from = search.from ? Date.parse(`${search.from}T00:00:00Z`) : undefined,
-    to = search.to ? Date.parse(`${search.to}T23:59:59.999Z`) : undefined;
+  // "Recebido" counts whole days of Brasília, whatever the browser's time zone.
+  const from = search.from ? brasiliaDayStart(search.from) : undefined,
+    to = search.to ? brasiliaDayEnd(search.to) : undefined;
   const invalid =
     (from !== undefined && !Number.isFinite(from)) ||
     (to !== undefined && (!Number.isFinite(to) || to < (from ?? 0))) ||

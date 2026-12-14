@@ -23,7 +23,9 @@ import { More } from "../lib/load-more";
 import {
   AUDIT_PAGE_SIZE,
   auditArgs,
-  defaultAuditFilters,
+  auditFiltersFrom,
+  auditPeriod,
+  auditReference,
   operationsOverviewArgs,
   readTotalsArgs,
 } from "../lib/page-queries";
@@ -115,12 +117,14 @@ function InvestigateLink({
   reference: string;
   about: string;
 }) {
+  // The audit's filters of the URL stay, as in the investigation's own form.
+  const search = useSearch({ strict: false }) as Record<string, unknown>;
   return (
     <Link
       className="ui-link"
       to="/app/$organizationSlug/operations"
       params={{ organizationSlug: org.slug }}
-      search={{ ref: reference }}
+      search={{ ...auditSearch(search), ref: reference }}
       aria-label={`Investigar esta referência: ${about}`}
     >
       Investigar esta referência
@@ -219,13 +223,14 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
     api.observability.overview,
     operationsOverviewArgs({ org, contextKey }),
   );
-  const audit = useAudit(org, contextKey);
+  const search = useSearch({ strict: false }) as Record<string, unknown>;
+  const reference = referenceFrom(search);
+  const audit = useAudit(org, contextKey, search);
   const minute = useMinute();
   const remove = useMutation(api.observability.remove);
   // The dialog and its focus target live here: on success the monitor's card disappears.
   const [removing, setRemoving] = useState<Doc<"operationalMonitors"> | null>(null);
   const monitorList = useRef<HTMLDivElement>(null);
-  const reference = referenceFrom(useSearch({ strict: false }));
   const navigate = useNavigate();
   const [editing, setEditing] = useState<Doc<"operationalMonitors"> | "new" | null>(null);
   const monitors = overview?.monitors ?? [];
@@ -238,7 +243,8 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
     void navigate({
       to: "/app/$organizationSlug/operations",
       params: { organizationSlug: org.slug },
-      search: ref ? { ref } : {},
+      // The audit's filters stay: the investigation and the trail are read side by side.
+      search: { ...auditSearch(search), ...(ref ? { ref } : {}) },
     });
   }
   const header = (
@@ -774,14 +780,36 @@ function AuditItem({
  * The audit trail and its filters. The page subscribes to it at once, together with the overview,
  * instead of after the overview answered: both answers arrive in the same round trip.
  */
-function useAudit(org: Organization, contextKey: string) {
-  // The default period moves by the hour, not by the millisecond: coming back to the page within
+function useAudit(org: Organization, contextKey: string, search: Record<string, unknown>) {
+  // The filters live in the URL, so a reload keeps them. Without a period there, the default
+  // one moves by the hour from the page's opening, not by the millisecond: coming back within
   // the hour asks the same query, which the organization's query cache still holds.
-  const [filters, setFilters] = useState(() => defaultAuditFilters());
+  const [opened] = useState(() => Date.now());
+  const filters = auditFiltersFrom(search, opened);
+  const navigate = useNavigate();
+  const ref = referenceFrom(search);
+  function setFilters(next: AuditSearch) {
+    void navigate({
+      to: "/app/$organizationSlug/operations",
+      params: { organizationSlug: org.slug },
+      search: { ...(ref ? { ref } : {}), ...next },
+      resetScroll: false,
+    });
+  }
   const page = usePaginatedQuery(api.observability.audit, auditArgs({ org, contextKey }, filters), {
     initialNumItems: AUDIT_PAGE_SIZE,
   });
   return { filters, setFilters, page };
+}
+type AuditSearch = { actor?: string; action?: string; from?: string; until?: string };
+/** The audit's parameters present in the URL, to carry them when the investigation changes. */
+function auditSearch(search: Record<string, unknown>): AuditSearch {
+  const kept: AuditSearch = {};
+  for (const key of ["actor", "action", "from", "until"] as const) {
+    const value = search[key];
+    if (typeof value === "string" || typeof value === "number") kept[key] = String(value);
+  }
+  return kept;
 }
 function Audit({
   org,
@@ -793,6 +821,21 @@ function Audit({
   audit: ReturnType<typeof useAudit>;
 }) {
   const [error, setError] = useState("");
+  // The fields follow the filters of the URL, also after going back in the history. They are
+  // written in place, without remounting the form, so the focus stays on "Filtrar auditoria".
+  const form = useRef<HTMLFormElement>(null);
+  const { actor, action, from, until } = filters;
+  useEffect(() => {
+    const fields = form.current?.elements;
+    const show = (name: string, value: string) => {
+      const field = fields?.namedItem(name);
+      if (field instanceof HTMLInputElement) field.value = value;
+    };
+    show("actor", actor);
+    show("action", action);
+    show("from", todayInBrasilia(from));
+    show("until", todayInBrasilia(until));
+  }, [actor, action, from, until]);
   return (
     <Card
       title="Auditoria"
@@ -803,35 +846,37 @@ function Audit({
         <form
           className="gestao-inline-form ops-filters"
           aria-label="Filtros da auditoria"
+          ref={form}
           onSubmit={(e) => {
             e.preventDefault();
             const data = new FormData(e.currentTarget);
             const next = {
               actor: field(data, "actor").trim(),
               action: field(data, "action").trim(),
-              from: Date.parse(`${field(data, "from")}T00:00:00-03:00`),
-              until: Date.parse(`${field(data, "until")}T23:59:59.999-03:00`),
+              from: field(data, "from"),
+              until: field(data, "until"),
             };
             if (
-              !Number.isFinite(next.from) ||
-              !Number.isFinite(next.until) ||
-              next.until < next.from ||
-              next.until - next.from > 366 * DAY ||
-              [next.actor, next.action].some(
-                (value) => value && !/^[A-Za-z0-9_.:/-]{1,120}$/.test(value),
-              )
+              !auditPeriod(next.from, next.until) ||
+              [next.actor, next.action].some((value) => value && !auditReference.test(value))
             ) {
               setError("Informe um período de até 366 dias e referências sem espaços nos filtros.");
               return;
             }
             setError("");
-            setFilters(next);
+            setFilters({
+              ...(next.actor ? { actor: next.actor } : {}),
+              ...(next.action ? { action: next.action } : {}),
+              from: next.from,
+              until: next.until,
+            });
           }}
         >
           <FormField id="audit-actor" label="Ator">
             <Input
               id="audit-actor"
               name="actor"
+              defaultValue={filters.actor}
               maxLength={120}
               aria-describedby="audit-filter-help"
             />
@@ -840,6 +885,7 @@ function Audit({
             <Input
               id="audit-action"
               name="action"
+              defaultValue={filters.action}
               maxLength={120}
               list="audit-actions"
               aria-describedby="audit-filter-help"

@@ -223,6 +223,21 @@ it("plano fora da vigência na resposta (HTTP 403) mostra o texto do servidor", 
   expect(alert.textContent).not.toContain("seu acesso mudou");
 });
 
+it("sem rede, diz que a conexão falhou em português e oferece repetir", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    }),
+  );
+  const alert = await downloadDanfe(() => Promise.resolve({ token: "t".repeat(72) }));
+  expect(alert.textContent).toContain(
+    "Falha de conexão ao baixar o DANFE. Confira sua conexão e tente novamente.",
+  );
+  expect(alert.textContent).not.toContain("Failed to fetch");
+  expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
+});
+
 it("sem o XML original no ticket, também não oferece repetir", async () => {
   const alert = await downloadDanfe(refusedTicket("ORIGINAL_UNAVAILABLE"));
   expect(alert.textContent).toContain("não está mais guardado");

@@ -393,9 +393,11 @@ export function useTicketDownload() {
           final: !abort.signal.aborted && error instanceof Refused && error.final,
           message: abort.signal.aborted
             ? `O ${options.label} não chegou a tempo. Confira sua conexão e tente novamente.`
-            : error instanceof Error && error.message
+            : // Only the server's refusal is shown as it came: the browser's own error ("Failed to
+              // fetch" without a network) is in English and says nothing the person can act on.
+              error instanceof Refused
               ? error.message
-              : `Falha de conexão ao baixar o ${options.label}. Tente novamente.`,
+              : `Falha de conexão ao baixar o ${options.label}. Confira sua conexão e tente novamente.`,
         });
       return null;
     } finally {

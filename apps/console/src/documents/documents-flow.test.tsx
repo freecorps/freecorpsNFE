@@ -229,6 +229,14 @@ describe("o ambiente escolhido na lateral (ADR 0007, §1)", () => {
     expect(back()).toBe("production");
   });
 });
+it("cuts the \"Recebido\" days at Brasília's midnight, not UTC's", () => {
+  state.search = { company: "company", from: "2026-10-09", to: "2026-10-10" };
+  render(<Documents org={org} contextKey="test" />);
+  // 09/10 begins at 03:00 UTC in Brasília; 10/10 ends right before 03:00 UTC of 11/10.
+  expect(state.args["documents:list"]).toEqual(
+    expect.objectContaining({ from: Date.UTC(2026, 9, 9, 3), to: Date.UTC(2026, 9, 11, 3) - 1 }),
+  );
+});
 describe("notes only with the summary (#433)", () => {
   it("filters them by the URL the capture panel links to, and clears the filter", () => {
     state.environment = "production";
