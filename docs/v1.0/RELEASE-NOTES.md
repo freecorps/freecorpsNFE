@@ -318,6 +318,16 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
   `@freecorps/sdk`, nome que mudou em 03/11/2026 (#73), com
   `@freecorps/fiscal-core`, `@freecorps/fiscal-nfe` e `@freecorps/fiscal-nfse`,
   que continuam na 0.1.0.
+- Fluxos prontos no SDK 0.3.1, ainda não publicado: `client.paginate` segue
+  o cursor de qualquer lista paginada, nos três formatos de página do
+  contrato; `client.waitForOperation` espera a operação parar, começando em
+  uma leitura por segundo e dobrando até dez, dentro do limite de 60 chamadas
+  por minuto da chave e com o `Retry-After`; `client.importXml` reserva,
+  envia, confirma e espera numa chamada e, repetida com a mesma chave de
+  idempotência, retoma a mesma importação sem segundo envio nem segunda
+  operação; `client.downloadExport` baixa as partes de uma exportação pronta,
+  cada uma com o próprio ticket e o SHA-256 conferido. O `quickstart.ts`
+  deixou de consultar a operação a cada 500 ms, o dobro do limite da chave.
 - Webhooks assinados com HMAC-SHA256, rotação de segredo com coexistência,
   retentativas limitadas, reenvio manual, histórico de tentativas, exclusão de
   destino e cadastro idempotente com `Idempotency-Key` opcional. O limite de

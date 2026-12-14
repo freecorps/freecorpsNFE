@@ -16,7 +16,54 @@
 //   no recurso param a geração: a saída é mudar o contrato, não escolher um lado em silêncio.
 // - Transferências binárias entram só onde o cliente já tem o método (`downloadOriginal`,
 //   `downloadDanfe`, `downloadIssuanceArtifact`); as de ticket ficam fora (`skippedTransfers`).
+// - Paginação: cada lista com cursor entra em `paginatedRoutes` com o formato que a resposta tem
+//   (`listFormat`), e `client.paginate` segue o cursor por ele. Uma lista paginada sem `cursor` na
+//   query também para a geração.
 // Uma operação nova fora dessas regras também para a geração.
+
+/** @typedef {"page" | "top-level" | "items" | "unpaged"} ListFormat */
+/**
+ * Where a list response keeps its page and the next cursor (#661), read from its JSON Schema.
+ * @param {any} schema JSON Schema of a route response.
+ * @returns {ListFormat | null}
+ */
+export function listFormat(schema) {
+  const data = schema?.properties?.data;
+  if (!data) return null;
+  if (data.type === "array") return schema.properties.nextCursor ? "top-level" : "unpaged";
+  if (data.properties?.page?.type === "array" && data.properties.nextCursor) return "page";
+  if (data.properties?.items?.type === "array" && data.properties.nextCursor) return "items";
+  return null;
+}
+
+/**
+ * Routes that take `cursor` without returning a list. `getCompany` shares the query of
+ * `listCompanies` (`companyPagination`) and answers one company; the cursor changes nothing.
+ */
+const cursorWithoutList = new Set(["getCompany"]);
+/**
+ * The paginated lists, in contract order, with the format of each page.
+ * @param {{ paths: Record<string, Record<string, any>>, components: { schemas: Record<string, unknown> } }} document
+ * @returns {[string, Exclude<ListFormat, "unpaged">][]}
+ */
+export function paginatedRoutes(document) {
+  /** @type {[string, Exclude<ListFormat, "unpaged">][]} */
+  const routes = [];
+  for (const methods of Object.values(document.paths))
+    for (const operation of Object.values(methods)) {
+      const id = operation.operationId;
+      const format = listFormat(document.components.schemas[`${id}Response`]);
+      const cursor = (operation.parameters ?? []).some(
+        (p) => p.in === "query" && p.name === "cursor",
+      );
+      if (format && format !== "unpaged") {
+        if (!cursor) throw new Error(`${id}: lista paginada sem cursor na query`);
+        routes.push([id, format]);
+      } else if (cursor && !cursorWithoutList.has(id))
+        throw new Error(`${id}: cursor na query, mas a resposta não tem um formato de página`);
+    }
+  return routes;
+}
 
 /** Transfers the client implements by hand; the resource method delegates to it. */
 const binaryDownloads = new Set(["downloadOriginal", "downloadDanfe", "downloadIssuanceArtifact"]);
@@ -176,6 +223,19 @@ export function renderSdkResources(document) {
       );
     lines.push("  },");
   }
-  lines.push("} as const;", "");
+  lines.push(
+    "} as const;",
+    "",
+    "/**",
+    " * Where each paginated list keeps its page and the next cursor (#661), read from the contract:",
+    " * `page` is `data.page` with `data.nextCursor`; `top-level`, `data` as the list with `nextCursor`",
+    " * beside it; `items`, `data.items` with `data.nextCursor`. `client.paginate` follows the cursor",
+    " * by it. Lists without a cursor are not here.",
+    " */",
+    "export const paginatedRoutes = {",
+    ...paginatedRoutes(document).map(([id, format]) => `  ${id}: "${format}",`),
+    "} as const;",
+    "",
+  );
   return lines.join("\n");
 }

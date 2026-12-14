@@ -11,48 +11,41 @@ import {
 } from "../../contracts/src/external.js";
 import type { z } from "zod";
 import { resourceOperations, type Resources } from "./resources.js";
+import { FreecorpsError, maxDelay, retryAfterMs, sleep } from "./errors.js";
+import {
+  downloadExport,
+  importXml,
+  paginate,
+  waitForOperation,
+  type DownloadExportOptions,
+  type ExportFile,
+  type FinishedOperation,
+  type ImportXmlInput,
+  type ImportXmlOptions,
+  type ImportXmlResult,
+  type PageItem,
+  type PaginatedRoute,
+  type WaitOptions,
+} from "./flows.js";
 export * from "./webhooks.js";
+export { FreecorpsError } from "./errors.js";
+export type {
+  DocumentExport,
+  DownloadExportOptions,
+  ExportFile,
+  ExportPart,
+  FinishedOperation,
+  ImportBatch,
+  ImportXmlFile,
+  ImportXmlInput,
+  ImportXmlOptions,
+  ImportXmlResult,
+  Operation,
+  PageItem,
+  PaginatedRoute,
+  WaitOptions,
+} from "./flows.js";
 export type { RouteName, RequestOf, ResponseOf } from "../../contracts/src/external.js";
-
-export class FreecorpsError extends Error {
-  readonly status: number;
-  readonly code: string;
-  readonly requestId: string | null;
-  readonly retryable: boolean;
-  /** Request field the API rejected (`taker.document`), when it said which. */
-  readonly field: string | null;
-  /** Profile fields the issuance still needs (`NFSE_ROUTE_PROFILE_INCOMPLETE`). */
-  readonly missing: readonly string[];
-  /** Epoch ms from which the capture may be resumed (`SOURCE_COOLDOWN`), when the API said. */
-  readonly nextAllowedAt: number | null;
-  /** Which check refused the request (`MALFORMED_JSON`, `REQUIRED`), when the API said. */
-  readonly reason: string | null;
-  /** The API's own message, also appended to `message`; null when it sent none. */
-  readonly detail: string | null;
-  constructor(
-    status: number,
-    code: string,
-    requestId: string | null,
-    retryable = false,
-    field: string | null = null,
-    missing: readonly string[] = [],
-    nextAllowedAt: number | null = null,
-    reason: string | null = null,
-    detail: string | null = null,
-  ) {
-    super(detail ? `Freecorps: ${code}: ${detail}` : `Freecorps: ${code}`);
-    this.name = "FreecorpsError";
-    this.status = status;
-    this.code = code;
-    this.requestId = requestId;
-    this.retryable = retryable;
-    this.field = field;
-    this.missing = missing;
-    this.nextAllowedAt = nextAllowedAt;
-    this.reason = reason;
-    this.detail = detail;
-  }
-}
 
 type Schema = z.ZodType;
 const isSchema = (value: unknown): value is Schema =>
@@ -137,6 +130,12 @@ function refusal(response: Response, data: unknown, retryable?: boolean) {
       "INVALID_RESPONSE",
       response.headers.get("X-Request-Id"),
       retryable ?? false,
+      null,
+      [],
+      null,
+      null,
+      null,
+      { retryAfterMs: retryAfterMs(response.headers.get("Retry-After")) },
     );
   const { error } = failure.data;
   return new FreecorpsError(
@@ -149,6 +148,7 @@ function refusal(response: Response, data: unknown, retryable?: boolean) {
     error.nextAllowedAt ?? null,
     error.reason ?? null,
     error.message,
+    { retryAfterMs: retryAfterMs(response.headers.get("Retry-After")) },
   );
 }
 export interface ClientOptions {
@@ -163,28 +163,7 @@ export interface CallOptions {
   idempotencyKey?: string;
   signal?: AbortSignal;
 }
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve, reject) => {
-    const abort = () => {
-      clearTimeout(timer);
-      reject(
-        new FreecorpsError(
-          0,
-          signal.reason instanceof DOMException && signal.reason.name === "TimeoutError"
-            ? "TIMEOUT"
-            : "ABORTED",
-          null,
-        ),
-      );
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", abort);
-      resolve();
-    }, ms);
-    if (signal.aborted) abort();
-    else signal.addEventListener("abort", abort, { once: true });
-  });
-type Operation = {
+type ResourceOperation = {
   operation: string;
   path: readonly string[];
   query: readonly string[];
@@ -198,7 +177,7 @@ type Transfer = (input: Record<string, unknown>, signal?: AbortSignal) => Promis
  * `call`. Validation, retries, timeout and idempotency are those of `call`; a binary download
  * goes to the client method of the same name, with only the signal.
  */
-function invoke(client: FreecorpsClient, operation: Operation, args: unknown[]) {
+function invoke(client: FreecorpsClient, operation: ResourceOperation, args: unknown[]) {
   const path = Object.fromEntries(operation.path.map((name, i) => [name, args[i]]));
   const params = (operation.params ? args[operation.path.length] : undefined) ?? {};
   const options = args[operation.path.length + Number(operation.params)] as CallOptions | undefined;
@@ -217,7 +196,7 @@ function invoke(client: FreecorpsClient, operation: Operation, args: unknown[]) 
   return client.call(operation.operation as RouteName, { path, query, body } as never, options);
 }
 function resources(client: FreecorpsClient): Resources {
-  const operations: Record<string, Record<string, Operation>> = resourceOperations;
+  const operations: Record<string, Record<string, ResourceOperation>> = resourceOperations;
   return Object.fromEntries(
     Object.entries(operations).map(([resource, methods]) => [
       resource,
@@ -255,7 +234,7 @@ export class FreecorpsClient {
     if (
       !Number.isSafeInteger(options.timeoutMs ?? 30_000) ||
       (options.timeoutMs ?? 30_000) < 1 ||
-      (options.timeoutMs ?? 30_000) > 2_147_483_647 ||
+      (options.timeoutMs ?? 30_000) > maxDelay ||
       !Number.isSafeInteger(options.maxRetries ?? 2) ||
       (options.maxRetries ?? 2) < 0 ||
       (options.maxRetries ?? 2) > 5
@@ -369,17 +348,7 @@ export class FreecorpsClient {
         [429, 502, 503, 504].includes(response.status) &&
         (!failure.success || failure.data.error.retryable);
       if (attempt >= retries || !retryable) throw refusal(response, data, retryable);
-      const retryAfter = response.headers.get("Retry-After");
-      const delay =
-        retryAfter === null
-          ? 200 * 2 ** attempt
-          : /^\d+$/.test(retryAfter)
-            ? Number(retryAfter) * 1000
-            : Math.max(0, Date.parse(retryAfter) - Date.now());
-      await sleep(
-        Number.isFinite(delay) ? Math.min(delay, 2_147_483_647) : 200 * 2 ** attempt,
-        signal,
-      );
+      await sleep(retryAfterMs(response.headers.get("Retry-After")) ?? 200 * 2 ** attempt, signal);
     }
   }
   private async transfer<T>(
@@ -494,15 +463,68 @@ export class FreecorpsClient {
     url.searchParams.set("companyId", input.companyId);
     return this.binary(url, signal);
   }
-  private async binary(url: URL, signal?: AbortSignal): Promise<Uint8Array> {
+  /**
+   * Every item of a paginated list, following `nextCursor` page by page until the last one. The
+   * input is the one of `call`; `query.cursor`, when given, is where it starts. Each page is one
+   * `call`, with its validation, retries, timeout and `signal`. Works on every list of
+   * `paginatedRoutes`, whatever the page format (#661).
+   */
+  paginate<K extends PaginatedRoute>(
+    name: K,
+    input: RequestOf<K>,
+    options: CallOptions = {},
+  ): AsyncGenerator<PageItem<K>, void, undefined> {
+    return paginate(this, name, input, options);
+  }
+  /**
+   * Reads the operation until it stops: `succeeded`, `failed` or `paused` (which waits for a
+   * person or a retry). Starts at one read per second and backs off up to ten seconds, waits the
+   * `Retry-After` of a 429, and fails with `WAIT_TIMEOUT` after `timeoutMs` (five minutes by
+   * default) or `ABORTED` when `signal` is cancelled. Timing out does not stop the operation.
+   */
+  waitForOperation(operationId: string, options: WaitOptions = {}): Promise<FinishedOperation> {
+    return waitForOperation(this, operationId, options);
+  }
+  /**
+   * The parts of a finished export, one at a time and in sequence: each gets a fresh ticket just
+   * before its download, and its size and SHA-256 are checked against the manifest. Fails with
+   * `EXPORT_NOT_READY` while the export runs and `EXPORT_UNAVAILABLE` when it failed, was revoked
+   * or expired.
+   */
+  downloadExport(
+    exportId: string,
+    options: DownloadExportOptions = {},
+  ): AsyncGenerator<ExportFile, void, undefined> {
+    return downloadExport(
+      this,
+      (token, signal) =>
+        this.binary(new URL("/v1/export-download", this.origin), signal, {
+          "X-Download-Token": token,
+        }),
+      exportId,
+      options,
+    );
+  }
+  /**
+   * Imports XML files in one call: reserves them under `idempotencyKey`, sends the bytes of each
+   * file still waiting, confirms it and, with `wait`, follows its operation. Repeating the call
+   * with the same key and files resumes the same import from its persisted state, without sending
+   * bytes again or accepting a second operation.
+   */
+  importXml(input: ImportXmlInput, options: ImportXmlOptions): Promise<ImportXmlResult> {
+    return importXml(this, input, options);
+  }
+  private async binary(
+    url: URL,
+    signal?: AbortSignal,
+    headers: Record<string, string> = {
+      Authorization: `Bearer ${this.settings.apiKey}`,
+      "X-Environment": this.settings.environment,
+    },
+  ): Promise<Uint8Array> {
     return this.transfer(
       url,
-      {
-        headers: {
-          Authorization: `Bearer ${this.settings.apiKey}`,
-          "X-Environment": this.settings.environment,
-        },
-      },
+      { headers },
       async (response) => {
         if (!response.ok) {
           throw refusal(response, await response.json());

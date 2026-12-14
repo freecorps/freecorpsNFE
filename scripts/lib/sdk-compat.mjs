@@ -79,6 +79,18 @@ export const typeDirections = {
   WebhookEnvelope: "output",
   WebhookVerification: "output",
   HistoryLimitedData: "output",
+  WaitOptions: "input",
+  DownloadExportOptions: "input",
+  ImportXmlFile: "input",
+  ImportXmlInput: "input",
+  ImportXmlOptions: "input",
+  ImportXmlResult: "output",
+  ExportFile: "output",
+  ExportPart: "output",
+  DocumentExport: "output",
+  ImportBatch: "output",
+  Operation: "output",
+  FinishedOperation: "output",
 };
 // The route types are compared route by route: inputs with RequestOf, outputs with ResponseOf.
 const routeTypes = new Set(["RouteName", "RequestOf", "ResponseOf"]);

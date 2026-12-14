@@ -793,3 +793,29 @@ export const resourceOperations = {
     },
   },
 } as const;
+
+/**
+ * Where each paginated list keeps its page and the next cursor (#661), read from the contract:
+ * `page` is `data.page` with `data.nextCursor`; `top-level`, `data` as the list with `nextCursor`
+ * beside it; `items`, `data.items` with `data.nextCursor`. `client.paginate` follows the cursor
+ * by it. Lists without a cursor are not here.
+ */
+export const paginatedRoutes = {
+  exportParts: "page",
+  listMunicipalities: "page",
+  listNcm: "page",
+  listCfop: "page",
+  listCstIbsCbs: "page",
+  listCstIbsCbsClassifications: "page",
+  listCClassTrib: "page",
+  listCCredPres: "page",
+  listCompanies: "top-level",
+  listDocuments: "page",
+  documentItems: "page",
+  documentEvents: "page",
+  documentVersions: "page",
+  documentFiles: "page",
+  listArtifacts: "page",
+  listIssuances: "page",
+  listWebhookDeliveries: "items",
+} as const;
