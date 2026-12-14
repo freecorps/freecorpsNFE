@@ -424,6 +424,9 @@ export const listEvents = query({
   handler: async (ctx, args) => {
     const connection = await ctx.db.get("stripeConnections", args.connectionId);
     if (!connection) return deny("NOT_FOUND");
+    // `humanAccess` answers NOT_FOUND to a member of another organization, not to a caller
+    // without a session.
+    await requireInsider(ctx, connection.organizationId);
     await readAccess(ctx, connection);
     const base = args.state
       ? ctx.db

@@ -796,24 +796,27 @@ describe("conexão Stripe", () => {
       suffix: crypto.randomUUID(),
     });
     const outsider = await person(f.t, other.organizationId, "owner");
-    const calls = (ids: { connectionId: Id<"stripeConnections">; eventId: Id<"stripeEvents"> }) => [
-      outsider.mutation(api.stripe.updateConnection, {
+    const calls = (
+      client: Pick<typeof outsider, "query" | "mutation">,
+      ids: { connectionId: Id<"stripeConnections">; eventId: Id<"stripeEvents"> },
+    ) => [
+      client.mutation(api.stripe.updateConnection, {
         connectionId: ids.connectionId,
         expectedVersion: 1,
         name: "Loja Exemplo",
         config: config(),
         active: false,
       }),
-      outsider.mutation(api.stripe.setSigningSecret, {
+      client.mutation(api.stripe.setSigningSecret, {
         connectionId: ids.connectionId,
         secret: SECRET,
       }),
-      outsider.query(api.stripe.listEvents, {
+      client.query(api.stripe.listEvents, {
         connectionId: ids.connectionId,
         paginationOpts: { numItems: 5, cursor: null },
       }),
-      outsider.mutation(api.stripe.retryEvent, { eventId: ids.eventId }),
-      outsider.mutation(api.stripe.completeEvent, {
+      client.mutation(api.stripe.retryEvent, { eventId: ids.eventId }),
+      client.mutation(api.stripe.completeEvent, {
         eventId: ids.eventId,
         taker: {
           kind: "foreign",
@@ -831,9 +834,16 @@ describe("conexão Stripe", () => {
         },
       }),
     ];
-    const foreign = await Promise.all(calls({ connectionId, eventId: event!._id }).map(code));
-    expect(foreign).toEqual(await Promise.all(calls(gone).map(code)));
+    const foreign = await Promise.all(
+      calls(outsider, { connectionId, eventId: event!._id }).map(code),
+    );
+    expect(foreign).toEqual(await Promise.all(calls(outsider, gone).map(code)));
     expect(new Set(foreign)).toEqual(new Set(["NOT_FOUND"]));
+    // Without a session either: no UNAUTHENTICATED that only an existing id would get.
+    const anonymous = await Promise.all(
+      calls(f.t, { connectionId, eventId: event!._id }).map(code),
+    );
+    expect(new Set(anonymous)).toEqual(new Set(["NOT_FOUND"]));
   });
 
   it("exige documents:cancel para cancelar sozinha no reembolso", async () => {
