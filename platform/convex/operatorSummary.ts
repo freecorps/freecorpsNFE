@@ -524,7 +524,8 @@ export const billingOrganization = internalQuery({
         livemode: v.boolean(),
         state: v.string(),
         code: v.union(v.string(), v.null()),
-        error: v.union(v.string(), v.null()),
+        /** The last failed attempt's code, kept after a later success: read it with `state`. */
+        lastError: v.union(v.string(), v.null()),
         review: v.boolean(),
         resolved: v.boolean(),
         amountCents: v.union(v.number(), v.null()),
@@ -656,7 +657,7 @@ export const billingOrganization = internalQuery({
           livemode: event.livemode,
           state: event.state,
           code: event.code ?? null,
-          error: event.error ?? null,
+          lastError: event.error ?? null,
           review: event.review,
           resolved: event.resolvedBy !== undefined,
           amountCents: event.amountCents ?? null,
