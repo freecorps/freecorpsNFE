@@ -27,6 +27,7 @@ import { ArchivedCallout, SandboxClosureCallout } from "./archive-notice";
 import { claimDrafts, discardDrafts, useHasDrafts } from "../lib/form-drafts";
 import { Pending } from "./organization-forms";
 import type { Organization } from "./organizations";
+import { PrivacyPolicyNotice } from "../terms/privacy-policy-notice";
 /**
  * The notice of terms of use pending acceptance, with the archived text of every version (#566):
  * downloaded only when the server says the organization has a version to accept, never by the
@@ -148,6 +149,7 @@ function OrganizationContext({
           <TermsOfUseNotice organizationId={org.id} role={org.role} pending={org.termsOfUse} />
         </Suspense>
       )}
+      {!org.closure && <PrivacyPolicyNotice />}
       {/* Both notices come with the context, so they draw with the layout and never push the page
           down after it (#621). */}
       {!org.closure && org.custody && <ArchivedCallout standing={org.custody} />}
