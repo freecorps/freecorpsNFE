@@ -76,27 +76,29 @@ export function PrivacyPolicyNotice({
   const [closed, setClosed] = useState(dismissed);
   if (!newest || closed === newest) return null;
   return (
-    <Callout
-      tone="info"
-      role="status"
-      title="Nova política de privacidade"
-      dismissLabel="Fechar aviso da política de privacidade"
-      onDismiss={() => {
-        dismiss(newest);
-        setClosed(newest);
-      }}
-      actions={
-        <Link className="ui-link" to="/privacidade">
-          Ler a política de privacidade
-        </Link>
-      }
-    >
-      <p>
-        A política de privacidade da Freecorps Fiscal muda: {sentence(pending)}.{" "}
-        {pending.length === 1
-          ? "Até lá, vale a versão em vigor hoje."
-          : "Até a primeira dessas datas, vale a versão em vigor hoje."}
-      </p>
-    </Callout>
+    <div className="gestao-closure">
+      <Callout
+        tone="info"
+        role="status"
+        title="Nova política de privacidade"
+        dismissLabel="Fechar aviso da política de privacidade"
+        onDismiss={() => {
+          dismiss(newest);
+          setClosed(newest);
+        }}
+        actions={
+          <Link className="ui-link" to="/privacidade">
+            Ler a política de privacidade
+          </Link>
+        }
+      >
+        <p>
+          A política de privacidade da Freecorps Fiscal muda: {sentence(pending)}.{" "}
+          {pending.length === 1
+            ? "Até lá, vale a versão em vigor hoje."
+            : "Até a primeira dessas datas, vale a versão em vigor hoje."}
+        </p>
+      </Callout>
+    </div>
   );
 }

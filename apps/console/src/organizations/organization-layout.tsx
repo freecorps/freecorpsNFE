@@ -149,9 +149,9 @@ function OrganizationContext({
           <TermsOfUseNotice organizationId={org.id} role={org.role} pending={org.termsOfUse} />
         </Suspense>
       )}
+      {/* These notices come with the context, so they draw with the layout and never push the
+          page down after it (#621). */}
       {!org.closure && <PrivacyPolicyNotice />}
-      {/* Both notices come with the context, so they draw with the layout and never push the page
-          down after it (#621). */}
       {!org.closure && org.custody && <ArchivedCallout standing={org.custody} />}
       {!org.closure && org.idleClosure && (
         <SandboxClosureCallout organizationId={org.id} standing={org.idleClosure} />

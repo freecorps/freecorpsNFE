@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { PrivacyPolicyNotice, pendingPrivacyPolicies } from "./privacy-policy-notice";
 
@@ -79,5 +79,20 @@ describe("Aviso da política de privacidade no painel (#788)", () => {
     };
     render(<PrivacyPolicyNotice now={at("2026-12-20T10:00:00")} archive={newer} />);
     expect(screen.getByRole("status").textContent).toContain("19/01/2027");
+  });
+
+  it("sem relógio injetado, some sozinho à meia-noite de Brasília do dia da vigência", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(at("2027-01-11T23:59:00"));
+      render(<PrivacyPolicyNotice archive={archive} />);
+      expect(screen.getByRole("status").textContent).toContain("12/01/2027");
+      act(() => {
+        vi.advanceTimersByTime(2 * 60_000);
+      });
+      expect(screen.queryByRole("status")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

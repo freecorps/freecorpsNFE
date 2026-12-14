@@ -355,8 +355,8 @@ e os provedores são os da 1.2
 vale até 07/01/2027, a 1.2 em 08 e 09/01/2027, e a 1.3 em 10 e 11/01/2027, até a 1.4. O
 prazo do aviso por e-mail de 30 dias antes da vigência terminou em 11/12/2026
 sem envio; como na 1.1 e na 1.2, sem clientes afetados, o dono dispensou em
-14/12/2026 o e-mail da 1.3 e da 1.4 (#788). O aviso no painel mostra as duas
-até 12/01/2027.
+14/12/2026 o e-mail da 1.3 e da 1.4 (#788). O aviso no painel mostra a 1.2,
+a 1.3 e a 1.4, cada uma até a véspera da sua vigência, e some em 12/01/2027.
 
 A 1.4, `politica-de-privacidade-2026-12-13`, foi publicada em 13/12/2026 e
 vale a partir de 12/01/2027 (#736). Ela só diz "painel" no lugar de
