@@ -389,8 +389,14 @@ OpenAPI (`scripts/lib/sdk-resources.mjs`) e `bun run contracts:check` confere:
   `documents.downloadDanfe` e `issuances.downloadArtifact` chamam
   `downloadOriginal`, `downloadDanfe` e `downloadIssuanceArtifact` do cliente,
   com uma tentativa só, e aceitam apenas `signal` nas opções. O upload de bytes
-  continua em `client.upload(ticket, bytes)`, e o download de uma parte de
-  exportação, por ticket, não tem método.
+  continua em `client.upload(ticket, bytes)`, e as partes de uma exportação, por
+  ticket, saem de `client.downloadExport` ([fluxos prontos](#fluxos-prontos)).
+- **Paginação.** Cada lista com cursor entra em `paginatedRoutes`, gerado em
+  `resources.ts` com o formato da página que a resposta tem (`page`,
+  `top-level` ou `items`, os três da
+  [referência](API-REFERENCE.md#paginação)). `client.paginate` segue o cursor
+  por ele, e uma lista nova entra sem mudar o SDK. Uma lista paginada sem
+  `cursor` na query para a geração.
 
 Os métodos chamam `client.call`, que continua disponível como a forma de baixo
 nível, com `path`, `query` e `body` separados:
@@ -421,6 +427,61 @@ async function workersFetch(input, init) {
   return response;
 }
 ```
+
+### Fluxos prontos
+
+A 0.3.1, ainda não publicada, acrescenta ao cliente quatro métodos para o que
+todo integrador reescrevia sobre as rotas. Cada passo é um `call`, com a mesma
+validação, as mesmas retentativas, o mesmo prazo e a mesma chave de
+idempotência; os métodos só decidem o passo seguinte
+(`packages/sdk/src/flows.ts`).
+
+- **`paginate(nome, entrada, opções?)`** devolve um iterador assíncrono com
+  os itens de todas as páginas, seguindo o cursor até `null` pelo formato de
+  `paginatedRoutes`. A entrada é a de `call`; um `cursor` dado é o ponto de
+  partida. Um erro de página interrompe depois dos itens já entregues, e um
+  cursor repetido pela API falha com `INVALID_RESPONSE` em vez de repetir
+  páginas.
+- **`waitForOperation(operationId, { timeoutMs, intervalMs, maxIntervalMs,
+  signal })`** consulta a operação até `succeeded`, `failed` ou `paused` e a
+  devolve. A primeira leitura é imediata; o intervalo começa em 1 s e dobra
+  até 10 s, e `intervalMs` abaixo de 1.000 é recusado. O limite REST é de 60
+  chamadas por minuto por chave e 120 por organização
+  (`platform/convex/lib/restLimits.ts`), somadas todas as chamadas: um
+  segundo por leitura é o mais rápido que a espera vai, e ela desacelera daí.
+  Em `retry_wait`, espera até `nextAttemptAt`, dentro do intervalo máximo.
+  Erro com `retryable` ou `TIMEOUT` de uma leitura espera o intervalo seguinte
+  ou o `Retry-After`, o maior; os outros erros param a espera. No prazo
+  (`timeoutMs`, 5 minutos por padrão), uma última leitura e `WAIT_TIMEOUT`;
+  `signal` cancela com `ABORTED`. Nenhum dos dois para a operação.
+- **`downloadExport(exportId, { signal })`** devolve um iterador assíncrono
+  com `{ part, bytes }` de cada parte, na sequência do manifesto. Cada parte
+  pede o próprio ticket (60 segundos) logo antes do download e tem tamanho e
+  SHA-256 conferidos com o manifesto (`INVALID_RESPONSE` se divergirem). Um
+  429 com `Retry-After` no ticket ou no download espera e pede outro ticket,
+  até três vezes; o 429 vem da admissão, antes de qualquer efeito. Exportação
+  `running` falha com `EXPORT_NOT_READY` (`retryable`); `failed`, `revoked` ou
+  `expired`, com `EXPORT_UNAVAILABLE`. A revogação no meio chega como a recusa
+  da API, depois das partes já entregues.
+- **`importXml({ companyId, files }, { idempotencyKey, wait, signal })`**
+  calcula tamanho e SHA-256 de cada arquivo com Web Crypto, reserva com a
+  chave, lê o lote e, para cada arquivo, segue o estado guardado: `reserved`
+  pede ticket e envia; `uploaded` confirma; aceito usa a operação existente;
+  `expired` falha com `UPLOAD_EXPIRED`. Um envio com resposta perdida relê o
+  lote e segue se o arquivo ficou `uploaded`. Uma confirmação com falha de
+  rede ou prazo relê o lote antes de repetir, e a repetição devolve a operação
+  da primeira ([IMPORTS.md](../plataforma/IMPORTS.md)). Repetir a chamada
+  inteira com a mesma chave e os mesmos arquivos retoma a mesma importação, sem
+  reenviar bytes nem aceitar outra operação. Com `wait` (padrão), espera as
+  operações com um prazo só para todas e devolve o lote relido, com o
+  `documentId` de cada arquivo; `wait: false` devolve depois da confirmação.
+
+`FreecorpsError` ganhou `retryAfterMs`, o `Retry-After` da resposta em
+milissegundos, ou `null`. Os exemplos em `examples/` continuam chamando cada
+operação por `call`, porque compilam contra a versão publicada
+(`scripts/contracts/examples-published-sdk.test.ts`); a espera do
+`quickstart.ts` começa em 1 s, dobra até 10 s e deixa o `Retry-After` com o
+`call`.
 
 ## Instalação independente
 

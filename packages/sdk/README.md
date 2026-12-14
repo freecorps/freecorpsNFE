@@ -66,6 +66,34 @@ quando a operação permite repetição segura. Upload, confirmação, controles
 rotação de webhook não têm retry automático. `downloadOriginal` faz uma tentativa
 de leitura binária. Inspecione o recurso após timeout.
 
+A partir da 0.3.1, ainda não publicada, o cliente tem quatro fluxos prontos,
+feitos das mesmas chamadas:
+
+```ts
+for await (const document of client.paginate("listDocuments", {
+  path: {},
+  query: { companyId },
+  body: {},
+}))
+  console.log(document.id);
+const operation = await client.waitForOperation(operationId);
+const { batch } = await client.importXml(
+  { companyId, files: [{ name: "nota.xml", bytes }] },
+  { idempotencyKey: "pedido-42" },
+);
+for await (const { part, bytes } of client.downloadExport(exportId)) save(part.sequence, bytes);
+```
+
+`paginate` segue o cursor de qualquer lista paginada, nos três formatos de
+página do contrato. `waitForOperation` consulta a operação a partir de 1 s,
+dobrando até 10 s, dentro do limite de 60 chamadas por minuto da chave,
+respeita o `Retry-After` e falha com `WAIT_TIMEOUT` depois de 5 minutos.
+`importXml` reserva, envia, confirma e espera; repetido com a mesma
+`idempotencyKey`, retoma a mesma importação sem segundo envio nem segunda
+operação. `downloadExport` baixa cada parte de uma exportação pronta com o
+próprio ticket e confere o SHA-256. `FreecorpsError.retryAfterMs` traz o
+`Retry-After` da recusa.
+
 O verificador recebe bytes originais, headers em minúsculas, segredo(s), `now`
 e `toleranceMs` opcional. A tolerância padrão é de cinco minutos. A expiração
 `validUntil` de cada segredo é conferida contra o timestamp e o relógio atual.

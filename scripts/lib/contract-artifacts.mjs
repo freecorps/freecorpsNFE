@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { format } from "vite-plus/fmt";
-import { renderSdkResources, sdkResources } from "./sdk-resources.mjs";
+import { listFormat, renderSdkResources, sdkResources } from "./sdk-resources.mjs";
 
 /**
- * The list formats of the contract as they are (#661), detected from each response schema. The
- * unification in `data.page` changes the contract and waits for a major version.
- * @typedef {"page" | "top-level" | "items" | "unpaged"} ListFormat
+ * The list formats of the contract as they are (#661), detected from each response schema by
+ * `listFormat`. The unification in `data.page` changes the contract and waits for a major version.
+ * @typedef {import("./sdk-resources.mjs").ListFormat} ListFormat
  */
 const listFormats = /** @type {const} */ ({
   page: {
@@ -30,18 +30,6 @@ const listFormats = /** @type {const} */ ({
     shape: '{ "data": [ ... ], "requestId": "..." }',
   },
 });
-/**
- * @param {any} schema JSON Schema of a route response.
- * @returns {ListFormat | null}
- */
-export function listFormat(schema) {
-  const data = schema?.properties?.data;
-  if (!data) return null;
-  if (data.type === "array") return schema.properties.nextCursor ? "top-level" : "unpaged";
-  if (data.properties?.page?.type === "array" && data.properties.nextCursor) return "page";
-  if (data.properties?.items?.type === "array" && data.properties.nextCursor) return "items";
-  return null;
-}
 /** @param {ReturnType<typeof import("./external-contract.mjs").openApi>} document */
 function paginationSection(document) {
   /** @type {Record<ListFormat, string[]>} */

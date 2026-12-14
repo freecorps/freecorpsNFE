@@ -9,6 +9,8 @@
   "mit": {
     "text": "LICENSES/MIT.txt",
     "files": [
+      "packages/sdk/src/errors.ts",
+      "packages/sdk/src/flows.ts",
       "packages/sdk/src/index.ts",
       "packages/sdk/src/resources.ts",
       "packages/sdk/src/webhooks.ts",

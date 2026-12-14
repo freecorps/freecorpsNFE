@@ -47,7 +47,7 @@ Escritas idempotentes recebem a chave nas opções, depois dos campos:
 await client.imports.reserve({ companyId, files }, { idempotencyKey: "pedido-42" });
 ```
 
-A coluna <Ui>Método do SDK</Ui> da [tabela de operações](/docs/contrato#operacoes) dá o método de cada rota. A regra é mecânica: o recurso é o primeiro segmento do path, agrupado pelo substantivo inicial (`/v1/webhook-endpoints` e `/v1/webhook-deliveries` são `client.webhooks`), e o método é o `operationId` sem o nome do recurso: `listCompanies` é `client.companies.list`, e `rotateWebhookSecret` é `client.webhooks.rotateSecret`. Quando o `operationId` não traz o nome do recurso, o método fica com ele inteiro: `controlCapture` é `client.connections.controlCapture`, e `listNcm`, `client.references.listNcm`. O envio de bytes é `client.upload`, e o download de uma parte de exportação não tem método. Uma operação sem campos não recebe o objeto: `client.imports.confirm(importId, fileId)`.
+A coluna <Ui>Método do SDK</Ui> da [tabela de operações](/docs/contrato#operacoes) dá o método de cada rota. A regra é mecânica: o recurso é o primeiro segmento do path, agrupado pelo substantivo inicial (`/v1/webhook-endpoints` e `/v1/webhook-deliveries` são `client.webhooks`), e o método é o `operationId` sem o nome do recurso: `listCompanies` é `client.companies.list`, e `rotateWebhookSecret` é `client.webhooks.rotateSecret`. Quando o `operationId` não traz o nome do recurso, o método fica com ele inteiro: `controlCapture` é `client.connections.controlCapture`, e `listNcm`, `client.references.listNcm`. O envio de bytes é `client.upload`, e o download das partes de uma exportação é `client.downloadExport` ([fluxos prontos](#fluxos)). Uma operação sem campos não recebe o objeto: `client.imports.confirm(importId, fileId)`.
 
 Os métodos chamam `call`, a forma de baixo nível, que recebe o `operationId` e `path`, `query` e `body` separados, com a mesma validação, as mesmas retentativas e o mesmo prazo:
 
@@ -61,9 +61,55 @@ const { data } = await client.call("getDocument", {
 
 O cliente também tem `upload`, para enviar os bytes de uma importação. Os downloads binários ficam nos recursos: `client.documents.downloadOriginal`, para o XML original, `client.documents.downloadDanfe`, para o PDF do DANFE de uma NF-e, e `client.issuances.downloadArtifact`, para o XML e o DANFSe de uma emissão.
 
+## Fluxos prontos [#fluxos]
+
+<Callout title="A partir da 0.3.1, ainda não publicada">
+  Estes quatro métodos chegam na 0.3.1. Com a 0.3.0, faça o mesmo chamada a chamada, como no
+  `quickstart.ts` dos [exemplos](#exemplos).
+</Callout>
+
+Quatro tarefas que quase todo sistema repete têm um método no cliente. Cada passo é uma chamada comum, com a mesma validação, as mesmas retentativas e o mesmo prazo.
+
+```ts title="Todas as páginas de uma lista"
+for await (const document of client.paginate("listDocuments", {
+  path: {},
+  query: { companyId, limit: 50 },
+  body: {},
+})) {
+  console.log(document.id);
+}
+```
+
+`client.paginate` recebe o nome da operação e a entrada de `call`, segue o `nextCursor` até `null` e entrega um item por vez. Funciona em toda lista com cursor, nos três formatos de página do [contrato](/docs/contrato#paginacao): a lista de cada operação e o lugar do cursor vêm do próprio contrato, gerados com o SDK. Um erro numa página do meio interrompe a iteração depois dos itens já entregues.
+
+```ts title="Esperar uma operação"
+const operation = await client.waitForOperation(operationId);
+if (operation.state !== "succeeded") throw new Error(`${operation.state}: ${operation.code}`);
+```
+
+`client.waitForOperation` consulta a operação até ela parar: `succeeded`, `failed` ou `paused`, que espera uma ação. A primeira consulta é imediata; depois o intervalo começa em 1 segundo e dobra até 10 segundos (`intervalMs`, no mínimo 1.000, e `maxIntervalMs`). A chave aceita 60 chamadas REST por minuto, somadas todas as que ela faz, e a espera fica bem abaixo disso. Um 429 espera o `Retry-After`; um 503 ou uma falha de rede tenta de novo no intervalo seguinte. Passados `timeoutMs` (5 minutos por padrão), a espera falha com `WAIT_TIMEOUT`, e a operação continua no servidor. `signal` cancela a espera com `ABORTED`.
+
+```ts title="Importar XML numa chamada"
+const { batch, operations } = await client.importXml(
+  { companyId, files: [{ name: "nota.xml", bytes }] },
+  { idempotencyKey: "pedido-42" },
+);
+const documentId = batch.files[0]?.documentId;
+```
+
+`client.importXml` calcula tamanho e SHA-256, reserva com a `idempotencyKey`, pede o ticket e envia os bytes de cada arquivo, confirma e espera a operação de cada um (`wait: false` devolve logo depois da confirmação; um objeto em `wait` ajusta a espera). Se a chamada cair no meio, repita com a mesma chave e os mesmos arquivos: a reserva é a mesma, e o método parte do estado guardado. Um arquivo já enviado não é enviado de novo, e uma confirmação perdida é lida na importação antes de ser repetida, o que nunca cria outra operação. Use uma chave nova só para outra importação.
+
+```ts title="Baixar uma exportação"
+for await (const { part, bytes } of client.downloadExport(exportId)) {
+  await writeFile(`exportacao-${part.sequence}.jsonl.gz`, bytes);
+}
+```
+
+`client.downloadExport` baixa as partes de uma [exportação](/docs/contrato#operacoes) pronta, uma por vez e na sequência: pede o ticket de cada parte logo antes do download e confere tamanho e SHA-256 com o manifesto. Antes de a exportação terminar, falha com `EXPORT_NOT_READY`; depois de falhar, ser revogada ou vencer, com `EXPORT_UNAVAILABLE`.
+
 ## Erros, timeout e retentativas [#erros]
 
-Falhas da API viram `FreecorpsError`, com `status`, `code`, `requestId` e `retryable`, a mensagem da API em `detail` (repetida em `message`) e, quando a API diz qual verificação recusou o pedido, a causa em `reason`, com o campo em `field` ([causas](/docs/contrato#erros)). Erros de validação da emissão trazem também `field` e, quando falta algo no perfil, `missing`. `nextAllowedAt` traz, em epoch ms, o instante a partir do qual a chamada recusada pode ser feita de novo, quando a API informa; nos outros casos, é `null`.
+Falhas da API viram `FreecorpsError`, com `status`, `code`, `requestId` e `retryable`, a mensagem da API em `detail` (repetida em `message`) e, quando a API diz qual verificação recusou o pedido, a causa em `reason`, com o campo em `field` ([causas](/docs/contrato#erros)). Erros de validação da emissão trazem também `field` e, quando falta algo no perfil, `missing`. `nextAllowedAt` traz, em epoch ms, o instante a partir do qual a chamada recusada pode ser feita de novo, quando a API informa; nos outros casos, é `null`. Desde a 0.3.1, `retryAfterMs` traz em milissegundos o `Retry-After` da resposta, como o de um `RATE_LIMITED`, ou `null`.
 
 `retryable` indica se o SDK pode repetir a chamada sozinho com segurança, e não copia o campo da resposta. Por isso, `SOURCE_COOLDOWN` (409), recebido ao retomar uma [captura NF-e](/docs/captura-nfe#codigos) bloqueada pela Receita antes da hora, chega com `retryable` falso, embora a API mande `retryable: true`. Nesse caso, espere até `nextAllowedAt` e repita a retomada.
 
@@ -93,6 +139,10 @@ Além dos códigos da API, o SDK cria os seus, com `status` 0 quando nenhuma res
 | `NETWORK_ERROR`         | A conexão falhou. Numa escrita, o pedido pode ter chegado: consulte o recurso antes de repetir.                                           |
 | `INVALID_RESPONSE`      | A resposta não segue o schema do contrato que o SDK embute, mesmo com HTTP 200; `detail` diz o campo. Veja [Versão do contrato](#versao). |
 | `UPLOAD_ORIGIN_INVALID` | A `url` do ticket de envio não é `/v1/import-upload` na origem de `baseUrl`. O SDK não envia os bytes.                                    |
+| `WAIT_TIMEOUT`          | `waitForOperation` ou `importXml` esgotou o prazo da espera. A operação continua no servidor.                                             |
+| `EXPORT_NOT_READY`      | `downloadExport` recebeu uma exportação ainda em geração. Tente de novo mais tarde.                                                       |
+| `EXPORT_UNAVAILABLE`    | `downloadExport` recebeu uma exportação que falhou, foi revogada ou venceu. Peça outra.                                                   |
+| `UPLOAD_EXPIRED`        | `importXml` encontrou a reserva vencida (24 horas). Importe de novo com outra chave de idempotência.                                      |
 
 ## Versão do contrato [#versao]
 
@@ -100,7 +150,7 @@ O SDK confere cada resposta contra os schemas da versão do contrato com que foi
 
 A 0.2.0 não tem essa tolerância: qualquer campo novo faz a resposta falhar.
 
-A versão atual é a <ContractVersion />, embutida na 0.3.0. A 0.3.1, ainda não publicada, acrescenta `client.webhooks.deleteEndpoint`, da [exclusão de destino](/docs/webhooks#api), e `client.issuances.getReadiness`, da [prontidão da emissão](/docs/emitir-nfse#prontidao); com a 0.3.0, essas rotas se chamam pela API REST. Atualize se o seu sistema ainda usa a 0.2.0, que embute a 8.0.0 e, contra a API atual, recusa com `INVALID_RESPONSE`:
+A versão atual é a <ContractVersion />, embutida na 0.3.0. A 0.3.1, ainda não publicada, acrescenta `client.webhooks.deleteEndpoint`, da [exclusão de destino](/docs/webhooks#api), e `client.issuances.getReadiness`, da [prontidão da emissão](/docs/emitir-nfse#prontidao), e os [fluxos prontos](#fluxos); com a 0.3.0, essas duas rotas se chamam pela API REST. Atualize se o seu sistema ainda usa a 0.2.0, que embute a 8.0.0 e, contra a API atual, recusa com `INVALID_RESPONSE`:
 
 - `capabilities.get`, sempre, porque a resposta traz a versão do contrato;
 - `documents.get`, `documents.json` e as versões de toda NF-e, que ganharam as informações de pagamento (`payment`, `null` nas versões processadas antes delas);

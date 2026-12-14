@@ -1,0 +1,353 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 FREECORPS TECNOLOGIA DA INFORMACAO LTDA
+// The flows every integrator would write on top of the routes: follow a cursor, wait for an
+// operation, download an export and import XML in one call. Each step is one `call` of the client,
+// with its validation, retries, timeout and idempotency; these functions only decide the next step.
+import type { RequestOf, ResponseOf } from "../../contracts/src/external.js";
+import { FreecorpsError, maxDelay, sleep } from "./errors.js";
+import type { CallOptions, FreecorpsClient } from "./index.js";
+import { paginatedRoutes } from "./resources.js";
+
+/** Operations whose response is a page with a cursor (`paginatedRoutes`, generated). */
+export type PaginatedRoute = keyof typeof paginatedRoutes;
+type ItemOf<R> = R extends { data: { page: (infer T)[] } }
+  ? T
+  : R extends { data: { items: (infer T)[] } }
+    ? T
+    : R extends { data: (infer T)[] }
+      ? T
+      : never;
+/** One item of the list an operation pages through. */
+export type PageItem<K extends PaginatedRoute> = ItemOf<ResponseOf<K>>;
+
+const invalid = (requestId: string | null, detail: string) =>
+  new FreecorpsError(200, "INVALID_RESPONSE", requestId, false, null, [], null, null, detail);
+const refused = (detail: string) =>
+  new FreecorpsError(0, "INVALID_REQUEST", null, false, null, [], null, null, detail);
+
+/**
+ * The page and next cursor of a response `call` already validated against the contract; the
+ * format says where they are (#661).
+ */
+function pageOf(format: (typeof paginatedRoutes)[PaginatedRoute], response: unknown) {
+  const body = response as { data: unknown; nextCursor?: string | null; requestId: string };
+  if (format === "top-level")
+    return { items: body.data as unknown[], next: body.nextCursor ?? null, id: body.requestId };
+  const data = body.data as { page?: unknown[]; items?: unknown[]; nextCursor: string | null };
+  return {
+    items: (format === "items" ? data.items : data.page) ?? [],
+    next: data.nextCursor,
+    id: body.requestId,
+  };
+}
+
+export async function* paginate<K extends PaginatedRoute>(
+  client: FreecorpsClient,
+  name: K,
+  input: RequestOf<K>,
+  options: CallOptions = {},
+): AsyncGenerator<PageItem<K>, void, undefined> {
+  const format = paginatedRoutes[name];
+  const query: Record<string, unknown> = { ...input.query };
+  const seen = new Set<string>();
+  for (;;) {
+    // The same input with this page's cursor; `call` validates it against the route.
+    const page = pageOf(
+      format,
+      await client.call(name, { ...input, query } as RequestOf<K>, options),
+    );
+    for (const item of page.items) yield item as PageItem<K>;
+    if (page.next === null) return;
+    // A cursor that comes back would loop forever: the API never repeats one.
+    if (seen.has(page.next)) throw invalid(page.id, "a API repetiu o cursor da página");
+    seen.add(page.next);
+    query.cursor = page.next;
+  }
+}
+
+export type Operation = ResponseOf<"getOperation">["data"];
+/**
+ * An operation that stopped moving: `succeeded`, `failed` or `paused`. A paused operation waits
+ * for a person (`operations.retry`), the access to come back or the recovery budget.
+ */
+export type FinishedOperation = Operation & { state: "succeeded" | "failed" | "paused" };
+export interface WaitOptions {
+  signal?: AbortSignal;
+  /** Total wait, 1 ms to 2,147,483,647 ms; default 300,000 (five minutes). */
+  timeoutMs?: number;
+  /** First interval between reads, at least 1,000 ms; default 1,000. */
+  intervalMs?: number;
+  /** Longest interval, reached by doubling; at least `intervalMs`; default 10,000. */
+  maxIntervalMs?: number;
+}
+const finished = (operation: Operation): operation is FinishedOperation =>
+  operation.state === "succeeded" || operation.state === "failed" || operation.state === "paused";
+const integer = (value: number, min: number) =>
+  Number.isSafeInteger(value) && value >= min && value <= maxDelay;
+/** A read that can be repeated: the SDK said so, or it ran out of time without an answer. */
+const transient = (error: unknown): error is FreecorpsError =>
+  error instanceof FreecorpsError && (error.retryable || error.code === "TIMEOUT");
+
+/** The wait options with their defaults, or `INVALID_REQUEST` before any call. */
+function waitSettings(options: Omit<WaitOptions, "signal">) {
+  const { timeoutMs = 300_000, intervalMs = 1_000 } = options;
+  const maxIntervalMs = options.maxIntervalMs ?? Math.max(10_000, intervalMs);
+  // The key admits 60 REST calls a minute, shared with every other call it makes: one read a
+  // second is the fastest this wait goes, and it slows down from there.
+  if (!integer(timeoutMs, 1) || !integer(intervalMs, 1_000) || !integer(maxIntervalMs, intervalMs))
+    throw refused("timeoutMs, intervalMs (mínimo 1000) ou maxIntervalMs inválido");
+  return { timeoutMs, intervalMs, maxIntervalMs };
+}
+
+export async function waitForOperation(
+  client: FreecorpsClient,
+  operationId: string,
+  options: WaitOptions = {},
+): Promise<FinishedOperation> {
+  const { signal } = options;
+  const { timeoutMs, intervalMs, maxIntervalMs } = waitSettings(options);
+  const deadline = Date.now() + timeoutMs;
+  let interval = intervalMs;
+  let state = "desconhecido";
+  for (;;) {
+    let delay = interval;
+    try {
+      const { data } = await client.call(
+        "getOperation",
+        { path: { operationId }, query: {}, body: {} },
+        { signal },
+      );
+      if (finished(data)) return data;
+      state = data.state;
+      // A retry scheduled by the platform: no news before it, within the interval bounds.
+      if (data.state === "retry_wait" && data.nextAttemptAt !== null)
+        delay = Math.min(maxIntervalMs, Math.max(interval, data.nextAttemptAt - Date.now()));
+    } catch (error) {
+      if (!transient(error)) throw error;
+      delay = Math.max(interval, error.retryAfterMs ?? 0);
+    }
+    interval = Math.min(maxIntervalMs, interval * 2);
+    const left = deadline - Date.now();
+    if (left <= 0)
+      throw new FreecorpsError(
+        0,
+        "WAIT_TIMEOUT",
+        null,
+        false,
+        null,
+        [],
+        null,
+        null,
+        `a operação ${operationId} seguia em ${state} após ${timeoutMs} ms; ela continua no servidor`,
+      );
+    // The last read happens at the deadline, so a late success still counts.
+    await sleep(Math.min(delay, left), signal);
+  }
+}
+
+export type DocumentExport = ResponseOf<"getExport">["data"];
+export type ExportPart = PageItem<"exportParts">;
+/** One part of an export: its manifest entry and its bytes (gzip JSON Lines, ZIP or CSV). */
+export interface ExportFile {
+  part: ExportPart;
+  bytes: Uint8Array;
+}
+export interface DownloadExportOptions {
+  signal?: AbortSignal;
+}
+type PartDownload = (token: string, signal?: AbortSignal) => Promise<Uint8Array>;
+
+async function sha256(bytes: Uint8Array) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes)));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+/** A 429 the API asked to wait for: refused at admission, before any effect. */
+const throttled = (error: unknown): error is FreecorpsError & { retryAfterMs: number } =>
+  error instanceof FreecorpsError && error.code === "RATE_LIMITED" && error.retryAfterMs !== null;
+
+async function partBytes(
+  client: FreecorpsClient,
+  download: PartDownload,
+  part: ExportPart,
+  signal?: AbortSignal,
+) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      // A ticket lasts 60 seconds: each attempt asks for its own right before the download.
+      const { data: ticket } = await client.call(
+        "exportTicket",
+        { path: { partId: part.id }, query: {}, body: {} },
+        { signal },
+      );
+      const bytes = await download(ticket.token, signal);
+      if (bytes.byteLength !== part.size || (await sha256(bytes)) !== part.sha256)
+        throw invalid(null, `parte ${part.sequence} difere do manifesto (tamanho ou SHA-256)`);
+      return bytes;
+    } catch (error) {
+      if (attempt >= 3 || !throttled(error)) throw error;
+      await sleep(error.retryAfterMs, signal);
+    }
+  }
+}
+
+export async function* downloadExport(
+  client: FreecorpsClient,
+  download: PartDownload,
+  exportId: string,
+  options: DownloadExportOptions = {},
+): AsyncGenerator<ExportFile, void, undefined> {
+  const { signal } = options;
+  const { data: job } = await client.call(
+    "getExport",
+    { path: { exportId }, query: {}, body: {} },
+    { signal },
+  );
+  if (job.state !== "succeeded")
+    throw new FreecorpsError(
+      0,
+      job.state === "running" ? "EXPORT_NOT_READY" : "EXPORT_UNAVAILABLE",
+      null,
+      job.state === "running",
+      null,
+      [],
+      null,
+      null,
+      `exportação ${job.state}${job.code ? ` (${job.code})` : ""}`,
+    );
+  // Parts in sequence, one download at a time: the manifest is the whole set (EXPORTS.md).
+  for await (const part of paginate(
+    client,
+    "exportParts",
+    { path: { exportId }, query: { limit: 50 }, body: {} },
+    { signal },
+  ))
+    yield { part, bytes: await partBytes(client, download, part, signal) };
+}
+
+export type ImportBatch = ResponseOf<"getImport">["data"];
+export interface ImportXmlFile {
+  /** File name, ending in `.xml`. */
+  name: string;
+  bytes: Uint8Array;
+}
+export interface ImportXmlInput {
+  companyId: string;
+  files: readonly ImportXmlFile[];
+}
+export interface ImportXmlOptions {
+  /** The intent: the same key and files resume the same import instead of starting another. */
+  idempotencyKey: string;
+  signal?: AbortSignal;
+  /** Follow each operation until it stops (default); `false` returns right after confirming. */
+  wait?: boolean | Omit<WaitOptions, "signal">;
+}
+export interface ImportXmlResult {
+  importId: string;
+  /** The reservation already existed under this key. */
+  reused: boolean;
+  /** The import as read last: with `wait`, each file has its result and `documentId`. */
+  batch: ImportBatch;
+  /** The operation of each file, in file order; empty with `wait: false`. */
+  operations: FinishedOperation[];
+}
+
+export async function importXml(
+  client: FreecorpsClient,
+  input: ImportXmlInput,
+  options: ImportXmlOptions,
+): Promise<ImportXmlResult> {
+  const { idempotencyKey, signal, wait = true } = options;
+  // Checked before the reservation: a bad option must not leave an import half done.
+  const settings = wait === false ? null : waitSettings(wait === true ? {} : wait);
+  const files = await Promise.all(
+    input.files.map(async ({ name, bytes }) => ({
+      name,
+      size: bytes.byteLength,
+      sha256: await sha256(bytes),
+    })),
+  );
+  // `call` repeats a lost reservation with the same key, and the API answers the first one.
+  const { data: reserved, requestId } = await client.call(
+    "reserveImport",
+    { path: {}, query: {}, body: { companyId: input.companyId, files } },
+    { idempotencyKey, signal },
+  );
+  if (reserved.fileIds.length !== files.length)
+    throw invalid(requestId, "a reserva não tem um arquivo para cada XML");
+  const { importId } = reserved;
+  const read = async () =>
+    (await client.call("getImport", { path: { importId }, query: {}, body: {} }, { signal })).data;
+  const fileOf = (batch: ImportBatch, fileId: string) => {
+    const file = batch.files.find((item) => item.id === fileId || item.originalId === fileId);
+    if (!file) throw invalid(null, `a importação não tem o arquivo ${fileId}`);
+    return file;
+  };
+  let batch = await read();
+  const operationIds: string[] = [];
+  for (const [index, fileId] of reserved.fileIds.entries()) {
+    const path = { importId, fileId };
+    let file = fileOf(batch, fileId);
+    if (file.state === "expired")
+      throw new FreecorpsError(
+        0,
+        "UPLOAD_EXPIRED",
+        null,
+        false,
+        null,
+        [],
+        null,
+        null,
+        `a reserva de ${file.name} venceu; importe com outra chave de idempotência`,
+      );
+    if (file.state === "reserved") {
+      const { data: ticket } = await client.call(
+        "createUpload",
+        { path, query: {}, body: {} },
+        { signal },
+      );
+      try {
+        await client.upload(ticket, input.files[index]!.bytes, signal);
+      } catch (error) {
+        // A lost answer may hide stored bytes: the persisted state decides (IMPORTS.md).
+        batch = await read();
+        file = fileOf(batch, fileId);
+        if (file.state === "reserved" || file.state === "expired") throw error;
+      }
+    }
+    let operationId = file.operationId;
+    if (operationId === null) {
+      const confirm = async () =>
+        (await client.call("confirmImport", { path, query: {}, body: {} }, { signal })).data
+          .operationId;
+      try {
+        operationId = await confirm();
+      } catch (error) {
+        if (
+          !(error instanceof FreecorpsError) ||
+          !["NETWORK_ERROR", "TIMEOUT"].includes(error.code)
+        )
+          throw error;
+        // The confirmation may have landed. Read first; a repeated confirmation answers the
+        // operation it accepted the first time, never a second one (IMPORTS.md).
+        batch = await read();
+        operationId = fileOf(batch, fileId).operationId ?? (await confirm());
+      }
+    }
+    operationIds.push(operationId);
+  }
+  const operations: FinishedOperation[] = [];
+  if (settings) {
+    // One deadline for all files, not one per operation.
+    const deadline = Date.now() + settings.timeoutMs;
+    for (const operationId of operationIds)
+      operations.push(
+        await waitForOperation(client, operationId, {
+          ...settings,
+          timeoutMs: Math.max(1, deadline - Date.now()),
+          signal,
+        }),
+      );
+  }
+  batch = await read();
+  return { importId, reused: reserved.reused, batch, operations };
+}

@@ -25,7 +25,7 @@ THE SOFTWARE.
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { FreecorpsClient } from "@freecorps/freecorpsnfe-sdk";
+import { FreecorpsClient, FreecorpsError } from "@freecorps/freecorpsnfe-sdk";
 
 // Run from a clean consumer after installing the SDK tarball. Never log credentials or tickets.
 const required = (name: string) => {
@@ -72,19 +72,30 @@ if (batch.files[0]!.state === "reserved") {
   }
 }
 const accepted = (await client.call("confirmImport", { path, query: {}, body: {} })).data;
+// The key admits 60 REST calls a minute, shared with every other call made with it: read the
+// operation after 1 s and double the interval up to 10 s. `call` already waits the Retry-After of
+// a 429 before repeating a read; a refusal that outlasts its retries waits for the next turn.
+// SDK 0.3.1 and later do all of this in `client.waitForOperation(operationId)`.
 const deadline = Date.now() + 120_000;
-while (true) {
-  const operation = (
-    await client.call("getOperation", {
-      path: { operationId: accepted.operationId },
-      query: {},
-      body: {},
-    })
-  ).data;
+for (let interval = 1_000; ; interval = Math.min(interval * 2, 10_000)) {
+  await delay(Math.min(interval, Math.max(0, deadline - Date.now())));
+  let operation;
+  try {
+    operation = (
+      await client.call("getOperation", {
+        path: { operationId: accepted.operationId },
+        query: {},
+        body: {},
+      })
+    ).data;
+  } catch (error) {
+    if (!(error instanceof FreecorpsError) || !error.retryable || Date.now() >= deadline)
+      throw error;
+    continue;
+  }
   if (operation.state === "succeeded") break;
   if (["failed", "paused"].includes(operation.state) || Date.now() >= deadline)
     throw new Error(`Operação ${operation.state}: ${operation.code}`);
-  await delay(500);
 }
 batch = (await client.call("getImport", { path: { importId: path.importId }, query: {}, body: {} }))
   .data;
