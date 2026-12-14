@@ -15,6 +15,7 @@ import { checkCapacity, reserveCapacity } from "./lib/capacityCore";
 import { requireProductionPlan } from "./lib/usageCore";
 import {
   buildSnapshot,
+  municipalReadingsFor,
   dpsIdOf,
   hasSimulationMarker,
   issuanceAccess,
@@ -179,6 +180,7 @@ export async function requestIssuance(
     environment: scope.environment,
     transport,
     now,
+    municipalReadings: await municipalReadingsFor(ctx, profile, normalized.activityCode, transport),
   });
   // Only the Sefin Nacional has real production here; another channel is never forced.
   if (scope.environment === "production" && snapshot.target !== PRODUCTION_TARGET)

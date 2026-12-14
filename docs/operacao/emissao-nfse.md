@@ -124,6 +124,15 @@ Leia `parameters[].json` de `aliquota` (`Aliq` vigente na competência) e de
 teste, e a alíquota que vale é a de produção. Registre os valores como
 evidência antes de ajustar o perfil.
 
+A mesma leitura fica guardada (`nfseMunicipalParameters`, #815): a partir
+dela, o perfil recusa um `cTribMun` que o município não parametrizou e a
+emissão recusa, antes de reservar número, a alíquota diferente da vigente
+([conferência](../plataforma/ISSUANCE.md#conferência-pelos-parâmetros-municipais)).
+Para um município novo fora de Campinas, rode o probe com o código completo
+de cada atividade do perfil e `"production":true` antes da primeira nota, de
+novo quando o município mudar a alíquota e a cada ano: uma leitura só confere
+as competências até o fim do ano em que foi feita.
+
 ### 5. Emitir e cancelar a nota de exportação de teste
 
 Pelo console (`/app/<organização>/issuances`), com a empresa escolhida:

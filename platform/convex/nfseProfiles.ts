@@ -3,6 +3,7 @@ import { mutation, query } from "./_generated/server";
 import { companyAudit, requireCompany } from "./lib/companyAccess";
 import { deny } from "./lib/organizationAccess";
 import { environment } from "./lib/projectValues";
+import { checkProfileCodes } from "./lib/municipalParameters";
 import { dpsSequenceView, nfseProfileFields, nfseProfileView } from "./lib/nfseProfileValues";
 import {
   dpsSequencesOf,
@@ -44,7 +45,9 @@ export const save = mutation({
     const current = await nfseProfileOf(ctx, companyId);
     if ((current?.version ?? 0) !== expectedVersion) return deny("NFSE_PROFILE_CHANGED");
     const fields = normalizeNfseProfile(input, company.address.state);
+    // A `cTribMun` the municipality has no rate for in the ADN reading of production (#815).
     const now = Date.now();
+    await checkProfileCodes(ctx, fields.municipalityCode, fields.activities, now);
     // Reads the municipality's adhesion where the company's issuance is real (#814), even when
     // the profile did not change: saving again is how a person asks for a new read.
     for (const environment of ["sandbox", "production"] as const) {

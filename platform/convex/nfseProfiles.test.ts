@@ -547,6 +547,74 @@ it("guarda o envio do cTribMun à Sefin só quando marcado", async () => {
   expect(row!.activities[0]).not.toHaveProperty("cTribMunAtSefin");
 });
 
+it("recusa o cTribMun que a leitura de produção diz não parametrizado e aponta a atividade (#815)", async () => {
+  const { t, owner, scope } = await fixture();
+  // Fictitious readings of São Paulo: 001 parametrized, 009 without data; restricted production
+  // readings are test data and never refuse a profile.
+  await t.run(async (ctx) => {
+    const base = {
+      municipalityCode: "3550308",
+      rates: [],
+      readAt: Date.UTC(2026, 5, 1, 15),
+      sha256: "b".repeat(64),
+      readBy: "operador-sintetico",
+    };
+    await ctx.db.insert("nfseMunicipalParameters", {
+      ...base,
+      world: "producao",
+      serviceCode: "01.05.01.001",
+      status: "parametrized",
+      rates: [{ rate: "2.0000", from: "2026-01-01", until: null }],
+    });
+    await ctx.db.insert("nfseMunicipalParameters", {
+      ...base,
+      world: "producao",
+      serviceCode: "01.05.01.009",
+      status: "absent",
+    });
+    await ctx.db.insert("nfseMunicipalParameters", {
+      ...base,
+      world: "producao-restrita",
+      serviceCode: "01.05.01.002",
+      status: "absent",
+    });
+    // Read last year: says nothing of this year's profile.
+    await ctx.db.insert("nfseMunicipalParameters", {
+      ...base,
+      world: "producao",
+      serviceCode: "01.05.01.003",
+      status: "absent",
+      readAt: Date.UTC(2025, 5, 1, 15),
+    });
+  });
+  const save = (cTribMun: string, expectedVersion: number) =>
+    owner.client.mutation(api.nfseProfiles.save, {
+      ...scope,
+      ...profile,
+      activities: [
+        { ...activity, code: "outra", cnae: "6201-5/01" },
+        { ...activity, cTribMun },
+      ],
+      expectedVersion,
+    });
+  const refused = await save("009", 0).then(
+    () => null,
+    (error: { data: { code: string; activity: number; field: string; message: string } }) =>
+      error.data,
+  );
+  expect(refused).toMatchObject({
+    code: "NFSE_MUNICIPAL_CODE_UNKNOWN",
+    activity: 1,
+    field: "cTribMun",
+  });
+  expect(refused!.message).toContain("01.05.01.009");
+  expect(refused!.message).toContain("01/06/2026");
+  expect(await rows(t)).toEqual([]);
+  expect(await code(save("001", 0))).toBe("OK");
+  expect(await code(save("002", 1))).toBe("OK");
+  expect(await code(save("003", 2))).toBe("OK");
+});
+
 it("guarda as opções de exportação da atividade só quando marcadas", async () => {
   const { t, owner, scope } = await fixture();
   const save = (on: boolean, expectedVersion: number) =>

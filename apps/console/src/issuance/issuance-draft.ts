@@ -366,6 +366,7 @@ export const serverMessages: Record<string, string> = {
   NFSE_ROUTE_UNSUPPORTED: "O município do prestador ainda não tem canal de emissão suportado.",
   NFSE_ROUTE_PROFILE_INCOMPLETE:
     "Complete o perfil de emissão NFS-e da empresa com o que esta nota exige.",
+  NFSE_MUNICIPAL_CODE_UNKNOWN: "Corrija o perfil de emissão NFS-e da empresa.",
   ISSUANCE_ISSUER_EMAIL_REQUIRED:
     "Informe o e-mail do prestador ou cadastre um no perfil de emissão.",
   ISSUANCE_FIELD_INVALID: "Confira o campo indicado.",
@@ -383,6 +384,7 @@ export const serverMessages: Record<string, string> = {
     "Informe a alíquota do ISS: o prestador não optante e a retenção exigem a alíquota.",
   ISSUANCE_ISS_RATE_NOT_ALLOWED:
     "Optante do Simples Nacional sem retenção não informa a alíquota do ISS.",
+  ISSUANCE_ISS_RATE_MUNICIPAL_MISMATCH: "Confira a alíquota do ISS.",
   ISSUANCE_ISS_NOT_LEVIED: "Na exportação de serviços não incide ISS: deixe a alíquota em branco.",
   ISSUANCE_WITHHOLDING_INVALID:
     "A retenção do ISS exige tomador com CNPJ e não se aplica à exportação.",

@@ -25,6 +25,8 @@ import {
 import { exchangeRuleIn } from "./nfseProfile";
 import type { NfseActivity } from "./nfseProfileValues";
 import { exchangeRuleOf } from "./issuanceExchange";
+import { checkIssuance, municipalReadingOf, serviceCodeOf } from "./municipalParameters";
+import { adhesionWorldOf } from "./municipalAdhesion";
 import { deny } from "./organizationAccess";
 import { currentRow } from "./coldArchiveCurrent";
 import { originalId } from "./coldArchiveOrigin";
@@ -542,6 +544,36 @@ const lastDay = (competence: string) => {
   return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
 };
 
+/** The activity a request names, matched without case. */
+export const activityOf = (profile: Doc<"nfseProfiles">, activityCode: string) =>
+  profile.activities.find((item) => item.code.toUpperCase() === activityCode.toUpperCase());
+/**
+ * Readings of the municipal parameters an acceptance may use, by full service code: the code
+ * with the activity's `cTribMun` and the one with the complement `000`. Read before the snapshot,
+ * which is pure.
+ */
+export async function municipalReadingsFor(
+  ctx: QueryCtx,
+  profile: Doc<"nfseProfiles">,
+  activityCode: string,
+  transport: TransportMode,
+) {
+  const activity = activityOf(profile, activityCode);
+  if (!activity) return {};
+  // The transport's world, as the adhesion (#814): the simulated sandbox rehearses production.
+  const world = adhesionWorldOf(transport);
+  const codes = [
+    ...new Set([
+      serviceCodeOf(activity.cTribNac, activity.cTribMun),
+      serviceCodeOf(activity.cTribNac),
+    ]),
+  ];
+  const readings: Record<string, Doc<"nfseMunicipalParameters"> | null> = {};
+  for (const code of codes)
+    readings[code] = await municipalReadingOf(ctx, world, profile.municipalityCode, code);
+  return readings;
+}
+
 export type IssuanceSnapshot = ReturnType<typeof buildSnapshot>;
 export function buildSnapshot(args: {
   request: NormalizedRequest;
@@ -550,11 +582,11 @@ export function buildSnapshot(args: {
   environment: IssuanceScope["environment"];
   transport: TransportMode;
   now: number;
+  /** `municipalReadingsFor`; absent or empty, no municipal parameter is checked. */
+  municipalReadings?: Record<string, Doc<"nfseMunicipalParameters"> | null>;
 }) {
   const { request, company, profile } = args;
-  const activity = profile.activities.find(
-    (item) => item.code.toUpperCase() === request.activityCode.toUpperCase(),
-  );
+  const activity = activityOf(profile, request.activityCode);
   if (!activity) return invalid("NFSE_ACTIVITY_NOT_FOUND", "activityCode");
   const today = hojeBrasilia(new Date(args.now));
   const issueDate = request.issueDate ?? today;
@@ -613,6 +645,28 @@ export function buildSnapshot(args: {
     if (!rateRequired && request.issRate !== undefined)
       invalid("ISSUANCE_ISS_RATE_NOT_ALLOWED", "issRate");
   }
+  // The municipal parameters the probe read (#815), before any number is reserved. The DPS
+  // declares `cTribMun` on the Campinas channel and when the activity sends it to the Sefin.
+  const carriesCTribMun = !!activity.cTribMun && (campinas || !!activity.cTribMunAtSefin);
+  const serviceCode = serviceCodeOf(
+    activity.cTribNac,
+    carriesCTribMun ? activity.cTribMun : undefined,
+  );
+  const municipalParameters = checkIssuance({
+    reading: args.municipalReadings?.[serviceCode] ?? null,
+    serviceCode,
+    carriesCTribMun,
+    dCompet,
+    issRate: request.market === "domestic" ? request.issRate : undefined,
+    // The municipal rate applies outside the Simples and to the ME/EPP whose ISSQN is outside it
+    // (`regApTribSN` 2 or 3); in the Simples, the rate stated with withholding is its own. A
+    // special regime (`regEspTrib`) has its own municipal rules, which the probe reads but the
+    // platform does not interpret yet, so its rate is not compared.
+    municipalRate:
+      profile.regEspTrib === 0 &&
+      (profile.opSimpNac === 1 ||
+        (profile.opSimpNac === 3 && (profile.regApTribSN === 2 || profile.regApTribSN === 3))),
+  });
   const serviceBrl = request.amount.currency === "BRL" ? request.amount.value : null;
   const issAmount =
     serviceBrl !== null && request.issRate !== undefined
@@ -664,6 +718,8 @@ export function buildSnapshot(args: {
       withheld: request.issWithheld,
       amount: issAmount,
     },
+    // Only when a reading existed: snapshots without it read as before #815.
+    ...(municipalParameters ? { municipalParameters } : {}),
   };
 }
 

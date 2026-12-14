@@ -114,6 +114,8 @@ export const profileMessages: Record<string, string> = {
     "O percentual de tributos estaduais vai de 0 a 100, com até duas casas decimais, como 3,45.",
   CTRIBMUN_REQUIRED:
     "Informe o código de tributação municipal para enviá-lo também à Sefin Nacional.",
+  NFSE_MUNICIPAL_CODE_UNKNOWN:
+    "O município não parametrizou este código de tributação municipal na Sefin Nacional. Confira o código com a contabilidade.",
   INVALID_EXCHANGE_RULE: "Escolha a cotação e o arredondamento da regra de câmbio.",
   INVALID_COMEXT:
     "Escolha os códigos de exportação (comExt) entre as opções da lista; o leiaute não aceita outro valor.",
@@ -148,12 +150,24 @@ export function profileError(error: unknown) {
     data && typeof data === "object" && "activity" in data && typeof data.activity === "number"
       ? data.activity
       : null;
-  const message = messageForError(
-    error,
-    profileMessages,
-    "Não foi possível salvar. Confira sua conexão e tente novamente.",
-    REFUSED_FALLBACK,
-  );
+  // The municipal parameters check (#815) names the code and the date of the reading it used.
+  const detail =
+    data &&
+    typeof data === "object" &&
+    "code" in data &&
+    data.code === "NFSE_MUNICIPAL_CODE_UNKNOWN" &&
+    "message" in data &&
+    typeof data.message === "string"
+      ? data.message
+      : null;
+  const message =
+    detail ??
+    messageForError(
+      error,
+      profileMessages,
+      "Não foi possível salvar. Confira sua conexão e tente novamente.",
+      REFUSED_FALLBACK,
+    );
   return index === null ? message : `Atividade ${index + 1}: ${message}`;
 }
 export const emptyActivity: Activity = {
@@ -656,6 +670,7 @@ const activityTargets: Record<string, keyof Activity> = {
   INVALID_NBS: "nbs",
   INVALID_CTRIBMUN: "cTribMun",
   CTRIBMUN_REQUIRED: "cTribMun",
+  NFSE_MUNICIPAL_CODE_UNKNOWN: "cTribMun",
   INVALID_IBSCBS: "ibsCIndOp",
   INVALID_APPROX_TAX_FEDERAL: "approxTaxFederal",
   INVALID_APPROX_TAX_STATE: "approxTaxState",

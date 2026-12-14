@@ -137,7 +137,7 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   ],
   NFSE_ROUTE_PROFILE_INCOMPLETE: [
     409,
-    "O canal do município ou o IBS/CBS exige dados ausentes do perfil.",
+    "O canal do município ou o IBS/CBS exige dados ausentes do perfil, ou o município não parametrizou o cTribMun da atividade.",
   ],
   ISSUANCE_FIELD_INVALID: [400, "Campo do pedido inválido; `field` indica qual."],
   ISSUANCE_TAKER_DOCUMENT_INVALID: [400, "CPF ou CNPJ do tomador com dígito inválido."],
@@ -148,7 +148,10 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   ISSUANCE_CURRENCY_INVALID: [400, "Mercado interno exige valor em BRL."],
   ISSUANCE_CURRENCY_UNSUPPORTED: [400, "Moeda fora de BRL, USD, CAD, EUR e GBP."],
   ISSUANCE_AMOUNT_INVALID: [400, "Valor não positivo ou com mais de duas casas."],
-  ISSUANCE_ISS_RATE_INVALID: [400, "Alíquota de ISS fora de (0, 5] ou com mais de quatro casas."],
+  ISSUANCE_ISS_RATE_INVALID: [
+    400,
+    "Alíquota de ISS fora de (0, 5], com mais de quatro casas ou diferente da que o município parametrizou na Sefin Nacional.",
+  ],
   ISSUANCE_ISS_RATE_REQUIRED: [400, "Não optante ou retenção exigem alíquota de ISS."],
   ISSUANCE_ISS_RATE_NOT_ALLOWED: [400, "Optante do Simples sem retenção não informa alíquota."],
   ISSUANCE_ISS_NOT_LEVIED: [400, "Exportação de serviço não tem ISS."],

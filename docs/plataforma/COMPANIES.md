@@ -157,6 +157,13 @@ demais com `INVALID_PISCOFINS_RETENTION`) e descrição padrão opcional (até
 com a mesma classificação (CNAE, item, `cTribNac`, NBS e `cTribMun`) também
 são recusadas. O erro indica o código e a posição da atividade.
 
+Um `cTribMun` que a leitura dos parâmetros municipais de produção, guardada
+pelo probe do operador, diz não parametrizado no município do perfil é
+recusado com `NFSE_MUNICIPAL_CODE_UNKNOWN`, que aponta a atividade e diz o
+código e a data da leitura (#815). Sem leitura do código, o perfil é salvo
+como antes; a regra está em
+[ISSUANCE.md](ISSUANCE.md#conferência-pelos-parâmetros-municipais).
+
 O grupo `comExt` só vai na DPS de exportação (tomador no exterior); a
 nacional o ignora. Ele tem os seis códigos que a empresa escolhe por serviço:
 modo de prestação (`mdPrestacao`), vínculo com o tomador (`vincPrest`),
