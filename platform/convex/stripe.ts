@@ -18,7 +18,12 @@ import { CANCEL_SCOPE, ISSUE_SCOPE, issuanceState, issuanceTaker } from "./lib/i
 import { exchangeRuleIn, nfseProfileOf } from "./lib/nfseProfile";
 import { municipalityState } from "./lib/nfseProfileRules";
 import { humanAccess, memberAccess, projectAccess } from "./lib/operationAccess";
-import { boundedPagination, deny, limitOrganizationAction } from "./lib/organizationAccess";
+import {
+  boundedPagination,
+  deny,
+  limitOrganizationAction,
+  requireInsider,
+} from "./lib/organizationAccess";
 import {
   integrationActor,
   integrationAudit,
@@ -311,7 +316,8 @@ export const updateConnection = mutation({
   handler: async (ctx, args) => {
     const connection = await ctx.db.get("stripeConnections", args.connectionId);
     if (!connection) return deny("NOT_FOUND");
-    // Both paths start with this check; doing it first keeps the custody state from outsiders.
+    // Both paths start with these checks; doing them first keeps the custody state from outsiders.
+    await requireInsider(ctx, connection.organizationId);
     await integrationActor(ctx, connection.organizationId, { archived: "allowed" });
     if (await inCustody(ctx, connection.organizationId))
       return disableInCustody(ctx, connection, args);
@@ -355,6 +361,7 @@ export const setSigningSecret = mutation({
   handler: async (ctx, args) => {
     const connection = await ctx.db.get("stripeConnections", args.connectionId);
     if (!connection) return deny("NOT_FOUND");
+    await requireInsider(ctx, connection.organizationId);
     const { user, project } = await manageAccess(ctx, connection, connection.config);
     const secret = args.secret.trim();
     if (!/^whsec_[A-Za-z0-9+/=_-]{16,200}$/.test(secret)) deny("STRIPE_SECRET_INVALID");
@@ -472,6 +479,7 @@ export const listEvents = query({
 async function releaseAccess(ctx: MutationCtx, eventId: Id<"stripeEvents">) {
   const event = await ctx.db.get("stripeEvents", eventId);
   if (!event) return deny("NOT_FOUND");
+  await requireInsider(ctx, event.organizationId);
   const { user } = await memberAccess(ctx, { ...event, task: { scope: ISSUE_SCOPE } }, true);
   if (!event.charge) deny("STRIPE_EVENT_NOT_RELEASABLE");
   // A refunded or lost charge is never issued, whoever releases it.

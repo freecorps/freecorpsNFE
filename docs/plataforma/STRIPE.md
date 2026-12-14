@@ -305,6 +305,10 @@ tomador de um evento pendente ou com falha (`stripe.completeEvent`) ou tenta de
 novo (`stripe.retryEvent`). A emissão continua saindo sob a concessão da
 conexão, e quem liberou fica em `completedBy`.
 
+Quem não é membro da organização da conexão, ao chamar pelo id de uma conexão
+ou de um evento (editar, trocar o segredo, listar, completar ou liberar),
+recebe `NOT_FOUND`, como para um id inexistente.
+
 ## Ambientes
 
 A conexão de `production` só aceita `livemode: true`. A de `sandbox` aceita os

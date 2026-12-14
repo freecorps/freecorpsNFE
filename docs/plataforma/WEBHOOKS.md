@@ -192,6 +192,9 @@ destino pode assinar todo o catálogo de eventos. Chaves só
 operam dentro das próprias concessões. Humanos usam os helpers vigentes da
 plataforma, incluindo concessões de empresa e controle do projeto. Login por
 si só não autoriza gestão. Viewer e developer sem projeto concedido são negados.
+Quem não é membro da organização do destino, ao chamar pelo id de um destino ou
+de uma entrega, recebe `NOT_FOUND`, como para um id inexistente; a chave de
+outra organização já recebia `NOT_FOUND`.
 Após redução das concessões, a edição remove da seleção os eventos que não
 podem mais ser assinados. Desativar exige gestão do webhook, sem exigir a
 permissão de receber os eventos antigos quando a seleção permanece igual.

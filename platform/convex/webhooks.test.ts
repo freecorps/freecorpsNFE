@@ -872,3 +872,61 @@ it("preserva domínio e entrega quando a correlação opcional aponta para outro
   expect(JSON.stringify(warn.mock.calls)).not.toContain(endpoint.secret);
   warn.mockRestore();
 });
+it("answers a person of another organization as if the endpoint or delivery did not exist", async () => {
+  const f = await fixture();
+  const { endpoint } = await f.create();
+  const delivery = await f.event(endpoint.id);
+  // Ids that exist nowhere: the same kind of document, deleted.
+  const gone = await f.t.run(async (ctx) => {
+    const e = (await ctx.db.get("webhookEndpoints", endpoint.id))!;
+    const d = (await ctx.db.get("webhookDeliveries", delivery._id))!;
+    const { _id: _e, _creationTime: _ec, ...endpointFields } = e;
+    const { _id: _d, _creationTime: _dc, ...deliveryFields } = d;
+    const endpointId = await ctx.db.insert("webhookEndpoints", endpointFields);
+    const deliveryId = await ctx.db.insert("webhookDeliveries", deliveryFields);
+    await ctx.db.delete("webhookEndpoints", endpointId);
+    await ctx.db.delete("webhookDeliveries", deliveryId);
+    return { endpointId, deliveryId };
+  });
+  const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: await hashApiKey(`fnfe_${randomBytes(32).toString("base64url")}`),
+    suffix: crypto.randomUUID(),
+  });
+  const outsider = await person(f.t, other.organizationId, "owner");
+  const code = (promise: Promise<unknown>) =>
+    promise.then(
+      () => "OK",
+      (error: unknown) =>
+        error instanceof ConvexError ? (error.data as { code: string }).code : "ERROR",
+    );
+  const calls = (endpointId: Id<"webhookEndpoints">, deliveryId: Id<"webhookDeliveries">) => [
+    outsider.query(api.webhooks.deliveries, {
+      endpointId,
+      paginationOpts: { numItems: 5, cursor: null },
+    }),
+    outsider.query(api.webhooks.attempts, { deliveryId }),
+    outsider.mutation(api.webhooks.update, {
+      endpointId,
+      expectedVersion: endpoint.version,
+      name: "Destino sintético",
+      url: "https://receiver.example.com/webhook",
+      events: [...webhookEvents],
+      active: false,
+    }),
+    outsider.mutation(api.webhooks.rotate, {
+      endpointId,
+      expectedVersion: endpoint.version,
+      overlapMs: 0,
+    }),
+    outsider.mutation(api.webhooks.test, { endpointId, key: "outsider-key-1" }),
+    outsider.mutation(api.webhooks.retry, {
+      deliveryId,
+      expectedGeneration: 0,
+      key: "outsider-key-1",
+    }),
+  ];
+  const foreign = await Promise.all(calls(endpoint.id, delivery._id).map(code));
+  const missing = await Promise.all(calls(gone.endpointId, gone.deliveryId).map(code));
+  expect(foreign).toEqual(missing);
+  expect(new Set(foreign)).toEqual(new Set(["NOT_FOUND"]));
+});
