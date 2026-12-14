@@ -990,3 +990,21 @@ it("answers a person of another organization as if the endpoint or delivery did 
   const anonymous = await Promise.all(calls(f.t, endpoint.id, delivery._id).map(code));
   expect(new Set(anonymous)).toEqual(new Set(["NOT_FOUND"]));
 });
+it("recovers a delivery dispatched before the pool job was recorded as before (#802)", async () => {
+  const f = await fixture(),
+    e = await f.create(),
+    d = await f.event(e.endpoint.id);
+  const current = await f.inspect(d._id);
+  expect(current.workId).toBeUndefined();
+  vi.setSystemTime(current.nextAttemptAt + 120_001);
+  await f.t.mutation(internal.webhookDelivery.recover, {
+    deliveryId: d._id,
+    generation: current.generation,
+  });
+  expect(await f.inspect(d._id)).toMatchObject({
+    state: "retry_wait",
+    recoveries: 1,
+    code: "DELIVERY_UNCERTAIN",
+    generation: current.generation + 1,
+  });
+});
