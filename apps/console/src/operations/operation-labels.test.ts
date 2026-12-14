@@ -85,6 +85,8 @@ const composed = [
   "certificate.nfse-production",
   "certificate.nfse-probe",
   "certificate.nfse-probe-production",
+  "certificate.nfse-adhesion",
+  "certificate.nfse-adhesion-production",
   "certificate.transport",
   "certificate.capture-production",
   "webhook.test",

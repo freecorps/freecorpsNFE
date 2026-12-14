@@ -158,6 +158,8 @@ export const retentionClass = {
   organizationClosures: "decision",
   retentionHolds: "decision",
   registryCache: "cache",
+  // Public parameters of a municipality (#814), of no organization; replaced in place.
+  municipalAdhesions: "cache",
   captureFiscalHalts: "control",
   registryRestrictions: "control",
   accessRetention: "control",

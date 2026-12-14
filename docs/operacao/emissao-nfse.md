@@ -102,7 +102,12 @@ Com `"productionAdhesion":true`, a resposta inclui a adesão lida no ADN de
 produção. Prossiga só com `not-found`/404 na Sefin (e na IMA, para emitir em
 Campinas). Registre
 `aderenteEmissorNacional` das fontes, com a data: o de produção alimenta a
-pré-condição de adesão da fase 4.
+pré-condição de adesão da fase 4. O probe também grava a resposta do ADN restrito
+e do ADN de produção em `municipalAdhesions`: por 24 horas, um
+`aderenteEmissorNacional` 0 recusa antes do número o não optante do Simples
+daquele município, em qualquer organização do deployment, inclusive no
+simulador, que usa a leitura de produção
+([adesão do município](../plataforma/ISSUANCE.md#adesão-do-município)).
 
 Para saber a alíquota e as regras que o fisco aplica ao serviço do perfil
 (a rejeição L0006 compara `pAliq` com elas; no Simples sem retenção, a DPS vai

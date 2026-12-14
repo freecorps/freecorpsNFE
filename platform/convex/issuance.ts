@@ -42,6 +42,7 @@ import {
   type TransportMode,
 } from "./lib/issuanceValues";
 import { nfseProfileOf } from "./lib/nfseProfile";
+import { requireMunicipalAdhesion } from "./lib/municipalAdhesion";
 import { recordAudit } from "./lib/operationalAudit";
 import { scopeFields } from "./lib/operationValues";
 import { boundedPagination, deny } from "./lib/organizationAccess";
@@ -187,6 +188,15 @@ export async function requestIssuance(
       message:
         "O canal da nota não tem emissão em produção na plataforma; só a Sefin Nacional tem.",
     });
+  // A non-opting provider of a municipality that did not adhere to the Emissor Nacional (#814).
+  await requireMunicipalAdhesion(ctx, {
+    ...scope,
+    transport,
+    target: snapshot.target,
+    municipalityCode: snapshot.profile.municipalityCode,
+    simples: snapshot.profile.opSimpNac !== 1,
+    now,
+  });
   const certificate = await certificatePin(ctx, scope, transport);
   const reserved: { operationId: Id<"operations">; reused: boolean } = await ctx.runMutation(
     internal.operations.reserve,
