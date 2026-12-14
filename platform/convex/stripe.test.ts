@@ -1388,6 +1388,53 @@ describe("conexão Stripe", () => {
     expect(await issuances(f)).toHaveLength(4);
   });
 
+  it("duas conexões sem escopo de produto na mesma conta Stripe emitem uma nota por pagamento", async () => {
+    const f = await fixture();
+    // Two endpoints of one Stripe account, neither with products: every charge is `in` for both.
+    const a = await connect(f);
+    const b = await connect(f, { description: "Assinatura do software" });
+    const both = async (event: object) => {
+      await deliver(f, a, event);
+      await deliver(f, b, event);
+    };
+    await both(invoicePaid({ id: "in_d1", payment_intent: "pi_d1" }, "evt_d1"));
+    await both(checkout({ id: "cs_d2", payment_intent: "pi_d2" }, "evt_d2"));
+    // The same payment under another id: B's own checkout row is ignored, so only the other
+    // connection's PaymentIntent tells it apart.
+    await both(invoicePaid({ id: "in_d2", payment_intent: "pi_d2" }, "evt_d3"));
+    const rows = async (connectionId: Id<"stripeConnections">) =>
+      (await events(f))
+        .filter((e) => e.connectionId === connectionId)
+        .map((e) => [e.stripeEventId, e.state, e.code ?? null]);
+    expect(await rows(a)).toEqual([
+      ["evt_d1", "issued", null],
+      ["evt_d2", "issued", null],
+      ["evt_d3", "ignored", "DUPLICATE_CHARGE"],
+    ]);
+    expect(await rows(b)).toEqual([
+      ["evt_d1", "ignored", "DUPLICATE_CHARGE"],
+      ["evt_d2", "ignored", "DUPLICATE_CHARGE"],
+      ["evt_d3", "ignored", "DUPLICATE_CHARGE"],
+    ]);
+    expect(await issuances(f)).toHaveLength(2);
+    // The refund reaches the note in the connection that issued it, and only there.
+    const r = refund(true, "evt_rd1");
+    await both({
+      ...r,
+      data: { object: { ...r.data.object, id: "ch_d1", payment_intent: "pi_d1" } },
+    });
+    expect((await rows(a)).find(([e]) => e === "evt_rd1")).toEqual([
+      "evt_rd1",
+      "refund",
+      "CANCEL_SUGGESTED",
+    ]);
+    expect((await rows(b)).find(([e]) => e === "evt_rd1")).toEqual([
+      "evt_rd1",
+      "refund",
+      "NO_ISSUANCE",
+    ]);
+  });
+
   it("o escopo vale de novo ao liberar, e a lista vazia mantém a emissão de toda cobrança (#745)", async () => {
     const f = await fixture();
     // Only the scheduled Stripe step: the fiscal worker would move the clock past the session.
