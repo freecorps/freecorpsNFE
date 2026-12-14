@@ -1,6 +1,7 @@
 import { ConvexError } from "convex/values";
 import { expect, it } from "vite-plus/test";
 import { issuanceError } from "./issuance-draft";
+import { profileError, profileErrorField } from "./nfse-profile-draft";
 import { cancelError } from "./issuances";
 
 it.each([
@@ -71,5 +72,32 @@ it("um código desconhecido mantém o detalhe do servidor, a única explicação
     issuanceError(new ConvexError({ code: "NOVO_CODIGO", message: "Explicação nova." })).message,
   ).toBe(
     "O servidor recusou o pedido (NOVO_CODIGO). Revise os dados e tente novamente. Explicação nova.",
+  );
+});
+
+it("a conferência pelos parâmetros municipais aponta o campo e diz a alíquota e o código (#815)", () => {
+  const detail = "A alíquota de 2,5% não confere com a de 2% que o município parametrizou.";
+  expect(
+    issuanceError(
+      new ConvexError({
+        code: "ISSUANCE_ISS_RATE_MUNICIPAL_MISMATCH",
+        field: "issRate",
+        message: detail,
+      }),
+    ),
+  ).toEqual({ message: `Confira a alíquota do ISS. ${detail}`, field: "issRate" });
+  const unknown = "O município não parametrizou o código 01.05.01.009 na Sefin Nacional.";
+  const error = new ConvexError({
+    code: "NFSE_MUNICIPAL_CODE_UNKNOWN",
+    activity: 1,
+    field: "cTribMun",
+    message: unknown,
+  });
+  expect(profileError(error)).toBe(`Atividade 2: ${unknown}`);
+  expect(profileErrorField(error, {} as Parameters<typeof profileErrorField>[1])).toBe(
+    "nfse-activity-1-cTribMun",
+  );
+  expect(issuanceError(new ConvexError({ code: "NFSE_MUNICIPAL_CODE_UNKNOWN" })).message).toBe(
+    "Corrija o perfil de emissão NFS-e da empresa.",
   );
 });

@@ -9,6 +9,7 @@ import {
   type NfseTransport,
 } from "@freecorps/fiscal-nfse";
 import { ConvexError, v, type Infer } from "convex/values";
+import { createHash } from "node:crypto";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction } from "./_generated/server";
@@ -16,6 +17,8 @@ import { currentCertificateKeyring, decryptCertificate } from "./lib/certificate
 import { certificateRequest } from "./lib/certificateTransport";
 import { responseDiagnostic } from "./lib/operationValues";
 import { adhesionFlags } from "./lib/municipalAdhesion";
+import { readingsOf, type ParameterAnswer } from "./lib/municipalParameters";
+import type { MunicipalWorld } from "./lib/municipalParameterValues";
 
 /**
  * Operator probes of the real NFS-e transport, read-only: GETs to fixed origins, without a body
@@ -37,7 +40,9 @@ import { adhesionFlags } from "./lib/municipalAdhesion";
  * A 404 with the authority's JSON (`not-found`) proves that the authority accepted the client
  * certificate and answered the API; 401/403 (`ADN_ACCESS_DENIED`) says it refused it; a 404
  * without that JSON is `CONSULT_INCONCLUSIVE`, with `diagnostic`, the criterion the issuance uses.
- * Municipal parameters come back parsed and bounded (`PARAMETER_BODY_LIMIT`), never logged.
+ * Municipal parameters come back parsed and bounded (`PARAMETER_BODY_LIMIT`), never logged; the
+ * rates of `aliquota` and `historicoaliquotas` are also kept in `nfseMunicipalParameters`, per
+ * world, for the profile and the issuance to check against (#815).
  *
  * `verifyIssued`, after an authorization by the Sefin Nacional: the DPS by its Id and the NFS-e by
  * the recorded key, in the world that authorized it (production, or the restricted production of
@@ -149,6 +154,8 @@ function probeTransport(origin: string, material: Material) {
 }
 
 export const PARAMETER_BODY_LIMIT = 8 * 1024;
+/** Codes one probe run keeps of the rate answers: the asked one and its neighbours, bounded. */
+const MAX_KEPT_READINGS = 20;
 
 /**
  * Service code of the ADN parameters, `II.SS.DD.CCC`: the 6 digits of the DPS `cTribNac` plus
@@ -425,16 +432,29 @@ export const verify = internalAction({
         ),
       });
       const parameterHosts = production
-        ? [{ source: "adn-producao", host: productionHost(ADN_HOSTS.producao) }]
+        ? [
+            {
+              source: "adn-producao",
+              world: "producao" as const,
+              host: productionHost(ADN_HOSTS.producao),
+            },
+          ]
         : [
-            { source: "adn-producao-restrita", host: ADN_HOSTS.producaoRestrita },
+            {
+              source: "adn-producao-restrita",
+              world: "producao-restrita" as const,
+              host: ADN_HOSTS.producaoRestrita,
+            },
             ...(args.parameters?.production
-              ? [{ source: "adn-producao", host: ADN_HOSTS.producao }]
+              ? [{ source: "adn-producao", world: "producao" as const, host: ADN_HOSTS.producao }]
               : []),
           ];
       const parameters = [];
-      for (const { source, host } of args.parameters ? parameterHosts : []) {
+      const kept: { world: MunicipalWorld; answers: ParameterAnswer[] }[] = [];
+      for (const { source, world, host } of args.parameters ? parameterHosts : []) {
         const { transport, state } = probeTransport(`https://${host}`, material);
+        const answers: ParameterAnswer[] = [];
+        kept.push({ world, answers });
         for (const { query, path } of parameterQueries) {
           state.error = null;
           try {
@@ -443,6 +463,8 @@ export const verify = internalAction({
               url: `https://${host}${path}`,
               headers: { Accept: "application/json" },
             });
+            if (query === "aliquota" || query === "historicoaliquotas")
+              answers.push({ query, status: response.status, body: response.body });
             parameters.push({
               source,
               query,
@@ -459,6 +481,8 @@ export const verify = internalAction({
               httpStatus: response.status,
             });
           } catch {
+            if (query === "aliquota" || query === "historicoaliquotas")
+              answers.push({ query, status: null, body: null });
             parameters.push({
               source,
               query,
@@ -479,6 +503,21 @@ export const verify = internalAction({
             });
           }
         }
+      }
+      // Asked service as the ADN keys it; `parameterPaths` already refused any other spelling.
+      const serviceCode = args.parameters && parameterServiceCode(args.parameters.serviceCode);
+      for (const { world, answers } of serviceCode ? kept : []) {
+        const readings = readingsOf(serviceCode!, answers).slice(0, MAX_KEPT_READINGS);
+        if (!readings.length) continue;
+        const digest = createHash("sha256");
+        for (const answer of answers) digest.update(`${answer.query}\n${answer.body ?? ""}\n`);
+        await ctx.runMutation(internal.municipalParameters.record, {
+          world,
+          municipalityCode: municipality,
+          readBy: args.operator,
+          sha256: digest.digest("hex"),
+          readings,
+        });
       }
       result = "success";
       return {

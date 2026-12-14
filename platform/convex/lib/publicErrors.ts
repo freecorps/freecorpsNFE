@@ -119,7 +119,11 @@ export const publicField = (value: unknown): value is string =>
   typeof value === "string" && /^[A-Za-z][A-Za-z0-9_.]{0,79}$/.test(value);
 
 /** Internal codes that reach the public vocabulary under another code and their own message. */
-const aliases: Record<string, { code: string; status: number; message: string }> = {
+/** `field` and `missing` are fixed by the alias, never copied from the domain error. */
+const aliases: Record<
+  string,
+  { code: string; status: number; message: string; field?: string; missing?: string[] }
+> = {
   // #402: past the limits of one rendering (100 event versions, 20 distinct cancellations).
   DANFE_EVIDENCE_LIMIT: {
     code: "DANFE_UNAVAILABLE",
@@ -170,6 +174,22 @@ const aliases: Record<string, { code: string; status: number; message: string }>
     message:
       "Esta exportação já exige o grupo IBS/CBS, e a plataforma ainda não emite a classificação de exportação.",
   },
+  // #815, after the contract's 9.0.0: refusals by the municipal parameters the probe read, with
+  // the codes the REST already documents for the rate and the profile (ISSUANCE.md).
+  ISSUANCE_ISS_RATE_MUNICIPAL_MISMATCH: {
+    code: "ISSUANCE_ISS_RATE_INVALID",
+    status: 400,
+    field: "issRate",
+    message:
+      "A alíquota de ISS não confere com a que o município parametrizou na Sefin Nacional para o serviço na competência.",
+  },
+  NFSE_MUNICIPAL_CODE_UNKNOWN: {
+    code: "NFSE_ROUTE_PROFILE_INCOMPLETE",
+    status: 409,
+    missing: ["cTribMun"],
+    message:
+      "O município não parametrizou na Sefin Nacional o código de tributação municipal da atividade. Corrija o perfil NFS-e.",
+  },
   REFERENCE_VERSION_UNAVAILABLE: {
     code: "NOT_FOUND",
     status: 404,
@@ -193,7 +213,13 @@ export function publicError(error: unknown, notFound = "Recurso não encontrado.
   if (alias)
     return {
       status: alias.status,
-      error: { code: alias.code, message: alias.message, retryable: false },
+      error: {
+        code: alias.code,
+        message: alias.message,
+        retryable: false,
+        ...(alias.field ? { field: alias.field } : {}),
+        ...(alias.missing ? { missing: alias.missing } : {}),
+      },
     };
   const code = raw !== null && Object.hasOwn(statuses, raw) ? raw : "UNAVAILABLE";
   // Only a server-chosen dotted path, never free text from the domain error.

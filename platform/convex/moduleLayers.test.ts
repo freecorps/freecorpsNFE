@@ -148,6 +148,7 @@ const domains: [name: string, modules: string[]][] = [
     [
       "issuance*",
       "municipalAdhesion*",
+      "municipalParameters",
       "nfseProfiles",
       "operatorSummary",
       "lib/issuanceCore",
@@ -158,6 +159,7 @@ const domains: [name: string, modules: string[]][] = [
       "lib/issuanceSchema",
       "lib/issuanceValues",
       "lib/municipalAdhesion",
+      "lib/municipalParameter*",
       "lib/nfseProfile*",
     ],
   ],

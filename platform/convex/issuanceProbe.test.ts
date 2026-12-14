@@ -408,6 +408,71 @@ describe("parâmetros municipais (issuanceProbe.verify com parameters)", () => {
     expect(hosts).not.toContain("nfseapi.campinas.sp.gov.br");
   });
 
+  it("guarda as alíquotas lidas por mundo e o código que o histórico diz não ter dados (#815)", async () => {
+    const f = await fixture();
+    await installCertificate(f);
+    openRestricted(f.where.companyId);
+    const noData = JSON.stringify({ mensagem: "Nenhum registro encontrado." });
+    fakeAuthority().mockImplementation(async (target) => {
+      const url = target.url;
+      const production = new URL(url).host === "adn.nfse.gov.br";
+      if (url.includes("/dps/")) return { status: 404, body: Buffer.from("") };
+      if (url.endsWith("/convenio")) return { status: 200, body: Buffer.from("{}") };
+      // The restricted production has the code at 2%; production has no data for it.
+      if (url.endsWith("/aliquota"))
+        return production
+          ? { status: 404, body: Buffer.from(noData) }
+          : { status: 200, body: Buffer.from(JSON.stringify(rate)) };
+      if (url.endsWith("/historicoaliquotas"))
+        return production
+          ? { status: 404, body: Buffer.from(noData) }
+          : { status: 404, body: Buffer.from("<html>") };
+      return { status: 404, body: Buffer.from(noData) };
+    });
+    await probe(f, { serviceCode: "010501001", competence: "2026-10", production: true });
+    const rows = await f.t.run((ctx) => ctx.db.query("nfseMunicipalParameters").collect());
+    expect(
+      rows
+        .map(({ world, municipalityCode, serviceCode, status, rates, readBy }) => ({
+          world,
+          municipalityCode,
+          serviceCode,
+          status,
+          rates,
+          readBy,
+        }))
+        .sort((a, b) => a.world.localeCompare(b.world)),
+    ).toEqual([
+      {
+        world: "producao",
+        municipalityCode: "3509502",
+        serviceCode: "01.05.01.001",
+        status: "absent",
+        rates: [],
+        readBy: "operador-freecorps",
+      },
+      {
+        world: "producao-restrita",
+        municipalityCode: "3509502",
+        serviceCode: "01.05.01.001",
+        status: "parametrized",
+        rates: [{ rate: "2.0000", from: "2026-01-01", until: null }],
+        readBy: "operador-freecorps",
+      },
+    ]);
+    for (const row of rows) {
+      expect(row.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(row.readAt).toBeGreaterThanOrEqual(NOW);
+    }
+    // A new read replaces the row of the code instead of piling up readings.
+    await probe(f, { serviceCode: "010501001", competence: "2026-10", production: true });
+    expect(
+      await f.t.run(
+        async (ctx) => (await ctx.db.query("nfseMunicipalParameters").collect()).length,
+      ),
+    ).toBe(2);
+  });
+
   it("recusa parâmetros inválidos antes do cofre e fica fechada fora da política", async () => {
     const f = await fixture();
     await installCertificate(f);

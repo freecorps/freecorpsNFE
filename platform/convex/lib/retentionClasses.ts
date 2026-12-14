@@ -169,6 +169,8 @@ export const retentionClass = {
   operationRecovery: "control",
   // Of no organization (#665): leaves 30 days after its last occurrence, by its own job.
   platformErrors: "control",
+  // #815: the ADN municipal parameters the probe read, replaced at each read.
+  nfseMunicipalParameters: "cache",
   referenceVersions: "reference",
   referenceEntries: "reference",
   referenceActive: "reference",

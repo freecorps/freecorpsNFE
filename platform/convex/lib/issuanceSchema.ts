@@ -2,6 +2,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { archiveOriginFields } from "./coldArchiveSchema";
 import { environment } from "./projectValues";
+import { municipalReadingFields } from "./municipalParameterValues";
 import {
   artifactKind,
   cancelReason,
@@ -302,6 +303,21 @@ export const issuanceTables = {
   })
     .index("by_startedId", ["startedId"])
     .index("by_organizationId", ["organizationId"]),
+  /**
+   * Municipal parameters of the national NFS-e (#815), one row per world, municipality and full
+   * service code: the ISS rates the ADN answered to the operator probe, or that the code has
+   * none. Global reference data, not of an organization: the probe replaces the row at each read
+   * and the snapshot of an issuance freezes what it used (`municipalParameters`).
+   */
+  nfseMunicipalParameters: defineTable({
+    ...municipalReadingFields,
+    /** GitHub login of the operator whose probe read it. */
+    readBy: v.string(),
+  }).index("by_world_and_municipalityCode_and_serviceCode", [
+    "world",
+    "municipalityCode",
+    "serviceCode",
+  ]),
   /** State of the synthetic tax authority used by the simulated sandbox transport. */
   issuanceSimulations: defineTable({
     ...archiveOriginFields,
