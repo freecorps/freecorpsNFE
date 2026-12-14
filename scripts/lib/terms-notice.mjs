@@ -30,14 +30,18 @@ export async function startTermsOfUseNotice(mutation, log = console) {
   }
   const version = typeof value.version === "string" ? value.version : null;
   log.log(`terms of use notice: ${value.outcome}${version ? ` (${version})` : ""}`);
-  // A deployment published before #753 answers without `privacyPolicy`: it has no such notice.
+  // A deployment older than #753 answers without `privacyPolicy`: it has no such notice. An answer
+  // it does not understand is a failure, recorded like the terms'.
   const policy = value.privacyPolicy;
-  const privacyPolicy = OUTCOMES.has(policy?.outcome)
-    ? {
-        state: policy.outcome,
-        version: typeof policy.version === "string" ? policy.version : null,
-      }
-    : { state: "none", version: null };
+  const privacyPolicy =
+    policy === undefined
+      ? { state: "none", version: null }
+      : OUTCOMES.has(policy?.outcome)
+        ? {
+            state: policy.outcome,
+            version: typeof policy.version === "string" ? policy.version : null,
+          }
+        : { state: "failed", version: null };
   log.log(
     `privacy policy notice: ${privacyPolicy.state}${privacyPolicy.version ? ` (${privacyPolicy.version})` : ""}`,
   );

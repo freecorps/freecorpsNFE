@@ -39,7 +39,16 @@ const policy = vi.hoisted(() => ({
       since: "2026-11-01",
       effective: "2026-11-01",
     },
-  } as Record<string, { sha256: string; since: string; effective: string; noticeWaived?: string }>,
+  } as Record<
+    string,
+    {
+      sha256: string;
+      since: string;
+      effective: string;
+      shortNotice?: string;
+      noticeWaived?: string;
+    }
+  >,
 }));
 vi.mock("./lib/privacyPolicyArchive", () => ({
   get PRIVACY_POLICY_ARCHIVE() {
@@ -54,7 +63,7 @@ const POLICY_HELD = "politica-de-privacidade-a",
   POLICY_NEWER = "politica-de-privacidade-c";
 function publishPolicy(
   version: string,
-  entry: { since: string; effective: string; noticeWaived?: string },
+  entry: { since: string; effective: string; shortNotice?: string; noticeWaived?: string },
 ) {
   policy.archive = { ...policy.archive, [version]: { sha256: "c".repeat(64), ...entry } };
   policy.version = version;
@@ -863,26 +872,54 @@ describe("Aviso por e-mail de versão nova da política de privacidade (#753)", 
       noticeWaived: "Correção sem mudança no tratamento.",
     });
     expect(await runBoth(t)).toMatchObject({ privacyPolicy: { version: null, outcome: "none" } });
-    publishPolicy(POLICY_NEWER, { since: "2026-12-10", effective: "2026-12-10" });
+    // Published yesterday and in effect since then: its day of notice is over.
+    publishPolicy(POLICY_NEWER, {
+      since: "2026-12-09",
+      effective: "2026-12-09",
+      shortNotice: "Exigência de segurança.",
+    });
     expect(await runBoth(t)).toMatchObject({ privacyPolicy: { version: null, outcome: "none" } });
     expect(await policyMailbox(t)).toEqual([]);
     expect(await t.run((ctx) => ctx.db.query("termsOfUseNoticeRuns").collect())).toEqual([]);
   });
 
-  it("uma versão mais nova antes do envio encerra o aviso da anterior sem mandar", async () => {
+  it("uma versão mais nova não encerra o aviso de outra que ainda espera a vigência", async () => {
     reset();
     const t = platformTest();
-    await organization(t, "Aberta", ["owner"]);
-    publishPolicy(POLICY_NEW, { since: "2026-12-10", effective: "2027-01-09" });
+    const open = await organization(t, "Aberta", ["owner"]);
+    publishPolicy(POLICY_NEW, { since: "2026-12-09", effective: "2027-01-08" });
+    // Its sweep is cut short before any batch runs, as if the channel had failed at that deploy.
     await t.mutation(internal.termsOfUseNotice.start, {});
-    publishPolicy(POLICY_NEWER, { since: "2026-12-10", effective: "2027-01-10" });
+    publishPolicy(POLICY_NEWER, { since: "2026-12-10", effective: "2027-01-09" });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await policyMailbox(t)).toEqual([]);
-    // Its own sweep, started by the next publication, notifies.
+    expect(await policyMailbox(t)).toEqual([{ email: open.email("owner-0"), version: POLICY_NEW }]);
+    // The next publication starts the newer one's sweep and finds the older one done.
     expect(await runBoth(t)).toMatchObject({
       privacyPolicy: { version: POLICY_NEWER, outcome: "started" },
     });
-    expect(await policyMailbox(t)).toHaveLength(1);
+    expect(await policyMailbox(t)).toEqual(
+      [POLICY_NEW, POLICY_NEWER].map((version) => ({ email: open.email("owner-0"), version })),
+    );
+    expect(await runBoth(t)).toMatchObject({
+      privacyPolicy: { version: POLICY_NEWER, outcome: "done" },
+    });
+    expect(await policyMailbox(t)).toHaveLength(2);
+  });
+
+  it("mudança exigida por lei ou segurança, vigente na publicação, é avisada nesse dia", async () => {
+    reset();
+    const t = platformTest();
+    const open = await organization(t, "Aberta", ["owner"]);
+    // The clock is 10/12/2026, 12h in Brasília.
+    publishPolicy(POLICY_NEW, {
+      since: "2026-12-10",
+      effective: "2026-12-10",
+      shortNotice: "Exigência de segurança.",
+    });
+    expect(await runBoth(t)).toMatchObject({
+      privacyPolicy: { version: POLICY_NEW, outcome: "started" },
+    });
+    expect(await policyMailbox(t)).toEqual([{ email: open.email("owner-0"), version: POLICY_NEW }]);
   });
 
   it("uma correção dispensada depois de uma mudança ainda não vigente não cancela o aviso dela", async () => {
@@ -952,6 +989,7 @@ describe("Aviso por e-mail de versão nova da política de privacidade (#753)", 
   it("a mensagem diz quando foi publicada, quando vale e onde ler", () => {
     const message = privacyPolicyNoticeMail({
       organization: "Organização Sintética",
+      version: "politica-de-privacidade-2026-12-10",
       since: Date.parse("2026-12-10T00:00:00-03:00"),
       effectiveAt: Date.parse("2027-01-09T00:00:00-03:00"),
       siteUrl: "https://console.operator.invalid/app",
@@ -961,8 +999,17 @@ describe("Aviso por e-mail de versão nova da política de privacidade (#753)", 
     );
     expect(message.text).toContain("publicada em 10/12/2026, que passa a valer em 09/01/2027");
     expect(message.text).toContain(
-      "Leia a versão nova: https://console.operator.invalid/privacidade",
+      "Leia a versão nova: https://console.operator.invalid/privacidade/politica-de-privacidade-2026-12-10",
     );
     expect(message.text).toContain("da organização Organização Sintética.");
+    const immediate = privacyPolicyNoticeMail({
+      organization: "Organização Sintética",
+      version: "politica-de-privacidade-2026-12-10",
+      since: Date.parse("2026-12-10T00:00:00-03:00"),
+      effectiveAt: Date.parse("2026-12-10T00:00:00-03:00"),
+      siteUrl: "https://console.operator.invalid",
+    });
+    expect(immediate.subject).toContain("vigente desde 10/12/2026");
+    expect(immediate.text).toContain("vigente desde então, por exigência legal ou de segurança");
   });
 });

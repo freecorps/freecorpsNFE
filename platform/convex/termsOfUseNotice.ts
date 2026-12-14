@@ -11,7 +11,7 @@ import {
 import { requirePlatformEnvironment } from "./environment";
 import { sendAccountMail } from "./lib/accountMail";
 import { closureOf } from "./lib/organizationClosure";
-import { newestNoticedPrivacyPolicy, privacyPolicyNoticeDue } from "./lib/privacyPolicy";
+import { newestNoticedPrivacyPolicy, privacyPolicyNoticesDue } from "./lib/privacyPolicy";
 import { currentTermsOfUse, termsOfUseAcceptance } from "./lib/termsOfUse";
 
 /**
@@ -33,9 +33,10 @@ import { currentTermsOfUse, termsOfUseAcceptance } from "./lib/termsOfUse";
  * with `resumePending`, is the operator's (`ORGANIZATIONS.md`).
  *
  * The same sweep, rows and channel carry the notice of a new version of the privacy policy (#753),
- * promised by its section 9: `start` also starts it, for every open organization, for the newest
- * version that does not hold yet and whose notice was not waived (`privacyPolicyNoticeDue`). The policy is
- * not accepted, so no organization is left out for having accepted it. Its rows carry `subject:
+ * promised by its section 9: `start` also starts one sweep per version still due, for every open
+ * organization: each published version that does not hold yet, or holds since the day it was
+ * published, and whose notice was not waived (`privacyPolicyNoticesDue`). The policy is not
+ * accepted, so no organization is left out for having accepted it. Its rows carry `subject:
  * "privacy-policy"`; the versions of the two texts never share a name, so the rows of one never
  * answer for the other.
  */
@@ -43,9 +44,18 @@ import { currentTermsOfUse, termsOfUseAcceptance } from "./lib/termsOfUse";
 const subject = v.union(v.literal("terms-of-use"), v.literal("privacy-policy"));
 type Subject = Infer<typeof subject>;
 
-/** The version whose notice is due for a subject, if any, with the day it takes effect. */
-function due(kind: Subject) {
-  return kind === "privacy-policy" ? privacyPolicyNoticeDue() : currentTermsOfUse();
+/**
+ * The versions whose notice is due for a subject, newest first, with the day each takes effect:
+ * the current terms of use, or every privacy policy version still due.
+ */
+function dueVersions(kind: Subject) {
+  if (kind === "privacy-policy") return privacyPolicyNoticesDue();
+  const terms = currentTermsOfUse();
+  return terms ? [terms] : [];
+}
+/** The notice of `version`, while it is still due. */
+function due(kind: Subject, version: string) {
+  return dueVersions(kind).find((notice) => notice.version === version) ?? null;
 }
 
 /** Organizations visited per batch: one read each, and one scheduled `notify` per organization. */
@@ -73,12 +83,14 @@ const startOutcome = v.union(
 const started = v.object({ version: v.union(v.string(), v.null()), outcome: startOutcome });
 
 /**
- * Starts, or resumes from its cursor, the sweep of the version due of one subject. Idempotent: a
- * finished sweep is never run again, and a resumed one fences the previous chain by its generation.
+ * Starts, or resumes from its cursor, the sweep of one version due. Idempotent: a finished sweep
+ * is never run again, and a resumed one fences the previous chain by its generation.
  */
-async function startSweep(ctx: MutationCtx, kind: Subject): Promise<Infer<typeof started>> {
-  const notice = due(kind);
-  if (!notice) return { version: null, outcome: "none" };
+async function startSweep(
+  ctx: MutationCtx,
+  kind: Subject,
+  notice: { version: string },
+): Promise<Infer<typeof started>> {
   const { local, accounts } = requirePlatformEnvironment();
   // Without a channel nothing is recorded, so enabling it and publishing again sends.
   if (!local && !accounts.enabled) return { version: notice.version, outcome: "disabled" };
@@ -109,15 +121,26 @@ async function startSweep(ctx: MutationCtx, kind: Subject): Promise<Infer<typeof
 }
 
 /**
+ * Starts the sweeps of every version due of a subject; answers the newest one's, or `none`. An
+ * older version still due keeps its own sweep: a newer one never ends it.
+ */
+async function startSubject(ctx: MutationCtx, kind: Subject): Promise<Infer<typeof started>> {
+  const [newest, ...older] = dueVersions(kind);
+  if (!newest) return { version: null, outcome: "none" };
+  for (const notice of older) await startSweep(ctx, kind, notice);
+  return await startSweep(ctx, kind, newest);
+}
+
+/**
  * Starts the sweeps after a publication: the terms of use's (the top-level answer, as before #753)
- * and the privacy policy's (`privacyPolicy`).
+ * and the privacy policy's (`privacyPolicy`, the newest version due).
  */
 export const start = internalMutation({
   args: {},
   returns: v.object({ ...started.fields, privacyPolicy: started }),
   handler: async (ctx) => {
-    const terms = await startSweep(ctx, "terms-of-use");
-    const privacyPolicy = await startSweep(ctx, "privacy-policy");
+    const terms = await startSubject(ctx, "terms-of-use");
+    const privacyPolicy = await startSubject(ctx, "privacy-policy");
     return { ...terms, privacyPolicy };
   },
 });
@@ -132,8 +155,8 @@ export const batch = internalMutation({
       .withIndex("by_version", (q) => q.eq("version", version))
       .unique();
     if (!run || run.state === "done" || run.generation !== generation) return null;
-    // A newer version replaced this one (its own sweep notifies), or this one already holds.
-    if (due(kind)?.version !== version) {
+    // The version is no longer due: a newer terms of use replaced it, or the policy version holds.
+    if (!due(kind, version)) {
       await ctx.db.patch("termsOfUseNoticeRuns", run._id, {
         state: "done",
         finishedAt: Date.now(),
@@ -174,7 +197,7 @@ async function eligible(
   version: string,
   kind: Subject,
 ) {
-  if (due(kind)?.version !== version) return false;
+  if (!due(kind, version)) return false;
   if (!(await ctx.db.get("organizations", organizationId))) return false;
   if (await closureOf(ctx, organizationId)) return false;
   if (kind === "privacy-policy") return true;
@@ -317,7 +340,7 @@ export const deliver = internalAction({
     const claimed = await ctx.runMutation(internal.termsOfUseNotice.claim, { noticeId });
     if (!claimed) return null;
     const { local, accounts, siteUrl } = requirePlatformEnvironment();
-    const notice = due(claimed.subject);
+    const notice = due(claimed.subject, claimed.version);
     const end = (state: Infer<typeof outcome>, recipients = 0, confirmed = 0, withheld = 0) =>
       ctx.runMutation(internal.termsOfUseNotice.finish, {
         noticeId,
@@ -326,8 +349,8 @@ export const deliver = internalAction({
         confirmed,
         withheld,
       });
-    // A newer version, or account e-mail turned off since `notify`: nothing goes out.
-    if (!notice || notice.version !== claimed.version || (!local && !accounts.enabled)) {
+    // The version is no longer due, or account e-mail was turned off since `notify`.
+    if (!notice || (!local && !accounts.enabled)) {
       await end("skipped");
       return null;
     }
@@ -360,6 +383,7 @@ export const deliver = internalAction({
       claimed.subject === "privacy-policy"
         ? privacyPolicyNoticeMail({
             organization: claimed.organization,
+            version: claimed.version,
             since: notice.since,
             effectiveAt: notice.effectiveAt,
             siteUrl,
@@ -547,20 +571,25 @@ export const resumePending = internalMutation({
   args: { olderThanMinutes: v.optional(v.number()), subject: v.optional(subject) },
   returns: v.object({ version: v.union(v.string(), v.null()), resumed: v.number() }),
   handler: async (ctx, { olderThanMinutes = 60, subject: kind = "terms-of-use" }) => {
-    const version = due(kind)?.version ?? null;
-    if (version === null) return { version, resumed: 0 };
-    const rows = await ctx.db
-      .query("termsOfUseNotices")
-      .withIndex("by_version_and_state_and_createdAt", (q) =>
-        q
-          .eq("version", version)
-          .eq("state", "pending")
-          .lt("createdAt", Date.now() - olderThanMinutes * 60_000),
-      )
-      .take(STUCK_LIST);
-    for (const row of rows)
-      await ctx.scheduler.runAfter(0, internal.termsOfUseNotice.deliver, { noticeId: row._id });
-    return { version, resumed: rows.length };
+    // Every version still due of the subject, newest first; `version` names the newest.
+    const versions = dueVersions(kind).map((notice) => notice.version);
+    let resumed = 0;
+    for (const version of versions) {
+      const rows = await ctx.db
+        .query("termsOfUseNotices")
+        .withIndex("by_version_and_state_and_createdAt", (q) =>
+          q
+            .eq("version", version)
+            .eq("state", "pending")
+            .lt("createdAt", Date.now() - olderThanMinutes * 60_000),
+        )
+        .take(STUCK_LIST - resumed);
+      for (const row of rows)
+        await ctx.scheduler.runAfter(0, internal.termsOfUseNotice.deliver, { noticeId: row._id });
+      resumed += rows.length;
+      if (resumed >= STUCK_LIST) break;
+    }
+    return { version: versions[0] ?? null, resumed };
   },
 });
 
@@ -599,24 +628,33 @@ export function termsOfUseNoticeMail(notice: {
 
 /**
  * The notice of a new version of the privacy policy (#753): the day it was published, the day it
- * takes effect and the link to `/privacidade`, where it is the version shown. Nobody accepts it.
+ * takes effect and the link to the text of that version, `/privacidade/<versão>`, which also says
+ * which version holds on each day. Nobody accepts it. A version that holds since the day it was
+ * published (a change required by law or security) says so.
  */
 export function privacyPolicyNoticeMail(notice: {
   organization: string;
+  version: string;
   since: number;
   effectiveAt: number;
   siteUrl: string;
 }) {
   const date = brasiliaDate(notice.effectiveAt);
-  const link = `${new URL(notice.siteUrl).origin}/privacidade`;
+  const published = brasiliaDate(notice.since);
+  const immediate = notice.effectiveAt <= notice.since;
+  const link = `${new URL(notice.siteUrl).origin}/privacidade/${encodeURIComponent(notice.version)}`;
   return {
-    subject: `Nova versão da política de privacidade da Freecorps Fiscal, vigente em ${date}`,
+    subject: immediate
+      ? `Nova versão da política de privacidade da Freecorps Fiscal, vigente desde ${date}`
+      : `Nova versão da política de privacidade da Freecorps Fiscal, vigente em ${date}`,
     text: [
-      `A política de privacidade da Freecorps Fiscal tem uma versão nova, publicada em ${brasiliaDate(notice.since)}, que passa a valer em ${date}. Até lá, vale a versão anterior.`,
+      immediate
+        ? `A política de privacidade da Freecorps Fiscal tem uma versão nova, publicada em ${published} e vigente desde então, por exigência legal ou de segurança.`
+        : `A política de privacidade da Freecorps Fiscal tem uma versão nova, publicada em ${published}, que passa a valer em ${date}. A página da versão diz qual versão vale até lá.`,
       "",
       `Leia a versão nova: ${link}`,
       "",
-      "A política vale para todos que usam o serviço e não pede aceite. A página mostra também as versões anteriores.",
+      "A política vale para todos que usam o serviço e não pede aceite. A página mostra também as outras versões.",
       "",
       `Você recebe este e-mail por ser proprietário ou administrador da organização ${notice.organization}.`,
     ].join("\n"),

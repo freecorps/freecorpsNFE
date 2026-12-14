@@ -547,21 +547,21 @@ existiam têm até 12/01/2027, meia-noite de Brasília, para aceitar.
 
 - **Aviso da política de privacidade (#753).** A seção 9 da política promete
   o mesmo aviso, com 30 dias, a uma mudança no tratamento. A mesma chamada a
-  `start` abre uma segunda varredura, com as mesmas tabelas, lotes, canal e
-  regras, para a versão mais nova de `PRIVACY_POLICY_ARCHIVE` que ainda não
-  vale e cujo arquivo não registra `noticeWaived`, o motivo de o mantenedor
-  dispensar o e-mail (uma correção que não muda o tratamento, por exemplo):
-  uma correção dispensada publicada depois não cancela o aviso de uma mudança
-  anterior que ainda espera a vigência. A política não é aceita:
-  toda organização aberta com proprietário ou administrador ativo recebe,
-  tenha ou não aceitado os termos. As linhas levam `subject:
+  `start` abre, com as mesmas tabelas, lotes, canal e regras, uma varredura
+  para cada versão de `PRIVACY_POLICY_ARCHIVE` cujo aviso ainda é devido: a
+  que ainda não vale, ou que vale desde o dia da publicação (mudança exigida
+  por lei ou segurança, `shortNotice`, avisada nesse dia), e cujo arquivo não
+  registra `noticeWaived`, o motivo de o mantenedor dispensar o e-mail (uma
+  correção que não muda o tratamento, por exemplo). Cada versão tem a sua
+  varredura, então nem uma versão mais nova nem uma correção dispensada
+  cancelam o aviso de uma mudança anterior que ainda espera a vigência. Uma
+  versão que já vale, fora do dia da publicação, não é avisada. A política não
+  é aceita: toda organização aberta com proprietário ou administrador ativo
+  recebe, tenha ou não aceitado os termos. As linhas levam `subject:
   "privacy-policy"`, a mensagem traz a data de publicação, a de vigência e o
-  link `/privacidade`, e o coletor local usa o tipo `privacy-policy`. O
-  desfecho volta em `privacyPolicy` na resposta de `start` e em
-  `termsOfUseNotice.privacyPolicy` no recibo. Uma versão mais nova publicada
-  antes do envio, sem `noticeWaived`, encerra a varredura da anterior sem
-  mandar; a dela começa na publicação seguinte. Uma versão que já vale não é
-  avisada. O campo `subject` e o tipo `privacy-policy` do coletor ampliam o
+  link `/privacidade/<versão>`, e o coletor local usa o tipo `privacy-policy`.
+  O desfecho da versão mais nova devida volta em `privacyPolicy` na resposta
+  de `start` e em `termsOfUseNotice.privacyPolicy` no recibo. O campo `subject` e o tipo `privacy-policy` do coletor ampliam o
   schema: depois de gravados, um código anterior à #753 não publica mais.
 
 ### Aviso dos termos: linhas presas
@@ -585,8 +585,10 @@ delas (`rows`), em qualquer estado, com `organizationId`, `state`,
 `recipients` e `withheld`, das que barraram mais destinatários para as que
 barraram menos; além das 100, não há página seguinte. `version` aceita
 outra versão; sem ela, vale a vigente. Para o aviso da política, passe
-`"subject":"privacy-policy"` (sem `version`, vale a mais nova não
-dispensada), em `status` e em `resumePending`. Depois da vigência,
+`"subject":"privacy-policy"` em `status` (sem `version`, vale a mais nova
+não dispensada, ainda que outra anterior também esteja em envio; passe
+`version` para ela) e em `resumePending`, que retoma todas as versões cujo
+aviso ainda é devido. Depois da vigência,
 `resumePending` da política não retoma nada: as linhas `pending` que sobrarem
 ficam assim em `status`, sem envio, porque o aviso já não tem efeito.
 

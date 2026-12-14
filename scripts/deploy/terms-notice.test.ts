@@ -60,5 +60,15 @@ describe("aviso dos termos de uso depois da publicação (#594)", () => {
     expect(
       await startTermsOfUseNotice(async () => ({ ...none, privacyPolicy: none }), out),
     ).toEqual({ state: "none", version: null, privacyPolicy: { state: "none", version: null } });
+    // A deployment older than #753 has no policy notice; a malformed answer is a failure.
+    expect(
+      await startTermsOfUseNotice(async () => ({ version: "1.0", outcome: "done" }), out),
+    ).toEqual({ state: "done", version: "1.0", privacyPolicy: { state: "none", version: null } });
+    expect(
+      await startTermsOfUseNotice(
+        async () => ({ version: "1.0", outcome: "done", privacyPolicy: { outcome: "?" } }),
+        out,
+      ),
+    ).toEqual({ state: "done", version: "1.0", privacyPolicy: { state: "failed", version: null } });
   });
 });

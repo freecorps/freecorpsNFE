@@ -376,7 +376,8 @@ e 11/01/2027, e a 1.4 desde 12/01/2027.
    vigência (`effective`) a `PRIVACY_POLICY_ARCHIVE` e trocar
    `PRIVACY_POLICY_VERSION`, com a linha da tabela acima. `effective` fica
    pelo menos 30 dias depois de `since`; uma mudança exigida por lei ou
-   segurança pode valer antes, com o motivo em `shortNotice`.
+   segurança pode valer antes, com o motivo em `shortNotice`, e o e-mail sai
+   no dia da publicação.
    `apps/console/src/terms/privacy-policy.test.tsx` recusa a versão com menos
    de 30 dias sem motivo.
 3. Uma correção que não muda o tratamento fica só no histórico (seção 9):
@@ -425,9 +426,10 @@ e-mail de contas desligado, nada é registrado nem enviado. Detalhes em
 
 O aviso da política (#753) segue o mesmo caminho, canal e regras, com três
 diferenças: vai a toda organização aberta com proprietário ou administrador
-ativo, porque a política não é aceita; avisa a versão mais nova entre as que
-ainda não valem e não têm `noticeWaived`; e a mensagem traz a data de
-publicação, a de vigência (`effective`) e o link para `/privacidade`. A 1.4,
+ativo, porque a política não é aceita; avisa cada versão sem `noticeWaived`
+que ainda não vale, ou que vale desde o dia da publicação, nesse dia; e a
+mensagem traz a data de publicação, a de vigência (`effective`) e o link para
+`/privacidade/<versão>`. A 1.4,
 versão mais nova quando o envio entrou, tem `noticeWaived` (#788), então a
 primeira política avisada por e-mail será a próxima. Detalhes em
 [ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md#termos-de-uso).
