@@ -137,6 +137,19 @@ os objetos de resposta são estritos, o SDK 0.2.0 recusa com
 completa, inclusive de versões anteriores, que passam a trazer
 `payment: null`; o SDK 0.3.0 embute o campo.
 
+Depois da publicação, o 9.0.0 ganhou a operação `deleteWebhookEndpoint`
+(`POST /v1/webhook-endpoints/{endpointId}/delete`), que exclui um destino de
+webhook ([WEBHOOKS.md](../plataforma/WEBHOOKS.md#exclusão)). Operação nova
+cabe no major publicado; nenhuma operação existente mudou. O método
+`client.webhooks.deleteEndpoint` está no SDK 0.3.1, ainda não publicado, e o
+`sdk:compat` classifica a mudança como aditiva; com a 0.3.0, chame a rota por
+`fetch`. O cadastro de destino passou a aceitar `Idempotency-Key` opcional,
+sem mudar o OpenAPI publicado: a 0.3.0 já a envia quando recebe
+`{ idempotencyKey }` nas opções. Mudança de comportamento: uma chave fora do
+formato (8 a 128 caracteres alfanuméricos, `_` ou `-`), antes ignorada no
+cadastro, agora é recusada com 400 `INVALID_REQUEST` e `reason`
+`IDEMPOTENCY_KEY_INVALID`, sem criar o destino.
+
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os
 tipos TypeScript. `documents.ts` conserva a projeção explícita do modelo fiscal,

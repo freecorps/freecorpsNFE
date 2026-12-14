@@ -1,7 +1,7 @@
 import { environmentNames, useDeployment, type ProductEnvironment } from "../lib/deployment";
 import { useProductEnvironment } from "../lib/product-environment";
 import { UsageErrorNotice, isUsageCode } from "../billing/usage-errors";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import type { FunctionReturnType } from "convex/server";
@@ -87,6 +87,7 @@ const invalidRequest = {
   rotate: "Escolha uma das janelas de coexistência da lista, de zero a 24 horas.",
   test: "Ative o destino antes de enviar um teste.",
   retry: "Este reenvio não foi aceito. Recarregue a página e tente novamente.",
+  remove: "A exclusão não foi aceita. Recarregue a página e tente novamente.",
 } as const;
 type WebhookAction = keyof typeof invalidRequest;
 export function webhookError(error: unknown, action: WebhookAction) {
@@ -97,7 +98,8 @@ export function webhookError(error: unknown, action: WebhookAction) {
     error,
     {
       ENDPOINT_CHANGED: "O destino mudou. Confira os dados e tente novamente.",
-      ENDPOINT_LIMIT: "Esta empresa atingiu o limite de 20 destinos por ambiente.",
+      ENDPOINT_LIMIT:
+        "Esta empresa atingiu o limite de destinos neste ambiente: 20 ativos e 50 cadastrados. Desative ou exclua um destino que não usa mais.",
       ROTATION_IN_PROGRESS: "Aguarde o fim da coexistência antes de uma nova rotação.",
       RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
       INVALID_REQUEST: invalidRequest[action],
@@ -262,6 +264,19 @@ function EndpointList({
     });
   }
   const [creating, setCreating] = useState(false);
+  // The destination being deleted, then deleted: while the server answers, the list may lose it
+  // before the selection is cleared, and that is not an unavailable destination.
+  const [removal, setRemoval] = useState<Removal | null>(null);
+  function onRemoval(next: Removal | null) {
+    setRemoval(next);
+    if (next?.done) setSelected();
+  }
+  // The detail, its button and its dialog leave with the deleted destination: the focus goes to
+  // the notice that says what happened.
+  const removedNotice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (removal?.done) removedNotice.current?.focus();
+  }, [removal]);
   const endpoint = endpoints?.find((e) => e.id === selected);
   // Same rule the server applies when the endpoint is saved and before each delivery.
   const available = webhookEvents.filter((e) => grant.scopes.includes(webhookEventScope(e)));
@@ -279,6 +294,7 @@ function EndpointList({
           aria-pressed={selected === e.id}
           onClick={() => {
             setCreating(false);
+            setRemoval(null);
             setSelected(e.id);
           }}
         >
@@ -310,6 +326,7 @@ function EndpointList({
             aria-describedby={eventsBlocker ? "webhook-events-blocker" : undefined}
             onClick={() => {
               setSelected();
+              setRemoval(null);
               setCreating(true);
             }}
           >
@@ -326,6 +343,14 @@ function EndpointList({
                 Editar o acesso em Empresas e acesso
               </SectionLink>
             </DisabledReason>
+          </div>
+        ) : null}
+        {removal?.done ? (
+          <div ref={removedNotice} tabIndex={-1} className="gestao-body">
+            <Callout tone="success" role="status">
+              Destino {removal.name} excluído. Ele não recebe mais eventos e as entregas pendentes
+              não serão enviadas.
+            </Callout>
           </div>
         ) : null}
         <DataTable
@@ -351,7 +376,7 @@ function EndpointList({
           close={() => setCreating(false)}
         />
       ) : null}
-      {selected && !endpoint ? (
+      {selected && !endpoint && selected !== removal?.id ? (
         <Callout tone="warning" role="alert">
           Destino indisponível para esta empresa e projeto.
         </Callout>
@@ -363,11 +388,13 @@ function EndpointList({
           endpoint={endpoint}
           scope={scope}
           available={available}
+          onRemoval={onRemoval}
         />
       ) : null}
     </>
   );
 }
+type Removal = { id: Id<"webhookEndpoints">; name: string; done: boolean };
 type Scope = {
   organizationId: Id<"organizations">;
   projectId: Id<"projects">;
@@ -524,23 +551,27 @@ export function EndpointForm({
     </Card>
   );
 }
-function EndpointDetail({
+export function EndpointDetail({
   org,
   endpoint,
   scope,
   available,
+  onRemoval,
 }: {
   org: Organization;
   endpoint: Endpoint;
   scope: Scope;
   available: readonly WebhookEventType[];
+  onRemoval: (removal: Removal | null) => void;
 }) {
   const test = useMutation(api.webhooks.test),
-    update = useMutation(api.webhooks.update);
+    update = useMutation(api.webhooks.update),
+    remove = useMutation(api.webhooks.remove);
   const [editing, setEditing] = useState(false),
     [rotating, setRotating] = useState(false),
     [notice, setNotice] = useState(""),
-    [confirmOff, setConfirmOff] = useState(false);
+    [confirmOff, setConfirmOff] = useState(false),
+    [confirmRemove, setConfirmRemove] = useState(false);
   // The refusal is read for the action that ran: the test and the switch refuse different fields.
   const acting = useRef<WebhookAction>("test");
   const { busy, error, run, clearError } = useAsyncAction((failure) =>
@@ -570,6 +601,25 @@ function EndpointDetail({
         }),
       { quiet: endpoint.active !== false },
     );
+  }
+  /**
+   * The list hears about the deletion before and after it: the subscription drops the destination
+   * as soon as the server commits, which unmounts this detail, so the result is not left to it.
+   */
+  async function removeEndpoint() {
+    setNotice("");
+    acting.current = "remove";
+    const removal = { id: endpoint.id, name: endpoint.name };
+    onRemoval({ ...removal, done: false });
+    const failure = await run(
+      async () => {
+        await remove({ endpointId: endpoint.id, expectedVersion: endpoint.version });
+        onRemoval({ ...removal, done: true });
+      },
+      { quiet: true },
+    );
+    if (failure) onRemoval(null);
+    return failure;
   }
   const testReason = endpoint.active ? "" : "Ative o destino para enviar um teste.";
   return (
@@ -620,6 +670,16 @@ function EndpointDetail({
             >
               {endpoint.active ? "Desativar destino" : "Ativar destino"}
             </Button>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => {
+                clearError();
+                setConfirmRemove(true);
+              }}
+            >
+              Excluir destino
+            </Button>
           </div>
           {testReason ? (
             <DisabledReason id={`test-${endpoint.id}`}>{testReason}</DisabledReason>
@@ -651,6 +711,17 @@ function EndpointDetail({
         cancelLabel="Manter ativo"
         busyLabel="Desativando…"
         onConfirm={() => act("toggle")}
+        returnFocusTo={() => area.current}
+      />
+      <ConfirmDialog
+        open={confirmRemove}
+        onOpenChange={setConfirmRemove}
+        title={`Excluir ${endpoint.name}?`}
+        description="O destino para de receber eventos, as entregas pendentes não serão enviadas e o segredo de assinatura é apagado. A exclusão não pode ser desfeita; o histórico de entregas continua na auditoria e na API."
+        confirmLabel="Excluir destino"
+        cancelLabel="Manter destino"
+        busyLabel="Excluindo…"
+        onConfirm={removeEndpoint}
         returnFocusTo={() => area.current}
       />
       <DeliveryHistory org={org} endpointId={endpoint.id} />

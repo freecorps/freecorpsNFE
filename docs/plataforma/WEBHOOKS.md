@@ -206,10 +206,48 @@ antes de cada envio. Revogar e conceder novamente não ressuscita um destino
 antigo automaticamente; a edição autorizada atualiza suas concessões. Um envio
 já em trânsito não pode ser recolhido depois de uma revogação.
 
-São permitidos até 20 destinos cadastrados por empresa e ambiente. A mesma
-transação lê no máximo esse conjunto para distribuir o evento. Listagens de
-entregas são paginadas, com até 50 por página. Cadastro, edição, rotação, teste
-e reenvio usam o rate limiter existente. Não há contador global por entrega.
+São permitidos até 20 destinos ativos e 50 não excluídos (ativos ou
+desativados) por empresa e ambiente; passar de um deles, no cadastro ou ao
+reativar um destino, responde `ENDPOINT_LIMIT` (409). O limite de 20 é o custo
+da entrega: a transação do evento lê só os destinos ativos, pelo índice
+`by_companyId_and_environment_and_deletedAt_and_active`, e um destino
+desativado não gera entrega nem conta nele. O de 50 limita o que a listagem
+lê, inclusive os desativados. A métrica de webhook do monitor
+([OBSERVABILITY.md](OBSERVABILITY.md)) lê só os destinos ativos do projeto,
+os que entregam: um desativado ou excluído não esconde a entrega presa de um
+ativo. Excluir um destino libera a vaga nos dois limites. Listagens de entregas são paginadas, com até
+50 por página. Cadastro, edição, exclusão, rotação, teste e reenvio usam o
+rate limiter existente. Não há contador global por entrega.
+
+### Exclusão
+
+`POST /v1/webhook-endpoints/:id/delete`, com `{ expectedVersion }`, ou
+"Excluir destino" no detalhe do console, com confirmação, exclui o destino.
+O endereço público não encaminha `DELETE` (`METHOD_NOT_ALLOWED`), e a rota
+segue o padrão das outras ações sobre um recurso, como a revogação de
+exportação. A exclusão é lógica: o registro fica, com `deletedAt`, porque
+entregas, tentativas e auditoria apontam para ele e o encerramento da
+organização os expurga a partir dele (classe `closure` de
+[RETENTION.md](RETENTION.md)). Na mesma transação o destino é desativado, o
+segredo e o de uma coexistência em curso são apagados e a versão avança. Daí
+em diante:
+
+- nenhuma entrega pendente sai: a reivindicação pausa a entrega com
+  `ACCESS_REVOKED` antes da rede, e a conferência imediatamente antes do envio
+  recusa a tentativa já em andamento, cuja versão do destino ficou para trás;
+- eventos novos não criam entrega para ele;
+- a listagem não o mostra, e a leitura, a edição, a rotação e o teste
+  respondem `NOT_FOUND`;
+- o histórico de entregas continua em `GET /v1/webhook-deliveries?endpointId=...`
+  para quem gere o projeto; o reenvio responde `OPERATION_CONFLICT`;
+- a auditoria registra `webhook.deleted`.
+
+Repetir a exclusão de um destino já excluído devolve o mesmo destino
+(`active: false`), sem erro, mesmo com a versão lida antes. Outra versão de um
+destino ainda não excluído responde `ENDPOINT_CHANGED`. A exclusão exige
+`webhooks:manage` como a edição; outra organização, outro projeto ou empresa
+fora da concessão recebem `NOT_FOUND`. Em custódia fria ela responde
+`ORGANIZATION_ARCHIVED`.
 
 Segredos aleatórios de 256 bits aparecem somente na resposta de criação ou
 rotação. O banco guarda AES-GCM, com ID do destino e versão como dados
@@ -383,19 +421,33 @@ Erros e respostas carregam `requestId`, com `Cache-Control: no-store`.
 | `GET /v1/webhook-endpoints?companyId=...`                       | Destinos do projeto e empresa, sem segredos                                 |
 | `GET /v1/webhook-endpoints/:id`                                 | Metadados do destino autorizado                                             |
 | `PATCH /v1/webhook-endpoints/:id`                               | `{ expectedVersion, name, url, events, active }`                            |
+| `POST /v1/webhook-endpoints/:id/delete`                         | `{ expectedVersion }`; devolve o destino excluído, também ao repetir        |
 | `POST /v1/webhook-endpoints/:id/rotate-secret`                  | `{ expectedVersion, overlapMs }`; segredo único                             |
 | `POST /v1/webhook-endpoints/:id/test`                           | `{}` e `Idempotency-Key`, de 8 a 128 caracteres alfanuméricos, `_` ou `-`   |
 | `GET /v1/webhook-deliveries?endpointId=...&limit=20&cursor=...` | `{ items, nextCursor }`, com estado, tentativa, duração, próxima data e IDs |
 | `POST /v1/webhook-deliveries/:id/retry`                         | `{ expectedGeneration }` e `Idempotency-Key`                                |
 
-Criação usa POST sem retry automático. Edição e rotação usam versão esperada,
-portanto uma resposta perdida requer consultar metadados antes de nova ação;
-o segredo não pode ser recuperado. Se a resposta do cadastro se perder,
-confira os destinos existentes antes de cadastrar outro. `Idempotency-Key`
-garante replay apenas nas rotas de teste e reenvio deste módulo; cadastro é
-síncrono e não oferece essa garantia. Teste e reenvio mantêm a identidade quando
-repetidos. Alterar a URL muda as próximas conexões. A seleção de eventos vale
-para novos eventos; entregas existentes preservam o corpo e o destino lógico
+Teste e reenvio exigem `Idempotency-Key`. O cadastro aceita a chave como
+opcional, no mesmo formato, para não quebrar quem já cadastra sem ela; a
+chave fora do formato, antes ignorada, recusa o cadastro com 400
+`INVALID_REQUEST` (`IDEMPOTENCY_KEY_INVALID`). O SDK
+não a exige nem repete o cadastro sozinho. Com a chave, única por projeto, um
+cadastro repetido com o mesmo pedido (empresa, ambiente, nome, URL e eventos,
+em qualquer ordem) devolve o mesmo destino e o segredo daquele cadastro,
+decifrado do registro, sem criar outro destino nem outro segredo; a
+repetição confere o acesso atual antes de responder. Outro pedido com a
+mesma chave responde `IDEMPOTENCY_CONFLICT`. Depois de rotacionar ou excluir
+o destino, a repetição responde `ENDPOINT_CHANGED`: o segredo de uma rotação
+só aparece na resposta dela. A mesma chave em outro projeto cria o destino
+daquele projeto. Sem a chave, cada cadastro cria um destino; se a resposta
+se perder, confira os destinos existentes antes de cadastrar outro. A
+descrição de `createWebhookEndpoint` no OpenAPI 9.0.0 publicado não cita a
+chave: mudar uma operação publicada pede major novo
+([SDK.md](../v1.0/SDK.md#versionamento)). Edição, exclusão e rotação usam
+versão esperada, portanto uma resposta perdida requer consultar metadados
+antes de nova ação; o segredo da rotação não pode ser recuperado. Teste e
+reenvio mantêm a identidade quando repetidos. Alterar a URL muda as próximas
+conexões. A seleção de eventos vale para novos eventos; entregas existentes preservam o corpo e o destino lógico
 escolhido ao criar a outbox. Desativar o destino pausa entregas pendentes.
 
 No console, abra `/app/:organizacao/developer/webhooks/:projeto` e escolha a
@@ -403,8 +455,9 @@ empresa. O seletor lista todas as empresas concedidas ao projeto; as que não
 têm `webhooks:manage` ou o ambiente escolhido aparecem marcadas e,
 selecionadas, explicam o que falta, com link para Empresas e acesso. Sem nenhum
 evento assinável, "Novo destino" fica indisponível e o motivo indica os
-escopos dos eventos (documentos, emissão ou captura). Desativar um destino
-pede confirmação; o segredo de criação ou rotação tem botão Copiar e aviso de
+escopos dos eventos (documentos, emissão ou captura). Desativar e excluir um
+destino pedem confirmação; depois da exclusão o detalhe fecha e a lista diz
+que o destino foi excluído. O segredo de criação ou rotação tem botão Copiar e aviso de
 uso único. Para uma empresa com a captura fiscal liberada, o campo "Ambiente"
 escolhe Sandbox ou Produção (`?env=`), com os mesmos nomes das outras telas, e
 o selo do cartão diz o ambiente dos destinos mostrados.
@@ -428,8 +481,8 @@ passam por um caminho próprio (`keptWebhookAccess` e `keptEndpointAccess`, em
 `lib/webhookAccess.ts`), que confere chave ou membro, projeto ativo, empresa
 e a concessão com `webhooks:manage` no ambiente, sem a recusa do arquivo e
 sem ler dado fiscal. O `PATCH` que liga o destino ou muda outro campo, a
-leitura de um destino (`GET /v1/webhook-endpoints/:id`), o teste, as entregas
-e o reenvio respondem `ORGANIZATION_ARCHIVED` (409). As demais rotas da API
+leitura de um destino (`GET /v1/webhook-endpoints/:id`), a exclusão, o teste,
+as entregas e o reenvio respondem `ORGANIZATION_ARCHIVED` (409). As demais rotas da API
 continuam recusadas por `companyScopeAccess`, que não perde a recusa: uma
 repetição idempotente responde o arquivo antes de ler o registro. Uma chave de
 outra organização não alcança esse caminho e recebe `NOT_FOUND`.

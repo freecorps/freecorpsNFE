@@ -301,6 +301,8 @@ export const ARCHIVE_TEXT_UNRELATED = [
   "stripeEvents.reversal.id",
   "stripeEvents.reversal.paymentIntentId",
   "stripeEvents.stripeEventId",
+  // The client's Idempotency-Key of a webhook destination's REST creation.
+  "webhookEndpoints.idempotencyKey",
 ] as const;
 
 /** Field names that suggest an ID, a key composed with IDs or a JSON payload that may carry one. */

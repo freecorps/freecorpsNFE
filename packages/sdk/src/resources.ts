@@ -329,6 +329,12 @@ export interface WebhooksResource {
     params: Params<"rotateWebhookSecret">,
     options?: CallOptions,
   ) => Promise<ResponseOf<"rotateWebhookSecret">>;
+  /** `POST /v1/webhook-endpoints/{endpointId}/delete` · `deleteWebhookEndpoint` · retry never */
+  readonly deleteEndpoint: (
+    endpointId: string,
+    params: Params<"deleteWebhookEndpoint">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"deleteWebhookEndpoint">>;
   /** `POST /v1/webhook-endpoints/{endpointId}/test` · `testWebhookEndpoint` · retry idempotent */
   readonly testEndpoint: (
     endpointId: string,
@@ -740,6 +746,13 @@ export const resourceOperations = {
     },
     rotateSecret: {
       operation: "rotateWebhookSecret",
+      path: ["endpointId"],
+      query: [],
+      params: true,
+      transfer: false,
+    },
+    deleteEndpoint: {
+      operation: "deleteWebhookEndpoint",
       path: ["endpointId"],
       query: [],
       params: true,

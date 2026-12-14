@@ -27,11 +27,23 @@ export async function webhookAccess(ctx: QueryCtx, scope: WebhookScope, keyHash?
   await projectAccess(ctx, { ...scope, task: { scope: "webhooks:manage" } });
   return user._id;
 }
-export async function endpointAccess(ctx: QueryCtx, id: Id<"webhookEndpoints">, keyHash?: string) {
+/**
+ * `deleted: "kept"` reaches a deleted destination too: its delivery history stays readable and a
+ * repeated deletion answers the same result. Every other caller sees a deleted destination as
+ * `NOT_FOUND`, after the access checks, so only who could manage it learns it is gone.
+ */
+type DeletedEndpoint = { deleted?: "kept" };
+export async function endpointAccess(
+  ctx: QueryCtx,
+  id: Id<"webhookEndpoints">,
+  keyHash?: string,
+  options: DeletedEndpoint = {},
+) {
   const endpoint = await ctx.db.get("webhookEndpoints", id);
   if (!endpoint) return deny("NOT_FOUND");
   if (!keyHash) await requireInsider(ctx, endpoint.organizationId);
   const actor = await webhookAccess(ctx, endpoint, keyHash);
+  if (endpoint.deletedAt !== undefined && options.deleted !== "kept") return deny("NOT_FOUND");
   return { endpoint, actor };
 }
 /**
@@ -102,7 +114,9 @@ export async function keptEndpointAccess(
   if (!keyHash) await requireInsider(ctx, endpoint.organizationId);
   if (!(await inCustody(ctx, endpoint.organizationId)))
     return { ...(await endpointAccess(ctx, id, keyHash)), custody: false };
-  return { endpoint, actor: await custodyAccess(ctx, endpoint, keyHash), custody: true };
+  const actor = await custodyAccess(ctx, endpoint, keyHash);
+  if (endpoint.deletedAt !== undefined) return deny("NOT_FOUND");
+  return { endpoint, actor, custody: true };
 }
 export async function subscribedAccess(
   ctx: QueryCtx,
@@ -130,7 +144,8 @@ export async function endpointAllowed(
   endpoint: Doc<"webhookEndpoints">,
   type: string,
 ) {
-  if (!endpoint.active) return false;
+  // Deletion also switches the destination off; both are checked before each send.
+  if (!endpoint.active || endpoint.deletedAt !== undefined) return false;
   try {
     const notice = type === RELEASE_WITHDRAWN_EVENT;
     const { project, grant } = await projectAccess(ctx, {

@@ -70,9 +70,10 @@ Quando o pedido é recusado pela forma, `reason` diz qual verificação o recuso
 | Chamadas REST por organização       | 120 por minuto                |
 | Novas reservas de importação        | 20 por minuto por organização |
 | Arquivos por reserva                | 20 XMLs, até 2 MiB cada       |
-| Destinos de webhook                 | 20 por empresa e ambiente     |
+| Destinos de webhook ativos          | 20 por empresa e ambiente     |
+| Destinos de webhook não excluídos   | 50 por empresa e ambiente     |
 | Criar destino de webhook            | 10 por minuto por projeto     |
-| Editar ou desativar um destino      | 10 por minuto por destino     |
+| Editar, desativar ou excluir        | 10 por minuto por destino     |
 | Rotacionar o segredo de um destino  | 3 por minuto por destino      |
 | Enviar teste sintético a um destino | 5 por minuto por destino      |
 | Reenviar entregas de um destino     | 5 por minuto por destino      |
@@ -89,7 +90,7 @@ Quando o pedido é recusado pela forma, `reason` diz qual verificação o recuso
 
 Fora delas, o envio dos bytes e os downloads por ticket também respondem `RATE_LIMITED`, com `Retry-After`, depois de 30 tickets desconhecidos ou vencidos por minuto vindos do mesmo endereço.
 
-Uma reserva com mais de 20 arquivos ou com um arquivo declarado acima de 2 MiB responde `INVALID_REQUEST`, antes de qualquer envio. Bytes enviados acima de 2 MiB respondem `FILE_TOO_LARGE`, e bytes diferentes do tamanho ou do SHA-256 declarados, `INVALID_FILE`. O 21º destino de webhook da empresa no ambiente responde `ENDPOINT_LIMIT`, o quarto reenvio manual da mesma entrega, `OPERATION_CONFLICT`, e um corpo acima de 8 KiB numa rota de webhook, `FILE_TOO_LARGE`; nas outras rotas, o corpo JSON vai até 16 KiB. Cada ambiente tem o próprio saldo de cota, e o sandbox não gasta a cota de produção. Limites de tamanho de cada campo estão no OpenAPI.
+Uma reserva com mais de 20 arquivos ou com um arquivo declarado acima de 2 MiB responde `INVALID_REQUEST`, antes de qualquer envio. Bytes enviados acima de 2 MiB respondem `FILE_TOO_LARGE`, e bytes diferentes do tamanho ou do SHA-256 declarados, `INVALID_FILE`. O 21º destino de webhook ativo da empresa no ambiente, no cadastro ou ao reativar um destino, e o 51º não excluído respondem `ENDPOINT_LIMIT`, o quarto reenvio manual da mesma entrega, `OPERATION_CONFLICT`, e um corpo acima de 8 KiB numa rota de webhook, `FILE_TOO_LARGE`; nas outras rotas, o corpo JSON vai até 16 KiB. Cada ambiente tem o próprio saldo de cota, e o sandbox não gasta a cota de produção. Limites de tamanho de cada campo estão no OpenAPI.
 
 A captura em Produção exige plano vigente com cotas de consultas (ou notas, no Essencial) e bytes.
 O plano Sandbox não inclui a Produção. Se faltar esse plano, o pedido de nova consulta

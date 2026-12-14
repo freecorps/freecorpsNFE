@@ -17,6 +17,7 @@ import { activeTerm } from "./lib/planTerms";
 import { archiveStatus } from "./lib/coldArchiveCore";
 import { UNGUARDED_CLOSURE_FROM } from "./lib/unguardedClosure";
 import { stopMonitorChain } from "./lib/monitorChain";
+import { MAX_ENDPOINTS } from "./lib/webhookValues";
 
 // Rows removed per transaction. Each batch continues through the scheduler until nothing is left.
 const BATCH = 200;
@@ -345,11 +346,20 @@ export const revoke = internalMutation({
         .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
         .paginate(page);
       result = companies;
+      // Only the active destinations, at most MAX_ENDPOINTS per environment: deleted and
+      // inactive ones already send nothing, and reading them would have no bound.
       for (const company of companies.page)
-        for await (const endpoint of ctx.db
-          .query("webhookEndpoints")
-          .withIndex("by_companyId_and_environment", (q) => q.eq("companyId", company._id)))
-          if (endpoint.active)
+        for (const env of ["sandbox", "production"] as const)
+          for (const endpoint of await ctx.db
+            .query("webhookEndpoints")
+            .withIndex("by_companyId_and_environment_and_deletedAt_and_active", (q) =>
+              q
+                .eq("companyId", company._id)
+                .eq("environment", env)
+                .eq("deletedAt", undefined)
+                .eq("active", true),
+            )
+            .take(MAX_ENDPOINTS))
             await ctx.db.patch("webhookEndpoints", endpoint._id, {
               active: false,
               version: endpoint.version + 1,
@@ -499,7 +509,9 @@ async function purgeBatch(ctx: MutationCtx, organizationId: Id<"organizations">,
               (n) =>
                 ctx.db
                   .query("webhookEndpoints")
-                  .withIndex("by_companyId_and_environment", (q) => q.eq("companyId", company._id))
+                  .withIndex("by_companyId_and_environment_and_deletedAt_and_active", (q) =>
+                    q.eq("companyId", company._id),
+                  )
                   .take(n),
               parent("webhookEndpoints", (endpoint) => [
                 () =>

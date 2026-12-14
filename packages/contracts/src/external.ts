@@ -1496,6 +1496,12 @@ export const routes = {
     object({ endpoint, secret: text }),
     "webhooks:manage",
   ),
+  deleteWebhookEndpoint: w(
+    "/v1/webhook-endpoints/{endpointId}/delete",
+    post(endpointPath, object({ expectedVersion: positive })),
+    endpoint,
+    "webhooks:manage",
+  ),
   testWebhookEndpoint: w(
     "/v1/webhook-endpoints/{endpointId}/test",
     post(endpointPath, empty),

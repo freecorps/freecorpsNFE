@@ -20,7 +20,7 @@ async function clearIncompleteMonitor(h, scope, logicalKey) {
   const fields = { projectId: scope.projectId, companyId: scope.companyId, environment: "sandbox" };
   const endpoints = await h.rows(
     "webhookEndpoints",
-    "by_projectId_and_companyId_and_environment",
+    "by_projectId_and_companyId_and_environment_and_deletedAt_active",
     fields,
     21,
   );
@@ -243,7 +243,7 @@ export async function prepareMonitorFixtures(h, state, membership, save) {
     );
     const endpoints = await h.rows(
       "webhookEndpoints",
-      "by_projectId_and_companyId_and_environment",
+      "by_projectId_and_companyId_and_environment_and_deletedAt_active",
       { projectId, companyId: s.companyId, environment: "sandbox" },
       20,
     );
@@ -626,7 +626,7 @@ export async function monitorDrill(h, state, save, sampleMode) {
     const endpoint = (
       await h.rows(
         "webhookEndpoints",
-        "by_projectId_and_companyId_and_environment",
+        "by_projectId_and_companyId_and_environment_and_deletedAt_active",
         { projectId: m.projectId, companyId: s.companyId, environment: "sandbox" },
         1,
       )
@@ -685,7 +685,7 @@ export async function monitorDrill(h, state, save, sampleMode) {
       );
       const endpoints = await h.rows(
         "webhookEndpoints",
-        "by_projectId_and_companyId_and_environment",
+        "by_projectId_and_companyId_and_environment_and_deletedAt_active",
         { projectId, companyId: s.companyId, environment: "sandbox" },
         20,
       );

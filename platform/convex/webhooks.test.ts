@@ -6,6 +6,7 @@ import schema from "./schema";
 import { internal, api } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { emitEvent } from "./lib/webhookOutbox";
+import { defaultThresholds, operationalMetrics } from "./lib/operationalMetrics";
 import { pools } from "./lib/operationCore";
 import { verifyWebhook, webhookEvents } from "../../packages/contracts/src/webhooks";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
@@ -678,7 +679,11 @@ it("authorizes humans at the backend and refuses viewers, unassigned developers 
     await expect(
       client.mutation(api.webhooks.test, { endpointId: e.endpoint.id, key: "denied-synthetic" }),
     ).rejects.toThrow();
+    await expect(
+      client.mutation(api.webhooks.remove, { endpointId: e.endpoint.id, expectedVersion: 1 }),
+    ).rejects.toThrow();
   }
+  expect(await owner.query(api.webhooks.list, args)).toHaveLength(1);
   await f.t.run((ctx) => ctx.db.patch("memberships", owner.membershipId, { state: "removed" }));
   await expect(owner.query(api.webhooks.list, args)).rejects.toThrow();
 });
@@ -745,8 +750,17 @@ it("fans document events to granted projects but isolates import events and deli
   });
   other.scope.organizationId = f.scope.organizationId;
   other.scope.companyId = f.scope.companyId;
+  // Same company, same body and same Idempotency-Key as `e`, in another project: its own destination.
   const e2 = await other.create();
+  expect(e2.endpoint.id).not.toBe(e.endpoint.id);
   expect((await other.rest(`/v1/webhook-endpoints/${e.endpoint.id}`)).status).toBe(404);
+  expect(
+    (
+      await other.rest(`/v1/webhook-endpoints/${e.endpoint.id}/delete`, "POST", {
+        expectedVersion: 1,
+      })
+    ).status,
+  ).toBe(404);
   await f.t.run(async (ctx) => {
     const base = {
       organizationId: f.scope.organizationId,
@@ -1051,6 +1065,7 @@ it("answers a person of another organization as if the endpoint or delivery did 
       overlapMs: 0,
     }),
     client.mutation(api.webhooks.test, { endpointId, key: "outsider-key-1" }),
+    client.mutation(api.webhooks.remove, { endpointId, expectedVersion: endpoint.version }),
     client.mutation(api.webhooks.retry, {
       deliveryId,
       expectedGeneration: 0,
@@ -1081,5 +1096,369 @@ it("recovers a delivery dispatched before the pool job was recorded as before (#
     recoveries: 1,
     code: "DELIVERY_UNCERTAIN",
     generation: current.generation + 1,
+  });
+});
+
+type Rest = Awaited<ReturnType<typeof fixture>>["rest"];
+async function errorCode(response: Response) {
+  return `${response.status} ${((await response.json()) as { error: { code: string } }).error.code}`;
+}
+const body = {
+  name: "Destino sintético",
+  url: "https://receiver.example.com/webhook",
+  events: ["document.received", "document.updated"],
+};
+/** Creates through REST with its own key, so each call is a distinct destination. */
+async function created(rest: Rest, companyId: string, key: string = crypto.randomUUID()) {
+  const response = await rest("/v1/webhook-endpoints", "POST", { companyId, ...body }, key);
+  expect(response.status).toBe(200);
+  return (await response.json()).data as {
+    endpoint: { id: Id<"webhookEndpoints">; version: number; active: boolean };
+    secret: string;
+  };
+}
+/** Copies of a destination written straight to the table: the REST creation is rate limited. */
+async function copies(
+  f: Awaited<ReturnType<typeof fixture>>,
+  from: Id<"webhookEndpoints">,
+  count: number,
+  active: boolean,
+) {
+  return f.t.run(async (ctx) => {
+    const {
+      _id,
+      _creationTime,
+      idempotencyKey: _key,
+      requestHash: _hash,
+      ...fields
+    } = (await ctx.db.get("webhookEndpoints", from))!;
+    const ids: Id<"webhookEndpoints">[] = [];
+    for (let n = 0; n < count; n++)
+      ids.push(await ctx.db.insert("webhookEndpoints", { ...fields, active }));
+    return ids;
+  });
+}
+it("excluir tira o destino da lista e da leitura, preserva o histórico e repetir devolve o mesmo destino", async () => {
+  const f = await fixture(),
+    e = await f.create(),
+    path = `/v1/webhook-endpoints/${e.endpoint.id}`;
+  const d = await f.event(e.endpoint.id);
+  await f.run(d._id);
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(await errorCode(await f.rest(`${path}/delete`, "POST", { expectedVersion: 7 }))).toBe(
+    "409 ENDPOINT_CHANGED",
+  );
+  expect(await errorCode(await f.rest(`${path}/delete`, "POST", {}))).toBe("400 INVALID_REQUEST");
+  const first = await f.rest(`${path}/delete`, "POST", { expectedVersion: 1 });
+  expect(first.status).toBe(200);
+  const deleted = (await first.json()).data;
+  expect(deleted).toMatchObject({ id: e.endpoint.id, active: false, version: 2 });
+  // Repeating, even with the version read before, answers the deleted destination again.
+  const again = await f.rest(`${path}/delete`, "POST", { expectedVersion: 1 });
+  expect(again.status).toBe(200);
+  expect((await again.json()).data).toEqual(deleted);
+  const owner = await person(f.t, f.scope.organizationId, "owner");
+  expect(
+    await owner.mutation(api.webhooks.remove, { endpointId: e.endpoint.id, expectedVersion: 2 }),
+  ).toEqual(deleted);
+  const list = await f.rest(`/v1/webhook-endpoints?companyId=${f.scope.companyId}`);
+  expect((await list.json()).data).toEqual([]);
+  expect(await errorCode(await f.rest(path))).toBe("404 NOT_FOUND");
+  expect(
+    await errorCode(await f.rest(path, "PATCH", { ...body, active: true, expectedVersion: 2 })),
+  ).toBe("404 NOT_FOUND");
+  expect(
+    await errorCode(
+      await f.rest(`${path}/rotate-secret`, "POST", { expectedVersion: 2, overlapMs: 0 }),
+    ),
+  ).toBe("404 NOT_FOUND");
+  expect(await errorCode(await f.rest(`${path}/test`, "POST", {}, "after-delete-1"))).toBe(
+    "404 NOT_FOUND",
+  );
+  // The delivery history stays readable; resending it is refused.
+  const history = await f.rest(`/v1/webhook-deliveries?endpointId=${e.endpoint.id}`);
+  expect((await history.json()).data.items).toMatchObject([{ id: d._id, state: "delivered" }]);
+  expect(
+    await errorCode(
+      await f.rest(
+        `/v1/webhook-deliveries/${d._id}/retry`,
+        "POST",
+        { expectedGeneration: (await f.inspect(d._id)).generation },
+        "after-delete-2",
+      ),
+    ),
+  ).toBe("409 OPERATION_CONFLICT");
+  const stored = (await f.t.run((ctx) => ctx.db.get("webhookEndpoints", e.endpoint.id)))!;
+  expect(stored).toMatchObject({ active: false, secret: "", version: 2 });
+  expect(stored.deletedAt).toBeTypeOf("number");
+  const audit = await f.t.run((ctx) =>
+    ctx.db
+      .query("integrationAudit")
+      .withIndex("by_projectId", (q) => q.eq("projectId", f.scope.projectId))
+      .collect(),
+  );
+  expect(audit.filter((a) => a.action === "webhook.deleted")).toMatchObject([
+    { target: e.endpoint.id },
+  ]);
+});
+it("nenhuma entrega pendente sai depois da exclusão, nem a que já estava em andamento", async () => {
+  const f = await fixture(),
+    e = await f.create(),
+    queued = await f.event(e.endpoint.id),
+    running = await f.event(e.endpoint.id);
+  const claim = await f.t.mutation(internal.webhookDelivery.claim, {
+    deliveryId: running._id,
+    generation: running.generation,
+  });
+  expect(claim).not.toBeNull();
+  expect(
+    (
+      await f.rest(`/v1/webhook-endpoints/${e.endpoint.id}/delete`, "POST", {
+        expectedVersion: 1,
+      })
+    ).status,
+  ).toBe(200);
+  // The worker checks right before the request: the version changed and the destination is off.
+  expect(
+    await f.t.query(internal.webhookDelivery.canSend, {
+      deliveryId: running._id,
+      generation: running.generation,
+      endpointVersion: claim!.endpoint.version,
+      now: Date.now(),
+    }),
+  ).toBe(false);
+  await f.run(queued._id);
+  expect(await f.inspect(queued._id)).toMatchObject({
+    state: "paused",
+    code: "ACCESS_REVOKED",
+    attempts: 0,
+  });
+  // A new event of the company creates no delivery for the deleted destination.
+  await f.t.run((ctx) =>
+    emitEvent(ctx, {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      environment: "sandbox",
+      logicalKey: "document:synthetic:after-delete",
+      type: "document.received",
+      resourceType: "document",
+      resourceId: "synthetic-document",
+      resourceVersion: 1,
+    }),
+  );
+  const deliveries = await f.t.run((ctx) =>
+    ctx.db
+      .query("webhookDeliveries")
+      .withIndex("by_endpointId", (q) => q.eq("endpointId", e.endpoint.id))
+      .collect(),
+  );
+  expect(deliveries).toHaveLength(2);
+  expect(post).not.toHaveBeenCalled();
+});
+it("exclusão nega outra organização, ambiente errado, chave sem escopo e chave sem a empresa", async () => {
+  const f = await fixture(),
+    e = await f.create(),
+    other = await fixture(f.t),
+    path = `/v1/webhook-endpoints/${e.endpoint.id}/delete`;
+  expect(await errorCode(await other.rest(path, "POST", { expectedVersion: 1 }))).toBe(
+    "404 NOT_FOUND",
+  );
+  expect(
+    await errorCode(
+      await f.rest(path, "POST", { expectedVersion: 1 }, "test-key-73", "production"),
+    ),
+  ).toBe("403 ENVIRONMENT_DENIED");
+  const key = (await f.t.run((ctx) => ctx.db.get("apiKeys", f.scope.keyId)))!;
+  await f.t.run((ctx) => ctx.db.patch("apiKeys", key._id, { scopes: ["documents:read"] }));
+  expect(await errorCode(await f.rest(path, "POST", { expectedVersion: 1 }))).toBe(
+    "403 SCOPE_DENIED",
+  );
+  await f.t.run((ctx) => ctx.db.patch("apiKeys", key._id, { scopes: key.scopes, companyIds: [] }));
+  expect(await errorCode(await f.rest(path, "POST", { expectedVersion: 1 }))).toBe("404 NOT_FOUND");
+  const stored = (await f.t.run((ctx) => ctx.db.get("webhookEndpoints", e.endpoint.id)))!;
+  expect(stored).toMatchObject({ active: true, version: 1 });
+  expect(stored.deletedAt).toBeUndefined();
+});
+it("o limite de 20 conta só destinos ativos, na criação e na reativação; excluídos não contam", async () => {
+  const f = await fixture(),
+    first = await created(f.rest, f.scope.companyId);
+  // Five inactive destinations come first in the index: the fan-out must still reach the active.
+  const inactive = await copies(f, first.endpoint.id, 5, false);
+  await copies(f, first.endpoint.id, 18, true);
+  const twentieth = await created(f.rest, f.scope.companyId);
+  expect(twentieth.endpoint.active).toBe(true);
+  const refused = await f.rest(
+    "/v1/webhook-endpoints",
+    "POST",
+    { companyId: f.scope.companyId, ...body },
+    "limit-key-0001",
+  );
+  expect(await errorCode(refused)).toBe("409 ENDPOINT_LIMIT");
+  const reactivate = (id: Id<"webhookEndpoints">) =>
+    f.rest(`/v1/webhook-endpoints/${id}`, "PATCH", { ...body, active: true, expectedVersion: 1 });
+  expect(await errorCode(await reactivate(inactive[0]!))).toBe("409 ENDPOINT_LIMIT");
+  await f.t.run((ctx) =>
+    emitEvent(ctx, {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      environment: "sandbox",
+      logicalKey: "document:synthetic:limit",
+      type: "document.received",
+      resourceType: "document",
+      resourceId: "synthetic-document",
+      resourceVersion: 1,
+    }),
+  );
+  const fanned = await f.t.run((ctx) => ctx.db.query("webhookDeliveries").collect());
+  expect(fanned).toHaveLength(20);
+  // Deleting an active destination frees its place; the listing shows the 24 kept.
+  expect(
+    (
+      await f.rest(`/v1/webhook-endpoints/${twentieth.endpoint.id}/delete`, "POST", {
+        expectedVersion: 1,
+      })
+    ).status,
+  ).toBe(200);
+  expect((await reactivate(inactive[0]!)).status).toBe(200);
+  const list = await f.rest(`/v1/webhook-endpoints?companyId=${f.scope.companyId}`);
+  expect((await list.json()).data).toHaveLength(24);
+});
+it("o limite de destinos não excluídos vale também para os inativos", async () => {
+  const f = await fixture(),
+    first = await created(f.rest, f.scope.companyId);
+  await copies(f, first.endpoint.id, 49, false);
+  expect(
+    await errorCode(
+      await f.rest(
+        "/v1/webhook-endpoints",
+        "POST",
+        { companyId: f.scope.companyId, ...body },
+        "kept-key-0001",
+      ),
+    ),
+  ).toBe("409 ENDPOINT_LIMIT");
+  const list = await f.rest(`/v1/webhook-endpoints?companyId=${f.scope.companyId}`);
+  expect((await list.json()).data).toHaveLength(50);
+  expect(
+    (
+      await f.rest(`/v1/webhook-endpoints/${first.endpoint.id}/delete`, "POST", {
+        expectedVersion: 1,
+      })
+    ).status,
+  ).toBe(200);
+  await created(f.rest, f.scope.companyId);
+});
+it("criação com Idempotency-Key devolve o mesmo destino e segredo, recusa outro pedido e não colide entre projetos", async () => {
+  const f = await fixture(),
+    other = await fixture(f.t),
+    key = "create-key-0001";
+  const first = await created(f.rest, f.scope.companyId, key);
+  const again = await created(f.rest, f.scope.companyId, key);
+  expect(again).toEqual(first);
+  // The same request in another order of events is the same request.
+  const reordered = await f.rest(
+    "/v1/webhook-endpoints",
+    "POST",
+    { companyId: f.scope.companyId, ...body, events: ["document.updated", "document.received"] },
+    key,
+  );
+  expect((await reordered.json()).data).toEqual(first);
+  expect(
+    await errorCode(
+      await f.rest(
+        "/v1/webhook-endpoints",
+        "POST",
+        { companyId: f.scope.companyId, ...body, name: "Outro destino" },
+        key,
+      ),
+    ),
+  ).toBe("409 IDEMPOTENCY_CONFLICT");
+  expect(
+    await errorCode(
+      await f.rest("/v1/webhook-endpoints", "POST", { companyId: f.scope.companyId, ...body }, "x"),
+    ),
+  ).toBe("400 INVALID_REQUEST");
+  // Another project with the same key creates its own destination.
+  const foreign = await created(other.rest, other.scope.companyId, key);
+  expect(foreign.endpoint.id).not.toBe(first.endpoint.id);
+  expect(foreign.secret).not.toBe(first.secret);
+  const ours = await f.t.run((ctx) =>
+    ctx.db
+      .query("webhookEndpoints")
+      .withIndex("by_projectId_and_idempotencyKey", (q) => q.eq("projectId", f.scope.projectId))
+      .collect(),
+  );
+  expect(ours).toHaveLength(1);
+  // Without a key, every creation is a new destination.
+  const a = await created(f.rest, f.scope.companyId, "");
+  const b = await created(f.rest, f.scope.companyId, "");
+  expect(a.endpoint.id).not.toBe(b.endpoint.id);
+  // The repetition rechecks the current access before answering.
+  const scopes = (await f.t.run((ctx) => ctx.db.get("apiKeys", f.scope.keyId)))!.scopes;
+  await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes: ["documents:read"] }));
+  expect(
+    await errorCode(
+      await f.rest("/v1/webhook-endpoints", "POST", { companyId: f.scope.companyId, ...body }, key),
+    ),
+  ).toBe("403 SCOPE_DENIED");
+  await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes }));
+  // After a rotation the creation's secret is gone: the repetition does not reveal the new one.
+  expect(
+    (
+      await f.rest(`/v1/webhook-endpoints/${first.endpoint.id}/rotate-secret`, "POST", {
+        expectedVersion: 1,
+        overlapMs: 0,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    await errorCode(
+      await f.rest("/v1/webhook-endpoints", "POST", { companyId: f.scope.companyId, ...body }, key),
+    ),
+  ).toBe("409 ENDPOINT_CHANGED");
+});
+it("a criação repetida de um destino excluído responde ENDPOINT_CHANGED, sem segredo", async () => {
+  const f = await fixture(),
+    key = "create-key-0002";
+  const first = await created(f.rest, f.scope.companyId, key);
+  expect(
+    (
+      await f.rest(`/v1/webhook-endpoints/${first.endpoint.id}/delete`, "POST", {
+        expectedVersion: 1,
+      })
+    ).status,
+  ).toBe(200);
+  const again = await f.rest(
+    "/v1/webhook-endpoints",
+    "POST",
+    { companyId: f.scope.companyId, ...body },
+    key,
+  );
+  expect(await errorCode(again)).toBe("409 ENDPOINT_CHANGED");
+});
+it("a métrica de webhook do monitor vê o destino ativo mesmo atrás de muitos desativados", async () => {
+  const f = await fixture(),
+    old = await created(f.rest, f.scope.companyId);
+  await copies(f, old.endpoint.id, 25, false);
+  await f.t.run((ctx) => ctx.db.patch("webhookEndpoints", old.endpoint.id, { active: false }));
+  const recent = await created(f.rest, f.scope.companyId);
+  const stuck = await f.event(recent.endpoint.id);
+  const metrics = await f.t.run((ctx) =>
+    operationalMetrics(
+      ctx,
+      {
+        organizationId: f.scope.organizationId,
+        projectId: f.scope.projectId,
+        companyId: f.scope.companyId,
+        environment: "sandbox",
+        thresholds: defaultThresholds,
+      } as Parameters<typeof operationalMetrics>[1],
+      Date.now() + 60_000,
+    ),
+  );
+  expect(metrics.find((m) => m.kind === "webhook")).toMatchObject({
+    target: stuck._id,
+    value: 60_000,
+    capped: false,
   });
 });

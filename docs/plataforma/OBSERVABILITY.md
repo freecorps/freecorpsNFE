@@ -203,7 +203,7 @@ monitor ativo são trabalho persistido e retomam quando o backend local reinicia
 | Lease       | Operações running com lease vencida                                                                            | 1              | Backend/operação           |
 | Cursor      | Tempo desde último sucesso, ou ativação quando ainda não houve sucesso                                         | 120 minutos    | Backend/fiscal             |
 | Fonte       | Tentativas encerradas com falha na última hora, por NF-e, OpenCNPJ, emissão NFS-e, processamento XML ou outros | 3 por fonte    | Backend/integrações        |
-| Webhook     | Idade da entrega pendente mais antiga, inclusive failed/paused                                                 | 15 minutos     | Integrações/app consumidor |
+| Webhook     | Idade da entrega pendente mais antiga dos destinos ativos, inclusive failed/paused                             | 15 minutos     | Integrações/app consumidor |
 | Certificado | Tempo até expiração do certificado ativo                                                                       | 30 dias        | Administrador da empresa   |
 
 O monitor lê o registro mais antigo pelos índices, até limiar mais um para

@@ -379,6 +379,12 @@ describe("Organização arquivada: o que continua permitido (ADR 0009, §2)", ()
       ).rejects.toThrow("ORGANIZATION_ARCHIVED");
       // The console keeps only switching an endpoint off and rotating its secret.
       const current = await f.endpoint();
+      await expect(
+        client.mutation(api.webhooks.remove, {
+          endpointId: f.endpointId,
+          expectedVersion: current.version,
+        }),
+      ).rejects.toThrow("ORGANIZATION_ARCHIVED");
       const edit = {
         endpointId: f.endpointId,
         expectedVersion: current.version,
@@ -496,6 +502,12 @@ describe("Organização arquivada: o que continua permitido (ADR 0009, §2)", ()
         ),
       );
       expect([on.status, on.body.error?.code]).toEqual([409, "ORGANIZATION_ARCHIVED"]);
+      const removed = await f.json(
+        await f.request(`/v1/webhook-endpoints/${f.endpointId}/delete`, "POST", {
+          expectedVersion: (await f.endpoint()).version,
+        }),
+      );
+      expect([removed.status, removed.body.error?.code]).toEqual([409, "ORGANIZATION_ARCHIVED"]);
       const off = await f.json(
         await f.request(`/v1/webhook-endpoints/${f.endpointId}`, "PATCH", await editBody(f)),
       );

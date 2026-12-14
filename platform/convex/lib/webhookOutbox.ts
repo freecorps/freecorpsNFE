@@ -93,10 +93,16 @@ export async function emitEvent(
     console.warn(JSON.stringify({ type: "telemetry_correlation_incomplete", eventId }));
   const endpoints = endpointId
     ? [await ctx.db.get("webhookEndpoints", endpointId)]
-    : await ctx.db
+    : // Only the active, kept destinations: at most MAX_ENDPOINTS, the limit creation and
+      // reactivation keep. Inactive and deleted ones would be skipped by `endpointAllowed` anyway.
+      await ctx.db
         .query("webhookEndpoints")
-        .withIndex("by_companyId_and_environment", (q) =>
-          q.eq("companyId", input.companyId).eq("environment", input.environment),
+        .withIndex("by_companyId_and_environment_and_deletedAt_and_active", (q) =>
+          q
+            .eq("companyId", input.companyId)
+            .eq("environment", input.environment)
+            .eq("deletedAt", undefined)
+            .eq("active", true),
         )
         .take(MAX_ENDPOINTS);
   for (const endpoint of endpoints) {

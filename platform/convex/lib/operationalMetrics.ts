@@ -106,13 +106,18 @@ export async function operationalMetrics(
     stream?.projectId === scope.projectId && stream.organizationId === scope.organizationId
       ? stream
       : null;
+  // The project's active destinations, the ones that deliver: at most MAX_ENDPOINTS per company
+  // and environment. An inactive or deleted one sends nothing, and its paused deliveries would
+  // otherwise crowd out an active destination with stuck deliveries.
   const endpoints = await ctx.db
     .query("webhookEndpoints")
-    .withIndex("by_projectId_and_companyId_and_environment", (q) =>
+    .withIndex("by_projectId_and_companyId_and_environment_and_deletedAt_active", (q) =>
       q
         .eq("projectId", scope.projectId)
         .eq("companyId", scope.companyId)
-        .eq("environment", scope.environment),
+        .eq("environment", scope.environment)
+        .eq("deletedAt", undefined)
+        .eq("active", true),
     )
     .take(MAX_ENDPOINTS + 1);
   let delivery: Doc<"webhookDeliveries"> | null = null;
