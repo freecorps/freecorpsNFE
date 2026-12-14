@@ -135,7 +135,7 @@ function refusal(response: Response, data: unknown, retryable?: boolean) {
       null,
       null,
       null,
-      retryAfterMs(response.headers.get("Retry-After")),
+      { retryAfterMs: retryAfterMs(response.headers.get("Retry-After")) },
     );
   const { error } = failure.data;
   return new FreecorpsError(
@@ -148,7 +148,7 @@ function refusal(response: Response, data: unknown, retryable?: boolean) {
     error.nextAllowedAt ?? null,
     error.reason ?? null,
     error.message,
-    retryAfterMs(response.headers.get("Retry-After")),
+    { retryAfterMs: retryAfterMs(response.headers.get("Retry-After")) },
   );
 }
 export interface ClientOptions {

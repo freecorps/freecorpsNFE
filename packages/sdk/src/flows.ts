@@ -4,7 +4,7 @@
 // operation, download an export and import XML in one call. Each step is one `call` of the client,
 // with its validation, retries, timeout and idempotency; these functions only decide the next step.
 import type { RequestOf, ResponseOf } from "../../contracts/src/external.js";
-import { FreecorpsError, maxDelay, sleep } from "./errors.js";
+import { FreecorpsError, maxDelay, rebuild, sleep } from "./errors.js";
 import type { CallOptions, FreecorpsClient } from "./index.js";
 import { paginatedRoutes } from "./resources.js";
 
@@ -24,6 +24,30 @@ const invalid = (requestId: string | null, detail: string) =>
   new FreecorpsError(200, "INVALID_RESPONSE", requestId, false, null, [], null, null, detail);
 const refused = (detail: string) =>
   new FreecorpsError(0, "INVALID_REQUEST", null, false, null, [], null, null, detail);
+
+/** The longest `Retry-After` a flow waits for by itself; a longer one fails with the 429. */
+const maxRetryAfterMs = 60_000;
+/** A 429 the API asked to wait for: refused at admission, before any effect. */
+const throttled = (error: unknown): error is FreecorpsError & { retryAfterMs: number } =>
+  error instanceof FreecorpsError &&
+  error.code === "RATE_LIMITED" &&
+  error.retryAfterMs !== null &&
+  error.retryAfterMs <= maxRetryAfterMs;
+/**
+ * Runs one step again after a 429 of the admission, up to three times, waiting its `Retry-After`.
+ * The refusal comes before the route runs, so even a step without automatic retry (a ticket, a
+ * confirmation) had no effect and may be asked again.
+ */
+async function admitted<T>(step: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await step();
+    } catch (error) {
+      if (attempt >= 3 || !throttled(error)) throw error;
+      await sleep(error.retryAfterMs, signal);
+    }
+  }
+}
 
 /**
  * The page and next cursor of a response `call` already validated against the contract; the
@@ -51,11 +75,20 @@ export async function* paginate<K extends PaginatedRoute>(
   const query: Record<string, unknown> = { ...input.query };
   const seen = new Set<string>();
   for (;;) {
-    // The same input with this page's cursor; `call` validates it against the route.
-    const page = pageOf(
-      format,
-      await client.call(name, { ...input, query } as RequestOf<K>, options),
-    );
+    let response: unknown;
+    try {
+      // The same input with this page's cursor; `call` validates it against the route.
+      response = await admitted(
+        () => client.call(name, { ...input, query } as RequestOf<K>, options),
+        options.signal,
+      );
+    } catch (error) {
+      // Where to resume: this page, after the items already delivered.
+      if (error instanceof FreecorpsError)
+        throw rebuild(error, { cursor: typeof query.cursor === "string" ? query.cursor : null });
+      throw error;
+    }
+    const page = pageOf(format, response);
     for (const item of page.items) yield item as PageItem<K>;
     if (page.next === null) return;
     // A cursor that comes back would loop forever: the API never repeats one.
@@ -109,13 +142,33 @@ export async function waitForOperation(
   const deadline = Date.now() + timeoutMs;
   let interval = intervalMs;
   let state = "desconhecido";
+  const expired = () =>
+    new FreecorpsError(
+      0,
+      "WAIT_TIMEOUT",
+      null,
+      false,
+      null,
+      [],
+      null,
+      null,
+      `a operação ${operationId} seguia em ${state} após ${timeoutMs} ms; ela continua no servidor`,
+    );
   for (;;) {
     let delay = interval;
+    // The read in flight also ends at the deadline. A timer, not AbortSignal.timeout, so the wait
+    // follows the same clock as the sleeps.
+    const deadlineReached = new AbortController();
+    const timer = setTimeout(() => deadlineReached.abort(), deadline - Date.now());
     try {
       const { data } = await client.call(
         "getOperation",
         { path: { operationId }, query: {}, body: {} },
-        { signal },
+        {
+          signal: signal
+            ? AbortSignal.any([signal, deadlineReached.signal])
+            : deadlineReached.signal,
+        },
       );
       if (finished(data)) return data;
       state = data.state;
@@ -123,31 +176,26 @@ export async function waitForOperation(
       if (data.state === "retry_wait" && data.nextAttemptAt !== null)
         delay = Math.min(maxIntervalMs, Math.max(interval, data.nextAttemptAt - Date.now()));
     } catch (error) {
+      if (deadlineReached.signal.aborted && !signal?.aborted) throw expired();
       if (!transient(error)) throw error;
       delay = Math.max(interval, error.retryAfterMs ?? 0);
+    } finally {
+      clearTimeout(timer);
     }
     interval = Math.min(maxIntervalMs, interval * 2);
     const left = deadline - Date.now();
-    if (left <= 0)
-      throw new FreecorpsError(
-        0,
-        "WAIT_TIMEOUT",
-        null,
-        false,
-        null,
-        [],
-        null,
-        null,
-        `a operação ${operationId} seguia em ${state} após ${timeoutMs} ms; ela continua no servidor`,
-      );
-    // The last read happens at the deadline, so a late success still counts.
-    await sleep(Math.min(delay, left), signal);
+    // No read starts at or after the deadline: it would have no time left.
+    if (left <= delay) {
+      await sleep(Math.max(0, left), signal);
+      throw expired();
+    }
+    await sleep(delay, signal);
   }
 }
 
 export type DocumentExport = ResponseOf<"getExport">["data"];
 export type ExportPart = PageItem<"exportParts">;
-/** One part of an export: its manifest entry and its bytes (gzip JSON Lines, ZIP or CSV). */
+/** One part of an export: its manifest entry and its bytes, gzip-compressed JSON Lines. */
 export interface ExportFile {
   part: ExportPart;
   bytes: Uint8Array;
@@ -161,33 +209,24 @@ async function sha256(bytes: Uint8Array) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes)));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
-/** A 429 the API asked to wait for: refused at admission, before any effect. */
-const throttled = (error: unknown): error is FreecorpsError & { retryAfterMs: number } =>
-  error instanceof FreecorpsError && error.code === "RATE_LIMITED" && error.retryAfterMs !== null;
-
-async function partBytes(
+function partBytes(
   client: FreecorpsClient,
   download: PartDownload,
   part: ExportPart,
   signal?: AbortSignal,
 ) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      // A ticket lasts 60 seconds: each attempt asks for its own right before the download.
-      const { data: ticket } = await client.call(
-        "exportTicket",
-        { path: { partId: part.id }, query: {}, body: {} },
-        { signal },
-      );
-      const bytes = await download(ticket.token, signal);
-      if (bytes.byteLength !== part.size || (await sha256(bytes)) !== part.sha256)
-        throw invalid(null, `parte ${part.sequence} difere do manifesto (tamanho ou SHA-256)`);
-      return bytes;
-    } catch (error) {
-      if (attempt >= 3 || !throttled(error)) throw error;
-      await sleep(error.retryAfterMs, signal);
-    }
-  }
+  // A ticket lasts 60 seconds: each attempt asks for its own right before the download.
+  return admitted(async () => {
+    const { data: ticket } = await client.call(
+      "exportTicket",
+      { path: { partId: part.id }, query: {}, body: {} },
+      { signal },
+    );
+    const bytes = await download(ticket.token, signal);
+    if (bytes.byteLength !== part.size || (await sha256(bytes)) !== part.sha256)
+      throw invalid(null, `parte ${part.sequence} difere do manifesto (tamanho ou SHA-256)`);
+    return bytes;
+  }, signal);
 }
 
 export async function* downloadExport(
@@ -214,15 +253,32 @@ export async function* downloadExport(
       null,
       `exportação ${job.state}${job.code ? ` (${job.code})` : ""}`,
     );
-  // Parts in sequence, one download at a time: the manifest is the whole set (EXPORTS.md).
+  // Parts in sequence, one download at a time: the manifest is the whole set (EXPORTS.md). A
+  // document export commits one part per sequence, from 0 to `parts - 1`; a gap or a short
+  // manifest would deliver an incomplete package as if it were whole.
+  let expected = 0;
   for await (const part of paginate(
     client,
     "exportParts",
     { path: { exportId }, query: { limit: 50 }, body: {} },
     { signal },
-  ))
+  )) {
+    if (part.sequence !== expected || expected >= job.parts)
+      throw invalid(null, `manifesto com a parte ${part.sequence} onde se esperava ${expected}`);
+    expected++;
     yield { part, bytes: await partBytes(client, download, part, signal) };
+  }
+  if (expected !== job.parts)
+    throw invalid(null, `manifesto com ${expected} de ${job.parts} partes`);
 }
+
+/**
+ * A failure that does not say whether the request took effect: no answer, a timeout or a gateway
+ * error in front of the API.
+ */
+const uncertain = (error: unknown) =>
+  error instanceof FreecorpsError &&
+  (["NETWORK_ERROR", "TIMEOUT"].includes(error.code) || [502, 503, 504].includes(error.status));
 
 export type ImportBatch = ResponseOf<"getImport">["data"];
 export interface ImportXmlFile {
@@ -282,6 +338,15 @@ export async function importXml(
     if (!file) throw invalid(null, `a importação não tem o arquivo ${fileId}`);
     return file;
   };
+  /** Reads the import after a step whose answer was lost; a failed read keeps that step's error. */
+  const reread = async (original: unknown) => {
+    try {
+      return await read();
+    } catch (error) {
+      if (error instanceof FreecorpsError) throw rebuild(error, { cause: original });
+      throw error;
+    }
+  };
   let batch = await read();
   const operationIds: string[] = [];
   for (const [index, fileId] of reserved.fileIds.entries()) {
@@ -300,16 +365,16 @@ export async function importXml(
         `a reserva de ${file.name} venceu; importe com outra chave de idempotência`,
       );
     if (file.state === "reserved") {
-      const { data: ticket } = await client.call(
-        "createUpload",
-        { path, query: {}, body: {} },
-        { signal },
+      // A new ticket replaces the previous one of the same file, so asking again is harmless.
+      const { data: ticket } = await admitted(
+        () => client.call("createUpload", { path, query: {}, body: {} }, { signal }),
+        signal,
       );
       try {
         await client.upload(ticket, input.files[index]!.bytes, signal);
       } catch (error) {
         // A lost answer may hide stored bytes: the persisted state decides (IMPORTS.md).
-        batch = await read();
+        batch = await reread(error);
         file = fileOf(batch, fileId);
         if (file.state === "reserved" || file.state === "expired") throw error;
       }
@@ -317,19 +382,19 @@ export async function importXml(
     let operationId = file.operationId;
     if (operationId === null) {
       const confirm = async () =>
-        (await client.call("confirmImport", { path, query: {}, body: {} }, { signal })).data
-          .operationId;
+        (
+          await admitted(
+            () => client.call("confirmImport", { path, query: {}, body: {} }, { signal }),
+            signal,
+          )
+        ).data.operationId;
       try {
         operationId = await confirm();
       } catch (error) {
-        if (
-          !(error instanceof FreecorpsError) ||
-          !["NETWORK_ERROR", "TIMEOUT"].includes(error.code)
-        )
-          throw error;
+        if (!uncertain(error)) throw error;
         // The confirmation may have landed. Read first; a repeated confirmation answers the
         // operation it accepted the first time, never a second one (IMPORTS.md).
-        batch = await read();
+        batch = await reread(error);
         operationId = fileOf(batch, fileId).operationId ?? (await confirm());
       }
     }
@@ -339,14 +404,21 @@ export async function importXml(
   if (settings) {
     // One deadline for all files, not one per operation.
     const deadline = Date.now() + settings.timeoutMs;
-    for (const operationId of operationIds)
-      operations.push(
-        await waitForOperation(client, operationId, {
-          ...settings,
-          timeoutMs: Math.max(1, deadline - Date.now()),
-          signal,
-        }),
-      );
+    try {
+      for (const operationId of operationIds)
+        operations.push(
+          await waitForOperation(client, operationId, {
+            ...settings,
+            timeoutMs: Math.max(1, deadline - Date.now()),
+            signal,
+          }),
+        );
+    } catch (error) {
+      // The import exists and keeps processing: say which one to follow.
+      if (error instanceof FreecorpsError && error.code === "WAIT_TIMEOUT")
+        throw rebuild(error, { detail: `${error.detail}; importação ${importId}` });
+      throw error;
+    }
   }
   batch = await read();
   return { importId, reused: reserved.reused, batch, operations };

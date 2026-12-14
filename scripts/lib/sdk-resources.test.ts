@@ -83,3 +83,18 @@ it("refuses a paginated list without a cursor in the query", () => {
   parts.parameters = parts.parameters.filter((p) => p.name !== "cursor");
   expect(() => paginatedRoutes(document)).toThrow("exportParts: lista paginada sem cursor");
 });
+
+it("refuses a cursor on a route whose response has no page format, except getCompany", () => {
+  const document = openApi();
+  const capabilities = document.paths["/v1/capabilities"]!.get as {
+    parameters?: { in: string; name: string; schema: object }[];
+  };
+  capabilities.parameters = [
+    ...(capabilities.parameters ?? []),
+    { in: "query", name: "cursor", schema: { type: "string" } },
+  ];
+  expect(() => paginatedRoutes(document)).toThrow(
+    "getCapabilities: cursor na query, mas a resposta não tem um formato de página",
+  );
+  expect(() => paginatedRoutes(openApi())).not.toThrow();
+});

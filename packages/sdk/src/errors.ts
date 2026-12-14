@@ -18,6 +18,11 @@ export class FreecorpsError extends Error {
   readonly detail: string | null;
   /** Milliseconds the API asked to wait (`Retry-After`, as on `RATE_LIMITED`); null when absent. */
   readonly retryAfterMs: number | null;
+  /**
+   * From `paginate`: the cursor of the page that failed (null for the first page). Passing it as
+   * `query.cursor` resumes the list at that page, after the items already delivered.
+   */
+  readonly cursor: string | null;
   constructor(
     status: number,
     code: string,
@@ -28,9 +33,12 @@ export class FreecorpsError extends Error {
     nextAllowedAt: number | null = null,
     reason: string | null = null,
     detail: string | null = null,
-    retryAfterMs: number | null = null,
+    extra: { retryAfterMs?: number | null; cursor?: string | null; cause?: unknown } = {},
   ) {
-    super(detail ? `Freecorps: ${code}: ${detail}` : `Freecorps: ${code}`);
+    super(
+      detail ? `Freecorps: ${code}: ${detail}` : `Freecorps: ${code}`,
+      "cause" in extra ? { cause: extra.cause } : undefined,
+    );
     this.name = "FreecorpsError";
     this.status = status;
     this.code = code;
@@ -41,8 +49,36 @@ export class FreecorpsError extends Error {
     this.nextAllowedAt = nextAllowedAt;
     this.reason = reason;
     this.detail = detail;
-    this.retryAfterMs = retryAfterMs;
+    this.retryAfterMs = extra.retryAfterMs ?? null;
+    this.cursor = extra.cursor ?? null;
   }
+}
+
+/** The same error with another detail, cursor or cause; the rest is kept. */
+export function rebuild(
+  error: FreecorpsError,
+  changes: { detail?: string; cursor?: string | null; cause?: unknown },
+) {
+  return new FreecorpsError(
+    error.status,
+    error.code,
+    error.requestId,
+    error.retryable,
+    error.field,
+    error.missing,
+    error.nextAllowedAt,
+    error.reason,
+    changes.detail ?? error.detail,
+    {
+      retryAfterMs: error.retryAfterMs,
+      cursor: "cursor" in changes ? changes.cursor : error.cursor,
+      ...("cause" in changes
+        ? { cause: changes.cause }
+        : "cause" in error
+          ? { cause: error.cause }
+          : {}),
+    },
+  );
 }
 
 /** The longest delay every runtime's timer accepts. */

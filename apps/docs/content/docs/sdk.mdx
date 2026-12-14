@@ -80,14 +80,14 @@ for await (const document of client.paginate("listDocuments", {
 }
 ```
 
-`client.paginate` recebe o nome da operação e a entrada de `call`, segue o `nextCursor` até `null` e entrega um item por vez. Funciona em toda lista com cursor, nos três formatos de página do [contrato](/docs/contrato#paginacao): a lista de cada operação e o lugar do cursor vêm do próprio contrato, gerados com o SDK. Um erro numa página do meio interrompe a iteração depois dos itens já entregues.
+`client.paginate` recebe o nome da operação e a entrada de `call`, segue o `nextCursor` até `null` e entrega um item por vez. Funciona em toda lista com cursor, nos três formatos de página do [contrato](/docs/contrato#paginacao): a lista de cada operação e o lugar do cursor vêm do próprio contrato, gerados com o SDK. Um 429 espera o `Retry-After` e repete a página. Um erro numa página do meio interrompe a iteração depois dos itens já entregues, e `error.cursor` diz onde retomar: passe-o em `query.cursor`. Cada página conta no limite de 60 chamadas por minuto da chave; em listas longas, use `limit` alto e filtros.
 
 ```ts title="Esperar uma operação"
 const operation = await client.waitForOperation(operationId);
 if (operation.state !== "succeeded") throw new Error(`${operation.state}: ${operation.code}`);
 ```
 
-`client.waitForOperation` consulta a operação até ela parar: `succeeded`, `failed` ou `paused`, que espera uma ação. A primeira consulta é imediata; depois o intervalo começa em 1 segundo e dobra até 10 segundos (`intervalMs`, no mínimo 1.000, e `maxIntervalMs`). A chave aceita 60 chamadas REST por minuto, somadas todas as que ela faz, e a espera fica bem abaixo disso. Um 429 espera o `Retry-After`; um 503 ou uma falha de rede tenta de novo no intervalo seguinte. Passados `timeoutMs` (5 minutos por padrão), a espera falha com `WAIT_TIMEOUT`, e a operação continua no servidor. `signal` cancela a espera com `ABORTED`.
+`client.waitForOperation` consulta a operação até ela parar: `succeeded`, `failed` ou `paused`, que espera uma ação. A primeira consulta é imediata; depois o intervalo começa em 1 segundo e dobra até 10 segundos (`intervalMs`, no mínimo 1.000, e `maxIntervalMs`). A chave aceita 60 chamadas REST por minuto, somadas todas as que ela faz, e a espera fica bem abaixo disso. Um 429 espera o `Retry-After`; um 503 ou uma falha de rede tenta de novo no intervalo seguinte. Passados `timeoutMs` (5 minutos por padrão), inclusive no meio de uma consulta, a espera falha com `WAIT_TIMEOUT`, e a operação continua no servidor. `signal` cancela a espera com `ABORTED`.
 
 ```ts title="Importar XML numa chamada"
 const { batch, operations } = await client.importXml(
@@ -105,7 +105,7 @@ for await (const { part, bytes } of client.downloadExport(exportId)) {
 }
 ```
 
-`client.downloadExport` baixa as partes de uma [exportação](/docs/contrato#operacoes) pronta, uma por vez e na sequência: pede o ticket de cada parte logo antes do download e confere tamanho e SHA-256 com o manifesto. Antes de a exportação terminar, falha com `EXPORT_NOT_READY`; depois de falhar, ser revogada ou vencer, com `EXPORT_UNAVAILABLE`.
+`client.downloadExport` baixa as partes de uma [exportação](/docs/contrato#operacoes) pronta, uma por vez e na sequência: pede o ticket de cada parte logo antes do download e confere tamanho e SHA-256 de cada parte e que o manifesto traz todas elas. Antes de a exportação terminar, falha com `EXPORT_NOT_READY`; depois de falhar, ser revogada ou vencer, com `EXPORT_UNAVAILABLE`.
 
 ## Erros, timeout e retentativas [#erros]
 

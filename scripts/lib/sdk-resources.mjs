@@ -37,6 +37,11 @@ export function listFormat(schema) {
 }
 
 /**
+ * Routes that take `cursor` without returning a list. `getCompany` shares the query of
+ * `listCompanies` (`companyPagination`) and answers one company; the cursor changes nothing.
+ */
+const cursorWithoutList = new Set(["getCompany"]);
+/**
  * The paginated lists, in contract order, with the format of each page.
  * @param {{ paths: Record<string, Record<string, any>>, components: { schemas: Record<string, unknown> } }} document
  * @returns {[string, Exclude<ListFormat, "unpaged">][]}
@@ -48,10 +53,14 @@ export function paginatedRoutes(document) {
     for (const operation of Object.values(methods)) {
       const id = operation.operationId;
       const format = listFormat(document.components.schemas[`${id}Response`]);
-      if (!format || format === "unpaged") continue;
-      if (!(operation.parameters ?? []).some((p) => p.in === "query" && p.name === "cursor"))
-        throw new Error(`${id}: lista paginada sem cursor na query`);
-      routes.push([id, format]);
+      const cursor = (operation.parameters ?? []).some(
+        (p) => p.in === "query" && p.name === "cursor",
+      );
+      if (format && format !== "unpaged") {
+        if (!cursor) throw new Error(`${id}: lista paginada sem cursor na query`);
+        routes.push([id, format]);
+      } else if (cursor && !cursorWithoutList.has(id))
+        throw new Error(`${id}: cursor na query, mas a resposta não tem um formato de página`);
     }
   return routes;
 }

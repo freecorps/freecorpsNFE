@@ -166,8 +166,55 @@ describe("paginate", () => {
         }))
           seen.push(item.id);
       })(),
-    ).rejects.toMatchObject({ code: "INVALID_CURSOR", status: 400 });
+    ).rejects.toMatchObject({ code: "INVALID_CURSOR", status: 400, cursor: "c2" });
     expect(seen).toEqual(["part-1"]);
+  });
+
+  it("espera o Retry-After de um 429 no meio e repete a mesma página", async () => {
+    let limited = true;
+    const send = api({
+      "GET /v1/exports/exp/parts": (url) => {
+        if (!url.searchParams.get("cursor")) return ok({ page: [part(1)], nextCursor: "c2" });
+        if (limited) {
+          limited = false;
+          return refusal(429, "RATE_LIMITED", true, { "Retry-After": "2" });
+        }
+        return ok({ page: [part(2)], nextCursor: null });
+      },
+    });
+    const pending = collect(
+      client(send).paginate("exportParts", { path: { exportId: "exp" }, query: {}, body: {} }),
+    );
+    await vi.runAllTimersAsync();
+    expect((await pending).map((item) => item.id)).toEqual(["part-1", "part-2"]);
+    const cursors = send.mock.calls.map(([url]) => new URL(href(url)).searchParams.get("cursor"));
+    expect(cursors).toEqual([null, "c2", "c2"]);
+  });
+
+  it("um 429 que persiste devolve o cursor da página, e a lista retoma dali", async () => {
+    let limited = true;
+    const send = api({
+      "GET /v1/exports/exp/parts": (url) => {
+        if (!url.searchParams.get("cursor")) return ok({ page: [part(1)], nextCursor: "c2" });
+        if (limited) return refusal(429, "RATE_LIMITED", true, { "Retry-After": "120" });
+        return ok({ page: [part(2)], nextCursor: null });
+      },
+    });
+    const input = { path: { exportId: "exp" }, query: {}, body: {} };
+    const seen: string[] = [];
+    const failure = await (async () => {
+      for await (const item of client(send).paginate("exportParts", input)) seen.push(item.id);
+    })().catch((error: unknown) => error);
+    // Retry-After acima de 60 s não é esperado pelo SDK: a recusa volta com onde parou.
+    expect(failure).toMatchObject({ code: "RATE_LIMITED", retryAfterMs: 120_000, cursor: "c2" });
+    limited = false;
+    const cursor = (failure as FreecorpsError).cursor!;
+    for await (const item of client(send).paginate("exportParts", {
+      ...input,
+      query: { cursor },
+    }))
+      seen.push(item.id);
+    expect(seen).toEqual(["part-1", "part-2"]);
   });
 
   it("recusa um cursor repetido em vez de repetir páginas para sempre", async () => {
@@ -308,7 +355,25 @@ describe("waitForOperation", () => {
     });
     await vi.runAllTimersAsync();
     await result;
-    expect(times.map((time) => time - times[0]!)).toEqual([0, 1_000, 3_000, 5_000]);
+    // Nenhuma leitura começa no prazo: ela não teria tempo de responder.
+    expect(times.map((time) => time - times[0]!)).toEqual([0, 1_000, 3_000]);
+    expect(Date.now() - times[0]!).toBe(5_000);
+  });
+
+  it("uma leitura lenta não passa do prazo: é cancelada e vira WAIT_TIMEOUT", async () => {
+    const started = Date.now();
+    const send = api({
+      "GET /v1/operations/op": (_, init) =>
+        new Promise<Response>((_, reject) =>
+          init.signal!.addEventListener("abort", () => reject(new Error("aborted"))),
+        ),
+    });
+    const pending = client(send).waitForOperation("op", { timeoutMs: 5_000 });
+    const result = expect(pending).rejects.toMatchObject({ code: "WAIT_TIMEOUT" });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await result;
+    expect(Date.now() - started).toBe(5_000);
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("cancela a espera pelo signal, sem outra leitura", async () => {
@@ -338,18 +403,18 @@ describe("downloadExport", () => {
   const bytes = [new Uint8Array([1, 2, 3]), new Uint8Array([4, 5])];
   const parts = bytes.map((content, i) => ({
     id: `part-${i + 1}`,
-    sequence: i + 1,
+    sequence: i,
     sha256: sha256(content),
     size: content.byteLength,
   }));
-  const job = (state: string, code: string | null = null) => ({
+  const job = (state: string, code: string | null = null, total = 2) => ({
     id: "exp",
     selection: { kind: "document", documentId: "doc", companyId: "company", projectId: "project" },
     environment: "sandbox",
     state,
     createdAt: 1,
     expiresAt: 2,
-    parts: 2,
+    parts: total,
     bytes: 5,
     code,
   });
@@ -384,8 +449,8 @@ describe("downloadExport", () => {
     const { send, tickets } = exportApi();
     const files = await collect(client(send).downloadExport("exp"));
     expect(files.map(({ part, bytes }) => [part.sequence, [...bytes]])).toEqual([
-      [1, [1, 2, 3]],
-      [2, [4, 5]],
+      [0, [1, 2, 3]],
+      [1, [4, 5]],
     ]);
     expect(tickets).toEqual(["part-1", "part-2"]);
     const download = send.mock.calls.find(([url]) => href(url).endsWith("/export-download"))!;
@@ -427,7 +492,53 @@ describe("downloadExport", () => {
           delivered.push(part.sequence);
       })(),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
-    expect(delivered).toEqual([1]);
+    expect(delivered).toEqual([0]);
+  });
+
+  it("recusa o manifesto com buraco na sequência", async () => {
+    const send = api({
+      "GET /v1/exports/exp": () => ok(job("succeeded")),
+      "GET /v1/exports/exp/parts": () =>
+        ok({ page: [parts[0], { ...parts[1]!, sequence: 2 }], nextCursor: null }),
+      "POST /v1/export-parts/part-1/ticket": () =>
+        ok({ token: "t".repeat(71) + "1", expiresAt: 3 }),
+      "GET /v1/export-download": () => new Response(bytes[0]),
+    });
+    const delivered: number[] = [];
+    await expect(
+      (async () => {
+        for await (const { part } of client(send).downloadExport("exp"))
+          delivered.push(part.sequence);
+      })(),
+    ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+    expect(delivered).toEqual([0]);
+  });
+
+  it("recusa o manifesto com menos partes que a exportação declara", async () => {
+    const { send } = exportApi();
+    const routes = send.getMockImplementation()!;
+    send.mockImplementation(async (input, init) =>
+      href(input).endsWith("/v1/exports/exp") ? ok(job("succeeded", null, 3)) : routes(input, init),
+    );
+    const delivered: number[] = [];
+    await expect(
+      (async () => {
+        for await (const { part } of client(send).downloadExport("exp"))
+          delivered.push(part.sequence);
+      })(),
+    ).rejects.toMatchObject({ code: "INVALID_RESPONSE", detail: "manifesto com 2 de 3 partes" });
+    expect(delivered).toEqual([0, 1]);
+  });
+
+  it("não espera um Retry-After acima de 60 s", async () => {
+    const { send, tickets } = exportApi(() =>
+      refusal(429, "RATE_LIMITED", true, { "Retry-After": "300" }),
+    );
+    await expect(collect(client(send).downloadExport("exp"))).rejects.toMatchObject({
+      code: "RATE_LIMITED",
+      retryAfterMs: 300_000,
+    });
+    expect(tickets).toEqual(["part-1"]);
   });
 
   it("recusa bytes que não conferem com o manifesto", async () => {
@@ -627,6 +738,99 @@ describe("importXml", () => {
     );
     expect(again.reused).toBe(true);
     expect(state).toMatchObject({ uploads: 1, confirmations: 1, operationsCreated: 1 });
+  });
+
+  /** Answers the next calls to `suffix` with `answers`, in order, before the fake API. */
+  function intercept(
+    send: ReturnType<typeof api>,
+    suffix: string,
+    ...answers: ((init: RequestInit) => Response | Promise<Response>)[]
+  ) {
+    const routes = send.getMockImplementation()!;
+    send.mockImplementation(async (input, init = {}) => {
+      if (href(input).endsWith(suffix) && answers.length) return answers.shift()!(init);
+      return routes(input, init);
+    });
+  }
+  const limited = () => refusal(429, "RATE_LIMITED", true, { "Retry-After": "2" });
+
+  it("espera o Retry-After de um 429 no ticket e na confirmação e repete", async () => {
+    const { send, state } = importApi();
+    intercept(send, "/upload", limited);
+    intercept(send, "/confirm", limited);
+    const pending = client(send).importXml(
+      { companyId: "company", files },
+      { idempotencyKey: "pedido-42" },
+    );
+    const done = pending.then((result) => result);
+    await vi.waitFor(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(state.operationsCreated).toBe(1);
+    });
+    expect((await done).operations).toMatchObject([{ state: "succeeded" }]);
+    expect(state).toMatchObject({ uploads: 1, confirmations: 1, operationsCreated: 1 });
+    const confirms = send.mock.calls.filter(([url]) => href(url).endsWith("/confirm"));
+    expect(confirms).toHaveLength(2);
+  });
+
+  it("depois de um 502 na confirmação, lê o lote antes de confirmar de novo", async () => {
+    const { send, state } = importApi();
+    // O gateway responde 502, mas a confirmação chegou: a operação já existe.
+    intercept(send, "/confirm", () => {
+      state.operationId = "op";
+      state.operationsCreated++;
+      state.file = "queued";
+      return new Response("Bad Gateway", { status: 502 });
+    });
+    const result = await client(send).importXml(
+      { companyId: "company", files },
+      { idempotencyKey: "pedido-42", wait: false },
+    );
+    expect(result.batch.files[0]).toMatchObject({ operationId: "op" });
+    expect(state.operationsCreated).toBe(1);
+    expect(send.mock.calls.filter(([url]) => href(url).endsWith("/confirm"))).toHaveLength(1);
+  });
+
+  it("se a releitura falha, o erro traz o do envio perdido em cause", async () => {
+    const { send } = importApi();
+    intercept(send, "/v1/import-upload", () => {
+      throw new TypeError("connection reset");
+    });
+    let reads = 0;
+    const routes = send.getMockImplementation()!;
+    send.mockImplementation(async (input, init = {}) => {
+      // A primeira leitura do lote passa; a releitura depois do envio falha.
+      if (href(input).endsWith("/v1/imports/import") && ++reads === 2)
+        return refusal(404, "NOT_FOUND", false);
+      return routes(input, init);
+    });
+    const failure = await client(send)
+      .importXml({ companyId: "company", files }, { idempotencyKey: "pedido-42" })
+      .catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: "NOT_FOUND" });
+    expect((failure as Error).cause).toMatchObject({ code: "NETWORK_ERROR" });
+  });
+
+  it("o WAIT_TIMEOUT da importação diz qual importação acompanhar", async () => {
+    const { send } = importApi();
+    const routes = send.getMockImplementation()!;
+    send.mockImplementation(async (input, init = {}) =>
+      href(input).endsWith("/v1/operations/op") ? ok(operation("running")) : routes(input, init),
+    );
+    const pending = client(send).importXml(
+      { companyId: "company", files },
+      { idempotencyKey: "pedido-42", wait: { timeoutMs: 3_000 } },
+    );
+    let failure: unknown;
+    void pending.catch((error: unknown) => (failure = error));
+    await vi.waitFor(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(failure).toBeDefined();
+    });
+    expect(failure).toMatchObject({
+      code: "WAIT_TIMEOUT",
+      detail: expect.stringContaining("importação import"),
+    });
   });
 
   it("recusa a reserva vencida sem pedir ticket", async () => {

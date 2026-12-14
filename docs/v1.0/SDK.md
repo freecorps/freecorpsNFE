@@ -439,9 +439,14 @@ idempotência; os métodos só decidem o passo seguinte
 - **`paginate(nome, entrada, opções?)`** devolve um iterador assíncrono com
   os itens de todas as páginas, seguindo o cursor até `null` pelo formato de
   `paginatedRoutes`. A entrada é a de `call`; um `cursor` dado é o ponto de
-  partida. Um erro de página interrompe depois dos itens já entregues, e um
-  cursor repetido pela API falha com `INVALID_RESPONSE` em vez de repetir
-  páginas.
+  partida. Um 429 da admissão espera o `Retry-After` (até 60 s) e repete a
+  mesma página, até três vezes. Um erro de página interrompe depois dos itens
+  já entregues e traz em `cursor` o cursor da página que falhou (`null` na
+  primeira): passado como `query.cursor`, retoma dali. Um cursor repetido pela
+  API falha com `INVALID_RESPONSE` em vez de repetir páginas. Cada página é
+  uma chamada na cota de 60 por minuto da chave: uma lista de milhares de
+  itens leva minutos e disputa a cota com o resto do sistema; use `limit`
+  alto e filtros.
 - **`waitForOperation(operationId, { timeoutMs, intervalMs, maxIntervalMs,
   signal })`** consulta a operação até `succeeded`, `failed` ou `paused` e a
   devolve. A primeira leitura é imediata; o intervalo começa em 1 s e dobra
@@ -451,15 +456,21 @@ idempotência; os métodos só decidem o passo seguinte
   segundo por leitura é o mais rápido que a espera vai, e ela desacelera daí.
   Em `retry_wait`, espera até `nextAttemptAt`, dentro do intervalo máximo.
   Erro com `retryable` ou `TIMEOUT` de uma leitura espera o intervalo seguinte
-  ou o `Retry-After`, o maior; os outros erros param a espera. No prazo
-  (`timeoutMs`, 5 minutos por padrão), uma última leitura e `WAIT_TIMEOUT`;
-  `signal` cancela com `ABORTED`. Nenhum dos dois para a operação.
+  ou o `Retry-After`, o maior; os outros erros param a espera. O prazo
+  (`timeoutMs`, 5 minutos por padrão) vale também para a leitura em curso,
+  cancelada nele, e nenhuma leitura começa sem tempo restante: a espera falha
+  com `WAIT_TIMEOUT` no prazo. `signal` cancela com `ABORTED`. Nenhum dos dois
+  para a operação.
 - **`downloadExport(exportId, { signal })`** devolve um iterador assíncrono
   com `{ part, bytes }` de cada parte, na sequência do manifesto. Cada parte
   pede o próprio ticket (60 segundos) logo antes do download e tem tamanho e
-  SHA-256 conferidos com o manifesto (`INVALID_RESPONSE` se divergirem). Um
-  429 com `Retry-After` no ticket ou no download espera e pede outro ticket,
-  até três vezes; o 429 vem da admissão, antes de qualquer efeito. Exportação
+  SHA-256 conferidos com o manifesto (`INVALID_RESPONSE` se divergirem). O
+  manifesto precisa trazer as sequências 0 a `parts - 1`, sem buraco, e o
+  total de `parts` da exportação; senão, `INVALID_RESPONSE`, sem entregar um
+  pacote incompleto como inteiro. Um 429 com `Retry-After` de até 60 s no
+  ticket ou no download espera e pede outro ticket, até três vezes; o 429 vem
+  da admissão, antes de qualquer efeito. Acima de 60 s, a recusa volta ao
+  chamador. As partes são JSON Lines com gzip. Exportação
   `running` falha com `EXPORT_NOT_READY` (`retryable`); `failed`, `revoked` ou
   `expired`, com `EXPORT_UNAVAILABLE`. A revogação no meio chega como a recusa
   da API, depois das partes já entregues.
@@ -467,17 +478,22 @@ idempotência; os métodos só decidem o passo seguinte
   calcula tamanho e SHA-256 de cada arquivo com Web Crypto, reserva com a
   chave, lê o lote e, para cada arquivo, segue o estado guardado: `reserved`
   pede ticket e envia; `uploaded` confirma; aceito usa a operação existente;
-  `expired` falha com `UPLOAD_EXPIRED`. Um envio com resposta perdida relê o
-  lote e segue se o arquivo ficou `uploaded`. Uma confirmação com falha de
-  rede ou prazo relê o lote antes de repetir, e a repetição devolve a operação
-  da primeira ([IMPORTS.md](../plataforma/IMPORTS.md)). Repetir a chamada
+  `expired` falha com `UPLOAD_EXPIRED`. O ticket e a confirmação não têm
+  retentativa automática no `call`, mas um 429 da admissão os repete depois do
+  `Retry-After` (até 60 s, três vezes), porque a recusa vem antes de qualquer
+  efeito. Um envio com resposta perdida relê o lote e segue se o arquivo ficou
+  `uploaded`. Uma confirmação sem resposta (rede, prazo ou 502/503/504) relê
+  o lote antes de repetir, e a repetição devolve a operação da primeira
+  ([IMPORTS.md](../plataforma/IMPORTS.md)). Se a releitura falhar, o erro dela
+  traz o do passo perdido em `cause`. O `WAIT_TIMEOUT` diz o `importId`. Repetir a chamada
   inteira com a mesma chave e os mesmos arquivos retoma a mesma importação, sem
   reenviar bytes nem aceitar outra operação. Com `wait` (padrão), espera as
   operações com um prazo só para todas e devolve o lote relido, com o
   `documentId` de cada arquivo; `wait: false` devolve depois da confirmação.
 
 `FreecorpsError` ganhou `retryAfterMs`, o `Retry-After` da resposta em
-milissegundos, ou `null`. Os exemplos em `examples/` continuam chamando cada
+milissegundos, ou `null`, e `cursor`, o ponto de retomada de `paginate`. O
+último parâmetro do construtor é um objeto `{ retryAfterMs, cursor, cause }`. Os exemplos em `examples/` continuam chamando cada
 operação por `call`, porque compilam contra a versão publicada
 (`scripts/contracts/examples-published-sdk.test.ts`); a espera do
 `quickstart.ts` começa em 1 s, dobra até 10 s e deixa o `Retry-After` com o
