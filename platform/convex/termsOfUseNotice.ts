@@ -11,7 +11,7 @@ import {
 import { requirePlatformEnvironment } from "./environment";
 import { sendAccountMail } from "./lib/accountMail";
 import { closureOf } from "./lib/organizationClosure";
-import { currentPrivacyPolicy, privacyPolicyNoticeDue } from "./lib/privacyPolicy";
+import { newestNoticedPrivacyPolicy, privacyPolicyNoticeDue } from "./lib/privacyPolicy";
 import { currentTermsOfUse, termsOfUseAcceptance } from "./lib/termsOfUse";
 
 /**
@@ -33,8 +33,8 @@ import { currentTermsOfUse, termsOfUseAcceptance } from "./lib/termsOfUse";
  * with `resumePending`, is the operator's (`ORGANIZATIONS.md`).
  *
  * The same sweep, rows and channel carry the notice of a new version of the privacy policy (#753),
- * promised by its section 9: `start` also starts it, for every open organization, while the newest
- * version does not hold yet and its notice was not waived (`privacyPolicyNoticeDue`). The policy is
+ * promised by its section 9: `start` also starts it, for every open organization, for the newest
+ * version that does not hold yet and whose notice was not waived (`privacyPolicyNoticeDue`). The policy is
  * not accepted, so no organization is left out for having accepted it. Its rows carry `subject:
  * "privacy-policy"`; the versions of the two texts never share a name, so the rows of one never
  * answer for the other.
@@ -360,7 +360,7 @@ export const deliver = internalAction({
       claimed.subject === "privacy-policy"
         ? privacyPolicyNoticeMail({
             organization: claimed.organization,
-            since: currentPrivacyPolicy().since,
+            since: notice.since,
             effectiveAt: notice.effectiveAt,
             siteUrl,
           })
@@ -461,7 +461,7 @@ export const status = internalQuery({
     const version =
       args.version ??
       (args.subject === "privacy-policy"
-        ? currentPrivacyPolicy().version
+        ? newestNoticedPrivacyPolicy()
         : (currentTermsOfUse()?.version ?? null));
     if (version === null)
       return {

@@ -885,6 +885,58 @@ describe("Aviso por e-mail de versão nova da política de privacidade (#753)", 
     expect(await policyMailbox(t)).toHaveLength(1);
   });
 
+  it("uma correção dispensada depois de uma mudança ainda não vigente não cancela o aviso dela", async () => {
+    reset();
+    const t = platformTest();
+    const open = await organization(t, "Aberta", ["owner"]);
+    publishPolicy(POLICY_NEW, { since: "2026-12-10", effective: "2027-01-09" });
+    publishPolicy(POLICY_NEWER, {
+      since: "2026-12-10",
+      effective: "2027-01-10",
+      noticeWaived: "Correção sem mudança no tratamento.",
+    });
+    expect(await runBoth(t)).toMatchObject({
+      privacyPolicy: { version: POLICY_NEW, outcome: "started" },
+    });
+    expect(await policyMailbox(t)).toEqual([{ email: open.email("owner-0"), version: POLICY_NEW }]);
+    // The operator's view reads the newest version whose notice was not waived.
+    const status = await t.query(internal.termsOfUseNotice.status, {
+      subject: "privacy-policy",
+      before: Date.now(),
+    });
+    expect(status.version).toBe(POLICY_NEW);
+  });
+
+  it("linhas pendentes da política são retomadas pelo assunto, uma vez só", async () => {
+    reset();
+    const t = platformTest();
+    const open = await organization(t, "Aberta", ["owner"]);
+    publishPolicy(POLICY_NEW, { since: "2026-12-10", effective: "2027-01-09" });
+    // A row whose send never ran, as if `deliver` had failed before claiming it.
+    await t.run((ctx) =>
+      ctx.db.insert("termsOfUseNotices", {
+        organizationId: open.organizationId,
+        version: POLICY_NEW,
+        subject: "privacy-policy",
+        state: "pending",
+        recipients: 0,
+        confirmed: 0,
+        withheld: 0,
+        createdAt: Date.now() - 2 * 3_600_000,
+      }),
+    );
+    // The terms of use's resume does not touch it.
+    expect(await t.mutation(internal.termsOfUseNotice.resumePending, {})).toEqual({
+      version: null,
+      resumed: 0,
+    });
+    expect(
+      await t.mutation(internal.termsOfUseNotice.resumePending, { subject: "privacy-policy" }),
+    ).toEqual({ version: POLICY_NEW, resumed: 1 });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await policyMailbox(t)).toEqual([{ email: open.email("owner-0"), version: POLICY_NEW }]);
+  });
+
   it("sem e-mail de contas, nada é registrado", async () => {
     reset();
     mailDisabled();

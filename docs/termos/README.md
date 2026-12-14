@@ -380,7 +380,8 @@ e 11/01/2027, e a 1.4 desde 12/01/2027.
    `apps/console/src/terms/privacy-policy.test.tsx` recusa a versão com menos
    de 30 dias sem motivo.
 3. Uma correção que não muda o tratamento fica só no histórico (seção 9):
-   registre o motivo em `noticeWaived`, e nenhum e-mail sai.
+   registre o motivo em `noticeWaived`, e nenhum e-mail sai dela. Uma versão
+   anterior ainda não vigente e não dispensada continua sendo avisada.
 4. Publicar a plataforma no mesmo dia em que `since` diz. O e-mail aos
    proprietários e administradores de cada organização aberta sai sozinho
    depois da publicação (#753), descrito abaixo, e o painel mostra a versão
@@ -424,8 +425,8 @@ e-mail de contas desligado, nada é registrado nem enviado. Detalhes em
 
 O aviso da política (#753) segue o mesmo caminho, canal e regras, com três
 diferenças: vai a toda organização aberta com proprietário ou administrador
-ativo, porque a política não é aceita; sai só enquanto a versão mais nova
-ainda não vale e não tem `noticeWaived`; e a mensagem traz a data de
+ativo, porque a política não é aceita; avisa a versão mais nova entre as que
+ainda não valem e não têm `noticeWaived`; e a mensagem traz a data de
 publicação, a de vigência (`effective`) e o link para `/privacidade`. A 1.4,
 versão mais nova quando o envio entrou, tem `noticeWaived` (#788), então a
 primeira política avisada por e-mail será a próxima. Detalhes em
