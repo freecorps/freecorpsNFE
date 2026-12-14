@@ -126,6 +126,8 @@ const answersWithoutA: Record<string, string> = {
     "o artefato gerado já tem documento; documents.test.ts, 'rejects foreign documents, versions and artifacts without revealing their existence'",
   "GET /v1/documents/{documentId}/events": foreignDocuments,
   "GET /v1/documents/{documentId}/versions": foreignDocuments,
+  "GET /v1/issuance-readiness":
+    "a empresa gerada não tem perfil NFS-e, e a resposta só repete o companyId pedido; issuanceReadiness.test.ts, 'nega sem escopo, sem a empresa, revogada, expirada, sem concessão, ambiente errado e outra organização, como o pedido'",
   "GET /v1/imports/{importId}/files/{fileId}/history":
     "o arquivo gerado não tem histórico legível; imports.test.ts, 'mesmo hash em outra organização não revela existência nem concede acesso'",
   "GET /v1/operations/{operationId}":

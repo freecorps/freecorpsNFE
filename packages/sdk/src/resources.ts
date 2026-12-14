@@ -183,6 +183,11 @@ export interface IssuancesResource {
     params: Params<"getIssuance">,
     options?: CallOptions,
   ) => Promise<ResponseOf<"getIssuance">>;
+  /** `GET /v1/issuance-readiness` · `getIssuanceReadiness` · retry read */
+  readonly getReadiness: (
+    params: Params<"getIssuanceReadiness">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"getIssuanceReadiness">>;
   /** `POST /v1/issuances/{issuanceId}/cancellation` · `cancelIssuance` · retry idempotent */
   readonly cancel: (
     issuanceId: string,
@@ -564,6 +569,13 @@ export const resourceOperations = {
     get: {
       operation: "getIssuance",
       path: ["issuanceId"],
+      query: ["companyId"],
+      params: true,
+      transfer: false,
+    },
+    getReadiness: {
+      operation: "getIssuanceReadiness",
+      path: [],
       query: ["companyId"],
       params: true,
       transfer: false,

@@ -1050,6 +1050,71 @@ export const issuance = object({
   updatedAt: integer,
 });
 const issuanceAccepted = object({ reused: z.boolean(), issuance });
+/**
+ * Whether the company can issue in the key's environment, and the profile's activities. Codes and
+ * causes are text, not enums, so a new cause stays readable by an SDK generated before it.
+ */
+export const issuanceReadiness = object({
+  companyId: id,
+  environment,
+  transport: issuance.shape.transport,
+  fiscalValidity: z
+    .boolean()
+    .describe(
+      "true só com o transporte producao: no sandbox a nota é simulada ou vai à homologação do fisco, sem validade fiscal.",
+    ),
+  ready: z
+    .boolean()
+    .describe(
+      "true quando nenhuma verificação que não depende do pedido o recusaria. O pedido ainda confere atividade, rota, IBS/CBS, datas, valores, a alíquota e o cTribMun contra os parâmetros municipais, e o volume contra o estoque, as cotas e a taxa de operações. Sem plano sob a política de capacidade, ou com a organização arquivada, a própria leitura é recusada como toda chamada REST da organização.",
+    ),
+  blockers: z
+    .array(
+      object({
+        code: text.describe(
+          "Código de erro que o POST /v1/issuances responderia por este motivo: ISSUANCE_PRODUCTION_DISABLED, SCOPE_DENIED (plano, vigência, inventário de capacidade ou termos de uso), ISSUANCE_DEMONSTRATION_DENIED, NFSE_PROFILE_REQUIRED, NFSE_ROUTE_UNSUPPORTED ou CERTIFICATE_UNAVAILABLE.",
+        ),
+        cause: text.describe(
+          "Causa estável: PRODUCTION_NOT_RELEASED, PRODUCTION_BLOCKED, FISCAL_ISSUANCE_DISABLED, PLAN_REQUIRED, PLAN_INACTIVE, CAPACITY_INVENTORY_REQUIRED, PLAN_WITHOUT_PRODUCTION, DEMONSTRATION_COMPANY, PROFILE_MISSING, MUNICIPALITY_NOT_ADHERENT, CERTIFICATE_MISSING, CERTIFICATE_EXPIRED, CERTIFICATE_UNUSABLE ou TERMS_OF_USE_REQUIRED.",
+        ),
+        message: text,
+      }),
+    )
+    .describe("Na ordem em que o pedido recusa; o primeiro é o erro que ele responderia."),
+  profile: object({
+    version: positive,
+    issuerEmailRequired: z
+      .boolean()
+      .describe(
+        "true quando o perfil não tem e-mail do prestador e o pedido precisa de issuerEmail.",
+      ),
+    issRate: z
+      .enum(["always", "when-withheld"])
+      .describe(
+        "Mercado interno: always exige issRate em todo pedido; when-withheld só com issWithheld true e recusa nos demais. Exportação não leva issRate.",
+      ),
+    invoiceDate: z
+      .enum(["required-on-export", "not-allowed"])
+      .describe(
+        "required-on-export: a exportação em moeda estrangeira exige invoiceDate, porque a regra de câmbio do perfil usa a PTAX da data da fatura; not-allowed: o pedido não leva invoiceDate.",
+      ),
+    activities: z
+      .array(
+        object({
+          code: text.describe("Valor de activityCode no pedido de emissão."),
+          label: text,
+          cnae: text,
+          lc116Item: text,
+          cTribNac: text,
+          nbs: nullableText,
+          description: nullableText,
+        }),
+      )
+      .max(50),
+  })
+    .nullable()
+    .describe("Perfil NFS-e em vigor; null quando a empresa não tem perfil."),
+});
 const issuanceRead = "documents:issue ou documents:cancel";
 export const routes = {
   createExport: w(
@@ -1449,6 +1514,12 @@ export const routes = {
     get({ issuanceId: id }, companyQuery),
     issuance,
     issuanceRead,
+  ),
+  getIssuanceReadiness: r(
+    "/v1/issuance-readiness",
+    get({}, companyQuery),
+    issuanceReadiness,
+    "documents:issue",
   ),
   cancelIssuance: route(
     "POST",

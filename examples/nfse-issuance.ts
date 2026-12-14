@@ -34,14 +34,13 @@ const required = (name: string) => {
   if (!value) throw new Error(`Defina ${name}`);
   return value;
 };
-const client = new FreecorpsClient({
-  baseUrl: required("FREECORPS_BASE_URL"),
-  apiKey: required("FREECORPS_API_KEY"),
-  environment: "sandbox",
-});
+const baseUrl = required("FREECORPS_BASE_URL");
+const apiKey = required("FREECORPS_API_KEY");
+const client = new FreecorpsClient({ baseUrl, apiKey, environment: "sandbox" });
 const companyId = required("FREECORPS_COMPANY_ID");
 // One key per invoice intent: repeating the call with it never issues a second invoice.
 const idempotencyKey = required("FREECORPS_IDEMPOTENCY_KEY");
+// FREECORPS_ACTIVITY_CODE picks an activity of the profile; without it, the first one is used.
 // FREECORPS_MARKET=export issues an export to a synthetic taker abroad. The DPS XSD requires the
 // whole foreign address: postal code, state, street, number and district (the region or "N/A"
 // when the address has none).
@@ -73,6 +72,42 @@ const foreign = {
   },
 };
 
+// Ask first whether the company can issue in this environment, and with which activities. The
+// first blocker is the error the request would answer; `fiscalValidity` is false in the sandbox.
+// SDK 0.3.1 has it as the method `issuances.getReadiness`; this example runs on the
+// 0.3.0 that npm serves, so it calls the route itself.
+type Readiness = {
+  ready: boolean;
+  fiscalValidity: boolean;
+  blockers: { code: string; cause: string; message: string }[];
+  profile: {
+    issRate: "always" | "when-withheld";
+    activities: { code: string; label: string }[];
+  } | null;
+};
+const answer = await fetch(
+  `${baseUrl}/v1/issuance-readiness?companyId=${encodeURIComponent(companyId)}`,
+  { headers: { Authorization: `Bearer ${apiKey}`, "X-Environment": "sandbox" } },
+);
+if (!answer.ok) throw new Error(`Prontidão recusada: HTTP ${answer.status}`);
+const readiness = ((await answer.json()) as { data: Readiness }).data;
+if (!readiness.ready || !readiness.profile)
+  throw new Error(
+    `A empresa ainda não emite: ${readiness.blockers.map((b) => `${b.code} (${b.cause}): ${b.message}`).join("; ")}`,
+  );
+const wanted = process.env.FREECORPS_ACTIVITY_CODE;
+const activity = wanted
+  ? readiness.profile.activities.find((item) => item.code.toUpperCase() === wanted.toUpperCase())
+  : readiness.profile.activities[0];
+if (!activity)
+  throw new Error(
+    wanted
+      ? `Atividade ${wanted} fora do perfil de emissão`
+      : "O perfil de emissão não tem atividades; cadastre uma no painel",
+  );
+// A provider in the Simples states the ISS rate only with withholding; the others always do.
+const issRate = !exporting && readiness.profile.issRate === "always" ? { issRate: "2" } : {};
+
 let issuance;
 try {
   issuance = (
@@ -83,7 +118,7 @@ try {
         query: {},
         body: {
           companyId,
-          activityCode: required("FREECORPS_ACTIVITY_CODE"),
+          activityCode: activity.code,
           competence: new Date().toISOString().slice(0, 7),
           issuerEmail: "fiscal@prestador.example",
           market: exporting ? "export" : "domestic",
@@ -94,7 +129,7 @@ try {
           amount: exporting
             ? { currency: "USD", value: "100.00" }
             : { currency: "BRL", value: "150.00" },
-          ...(exporting ? {} : { issRate: "2" }),
+          ...issRate,
           issWithheld: false,
         },
       },

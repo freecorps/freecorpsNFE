@@ -13,7 +13,8 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requirePlatformEnvironment } from "../environment";
 import { baseEnvironment } from "./environmentAccess";
-import { issuanceReleaseState } from "./issuanceRelease";
+import { issuanceRelease, issuanceReleaseState } from "./issuanceRelease";
+import { certificateHead, certificateUsable } from "./certificateAccess";
 import { isAmount, isCompetence, isIssRate } from "./issuanceRules";
 import {
   campinasSeries,
@@ -28,6 +29,7 @@ import { exchangeRuleOf } from "./issuanceExchange";
 import { checkIssuance, municipalReadingOf, serviceCodeOf } from "./municipalParameters";
 import { adhesionWorldOf } from "./municipalAdhesion";
 import { deny } from "./organizationAccess";
+import { publicError } from "./publicErrors";
 import { currentRow } from "./coldArchiveCurrent";
 import { originalId } from "./coldArchiveOrigin";
 import { authenticateKey, keyAccess, memberAccess } from "./operationAccess";
@@ -204,20 +206,199 @@ export async function issuanceCertificateAllowed(ctx: QueryCtx, op: Doc<"operati
 export type ProductionPurpose = "issue" | "cancel";
 
 /**
- * Whether the company may ask for a new production invoice or the cancellation of one (ADR 0013):
- * only on the hosted site, a new invoice while the release holds, a cancellation also after the
- * company withdraws it, never after a Freecorps block or the general cut. The request gate
- * (`requireProductionGate`) and the console's `canCancel` read it, so they cannot drift apart.
+ * Why a request the issuance refuses before reading it would be refused, for the company and
+ * environment (`GET /v1/issuance-readiness`). `refusal` is the code the request throws; the REST
+ * answers it through `publicError`, which gives the reading its public `code`, so the two never
+ * name different errors. The predicates behind the causes are the same functions the request calls
+ * (`productionRequestRefusal`, `capacityAdmission`, `productionPlanMissing`, `issuerRefusals`,
+ * `issuanceCertificate`, `activePlanRefusal`, `termsOfUseRefusal`). Whether the volume fits the
+ * stock, the quotas and the rate depends on the request and the moment, and stays out.
  */
+export const ISSUANCE_BLOCKERS = {
+  PRODUCTION_NOT_RELEASED: {
+    refusal: "ISSUANCE_PRODUCTION_DISABLED",
+    message:
+      "A emissão em produção não está liberada para a empresa. Quem administra a empresa libera no painel.",
+  },
+  PRODUCTION_BLOCKED: {
+    refusal: "ISSUANCE_PRODUCTION_DISABLED",
+    message: "A Freecorps bloqueou a emissão em produção desta empresa.",
+  },
+  FISCAL_ISSUANCE_DISABLED: {
+    refusal: "ISSUANCE_PRODUCTION_DISABLED",
+    message: "A emissão com validade fiscal está desligada nesta instalação.",
+  },
+  PLAN_REQUIRED: {
+    refusal: "PLAN_REQUIRED",
+    message: "A organização não tem um plano atribuído com cotas explícitas.",
+  },
+  PLAN_INACTIVE: {
+    refusal: "PLAN_INACTIVE",
+    message: "O plano da organização está fora da vigência.",
+  },
+  CAPACITY_INVENTORY_REQUIRED: {
+    refusal: "CAPACITY_INVENTORY_REQUIRED",
+    message: "O inventário de capacidade da organização precisa ser concluído pela Freecorps.",
+  },
+  PLAN_WITHOUT_PRODUCTION: {
+    refusal: "PLAN_REQUIRED",
+    message: "O plano da organização não inclui produção; o plano Sandbox só inclui o Sandbox.",
+  },
+  DEMONSTRATION_COMPANY: {
+    refusal: "ISSUANCE_DEMONSTRATION_DENIED",
+    message: "Empresa de demonstração não emite NFS-e.",
+  },
+  PROFILE_MISSING: {
+    refusal: "NFSE_PROFILE_REQUIRED",
+    message: "A empresa não tem perfil NFS-e. Cadastre-o no painel antes de emitir.",
+  },
+  MUNICIPALITY_NOT_ADHERENT: {
+    refusal: "NFSE_ROUTE_UNSUPPORTED",
+    message:
+      "O município do prestador não aderiu ao Emissor Nacional, na leitura do ADN das últimas 24 horas: prestador não optante do Simples Nacional emite pelo emissor da prefeitura, que esta plataforma não suporta.",
+  },
+  CERTIFICATE_MISSING: {
+    refusal: "CERTIFICATE_UNAVAILABLE",
+    message: "A empresa não tem certificado A1 ativo no cofre.",
+  },
+  CERTIFICATE_EXPIRED: {
+    refusal: "CERTIFICATE_UNAVAILABLE",
+    message: "O certificado A1 ativo da empresa está vencido.",
+  },
+  CERTIFICATE_UNUSABLE: {
+    refusal: "CERTIFICATE_UNAVAILABLE",
+    message:
+      "O certificado A1 ativo da empresa não pode ser usado agora: ainda não começou a valer ou não está completo no cofre.",
+  },
+  TERMS_OF_USE_REQUIRED: {
+    refusal: "TERMS_OF_USE_REQUIRED",
+    message:
+      "A organização precisa aceitar os termos de uso em vigor. Um proprietário aceita no painel.",
+  },
+} as const;
+export type IssuanceBlockerCause = keyof typeof ISSUANCE_BLOCKERS;
+export type IssuanceBlocker = { code: string; cause: IssuanceBlockerCause; message: string };
+export const issuanceBlocker = (cause: IssuanceBlockerCause): IssuanceBlocker => ({
+  code: publicError(new ConvexError({ code: ISSUANCE_BLOCKERS[cause].refusal })).error.code,
+  cause,
+  message: ISSUANCE_BLOCKERS[cause].message,
+});
+
+/**
+ * Why the company may not ask for a new production invoice or the cancellation of one (ADR 0013),
+ * or `null` when it may: only on the hosted site, a new invoice while the release holds, a
+ * cancellation also after the company withdraws it, never after a Freecorps block or the general
+ * cut. The request gate (`requireProductionGate`), the readiness reading and the console's
+ * `canCancel` read it, so they cannot drift apart.
+ */
+export async function productionRequestRefusal(
+  ctx: QueryCtx,
+  company: Pick<Doc<"companies">, "_id" | "organizationId">,
+  purpose: ProductionPurpose,
+): Promise<"PRODUCTION_NOT_RELEASED" | "PRODUCTION_BLOCKED" | "FISCAL_ISSUANCE_DISABLED" | null> {
+  if (baseEnvironment() !== "sandbox") return "PRODUCTION_NOT_RELEASED";
+  const state = await issuanceReleaseState(ctx, company);
+  if (state === "released" || (purpose === "cancel" && state === "withdrawn")) return null;
+  if (state !== "cut") return "PRODUCTION_NOT_RELEASED";
+  // `cut` is a Freecorps block of the company or the general switch of the deployment.
+  return (await issuanceRelease(ctx, company))?.blocked
+    ? "PRODUCTION_BLOCKED"
+    : "FISCAL_ISSUANCE_DISABLED";
+}
 export async function productionRequestAllowed(
   ctx: QueryCtx,
   company: Pick<Doc<"companies">, "_id" | "organizationId">,
   purpose: ProductionPurpose,
 ) {
-  if (baseEnvironment() !== "sandbox") return false;
-  const state = await issuanceReleaseState(ctx, company);
-  return state === "released" || (purpose === "cancel" && state === "withdrawn");
+  return (await productionRequestRefusal(ctx, company, purpose)) === null;
 }
+
+/**
+ * What the company itself lacks to issue, in the order the request refuses it: a demonstration
+ * company never issues, and the request is checked against the NFS-e profile.
+ */
+export function issuerRefusals(
+  company: Pick<Doc<"companies">, "kind">,
+  profile: Doc<"nfseProfiles"> | null,
+): IssuanceBlockerCause[] {
+  return [
+    ...(company.kind === "demonstration" ? (["DEMONSTRATION_COMPANY"] as const) : []),
+    ...(profile ? [] : (["PROFILE_MISSING"] as const)),
+  ];
+}
+
+/**
+ * The company's active A1 for a real transport, pinned by id and version, or why there is none
+ * usable at `now`: the same `certificateUsable` the vault and the executor check again later.
+ */
+export async function issuanceCertificate(
+  ctx: QueryCtx,
+  scope: Pick<IssuanceScope, "organizationId" | "companyId">,
+  now: number,
+): Promise<
+  | { pin: { id: Id<"certificates">; version: number } }
+  | { cause: "CERTIFICATE_MISSING" | "CERTIFICATE_EXPIRED" | "CERTIFICATE_UNUSABLE" }
+> {
+  const head = await certificateHead(ctx, scope.companyId);
+  const cert = head?.activeId ? await ctx.db.get("certificates", head.activeId) : null;
+  if (!cert || cert.organizationId !== scope.organizationId || cert.companyId !== scope.companyId)
+    return { cause: "CERTIFICATE_MISSING" };
+  const pin = { id: cert._id, version: cert.version };
+  if (await certificateUsable(ctx, scope, pin, now)) return { pin };
+  // Expired only when the validity is the one thing missing: a revoked, incomplete or
+  // not-yet-valid certificate past its date is still unusable, not merely expired.
+  if (
+    cert.state === "active" &&
+    cert.envelope &&
+    cert.metadata &&
+    cert.metadata.notBefore <= now &&
+    cert.metadata.notAfter <= now
+  )
+    return { cause: "CERTIFICATE_EXPIRED" };
+  return { cause: "CERTIFICATE_UNUSABLE" };
+}
+
+/**
+ * The target every activity of the profile routes to on `now`'s date in Brasília, or `null` when
+ * they differ (Campinas sends some subitems to its own channel) or one has no route: what the
+ * request's `resolveRoute` would pick whichever activity it names, issued today.
+ */
+export function profileTarget(profile: Doc<"nfseProfiles">, now: number) {
+  const date = hojeBrasilia(new Date(now));
+  const regime = profile.opSimpNac !== 1 ? "simples-nacional" : "nao-optante";
+  const targets = new Set<string | null>();
+  for (const activity of profile.activities) {
+    try {
+      const route = resolveRoute({
+        municipioIbge: profile.municipalityCode,
+        regime,
+        subitem: subitemFromCTribNac(activity.cTribNac),
+        date,
+      });
+      targets.add(route.kind === "nacional" ? route.target : null);
+    } catch {
+      targets.add(null);
+    }
+  }
+  const [only] = targets;
+  return targets.size === 1 && only ? only : null;
+}
+
+/**
+ * Whether a request carries `invoiceDate`: only an export in foreign currency whose profile
+ * converts by the PTAX of the invoice date, and then it is required (#381); never otherwise.
+ */
+export const invoiceDateRule = (profile: Doc<"nfseProfiles">) =>
+  exchangeRuleIn(profile).reference === "invoice"
+    ? ("required-on-export" as const)
+    : ("not-allowed" as const);
+/**
+ * Whether a domestic request states the ISS rate (`issRate`): a provider outside the Simples
+ * always does; one in the Simples only with withholding, since without it the rate is omitted
+ * (E0625). An export never states it (ISS not levied).
+ */
+export const issRateRule = (profile: Pick<Doc<"nfseProfiles">, "opSimpNac">) =>
+  profile.opSimpNac === 1 ? ("always" as const) : ("when-withheld" as const);
 
 /**
  * The only target with real production in the platform. The Campinas channel (`campinas-adn`)
@@ -601,10 +782,10 @@ export function buildSnapshot(args: {
   // The profile's exchange rule (#369), frozen so a later profile change never moves the value.
   const exchangeRule = request.amount.currency === "BRL" ? null : exchangeRuleIn(profile);
   // The invoice date goes with the request exactly when the rule takes it (#381).
-  const invoiceDate = exchangeRule?.reference === "invoice" ? request.invoiceDate : undefined;
-  if (exchangeRule?.reference === "invoice" && !invoiceDate)
-    invalid("ISSUANCE_INVOICE_DATE_REQUIRED", "invoiceDate");
-  if (exchangeRule?.reference !== "invoice" && request.invoiceDate !== undefined)
+  const invoiceTaken = exchangeRule !== null && invoiceDateRule(profile) === "required-on-export";
+  const invoiceDate = invoiceTaken ? request.invoiceDate : undefined;
+  if (invoiceTaken && !invoiceDate) invalid("ISSUANCE_INVOICE_DATE_REQUIRED", "invoiceDate");
+  if (!invoiceTaken && request.invoiceDate !== undefined)
     invalid("ISSUANCE_INVOICE_DATE_NOT_ALLOWED", "invoiceDate");
   if (invoiceDate && invoiceDate > today) invalid("ISSUANCE_DATE_FUTURE", "invoiceDate");
   const simples = profile.opSimpNac !== 1;
@@ -639,7 +820,7 @@ export function buildSnapshot(args: {
   // same rate with withholding with L0009 (service not subject to withholding). The old IMA
   // endpoint's "alíquota 0,0000% fora dos limites" no longer applies.
   if (request.market === "domestic") {
-    const rateRequired = !simples || request.issWithheld;
+    const rateRequired = issRateRule(profile) === "always" || request.issWithheld;
     if (rateRequired && request.issRate === undefined)
       invalid("ISSUANCE_ISS_RATE_REQUIRED", "issRate");
     if (!rateRequired && request.issRate !== undefined)
