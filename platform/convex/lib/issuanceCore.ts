@@ -26,7 +26,7 @@ import { exchangeRuleIn } from "./nfseProfile";
 import type { NfseActivity } from "./nfseProfileValues";
 import { exchangeRuleOf } from "./issuanceExchange";
 import { checkIssuance, municipalReadingOf, serviceCodeOf } from "./municipalParameters";
-import type { MunicipalWorld } from "./municipalParameterValues";
+import { adhesionWorldOf } from "./municipalAdhesion";
 import { deny } from "./organizationAccess";
 import { currentRow } from "./coldArchiveCurrent";
 import { originalId } from "./coldArchiveOrigin";
@@ -544,13 +544,6 @@ const lastDay = (competence: string) => {
   return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
 };
 
-/**
- * The world whose municipal parameters an acceptance checks against (#815): the restricted
- * production's for its transport; production's for production and for the simulated sandbox,
- * which rehearses what production would refuse.
- */
-export const municipalWorldOf = (transport: TransportMode): MunicipalWorld =>
-  transport === "producao-restrita" ? "producao-restrita" : "producao";
 /** The activity a request names, matched without case. */
 export const activityOf = (profile: Doc<"nfseProfiles">, activityCode: string) =>
   profile.activities.find((item) => item.code.toUpperCase() === activityCode.toUpperCase());
@@ -567,7 +560,8 @@ export async function municipalReadingsFor(
 ) {
   const activity = activityOf(profile, activityCode);
   if (!activity) return {};
-  const world = municipalWorldOf(transport);
+  // The transport's world, as the adhesion (#814): the simulated sandbox rehearses production.
+  const world = adhesionWorldOf(transport);
   const codes = [
     ...new Set([
       serviceCodeOf(activity.cTribNac, activity.cTribMun),
