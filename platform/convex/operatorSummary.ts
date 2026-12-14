@@ -376,3 +376,62 @@ export const stopped = internalQuery({
     };
   },
 });
+
+/**
+ * How many companies `companyMunicipalities` reads at most; at the cap it says `capped`. Each
+ * company costs one more index range (its NFS-e profile), and a transaction has 4,096: raising
+ * the cap or adding a read per company needs pagination instead.
+ */
+const COMPANIES_CAP = 4000;
+const municipalityCount = v.object({ municipalityCode: v.string(), companies: v.number() });
+const addressCount = v.object({ state: v.string(), city: v.string(), companies: v.number() });
+
+/**
+ * Where the deployment's companies are, for the municipal coverage of the NFS-e issuance (#817):
+ * `bunx convex run operatorSummary:companyMunicipalities` piped into
+ * `scripts/fiscal/municipal-coverage.ts`, which crosses it with the official adhesion sheet and
+ * prints only IBGE codes and counts. A company with an NFS-e profile counts by the profile's
+ * municipality (the one the issuance uses); one without, by the city and UF of its address, which
+ * the script resolves to IBGE. Demonstration companies stay out. Counts only: no company,
+ * organization, CNPJ or address line. The read is bounded (`COMPANIES_CAP`).
+ */
+export const companyMunicipalities = internalQuery({
+  args: {},
+  returns: v.object({
+    read: v.number(),
+    capped: v.boolean(),
+    demonstration: v.number(),
+    profiles: v.array(municipalityCount),
+    addresses: v.array(addressCount),
+  }),
+  handler: async (ctx) => {
+    const companies = await ctx.db.query("companies").take(COMPANIES_CAP + 1);
+    const kept = companies.slice(0, COMPANIES_CAP);
+    const declared = kept.filter((company) => company.kind === "declared");
+    const located = await Promise.all(
+      declared.map(async (company) => ({
+        company,
+        profile: await nfseProfileOf(ctx, company._id),
+      })),
+    );
+    const profiles = countBy(
+      located.flatMap(({ profile }) => (profile ? [profile.municipalityCode] : [])),
+      (code) => code,
+    );
+    const addresses = countBy(
+      located.flatMap(({ company, profile }) => (profile ? [] : [company.address])),
+      // A separator no city or UF carries, split back below.
+      (address) => `${address.state}\u0000${address.city}`,
+    );
+    return {
+      read: kept.length,
+      capped: companies.length > COMPANIES_CAP,
+      demonstration: kept.length - declared.length,
+      profiles: profiles.map(({ key, count }) => ({ municipalityCode: key, companies: count })),
+      addresses: addresses.map(({ key, count }) => {
+        const [state = "", city = ""] = key.split("\u0000");
+        return { state, city, companies: count };
+      }),
+    };
+  },
+});
