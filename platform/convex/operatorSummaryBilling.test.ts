@@ -22,7 +22,7 @@ useStripeKeys();
 describe("operatorSummary.billingOrganization", () => {
   it("resume plano, conta, Checkout, fatura pesada e eventos sem ids do Stripe", async () => {
     const f = await fixture();
-    const { customer } = await startCard(f);
+    const { customer, url } = await startCard(f);
     const sub = f.fake.subscribe(customer, "intermediate");
     f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
     await deliver(f, { type: "invoice.paid", data: { object: { id: "in_1", customer } } });
@@ -51,9 +51,18 @@ describe("operatorSummary.billingOrganization", () => {
     });
     expect(bySlug.accounts[0]!.syncedAt).toEqual(expect.any(Number));
 
+    // The ids this database holds for the purchase, read back so none passes vacuously.
+    const stored = await f.t.run(async (ctx) => ({
+      sessions: (await ctx.db.query("billingCheckouts").collect()).map((row) => row.sessionId),
+      events: (await ctx.db.query("billingEvents").collect()).map((row) => row.stripeEventId),
+    }));
+    expect(stored.sessions).toEqual([expect.stringMatching(/^cs_/)]);
+    expect(stored.events).toEqual([expect.stringMatching(/^evt_/)]);
+    expect(url).toMatch(/^https:\/\//);
     const text = JSON.stringify(bySlug);
-    for (const id of [customer, sub.id, "in_1", "evt_", "cs_", "https://"])
-      expect(text).not.toContain(id);
+    for (const id of [customer, sub.id, "in_1", url, ...stored.sessions, ...stored.events])
+      expect(text).not.toContain(id!);
+    expect(text).not.toContain("https://");
   });
 
   it("organização sem cobrança responde vazio; alvo ausente, duplo ou desconhecido falha", async () => {

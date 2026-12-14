@@ -437,12 +437,21 @@ export const companyMunicipalities = internalQuery({
   },
 });
 
-/** How many rows of each kind `billingOrganization` returns, newest first. */
+/**
+ * How many rows of each kind `billingOrganization` returns, newest first. Events and Checkouts
+ * are indexed by state, so each state reads the whole cap: the newest N overall may all be in one
+ * state. At most 200 events and 40 Checkouts are read, for one operator call.
+ */
 const BILLING_CAP = { events: 50, grants: 20, checkouts: 10 };
 const billingEventStates = ["received", "processed", "ignored", "failed"] as const;
 const checkoutStates = ["creating", "open", "complete", "expired"] as const;
 const newestFirst = (a: { createdAt: number }, b: { createdAt: number }) =>
   b.createdAt - a.createdAt;
+/** The later of the conference's mark and the legacy one on the account (#600), or null. */
+function lastSyncedAt(...marks: Array<number | undefined>) {
+  const known = marks.filter((mark): mark is number => mark !== undefined);
+  return known.length ? Math.max(...known) : null;
+}
 
 /**
  * The card billing of one organization as the deployment holds it (#653), for
@@ -538,12 +547,13 @@ export const billingOrganization = internalQuery({
   handler: async (ctx, { organizationId, slug }) => {
     if ((organizationId === undefined) === (slug === undefined))
       throw new Error("BILLING_SUMMARY_TARGET: informe organizationId ou slug");
-    const organization = organizationId
-      ? await ctx.db.get("organizations", organizationId)
-      : await ctx.db
-          .query("organizations")
-          .withIndex("by_slug", (q) => q.eq("slug", slug!))
-          .unique();
+    const organization =
+      organizationId !== undefined
+        ? await ctx.db.get("organizations", organizationId)
+        : await ctx.db
+            .query("organizations")
+            .withIndex("by_slug", (q) => q.eq("slug", slug!))
+            .unique();
     if (!organization) throw new Error("BILLING_SUMMARY_NOT_FOUND");
     const orgId = organization._id;
     const [plan, accounts, grants, eventLists, checkoutLists] = await Promise.all([
@@ -590,13 +600,15 @@ export const billingOrganization = internalQuery({
     );
     return {
       organizationId: orgId,
-      plan: plan && {
-        tier: plan.catalogTier ?? "custom",
-        startsAt: plan.startsAt,
-        endsAt: plan.endsAt,
-        periodAnchor: plan.periodAnchor ?? null,
-        annual: plan.termId !== undefined,
-      },
+      plan: plan
+        ? {
+            tier: plan.catalogTier ?? "custom",
+            startsAt: plan.startsAt,
+            endsAt: plan.endsAt,
+            periodAnchor: plan.periodAnchor ?? null,
+            annual: plan.termId !== undefined,
+          }
+        : null,
       accounts: accounts.map((account, i) => ({
         livemode: account.livemode,
         renewalTier: account.renewalTier ?? null,
@@ -623,7 +635,7 @@ export const billingOrganization = internalQuery({
               nextAt: account.syncRetry.nextAt,
             }
           : null,
-        syncedAt: Math.max(conferences[i]?.syncedAt ?? 0, account.syncedAt ?? 0) || null,
+        syncedAt: lastSyncedAt(conferences[i]?.syncedAt, account.syncedAt),
       })),
       checkouts: checkoutLists
         .flat()
