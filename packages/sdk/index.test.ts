@@ -509,6 +509,130 @@ it("detects response/request/error/optional drift against the versioned OpenAPI 
   expect(compatibilityFailures(before, optional)).toContain("schema listCompaniesRequest");
   expect(openApi()).toEqual(before);
 });
+describe("annotations inside the published major (decision of 14/12/2026, #661)", () => {
+  type Json = Record<string, any>;
+  const operation = (document: Json, path = "/v1/companies") => document.paths[path].get as Json;
+  const changed = (edit: (document: Json) => void) => {
+    const document = structuredClone(openApi()) as Json;
+    edit(document);
+    return compatibilityFailures(openApi(), document as ReturnType<typeof openApi>);
+  };
+  it("accepts text, examples, servers, tags, error statuses repeating default and new headers", () => {
+    expect(
+      changed((document) => {
+        document.servers = [{ url: "https://api.nfe.freecorps.com.br" }];
+        document.tags = [{ name: "Empresas", description: "Empresas do projeto" }];
+        const companies = operation(document);
+        companies.summary = "Outro resumo";
+        companies.description = "Outra descrição";
+        companies.tags = ["Empresas"];
+        for (const parameter of companies.parameters) parameter.description = "Texto novo";
+        companies.responses.default.headers["X-Request-Id"].description = "Outro texto";
+        companies.responses["200"].content["application/json"].example = { data: [] };
+        for (const status of ["401", "403", "404", "409", "503"])
+          companies.responses[status] = {
+            ...structuredClone(companies.responses.default),
+            description: `Erro ${status}`,
+          };
+        companies.responses["429"] = structuredClone(companies.responses.default);
+        companies.responses["429"].headers["Retry-After"] = {
+          schema: { type: "integer" },
+          description: "Segundos até a próxima tentativa.",
+        };
+        document.components.schemas.Error.description = "Erro com requestId";
+        document.components.securitySchemes.apiKey.description = "API key do projeto";
+        document.components.schemas.listMunicipalitiesResponse.properties.data.properties.page.items.properties.description.description =
+          "Nome do município";
+      }),
+    ).toEqual([]);
+  });
+  it("refuses structural changes, including those that look like annotations", () => {
+    // A property named `description` is a field of the response, not an annotation.
+    expect(
+      changed((document) => {
+        delete document.components.schemas.listMunicipalitiesResponse.properties.data.properties
+          .page.items.properties.description;
+      }),
+    ).toContain("schema listMunicipalitiesResponse");
+    // An enum value is data even when it is an object with a `description`.
+    const withEnum = (description: string) => {
+      const document = structuredClone(openApi()) as Json;
+      operation(document).parameters[0].schema.enum = [{ description }];
+      return document as ReturnType<typeof openApi>;
+    };
+    expect(compatibilityFailures(withEnum("a"), withEnum("b"))).toContain("GET /v1/companies");
+    // An error status must repeat what default declared.
+    expect(
+      changed((document) => {
+        const companies = operation(document);
+        companies.responses["409"] = structuredClone(companies.responses["200"]);
+      }),
+    ).toContain("GET /v1/companies");
+    // A success status is not an error status, even with the Error schema.
+    expect(
+      changed((document) => {
+        const companies = operation(document);
+        companies.responses["204"] = structuredClone(companies.responses.default);
+      }),
+    ).toContain("GET /v1/companies");
+    // A new error status keeps every header of default, and a new header is only a schema.
+    expect(
+      changed((document) => {
+        const companies = operation(document);
+        companies.responses["429"] = structuredClone(companies.responses.default);
+        delete companies.responses["429"].headers["X-Request-Id"];
+      }),
+    ).toContain("GET /v1/companies");
+    expect(
+      changed((document) => {
+        const companies = operation(document);
+        companies.responses["429"] = structuredClone(companies.responses.default);
+        companies.responses["429"].headers["Retry-After"] = {
+          required: true,
+          schema: { type: "integer" },
+        };
+      }),
+    ).toContain("GET /v1/companies");
+    // Servers of an operation change where the client calls; only the root ones are free.
+    expect(
+      changed((document) => {
+        operation(document).servers = [{ url: "https://example.invalid" }];
+      }),
+    ).toContain("GET /v1/companies");
+    expect(
+      changed((document) => {
+        delete operation(document).responses;
+      }),
+    ).toContain("GET /v1/companies");
+    // A declared header keeps its schema and stays declared.
+    expect(
+      changed((document) => {
+        operation(document).responses.default.headers["X-Request-Id"].schema = { type: "integer" };
+      }),
+    ).toContain("GET /v1/companies");
+    expect(
+      changed((document) => {
+        delete operation(document).responses["200"].headers["Cache-Control"];
+      }),
+    ).toContain("GET /v1/companies");
+    // A new parameter, even optional, and a removed response still require a major.
+    expect(
+      changed((document) => {
+        operation(document).parameters.push({ name: "q", in: "query", schema: { type: "string" } });
+      }),
+    ).toContain("GET /v1/companies");
+    expect(
+      changed((document) => {
+        delete operation(document).responses.default;
+      }),
+    ).toContain("GET /v1/companies");
+    expect(
+      changed((document) => {
+        document.components.securitySchemes.apiKey.scheme = "basic";
+      }),
+    ).toContain("securityScheme apiKey");
+  });
+});
 describe("contract gate against the last published contract (decision of 26/10/2026)", () => {
   const withVersion = (version: string) => {
     const document = structuredClone(openApi());

@@ -182,11 +182,11 @@ naquele commit; o 8.0.0, de 01/11/2026, tinha o commit no repositório
 arquivado e deixou a cópia em `packages/contracts/published/openapi-8.0.0.json`. O gate lê esse arquivo pelo Git e recusa commit, hash ou versão
 que não batam com o registro. O CI não consulta o npm.
 
-| Situação                                              | Gate                                        |
-| ----------------------------------------------------- | ------------------------------------------- |
-| Nada publicado, ou major acima do publicado           | Aceita mudanças nesse major                 |
-| Mesmo major do publicado, com ou sem incremento minor | Recusa mudança em operação/schema existente |
-| Major abaixo da base da PR ou do publicado            | Recusa                                      |
+| Situação                                              | Gate                                                                       |
+| ----------------------------------------------------- | -------------------------------------------------------------------------- |
+| Nada publicado, ou major acima do publicado           | Aceita mudanças nesse major                                                |
+| Mesmo major do publicado, com ou sem incremento minor | Recusa mudança de estrutura em operação/schema existente; aceita anotações |
+| Major abaixo da base da PR ou do publicado            | Recusa                                                                     |
 
 A base da PR continua sendo lida, nunca um baseline alterado junto da
 implementação: em pushes, o SHA anterior do evento; nas chamadas manuais sem
@@ -198,6 +198,27 @@ Dentro do major publicado, o comparador é conservador: novas operações são
 permitidas; mudanças em uma operação/schema existente, inclusive algumas
 mudanças aditivas, exigem incremento major explícito. Isso evita aprovar
 silenciosamente keywords desconhecidas, mas pode recusar mudanças compatíveis.
+
+Desde a decisão do mantenedor de 14/12/2026 (#661), o comparador ignora o que
+não muda nem os bytes de uma resposta nem o que um cliente valida:
+
+- as anotações `summary`, `description`, `example`, `examples` e `tags`, em
+  qualquer nível: operações, parâmetros, corpo de requisição, respostas, media
+  types, cabeçalhos, schemas e esquemas de segurança. O nome de uma chave
+  num mapa de nomes continua comparado (uma propriedade chamada
+  `description`, por exemplo), e `enum`, `const` e `default` são comparados
+  como dado;
+- `servers` e `tags` na raiz; `servers` dentro de uma operação continua
+  pedindo major;
+- uma resposta nova com status de erro (4xx ou 5xx) igual ao `default` da
+  operação, a menos de anotações;
+- um cabeçalho novo numa resposta, só com `schema` e anotações, como
+  `Retry-After` no 429. Um cabeçalho já declarado não sai e mantém tudo menos
+  as anotações.
+
+Parâmetro novo, mesmo opcional, status de sucesso novo, resposta removida e
+qualquer outra mudança de schema continuam pedindo major.
+
 Um incremento major não substitui a revisão
 de migração/versionamento da API pelo mantenedor. A versão do contrato é 9.0.0, publicada em 12/12/2026 com o SDK 0.3.0;
 documentos usam `documents/1`, e o envelope webhook usa `1`.
