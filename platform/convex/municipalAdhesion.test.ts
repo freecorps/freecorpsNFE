@@ -132,6 +132,11 @@ describe("adesão na aceitação, com transporte simulado", () => {
     await adhesion(f.t, {});
     const accepted = await request(f, "simples", domestic({ issRate: undefined }));
     expect(accepted.issuance).toMatchObject({ target: "sefin-nacional", number: 1 });
+    // MEI (opSimpNac 2) is an optante of the Simples (SIMEI) and follows its rule.
+    const mei = await fixture(platformTest(), { profile: { opSimpNac: 2 } });
+    await adhesion(mei.t, {});
+    const meiAccepted = await request(mei, "mei", domestic({ issRate: undefined }));
+    expect(meiAccepted.issuance).toMatchObject({ target: "sefin-nacional", number: 1 });
   });
 
   it("leitura vencida não recusa nem libera: a DPS segue e o fisco decide", async () => {

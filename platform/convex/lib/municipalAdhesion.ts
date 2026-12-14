@@ -47,8 +47,11 @@ export async function adhesionOf(ctx: QueryCtx, world: AdhesionWorld, municipali
     .unique();
 }
 
+/** A read that carries the flag and is at most `ADHESION_FRESH_FOR` old. */
 const fresh = (row: Doc<"municipalAdhesions"> | null, now: number) =>
-  row?.readAt !== undefined && now - row.readAt <= ADHESION_FRESH_FOR;
+  row?.readAt !== undefined &&
+  row.emissorNacional !== undefined &&
+  now - row.readAt <= ADHESION_FRESH_FOR;
 
 const brDate = (at: number) => hojeBrasilia(new Date(at)).split("-").reverse().join("/");
 
