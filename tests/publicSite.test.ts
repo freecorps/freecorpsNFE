@@ -1359,7 +1359,11 @@ describe("distribuição pública estática", () => {
       );
       expect(published.get("robots.txt")).not.toMatch(/Allow: \/assets\/\n|landing\.css/);
       const sitemap = published.get("sitemap.xml")!;
-      expect(sitemap).toContain("https://fiscal.example/docs/contrato");
+      // The day the guide shows becomes its <lastmod>; a page without a date goes without one.
+      expect(sitemap).toContain(
+        "<url><loc>https://fiscal.example/docs/contrato</loc><lastmod>2026-12-11</lastmod></url>",
+      );
+      expect(sitemap).toContain("<url><loc>https://fiscal.example/docs/</loc></url>");
       // The legal texts in effect enter the search; the versions stay out, crawlable so that
       // their noindex is read (#711).
       expect(sitemap).toContain("<loc>https://fiscal.example/termos</loc>");
