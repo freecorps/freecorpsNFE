@@ -2,7 +2,15 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Doc } from "./_generated/dataModel";
 import { softwareLicense, usePlatformEnvironment } from "../../tests/helpers/platform";
-import { code, domestic, fixture, request, type Fixture } from "../../tests/helpers/issuance";
+import {
+  campinasProfile,
+  campinasTaker,
+  code,
+  domestic,
+  fixture,
+  request,
+  type Fixture,
+} from "../../tests/helpers/issuance";
 import { readingsOf, ratesByService } from "./lib/municipalParameters";
 import { publicError } from "./lib/publicErrors";
 import { ConvexError } from "convex/values";
@@ -201,6 +209,32 @@ describe("conferência pelos parâmetros municipais no aceite", () => {
     await store(f, reading());
     expect(await code(request(f, "sociedade-profissionais", domestic({ issRate: "2.5" })))).toBe(
       "OK",
+    );
+  });
+
+  it("vale também no canal de Campinas, que declara o cTribMun", async () => {
+    // Non-opting provider in Campinas since 01/10/2026: route `campinas-adn` (ADR 0004, C2).
+    const f = await fixture(undefined, { profile: campinasProfile() });
+    await store(f, reading({ municipalityCode: "3509502", serviceCode: "01.05.01.001" }));
+    const campinas = domestic({ taker: campinasTaker, issRate: "2.5" });
+    expect(await code(request(f, "campinas-divergente", campinas))).toBe(
+      "ISSUANCE_ISS_RATE_MUNICIPAL_MISMATCH",
+    );
+    const accepted = await request(f, "campinas-confere", { ...campinas, issRate: "2" });
+    expect(accepted.issuance.target).toBe("campinas-adn");
+
+    const g = await fixture(undefined, { profile: campinasProfile() });
+    await store(
+      g,
+      reading({
+        municipalityCode: "3509502",
+        serviceCode: "01.05.01.001",
+        status: "absent",
+        rates: [],
+      }),
+    );
+    expect(await code(request(g, "campinas-sem-codigo", campinas))).toBe(
+      "NFSE_MUNICIPAL_CODE_UNKNOWN",
     );
   });
 

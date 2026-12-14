@@ -1629,10 +1629,13 @@ percentual, numa lista por código completo com `DtIni`/`DtFim` de vigência.
 
 ### Conferência pelos parâmetros municipais
 
-As regras escritas à mão cobrem só Campinas (ADR 0004). Para os demais
-municípios, a plataforma confere o perfil e o pedido com a leitura que o probe
-de parâmetros guardou (#815), e nenhuma chamada nova vai ao fisco: o probe do
-operador continua a única leitura, com a política e a auditoria acima.
+As regras escritas à mão cobrem só Campinas (ADR 0004); fora dela, o perfil
+errado só aparecia na rejeição. A plataforma confere o perfil e o pedido com a
+leitura que o probe de parâmetros guardou (#815), em qualquer município e
+canal, Campinas inclusive: o validador da IMA também compara `pAliq` com a
+regra municipal (L0006) e o `cTribMun` com o que o município parametrizou.
+Nenhuma chamada nova vai ao fisco: o probe do operador continua a única
+leitura, com a política e a auditoria acima.
 
 - **O que se guarda.** Cada leitura de `aliquota` e `historicoaliquotas`
   grava em `nfseMunicipalParameters`, por mundo (`producao`, do ADN de
