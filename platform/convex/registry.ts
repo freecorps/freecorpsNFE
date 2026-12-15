@@ -56,7 +56,8 @@ export async function reserveRegistry(
   const cnpj = companyCnpj(args.cnpj);
   if (company?.cnpj !== cnpj) return deny("NOT_FOUND");
   if (company.kind === "demonstration") return deny("DEMONSTRATION_READ_ONLY");
-  if ((await restrictionFor(ctx, cnpj))?.blocked) return deny();
+  if ((await restrictionFor(ctx, cnpj))?.blocked)
+    return deny(keyHash ? "NOT_FOUND" : "ACCESS_DENIED");
   await limitOrganizationAction(ctx, "registry-refresh", args.organizationId, 10);
   // Reusing a request is handled by the existing transaction and namespace of B05.
   return ctx.runMutation(internal.operations.reserve, {
