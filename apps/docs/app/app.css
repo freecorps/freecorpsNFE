@@ -14,6 +14,39 @@
 /* Geist from the same addresses as the landing and the panel (#574). */
 @import "../../console/src/ui/fonts.css";
 
+.municipal-search {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.municipal-search label {
+  font-weight: 600;
+}
+.municipal-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 16px;
+  background: var(--night);
+  border: 1px solid var(--muted);
+  border-radius: 12px;
+}
+.municipal-search input:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.municipal-search small {
+  color: var(--muted);
+}
+.municipal-result {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.municipal-result strong {
+  color: var(--accent);
+}
+
 @theme {
   --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

@@ -42,6 +42,10 @@ Em 21/10, a publicação executou no Blacksmith e a caixa de privacidade foi ati
 
 ## Capacidades e limites
 
+A [consulta pública de cobertura da NFS-e](../../apps/docs/content/docs/cobertura-nfse.mdx)
+mostra a previsão por município na data da planilha. A aceitação usa a
+[leitura do ADN](../plataforma/ISSUANCE.md#cobertura-de-municípios).
+
 A sessão do console dura sete dias, com renovação durante o uso após 24 horas e
 teto de 30 dias desde o login.
 O teste `platform/convex/hostedAuth.test.ts` cobre o retorno após oito horas,

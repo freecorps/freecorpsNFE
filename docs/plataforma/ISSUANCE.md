@@ -732,6 +732,25 @@ funções internas, como os demais motivos da rota.
 
 ## Cobertura de municípios
 
+A [consulta pública](https://nfe.freecorps.com.br/docs/cobertura-nfse) usa a
+mesma classificação da medição. Para atualizar, baixe a planilha como descrito
+abaixo, preserve o nome oficial com a data e rode na raiz, trocando a data
+pela do arquivo novo:
+
+```sh
+bun scripts/fiscal/municipal-coverage.ts --sheet "$TEMP/municipios-aderentes-20261124.xlsx" --site
+vp fmt apps/docs/app/lib/coverage.json
+vp test run municipal-coverage municipalAdhesion
+```
+
+Revise e versione o JSON na PR. O modo `--site` usa apenas IBGE e planilha,
+recusa o arquivo de empresas e exige uma linha por município. Confira grafias
+novas antes de ajustar os apelidos. O resultado é uma previsão, sem consulta
+ao ADN pelo visitante. A [medição de demanda da #817](https://github.com/freecorps/freecorpsNFE/issues/817)
+fica separada da base pública. Em Campinas, a regra própria leva o Simples
+à Sefin desde 01/11/2026. Para não optantes, o alvo é `campinas-adn`, que
+a plataforma ainda recusa em produção (`PRODUCTION_TARGET`, ADR 0004).
+
 A adesão de cada município também sai, para todos de uma vez, na planilha
 oficial de [Monitoramento das Adesões à
 NFS-e](https://www.gov.br/nfse/pt-br/municipios/monitoramento-adesoes)

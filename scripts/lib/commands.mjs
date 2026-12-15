@@ -332,7 +332,7 @@ export const routines = {
   "scripts/fiscal/municipal-coverage.ts": [
     "plataforma",
     "planilha de adesão, API do IBGE e saída de operatorSummary:companyMunicipalities (só leitura)",
-    "Cruza a adesão dos municípios à NFS-e com as empresas cadastradas; imprime só IBGE e contagens (docs/plataforma/ISSUANCE.md)",
+    "Cruza a adesão à NFS-e com as empresas (--companies) ou gera a cobertura pública sem empresas (--site, docs/plataforma/ISSUANCE.md)",
   ],
   "scripts/fiscal/prove-capture.mjs": [
     "plataforma",
