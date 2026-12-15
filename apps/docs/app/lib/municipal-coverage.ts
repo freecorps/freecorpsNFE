@@ -33,11 +33,13 @@ export function findMunicipalities(rows: Municipality[], query: string) {
   if (!term) return [];
   if (/^\d+$/.test(term)) return rows.filter(([code]) => code === term);
   const qualified = /^(.+?)\s*[/,-]\s*([a-z]{2})$/i.exec(query.trim());
-  if (qualified)
-    return rows.filter(
-      ([, name, state]) =>
-        state === qualified[2]?.toUpperCase() && normalize(name) === normalize(qualified[1] ?? ""),
-    );
-  const matches = rows.filter(([, name, state]) => normalize(name + " " + state).startsWith(term));
-  return matches.sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
+  const uf = qualified?.[2]?.toUpperCase();
+  const prefix = normalize(qualified?.[1] ?? query);
+  if (!prefix) return [];
+  const matches = rows.filter(([, name, state]) =>
+    uf
+      ? state === uf && normalize(name).startsWith(prefix)
+      : normalize(name + " " + state).startsWith(term),
+  );
+  return matches.sort((a, b) => a[1].localeCompare(b[1], "pt-BR") || a[2].localeCompare(b[2]));
 }

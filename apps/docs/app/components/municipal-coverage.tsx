@@ -40,29 +40,24 @@ export function MunicipalCoverage() {
         onChange={(event) => setQuery(event.target.value)}
         placeholder="Ex. Recife/PE ou 2611606"
       />
-      <div role="status">
-        {query.trim() &&
-          (matches.length === 0 ? (
-            "Nenhum município encontrado. Confira a grafia, a UF ou os sete dígitos do IBGE."
-          ) : (
-            <>
-              {matches.length > 5 && (
-                <div>
-                  {matches.length} municípios encontrados. Veja os cinco primeiros ou refine a
-                  busca.
-                </div>
-              )}
-              {matches.slice(0, 5).map(([code, name, state, coverage]) => (
-                <div className="municipal-result" key={code}>
-                  <strong>
-                    {name}/{state}
-                  </strong>{" "}
-                  · IBGE {code}
-                  <div>{labels[coverage]}</div>
-                </div>
-              ))}
-            </>
-          ))}
+      <div>
+        <div role="status">
+          {query.trim() &&
+            (matches.length === 0
+              ? "Nenhum município encontrado. Confira a grafia, a UF ou os sete dígitos do IBGE."
+              : matches.length === 1
+                ? "1 município encontrado."
+                : `${matches.length} municípios encontrados.${matches.length > 5 ? " Veja os cinco primeiros ou refine a busca." : ""}`)}
+        </div>
+        {matches.slice(0, 5).map(([code, name, state, coverage]) => (
+          <div className="municipal-result" key={code}>
+            <strong>
+              {name}/{state}
+            </strong>{" "}
+            · IBGE {code}
+            <div>{labels[coverage]}</div>
+          </div>
+        ))}
       </div>
       <small>
         Planilha de adesão de {data.date} · {data.rows.length.toLocaleString("pt-BR")} municípios

@@ -24,6 +24,16 @@ const { values } = parseArgs({
 });
 if (!values.sheet || Boolean(values.site) === Boolean(values.companies)) throw new Error(usage);
 
+function sheetDate(path: string) {
+  const match = /(?:^|[\\/])municipios-aderentes-(\d{4})(\d{2})(\d{2})\.xlsx$/.exec(path);
+  if (!match)
+    throw new Error(
+      "Mantenha o nome oficial municipios-aderentes-AAAAMMDD.xlsx. A data da consulta pública vem desse nome.",
+    );
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+const date = values.site ? sheetDate(values.sheet) : undefined;
+
 const count = (value: unknown) => Number.isInteger(value) && (value as number) >= 0;
 const text = (value: unknown) => typeof value === "string";
 const isCompanies = (value: unknown): value is CompanyMunicipalities => {
@@ -70,16 +80,16 @@ if (values.companies) {
     JSON.stringify(municipalCoverage(sheet, ibge, readCompanies(values.companies)), null, 2),
   );
 } else {
-  const match = /(?:^|[\\/])municipios-aderentes-(\d{4})(\d{2})(\d{2})\.xlsx$/.exec(values.sheet);
-  if (!match) throw new Error(usage);
   const { classify, unmatched } = coverageIndex(sheet, ibge);
   if (unmatched.length || sheet.length !== ibge.length)
-    throw new Error(`Confira as linhas da planilha e os nomes sem IBGE: ${unmatched.join(", ")}`);
+    throw new Error(
+      `Planilha com ${sheet.length} linhas para ${ibge.length} municípios do IBGE.${unmatched.length ? " Nomes sem IBGE: " + unmatched.join(", ") : " Confira se a planilha está completa."}`,
+    );
   const rows = ibge
     .sort((a, b) => a.code.localeCompare(b.code))
     .map(({ code, name, state }) => [code, name, state, classify(code)]);
   writeFileSync(
     new URL("apps/docs/app/lib/coverage.json", repoUrl),
-    JSON.stringify({ date: `${match[3]}/${match[2]}/${match[1]}`, rows }) + "\n",
+    JSON.stringify({ date, rows }) + "\n",
   );
 }

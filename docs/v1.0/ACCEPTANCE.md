@@ -42,7 +42,7 @@ Em 21/10, a publicação executou no Blacksmith e a caixa de privacidade foi ati
 
 ## Capacidades e limites
 
-A [consulta pública de cobertura da NFS-e](../../apps/docs/content/docs/cobertura-nfse.mdx)
+A [consulta pública de cobertura da NFS-e](https://nfe.freecorps.com.br/docs/cobertura-nfse)
 mostra a previsão por município na data da planilha. A aceitação usa a
 [leitura do ADN](../plataforma/ISSUANCE.md#cobertura-de-municípios).
 
