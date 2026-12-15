@@ -10,6 +10,7 @@ import { deny } from "./lib/organizationAccess";
 import { parseRequest } from "@freecorps/contracts/external";
 import { recordAudit } from "./lib/operationalAudit";
 import { currentRow } from "./lib/coldArchiveCurrent";
+import { decodeBoundCursor, handleCursorError, nextBoundCursor } from "./lib/boundCursor";
 
 export const dispatch = internalMutation({
   args: {
@@ -74,17 +75,22 @@ export const dispatch = internalMutation({
     }
     if (match![2] === "parts") {
       if (job.state !== "succeeded" || job.expiresAt <= Date.now()) return deny("NOT_FOUND");
+      const value = url.searchParams.get("cursor");
+      if (value === "") return deny("INVALID_CURSOR");
+      // Uma continuação vazia reinicia a lista em vez de avançar.
+      const cursor = decodeBoundCursor(value, job._id, (native) => native !== "");
       const page = await ctx.db
         .query("exportParts")
         .withIndex("by_exportId_and_sequence", (q) => q.eq("exportId", job._id))
         .paginate({
-          cursor: url.searchParams.get("cursor"),
+          cursor,
           numItems: Number(url.searchParams.get("limit") ?? 20),
           maximumRowsRead: 50,
-        });
+        })
+        .catch((error: unknown) => handleCursorError(cursor, error));
       return JSON.stringify({
         page: page.page.map(summarizePart),
-        nextCursor: page.isDone ? null : page.continueCursor,
+        nextCursor: nextBoundCursor(job._id, page),
       });
     }
     return JSON.stringify(summarizeExport(job, Date.now()));

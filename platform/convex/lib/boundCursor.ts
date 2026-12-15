@@ -1,5 +1,18 @@
 import { ConvexError } from "convex/values";
 
+/** Só a falha de leitura do cursor é erro do cliente. */
+export function handleCursorError(cursor: string | null, error: unknown): never {
+  if (
+    cursor !== null &&
+    error instanceof Error &&
+    (/InvalidCursor|invalid cursor|cursor.*invalid/i.test(error.message) ||
+      // O erro de JSON do convex-test precisa identificar o próprio cursor.
+      error.message.endsWith(`"${cursor}" is not valid JSON`))
+  )
+    throw new ConvexError({ code: "INVALID_CURSOR" });
+  throw error;
+}
+
 /**
  * Cursor de página amarrado à consulta que o gerou (#577). `binding` descreve o escopo e os
  * filtros da lista; um cursor emitido para outro escopo, outro filtro ou outro índice é recusado

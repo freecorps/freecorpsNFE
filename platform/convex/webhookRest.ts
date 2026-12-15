@@ -1,4 +1,5 @@
 import { jsonRoute } from "./lib/externalHttp";
+import { handleCursorError } from "./lib/boundCursor";
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -119,17 +120,7 @@ export const dispatch = internalMutation({
         .withIndex("by_endpointId", (q) => q.eq("endpointId", endpointId))
         .order("desc")
         .paginate({ numItems: limit, cursor: params.get("cursor"), maximumRowsRead: 50 })
-        .catch((error: unknown) => {
-          if (
-            params.get("cursor") &&
-            error instanceof Error &&
-            /InvalidCursor|invalid cursor|cursor.*invalid|JSON Parse error|not valid JSON/i.test(
-              error.message,
-            )
-          )
-            return deny("INVALID_CURSOR");
-          throw error;
-        });
+        .catch((error: unknown) => handleCursorError(params.get("cursor"), error));
       return JSON.stringify({
         items: await Promise.all(page.page.map((d) => summarizeDelivery(ctx, d))),
         nextCursor: page.isDone ? null : page.continueCursor,

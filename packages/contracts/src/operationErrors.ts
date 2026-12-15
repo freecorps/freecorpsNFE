@@ -54,8 +54,7 @@ const webhookWrite = (...codes: PublicErrorCode[]): ErrorSpec => ({
 export const operationErrors: Record<OperationId, ErrorSpec> = {
   createExport: idempotent,
   getExport: {},
-  // An invalid cursor still answers UNAVAILABLE here (`exportRest.ts`), not INVALID_CURSOR.
-  exportParts: {},
+  exportParts: paged,
   revokeExport: {},
   exportTicket: {},
   controlCapture: {

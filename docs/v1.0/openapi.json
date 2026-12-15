@@ -1829,7 +1829,7 @@
             }
           },
           "400": {
-            "description": "Pedido inválido; `error.reason` e `error.field` dizem a causa e o campo. Códigos: `INVALID_REQUEST`.",
+            "description": "Pedido inválido; `error.reason` e `error.field` dizem a causa e o campo. Códigos: `INVALID_REQUEST`, `INVALID_CURSOR`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {

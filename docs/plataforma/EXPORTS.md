@@ -68,6 +68,11 @@ preservando os endpoints existentes. O OpenAPI e o SDK gerados incluem:
 | `POST /v1/export-parts/{partId}/ticket` | Ticket privado, válido por até 60 segundos.                                 |
 | `GET /v1/export-download`               | Bytes da parte, usando `X-Download-Token`.                                  |
 
+Para continuar o manifesto, passe o `nextCursor` recebido em `cursor` na mesma
+exportação. Um cursor inválido, de outra exportação ou anterior ao vínculo
+com a exportação retorna HTTP 400 `INVALID_CURSOR` com `retryable: false`.
+Reinicie a listagem sem cursor.
+
 Os endpoints JSON exigem API key e `X-Environment`. O download usa somente
 o ticket no cabeçalho, sem token na URL. O ticket mantém o vínculo com a
 chave ou membro original, revalidado antes e depois de carregar o arquivo.
