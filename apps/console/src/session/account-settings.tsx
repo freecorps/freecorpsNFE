@@ -8,7 +8,7 @@ import { authClient } from "./auth";
 import { forgetOrganization } from "./session-handoff";
 import { Button } from "../ui/button";
 import { FormField, Input, controlProps } from "../ui/form";
-import { Callout, Card, DescriptionList, Page, PageHeader, SkeletonBlock } from "../ui/layout";
+import { Callout, Card, Page, PageHeader, SkeletonBlock } from "../ui/layout";
 import { discardDrafts } from "../lib/form-drafts";
 import { TwoFactorCard } from "./two-factor";
 
@@ -105,17 +105,20 @@ function useLeave() {
 
 function NameCard({ name }: { name: string }) {
   const rename = useMutation(api.account.rename);
+  const [draft, setDraft] = useState({ saved: name, value: name });
+  if (draft.saved !== name) setDraft({ saved: name, value: name });
+  const unchanged = draft.value.trim() === name.trim();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    if (busy || unchanged) return;
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      await rename({ name: text(form, "name") });
+      await rename({ name: draft.value });
       setMessage("Nome atualizado na conta e nas organizações de que você participa.");
     } catch (error) {
       setError(failure(error));
@@ -129,9 +132,12 @@ function NameCard({ name }: { name: string }) {
         <FormField id="account-name" label="Nome">
           <Input
             {...controlProps("account-name", undefined, false)}
-            key={name}
             name="name"
-            defaultValue={name}
+            value={draft.value}
+            onChange={(event) => {
+              setDraft({ saved: name, value: event.target.value });
+              setMessage("");
+            }}
             autoComplete="name"
             minLength={2}
             maxLength={100}
@@ -141,7 +147,13 @@ function NameCard({ name }: { name: string }) {
         </FormField>
         <Feedback error={error} message={message} />
         <div>
-          <Button type="submit" variant="primary" loading={busy} loadingLabel="Salvando…">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={unchanged}
+            loading={busy}
+            loadingLabel="Salvando…"
+          >
             Salvar nome
           </Button>
         </div>
@@ -213,7 +225,10 @@ function EmailCard({ email }: { email: string }) {
       }${emailChange ? " A troca exige um código enviado ao novo endereço e encerra as sessões abertas." : ""}`}
     >
       <div className="ui-stack">
-        <DescriptionList items={[{ term: "E-mail atual", value: email }]} />
+        <dl className="ui-field">
+          <dt className="ui-label">E-mail atual</dt>
+          <dd className="ui-mono">{email}</dd>
+        </dl>
         {!emailChange ? (
           <Callout title="Este painel não troca o e-mail de acesso">
             A troca exige um código enviado ao novo endereço, e este painel não envia e-mails de
