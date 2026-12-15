@@ -114,4 +114,5 @@ export async function waitForObservedSetup(root = currentRoot, options = {}) {
     fail(
       `A preparação está em ${status.setup.state}. Consulte worktree status e conclua o setup antes do dev.`,
     );
+  return status;
 }

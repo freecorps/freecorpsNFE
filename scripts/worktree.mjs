@@ -146,7 +146,8 @@ try {
       (await import("./lib/worktree/state.mjs")).doctor(worktreePaths(currentRoot));
       break;
     case "cleanup":
-      await (await import("./lib/worktree/session.mjs")).cleanup();
+    case "settle":
+      await (await import("./lib/worktree/session.mjs")).cleanup({ settle: command === "settle" });
       break;
     case "reap": {
       const { reapDeletedWorktrees } = await import("./lib/worktree/orphans.mjs");

@@ -214,7 +214,9 @@ um worktree. Use `bun run worktree` e seus atalhos `worktree:*`; nunca
 compartilhe `node_modules` por junction ou symlink. Leitura e revisão usam o
 checkout disponível. Código, testes e build não exigem o Convex local, que só
 `bun run dev`, sync e e2e pedem. Depois do merge, rode
-`bun run worktree:finish`. Credenciais fiscais e externas ficam fora dos
+`bun run worktree:finish` (no T3, acrescente `--no-sweep` para preservar os
+demais checkouts). O T3 cria o checkout sem setup. O primeiro `bun run dev`
+prepara o ambiente local. Credenciais fiscais e externas ficam fora dos
 ambientes descartáveis.
 
 Não há seed: contas e dados sintéticos nascem pelo cadastro em `/signup`
