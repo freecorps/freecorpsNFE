@@ -23,7 +23,9 @@ Actions. Nenhuma conta ou serviço novo.
 
 - **Console.** Uma tela que quebrou (`componentDidCatch` e `defaultOnCatch`
   do router), uma exceção fora do React (`error`) e uma promessa rejeitada sem
-  tratamento (`unhandledrejection`). Uma função do Convex que falhou sem
+  tratamento (`unhandledrejection`). Quando o React recupera a renderização
+  e publica o erro #520 com uma exceção em `cause`, o console aplica os
+  filtros e o saneamento à exceção original. Uma função do Convex que falhou sem
   resposta do domínio aparece no navegador como `Server Error` e é relatada
   como erro do backend, com o nome da função.
 - **Worker.** Uma exceção do próprio Worker de produção

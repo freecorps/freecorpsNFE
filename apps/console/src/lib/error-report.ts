@@ -21,7 +21,15 @@ let currentRoute: () => string | undefined = () => undefined;
 const sent = new Set<string>();
 
 /** O relato de uma falha, ou `null` quando ela não é defeito a relatar. */
-export function describeError(error: unknown, where: string | undefined): ErrorReport | null {
+export function describeError(failure: unknown, where: string | undefined): ErrorReport | null {
+  // Ao recuperar a renderização, o React publica o #520 com o quadro do próprio React.
+  // Só a causa permite distinguir uma recusa esperada de um defeito na tela.
+  const error =
+    failure instanceof Error &&
+    failure.message.startsWith("Minified React error #520;") &&
+    failure.cause instanceof Error
+      ? failure.cause
+      : failure;
   if (error instanceof ConvexError || error instanceof PageOfflineError) return null;
   const message =
     error instanceof Error ? error.message : typeof error === "string" ? error : String(error);
