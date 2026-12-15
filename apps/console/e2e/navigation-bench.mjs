@@ -16,6 +16,7 @@
 // Uso (a partir de um worktree da plataforma, com o backend do checkout medido rodando por
 // `bun run dev` nesse checkout):
 //
+//   vp run docs:build   (no checkout medido, antes do build do console)
 //   node apps/console/e2e/navigation-bench.mjs
 //   BENCH_ROOT=/caminho/do/outro/worktree node apps/console/e2e/navigation-bench.mjs
 //   node apps/console/e2e/navigation-bench.mjs --report a.json [b.json]   (tabela markdown)
@@ -54,7 +55,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cpus, totalmem, release, platform, arch } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 import { startDelayProxy } from "./latency-proxy.mjs";
@@ -126,11 +127,11 @@ mkdirSync(workDir, { recursive: true });
 const output = resolve(env.BENCH_OUTPUT ?? join(workDir, "result.json"));
 
 // Configuração local do checkout medido, lida pelos mesmos helpers do worktree.
-const { worktreePaths } = await import(join(root, "scripts/lib/worktree/paths.mjs"));
-const { readLocalConfig, localUrls } = await import(
-  join(root, "scripts/lib/worktree/deployment.mjs")
-);
-const { currentLocalSiteUrl } = await import(join(root, "scripts/lib/worktree/env-file.mjs"));
+const worktreeModule = (name) =>
+  import(pathToFileURL(join(root, "scripts/lib/worktree", name)).href);
+const { worktreePaths } = await worktreeModule("paths.mjs");
+const { readLocalConfig, localUrls } = await worktreeModule("deployment.mjs");
+const { currentLocalSiteUrl } = await worktreeModule("env-file.mjs");
 const paths = worktreePaths(root);
 assert.equal(paths.app, "platform", "BENCH_ROOT precisa ser um worktree da plataforma");
 const { acquireLocalBrowserLock, localBrowserFetch: fetch } =
@@ -843,6 +844,7 @@ async function scenarioRun(profile) {
       result.documents["escolher empresa"] = await measure(page, sockets, list, () =>
         page.getByLabel("Empresa dos documentos").selectOption(company),
       );
+      await page.getByText("Mais filtros", { exact: true }).click();
       await page.getByLabel("Origem", { exact: true }).selectOption("imported-xml");
       result.documents["aplicar filtro"] = await measure(
         page,
