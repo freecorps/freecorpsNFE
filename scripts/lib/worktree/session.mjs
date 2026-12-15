@@ -43,7 +43,7 @@ import {
   requestedWorktreeApp,
   worktreePaths,
 } from "./paths.mjs";
-import { resolveConvexPort, resolveFrontendPort } from "./registry.mjs";
+import { releasePort, resolveConvexPort, resolveFrontendPort } from "./registry.mjs";
 import { readProcessIdentity, stopRecordedProcesses } from "./process-identity.mjs";
 import { assertLegacySeedProfile, syncWorktree } from "./sync.mjs";
 import {
@@ -85,10 +85,15 @@ function frontendEnv(paths) {
 }
 
 function spawnFrontend(paths, port) {
+  // Ao fechar o terminal no Windows, Bun e vp podem sair antes do Vite.
+  // Registre o Node que serve a porta. O alias vite aponta para vite-plus-core.
+  const args = ["dev", "--port", String(port), "--strictPort"];
   const child = spawnOwnedProcess(
-    bunExecutable,
+    isWindows ? paths.nodeExecutable : bunExecutable,
     // Sem --host, o frontend permanece em loopback.
-    ["run", "--", "vp", "dev", "--port", String(port), "--strictPort"],
+    isWindows
+      ? [join(paths.root, "node_modules", "vite", "dist", "vite", "bin", "vite.js"), ...args]
+      : ["run", "--", "vp", ...args],
     {
       cwd: paths.frontendRoot,
       env: frontendEnv(paths),
@@ -201,8 +206,7 @@ export async function setup(options = {}) {
   let paths = worktreePaths(options.root);
   assertLinkedWorktree(paths);
   assertPrivateDirectories(paths);
-  // O T3 Code roda o setup a cada worktree novo: cada um limpa o que os
-  // anteriores deixaram quando foram apagados sem `worktree:cleanup`.
+  // Recupera processos deixados por checkouts removidos sem cleanup.
   reapDeletedWorktrees(paths.root);
   const app = requestedWorktreeApp(paths, options.app);
   if (app !== undefined) {
@@ -306,7 +310,10 @@ export async function setup(options = {}) {
 
 export async function dev(options = {}) {
   assertLinkedWorktree({ root: options.root ?? currentRoot });
-  await waitForObservedSetup(options.root, { timeoutMs: options.timeoutMs });
+  const status = await waitForObservedSetup(options.root, { timeoutMs: options.timeoutMs });
+  if (status.setup.state === "unobserved" && status.configuration.state === "absent") {
+    await withOperation(worktreePaths(options.root), "setup", () => setup({ root: options.root }));
+  }
   // Setup pode escolher o aplicativo enquanto esperamos. Derive os caminhos
   // novamente antes da exclusão, e confira o resultado depois de adquiri-la.
   return withOperation(worktreePaths(options.root), "dev", async () => {
@@ -471,7 +478,12 @@ export async function cleanup(options = {}) {
   const paths = worktreePaths(options.root);
   assertLinkedWorktree(paths);
   assertPrivateDirectories(paths);
+  if (options.settle && !existsSync(paths.convexDir)) return;
   const operation = readOperation(paths);
+  // O T3 para o terminal de Dev. Uma sessão ainda viva pode pertencer a
+  // outra thread no mesmo checkout. Deixe o dono terminar antes de liberar.
+  if (options.settle && operation.state !== "idle" && operation.state !== "interrupted")
+    fail("Worktree ocupado. Repita worktree settle depois que a operação terminar.");
   if (operation.command === "dev") {
     if (operation.state === "interrupted") {
       // O dono morreu sem soltar o lock (parada forçada, terminal fechado):
@@ -480,6 +492,7 @@ export async function cleanup(options = {}) {
       await stopDevRecord(paths, options.quiet);
       if (releaseInterruptedDev(paths, operation) && !options.quiet)
         console.log("Liberei o lock de um dev que terminou sem soltá-lo.");
+      if (options.settle) return withOperation(paths, "cleanup", () => sweepLocal(paths));
       return;
     }
     // O dono continua segurando o lock enquanto encerramos somente os filhos
@@ -487,16 +500,18 @@ export async function cleanup(options = {}) {
     await stopDevRecord(paths, options.quiet, operation);
     return;
   }
-  const sweep = async () => {
-    const currentPaths = worktreePaths(paths.root);
+  async function sweepLocal(currentPaths) {
     await stopDevRecord(currentPaths, options.quiet);
     await stopOrphanBackends(currentPaths, options.quiet);
     stopWorktreeNodeExecutors(currentPaths.nodeExecutable);
-    reapDeletedWorktrees(currentPaths.root, { quiet: options.quiet });
-  };
+    if (options.settle) releasePort(currentPaths.root, currentPaths.root);
+    else reapDeletedWorktrees(currentPaths.root, { quiet: options.quiet });
+  }
+  const sweep = () => sweepLocal(worktreePaths(paths.root));
   // `remove` já possui exclusão nesta mesma execução. Não libera nem readquire.
   if (ownsOperation(paths, ["remove"])) return sweep();
   if (operation.state !== "idle") {
+    if (options.settle) fail("Operação interrompida. Consulte worktree status.");
     if (!options.quiet)
       console.log(
         "Limpeza de órfãos adiada: outra operação possui o lock. Consulte worktree status.",

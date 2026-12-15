@@ -5,16 +5,30 @@
     {
       "name": "Setup worktree",
       "command": "bun run worktree:setup",
-      "icon": "configure",
-      "runOnWorktreeCreate": true
+      "icon": "configure"
     },
-    { "name": "Dev", "command": "bun run dev", "icon": "play" },
+    {
+      "name": "Instalar dependências",
+      "command": "vp install --frozen-lockfile",
+      "icon": "configure"
+    },
+    { "name": "Dev", "command": "bun run dev", "icon": "play", "stopOnSettle": true },
+    {
+      "name": "Liberar portas",
+      "command": "bun run worktree settle",
+      "icon": "configure",
+      "runOnSettle": true
+    },
     { "name": "Worktree doctor", "command": "bun run worktree doctor", "icon": "debug" },
     { "name": "Estado do worktree", "command": "bun run worktree status", "icon": "debug" },
     { "name": "Aguardar setup", "command": "bun run worktree wait", "icon": "configure" },
     { "name": "Parar worktree", "command": "bun run worktree:cleanup", "icon": "configure" },
     { "name": "Matar órfãos", "command": "bun run worktree:reap", "icon": "debug" },
-    { "name": "Concluir worktree", "command": "bun run worktree:finish", "icon": "configure" },
+    {
+      "name": "Concluir worktree",
+      "command": "bun run worktree:finish --no-sweep",
+      "icon": "configure"
+    },
     { "name": "Testes", "command": "bun run -- vp test run", "icon": "test" },
     { "name": "Typecheck", "command": "bun run platform:check", "icon": "build" },
     { "name": "Validar alterações", "command": "bun run ci:local", "icon": "test" },

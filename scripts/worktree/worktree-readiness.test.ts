@@ -23,6 +23,8 @@ import {
   waitForSetup,
 } from "../lib/worktree/readiness.mjs";
 import { cleanup, dev } from "../lib/worktree/session.mjs";
+import { releasePort } from "../lib/worktree/registry.mjs";
+import { reapDeletedWorktrees } from "../lib/worktree/orphans.mjs";
 import { stopWorktreeBackends, waitForBackend } from "../lib/worktree/convex-local.mjs";
 import { processIsRunning, stopWorktreeNodeExecutors } from "../lib/worktree/exec.mjs";
 import {
@@ -37,6 +39,11 @@ import { assertBackendPortOwnedByCurrentUser } from "../lib/worktree/port-owner.
 import { WorktreeError } from "../lib/worktree/exec.mjs";
 import { stopSyntheticChildren } from "../../tests/helpers/worktree-children";
 
+vi.mock("../lib/worktree/registry.mjs", async (original) => ({
+  ...(await original<typeof import("../lib/worktree/registry.mjs")>()),
+  releasePort: vi.fn(),
+}));
+vi.mock("../lib/worktree/orphans.mjs", () => ({ reapDeletedWorktrees: vi.fn() }));
 vi.mock("node:child_process", async (original) => {
   const actual = await original<typeof import("node:child_process")>();
   return { ...actual, spawnSync: vi.fn(actual.spawnSync) };
@@ -380,6 +387,33 @@ it("CLI status funciona sem node_modules e não expõe conteúdo inválido", asy
     expect((await waiter.exited)[0], waiter.output()).toBe(exitCode);
     expect(JSON.parse(waiter.output())).toMatchObject({ version: 1, outcome });
   }
+});
+
+it("primeiro dev prepara sob lock e não repete uma preparação que falhou", async () => {
+  const paths = fixture();
+  vi.mocked(devIsRunning).mockImplementationOnce(() => {
+    expect(readOperation(paths).command).toBe("setup");
+    return true;
+  });
+  await expect(dev({ root: paths.root })).rejects.toThrow("dev rodando");
+  const failure = readWorktreeStatus(paths.root).setup;
+  expect(failure.state).toBe("failed");
+  await expect(dev({ root: paths.root })).rejects.toThrow("failed");
+  expect(readWorktreeStatus(paths.root).setup.runId).toBe(failure.runId);
+});
+
+it("settle preserva dev ativo e libera apenas a reserva ociosa, sem varredura", async () => {
+  const paths = fixture();
+  config(paths);
+  const settle = () => cleanup({ root: paths.root, settle: true });
+  await withOperation(paths, "dev", async () => {
+    await expect(settle()).rejects.toThrow("ocupado");
+    expect(releasePort).not.toHaveBeenCalled();
+  });
+  await settle();
+  expect(releasePort).toHaveBeenCalledExactlyOnceWith(paths.root, paths.root);
+  expect(reapDeletedWorktrees).not.toHaveBeenCalled();
+  expect(readWorktreeStatus(paths.root).configuration.state).toBe("present");
 });
 
 it("dev aguarda fora do lock e relê aplicativo depois do setup", async () => {

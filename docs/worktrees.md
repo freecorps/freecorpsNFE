@@ -130,7 +130,7 @@ remoção do banco descartável. Nenhum código ou senha é colocado em URL ou
 gravado pela aplicação em storage.
 
 Um checkout criado pelo editor recebe `platform` no primeiro setup, sem
-`--app`. Aguarde sempre o setup automático antes de iniciar outro comando.
+`--app`. Se uma preparação estiver em andamento, aguarde com `bun run worktree wait`.
 
 O backoffice legado foi aposentado na #345. Um worktree preparado para ele
 (`.convex/worktree-app.json` com `legacy`, ou banco em `.convex/local/` sem
@@ -180,8 +180,9 @@ que contém os worktrees. `bun run worktree config` mostra a configuração de l
 O Git só leva conteúdo commitado para um checkout novo. Ao importar esta
 ferramenta, a branch escolhida como base precisa conter os scripts.
 
-Para um worktree criado pelo editor, T3 Code, Codex ou `git worktree add`, execute
-`bun run worktree:setup` dentro dele. O setup recusa o checkout principal.
+Em um worktree novo do editor, o primeiro `bun run dev` prepara o ambiente.
+Para antecipar a preparação, execute `bun run worktree:setup` dentro dele.
+O setup recusa o checkout principal.
 No worktree, `bun run dev` inicia a sessão local completa da plataforma e
 imprime o alvo; no checkout principal, ele recusa. Um comando Convex executado
 diretamente fora dos scripts precisa de conferência própria do alvo.
@@ -222,8 +223,8 @@ entrega com alterações segue este ciclo:
    Use uma branch própria a partir de `origin/main`, preservando a branch da
    tarefa quando ela já existir. Instale com `vp install --frozen-lockfile`
    quando precisar preparar as dependências. Código, testes, typecheck e build não usam
-   o Convex local; `bun run worktree:setup` só é necessário para `bun run dev`,
-   sync ou e2e.
+   o Convex local. O primeiro Dev faz o setup. Para sync ou e2e sem passar
+   pelo Dev, prepare antes com `bun run worktree:setup`.
 2. **Entrega.** Valide as alterações com `bun run ci:local`. Commit, PR e merge
    seguem o escopo pedido pelo dev. `bun run ci:prove` prova um candidato já
    commitado, sem autorizar o commit por si só.
@@ -232,7 +233,8 @@ entrega com alterações segue este ciclo:
    os processos registrados e os backends órfãos, libera as portas e roda o
    `prune` sobre os demais worktrees. Branch não integrada, alteração não
    commitada ou worktree destacado fazem o comando recusar sem remover nada.
-   `--no-sweep` só conclui o próprio worktree; `--no-fetch` aceita o estado
+   No T3, use `bun run worktree:finish --no-sweep` para concluir só o próprio
+   worktree e deixar os demais sob controle do editor. `--no-fetch` aceita o estado
    local. O diretório atual não se apaga de dentro, porque o shell e o editor
    o usam; ele sai na conclusão da próxima tarefa ou num `prune` feito de
    outro checkout.
@@ -354,8 +356,9 @@ aparecem como `unobserved`; continuam utilizáveis pelo `dev`, sem afirmar um
 sucesso histórico. Execute setup para produzir o primeiro recibo, quando necessário.
 
 `bun run dev` aguarda um setup que já esteja em execução, relê o aplicativo e
-adquire a exclusão antes de iniciar os serviços. Se o editor ainda não iniciou
-o primeiro setup, use `worktree wait`. O dev mantém o reparo de URLs locais;
+adquire a exclusão antes de iniciar os serviços. Só prepara automaticamente
+quando não há recibo nem configuração. Após falha, corrija a causa e rode
+`bun run worktree:setup` explicitamente. O dev mantém o reparo de URLs locais;
 não exige o `doctor` inteiro como pré-condição.
 
 Os locks identificam a execução e o processo. Um arquivo incompleto ou uma
@@ -514,8 +517,9 @@ threads ainda saindo (`Zl` no Linux): elas seguram portas e arquivos até a
 carga, se repete até o prazo. Um grupo que continua com processos ativos, ou
 que nenhuma sonda conseguiu ler, gera erro e preserva o registro, sem sinal
 adicional.
-No Windows os filhos são criados como antes e param por identidade e
-`taskkill /T`.
+No Windows o Node privado inicia diretamente o CLI do Vite+. Assim o registro
+guarda o PID do CLI mesmo se os processos do terminal saírem. A parada confere
+a identidade antes de usar `taskkill /T`.
 
 Limites. Um descendente que crie a própria sessão escapa do grupo; isto não é um
 gerenciador geral de processos. Um SIGKILL externo no supervisor pode exigir
@@ -556,15 +560,27 @@ Importe as ações de `t3.json` nas configurações do projeto e reimporte depoi
 de atualizar o catálogo. `Validar alterações` chama `ci:local`; `Provar commit`
 chama `ci:prove`. `Estado do worktree` consulta a preparação e `Aguardar setup`
 espera seu resultado com prazo. Os atalhos de testes e tipos continuam disponíveis.
-`Setup worktree` tem `runOnWorktreeCreate`, mas pode continuar rodando enquanto
-o primeiro turno do agente já começou. Use `worktree wait` para aguardar o
-resultado sem repetir setup. O lock por worktree recusa operações concorrentes.
-O comando versionado é `bun run worktree:setup`, sem `--app`, e prepara a
-plataforma.
-`Concluir worktree` roda `worktree:finish` depois do merge.
-Threads antigas precisam de setup manual, e mudanças nas ações exigem nova
-importação. O arquivo omite preview fixo: use a URL que o dev imprime, para
-verificar a mudança no worktree correto.
+O T3 cria a branch e o checkout. Remova o gatilho de criação de qualquer ação
+antiga de setup ao reimportar. Para leitura, basta o checkout. Para testes e
+build, use `Instalar dependências`. Para iniciar a plataforma, use `Dev`.
+`Setup worktree` continua disponível para preparação explícita e reparo.
+Use a URL impressa pelo Dev, pois cada checkout tem portas próprias.
+
+Ao encerrar a thread, `stopOnSettle` para o terminal da ação Dev e
+`runOnSettle` chama `bun run worktree settle`. Esse comando recupera o lock de
+Dev interrompido, limpa processos locais e libera a reserva sem varrer outros
+checkouts, apagar o banco ou exigir merge. Se houver operação ativa, confira
+`worktree status` e repita `Liberar portas` após a parada. Um Dev iniciado
+fora da ação pode continuar ativo. Em branches anteriores à adoção do comando,
+use `Parar worktree` e conclua após o merge.
+
+`Concluir worktree` confere o merge com `worktree:finish --no-sweep`.
+A exclusão automática é uma configuração separada em Settings → Worktrees →
+Cleanup. Antes de ativá-la, valide o encerramento em checkouts descartáveis.
+Prefira PR integrada e threads encerradas sem commits próprios, sem expiração
+por inatividade. Proteja arquivos locais, inclusive ignorados, se precisar
+conservar bancos. Essa proteção pode impedir a remoção de ambientes preparados.
+Confira as [regras do T3](https://t3.codes/docs/project-settings).
 
 ## Origem e validação
 
@@ -577,7 +593,7 @@ As regras de isolamento são locais e não dependem do histórico de outro proje
 - Prune distingue código integrado de uma branch remota apenas apagada.
 - Seed versionado e adequado ao domínio. Aqui não há seed; `sync` só publica funções.
 - Credenciais locais geradas, sem senha fixa no código.
-- Aguardar o setup automático do editor antes de iniciar outra operação.
+- Aguardar qualquer setup em andamento antes de iniciar outra operação.
 
 Os três jobs diários usam agora `crons.cron`, conforme as guidelines, com os mesmos horários UTC.
 

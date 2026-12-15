@@ -234,7 +234,7 @@ export const commands = {
   worktree: [
     "repositório",
     "worktree",
-    "bun run worktree <list|remove|prune|sync|status|wait|doctor|mail|config>; ver docs/worktrees.md",
+    "bun run worktree <list|remove|prune|sync|status|wait|doctor|mail|config|settle>; ver docs/worktrees.md",
   ],
   "worktree:create": ["repositório", "worktree", "Cria e prepara um worktree da plataforma"],
   "worktree:setup": [

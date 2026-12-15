@@ -19,6 +19,26 @@ const tracked = (...paths: string[]) =>
     .filter(Boolean);
 const scripts: Record<string, string> = JSON.parse(read("package.json")).scripts;
 describe("catálogo de comandos", () => {
+  it("T3 abre sem setup e encerra a thread sem concluir nem excluir worktrees", () => {
+    const catalog: {
+      defaultThreadEnvMode: string;
+      scripts: {
+        command: string;
+        runOnWorktreeCreate?: boolean;
+        stopOnSettle?: boolean;
+        runOnSettle?: boolean;
+      }[];
+    } = JSON.parse(read("t3.json"));
+    expect(catalog.defaultThreadEnvMode).toBe("worktree");
+    expect(catalog.scripts.some((action) => action.runOnWorktreeCreate)).toBe(false);
+    expect(catalog.scripts.find((action) => action.command === "bun run dev")?.stopOnSettle).toBe(
+      true,
+    );
+    expect(
+      catalog.scripts.filter((action) => action.runOnSettle).map((action) => action.command),
+    ).toEqual(["bun run worktree settle"]);
+  });
+
   it("descreve cada script da raiz e só os que existem", () => {
     expect(Object.keys(scripts).sort()).toEqual(Object.keys(commands).sort());
     for (const [app, environment, description] of Object.values(commands))

@@ -25,7 +25,10 @@ vi.mock("../lib/worktree/state.mjs", async (original) => ({
 }));
 vi.mock("../lib/worktree/readiness.mjs", async (original) => ({
   ...(await original<typeof import("../lib/worktree/readiness.mjs")>()),
-  waitForObservedSetup: vi.fn(async () => {}),
+  waitForObservedSetup: vi.fn(async () => ({
+    setup: { state: "unobserved" },
+    configuration: { state: "present" },
+  })),
 }));
 vi.mock("../lib/worktree/deployment.mjs", async (original) => ({
   ...(await original<typeof import("../lib/worktree/deployment.mjs")>()),

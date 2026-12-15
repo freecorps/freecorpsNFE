@@ -10,7 +10,7 @@ import { mainWorktreePath } from "./registry.mjs";
 
 /**
  * Editores e agentes apagam o diretório do worktree sem rodar
- * `worktree:cleanup` antes (o T3 Code só tem gancho de criação). O backend
+ * `worktree:cleanup` antes ou sem passar pelo encerramento do T3. O backend
  * Convex, os executores Node destacados e o Vite continuam rodando de um
  * diretório que não existe mais e seguram os arquivos apagados abertos: o
  * espaço em disco nunca volta e o `du` não enxerga.
