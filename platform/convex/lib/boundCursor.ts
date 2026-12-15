@@ -1,5 +1,18 @@
 import { ConvexError } from "convex/values";
 
+/** O Convex recusa o cursor nativo com InvalidCursor; convex-test o lê como JSON. */
+export function handleCursorError(cursor: string | null, error: unknown): never {
+  if (
+    cursor &&
+    error instanceof Error &&
+    /InvalidCursor|invalid cursor|cursor.*invalid|JSON Parse error|not valid JSON|unexpected end of JSON input/i.test(
+      error.message,
+    )
+  )
+    throw new ConvexError({ code: "INVALID_CURSOR" });
+  throw error;
+}
+
 /**
  * Cursor de página amarrado à consulta que o gerou (#577). `binding` descreve o escopo e os
  * filtros da lista; um cursor emitido para outro escopo, outro filtro ou outro índice é recusado

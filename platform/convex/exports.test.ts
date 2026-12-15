@@ -4,6 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { beforeEach, afterEach, it, expect, vi } from "vite-plus/test";
 import { api, internal, components } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
+import { encodeBoundCursor } from "./lib/boundCursor";
 import { fixture, actor } from "../../tests/helpers/export-fixture";
 import { runExport } from "./exportWorker";
 import { readBatch } from "./exportSource";
@@ -131,6 +132,45 @@ it("rejects malformed JSON and pagination at the HTTP boundary with a non-retrya
     code: "INVALID_REQUEST",
     retryable: false,
   });
+});
+it("pagina as partes e recusa cursores inválidos ou de outra exportação sem retentativa", async () => {
+  const f = await fixture();
+  const job = await f.create();
+  await f.finish(job.id);
+  const other = await f.create("outra-exportacao");
+  await f.finish(other.id);
+  const first = await f.part(job.id);
+  const secondId = await f.t.run(async (ctx) => {
+    const part = (await ctx.db.get("exportParts", first.id))!;
+    await ctx.db.patch("documentExports", job.id, { sequence: 2 });
+    return ctx.db.insert("exportParts", {
+      exportId: job.id,
+      sequence: 1,
+      storageId: part.storageId,
+      size: part.size,
+      sha256: part.sha256,
+    });
+  });
+  const path = (id: string) => `/v1/exports/${id}/parts?limit=1`;
+  const { data } = await (await f.request(path(job.id))).json();
+  expect(data.page).toEqual([first]);
+  expect(data.nextCursor).toBeTruthy();
+  const cursor = encodeURIComponent(data.nextCursor);
+  for (const url of [
+    `${path(job.id)}&cursor=`,
+    `${path(job.id)}&cursor=cursor-inventado`,
+    `${path(job.id)}&cursor=${encodeURIComponent(encodeBoundCursor(job.id, "corrompido"))}`,
+    `${path(other.id)}&cursor=${cursor}`,
+  ]) {
+    const response = await f.request(url);
+    expect.soft(response.status).toBe(400);
+    expect.soft((await response.json()).error).toMatchObject({
+      code: "INVALID_CURSOR",
+      retryable: false,
+    });
+  }
+  const next = await f.request(`${path(job.id)}&cursor=${cursor}`);
+  expect((await next.json()).data).toMatchObject({ page: [{ id: secondId }], nextCursor: null });
 });
 it("a document removed during preparation cannot produce an empty successful package", async () => {
   const f = await fixture(),

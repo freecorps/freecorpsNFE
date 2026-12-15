@@ -1,6 +1,11 @@
 import { ConvexError } from "convex/values";
 import { expect, it } from "vite-plus/test";
-import { decodeBoundCursor, encodeBoundCursor, nextBoundCursor } from "./boundCursor";
+import {
+  decodeBoundCursor,
+  encodeBoundCursor,
+  handleCursorError,
+  nextBoundCursor,
+} from "./boundCursor";
 
 const refused = (run: () => unknown) => {
   try {
@@ -25,6 +30,14 @@ it("devolve o cursor nativo só para a mesma lista e recusa os demais com INVALI
   expect(refused(() => decodeBoundCursor(cursor, "empresa-a:sandbox", () => false))).toBe(
     "INVALID_CURSOR",
   );
+});
+
+it("preserva falhas da consulta que não indicam um cursor inválido", () => {
+  const failure = new Error("Database unavailable");
+  expect(() => handleCursorError("cursor", failure)).toThrow(failure);
+  const invalid = new Error("InvalidCursor");
+  expect(() => handleCursorError(null, invalid)).toThrow(invalid);
+  expect(refused(() => handleCursorError("cursor", invalid))).toBe("INVALID_CURSOR");
 });
 
 it("o fim da lista não tem próximo cursor", () => {
