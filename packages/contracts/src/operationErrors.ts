@@ -73,6 +73,7 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
   },
   getCapture: {},
   getRegistry: {},
+  // A restricted CNPJ uses the same NOT_FOUND already declared by the path selector.
   refreshRegistry: idempotent,
   listMunicipalities: paged,
   getMunicipality: {},

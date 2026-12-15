@@ -5,6 +5,7 @@ import { lookupOpenCnpj } from "./lib/registryProvider";
 import { CACHE_TTL, RETENTION } from "./lib/registryValues";
 import { registryLookup } from "../../packages/contracts/src/registry";
 import { platformTest, signedIn } from "../../tests/helpers/platform";
+import { undeclaredError } from "../../tests/helpers/declared-errors";
 const cnpj = "00000000000191";
 const raw = {
   cnpj,
@@ -221,7 +222,7 @@ it("oposição elimina cache e impede leitura, atualização e aplicação, incl
       key: "blocked",
       environment: "sandbox",
     }),
-  ).rejects.toThrow();
+  ).rejects.toThrow("ACCESS_DENIED");
   await expect(
     client.mutation(api.registry.apply, {
       organizationId: f.scope.organizationId,
@@ -671,6 +672,32 @@ it("aplica só os campos confirmados, preserva origem/histórico e recusa versã
     }),
   ).rejects.toThrow("DEMONSTRATION_READ_ONLY");
 });
+it("REST recusa atualização de CNPJ restrito sem revelar a restrição nem sugerir nova tentativa", async () => {
+  const f = await fixture();
+  await f.t.mutation(internal.registryStore.restrict, privacyDecision);
+  const path = `/v1/registry/cnpj/${cnpj}/refresh`;
+  const response = await f.t.fetch(path, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${f.secret}`,
+      "X-Environment": "sandbox",
+      "Content-Type": "application/json",
+      "Idempotency-Key": "blocked",
+    },
+    body: JSON.stringify({ companyId: f.scope.companyId }),
+  });
+  expect(response.status).toBe(404);
+  const { error } = await response.json();
+  expect(error).toEqual({
+    code: "NOT_FOUND",
+    message: "Empresa não encontrada.",
+    retryable: false,
+  });
+  expect(undeclaredError("POST", path, response.status, error.code)).toBeNull();
+  expect(await f.t.run((ctx) => ctx.db.query("operations").first())).toBeNull();
+  expect(f.transport).not.toHaveBeenCalled();
+});
+
 it("REST valida contrato, consulta cache e reserva atualização idempotente", async () => {
   const f = await fixture();
   const headers = {

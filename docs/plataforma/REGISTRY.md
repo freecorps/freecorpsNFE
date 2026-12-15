@@ -59,6 +59,10 @@ universal. Fontes comparadas: [CNPJá](https://cnpja.com/api/open) e
 o cadastro depois. `succeeded` encerra a tentativa; `status` do resultado
 cadastral distingue encontrado, ausente e indisponível.
 
+Com restrição ativa, a leitura devolve `unavailable` sem dados. A atualização
+responde `404 NOT_FOUND` com `retryable: false`, como para uma empresa fora
+do alcance da chave, sem expor o motivo nem reservar uma operação.
+
 Ambas exigem API key e `X-Environment`. Organização/projeto vêm da chave;
 empresa e CNPJ devem corresponder ao cadastro autorizado. Revogação, expiração,
 concessão removida, escopo insuficiente e outro ambiente são negados inclusive
