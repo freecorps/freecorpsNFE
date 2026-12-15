@@ -1,0 +1,78 @@
+---
+title: Por que usar o freecorpsNFE?
+description: Veja como repetir um pedido de NFS-e, reconhecer um webhook repetido e recuperar o XML original de uma NF-e.
+---
+
+Seu sistema pediu uma NFS-e e a conexão caiu. Como descobrir se a nota saiu sem emitir outra? A resposta depende de onde a comunicação parou.
+
+## Quando a resposta da API se perde [#pedido]
+
+Antes de enviar, guarde uma chave por pedido. Se você ficou sem o ID da emissão, repita o mesmo pedido com a mesma chave. No mesmo projeto e operação, a API devolve a emissão já criada com `reused: true`. Mudar o conteúdo e manter a chave causa `IDEMPOTENCY_CONFLICT`.
+
+```ts title="Repetir o pedido com o SDK TypeScript"
+const params = { path: {}, query: {}, body: pedido };
+const { data } = await client.call("createIssuance", params, { idempotencyKey });
+console.log(data.issuance.id, data.reused);
+```
+
+Confira as [regras de repetição da API](/docs/contrato) e o [contrato de operações](https://github.com/freecorps/freecorpsNFE/blob/main/docs/plataforma/OPERATIONS.md).
+
+## Quando a resposta do fisco se perde [#reconciliacao]
+
+Se você já tem o ID, [consulte a emissão](/docs/emitir-nfse#estado). Depois de um timeout no envio, a plataforma consulta a declaração de prestação de serviços (DPS) antes de decidir se precisa reenviá-la. Enquanto o estado for `processing`, mantenha o pedido pendente.
+
+```ts title="Consultar pelo ID da emissão"
+const { data } = await client.call("getIssuance", {
+  path: { issuanceId },
+  query: { companyId },
+  body: {},
+});
+console.log(data.state);
+```
+
+No sandbox, você pode provocar essa perda de resposta e conferir se o sistema registra uma única autorização. O simulador substitui o fisco e a nota não tem validade fiscal.
+
+```ts title="Simular uma autorização com resposta perdida"
+const teste = { ...pedido, description: "Consultoria [simular:timeout]" };
+```
+
+Veja [como testar falhas no sandbox](/docs/testar-falhas-no-sandbox) e o [contrato de emissão](https://github.com/freecorps/freecorpsNFE/blob/main/docs/plataforma/ISSUANCE.md).
+
+## Quando o webhook chega duas vezes [#webhooks]
+
+O reenvio conserva os bytes do corpo, `eventId` e `deliveryId`. A plataforma atualiza o horário e a assinatura HMAC-SHA256. [Verifique a assinatura](/docs/webhooks) sobre os bytes recebidos e, na mesma transação que aplica o efeito, registre o `eventId` com uma restrição de unicidade.
+
+```ts title="Identificar o evento depois de verificar a assinatura"
+import { verifyWebhook } from "@freecorps/freecorpsnfe-sdk/webhooks";
+
+const resultado = await verifyWebhook({ body, headers, secrets, now: Date.now() });
+if (!resultado.ok) throw new Error(resultado.code);
+const chaveDoEvento = resultado.event.eventId;
+```
+
+Se o efeito já foi registrado, confirme a entrega com `2xx`. O [contrato de webhooks](https://github.com/freecorps/freecorpsNFE/blob/main/docs/plataforma/WEBHOOKS.md) descreve a entrega pelo menos uma vez e os limites das retentativas.
+
+## Quando você precisa do XML original [#xml]
+
+Ao [reprocessar uma NF-e importada](/docs/importar-xml#reprocessar), a plataforma lê o XML preservado. Você pode baixar os bytes originais sem reconstruir a nota a partir do JSON. Confira [a disponibilidade do arquivo](/docs/importar-xml#ler) e as [regras de guarda](https://github.com/freecorps/freecorpsNFE/blob/main/docs/plataforma/RETENTION.md).
+
+```ts title="Baixar pelo ID do arquivo"
+if (originalAvailable) {
+  const xml = await client.downloadOriginal({ artifactId, companyId });
+  console.log(xml.byteLength);
+}
+```
+
+## Como conferir as garantias [#provas]
+
+A [matriz pública de aceitação](https://github.com/freecorps/freecorpsNFE/blob/main/docs/v1.0/ACCEPTANCE.md) indica o que foi testado e em qual ambiente. Os métodos do [SDK TypeScript](/docs/sdk) são gerados a partir do [contrato da API](https://github.com/freecorps/freecorpsNFE/blob/main/docs/v1.0/API-REFERENCE.md). Com as dependências instaladas, rode o comando abaixo no repositório para conferir se os arquivos gerados correspondem ao contrato.
+
+```bash
+bun run contracts:check
+```
+
+O código é aberto. Para operar a plataforma na sua infraestrutura, consulte as [licenças](/docs/licencas) e siga o [guia de instalação própria](/docs/instalacao), que começa pelo clone do repositório.
+
+```bash
+git clone https://github.com/freecorps/freecorpsNFE.git fiscal
+```
