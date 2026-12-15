@@ -570,7 +570,9 @@ Ao encerrar a thread, `stopOnSettle` para o terminal da ação Dev e
 `runOnSettle` chama `bun run worktree settle`. Esse comando recupera o lock de
 Dev interrompido, limpa processos locais e libera a reserva sem varrer outros
 checkouts, apagar o banco ou exigir merge. Se houver operação ativa, confira
-`worktree status` e repita `Liberar portas` após a parada. Um Dev iniciado
+`worktree status` e repita `Liberar portas` após a parada. Se o estado do lock
+for indeterminado, a limpeza preserva processos e reservas até que seja possível
+confirmar quem controla o worktree. Um Dev iniciado
 fora da ação pode continuar ativo. Em branches anteriores à adoção do comando,
 use `Parar worktree` e conclua após o merge.
 

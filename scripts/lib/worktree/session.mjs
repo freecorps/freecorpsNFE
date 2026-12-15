@@ -482,7 +482,9 @@ export async function cleanup(options = {}) {
   const operation = readOperation(paths);
   // O T3 para o terminal de Dev. Uma sessão ainda viva pode pertencer a
   // outra thread no mesmo checkout. Deixe o dono terminar antes de liberar.
-  if (options.settle && operation.state !== "idle" && operation.state !== "interrupted")
+  if (options.settle && operation.state === "indeterminate")
+    fail("Estado do lock indeterminado. Confira worktree status antes de liberar portas.");
+  if (options.settle && operation.state === "running")
     fail("Worktree ocupado. Repita worktree settle depois que a operação terminar.");
   if (operation.command === "dev") {
     if (operation.state === "interrupted") {

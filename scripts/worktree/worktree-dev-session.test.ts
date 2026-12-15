@@ -2,12 +2,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanup, dev } from "../lib/worktree/session.mjs";
 import { ownsOperation, readOperation } from "../lib/worktree/operation.mjs";
-import { worktreePaths } from "../lib/worktree/paths.mjs";
+import * as platformPaths from "../lib/worktree/paths.mjs";
+import * as ownedProcess from "../lib/worktree/owned-process.mjs";
+import { repoRoot } from "../lib/repo-root.mjs";
 import { readProcessRecord, writeProcessRecord } from "../lib/worktree/state.mjs";
 import { stopRecordedProcesses } from "../lib/worktree/process-identity.mjs";
 import { spawnConvexDev, waitForBackend } from "../lib/worktree/convex-local.mjs";
@@ -86,7 +88,7 @@ async function synthetic(code = "setInterval(() => {}, 1000)") {
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "fnfe-dev-session-"));
   roots.push(root);
-  const paths = worktreePaths(root);
+  const paths = platformPaths.worktreePaths(root);
   mkdirSync(paths.convexDir);
   return paths;
 }
@@ -286,6 +288,30 @@ it("mantém o frontend cuja parada no startup falhou até uma limpeza posterior"
   expect(readProcessRecord(paths)).toBeNull();
 }, 30000);
 
+it("no Windows o filho registrado executa o Vite diretamente pelo Node privado", async () => {
+  const paths = fixture();
+  vi.spyOn(platformPaths, "isWindows", "get").mockReturnValue(true);
+  const backend = await synthetic();
+  vi.mocked(spawnConvexDev).mockReturnValueOnce(backend);
+  vi.mocked(waitForBackend).mockResolvedValueOnce({
+    deploymentName: "local-synthetic",
+    ports: { cloud: 3210, site: 3211 },
+    adminKey: "synthetic",
+  });
+  const launch = vi.spyOn(ownedProcess, "spawnOwnedProcess").mockImplementationOnce(() => {
+    throw new Error("FRONTEND_CAPTURED");
+  });
+  await expect(dev({ root: paths.root })).rejects.toThrow("FRONTEND_CAPTURED");
+  const cli = join("node_modules", "vite", "dist", "vite", "bin", "vite.js");
+  expect(existsSync(join(repoRoot, cli))).toBe(true);
+  expect(launch).toHaveBeenCalledWith(
+    paths.nodeExecutable,
+    [join(paths.root, cli), "dev", "--port", "5205", "--strictPort"],
+    expect.objectContaining({ cwd: paths.frontendRoot, detached: false }),
+    paths.nodeExecutable,
+  );
+}, 30000);
+
 it("parada que falha remove os handlers de sinal e preserva o registro", async () => {
   const paths = fixture();
   const backend = await synthetic();
@@ -314,7 +340,7 @@ it("parada que falha remove os handlers de sinal e preserva o registro", async (
 }, 30000);
 
 /** Um lock de dev como o que `withOperation` grava, com o dono informado. */
-async function devLock(paths: ReturnType<typeof worktreePaths>, owner: ChildProcess) {
+async function devLock(paths: ReturnType<typeof platformPaths.worktreePaths>, owner: ChildProcess) {
   const { readProcessIdentity } = await vi.importActual<
     typeof import("../lib/worktree/process-identity.mjs")
   >("../lib/worktree/process-identity.mjs");

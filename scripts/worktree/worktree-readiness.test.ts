@@ -26,7 +26,11 @@ import { cleanup, dev } from "../lib/worktree/session.mjs";
 import { releasePort } from "../lib/worktree/registry.mjs";
 import { reapDeletedWorktrees } from "../lib/worktree/orphans.mjs";
 import { stopWorktreeBackends, waitForBackend } from "../lib/worktree/convex-local.mjs";
-import { processIsRunning, stopWorktreeNodeExecutors } from "../lib/worktree/exec.mjs";
+import {
+  commandResult,
+  processIsRunning,
+  stopWorktreeNodeExecutors,
+} from "../lib/worktree/exec.mjs";
 import {
   devIsRunning,
   readProcessRecord,
@@ -80,6 +84,7 @@ vi.mock("../lib/worktree/convex-local.mjs", async (original) => ({
 }));
 vi.mock("../lib/worktree/exec.mjs", async (original) => ({
   ...(await original<typeof import("../lib/worktree/exec.mjs")>()),
+  commandResult: vi.fn(),
   stopWorktreeNodeExecutors: vi.fn(),
 }));
 
@@ -391,15 +396,31 @@ it("CLI status funciona sem node_modules e não expõe conteúdo inválido", asy
 
 it("primeiro dev prepara sob lock e não repete uma preparação que falhou", async () => {
   const paths = fixture();
-  vi.mocked(devIsRunning).mockImplementationOnce(() => {
-    expect(readOperation(paths).command).toBe("setup");
-    return true;
-  });
-  await expect(dev({ root: paths.root })).rejects.toThrow("dev rodando");
+  writeFileSync(join(paths.root, "package.json"), "{}");
+  vi.mocked(commandResult)
+    .mockReturnValueOnce("1.4.0")
+    .mockImplementationOnce((_, args) => {
+      expect(readOperation(paths).command).toBe("setup");
+      expect(args).toEqual(["install", "--frozen-lockfile"]);
+      throw new Error("Falha de instalação simulada");
+    });
+  await expect(dev({ root: paths.root })).rejects.toThrow("Falha de instalação simulada");
   const failure = readWorktreeStatus(paths.root).setup;
   expect(failure.state).toBe("failed");
   await expect(dev({ root: paths.root })).rejects.toThrow("failed");
+  expect(commandResult).toHaveBeenCalledTimes(2);
   expect(readWorktreeStatus(paths.root).setup.runId).toBe(failure.runId);
+});
+
+it("settle distingue lock indeterminado de dev vivo e preserva a reserva", async () => {
+  const paths = fixture();
+  const lock = join(paths.convexDir, "worktree-operation.lock");
+  const content = JSON.stringify({ pid: process.pid, command: "dev" });
+  writeFileSync(lock, content);
+  await expect(cleanup({ root: paths.root, settle: true })).rejects.toThrow("indeterminado");
+  expect(readFileSync(lock, "utf8")).toBe(content);
+  expect(stopRecordedProcesses).not.toHaveBeenCalled();
+  expect(releasePort).not.toHaveBeenCalled();
 });
 
 it("settle preserva dev ativo e libera apenas a reserva ociosa, sem varredura", async () => {
@@ -415,6 +436,30 @@ it("settle preserva dev ativo e libera apenas a reserva ociosa, sem varredura", 
   expect(reapDeletedWorktrees).not.toHaveBeenCalled();
   expect(readWorktreeStatus(paths.root).configuration.state).toBe("present");
 });
+
+it("settle de checkout sem preparação não cria estado local nem toca reservas", async () => {
+  const paths = fixture();
+  rmSync(paths.convexDir, { recursive: true });
+  await cleanup({ root: paths.root, settle: true });
+  expect(existsSync(paths.convexDir)).toBe(false);
+  expect(releasePort).not.toHaveBeenCalled();
+  expect(reapDeletedWorktrees).not.toHaveBeenCalled();
+});
+
+it("settle recupera o lock de dev interrompido sem perder o banco", async () => {
+  const paths = fixture();
+  config(paths);
+  const owner = operationChild(paths.root, "dev");
+  await entered(owner);
+  owner.child.kill("SIGKILL");
+  await owner.exited;
+  expect(readOperation(paths).state).toBe("interrupted");
+  await cleanup({ root: paths.root, settle: true, quiet: true });
+  expect(readOperation(paths).state).toBe("idle");
+  expect(readWorktreeStatus(paths.root).configuration.state).toBe("present");
+  expect(releasePort).toHaveBeenCalledExactlyOnceWith(paths.root, paths.root);
+  expect(reapDeletedWorktrees).not.toHaveBeenCalled();
+}, 30000);
 
 it("dev aguarda fora do lock e relê aplicativo depois do setup", async () => {
   const paths = fixture();
