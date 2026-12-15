@@ -92,6 +92,8 @@ const renderers: Record<string, (data: PlaceholderData) => string> = {
   Ui: ({ children }) => `**${children.trim()}**`,
   ul: ({ children }) => block(children.trim().replace(/\n\s*\n/g, "\n")),
   WebhookEvents: () => list(events),
+  MunicipalCoverage: () =>
+    block("Consulte por nome e UF ou código IBGE na página HTML em `/docs/cobertura-nfse`."),
   // The viewer reads the visitor's file in the browser only; the Markdown points to the page.
   XmlViewer: () =>
     block(

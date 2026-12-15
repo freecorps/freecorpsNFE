@@ -14,6 +14,7 @@ import {
   WebhookEvents,
 } from "./contract.tsx";
 import { XmlViewer } from "./xml-viewer.tsx";
+import { MunicipalCoverage } from "./municipal-coverage.tsx";
 
 /** A label of the panel's interface, such as a button or a menu: <Ui>Novo destino</Ui>. */
 function Ui({ children }: { children: ReactNode }) {
@@ -35,6 +36,7 @@ export const mdxComponents = {
   Ui,
   WebhookEvents,
   XmlViewer,
+  MunicipalCoverage,
 } satisfies MDXComponents;
 
 declare global {

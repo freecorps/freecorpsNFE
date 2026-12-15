@@ -365,7 +365,8 @@ export function Coverage() {
             foi de uma empresa piloto, em 22/10/2026. As NFS-e de teste em produção foram duas
             exportações do Simples de Campinas: a primeira, pedida pelo painel, foi autorizada e
             cancelada pela Sefin Nacional em 08/12/2026; a segunda, pela API, em 09/12/2026. A
-            transmissão às SEFAZ e aos sistemas próprios das prefeituras está em construção.
+            transmissão às SEFAZ e aos sistemas próprios das prefeituras está em construção.{" "}
+            <a href="/docs/cobertura-nfse">Consultar cobertura de NFS-e por município</a>
           </p>
           <dl className="stats">
             <div>

@@ -20,6 +20,10 @@ import {
   type Fixture,
 } from "../../tests/helpers/issuance";
 import * as production from "../../tests/helpers/issuanceProduction";
+import { municipalAdhesionRefusal } from "./lib/municipalAdhesion";
+import { PRODUCTION_TARGET } from "./lib/issuanceCore";
+import { resolveRoute } from "../../packages/fiscal-nfse/src/route";
+import { rows as publicRows } from "../../apps/docs/app/lib/coverage.json";
 
 /**
  * #814: the adhesion of the provider's municipality to the Emissor Nacional, read in the ADN,
@@ -56,6 +60,41 @@ const adhesion = (t: PlatformTest, fields: Partial<Row>) =>
       ...fields,
     }),
   );
+it("a cobertura pública acompanha a rota e a recusa com leitura recente do ADN", async () => {
+  const t = platformTest();
+  for (const [municipalityCode, coverage, emissorNacional] of [
+    ["2611606", "sefin", 1],
+    ["2927408", "simples-only", 0],
+    ["3509502", "own-route", 0],
+  ] as const) {
+    expect(publicRows.find(([code]) => code === municipalityCode)?.[3]).toBe(coverage);
+    await adhesion(t, { municipalityCode, emissorNacional });
+    for (const simples of [false, true]) {
+      const route = resolveRoute({
+        municipioIbge: municipalityCode,
+        regime: simples ? "simples-nacional" : "nao-optante",
+        subitem: "1.01",
+        date: "2026-11-24",
+      });
+      if (route.kind !== "nacional") throw new Error(route.message);
+      expect(route.target).toBe(
+        coverage === "own-route" && !simples ? "campinas-adn" : "sefin-nacional",
+      );
+      expect(route.target === PRODUCTION_TARGET).toBe(coverage !== "own-route" || simples);
+      const refusal = await t.run((ctx) =>
+        municipalAdhesionRefusal(ctx, {
+          transport: "producao",
+          target: route.target,
+          municipalityCode,
+          simples,
+          now: NOW,
+        }),
+      );
+      expect(refusal).toBe(coverage === "simples-only" && !simples ? NOW - HOUR : null);
+    }
+  }
+});
+
 const left = (t: PlatformTest) =>
   t.run(async (ctx) => ({
     sequences: (await ctx.db.query("dpsSequences").collect()).length,

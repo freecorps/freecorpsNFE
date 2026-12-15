@@ -1,8 +1,10 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { repoUrl } from "../lib/repo-root.mjs";
 import { municipalitySource } from "../../packages/contracts/src/references";
 import {
   type CompanyMunicipalities,
+  coverageIndex,
   municipalCoverage,
   parseAdhesionSheet,
 } from "../lib/municipal-coverage";
@@ -15,12 +17,22 @@ import {
  */
 const IBGE_URL = "https://servicodados.ibge.gov.br/api/v1/localidades/municipios";
 const usage =
-  "Uso: bun scripts/fiscal/municipal-coverage.ts --sheet municipios-aderentes.xlsx --companies empresas.json";
+  "Uso: bun scripts/fiscal/municipal-coverage.ts --sheet municipios-aderentes-AAAAMMDD.xlsx (--companies empresas.json | --site)";
 
 const { values } = parseArgs({
-  options: { sheet: { type: "string" }, companies: { type: "string" } },
+  options: { site: { type: "boolean" }, sheet: { type: "string" }, companies: { type: "string" } },
 });
-if (!values.sheet || !values.companies) throw new Error(usage);
+if (!values.sheet || Boolean(values.site) === Boolean(values.companies)) throw new Error(usage);
+
+function sheetDate(path: string) {
+  const match = /(?:^|[\\/])municipios-aderentes-(\d{4})(\d{2})(\d{2})\.xlsx$/.exec(path);
+  if (!match)
+    throw new Error(
+      "Mantenha o nome oficial municipios-aderentes-AAAAMMDD.xlsx. A data da consulta pública vem desse nome.",
+    );
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+const date = values.site ? sheetDate(values.sheet) : undefined;
 
 const count = (value: unknown) => Number.isInteger(value) && (value as number) >= 0;
 const text = (value: unknown) => typeof value === "string";
@@ -37,19 +49,22 @@ const isCompanies = (value: unknown): value is CompanyMunicipalities => {
     v.addresses.every((a) => text(a?.state) && text(a?.city) && count(a?.companies))
   );
 };
-let companies: unknown;
-try {
-  companies = JSON.parse(readFileSync(values.companies, "utf8"));
-} catch {
-  companies = null;
-}
-if (!isCompanies(companies)) {
-  // The file carries production data: say what is wrong without printing it.
-  throw new Error(
-    "Arquivo de empresas ilegível: esperado o JSON de operatorSummary:companyMunicipalities.",
-  );
-}
+function readCompanies(path: string) {
+  let companies: unknown;
+  try {
+    companies = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    companies = null;
+  }
+  if (!isCompanies(companies)) {
+    // The file carries production data: say what is wrong without printing it.
+    throw new Error(
+      "Arquivo de empresas ilegível: esperado o JSON de operatorSummary:companyMunicipalities.",
+    );
+  }
 
+  return companies;
+}
 const response = await fetch(IBGE_URL, { signal: AbortSignal.timeout(30_000) });
 if (!response.ok) throw new Error(`IBGE: HTTP ${response.status}`);
 const ibge = municipalitySource.parse(await response.json()).map((m) => ({
@@ -60,4 +75,21 @@ const ibge = municipalitySource.parse(await response.json()).map((m) => ({
 }));
 
 const sheet = parseAdhesionSheet(new Uint8Array(readFileSync(values.sheet)));
-console.log(JSON.stringify(municipalCoverage(sheet, ibge, companies), null, 2));
+if (values.companies) {
+  console.log(
+    JSON.stringify(municipalCoverage(sheet, ibge, readCompanies(values.companies)), null, 2),
+  );
+} else {
+  const { classify, unmatched } = coverageIndex(sheet, ibge);
+  if (unmatched.length || sheet.length !== ibge.length)
+    throw new Error(
+      `Planilha com ${sheet.length} linhas para ${ibge.length} municípios do IBGE.${unmatched.length ? " Nomes sem IBGE: " + unmatched.join(", ") : " Confira se a planilha está completa."}`,
+    );
+  const rows = ibge
+    .sort((a, b) => a.code.localeCompare(b.code))
+    .map(({ code, name, state }) => [code, name, state, classify(code)]);
+  writeFileSync(
+    new URL("apps/docs/app/lib/coverage.json", repoUrl),
+    JSON.stringify({ date, rows }) + "\n",
+  );
+}

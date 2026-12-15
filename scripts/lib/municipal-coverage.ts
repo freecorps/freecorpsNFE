@@ -151,6 +151,20 @@ const classes = (): Record<CoverageClass, number> => ({
   outside: 0,
 });
 
+/** Índice comum à consulta pública e à medição de demanda. */
+export function coverageIndex(sheet: readonly AdhesionRow[], ibge: readonly IbgeMunicipality[]) {
+  const resolve = municipalityResolver(ibge);
+  const adhesion = new Map<string, AdhesionRow>();
+  const unmatched: string[] = [];
+  for (const row of sheet) {
+    const code = resolve(row.state, row.name);
+    if (!code) unmatched.push(`${row.state} ${row.name}`);
+    else if (adhesion.has(code)) throw new Error(`COVERAGE_DUPLICATE_SHEET_ROW: ${code}`);
+    else adhesion.set(code, row);
+  }
+  return { unmatched, classify: (code: string) => classOf(adhesion.get(code), code), resolve };
+}
+
 /**
  * The coverage: municipalities of the sheet and companies by class, and the municipalities with
  * companies that the issuance does not serve for every regime, most companies first. The sheet
@@ -162,17 +176,9 @@ export function municipalCoverage(
   ibge: readonly IbgeMunicipality[],
   companies: CompanyMunicipalities,
 ) {
-  const resolve = municipalityResolver(ibge);
-  const adhesion = new Map<string, AdhesionRow>();
-  const unmatched: string[] = [];
-  for (const row of sheet) {
-    const code = resolve(row.state, row.name);
-    if (!code) unmatched.push(`${row.state} ${row.name}`);
-    else if (adhesion.has(code)) throw new Error(`COVERAGE_DUPLICATE_SHEET_ROW: ${code}`);
-    else adhesion.set(code, row);
-  }
+  const { unmatched, classify, resolve } = coverageIndex(sheet, ibge);
   const municipalities = classes();
-  for (const m of ibge) municipalities[classOf(adhesion.get(m.code), m.code)]++;
+  for (const m of ibge) municipalities[classify(m.code)]++;
 
   const demand = new Map<string, { companies: number; withProfile: number }>();
   const add = (code: string, count: number, withProfile: boolean) => {
@@ -190,7 +196,7 @@ export function municipalCoverage(
   }
   const byClass = classes();
   const rows = [...demand].map(([municipalityCode, count]) => {
-    const coverage = classOf(adhesion.get(municipalityCode), municipalityCode);
+    const coverage = classify(municipalityCode);
     byClass[coverage] += count.companies;
     return { municipalityCode, coverage, ...count };
   });

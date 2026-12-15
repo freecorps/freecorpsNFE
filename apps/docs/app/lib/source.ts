@@ -30,6 +30,7 @@ export const markdownElements = [
   "ul",
   "WebhookEvents",
   "XmlViewer",
+  "MunicipalCoverage",
 ];
 
 // MDX under content/docs, loaded by both the prerender and the browser. The

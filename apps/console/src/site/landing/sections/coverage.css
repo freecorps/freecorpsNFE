@@ -26,6 +26,11 @@
   display: grid;
   gap: 24px;
 }
+.coverage-copy a {
+  color: var(--glow);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 .coverage-copy > p {
   max-width: 44ch;
   color: var(--muted);
