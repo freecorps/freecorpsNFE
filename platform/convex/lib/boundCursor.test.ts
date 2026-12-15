@@ -35,12 +35,18 @@ it("devolve o cursor nativo só para a mesma lista e recusa os demais com INVALI
 it("preserva falhas da consulta que não indicam um cursor inválido", () => {
   const failure = new Error("Database unavailable");
   expect(() => handleCursorError("cursor", failure)).toThrow(failure);
+  const malformed = new SyntaxError("Unexpected end of JSON input");
+  expect(() => handleCursorError("cursor", malformed)).toThrow(malformed);
+  const payload = new Error('"payload" is not valid JSON');
+  expect(() => handleCursorError("cursor", payload)).toThrow(payload);
   const invalid = new Error("InvalidCursor");
   expect(() => handleCursorError(null, invalid)).toThrow(invalid);
   expect(refused(() => handleCursorError("cursor", invalid))).toBe("INVALID_CURSOR");
 });
 
 it("o fim da lista não tem próximo cursor", () => {
+  const empty = nextBoundCursor("b", { isDone: false, continueCursor: "" });
+  expect(decodeBoundCursor(empty, "b")).toBe("");
   expect(nextBoundCursor("b", { isDone: true, continueCursor: "c" })).toBeNull();
   const next = nextBoundCursor("b", { isDone: false, continueCursor: "c" });
   expect(decodeBoundCursor(next, "b")).toBe("c");

@@ -77,7 +77,7 @@ export const dispatch = internalMutation({
       if (job.state !== "succeeded" || job.expiresAt <= Date.now()) return deny("NOT_FOUND");
       const value = url.searchParams.get("cursor");
       if (value === "") return deny("INVALID_CURSOR");
-      const cursor = decodeBoundCursor(value, job._id, Boolean);
+      const cursor = decodeBoundCursor(value, job._id);
       const page = await ctx.db
         .query("exportParts")
         .withIndex("by_exportId_and_sequence", (q) => q.eq("exportId", job._id))

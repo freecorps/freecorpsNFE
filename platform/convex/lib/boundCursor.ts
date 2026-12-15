@@ -1,13 +1,13 @@
 import { ConvexError } from "convex/values";
 
-/** O Convex recusa o cursor nativo com InvalidCursor; convex-test o lê como JSON. */
+/** Só a falha de leitura do cursor é erro do cliente. */
 export function handleCursorError(cursor: string | null, error: unknown): never {
   if (
-    cursor &&
+    cursor !== null &&
     error instanceof Error &&
-    /InvalidCursor|invalid cursor|cursor.*invalid|JSON Parse error|not valid JSON|unexpected end of JSON input/i.test(
-      error.message,
-    )
+    (/InvalidCursor|invalid cursor|cursor.*invalid/i.test(error.message) ||
+      // O erro de JSON do convex-test precisa identificar o próprio cursor.
+      error.message.endsWith(`"${cursor}" is not valid JSON`))
   )
     throw new ConvexError({ code: "INVALID_CURSOR" });
   throw error;
