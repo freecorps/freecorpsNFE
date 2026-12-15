@@ -1,8 +1,6 @@
 name: Benchmark de navegação
 
 on:
-  push:
-    branches: [t3/recupera-medicao-desempenho]
   schedule:
     - cron: "23 8 * * 1"
   pull_request:

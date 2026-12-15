@@ -10,6 +10,15 @@ histórico das entregas no CI.
 
 ## Workflows e gatilhos
 
+`navigation-bench.yml` executa o benchmark de navegação às segundas-feiras,
+às 08h23 UTC, e nas PRs que alteram o workflow ou o roteiro. Em Ubuntu, com
+Convex local e dados sintéticos, mede os seis cenários uma vez, sem aquecimento
+nem latência adicional. O job falha se o roteiro parar ou alguma etapa falhar.
+Os tempos aparecem na tabela do log e não têm limite de aprovação.
+Para repetir em um worktree com `bun run dev` ativo, rode `vp run docs:build`
+e depois `bun run bench:navigation` com `BENCH_PROFILES=0`, `BENCH_RUNS=1`
+e `BENCH_WARMUP=0`.
+
 `.github/workflows/ci.yml` executa em PRs, incluindo Draft, em push na `main`,
 por `workflow_dispatch` e como workflow reutilizável. `deploy-validation.yml` o chama, quando disparado manualmente na
 `main`; `deploy.yml` não o chama nem espera por ele ([Produção sem nova validação](#produção-sem-nova-validação)). Não usa `pull_request_target` (só os workflows dos [termos de contribuição](#termos-de-contribuição) e do [tamanho da PR](#tamanho-da-pr-e-issues-sem-resposta) usam; o [reenvio por falha de infraestrutura](#reenvio-por-falha-de-infraestrutura) roda depois do CI, por `workflow_run`), environments com credenciais ou secrets
