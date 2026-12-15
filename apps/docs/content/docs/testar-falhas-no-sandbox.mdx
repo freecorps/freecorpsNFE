@@ -27,20 +27,21 @@ As duas linhas devem imprimir `true`. A segunda chamada testa a [idempotência d
 
 Enquanto o estado for `processing`, mantenha o pedido pendente. Acompanhe o mesmo ID por consulta ou pelos [webhooks](/docs/webhooks). Nos quatro casos que terminam em `authorized`, confira se seu sistema registrou a autorização uma única vez.
 
-| Marcador                 | O que o simulador faz                                                                                   | O que conferir no seu sistema                                                         |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `[simular:rejeicao]`     | Rejeita com `SIM100`.                                                                                   | Exiba `rejected` e o motivo. Interrompa as tentativas. O número da DPS foi consumido. |
-| `[simular:indisponivel]` | Responde 503 no primeiro envio e autoriza no seguinte.                                                  | Aguarde `authorized` sem criar outro pedido durante a indisponibilidade.              |
-| `[simular:timeout]`      | Autoriza e perde a resposta. A consulta encontra a nota.                                                | Atualize o pedido para `authorized` pelo mesmo ID, sem solicitar nova emissão.        |
-| `[simular:perda]`        | O envio se perde antes de chegar. Após um 404 na consulta, a plataforma reenvia o mesmo XML.            | Aguarde `authorized`. O 404 interno não encerra o pedido.                             |
-| `[simular:duplicada]`    | A primeira consulta dá 404. O reenvio indica que a DPS já existe e a consulta seguinte encontra a nota. | Registre `authorized` sem tratar a duplicidade da DPS como rejeição.                  |
+| Marcador                 | O que o simulador faz                                                                                                            | O que conferir no seu sistema                                                         |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `[simular:rejeicao]`     | Rejeita com `SIM100`.                                                                                                            | Exiba `rejected` e o motivo. Interrompa as tentativas. O número da DPS foi consumido. |
+| `[simular:indisponivel]` | Responde 503 no primeiro envio e autoriza no seguinte.                                                                           | Aguarde `authorized` sem criar outro pedido durante a indisponibilidade.              |
+| `[simular:timeout]`      | Autoriza e perde a resposta. A consulta encontra a nota.                                                                         | Atualize o pedido para `authorized` pelo mesmo ID, sem solicitar nova emissão.        |
+| `[simular:perda]`        | O envio se perde antes de chegar. Após um 404 na consulta, a plataforma reenvia o mesmo XML.                                     | Aguarde `authorized`. O 404 interno não encerra o pedido.                             |
+| `[simular:duplicada]`    | A primeira consulta dá 404. No reenvio, o simulador indica que já emitiu a nota para a DPS. A consulta seguinte encontra a nota. | Registre `authorized` sem tratar a duplicidade da DPS como rejeição.                  |
 
 ## Teste o cancelamento [#cancelamento]
 
 Use uma nota `authorized` distinta por cenário. No [pedido de cancelamento](/docs/emitir-nfse#cancelar), coloque o marcador em `reason` e use uma chave própria para o cancelamento.
 
-```json title="Exemplo de campos para acrescentar ao companyId"
+```json title="Corpo do pedido de cancelamento"
 {
+  "companyId": "...",
   "reasonCode": "2",
   "reason": "Serviço não prestado [simular:timeout]"
 }

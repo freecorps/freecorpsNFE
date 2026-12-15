@@ -65,7 +65,9 @@ if (originalAvailable) {
 
 ## Como conferir as garantias [#provas]
 
-A [matriz pública de aceitação](https://github.com/freecorps/freecorpsNFE/blob/main/docs/v1.0/ACCEPTANCE.md) indica o que foi testado e em qual ambiente. Os métodos do [SDK TypeScript](/docs/sdk) são gerados a partir do [contrato da API](https://github.com/freecorps/freecorpsNFE/blob/main/docs/v1.0/API-REFERENCE.md). Com as dependências instaladas, rode o comando abaixo no repositório para conferir se os arquivos gerados correspondem ao contrato.
+A [matriz pública de aceitação](https://github.com/freecorps/freecorpsNFE/blob/main/docs/v1.0/ACCEPTANCE.md) resume as provas de assinatura e deduplicação de webhooks. Para conferir como a plataforma recupera uma emissão depois de perder a resposta, veja os [testes de emissão e cancelamento com o simulador](https://github.com/freecorps/freecorpsNFE/blob/main/platform/convex/issuanceOutcomes.test.ts).
+
+Os métodos do [SDK TypeScript](/docs/sdk) são gerados a partir do [contrato da API](https://github.com/freecorps/freecorpsNFE/blob/main/docs/v1.0/API-REFERENCE.md). Com as dependências instaladas, rode o comando abaixo no repositório para conferir se os arquivos gerados correspondem ao contrato.
 
 ```bash
 bun run contracts:check
