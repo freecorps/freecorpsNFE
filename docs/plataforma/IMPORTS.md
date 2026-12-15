@@ -376,10 +376,12 @@ antes de usá-los como IDs e devolve seleção vazia para URL inválida ou obsol
 Consultas revalidam esse escopo. A lista recente (`imports.recent`) mostra os
 últimos 10 lotes da empresa, com data, número de arquivos, resultado
 ("Concluída", "Parcial", "Falhou", "Em andamento") e origem ("Console" ou
-"Integração X"); o link direto continua válido para os anteriores. A lista lê só
-arquivo, operação e versão de cada lote, sem as entradas publicadas nem os
-resultados (medição da #284). Arquivos ainda
-não enviados precisam ser selecionados novamente.
+"Integração X"). O link direto continua válido para os anteriores. A lista lê
+os arquivos e suas operações atuais. Só busca a versão quando a operação teve
+sucesso e só mostra o código da versão completa. Ao abrir o lote, o Painel usa
+essa mesma leitura para identificar o processador. Os resumos de versões com
+documento próprio dispensam a busca de notas filhas dos lotes ABRASF.
+Arquivos ainda não enviados precisam ser selecionados novamente.
 
 O resultado por arquivo tem tom e texto próprios: "Importado" (incluindo
 `DUPLICATE`), "Importado com ressalva" (`ARTIFACT_CONFLICT`), "XML recusado"

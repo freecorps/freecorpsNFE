@@ -3,7 +3,7 @@ import { it, expect } from "vite-plus/test";
 import { internal, api } from "./_generated/api";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
-import { importStates, importSummary } from "./lib/importCore";
+import { importStates, importSummary, selectedImportSummary } from "./lib/importCore";
 import type { QueryCtx } from "./_generated/server";
 import { fixture, completedImport } from "../../tests/helpers/imports";
 
@@ -45,7 +45,7 @@ function measuredDb(db: QueryCtx["db"]) {
 }
 
 it.each(["fixture", "synthetic-large"])(
-  "measures a 20-file %s batch without pretending to reduce DB reads",
+  "o lote de 20 arquivos (%s) inclui o processador no Painel sem reler as versões",
   async (scenario) => {
     const f = await completedImport();
     await f.t.run(async (ctx) => {
@@ -68,7 +68,12 @@ it.each(["fixture", "synthetic-large"])(
           name: `nota-${i}.xml`,
           operationId,
         });
-        await ctx.db.insert("documentVersions", { ...versionData, operationId, result });
+        await ctx.db.insert("documentVersions", {
+          ...versionData,
+          operationId,
+          result,
+          processorVersion: `sintético-${i}`,
+        });
       }
     });
     const measure = (includeResults: boolean) =>
@@ -84,6 +89,25 @@ it.each(["fixture", "synthetic-large"])(
       });
     const before = await measure(true),
       after = await measure(false);
+    const selected = await f.t.run(async (ctx) => {
+      const batch = (await ctx.db.get("imports", f.batch.importId))!;
+      const tracked = measuredDb(ctx.db);
+      const summary = await selectedImportSummary({ ...ctx, db: tracked.db }, batch);
+      return { ...tracked.reads, summary };
+    });
+    expect(selected.summary.files).toEqual(
+      after.summary.files.map((file, index) => ({
+        ...file,
+        processorVersion: index === 0 ? "xml-import/3" : `sintético-${index}`,
+      })),
+    );
+    // Um índice de arquivos e, por arquivo, a operação e a versão. Nenhuma busca de filhas.
+    expect(selected.queries).toBe(41);
+    expect(selected.documents).toBe(60);
+    expect(selected.jsonBytes).toBe(after.jsonBytes);
+    expect(
+      (await f.owner.query(api.imports.selected, { ...f.scope, batch: f.batch.importId }))?.files,
+    ).toEqual(selected.summary.files);
     expect(after.summary.files).toHaveLength(20);
     expect(
       after.summary.files.every((file) => file.result === null && file.versionId !== null),
@@ -223,8 +247,10 @@ it.each(["nfe-55", "abrasf"] as const)(
     );
     expect(after.entries).toBe(0);
     expect(before.entries).toBe(model === "abrasf" ? 7 * 40 : 0);
-    // One entry lookup less for each of the 40 files with a visible result.
-    expect(after.queries).toBe(before.queries - 40);
+    // 10 lotes, 160 operações, só 80 concluídas (40 versões ainda em preparação).
+    expect(after.queries).toBe(10 + 160 + 80);
+    expect(after.documents).toBe(200 + 160 + 80);
+    expect(after.queries).toBe(before.queries - (model === "abrasf" ? 40 : 0));
     expect(after.documents).toBe(before.documents - before.entries);
     if (model === "abrasf") expect(after.jsonBytes).toBeLessThan(before.jsonBytes);
     else expect(after.jsonBytes).toBe(before.jsonBytes);

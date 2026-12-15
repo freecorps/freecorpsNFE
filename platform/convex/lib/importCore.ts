@@ -77,15 +77,16 @@ function batchFiles(ctx: QueryCtx, batch: Doc<"imports">) {
 async function fileOutcome(ctx: QueryCtx, file: Doc<"importFiles">) {
   const operationId = file.processingOperationId ?? file.operationId;
   const op = operationId ? await ctx.db.get("operations", operationId) : null;
-  const version = op
-    ? await ctx.db
-        .query("documentVersions")
-        .withIndex("by_operationId_entryIndex", (q) =>
-          q.eq("operationId", op._id).eq("entryIndex", undefined),
-        )
-        .unique()
-    : null;
-  const visible = version?.state === "complete" && op?.state === "succeeded" ? version : null;
+  const version =
+    op?.state === "succeeded"
+      ? await ctx.db
+          .query("documentVersions")
+          .withIndex("by_operationId_entryIndex", (q) =>
+            q.eq("operationId", op._id).eq("entryIndex", undefined),
+          )
+          .unique()
+      : null;
+  const visible = version?.state === "complete" ? version : null;
   return {
     op,
     visible,
@@ -141,6 +142,18 @@ export async function importSummary(
 ): Promise<Infer<typeof importResult>> {
   return renderInline(await importSummaryPlan(ctx, batch, includeResults));
 }
+/** O Painel mostra o processador da mesma versão visível, sem relê-la nem carregar o resultado. */
+export async function selectedImportSummary(ctx: QueryCtx, batch: Doc<"imports">) {
+  const { plan, visible } = await prepareSummary(ctx, batch, false);
+  const summary = renderInline<Infer<typeof importResult>>(plan);
+  return {
+    ...summary,
+    files: summary.files.map((file, index) => ({
+      ...file,
+      processorVersion: visible[index]?.processorVersion ?? null,
+    })),
+  };
+}
 /**
  * The summary of a batch as a content plan (ADR 0010, B5): each file's `result` comes from its
  * version's content (`f<index>`), and an entry's number from the version's card.
@@ -150,13 +163,7 @@ export async function importSummaryPlan(
   batch: Doc<"imports">,
   includeResults = true,
 ): Promise<ContentPlan<ImportSummaryData>> {
-  const visible: Doc<"documentVersions">[] = [];
-  const summary = await summaryData(ctx, batch, includeResults, visible);
-  const needs = [];
-  for (const [index, file] of summary.files.entries())
-    if (file.result === true)
-      needs.push(await contentNeed(ctx, `f${index}`, visible[index]!, { result: true }));
-  return { renderer: "importSummary", data: { summary }, needs };
+  return (await prepareSummary(ctx, batch, includeResults)).plan;
 }
 /** The number of a published entry of a batch, from its card or, without one, its `result`. */
 function entryNumber(entry: Doc<"documentVersions">) {
@@ -165,28 +172,26 @@ function entryNumber(entry: Doc<"documentVersions">) {
     throw new ConvexError({ code: "DOCUMENT_CONTENT_CORRUPT", reason: "entry card" });
   return (JSON.parse(entry.result) as { document: { number: string } }).document.number;
 }
-/** `visible[index]` receives the version of each file whose `result` the plan reads. */
-async function summaryData(
-  ctx: QueryCtx,
-  batch: Doc<"imports">,
-  includeResults: boolean,
-  visibleSink: Doc<"documentVersions">[],
-) {
+/** A versão visível de cada arquivo serve ao plano de conteúdo e ao processador do Painel. */
+async function prepareSummary(ctx: QueryCtx, batch: Doc<"imports">, includeResults: boolean) {
   const files = await batchFiles(ctx, batch);
-  return {
+  const versions: (Doc<"documentVersions"> | null)[] = [];
+  const summary = {
     id: batch._id,
     ...originalId(batch),
     createdAt: batch.createdAt,
     files: await Promise.all(
       files.map(async (file, index) => {
         const { op, visible, state, code } = await fileOutcome(ctx, file);
-        if (visible && includeResults) visibleSink[index] = visible;
-        const entries = visible
-          ? await ctx.db
-              .query("documentVersions")
-              .withIndex("by_parentVersionId", (q) => q.eq("parentVersionId", visible._id))
-              .take(20)
-          : [];
+        versions[index] = visible;
+        // Uma versão com documento próprio não é o lote ABRASF que agrupa notas filhas.
+        const entries =
+          visible && !visible.documentId
+            ? await ctx.db
+                .query("documentVersions")
+                .withIndex("by_parentVersionId", (q) => q.eq("parentVersionId", visible._id))
+                .take(20)
+            : [];
         return {
           documents: entries
             .filter(
@@ -216,6 +221,12 @@ async function summaryData(
       }),
     ),
   };
+  const needs = [];
+  for (const [index, file] of summary.files.entries())
+    if (file.result === true)
+      needs.push(await contentNeed(ctx, `f${index}`, versions[index]!, { result: true }));
+  const plan = { renderer: "importSummary", data: { summary }, needs };
+  return { plan, visible: versions };
 }
 export async function expireFile(ctx: MutationCtx, file: Doc<"importFiles">) {
   if (file.state === "accepted" || file.state === "expired") return;

@@ -3,6 +3,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { deleteFiscal, insertFiscal, patchFiscal } from "./lib/capacityCore";
 import { updateListings } from "./lib/documentCore";
+import { listDocuments, type ListFilters } from "./documents";
 import { documentSummary, fiscalStatus } from "./lib/documentValues";
 import { LISTING_FILTER_KEYS } from "./lib/listingCount";
 import { purger } from "./lib/purge";
@@ -260,6 +261,41 @@ it("keeps the cursor for the summaries, counts the key search and refuses a malf
   for (const page of [0, 1.5, -1]) await expect(list({ page })).rejects.toThrow("INVALID_REQUEST");
   const cursor = (await list({ limit: 1 })).nextCursor;
   await expect(list({ page: 1, limit: 1, cursor })).rejects.toThrow("INVALID_REQUEST");
+});
+
+it("reaproveita a linha do índice por chave e por resumo, conferindo a publicação", async () => {
+  const f = await documentsFixture();
+  const imported = await f.importXml(xmlFixture("summary-authorized"));
+  const owner = await actor(f.t, f.scope.organizationId, "owner");
+  const read = (filters: ListFilters) =>
+    owner.client.run(async (ctx) => {
+      const { page } = await listDocuments(ctx, {
+        ...f.queryScope,
+        cursor: null,
+        limit: 20,
+        ...filters,
+      });
+      const metrics = await ctx.meta.getTransactionMetrics();
+      return { page, reads: metrics.documentsRead.used };
+    });
+  const summaries = await read({ completeness: "summary" });
+  expect(summaries.page.map((row) => row.id)).toEqual([imported.file.documentId]);
+  const key = summaries.page[0]!.key;
+  const byKey = await read({ key });
+  expect(byKey.page).toEqual(summaries.page);
+  const absent = key.slice(0, -1) + (key.endsWith("0") ? "1" : "0");
+  // A chave ausente paga o mesmo acesso. A encontrada acrescenta só documento, versão e operação.
+  expect(byKey.reads - (await read({ key: absent })).reads).toBe(3);
+  // Fora do período o índice de resumos ainda lê o documento, mas dispensa versão e operação.
+  expect(
+    summaries.reads -
+      (await read({ completeness: "summary", from: Number.MAX_SAFE_INTEGER })).reads,
+  ).toBe(2);
+  await f.t.run((ctx) =>
+    ctx.db.patch("documentVersions", imported.version._id, { state: "staging" }),
+  );
+  await expect(read({ key })).rejects.toThrow("NOT_FOUND");
+  await expect(read({ completeness: "summary" })).rejects.toThrow("NOT_FOUND");
 });
 
 it("skips a document of the count the table lost, and the rebuild brings the count back", async () => {

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { byCodeUnit, sha256 } from "./offsite-backup.mjs";
-import { extractZip, fileDigest, writeZip } from "./offsite-backup-zip.mjs";
+import { extractZip, fileDigest, snapshotEntry, writeZip } from "./offsite-backup-zip.mjs";
 import { packageRules } from "./cold-tier-locks.mjs";
 import {
   coldDocumentList,
@@ -344,12 +344,9 @@ export async function publishArchive({
   return manifest;
 }
 async function compareRestore(original, restored) {
+  const lookup = snapshotEntry(restored);
   for (const [name, path] of original) {
-    const target =
-      restored.get(name) ??
-      (name.startsWith("_storage/") && !name.endsWith(".jsonl")
-        ? [...restored].find(([n]) => n.startsWith(`${name}.`))?.[1]
-        : undefined);
+    const target = lookup(name);
     assert.ok(target, `Restauração incompleta: ${name.split("/")[0]}`);
     if (name.endsWith("/documents.jsonl")) {
       const expected = new Map();

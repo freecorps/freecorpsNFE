@@ -2,14 +2,14 @@ import policy from "./schema-policy.json" with { type: "json" };
 import { createHash } from "node:crypto";
 import { decimal } from "@freecorps/fiscal-core";
 import {
-  assertUniqueIds,
   checkXml,
   child,
   children,
   decodeXml,
-  descendants,
   dom,
+  DS_NS,
   fail,
+  inspectXmlTree,
   LIMITS,
   NFE_NS,
   required,
@@ -297,8 +297,16 @@ function receipt(node: Element): EventReceipt {
 }
 /** Parse supported NF-e structures; original bytes remain the complete source. No normalization here. */
 export function parseNfeModel(bytes: Uint8Array, source: Source = "imported-xml"): ParsedNfe {
+  return parseOriginalNfe(bytes, source).parsed;
+}
+
+/** A árvore do original fica restrita às verificações de leitura desta chamada. */
+export function parseOriginalNfe(bytes: Uint8Array, source: Source = "imported-xml") {
   checkSource(source);
-  return parseXml(decodeXml(bytes), source, createHash("sha256").update(bytes).digest("hex"));
+  const xml = decodeXml(bytes);
+  const originalSha256 = createHash("sha256").update(bytes).digest("hex");
+  const root = dom(xml).documentElement;
+  return { xml, root, parsed: parseRoot(root, source, originalSha256) };
 }
 /**
  * Parse XML derived in memory from bytes that already passed `parseNfeModel`, such as the signed
@@ -307,20 +315,20 @@ export function parseNfeModel(bytes: Uint8Array, source: Source = "imported-xml"
  */
 export function parseDerivedNfe(xml: string, source: Source, originalSha256: string): ParsedNfe {
   checkSource(source);
-  return parseXml(checkXml(xml), source, originalSha256);
+  return parseRoot(dom(checkXml(xml)).documentElement, source, originalSha256);
 }
 function checkSource(source: Source) {
   if (!["imported-xml", "distribution-xml", "synthetic"].includes(source))
     fail("XML_SOURCE_INVALID");
 }
-function parseXml(xml: string, source: Source, originalSha256: string): ParsedNfe {
-  const root = dom(xml).documentElement;
+function parseRoot(root: Element, source: Source, originalSha256: string): ParsedNfe {
   if (root.namespaceURI !== NFE_NS) return fail("XML_NAMESPACE_UNSUPPORTED");
-  assertUniqueIds(root);
-  const unsupported = new Set<string>();
+  const unsupported = inspectXmlTree(root, NFE_NS);
   const supported: Supported = (node, names, path) => {
-    for (const item of Array.from(node.childNodes).filter((n): n is Element => n.nodeType === 1)) {
-      if (item.namespaceURI === "http://www.w3.org/2000/09/xmldsig#") continue;
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType !== 1) continue;
+      const item = child as Element;
+      if (item.namespaceURI === DS_NS) continue;
       if (item.namespaceURI !== NFE_NS || !names.includes(item.localName)) {
         // Names are diagnostic paths, never arbitrary XML values.
         unsupported.add(path + "." + item.localName.slice(0, 80));
@@ -604,14 +612,6 @@ function parseXml(xml: string, source: Source, originalSha256: string): ParsedNf
     );
     schema = { id: "resEvento", version: "1.01", package: "distribution-1.04" };
   } else return fail("XML_SCHEMA_UNSUPPORTED");
-  // Foreign namespaces inside the document cannot silently masquerade as a supported NF-e field.
-  for (const element of descendants(root)) {
-    if (
-      element.namespaceURI !== NFE_NS &&
-      element.namespaceURI !== "http://www.w3.org/2000/09/xmldsig#"
-    )
-      unsupported.add("foreign-namespace");
-  }
   return {
     metadata: {
       model,

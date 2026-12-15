@@ -40,6 +40,35 @@ it("preserves existing sorted digests, duplicate rows, Unicode order and empty t
   );
 });
 
+it("hashes small tables without needing a temporary directory", async () => {
+  const path = join(await directory(), "ausente", "table");
+  const rows = ["😀", "á", "á", "a"];
+  const expected = createHash("sha256")
+    .update([...rows].sort().join("\n"))
+    .digest("hex");
+  expect(await sortedTableDigest(rows, path)).toBe(expected);
+});
+
+it("preserves complete and partial write batches across merge passes", async () => {
+  const path = join(await directory(), "table");
+  const rows = Array.from({ length: 90 }, (_, i) => JSON.stringify([i, "á".repeat(1500)]));
+  const expected = createHash("sha256")
+    .update([...rows].sort().join("\n"))
+    .digest("hex");
+  expect(await sortedTableDigest(rows, path, 12000)).toBe(expected);
+});
+
+it("counts UTF-8 bytes across chunks and resets the limit at each newline", async () => {
+  const path = join(await directory(), "table");
+  const row = "á".repeat(ROW_LIMIT / 2);
+  await writeFile(path, row + "\n\nfim\n");
+  const actual = [];
+  for await (const line of tableRows(path)) actual.push(line);
+  expect(actual).toEqual([row, "fim"]);
+  await writeFile(path, row + "x\n");
+  await expect(tableRows(path).next()).rejects.toThrow(/Linha JSONL/);
+});
+
 it("handles UTF-8 characters split across read buffers and a final row without newline", async () => {
   const path = join(await directory(), "table");
   const rows = ["a".repeat(65535) + "😀", "última"];

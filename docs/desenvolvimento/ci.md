@@ -1622,10 +1622,11 @@ a linha observada; veja [Node process](https://nodejs.org/api/process.html#proce
 Para comparar uma revisão anterior com os módulos locais:
 
 ```powershell
-bun run bench:workflow --base 4691d78a32e3ad0c8f7327a07ed3041045cb23d9
+bun run bench:workflow --base HEAD
 ```
 
-O comando copia cinco módulos para snapshots em `.ci-results/workflow-bench`,
+Troque `HEAD` pela revisão de referência para comparar outra base.
+O comando copia os módulos dos locks para snapshots em `.ci-results/workflow-bench`,
 sem alterar fontes, compartilhar dependências ou iniciar serviços. Cada amostra
 abre um processo Node novo e executa quatro ciclos com aquisição, participação,
 recusa de concorrente e liberação dos locks reais. A primeira sonda entra no

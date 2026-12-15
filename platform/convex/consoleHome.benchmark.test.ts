@@ -59,7 +59,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-type Metrics = { databaseQueries: number; documentsRead: number; bytesRead: number; ms: number };
+type Metrics = {
+  databaseQueries: number;
+  documentsRead: number;
+  bytesRead: number;
+  operationReadGroups: number;
+  ms: number;
+};
 type Shape = {
   issuances?: "authorized" | "processing";
   documents?: boolean;
@@ -93,14 +99,34 @@ async function scenario(shape: Shape) {
     return query({
       args: summaryArgs,
       handler: async (ctx, args) => {
+        // Conta grupos de leituras de operações iniciadas no mesmo turno síncrono.
+        // Isso mede a serialização no handler, não viagens de rede do Convex.
+        let operationReadGroups = 0;
+        let grouped = false;
+        const db = new Proxy(ctx.db, {
+          get(target, key) {
+            if (key !== "get") return Reflect.get(target, key);
+            return (...params: unknown[]) => {
+              if (params[0] === "operations" && !grouped) {
+                operationReadGroups++;
+                grouped = true;
+                queueMicrotask(() => {
+                  grouped = false;
+                });
+              }
+              return Reflect.apply(Reflect.get(target, key), target, params);
+            };
+          },
+        });
         const begun = performance.now();
-        const result = await handler(ctx, args);
+        const result = await handler({ ...ctx, db }, args);
         const ms = performance.now() - begun;
         const metrics = await ctx.meta.getTransactionMetrics();
         last[name] = {
           databaseQueries: metrics.databaseQueries.used,
           documentsRead: metrics.documentsRead.used,
           bytesRead: metrics.bytesRead.used,
+          operationReadGroups,
           ms,
         };
         return result;
@@ -417,6 +443,9 @@ it("measures the Início summary at the limits it allows", async () => {
     writeFileSync(".ci-results/285/summary.json", JSON.stringify(results, null, 2) + "\n");
   }
   const { summary, alerts } = results["tudo no limite"]!;
+  // Por empresa, um grupo de emissões e até um por posição nos cinco lotes.
+  expect(alerts.operationReadGroups).toBeLessThanOrEqual(10 * (1 + FILES));
+  expect(results["importações com falha"]!.alerts.operationReadGroups).toBe(10);
   expect(summary.bytesRead).toBeLessThan(LIMITS.bytesRead);
   expect(summary.documentsRead).toBeLessThan(LIMITS.documentsRead);
   expect(summary.databaseQueries).toBeLessThan(LIMITS.databaseQueries);

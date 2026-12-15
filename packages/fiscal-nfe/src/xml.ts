@@ -80,12 +80,13 @@ export function dom(xml: string): Document {
   return doc;
 }
 export function children(node: Element, local?: string, ns = NFE_NS): Element[] {
-  return Array.from(node.childNodes).filter(
-    (n): n is Element =>
-      n.nodeType === 1 &&
-      (n as Element).namespaceURI === ns &&
-      (!local || (n as Element).localName === local),
-  );
+  const found: Element[] = [];
+  for (let n = node.firstChild; n; n = n.nextSibling) {
+    if (n.nodeType !== 1) continue;
+    const element = n as Element;
+    if (element.namespaceURI === ns && (!local || element.localName === local)) found.push(element);
+  }
+  return found;
 }
 export function child(node: Element, local: string, optional = false, ns = NFE_NS): Element | null {
   const found = children(node, local, ns);
@@ -98,8 +99,8 @@ export function required(node: Element, local: string, ns = NFE_NS): Element {
 export function value(node: Element, local: string, optional = false, ns = NFE_NS): string | null {
   const found = child(node, local, optional, ns);
   if (!found) return null;
-  if (Array.from(found.childNodes).some((n) => n.nodeType === 1))
-    return fail("XML_FIELD_INVALID", local);
+  for (let n = found.firstChild; n; n = n.nextSibling)
+    if (n.nodeType === 1) return fail("XML_FIELD_INVALID", local);
   const text = found.textContent ?? "";
   if (!text || text.length > 10_000) return fail("XML_FIELD_INVALID", local);
   return text;
@@ -110,16 +111,23 @@ export function text(node: Element, local: string, ns = NFE_NS): string {
 export function serialize(node: Node): string {
   return new XMLSerializer().serializeToString(node);
 }
-export function descendants(node: Element): Element[] {
-  return [node, ...Array.from(node.getElementsByTagName("*"))];
-}
-export function assertUniqueIds(root: Element) {
+/** checkXml já limitou a profundidade. Inclua a raiz, a assinatura e os
+ * elementos de outros namespaces na mesma verificação global de IDs. */
+export function inspectXmlTree(root: Element, namespace: string): Set<string> {
   const seen = new Set<string>();
-  for (const node of descendants(root)) {
-    for (const attribute of Array.from(node.attributes)) {
+  const unsupported = new Set<string>();
+  function visit(node: Element) {
+    if (node.namespaceURI !== namespace && node.namespaceURI !== DS_NS)
+      unsupported.add("foreign-namespace");
+    for (let i = 0; i < node.attributes.length; i++) {
+      const attribute = node.attributes[i]!;
       if (attribute.localName?.toLowerCase() !== "id") continue;
       if (!attribute.value || seen.has(attribute.value)) return fail("XML_DUPLICATE_ID");
       seen.add(attribute.value);
     }
+    for (let child = node.firstChild; child; child = child.nextSibling)
+      if (child.nodeType === 1) visit(child as Element);
   }
+  visit(root);
+  return unsupported;
 }

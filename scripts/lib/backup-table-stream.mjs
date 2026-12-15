@@ -9,29 +9,34 @@ import { dirname, join } from "node:path";
 export const ROW_LIMIT = 16 * 1024 ** 2;
 export async function* tableRows(path) {
   const decoder = new StringDecoder("utf8");
-  let pending = "";
-  for await (const chunk of createReadStream(path, { highWaterMark: 64 * 1024 })) {
-    pending += decoder.write(chunk);
-    let end;
-    while ((end = pending.indexOf("\n")) >= 0) {
-      const row = pending.slice(0, end);
-      assert.ok(
-        Buffer.byteLength(row) <= ROW_LIMIT,
-        "Linha JSONL acima do limite de processamento",
-      );
-      if (row) yield row;
-      pending = pending.slice(end + 1);
-    }
-    assert.ok(
-      Buffer.byteLength(pending) <= ROW_LIMIT,
-      "Linha JSONL acima do limite de processamento",
-    );
+  let pending = "",
+    pendingBytes = 0;
+  // Conte cada trecho uma vez, inclusive quando a linha ocupa vários buffers.
+  function append(part) {
+    pendingBytes += Buffer.byteLength(part);
+    assert.ok(pendingBytes <= ROW_LIMIT, "Linha JSONL acima do limite de processamento");
+    pending += part;
   }
-  pending += decoder.end();
-  assert.ok(
-    Buffer.byteLength(pending) <= ROW_LIMIT,
-    "Linha JSONL acima do limite de processamento",
-  );
+  for await (const chunk of createReadStream(path, { highWaterMark: 64 * 1024 })) {
+    const text = decoder.write(chunk);
+    let start = 0,
+      end;
+    while ((end = text.indexOf("\n", start)) >= 0) {
+      const part = text.slice(start, end);
+      // Uma unidade UTF-16 ocupa no máximo três bytes em UTF-8.
+      if (!pending && part.length * 3 <= ROW_LIMIT) {
+        if (part) yield part;
+      } else {
+        append(part);
+        yield pending;
+        pending = "";
+        pendingBytes = 0;
+      }
+      start = end + 1;
+    }
+    append(text.slice(start));
+  }
+  append(decoder.end());
   if (pending) yield pending;
 }
 
@@ -57,7 +62,7 @@ async function* merge(paths) {
 /** Identical to sha256(rows.sort(byCodeUnit).join("\n")), with bounded memory/fan-in. */
 export async function sortedTableDigest(rows, tablePath, chunkBytes = 8 * 1024 ** 2) {
   assert.ok(Number.isSafeInteger(chunkBytes) && chunkBytes > 0);
-  const directory = await mkdtemp(join(dirname(tablePath), "digest-"));
+  let directory;
   let sequence = 0;
   const nextPath = () => join(directory, String(sequence++));
   try {
@@ -66,6 +71,7 @@ export async function sortedTableDigest(rows, tablePath, chunkBytes = 8 * 1024 *
       bytes = 0;
     const flush = async () => {
       if (!batch.length) return;
+      directory ??= await mkdtemp(join(dirname(tablePath), "digest-"));
       const path = nextPath();
       await writeFile(path, batch.sort(compare).join("\n") + "\n", { mode: 0o600 });
       runs.push(path);
@@ -81,6 +87,8 @@ export async function sortedTableDigest(rows, tablePath, chunkBytes = 8 * 1024 *
       bytes += row.length * 2;
       if (bytes >= chunkBytes) await flush();
     }
+    if (!runs.length)
+      return createHash("sha256").update(batch.sort(compare).join("\n")).digest("hex");
     await flush();
     while (runs.length > 16) {
       const next = [];
@@ -88,7 +96,15 @@ export async function sortedTableDigest(rows, tablePath, chunkBytes = 8 * 1024 *
         const path = nextPath(),
           file = await open(path, "wx", 0o600);
         try {
-          for await (const row of merge(runs.slice(i, i + 16))) await file.writeFile(row + "\n");
+          let buffer = "";
+          for await (const row of merge(runs.slice(i, i + 16))) {
+            buffer += row + "\n";
+            if (buffer.length >= 32 * 1024) {
+              await file.writeFile(buffer);
+              buffer = "";
+            }
+          }
+          if (buffer) await file.writeFile(buffer);
         } finally {
           await file.close();
         }
@@ -107,6 +123,6 @@ export async function sortedTableDigest(rows, tablePath, chunkBytes = 8 * 1024 *
     }
     return hash.digest("hex");
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    if (directory) await rm(directory, { recursive: true, force: true });
   }
 }

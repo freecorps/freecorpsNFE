@@ -52,6 +52,14 @@ export async function loadDocument(
  */
 export async function loadScopedDocument(ctx: QueryCtx, scope: DocumentScope, value: string) {
   const doc = await currentRow(ctx, scope.organizationId, "fiscalDocuments", value);
+  return loadScopedRow(ctx, scope, doc);
+}
+/** A busca por chave e o índice de resumos já entregam a linha na mesma transação. */
+export async function loadScopedRow(
+  ctx: QueryCtx,
+  scope: DocumentScope,
+  doc: Doc<"fiscalDocuments"> | null,
+) {
   if (
     !doc ||
     doc.organizationId !== scope.organizationId ||

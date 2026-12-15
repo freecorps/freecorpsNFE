@@ -592,7 +592,9 @@ um original antigo não cria `PROCESSING_DISAGREEMENT` nem outro
 ## Paginação e situação fiscal
 
 Listagem usa quatro entradas por documento no índice empresa/ambiente/filtro/
-data. A busca por chave usa a identidade documental indexada. Página de lista
+data. A busca por chave usa a identidade documental indexada. Tanto ela quanto
+o filtro de resumos usam a linha que o índice devolve na transação autorizada
+e conferem escopo, versão completa e sucesso da operação. Página de lista
 aceita até 50 resultados; itens 25; eventos, versões e arquivos 20. Há limites
 adicionais de linhas e bytes por chamada, podendo produzir página parcial com
 cursor. Listagem não percorre histórico nem busca a base inteira no navegador.

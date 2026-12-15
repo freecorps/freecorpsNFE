@@ -63,6 +63,11 @@ export const commands = {
     "Prova contratação e upgrade com conta e pagamentos sintéticos no Convex local",
   ],
   help: ["repositório", "nenhum", "Lista os comandos, a aplicação e o ambiente de cada um"],
+  "bench:backup": [
+    "backup",
+    "local",
+    "Compara a conferência de arquivos ou o cálculo de locks com uma revisão Git local de confiança (--base <ref> [arquivos|--locks])",
+  ],
   "bench:workflow": [
     "repositório",
     "local",

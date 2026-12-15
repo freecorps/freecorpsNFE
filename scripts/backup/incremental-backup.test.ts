@@ -9,6 +9,7 @@ import { ageBinaries, hasAge as ageAvailable } from "../../tests/helpers/age";
 import schema from "../../platform/convex/schema";
 import {
   backupMetrics,
+  byCodeUnit,
   measureBackupPhase,
   r2Client,
   readZip,
@@ -66,6 +67,30 @@ const file = (dir: string, name: string, content: string | Buffer) => {
   writeFileSync(path, content);
   return path;
 };
+it("confere extensões, precedência do nome exato e o último grupo incompleto", async () => {
+  const dir = scratch();
+  const rows = Array.from({ length: 17 }, (_, i) => ({ ...metadata, _id: "file_" + i }));
+  const entries = new Map([
+    ["_tables/documents.jsonl", file(dir, "index", "")],
+    [
+      "_storage/documents.jsonl",
+      file(dir, "metadata", rows.map((row) => JSON.stringify(row)).join("\n")),
+    ],
+  ]);
+  const wrong = file(dir, "wrong", "corrompido");
+  entries.set("_storage/file_0.xml", wrong);
+  entries.set("_storage/file_0", file(dir, "exact", bytes));
+  for (const row of rows.slice(1))
+    entries.set("_storage/" + row._id + ".nota.xml", file(dir, row._id, bytes));
+  entries.set("_storage/file_1.xml", wrong);
+  expect((await diskSummary(entries)).storage).toEqual({ files: 17, bytes: bytes.length * 17 });
+  entries.set("_storage/file_16.nota.xml", wrong);
+  await expect(diskSummary(entries)).rejects.toThrow("Arquivo divergente");
+  entries.delete("_storage/file_16.nota.xml");
+  await expect(diskSummary(entries)).rejects.toThrow("Arquivo ausente");
+  expect((await diskSummary(entries, { verifyStorage: false })).storage.files).toBe(17);
+});
+
 function fakeR2() {
   const objects = new Map<string, Buffer>(),
     writes: string[] = [];
@@ -180,7 +205,7 @@ describe("incremental archive", () => {
     const paths = [
       ...config.matchAll(/app\.use\((\w+)(?:,\s*\{\s*name:\s*"([^"]+)"\s*\})?\);/g),
     ].map((match) => match[2] ?? match[1]);
-    expect(paths.sort()).toEqual(COMPONENT_PATHS.filter(Boolean).sort());
+    expect(paths.sort(byCodeUnit)).toEqual(COMPONENT_PATHS.filter(Boolean).sort(byCodeUnit));
   });
 
   it("measures paginated database bytes including components and refuses before export", async () => {

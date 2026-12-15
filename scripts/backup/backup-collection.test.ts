@@ -7,7 +7,7 @@ import {
   bucketLocks,
 } from "../lib/backup-collection.mjs";
 import { BACKUP_LEASE_KEY, withBackupLease } from "../lib/backup-lease.mjs";
-import { r2Client, sha256, snapshotId, backupFailure } from "../lib/offsite-backup.mjs";
+import { byCodeUnit, r2Client, sha256, snapshotId, backupFailure } from "../lib/offsite-backup.mjs";
 
 const now = Date.parse("2026-10-31T12:00:00Z");
 const plan = {
@@ -206,7 +206,7 @@ describe("reference collection", () => {
     const next = await f.inventory();
     expect(next.candidates).toEqual([]);
   });
-  it.each(["snapshot", "object", "stale", "corrupt"])(
+  it.each(["snapshot", "object", "missing-pair", "stale", "corrupt"])(
     "refuses incomplete or invalid input: %s",
     async (kind) => {
       const f = fixture(),
@@ -214,6 +214,10 @@ describe("reference collection", () => {
       const snap = f.addSnapshot([object]);
       if (kind === "snapshot") f.data.delete(`${plan.prefix}snapshots/${snap.id}/manifest.json`);
       if (kind === "object") f.data.delete(object.base + ".json");
+      if (kind === "missing-pair") {
+        f.data.delete(object.key);
+        f.data.delete(object.base + ".json");
+      }
       if (kind === "stale") {
         f.data.clear();
         f.addSnapshot([], now - 14 * 3600_000);
@@ -298,6 +302,37 @@ describe("reference collection", () => {
       }),
     ).rejects.toThrow("interrupted");
     expect(f.data.has(BACKUP_LEASE_KEY)).toBe(false);
+  });
+  it("preserva os prefixos mínimos e a ordem das regras para cada partição do inventário", () => {
+    const prefix = "synthetic/objects/";
+    const epoch = prefix + sha256("epoch") + "/";
+    const keys = ["a1", "00", "a0", "ff", "01", "ae", "f0"].map(
+      (id) => epoch + id.padStart(64, "0"),
+    );
+    keys.push(prefix + sha256("other") + "/" + sha256("file"));
+    for (let mask = 0; mask < 2 ** keys.length; mask++) {
+      const keep = keys.filter((_, i) => mask & (1 << i));
+      const candidates = keys.filter((_, i) => !(mask & (1 << i)));
+      const expected = new Set<string>();
+      for (const key of keep) {
+        let length = prefix.length;
+        while (candidates.some((other) => other.startsWith(key.slice(0, length)))) length++;
+        expected.add(key.slice(0, length));
+      }
+      expect(retainedLockRules(prefix, keep, candidates)).toEqual(
+        [...expected].sort(byCodeUnit).map((value, i) => ({
+          id: "fnfe-gc-retained-" + i,
+          prefix: value,
+          enabled: true,
+          condition: { type: "Indefinite" },
+        })),
+      );
+    }
+  });
+  it("recusa liberar uma chave também marcada como retida", () => {
+    expect(() => retainedLockRules("p/", ["p/a"], ["p/b", "p/a"])).toThrow(
+      "BACKUP_GC_OBJECT_INCOMPLETE",
+    );
   });
   it("groups retained prefixes without covering any candidate", () => {
     const rules = retainedLockRules("p/", ["p/aa1", "p/aa2", "p/bb1"], ["p/ab1"]);

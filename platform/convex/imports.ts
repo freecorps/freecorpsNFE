@@ -35,6 +35,7 @@ import {
   importAccess,
   getFile,
   importSummary,
+  selectedImportSummary,
   importStates,
   expireFile,
   pendingNoteKey,
@@ -89,18 +90,9 @@ export const selected = query({
       return null;
     // `result` is a version's content, which a query cannot read once B8 moves it: the console
     // reads it through `contentRead.importDetail`. `includeResults` stays accepted, ignored.
-    const summary = await importSummary(ctx, batch, false);
-    const files = await Promise.all(
-      summary.files.map(async (file) => ({
-        ...file,
-        processorVersion: file.versionId
-          ? ((await ctx.db.get("documentVersions", file.versionId))?.processorVersion ?? null)
-          : null,
-      })),
-    );
+    const summary = await selectedImportSummary(ctx, batch);
     return {
       ...summary,
-      files,
       origin: await originOf(ctx, batch),
       currentProcessor: PROCESSOR_VERSION,
     };

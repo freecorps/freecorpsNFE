@@ -329,6 +329,8 @@ it.runIf(hasAge)(
         );
         expect(rows._id).toBe("synthetic_artifact");
         imported = true;
+        entries.set("_storage/synthetic_storage.xml", entries.get("_storage/synthetic_storage")!);
+        entries.delete("_storage/synthetic_storage");
         const output = join(dir, "isolated-reexport.zip");
         await writeZip(entries, output, 1e7);
         return output;
