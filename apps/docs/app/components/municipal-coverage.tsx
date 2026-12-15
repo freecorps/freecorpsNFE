@@ -15,17 +15,33 @@ type Data = ReturnType<typeof parseCoverage>;
 export function MunicipalCoverage() {
   const [data, setData] = useState<Data>();
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [query, setQuery] = useState("");
   useEffect(() => {
     void import("../lib/coverage.json")
       .then((module) => setData(parseCoverage(module.default)))
       .catch(() => setFailed(true));
-  }, []);
+  }, [attempt]);
   if (failed)
     return (
       <p role="alert">
         Não foi possível carregar a cobertura.{" "}
-        <a href="/docs/cobertura-nfse">Recarregar a página</a>
+        <button
+          type="button"
+          className="cursor-pointer underline"
+          onClick={() => {
+            setFailed(false);
+            setAttempt((value) => value + 1);
+          }}
+        >
+          Tentar novamente
+        </button>
+        {attempt > 0 && (
+          <>
+            {" "}
+            ou <a href="/docs/cobertura-nfse">recarregar a página</a>
+          </>
+        )}
       </p>
     );
   if (!data) return <p role="status">Carregando municípios…</p>;
