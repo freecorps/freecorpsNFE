@@ -121,9 +121,11 @@ disponíveis por invocação explícita.
 
 Com `/full-send #123`, o agente lê a issue e, se recomendar par ou
 conselho, pergunta na conversa antes de implementar. Para antecipar a
-escolha, use `/full-send #123 em par` ou `/full-send #123 solo`. O
+escolha, use `/full-send #123 em par`, `/full-send #123 solo`,
+`/full-send #123 em equipe` ou `/full-send #123 crítico`. O
 [conselho](skills/council/SKILL.md) apresenta alternativas para o
-mantenedor decidir. Tarefas simples seguem direto.
+mantenedor decidir. Sem escolha prévia, uma mudança de comportamento pede
+ao menos revisão do plano em par. Uma correção de grafia segue direto.
 
 Para conferir em um checkout que já contém a mudança, abra uma conversa
 nova por provedor e peça apenas a classificação dos casos abaixo. Compare

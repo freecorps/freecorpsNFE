@@ -38,10 +38,11 @@ Se a issue já tem essa label, prevalece a parada do full-stop.
 
 1. **Conselho** quando há uma decisão arquitetural cara de reverter, com
    pelo menos duas opções defensáveis e nenhuma ADR aceita que já a resolva.
-2. **Par** quando uma segunda leitura do plano ajuda a evitar uma regressão
-   de comportamento ou a testar uma hipótese de risco. Isso inclui a revisão
-   do plano em modo crítico.
-3. **Direto** para trabalho simples. Prossiga sem perguntar.
+2. **Par** para revisar o plano de todo bug ou funcionalidade que muda
+   comportamento. Use a [tabela de orchestrate](../orchestrate/SKILL.md#escolha-o-modo)
+   para classificar a tarefa. Se indicar equipe ou crítico, explique o modo
+   na pergunta e inclua nele essa revisão em par, sem duplicá-la.
+3. **Direto** somente quando a tabela indicar solo. Prossiga sem perguntar.
 
 Se o mantenedor já escolheu o modo, respeite a escolha sem reconfirmar.
 Caso contrário, para par ou conselho, explique o motivo concreto em uma
@@ -55,6 +56,9 @@ Quando perguntar, aguarde a resposta antes de delegar ou editar. Não trate
 silêncio como escolha nem publique essa pergunta na issue.
 
 - **Par** segue a revisão do plano de [orchestrate](../orchestrate/SKILL.md).
+- **Equipe** e **crítico** seguem os respectivos modos de
+  [orchestrate](../orchestrate/SKILL.md#escolha-o-modo). Uma escolha
+  antecipada inclui a revisão do plano e dispensa nova pergunta de modo.
 - **Conselho** segue [council](../council/SKILL.md). Apresente a síntese e
   aguarde a decisão arquitetural do mantenedor antes de implementar.
   Aproveite o parecer para não repetir a revisão da mesma decisão.
@@ -62,9 +66,9 @@ silêncio como escolha nem publique essa pergunta na issue.
 
 Se ainda faltar uma decisão humana para implementar, siga a parada do
 full-stop. Caso contrário, retome de onde parou, sem pedir outro
-`/full-send`. Preserve
-as verificações do domínio, a régua de revisão do resultado conforme o modo
-escolhido e a confirmação de produção fiscal antes do merge.
+`/full-send`. Preserve as verificações do domínio, a régua de revisão do
+resultado conforme o modo escolhido e a confirmação de produção fiscal
+antes do merge.
 
 ## 1. Gate de merge
 
