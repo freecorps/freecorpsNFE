@@ -586,9 +586,10 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
     values: { name: org.name },
   });
   const waiting = draft.saving && !busy;
+  const unchanged = draft.values.name.trim() === org.name.trim();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || draft.saving || draft.conflict) return;
+    if (busy || draft.saving || draft.conflict || unchanged) return;
     const { name } = draft.values;
     setBusy(true);
     setError("");
@@ -642,7 +643,7 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
                 variant="primary"
                 loading={busy}
                 loadingLabel="Salvando…"
-                disabled={waiting || !!draft.conflict}
+                disabled={waiting || !!draft.conflict || unchanged}
               >
                 Salvar nome
               </Button>

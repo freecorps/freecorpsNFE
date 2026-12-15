@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 
@@ -30,6 +30,17 @@ import { AccountSettings } from "./account-settings";
 afterEach(() => {
   cleanup();
   state.capabilities = undefined;
+});
+
+it("só permite salvar um nome diferente do nome da conta", () => {
+  render(<AccountSettings />);
+  const input = screen.getByRole("textbox", { name: "Nome" });
+  const save = screen.getByRole<HTMLButtonElement>("button", { name: "Salvar nome" });
+  expect(save.disabled).toBe(true);
+  fireEvent.change(input, { target: { value: "Ana Maria" } });
+  expect(save.disabled).toBe(false);
+  fireEvent.change(input, { target: { value: " Ana Sintética " } });
+  expect(save.disabled).toBe(true);
 });
 
 describe("E-mail de acesso segue o e-mail de convites (#538)", () => {

@@ -248,6 +248,13 @@ function openSettings() {
   fireEvent.change(field("Nome da organização")!, { target: { value: "Equipe Renovada" } });
 }
 
+it("Nome da organização: voltar ao nome salvo desativa o envio", () => {
+  openSettings();
+  expect(button("Salvar nome")!.disabled).toBe(false);
+  fireEvent.change(field("Nome da organização")!, { target: { value: " Equipe Sintética " } });
+  expect(button("Salvar nome")!.disabled).toBe(true);
+});
+
 it("Nome da organização: volta depois da queda; a troca feita por outra sessão vira conflito", () => {
   openSettings();
   dropAndReconnect(2);
@@ -263,6 +270,7 @@ it("Nome da organização: volta depois da queda; a troca feita por outra sessã
   expect(button("Salvar nome")!.disabled).toBe(true);
   fireEvent.click(button("Descartar as minhas e usar a versão salva")!);
   expect(field("Nome da organização")!.value).toBe("Equipe Outra Sessão");
+  expect(button("Salvar nome")!.disabled).toBe(true);
 });
 
 it("Nome da organização: queda durante o envio não diz que salvou antes da resposta", async () => {
