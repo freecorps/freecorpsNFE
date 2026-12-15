@@ -140,25 +140,31 @@ it("pagina as partes e recusa cursores inválidos ou de outra exportação sem r
   const other = await f.create("outra-exportacao");
   await f.finish(other.id);
   const first = await f.part(job.id);
-  const secondId = await f.t.run(async (ctx) => {
+  const ids = await f.t.run(async (ctx) => {
     const part = (await ctx.db.get("exportParts", first.id))!;
-    await ctx.db.patch("documentExports", job.id, { sequence: 2 });
-    return ctx.db.insert("exportParts", {
-      exportId: job.id,
-      sequence: 1,
-      storageId: part.storageId,
-      size: part.size,
-      sha256: part.sha256,
-    });
+    const ids = [first.id];
+    for (let sequence = 1; sequence <= 50; sequence++) {
+      const id = await ctx.db.insert("exportParts", {
+        exportId: job.id,
+        sequence,
+        storageId: part.storageId,
+        size: part.size,
+        sha256: part.sha256,
+      });
+      ids.push(id);
+    }
+    await ctx.db.patch("documentExports", job.id, { sequence: ids.length });
+    return ids;
   });
-  const path = (id: string) => `/v1/exports/${id}/parts?limit=1`;
+  const path = (id: string) => `/v1/exports/${id}/parts?limit=50`;
   const { data } = await (await f.request(path(job.id))).json();
-  expect(data.page).toEqual([first]);
+  expect(data.page).toMatchObject(ids.slice(0, 50).map((id) => ({ id })));
   expect(data.nextCursor).toBeTruthy();
   const cursor = encodeURIComponent(data.nextCursor);
   for (const url of [
     `${path(job.id)}&cursor=`,
     `${path(job.id)}&cursor=cursor-inventado`,
+    `${path(job.id)}&cursor=${encodeURIComponent(encodeBoundCursor(job.id, ""))}`,
     `${path(job.id)}&cursor=${encodeURIComponent(encodeBoundCursor(job.id, "corrompido"))}`,
     `${path(other.id)}&cursor=${cursor}`,
   ]) {
@@ -170,7 +176,7 @@ it("pagina as partes e recusa cursores inválidos ou de outra exportação sem r
     });
   }
   const next = await f.request(`${path(job.id)}&cursor=${cursor}`);
-  expect((await next.json()).data).toMatchObject({ page: [{ id: secondId }], nextCursor: null });
+  expect((await next.json()).data).toMatchObject({ page: [{ id: ids[50] }], nextCursor: null });
 });
 it("a document removed during preparation cannot produce an empty successful package", async () => {
   const f = await fixture(),

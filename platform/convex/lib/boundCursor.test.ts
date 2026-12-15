@@ -45,8 +45,6 @@ it("preserva falhas da consulta que não indicam um cursor inválido", () => {
 });
 
 it("o fim da lista não tem próximo cursor", () => {
-  const empty = nextBoundCursor("b", { isDone: false, continueCursor: "" });
-  expect(decodeBoundCursor(empty, "b")).toBe("");
   expect(nextBoundCursor("b", { isDone: true, continueCursor: "c" })).toBeNull();
   const next = nextBoundCursor("b", { isDone: false, continueCursor: "c" });
   expect(decodeBoundCursor(next, "b")).toBe("c");
