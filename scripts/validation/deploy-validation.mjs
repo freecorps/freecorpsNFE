@@ -108,7 +108,7 @@ async function main() {
           await verifyRemoteEnvironment(context);
         },
         build: async () => {
-          buildPlatformPackages();
+          await buildPlatformPackages();
           run("node_modules/vite-plus/bin/vp", ["run", "ci:docs"], baseEnv);
           run("scripts/console/console.mjs", ["package"], baseEnv);
         },

@@ -216,6 +216,19 @@ export const recordOrigin = v.object({
   integration: v.union(v.string(), v.null()),
 });
 export type RecordOrigin = Infer<typeof recordOrigin>;
+/** Compartilhe só dentro da leitura desta página, inclusive enquanto a primeira busca aguarda. */
+export function originsForPage(ctx: QueryCtx) {
+  const origins = new Map<string, Promise<RecordOrigin>>();
+  return (row: Pick<Doc<"operations">, "organizationId" | "projectId">) => {
+    const key = row.organizationId + ":" + row.projectId;
+    const existing = origins.get(key);
+    if (existing) return existing;
+    const origin = originOf(ctx, row);
+    origins.set(key, origin);
+    return origin;
+  };
+}
+
 export async function originOf(
   ctx: QueryCtx,
   record: Pick<Doc<"operations">, "organizationId" | "projectId">,

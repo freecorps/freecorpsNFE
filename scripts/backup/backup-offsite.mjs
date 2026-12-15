@@ -59,6 +59,7 @@ import {
   preflight,
   prepareDatabase,
   publishIncremental,
+  verifyObjects,
   readSystemInventory,
   coldArchiveReferences,
   validateMetadata,
@@ -580,8 +581,7 @@ async function check(receipt) {
       const manifest = await readManifest(client, id);
       if (manifest.format === 2) {
         await client.verifyFile(objectKeys(plan, id).snapshot, manifest.ciphertext);
-        for (const object of manifest.objects)
-          await client.verifyFile(object.key, object.ciphertext);
+        await verifyObjects(client, manifest.objects);
       } else await verifiedCiphertext(client, manifest);
       latest = manifest;
       break;

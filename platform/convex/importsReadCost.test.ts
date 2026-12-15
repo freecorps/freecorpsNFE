@@ -4,6 +4,7 @@ import { internal, api } from "./_generated/api";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { importStates, importSummary, selectedImportSummary } from "./lib/importCore";
+import { originsForPage, originOf } from "./lib/operationAccess";
 import type { QueryCtx } from "./_generated/server";
 import { fixture, completedImport } from "../../tests/helpers/imports";
 
@@ -157,6 +158,13 @@ it.each(["nfe-55", "abrasf"] as const)(
         ...rest
       }: T) => rest;
       const batch = (await ctx.db.get("imports", first.importId))!;
+      const tracked = measuredDb(ctx.db);
+      const origin = originsForPage({ ...ctx, db: tracked.db });
+      const expected = await originOf(ctx, batch);
+      expect(await Promise.all(Array.from({ length: 10 }, () => origin(batch)))).toEqual(
+        Array(10).fill(expected),
+      );
+      expect(tracked.reads.queries).toBe(1);
       const file = (await ctx.db.get("importFiles", first.fileIds[0]!))!;
       const operation = (await ctx.db.get("operations", file.operationId!))!;
       const version = (await ctx.db

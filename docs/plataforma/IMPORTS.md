@@ -40,6 +40,10 @@ como hash, consumidos ao vincular e revalidados contra revogação e expiração
 Cada ticket novo substitui o anterior do mesmo arquivo: um envio atrasado com o
 token antigo é recusado e não deixa blob.
 
+Em uma reserva nova, o Painel envia até dois XMLs por vez e confirma cada um
+na ordem da reserva. Na retomada ou na reutilização de uma reserva, continua
+um de cada vez. Cancelar interrompe todos os envios em andamento nesta aba.
+
 No painel, o envio tem dois prazos. Enquanto o navegador entrega os bytes, 30
 segundos sem progresso (`UPLOAD_IDLE_MS`) interrompem o envio: conta-se o
 silêncio, não a duração, e uma conexão lenta continua informando progresso.

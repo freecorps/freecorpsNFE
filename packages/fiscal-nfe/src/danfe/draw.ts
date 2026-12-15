@@ -175,13 +175,16 @@ export function drawCells(
     const value = fonts.safe(cell.value);
     let size = VALUE_SIZE;
     const room = w - 2 * PAD;
-    while (size > MIN_SIZE && font.widthOfTextAtSize(value, size) > room) size -= 0.25;
-    let lines =
-      font.widthOfTextAtSize(value, size) > room ? wrap(value, font, size, room) : [value];
+    // A Helvetica do pdf-lib soma os glifos e o kerning em unidades inteiras
+    // antes de aplicar a escala. Só o corpo muda entre tentativas.
+    const units = font.widthOfTextAtSize(value, 1000);
+    while (size > MIN_SIZE && units * (size / 1000) > room) size -= 0.25;
+    const valueWidth = units * (size / 1000);
+    let lines = valueWidth > room ? wrap(value, font, size, room) : [value];
     // Último recurso, fora dos tamanhos máximos do leiaute: duas linhas e reticências.
     if (lines.length > 2) lines = [lines[0]!, ellipsize(lines[1]!, font, size, room)];
     lines.forEach((line, index) => {
-      const lineWidth = font.widthOfTextAtSize(line, size);
+      const lineWidth = line === value ? valueWidth : font.widthOfTextAtSize(line, size);
       const dx =
         cell.align === "right"
           ? w - PAD - lineWidth

@@ -736,6 +736,55 @@ async function twoFileBatch() {
 const ticket = { url: "http://localhost/upload", token: "synthetic", expiresAt: 1 };
 const accepted = () => new ConvexError({ code: "ALREADY_ACCEPTED" });
 
+it.each([false, true])(
+  "envia dois XMLs por vez e confirma em ordem ou aborta ambos ao sair (sair = %s)",
+  async (leave) => {
+    state.batch = undefined;
+    state.navigate.mockResolvedValue(undefined);
+    vi.stubGlobal("XMLHttpRequest", FakeUpload);
+    FakeUpload.sent = [];
+    vi.stubGlobal("crypto", {
+      randomUUID: () => "intent",
+      subtle: { digest: async () => new Uint8Array(32).buffer },
+    });
+    const files = ["a.xml", "b.xml", "c.xml"].map((name) => xmlFile(name, "<xml/>"));
+    const fileIds = files.map((file) => file.name);
+    state.query.mockResolvedValue({
+      files: fileIds.map((id) => ({ id, name: id, sha256: "00".repeat(32), state: "reserved" })),
+    });
+    state.mutate.mockImplementation(async (name: string) =>
+      name === "imports:reserve" ? { importId: "new-batch", fileIds, reused: false } : ticket,
+    );
+    const view = render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+    await act(async () =>
+      fireEvent.change(screen.getByLabelText("Arraste os XMLs aqui ou escolha os arquivos"), {
+        target: { files },
+      }),
+    );
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: "Importar arquivos" })),
+    );
+    const confirms = () =>
+      state.mutate.mock.calls
+        .filter(([name]) => name === "imports:confirm")
+        .map(([, args]) => args.fileId);
+    expect(FakeUpload.sent.map((x) => x.body)).toEqual(files.slice(0, 2));
+    if (leave) {
+      view.unmount();
+      expect(FakeUpload.sent.map((request) => request.aborted)).toEqual([true, true]);
+      expect(confirms()).toEqual([]);
+      return;
+    }
+    await act(async () => FakeUpload.sent[1]!.finish());
+    expect(confirms()).toEqual([]);
+    await act(async () => FakeUpload.sent[0]!.finish());
+    expect(confirms()).toEqual(fileIds.slice(0, 2));
+    expect(FakeUpload.sent[2]!.body).toBe(files[2]);
+    await act(async () => FakeUpload.sent[2]!.finish());
+    expect(confirms()).toEqual(fileIds);
+  },
+);
+
 it("never starts the second file after cancelling during the first, even with a slow cancel", async () => {
   const batch = await twoFileBatch();
   await batch.click("Retomar esta importação");

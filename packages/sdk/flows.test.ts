@@ -567,6 +567,69 @@ describe("downloadExport", () => {
 describe("importXml", () => {
   const xml = new TextEncoder().encode("<nfeProc/>");
   const files = [{ name: "nota.xml", bytes: xml }];
+  it.each([false, true])(
+    "aguarda operações em pares, preserva a ordem e cancela a espera irmã em erro (falha = %s)",
+    async (fail) => {
+      const ids = ["a", "b", "c"];
+      const rows = ids.map((id) => ({
+        id,
+        name: id + ".xml",
+        size: xml.byteLength,
+        sha256: sha256(xml),
+        state: "succeeded",
+        operationId: id,
+        generation: 1,
+        code: null,
+        documentId: "doc",
+        versionId: "version",
+        result: null,
+      }));
+      const reads: string[] = [];
+      let release!: (response: Response) => void;
+      let second!: () => void;
+      const started = new Promise<void>((resolve) => {
+        second = resolve;
+      });
+      const send = api({
+        "POST /v1/imports": () => ok({ importId: "import", fileIds: ids, reused: true }),
+        "GET /v1/imports/import": () => ok({ id: "import", createdAt: 1, files: rows }),
+        "GET /v1/operations/a": (_, init) => {
+          reads.push("a");
+          return new Promise<Response>((resolve, reject) => {
+            init.signal!.addEventListener("abort", () => {
+              reads.push("abort:a");
+              reject(new Error("aborted"));
+            });
+            release = resolve;
+          });
+        },
+        "GET /v1/operations/b": () => {
+          reads.push("b");
+          second();
+          if (fail) return refusal(404, "NOT_FOUND", false);
+          return ok(operation("succeeded", { id: "b" }));
+        },
+        "GET /v1/operations/c": () => {
+          reads.push("c");
+          return ok(operation("succeeded", { id: "c" }));
+        },
+      });
+      const result = client(send).importXml(
+        { companyId: "company", files: rows.map(({ name }) => ({ name, bytes: xml })) },
+        { idempotencyKey: "pedido-42" },
+      );
+      await Promise.race([started, result]);
+      expect(reads).toEqual(["a", "b"]);
+      if (fail) {
+        await expect(result).rejects.toMatchObject({ code: "NOT_FOUND" });
+        expect(reads).toEqual(["a", "b", "abort:a"]);
+        return;
+      }
+      release(ok(operation("succeeded", { id: "a" })));
+      expect((await result).operations.map(({ id }) => id)).toEqual(ids);
+      expect(reads).toEqual(ids);
+    },
+  );
   /**
    * A fake import that keeps state like the API: one reservation per key, one operation per file,
    * a repeated confirmation answering the first operation.

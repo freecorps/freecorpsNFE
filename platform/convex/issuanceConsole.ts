@@ -32,7 +32,7 @@ import {
   issuanceView as issuanceViewValidator,
   transportMode,
 } from "./lib/issuanceValues";
-import { originOf, recordOrigin } from "./lib/operationAccess";
+import { originOf, originsForPage, recordOrigin } from "./lib/operationAccess";
 import { companyScopeFields } from "./lib/operationValues";
 import {
   boundedPagination,
@@ -199,12 +199,13 @@ export const list = query({
           ),
         );
     const page = await query.order("desc").paginate(boundedPagination(paginationOpts));
+    const origin = originsForPage(ctx);
     const rows = [];
     for (const row of page.page)
       rows.push({
         ...(await issuanceView(ctx, row)),
         takerName: frozenSnapshot(row).taker.name,
-        origin: await originOf(ctx, row),
+        origin: await origin(row),
       });
     return { ...page, page: rows };
   },

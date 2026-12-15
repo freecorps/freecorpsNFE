@@ -434,16 +434,35 @@ export async function importXml(
   if (settings) {
     // One deadline for all files, not one per operation.
     const deadline = Date.now() + settings.timeoutMs;
+    const stop = new AbortController();
     try {
-      for (const operationId of operationIds)
-        operations.push(
-          await waitForOperation(client, operationId, {
-            ...settings,
-            timeoutMs: Math.max(1, deadline - Date.now()),
-            signal,
-          }),
+      // Só leituras. Limite a concorrência para não disparar o lote todo
+      // contra a cota da chave. Uma falha encerra também a espera irmã.
+      const waiting = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
+      for (let i = 0; i < operationIds.length; i += 2) {
+        const pair = operationIds.slice(i, i + 2);
+        const timeoutMs = deadline - Date.now();
+        if (timeoutMs <= 0)
+          throw new FreecorpsError(
+            0,
+            "WAIT_TIMEOUT",
+            null,
+            false,
+            null,
+            [],
+            null,
+            null,
+            "o prazo do lote terminou antes da próxima consulta; a importação continua no servidor",
+          );
+        const results = await Promise.all(
+          pair.map((operationId) =>
+            waitForOperation(client, operationId, { ...settings, timeoutMs, signal: waiting }),
+          ),
         );
+        operations.push(...results);
+      }
     } catch (error) {
+      stop.abort();
       // The import exists and keeps processing: say which one to follow.
       if (error instanceof FreecorpsError && error.code === "WAIT_TIMEOUT")
         throw rebuild(error, { detail: `${error.detail}; importação ${importId}` });

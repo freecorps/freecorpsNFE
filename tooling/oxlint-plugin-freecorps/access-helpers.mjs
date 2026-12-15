@@ -67,6 +67,7 @@ export const utilities = {
     "environmentPurpose",
     "requireConsoleRecord",
     "originOf",
+    "originsForPage",
   ],
   "lib/organizationAccess": [
     "sessionUser",

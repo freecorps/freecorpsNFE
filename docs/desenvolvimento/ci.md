@@ -146,6 +146,10 @@ paralelo a `ci:console`. `ci:console` lê o Git só para carimbar o SHA em
 entradas dela, e uma repetição traz o pacote carimbado com o SHA do run que o
 compilou.
 
+Em `ci:packages`, o TypeScript compila primeiro o `fiscal-core` e depois
+`fiscal-nfe` e `fiscal-nfse` em paralelo. A etapa aguarda os dois processos
+mesmo quando um falha, antes de liberar o diretório de saída.
+
 `bun run build` equivale a `ci:packages`, `ci:typecheck`, `ci:docs` e à
 compilação do console. O que lê a árvore espera o SDK, porque os tsconfigs da
 raiz incluem `packages/sdk/dist`: `ci:sdk` o compila antes de prová-lo, e no

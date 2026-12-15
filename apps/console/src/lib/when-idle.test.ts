@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { preloadInTurn } from "./when-idle";
+import { preloadInTurn, preloadWhenIdle } from "./when-idle";
 
 /** A load that resolves or fails when the test says so. */
 function deferred() {
@@ -26,6 +26,15 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it("poupa os downloads especulativos quando o navegador pede economia de dados", async () => {
+  vi.stubGlobal("navigator", { connection: { saveData: true } });
+  vi.stubGlobal("requestIdleCallback", undefined);
+  preloadWhenIdle(...loads);
+  preloadInTurn(loads);
+  await vi.runAllTimersAsync();
+  expect(started).toEqual([]);
 });
 
 it("baixa um chunk por vez depois do atraso, e uma falha passa ao próximo (#605)", async () => {

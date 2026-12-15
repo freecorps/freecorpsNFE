@@ -288,7 +288,8 @@ export async function resolveDocumentVersion(
   keyHash?: string,
 ) {
   const { doc, version: current } = await loadDocument(ctx, args, args.documentId, keyHash);
-  if (!args.versionId) return { doc, version: current };
+  if (!args.versionId || (args.versionId === current._id && current.documentId === doc._id))
+    return { doc, version: current };
   const candidate = await currentRow(ctx, args.organizationId, "documentVersions", args.versionId);
   const op = candidate ? await ctx.db.get("operations", candidate.operationId) : null;
   if (

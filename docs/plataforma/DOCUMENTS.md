@@ -44,8 +44,10 @@ converte datas de calendário para esse intervalo. `key` aceita os 44 caracteres
 acesso é revalidado mesmo ao continuar uma página.
 Na listagem, o escopo é autorizado uma vez por consulta e cada documento é
 conferido no banco antes da resposta. Quando todos já estão indexados, o REST
-dispensa a mutation de inicialização; uma lacuna no índice continua acionando
-o backfill limitado. Uma mutation pequena ainda confere chave, projeto e
+dispensa a mutation de inicialização. No detalhe e nas subrotas de leitura JSON,
+a consulta que confere o índice já seleciona a resposta. Uma lacuna aciona o
+backfill limitado e uma nova consulta autorizada. A leitura de conteúdo em
+blob mantém a reconferência da seleção. Uma mutation pequena ainda confere chave, projeto e
 expiração a cada leitura HTTP, para que o cache da query não prorrogue acesso.
 A comparação hospedada preservou
 resposta e cursor com menos leituras por página.

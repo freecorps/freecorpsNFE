@@ -45,6 +45,7 @@ import {
   keyAccess,
   memberAccess,
   originOf,
+  originsForPage,
   projectAccess,
   recordOrigin,
 } from "./lib/operationAccess";
@@ -341,11 +342,12 @@ export const recent = query({
       )
       .order("desc")
       .take(10);
+    const origin = originsForPage(ctx);
     return Promise.all(
       rows.map(async (row) => ({
         id: row._id,
         createdAt: row.createdAt,
-        origin: await originOf(ctx, row),
+        origin: await origin(row),
         files: await importStates(ctx, row),
       })),
     );

@@ -738,16 +738,24 @@ function drawQr(page: PDFPage, text: string, x: number, y: number, size: number)
   const quiet = 2;
   const cell = size / (count + 2 * quiet);
   page.drawRectangle({ x, y, width: size, height: size, color: rgb(1, 1, 1) });
-  for (let row = 0; row < count; row++)
-    for (let col = 0; col < count; col++)
-      if (qr.modules.get(row, col))
-        page.drawRectangle({
-          x: x + (col + quiet) * cell,
-          y: y + size - (row + quiet + 1) * cell,
-          width: cell,
-          height: cell,
-          color: BLACK,
-        });
+  // Um retângulo por sequência escura da linha, mantendo a matriz e a zona de silêncio.
+  for (let row = 0; row < count; row++) {
+    for (let col = 0; col < count;) {
+      if (!qr.modules.get(row, col)) {
+        col++;
+        continue;
+      }
+      const start = col++;
+      while (col < count && qr.modules.get(row, col)) col++;
+      page.drawRectangle({
+        x: x + (start + quiet) * cell,
+        y: y + size - (row + quiet + 1) * cell,
+        width: (col - start) * cell,
+        height: cell,
+        color: BLACK,
+      });
+    }
+  }
 }
 
 interface Cell {

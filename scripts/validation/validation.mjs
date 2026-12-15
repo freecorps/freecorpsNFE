@@ -79,7 +79,7 @@ async function main() {
     return;
   }
   if (command === "deploy" || command === "verify-persistence") {
-    buildPlatformPackages();
+    await buildPlatformPackages();
     let before;
     if (command === "verify-persistence") {
       await probe(context, true);
