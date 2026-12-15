@@ -8,6 +8,11 @@ convenções dos projetos de origem.
 
 ## Procedência
 
+A skill local [orchestrate](orchestrate/SKILL.md) coordena o trabalho por
+risco e separa a revisão do plano da revisão do resultado. Foi escrita no
+freecorpsNFE para Codex e Claude. A regra de entrada está no
+[AGENTS.md](../../AGENTS.md#coordenação-de-agentes), que o CLAUDE.md importa.
+
 O `skills-lock.json` na raiz preserva os 46 registros de origem disponíveis no
 lock do projeto de origem. Outras 20 skills vieram de instalações locais
 documentadas no inventário `.agents/skills/EXTERNAS.md` daquele projeto:

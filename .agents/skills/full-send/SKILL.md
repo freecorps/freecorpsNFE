@@ -6,8 +6,9 @@ disable-model-invocation: true
 
 # Full send
 
-Faça todo o [full-stop](../full-stop/SKILL.md), passos 1 a 6, e depois mergeie
-e confira a publicação. Só o dev dispara esta skill: invocá-la é o pedido
+Faça os passos 1 a 6 do [full-stop](../full-stop/SKILL.md), com a escolha
+de modo abaixo durante o passo 1. Depois mergeie e confira a publicação.
+Só o dev dispara esta skill: invocá-la é o pedido
 explícito de merge da PR desta tarefa, e merge na `main` é deploy em produção
 de `platform/convex` e `apps/console`
 ([deploy-producao.md](../../../docs/operacao/deploy-producao.md)).
@@ -19,6 +20,51 @@ de outra pessoa, não aprova PR (`gh` roda com a conta do dono) e não dispara
 Só o comando `/full-send` exato é esse pedido. Um nome parecido (`/full-sen`,
 `/fullsend`) não autoriza merge: pergunte se o dev quis `full-send` ou
 `full-stop` antes de começar.
+
+## Durante o enquadramento da issue
+
+Leia título, corpo, comentários, labels, estado e PRs relacionadas no
+[passo 1 do full-stop](../full-stop/SKILL.md#1-enquadre). Se usar
+`gh issue view`, inclua `labels` nos campos de `--json`. Preserve as
+saídas para issue resolvida, PR existente e dependência de pessoa. Se houver
+sub-issues, avalie só a que cabe nesta entrega. Sem issue, siga o fluxo
+normal. A preferência de modo, por si só, não torna a issue dependente
+de pessoa nem justifica a label `ready-for-human`.
+
+Após conferir o código, os contratos e as ADRs, antes de delegar ou
+implementar, escolha a recomendação nesta ordem. Faça essa triagem antes
+de concluir que uma decisão arquitetural em aberto exige `ready-for-human`.
+Se a issue já tem essa label, prevalece a parada do full-stop.
+
+1. **Conselho** quando há uma decisão arquitetural cara de reverter, com
+   pelo menos duas opções defensáveis e nenhuma ADR aceita que já a resolva.
+2. **Par** quando uma segunda leitura do plano ajuda a evitar uma regressão
+   de comportamento ou a testar uma hipótese de risco. Isso inclui a revisão
+   do plano em modo crítico.
+3. **Direto** para trabalho simples. Prossiga sem perguntar.
+
+Se o mantenedor já escolheu o modo, respeite a escolha sem reconfirmar.
+Caso contrário, para par ou conselho, explique o motivo concreto em uma
+frase e pergunte uma vez, com a recomendação primeiro. Ofereça conselho
+somente quando os critérios acima se aplicarem. Exemplo:
+
+> A mudança de paginação pode invalidar filtros salvos. Recomendo revisar
+> o plano em par. Prefere par ou quer que eu siga sozinho?
+
+Quando perguntar, aguarde a resposta antes de delegar ou editar. Não trate
+silêncio como escolha nem publique essa pergunta na issue.
+
+- **Par** segue a revisão do plano de [orchestrate](../orchestrate/SKILL.md).
+- **Conselho** segue [council](../council/SKILL.md). Apresente a síntese e
+  aguarde a decisão arquitetural do mantenedor antes de implementar.
+  Aproveite o parecer para não repetir a revisão da mesma decisão.
+- **Solo** mantém a análise e as verificações com o agente principal.
+
+Se ainda faltar uma decisão humana para implementar, siga a parada do
+full-stop. Caso contrário, retome de onde parou, sem pedir outro
+`/full-send`. Preserve
+as verificações do domínio, a régua de revisão do resultado conforme o modo
+escolhido e a confirmação de produção fiscal antes do merge.
 
 ## 1. Gate de merge
 
