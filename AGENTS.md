@@ -109,6 +109,21 @@ do dev: preserve processos, servidores, setup do editor e alterações locais.
 
 ## Como você trabalha
 
+### Coordenação de agentes
+
+No freecorpsNFE, o agente principal coordena a tarefa. Trabalhe sozinho em
+perguntas, ajustes triviais e documentação simples, ou quando o dev pedir
+solo. Se você é subagente, execute só o encargo recebido, sem delegar.
+
+Para mudanças de comportamento, tarefas divisíveis ou de risco, siga
+[orchestrate](.agents/skills/orchestrate/SKILL.md). Delegue a revisão do
+plano antes de implementar e a revisão independente do resultado conforme
+a régua do projeto, quando a sessão permitir. Respeite o modo pedido pelo
+dev e o fluxo de uma skill já em uso, sem duplicar revisões nem ampliar o
+escopo. Se a delegação falhar, informe a lacuna.
+
+### Regras de trabalho
+
 - **Idioma.** Escreva em pt-BR do começo ao fim da tarefa: respostas,
   relatórios, briefs e retornos de subagente, mesmo quando a skill ou a
   ferramenta está em inglês.

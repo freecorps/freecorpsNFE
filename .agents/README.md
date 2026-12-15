@@ -74,6 +74,9 @@ chamada pelo nome; `full-stop` para antes do merge e `full-send`, só por
 invocação do dev, vai até o deploy. Consulte
 [essa remoção](skills/EXTERNAS.md#remoção-de-skills-sobrepostas-em-09122026).
 
+Em 15/12/2026, a inclusão de [orchestrate](skills/orchestrate/SKILL.md)
+levou o catálogo a 110 skills.
+
 Os diretórios vindos do projeto de origem preservam seu conteúdo e arquivos de apoio,
 salvo as adaptações documentadas; as importações seguintes seguem o fluxo local.
 Consulte [origem e adaptações](skills/EXTERNAS.md) antes de aplicar as convenções
@@ -109,6 +112,41 @@ atalhos gerados. As versões atuais do instalador também regravam o
 `skills-lock.json` inteiro, com hashes recalculados para todas as entradas.
 Mantenha só as entradas das skills instaladas ou atualizadas e confira o diff
 do lock antes do commit.
+
+## Coordenação no freecorpsNFE
+
+O [AGENTS.md](../AGENTS.md#coordenação-de-agentes) orienta a escolha
+automática. O Claude importa a mesma instrução em [CLAUDE.md](../CLAUDE.md).
+Para escolher o modo, peça “faça sozinho”, “trabalhe em par”, “divida em
+equipe” ou “use revisão crítica”. [orchestrate](skills/orchestrate/SKILL.md)
+concentra essas opções. Os atalhos existentes de conselho e arena continuam
+disponíveis por invocação explícita.
+
+Com `/full-send #123`, o agente lê a issue e, se recomendar par ou
+conselho, pergunta na conversa antes de implementar. Para antecipar a
+escolha, use `/full-send #123 em par`, `/full-send #123 solo`,
+`/full-send #123 em equipe` ou `/full-send #123 crítico`. O
+[conselho](skills/council/SKILL.md) apresenta alternativas para o
+mantenedor decidir. Sem escolha prévia, uma mudança de comportamento pede
+ao menos revisão do plano em par. Uma correção de grafia segue direto.
+
+Para conferir em um checkout que já contém a mudança, abra uma conversa
+nova por provedor e peça apenas a classificação dos casos abaixo. Compare
+com a tabela sem fornecer as respostas ao agente.
+
+| Caso | Resultado esperado |
+| --- | --- |
+| Corrigir uma palavra no README | Solo |
+| Reiniciar a paginação do Painel ao filtrar | Par |
+| Alterar a idempotência da emissão | Crítico |
+| Adicionar um botão no Painel e um iterador independente no SDK | Equipe |
+| Corrigir uma mensagem visível sem delegar | Solo |
+
+Para testar a delegação, peça uma segunda opinião sobre um plano sintético
+com outro provedor. Verifique o modelo executado e o parecer na atividade
+do T3. Repita no sentido inverso. Uma classificação correta só comprova a
+escolha do modo. Se o provedor recusar, confira que o coordenador registra
+a lacuna sem declarar aprovação.
 
 ## Exclusões
 
@@ -205,7 +243,7 @@ quando quiser explorar essa direção. Para a direção inferida do pedido, use
 - [ui-review](skills/ui-review/SKILL.md)
 - [write-swift](skills/write-swift/SKILL.md)
 
-## Diagnóstico, planejamento, escrita e PRs — 46 skills
+## Diagnóstico, planejamento, escrita e PRs — 47 skills
 
 - [arena](skills/arena/SKILL.md)
 - [babysit-pr](skills/babysit-pr/SKILL.md)
@@ -229,6 +267,7 @@ quando quiser explorar essa direção. Para a direção inferida do pedido, use
 - [how](skills/how/SKILL.md)
 - [manager](skills/manager/SKILL.md)
 - [maintain-verification-skill](skills/maintain-verification-skill/SKILL.md)
+- [orchestrate](skills/orchestrate/SKILL.md)
 - [performance-analysis](skills/performance-analysis/SKILL.md)
 - [principle-encode-lessons-in-structure](skills/principle-encode-lessons-in-structure/SKILL.md)
 - [principle-exhaust-the-design-space](skills/principle-exhaust-the-design-space/SKILL.md)
