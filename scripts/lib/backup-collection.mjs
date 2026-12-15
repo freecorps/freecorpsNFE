@@ -172,7 +172,8 @@ export async function collectionPlan({
     }
   }
   const keys = sorted(await client.list(objectsPrefix));
-  fail(new Set(keys).size === keys.length, "OBJECT_INCOMPLETE");
+  const listed = new Set(keys);
+  fail(listed.size === keys.length, "OBJECT_INCOMPLETE");
   const pairs = new Map();
   for (const key of keys) {
     const match =
@@ -189,7 +190,7 @@ export async function collectionPlan({
     pair.parts.add(match[3]);
     pairs.set(base, pair);
   }
-  for (const key of requiredObjects.keys()) fail(keys.includes(key), "OBJECT_INCOMPLETE");
+  for (const key of requiredObjects.keys()) fail(listed.has(key), "OBJECT_INCOMPLETE");
   const keep = [],
     candidates = [],
     objects = [];
@@ -245,9 +246,25 @@ export async function collectionPlan({
 /** Cover retained keys with prefixes that cover no candidate, without removing their lock. */
 export function retainedLockRules(prefix, keep, candidates) {
   const prefixes = new Set();
+  const ordered = sorted(candidates);
   for (const key of keep) {
+    // Chaves com o mesmo prefixo são contíguas. O maior prefixo comum
+    // com algum candidato ocorre em um dos vizinhos da posição de inserção.
+    let low = 0,
+      high = ordered.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (ordered[mid] < key) low = mid + 1;
+      else high = mid;
+    }
     let length = prefix.length;
-    while (candidates.some((candidate) => candidate.startsWith(key.slice(0, length)))) length++;
+    for (const neighbor of [ordered[low - 1], ordered[low]]) {
+      if (neighbor === undefined) continue;
+      let shared = 0;
+      while (shared < key.length && key[shared] === neighbor[shared]) shared++;
+      fail(shared < key.length, "OBJECT_INCOMPLETE");
+      length = Math.max(length, shared + 1);
+    }
     prefixes.add(key.slice(0, length));
   }
   return sorted(prefixes).map((prefix, i) => ({

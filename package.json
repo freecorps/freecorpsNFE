@@ -19,6 +19,7 @@
     "validation:browser": "node apps/console/e2e/m0.mjs",
     "bench:navigation": "node apps/console/e2e/navigation-bench.mjs",
     "bench:workflow": "node scripts/ci/bench-workflow-locks.mjs",
+    "bench:backup": "node scripts/backup/bench-storage.mjs",
     "ci:test": "node scripts/ci/ci.mjs identity-test",
     "ci:local": "bun scripts/ci/validate-local.mjs",
     "ci:prove": "bun scripts/ci/prove-acceptance.mjs",

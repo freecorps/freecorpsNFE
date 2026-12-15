@@ -575,7 +575,10 @@ lê arquivo de importação, operação nem captura em atenção: os arquivos de
 importação em curso mudam a cada passo e só `alerts` precisa deles. A rota
 pede as duas na mesma ida (o developer, que não lê o trabalho fiscal, só
 `summary`); as duas e o sino seguem o mesmo relógio (`useHourClock`) e a mesma
-chave de contexto (`pageContextKey`). O Início mostra, nas empresas
+chave de contexto (`pageContextKey`). Por empresa, `alerts` consulta em paralelo
+as operações das emissões em processamento e verifica até cinco lotes de
+importação em paralelo. Em cada lote, para no primeiro arquivo com pendência.
+O Início mostra, nas empresas
 que o membro acessa: a tarefa escolhida e suas etapas (abaixo); as pendências
 (certificado vencido ou vencendo em até 30 dias,
 "Captura fiscal (Produção)" em atenção ou sem consulta respondida há 30 dias

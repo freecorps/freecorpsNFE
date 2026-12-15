@@ -13,7 +13,7 @@ import { repoRoot } from "../lib/repo-root.mjs";
 const root = repoRoot;
 const files = [
   "scripts/lib/validation-lock.mjs",
-  ...["operation", "process-identity", "exec", "paths"].map(
+  ...["operation", "process-identity", "exec", "paths", "posix-process-state"].map(
     (name) => `scripts/lib/worktree/${name}.mjs`,
   ),
 ];
@@ -57,11 +57,14 @@ if (process.argv[2] === "--worker") {
   assert.ok(process.argv[3] && process.argv.length === 4, "Informe exatamente uma base Git");
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   const base = git("rev-parse", "--verify", `${process.argv[3]}^{commit}`);
+  const baseFiles = new Set(git("ls-tree", "-r", "--name-only", base, "--", ...files).split("\n"));
   const output = join(root, ".ci-results/workflow-bench", randomUUID());
   const revisions = {};
   for (const variant of ["base", "candidate"]) {
     const hashes = {};
     for (const file of files) {
+      // Bases anteriores à extração do helper POSIX não o importam.
+      if (variant === "base" && !baseFiles.has(file)) continue;
       const content =
         variant === "base"
           ? execFileSync("git", ["show", `${base}:${file}`], { cwd: root })

@@ -5,7 +5,7 @@ import {
   validCpf,
   type CheckResult,
 } from "@freecorps/fiscal-core";
-import { child, dom, required, text } from "./xml.js";
+import { child, required, text } from "./xml.js";
 import type { ParsedNfe, Party } from "./types.js";
 
 export { accessKeyDigit };
@@ -34,7 +34,7 @@ function validParty(party: Party): boolean {
     ? normalizeCnpj(party.document) === party.document
     : validCpf(party.document);
 }
-export function validateIdentity(xml: string, parsed: ParsedNfe): CheckResult {
+export function validateIdentity(root: Element, parsed: ParsedNfe): CheckResult {
   const invalid = (code: string): CheckResult => ({ status: "failed", code });
   try {
     const doc = parsed.document,
@@ -48,7 +48,6 @@ export function validateIdentity(xml: string, parsed: ParsedNfe): CheckResult {
     )
       return invalid("NFE_KEY_ISSUED_AT_MISMATCH");
     if (!checked.ok) return invalid(checked.code);
-    const root = dom(xml).documentElement;
     if (doc.kind === "invoice") {
       if (!validParty(doc.issuer) || (doc.recipient && !validParty(doc.recipient)))
         return invalid("NFE_PARTICIPANT_INVALID");

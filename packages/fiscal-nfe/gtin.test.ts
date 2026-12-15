@@ -80,6 +80,16 @@ describe("GTIN of the commercial and tributary units", () => {
       expect.objectContaining({ code: "XML_FIELD_INVALID", field: "cEAN" }),
     );
   });
+  it("distingue irmãos de outro namespace e recusa o segundo campo mesmo após comentários", () => {
+    const tag = "<cEAN>SEM GTIN</cEAN>";
+    const other = '<cEAN xmlns="urn:outro">96385074</cEAN><!-- separador -->';
+    const xml = authorized.replace(tag, other + tag);
+    expect(gtinOf(xml)?.commercial).toBe("SEM GTIN");
+    const duplicate = xml.replace(tag, tag + "<!-- separador -->" + tag);
+    expect(processNfe(Buffer.from(duplicate), options).checks.parsing.code).toBe(
+      "XML_FIELD_INVALID",
+    );
+  });
   it("stays out of the fiscal evidence fingerprint, so reprocessing an old original agrees", () => {
     const now = processNfe(Buffer.from(authorized), options);
     // What nfe-parser/9 recorded for the same bytes: no gtin in the items.

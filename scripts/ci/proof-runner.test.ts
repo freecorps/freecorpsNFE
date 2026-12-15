@@ -623,13 +623,34 @@ function expectWritersBlocked() {
       : null;
   const revision = read("revision.json");
   const tests = read("tests.json");
-  for (const command of ["identity-test", "identity", "test", "summary"]) {
-    const result = rawCi(command);
-    expect(result.status, result.stderr).toBe(1);
-    expect(result.stderr).toContain("Validação indisponível");
-    expect(read("revision.json")).toBe(revision);
-    expect(read("tests.json")).toBe(tests);
-  }
+  // O runner é síncrono. Um filho mantém a etapa parada até que os quatro
+  // concorrentes reais terminem, sem serializar as sondas de PID no Windows.
+  execFileSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `import { execFile } from "node:child_process";
+       import assert from "node:assert/strict";
+       import { promisify } from "node:util";
+       const run = promisify(execFile);
+       const results = await Promise.allSettled(process.argv.slice(1).map(command =>
+         run(process.execPath, ["scripts/ci/ci.mjs", command], { windowsHide: true, timeout: 15000 })
+       ));
+       for (const result of results) {
+         assert.equal(result.status, "rejected");
+         assert.equal(result.reason.code, 1);
+         assert.match(result.reason.stderr, /Validação indisponível/);
+       }`,
+      "identity-test",
+      "identity",
+      "test",
+      "summary",
+    ],
+    { cwd: root, env: subprocessEnvironment(process.env), windowsHide: true },
+  );
+  expect(read("revision.json")).toBe(revision);
+  expect(read("tests.json")).toBe(tests);
 }
 
 describe("shared CI writers", () => {

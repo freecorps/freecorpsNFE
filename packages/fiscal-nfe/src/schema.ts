@@ -45,7 +45,7 @@ function validate(xml: string, schemaText: string, path: string): void {
     doc.dispose();
   }
 }
-export function validateSchema(xml: string, parsed: ParsedNfe): CheckResult {
+export function validateSchema(xml: string, parsed: ParsedNfe, root: Element): CheckResult {
   const spec = parsed.metadata.versions.schema!;
   let path: string, schemaText: string;
   if (spec.id === "NFe" || spec.id === "nfeProc") {
@@ -69,7 +69,6 @@ export function validateSchema(xml: string, parsed: ParsedNfe): CheckResult {
       const detailPath = `${group}/e${type}_v1.00.xsd`;
       if (!group || !catalog[detailPath])
         return { status: "unsupported", code: "XML_SCHEMA_UNSUPPORTED" };
-      const root = dom(xml).documentElement;
       const event = child(root, "evento", true) ?? root;
       const detail = required(required(event, "infEvento"), "detEvento");
       validate(serialize(detail), catalog[detailPath]!, detailPath);

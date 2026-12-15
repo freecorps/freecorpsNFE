@@ -347,8 +347,14 @@ async function monthIssuancesOf(
 
 /** Rejected issuances, and the ones whose operation is reconciling or paused. */
 async function issuancePending(ctx: QueryCtx, rows: Doc<"issuances">[], at: CompanyAt) {
+  // Uma empresa por vez, até MAX_ROWS. A ordem das respostas segue a das emissões.
+  const operations = await Promise.all(
+    rows.map(async (row) =>
+      row.state === "processing" ? ctx.db.get("operations", row.operationId) : null,
+    ),
+  );
   const items: PendingItem[] = [];
-  for (const issuance of rows) {
+  for (const [index, issuance] of rows.entries()) {
     if (issuance.state === "rejected")
       items.push({
         ...at,
@@ -357,7 +363,7 @@ async function issuancePending(ctx: QueryCtx, rows: Doc<"issuances">[], at: Comp
         at: issuance.updatedAt,
       });
     else if (issuance.state === "processing") {
-      const operation = await ctx.db.get("operations", issuance.operationId);
+      const operation = operations[index];
       if (operation?.state === "reconciling" || operation?.state === "paused")
         items.push({
           ...at,
@@ -390,23 +396,25 @@ async function failedImportsOf(
     .order("desc")
     .take(MAX_IMPORTS + 1);
   const monthImports = imports.filter((batch) => batch.createdAt >= monthStart);
-  const items: PendingItem[] = [];
-  for (const batch of monthImports.slice(0, MAX_IMPORTS)) {
-    const files = await ctx.db
-      .query("importFiles")
-      .withIndex("by_importId", (q) => q.eq("importId", batch._id))
-      .take(MAX_IMPORT_FILES);
-    for (const file of files) {
-      // The document's result, not the processing's: a succeeded processing can end with a
-      // refused XML (#507). One such file marks the batch once; the others change nothing
-      // (#285).
-      if (needsAttention(importFileOutcome(await importFileState(ctx, file)))) {
-        items.push({ ...at, kind: "import-failed", recordId: batch._id, at: batch.createdAt });
-        break;
+  const results = await Promise.all(
+    monthImports.slice(0, MAX_IMPORTS).map(async (batch): Promise<PendingItem | null> => {
+      const files = await ctx.db
+        .query("importFiles")
+        .withIndex("by_importId", (q) => q.eq("importId", batch._id))
+        .take(MAX_IMPORT_FILES);
+      // Lotes independentes. Em cada um, pare no primeiro XML que pede atenção,
+      // inclusive uma recusa com operação concluída (#507).
+      for (const file of files) {
+        if (needsAttention(importFileOutcome(await importFileState(ctx, file))))
+          return { ...at, kind: "import-failed", recordId: batch._id, at: batch.createdAt };
       }
-    }
-  }
-  return { items, partial: monthImports.length > MAX_IMPORTS };
+      return null;
+    }),
+  );
+  return {
+    items: results.filter((item) => item !== null),
+    partial: monthImports.length > MAX_IMPORTS,
+  };
 }
 
 /** The organization's production capture stream of the company, or `null`. */

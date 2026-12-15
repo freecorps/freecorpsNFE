@@ -2,15 +2,14 @@ import policy from "./schema-policy.json" with { type: "json" };
 import { createHash } from "node:crypto";
 import { decimal } from "@freecorps/fiscal-core";
 import {
-  assertUniqueIds,
   checkXml,
   children as anyChildren,
   child as anyChild,
   decodeXml,
-  descendants,
   DS_NS,
   dom,
   fail,
+  inspectXmlTree,
   value as anyValue,
 } from "../xml.js";
 import { undeclaredRepresentation } from "../parser.js";
@@ -493,10 +492,11 @@ function event(root: Element, supported: Supported): { document: CteDocument; sc
 function parseXml(xml: string, source: Source, originalSha256: string): ParsedCte {
   const root = dom(xml).documentElement;
   if (root.namespaceURI !== CTE_NS) return fail("XML_NAMESPACE_UNSUPPORTED");
-  assertUniqueIds(root);
-  const unsupported = new Set<string>();
+  const unsupported = inspectXmlTree(root, CTE_NS);
   const supported: Supported = (node, names, path) => {
-    for (const item of Array.from(node.childNodes).filter((n): n is Element => n.nodeType === 1)) {
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      if (child.nodeType !== 1) continue;
+      const item = child as Element;
       if (item.namespaceURI === DS_NS) continue;
       if (item.namespaceURI !== CTE_NS || !names.includes(item.localName))
         unsupported.add(path + "." + item.localName.slice(0, 80));
@@ -511,9 +511,6 @@ function parseXml(xml: string, source: Source, originalSha256: string): ParsedCt
         : name === "eventoCTe" || name === "procEventoCTe"
           ? event(root, supported)
           : fail("XML_SCHEMA_UNSUPPORTED");
-  for (const element of descendants(root))
-    if (element.namespaceURI !== CTE_NS && element.namespaceURI !== DS_NS)
-      unsupported.add("foreign-namespace");
   return {
     metadata: {
       model: parsed.document.model,

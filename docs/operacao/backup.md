@@ -523,8 +523,10 @@ deployment de nuvem.
   tamanhos declarados antes de descompactar e recusa o ZIP quando a soma
   expandida passa de `maxSnapshotBytes`. Também recusa a entrada que expande
   além do tamanho declarado e nomes que apontam para bytes comprimidos
-  sobrepostos. O formato 2 processa ZIP, arquivos, cifra e JSONL em fluxo; ordena
-  digests em blocos de 8 MiB e mescla até 16 blocos por vez em disco. Cada
+  sobrepostos. O formato 2 processa ZIP, arquivos, cifra e JSONL em fluxo.
+  Para calcular o digest, ordena em memória as linhas que ficam abaixo do
+  limite de um bloco de 8 MiB. Ao atingir esse limite, grava blocos temporários
+  e mescla até 16 por vez, agrupando as escritas intermediárias. Cada
   linha JSONL fica limitada a 16 MiB. O orçamento explícito pode chegar a
   8 GiB; o plano ativo usa 4 GiB. O ensaio local da #688 cobre
   2,25 GiB de arquivos, não prova o teto de 8 GiB nem o runner hospedado.
@@ -708,8 +710,10 @@ disponíveis durante a pausa; o ensaio local confirmou esse comportamento.
 
 O coletor adiciona locks indefinidos para os prefixos dos objetos retidos,
 relê a configuração e só então retira temporariamente o lock amplo de
-`objects/`. Os prefixos não cobrem nenhum candidato. Outras regras do
-bucket são preservadas; se forem necessárias mais de 1.000 regras,
+`objects/`. Para cada chave retida, o coletor busca os dois candidatos vizinhos
+em ordem lexicográfica e usa o menor prefixo que não cobre nenhum candidato.
+Se a mesma chave aparecer nos dois grupos, a coleta para antes de alterar os
+locks. Outras regras do bucket são preservadas. Se forem necessárias mais de 1.000 regras,
 nenhuma exclusão começa. Após excluir os pares e confirmar sua ausência
 por HEAD, restaura e relê a configuração original antes de liberar o lease.
 As regras seguem a semântica de
@@ -750,6 +754,26 @@ reescreve controles em `capacityAccounts` e `documentExports`. O digest
 canônico compara tipos e valores sem depender da ordem das chaves. Exclui
 apenas `internalId` de `_storage`, localizador transitório acrescentado pelo
 export; todos os demais metadados e IDs continuam na comparação.
+
+Na reexportação, o Convex pode acrescentar uma extensão ao ID do arquivo.
+A conferência do formato 2 e a do arquivo econômico procuram primeiro o nome
+exato. Se ele faltar, indexam os nomes com extensão uma vez por snapshot e
+usam o primeiro correspondente na ordem do ZIP. O resumo do formato 2 confere
+tamanho e SHA-256 de até oito arquivos por vez.
+
+Para medir essa conferência localmente, rode `bun run bench:backup --base HEAD 10000`.
+Use uma revisão local de confiança no lugar de `HEAD`, pois o comando executa
+os módulos das duas versões. O último argumento seleciona de 1 a 100 mil
+arquivos sintéticos distintos de 1 KiB com extensão XML. A preparação fica
+fora do tempo medido. Após um aquecimento, três pares alternados medem
+`diskSummary` e comparam contagens, tamanhos e digests. O comando remove os
+temporários ao terminar. Não mede transferência, extração do ZIP ou importação
+no Convex. Em versões com busca quadrática, a carga maior pode levar horas.
+
+Com `bun run bench:backup --base HEAD --locks`, o mesmo protocolo compara
+as regras completas de proteção de 800 objetos retidos e 5 mil candidatos
+sintéticos no mesmo conjunto de destinatários. Mede apenas o cálculo local
+dos prefixos, sem consultas ao bucket, alterações de lock ou exclusões.
 
 ### Arquivo econômico e catálogo frio
 

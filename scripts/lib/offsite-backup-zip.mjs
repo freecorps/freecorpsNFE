@@ -33,6 +33,29 @@ export async function fileDigest(path) {
   return { sha256: hash.digest("hex"), bytes };
 }
 
+/** O reexport do Convex pode acrescentar uma extensão ao ID de storage.
+ * Só indexe no primeiro nome ausente. Como na busca sequencial, o nome
+ * exato vence e, entre extensões, vale a primeira na ordem do ZIP.
+ */
+export function snapshotEntry(entries) {
+  let byId;
+  return (name) => {
+    const exact = entries.get(name);
+    if (exact !== undefined || !/^_storage\/[a-zA-Z0-9_-]+$/.test(name)) return exact;
+    if (!byId) {
+      byId = new Map();
+      for (const [key, path] of entries) {
+        if (!key.startsWith("_storage/") || key === "_storage/documents.jsonl") continue;
+        const dot = key.indexOf(".");
+        if (dot < 0) continue;
+        const base = key.slice(0, dot);
+        if (!byId.has(base)) byId.set(base, path);
+      }
+    }
+    return byId.get(name);
+  };
+}
+
 /** ZIP/ZIP64: only the directory and one 64 KiB stream chunk need memory. */
 export async function extractZip(path, directory, maxBytes) {
   await mkdir(directory, { recursive: true, mode: 0o700 });

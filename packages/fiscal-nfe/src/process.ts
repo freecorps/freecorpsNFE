@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { CheckResult } from "@freecorps/fiscal-core";
-import { decodeXml, NfeError } from "./xml.js";
-import { parseDerivedNfe, parseNfeModel } from "./parser.js";
+import { NfeError } from "./xml.js";
+import { parseDerivedNfe, parseOriginalNfe } from "./parser.js";
 import { normalizeNfe } from "./normalize.js";
 import { validateIdentity } from "./identity.js";
 import { validateSchema } from "./schema.js";
@@ -39,13 +39,13 @@ export function processNfe(
   });
   let result = empty();
   try {
-    const parsed = parseNfeModel(bytes, options.source),
-      xml = decodeXml(bytes);
+    const { parsed, xml, root } = parseOriginalNfe(bytes, options.source);
     result.parsing = parsed;
     result.metadata = parsed.metadata;
     result.checks.parsing = { status: "passed", code: "XML_PARSED" };
-    result.checks.xsd = validateSchema(xml, parsed);
-    result.checks.identity = validateIdentity(xml, parsed);
+    result.checks.xsd = validateSchema(xml, parsed, root);
+    result.checks.identity = validateIdentity(root, parsed);
+    // A assinatura substitui o nó pela referência autenticada em uma árvore própria.
     const signature = verifyNfeSignature(xml, parsed, evaluatedAt);
     result.checks.signature = signature.integrity;
     result.checks.certificateTrust = signature.trust;

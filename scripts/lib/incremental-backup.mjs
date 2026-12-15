@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { byCodeUnit, objectKeys, sha256, snapshotReserve } from "./offsite-backup.mjs";
-import { fileDigest, writeZip } from "./offsite-backup-zip.mjs";
+import { fileDigest, snapshotEntry, writeZip } from "./offsite-backup-zip.mjs";
 import { tableRows, sortedTableDigest } from "./backup-table-stream.mjs";
 
 // Explicit opt-in for streaming format 2; the active format-1 plan remains at 1 GiB.
@@ -512,6 +512,20 @@ function canonicalSnapshotJson(value) {
       .join(",")}}`;
   return JSON.stringify(value);
 }
+// Até oito streams de 64 KiB. Aguarde o fechamento de todos mesmo se um
+// arquivo falhar, antes que o chamador remova a pasta temporária.
+async function verifyFiles(batch) {
+  const results = await Promise.allSettled(batch.map(({ path }) => fileDigest(path)));
+  for (const [index, result] of results.entries()) {
+    if (result.status === "rejected") throw result.reason;
+    const { hash, size } = batch[index];
+    assert.ok(
+      result.value.sha256 === hash && result.value.bytes === size,
+      "Arquivo divergente no snapshot",
+    );
+  }
+}
+
 export async function diskSummary(entries, { verifyStorage = true } = {}) {
   const tables = {},
     digests = {};
@@ -535,23 +549,24 @@ export async function diskSummary(entries, { verifyStorage = true } = {}) {
     }
     digests[name] = await sortedTableDigest(canonicalRows(), path);
     if (name === "_storage/documents.jsonl") {
+      const lookup = snapshotEntry(entries);
+      const batch = [];
       for await (const line of tableRows(path)) {
         const metadata = JSON.parse(line),
           hash = validateMetadata(metadata);
         if (verifyStorage) {
-          const blob =
-            entries.get(`_storage/${metadata._id}`) ??
-            [...entries].find(([n]) => n.startsWith(`_storage/${metadata._id}.`))?.[1];
+          const blob = lookup(`_storage/${metadata._id}`);
           assert.ok(blob, "Arquivo ausente no snapshot");
-          const actual = await fileDigest(blob);
-          assert.ok(
-            actual.sha256 === hash && actual.bytes === metadata.size,
-            "Arquivo divergente no snapshot",
-          );
+          batch.push({ path: blob, hash, size: metadata.size });
+          if (batch.length === 8) {
+            await verifyFiles(batch);
+            batch.length = 0;
+          }
         }
         files++;
         bytes += metadata.size;
       }
+      if (batch.length) await verifyFiles(batch);
     } else if (/^(?:_components\/.+\/)?[A-Za-z][A-Za-z0-9_]*\/documents.jsonl$/.test(name)) {
       tables[name.slice(0, -"/documents.jsonl".length)] = count;
     } else delete digests[name];

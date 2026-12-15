@@ -6,6 +6,7 @@ import {
   documentAccess,
   loadDocument,
   loadScopedDocument,
+  loadScopedRow,
   resolveDocumentVersion,
   summary,
   versionInfo,
@@ -135,7 +136,7 @@ async function listDocumentRows(
       .unique();
     let rows: ListedRow[] = [];
     if (doc?.publishedVersionId) {
-      const value = summary(doc, (await loadDocument(ctx, args, doc._id, keyHash)).version);
+      const value = summary(doc, (await loadScopedRow(ctx, args, doc)).version);
       if (
         (!args.status || value.fiscalStatus === args.status) &&
         (!args.completeness || value.completeness === args.completeness) &&
@@ -175,7 +176,7 @@ async function listDocumentRows(
         doc.createdAt > (args.to ?? Number.MAX_SAFE_INTEGER)
       )
         continue;
-      const { version } = await loadScopedDocument(ctx, args, doc._id);
+      const { version } = await loadScopedRow(ctx, args, doc);
       const value = summary(doc, version);
       if (
         (!args.status || value.fiscalStatus === args.status) &&
