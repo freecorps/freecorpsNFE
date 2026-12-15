@@ -74,6 +74,9 @@ chamada pelo nome; `full-stop` para antes do merge e `full-send`, só por
 invocação do dev, vai até o deploy. Consulte
 [essa remoção](skills/EXTERNAS.md#remoção-de-skills-sobrepostas-em-09122026).
 
+Em 15/12/2026, a inclusão de [orchestrate](skills/orchestrate/SKILL.md)
+levou o catálogo a 110 skills.
+
 Os diretórios vindos do projeto de origem preservam seu conteúdo e arquivos de apoio,
 salvo as adaptações documentadas; as importações seguintes seguem o fluxo local.
 Consulte [origem e adaptações](skills/EXTERNAS.md) antes de aplicar as convenções

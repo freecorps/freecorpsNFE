@@ -61,7 +61,7 @@ agente. Os títulos e descrições de interface foram traduzidos para pt-BR.
 
 O projeto de origem é do mantenedor, e as skills vieram dele por cópia; em
 20/10/2026 o mantenedor decidiu que basta creditar os autores. O catálogo tem
-109 skills. Os textos de licença de cada origem estão em [licencas/](licencas/).
+110 skills. Os textos de licença de cada origem estão em [licencas/](licencas/).
 
 | Autor | Origem | Skills | Licença |
 | --- | --- | --- | --- |
