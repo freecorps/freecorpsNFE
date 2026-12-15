@@ -163,16 +163,18 @@ node --experimental-strip-types nfse-issuance.ts
 
 ## Ensaiar desfechos [#simular]
 
+Siga o guia [Testar falhas no sandbox](/docs/testar-falhas-no-sandbox) para conferir como seu sistema reage a cada desfecho.
+
 No sandbox, um marcador na descrição do serviço escolhe o que o provedor simulado responde:
 
-| Marcador                 | Desfecho                                                                        |
-| ------------------------ | ------------------------------------------------------------------------------- |
-| (nenhum)                 | Autoriza no primeiro envio                                                      |
-| `[simular:rejeicao]`     | Rejeição definitiva `SIM100`                                                    |
-| `[simular:indisponivel]` | O primeiro envio falha com 503 e o seguinte autoriza                            |
-| `[simular:timeout]`      | Autoriza, mas a resposta se perde. A reconciliação encontra a nota sem reenviar |
-| `[simular:perda]`        | O envio se perde antes do fisco. A reconciliação reenvia o mesmo XML            |
-| `[simular:duplicada]`    | O reenvio recebe "DPS já existe" e a consulta seguinte encontra a nota          |
+| Marcador                 | Desfecho                                                                                           |
+| ------------------------ | -------------------------------------------------------------------------------------------------- |
+| (nenhum)                 | Autoriza no primeiro envio                                                                         |
+| `[simular:rejeicao]`     | Rejeição definitiva `SIM100`                                                                       |
+| `[simular:indisponivel]` | O primeiro envio falha com 503 e o seguinte autoriza                                               |
+| `[simular:timeout]`      | Autoriza, mas a resposta se perde. A reconciliação encontra a nota sem reenviar                    |
+| `[simular:perda]`        | O envio se perde antes do fisco. A reconciliação reenvia o mesmo XML                               |
+| `[simular:duplicada]`    | O simulador indica no reenvio que já emitiu a nota para a DPS. A consulta seguinte encontra a nota |
 
 No motivo do cancelamento, `[simular:rejeicao]` rejeita com `SIM200` e `[simular:timeout]` registra o cancelamento e perde a resposta.
 

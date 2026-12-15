@@ -3,6 +3,7 @@
   "pages": [
     "---Começar---",
     "index",
+    "por-que",
     "primeira-chamada",
     "conceitos",
     "ajuda",
@@ -13,6 +14,7 @@
     "importar-xml",
     "webhooks",
     "emitir-nfse",
+    "testar-falhas-no-sandbox",
     "cobertura-nfse",
     "captura-nfe",
     "---Referência---",
