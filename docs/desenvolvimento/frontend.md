@@ -715,7 +715,9 @@ O `main` espera essas respostas por até 500 ms depois de carregar
 token. Até o primeiro render, o `console.html` mostra o aviso "Carregando o
 painel…" no fundo do tema. Com sessão guardada, o render seguinte já é a
 moldura com o esqueleto da página; sem ela, o mesmo esqueleto aparece sem a
-moldura até a tela de sessão. Nas páginas atrás do login (`/console`, `/app`,
+moldura até a tela de sessão. Com economia de dados ativa (`saveData`), o
+Painel dispensa as antecipações ociosas das próximas telas e mantém as da
+rota atual. Nas páginas atrás do login (`/console`, `/app`,
 `/account`, `/accept-invitation` e `/termos/captura-fiscal`), o
 `console-entry.ts` pede junto do `main` o chunk do layout protegido; em
 `/app`, também o da lista de organizações, e em `/app/<endereço>` o do layout

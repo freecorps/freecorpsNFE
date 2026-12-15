@@ -779,6 +779,20 @@ export async function restoredObjectProof({
   };
 }
 
+// Cada GET confere tamanho e SHA-256 em fluxo. Drene o grupo mesmo em erro
+// antes de liberar o lease ou tentar o snapshot anterior.
+export async function verifyObjects(client, objects) {
+  assert.ok(Array.isArray(objects), "Manifesto sem objetos");
+  for (let i = 0; i < objects.length; i += 4) {
+    const results = await Promise.allSettled(
+      objects
+        .slice(i, i + 4)
+        .map(async (object) => client.verifyFile(object.key, object.ciphertext)),
+    );
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+  }
+}
+
 export async function publishIncremental({
   plan,
   client,
@@ -795,7 +809,7 @@ export async function publishIncremental({
   );
   await client.verifyFile(keys.snapshot, manifest.ciphertext);
   await verifyColdArchives(client, manifest.coldArchives ?? [], { coldStorage });
-  for (const object of manifest.objects) await client.verifyFile(object.key, object.ciphertext);
+  await verifyObjects(client, manifest.objects);
   assert.ok(
     await client.putImmutable(
       keys.manifest,

@@ -1,6 +1,6 @@
 import { jsonRoute } from "./lib/externalHttp";
-import { v } from "convex/values";
-import { internalMutation, internalQuery } from "./_generated/server";
+import { v, type ObjectType } from "convex/values";
+import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { authenticateKey } from "./lib/operationAccess";
 import { deny } from "./lib/organizationAccess";
@@ -50,13 +50,10 @@ async function parse(
   await documentAccess(ctx, scope, args.keyHash);
   return scope;
 }
-/**
- * Whether the company still has documents of before the listings (`listedAt` absent), the gap
- * `initialize` closes. A read asks this query first and writes only when it is true (#568).
- */
-export const pending = internalQuery({
-  args: { keyHash: v.string(), environment: v.string(), company: v.string() },
-  returns: v.boolean(),
+/** Sem lacuna, a mesma transação autorizada já seleciona a resposta. */
+export const readIfIndexed = internalQuery({
+  args: fields,
+  returns: v.union(v.null(), v.string()),
   handler: async (ctx, args) => {
     const scope = await parse(ctx, args);
     const gap = await ctx.db
@@ -68,7 +65,7 @@ export const pending = internalQuery({
           .eq("listedAt", undefined),
       )
       .first();
-    return gap !== null;
+    return gap ? null : readDocument(ctx, args, scope);
   },
 });
 export const initialize = internalMutation({
@@ -88,97 +85,100 @@ export const initialize = internalMutation({
 export const dispatch = internalQuery({
   args: fields,
   returns: v.string(),
-  handler: async (ctx, args) => {
-    const scope = await parse(ctx, args),
-      params = new URLSearchParams(args.search);
-    if (args.path === "/v1/document-artifacts") {
-      for (const name of params.keys())
-        if (!["companyId", "cursor", "limit"].includes(name) || params.getAll(name).length !== 1)
-          return deny("INVALID_REQUEST");
-      return JSON.stringify(
-        await unclassifiedArtifacts(
-          ctx,
-          { ...scope, cursor: params.get("cursor"), limit: Number(params.get("limit") ?? 20) },
-          args.keyHash,
-        ),
-      );
-    }
-    const match = readPath.exec(args.path);
-    if (!match) return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
-    const allowed = !match[1]
-      ? ["companyId", "cursor", "limit", "status", "source", "from", "to", "key"]
-      : match[2] === "items"
-        ? ["companyId", "cursor", "limit", "versionId"]
-        : match[2] === "events"
-          ? ["companyId", "cursor", "limit", "kind"]
-          : ["versions", "files"].includes(match[2] ?? "")
-            ? ["companyId", "cursor", "limit"]
-            : ["companyId", "versionId"];
+  handler: async (ctx, args) => readDocument(ctx, args, await parse(ctx, args)),
+});
+async function readDocument(
+  ctx: QueryCtx,
+  args: ObjectType<typeof fields>,
+  scope: Awaited<ReturnType<typeof parse>>,
+): Promise<string> {
+  const params = new URLSearchParams(args.search);
+  if (args.path === "/v1/document-artifacts") {
     for (const name of params.keys())
-      if (!allowed.includes(name) || params.getAll(name).length !== 1)
+      if (!["companyId", "cursor", "limit"].includes(name) || params.getAll(name).length !== 1)
         return deny("INVALID_REQUEST");
-    const cursor = params.get("cursor"),
-      limit = Number(params.get("limit") ?? (match[2] === "items" ? 25 : 20));
-    if (!match[1]) {
-      const status = params.get("status"),
-        source = params.get("source");
-      if (
-        (status !== null && !fiscalStatuses.includes(status as FiscalStatus)) ||
-        (source !== null && source !== "imported-xml" && source !== "distribution-xml")
-      )
-        return deny("INVALID_REQUEST");
-      return JSON.stringify(
-        await listDocuments(
-          ctx,
-          {
-            ...scope,
-            cursor,
-            limit,
-            ...(status ? { status: status as FiscalStatus } : {}),
-            ...(source ? { source } : {}),
-            ...(params.has("from") ? { from: Number(params.get("from")) } : {}),
-            ...(params.has("to") ? { to: Number(params.get("to")) } : {}),
-            ...(params.has("key") ? { key: params.get("key")! } : {}),
-          },
-          args.keyHash,
-        ),
-      );
-    }
-    const documentId = match[1],
-      versionId = params.get("versionId") ?? undefined;
-    if (match[2] === "items") {
-      if (!versionId) return deny("INVALID_REQUEST");
-      return selection(
-        await documentItems(ctx, { ...scope, documentId, versionId, cursor, limit }, args.keyHash),
-      );
-    }
-    if (match[2] === "files")
-      return JSON.stringify(
-        await documentFiles(ctx, { ...scope, documentId, cursor, limit }, args.keyHash),
-      );
-    if (["events", "versions"].includes(match[2] ?? ""))
-      return selection(
-        await documentVersions(
-          ctx,
-          {
-            ...scope,
-            documentId,
-            cursor,
-            limit,
-            ...(match[2] === "events" ? { kind: params.get("kind") ?? "event" } : {}),
-          },
-          args.keyHash,
-        ),
-      );
-    return selection(
-      await getDocument(
+    return JSON.stringify(
+      await unclassifiedArtifacts(
         ctx,
-        { ...scope, documentId, ...(versionId ? { versionId } : {}) },
+        { ...scope, cursor: params.get("cursor"), limit: Number(params.get("limit") ?? 20) },
         args.keyHash,
       ),
     );
-  },
-});
+  }
+  const match = readPath.exec(args.path);
+  if (!match) return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
+  const allowed = !match[1]
+    ? ["companyId", "cursor", "limit", "status", "source", "from", "to", "key"]
+    : match[2] === "items"
+      ? ["companyId", "cursor", "limit", "versionId"]
+      : match[2] === "events"
+        ? ["companyId", "cursor", "limit", "kind"]
+        : ["versions", "files"].includes(match[2] ?? "")
+          ? ["companyId", "cursor", "limit"]
+          : ["companyId", "versionId"];
+  for (const name of params.keys())
+    if (!allowed.includes(name) || params.getAll(name).length !== 1) return deny("INVALID_REQUEST");
+  const cursor = params.get("cursor"),
+    limit = Number(params.get("limit") ?? (match[2] === "items" ? 25 : 20));
+  if (!match[1]) {
+    const status = params.get("status"),
+      source = params.get("source");
+    if (
+      (status !== null && !fiscalStatuses.includes(status as FiscalStatus)) ||
+      (source !== null && source !== "imported-xml" && source !== "distribution-xml")
+    )
+      return deny("INVALID_REQUEST");
+    return JSON.stringify(
+      await listDocuments(
+        ctx,
+        {
+          ...scope,
+          cursor,
+          limit,
+          ...(status ? { status: status as FiscalStatus } : {}),
+          ...(source ? { source } : {}),
+          ...(params.has("from") ? { from: Number(params.get("from")) } : {}),
+          ...(params.has("to") ? { to: Number(params.get("to")) } : {}),
+          ...(params.has("key") ? { key: params.get("key")! } : {}),
+        },
+        args.keyHash,
+      ),
+    );
+  }
+  const documentId = match[1],
+    versionId = params.get("versionId") ?? undefined;
+  if (match[2] === "items") {
+    if (!versionId) return deny("INVALID_REQUEST");
+    return selection(
+      await documentItems(ctx, { ...scope, documentId, versionId, cursor, limit }, args.keyHash),
+    );
+  }
+  if (match[2] === "files")
+    return JSON.stringify(
+      await documentFiles(ctx, { ...scope, documentId, cursor, limit }, args.keyHash),
+    );
+  if (["events", "versions"].includes(match[2] ?? ""))
+    return selection(
+      await documentVersions(
+        ctx,
+        {
+          ...scope,
+          documentId,
+          cursor,
+          limit,
+          ...(match[2] === "events" ? { kind: params.get("kind") ?? "event" } : {}),
+        },
+        args.keyHash,
+      ),
+    );
+  return selection(
+    await getDocument(
+      ctx,
+      { ...scope, documentId, ...(versionId ? { versionId } : {}) },
+      args.keyHash,
+    ),
+  );
+}
 export const reprocess = internalMutation({
   args: {
     keyHash: v.string(),
@@ -316,9 +316,11 @@ export const route = jsonRoute(
       }
     } else {
       // Like the list: query first, and the legacy backfill only when the company has a gap.
-      if (await ctx.runQuery(internal.documentRest.pending, args))
+      const indexed = await ctx.runQuery(internal.documentRest.readIfIndexed, dispatchArgs);
+      if (indexed === null) {
         await ctx.runMutation(internal.documentRest.initialize, args);
-      data = await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);
+        data = await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);
+      } else data = indexed;
       // Inline content came rendered from the query; a blob goes to the Node reader, which
       // selects again around the read (`readSelected`), so access and version hold to the end.
       if (selectedPlan(data))

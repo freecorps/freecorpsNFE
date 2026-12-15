@@ -753,6 +753,7 @@ export function ImportFlow({
     setCancelOutcome(null);
     try {
       let id = importId;
+      let width = 1;
       if (!id) {
         const files = chosen.map(({ file, sha256 }) => ({
           name: file.name,
@@ -772,6 +773,7 @@ export function ImportFlow({
         const reservation = await reserve({ ...scope, key, files });
         if (halted()) return;
         id = reservation.importId;
+        if (!reservation.reused) width = 2;
         setImportId(id);
       }
       const batch = await convex.query(api.imports.get, {
@@ -786,41 +788,57 @@ export function ImportFlow({
       const refuse = (kind: Refusal, name: string) =>
         refused.set(kind, [...(refused.get(kind) ?? []), name]);
       let failure: unknown = null;
-      for (const remote of batch.files) {
-        if (halted()) return;
-        if (remote.state !== "reserved" && remote.state !== "uploaded") continue;
-        let step: "ticket" | "confirm" = "confirm";
+      // Só a reserva nova antecipa o envio seguinte. Consuma erros e confirme
+      // na ordem da reserva, inclusive quando o segundo XML chega primeiro.
+      const transfer = async (remote: (typeof batch.files)[number]) => {
+        if (remote.state !== "reserved" || halted()) return null;
+        const local = localCopy(chosen, remote);
+        if (!local) return null;
+        let upload;
         try {
-          if (remote.state === "reserved") {
-            const local = localCopy(chosen, remote);
-            if (!local) {
-              unchosen.push(remote.name);
-              continue;
-            }
-            step = "ticket";
-            let upload: { url: string; token: string } | null;
-            try {
-              upload = await ticket({ fileId: remote.id });
-            } catch (error) {
+          upload = await ticket({ fileId: remote.id });
+        } catch (error) {
+          return { ticketError: error };
+        }
+        if (halted()) return null;
+        try {
+          await send(upload.url, upload.token, local.file, remote.id);
+          return { local };
+        } catch (error) {
+          return { local, uploadError: error };
+        }
+      };
+      for (let start = 0; start < batch.files.length; start += width) {
+        if (halted()) return;
+        const group = batch.files.slice(start, start + width);
+        const transfers = group.map(transfer);
+        for (const [index, remote] of group.entries()) {
+          if (halted()) return;
+          if (remote.state !== "reserved" && remote.state !== "uploaded") continue;
+          let step: "ticket" | "confirm" = "confirm";
+          try {
+            if (remote.state === "reserved") {
+              const result = await transfers[index];
               if (halted()) return;
-              if (usageErrorCode(error) !== "UPLOAD_EXPIRED") throw error;
-              // An earlier attempt's late upload may have landed since the batch was read.
-              const now = await persisted(id, remote.id);
-              if (halted()) return;
-              if (now === "reserved") throw error;
-              if (now !== "uploaded") {
-                refuse("gone", remote.name);
+              if (!result) {
+                unchosen.push(remote.name);
                 continue;
               }
-              upload = null;
-            }
-            if (halted()) return;
-            step = "confirm";
-            if (upload)
-              try {
-                await send(upload.url, upload.token, local.file, remote.id);
-              } catch (error) {
+              step = "ticket";
+              if ("ticketError" in result) {
+                const error = result.ticketError;
+                if (usageErrorCode(error) !== "UPLOAD_EXPIRED") throw error;
+                // An earlier attempt's late upload may have landed since the batch was read.
+                const now = await persisted(id, remote.id);
                 if (halted()) return;
+                if (now === "reserved") throw error;
+                if (now !== "uploaded") {
+                  refuse("gone", remote.name);
+                  continue;
+                }
+              } else if ("uploadError" in result) {
+                step = "confirm";
+                const { local, uploadError: error } = result;
                 setProgress((value) => {
                   const next = { ...value };
                   delete next[remote.id];
@@ -851,19 +869,22 @@ export function ImportFlow({
                   continue;
                 }
               }
+            }
+            if (halted()) return;
+            step = "confirm";
+            await confirm({ fileId: remote.id });
+          } catch (error) {
+            // An upload aborted or refused because of the cancel is the cancel, not a failure.
+            if (halted()) return;
+            const kind = refusalOf(usageErrorCode(error), step);
+            if (kind) refuse(kind, remote.name);
+            else failure ??= error;
+            // Repeating what the server refused for good would only repeat the refusal.
+            if (kind && unconfirmable.has(kind)) setStuck((value) => new Set(value).add(remote.id));
           }
-          if (halted()) return;
-          await confirm({ fileId: remote.id });
-        } catch (error) {
-          // An upload aborted or refused because of the cancel is the cancel, not a failure.
-          if (halted()) return;
-          const kind = refusalOf(usageErrorCode(error), step);
-          if (kind) refuse(kind, remote.name);
-          else failure ??= error;
-          // Repeating what the server refused for good would only repeat the refusal.
-          if (kind && unconfirmable.has(kind)) setStuck((value) => new Set(value).add(remote.id));
         }
       }
+      if (halted()) return;
       const problems: ReactNode[] = [
         unanswered.length ? unansweredAction(unanswered) : null,
         ...Array.from(refused, ([kind, names]) => refusalAction(kind, names)),

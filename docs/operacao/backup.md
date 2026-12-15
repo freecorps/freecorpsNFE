@@ -755,6 +755,11 @@ canônico compara tipos e valores sem depender da ordem das chaves. Exclui
 apenas `internalId` de `_storage`, localizador transitório acrescentado pelo
 export; todos os demais metadados e IDs continuam na comparação.
 
+Ao publicar ou conferir um snapshot do formato 2, o cliente verifica até
+quatro objetos do manifesto em paralelo no R2. Se um falhar, aguarda as
+outras leituras do grupo antes de interromper a verificação. O manifesto
+continua sendo publicado só depois da conferência completa.
+
 Na reexportação, o Convex pode acrescentar uma extensão ao ID do arquivo.
 A conferência do formato 2 e a do arquivo econômico procuram primeiro o nome
 exato. Se ele faltar, indexam os nomes com extensão uma vez por snapshot e

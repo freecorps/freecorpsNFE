@@ -27,6 +27,7 @@ import {
   preflight,
   prepareDatabase,
   publishIncremental,
+  verifyObjects,
   readSystemInventory,
   restoredObjectProof,
   restoreIncremental,
@@ -491,6 +492,45 @@ describe("incremental archive", () => {
     ).toBe(false);
     expect(metrics.observed.r2.acknowledgedPutBodyBytes).toBeGreaterThan(uploaded);
   });
+
+  it("recusa o manifesto sem a lista de objetos antes de consultar o R2", async () => {
+    await expect(verifyObjects({}, undefined)).rejects.toThrow("Manifesto sem objetos");
+  });
+
+  it.each([true, false])(
+    "limita as leituras do R2 e drena o grupo antes de prosseguir (falha %s)",
+    async (fail) => {
+      const objects = Array.from({ length: 9 }, (_, i) => ({
+        key: String(i),
+        ciphertext: { bytes: i },
+      }));
+      const calls: string[] = [];
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const verified = verifyObjects(
+        {
+          async verifyFile(key: string, expected: { bytes: number }) {
+            calls.push(key);
+            expect(expected.bytes).toBe(Number(key));
+            if (key === "0" && fail) throw new Error("objeto inválido");
+            if (key === "3") await gate;
+          },
+        },
+        objects,
+      );
+      expect(calls).toEqual(["0", "1", "2", "3"]);
+      release();
+      if (fail) {
+        await expect(verified).rejects.toThrow("objeto inválido");
+        expect(calls).toHaveLength(4);
+      } else {
+        await verified;
+        expect(calls).toEqual(objects.map((o) => o.key));
+      }
+    },
+  );
 
   it("never publishes completion when a retained object was corrupted or disappeared", async () => {
     const dir = scratch(),

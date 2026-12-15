@@ -64,23 +64,26 @@ export function OrganizationFrame({
 }) {
   const connection = useConvexConnectionState();
   const entry = useOrganizationEntry();
-  const drafts = useHasDrafts();
-  if (!connection.isWebSocketConnected)
-    return (
-      <PageSkeleton label="Reconectando ao servidor…">
-        {drafts && (
-          <p className="ui-help" role="status">
-            Suas alterações não salvas ficam guardadas nesta aba e voltam quando o acesso for
-            confirmado.
-          </p>
-        )}
-      </PageSkeleton>
-    );
+  if (!connection.isWebSocketConnected) return <Reconnecting />;
   if (!entry) return <Pending />;
   return (
     <OrganizationContext key={entry.key} entry={entry} view={view}>
       {children}
     </OrganizationContext>
+  );
+}
+
+function Reconnecting() {
+  const drafts = useHasDrafts();
+  return (
+    <PageSkeleton label="Reconectando ao servidor…">
+      {drafts && (
+        <p className="ui-help" role="status">
+          Suas alterações não salvas ficam guardadas nesta aba e voltam quando o acesso for
+          confirmado.
+        </p>
+      )}
+    </PageSkeleton>
   );
 }
 function OrganizationContext({

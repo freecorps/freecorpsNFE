@@ -12,9 +12,17 @@ export function whenIdle(task: () => void) {
   return () => clearTimeout(timer);
 }
 
+function savingData() {
+  return (
+    (globalThis.navigator as (Navigator & { connection?: { saveData?: boolean } }) | undefined)
+      ?.connection?.saveData === true
+  );
+}
+
 /** Asks for chunks when idle; a failure is left to the navigation, which asks again. */
 export function preloadWhenIdle(...loads: (() => Promise<unknown>)[]) {
   return whenIdle(() => {
+    if (savingData()) return;
     for (const load of loads) void load().catch(() => undefined);
   });
 }
@@ -38,7 +46,7 @@ export function preloadInTurn(loads: readonly (() => Promise<unknown>)[], afterM
   let stopped = false;
   let cancel = () => {};
   const next = (index: number) => {
-    if (stopped || index >= loads.length) return;
+    if (stopped || index >= loads.length || savingData()) return;
     cancel = idle(() => {
       void loads[index]!()
         .catch(() => undefined)

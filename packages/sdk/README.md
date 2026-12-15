@@ -90,7 +90,9 @@ dobrando até 10 s, dentro do limite de 60 chamadas por minuto da chave,
 respeita o `Retry-After` e falha com `WAIT_TIMEOUT` depois de 5 minutos.
 `importXml` reserva, envia, confirma e espera; repetido com a mesma
 `idempotencyKey`, retoma a mesma importação sem segundo envio nem segunda
-operação. `downloadExport` baixa cada parte de uma exportação pronta com o
+operação. Na espera, acompanha até duas operações em paralelo com um prazo
+comum e devolve os resultados na ordem dos arquivos. O envio e a confirmação
+continuam sequenciais. `downloadExport` baixa cada parte de uma exportação pronta com o
 próprio ticket e confere o SHA-256. `FreecorpsError.retryAfterMs` traz o
 `Retry-After` da recusa.
 
