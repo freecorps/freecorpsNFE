@@ -1336,7 +1336,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   retryWebhookDelivery: {
     summary: "Reenviar entrega",
     description:
-      "Reenvia uma entrega com `canRetry: true` na geração informada, com os mesmos bytes e a mesma identidade do evento: o receptor deduplica pelo `eventId`. Exige `Idempotency-Key`.",
+      "Reenvia uma entrega com `canRetry: true` em `retry_wait`, `failed`, `paused` ou `delivered` na geração informada. Exige destino ativo e `Idempotency-Key`. Cada reenvio inicia um novo ciclo imediato e conta no limite de três por entrega. Em `retry_wait`, substitui a tentativa agendada. O evento mantém os mesmos bytes e o receptor deduplica pelo `eventId`.",
     example: {
       request: {
         path: { deliveryId: ids.delivery },

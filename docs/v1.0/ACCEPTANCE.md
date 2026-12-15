@@ -42,6 +42,10 @@ Em 21/10, a publicação executou no Blacksmith e a caixa de privacidade foi ati
 
 ## Capacidades e limites
 
+Em webhooks, o Painel, a REST e o SDK permitem [reenviar uma entrega em
+espera](../plataforma/WEBHOOKS.md) (`retry_wait`). O novo ciclo substitui
+a tentativa agendada e conta no limite de três reenvios por entrega (#809).
+
 A [consulta pública de cobertura da NFS-e](https://nfe.freecorps.com.br/docs/cobertura-nfse)
 mostra a previsão por município na data da planilha. A aceitação usa a
 [leitura do ADN](../plataforma/ISSUANCE.md#cobertura-de-municípios).

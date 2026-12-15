@@ -298,7 +298,7 @@ sem resposta é tentado por cerca de um dia (23 horas mais o jitter), o que
 cobre um deploy longo ou uma queda de horas sem reenvio manual. Uma entrega
 tolera até seis respostas perdidas ou leases vencidas (`DELIVERY_UNCERTAIN`).
 `Retry-After` aceita segundos ou data HTTP, limitado a 24 horas. Datas futuras
-são persistidas e respeitadas antes de enfileirar no Workpool, sem action
+são persistidas e respeitadas nas tentativas automáticas, sem action
 dormindo. Lease é de 60 segundos. Resultado tardio de geração antiga ou lease
 vencida não altera a entrega atual. Recuperação de fila também tem orçamento:
 seis respostas perdidas ou leases vencidas (`DELIVERY_UNCERTAIN`) encerram a
@@ -334,8 +334,12 @@ rede, 5xx ou 429 sem `Retry-After`), o ciclo de 16 tentativas espera 5, 10,
 jitter e a duração de cada tentativa, e acaba em cerca de um dia. Um destino
 que volta nesse prazo recebe as entregas pendentes sozinho, na próxima
 tentativa agendada de cada uma: até seis horas, mais o jitter, depois de voltar.
-Uma entrega em `retry_wait` não se reenvia à mão; o reenvio vale para
-`failed`, `paused` e `delivered`. Passado o prazo, a
+Se o receptor já voltou, o Painel, a REST e o SDK permitem reenviar em
+`retry_wait`, além de `failed`, `paused` e `delivered`. O reenvio consome um
+dos três reenvios da entrega e inicia um ciclo agora, mesmo antes do prazo de
+`Retry-After`. A nova geração invalida a tentativa agendada. Se a tentativa
+automática já começou, o reenvio retorna `OPERATION_CONFLICT`.
+Esgotadas as tentativas automáticas, a
 entrega fica `failed` com o código da última tentativa
 (`NETWORK_ERROR`, `HTTP_5xx`, `HTTP_429` ou `DELIVERY_UNCERTAIN`); um 3xx ou
 4xx (exceto 429) falha já na primeira tentativa, com `HTTP_<status>`. Cada

@@ -9,6 +9,7 @@ import { emitEvent } from "./lib/webhookOutbox";
 import { defaultThresholds, operationalMetrics } from "./lib/operationalMetrics";
 import { pools } from "./lib/operationCore";
 import { verifyWebhook, webhookEvents } from "../../packages/contracts/src/webhooks";
+import { FreecorpsClient } from "../../packages/sdk/src/index";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
 import type { Id } from "./_generated/dataModel";
@@ -135,7 +136,7 @@ async function fixture(database?: ReturnType<typeof testDatabase>) {
     const d = await inspect(id);
     return t.action(internal.webhookWorker.run, { deliveryId: id, generation: d.generation });
   }
-  return { t, scope, keyHash, rest, create, event, inspect, run };
+  return { t, scope, keyHash, secret, rest, create, event, inspect, run };
 }
 it("reports an invalid delivery cursor as a client error", async () => {
   const f = await fixture();
@@ -452,6 +453,72 @@ it("retries a failed attempt with the same event bytes and identity, verifiable 
       }),
     ).toMatchObject({ ok: true });
   expect(await f.inspect(d._id)).toMatchObject({ state: "delivered", attempts: 2 });
+});
+it("reenvia durante a espera uma só vez e invalida o agendamento anterior", async () => {
+  const f = await fixture();
+  const { endpoint } = await f.create();
+  const d = await f.event(endpoint.id);
+  post.mockResolvedValueOnce({ status: 503, retryAt: Date.now() + 600_000 });
+  await f.run(d._id);
+  const owner = await person(f.t, f.scope.organizationId, "owner");
+  const {
+    page: [waiting],
+  } = await owner.query(api.webhooks.deliveries, {
+    endpointId: endpoint.id,
+    paginationOpts: { numItems: 5, cursor: null },
+  });
+  expect(waiting).toMatchObject({ state: "retry_wait", canRetry: true });
+  const old = { deliveryId: d._id, generation: waiting!.generation };
+  const body = { expectedGeneration: old.generation };
+  const path = `/v1/webhook-deliveries/${d._id}/retry`;
+  const key = "retry-during-wait";
+  const sdk = new FreecorpsClient({
+    baseUrl: "http://localhost",
+    apiKey: f.secret,
+    environment: "sandbox",
+    maxRetries: 0,
+    fetch: (input, init) =>
+      f.t.fetch(new URL(input instanceof Request ? input.url : input).pathname, init),
+  });
+  await sdk.webhooks.retryDelivery(d._id, body, { idempotencyKey: key });
+  await owner.mutation(api.webhooks.retry, { deliveryId: d._id, ...body, key });
+  const queued = await f.inspect(d._id);
+  expect(queued).toMatchObject({
+    state: "queued",
+    generation: old.generation + 1,
+    resends: 1,
+    cycleAttempts: 0,
+    eventId: d.eventId,
+  });
+  expect(queued.nextAttemptAt).toBeLessThan(Date.now() + 1000);
+  vi.setSystemTime(waiting!.nextAttemptAt! + 120_001);
+  await f.t.mutation(internal.webhookDelivery.dispatch, old);
+  await f.t.mutation(internal.webhookDelivery.recover, old);
+  await f.t.action(internal.webhookWorker.run, old);
+  expect((await f.inspect(d._id)).workId).toBeUndefined();
+  expect(post).toHaveBeenCalledTimes(1);
+  await f.run(d._id);
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(await f.inspect(d._id)).toMatchObject({ state: "delivered", resends: 1 });
+  expect((await f.rest(path, "POST", body, "another-key")).status).toBe(409);
+});
+it("recusa reenvio se a tentativa automática já começou", async () => {
+  const f = await fixture();
+  const { endpoint } = await f.create();
+  const d = await f.event(endpoint.id);
+  post.mockResolvedValueOnce({ status: 503 });
+  await f.run(d._id);
+  const waiting = await f.inspect(d._id);
+  vi.setSystemTime(waiting.nextAttemptAt);
+  await f.t.mutation(internal.webhookDelivery.claim, {
+    deliveryId: d._id,
+    generation: waiting.generation,
+  });
+  const response = await f.rest(`/v1/webhook-deliveries/${d._id}/retry`, "POST", {
+    expectedGeneration: waiting.generation,
+  });
+  expect(response.status).toBe(409);
+  expect(await f.inspect(d._id)).toMatchObject({ state: "running", resends: 0 });
 });
 it("manual resend preserves event and delivery and is audited and idempotent", async () => {
   const f = await fixture(),

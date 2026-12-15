@@ -412,6 +412,11 @@ export const deliverySummary = v.object({
   createdAt: v.number(),
   canRetry: v.boolean(),
 });
+function canRetryDelivery(d: Doc<"webhookDeliveries">) {
+  return (
+    ["retry_wait", "failed", "paused", "delivered"].includes(d.state) && d.resends < MAX_RESENDS
+  );
+}
 export async function summarizeDelivery(ctx: QueryCtx, d: Doc<"webhookDeliveries">) {
   const event = (await ctx.db.get("outboxEvents", d.eventId))!;
   return {
@@ -429,7 +434,7 @@ export async function summarizeDelivery(ctx: QueryCtx, d: Doc<"webhookDeliveries
     durationMs: d.durationMs ?? null,
     response: d.response ?? null,
     createdAt: d.createdAt,
-    canRetry: ["failed", "paused", "delivered"].includes(d.state) && d.resends < MAX_RESENDS,
+    canRetry: canRetryDelivery(d),
   };
 }
 export const deliveries = query({
@@ -493,12 +498,7 @@ export async function retryDelivery(
   const { endpoint, actor } = await endpointAccess(ctx, d.endpointId, keyHash, { deleted: "kept" });
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) return denyIdempotencyKey(key);
   if (d.lastRetryKey === key) return summarizeDelivery(ctx, d);
-  if (
-    d.generation !== expectedGeneration ||
-    !endpoint.active ||
-    !["failed", "paused", "delivered"].includes(d.state) ||
-    d.resends >= MAX_RESENDS
-  )
+  if (d.generation !== expectedGeneration || !endpoint.active || !canRetryDelivery(d))
     return deny("OPERATION_CONFLICT");
   await limitOrganizationAction(ctx, "webhook-retry", endpoint._id, 5);
   const generation = d.generation + 1;
