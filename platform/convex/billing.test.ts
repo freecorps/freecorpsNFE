@@ -383,6 +383,8 @@ describe("ciclo da assinatura", () => {
   it("contrata pelo Checkout, só ativa com a fatura paga e não repete o efeito", async () => {
     const f = await fixture();
     const { url, customer } = await startCard(f);
+    const [customerRequest] = f.fake.sent("/v1/customers");
+    expect(customerRequest?.params.get("preferred_locales[0]")).toBe("pt-BR");
     expect(url).toMatch(/^https:\/\/checkout\.stripe\.com\//);
     const [created] = f.fake.sent("/v1/checkout/sessions");
     // ADR 0012, slice 2a: the recurring price alone, charged at the signing, which Stripe takes

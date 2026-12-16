@@ -719,6 +719,7 @@ export const checkout = action({
           "/v1/customers",
           {
             name: prepared.organizationName,
+            "preferred_locales[0]": "pt-BR",
             ...metadata("metadata", { organizationId: args.organizationId }),
           },
           `fnfe-customer:${args.organizationId}:${cfg.livemode ? "live" : "test"}`,
