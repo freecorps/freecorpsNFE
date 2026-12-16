@@ -92,7 +92,8 @@ reativar a conexão exige a liberação da emissão valendo
 
 Antes de criar a conexão, confira a última cobrança já faturada e interrompa
 a emissão dessas cobranças no sistema anterior. A deduplicação entre conexões
-Stripe não cobre pedidos independentes enviados pela API de emissão.
+Stripe não cobre pedidos da API com outra chave. Para cobranças novas, o
+sistema pode [compartilhar a chave da primeira emissão](#chave-compartilhada-com-a-api).
 
 Em **Emitir para pagamentos a partir de**, deixe em branco para começar no
 segundo em que o servidor criar a conexão ou escolha uma data para incluir
@@ -403,6 +404,33 @@ A chave de idempotência da emissão é `stripe:{in_…|cs_…}`, no namespace d
 projeto. Depois de uma rejeição do fisco, "Tentar novamente" usa
 `stripe:{id}:{n}`, porque o número rejeitado já foi gasto. O cancelamento usa
 `stripe-cancel:{ch_…|dp_…}` com motivo 9.
+
+### Chave compartilhada com a API
+
+Se o sistema envia `POST /v1/issuances` para uma cobrança do Stripe, use desde
+a primeira tentativa o mesmo projeto, empresa, ambiente e `Idempotency-Key`
+da conexão. O SDK 0.3.1, ainda não publicado, oferece `stripeIssuanceKey(id)`.
+Na REST, monte a chave diretamente.
+
+| Origem da cobrança                                       | ID a usar   | Exemplo de chave |
+| -------------------------------------------------------- | ----------- | ---------------- |
+| Fatura, inclusive assinatura ou Checkout que gera fatura | Fatura paga | `stripe:in_1`    |
+| Checkout avulso sem fatura                               | Sessão paga | `stripe:cs_1`    |
+
+O ID do evento, da assinatura ou do PaymentIntent não identifica o mesmo
+pedido. A chave inteira tem limite de 128 caracteres. Não corte o ID.
+Em outro projeto a reserva é independente. A chave não concede acesso.
+
+Se os pedidos normalizados coincidirem, a segunda entrada reutiliza a DPS.
+Se divergirem, por exemplo na descrição, o segundo pedido pela API recebe
+HTTP 409 com `IDEMPOTENCY_CONFLICT`. Se a API chegar primeiro, o evento
+divergente fica em falha com o mesmo código. Confira a DPS original antes
+de agir. Uma rejeição fiscal segue o fluxo próprio de reemissão.
+
+Mantenha um único emissor por cobrança. A chave compartilhada protege a
+transição e não concilia pedidos enviados antes com outra chave. Preserve
+as chaves anteriores nas retentativas e configure a data de início para
+excluir as cobranças já tratadas.
 
 ### Liberar um evento
 

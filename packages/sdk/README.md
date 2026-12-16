@@ -66,6 +66,20 @@ quando a operação permite repetição segura. Upload, confirmação, controles
 rotação de webhook não têm retry automático. `downloadOriginal` faz uma tentativa
 de leitura binária. Inspecione o recurso após timeout.
 
+Na 0.3.1, ainda não publicada, `stripeIssuanceKey` monta a chave da primeira
+emissão usada pela conexão Stripe do mesmo projeto, empresa e ambiente.
+Para uma fatura, inclusive de assinatura, use o ID da fatura. Para Checkout
+avulso sem fatura, use o ID da sessão.
+
+```ts
+import { stripeIssuanceKey } from "@freecorps/freecorpsnfe-sdk";
+await client.issuances.create(pedido, { idempotencyKey: stripeIssuanceKey(fatura.id) });
+```
+
+Use desde a primeira tentativa. Trocar a chave de um pedido já enviado pode
+duplicar a nota. Se os dados divergirem, confira o pedido original antes
+de prosseguir. Mantenha um único emissor por cobrança.
+
 A partir da 0.3.1, ainda não publicada, o cliente tem quatro fluxos prontos,
 feitos das mesmas chamadas:
 
