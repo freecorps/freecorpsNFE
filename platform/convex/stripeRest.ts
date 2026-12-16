@@ -24,10 +24,11 @@ export const route = httpAction(async (ctx, request) => {
   if (!match) return answer(404, "NOT_FOUND");
   const target = await ctx.runQuery(internal.stripe.webhookTarget, { connectionId: match[1]! });
   if (!target) return answer(404, "NOT_FOUND");
+  const endpoint = { connectionId: target.id, endpointRevision: target.endpointRevision };
   // Stripe is already calling, but nobody pasted the endpoint's secret yet: say so in the guide.
   if (target.secret === "") {
     await ctx.runMutation(internal.stripe.noteFailure, {
-      connectionId: target.id,
+      ...endpoint,
       code: "SECRET_MISSING",
     });
     return answer(404, "NOT_FOUND");
@@ -49,7 +50,7 @@ export const route = httpAction(async (ctx, request) => {
     // the URL), not a wrong secret: it is refused without touching the guide (#395).
     if (signature === "SIGNATURE_MISSING") return answer(400, signature);
     await ctx.runMutation(internal.stripe.noteFailure, {
-      connectionId: target.id,
+      ...endpoint,
       code: signature,
     });
     return answer(400, signature);
@@ -57,7 +58,7 @@ export const route = httpAction(async (ctx, request) => {
   const event = readEnvelope(body);
   if (event === "INVALID") {
     await ctx.runMutation(internal.stripe.noteFailure, {
-      connectionId: target.id,
+      ...endpoint,
       code: "EVENT_INVALID",
     });
     return answer(400, "EVENT_INVALID");
@@ -66,11 +67,11 @@ export const route = httpAction(async (ctx, request) => {
   if (event === null) return answer(200, "EVENT_NOT_HANDLED");
   // Recording also schedules the issuance or cancellation, in the same transaction.
   await ctx.runMutation(internal.stripe.record, {
-    connectionId: target.id,
+    ...endpoint,
     stripeEventId: event.id,
     type: event.type,
     livemode: event.livemode,
-    ...(event.nifKey ? { nifKey: event.nifKey, endpointRevision: target.endpointRevision } : {}),
+    ...(event.nifKey ? { nifKey: event.nifKey } : {}),
     reading: readCharge(event),
   });
   return answer(200, "RECEIVED");

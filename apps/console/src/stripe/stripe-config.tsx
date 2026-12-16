@@ -14,30 +14,18 @@ import { Button } from "../ui/button";
 import { RadioCard } from "../ui/choice";
 import { Checkbox, FormField, Input, Select, Textarea, controlProps } from "../ui/form";
 import { Callout, SkeletonBlock } from "../ui/layout";
-import { errorMessages, stripeError, type Config, type Connection } from "./stripe-shared";
+import {
+  errorMessages,
+  modes,
+  modeOf,
+  stripeError,
+  type Config,
+  type Connection,
+} from "./stripe-shared";
 
 // Configuration of a connection: the draft edited by the form and the config the server receives.
 
 type Profile = NonNullable<FunctionReturnType<typeof api.nfseProfiles.get>>;
-
-const modes = [
-  [
-    "all",
-    "Faturas e Checkout avulso",
-    "Inclui assinaturas, faturas avulsas e compras pelo Checkout.",
-  ],
-  [
-    "subscriptions",
-    "Só assinaturas",
-    "Faturas pagas com identificação da assinatura, inclusive renovações.",
-  ],
-  [
-    "invoices",
-    "Todas as faturas",
-    "Inclui assinaturas e faturas avulsas, mesmo as geradas pelo Checkout.",
-  ],
-  ["checkouts", "Só Checkout avulso", "Compras pagas no Checkout, sem assinaturas."],
-] as const;
 
 export type ConfigDraft = {
   name: string;
@@ -65,14 +53,7 @@ export function draftOf(connection?: Pick<Connection, "name" | "config" | "activ
     exportActivityCode: c?.exportActivityCode ?? "",
     description: c?.description ?? DEFAULT_DESCRIPTION,
     issRate: c?.issRate?.replace(".", ",") ?? "",
-    mode:
-      !c || (c.invoices && c.checkouts)
-        ? "all"
-        : c.subscriptionsOnly
-          ? "subscriptions"
-          : c.invoices
-            ? "invoices"
-            : "checkouts",
+    mode: modeOf(c),
     foreignWithoutNif: c?.foreignWithoutNif ?? "hold",
     refundPolicy: c?.refundPolicy ?? "notify",
     products: (c?.products ?? []).join("\n"),
@@ -152,6 +133,7 @@ export function ConfigForm({
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!event.currentTarget.reportValidity()) return;
     setNotice("");
     await run(() => onSubmit(draft), { done: () => setNotice("Configuração salva.") });
   }
@@ -433,6 +415,15 @@ export function ConfigForm({
               help="Desativada, os eventos ficam registrados como ignorados e nenhuma nota sai."
               checked={draft.active}
               onChange={(e) => set("active", e.target.checked)}
+            />
+          ) : null}
+          {connection?.environment === "production" &&
+          connection.secretSet &&
+          !connection.active &&
+          draft.active ? (
+            <Checkbox
+              required
+              label="Entendo que reativar a conexão permite emitir NFS-e automaticamente para cobranças reais."
             />
           ) : null}
         </div>

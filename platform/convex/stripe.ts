@@ -466,6 +466,7 @@ export const setSigningSecret = mutation({
         : {}),
       secretSetAt: now,
       endpointRevision: crypto.randomUUID(),
+      lastEventAt: undefined,
       lastFailureAt: undefined,
       lastFailureCode: undefined,
       // Without grants the open configuration draft remains valid.
@@ -684,11 +685,15 @@ const LAST_EVENT_PRECISION_MS = 60_000;
 
 /** Last signature failure, shown in the setup guide. At most one write per minute. */
 export const noteFailure = internalMutation({
-  args: { connectionId: v.id("stripeConnections"), code: v.string() },
+  args: {
+    connectionId: v.id("stripeConnections"),
+    endpointRevision: v.optional(v.string()),
+    code: v.string(),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const connection = await ctx.db.get("stripeConnections", args.connectionId);
-    if (!connection) return null;
+    if (!connection || connection.endpointRevision !== args.endpointRevision) return null;
     const now = Date.now();
     if (connection.lastFailureCode === args.code && (connection.lastFailureAt ?? 0) > now - 60_000)
       return null;
@@ -756,14 +761,22 @@ async function recordEvent(
       q.eq("connectionId", connection._id).eq("stripeEventId", args.stripeEventId),
     )
     .unique();
-  if (seen) return { eventId: seen._id, next: null };
   const now = Date.now();
   // Renewals arrive together at the turn of the month: writing the connection on every event would
   // make them conflict on one document and invalidate `listConnections` each time. The guide only
   // needs the minute, and a failure newer than the last event must still be overtaken at once.
-  const lastEventAt = connection.lastEventAt ?? 0;
-  if (lastEventAt <= now - LAST_EVENT_PRECISION_MS || (connection.lastFailureAt ?? 0) > lastEventAt)
+  // A redelivery proves the current secret works too. An in-flight request verified with
+  // the previous secret must never update the new endpoint's status.
+  const lastEventAt = connection.lastEventAt;
+  if (
+    args.endpointRevision === connection.endpointRevision &&
+    (lastEventAt === undefined ||
+      lastEventAt < (connection.secretSetAt ?? 0) ||
+      lastEventAt <= now - LAST_EVENT_PRECISION_MS ||
+      (connection.lastFailureAt ?? 0) > lastEventAt)
+  )
     await ctx.db.patch("stripeConnections", connection._id, { lastEventAt: now });
+  if (seen) return { eventId: seen._id, next: null };
   const base = {
     organizationId: connection.organizationId,
     projectId: connection.projectId,

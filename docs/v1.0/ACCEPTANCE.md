@@ -143,6 +143,10 @@ A [modalidade de cobrança](../plataforma/STRIPE.md#modalidade-de-cobrança)
 tem prova local com faturas de assinatura, faturas avulsas, reentrega e
 liberação de pendência após a troca de modalidade. Os eventos são sintéticos.
 
+O [guia de ativação do Stripe](evidence/stripe-ativacao/README.md) tem prova
+local de confirmação em Produção e distinção entre pedido e autorização no
+Sandbox. A prova usa dados simulados, sem emissão fiscal real.
+
 ## Critérios por entrega
 
 A issue da entrega identifica os critérios aplicáveis ao seu resultado e

@@ -34,7 +34,7 @@ const eventTypeLabels: Record<string, string> = {
 };
 const eventStates: Record<EventState, [Tone, string]> = {
   queued: ["info", "Na fila"],
-  issued: ["success", "Emitido"],
+  issued: ["info", "Emissão solicitada"],
   pending_data: ["warning", "Pendente de dados"],
   ignored: ["neutral", "Ignorado"],
   failed: ["danger", "Falha"],
@@ -42,7 +42,7 @@ const eventStates: Record<EventState, [Tone, string]> = {
 };
 const stateFilters: Array<[EventState | "", string]> = [
   ["", "Todos"],
-  ["issued", "Emitidos"],
+  ["issued", "Com pedido de emissão"],
   ["pending_data", "Pendentes de dados"],
   ["failed", "Falhas"],
   ["ignored", "Ignorados"],
@@ -181,7 +181,13 @@ export function EventList({ org, connection }: { org: Organization; connection: 
           icon="inbox"
           headingLevel={3}
           title="Nenhum evento"
-          description="Envie um evento de teste pelo painel do Stripe para conferir a conexão."
+          description={
+            state
+              ? "Nenhum evento com essa situação."
+              : connection.environment === "sandbox"
+                ? "Faça uma cobrança de teste pelo Stripe para conferir a conexão."
+                : "As cobranças reais recebidas pelo webhook aparecerão aqui."
+          }
         />
       )}
       <div className="gestao-footer">
@@ -270,8 +276,11 @@ function EventRow({
             {e.issuance.nfseNumber ? ` · NFS-e ${e.issuance.nfseNumber}` : ""}
           </Link>{" "}
           <StatusBadge tone={badgeOf(issuanceStates, e.issuance.state)[0]}>
-            {badgeOf(issuanceStates, e.issuance.state)[1]}
+            {connection.environment === "sandbox" && e.issuance.state === "authorized"
+              ? "Simulação autorizada"
+              : badgeOf(issuanceStates, e.issuance.state)[1]}
           </StatusBadge>
+          {connection.environment === "sandbox" ? " · Sem validade fiscal" : null}
           {e.issuance.code ? <> · {eventCodeText(e.issuance.code)}</> : null}
         </p>
       ) : null}
@@ -290,8 +299,10 @@ function EventRow({
       ) : null}
       {rejected ? (
         <Callout tone="danger">
-          O fisco rejeitou a nota. Corrija o motivo e use “Tentar novamente”: sai um novo pedido,
-          com outro número de DPS.
+          {connection.environment === "sandbox"
+            ? "O simulador rejeitou a nota."
+            : "O fisco rejeitou a nota."}{" "}
+          Corrija o motivo e use “Tentar novamente”: sai um novo pedido, com outro número de DPS.
         </Callout>
       ) : null}
       <Feedback error={error} />
