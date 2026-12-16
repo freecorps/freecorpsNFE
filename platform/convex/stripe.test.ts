@@ -1635,6 +1635,36 @@ describe("conexão Stripe", () => {
     expect(await issuances(f)).toHaveLength(1);
   });
 
+  it("mantém o corte original ao editar, desativar e reativar a conexão", async () => {
+    const f = await fixture();
+    const id = await connect(f, {}, "2026-10-08");
+    const start = Date.UTC(2026, 9, 8, 3);
+    const [created] = await f.owner.query(api.stripe.listConnections, {
+      organizationId: f.where.organizationId,
+      projectId: f.where.projectId,
+    });
+    expect(created).toMatchObject({ id, paidFrom: start });
+    let version = created!.version;
+    for (const active of [true, false, true]) {
+      const saved = await f.owner.mutation(api.stripe.updateConnection, {
+        connectionId: id,
+        expectedVersion: version,
+        name: "Loja atualizada",
+        config: config(),
+        active,
+      });
+      expect(saved).toMatchObject({ active, paidFrom: start });
+      version = saved.version;
+    }
+    await deliver(f, id, { ...checkout(), created: start / 1000 - 1 });
+    await deliver(f, id, invoicePaid({ status_transitions: { paid_at: start / 1000 } }));
+    expect(await events(f)).toMatchObject([
+      { state: "ignored", code: "BEFORE_START" },
+      { state: "issued" },
+    ]);
+    expect(await issuances(f)).toHaveLength(1);
+  });
+
   it("começa no segundo de criação e mantém as conexões sem corte", async () => {
     const f = await fixture();
     vi.setSystemTime(NOW + 500);
