@@ -101,7 +101,9 @@ continua disponível e dispensa todos os clientes estrangeiros sem NIF.
 
 Salvar a lista só vale para eventos novos. O histórico continua disponível para
 revisão manual. Para revogar, apague a linha e salve. A troca do segredo de um
-endpoint configurado revoga a lista, pois a conta pode mudar. Uma revogação
+endpoint configurado revoga a lista, pois a conta pode mudar. Salvar o mercado
+Nacional ou a regra geral `not_required` também revoga a lista. O Painel avisa
+antes de salvar essa mudança. Uma revogação
 impede novos envios automáticos que dependam daquela confirmação, mesmo após
 reinclusão. Não desfaz um envio já realizado. A auditoria liga inclusão e
 remoção pelo identificador da confirmação, sem gravar o cliente no log.

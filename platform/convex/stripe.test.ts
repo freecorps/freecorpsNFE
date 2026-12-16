@@ -1109,6 +1109,33 @@ describe("conexão Stripe", () => {
     expect(rotated.config.nifExceptions).toBeUndefined();
   });
 
+  it("checkout sem customer aguarda dados mesmo com id nos detalhes do convidado", async () => {
+    const f = await fixture();
+    const id = await connect(f, { foreignWithoutNif: "hold", nifExceptions: ["cus_A teste"] });
+    const guest = checkout({
+      customer: null,
+      customer_details: { ...checkout().data.object.customer_details, id: "cus_A" },
+    });
+    await deliver(f, id, guest);
+    expect(await events(f)).toMatchObject([{ state: "pending_data", missing: ["nif"] }]);
+    expect(await issuances(f)).toHaveLength(0);
+  });
+
+  it("trocar o segredo revoga e audita as 50 confirmações individualmente", async () => {
+    const f = await fixture();
+    const id = await connect(f, {
+      foreignWithoutNif: "hold",
+      nifExceptions: Array.from({ length: 50 }, (_, i) => `cus_A${i} teste`),
+    });
+    await f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret: SECRET });
+    const rows = await f.t.run((ctx) => ctx.db.query("integrationAudit").collect());
+    const targets = (action: string) =>
+      new Set(rows.filter((row) => row.action === action).map((row) => row.target));
+    const added = targets("stripe.nif_exception_added");
+    expect(added.size).toBe(50);
+    expect(targets("stripe.nif_exception_removed")).toEqual(added);
+  });
+
   it("emite a NFS-e de exportação da fatura paga pelo projeto, uma vez só", async () => {
     const f = await fixture();
     const id = await connect(f);

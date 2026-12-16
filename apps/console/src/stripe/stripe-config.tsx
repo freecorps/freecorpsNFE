@@ -282,6 +282,13 @@ export function ConfigForm({
               onChange={(e) => set("products", e.target.value)}
             />
           </FormField>
+          {connection?.config.nifExceptions?.length &&
+          (!exported || draft.foreignWithoutNif !== "hold") ? (
+            <Callout tone="warning">
+              Ao salvar, você revoga todas as dispensas individuais de NIF desta conexão. Para
+              mantê-las, selecione Exterior ou Os dois e escolha Segurar o evento.
+            </Callout>
+          ) : null}
           {exported ? (
             <div className="ui-field">
               <p className="ui-label" id={`${id}-nif`}>

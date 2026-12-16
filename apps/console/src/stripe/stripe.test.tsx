@@ -170,6 +170,29 @@ describe("passo a passo do Stripe", () => {
 });
 
 describe("configuração da conexão", () => {
+  it("avisa antes de revogar dispensas ocultas ao mudar o mercado ou a política", () => {
+    page([], org, {
+      ...connection,
+      config: {
+        ...connection.config,
+        market: "both",
+        exportActivityCode: "suporte",
+        nifExceptions: ["cus_A real"],
+      },
+    });
+    const warning = /Ao salvar, você revoga todas as dispensas individuais/;
+    expect(screen.queryByText(warning)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /^Nacional/ }));
+    expect(screen.getByText(warning)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^Os dois/ }));
+    expect(screen.queryByText(warning)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /Emitir como “NIF não exigido”/ }));
+    expect(screen.getByText(warning)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^Segurar o evento/ }));
+    expect(screen.queryByText(warning)).toBeNull();
+    expect(screen.getByDisplayValue("cus_A real")).toBeTruthy();
+  });
+
   it("confirma a dispensa individual só no modo de espera e permite removê-la", async () => {
     state.mutate.mockResolvedValue({});
     page();
