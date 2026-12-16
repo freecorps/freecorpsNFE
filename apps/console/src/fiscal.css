@@ -17,6 +17,13 @@
     flex: 1 1 320px;
     max-width: 480px;
   }
+  @media (pointer: coarse) {
+    .fiscal-context__aside > .ui-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--control-h);
+    }
+  }
   .fiscal-context__aside {
     display: flex;
     flex-wrap: wrap;

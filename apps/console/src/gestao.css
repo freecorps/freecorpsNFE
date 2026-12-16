@@ -841,6 +841,18 @@
     gap: var(--space-3);
     font-size: var(--text-sm);
   }
+  @media (pointer: coarse) {
+    .ops-audit__actions {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    .ops-audit__actions > .ui-link,
+    .ops-audit__toggle {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--control-h);
+    }
+  }
   .ops-audit__toggle {
     display: inline-flex;
     align-items: center;

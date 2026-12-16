@@ -189,7 +189,18 @@
 @media (pointer: coarse), (max-width: 640px) {
   :root {
     --control-h: 44px;
+  }
+}
+
+@media (max-width: 640px) and (not (pointer: coarse)) {
+  :root {
     --control-h-sm: 36px;
+  }
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-h-sm: var(--control-h);
   }
 }
 

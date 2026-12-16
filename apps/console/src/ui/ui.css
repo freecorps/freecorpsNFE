@@ -229,6 +229,11 @@
     text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
     text-underline-offset: 3px;
   }
+  @media (pointer: coarse) {
+    .ui-button--link {
+      min-height: var(--control-h);
+    }
+  }
   .ui-button--link:not(:disabled):hover {
     text-decoration-color: currentColor;
   }
@@ -761,6 +766,13 @@
     flex-wrap: wrap;
     gap: var(--space-2);
     margin-top: var(--space-3);
+  }
+  @media (pointer: coarse) {
+    .ui-callout__actions > .ui-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--control-h);
+    }
   }
 
   /* ---------------------------------------------------------------- Aviso de conexão */
