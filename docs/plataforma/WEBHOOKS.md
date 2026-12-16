@@ -313,9 +313,14 @@ O Workpool executa até quatro entregas simultâneas no deployment. Cada destino
 cadastrado pode ter até duas entregas no Workpool, incluindo as que ainda
 aguardam execução (#810). As demais esperam fora dele, sem consumir tentativa
 nem recuperação. Quando uma vaga é liberada, entra a entrega do destino que
-está pronta há mais tempo. Assim, mesmo que um receptor leve os 15 segundos
-de cada tentativa sem responder, sobram duas vagas para outros destinos.
-O limite vale por cadastro, inclusive quando vários apontam para a mesma URL.
+está pronta há mais tempo.
+
+Um único destino lento deixa duas vagas para os demais, mesmo que cada
+tentativa leve 15 segundos. O limite vale por cadastro, inclusive quando
+vários apontam para a mesma URL. Não há reserva por organização. Dois
+destinos lentos da mesma organização podem ocupar as quatro vagas. Nesse
+caso, uma entrega de um terceiro destino que ainda tem vaga no seu limite
+entra no Workpool e aguarda uma vaga global para executar.
 
 Há até três reenvios manuais, cada um auditado e idempotente pela chave e
 geração esperada. Podem reenviar inclusive uma entrega confirmada, avisando
