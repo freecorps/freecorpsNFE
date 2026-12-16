@@ -338,12 +338,17 @@ export function Billing({
   const canManage = org.role === "owner" || org.role === "admin";
   const refreshCard = useEffectEvent(async (organizationId: typeof org.id) => {
     setMessage("Conferindo o pagamento com o Stripe…");
-    const error = await action.run(() => refresh({ organizationId }), { quiet: true });
-    setMessage(
-      error
-        ? "Não foi possível conferir o pagamento. Use Conferir pagamento para tentar novamente."
-        : "",
-    );
+    await action.run(async (current) => {
+      try {
+        await refresh({ organizationId });
+        if (current()) setMessage("");
+      } catch {
+        if (current())
+          setMessage(
+            "Não foi possível conferir o pagamento. Use Conferir pagamento para tentar novamente.",
+          );
+      }
+    });
   });
   const returned = useRef(false);
   // The return from Stripe proves nothing: it only asks the server to read Stripe again.

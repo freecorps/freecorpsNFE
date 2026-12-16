@@ -1584,7 +1584,16 @@ mesmo com `billing:closureStopFailures` vazio durante as retentativas.
 Foi preciso cancelar pelo CLI no sandbox e repetir a ação de encerramento
 da cobrança. Confirmamos as duas assinaturas canceladas no Stripe antes
 de remover os relógios, o endpoint e os segredos da validação.
-O cancelamento pela chave restrita ainda precisa ser demonstrado.
+A chave não tinha a permissão de escrita em Subscriptions
+(`subscription_write`). Depois de habilitá-la, repetimos a prova com
+uma nova organização de validação e uma assinatura Essencial ativa.
+O proprietário pediu o encerramento por `organizationClosure:close`.
+Sem intervenção manual, o Stripe cancelou a assinatura e o Convex processou
+`customer.subscription.deleted`, sem assinatura corrente nem falha de
+encerramento. Restauramos a janela de admissão e removemos o endpoint e os
+segredos temporários. Na produção, a chave do deployment recebeu
+`404 resource_missing` ao consultar e pedir o cancelamento de um identificador
+fictício. Nenhuma assinatura real foi alterada.
 
 O Stripe gerou links de recibo. O cliente do Checkout usou um endereço
 sintético sem entrega e o do relógio não tinha e-mail. A prova não comprova
