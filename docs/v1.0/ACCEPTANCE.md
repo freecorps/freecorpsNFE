@@ -45,6 +45,9 @@ Em 21/10, a publicação executou no Blacksmith e a caixa de privacidade foi ati
 Em webhooks, o Painel, a REST e o SDK permitem [reenviar uma entrega em
 espera](../plataforma/WEBHOOKS.md) (`retry_wait`). O novo ciclo substitui
 a tentativa agendada e conta no limite de três reenvios por entrega (#809).
+Das quatro vagas globais de webhook, cada destino pode ocupar até duas
+(#810). A entrega a outra organização com dois envios sem resposta tem prova
+em `platform/convex/webhooks.test.ts` com relógio e transporte simulados.
 
 A [consulta pública de cobertura da NFS-e](https://nfe.freecorps.com.br/docs/cobertura-nfse)
 mostra a previsão por município na data da planilha. A aceitação usa a

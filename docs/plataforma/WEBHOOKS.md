@@ -307,11 +307,15 @@ do despacho, a recuperação pergunta ao Workpool pelo trabalho, e enquanto ele
 está pendente ou rodando apenas confere de novo dois minutos depois, sem
 limite de vezes (#802). Só o
 trabalho que terminou sem reivindicar a entrega conta como perdido e volta a
-ser agendado. O Workpool de webhook existente limita a concorrência a quatro
-actions, para o deployment inteiro. Um receptor que não responde ocupa uma vaga
-por até 15 segundos em cada uma das 16 tentativas, ao longo do dia; com muitos
-eventos para ele, as entregas das outras organizações esperam mais na fila, sem
-falhar por isso.
+ser agendado.
+
+O Workpool executa até quatro entregas simultâneas no deployment. Cada destino
+cadastrado pode ter até duas entregas no Workpool, incluindo as que ainda
+aguardam execução (#810). As demais esperam fora dele, sem consumir tentativa
+nem recuperação. Quando uma vaga é liberada, entra a entrega do destino que
+está pronta há mais tempo. Assim, mesmo que um receptor leve os 15 segundos
+de cada tentativa sem responder, sobram duas vagas para outros destinos.
+O limite vale por cadastro, inclusive quando vários apontam para a mesma URL.
 
 Há até três reenvios manuais, cada um auditado e idempotente pela chave e
 geração esperada. Podem reenviar inclusive uma entrega confirmada, avisando

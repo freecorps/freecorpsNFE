@@ -37,6 +37,38 @@ export const expireSecret = internalMutation({
     return null;
   },
 });
+const ENDPOINT_SLOTS = 2;
+function endpointQueue(ctx: MutationCtx, d: Doc<"webhookDeliveries">, state: "waiting" | "active") {
+  return ctx.db
+    .query("webhookDeliveries")
+    .withIndex("by_endpointId_and_poolState_and_nextAttemptAt", (q) =>
+      q.eq("endpointId", d.endpointId).eq("poolState", state),
+    );
+}
+async function deferIfFull(ctx: MutationCtx, d: Doc<"webhookDeliveries">) {
+  const active = await endpointQueue(ctx, d, "active").take(ENDPOINT_SLOTS);
+  if (active.length < ENDPOINT_SLOTS) return false;
+  await ctx.db.patch("webhookDeliveries", d._id, { poolState: "waiting", workId: undefined });
+  return true;
+}
+async function enqueue(ctx: MutationCtx, d: Doc<"webhookDeliveries">) {
+  const args = { deliveryId: d._id, generation: d.generation };
+  const workId = await pools.webhook.enqueueAction(ctx, internal.webhookWorker.run, args, {
+    retry: false,
+  });
+  await ctx.db.patch("webhookDeliveries", d._id, { workId, poolState: "active" });
+  await ctx.scheduler.runAfter(LEASE_MS * 2, internal.webhookDelivery.recover, args);
+}
+// A vaga inclui o tempo na fila do Workpool. Ao sair, passe-a à entrega pronta
+// mais antiga na mesma transação, sem reagendar toda a fila do destino.
+export async function releaseWebhookSlot(ctx: MutationCtx, d: Doc<"webhookDeliveries">) {
+  if (!d.poolState) return;
+  await ctx.db.patch("webhookDeliveries", d._id, { poolState: undefined, workId: undefined });
+  if (d.poolState === "active") {
+    const next = await endpointQueue(ctx, d, "waiting").first();
+    if (next) await enqueue(ctx, next);
+  }
+}
 export const dispatch = internalMutation({
   args: deliveryArgs,
   returns: v.null(),
@@ -44,16 +76,13 @@ export const dispatch = internalMutation({
     const d = await ctx.db.get("webhookDeliveries", args.deliveryId);
     if (
       !d ||
+      d.poolState ||
       d.generation !== args.generation ||
       !["queued", "retry_wait"].includes(d.state) ||
       d.nextAttemptAt > Date.now()
     )
       return null;
-    const workId = await pools.webhook.enqueueAction(ctx, internal.webhookWorker.run, args, {
-      retry: false,
-    });
-    await ctx.db.patch("webhookDeliveries", d._id, { workId });
-    await ctx.scheduler.runAfter(LEASE_MS * 2, internal.webhookDelivery.recover, args);
+    if (!(await deferIfFull(ctx, d))) await enqueue(ctx, d);
     return null;
   },
 });
@@ -71,11 +100,14 @@ export const claim = internalMutation({
     const d = await ctx.db.get("webhookDeliveries", args.deliveryId);
     if (
       !d ||
+      d.poolState === "waiting" ||
       d.generation !== args.generation ||
       !["queued", "retry_wait"].includes(d.state) ||
       d.nextAttemptAt > Date.now()
     )
       return null;
+    // Trabalhos já no Workpool antes da publicação ainda chegam sem reserva.
+    if (!d.poolState && (await deferIfFull(ctx, d))) return null;
     const e = await ctx.db.get("webhookEndpoints", d.endpointId),
       event = await ctx.db.get("outboxEvents", d.eventId);
     const code =
@@ -85,10 +117,12 @@ export const claim = internalMutation({
           ? "DELIVERY_DISABLED"
           : undefined;
     if (code) {
+      await releaseWebhookSlot(ctx, d);
       await ctx.db.patch("webhookDeliveries", d._id, { state: "paused", code });
       return null;
     }
     if (d.cycleAttempts >= MAX_ATTEMPTS) {
+      await releaseWebhookSlot(ctx, d);
       await ctx.db.patch("webhookDeliveries", d._id, {
         state: "failed",
         code: "ATTEMPTS_EXHAUSTED",
@@ -101,10 +135,12 @@ export const claim = internalMutation({
     } catch (error) {
       const code = usageError(error);
       if (!code) throw error;
+      await releaseWebhookSlot(ctx, d);
       await ctx.db.patch("webhookDeliveries", d._id, { state: "paused", code });
       return null;
     }
     if (!(await acquireUsageLease(ctx, e!.organizationId, String(d._id), leaseUntil))) {
+      await releaseWebhookSlot(ctx, d);
       const nextAttemptAt = Date.now() + 1000;
       await ctx.db.patch("webhookDeliveries", d._id, { nextAttemptAt });
       await ctx.scheduler.runAt(nextAttemptAt, internal.webhookDelivery.dispatch, args);
@@ -122,6 +158,7 @@ export const claim = internalMutation({
     );
     await ctx.db.patch("webhookDeliveries", d._id, {
       state: "running",
+      poolState: "active",
       attempts: d.attempts + 1,
       cycleAttempts: d.cycleAttempts + 1,
       leaseUntil,
@@ -141,6 +178,7 @@ async function finishAttempt(
   d: Doc<"webhookDeliveries">,
   fields: { code: string; httpStatus?: number; durationMs?: number; response?: string },
 ) {
+  await releaseWebhookSlot(ctx, d);
   const endpoint = await ctx.db.get("webhookEndpoints", d.endpointId);
   if (endpoint) await releaseUsageLease(ctx, endpoint.organizationId, String(d._id));
   const attempt = await ctx.db
@@ -264,7 +302,7 @@ export const recover = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const d = await ctx.db.get("webhookDeliveries", args.deliveryId);
-    if (!d || d.generation !== args.generation) return null;
+    if (!d || d.generation !== args.generation || d.poolState === "waiting") return null;
     if (d.state === "running" && d.leaseUntil <= Date.now())
       await retry(ctx, d, { code: "DELIVERY_UNCERTAIN" });
     else if (

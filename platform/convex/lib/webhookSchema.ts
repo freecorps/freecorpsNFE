@@ -86,8 +86,14 @@ export const webhookTables = {
     recoveries: v.optional(v.number()),
     /** The Workpool job of the last dispatch: `recover` asks it whether the attempt is lost. */
     workId: v.optional(vWorkId),
+    poolState: v.optional(v.union(v.literal("waiting"), v.literal("active"))),
   })
     .index("by_endpointId", ["endpointId"])
+    .index("by_endpointId_and_poolState_and_nextAttemptAt", [
+      "endpointId",
+      "poolState",
+      "nextAttemptAt",
+    ])
     .index("by_endpointId_and_state_and_createdAt", ["endpointId", "state", "createdAt"])
     // Read by `operatorSummary.stopped` (#679) and reserved for a redelivery sweep. Recreating it
     // later would require a backfill of the whole table, so it stays declared.
