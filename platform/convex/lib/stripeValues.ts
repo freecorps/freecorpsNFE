@@ -46,6 +46,7 @@ export const stripeConnectionConfig = v.object({
   invoices: v.boolean(),
   checkouts: v.boolean(),
   foreignWithoutNif: stripeForeignWithoutNif,
+  nifExceptions: v.optional(v.array(v.string())),
   refundPolicy: stripeRefundPolicy,
   /**
    * Scope of a Stripe account shared by more than one application (#745): the `prod_…` ids whose

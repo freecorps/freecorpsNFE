@@ -153,6 +153,7 @@ export async function requestIssuance(
   input: IssuanceInput,
   keyHash?: string,
   connectionId?: Id<"stripeConnections">,
+  stripeNifGrant?: string,
 ): Promise<{ reused: boolean; issuance: IssuanceView }> {
   const scope = scopeOf(scopeArgs);
   const actor = await issuanceAccess(ctx, scope, "issue", keyHash, connectionId);
@@ -218,6 +219,7 @@ export async function requestIssuance(
       key: idempotencyKey,
       request,
       task: issueTask,
+      ...(stripeNifGrant ? { stripeNifGrant } : {}),
       ...(certificate ? { certificate } : {}),
     },
   );

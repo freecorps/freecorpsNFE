@@ -62,6 +62,7 @@ export const reserve = internalMutation({
     keyHash: v.optional(v.string()),
     /** A Stripe connection (ADR 0006) asking under its project's grant, never with a key. */
     connectionId: v.optional(v.id("stripeConnections")),
+    stripeNifGrant: v.optional(v.string()),
     key: v.string(),
     request: v.string(),
     // Domain ingress may pin a mutable resource for execution while retaining the caller's stable request identity.
@@ -157,7 +158,7 @@ export const reserve = internalMutation({
       ...(key
         ? { sourceKeyId: key._id }
         : connection
-          ? { sourceStripeConnectionId: connection._id }
+          ? { sourceStripeConnectionId: connection._id, stripeNifGrant: args.stripeNifGrant }
           : human!),
       projectEpoch: project.accessEpoch,
       grantEpoch: grant.accessEpoch,

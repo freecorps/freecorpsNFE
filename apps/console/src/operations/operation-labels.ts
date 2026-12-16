@@ -40,6 +40,8 @@ const actions: Record<string, string> = {
   "key.rotated": "Chave de API rotacionada",
   "stripe.connection_created": "Conexão com o Stripe criada",
   "stripe.connection_updated": "Conexão com o Stripe atualizada",
+  "stripe.nif_exception_added": "Dispensa de NIF confirmada no Stripe",
+  "stripe.nif_exception_removed": "Dispensa de NIF revogada no Stripe",
   "stripe.connection_disabled": "Conexão com o Stripe desativada",
   "stripe.secret_set": "Segredo do Stripe configurado",
   "webhook.created": "Webhook criado",

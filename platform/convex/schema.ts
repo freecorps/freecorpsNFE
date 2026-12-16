@@ -105,6 +105,7 @@ export default defineSchema({
     sourceMembershipId: v.optional(v.id("memberships")),
     /** Stripe connection that asked (ADR 0006); the third source beside keys and members. */
     sourceStripeConnectionId: v.optional(v.id("stripeConnections")),
+    stripeNifGrant: v.optional(v.string()),
     /**
      * The company's fiscal capture release (ADR 0007, §4): the source of the automatic queries
      * of a production capture started in the console, after the first one, and of their

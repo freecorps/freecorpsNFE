@@ -176,10 +176,58 @@ async function validateConfig(
       invoices: config.invoices,
       checkouts: config.checkouts,
       foreignWithoutNif: config.foreignWithoutNif,
+      ...(config.nifExceptions?.length ? { nifExceptions: config.nifExceptions } : {}),
       refundPolicy: config.refundPolicy,
       ...(products.length ? { products } : {}),
     },
   };
+}
+
+// A fresh, opaque grant per inclusion prevents a removal followed by a new confirmation
+// from reactivating old work. Audit both ends without copying customer data into the log.
+async function confirmNifExceptions(
+  ctx: MutationCtx,
+  project: Doc<"projects">,
+  actor: string,
+  connection: Doc<"stripeConnections">,
+  config: StripeConnectionConfig,
+) {
+  const keys = config.nifExceptions ?? [];
+  if (
+    keys.length > 50 ||
+    new Set(keys).size !== keys.length ||
+    (keys.length && (config.market === "domestic" || config.foreignWithoutNif !== "hold")) ||
+    keys.some(
+      (key) =>
+        !/^cus_[A-Za-z0-9]{1,251} (real|teste)( acct_[A-Za-z0-9]{1,250})?$/.test(key) ||
+        (connection.environment === "production" && key.split(" ")[1] !== "real"),
+    )
+  )
+    deny("STRIPE_NIF_EXCEPTIONS_INVALID");
+  const before = connection.nifGrants ?? {};
+  const after: Record<string, string> = {};
+  for (const key of keys) {
+    const grant = before[key] ?? crypto.randomUUID();
+    after[key] = grant;
+    if (!before[key])
+      await integrationAudit(
+        ctx,
+        project,
+        actor,
+        "stripe.nif_exception_added",
+        `${connection._id}:${grant}`,
+      );
+  }
+  for (const [key, grant] of Object.entries(before))
+    if (!after[key])
+      await integrationAudit(
+        ctx,
+        project,
+        actor,
+        "stripe.nif_exception_removed",
+        `${connection._id}:${grant}`,
+      );
+  return keys.length ? after : undefined;
 }
 
 export const listConnections = query({
@@ -265,6 +313,17 @@ export const createConnection = mutation({
       createdAt: now,
       updatedAt: now,
     });
+    if (fields.config.nifExceptions) {
+      const connection = (await ctx.db.get("stripeConnections", id))!;
+      const nifGrants = await confirmNifExceptions(
+        ctx,
+        project,
+        user._id,
+        connection,
+        fields.config,
+      );
+      await ctx.db.patch("stripeConnections", id, { nifGrants });
+    }
     await integrationAudit(ctx, project, user._id, "stripe.connection_created", id);
     return view((await ctx.db.get("stripeConnections", id))!);
   },
@@ -338,6 +397,7 @@ export const updateConnection = mutation({
     // Saving re-pins the grant in force: whoever saves vouches for the connection again.
     await ctx.db.patch("stripeConnections", connection._id, {
       ...fields,
+      nifGrants: await confirmNifExceptions(ctx, project, user._id, connection, fields.config),
       active: args.active,
       projectEpoch: project.accessEpoch,
       grantEpoch: grant.accessEpoch,
@@ -369,10 +429,22 @@ export const setSigningSecret = mutation({
     const now = Date.now();
     await ctx.db.patch("stripeConnections", connection._id, {
       secret: await encryptSecret(secret, `stripe:${connection._id}`),
+      // A new endpoint can belong to another direct account. Require fresh confirmation.
+      ...(connection.secret && connection.nifGrants
+        ? {
+            config: { ...connection.config, nifExceptions: undefined },
+            nifGrants: await confirmNifExceptions(ctx, project, user._id, connection, {
+              ...connection.config,
+              nifExceptions: undefined,
+            }),
+            version: connection.version + 1,
+          }
+        : {}),
       secretSetAt: now,
+      endpointRevision: crypto.randomUUID(),
       lastFailureAt: undefined,
       lastFailureCode: undefined,
-      // Not a configuration change: `version` stays, so an open draft of the form still saves.
+      // Without grants the open configuration draft remains valid.
       updatedAt: now,
     });
     await integrationAudit(ctx, project, user._id, "stripe.secret_set", connection._id);
@@ -563,12 +635,23 @@ export const retryEvent = mutation({
 
 export const webhookTarget = internalQuery({
   args: { connectionId: v.string() },
-  returns: v.union(v.object({ id: v.id("stripeConnections"), secret: v.string() }), v.null()),
+  returns: v.union(
+    v.object({
+      id: v.id("stripeConnections"),
+      secret: v.string(),
+      endpointRevision: v.optional(v.string()),
+    }),
+    v.null(),
+  ),
   handler: async (ctx, args) => {
     const id = ctx.db.normalizeId("stripeConnections", args.connectionId);
     const connection = id ? await ctx.db.get("stripeConnections", id) : null;
     if (!connection) return null;
-    return { id: connection._id, secret: connection.secret };
+    return {
+      id: connection._id,
+      secret: connection.secret,
+      endpointRevision: connection.endpointRevision,
+    };
   },
 });
 
@@ -617,6 +700,8 @@ export const record = internalMutation({
     stripeEventId: v.string(),
     type: v.string(),
     livemode: v.boolean(),
+    nifKey: v.optional(v.string()),
+    endpointRevision: v.optional(v.string()),
     reading,
   },
   returns: v.id("stripeEvents"),
@@ -635,6 +720,8 @@ async function recordEvent(
     stripeEventId: string;
     type: string;
     livemode: boolean;
+    nifKey?: string;
+    endpointRevision?: string;
     reading: Infer<typeof reading>;
   },
 ): Promise<{ eventId: Id<"stripeEvents">; next: "issue" | "cancel" | null }> {
@@ -770,7 +857,15 @@ async function recordEvent(
     )
       await ctx.db.patch("stripeConnections", connection._id, { unlinkedInvoiceAt: now });
     return {
-      eventId: await ctx.db.insert("stripeEvents", { ...base, ...keys, state: "queued" }),
+      eventId: await ctx.db.insert("stripeEvents", {
+        ...base,
+        ...keys,
+        state: "queued",
+        nifGrant:
+          args.nifKey && args.endpointRevision === connection.endpointRevision
+            ? connection.nifGrants?.[args.nifKey]
+            : undefined,
+      }),
       next: "issue" as const,
     };
   }
@@ -1025,8 +1120,14 @@ export const issueEvent = internalMutation({
     // reads the same profile in this transaction, so the two never disagree.
     const profile = await nfseProfileOf(ctx, connection.companyId);
     const byInvoice = !!profile && exchangeRuleIn(profile).reference === "invoice";
+    const useGrant =
+      event.nifGrant &&
+      !event.taker &&
+      Object.values(connection.nifGrants ?? {}).includes(event.nifGrant);
     const plan = planIssuance({
-      config: connection.config,
+      config: useGrant
+        ? { ...connection.config, foreignWithoutNif: "not_required" }
+        : connection.config,
       charge: event.charge,
       ...(municipalityCode ? { municipalityCode } : {}),
       ...(event.taker ? { taker: event.taker } : {}),
@@ -1063,6 +1164,9 @@ export const issueEvent = internalMutation({
       plan.input,
       undefined,
       connection._id,
+      useGrant && plan.input.taker.kind === "foreign" && plan.input.taker.nifAbsence === 2
+        ? event.nifGrant
+        : undefined,
     );
     await ctx.db.patch("stripeEvents", event._id, {
       state: "issued",

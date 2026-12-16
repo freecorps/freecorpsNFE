@@ -167,7 +167,7 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
     });
   }
   const state = connection.secretSetAt
-    ? `Configurado em ${formatDateTime(connection.secretSetAt)}.`
+    ? `Configurado em ${formatDateTime(connection.secretSetAt)}.${connection.config.nifExceptions?.length ? " Ao salvar outro segredo, você revoga as dispensas de NIF desta conexão." : ""}`
     : "Ainda não configurado.";
   if (!manager)
     return (
