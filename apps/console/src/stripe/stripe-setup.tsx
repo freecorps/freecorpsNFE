@@ -7,12 +7,17 @@ import { useAsyncAction } from "../lib/async-action";
 import { apiOrigin } from "../lib/api-origin";
 import { CopyButton } from "../projects/integration-controls";
 import { formatBrasiliaInstant, formatDateTime } from "../lib/format";
-import { modeLabel } from "./stripe-config";
 import { Button } from "../ui/button";
 import { Disclosure } from "../ui/disclosure";
 import { Checkbox, FormField, Input, controlProps } from "../ui/form";
 import { Callout, Card, StatusBadge } from "../ui/layout";
-import { connectionStatus, stripeError, type Config, type Connection } from "./stripe-shared";
+import {
+  connectionStatus,
+  modeLabel,
+  stripeError,
+  type Config,
+  type Connection,
+} from "./stripe-shared";
 
 // Setup guide: the steps in the Stripe dashboard, the signing secret and the data the charge
 // must carry.
@@ -47,7 +52,7 @@ export function SetupGuide({
 }: {
   connection: Connection;
   manager: boolean;
-  companyName?: string;
+  companyName: string;
 }) {
   const status = connectionStatus(connection);
   const url = stripeWebhookUrl(connection.id);
@@ -59,7 +64,7 @@ export function SetupGuide({
         <div>
           <h3>Confira a empresa e as cobranças</h3>
           <p>
-            <strong>{companyName ?? "Empresa sem concessão"}</strong> · {modeLabel(connection)}
+            <strong>{companyName}</strong> · {modeLabel(config)}
             {config.domesticActivityCode
               ? ` · atividade nacional ${config.domesticActivityCode}`
               : ""}
@@ -177,6 +182,7 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
   const { busy, error, run } = useAsyncAction(stripeError);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!event.currentTarget.reportValidity()) return;
     setNotice("");
     await run(() => setSecret({ connectionId: connection.id, secret: value }), {
       done: () => {

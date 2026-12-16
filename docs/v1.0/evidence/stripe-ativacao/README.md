@@ -2,7 +2,8 @@
 
 O Chromium abriu o guia isolado com empresa e conexão sintéticas, sem sessão
 autenticada, com gravação simulada. O guia usa a versão Git `9656eae9` do
-arquivo `stripe-setup.tsx`. Nas oito combinações abaixo, a largura do documento
+arquivo `stripe-setup.tsx`. A repetição com a versão `17303673` produziu
+as mesmas oito imagens, pixel a pixel. A largura do documento
 coincidiu com a da janela e o axe não apontou violações no guia. A medição
 também passou com o componente anterior da base `76889b69`. No celular,
 a URL tem rolagem dentro do próprio bloco e botão de cópia.

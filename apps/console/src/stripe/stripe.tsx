@@ -288,7 +288,14 @@ function ConnectionDetail({
   const update = useMutation(api.stripe.updateConnection);
   return (
     <div className="gestao-stack">
-      <SetupGuide connection={connection} manager={manager} companyName={grant?.name} />
+      {grant ? (
+        <SetupGuide connection={connection} manager={manager} companyName={grant.name} />
+      ) : (
+        <Callout tone="warning">
+          A empresa desta conexão não está mais concedida ao projeto. A conexão não emite até a
+          concessão voltar e alguém salvar a configuração de novo.
+        </Callout>
+      )}
       <DataGuide market={connection.config.market} />
       <Card
         title="Configuração"
@@ -299,12 +306,6 @@ function ConnectionDetail({
           </StatusBadge>
         }
       >
-        {grant ? null : (
-          <Callout tone="warning">
-            A empresa desta conexão não está mais concedida ao projeto. A conexão não emite até a
-            concessão voltar e alguém salvar a configuração de novo.
-          </Callout>
-        )}
         <ErrorBoundary
           resetKey={`${connection.id}:${connection.version}`}
           fallback={<Feedback error="Não foi possível carregar o perfil NFS-e da empresa." />}

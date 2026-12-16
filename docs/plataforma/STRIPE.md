@@ -65,8 +65,10 @@ Passos no console (Projeto → Stripe):
    modalidade e produtos e usar o endpoint e o segredo do modo real. Eventos
    de teste são ignorados. Acompanhar a autorização da primeira venda real
    pela DPS. O Painel pede confirmação ao salvar o primeiro segredo de uma
-   conexão ativa de Produção ou reativar uma que já tem segredo. Essa
-   confirmação é local ao formulário. O teste no Sandbox é recomendado e
+   conexão ativa de Produção ou marcar “Conexão ativa” em uma conexão
+   desativada que já tem segredo. A confirmação é local ao formulário.
+   Sem concessão da empresa ao projeto, o Painel substitui o guia de
+   ativação por um aviso. O teste no Sandbox é recomendado e
    as condições de emissão da empresa continuam valendo no servidor.
 
    O guia considera apenas entregas e falhas desde a configuração do segredo

@@ -128,6 +128,36 @@ export function connectionStatus(
   };
 }
 
+export const modes = [
+  [
+    "all",
+    "Faturas e Checkout avulso",
+    "Inclui assinaturas, faturas avulsas e compras pelo Checkout.",
+  ],
+  [
+    "subscriptions",
+    "Só assinaturas",
+    "Faturas pagas com identificação da assinatura, inclusive renovações.",
+  ],
+  [
+    "invoices",
+    "Todas as faturas",
+    "Inclui assinaturas e faturas avulsas, mesmo as geradas pelo Checkout.",
+  ],
+  ["checkouts", "Só Checkout avulso", "Compras pagas no Checkout, sem assinaturas."],
+] as const;
+
+export function modeOf(c?: Config): (typeof modes)[number][0] {
+  if (!c || (c.invoices && c.checkouts)) return "all";
+  if (c.subscriptionsOnly) return "subscriptions";
+  return c.invoices ? "invoices" : "checkouts";
+}
+
+export function modeLabel(config: Config) {
+  const mode = modeOf(config);
+  return modes.find(([value]) => value === mode)?.[1];
+}
+
 export const marketLabels: Record<Config["market"], string> = {
   domestic: "Nacional",
   export: "Exterior",
