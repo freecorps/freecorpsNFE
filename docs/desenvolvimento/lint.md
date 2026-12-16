@@ -250,6 +250,11 @@ namespace (`import * as p from "node:process"; p.env`).
 
 ## require-suppression-reason
 
+Em `apps/console/src`, a regra recusa a supressão de `exhaustive-deps`,
+inclusive por uma diretiva que desliga todas as regras. Prefira dependências
+primitivas ou estáveis. Quando só uma nova solicitação deve mover o foco,
+`useFocusOnRequest` usa `useEffectEvent` para consultar os campos atuais.
+
 Toda supressão diz por quê:
 
 - `eslint-disable`, `eslint-disable-line`, `eslint-disable-next-line` e as

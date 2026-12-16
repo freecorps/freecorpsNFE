@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useFocusOnRequest } from "../lib/field";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
 import { nfseProfileArgs } from "../lib/page-queries";
@@ -294,16 +295,15 @@ function DraftForm({
   const byInvoice = invoiceDateUsed(draft, profile);
   const exchangeDate = byInvoice ? draft.invoiceDate : draft.issueDate;
 
-  useEffect(() => {
-    if (!focus || busy) return;
+  useFocusOnRequest(busy ? null : (focus?.n ?? null), () => {
+    if (!focus) return;
     const id = targets.find(([field]) => field === focus.field)?.[1];
     const element = id ? document.getElementById(id) : null;
     const target = element && !(element as HTMLInputElement).disabled ? element : reasonRef.current;
     // Centered, so the label above the field stays in view.
     target?.focus({ preventScroll: true });
     target?.scrollIntoView?.({ block: "center" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `targets` follows the draft; only a new focus request moves the focus.
-  }, [focus, busy]);
+  });
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

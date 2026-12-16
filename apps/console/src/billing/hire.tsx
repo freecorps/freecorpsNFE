@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useAction } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -42,13 +42,12 @@ export function HirePage({ org, contextKey }: { org: Organization; contextKey: s
   };
   const { plano, ciclo } = planSearch(search);
   const navigate = useNavigate();
-  const params = { organizationSlug: org.slug };
+  const params = useMemo(() => ({ organizationSlug: org.slug }), [org.slug]);
   // Without a known plan there is nothing to contract here: Uso e plano offers every plan.
   useEffect(() => {
     if (!plano)
       void navigate({ to: "/app/$organizationSlug/usage", params, search: {}, replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `params` is rebuilt from the slug on every render.
-  }, [plano, navigate, org.slug]);
+  }, [plano, navigate, params]);
   if (!plano) return null;
   const back: Back =
     search.cobranca === "retorno" || search.cobranca === "cancelado" ? search.cobranca : undefined;
@@ -120,28 +119,29 @@ export function Hire({
   const action = useAsyncAction(failure);
   const navigate = useNavigate();
   const key = useRef<string | null>(null);
-  const params = { organizationSlug: org.slug };
+  const params = useMemo(() => ({ organizationSlug: org.slug }), [org.slug]);
   const { live, current } = cardState(data);
   const name = planName(tier, cycle);
   const waiting = back === "retorno";
 
   // The return proves nothing: it only asks the server to read Stripe again, once per visit.
+  const refreshCard = useEffectEvent((organizationId: typeof org.id) =>
+    refresh({ organizationId }).catch(() => undefined),
+  );
   const asked = useRef(false);
   useEffect(() => {
     if (!waiting || asked.current || !data.card) return;
     asked.current = true;
     // In the background, outside `action`: the button stays free, and a failure only leaves the
     // page waiting for the subscription, as before the request.
-    refresh({ organizationId: org.id }).catch(() => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Once per visit: `refresh` changes identity on every render.
+    void refreshCard(org.id);
   }, [waiting, data.card, org.id]);
   // The paid plan confirmed by Stripe: Uso e plano shows it, with the subscription in Cobrança.
   const confirmed = waiting && !!current;
   useEffect(() => {
     if (confirmed)
       void navigate({ to: "/app/$organizationSlug/usage", params, search: {}, replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `params` is rebuilt from the slug on every render.
-  }, [confirmed, navigate, org.slug]);
+  }, [confirmed, navigate, params]);
 
   const usage = (
     <Link

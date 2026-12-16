@@ -670,10 +670,10 @@ export function AppShell({
     () => ({ collapsed, toggleSidebar, openShortcuts }),
     [collapsed, toggleSidebar, openShortcuts],
   );
+  const destinationOrg = organization?.org;
   const destinations = useMemo(
-    () => (organization ? organizationDestinations(organization.org) : []),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `organization` is rebuilt each render; the org object is what matters.
-    [organization?.org],
+    () => (destinationOrg ? organizationDestinations(destinationOrg) : []),
+    [destinationOrg],
   );
   // The menu's pages download while the browser is idle, one at a time and in the menu's order,
   // so the first tap on each opens it without its chunk on the way (#605). They start after the

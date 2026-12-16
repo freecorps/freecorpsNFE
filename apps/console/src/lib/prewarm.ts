@@ -1,6 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 import { useConvex } from "convex/react";
-import type { FunctionArgs, FunctionReference } from "convex/server";
+import { getFunctionName, type FunctionArgs, type FunctionReference } from "convex/server";
 import { convexToJson, type Value } from "convex/values";
 /**
  * Asks for a query a component below will subscribe to once another answer arrives (the list
@@ -16,8 +16,11 @@ export function usePrewarm<Query extends FunctionReference<"query">>(
 ) {
   const convex = useConvex();
   const key = args === "skip" ? null : JSON.stringify(convexToJson(args as Value));
-  useEffect(() => {
+  const name = getFunctionName(query);
+  const prewarm = useEffectEvent(() => {
     if (args !== "skip") convex.prewarmQuery({ query, args });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- The serialized arguments identify the query; a new object with the same ones is the same.
-  }, [convex, query, key]);
+  });
+  useEffect(() => {
+    prewarm();
+  }, [convex, name, key]);
 }

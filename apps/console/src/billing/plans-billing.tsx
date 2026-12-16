@@ -1,5 +1,5 @@
 import { messageForError } from "../lib/errors";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { useServerClock, useSettled } from "../lib/product-components";
 import { billingOverviewArgs, usageAsOf } from "../lib/page-queries";
@@ -336,6 +336,9 @@ export function Billing({
     });
   }
   const canManage = org.role === "owner" || org.role === "admin";
+  const refreshCard = useEffectEvent((organizationId: typeof org.id) =>
+    action.run(() => refresh({ organizationId }), { quiet: true }),
+  );
   const returned = useRef(false);
   // The return from Stripe proves nothing: it only asks the server to read Stripe again.
   useEffect(() => {
@@ -345,8 +348,7 @@ export function Billing({
     returned.current = true;
     if (back === "cancelado") return setMessage("Pagamento não concluído. Nada foi cobrado.");
     setMessage("Pagamento em confirmação. O plano muda quando o Stripe confirmar a fatura paga.");
-    if (canManage) void action.run(() => refresh({ organizationId: org.id }), { quiet: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Once per visit: `action` and `refresh` change identity on every render.
+    if (canManage) void refreshCard(org.id);
   }, [data.card, canManage, org.id]);
 
   const { live, renewing, current, renewal, restores } = cardState(data);
