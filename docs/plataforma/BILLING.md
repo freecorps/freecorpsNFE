@@ -1385,6 +1385,13 @@ No painel do Stripe, antes de ligar:
    painel do Stripe, na política de novas tentativas de pagamento.
 6. Pix não é habilitado no Stripe: a Freecorps não aceita Pix.
 
+Ao criar um cliente no Stripe, a plataforma envia `preferred_locales[0]=pt-BR`.
+A preferência do cliente é independente do idioma do Checkout e do portal.
+Clientes já vinculados mantêm suas preferências. Para testar o aviso de
+falha de pagamento no sandbox, use o e-mail confirmado de um membro com
+acesso a ele e habilite a notificação. A [documentação do Stripe](https://docs.stripe.com/billing/revenue-recovery/customer-emails)
+distingue esse aviso da confirmação de pagamento, que o sandbox não envia.
+
 Os itens 1 a 4 são conferidos só lendo a conta, sem escrever no Stripe nem no
 Convex:
 
