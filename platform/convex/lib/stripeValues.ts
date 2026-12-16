@@ -64,6 +64,23 @@ export const stripeEventState = v.union(
   v.literal("failed"),
   v.literal("refund"),
 );
+type EventState = Infer<typeof stripeEventState>;
+const transitions: Record<EventState | "initial", readonly EventState[]> = {
+  initial: ["queued", "ignored", "refund"],
+  queued: ["issued", "pending_data", "ignored", "failed"],
+  pending_data: ["queued", "ignored"],
+  failed: ["queued", "ignored"],
+  issued: [],
+  ignored: [],
+  refund: [],
+};
+
+export function nextStripeState(from: EventState | "initial", to: EventState) {
+  if (!transitions[from].includes(to))
+    throw new Error(`Transição inválida do evento Stripe: ${from} → ${to}`);
+  return to;
+}
+
 /** What happened to an issued charge after a full refund or lost dispute. */
 export const stripeRefundAction = v.union(
   v.literal("suggested"),
