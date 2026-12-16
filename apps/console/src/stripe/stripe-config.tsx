@@ -33,6 +33,7 @@ export type ConfigDraft = {
   refundPolicy: Config["refundPolicy"];
   /** `prod_…` ids, one per line or separated by commas or spaces. */
   products: string;
+  nifExceptions: string;
   active: boolean;
 };
 export function draftOf(connection?: Pick<Connection, "name" | "config" | "active">): ConfigDraft {
@@ -49,6 +50,7 @@ export function draftOf(connection?: Pick<Connection, "name" | "config" | "activ
     foreignWithoutNif: c?.foreignWithoutNif ?? "hold",
     refundPolicy: c?.refundPolicy ?? "notify",
     products: (c?.products ?? []).join("\n"),
+    nifExceptions: (c?.nifExceptions ?? []).join("\n"),
     active: connection?.active ?? true,
   };
 }
@@ -58,6 +60,10 @@ export function configOf(d: ConfigDraft): Config {
   const exported = d.market !== "domestic";
   const rate = d.issRate.trim().replace(",", ".");
   const products = productsOf(d.products);
+  const nifExceptions = d.nifExceptions
+    .split("\n")
+    .map((line) => line.trim().replace(/\s+/g, " "))
+    .filter(Boolean);
   return {
     market: d.market,
     ...(domestic ? { domesticActivityCode: d.domesticActivityCode } : {}),
@@ -67,6 +73,9 @@ export function configOf(d: ConfigDraft): Config {
     invoices: d.invoices,
     checkouts: d.checkouts,
     foreignWithoutNif: d.foreignWithoutNif,
+    ...(exported && d.foreignWithoutNif === "hold" && nifExceptions.length
+      ? { nifExceptions }
+      : {}),
     refundPolicy: d.refundPolicy,
     ...(products.length ? { products } : {}),
   };
@@ -273,6 +282,13 @@ export function ConfigForm({
               onChange={(e) => set("products", e.target.value)}
             />
           </FormField>
+          {connection?.config.nifExceptions?.length &&
+          (!exported || draft.foreignWithoutNif !== "hold") ? (
+            <Callout tone="warning">
+              Ao salvar, você revoga todas as dispensas individuais de NIF desta conexão. Para
+              mantê-las, selecione Exterior ou Os dois e escolha Segurar o evento.
+            </Callout>
+          ) : null}
           {exported ? (
             <div className="ui-field">
               <p className="ui-label" id={`${id}-nif`}>
@@ -294,6 +310,31 @@ export function ConfigForm({
                   onChange={() => set("foreignWithoutNif", "not_required")}
                 />
               </div>
+              {draft.foreignWithoutNif === "hold" ? (
+                <FormField
+                  id={`${id}-exceptions`}
+                  label="Clientes dispensados de NIF"
+                  optional
+                  help={
+                    <>
+                      Ao salvar, você confirma o motivo 2 (NIF não exigido) para novas cobranças
+                      desses clientes. Informe até 50, um por linha, com o ID e o modo do Stripe
+                      (real ou teste). Para uma conta conectada, acrescente o ID da conta. Em
+                      produção, use apenas real. Apague a linha e salve para revogar a dispensa
+                      antes do envio.
+                    </>
+                  }
+                >
+                  <Textarea
+                    {...controlProps(`${id}-exceptions`, undefined, true)}
+                    rows={3}
+                    spellCheck={false}
+                    placeholder={"cus_ABC real\ncus_DEF teste acct_XYZ"}
+                    value={draft.nifExceptions}
+                    onChange={(e) => set("nifExceptions", e.target.value)}
+                  />
+                </FormField>
+              ) : null}
             </div>
           ) : null}
           <div className="ui-field">

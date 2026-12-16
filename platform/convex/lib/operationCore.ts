@@ -160,6 +160,8 @@ export async function executionAllowed(ctx: MutationCtx, op: Doc<"operations">) 
       const connection = await ctx.db.get("stripeConnections", op.sourceStripeConnectionId);
       return (
         !!connection &&
+        (!op.stripeNifGrant ||
+          Object.values(connection.nifGrants ?? {}).includes(op.stripeNifGrant)) &&
         connection.active &&
         connection.projectId === op.projectId &&
         connection.companyId === op.companyId &&

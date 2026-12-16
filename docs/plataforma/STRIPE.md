@@ -84,6 +84,30 @@ reativar a conexão exige a liberação da emissão valendo
 | `refundPolicy`                               | `notify` marca "cancelamento sugerido"; `cancel` pede o cancelamento sozinha.                                                                            |
 | `products`                                   | Ids `prod_…` (até 50) das cobranças desta conexão, para a conta Stripe compartilhada por mais de uma aplicação ([Escopo](#escopo-por-produto)).          |
 
+### Dispensa de NIF por cliente
+
+Com **Segurar o evento** (`hold`, padrão do Painel), um proprietário ou
+administrador pode confirmar o motivo 2 em **Clientes dispensados de NIF**.
+Em `nifExceptions`, cada linha é uma entrada, até 50 distintas por conexão.
+Use `cus_ABC real` para o modo real do Stripe ou `cus_ABC teste` para o de
+teste. Em conta conectada, acrescente a conta, como em `cus_ABC real acct_XYZ`.
+Produção só admite o modo real. No sandbox os dois modos são separados.
+
+A conexão usa o `customer` da fatura ou sessão assinada (ID ou objeto expandido),
+o modo e a conta do evento. Sem `account`, vale só a conta direta do endpoint.
+Eventos com `context` não usam dispensas individuais. Um NIF informado prevalece.
+Sem correspondência, o evento aguarda dados. A regra geral `not_required`
+continua disponível e dispensa todos os clientes estrangeiros sem NIF.
+
+Salvar a lista só vale para eventos novos. O histórico continua disponível para
+revisão manual. Para revogar, apague a linha e salve. A troca do segredo de um
+endpoint configurado revoga a lista, pois a conta pode mudar. Salvar o mercado
+Nacional ou a regra geral `not_required` também revoga a lista. O Painel avisa
+antes de salvar essa mudança. Uma revogação
+impede novos envios automáticos que dependam daquela confirmação, mesmo após
+reinclusão. Não desfaz um envio já realizado. A auditoria liga inclusão e
+remoção pelo identificador da confirmação, sem gravar o cliente no log.
+
 ### Escopo por produto
 
 Uma conta Stripe pode cobrar por mais de uma aplicação, e o endpoint recebe os

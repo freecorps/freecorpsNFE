@@ -21,6 +21,8 @@ export const stripeTables = {
     name: v.string(),
     active: v.boolean(),
     config: stripeConnectionConfig,
+    nifGrants: v.optional(v.record(v.string(), v.string())),
+    endpointRevision: v.optional(v.string()),
     /** `whsec_…` of the Stripe endpoint, encrypted (context `stripe:{id}`); empty until set. */
     secret: v.string(),
     secretSetAt: v.optional(v.number()),
@@ -48,6 +50,7 @@ export const stripeTables = {
     ...scopeFields,
     connectionId: v.id("stripeConnections"),
     stripeEventId: v.string(),
+    nifGrant: v.optional(v.string()),
     type: v.string(),
     livemode: v.boolean(),
     state: stripeEventState,

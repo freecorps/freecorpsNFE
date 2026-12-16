@@ -25,6 +25,8 @@ export const errorMessages: Record<string, string> = {
   STRIPE_DESCRIPTION_INVALID:
     "Informe a descrição do serviço com até 2.000 caracteres, sem caracteres de controle.",
   STRIPE_TRIGGER_REQUIRED: "Marque pelo menos um gatilho: faturas pagas ou checkout avulso pago.",
+  STRIPE_NIF_EXCEPTIONS_INVALID:
+    "Confira as dispensas de NIF. Use até 50 linhas distintas no formato cus_ABC real ou cus_ABC teste acct_XYZ. Em produção, use apenas real.",
   STRIPE_PRODUCTS_INVALID:
     "Informe até 50 produtos do Stripe pelo id (prod_…), um por linha, sem espaços.",
   STRIPE_CANCEL_SCOPE_REQUIRED: `Para cancelar a nota sozinha, a concessão da empresa neste projeto precisa de ${scopeLabels["documents:cancel"]} (documents:cancel) no ambiente da conexão.`,

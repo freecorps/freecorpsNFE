@@ -86,6 +86,7 @@ export interface StripeEnvelope {
   livemode: boolean;
   created: number;
   object: Json;
+  nifKey?: string;
 }
 /** The event when the type is one the connection handles; `null` for any other type. */
 export function readEnvelope(body: string): StripeEnvelope | null | "INVALID" {
@@ -102,7 +103,26 @@ export function readEnvelope(body: string): StripeEnvelope | null | "INVALID" {
   if (!event || !id || !id.startsWith("evt_") || !type || !object || created === undefined)
     return "INVALID";
   if (!(STRIPE_EVENT_TYPES as readonly string[]).includes(type)) return null;
-  return { id, type: type as StripeEventType, livemode: event.livemode === true, created, object };
+  // Never trim or truncate identifiers into a match. Missing account means a direct endpoint.
+  const customer = obj(object.customer)?.id ?? object.customer;
+  const account = event.account;
+  const nifKey =
+    typeof customer === "string" &&
+    /^cus_[A-Za-z0-9]{1,251}$/.test(customer) &&
+    typeof event.livemode === "boolean" &&
+    event.context === undefined &&
+    (account === undefined ||
+      (typeof account === "string" && /^acct_[A-Za-z0-9]{1,250}$/.test(account)))
+      ? [customer, event.livemode ? "real" : "teste", account].filter(Boolean).join(" ")
+      : undefined;
+  return {
+    id,
+    type: type as StripeEventType,
+    livemode: event.livemode === true,
+    created,
+    object,
+    nifKey,
+  };
 }
 
 /**

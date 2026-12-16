@@ -301,6 +301,8 @@
         "scripts/distribution/prove-xml-package.mjs",
         "platform/convex/issuance.test.ts",
         "platform/convex/issuanceDps.test.ts",
+        "platform/convex/stripe.test.ts",
+        "apps/console/src/stripe/stripe.test.tsx",
         "platform/convex/issuanceOutcomes.test.ts",
         "platform/convex/issuanceAccess.test.ts",
         "platform/convex/issuanceRestricted.test.ts",

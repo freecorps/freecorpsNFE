@@ -1017,6 +1017,125 @@ describe("conexão Stripe", () => {
     });
   });
 
+  it("dispensa só o cliente assinado na conta e modo confirmados, inclusive no rateio e replay", async () => {
+    const f = await fixture();
+    const policy = { foreignWithoutNif: "hold" as const, products: ["prod_A", "prod_B"] };
+    const id = await connect(f, { ...policy, nifExceptions: ["cus_A teste acct_A"] });
+    const other = await connect(f, policy);
+    const charge = (n: number, customer: unknown, products = ["prod_A"]) => ({
+      ...invoicePaid(
+        {
+          id: `in_${n}`,
+          payment_intent: `pi_${n}`,
+          customer,
+          customer_tax_ids: [],
+          lines: { data: products.map((product) => ({ price: { product } })) },
+        },
+        `evt_${n}`,
+      ),
+      account: "acct_A",
+    });
+    const renewal = charge(1, "cus_A");
+    await deliver(f, id, renewal);
+    await deliver(f, id, renewal);
+    await deliver(f, id, { ...renewal, id: "evt_again" });
+    await deliver(f, id, charge(2, { id: "cus_A" }, ["prod_A", "prod_B"]));
+    await deliver(f, id, charge(3, "cus_B"));
+    await deliver(f, id, charge(4, undefined));
+    await deliver(f, id, { ...charge(5, "cus_A"), account: "acct_B" });
+    await deliver(f, id, { ...charge(6, "cus_A"), livemode: true });
+    await deliver(f, other, charge(7, "cus_A"));
+    const rows = await events(f);
+    expect(rows.filter((r) => r.state === "pending_data").map((r) => r.chargeId)).toEqual([
+      "in_3",
+      "in_4",
+      "in_5",
+      "in_6",
+      "in_7",
+    ]);
+    const notes = await issuances(f);
+    expect(notes).toHaveLength(2);
+    for (const note of notes)
+      expect(JSON.parse(note.snapshot)).toMatchObject({ taker: { nifAbsence: 2 } });
+  });
+
+  it("revogar e reincluir não autoriza a fila antiga nem o histórico e preserva o NIF informado", async () => {
+    const f = await fixture();
+    const hold = { foreignWithoutNif: "hold" as const };
+    const id = await connect(f, hold);
+    const change = (expectedVersion: number, nifExceptions: string[]) =>
+      f.owner.mutation(api.stripe.updateConnection, {
+        connectionId: id,
+        expectedVersion,
+        name: "Loja",
+        active: true,
+        config: config({ ...hold, nifExceptions }),
+      });
+    const customer = "cus_A";
+    await deliver(f, id, invoicePaid({ customer, customer_tax_ids: [] }));
+    const [held] = await events(f);
+    await change(1, ["cus_A teste"]);
+    await f.owner.mutation(api.stripe.retryEvent, { eventId: held!._id });
+    await deliver(f, id, invoicePaid({ id: "in_2", payment_intent: "pi_2", customer }, "evt_2"));
+    await deliver(
+      f,
+      id,
+      invoicePaid({ id: "in_3", payment_intent: "pi_3", customer, customer_tax_ids: [] }, "evt_3"),
+    );
+    expect((await events(f))[0]).toMatchObject({ state: "pending_data", missing: ["nif"] });
+    await change(2, []);
+    await change(3, ["cus_A teste"]);
+    const notes = await issuances(f);
+    expect(notes).toHaveLength(2);
+    for (const note of notes) await drive(f.t, note.operationId);
+    const [withNif, revoked] = await issuances(f);
+    expect(withNif!.state).toBe("authorized");
+    expect(revoked!.submissions).toBe(0);
+    const audit = (await f.t.run((ctx) => ctx.db.query("integrationAudit").collect())).filter(
+      (row) => row.action.startsWith("stripe.nif_exception"),
+    );
+    expect(audit.map((row) => row.action)).toEqual([
+      "stripe.nif_exception_added",
+      "stripe.nif_exception_removed",
+      "stripe.nif_exception_added",
+    ]);
+    expect(audit[0]!.target).toBe(audit[1]!.target);
+    expect(audit[2]!.target).not.toBe(audit[0]!.target);
+    expect(JSON.stringify(audit)).not.toContain(customer);
+    const rotated = await f.owner.mutation(api.stripe.setSigningSecret, {
+      connectionId: id,
+      secret: SECRET,
+    });
+    expect(rotated.config.nifExceptions).toBeUndefined();
+  });
+
+  it("checkout sem customer aguarda dados mesmo com id nos detalhes do convidado", async () => {
+    const f = await fixture();
+    const id = await connect(f, { foreignWithoutNif: "hold", nifExceptions: ["cus_A teste"] });
+    const guest = checkout({
+      customer: null,
+      customer_details: { ...checkout().data.object.customer_details, id: "cus_A" },
+    });
+    await deliver(f, id, guest);
+    expect(await events(f)).toMatchObject([{ state: "pending_data", missing: ["nif"] }]);
+    expect(await issuances(f)).toHaveLength(0);
+  });
+
+  it("trocar o segredo revoga e audita as 50 confirmações individualmente", async () => {
+    const f = await fixture();
+    const id = await connect(f, {
+      foreignWithoutNif: "hold",
+      nifExceptions: Array.from({ length: 50 }, (_, i) => `cus_A${i} teste`),
+    });
+    await f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret: SECRET });
+    const rows = await f.t.run((ctx) => ctx.db.query("integrationAudit").collect());
+    const targets = (action: string) =>
+      new Set(rows.filter((row) => row.action === action).map((row) => row.target));
+    const added = targets("stripe.nif_exception_added");
+    expect(added.size).toBe(50);
+    expect(targets("stripe.nif_exception_removed")).toEqual(added);
+  });
+
   it("emite a NFS-e de exportação da fatura paga pelo projeto, uma vez só", async () => {
     const f = await fixture();
     const id = await connect(f);
@@ -2440,6 +2559,20 @@ describe("conexão Stripe", () => {
     await release(true);
     const created = await create();
     expect(created.environment).toBe("production");
+    const testException = {
+      connectionId: created.id,
+      expectedVersion: 1,
+      name: "Loja",
+      active: true,
+      config: config({ foreignWithoutNif: "hold", nifExceptions: ["cus_A teste"] }),
+    };
+    expect(await code(f.owner.mutation(api.stripe.updateConnection, testException))).toBe(
+      "STRIPE_NIF_EXCEPTIONS_INVALID",
+    );
+    const viewer = await person(f.t, f.scope.organizationId, "viewer");
+    expect(await code(viewer.mutation(api.stripe.updateConnection, testException))).toBe(
+      "ACCESS_DENIED",
+    );
 
     // Reactivating is turning on again: the same refusal as creating (#394).
     const save = (version: number, active: boolean, who = f.owner) =>

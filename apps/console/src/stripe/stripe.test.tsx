@@ -170,6 +170,60 @@ describe("passo a passo do Stripe", () => {
 });
 
 describe("configuração da conexão", () => {
+  it("avisa antes de revogar dispensas ocultas ao mudar o mercado ou a política", () => {
+    page([], org, {
+      ...connection,
+      config: {
+        ...connection.config,
+        market: "both",
+        exportActivityCode: "suporte",
+        nifExceptions: ["cus_A real"],
+      },
+    });
+    const warning = /Ao salvar, você revoga todas as dispensas individuais/;
+    expect(screen.queryByText(warning)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /^Nacional/ }));
+    expect(screen.getByText(warning)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^Os dois/ }));
+    expect(screen.queryByText(warning)).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: /Emitir como “NIF não exigido”/ }));
+    expect(screen.getByText(warning)).toBeTruthy();
+    fireEvent.click(screen.getByRole("radio", { name: /^Segurar o evento/ }));
+    expect(screen.queryByText(warning)).toBeNull();
+    expect(screen.getByDisplayValue("cus_A real")).toBeTruthy();
+  });
+
+  it("confirma a dispensa individual só no modo de espera e permite removê-la", async () => {
+    state.mutate.mockResolvedValue({});
+    page();
+    fireEvent.click(screen.getByRole("radio", { name: /^Os dois/ }));
+    fireEvent.change(screen.getByLabelText("Atividade das vendas ao exterior"), {
+      target: { value: "suporte" },
+    });
+    fireEvent.change(screen.getByLabelText(/Clientes dispensados de NIF/), {
+      target: { value: " cus_ABC real  acct_XYZ\n\ncus_DEF teste " },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    });
+    expect(state.mutate).toHaveBeenCalledWith(
+      "stripe:updateConnection",
+      expect.objectContaining({
+        config: expect.objectContaining({
+          foreignWithoutNif: "hold",
+          nifExceptions: ["cus_ABC real acct_XYZ", "cus_DEF teste"],
+        }),
+      }),
+    );
+    const draft = draftOf({
+      ...connection,
+      config: { ...connection.config, market: "both", nifExceptions: ["cus_A real"] },
+    });
+    expect(draft.nifExceptions).toBe("cus_A real");
+    expect(configOf({ ...draft, nifExceptions: "" }).nifExceptions).toBeUndefined();
+    expect(configOf({ ...draft, foreignWithoutNif: "not_required" }).nifExceptions).toBeUndefined();
+  });
+
   it("envia a configuração com os dois mercados, as atividades e a política de reembolso", async () => {
     state.mutate.mockResolvedValue({});
     page();

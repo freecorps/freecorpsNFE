@@ -70,6 +70,7 @@ export const route = httpAction(async (ctx, request) => {
     stripeEventId: event.id,
     type: event.type,
     livemode: event.livemode,
+    ...(event.nifKey ? { nifKey: event.nifKey, endpointRevision: target.endpointRevision } : {}),
     reading: readCharge(event),
   });
   return answer(200, "RECEIVED");
