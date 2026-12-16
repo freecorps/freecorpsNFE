@@ -1089,6 +1089,54 @@ it("entrega a outra organização enquanto um destino sem resposta acumula event
   await slow.run(next._id);
   expect((await slow.inspect(backlog[4]!._id)).workId).toBeTruthy();
 });
+it("o reenvio cancela o trabalho pendente e volta a disputar a vaga do destino (#810)", async () => {
+  const f = await fixture();
+  const { endpoint } = await f.create();
+  const d = await f.event(endpoint.id);
+  post.mockResolvedValueOnce({ status: 503 });
+  await f.run(d._id);
+  const retry = await f.inspect(d._id);
+  const old = { deliveryId: d._id, generation: retry.generation };
+  await f.t.mutation(internal.webhookDelivery.dispatch, old);
+  expect((await f.inspect(d._id)).workId).toBeUndefined();
+  vi.setSystemTime(retry.nextAttemptAt);
+  const first = await f.event(endpoint.id);
+  const running = { deliveryId: first._id, generation: first.generation };
+  await f.t.mutation(internal.webhookDelivery.dispatch, running);
+  await f.t.mutation(internal.webhookDelivery.claim, running);
+  await f.t.mutation(internal.webhookDelivery.dispatch, old);
+  const job = (await f.inspect(d._id)).workId;
+  expect(job).toBeTruthy();
+
+  // Um trabalho anterior à publicação chega ao claim sem reserva, com as duas vagas ocupadas.
+  const legacy = await f.event(endpoint.id);
+  await f.run(legacy._id);
+  expect(await f.inspect(legacy._id)).toMatchObject({ attempts: 0, poolState: "waiting" });
+  const cancel = vi.spyOn(pools.webhook, "cancel");
+  try {
+    const response = await f.rest(
+      `/v1/webhook-deliveries/${d._id}/retry`,
+      "POST",
+      {
+        expectedGeneration: retry.generation,
+      },
+      "retry-pending-job",
+    );
+    expect(response.status).toBe(200);
+    expect(cancel).toHaveBeenCalledWith(expect.anything(), job);
+  } finally {
+    cancel.mockRestore();
+  }
+  expect((await f.inspect(legacy._id)).workId).toBeTruthy();
+  await f.t.action(internal.webhookWorker.run, old);
+  await f.t.mutation(internal.webhookDelivery.dispatch, { ...old, generation: old.generation + 1 });
+  expect(await f.inspect(d._id)).toMatchObject({ poolState: "waiting", cycleAttempts: 0 });
+  expect(post).toHaveBeenCalledTimes(1);
+  await f.run(legacy._id);
+  expect((await f.inspect(d._id)).workId).toBeTruthy();
+  await f.run(d._id);
+  expect(await f.inspect(d._id)).toMatchObject({ state: "delivered", cycleAttempts: 1 });
+});
 it("recupera uma vaga vencida sem cobrar a espera nem repetir o despacho (#810)", async () => {
   const f = await fixture();
   const { endpoint } = await f.create();

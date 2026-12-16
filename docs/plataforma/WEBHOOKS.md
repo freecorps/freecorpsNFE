@@ -310,10 +310,11 @@ trabalho que terminou sem reivindicar a entrega conta como perdido e volta a
 ser agendado.
 
 O Workpool executa até quatro entregas simultâneas no deployment. Cada destino
-cadastrado pode ter até duas entregas no Workpool, incluindo as que ainda
-aguardam execução (#810). As demais esperam fora dele, sem consumir tentativa
+cadastrado pode ter até duas entregas com reserva, incluindo as que ainda
+aguardam execução no Workpool (#810). As demais esperam fora dele, sem consumir tentativa
 nem recuperação. Quando uma vaga é liberada, entra a entrega do destino que
-está pronta há mais tempo.
+está pronta há mais tempo. A reserva termina quando o envio é concluído ou
+descartado, mesmo que o Workpool ainda esteja encerrando o trabalho.
 
 Um único destino lento deixa duas vagas para os demais, mesmo que cada
 tentativa leve 15 segundos. O limite vale por cadastro, inclusive quando
@@ -346,7 +347,9 @@ tentativa agendada de cada uma: até seis horas, mais o jitter, depois de voltar
 Se o receptor já voltou, o Painel, a REST e o SDK permitem reenviar em
 `retry_wait`, além de `failed`, `paused` e `delivered`. O reenvio consome um
 dos três reenvios da entrega e inicia um ciclo agora, mesmo antes do prazo de
-`Retry-After`. A nova geração invalida a tentativa agendada. Se a tentativa
+`Retry-After`. O reenvio pede o cancelamento do trabalho pendente no Workpool
+e volta a disputar a vaga. A nova geração invalida a tentativa anterior mesmo
+se o trabalho já tiver saído da fila. Se a tentativa
 automática já começou, o reenvio retorna `OPERATION_CONFLICT`.
 Esgotadas as tentativas automáticas, a
 entrega fica `failed` com o código da última tentativa
