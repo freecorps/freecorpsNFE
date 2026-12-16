@@ -9,8 +9,11 @@ const ts = (code: string) => ({ code, filename: "apps/console/src/example.test.t
 
 new RuleTester().run("require-suppression-reason", rule, {
   valid: [
-    ts(`// eslint-disable-next-line react-hooks/exhaustive-deps -- roda só na montagem, de propósito
-      useEffect(() => load(), []);`),
+    {
+      filename: "apps/site/src/example.ts",
+      code: "// eslint-disable-next-line react-hooks/exhaustive-deps -- roda só na montagem, de propósito\nuseEffect(() => load(), []);",
+    },
+    ts("// eslint-disable-line no-console -- exemplo de exhaustive-deps no motivo"),
     ts(`// oxlint-disable-next-line no-control-regex -- controles são justamente o alvo
       const re = /[\\x00-\\x1f]/;`),
     ts(`/* eslint-disable no-console -- script de linha de comando, a saída é o console */`),
@@ -27,15 +30,24 @@ new RuleTester().run("require-suppression-reason", rule, {
     ts(`it.runIf(hasAge)("decifra", () => {});`),
   ],
   invalid: [
+    ...[
+      "// eslint-disable-next-line react-hooks/exhaustive-deps -- só na montagem",
+      "/* oxlint-disable no-console, react/exhaustive-deps -- só na montagem */",
+      "// oxlint-disable-line exhaustive-deps -- só na montagem",
+      "/* eslint-disable -- todas as regras */",
+    ].map((code) => ({ ...ts(code), errors: [{ messageId: "dependencies" }] })),
     {
       ...ts(`// eslint-disable-next-line react-hooks/exhaustive-deps\nuseEffect(() => {}, []);`),
-      errors: [{ messageId: "directive" }],
+      errors: [{ messageId: "dependencies" }, { messageId: "directive" }],
     },
     {
       ...ts(`// oxlint-disable-next-line no-control-regex -- curto\nconst re = 1;`),
       errors: [{ messageId: "directive" }],
     },
-    { ...ts(`/* eslint-disable */`), errors: [{ messageId: "directive" }] },
+    {
+      ...ts(`/* eslint-disable */`),
+      errors: [{ messageId: "dependencies" }, { messageId: "directive" }],
+    },
     {
       ...ts(`const a = 1; // oxlint-disable-line no-unused-vars`),
       errors: [{ messageId: "directive" }],

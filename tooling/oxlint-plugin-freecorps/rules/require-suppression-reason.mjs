@@ -1,5 +1,5 @@
 import { defineRule } from "vite-plus/lint/plugins";
-import { memberPath, unwrap } from "../lib/ast.mjs";
+import { memberPath, slashPath, unwrap } from "../lib/ast.mjs";
 
 /**
  * Toda supressão diz por quê:
@@ -24,6 +24,8 @@ export default defineRule({
       url: "docs/desenvolvimento/lint.md#require-suppression-reason",
     },
     messages: {
+      dependencies:
+        "No console, preserve exhaustive-deps. Use dependências estáveis ou um hook que explicite quando o efeito deve rodar.",
       directive:
         "`{{directive}}` sem motivo. Termine com `-- <motivo>` (10+ caracteres) dizendo por que a regra não vale aqui.",
       skip: "`{{call}}` sem quarentena. Ponha acima `// quarantine: #<issue> <motivo>` (motivo com 10+ caracteres).",
@@ -31,12 +33,21 @@ export default defineRule({
     schema: [],
   },
   create(context) {
+    const consoleSource = /(?:^|\/)apps\/console\/src\//.test(slashPath(context.filename));
     const sourceCode = context.sourceCode;
     return {
       Program() {
         for (const comment of sourceCode.getAllComments()) {
           const value = comment.value.replace(/\*\/?$/, "").trim();
           const directive = DIRECTIVE.exec(value);
+          if (directive && consoleSource) {
+            const rules = value
+              .slice(directive[0].length)
+              .split(/\s--\s/)[0]
+              .trim();
+            if (!rules || /(?:^|[\s,/])exhaustive-deps(?:$|[\s,])/.test(rules))
+              context.report({ node: comment, messageId: "dependencies" });
+          }
           if (directive && !REASON.test(value.replace(/\s*\n\s*\*?\s*/g, " ")))
             context.report({
               node: comment,

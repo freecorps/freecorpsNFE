@@ -100,11 +100,16 @@ export function ProductEnvironmentProvider({
   } | null>(null);
   if (announced && announced.organizationId !== organizationId) setAnnounced(null);
   const chosen = organizationId ? (choices[organizationId] ?? stored(organizationId)) : null;
-  const offered: readonly ProductEnvironment[] | null = !organizationId
-    ? [deployment.environment]
-    : deployment.environment === "production"
-      ? ["production"]
-      : (answer ?? null);
+  const hasOrganization = Boolean(organizationId);
+  const offered = useMemo<readonly ProductEnvironment[] | null>(
+    () =>
+      !hasOrganization
+        ? [deployment.environment]
+        : deployment.environment === "production"
+          ? ["production"]
+          : (answer ?? null),
+    [hasOrganization, deployment.environment, answer],
+  );
   const environment = resolveEnvironment({
     deployment: deployment.environment,
     offered,
@@ -119,11 +124,7 @@ export function ProductEnvironmentProvider({
     },
     [organizationId, environment],
   );
-  const value = useMemo(
-    () => ({ environment, offered, choose }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `offered` is a fresh array only when the answer changes.
-    [environment, offered?.join(","), choose],
-  );
+  const value = useMemo(() => ({ environment, offered, choose }), [environment, offered, choose]);
   return (
     <ProductEnvironmentContext.Provider value={value}>
       {children}

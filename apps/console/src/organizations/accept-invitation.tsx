@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useAction, useConvexConnectionState } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -64,10 +64,10 @@ function InvitationAcceptance() {
     }
   }
   // Opened from the link: show the organization and the role right away, still asking to confirm.
+  const previewLink = useEffectEvent(check);
   useEffect(() => {
-    if (opened) void check(opened);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Runs once for the code that opened the page.
-  }, []);
+    if (opened) void previewLink(opened);
+  }, [opened]);
   async function inspect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await check(token);

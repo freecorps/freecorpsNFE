@@ -1,5 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { Icon } from "../ui/icons";
+
+/** A edição dos campos não deve roubar o foco após uma recusa. */
+export function useFocusOnRequest(request: number | null, focus: () => void) {
+  const moveFocus = useEffectEvent(focus);
+  useEffect(() => {
+    if (request) moveFocus();
+  }, [request]);
+}
 
 export const describedBy = (id: string, error?: string, help?: unknown) =>
   [help ? `${id}-help` : "", error ? `${id}-error` : ""].filter(Boolean).join(" ") || undefined;
@@ -47,13 +55,12 @@ export function ErrorSummary({
   const ref = useRef<HTMLDivElement>(null);
   const listed = fields.filter(([field]) => errors[field]);
   const visible = listed.length > 0 || Boolean(general);
-  useEffect(() => {
-    if (focusKey && visible) {
+  useFocusOnRequest(focusKey, () => {
+    if (visible) {
       ref.current?.focus({ preventScroll: true });
       ref.current?.scrollIntoView?.({ block: "start" });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- Only a new refused submit moves the focus; typing does not.
-  }, [focusKey]);
+  });
   if (!visible) return null;
   // The danger callout of `ui/`, focusable: it receives the focus on every refused submit.
   return (

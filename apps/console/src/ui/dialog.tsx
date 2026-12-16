@@ -1,8 +1,30 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./button";
 import { holdModalLayer, restoreFocus, trapTab } from "./focus";
 import { useOpenSnapshot, usePresence } from "./presence";
+
+function useDialogFocus(
+  open: boolean,
+  initialFocus: () => HTMLElement | null,
+  returnFocusTo?: () => HTMLElement | null,
+) {
+  const openedAt = useRef(0);
+  const activate = useEffectEvent(() => {
+    const opener = document.activeElement;
+    openedAt.current = Date.now();
+    const release = holdModalLayer();
+    initialFocus()?.focus();
+    return () => {
+      release();
+      restoreFocus(opener, returnFocusTo?.());
+    };
+  });
+  useEffect(() => {
+    if (open) return activate();
+  }, [open]);
+  return openedAt;
+}
 
 /**
  * Confirmação modal de uma ação com efeito. Abre com o foco em "Cancelar" (a opção segura),
@@ -58,8 +80,6 @@ export function ConfirmDialog({
   const { mounted: shown, closing } = usePresence(open, backdrop);
   const panel = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
-  const opener = useRef<Element | null>(null);
-  const openedAt = useRef(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const mounted = useRef(true);
@@ -69,19 +89,14 @@ export function ConfirmDialog({
     },
     [],
   );
-  useEffect(() => {
-    if (!open) return;
-    mounted.current = true;
-    opener.current = document.activeElement;
-    openedAt.current = Date.now();
-    const release = holdModalLayer();
-    (initialFocus?.() ?? cancel.current)?.focus();
-    return () => {
-      release();
-      restoreFocus(opener.current, returnFocusTo?.());
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- returnFocusTo and initialFocus are read when opening or closing, not a reason to reopen.
-  }, [open]);
+  const openedAt = useDialogFocus(
+    open,
+    () => {
+      mounted.current = true;
+      return initialFocus?.() ?? cancel.current;
+    },
+    returnFocusTo,
+  );
   const view = useOpenSnapshot(open, {
     title,
     description,
@@ -227,20 +242,7 @@ export function NoticeDialog({
   const { mounted: shown, closing } = usePresence(open, backdrop);
   const panel = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const opener = useRef<Element | null>(null);
-  const openedAt = useRef(0);
-  useEffect(() => {
-    if (!open) return;
-    opener.current = document.activeElement;
-    openedAt.current = Date.now();
-    const release = holdModalLayer();
-    button.current?.focus();
-    return () => {
-      release();
-      restoreFocus(opener.current, returnFocusTo?.());
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- returnFocusTo is read when closing, not a reason to reopen.
-  }, [open]);
+  const openedAt = useDialogFocus(open, () => button.current, returnFocusTo);
   const view = useOpenSnapshot(open, { title, description, children, closeLabel });
   if (!shown || typeof document === "undefined") return null;
   /** A click that belongs to the gesture that opened the notice, not a dismissal. */
