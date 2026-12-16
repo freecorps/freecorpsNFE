@@ -412,6 +412,14 @@ const leaky = {
       return null;
     },
   }),
+  refusal: query({
+    args: company,
+    handler: async (ctx, args) => {
+      await requireMembership(ctx, args.organizationId);
+      const found = await ctx.db.get("companies", args.companyId);
+      throw new ConvexError({ code: found ? "ACCESS_DENIED" : "NOT_FOUND" });
+    },
+  }),
   // A contagem atravessa uma action.
   countAction: action({
     args: { organizationId: v.id("organizations") },
@@ -434,6 +442,10 @@ it("reproves a deliberately leaky function in each oracle", async () => {
   expect(problems("leaky:exists")).toContainEqual(
     expect.stringMatching(/^owner c2: responde diferente de um id inexistente/),
   );
+  expect(problems("leaky:refusal")).toContainEqual(
+    expect.stringMatching(/^owner c2: responde diferente de um id inexistente/),
+  );
+  expect(problems("leaky:refusal")).not.toContainEqual(expect.stringMatching(/^operator c3:/));
   expect(problems("leaky:count")).toContain("owner c0: muda com lote extra de B");
   expect(problems("leaky:rename")).toContainEqual(expect.stringMatching(/^owner c2: escreveu em /));
   expect(problems("leaky:schedule")).toContainEqual(

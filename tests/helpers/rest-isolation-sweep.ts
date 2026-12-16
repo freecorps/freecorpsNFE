@@ -6,7 +6,6 @@ import {
   ghost,
   globalTables,
   plainText,
-  refusals,
   seedMoreOfB,
   seedMoreOfCompanyA,
   snapshot,
@@ -333,8 +332,7 @@ async function prepareKeys(t: Awaited<ReturnType<typeof tenantsTest>>["t"], a: T
  * - o corpo ou um cabeçalho da resposta traz um id ou o marcador do que a chave não pode ver (B,
  *   ou a empresa de A no c3), salvo o id que ela mesma mandou;
  * - a chamada escreveu nesses documentos, criou um que os cita ou agendou função com eles;
- * - a resposta aos ids de B difere da resposta aos mesmos ids trocados por inexistentes, com
- *   `ACCESS_DENIED` e `NOT_FOUND` fundidos numa recusa;
+ * - a resposta aos ids de B difere da resposta aos mesmos ids trocados por inexistentes;
  * - status 5xx fora do c0, a falha sem código público;
  * - um GET muda quando B ganha um lote extra, ou, no c3, quando a empresa de A ganha um.
  * `overrides` completa caminho e corpo que precisam passar da validação de formato.
@@ -532,18 +530,12 @@ export async function sweepRestIsolation(
         .join("\n");
       return { status: response.status, text: `${headers}\n${text}`, headers, body };
     };
-    /**
-     * A resposta, com os cabeçalhos, sem o `requestId` e os valores que a chave mandou, com as
-     * recusas fundidas.
-     */
+    /** Compara também as recusas HTTP, descontando o requestId e os valores enviados. */
     const shape = (outcome: RestOutcome, passed: string[]) => {
-      const body = outcome.body as { error?: { code?: unknown }; requestId?: unknown } | null;
+      const body = outcome.body as { requestId?: unknown } | null;
       const { requestId: _, ...rest } =
         body && typeof body === "object" ? body : { requestId: null, text: body };
-      const answer =
-        outcome.status >= 400 && refusals.includes(String(body?.error?.code))
-          ? "recusa"
-          : `${outcome.status} ${JSON.stringify(rest)}`;
+      const answer = `${outcome.status} ${JSON.stringify(rest)}`;
       return passed.reduce(
         (out, value) => out.replaceAll(value, "<id>"),
         `${outcome.headers}\n${answer}`,

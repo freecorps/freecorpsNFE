@@ -338,6 +338,12 @@ leakyRouter.route({
     const companyId = url.searchParams.get("companyId") ?? "";
     const [, name, selector] = url.pathname.split("/").slice(2);
     try {
+      if (name === "refusal") {
+        const found = await ctx.runQuery(ref("get"), { keyHash, companyId });
+        return found
+          ? Response.json({ error: { code: "ACCESS_DENIED" }, requestId: "r" }, { status: 403 })
+          : refusal();
+      }
       if (name === "header") {
         // Recusa como um id inexistente, mas leva o nome da empresa num cabeçalho.
         const found = (await ctx.runQuery(ref("get"), { keyHash, companyId })) as {
@@ -404,6 +410,7 @@ const leakyContract = {
   paths: {
     "/v1/leaky/get": { get: { parameters: [parameter("companyId", "query")] } },
     "/v1/leaky/exists": { get: { parameters: [parameter("companyId", "query")] } },
+    "/v1/leaky/refusal": { get: { parameters: [parameter("companyId", "query")] } },
     "/v1/leaky/throws": { get: { parameters: [parameter("companyId", "query")] } },
     "/v1/leaky/count": { get: {} },
     "/v1/leaky/listAll": { get: {} },
@@ -440,6 +447,9 @@ it("reproves a deliberately leaky REST route in each oracle", async () => {
     expect.stringMatching(/^c3: resposta traz inquilino-a-7c1e-empresa/),
   );
   expect(problems("GET /v1/leaky/exists")).toContainEqual(
+    expect.stringMatching(/^c1: responde diferente de um id inexistente/),
+  );
+  expect(problems("GET /v1/leaky/refusal")).toContainEqual(
     expect.stringMatching(/^c1: responde diferente de um id inexistente/),
   );
   expect(problems("GET /v1/leaky/throws")).toContainEqual(expect.stringMatching(/^c1: falha 500/));

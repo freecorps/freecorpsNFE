@@ -802,10 +802,10 @@ c3, na resposta ou nos dados e na mensagem de um erro; escrita, arquivo ou agend
 resposta aos ids de B diferente da resposta aos mesmos ids trocados por
 inexistentes; erro sem código; e query, ou action que respondeu sem escrever,
 que muda quando B ganha um segundo lote ou, para o operator no c3, quando a
-empresa de A ganha um. Como na seção sem sessão, `ACCESS_DENIED` e
-`NOT_FOUND` contam como a mesma recusa: um id de outra organização e um id
-inexistente podem receber códigos diferentes, o que só distingue quem já tem
-o id. O c0 roda primeiro, no banco recém-semeado, e o teste declara as
+empresa de A ganha um. Entre organizações, o teste compara também o código e
+os dados da recusa. Só na comparação com um id inexistente no c3, dentro da
+própria organização, aceita `ACCESS_DENIED` e `NOT_FOUND` como equivalentes
+quando o erro contém apenas o código. O c0 roda primeiro, no banco recém-semeado, e o teste declara as
 funções em que nem os ids de A chegam ao que seria lido: recusa, erro sem
 código, conteúdo corrompido ou a mesma recusa de domínio que os ids de B
 recebem, sinal de uma validação anterior ao acesso. Também declara as leituras
@@ -834,8 +834,8 @@ empresa) ou está na lista de texto comum, e um padrão sem amostra reprova. O
 oráculo é o do Convex, lido na resposta HTTP: id ou marcador de B (ou da
 empresa de A, no c3) no corpo ou num cabeçalho; escrita, arquivo ou
 agendamento que toque esses documentos; resposta aos ids de B diferente da
-resposta a ids inexistentes, com `ACCESS_DENIED` e `NOT_FOUND` fundidos, como
-no Convex, porque distinguir os dois exige já ter o id; status 5xx fora do c0;
+resposta a ids inexistentes, inclusive no status HTTP e no corpo da recusa,
+descontado o `requestId`; status 5xx fora do c0;
 e GET que muda com o lote extra de B ou, no c3, da empresa de A. O CNPJ de B,
 ou o da empresa de A no c3, conta como um id: pode voltar só ecoado. O teste
 declara as rotas que os dados gerados não alcançam e os GETs que respondem a A

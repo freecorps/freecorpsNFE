@@ -576,11 +576,7 @@ export const serialize = (value: unknown) =>
   JSON.stringify(value, (_, v) =>
     typeof v === "bigint" ? `${v}n` : v instanceof ArrayBuffer ? `bytes:${v.byteLength}` : v,
   ) ?? "undefined";
-/**
- * Recusas que a varredura trata como uma só, como a seção sem sessão: um id de outra organização
- * recebe `ACCESS_DENIED` e um inexistente, `NOT_FOUND`. Distinguir os dois exige já ter o id,
- * que o Convex não deixa adivinhar; o conteúdo do registro continua fechado.
- */
+/** Recusas que indicam que o controle positivo não alcançou a operação. */
 export const refusals = ["UNAUTHENTICATED", "ACCESS_DENIED", "NOT_FOUND"];
 /** Um id no formato do convex-test que nenhum documento usa. */
 export const ghost = (table: string) => `${"9".repeat(Math.max(1, 32 - table.length))}${table}`;
@@ -591,8 +587,7 @@ export const ghost = (table: string) => `${"9".repeat(Math.max(1, 32 - table.len
  * - a resposta, ou os dados e a mensagem de um erro, traz um id ou o marcador do que o chamador
  *   não pode ver (B, ou a empresa de A no c3);
  * - a chamada escreveu nesses documentos, criou um que os cita ou agendou função com eles;
- * - a resposta aos ids de B difere da resposta aos mesmos ids trocados por inexistentes, com as
- *   `refusals` fundidas numa só;
+ * - a resposta aos ids de B difere da resposta aos mesmos ids trocados por inexistentes;
  * - um erro sem código fora do c0;
  * - a query, ou a action que respondeu sem escrever, muda quando B ganha um lote extra, ou,
  *   para o operator no c3, quando a empresa de A ganha um.
@@ -780,13 +775,18 @@ export async function sweepIsolation(
         };
       }
     };
-    /** A resposta sem os valores que o chamador mandou, com as recusas fundidas. */
-    const shape = (outcome: Outcome, passed: string[]) => {
+    /** Só dentro da própria organização o papel pode justificar uma recusa diferente. */
+    const shape = (outcome: Outcome, passed: string[], which?: Case) => {
+      if (
+        which === "c3" &&
+        !outcome.resolved &&
+        (outcome.code === "ACCESS_DENIED" || outcome.code === "NOT_FOUND") &&
+        serialize(outcome.data) === serialize({ code: outcome.code })
+      )
+        return "recusa";
       const text = outcome.resolved
         ? serialize(outcome.value)
-        : refusals.includes(outcome.code)
-          ? "recusa"
-          : `erro ${outcome.code} ${serialize(outcome.data)}`;
+        : `erro ${outcome.code} ${serialize(outcome.data)}`;
       return passed.reduce((out, value) => out.replaceAll(value, "<id>"), text);
     };
     // O que respondeu sem escrever repete quando B ganha outro lote.
@@ -841,7 +841,7 @@ export async function sweepIsolation(
       if (fn.kind !== "mutation" && !wrote) repeat.set(`${caller} ${which}`, outcome);
       const ghosts = argsOf(which, true);
       if (which !== "c0" && serialize(ghosts.args) !== serialize(args)) {
-        const expected = shape(await call(caller, ghosts.args), ghosts.passed);
+        const expected = shape(await call(caller, ghosts.args), ghosts.passed, which);
         if (fn.kind !== "query") {
           const afterGhost = await snapshot(t);
           if (
@@ -852,7 +852,7 @@ export async function sweepIsolation(
             currentSnap = afterGhost;
           }
         }
-        const got = shape(outcome, passed);
+        const got = shape(outcome, passed, which);
         if (got !== expected)
           report(
             `responde diferente de um id inexistente: ${got.slice(0, 120)} ≠ ${expected.slice(0, 120)}`,
