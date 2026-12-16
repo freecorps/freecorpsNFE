@@ -45,6 +45,7 @@ export const stripeConnectionConfig = v.object({
   issRate: v.optional(v.string()),
   invoices: v.boolean(),
   checkouts: v.boolean(),
+  subscriptionsOnly: v.optional(v.literal(true)),
   foreignWithoutNif: stripeForeignWithoutNif,
   nifExceptions: v.optional(v.array(v.string())),
   refundPolicy: stripeRefundPolicy,
@@ -106,6 +107,7 @@ export type StripeCustomer = Infer<typeof stripeCustomer>;
 /** A paid charge, normalized from `invoice.paid` or a paid Checkout Session. */
 export const stripeCharge = v.object({
   kind: v.union(v.literal("invoice"), v.literal("checkout")),
+  subscription: v.optional(v.literal(true)),
   /** `in_…` or `cs_…`: the idempotency of the issuance. */
   id: v.string(),
   /** Invoice number shown to the customer, when Stripe gave one. */

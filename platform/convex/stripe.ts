@@ -144,6 +144,8 @@ async function validateConfig(
   if (!description || description.length > 2000 || hasControl(description.replace(/[\t\n]/g, " ")))
     deny("STRIPE_DESCRIPTION_INVALID");
   if (!config.invoices && !config.checkouts) deny("STRIPE_TRIGGER_REQUIRED");
+  if (config.subscriptionsOnly && (!config.invoices || config.checkouts))
+    deny("STRIPE_TRIGGER_REQUIRED");
   const profile = await nfseProfileOf(ctx, companyId);
   if (!profile) deny("NFSE_PROFILE_REQUIRED");
   // The connection never sends `issuerEmail`: the DPS takes the profile's.
@@ -177,6 +179,7 @@ async function validateConfig(
       ...(issRate !== undefined ? { issRate } : {}),
       invoices: config.invoices,
       checkouts: config.checkouts,
+      ...(config.subscriptionsOnly ? { subscriptionsOnly: true as const } : {}),
       foreignWithoutNif: config.foreignWithoutNif,
       ...(config.nifExceptions?.length ? { nifExceptions: config.nifExceptions } : {}),
       refundPolicy: config.refundPolicy,
@@ -861,7 +864,8 @@ async function recordEvent(
       return ignore("CHECKOUT_INVOICED", keys);
     // A charge of another application on the same Stripe account (#745). One the scope cannot
     // tell apart is queued and held by `issueEvent`, which checks the scope again before issuing.
-    if (scopeOf(connection.config, charge) === "OUT_OF_SCOPE") return ignore("OUT_OF_SCOPE", keys);
+    const scope = scopeOf(connection.config, charge);
+    if (scope === "OUT_OF_SCOPE" || scope === "SUBSCRIPTION_REQUIRED") return ignore(scope, keys);
     const live = (rows: Doc<"stripeEvents">[]) =>
       rows.find((e) => e.state !== "ignored" && e.state !== "refund");
     // The same payment under another id, when both sides already name its PaymentIntent.
@@ -1117,9 +1121,10 @@ export const issueEvent = internalMutation({
     // Checked here, not only when recorded: the scope may have changed, and a release goes through
     // here too (#745). Only a person who released a held charge vouches for an uncertain one.
     const scope = scopeOf(connection.config, event.charge);
-    if (scope === "OUT_OF_SCOPE" || (scope !== "in" && !event.scopeConfirmedBy)) {
+    const excluded = scope === "OUT_OF_SCOPE" || scope === "SUBSCRIPTION_REQUIRED";
+    if (excluded || (scope !== "in" && !event.scopeConfirmedBy)) {
       await ctx.db.patch("stripeEvents", event._id, {
-        state: nextStripeState(event.state, scope === "OUT_OF_SCOPE" ? "ignored" : "failed"),
+        state: nextStripeState(event.state, excluded ? "ignored" : "failed"),
         code: scope,
         missing: undefined,
         updatedAt: now,

@@ -39,10 +39,10 @@ Passos no console (Projeto → Stripe):
    exterior ou os dois) e a atividade de cada mercado.
 2. No Stripe, em Developers → Webhooks → Add endpoint, colar a URL
    `https://api.nfe.freecorps.com.br/v1/stripe/connections/{id}/events` e
-   selecionar os eventos:
-   - `invoice.paid`
-   - `checkout.session.completed`
-   - `checkout.session.async_payment_succeeded`
+   selecionar os eventos que o Painel lista para a modalidade:
+   - `invoice.paid` para faturas, inclusive na opção **Só assinaturas**
+   - `checkout.session.completed` e `checkout.session.async_payment_succeeded`
+     para Checkout avulso
    - `charge.refunded`
    - `charge.dispute.closed`
    - `invoice_payment.paid` (liga a fatura ao pagamento; a partir da API
@@ -91,6 +91,23 @@ posterior não muda essas datas. Uma cobrança anterior fica no histórico como
 `ignored` com `BEFORE_START`. Vínculos de pagamento, reembolsos e disputas
 continuam sendo processados.
 
+### Modalidade de cobrança
+
+O padrão **Faturas e Checkout avulso** cobre os dois tipos de cobrança.
+**Todas as faturas** inclui as avulsas, inclusive as geradas por Checkout.
+**Só Checkout avulso** acompanha sessões em modo `payment`. As três opções
+preservam as combinações anteriores de `invoices` e `checkouts`.
+
+**Só assinaturas** exige `invoices` ligado, `checkouts` desligado e
+`subscriptionsOnly: true`. A fatura precisa identificar a assinatura
+em `parent.subscription_details.subscription` ou no campo legado
+`subscription`, como id `sub_…` ou objeto expandido. A descrição da linha
+e o motivo da cobrança não bastam. O servidor confere o vínculo ao receber
+a fatura e antes de emitir, inclusive na liberação manual. Sem o vínculo,
+o evento fica ignorado com `SUBSCRIPTION_REQUIRED`. Isso inclui pendências
+anteriores à gravação dessa informação. Confira as pendências antes de mudar
+e atualize os eventos do endpoint conforme o guia da conexão.
+
 ### Configuração
 
 | Campo                                        | Efeito                                                                                                                                                   |
@@ -99,7 +116,7 @@ continuam sendo processados.
 | `domesticActivityCode`, `exportActivityCode` | Atividade do perfil NFS-e de cada mercado; o `cIndOp` vem dela.                                                                                          |
 | `description`                                | Texto da nota. `{itens}`: descrições das linhas da fatura; `{cobranca}`: número da fatura ou id do Stripe; `{periodo}`: competência `MM/AAAA`.           |
 | `issRate`                                    | Alíquota de ISS das notas nacionais de empresa fora do Simples. Nunca vai na exportação.                                                                 |
-| `invoices`, `checkouts`                      | Faturas pagas (assinaturas) e Checkout avulso pago. Checkout que gera fatura emite uma vez só ([Um pagamento, uma nota](#um-pagamento-uma-nota)).        |
+| `invoices`, `checkouts`, `subscriptionsOnly` | [Modalidade de cobrança](#modalidade-de-cobrança). Checkout que gera fatura emite uma vez só ([Um pagamento, uma nota](#um-pagamento-uma-nota)).         |
 | `foreignWithoutNif`                          | Cliente estrangeiro sem tax id: `hold` segura o evento; `not_required` emite com `nifAbsence` 2.                                                         |
 | `refundPolicy`                               | `notify` marca "cancelamento sugerido"; `cancel` pede o cancelamento sozinha.                                                                            |
 | `products`                                   | Ids `prod_…` (até 50) das cobranças desta conexão, para a conta Stripe compartilhada por mais de uma aplicação ([Escopo](#escopo-por-produto)).          |
@@ -132,9 +149,9 @@ remoção pelo identificador da confirmação, sem gravar o cliente no log.
 
 Uma conta Stripe pode cobrar por mais de uma aplicação, e o endpoint recebe os
 eventos de todas. Sem `products`, padrão das conexões criadas antes do escopo
-(#745), toda cobrança paga do endpoint emite, como sempre emitiu. Com a lista,
-a conexão emite só a cobrança cujas linhas são todas de um produto dela: o
-`prod_…` do Stripe, ou o id que a conta escolheu ao criar o produto. O
+(#745), valem todos os produtos da [modalidade de cobrança](#modalidade-de-cobrança)
+escolhida. A lista restringe as cobranças dessa modalidade aos produtos
+indicados pelo `prod_…` do Stripe ou pelo id escolhido ao criar o produto. O
 servidor confere o escopo ao gravar o evento e de novo antes de pedir a
 emissão, inclusive na liberação por uma pessoa e depois de mudar a lista.
 
@@ -144,7 +161,7 @@ anteriores). Primeira cobrança da assinatura, renovação, ajuste proporcional 
 taxa de implantação (`add_invoice_items` com um `price`) trazem o produto na
 linha; inclua na lista o produto da taxa, se ele for outro.
 
-| As linhas da cobrança                                                                               | Resultado                           |
+| As linhas da cobrança incluída na modalidade                                                        | Resultado                           |
 | --------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | Todas de produtos da lista                                                                          | Emite                               |
 | Todas de outros produtos                                                                            | `ignored` com `OUT_OF_SCOPE`        |
@@ -163,8 +180,8 @@ de o evento chegar. Reentregar o mesmo evento não faz nada: a linha
 
 O evento do Checkout (`checkout.session.*`) não traz as linhas. Com a lista
 preenchida, o Checkout avulso fica retido; para que ele emita sozinho, crie a
-sessão com `invoice_creation: { enabled: true }` e mantenha as faturas ligadas
-em `invoices`: a fatura da sessão traz as linhas, decide pelo escopo e emite,
+sessão com `invoice_creation: { enabled: true }` e escolha **Faturas e Checkout
+avulso**. A fatura da sessão traz as linhas, decide pelo escopo e emite,
 e o checkout fica `CHECKOUT_INVOICED` ([Um pagamento, uma nota](#um-pagamento-uma-nota)).
 O Checkout de assinatura já emite pela fatura.
 

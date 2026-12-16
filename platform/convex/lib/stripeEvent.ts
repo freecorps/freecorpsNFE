@@ -199,7 +199,8 @@ function productsOf(lines: Json | undefined) {
 }
 
 /**
- * Whether a charge belongs to the connection (#745). Without a product scope, every charge does.
+ * Whether a charge belongs to the connection (#745). A product override cannot
+ * turn a one-off purchase into a subscription.
  * With one, every line must name a product of the scope; a charge whose lines all name other
  * products belongs to another application (`OUT_OF_SCOPE`). Anything in between is never attributed
  * by a single line: lines of both (`STRIPE_SCOPE_MIXED`), or lines the event does not name or left
@@ -208,7 +209,9 @@ function productsOf(lines: Json | undefined) {
 export function scopeOf(
   config: StripeConnectionConfig,
   charge: StripeCharge,
-): "in" | "OUT_OF_SCOPE" | "STRIPE_SCOPE_MIXED" | "STRIPE_SCOPE_UNKNOWN" {
+): "in" | "SUBSCRIPTION_REQUIRED" | "OUT_OF_SCOPE" | "STRIPE_SCOPE_MIXED" | "STRIPE_SCOPE_UNKNOWN" {
+  if (config.subscriptionsOnly && (charge.kind !== "invoice" || !charge.subscription))
+    return "SUBSCRIPTION_REQUIRED";
   const allowed = config.products;
   if (!allowed?.length) return "in";
   const products = charge.products ?? [];
@@ -251,11 +254,21 @@ export function readCharge(event: StripeEnvelope): ChargeReading {
     const invoicedAt =
       int(o.effective_at) ?? int(obj(o.status_transitions)?.finalized_at) ?? int(o.created);
     const reference = str(o.number, 100);
+    const parent = obj(o.parent);
+    const subscription =
+      o.parent == null
+        ? ref(o.subscription)
+        : parent?.type === "subscription_details"
+          ? ref(obj(parent.subscription_details)?.subscription)
+          : undefined;
     const currency = (str(o.currency, 3) ?? "").toUpperCase();
     return {
       kind: "charge",
       charge: {
         kind: "invoice",
+        ...(subscription && /^sub_[a-zA-Z0-9]+$/.test(subscription)
+          ? { subscription: true as const }
+          : {}),
         id,
         ...(reference ? { reference } : {}),
         ...(paymentIntentId ? { paymentIntentId } : {}),

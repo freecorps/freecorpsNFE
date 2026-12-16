@@ -6,7 +6,7 @@ import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { StripeConnections } from "./stripe";
 import { configOf, descriptionPreview, draftOf } from "./stripe-config";
-import { SetupGuide, stripeEventTypes, stripeWebhookUrl } from "./stripe-setup";
+import { SetupGuide, stripeWebhookUrl } from "./stripe-setup";
 import { takerDocumentOf } from "../issuance/issuance-draft";
 import type { Connection, StripeEvent } from "./stripe-shared";
 import { apiOrigin } from "../lib/api-origin";
@@ -132,7 +132,7 @@ describe("passo a passo do Stripe", () => {
       "https://api.nfe.freecorps.com.br/v1/stripe/connections/conn1/events",
     );
     expect(screen.getByRole("region", { name: "Lista de eventos" }).textContent).toBe(
-      stripeEventTypes.join("\n"),
+      "invoice.paid\ncheckout.session.completed\ncheckout.session.async_payment_succeeded\ncharge.refunded\ncharge.dispute.closed\ninvoice_payment.paid",
     );
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Copiar lista de eventos" }));
@@ -143,6 +143,24 @@ describe("passo a passo do Stripe", () => {
     // Sem segredo, o passo 4 e a situação dizem o que falta.
     expect(screen.getAllByText("Falta o segredo de assinatura").length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Signing secret")).toBeTruthy();
+  });
+
+  it("orienta a seleção dos eventos da modalidade sem perder vínculos e estornos", () => {
+    const config = { ...connection.config, checkouts: false, subscriptionsOnly: true as const };
+    const { rerender } = render(<SetupGuide connection={{ ...connection, config }} manager />);
+    const list = () => screen.getByRole("region", { name: "Lista de eventos" }).textContent;
+    expect(list()).toBe(
+      "invoice.paid\ncharge.refunded\ncharge.dispute.closed\ninvoice_payment.paid",
+    );
+    rerender(
+      <SetupGuide
+        connection={{ ...connection, config: { ...connection.config, invoices: false } }}
+        manager
+      />,
+    );
+    expect(list()).toBe(
+      "checkout.session.completed\ncheckout.session.async_payment_succeeded\ncharge.refunded\ncharge.dispute.closed\ninvoice_payment.paid",
+    );
   });
 
   it("explica a última assinatura recusada e recolhe o guia depois do primeiro evento", () => {
@@ -170,6 +188,25 @@ describe("passo a passo do Stripe", () => {
 });
 
 describe("configuração da conexão", () => {
+  it("preserva todas as faturas de uma conexão antiga até a escolha explícita de só assinaturas", async () => {
+    state.mutate.mockResolvedValue({});
+    page([], org, { ...connection, config: { ...connection.config, checkouts: false } });
+    const modes = within(screen.getByRole("radiogroup", { name: "Para quais cobranças emitir?" }));
+    expect(modes.getAllByRole("radio")).toHaveLength(4);
+    expect(modes.getByRole("radio", { name: /^Todas as faturas/ })).toHaveProperty("checked", true);
+    fireEvent.click(screen.getByRole("radio", { name: /^Só assinaturas/ }));
+    expect(screen.getByText(/Confira os eventos do webhook/)).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    });
+    expect(state.mutate).toHaveBeenCalledWith(
+      "stripe:updateConnection",
+      expect.objectContaining({
+        config: { ...connection.config, checkouts: false, subscriptionsOnly: true },
+      }),
+    );
+  });
+
   it("mostra o corte fixo em Brasília e envia a data só na criação", async () => {
     state.mutate.mockResolvedValue({ id: "new" });
     page([], org, { ...connection, paidFrom: Date.UTC(2026, 9, 8, 3) });
@@ -254,7 +291,7 @@ describe("configuração da conexão", () => {
       target: { value: "suporte" },
     });
     fireEvent.change(screen.getByLabelText(/Alíquota do ISS/), { target: { value: "2,5" } });
-    fireEvent.click(screen.getByRole("checkbox", { name: /Checkout avulso pago/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /^Todas as faturas/ }));
     fireEvent.click(screen.getByRole("radio", { name: /Emitir como “NIF não exigido”/ }));
     fireEvent.click(screen.getByRole("radio", { name: /Cancelar a nota automaticamente/ }));
     await act(async () => {
