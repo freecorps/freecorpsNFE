@@ -297,9 +297,11 @@ export function ConfigForm({
             Se outro sistema já emite notas para essas cobranças, inclusive pela API, encerre a
             emissão nele antes de começar aqui. A mesma cobrança pode gerar duas notas.
           </Callout>
-          <fieldset className="gestao-fieldset">
-            <legend>Para quais cobranças emitir?</legend>
-            <div className="ui-choice-group">
+          <div className="ui-field">
+            <p className="ui-label" id={`${id}-mode`}>
+              Para quais cobranças emitir?
+            </p>
+            <div className="ui-choice-group" role="radiogroup" aria-labelledby={`${id}-mode`}>
               {modes.map(([mode, label, help]) => (
                 <RadioCard
                   key={mode}
@@ -317,7 +319,7 @@ export function ConfigForm({
                 andamento pode ficar sem nota ou gerar duas.
               </Callout>
             ) : null}
-          </fieldset>
+          </div>
           <FormField
             id={`${id}-products`}
             label="Produtos desta conexão"

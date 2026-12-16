@@ -191,10 +191,9 @@ describe("configuração da conexão", () => {
   it("preserva todas as faturas de uma conexão antiga até a escolha explícita de só assinaturas", async () => {
     state.mutate.mockResolvedValue({});
     page([], org, { ...connection, config: { ...connection.config, checkouts: false } });
-    expect(screen.getByRole("radio", { name: /^Todas as faturas/ })).toHaveProperty(
-      "checked",
-      true,
-    );
+    const modes = within(screen.getByRole("radiogroup", { name: "Para quais cobranças emitir?" }));
+    expect(modes.getAllByRole("radio")).toHaveLength(4);
+    expect(modes.getByRole("radio", { name: /^Todas as faturas/ })).toHaveProperty("checked", true);
     fireEvent.click(screen.getByRole("radio", { name: /^Só assinaturas/ }));
     expect(screen.getByText(/Confira os eventos do webhook/)).toBeTruthy();
     await act(async () => {
