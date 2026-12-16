@@ -946,6 +946,64 @@ describe("conexão Stripe", () => {
     expect(await events(f)).toHaveLength(1);
   });
 
+  it.each(["evt_original", "evt_novo"])(
+    "a primeira entrega com o novo segredo atualiza o guia dentro do minuto (%s)",
+    async (eventId) => {
+      const f = await fixture();
+      const id = await connect(f);
+      const listed = async () =>
+        (
+          await f.owner.query(api.stripe.listConnections, {
+            organizationId: f.where.organizationId,
+            projectId: f.where.projectId,
+          })
+        )[0]!;
+      const original = invoicePaid({ amount_paid: 0 }, "evt_original");
+      vi.setSystemTime(NOW + 1_000);
+      expect((await deliver(f, id, original)).status).toBe(200);
+      expect((await listed()).lastEventAt).toBe(NOW + 1_000);
+      const secret = `whsec_${"b2".repeat(16)}`;
+      vi.setSystemTime(NOW + 10_000);
+      await f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret });
+      const waiting = await listed();
+      vi.setSystemTime(NOW + 20_000);
+      const event = invoicePaid({ amount_paid: 0 }, eventId);
+      expect((await deliver(f, id, event, sign(JSON.stringify(event), secret))).status).toBe(200);
+      expect((await listed()).lastEventAt).toBe(NOW + 20_000);
+      expect(waiting.lastEventAt).toBeNull();
+      expect(await events(f)).toHaveLength(eventId === "evt_original" ? 1 : 2);
+    },
+  );
+
+  it("uma entrega e uma falha em andamento com o segredo anterior não alteram o guia", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    const endpointRevision = await f.t.run(
+      async (ctx) => (await ctx.db.get("stripeConnections", id))!.endpointRevision,
+    );
+    expect(endpointRevision).toBeDefined();
+    await f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret: SECRET });
+    await f.t.mutation(internal.stripe.noteFailure, {
+      connectionId: id,
+      endpointRevision,
+      code: "SIGNATURE_INVALID",
+    });
+    await f.t.mutation(internal.stripe.record, {
+      connectionId: id,
+      endpointRevision,
+      stripeEventId: "evt_old",
+      type: "invoice.paid",
+      livemode: false,
+      reading: { kind: "ignored", code: "ZERO_AMOUNT" },
+    });
+    const [listed] = await f.owner.query(api.stripe.listConnections, {
+      organizationId: f.where.organizationId,
+      projectId: f.where.projectId,
+    });
+    expect(listed).toMatchObject({ lastEventAt: null, lastFailureAt: null, lastFailureCode: null });
+    expect(await events(f)).toHaveLength(1);
+  });
+
   it("grava o último evento no máximo uma vez por minuto, mas logo depois de uma falha (#396)", async () => {
     const f = await fixture();
     const id = await connect(f);

@@ -70,9 +70,12 @@ Passos no console (Projeto → Stripe):
    as condições de emissão da empresa continuam valendo no servidor.
 
    O guia considera apenas entregas e falhas desde a configuração do segredo
-   atual para indicar o estado do webhook. A tela mostra o último evento recebido, com
-   precisão de um minuto, e a última falha de assinatura. A conexão só regrava
-   o horário do último evento depois de um minuto ou quando há falha mais
+   atual para indicar o estado do webhook. A troca limpa os indicadores do
+   guia e preserva o histórico de eventos. A primeira entrega válida de um
+   tipo acompanhado atualiza o guia de imediato, mesmo em reenvio, sem
+   repetir a emissão. Chamadas em andamento com o segredo anterior não
+   alteram os indicadores da nova configuração. Depois da primeira entrega,
+   a conexão só regrava o horário depois de um minuto ou quando há falha mais
    recente, para que eventos simultâneos não disputem o mesmo documento (#396).
    Chamada sem `Stripe-Signature`, ou com o cabeçalho malformado, recebe 400 e
    não entra no guia: o Stripe sempre assina, então ela vem de terceiros.
