@@ -80,6 +80,7 @@ const eventCodes: Record<string, string> = {
     "O evento não diz o produto de todas as linhas (checkout avulso, linha sem produto ou fatura com muitas linhas): a emissão automática parou. Se a cobrança é desta aplicação, use “Tentar novamente”.",
   LIVEMODE_MISMATCH: "Evento de teste numa conexão de Produção: só eventos reais emitem.",
   TRIGGER_DISABLED: "Este tipo de cobrança está desligado em “Quando emitir”.",
+  BEFORE_START: "O pagamento é anterior ao início da emissão nesta conexão.",
   DUPLICATE_CHARGE:
     "Esta cobrança já chegou em outro evento ou em outra conexão; a nota é a do primeiro.",
   CONNECTION_DISABLED: "A conexão estava desativada quando o evento chegou.",

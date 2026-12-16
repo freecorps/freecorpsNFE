@@ -71,6 +71,26 @@ quando um owner ou admin salvar de novo. Em `production` no site, criar ou
 reativar a conexão exige a liberação da emissão valendo
 (`ISSUANCE_PRODUCTION_DISABLED`, [ISSUANCE.md](ISSUANCE.md)).
 
+### Início da emissão e migração
+
+Antes de criar a conexão, confira a última cobrança já faturada e interrompa
+a emissão dessas cobranças no sistema anterior. A deduplicação entre conexões
+Stripe não cobre pedidos independentes enviados pela API de emissão.
+
+Em **Emitir para pagamentos a partir de**, deixe em branco para começar no
+segundo em que o servidor criar a conexão ou escolha uma data para incluir
+pagamentos desde 00h de Brasília daquele dia. A conexão não busca eventos
+anteriores no Stripe. Uma data passada permite tratar eventos reenviados.
+Não escolha um dia inteiro se parte dele já teve notas emitidas.
+
+O início fica fixo, mesmo após desativar e reativar a conexão. Conexões
+anteriores a esse recurso continuam sem corte. Para faturas vale
+`status_transitions.paid_at` ou, na ausência dele, a criação do evento.
+Para Checkout vale a criação do evento que confirma o pagamento. A entrega
+posterior não muda essas datas. Uma cobrança anterior fica no histórico como
+`ignored` com `BEFORE_START`. Vínculos de pagamento, reembolsos e disputas
+continuam sendo processados.
+
 ### Configuração
 
 | Campo                                        | Efeito                                                                                                                                                   |
@@ -274,7 +294,7 @@ Esse erro não se repete sozinho, porque repetir uma recusa só a repetiria.
 | `failed`       | A emissão recusou o pedido (`code`).                        |
 | `refund`       | Reembolso ou disputa, com o que foi feito (`code`).         |
 
-Códigos de `ignored`: `ZERO_AMOUNT`, `NOT_PAID`, `CHECKOUT_NOT_PAYMENT` (o
+Códigos de `ignored`: `BEFORE_START`, `ZERO_AMOUNT`, `NOT_PAID`, `CHECKOUT_NOT_PAYMENT` (o
 checkout de assinatura gera a nota pela fatura), `CHECKOUT_INVOICED` (o
 checkout também gera fatura, que emite), `OUT_OF_MARKET`, `LIVEMODE_MISMATCH`,
 `TRIGGER_DISABLED`, `OUT_OF_SCOPE` (as linhas são todas de produtos fora do

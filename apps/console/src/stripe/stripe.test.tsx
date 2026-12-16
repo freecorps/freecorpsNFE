@@ -170,6 +170,28 @@ describe("passo a passo do Stripe", () => {
 });
 
 describe("configuração da conexão", () => {
+  it("mostra o corte fixo em Brasília e envia a data só na criação", async () => {
+    state.mutate.mockResolvedValue({ id: "new" });
+    page([], org, { ...connection, paidFrom: Date.UTC(2026, 9, 8, 3) });
+    expect(screen.getByText(/08\/10\/2026 às 00:00/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Emitir para pagamentos/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Nova conexão/ }));
+    expect(screen.getByText(/A mesma cobrança pode gerar duas notas/)).toBeTruthy();
+    const date = screen.getByLabelText(/Emitir para pagamentos/);
+    expect(date).toHaveProperty("value", "");
+    fireEvent.change(date, { target: { value: "2026-10-08" } });
+    fireEvent.change(screen.getByLabelText("Atividade das vendas nacionais"), {
+      target: { value: "licenca" },
+    });
+    await act(async () => {
+      fireEvent.submit(date.closest("form")!);
+    });
+    expect(state.mutate).toHaveBeenCalledWith(
+      "stripe:createConnection",
+      expect.objectContaining({ startDay: "2026-10-08" }),
+    );
+  });
+
   it("avisa antes de revogar dispensas ocultas ao mudar o mercado ou a política", () => {
     page([], org, {
       ...connection,

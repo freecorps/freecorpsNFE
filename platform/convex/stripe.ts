@@ -77,6 +77,7 @@ function view(c: Doc<"stripeConnections">): Infer<typeof connectionView> {
     name: c.name,
     active: c.active,
     config: c.config,
+    ...(c.paidFrom !== undefined ? { paidFrom: c.paidFrom } : {}),
     secretSet: c.secret !== "",
     secretSetAt: c.secretSetAt ?? null,
     lastEventAt: c.lastEventAt ?? null,
@@ -276,8 +277,26 @@ async function requireIssuanceReleased(
     deny("ISSUANCE_PRODUCTION_DISABLED");
 }
 
+// Stripe timestamps have second precision. Keep the boundary fixed across edits and retries.
+function paymentStart(day: string | undefined, now: number) {
+  if (day === undefined) return Math.floor(now / 1000) * 1000;
+  const start = Date.parse(`${day}T00:00:00-03:00`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+    !Number.isFinite(start) ||
+    hojeBrasilia(new Date(start)) !== day
+  )
+    deny("STRIPE_INVALID_START");
+  return start;
+}
+
 export const createConnection = mutation({
-  args: { ...scopeFields, name: v.string(), config: stripeConnectionConfig },
+  args: {
+    ...scopeFields,
+    name: v.string(),
+    config: stripeConnectionConfig,
+    startDay: v.optional(v.string()),
+  },
   returns: connectionView,
   handler: async (ctx, args) => {
     const scope = {
@@ -305,6 +324,7 @@ export const createConnection = mutation({
     const id = await ctx.db.insert("stripeConnections", {
       ...scope,
       ...fields,
+      paidFrom: paymentStart(args.startDay, now),
       active: true,
       secret: "",
       projectEpoch: project.accessEpoch,
@@ -814,6 +834,8 @@ async function recordEvent(
   }
   if (r.kind === "charge") {
     const found = r.charge;
+    if (connection.paidFrom !== undefined && found.paidAt < connection.paidFrom)
+      return ignore("BEFORE_START", { chargeId: found.id });
     const earlier = await ctx.db
       .query("stripeEvents")
       .withIndex("by_connectionId_and_chargeId", (q) =>

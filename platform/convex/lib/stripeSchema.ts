@@ -21,6 +21,7 @@ export const stripeTables = {
     name: v.string(),
     active: v.boolean(),
     config: stripeConnectionConfig,
+    paidFrom: v.optional(v.number()),
     nifGrants: v.optional(v.record(v.string(), v.string())),
     endpointRevision: v.optional(v.string()),
     /** `whsec_…` of the Stripe endpoint, encrypted (context `stripe:{id}`); empty until set. */

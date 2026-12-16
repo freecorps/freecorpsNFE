@@ -135,6 +135,10 @@ A [dispensa de NIF por cliente Stripe](../plataforma/STRIPE.md#dispensa-de-nif-p
 da #857 tem prova local com eventos assinados e transporte simulado, incluindo
 rateio, reenvio e revogação antes do envio. Não houve emissão real nessa prova.
 
+O [início da emissão pelo Stripe](../plataforma/STRIPE.md#início-da-emissão-e-migração)
+tem testes locais de limite inclusivo, reentrega, estorno e conexão legada.
+O corte não concilia emissões já feitas por API.
+
 ## Critérios por entrega
 
 A issue da entrega identifica os critérios aplicáveis ao seu resultado e

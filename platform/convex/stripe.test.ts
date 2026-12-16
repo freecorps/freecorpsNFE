@@ -588,6 +588,8 @@ type T = PlatformTest;
 
 /** Organization, integration project with a grant, company with an NFS-e profile, owner. */
 async function fixture(options: { cancelScope?: boolean } = {}) {
+  // Each scenario starts at the payment instant, even after another drained its timers.
+  vi.setSystemTime(NOW);
   const t = platformTest();
   const keyHash = await hashApiKey(
     `fnfe_${crypto.randomUUID().replaceAll("-", "").padEnd(43, "b")}`,
@@ -646,9 +648,14 @@ async function fixture(options: { cancelScope?: boolean } = {}) {
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
-async function connect(f: Fixture, overrides: Partial<StripeConnectionConfig> = {}) {
+async function connect(
+  f: Fixture,
+  overrides: Partial<StripeConnectionConfig> = {},
+  startDay?: string,
+) {
   const connection = await f.owner.mutation(api.stripe.createConnection, {
     ...f.where,
+    startDay,
     name: "Loja Exemplo",
     config: config(overrides),
   });
@@ -1604,6 +1611,46 @@ describe("conexão Stripe", () => {
     });
     return projectId;
   }
+
+  it("corta pelo pagamento à meia-noite de Brasília, sem perder estornos ou duplicar reentregas", async () => {
+    const f = await fixture();
+    expect(await code(connect(f, {}, "2026-02-29"))).toBe("STRIPE_INVALID_START");
+    const id = await connect(f, {}, "2026-10-08");
+    const start = Date.UTC(2026, 9, 8, 3) / 1000;
+    const old = invoicePaid(
+      { status_transitions: { paid_at: start - 1 }, id: "in_old" },
+      "evt_old",
+    );
+    await deliver(f, id, old);
+    await deliver(f, id, old);
+    await deliver(f, id, { ...checkout(), created: start - 1 });
+    await deliver(f, id, invoicePaid({ status_transitions: { paid_at: start } }));
+    await deliver(f, id, refund());
+    expect(await events(f)).toMatchObject([
+      { state: "ignored", code: "BEFORE_START" },
+      { state: "ignored", code: "BEFORE_START" },
+      { state: "issued" },
+      { state: "refund", code: "CANCEL_SUGGESTED" },
+    ]);
+    expect(await issuances(f)).toHaveLength(1);
+  });
+
+  it("começa no segundo de criação e mantém as conexões sem corte", async () => {
+    const f = await fixture();
+    vi.setSystemTime(NOW + 500);
+    const id = await connect(f);
+    const old = { ...checkout(), created: NOW / 1000 - 1 };
+    await deliver(f, id, old);
+    await deliver(f, id, invoicePaid());
+    const legacy = await connect(f);
+    await f.t.run((ctx) => ctx.db.patch("stripeConnections", legacy, { paidFrom: undefined }));
+    await deliver(f, legacy, old);
+    expect(await events(f)).toMatchObject([
+      { state: "ignored", code: "BEFORE_START" },
+      { state: "issued" },
+      { state: "issued" },
+    ]);
+  });
 
   it("recusa emissão direta e reabertura de estados finais do evento", () => {
     expect(() => nextStripeState("initial", "issued")).toThrow(/Transição inválida/);
