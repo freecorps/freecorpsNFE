@@ -30,7 +30,11 @@ import {
 export * from "./webhooks.js";
 export { FreecorpsError } from "./errors.js";
 
-/** First issuance only. Use the invoice ID, or the session ID for Checkout without an invoice. */
+/**
+ * First issuance only. Pass the ID of the object that triggers issuance.
+ * For one-off Checkout with an invoice, use the invoice ID when invoices are
+ * enabled, or the session ID in Checkout-only mode.
+ */
 export function stripeIssuanceKey(id: string): string {
   const prefix = "stripe:";
   if (

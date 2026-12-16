@@ -140,8 +140,8 @@ tem testes locais de limite inclusivo, reentrega, estorno e conexão legada.
 O corte não concilia emissões já feitas por API.
 
 A [chave compartilhada com a API](../plataforma/STRIPE.md#chave-compartilhada-com-a-api)
-tem prova local com as duas ordens de chegada, fatura, Checkout sem fatura,
-reenvio, dados divergentes e chave de API sem escopo. A prova vale para
+tem prova local com as duas ordens de chegada, fatura, Checkout com e sem
+fatura, reenvio, dados divergentes e chave de API sem escopo. A prova vale para
 o mesmo projeto, empresa, ambiente e chave desde a primeira tentativa.
 
 A [modalidade de cobrança](../plataforma/STRIPE.md#modalidade-de-cobrança)

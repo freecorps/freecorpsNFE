@@ -68,8 +68,12 @@ de leitura binária. Inspecione o recurso após timeout.
 
 Na 0.3.1, ainda não publicada, `stripeIssuanceKey` monta a chave da primeira
 emissão usada pela conexão Stripe do mesmo projeto, empresa e ambiente.
-Para uma fatura, inclusive de assinatura, use o ID da fatura. Para Checkout
-avulso sem fatura, use o ID da sessão.
+Use o ID do objeto que dispara a emissão. Para faturas de assinatura, use
+o ID da fatura. Para Checkout avulso sem fatura, use o ID da sessão.
+Se o Checkout avulso gerar fatura, confira a modalidade da conexão.
+Em **Só Checkout avulso**, use o ID da sessão mesmo com fatura. Em
+**Todas as faturas** ou **Faturas e Checkout avulso**, use o ID da fatura.
+**Só assinaturas** ignora a compra avulsa. A função não consulta a conexão.
 
 ```ts
 import { stripeIssuanceKey } from "@freecorps/freecorpsnfe-sdk";

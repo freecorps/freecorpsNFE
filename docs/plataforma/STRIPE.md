@@ -412,10 +412,19 @@ a primeira tentativa o mesmo projeto, empresa, ambiente e `Idempotency-Key`
 da conexão. O SDK 0.3.1, ainda não publicado, oferece `stripeIssuanceKey(id)`.
 Na REST, monte a chave diretamente.
 
-| Origem da cobrança                                       | ID a usar   | Exemplo de chave |
-| -------------------------------------------------------- | ----------- | ---------------- |
-| Fatura, inclusive assinatura ou Checkout que gera fatura | Fatura paga | `stripe:in_1`    |
-| Checkout avulso sem fatura                               | Sessão paga | `stripe:cs_1`    |
+Use o ID do objeto que dispara a emissão na modalidade escolhida. A função
+recebe só o ID e não consulta a configuração da conexão.
+
+| Cobrança e modalidade                                                               | ID a usar   | Exemplo de chave |
+| ----------------------------------------------------------------------------------- | ----------- | ---------------- |
+| Fatura aceita pela conexão, inclusive de assinatura                                 | Fatura paga | `stripe:in_1`    |
+| Checkout avulso sem fatura, com Checkout habilitado                                 | Sessão paga | `stripe:cs_1`    |
+| Checkout avulso com fatura em **Só Checkout avulso**                                | Sessão paga | `stripe:cs_1`    |
+| Checkout avulso com fatura em **Todas as faturas** ou **Faturas e Checkout avulso** | Fatura paga | `stripe:in_1`    |
+
+Em **Só assinaturas**, a compra avulsa fica fora do escopo. Se a emissão
+depende da fatura e a sessão ainda não informa seu ID, aguarde a fatura paga.
+Usar o ID da sessão e depois o da fatura cria duas chaves para a mesma venda.
 
 O ID do evento, da assinatura ou do PaymentIntent não identifica o mesmo
 pedido. A chave inteira tem limite de 128 caracteres. Não corte o ID.

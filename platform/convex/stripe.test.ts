@@ -1202,21 +1202,42 @@ describe("conexão Stripe", () => {
   });
 
   it.each([
-    ["API", "in_1", false],
-    ["Stripe", "in_1", false],
-    ["API", "cs_1", false],
-    ["Stripe", "cs_1", false],
-    ["API", "in_1", true],
-    ["Stripe", "in_1", true],
+    ["API", "in_1", false, "fatura"],
+    ["Stripe", "in_1", false, "fatura"],
+    ["API", "cs_1", false, "sessão"],
+    ["Stripe", "cs_1", false, "sessão"],
+    ["API", "in_1", true, "fatura"],
+    ["Stripe", "in_1", true, "fatura"],
+    ["API", "cs_1", false, "só Checkout"],
+    ["Stripe", "cs_1", false, "só Checkout"],
+    ["API", "in_1", false, "ambos"],
+    ["Stripe", "in_1", false, "ambos"],
+    ["API", "in_1", false, "só faturas"],
+    ["Stripe", "in_1", false, "só faturas"],
   ] as const)(
-    "a primeira emissão por %s reserva uma única DPS para %s (divergência %s)",
-    async (first, chargeId, conflict) => {
+    "a primeira emissão por %s reserva uma única DPS para %s (divergência %s, %s)",
+    async (first, chargeId, conflict, scenario) => {
       const f = await fixture();
-      const id = await connect(f);
-      const event = chargeId === "in_1" ? invoicePaid() : checkout();
+      const settings = config({
+        invoices: scenario !== "só Checkout",
+        checkouts: scenario !== "só faturas",
+      });
+      const id = await connect(f, settings);
+      const event =
+        scenario === "só Checkout"
+          ? invoicedCheckout()
+          : scenario === "sessão"
+            ? checkout()
+            : invoicePaid();
+      const paired =
+        scenario === "só Checkout"
+          ? invoicePaid()
+          : scenario === "ambos" || scenario === "só faturas"
+            ? invoicedCheckout()
+            : null;
       const reading = readCharge(envelope(event));
       if (reading.kind !== "charge") throw new Error(reading.kind);
-      const plan = planIssuance({ config: config(), charge: reading.charge });
+      const plan = planIssuance({ config: settings, charge: reading.charge });
       if (plan.kind !== "ready") throw new Error(plan.kind);
       const post = () =>
         f.t.fetch("/v1/issuances", {
@@ -1234,6 +1255,7 @@ describe("conexão Stripe", () => {
           }),
         });
       if (first === "Stripe") {
+        if (paired) await deliver(f, id, paired);
         await deliver(f, id, event);
         // Knowing the key cannot grant access to the issuance reserved by Stripe.
         expect((await post()).status).toBe(403);
@@ -1244,7 +1266,10 @@ describe("conexão Stripe", () => {
       });
       const response = await post();
       expect(response.status).toBe(conflict && first === "Stripe" ? 409 : 202);
-      if (first === "API") await deliver(f, id, event);
+      if (first === "API") {
+        await deliver(f, id, event);
+        if (paired) await deliver(f, id, paired);
+      }
       await deliver(f, id, event);
       const rows = await issuances(f);
       expect(rows.map((row) => row.number)).toEqual([1]);
@@ -1254,7 +1279,12 @@ describe("conexão Stripe", () => {
         expect(await response.json()).toMatchObject({
           data: { reused: first === "Stripe", issuance: { id: rows[0]!._id } },
         });
-      expect(await events(f)).toMatchObject([
+      const received = await events(f);
+      if (paired)
+        expect(received.filter((e) => e.state === "ignored")).toMatchObject([
+          { code: scenario === "ambos" ? "CHECKOUT_INVOICED" : "TRIGGER_DISABLED" },
+        ]);
+      expect(received.filter((e) => e.state !== "ignored")).toMatchObject([
         conflict && first === "API"
           ? { state: "failed", code: "IDEMPOTENCY_CONFLICT" }
           : { state: "issued", issuanceId: rows[0]!._id },
