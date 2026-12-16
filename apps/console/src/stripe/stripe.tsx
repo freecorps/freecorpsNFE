@@ -257,6 +257,7 @@ function CreateConnection({
                 projectId,
                 companyId: grant.companyId,
                 environment: chosenEnvironment,
+                ...(d.startDay ? { startDay: d.startDay } : {}),
                 name: d.name,
                 config: configOf(d),
               });

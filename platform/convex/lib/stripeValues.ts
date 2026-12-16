@@ -173,6 +173,7 @@ export const connectionView = v.object({
   name: v.string(),
   active: v.boolean(),
   config: stripeConnectionConfig,
+  paidFrom: v.optional(v.number()),
   secretSet: v.boolean(),
   secretSetAt: v.union(v.number(), v.null()),
   lastEventAt: v.union(v.number(), v.null()),

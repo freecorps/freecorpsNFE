@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { formatCompetence, todayInBrasilia } from "../lib/format";
+import { formatBrasiliaInstant, formatCompetence, todayInBrasilia } from "../lib/format";
 import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "../lib/convex-query";
 import { nfseProfileArgs } from "../lib/page-queries";
@@ -22,6 +22,7 @@ type Profile = NonNullable<FunctionReturnType<typeof api.nfseProfiles.get>>;
 
 export type ConfigDraft = {
   name: string;
+  startDay: string;
   market: Config["market"];
   domesticActivityCode: string;
   exportActivityCode: string;
@@ -40,6 +41,7 @@ export function draftOf(connection?: Pick<Connection, "name" | "config" | "activ
   const c = connection?.config;
   return {
     name: connection?.name ?? "Stripe",
+    startDay: "",
     market: c?.market ?? "domestic",
     domesticActivityCode: c?.domesticActivityCode ?? "",
     exportActivityCode: c?.exportActivityCode ?? "",
@@ -144,8 +146,11 @@ export function ConfigForm({
       {profile && !profile.issuerEmail ? (
         <Callout tone="warning">{errorMessages.STRIPE_ISSUER_EMAIL_REQUIRED}</Callout>
       ) : null}
-      <fieldset className="gestao-fieldset" disabled={busy || !editable}>
-        <legend className="ui-visually-hidden">Configuração da conexão</legend>
+      <fieldset
+        className="gestao-fieldset"
+        aria-label="Configuração da conexão"
+        disabled={busy || !editable}
+      >
         <div className="ui-stack">
           <FormField id={`${id}-name`} label="Nome da conexão">
             <Input
@@ -243,6 +248,31 @@ export function ConfigForm({
           <p className="ui-help fiscal-preview" aria-live="polite">
             Prévia: {descriptionPreview(draft.description)}
           </p>
+          {connection ? (
+            <p className="ui-help">
+              {connection.paidFrom === undefined
+                ? "Esta conexão não tem data de início para os pagamentos."
+                : `Pagamentos a partir de ${formatBrasiliaInstant(connection.paidFrom)} (Brasília). Pagamentos anteriores são ignorados.`}
+            </p>
+          ) : (
+            <FormField
+              id={`${id}-start`}
+              label="Emitir para pagamentos a partir de"
+              optional
+              help="Em branco, vale o momento da criação. Uma data inclui o dia inteiro desde 00h de Brasília. Depois de criar a conexão, o início não pode mudar."
+            >
+              <Input
+                {...controlProps(`${id}-start`, undefined, true)}
+                type="date"
+                value={draft.startDay}
+                onChange={(e) => set("startDay", e.target.value)}
+              />
+            </FormField>
+          )}
+          <Callout tone="warning">
+            Se outro sistema já emite notas para essas cobranças, inclusive pela API, encerre a
+            emissão nele antes de começar aqui. A mesma cobrança pode gerar duas notas.
+          </Callout>
           <fieldset className="gestao-fieldset">
             <legend>Quando emitir</legend>
             <div className="gestao-choices">
