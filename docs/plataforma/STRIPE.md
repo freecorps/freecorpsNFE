@@ -252,8 +252,8 @@ A tabela em `platform/convex/lib/stripeValues.ts` limita as transições do
 evento. O registro nasce em `queued`, `ignored` ou `refund`. Da fila pode ir
 para `issued`, `pending_data`, `failed` ou `ignored`. Uma pendência ou falha
 pode voltar à fila por intervenção do usuário ou passar a `ignored` por
-estorno. Os estados `issued`, `ignored` e `refund` são finais para o evento,
-mesmo quando a emissão ou o cancelamento ainda está em andamento.
+estorno. De `issued`, o usuário só pode devolver o evento à fila se a NFS-e
+vinculada foi rejeitada. Os estados `ignored` e `refund` são finais.
 
 O registro agenda, na mesma transação, a etapa que emite ou cancela
 (`stripe.processEvent`). A etapa é uma mutation agendada, que o Convex garante

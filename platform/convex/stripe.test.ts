@@ -1607,7 +1607,7 @@ describe("conexão Stripe", () => {
 
   it("recusa emissão direta e reabertura de estados finais do evento", () => {
     expect(() => nextStripeState("initial", "issued")).toThrow(/Transição inválida/);
-    for (const state of ["issued", "ignored", "refund"] as const)
+    for (const state of ["ignored", "refund"] as const)
       expect(() => nextStripeState(state, "queued")).toThrow(/Transição inválida/);
   });
 
@@ -1712,6 +1712,28 @@ describe("conexão Stripe", () => {
       ]);
     },
   );
+
+  it("só libera nova tentativa na mesma conexão depois da rejeição da NFS-e", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    await deliver(
+      f,
+      id,
+      invoicePaid({ lines: { data: [{ description: "Teste [simular:rejeicao]" }] } }),
+    );
+    const eventId = (await events(f))[0]!._id;
+    const first = (await issuances(f))[0]!;
+    const retry = () => f.owner.mutation(api.stripe.retryEvent, { eventId });
+    expect(await code(retry())).toBe("STRIPE_EVENT_NOT_RELEASABLE");
+    await drive(f.t, first.operationId);
+    expect(await issuances(f)).toMatchObject([{ state: "rejected" }]);
+    await retry();
+    expect(await events(f)).toMatchObject([{ state: "queued", attempt: 1 }]);
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    const notes = await issuances(f);
+    expect(notes).toHaveLength(2);
+    expect(await events(f)).toMatchObject([{ state: "issued", issuanceId: notes[1]!._id }]);
+  });
 
   it("a NFS-e rejeitada em uma conexão não impede a de outro projeto de emitir o pagamento", async () => {
     const f = await fixture();

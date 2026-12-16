@@ -70,7 +70,7 @@ const transitions: Record<EventState | "initial", readonly EventState[]> = {
   queued: ["issued", "pending_data", "ignored", "failed"],
   pending_data: ["queued", "ignored"],
   failed: ["queued", "ignored"],
-  issued: [],
+  issued: ["queued"], // retryEvent confere a rejeição da NFS-e antes de reenfileirar.
   ignored: [],
   refund: [],
 };
