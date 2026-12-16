@@ -29,6 +29,8 @@ import { deny, limitOrganizationAction, boundedPagination } from "./lib/organiza
 import { decryptSecret, encryptSecret, newWebhookSecret } from "./lib/webhookSecrets";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { emitEvent } from "./lib/webhookOutbox";
+import { releaseWebhookSlot } from "./webhookDelivery";
+import { pools } from "./lib/operationCore";
 import { assertOrganizationHot } from "./lib/coldArchiveCore";
 export const endpointSummary = v.object({
   id: v.id("webhookEndpoints"),
@@ -502,6 +504,9 @@ export async function retryDelivery(
     return deny("OPERATION_CONFLICT");
   await limitOrganizationAction(ctx, "webhook-retry", endpoint._id, 5);
   const generation = d.generation + 1;
+  // O cancelamento é assíncrono. Se o worker já partiu, o claim recusa a geração antiga.
+  if (d.state === "retry_wait" && d.workId) await pools.webhook.cancel(ctx, d.workId);
+  await releaseWebhookSlot(ctx, d);
   await ctx.db.patch("webhookDeliveries", id, {
     state: "queued",
     generation,

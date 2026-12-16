@@ -1029,6 +1029,142 @@ it("preserva domínio e entrega quando a correlação opcional aponta para outro
   expect(JSON.stringify(warn.mock.calls)).not.toContain(endpoint.secret);
   warn.mockRestore();
 });
+it("entrega a outra organização enquanto um destino sem resposta acumula eventos (#810)", async () => {
+  const slow = await fixture();
+  const other = await fixture(slow.t);
+  const { endpoint } = await slow.create();
+  const healthy = await other.event((await other.create()).endpoint.id);
+  const backlog = [];
+  for (let i = 0; i < 5; i++) backlog.push(await slow.event(endpoint.id));
+  const args = (d: typeof healthy) => ({ deliveryId: d._id, generation: d.generation });
+  const dispatch = (d: typeof healthy) =>
+    slow.t.mutation(internal.webhookDelivery.dispatch, args(d));
+  for (const d of backlog) await dispatch(d);
+  const first = backlog[0]!;
+  const second = backlog[1]!;
+  const next = backlog[2]!;
+  const job = (await slow.inspect(first._id)).workId;
+  expect(job).toBeTruthy();
+  expect((await slow.inspect(second._id)).workId).toBeTruthy();
+  for (const d of backlog.slice(2)) expect((await slow.inspect(d._id)).workId).toBeUndefined();
+  await dispatch(first);
+  expect((await slow.inspect(first._id)).workId).toBe(job);
+
+  // Mantém os dois POSTs em aberto até a outra organização receber seu evento.
+  let bothStarted!: () => void;
+  let finish!: (value: { status: number }) => void;
+  const started = new Promise<void>((resolve) => {
+    bothStarted = resolve;
+  });
+  const response = new Promise<{ status: number }>((resolve) => {
+    finish = resolve;
+  });
+  post
+    .mockImplementationOnce(() => response)
+    .mockImplementationOnce(() => {
+      bothStarted();
+      return response;
+    });
+  const pending = Promise.all([slow.run(first._id), slow.run(second._id)]);
+  try {
+    await started;
+    vi.setSystemTime(Date.now() + 14_000);
+    await dispatch(healthy);
+    expect((await other.inspect(healthy._id)).workId).toBeTruthy();
+    await other.run(healthy._id);
+    expect(await other.inspect(healthy._id)).toMatchObject({ state: "delivered", attempts: 1 });
+    expect(await slow.inspect(next._id)).toMatchObject({
+      state: "queued",
+      attempts: 0,
+      generation: next.generation,
+    });
+    expect((await slow.inspect(next._id)).recoveries ?? 0).toBe(0);
+  } finally {
+    finish({ status: 503 });
+    await pending;
+  }
+  expect((await slow.inspect(next._id)).workId).toBeTruthy();
+  expect((await slow.inspect(backlog[3]!._id)).workId).toBeTruthy();
+  expect((await slow.inspect(backlog[4]!._id)).workId).toBeUndefined();
+  await slow.run(next._id);
+  expect((await slow.inspect(backlog[4]!._id)).workId).toBeTruthy();
+});
+it("o reenvio cancela o trabalho pendente e volta a disputar a vaga do destino (#810)", async () => {
+  const f = await fixture();
+  const { endpoint } = await f.create();
+  const d = await f.event(endpoint.id);
+  post.mockResolvedValueOnce({ status: 503 });
+  await f.run(d._id);
+  const retry = await f.inspect(d._id);
+  const old = { deliveryId: d._id, generation: retry.generation };
+  await f.t.mutation(internal.webhookDelivery.dispatch, old);
+  expect((await f.inspect(d._id)).workId).toBeUndefined();
+  vi.setSystemTime(retry.nextAttemptAt);
+  const first = await f.event(endpoint.id);
+  const running = { deliveryId: first._id, generation: first.generation };
+  await f.t.mutation(internal.webhookDelivery.dispatch, running);
+  await f.t.mutation(internal.webhookDelivery.claim, running);
+  await f.t.mutation(internal.webhookDelivery.dispatch, old);
+  const job = (await f.inspect(d._id)).workId;
+  expect(job).toBeTruthy();
+
+  // Um trabalho anterior à publicação chega ao claim sem reserva, com as duas vagas ocupadas.
+  const legacy = await f.event(endpoint.id);
+  await f.run(legacy._id);
+  expect(await f.inspect(legacy._id)).toMatchObject({ attempts: 0, poolState: "waiting" });
+  const cancel = vi.spyOn(pools.webhook, "cancel");
+  try {
+    const response = await f.rest(
+      `/v1/webhook-deliveries/${d._id}/retry`,
+      "POST",
+      {
+        expectedGeneration: retry.generation,
+      },
+      "retry-pending-job",
+    );
+    expect(response.status).toBe(200);
+    expect(cancel).toHaveBeenCalledWith(expect.anything(), job);
+  } finally {
+    cancel.mockRestore();
+  }
+  expect((await f.inspect(legacy._id)).workId).toBeTruthy();
+  await f.t.action(internal.webhookWorker.run, old);
+  await f.t.mutation(internal.webhookDelivery.dispatch, { ...old, generation: old.generation + 1 });
+  expect(await f.inspect(d._id)).toMatchObject({ poolState: "waiting", cycleAttempts: 0 });
+  expect(post).toHaveBeenCalledTimes(1);
+  await f.run(legacy._id);
+  expect((await f.inspect(d._id)).workId).toBeTruthy();
+  await f.run(d._id);
+  expect(await f.inspect(d._id)).toMatchObject({ state: "delivered", cycleAttempts: 1 });
+});
+it("recupera uma vaga vencida sem cobrar a espera nem repetir o despacho (#810)", async () => {
+  const f = await fixture();
+  const { endpoint } = await f.create();
+  const deliveries = [];
+  for (let i = 0; i < 4; i++) {
+    const d = await f.event(endpoint.id);
+    const args = { deliveryId: d._id, generation: d.generation };
+    deliveries.push(args);
+    await f.t.mutation(internal.webhookDelivery.dispatch, args);
+  }
+  const running = deliveries[0]!;
+  const waiting = deliveries[2]!;
+  await f.t.mutation(internal.webhookDelivery.claim, running);
+  vi.setSystemTime(Date.now() + 120_001);
+  await f.t.mutation(internal.webhookDelivery.recover, waiting);
+  expect(await f.inspect(waiting.deliveryId)).toMatchObject({
+    state: "queued",
+    attempts: 0,
+    generation: waiting.generation,
+  });
+  await f.t.mutation(internal.webhookDelivery.recover, running);
+  expect(await f.inspect(running.deliveryId)).toMatchObject({ state: "retry_wait", recoveries: 1 });
+  const promoted = await f.inspect(waiting.deliveryId);
+  expect(promoted.workId).toBeTruthy();
+  await f.t.mutation(internal.webhookDelivery.recover, running);
+  expect((await f.inspect(waiting.deliveryId)).workId).toBe(promoted.workId);
+  expect((await f.inspect(deliveries[3]!.deliveryId)).workId).toBeUndefined();
+});
 it("does not count a delivery waiting in the pool as a lost answer, only a job that ended without it (#802)", async () => {
   const f = await fixture(),
     e = await f.create(),
@@ -1048,7 +1184,7 @@ it("does not count a delivery waiting in the pool as a lost answer, only a job t
   });
   const dispatched = await f.inspect(d._id);
   expect(dispatched.workId).toBeTruthy();
-  // The pool has not run the job yet (another receiver holds every slot): it is still pending.
+  // The pool has not run the job yet (other receivers hold every slot): it is still pending.
   // Each sweep leaves the next check scheduled: the delivery is never left without a watchdog.
   const pendingChecks = () =>
     f.t.run(async (ctx) =>
