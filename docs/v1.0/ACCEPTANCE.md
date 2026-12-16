@@ -251,7 +251,12 @@ Sandbox, também provada só em `convex-test`. Desde a #497, o plano pago que
 vence sem pagamento abre a inadimplência, com e-mail no vencimento e 10 dias
 antes do fim, e a organização é encerrada no 70º dia sem a guarda D01, provado
 só em `convex-test` (`platform/convex/delinquency.test.ts`); a janela de 3
-semanas do Smart Retries na conta Stripe `live` não foi conferida. Desde a
+semanas do Smart Retries na conta Stripe `live` foi conferida no painel pelo mantenedor.
+A [prova de 16/12/2026](../plataforma/BILLING.md#recuperação-da-renovação-mensal-no-sandbox-653)
+demonstrou a recuperação e o cancelamento por tentativas esgotadas apenas
+no sandbox. Com a permissão de escrita em Subscriptions, o encerramento
+da organização também cancelou a assinatura na validação. A entrega dos
+e-mails e o cancelamento de uma assinatura real seguem sem demonstração. Desde a
 #499, todo encerramento pedido a partir de 08/01/2027 (pelo Proprietário, pelo
 operador ou pela organização só com Sandbox) mantém os 30 dias para exportar
 e depois apaga os documentos fiscais, sem a guarda D01, e o expurgo dos

@@ -336,9 +336,20 @@ export function Billing({
     });
   }
   const canManage = org.role === "owner" || org.role === "admin";
-  const refreshCard = useEffectEvent((organizationId: typeof org.id) =>
-    action.run(() => refresh({ organizationId }), { quiet: true }),
-  );
+  const refreshCard = useEffectEvent(async (organizationId: typeof org.id) => {
+    setMessage("Conferindo o pagamento com o Stripe…");
+    await action.run(async (current) => {
+      try {
+        await refresh({ organizationId });
+        if (current()) setMessage("");
+      } catch {
+        if (current())
+          setMessage(
+            "Não foi possível conferir o pagamento. Use Conferir pagamento para tentar novamente.",
+          );
+      }
+    });
+  });
   const returned = useRef(false);
   // The return from Stripe proves nothing: it only asks the server to read Stripe again.
   useEffect(() => {
@@ -347,7 +358,6 @@ export function Billing({
     if ((back !== "retorno" && back !== "cancelado") || returned.current || !data.card) return;
     returned.current = true;
     if (back === "cancelado") return setMessage("Pagamento não concluído. Nada foi cobrado.");
-    setMessage("Pagamento em confirmação. O plano muda quando o Stripe confirmar a fatura paga.");
     if (canManage) void refreshCard(org.id);
   }, [data.card, canManage, org.id]);
 
