@@ -248,6 +248,13 @@ segredo ou inexistente; 413 (`EVENT_TOO_LARGE`) para corpo acima de 1 MB
 sem `Content-Length`, antes de conferir a assinatura ou registrar falha no
 guia. Tipos fora da lista recebem 200 e não são gravados.
 
+A tabela em `platform/convex/lib/stripeValues.ts` limita as transições do
+evento. O registro nasce em `queued`, `ignored` ou `refund`. Da fila pode ir
+para `issued`, `pending_data`, `failed` ou `ignored`. Uma pendência ou falha
+pode voltar à fila por intervenção do usuário ou passar a `ignored` por
+estorno. De `issued`, o usuário só pode devolver o evento à fila se a NFS-e
+vinculada foi rejeitada. Os estados `ignored` e `refund` são finais.
+
 O registro agenda, na mesma transação, a etapa que emite ou cancela
 (`stripe.processEvent`). A etapa é uma mutation agendada, que o Convex garante
 executar uma vez e repete sozinho depois de erro interno da plataforma; uma

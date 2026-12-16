@@ -53,6 +53,7 @@ import {
   stripeCharge,
   stripeConnectionConfig,
   stripeEventState,
+  nextStripeState,
   stripeRefundAction,
   stripeReversal,
   type StripeCharge,
@@ -569,7 +570,7 @@ async function requeue(
 ) {
   await ctx.db.patch("stripeEvents", event._id, {
     ...patch,
-    state: "queued",
+    state: nextStripeState(event.state, "queued"),
     code: undefined,
     missing: undefined,
     updatedAt: Date.now(),
@@ -753,7 +754,12 @@ async function recordEvent(
     updatedAt: now,
   };
   const ignore = async (code: string, extra: Partial<Doc<"stripeEvents">> = {}) => ({
-    eventId: await ctx.db.insert("stripeEvents", { ...base, ...extra, state: "ignored", code }),
+    eventId: await ctx.db.insert("stripeEvents", {
+      ...base,
+      ...extra,
+      state: nextStripeState("initial", "ignored"),
+      code,
+    }),
     next: null,
   });
   const r = args.reading as ChargeReading;
@@ -860,7 +866,7 @@ async function recordEvent(
       eventId: await ctx.db.insert("stripeEvents", {
         ...base,
         ...keys,
-        state: "queued",
+        state: nextStripeState("initial", "queued"),
         nifGrant:
           args.nifKey && args.endpointRevision === connection.endpointRevision
             ? connection.nifGrants?.[args.nifKey]
@@ -876,7 +882,7 @@ async function recordEvent(
       reversal,
       ...(reversal.paymentIntentId ? { paymentIntentId: reversal.paymentIntentId } : {}),
       ...extra,
-      state: "refund",
+      state: nextStripeState("initial", "refund"),
       code,
     });
   if (!reversal.total)
@@ -925,7 +931,7 @@ async function settleReversal(
     const eventId = await write("ISSUANCE_STOPPED", { chargeId: held[0]!.chargeId });
     for (const e of held)
       await ctx.db.patch("stripeEvents", e._id, {
-        state: "ignored",
+        state: nextStripeState(e.state, "ignored"),
         code: "CHARGE_REVERSED",
         missing: undefined,
         refundEventId: eventId,
@@ -1071,7 +1077,7 @@ export const issueEvent = internalMutation({
     const now = Date.now();
     if (!connection?.active) {
       await ctx.db.patch("stripeEvents", event._id, {
-        state: "failed",
+        state: nextStripeState(event.state, "failed"),
         code: "CONNECTION_DISABLED",
         updatedAt: now,
       });
@@ -1079,7 +1085,7 @@ export const issueEvent = internalMutation({
     }
     if (await reversed(ctx, event)) {
       await ctx.db.patch("stripeEvents", event._id, {
-        state: "ignored",
+        state: nextStripeState(event.state, "ignored"),
         code: "CHARGE_REVERSED",
         missing: undefined,
         updatedAt: now,
@@ -1091,7 +1097,7 @@ export const issueEvent = internalMutation({
     const scope = scopeOf(connection.config, event.charge);
     if (scope === "OUT_OF_SCOPE" || (scope !== "in" && !event.scopeConfirmedBy)) {
       await ctx.db.patch("stripeEvents", event._id, {
-        state: scope === "OUT_OF_SCOPE" ? "ignored" : "failed",
+        state: nextStripeState(event.state, scope === "OUT_OF_SCOPE" ? "ignored" : "failed"),
         code: scope,
         missing: undefined,
         updatedAt: now,
@@ -1104,7 +1110,7 @@ export const issueEvent = internalMutation({
     // issued keeps it.
     if (await issuedElsewhere(ctx, connection, event.charge)) {
       await ctx.db.patch("stripeEvents", event._id, {
-        state: "ignored",
+        state: nextStripeState(event.state, "ignored"),
         code: "DUPLICATE_CHARGE",
         missing: undefined,
         updatedAt: now,
@@ -1135,7 +1141,7 @@ export const issueEvent = internalMutation({
     });
     if (plan.kind === "pending") {
       await ctx.db.patch("stripeEvents", event._id, {
-        state: "pending_data",
+        state: nextStripeState(event.state, "pending_data"),
         missing: plan.missing,
         updatedAt: now,
       });
@@ -1143,7 +1149,7 @@ export const issueEvent = internalMutation({
     }
     if (plan.kind !== "ready") {
       await ctx.db.patch("stripeEvents", event._id, {
-        state: plan.kind === "ignored" ? "ignored" : "failed",
+        state: nextStripeState(event.state, plan.kind === "ignored" ? "ignored" : "failed"),
         code: plan.code,
         updatedAt: now,
       });
@@ -1169,7 +1175,7 @@ export const issueEvent = internalMutation({
         : undefined,
     );
     await ctx.db.patch("stripeEvents", event._id, {
-      state: "issued",
+      state: nextStripeState(event.state, "issued"),
       issuanceId: issuance.id as Id<"issuances">,
       updatedAt: now,
     });
@@ -1252,7 +1258,7 @@ export const failEvent = internalMutation({
     if (args.step === "issue") {
       if (event.state === "queued")
         await ctx.db.patch("stripeEvents", event._id, {
-          state: "failed",
+          state: nextStripeState(event.state, "failed"),
           code: args.code,
           updatedAt: now,
         });

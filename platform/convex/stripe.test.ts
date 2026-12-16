@@ -21,6 +21,7 @@ import { normalizeIssuanceInput } from "./lib/issuanceCore";
 import { canonicalEntries, sha256 } from "./lib/referenceDataset";
 import {
   MAX_EVENT_BYTES,
+  nextStripeState,
   type StripeCharge,
   type StripeConnectionConfig,
 } from "./lib/stripeValues";
@@ -1604,6 +1605,56 @@ describe("conexão Stripe", () => {
     return projectId;
   }
 
+  it("recusa emissão direta e reabertura de estados finais do evento", () => {
+    expect(() => nextStripeState("initial", "issued")).toThrow(/Transição inválida/);
+    for (const state of ["ignored", "refund"] as const)
+      expect(() => nextStripeState(state, "queued")).toThrow(/Transição inválida/);
+  });
+
+  function orders<T>(items: T[]): T[][] {
+    if (!items.length) return [[]];
+    return items.flatMap((item, i) =>
+      orders(items.filter((_, j) => i !== j)).map((rest) => [item, ...rest]),
+    );
+  }
+
+  for (const split of [false, true]) {
+    const payment = {
+      fatura: split ? basilInvoicePaid() : invoicePaid(),
+      checkout: split
+        ? invoicedCheckout()
+        : checkout({ payment_intent: "pi_1", amount_total: 30000, currency: "cad" }),
+      reembolso: refund(),
+      disputa: dispute(),
+    };
+    const names = ["fatura", "checkout", "reembolso", "disputa"] as const;
+    it.each(orders([...names]).map((order) => ({ order, label: order.join(" → ") })))(
+      `propriedades Stripe por ${split ? "fatura vinculada" : "PaymentIntent"}: $label`,
+      async ({ order }) => {
+        const f = await fixture();
+        const a = await connect(f, { invoices: !split });
+        const b = await connect(
+          { ...f, where: { ...f.where, projectId: await otherProject(f) } },
+          { checkouts: !split },
+        );
+        const play = async () => {
+          for (const name of order)
+            for (const id of [a, b]) expect((await deliver(f, id, payment[name])).status).toBe(200);
+          await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+          const rows = await events(f);
+          expect(rows).toHaveLength(2 * order.length);
+          expect(rows.map((row) => row.state)).not.toContain("queued");
+          const notes = await issuances(f);
+          expect(notes.length).toBeLessThanOrEqual(1);
+          if (order[0] === "fatura" || order[0] === "checkout") expect(notes).toHaveLength(1);
+          return { rows, notes };
+        };
+        const first = await play();
+        expect(await play()).toEqual(first);
+      },
+    );
+  }
+
   it.each(["no mesmo projeto", "em outro projeto"])(
     "duas conexões sem escopo de produto na mesma conta Stripe emitem uma nota por pagamento, %s",
     async (where) => {
@@ -1661,6 +1712,28 @@ describe("conexão Stripe", () => {
       ]);
     },
   );
+
+  it("só libera nova tentativa na mesma conexão depois da rejeição da NFS-e", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    await deliver(
+      f,
+      id,
+      invoicePaid({ lines: { data: [{ description: "Teste [simular:rejeicao]" }] } }),
+    );
+    const eventId = (await events(f))[0]!._id;
+    const first = (await issuances(f))[0]!;
+    const retry = () => f.owner.mutation(api.stripe.retryEvent, { eventId });
+    expect(await code(retry())).toBe("STRIPE_EVENT_NOT_RELEASABLE");
+    await drive(f.t, first.operationId);
+    expect(await issuances(f)).toMatchObject([{ state: "rejected" }]);
+    await retry();
+    expect(await events(f)).toMatchObject([{ state: "queued", attempt: 1 }]);
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    const notes = await issuances(f);
+    expect(notes).toHaveLength(2);
+    expect(await events(f)).toMatchObject([{ state: "issued", issuanceId: notes[1]!._id }]);
+  });
 
   it("a NFS-e rejeitada em uma conexão não impede a de outro projeto de emitir o pagamento", async () => {
     const f = await fixture();
