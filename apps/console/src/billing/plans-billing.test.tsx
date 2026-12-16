@@ -268,12 +268,35 @@ it("mostra pagamento recusado e pendências; quem não gerencia não vê a cobra
 
 it("o retorno do Stripe só pede ao servidor para conferir", async () => {
   vi.stubGlobal("location", { search: "?cobranca=retorno", assign });
+  let finish!: () => void;
+  state.results["billing:refresh"] = () =>
+    new Promise<void>((resolve) => {
+      finish = resolve;
+    });
   state.data = overview();
+  const view = show();
+  expect(screen.getByText(/Conferindo o pagamento/)).toBeTruthy();
+  state.data = subscribed();
+  view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
+  await act(async () => finish());
+  expect(screen.queryByText(/Conferindo o pagamento|Pagamento em confirmação/)).toBeNull();
+  expect(state.calls).toEqual([{ name: "billing:refresh", args: { organizationId: "org-one" } }]);
+});
+
+it("permite conferir de novo se a consulta do retorno falhar", async () => {
+  vi.stubGlobal("location", { search: "?cobranca=retorno", assign });
+  state.data = subscribed();
+  state.results["billing:refresh"] = () => Promise.reject(new Error());
   await act(async () => {
     show();
   });
-  expect(screen.getByText(/O plano muda quando o Stripe confirmar/)).toBeTruthy();
-  expect(state.calls).toEqual([{ name: "billing:refresh", args: { organizationId: "org-one" } }]);
+  expect(screen.getByText(/Não foi possível conferir o pagamento/)).toBeTruthy();
+  expect(screen.queryByText(/Conferindo o pagamento/)).toBeNull();
+  state.results["billing:refresh"] = () => Promise.resolve(null);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Conferir pagamento" }));
+  });
+  expect(screen.getByText("Situação conferida com o Stripe.")).toBeTruthy();
 });
 
 it("ignora um parâmetro de retorno desconhecido", async () => {
@@ -282,7 +305,7 @@ it("ignora um parâmetro de retorno desconhecido", async () => {
   await act(async () => {
     show();
   });
-  expect(screen.queryByText(/O plano muda quando o Stripe confirmar/)).toBeNull();
+  expect(screen.queryByText(/Conferindo o pagamento/)).toBeNull();
   expect(state.calls).toEqual([]);
 });
 

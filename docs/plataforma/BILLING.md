@@ -1349,7 +1349,7 @@ Variáveis do deployment Convex, as duas juntas ou nenhuma:
 Configuração parcial ou inválida derruba as funções de cobrança com
 `Invalid platform configuration: STRIPE_BILLING`; a tela trata como cartão
 indisponível. A chave restrita precisa de escrita em
-Customers, Checkout Sessions, Subscriptions e Billing Portal, e leitura de
+Customers, Checkout Sessions, Subscriptions e Customer Portal (Billing Portal), e leitura de
 Prices, Invoices e Charges. Essa chave não lê Webhook Endpoints: a
 conferência abaixo usa outra chave, só de leitura.
 
@@ -1553,6 +1553,42 @@ renovação parada e, no anual no cartão, pelo mensal maior em vigor
 (`platform/convex/billingAnnualCheckout.test.ts`).
 A tela, em `apps/console/src/billing/plans-billing.test.tsx`, mostra a próxima
 cobrança e o fim do plano no horário de Brasília, sem "dia 1".
+
+### Recuperação da renovação mensal no sandbox (#653)
+
+Em 16/12/2026, o Checkout do Essencial mensal na validação passou pelo
+desafio 3DS de teste. O portal trocou o cartão padrão do cliente e da
+assinatura. O estorno integral dos R$ 50 simulados gerou `charge.refunded`
+com `REFUND_FULL` para revisão e manteve o plano em vigor.
+
+Para testar a renovação sem esperar um mês, usamos outra organização e
+um cliente com relógio de teste, vinculado por `billing:saveCustomer` antes
+da criação da assinatura pela API. O primeiro período terminou durante a
+prova. O relógio do Stripe avança sem mudar a hora do Convex.
+
+- A recusa deixou a assinatura em `past_due` e a fatura aberta com link.
+  O Convex processou dois eventos `invoice.payment_failed` da mesma fatura.
+- Depois da troca do cartão da assinatura, a terceira tentativa automática
+  pagou a fatura. O Convex processou `invoice.paid` e aplicou uma única
+  concessão para a renovação, com o mesmo fim de período da linha do Stripe.
+  A consulta autenticada `billing:overview` mostrou o Essencial ativo,
+  sem fatura aberta nem pendência de revisão.
+- Na renovação seguinte, mantivemos o cartão de recusa. Depois da tentativa
+  inicial e de oito novas tentativas, o Stripe cancelou a assinatura.
+  O Convex processou os nove eventos de falha e `customer.subscription.deleted`
+  sem conceder o período não pago.
+
+Ao encerrar a organização do Checkout, `billing:stopForClosure` recebeu
+`403 more_permissions_required`. A assinatura permaneceu ativa no Stripe
+mesmo com `billing:closureStopFailures` vazio durante as retentativas.
+Foi preciso cancelar pelo CLI no sandbox e repetir a ação de encerramento
+da cobrança. Confirmamos as duas assinaturas canceladas no Stripe antes
+de remover os relógios, o endpoint e os segredos da validação.
+O cancelamento pela chave restrita ainda precisa ser demonstrado.
+
+O Stripe gerou links de recibo. O cliente do Checkout usou um endereço
+sintético sem entrega e o do relógio não tinha e-mail. A prova não comprova
+recebimento, idioma ou conteúdo das mensagens nem a operação em produção.
 
 ### Prova do mensal no Stripe de teste (#668)
 
