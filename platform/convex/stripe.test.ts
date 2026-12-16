@@ -1612,6 +1612,57 @@ describe("conexão Stripe", () => {
     return projectId;
   }
 
+  it("só assinaturas exige vínculo na fatura atual ou legada e mantém uma nota na reentrega", async () => {
+    const f = await fixture();
+    expect(await code(connect(f, { subscriptionsOnly: true }))).toBe("STRIPE_TRIGGER_REQUIRED");
+    expect(await code(connect(f, { subscriptionsOnly: true, invoices: false }))).toBe(
+      "STRIPE_TRIGGER_REQUIRED",
+    );
+    const id = await connect(f, { subscriptionsOnly: true, checkouts: false });
+    const paid = (i: number, extra: object) =>
+      invoicePaid({ id: `in_${i}`, payment_intent: `pi_${i}`, ...extra }, `evt_${i}`);
+    const first = paid(1, {
+      parent: { type: "subscription_details", subscription_details: { subscription: "sub_A" } },
+    });
+    await deliver(f, id, first);
+    await deliver(f, id, first);
+    await deliver(f, id, paid(2, { subscription: { id: "sub_A" } }));
+    await deliver(f, id, paid(3, { billing_reason: "subscription_cycle" }));
+    await deliver(
+      f,
+      id,
+      paid(4, { parent: { subscription_details: { subscription: "cus_wrong" } } }),
+    );
+    await deliver(f, id, invoicedCheckout());
+    expect(await events(f)).toMatchObject([
+      { state: "issued" },
+      { state: "issued" },
+      { state: "ignored", code: "SUBSCRIPTION_REQUIRED" },
+      { state: "ignored", code: "SUBSCRIPTION_REQUIRED" },
+      { state: "ignored", code: "TRIGGER_DISABLED" },
+    ]);
+    expect(await issuances(f)).toHaveLength(2);
+  });
+
+  it("reconfere a restrição a assinaturas ao liberar uma fatura avulsa retida por produto", async () => {
+    const f = await fixture();
+    const id = await connect(f, { products: ["prod_A"] });
+    await deliver(f, id, invoicePaid());
+    const [held] = await events(f);
+    expect(held).toMatchObject({ state: "failed", code: "STRIPE_SCOPE_UNKNOWN" });
+    await f.owner.mutation(api.stripe.updateConnection, {
+      connectionId: id,
+      expectedVersion: 1,
+      name: "Loja",
+      active: true,
+      config: config({ subscriptionsOnly: true, checkouts: false }),
+    });
+    await f.owner.mutation(api.stripe.retryEvent, { eventId: held!._id });
+    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await events(f)).toMatchObject([{ state: "ignored", code: "SUBSCRIPTION_REQUIRED" }]);
+    expect(await issuances(f)).toHaveLength(0);
+  });
+
   it("corta pelo pagamento à meia-noite de Brasília, sem perder estornos ou duplicar reentregas", async () => {
     const f = await fixture();
     expect(await code(connect(f, {}, "2026-02-29"))).toBe("STRIPE_INVALID_START");

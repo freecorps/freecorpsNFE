@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
+import { STRIPE_EVENT_TYPES } from "../../../../platform/convex/lib/stripeValues";
 import { api } from "../../../../platform/convex/_generated/api";
 import { Feedback } from "../projects/project-sections";
 import { useAsyncAction } from "../lib/async-action";
@@ -21,15 +22,13 @@ import {
 // Setup guide: the steps in the Stripe dashboard, the signing secret and the data the charge
 // must carry.
 
-/** The events the endpoint must send; any other type is acknowledged and dropped. */
-export const stripeEventTypes = [
-  "invoice.paid",
-  "checkout.session.completed",
-  "checkout.session.async_payment_succeeded",
-  "charge.refunded",
-  "charge.dispute.closed",
-  "invoice_payment.paid",
-] as const;
+function eventsFor(config: Config) {
+  return STRIPE_EVENT_TYPES.filter((type) => {
+    if (type.startsWith("checkout.")) return config.checkouts;
+    if (type === "invoice.paid") return config.invoices;
+    return true;
+  });
+}
 
 export function stripeWebhookUrl(connectionId: string, origin = apiOrigin()) {
   return `${origin}/v1/stripe/connections/${connectionId}/events`;
@@ -63,7 +62,7 @@ export function SetupGuide({ connection, manager }: { connection: Connection; ma
             {config.exportActivityCode ? ` · exterior: ${config.exportActivityCode}` : ""}
             {config.products?.length
               ? ` · só faturas dos produtos ${config.products.join(", ")}`
-              : " · toda cobrança paga do endpoint"}
+              : " · todos os produtos da modalidade escolhida"}
             .
           </p>
         </div>
@@ -86,7 +85,7 @@ export function SetupGuide({ connection, manager }: { connection: Connection; ma
             Outros tipos são aceitos e descartados, sem registro. Sem <code>charge.refunded</code> e{" "}
             <code>charge.dispute.closed</code>, reembolsos e disputas não chegam à nota.
           </p>
-          <Code label="Lista de eventos" value={stripeEventTypes.join("\n")} />
+          <Code label="Lista de eventos" value={eventsFor(config).join("\n")} />
         </div>
       </li>
       <li>

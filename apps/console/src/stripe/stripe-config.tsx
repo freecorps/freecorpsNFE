@@ -13,12 +13,31 @@ import { scopeLabels } from "../projects/integration-controls";
 import { Button } from "../ui/button";
 import { RadioCard } from "../ui/choice";
 import { Checkbox, FormField, Input, Select, Textarea, controlProps } from "../ui/form";
-import { Callout, DisabledReason, SkeletonBlock } from "../ui/layout";
+import { Callout, SkeletonBlock } from "../ui/layout";
 import { errorMessages, stripeError, type Config, type Connection } from "./stripe-shared";
 
 // Configuration of a connection: the draft edited by the form and the config the server receives.
 
 type Profile = NonNullable<FunctionReturnType<typeof api.nfseProfiles.get>>;
+
+const modes = [
+  [
+    "all",
+    "Faturas e Checkout avulso",
+    "Inclui assinaturas, faturas avulsas e compras pelo Checkout.",
+  ],
+  [
+    "subscriptions",
+    "Só assinaturas",
+    "Faturas pagas com identificação da assinatura, inclusive renovações.",
+  ],
+  [
+    "invoices",
+    "Todas as faturas",
+    "Inclui assinaturas e faturas avulsas, mesmo as geradas pelo Checkout.",
+  ],
+  ["checkouts", "Só Checkout avulso", "Compras pagas no Checkout, sem assinaturas."],
+] as const;
 
 export type ConfigDraft = {
   name: string;
@@ -28,8 +47,7 @@ export type ConfigDraft = {
   exportActivityCode: string;
   description: string;
   issRate: string;
-  invoices: boolean;
-  checkouts: boolean;
+  mode: (typeof modes)[number][0];
   foreignWithoutNif: Config["foreignWithoutNif"];
   refundPolicy: Config["refundPolicy"];
   /** `prod_…` ids, one per line or separated by commas or spaces. */
@@ -47,8 +65,14 @@ export function draftOf(connection?: Pick<Connection, "name" | "config" | "activ
     exportActivityCode: c?.exportActivityCode ?? "",
     description: c?.description ?? DEFAULT_DESCRIPTION,
     issRate: c?.issRate?.replace(".", ",") ?? "",
-    invoices: c?.invoices ?? true,
-    checkouts: c?.checkouts ?? true,
+    mode:
+      !c || (c.invoices && c.checkouts)
+        ? "all"
+        : c.subscriptionsOnly
+          ? "subscriptions"
+          : c.invoices
+            ? "invoices"
+            : "checkouts",
     foreignWithoutNif: c?.foreignWithoutNif ?? "hold",
     refundPolicy: c?.refundPolicy ?? "notify",
     products: (c?.products ?? []).join("\n"),
@@ -72,8 +96,9 @@ export function configOf(d: ConfigDraft): Config {
     ...(exported ? { exportActivityCode: d.exportActivityCode } : {}),
     description: d.description.trim(),
     ...(domestic && rate ? { issRate: rate } : {}),
-    invoices: d.invoices,
-    checkouts: d.checkouts,
+    invoices: d.mode !== "checkouts",
+    checkouts: d.mode === "all" || d.mode === "checkouts",
+    ...(d.mode === "subscriptions" ? { subscriptionsOnly: true } : {}),
     foreignWithoutNif: d.foreignWithoutNif,
     ...(exported && d.foreignWithoutNif === "hold" && nifExceptions.length
       ? { nifExceptions }
@@ -133,7 +158,6 @@ export function ConfigForm({
   if (profile === undefined) return <SkeletonBlock label="Carregando perfil NFS-e…" />;
   const domestic = draft.market !== "export";
   const exported = draft.market !== "domestic";
-  const triggerReason = draft.invoices || draft.checkouts ? "" : "Marque pelo menos um gatilho.";
   return (
     <form className="ui-form" onSubmit={submit} aria-busy={busy}>
       {editable ? null : (
@@ -274,21 +298,25 @@ export function ConfigForm({
             emissão nele antes de começar aqui. A mesma cobrança pode gerar duas notas.
           </Callout>
           <fieldset className="gestao-fieldset">
-            <legend>Quando emitir</legend>
-            <div className="gestao-choices">
-              <Checkbox
-                label="Faturas pagas (assinaturas)"
-                help="invoice.paid: primeira cobrança e renovações."
-                checked={draft.invoices}
-                onChange={(e) => set("invoices", e.target.checked)}
-              />
-              <Checkbox
-                label="Checkout avulso pago"
-                help="Checkout Session em modo payment, quando o pagamento é confirmado."
-                checked={draft.checkouts}
-                onChange={(e) => set("checkouts", e.target.checked)}
-              />
+            <legend>Para quais cobranças emitir?</legend>
+            <div className="ui-choice-group">
+              {modes.map(([mode, label, help]) => (
+                <RadioCard
+                  key={mode}
+                  name={`${id}-mode`}
+                  label={label}
+                  help={help}
+                  checked={draft.mode === mode}
+                  onChange={() => set("mode", mode)}
+                />
+              ))}
             </div>
+            {connection && draft.mode !== draftOf(connection).mode ? (
+              <Callout tone="warning">
+                Confira os eventos do webhook no Stripe ao trocar de modalidade. Uma cobrança em
+                andamento pode ficar sem nota ou gerar duas.
+              </Callout>
+            ) : null}
           </fieldset>
           <FormField
             id={`${id}-products`}
@@ -299,7 +327,7 @@ export function ConfigForm({
                 Ids <code>prod_…</code> do Stripe, um por linha. Com a lista, só emitem as faturas
                 em que toda linha é de um desses produtos; as de outros produtos ficam ignoradas e
                 as mistas, ou sem produto nas linhas, como o checkout avulso, esperam alguém
-                liberar. Em branco, toda cobrança paga do endpoint emite.
+                liberar. Em branco, valem todos os produtos da modalidade escolhida.
               </>
             }
           >
@@ -415,19 +443,9 @@ export function ConfigForm({
       ) : null}
       {editable ? (
         <div className="gestao-submit">
-          <Button
-            type="submit"
-            variant="primary"
-            loading={busy}
-            loadingLabel="Salvando…"
-            disabled={Boolean(triggerReason)}
-            aria-describedby={triggerReason ? `${id}-trigger` : undefined}
-          >
+          <Button type="submit" variant="primary" loading={busy} loadingLabel="Salvando…">
             {submitLabel}
           </Button>
-          {triggerReason ? (
-            <DisabledReason id={`${id}-trigger`}>{triggerReason}</DisabledReason>
-          ) : null}
         </div>
       ) : null}
     </form>

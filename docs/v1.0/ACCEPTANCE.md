@@ -139,6 +139,10 @@ O [início da emissão pelo Stripe](../plataforma/STRIPE.md#início-da-emissão-
 tem testes locais de limite inclusivo, reentrega, estorno e conexão legada.
 O corte não concilia emissões já feitas por API.
 
+A [modalidade de cobrança](../plataforma/STRIPE.md#modalidade-de-cobrança)
+tem prova local com faturas de assinatura, faturas avulsas, reentrega e
+liberação de pendência após a troca de modalidade. Os eventos são sintéticos.
+
 ## Critérios por entrega
 
 A issue da entrega identifica os critérios aplicáveis ao seu resultado e

@@ -24,7 +24,7 @@ export const errorMessages: Record<string, string> = {
     "A alíquota do ISS vai de 0 a 5%, com até 4 casas decimais, e só vale para vendas nacionais.",
   STRIPE_DESCRIPTION_INVALID:
     "Informe a descrição do serviço com até 2.000 caracteres, sem caracteres de controle.",
-  STRIPE_TRIGGER_REQUIRED: "Marque pelo menos um gatilho: faturas pagas ou checkout avulso pago.",
+  STRIPE_TRIGGER_REQUIRED: "Escolha uma modalidade de cobrança válida.",
   STRIPE_INVALID_START: "Informe uma data de início válida ou deixe em branco para começar agora.",
   STRIPE_NIF_EXCEPTIONS_INVALID:
     "Confira as dispensas de NIF. Use até 50 linhas distintas no formato cus_ABC real ou cus_ABC teste acct_XYZ. Em produção, use apenas real.",
