@@ -224,6 +224,22 @@ a:hover > .arrow {
   text-decoration: none;
 }
 
+@media (pointer: coarse) {
+  .skip,
+  .link,
+  .brand,
+  .btn-sm,
+  .repo-chip,
+  .later-nav a,
+  .tabs button {
+    min-height: 44px;
+  }
+  .later-nav a {
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
 /* Header */
 .top {
   position: sticky;
@@ -842,9 +858,7 @@ a:hover > .arrow {
   .hero {
     padding-top: 32px;
   }
-  /* "Entrar" stays on phones (#452): a quiet text link beside the one primary
-     button, as on desktop. Both reach 44px of touch height; the pill keeps its
-     36px look and takes the rest from an invisible band above and below. */
+  /* "Entrar" stays on phones (#452) beside the primary action. */
   .top-inner {
     gap: 12px;
   }
@@ -867,13 +881,7 @@ a:hover > .arrow {
     border-radius: 999px;
   }
   .top-actions .btn-sm {
-    position: relative;
     padding: 0 14px;
-  }
-  .top-actions .btn-sm::after {
-    content: "";
-    position: absolute;
-    inset: -4px 0;
   }
 }
 /* With the menu beside both actions, the wordmark drops "fiscal" under 440px

@@ -292,6 +292,16 @@
     text-decoration: none;
     overflow-wrap: anywhere;
   }
+  @media (pointer: coarse) {
+    .home-kpi__link,
+    .home-recent .ui-link,
+    .home-recent__link {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      min-height: var(--control-h);
+    }
+  }
   .home-recent__link:hover {
     color: var(--color-primary-text);
     text-decoration: underline;

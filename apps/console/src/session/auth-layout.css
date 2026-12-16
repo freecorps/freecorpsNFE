@@ -90,6 +90,13 @@
     color: var(--color-text-muted);
     text-underline-offset: 3px;
   }
+  @media (pointer: coarse) {
+    .auth-links a {
+      display: inline-flex;
+      align-items: center;
+      min-height: var(--control-h);
+    }
+  }
   .auth-links a:hover {
     color: var(--color-text);
   }

@@ -1067,7 +1067,10 @@ nenhuma cor solta.
   lateral aberta em tela larga), das abas e dos menus mede pelo menos 44 px; na
   lateral recolhida, os itens de navegação e a busca mantêm 36 px de altura. Realce de `:hover` fica dentro de
   `@media (hover: hover) and (pointer: fine)`, como nos botões, para não ficar
-  preso depois do toque. Gaveta, diálogo e paleta travam a rolagem da página
+  preso depois do toque. Em toque, os controles compactos usam a mesma altura
+  mínima de 44 px dos demais botões. Links de ação avulsos também reservam
+  essa altura no fluxo, sem sobrepor ações vizinhas. Links em texto corrido
+  acompanham a linha. Gaveta, diálogo e paleta travam a rolagem da página
   (`lockDocumentScroll` em `ui/focus.ts`), e as áreas roláveis deles usam
   `overscroll-behavior: contain`.
 - Breakpoints: 640 px (telefone: uma coluna, tabelas viram cartões), 960 px
