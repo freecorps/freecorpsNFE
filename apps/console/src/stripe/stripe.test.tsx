@@ -121,6 +121,67 @@ function page(events: unknown[] = [], as: Props["org"] = org, listed: Connection
 }
 
 describe("passo a passo do Stripe", () => {
+  it("exige confirmação para salvar o primeiro segredo ativo de Produção", async () => {
+    state.mutate.mockResolvedValue({});
+    const live = { ...connection, environment: "production" as const };
+    const { rerender } = render(
+      <SetupGuide connection={live} manager companyName="Loja Exemplo" />,
+    );
+    expect(screen.getByText("Loja Exemplo")).toBeTruthy();
+    expect(screen.getByText("Acompanhe a primeira venda real")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Signing secret"), { target: { value: "exemplo" } });
+    const save = screen.getByRole("button", { name: "Salvar e ativar" });
+    fireEvent.click(save);
+    expect(state.mutate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /ao salvar o segredo/ }));
+    await act(async () => {
+      fireEvent.click(save);
+    });
+    expect(state.mutate).toHaveBeenCalledWith("stripe:setSigningSecret", {
+      connectionId: live.id,
+      secret: "exemplo",
+    });
+    rerender(
+      <SetupGuide
+        connection={{
+          ...live,
+          secretSet: true,
+          secretSetAt: 30,
+          lastEventAt: 10,
+          lastFailureAt: 20,
+          lastFailureCode: "SIGNATURE_INVALID",
+        }}
+        manager
+      />,
+    );
+    expect(screen.getAllByText("Aguardando evento").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Trocar segredo" })).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    rerender(<SetupGuide connection={{ ...live, active: false }} manager />);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("renova a confirmação a cada tentativa de reativar Produção com segredo", async () => {
+    state.mutate.mockResolvedValue({});
+    page([], org, { ...connection, environment: "production", active: false, secretSet: true });
+    const active = screen.getByLabelText(/Conexão ativa/);
+    const save = screen.getByRole("button", { name: "Salvar configuração" });
+    fireEvent.click(active);
+    fireEvent.click(screen.getByLabelText(/Entendo que reativar/));
+    fireEvent.click(active);
+    fireEvent.click(active);
+    fireEvent.click(save);
+    expect(state.mutate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText(/Entendo que reativar/));
+    await act(async () => {
+      fireEvent.click(save);
+    });
+    expect(state.mutate).toHaveBeenCalledWith(
+      "stripe:updateConnection",
+      expect.objectContaining({ active: true }),
+    );
+  });
+
   it("mostra a URL com o id da conexão e copia a lista exata de eventos", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -210,7 +271,7 @@ describe("configuração da conexão", () => {
   it("mostra o corte fixo em Brasília e envia a data só na criação", async () => {
     state.mutate.mockResolvedValue({ id: "new" });
     page([], org, { ...connection, paidFrom: Date.UTC(2026, 9, 8, 3) });
-    expect(screen.getByText(/08\/10\/2026 às 00:00/)).toBeTruthy();
+    expect(screen.getAllByText(/08\/10\/2026 às 00:00/)).toHaveLength(2);
     expect(screen.queryByLabelText(/Emitir para pagamentos/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Nova conexão/ }));
     expect(screen.getByText(/A mesma cobrança pode gerar duas notas/)).toBeTruthy();
@@ -781,6 +842,27 @@ describe("eventos recebidos", () => {
     nfseNumber: null,
     code: "ADN_REJECTED",
   };
+  it("distingue o pedido de emissão da autorização simulada e da autorização real", () => {
+    const event = {
+      ...pending,
+      state: "issued",
+      missing: [],
+      issuance: { ...issuance, state: "authorized", code: null },
+    };
+    const sandbox = page([event, { ...event, id: "rejected", issuance }]);
+    expect(screen.getByText("Simule uma cobrança paga")).toBeTruthy();
+    expect(screen.queryByLabelText(/ao salvar o segredo/)).toBeNull();
+    expect(screen.getAllByText("Emissão solicitada")).toHaveLength(2);
+    expect(screen.getAllByText("Simulação autorizada")).toHaveLength(1);
+    expect(screen.getAllByText(/Sem validade fiscal/)).toHaveLength(2);
+    expect(screen.getByText(/O simulador rejeitou/)).toBeTruthy();
+    sandbox.unmount();
+    page([{ ...event, livemode: true }], org, { ...connection, environment: "production" });
+    expect(screen.queryByText(/Simulação autorizada/)).toBeNull();
+    expect(screen.queryByText(/Sem validade fiscal/)).toBeNull();
+    expect(screen.getByText("Autorizada")).toBeTruthy();
+  });
+
   it("cancelamento recusado aparece como perigo, com o caminho para cancelar pela DPS", () => {
     page([
       {

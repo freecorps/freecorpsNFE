@@ -39,6 +39,11 @@ const modes = [
   ["checkouts", "Só Checkout avulso", "Compras pagas no Checkout, sem assinaturas."],
 ] as const;
 
+export function modeLabel(connection: Connection) {
+  const mode = draftOf(connection).mode;
+  return modes.find(([value]) => value === mode)?.[1];
+}
+
 export type ConfigDraft = {
   name: string;
   startDay: string;
@@ -433,6 +438,15 @@ export function ConfigForm({
               help="Desativada, os eventos ficam registrados como ignorados e nenhuma nota sai."
               checked={draft.active}
               onChange={(e) => set("active", e.target.checked)}
+            />
+          ) : null}
+          {connection?.environment === "production" &&
+          connection.secretSet &&
+          !connection.active &&
+          draft.active ? (
+            <Checkbox
+              required
+              label="Entendo que reativar a conexão permite emitir NFS-e automaticamente para cobranças reais."
             />
           ) : null}
         </div>

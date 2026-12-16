@@ -6,18 +6,13 @@ import { Feedback } from "../projects/project-sections";
 import { useAsyncAction } from "../lib/async-action";
 import { apiOrigin } from "../lib/api-origin";
 import { CopyButton } from "../projects/integration-controls";
-import { formatDateTime } from "../lib/format";
+import { formatBrasiliaInstant, formatDateTime } from "../lib/format";
+import { modeLabel } from "./stripe-config";
 import { Button } from "../ui/button";
 import { Disclosure } from "../ui/disclosure";
-import { FormField, Input, controlProps } from "../ui/form";
+import { Checkbox, FormField, Input, controlProps } from "../ui/form";
 import { Callout, Card, StatusBadge } from "../ui/layout";
-import {
-  connectionStatus,
-  marketLabels,
-  stripeError,
-  type Config,
-  type Connection,
-} from "./stripe-shared";
+import { connectionStatus, stripeError, type Config, type Connection } from "./stripe-shared";
 
 // Setup guide: the steps in the Stripe dashboard, the signing secret and the data the charge
 // must carry.
@@ -45,25 +40,42 @@ function Code({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function SetupGuide({ connection, manager }: { connection: Connection; manager: boolean }) {
+export function SetupGuide({
+  connection,
+  manager,
+  companyName,
+}: {
+  connection: Connection;
+  manager: boolean;
+  companyName?: string;
+}) {
   const status = connectionStatus(connection);
   const url = stripeWebhookUrl(connection.id);
   const config = connection.config;
+  const sandbox = connection.environment === "sandbox";
   const steps = (
     <ol className="gestao-steps">
       <li>
         <div>
-          <h3>Escolha para quem o software vende</h3>
+          <h3>Confira a empresa e as cobranças</h3>
           <p>
-            Em Configuração, diga se as vendas são nacionais, ao exterior ou os dois, e escolha a
-            atividade do perfil NFS-e de cada mercado. Hoje:{" "}
-            <strong>{marketLabels[config.market]}</strong>
-            {config.domesticActivityCode ? ` · nacional: ${config.domesticActivityCode}` : ""}
-            {config.exportActivityCode ? ` · exterior: ${config.exportActivityCode}` : ""}
+            <strong>{companyName ?? "Empresa sem concessão"}</strong> · {modeLabel(connection)}
+            {config.domesticActivityCode
+              ? ` · atividade nacional ${config.domesticActivityCode}`
+              : ""}
+            {config.exportActivityCode
+              ? ` · atividade no exterior ${config.exportActivityCode}`
+              : ""}
             {config.products?.length
-              ? ` · só faturas dos produtos ${config.products.join(", ")}`
+              ? ` · produtos ${config.products.join(", ")}`
               : " · todos os produtos da modalidade escolhida"}
             .
+          </p>
+          <p>
+            {connection.paidFrom === undefined
+              ? "Sem data de início definida."
+              : `Pagamentos a partir de ${formatBrasiliaInstant(connection.paidFrom)} (Brasília).`}{" "}
+            Confira os dados em Configuração antes de prosseguir.
           </p>
         </div>
       </li>
@@ -101,18 +113,20 @@ export function SetupGuide({ connection, manager }: { connection: Connection; ma
       </li>
       <li>
         <div>
-          <h3>Envie um evento de teste</h3>
-          <p>
-            No endpoint, use <strong>Send test event</strong> (ou dispare uma cobrança de teste) com
-            um dos eventos da lista e veja a situação abaixo mudar. O modo de teste e o modo real do
-            Stripe têm endpoints e segredos separados: o segredo colado vale só para o endpoint do
-            modo em que você o copiou.
-          </p>
-          <p>
-            {connection.environment === "sandbox"
-              ? "Esta conexão é Sandbox: aceita eventos de teste e reais, e as notas saem pelo simulador, sem validade fiscal."
-              : "Esta conexão é de Produção: aceita só eventos reais (live mode). Eventos de teste ficam como ignorados, sem nota."}
-          </p>
+          <h3>{sandbox ? "Simule uma cobrança paga" : "Acompanhe a primeira venda real"}</h3>
+          {sandbox ? (
+            <p>
+              Faça uma cobrança no modo de teste do Stripe com os produtos e dados do cliente que
+              pretende usar. Em <strong>Eventos recebidos</strong>, confira se faltam dados e se a
+              simulação foi autorizada. Para emitir de verdade, crie outra conexão em Produção com o
+              endpoint e o segredo do modo real.
+            </p>
+          ) : (
+            <p>
+              Em <strong>Eventos recebidos</strong>, abra a DPS da primeira cobrança e confira a
+              autorização da NFS-e. Eventos de teste são ignorados em Produção.
+            </p>
+          )}
         </div>
       </li>
     </ol>
@@ -120,7 +134,11 @@ export function SetupGuide({ connection, manager }: { connection: Connection; ma
   return (
     <Card
       title="Passo a passo no Stripe"
-      description="Cinco passos para que cada cobrança paga vire uma NFS-e."
+      description={
+        sandbox
+          ? "Sandbox · Simule a emissão sem validade fiscal."
+          : "Produção · Cobranças reais podem gerar notas com validade fiscal."
+      }
       actions={<StatusBadge tone={status.tone}>{status.label}</StatusBadge>}
     >
       <div className="ui-stack">
@@ -140,7 +158,7 @@ export function SetupGuide({ connection, manager }: { connection: Connection; ma
             nota.
           </Callout>
         ) : null}
-        {connection.lastEventAt ? (
+        {status.tone === "success" ? (
           <Disclosure summary="Rever o passo a passo">{steps}</Disclosure>
         ) : (
           steps
@@ -151,6 +169,8 @@ export function SetupGuide({ connection, manager }: { connection: Connection; ma
 }
 
 function SecretForm({ connection, manager }: { connection: Connection; manager: boolean }) {
+  const production = connection.environment === "production";
+  const activating = production && connection.active && !connection.secretSet;
   const setSecret = useMutation(api.stripe.setSigningSecret);
   const [value, setValue] = useState(""),
     [notice, setNotice] = useState("");
@@ -161,7 +181,13 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
     await run(() => setSecret({ connectionId: connection.id, secret: value }), {
       done: () => {
         setValue("");
-        setNotice("Segredo salvo. Envie um evento de teste para conferir.");
+        setNotice(
+          !connection.active
+            ? "Segredo salvo. A conexão continua desativada."
+            : production
+              ? "Segredo salvo. Confira a próxima cobrança real em Eventos recebidos."
+              : "Segredo salvo. Faça uma cobrança de teste para conferir a simulação.",
+        );
       },
     });
   }
@@ -174,6 +200,19 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
     );
   return (
     <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+      {activating ? (
+        <Callout tone="warning" title="Antes de ativar em Produção">
+          <p>
+            Teste primeiro no Sandbox. Confira a empresa, os produtos do modo real e a data de
+            início. Verifique se outro sistema já emite essas notas.
+          </p>
+          <Checkbox
+            required
+            disabled={busy}
+            label="Entendo que, ao salvar o segredo, cobranças reais poderão gerar NFS-e automaticamente."
+          />
+        </Callout>
+      ) : null}
       <FormField id={`stripe-secret-${connection.id}`} label="Signing secret" help={state}>
         <div className="gestao-secret">
           <Input
@@ -189,7 +228,11 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
             disabled={busy}
           />
           <Button type="submit" variant="primary" loading={busy} loadingLabel="Salvando…">
-            {connection.secretSet ? "Trocar segredo" : "Salvar segredo"}
+            {connection.secretSet
+              ? "Trocar segredo"
+              : activating
+                ? "Salvar e ativar"
+                : "Salvar segredo"}
           </Button>
         </div>
       </FormField>

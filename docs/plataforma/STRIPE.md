@@ -58,7 +58,19 @@ Passos no console (Projeto → Stripe):
 3. Copiar o "Signing secret" (`whsec_…`) do endpoint e colar no console. O
    segredo fica cifrado (`FNFE_WEBHOOK_MASTER_KEY`, contexto `stripe:{id}`) e
    não volta a aparecer.
-4. Enviar um evento de teste. A tela mostra o último evento recebido, com
+4. No Sandbox, pagar uma cobrança de teste da modalidade escolhida e conferir
+   a DPS em **Eventos recebidos**. “Emissão solicitada” indica que o pedido
+   foi criado. “Simulação autorizada” indica sucesso sem validade fiscal.
+5. Para operar em Produção, criar outra conexão, conferir empresa, início,
+   modalidade e produtos e usar o endpoint e o segredo do modo real. Eventos
+   de teste são ignorados. Acompanhar a autorização da primeira venda real
+   pela DPS. O Painel pede confirmação ao salvar o primeiro segredo de uma
+   conexão ativa de Produção ou reativar uma que já tem segredo. Essa
+   confirmação é local ao formulário. O teste no Sandbox é recomendado e
+   as condições de emissão da empresa continuam valendo no servidor.
+
+   O guia considera apenas entregas e falhas desde a configuração do segredo
+   atual para indicar o estado do webhook. A tela mostra o último evento recebido, com
    precisão de um minuto, e a última falha de assinatura. A conexão só regrava
    o horário do último evento depois de um minuto ou quando há falha mais
    recente, para que eventos simultâneos não disputem o mesmo documento (#396).

@@ -288,7 +288,7 @@ function ConnectionDetail({
   const update = useMutation(api.stripe.updateConnection);
   return (
     <div className="gestao-stack">
-      <SetupGuide connection={connection} manager={manager} />
+      <SetupGuide connection={connection} manager={manager} companyName={grant?.name} />
       <DataGuide market={connection.config.market} />
       <Card
         title="Configuração"

@@ -83,7 +83,10 @@ const signatureHints: Record<string, string> = {
 
 /** Live state of the endpoint, from the connection's last event and last signature failure. */
 export function connectionStatus(
-  c: Pick<Connection, "active" | "secretSet" | "lastEventAt" | "lastFailureAt" | "lastFailureCode">,
+  c: Pick<
+    Connection,
+    "active" | "secretSet" | "secretSetAt" | "lastEventAt" | "lastFailureAt" | "lastFailureCode"
+  >,
 ): {
   tone: Tone;
   label: string;
@@ -101,22 +104,27 @@ export function connectionStatus(
       label: "Falta o segredo de assinatura",
       detail: "Sem o Signing secret, a plataforma recusa as chamadas do Stripe (404).",
     };
-  if (c.lastFailureCode && (c.lastFailureAt ?? 0) > (c.lastEventAt ?? 0))
+  if (
+    c.lastFailureCode &&
+    (c.lastFailureAt ?? 0) > (c.lastEventAt ?? 0) &&
+    (c.lastFailureAt ?? 0) >= (c.secretSetAt ?? 0)
+  )
     return {
       tone: "danger",
       label: `Última chamada recusada (${c.lastFailureCode})`,
       detail: `Em ${formatDateTime(c.lastFailureAt ?? 0)}: ${signatureHints[c.lastFailureCode] ?? "confira o segredo e reenvie o evento."}`,
     };
-  if (c.lastEventAt)
+  if (c.lastEventAt && c.lastEventAt >= (c.secretSetAt ?? 0))
     return {
       tone: "success",
       label: "Recebendo eventos",
-      detail: `Último em ${formatDateTime(c.lastEventAt)}.`,
+      detail: `Último em ${formatDateTime(c.lastEventAt)}. Confira o resultado da emissão em Eventos recebidos.`,
     };
   return {
     tone: "info",
-    label: "Aguardando o primeiro evento",
-    detail: "Envie um evento de teste pelo Stripe e acompanhe aqui.",
+    label: "Aguardando evento",
+    detail:
+      "Confira a entrega com o segredo atual no Stripe e em Eventos recebidos. O horário do último evento tem precisão de um minuto.",
   };
 }
 
