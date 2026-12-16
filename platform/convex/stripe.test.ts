@@ -591,9 +591,8 @@ async function fixture(options: { cancelScope?: boolean } = {}) {
   // Each scenario starts at the payment instant, even after another drained its timers.
   vi.setSystemTime(NOW);
   const t = platformTest();
-  const keyHash = await hashApiKey(
-    `fnfe_${crypto.randomUUID().replaceAll("-", "").padEnd(43, "b")}`,
-  );
+  const apiKey = `fnfe_${crypto.randomUUID().replaceAll("-", "").padEnd(43, "b")}`;
+  const keyHash = await hashApiKey(apiKey);
   const scope = await t.mutation(internal.testing.operationProof.prepare, {
     keyHash,
     suffix: crypto.randomUUID(),
@@ -644,7 +643,7 @@ async function fixture(options: { cancelScope?: boolean } = {}) {
     companyId: scope.companyId,
     environment: "sandbox" as const,
   };
-  return { t, scope, owner, where };
+  return { t, scope, owner, where, apiKey };
 }
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 
@@ -1201,6 +1200,97 @@ describe("conexão Stripe", () => {
     expect(added.size).toBe(50);
     expect(targets("stripe.nif_exception_removed")).toEqual(added);
   });
+
+  it.each([
+    ["API", "in_1", false, "fatura"],
+    ["Stripe", "in_1", false, "fatura"],
+    ["API", "cs_1", false, "sessão"],
+    ["Stripe", "cs_1", false, "sessão"],
+    ["API", "in_1", true, "fatura"],
+    ["Stripe", "in_1", true, "fatura"],
+    ["API", "cs_1", false, "só Checkout"],
+    ["Stripe", "cs_1", false, "só Checkout"],
+    ["API", "in_1", false, "ambos"],
+    ["Stripe", "in_1", false, "ambos"],
+    ["API", "in_1", false, "só faturas"],
+    ["Stripe", "in_1", false, "só faturas"],
+  ] as const)(
+    "a primeira emissão por %s reserva uma única DPS para %s (divergência %s, %s)",
+    async (first, chargeId, conflict, scenario) => {
+      const f = await fixture();
+      const settings = config({
+        invoices: scenario !== "só Checkout",
+        checkouts: scenario !== "só faturas",
+      });
+      const id = await connect(f, settings);
+      const event =
+        scenario === "só Checkout"
+          ? invoicedCheckout()
+          : scenario === "sessão"
+            ? checkout()
+            : invoicePaid();
+      const paired =
+        scenario === "só Checkout"
+          ? invoicePaid()
+          : scenario === "ambos" || scenario === "só faturas"
+            ? invoicedCheckout()
+            : null;
+      const reading = readCharge(envelope(event));
+      if (reading.kind !== "charge") throw new Error(reading.kind);
+      const plan = planIssuance({ config: settings, charge: reading.charge });
+      if (plan.kind !== "ready") throw new Error(plan.kind);
+      const post = () =>
+        f.t.fetch("/v1/issuances", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${f.apiKey}`,
+            "X-Environment": "sandbox",
+            "Content-Type": "application/json",
+            "Idempotency-Key": `stripe:${chargeId}`,
+          },
+          body: JSON.stringify({
+            companyId: f.scope.companyId,
+            ...plan.input,
+            ...(conflict ? { description: "Outro serviço" } : {}),
+          }),
+        });
+      if (first === "Stripe") {
+        if (paired) await deliver(f, id, paired);
+        await deliver(f, id, event);
+        // Knowing the key cannot grant access to the issuance reserved by Stripe.
+        expect((await post()).status).toBe(403);
+      }
+      await f.t.run(async (ctx) => {
+        const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+        await ctx.db.patch("apiKeys", key._id, { scopes: [...key.scopes, "documents:issue"] });
+      });
+      const response = await post();
+      expect(response.status).toBe(conflict && first === "Stripe" ? 409 : 202);
+      if (first === "API") {
+        await deliver(f, id, event);
+        if (paired) await deliver(f, id, paired);
+      }
+      await deliver(f, id, event);
+      const rows = await issuances(f);
+      expect(rows.map((row) => row.number)).toEqual([1]);
+      if (conflict && first === "Stripe")
+        expect(await response.json()).toMatchObject({ error: { code: "IDEMPOTENCY_CONFLICT" } });
+      else
+        expect(await response.json()).toMatchObject({
+          data: { reused: first === "Stripe", issuance: { id: rows[0]!._id } },
+        });
+      const received = await events(f);
+      if (paired)
+        expect(received.filter((e) => e.state === "ignored")).toMatchObject([
+          { code: scenario === "ambos" ? "CHECKOUT_INVOICED" : "TRIGGER_DISABLED" },
+        ]);
+      expect(received.filter((e) => e.state !== "ignored")).toMatchObject([
+        conflict && first === "API"
+          ? { state: "failed", code: "IDEMPOTENCY_CONFLICT" }
+          : { state: "issued", issuanceId: rows[0]!._id },
+      ]);
+    },
+  );
 
   it("emite a NFS-e de exportação da fatura paga pelo projeto, uma vez só", async () => {
     const f = await fixture();

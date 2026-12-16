@@ -71,8 +71,10 @@ writeFileSync(
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { verifyWebhook } from "@freecorps/freecorpsnfe-sdk/webhooks";
-import { FreecorpsClient } from "@freecorps/freecorpsnfe-sdk";
+import { FreecorpsClient, stripeIssuanceKey } from "@freecorps/freecorpsnfe-sdk";
 import { createReceiver } from "./sdk-webhook-receiver.mjs";
+assert.equal(stripeIssuanceKey("in_1"), "stripe:in_1");
+assert.equal(stripeIssuanceKey("cs_1"), "stripe:cs_1");
 let requests = 0;
 const options = { baseUrl: "https://example.invalid", apiKey: "synthetic", environment: "sandbox", maxRetries: 0,
   fetch: async (url, init) => {
@@ -130,7 +132,9 @@ const stdout = execFileSync("node", ["verify.mjs"], { cwd: consumer, encoding: "
 writeFileSync(
   join(consumer, "typecheck.ts"),
   `
-import { FreecorpsClient } from "@freecorps/freecorpsnfe-sdk";
+import { FreecorpsClient, stripeIssuanceKey } from "@freecorps/freecorpsnfe-sdk";
+const idempotencyKey: string = stripeIssuanceKey("in_1");
+void idempotencyKey;
 const client = new FreecorpsClient({ baseUrl: "https://example.invalid", apiKey: "synthetic", environment: "sandbox" });
 const result = await client.call("documentItems", { path: { documentId: "doc" }, query: { companyId: "company", versionId: "version" }, body: {} });
 const exact: string = result.data.page[0]!.unitPrice;

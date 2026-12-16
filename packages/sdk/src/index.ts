@@ -29,6 +29,24 @@ import {
 } from "./flows.js";
 export * from "./webhooks.js";
 export { FreecorpsError } from "./errors.js";
+
+/**
+ * First issuance only. Pass the ID of the object that triggers issuance.
+ * For one-off Checkout with an invoice, use the invoice ID when invoices are
+ * enabled, or the session ID in Checkout-only mode.
+ */
+export function stripeIssuanceKey(id: string): string {
+  const prefix = "stripe:";
+  if (
+    typeof id !== "string" ||
+    id.length > 128 - prefix.length ||
+    !/^(?:in|cs)_[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id)
+  )
+    throw new TypeError(
+      "Informe o ID da fatura ou da sessão de Checkout do Stripe compatível com a chave de emissão.",
+    );
+  return prefix + id;
+}
 export type {
   DocumentExport,
   DownloadExportOptions,

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, afterEach } from "vite-plus/test";
-import { FreecorpsClient, FreecorpsError } from "./src/index";
+import { FreecorpsClient, FreecorpsError, stripeIssuanceKey } from "./src/index";
 import { routes, exactDecimal, nfePayload, parseRequest } from "../contracts/src/external";
 import {
   openApi,
@@ -13,6 +13,23 @@ import { fixture } from "../../tests/helpers/nfe-corpus";
 import { parseNfeModel } from "../fiscal-nfe/src/index";
 
 const requestId = "request-test";
+
+it("usa a chave da primeira emissão do Stripe e recusa eventos, tentativas e IDs longos", () => {
+  expect(stripeIssuanceKey("in_1")).toBe("stripe:in_1");
+  expect(stripeIssuanceKey("cs_test_Exemplo")).toBe("stripe:cs_test_Exemplo");
+  expect(stripeIssuanceKey("in_" + "a".repeat(118))).toHaveLength(128);
+  for (const id of [
+    "evt_1",
+    "pi_1",
+    "ch_1",
+    "sub_1",
+    "in_",
+    "in_1:1",
+    "cs_1 ",
+    "in_" + "a".repeat(119),
+  ])
+    expect(() => stripeIssuanceKey(id)).toThrow(TypeError);
+});
 const reserved = { data: { importId: "import", fileIds: ["file"], reused: true }, requestId };
 const input = {
   path: {},
