@@ -149,9 +149,9 @@ remoção pelo identificador da confirmação, sem gravar o cliente no log.
 
 Uma conta Stripe pode cobrar por mais de uma aplicação, e o endpoint recebe os
 eventos de todas. Sem `products`, padrão das conexões criadas antes do escopo
-(#745), toda cobrança paga do endpoint emite, como sempre emitiu. Com a lista,
-a conexão emite só a cobrança cujas linhas são todas de um produto dela: o
-`prod_…` do Stripe, ou o id que a conta escolheu ao criar o produto. O
+(#745), valem todos os produtos da [modalidade de cobrança](#modalidade-de-cobrança)
+escolhida. A lista restringe as cobranças dessa modalidade aos produtos
+indicados pelo `prod_…` do Stripe ou pelo id escolhido ao criar o produto. O
 servidor confere o escopo ao gravar o evento e de novo antes de pedir a
 emissão, inclusive na liberação por uma pessoa e depois de mudar a lista.
 
@@ -161,7 +161,7 @@ anteriores). Primeira cobrança da assinatura, renovação, ajuste proporcional 
 taxa de implantação (`add_invoice_items` com um `price`) trazem o produto na
 linha; inclua na lista o produto da taxa, se ele for outro.
 
-| As linhas da cobrança                                                                               | Resultado                           |
+| As linhas da cobrança incluída na modalidade                                                        | Resultado                           |
 | --------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | Todas de produtos da lista                                                                          | Emite                               |
 | Todas de outros produtos                                                                            | `ignored` com `OUT_OF_SCOPE`        |
@@ -180,8 +180,8 @@ de o evento chegar. Reentregar o mesmo evento não faz nada: a linha
 
 O evento do Checkout (`checkout.session.*`) não traz as linhas. Com a lista
 preenchida, o Checkout avulso fica retido; para que ele emita sozinho, crie a
-sessão com `invoice_creation: { enabled: true }` e mantenha as faturas ligadas
-em `invoices`: a fatura da sessão traz as linhas, decide pelo escopo e emite,
+sessão com `invoice_creation: { enabled: true }` e escolha **Faturas e Checkout
+avulso**. A fatura da sessão traz as linhas, decide pelo escopo e emite,
 e o checkout fica `CHECKOUT_INVOICED` ([Um pagamento, uma nota](#um-pagamento-uma-nota)).
 O Checkout de assinatura já emite pela fatura.
 
