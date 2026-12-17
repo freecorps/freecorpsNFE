@@ -201,8 +201,23 @@ function mast(k: K, back: boolean) {
 // its start to just past its end, 3 units wide with round caps: what a dash
 // offset did on the whole path, by transform (#884).
 function pulse(id: string, pts: [number, number][], cls: string) {
-  const line = `<line class="plant-pulse ${cls}" x1="-12" y1="0" x2="0" y2="0" stroke-width="${n(3 / runScale(pts))}"/>`;
-  return `<g class="pulse-glow">${run(id, pts, line, 1.5, true)}</g>`;
+  const s = runScale(pts);
+  return run(id, pts, glowing(`plant-pulse ${cls}`, s, -12 * s, 0, `stroke-width="3"`), 1.5, true);
+}
+
+// A line that moves along a run (by translateX, in hundredths) and glows. The
+// glow filter sits on a still group inside the moving one: around the run, an
+// animation inside the filter would repaint the figure every frame. That group
+// draws at the figure's own scale (scale 1/s undoes the run's), so the blur
+// is the one a path gets, and its invisible box gives the filter region a
+// height a flat line lacks. x0 and x1 are in figure units along the run.
+function glowing(cls: string, s: number, x0: number, x1: number, attrs: string) {
+  const m = 12;
+  return (
+    `<g class="${cls}"><g class="plant-glow" transform="scale(${n(1 / s)})">` +
+    `<rect class="glow-box" x="${n(x0 - m)}" y="${-m}" width="${n(x1 - x0 + 2 * m)}" height="${2 * m}"/>` +
+    `<line x1="${n(x0)}" y1="0" x2="${n(x1)}" y2="0" ${attrs}/></g></g>`
+  );
 }
 
 const n = (v: number) => Number(v.toFixed(3));
@@ -431,12 +446,16 @@ export function plant(): Figure {
     [248, -58, 78],
   ];
   // The core's dashes march and the pulses ride by transform (see run() in
-  // kit.ts); the glow filter sits on a group around each run, so the clips at
-  // the ends keep it.
+  // kit.ts and glowing() above); dashes of 3 hundredths, as on the path.
   const ray = beam.map(P);
+  const u = runScale(ray);
   s +=
     `<g class="beam">${k.path(beam, "beam-halo")}` +
-    `<g class="beam-glow">${run("plant-beam", ray, `<line class="beam-dash" x1="-6" y1="0" x2="100" y2="0" stroke-width="${n(1.4 / runScale(ray))}" stroke-dasharray="3 3"/>`)}</g>` +
+    run(
+      "plant-beam",
+      ray,
+      glowing("beam-dash", u, -6 * u, 100 * u, `stroke-width="1.4" stroke-dasharray="${n(3 * u)}"`),
+    ) +
     `${pulse("plant-out", ray, "out")}${pulse("plant-in", ray.slice().reverse(), "in")}</g>`;
 
   // Callouts, numbered along the story; badges placed in the empty margins.

@@ -147,10 +147,8 @@
 .fig-plant .stack-new .auth-dim .seal-ring {
   stroke: #61786b;
 }
-.fig-plant .pulse-glow,
-.fig-plant .beam-glow {
-  filter: url(#iso-glow);
-}
+/* Pulses and the beam's dashes: the glow sits inside the moving group, never
+   around it (plant.ts, glowing()); the box only sizes the filter region. */
 .fig-plant .plant-pulse {
   fill: none;
   stroke: var(--glow-hi);
@@ -160,6 +158,13 @@
 .fig-plant .beam-dash {
   fill: none;
   stroke: var(--glow);
+}
+.fig-plant .plant-glow {
+  filter: url(#iso-glow);
+}
+.fig-plant .glow-box {
+  fill: none;
+  stroke: none;
 }
 .fig-plant .plant-flash {
   fill: var(--glow);
