@@ -204,13 +204,28 @@ describe("conferência pelos parâmetros municipais no aceite", () => {
     );
   });
 
-  it("não compara a alíquota de regime especial, que tem regras municipais próprias", async () => {
-    const f = await fixture(undefined, { profile: { regEspTrib: 6 } });
-    await store(f, reading());
-    expect(await code(request(f, "sociedade-profissionais", domestic({ issRate: "2.5" })))).toBe(
-      "OK",
-    );
-  });
+  it.each([true, false])(
+    "Sefin recusa alíquota e retenção de regime especial antes do número (leitura %s)",
+    async (hasReading) => {
+      const f = await fixture(undefined, { profile: { regEspTrib: 6 } });
+      if (hasReading) await store(f, reading());
+      for (const issRate of ["2.5", "2"]) {
+        expect(await code(request(f, "com-aliquota", domestic({ issRate })))).toBe(
+          "ISSUANCE_ISS_RATE_NOT_ALLOWED",
+        );
+      }
+      expect(
+        await code(request(f, "com-retencao", domestic({ issWithheld: true, issRate: "2" }))),
+      ).toBe("ISSUANCE_WITHHOLDING_INVALID");
+      expect(await nothingReserved(f)).toEqual({ sequences: 0, issuances: 0, operations: 0 });
+      const accepted = await request(
+        f,
+        "sociedade-profissionais",
+        domestic({ issRate: undefined }),
+      );
+      expect(accepted.issuance.number).toBe(1);
+    },
+  );
 
   it("vale também no canal de Campinas, que declara o cTribMun", async () => {
     // Non-opting provider in Campinas since 01/10/2026: route `campinas-adn` (ADR 0004, C2).

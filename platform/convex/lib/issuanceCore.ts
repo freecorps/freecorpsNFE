@@ -393,12 +393,16 @@ export const invoiceDateRule = (profile: Doc<"nfseProfiles">) =>
     ? ("required-on-export" as const)
     : ("not-allowed" as const);
 /**
- * Whether a domestic request states the ISS rate (`issRate`): a provider outside the Simples
- * always does; one in the Simples only with withholding, since without it the rate is omitted
- * (E0625). An export never states it (ISS not levied).
+ * E0604 and E0588 (Anexo I, Sefin): a special regime neither states a rate nor
+ * withholds ISS. In the REST contract "when-withheld" therefore never requires
+ * a rate for these profiles. Campinas has its own validator.
  */
-export const issRateRule = (profile: Pick<Doc<"nfseProfiles">, "opSimpNac">) =>
-  profile.opSimpNac === 1 ? ("always" as const) : ("when-withheld" as const);
+const specialAtSefin = (profile: Doc<"nfseProfiles">, target: string | null) =>
+  target === "sefin-nacional" && profile.regEspTrib !== 0;
+export const issRateRule = (profile: Doc<"nfseProfiles">, target: string | null) =>
+  profile.opSimpNac === 1 && !specialAtSefin(profile, target)
+    ? ("always" as const)
+    : ("when-withheld" as const);
 
 /**
  * The only target with real production in the platform. The Campinas channel (`campinas-adn`)
@@ -820,7 +824,9 @@ export function buildSnapshot(args: {
   // same rate with withholding with L0009 (service not subject to withholding). The old IMA
   // endpoint's "alíquota 0,0000% fora dos limites" no longer applies.
   if (request.market === "domestic") {
-    const rateRequired = issRateRule(profile) === "always" || request.issWithheld;
+    if (request.issWithheld && specialAtSefin(profile, route.target))
+      invalid("ISSUANCE_WITHHOLDING_INVALID", "issWithheld");
+    const rateRequired = issRateRule(profile, route.target) === "always" || request.issWithheld;
     if (rateRequired && request.issRate === undefined)
       invalid("ISSUANCE_ISS_RATE_REQUIRED", "issRate");
     if (!rateRequired && request.issRate !== undefined)

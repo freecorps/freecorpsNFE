@@ -116,6 +116,8 @@ chamada com ela devolve a mesma emissão, sem reservar outro número.
 | `issWithheld`  | ISS retido pelo tomador. Exige tomador com CNPJ                                                           |
 | `issuerEmail`  | Opcional quando o perfil já tem o e-mail do prestador                                                     |
 
+Se a empresa tem regime especial de tributação e a nota segue para a Sefin Nacional, omita `issRate` e envie `issWithheld: false`. A Sefin não permite alíquota nem retenção de ISS nesse caso.
+
 Valor e alíquota são sempre texto. Um número JSON é recusado com `INVALID_REQUEST`, nunca arredondado. Erros de regra fiscal trazem um código específico e, quando há, `error.field` com o caminho do campo.
 
 ### Câmbio da exportação [#cambio]

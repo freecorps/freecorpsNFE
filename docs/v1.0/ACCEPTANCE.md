@@ -42,6 +42,11 @@ Em 21/10, a publicação executou no Blacksmith e a caixa de privacidade foi ati
 
 ## Capacidades e limites
 
+Na emissão nacional com regime especial, o aceite recusa alíquota e retenção
+antes da reserva da DPS, mesmo sem parâmetros municipais. O canal da IMA
+mantém a regra própria. A [conferência municipal](../plataforma/ISSUANCE.md#conferência-pelos-parâmetros-municipais)
+não determina o enquadramento do contribuinte em regime ou benefício.
+
 Em webhooks, o Painel, a REST e o SDK permitem [reenviar uma entrega em
 espera](../plataforma/WEBHOOKS.md) (`retry_wait`). O novo ciclo substitui
 a tentativa agendada e conta no limite de três reenvios por entrega (#809).

@@ -421,6 +421,7 @@ export async function issuanceReadiness(
   const profile = await nfseProfileOf(ctx, scope.companyId);
   const transport = transportModeFor(scope);
   const certificate = transport === "simulated" ? null : await issuanceCertificate(ctx, scope, now);
+  const target = profile && profileTarget(profile, now);
   const causes = new Set<IssuanceBlockerCause>([
     ...(gate ? [gate] : []),
     ...(capacity ? [capacity] : []),
@@ -433,7 +434,7 @@ export async function issuanceReadiness(
     ...(profile &&
     (await municipalAdhesionRefusal(ctx, {
       transport,
-      target: profileTarget(profile, now) ?? "",
+      target: target ?? "",
       municipalityCode: profile.municipalityCode,
       simples: profile.opSimpNac !== 1,
       now,
@@ -459,7 +460,7 @@ export async function issuanceReadiness(
       ? {
           version: profile.version,
           issuerEmailRequired: !profile.issuerEmail,
-          issRate: issRateRule(profile),
+          issRate: issRateRule(profile, target ?? null),
           invoiceDate: invoiceDateRule(profile),
           // At most `MAX_ACTIVITIES` (50) by the profile's own rule: one bounded list, no page.
           activities: profile.activities.map((activity) => ({

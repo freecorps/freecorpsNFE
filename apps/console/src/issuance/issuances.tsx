@@ -1302,7 +1302,7 @@ export function IssuanceDetail({
                 ? "Não incide na exportação de serviços"
                 : snapshot.iss.rate
                   ? `${formatRate(snapshot.iss.rate)}${snapshot.iss.amount ? ` · ${formatBRL(snapshot.iss.amount)}` : ""}${snapshot.iss.withheld ? " · retido pelo tomador" : ""}`
-                  : "Sem alíquota na DPS (Simples Nacional sem retenção)",
+                  : "Sem alíquota na DPS",
             ],
             ...(view.exchangeRule
               ? ([
