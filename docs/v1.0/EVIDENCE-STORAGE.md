@@ -51,7 +51,7 @@ SHA-256 e cada diretório com o total de mídia em bytes.
 | Recibo exigido     | Gates de `deploy/platform-release.json` (`84/publico/legacy-reset.json` e outros), arquivos de `tests/coverage-matrix.json`, entradas de testes | Git, sempre. Caminho e bytes estáveis; mudança exige novo recibo e novo hash no consumidor.                                                                                                                  |
 | Recibo e resumo    | `README.md`, JSON de resultado, `.txt` de comando, `.tsv`, roteiro `.mjs` da captura, manifesto de hashes                                       | Git. Precisa conter a conclusão: o que foi observado, onde e com qual conteúdo.                                                                                                                              |
 | Dado bruto         | `.jsonl` de carga, saídas longas de ferramentas                                                                                                 | Git até o orçamento, se um teste ou a conclusão dependem dele; acima, resumo no Git e original na custódia.                                                                                                  |
-| Mídia ilustrativa  | Capturas antes/depois, vídeo de jornada                                                                                                         | Git até o orçamento, com uma seleção; o conjunto completo vai ao PR ou artefato de revisão, com manifesto.                                                                                                   |
+| Mídia ilustrativa  | Capturas antes/depois, vídeo de jornada                                                                                                         | Anexo da PR, fora do Git. Entra no Git, dentro do orçamento, só a mídia de que um recibo exigido ou um teste depende, ou a prova de um aceite humano, de produção ou fiscal.                                 |
 | Evidência restrita | Dados privados, IDs de ambiente privado, material que não pode ser público                                                                      | Nunca no Git, nem cifrada. Cifrada para os custodiantes, só na custódia, fora o recibo dos workflows de operação, com a conclusão e os hashes no recibo público ([evidência restrita](#evidência-restrita)). |
 
 A conclusão de uma prova visual fica no texto, não na imagem: axe,
@@ -74,13 +74,17 @@ continuavam com os mesmos bytes. Ele só confere recibos e não veio para a
 cópia pública; aqui, o orçamento é conferido na revisão. Os diretórios do
 inventário podem manter o tamanho atual, mas não crescer.
 
-Exemplo: uma tela nova em quatro variações (desktop/mobile, claro/escuro)
-cabe no orçamento com as capturas "depois" otimizadas. A matriz completa
-antes/depois de várias telas, como `console-design-telas-fiscais` (116
-capturas, 19,4 MiB), não cabe: versione o README, os JSON de resultado, o
-roteiro de captura, duas a quatro capturas representativas e um
-`media.sha256` com o hash de todas as capturas; anexe o conjunto completo
-ao PR para a revisão.
+Captura de revisão vai anexada à PR. `scripts/repo/evidence-media.test.ts`
+reprova mídia no diretório de evidência fora de `evidence/media-allowlist.txt`;
+uma exceção que cabe no orçamento entra com uma linha nova na lista,
+decidida pelo mantenedor no PR.
+
+Exemplo: a revisão de uma tela nova em quatro variações (desktop/mobile,
+claro/escuro) anexa as capturas à PR e escreve a conclusão no texto. Quando
+um recibo versionado precisa citar a matriz, como
+`console-design-telas-fiscais` (116 capturas, 19,4 MiB), versione o README,
+os JSON de resultado, o roteiro de captura e um `media.sha256` com o hash de
+todas as capturas; o conjunto vai anexado à PR.
 
 ## Fora do Git
 
@@ -149,23 +153,19 @@ orçamento, envios e exclusões.
 
 ## Migração das evidências existentes
 
-Esta política não move, apaga nem reescreve nada. Se o mantenedor decidir
-reduzir o checkout depois de provisionar a custódia:
-
-1. Escolher somente mídia ilustrativa do inventário. Os candidatos são os
-   diretórios `console-*` e `issuance-console` (cerca de 76 MiB de PNG) e
-   `72/journey.webm`. Ficam fora os recibos exigidos, os `.jsonl` de
-   `79-80-2026-10-05` (entrada de teste) e todo arquivo citado por
-   `tests/coverage-matrix.json` ou `deploy/platform-release.json`.
-2. Gerar `media.sha256` a partir dos arquivos versionados, enviar o conjunto
-   à custódia e conferir o hash do objeto baixado.
-3. No mesmo PR, trocar os links do README pela seleção mantida e pela
-   referência de custódia, remover os arquivos da árvore e atualizar
-   `storage-baseline.json`.
+Em 17/12/2026 o mantenedor tirou da árvore as 85 capturas e vídeos de
+revisão (cerca de 10 MiB) que o repositório público tinha acumulado desde
+03/11. Nenhum recibo exigido, teste ou `deploy/platform-release.json` os
+citava. O histórico público é a guarda deles: o README de cada diretório
+aponta para o commit `dca2026b`, que ainda os contém, e `media.sha256`
+confere qualquer cópia. A única sem README,
+`764/sandbox-ativo-1440.png`, tem SHA-256
+`13aa881b789aef8b534290e7b25c911360bccf25ea12ea6d5ce10eee2f50a3d4`.
 
 A remoção da árvore reduz o checkout; o histórico continua com os blobs e
-os commits antigos continuam íntegros. O repositório público começa
-sem esse histórico, que fica no arquivo privado (decisão 6 do
+os commits antigos continuam íntegros. A mídia do inventário de 20/10,
+anterior à publicação, nunca entrou no histórico público: fica no arquivo
+privado (decisão 6 do
 [registro de 26–29/10](EVIDENCE.md#decisões-do-mantenedor-de-2629102026)). Enquanto isso, quem precisa de um clone
 menor pode usar `git clone --filter=blob:limit=512k` e baixar os blobs sob
 demanda.

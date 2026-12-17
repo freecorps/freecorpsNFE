@@ -17,6 +17,31 @@ const tracked = (...paths: string[]) =>
     .filter(Boolean);
 const scripts: Record<string, string> = JSON.parse(read("package.json")).scripts;
 describe("catálogo de comandos", () => {
+  it("T3 só instala ao criar o worktree e encerra a thread sem concluir nem excluir worktrees", () => {
+    const catalog: {
+      defaultThreadEnvMode: string;
+      scripts: {
+        command: string;
+        runOnWorktreeCreate?: boolean;
+        stopOnSettle?: boolean;
+        runOnSettle?: boolean;
+      }[];
+    } = JSON.parse(read("t3.json"));
+    expect(catalog.defaultThreadEnvMode).toBe("worktree");
+    // O banco Convex fica para o primeiro Dev (#852); a criação só instala dependências.
+    expect(
+      catalog.scripts
+        .filter((action) => action.runOnWorktreeCreate)
+        .map((action) => action.command),
+    ).toEqual(["bun run worktree install"]);
+    expect(catalog.scripts.find((action) => action.command === "bun run dev")?.stopOnSettle).toBe(
+      true,
+    );
+    expect(
+      catalog.scripts.filter((action) => action.runOnSettle).map((action) => action.command),
+    ).toEqual(["bun run worktree settle"]);
+  });
+
   it("descreve cada script da raiz e só os que existem", () => {
     expect(Object.keys(scripts).sort()).toEqual(Object.keys(commands).sort());
     for (const [app, environment, description] of Object.values(commands))

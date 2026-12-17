@@ -221,9 +221,10 @@ entrega com alterações segue este ciclo:
 
 1. **Início.** O editor (T3 Code, Codex) cria o worktree na ponta da base.
    Use uma branch própria a partir de `origin/main`, preservando a branch da
-   tarefa quando ela já existir. Instale com `vp install --frozen-lockfile`
-   quando precisar preparar as dependências. Código, testes, typecheck e build não usam
-   o Convex local. O primeiro Dev faz o setup. Para sync ou e2e sem passar
+   tarefa quando ela já existir. No T3, a criação já instala as dependências
+   (`bun run worktree install`); fora dele, ou para reinstalar, rode o mesmo
+   comando. Código, testes, typecheck e build não usam o Convex local. O
+   primeiro Dev faz o setup. Para sync ou e2e sem passar
    pelo Dev, prepare antes com `bun run worktree:setup`.
 2. **Entrega.** Valide as alterações com `bun run ci:local`. Commit, PR e merge
    seguem o escopo pedido pelo dev. `bun run ci:prove` prova um candidato já
@@ -560,10 +561,20 @@ Importe as ações de `t3.json` nas configurações do projeto e reimporte depoi
 de atualizar o catálogo. `Validar alterações` chama `ci:local`; `Provar commit`
 chama `ci:prove`. `Estado do worktree` consulta a preparação e `Aguardar setup`
 espera seu resultado com prazo. Os atalhos de testes e tipos continuam disponíveis.
-O T3 cria a branch e o checkout. Remova o gatilho de criação de qualquer ação
-antiga de setup ao reimportar. Para leitura, basta o checkout. Para testes e
-build, use `Instalar dependências`. Para iniciar a plataforma, use `Dev`.
-`Setup worktree` continua disponível para preparação explícita e reparo.
+O T3 cria a branch e o checkout e dispara `Instalar dependências`
+(`bun run worktree install`), o único gatilho de criação: só instala as
+dependências, sem banco Convex, para que testes, tipos e build funcionem logo.
+A instalação segura o lock do worktree; `worktree status` a mostra como
+operação `install` em andamento, setup e sync recusam enquanto ela roda e o Dev a
+aguarda. O `preinstall` da raiz (`scripts/worktree/install-guard.mjs`) recusa
+`bun install` e `vp install` manuais enquanto ela ou um setup instalam: duas
+instalações no mesmo `node_modules` se corrompem. Uma instalação interrompida
+barra o Dev até `worktree:cleanup` parar o `bun install` filho que tenha
+sobrevivido (no Windows, matar o pai não mata o filho) e liberar o lock;
+depois, rode a ação de novo. Remova o gatilho de criação de
+qualquer ação antiga de setup ao reimportar. Para iniciar a plataforma, use
+`Dev`, que prepara o Convex local na primeira vez. `Setup worktree` continua
+disponível para preparação explícita e reparo.
 Use a URL impressa pelo Dev, pois cada checkout tem portas próprias.
 
 Ao encerrar a thread, `stopOnSettle` para o terminal da ação Dev e

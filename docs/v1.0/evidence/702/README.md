@@ -1,5 +1,9 @@
 # Landing com o que vale na produção (#702)
 
+> As capturas e vídeos citados aqui saíram da árvore em 17/12/2026 e
+> continuam no histórico, em [`dca2026b`](https://github.com/freecorps/freecorpsNFE/tree/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/702).
+> `media.sha256` confere qualquer cópia.
+
 Capturas de 11/12/2026 da landing servida por `vp dev` no worktree local
 ("depois") e do site publicado em `https://nfe.freecorps.com.br/`, na `main`
 `70e3ad63` ("antes"), em 1440×900 e 375×900, com `prefers-reduced-motion`

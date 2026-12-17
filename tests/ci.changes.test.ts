@@ -56,7 +56,6 @@ it("treats as documentation only the Markdown that no task but formatting reads"
     "docs/licenses/DISTRIBUTION.md",
     ".agents/skills/ci-maintenance/SKILL.md",
     ".agents/skills/EXTERNAS.md",
-    ".claude/skills/ci-maintenance/SKILL.md",
     // Not Markdown, or Markdown outside the documentation paths.
     "docs/v1.0/openapi.json",
     "apps/docs/content/docs/primeira-chamada.mdx",

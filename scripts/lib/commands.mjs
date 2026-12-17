@@ -12,6 +12,11 @@
  * publica na conta de produção; `nenhum` só compila ou confere arquivos.
  */
 export const commands = {
+  preinstall: [
+    "repositório",
+    "local",
+    "Roda antes de bun install ou vp install: recusa a instalação manual enquanto worktree install ou setup instala no mesmo worktree",
+  ],
   prepare: [
     "repositório",
     "local",
@@ -438,11 +443,6 @@ export const routines = {
     "plataforma",
     "instalação própria",
     "CLI da instalação própria do operador (docs/operacao/instalacao-propria.md)",
-  ],
-  "scripts/sync-claude-skills.mjs": [
-    "repositório",
-    "local",
-    "Regrava os atalhos de .claude/skills a partir de .agents/skills (.agents/README.md)",
   ],
   "scripts/validation/prove-smoke-diagnostics.mjs": [
     "plataforma",

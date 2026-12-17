@@ -1,5 +1,9 @@
 # Membros, detalhe da empresa e cadastro sem salto quando o dado chega (#645)
 
+> As capturas e vídeos citados aqui saíram da árvore em 17/12/2026 e
+> continuam no histórico, em [`dca2026b`](https://github.com/freecorps/freecorpsNFE/tree/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/645).
+> `media.sha256` confere qualquer cópia.
+
 Medição de 11/12/2026 sobre a base `9e6e9f2` ("antes") e a mesma base com a
 mudança da #645 ("depois"), no worktree local, com a conta e as organizações
 sintéticas de `verify-console` (`seed-account.mjs`) e dez empresas sintéticas
@@ -69,11 +73,11 @@ O que promete o envio de um e-mail fica invisível até a resposta.
 
 ## Tiras
 
-- [Membros, celular](filmstrip-membros-celular.png)
-- [Membros, desktop](filmstrip-membros-desktop.png)
-- [Detalhe da empresa, celular](filmstrip-empresa-celular.png)
-- [Cadastro, celular](filmstrip-signup-celular.png)
-- [Recuperação de senha, desktop](filmstrip-forgot-password-desktop.png)
+- [Membros, celular](https://github.com/freecorps/freecorpsNFE/blob/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/645/filmstrip-membros-celular.png)
+- [Membros, desktop](https://github.com/freecorps/freecorpsNFE/blob/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/645/filmstrip-membros-desktop.png)
+- [Detalhe da empresa, celular](https://github.com/freecorps/freecorpsNFE/blob/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/645/filmstrip-empresa-celular.png)
+- [Cadastro, celular](https://github.com/freecorps/freecorpsNFE/blob/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/645/filmstrip-signup-celular.png)
+- [Recuperação de senha, desktop](https://github.com/freecorps/freecorpsNFE/blob/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/645/filmstrip-forgot-password-desktop.png)
 
 ## O que não foi medido
 

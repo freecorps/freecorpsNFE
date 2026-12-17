@@ -1,5 +1,9 @@
 # Título de aba por tela, foco ao navegar e foco mantido nos envios (#657)
 
+> As capturas e vídeos citados aqui saíram da árvore em 17/12/2026 e
+> continuam no histórico, em [`dca2026b`](https://github.com/freecorps/freecorpsNFE/tree/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/657).
+> `media.sha256` confere qualquer cópia.
+
 Revisão visual de 11/12/2026 no worktree local (`bun run dev`, Convex local),
 com uma conta e uma organização sintéticas criadas pelo cadastro em `/signup`
 (`revisao657@development.invalid`, organização "Equipe Ipê Sintética", papel

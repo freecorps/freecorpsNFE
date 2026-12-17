@@ -1,5 +1,9 @@
 # Acabamento do console (#647)
 
+> As capturas e vídeos citados aqui saíram da árvore em 17/12/2026 e
+> continuam no histórico, em [`dca2026b`](https://github.com/freecorps/freecorpsNFE/tree/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/647).
+> `media.sha256` confere qualquer cópia.
+
 Medição de 12/12/2026 no worktree local, com Convex local e a conta sintética
 de [verify-console](../../../../.agents/skills/verify-console/SKILL.md)
 (organização "Verificação do console", empresa de demonstração, uma NF-e
@@ -34,19 +38,20 @@ visíveis antes e mede 256 em 256 depois.
 Cada imagem traz o antes à esquerda (ou em cima) e o depois à direita (ou
 embaixo):
 
-![Detalhe do documento, Claro, 1440 px](documento-light-1440.png)
-![Detalhe do documento, Escuro, 375 px](documento-dark-375.png)
-![Início, Claro, 375 px](inicio-light-375.png)
-![Início, Escuro, 375 px](inicio-dark-375.png)
-![Importar XML, Escuro, 1440 px](importar-dark-1440.png)
-![Tabelas de referência, Claro, 1440 px](referencias-light-1440.png)
-![Webhooks, Escuro, 1440 px](webhooks-dark-1440.png)
-![Termos de uso, Claro, 320 px](termos-light-320.png)
-![Termos de uso, Escuro, 320 px](termos-dark-320.png)
+![Detalhe do documento, Claro, 1440 px](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/647/documento-light-1440.png)
+![Detalhe do documento, Escuro, 375 px](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/647/documento-dark-375.png)
+![Início, Claro, 375 px](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/647/inicio-light-375.png)
+![Início, Escuro, 375 px](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/647/inicio-dark-375.png)
+![Importar XML, Escuro, 1440 px](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/647/importar-dark-1440.png)
+![Tabelas de referência, Claro, 1440 px](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/647/referencias-light-1440.png)
+![Webhooks, Escuro, 1440 px](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/647/webhooks-dark-1440.png)
+![Termos de uso, Claro, 320 px](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/647/termos-light-320.png)
+![Termos de uso, Escuro, 320 px](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/647/termos-dark-320.png)
 
-Os nove pares acima estão versionados nesta pasta, montados a partir dos
-recortes. Os 52 recortes individuais (26 por rodada) ficaram fora do Git, em
-`.ci-results/647/`; [media.sha256](media.sha256) tem o hash de cada um. O
+Os nove pares acima, montados a partir dos recortes, estão no commit
+`dca2026b`. Os 52 recortes individuais (26 por rodada) ficaram fora do Git, em
+`.ci-results/647/`; [media.sha256](media.sha256) tem o hash de cada recorte e
+de cada par. O
 [result.json](result.json) desta pasta junta os `report.json` das duas rodadas.
 
 ## Não comprovado

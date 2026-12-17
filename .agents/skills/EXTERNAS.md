@@ -73,6 +73,7 @@ O projeto de origem é do mantenedor, e as skills vieram dele por cópia; em
 | Convex | `convex/agent-skills` | 34 | Apache-2.0, com ícones Heroicons (MIT, Tailwind Labs) |
 | Vercel | `vercel-labs/agent-skills` | 1, `vercel-react-best-practices` | MIT, declarada no README e no `SKILL.md`; texto em [vercel-agent-skills-LICENSE](licencas/vercel-agent-skills-LICENSE) |
 | T3 Tools (Theo) | `pingdotgg/t3code` | Adaptações em `triage`, `babysit-pr` e `file-pr` | MIT |
+| Theo Browne | `t3dotgg/tstack` | 5 novas (`sol-loop`, `takeover`, `modernize`, `catch-up`, `leaving-pr-comments`) e a estrutura de `full-send`, `full-stop`, `council`, `file-pr` e `babysit-pr` | MIT |
 | Effectful Technologies | `effect-smol`, pela cópia do T3 Code | 3, `dependency-maintenance`, `ci-maintenance` e `performance-analysis` | MIT |
 | Freecorps | Projeto de origem | 2, `file-pr` e `babysit-pr` | Do mantenedor |
 | Freecorps | `freecorps/brigade` | 1, `manager` | AGPL-3.0 |
@@ -388,6 +389,50 @@ do instalador. As frases de fronteira acrescentadas às descrições de
 instalador e voltam a cada `skills update`; reaplique-as. As tabelas
 anteriores registram o estado de cada importação e não foram reescritas.
 
+### Redefinição pelo tstack em 17/12/2026
+
+O [tstack](https://github.com/t3dotgg/tstack), de Theo Browne, publica as
+skills de entrega que o T3 Code usa, no commit
+`b4260d887cf22bd26617cdf86847138577d46414`, sob licença MIT
+([cópia](licencas/tstack-LICENSE)). As de mesmo nome foram reescritas sobre a
+estrutura de lá e as que faltavam entraram adaptadas, em pt-BR. O texto não é
+cópia integral.
+
+| Skill | Origem | Adaptação |
+| --- | --- | --- |
+| `full-stop` | Redefinida | Mantém o enquadramento por issue, `ready-for-human`, `to-tickets` e as paradas de produção fiscal. A revisão passa ao `sol-loop` pela régua de tamanho e risco. Ganha o WIP quando o dev contesta. |
+| `full-send` | Redefinida | Perde a pergunta sobre o modo de revisão (par, equipe, crítico, conselho). Mantém o gate de produção fiscal, o deploy por merge, a conferência do SHA servido e o `worktree:finish`. |
+| `council` | Redefinida | Três modelos de provedores diferentes, com nota por rodada e tabela na PR. Também dá parecer sobre decisão cara de reverter. Sai o formato de cadeiras por lente. |
+| `file-pr` | Redefinida | Título em pt-BR sem prefixo, `Closes #<n>`, varredura de texto público e atribuição do modelo. Créditos em [file-pr/CREDITS.md](file-pr/CREDITS.md). |
+| `babysit-pr` | Redefinida | Watch do T3, triagem de despertares, três fluxos de comentários e a distinção entre CI nosso e de infraestrutura. Sai o exemplo de polling em shell; o `pr-wait` em Python da origem não veio por depender de `fcntl`, ausente no Windows. |
+| `sol-loop` | Nova | Revisor GPT Sol do catálogo do T3, com as lentes do `AGENTS.md` no brief e 5 rodadas para fiscal e acesso. |
+| `takeover` | Nova | Branch nova a partir de `origin/main`, prova por `test-and-verify` e entrega pelo `full-stop`. |
+| `modernize` | Nova | Conferência de conflito de conceito com ADRs, contratos REST e helpers de acesso; `check:changed` antes do push. |
+| `catch-up` | Nova | Só por invocação do dev. Limpeza por identificador registrado e `worktree:finish --no-sweep` no caso DROP. |
+| `leaving-pr-comments` | Nova | Nota `> [!NOTE]` com o modelo e o login do dev, varredura de texto público e publicação por arquivo. Substitui o formato `[MODEL-SLUG] RESPONDING ON BEHALF OF THE MAINTAINER` do `babysit-pr`. |
+
+### Remoção por pouco uso em 17/12/2026
+
+Uma contagem das sessões locais do Claude Code e do Codex neste projeto
+mostrou que estas 17 skills foram carregadas em no máximo duas sessões cada.
+O dev escolheu removê-las:
+
+`animate`, `animation-performance`, `apple-design`, `break-ui`,
+`convex-design`, `convex-insights`, `create-verification-skill`,
+`fix-layout-shift`, `grilling`, `high-end-visual-design`, `image-to-code`,
+`minimalist-ui`, `mobile-native`, `principle-exhaust-the-design-space`,
+`principle-experience-first`, `to-spec` e `wait-what`.
+
+O `skills-lock.json` perde as 11 entradas que vinham do instalador. As
+referências a elas saíram de `ui-review`, `maintain-verification-skill` e
+`triage`. Também saíram das cópias instaladas de `animate-expo`,
+`choreograph`, `design-taste-frontend`, `imagegen-frontend-mobile`, `convex`,
+`convex-launch-readiness` e `convex-self-heal`. Essas cópias voltam a citar
+as skills removidas a cada `skills update`; reaplique a edição. As licenças
+das origens ficam, porque outras skills delas continuam no catálogo. As
+seções anteriores registram o estado de cada importação e não foram
+reescritas.
+
 ## Adaptações ao freecorpsNFE
 
 - **Arquitetura e domínio:** use `docs/ARQUITETURA.md`, `docs/plataforma/`,
@@ -513,7 +558,7 @@ estruturados, sem compor outro comando de shell com o texto.
 Quando um comando local continuar executando, aguarde pelo identificador
 retornado pela ferramenta. Ajuste o intervalo à duração esperada e mantenha
 o dev informado; consultar processos repetidamente não traz a saída da execução.
-Para acompanhar PRs por eventos, siga [babysit-pr](babysit-pr/SKILL.md#set-up-the-watch).
+Para acompanhar PRs por eventos, siga [babysit-pr](babysit-pr/SKILL.md#esperar).
 
 ## Dependências e referências externas
 

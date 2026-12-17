@@ -300,7 +300,7 @@ Documentação, aqui, é `*.md` da raiz, `docs/**/*.md`, `.agents/**/*.md` e
 citados), `CONTRIBUICOES.md` (frase de aceite), `LICENSING.md` e
 `docs/licenses/**`, `docs/v1.0/**` (contrato REST gerado, evidências e matriz
 de aceite), `docs/termos/**` (termos arquivados), os `SKILL.md` de
-`.agents/skills/`, os Markdown da raiz dessa pasta e `.claude/skills/**`. A lista
+`.agents/skills/`, os Markdown da raiz dessa pasta. A lista
 saiu das entradas que o Vite Task registrou para cada tarefa do grafo (em
 03/11/2026); `tests/ci.changes.test.ts` recusa um
 caminho de documentação citado entre aspas no código-fonte fora das menções
@@ -1144,7 +1144,7 @@ mais de um domínio usa ficam em `scripts/lib/`.
 | `validation/`   | Deployment de validação e diagnóstico do smoke                                                          |
 | `worktree/`     | `bun run dev` e testes do ciclo de vida dos worktrees                                                   |
 
-Seis arquivos ficam na raiz de `scripts/`, porque algo de fora do checkout os
+Quatro arquivos ficam na raiz de `scripts/`, porque algo de fora do checkout os
 chama pelo caminho:
 
 - `worktree.mjs`: `scripts/lib/worktree/lifecycle.mjs` roda o `worktree.mjs`
@@ -1153,8 +1153,6 @@ chama pelo caminho:
   operador rodá-lo pelo caminho.
 - `contribution-terms.mjs` e o teste dele: o workflow `pull_request_target` faz
   checkout da base da PR e roda o script pelo caminho.
-- `sync-claude-skills.mjs` e o teste dele: o caminho está gravado nos atalhos
-  gerados de `.claude/skills/` e marca quais são dele.
 
 Um script em `scripts/<domínio>/` acha a raiz do repositório por `repoRoot` ou
 `repoUrl`, de `scripts/lib/repo-root.mjs`, e não subindo pastas a partir de si
@@ -1206,9 +1204,8 @@ Limites:
   revisão.
 - Os arquivos não versionados ficam fora da varredura até o `git add`.
 - Só arquivos regulares são lidos: symlinks versionados não são seguidos; o
-  alvo é versionado e varrido por conta própria. Os atalhos em
-  `.claude/skills/` são arquivos comuns, gerados por
-  `scripts/sync-claude-skills.mjs`, e entram na varredura.
+  alvo é versionado e varrido por conta própria, como `.agents/skills/`, alvo
+  do symlink `.claude/skills`.
 
 Desde 03/11/2026 o repositório é público, e secret scanning e push protection
 estão ligados (`security_and_analysis` de `gh api repos/freecorps/freecorpsNFE`).

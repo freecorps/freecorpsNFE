@@ -180,13 +180,34 @@ Quando a reprodução não é viável, como numa corrida entre processos ou num
 defeito que só o ambiente hospedado mostra, registre-a como **Inconclusiva**
 no bloco de verificação, com o motivo.
 
+### Manter o teste ou descartar
+
+Provar uma correção não obriga a manter o teste que a provou. Cada teste
+mantido custa tempo de CI e manutenção a cada mudança da área, então ele fica
+só quando protege algo que pode voltar a quebrar sem ninguém perceber:
+
+- **Mantenha** quando o teste guarda uma regra do domínio, um contrato, um
+  limite de acesso ou um desfecho de "Cubra todos os caminhos", e nenhum teste
+  existente falharia se a correção fosse desfeita.
+- **Descarte** quando ele só reproduz o defeito uma vez, repete um caso que
+  outro teste já cobre, ou afirma algo que o tipo, o validator ou o lint já
+  impedem. Registre a execução vermelha e a verde na PR e apague o teste.
+- **Estenda antes de criar.** O caso mantido entra como `it` no
+  `<módulo>.test.ts` existente; um arquivo de teste novo para um único defeito
+  quase nunca se justifica.
+
+Mudança de acesso, idempotência ou valor fiscal quase sempre passa na
+primeira regra. `Testes mantidos: nenhum`, com a prova registrada, é uma
+resposta válida na PR.
+
 ### Visual
 
 Capture a tela na `origin/main` e na branch, com os mesmos dados sintéticos,
 na matriz de temas e larguras do passo 2 da
 [ui-review](../../.agents/skills/ui-review/SKILL.md). As capturas vão para
-`.ci-results/<assunto>/` e para a PR, com a conclusão escrita no texto.
-Evidência versionada segue [EVIDENCE-STORAGE.md](../v1.0/EVIDENCE-STORAGE.md).
+`.ci-results/<assunto>/` e são anexadas à PR, com a conclusão escrita no
+texto; elas não entram no Git
+([EVIDENCE-STORAGE.md](../v1.0/EVIDENCE-STORAGE.md#classes-e-destino)).
 
 ## Esperar trabalho assíncrono
 

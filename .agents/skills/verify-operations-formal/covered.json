@@ -1,0 +1,167 @@
+{
+  "reviewedCommit": "039fe6bf5161ea66c4648cdb385588caea1c4423",
+  "functions": [
+    {
+      "file": "platform/convex/operations.ts",
+      "name": "dispatch",
+      "actions": ["Claim"],
+      "sha256": "766a5fb4c7613fbb9ecfd423234abed7b8c4979642bc5e373b9b95001f04b440"
+    },
+    {
+      "file": "platform/convex/operations.ts",
+      "name": "claim",
+      "actions": ["Claim"],
+      "sha256": "bdadcfcb58b6f52f4dedc7667f5a0ddd396a9ab77422f04e7e73afdf05af5c6d"
+    },
+    {
+      "file": "platform/convex/operations.ts",
+      "name": "beginEffect",
+      "actions": ["BeginEffect"],
+      "sha256": "1922a526eb5fbf12c971e5698d8ae33f51aedad257310204b7c0c529a2d66f3f"
+    },
+    {
+      "file": "platform/convex/operations.ts",
+      "name": "recordOutcome",
+      "actions": ["RecordOutcome"],
+      "sha256": "ee2494aab8a858c1728f784c687c97fa7086b79a95e77a0274a0360f668d35de"
+    },
+    {
+      "file": "platform/convex/operations.ts",
+      "name": "checkpoint",
+      "actions": ["Checkpoint"],
+      "sha256": "bbd7b992dfdde28d7853e7e9dfee1cc76edc3328c9c47132fc6c1a3ecc3e1550"
+    },
+    {
+      "file": "platform/convex/operations.ts",
+      "name": "publish",
+      "actions": ["Publish"],
+      "sha256": "ba508d2bdd969876f9cd2e217492b2f2066c185a3d5912be6d4a04adb323c310"
+    },
+    {
+      "file": "platform/convex/operations.ts",
+      "name": "recover",
+      "actions": ["Recover"],
+      "sha256": "cb7edce0cfe377cc2b15532d99513ca36d518d19b40412a8dba10a15ade1d6f6"
+    },
+    {
+      "file": "platform/convex/operations.ts",
+      "name": "recoverOne",
+      "actions": ["Recover"],
+      "sha256": "f22811c8d4ddc28ad28db6516122324cebfd9d2f73b4a04f4fd8a8b37f3139ce"
+    },
+    {
+      "file": "platform/convex/operations.ts",
+      "name": "recoverBatch",
+      "actions": ["Recover"],
+      "sha256": "73bb912c8b8ff8c18d6975f81b8f75deb57238e66a8e48cb57fd44c2dfb7ce49"
+    },
+    {
+      "file": "platform/convex/operations.ts",
+      "name": "onComplete",
+      "actions": ["Recover"],
+      "sha256": "3fb7ed1bb4809c3f6888d1ba0fb7b973e73c6218bb95c438f62b6aa5f981b859"
+    },
+    {
+      "file": "platform/convex/operations.ts",
+      "name": "controlOperation",
+      "actions": ["Pause", "Resume"],
+      "sha256": "14c36eb11c4892bde55df5eb86ebea15323034b111639a7dab4a9de0b8b2ec7f"
+    },
+    {
+      "file": "platform/convex/lib/operationCore.ts",
+      "name": "activeClaim",
+      "actions": ["Active"],
+      "sha256": "822c1df2af1cf6eb3fb3a10de536224c4c3a7fe01091b1edec40424d77fce35c"
+    },
+    {
+      "file": "platform/convex/lib/operationCore.ts",
+      "name": "schedule",
+      "actions": ["Claim", "Recover"],
+      "sha256": "3be11166037cfdee6ab049a70b06b20dd2cd0635a83bac5e6d3f11bba2f13c48"
+    },
+    {
+      "file": "platform/convex/lib/operationCore.ts",
+      "name": "markEffectSent",
+      "actions": ["MarkEffect"],
+      "sha256": "7a9646af188c6730e21590b9c882e2f9067b086fa73a4492b2310775dfeef2a8"
+    },
+    {
+      "file": "platform/convex/lib/operationCore.ts",
+      "name": "waitOperation",
+      "actions": ["RecordOutcome"],
+      "sha256": "14795e92f86df3c19d673c7d05b3b6d5835ea3b70ce5bf00fbc276a1a311783d"
+    },
+    {
+      "file": "platform/convex/lib/operationCore.ts",
+      "name": "pauseOperation",
+      "actions": ["PauseOp"],
+      "sha256": "5fba9b030f518a72e5d3b646361d3f6a5f73c5bdd15a8ce1c84fc5ad81624e23"
+    },
+    {
+      "file": "platform/convex/lib/operationCore.ts",
+      "name": "abandonBeforeEffect",
+      "actions": ["Abandon"],
+      "sha256": "9a6c51fe4912a25bd610e0a10bb76b491f219b88ec2d93a33bb724ee3ddc3274"
+    },
+    {
+      "file": "platform/convex/lib/operationCore.ts",
+      "name": "retryOperation",
+      "actions": ["RetryOp"],
+      "sha256": "22c7259c68f5aef468e891c6e0f416da4d4f7a8459ed4d72482566936daec07b"
+    },
+    {
+      "file": "platform/convex/operationWorker.ts",
+      "name": "run",
+      "actions": ["Claim", "BeginEffect", "Act", "Respond", "Checkpoint", "Publish", "Crash"],
+      "sha256": "f993695bffc4ac9b04db617900f1911d1628e4f30205e633a6b4afca37c03720"
+    },
+    {
+      "file": "platform/convex/issuanceWorker.ts",
+      "name": "runIssue",
+      "actions": ["Act", "MarkSubmitted", "Send", "Respond"],
+      "sha256": "a490e75b4f6614a30975f53a1f9824db088fb005d60d9ee0ab51e595203438cf"
+    },
+    {
+      "file": "platform/convex/issuanceWorker.ts",
+      "name": "reconcileIssue",
+      "actions": ["Act"],
+      "sha256": "5487b1ebee9203fbdcbb779ebaa2670a5aa45f28cef8ee31bfb89f04452c0688"
+    },
+    {
+      "file": "platform/convex/issuanceProcessing.ts",
+      "name": "prepareIssue",
+      "actions": ["Act"],
+      "sha256": "cf7075bbfb8709a3dbeaab197213029bef693e9764c96c7cfceafb36decfd736"
+    },
+    {
+      "file": "packages/fiscal-nfse/src/nacional.ts",
+      "name": "consultByDps",
+      "actions": ["Act"],
+      "sha256": "23aaaa4cc22b019eb5c1c91387cf183ca1773558636856e3f383155848bddfd1"
+    },
+    {
+      "file": "packages/fiscal-nfse/src/nacional.ts",
+      "name": "fiscalAbsence",
+      "actions": ["Act"],
+      "sha256": "fa110511f3166b5267531c9387a2ef7dc3c9bb9cc07832193c455a36d4aa3e77"
+    },
+    {
+      "file": "platform/convex/issuanceProcessing.ts",
+      "name": "markSubmitted",
+      "actions": ["MarkSubmitted"],
+      "sha256": "5b2ba88b750ba5c05d32441e2b9d4a2a75a722bc266140f504cbf7a4eef8ddb3"
+    },
+    {
+      "file": "platform/convex/issuanceProcessing.ts",
+      "name": "pauseRevoked",
+      "actions": ["Abandon"],
+      "sha256": "b97fb3b8cba565153bc9c145f27174c8d83176c321ed57a351babf4479fe7c4d"
+    },
+    {
+      "file": "platform/convex/certificateUse.ts",
+      "name": "complete",
+      "actions": ["MarkEffect"],
+      "sha256": "a958ceadde8593a865f4e571a3b08af48d2940e006b9702964944981a9e3b512"
+    }
+  ]
+}

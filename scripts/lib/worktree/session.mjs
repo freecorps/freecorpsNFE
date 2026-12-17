@@ -32,10 +32,11 @@ import {
   assertPrivateDirectories,
   ownsOperation,
   readOperation,
-  releaseInterruptedDev,
+  releaseInterruptedOperation,
   withOperation,
 } from "./operation.mjs";
-import { waitForObservedSetup } from "./readiness.mjs";
+import { OWNED_INSTALL_ENV, stopInterruptedInstall } from "./install.mjs";
+import { waitForInstall, waitForObservedSetup } from "./readiness.mjs";
 import {
   bunExecutable,
   currentRoot,
@@ -251,6 +252,8 @@ export async function setup(options = {}) {
   if (options.install !== false) {
     commandResult(bunExecutable, ["install", "--frozen-lockfile"], {
       cwd: paths.root,
+      // O `preinstall` da raiz recusa instalação de fora durante o setup.
+      env: { ...process.env, [OWNED_INSTALL_ENV]: "1" },
     });
   }
   console.log(`Usando ${ensureLocalNode(paths)} para as actions locais do Convex.`);
@@ -310,6 +313,7 @@ export async function setup(options = {}) {
 
 export async function dev(options = {}) {
   assertLinkedWorktree({ root: options.root ?? currentRoot });
+  await waitForInstall(options.root, { timeoutMs: options.timeoutMs });
   const status = await waitForObservedSetup(options.root, { timeoutMs: options.timeoutMs });
   if (status.setup.state === "unobserved" && status.configuration.state === "absent") {
     await withOperation(worktreePaths(options.root), "setup", () => setup({ root: options.root }));
@@ -486,13 +490,24 @@ export async function cleanup(options = {}) {
     fail("Estado do lock indeterminado. Confira worktree status antes de liberar portas.");
   if (options.settle && operation.state === "running")
     fail("Worktree ocupado. Repita worktree settle depois que a operação terminar.");
+  if (operation.command === "install" && operation.state === "interrupted") {
+    // Para o `bun install` que sobreviveu ao dono antes de liberar. O
+    // node_modules pode estar pela metade: a próxima instalação o refaz.
+    await stopInterruptedInstall(paths);
+    if (releaseInterruptedOperation(paths, operation) && !options.quiet)
+      console.log(
+        "Liberei o lock de uma instalação interrompida. Rode `bun run worktree install` de novo.",
+      );
+    if (options.settle) return withOperation(paths, "cleanup", () => sweepLocal(paths));
+    return;
+  }
   if (operation.command === "dev") {
     if (operation.state === "interrupted") {
       // O dono morreu sem soltar o lock (parada forçada, terminal fechado):
       // encerra os filhos que ele registrou, apaga o registro e libera o lock,
       // se ainda for o mesmo. Um filho que não para mantém tudo como está.
       await stopDevRecord(paths, options.quiet);
-      if (releaseInterruptedDev(paths, operation) && !options.quiet)
+      if (releaseInterruptedOperation(paths, operation) && !options.quiet)
         console.log("Liberei o lock de um dev que terminou sem soltá-lo.");
       if (options.settle) return withOperation(paths, "cleanup", () => sweepLocal(paths));
       return;

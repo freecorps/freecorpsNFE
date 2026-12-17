@@ -84,6 +84,8 @@ export function managementSession({ urls, config, site, report, contextKey, visi
     await user.page.getByRole("button", { name: "Conferir convite", exact: true }).click();
     await user.page.getByRole("heading", { name: org.name, exact: true }).waitFor();
     await user.page.getByRole("button", { name: "Confirmar participação", exact: true }).click();
+    // A tela fica em /accept-invitation mostrando os acessos concedidos; a entrada é pelo botão.
+    await user.page.getByRole("button", { name: "Ir para a organização", exact: true }).click();
     await user.page.waitForURL(`${site}/app/${org.slug}`);
     await currentOrganization(user.page, org.name).waitFor();
     assert.equal(leaked, false);

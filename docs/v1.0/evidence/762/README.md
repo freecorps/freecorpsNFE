@@ -1,5 +1,9 @@
 # Termos de uso ao criar a organização (#762)
 
+> As capturas e vídeos citados aqui saíram da árvore em 17/12/2026 e
+> continuam no histórico, em [`dca2026b`](https://github.com/freecorps/freecorpsNFE/tree/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/762).
+> `media.sha256` confere qualquer cópia.
+
 Medição de 12/12/2026 no worktree local, com Convex local e uma conta
 sintética criada em `/signup` (sem organização), na tela "Organizações",
 termos de uso de 12/12/2026. As capturas saíram do navegador do T3 Code. A
@@ -25,12 +29,12 @@ com o foco em "Fechar"; o texto continua sendo uma região focável (`tabindex=0
 Esc ou "Fechar" fecham sem marcar; Tab até "Aceitar os termos" e Enter marcam a
 caixa e devolvem o foco ao botão que abriu.
 
-![Antes, formulário, escuro, 1280 × 800](antes-formulario-escuro-1280x800.png)
-![Depois, formulário, escuro, 1280 × 800](depois-formulario-escuro-1280x800.png)
-![Depois, diálogo, escuro, 1280 × 800](depois-dialogo-escuro-1280x800.png)
-![Depois, diálogo, claro, 1280 × 800](depois-dialogo-claro-1280x800.png)
-![Depois, formulário, escuro, 375 × 667](depois-formulario-escuro-375x667.png)
-![Depois, diálogo, escuro, 375 × 667](depois-dialogo-escuro-375x667.png)
+![Antes, formulário, escuro, 1280 × 800](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/762/antes-formulario-escuro-1280x800.png)
+![Depois, formulário, escuro, 1280 × 800](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/762/depois-formulario-escuro-1280x800.png)
+![Depois, diálogo, escuro, 1280 × 800](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/762/depois-dialogo-escuro-1280x800.png)
+![Depois, diálogo, claro, 1280 × 800](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/762/depois-dialogo-claro-1280x800.png)
+![Depois, formulário, escuro, 375 × 667](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/762/depois-formulario-escuro-375x667.png)
+![Depois, diálogo, escuro, 375 × 667](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/762/depois-dialogo-escuro-375x667.png)
 
 ## Não comprovado
 

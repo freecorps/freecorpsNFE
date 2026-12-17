@@ -100,6 +100,38 @@ export async function waitForSetup(
   }
 }
 
+/**
+ * Espera a instalação que o T3 dispara ao criar o worktree (`worktree install`).
+ * Setup e dev instalariam por cima dela. Instalação interrompida não se
+ * recupera sozinha: `worktree:cleanup` libera o lock.
+ */
+export async function waitForInstall(
+  root = currentRoot,
+  { timeoutMs = DEFAULT_SETUP_TIMEOUT_MS, pollMs = 200 } = {},
+) {
+  const control = { root: resolve(root), convexDir: join(resolve(root), ".convex") };
+  const start = performance.now();
+  let announced = false;
+  while (true) {
+    const operation = readOperation(control, { deadlineMs: start + timeoutMs });
+    if (operation.command !== "install") return operation;
+    if (operation.state === "interrupted")
+      fail(
+        "A instalação deste worktree foi interrompida. Rode `bun run worktree:cleanup` e depois `bun run worktree install`.",
+      );
+    const elapsed = performance.now() - start;
+    if (elapsed >= timeoutMs)
+      fail("A instalação deste worktree não terminou no prazo. Consulte worktree status.");
+    if (!announced) {
+      console.log("Aguardando a instalação das dependências deste worktree…");
+      announced = true;
+    }
+    await new Promise((resolveWait) =>
+      setTimeout(resolveWait, Math.min(pollMs, timeoutMs - elapsed)),
+    );
+  }
+}
+
 /** Dev conserva ambientes antigos e o reparo de deriva, mas não ignora setup falho. */
 export async function waitForObservedSetup(root = currentRoot, options = {}) {
   let status = readWorktreeStatus(root);

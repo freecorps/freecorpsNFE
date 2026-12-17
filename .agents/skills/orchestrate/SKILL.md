@@ -34,10 +34,9 @@ teste preserva o comportamento. Uma segunda opinião termina no parecer.
 - Se o dev chamou `council` ou `arena`, siga a skill escolhida com suas
   próprias etapas e quantidade de agentes. O conselho recomenda e o dev
   decide. A arena compara candidatos. Preserve as invocações explícitas.
-- `manager`, `full-stop` e `full-send` governam a entrega quando aplicáveis.
-  Em [full-send com issue](../full-send/SKILL.md#durante-o-enquadramento-da-issue),
-  faça a consulta ao mantenedor prevista ali antes de delegar o plano.
-  Não os inicie por escolher equipe ou crítico. Aproveite revisões já
+- `manager`, `full-stop` e `full-send` governam a entrega quando aplicáveis,
+  com a revisão definida pela régua do full-stop, sem perguntar o modo ao
+  dev. Não os inicie por escolher equipe ou crítico. Aproveite revisões já
   previstas para o mesmo objeto. Em `code-review`, preserve os dois eixos
   e a opção de revisão direta. Um pedido de análise não dispara edições.
 
