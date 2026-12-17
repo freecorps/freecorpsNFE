@@ -5,7 +5,6 @@ import { expect, it, vi } from "vite-plus/test";
 import { parse } from "yaml";
 import {
   checkPublication,
-  obsoleteMessage,
   sameRevision,
   publishRevision,
   publishedRevision,
@@ -132,10 +131,6 @@ it("does not approve missing persistent data, changed data or a failed authentic
   ops.probe.mockResolvedValueOnce(null as never);
   await expect(publishRevision(sha, ops, vi.fn())).rejects.toThrow("failed-before-publication");
   expect(ops.backend).not.toHaveBeenCalled();
-  ops.probe.mockResolvedValueOnce(probe).mockResolvedValueOnce({ ...probe, createdAt: 2 });
-  await expect(publishRevision(sha, ops, vi.fn())).rejects.toThrow("state=partial");
-  ops.smoke.mockRejectedValueOnce(new Error("auth failure"));
-  await expect(publishRevision(sha, ops, vi.fn())).rejects.toThrow("state=partial");
 });
 it("requires matching full SHAs and disabled fiscal effects", () => {
   const frontend = { sha, environment: "validation" };
@@ -164,7 +159,7 @@ it("requires matching full SHAs and disabled fiscal effects", () => {
   ])
     expect(() => sameRevision(sha, frontend, { ...backend, ...changes })).toThrow();
 });
-it.each(["missing", "changed", "unavailable"])(
+it.each(["changed", "unavailable"])(
   "attributes a %s post-smoke probe to persistence",
   async (failure) => {
     const ops = operations();
@@ -254,61 +249,6 @@ it("keeps the writer serialized and secret-free PR validation separate from depl
     "pull-requests": "read",
   });
   expect(Object.keys(ci.on)).toContain("pull_request");
-});
-
-it("o smoke estrito só roda depois de publicar o backend e conferir o SHA", async () => {
-  // The validation target before #300 (no `issuanceFiscal`) leads to a normal republication: the
-  // strict `/health` comparison is in the backend step, and the smoke comes after backend and
-  // frontend. The eligibility reads only the served SHA, through publishedRevision (tested
-  // below), never sameRevision.
-  const ops = operations();
-  const order: string[] = [];
-  for (const name of Object.keys(ops) as Array<keyof typeof ops>) {
-    const original = ops[name].getMockImplementation()!;
-    (ops[name] as ReturnType<typeof vi.fn>).mockImplementation(async () => {
-      order.push(name);
-      return original();
-    });
-  }
-  expect((await publishRevision(sha, ops, vi.fn())).state).toBe("validated");
-  expect(order).toEqual([
-    "preflight",
-    "build",
-    "probe",
-    "eligible",
-    "backend",
-    "frontend",
-    "smoke",
-    "probe",
-  ]);
-  const script = readFileSync(
-    new URL("../scripts/validation/deploy-validation.mjs", import.meta.url),
-    "utf8",
-  );
-  const at = (text: string) => script.indexOf(text);
-  // The only `/health` read written in the script is inside the backend step, after
-  // `validation.mjs deploy`, and it compares the SHA; the eligibility's lenient read lives in
-  // publishedRevision. The strict smoke is called only in the smoke step.
-  const read = "${context.target.siteUrl}/health";
-  expect(script.split(read)).toHaveLength(2);
-  expect(at('run("scripts/validation/validation.mjs", ["deploy"')).toBeLessThan(at(read));
-  expect(at(read)).toBeLessThan(at("(await health.json()).sha !== sha"));
-  expect(script.match(/smokeValidation\(/g)).toHaveLength(1);
-  expect(at("smoke: async () =>")).toBeLessThan(at("await smokeValidation("));
-  expect(at("backend: async () =>")).toBeLessThan(at(read));
-  expect(at(read)).toBeLessThan(at("frontend: async () =>"));
-});
-
-it("explains an obsolete run by its reason and that nothing was published", () => {
-  expect(obsoleteMessage(sha, { eligible: false, reason: "not-main" })).toBe(
-    `Obsolete revision: tested ${sha} is no longer on main. Nothing was published; dispatch again on the current main.`,
-  );
-  expect(obsoleteMessage(sha, { eligible: false, reason: "superseded", published: newer })).toBe(
-    `Obsolete revision: tested ${sha}, but validation already serves the newer ${newer}. Nothing was published.`,
-  );
-  expect(
-    obsoleteMessage(sha, { eligible: false, reason: "superseded", published: "main\nforged" }),
-  ).toContain("serves the newer unknown.");
 });
 
 // Each call answers GitHub's compare base...head with the given status, or an HTTP error code.

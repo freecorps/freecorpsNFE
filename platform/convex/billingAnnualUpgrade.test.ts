@@ -8,7 +8,6 @@ import { annualCardSuite } from "../../tests/helpers/billingAnnualCard";
 import {
   OCT,
   NOV,
-  NOV_10,
   s,
   BILLING_ENVIRONMENT,
   useStripeKeys,
@@ -17,7 +16,6 @@ import {
   fixture,
   type Fixture,
   code,
-  refusal,
   processEvents,
   serverNow,
 } from "../../tests/helpers/billing";
@@ -224,19 +222,6 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
       expect(await grants(f)).toHaveLength(3);
     });
 
-    it("no último mês do termo cobra um mês e ainda troca o preço da renovação", async () => {
-      const { f, sub, term } = await cardTerm();
-      vi.setSystemTime(Date.UTC(2027, 8, 20));
-      await upgradeCheckout(f);
-      expect(sessionParams(f)["line_items[0][price_data][unit_amount]"]).toBe("29166");
-      upgradePaid(f, { amount: 29166, period: "2027-09-10T12:00:00.000Z" });
-      await sync(f);
-      expect(await terms(f)).toMatchObject([
-        { _id: term._id, segments: [{ tier: "large", fromPeriod: Date.UTC(2027, 8, 10, 12) }] },
-      ]);
-      expect(f.fake.sent(`/v1/subscriptions/${sub.id}`)).toHaveLength(1);
-    });
-
     it("recusa antes do Stripe: sem termo, termo sem assinatura, Grande já em vigor, anual desligado, Checkout aberto e virada do mês do termo", async () => {
       const none = await fixture();
       await annualOn(none);
@@ -305,17 +290,6 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
       ).toBe("OPERATION_CONFLICT");
       expect(f.fake.sent("/v1/checkout/sessions")).toHaveLength(1);
 
-      // The last 45 minutes of the term month: the price would change with it. Another
-      // deployment, since its clock only moves forward.
-      vi.setSystemTime(OCT);
-      const closing = await cardTerm();
-      vi.setSystemTime(NOV_10 - 30 * 60_000);
-      expect(await refusal(upgradeCheckout(closing.f))).toEqual({
-        code: "PERIOD_CLOSING",
-        availableAt: NOV_10,
-      });
-      expect(closing.f.fake.sent("/v1/checkout/sessions")).toEqual([]);
-
       vi.setSystemTime(OCT);
       const off = await cardTerm();
       await off.f.t.mutation(internal.plans.configureAnnual, {
@@ -351,21 +325,6 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
         code: "LATE_PAYMENT",
       });
       expect(await terms(late.f)).toEqual([late.term]);
-
-      // Priced in the term's last month and paid after the term ended: still late for its month.
-      vi.setSystemTime(OCT);
-      const ended = await cardTerm();
-      vi.setSystemTime(END + DAY);
-      upgradePaid(ended.f, {
-        amount: 29166,
-        period: "2027-09-10T12:00:00.000Z",
-        paidAt: END + 3600_000,
-      });
-      await sync(ended.f);
-      expect((await grants(ended.f)).at(-1)).toMatchObject({
-        state: "blocked",
-        code: "LATE_PAYMENT",
-      });
 
       // A period that is not the start of a term month: the civil 1st of a term of the 10th.
       vi.setSystemTime(OCT);

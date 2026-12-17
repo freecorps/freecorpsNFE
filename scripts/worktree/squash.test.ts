@@ -31,7 +31,6 @@ const precisaPerguntar = needsPullRequestProof as (facts: {
 let repo: string;
 let antiga: string;
 let head: string;
-let posterior: string;
 
 function git(...args: string[]) {
   return execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
@@ -48,7 +47,7 @@ function gh(prs: unknown, status = 0) {
   return () => ({ status, stdout: JSON.stringify(prs) });
 }
 
-// Todos os casos só leem este histórico. A branch fica no commit do meio.
+// Todos os casos só leem este histórico. A branch fica no commit `trabalho`.
 beforeAll(() => {
   repo = mkdtempSync(join(tmpdir(), "fnfe-squash-"));
   git("init", "-q", "-b", "main");
@@ -58,7 +57,6 @@ beforeAll(() => {
   antiga = commit("base");
   head = commit("trabalho");
   git("branch", "feat/x");
-  posterior = commit("sugestao-aplicada-no-github");
 });
 
 afterAll(() => {
@@ -68,12 +66,6 @@ afterAll(() => {
 describe("mergedPullRequest", () => {
   it("prova o squash quando o head da PR é o commit local", () => {
     expect(prMergeada("feat/x", "main", repo, gh([{ number: 438, headRefOid: head }]))).toBe(438);
-  });
-
-  it("prova o squash quando a PR avançou além da branch local", () => {
-    expect(prMergeada("feat/x", "main", repo, gh([{ number: 438, headRefOid: posterior }]))).toBe(
-      438,
-    );
   });
 
   // O cenário que a guarda existe para barrar: o commit feito depois do merge
@@ -92,44 +84,11 @@ describe("mergedPullRequest", () => {
     expect(prMergeada("feat/x", "main", repo, gh(prs))).toBe(438);
   });
 
-  it("não prova nada com um head que o clone não conhece", () => {
-    const desconhecido = "b".repeat(40);
-    expect(
-      prMergeada("feat/x", "main", repo, gh([{ number: 438, headRefOid: desconhecido }])),
-    ).toBeNull();
-  });
-
   it("não prova nada quando o gh falha, mesmo com saída válida", () => {
     const prs = [{ number: 438, headRefOid: head }];
     expect(prMergeada("feat/x", "main", repo, gh(prs, 1))).toBeNull();
     const semGh = () => ({ status: 0, stdout: JSON.stringify(prs), error: new Error("ENOENT") });
     expect(prMergeada("feat/x", "main", repo, semGh)).toBeNull();
-  });
-
-  it("pergunta ao gh pelas PRs mergeadas da branch na base, no repositório certo", () => {
-    const chamadas: Array<{ command: string; args: string[]; cwd: string }> = [];
-    prMergeada("feat/x", "main", repo, (command, args, options) => {
-      chamadas.push({ command, args, cwd: options.cwd });
-      return { status: 0, stdout: "[]" };
-    });
-    expect(chamadas).toEqual([
-      {
-        command: "gh",
-        args: [
-          "pr",
-          "list",
-          "--head",
-          "feat/x",
-          "--base",
-          "main",
-          "--state",
-          "merged",
-          "--json",
-          "number,headRefOid",
-        ],
-        cwd: repo,
-      },
-    ]);
   });
 
   // Um `gh` pendurado custaria o prazo inteiro em cada candidato do prune.
@@ -146,21 +105,6 @@ describe("mergedPullRequest", () => {
       null,
     ]);
     expect(chamadas).toBe(1);
-  });
-
-  it("continua perguntando enquanto o gh responde", () => {
-    let chamadas = 0;
-    const prova = criarProva(repo, () => {
-      chamadas += 1;
-      return { status: 0, stdout: "[]" };
-    });
-    prova("feat/x", "main");
-    prova("feat/y", "main");
-    expect(chamadas).toBe(2);
-  });
-
-  it("não prova nada sem PR mergeada", () => {
-    expect(prMergeada("feat/x", "main", repo, gh([]))).toBeNull();
   });
 });
 

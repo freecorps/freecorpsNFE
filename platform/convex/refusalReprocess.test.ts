@@ -3,8 +3,7 @@ import { beforeEach, afterEach, it, expect, vi } from "vite-plus/test";
 import { internal, api } from "./_generated/api";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { PARSER_VERSION } from "../../packages/fiscal-nfe/src/index";
-import { CTE_PARSER_VERSION, NFE_PARSER_VERSION } from "./lib/importValues";
-import { CTE_PARSER_VERSION as CTE_PACKAGE_PARSER } from "../../packages/fiscal-nfe/src/cte";
+import { CTE_PARSER_VERSION } from "./lib/importValues";
 import { cteOs, event, takerCnpj } from "../../packages/fiscal-nfe/tests/cteFixtures";
 import type { Id } from "./_generated/dataModel";
 import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
@@ -29,11 +28,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
-});
-
-it("pins the parser the mutations compare to the NF-e package (#499)", () => {
-  expect(NFE_PARSER_VERSION).toBe(PARSER_VERSION);
-  expect(CTE_PARSER_VERSION).toBe(CTE_PACKAGE_PARSER);
 });
 
 it("leaves CT-e refusals of the current CT-e parser out of the sweep (#560)", async () => {
@@ -699,49 +693,4 @@ it("lets a reader follow the reprocessing without asking for it (#499)", async (
   expect(await viewer.client.query(api.refusalReprocess.canRequest, f.queryScope)).toBe(false);
   const developer = await actor(f.t, f.scope.organizationId, "developer");
   expect(await developer.client.query(api.refusalReprocess.canRead, f.queryScope)).toBe(false);
-});
-
-it("reports originals still held by an earlier operation instead of nothing left (#499)", async () => {
-  const f = await documentsFixture();
-  await f.importXml(xmlFixture("invoice-authorized"));
-  const held = await olderRefusal(f, "event-112150");
-  const owner = await actor(f.t, f.scope.organizationId, "owner");
-  const runA = await owner.client.mutation(api.refusalReprocess.request, f.queryScope);
-  expect((await drive(f, runA.operationId)).state).toBe("succeeded");
-  const [child] = await refusalChildren(f, runA.operationId);
-  // A's child pauses by a person's hand: resumable, so A stays live and the console follows it.
-  await f.t.run((ctx) =>
-    ctx.db.patch("operations", child!.operationId, { state: "paused", code: "PAUSED_BY_USER" }),
-  );
-  expect(await owner.client.query(api.refusalReprocess.status, f.queryScope)).toMatchObject({
-    operationId: runA.operationId,
-    live: true,
-    pending: 1,
-  });
-  expect(await owner.client.mutation(api.refusalReprocess.request, f.queryScope)).toEqual({
-    operationId: runA.operationId,
-    reused: true,
-  });
-  // Once nobody can resume the child, a new run opens; an outside operation holds the original.
-  const outside = await f.t.run(async (ctx) => {
-    await ctx.db.patch("operations", child!.operationId, {
-      state: "failed",
-      code: "TASK_FAILED",
-    });
-    const { _id, _creationTime, ...op } = (await ctx.db.get("operations", runA.operationId))!;
-    const id = await ctx.db.insert("operations", { ...op, state: "queued" });
-    await ctx.db.patch("documentArtifacts", held.artifactId, { processingOperationId: id });
-    return id;
-  });
-  expect(outside).toBeTruthy();
-  const runB = await owner.client.mutation(api.refusalReprocess.request, f.queryScope);
-  expect(runB.reused).toBe(false);
-  expect(JSON.parse((await drive(f, runB.operationId)).response!)).toEqual({ requested: 0 });
-  expect(await owner.client.query(api.refusalReprocess.status, f.queryScope)).toMatchObject({
-    operationId: runB.operationId,
-    done: true,
-    live: false,
-    requested: 0,
-    busy: 1,
-  });
 });

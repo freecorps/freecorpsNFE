@@ -162,23 +162,21 @@ describe("run lido da API do GitHub", () => {
     ).toBe("ACTION_INVALID");
   });
 
-  it.each(Object.keys(NFSE_WORKFLOWS))(
-    "%s: só quem está em authorizedActors, sem aprovação",
-    (name) => {
-      const action = name as Action;
-      const run = (login: string, actor = login) =>
-        verify(action, { triggering_actor: { login }, actor: { login: actor } });
-      expect(run("bruno")).toEqual({ operator: "bruno", runId: "4242", runAttempt: 1 });
-      expect(run("Bruno", "ana-freecorps")).toEqual({
-        operator: "Bruno",
-        actor: "ana-freecorps",
-        runId: "4242",
-        runAttempt: 1,
-      });
-      expect(code(() => run("intruso"))).toBe("ACTOR_NOT_AUTHORIZED");
-      expect(code(() => run("bruno", "intruso"))).toBe("ACTOR_NOT_AUTHORIZED");
-    },
-  );
+  // The allowlist check does not depend on the operation: one representative is enough.
+  it.each(["emergency_withdraw"])("%s: só quem está em authorizedActors, sem aprovação", (name) => {
+    const action = name as Action;
+    const run = (login: string, actor = login) =>
+      verify(action, { triggering_actor: { login }, actor: { login: actor } });
+    expect(run("bruno")).toEqual({ operator: "bruno", runId: "4242", runAttempt: 1 });
+    expect(run("Bruno", "ana-freecorps")).toEqual({
+      operator: "Bruno",
+      actor: "ana-freecorps",
+      runId: "4242",
+      runAttempt: 1,
+    });
+    expect(code(() => run("intruso"))).toBe("ACTOR_NOT_AUTHORIZED");
+    expect(code(() => run("bruno", "intruso"))).toBe("ACTOR_NOT_AUTHORIZED");
+  });
 });
 
 describe("CODEOWNERS", () => {

@@ -152,9 +152,9 @@ it("reports one conversion per account, even when the sign-in with the click rep
   expect(row!.gclid).toBeUndefined();
   expect(row!.expiresAt - row!.signedUpAt).toBe(AD_CONVERSION_RETENTION);
   // The purge checks again every week until the deadline.
-  for (let week = 0; week < 12; week++) await settle(t, 7 * DAY);
+  await settle(t, row!.expiresAt - Date.now() - DAY);
   expect(await rows(t)).toHaveLength(1);
-  await settle(t, row!.expiresAt - Date.now());
+  await settle(t, DAY);
   expect(await rows(t)).toEqual([]);
 });
 

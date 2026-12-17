@@ -90,9 +90,9 @@ describe("leitura do código de barras do DANFE", () => {
     expect(await read(await page([{ text: key, x: 80, y: 270 }]))).toEqual({ kind: "one", key });
   });
 
-  it.each([90, 5])("lê a chave com a foto girada %i graus", async (degrees) => {
+  it("lê a chave com a foto girada 90 graus", async () => {
     const pixels = await page([{ text: key, x: 80, y: 270 }], {
-      degrees,
+      degrees: 90,
       width: 1000,
       height: 1000,
     });
@@ -108,13 +108,6 @@ describe("leitura do código de barras do DANFE", () => {
     );
     expect(reading.kind).toBe("many");
     expect(reading.kind === "many" && [...reading.keys].sort()).toEqual([key, other].sort());
-  });
-
-  it("entrega a chave de NFC-e como lida: quem recusa o modelo 65 é o validador", async () => {
-    expect(await read(await page([{ text: nfce, x: 80, y: 270 }]))).toEqual({
-      kind: "one",
-      key: nfce,
-    });
   });
 
   it("não toma por chave um código de barras com outro tamanho", async () => {

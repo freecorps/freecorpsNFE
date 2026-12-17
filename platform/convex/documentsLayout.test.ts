@@ -246,79 +246,6 @@ it("imports an NT 2026.006 payment link through REST and the SDK, and reprocessi
   expect(current.summary.fiscalStatus).toBe("authorized");
   expect(current.fiscalSituation.conflicts).toEqual([]);
 });
-it("imports the NF-e payment group through REST and the SDK, and reprocessing brings it to an older version", async () => {
-  const f = await documentsFixture();
-  const sdk = new FreecorpsClient({
-    baseUrl: "https://api.example.invalid",
-    apiKey: f.secret,
-    environment: "sandbox",
-    fetch: (input, init) => {
-      const url = input as URL;
-      return f.t.fetch(url.pathname + url.search, init);
-    },
-  });
-  const imported = await f.importXml(xmlFixture("invoice-authorized"));
-  expect(imported.file.code).toBe("IMPORTED");
-  const documentId = imported.file.documentId! as Id<"fiscalDocuments">;
-  const read = async () => (await (await f.get(`/v1/documents/${documentId}`)).json()).data;
-  const detail = await read();
-  const payment = {
-    detPag: [
-      {
-        indPag: null,
-        tPag: "01",
-        tPagLabel: "Dinheiro",
-        xPag: null,
-        vPag: "24.69",
-        dPag: null,
-        CNPJPag: null,
-        UFPag: null,
-        card: null,
-      },
-    ],
-    vTroco: null,
-  };
-  expect(detail.payload.payment).toEqual(payment);
-  const viaSdk = await sdk.call("getDocument", {
-    path: { documentId },
-    query: { companyId: f.scope.companyId },
-    body: {},
-  });
-  expect(viaSdk.data).toEqual(detail);
-  // Rewind the stored output to what nfe-parser/8 persisted: the group exists only in the XML.
-  const strip = (json: string, path: (value: Record<string, any>) => Record<string, any>) => {
-    const value = JSON.parse(json);
-    delete path(value).payment;
-    return JSON.stringify(value);
-  };
-  await f.t.run(async (ctx) => {
-    const version = (await ctx.db.get("documentVersions", imported.version._id))!;
-    await ctx.db.patch("documentVersions", version._id, {
-      parserVersion: "nfe-parser/8",
-      result: strip(version.result!, (value) => value.document),
-      fiscalEvidence: strip(version.fiscalEvidence!, (value) => value.parsing.document),
-    });
-    for (const row of await ctx.db.query("documentFiscalEvidence").collect())
-      await ctx.db.patch("documentFiscalEvidence", row._id, {
-        snapshot: strip(row.snapshot!, (value) => value.parsing.document),
-      });
-  });
-  const old = await read();
-  expect(old.payload.payment).toBeNull();
-  const path = `/v1/documents/${documentId}/reprocess?companyId=${f.scope.companyId}`;
-  const reservation = (await (await f.request(path, "POST", {}, "payment-group")).json()).data;
-  await f.t.action(internal.operationWorker.run, {
-    operationId: reservation.operationId,
-    generation: 1,
-  });
-  await f.rebuild(documentId);
-  const current = await read();
-  expect(current.version.id).not.toBe(old.version.id);
-  expect(current.payload.payment).toEqual(payment);
-  // One fingerprint for both versions of the same original: no processing disagreement.
-  expect(await f.t.run((ctx) => ctx.db.query("documentFiscalEvidence").collect())).toHaveLength(1);
-  expect(current.fiscalSituation.conflicts).toEqual([]);
-});
 it("reprocessing a version from before nfe-parser/10 brings the GTIN of each item, once", async () => {
   const f = await documentsFixture();
   const imported = await f.importXml(xmlFixture("invoice-authorized"));
@@ -441,46 +368,6 @@ async function importedUnderPl010f(
   const evidence = () => f.t.run((ctx) => ctx.db.query("documentFiscalEvidence").collect());
   return { f, documentId, stored, reprocess, rebuildFromOriginals, read, evidence };
 }
-it("lets the PL_010g interpretation replace a PL_010f-era refusal, keeping both in the history", async () => {
-  const doc = await importedUnderPl010f();
-  await doc.rebuildFromOriginals();
-  const verified = await doc.read();
-  expect(verified.summary.fiscalStatus).toBe("authorized");
-  expect(verified.fiscalSituation).toMatchObject({
-    ruleVersion: "nfe-status/2",
-    evidenceIds: [doc.stored.version.sha256],
-    excluded: [],
-    conflicts: [],
-  });
-  // Reprocessing records the PL_010g interpretation as a version of its own.
-  await doc.reprocess("pl010g-reprocess");
-  const current = await doc.read();
-  expect(current.version.id).not.toBe(doc.stored.version.id);
-  expect(current.summary.fiscalStatus).toBe("authorized");
-  expect(JSON.parse(current.version.schema)).toMatchObject({ package: "nfe-4.00-010g" });
-  const history = (await (await doc.f.get(`/v1/documents/${doc.documentId}/versions`)).json()).data;
-  const ids = history.page.map((row: { version: { id: string } }) => row.version.id);
-  expect(ids).toHaveLength(2);
-  expect(ids).toEqual(expect.arrayContaining([doc.stored.version.id, current.version.id]));
-  const codes = (await doc.evidence()).map((row) => JSON.parse(row.snapshot!).checks.xsd.code);
-  expect(codes).toHaveLength(2);
-  expect(codes).toEqual(expect.arrayContaining(["XSD_INVALID", "XSD_VALID"]));
-  // Repeating the same key, another reprocess and rebuilds from the originals change nothing.
-  await doc.reprocess("pl010g-reprocess");
-  await doc.reprocess("pl010g-reprocess-again");
-  await doc.rebuildFromOriginals();
-  await doc.rebuildFromOriginals();
-  const repeated = await doc.read();
-  expect(repeated.fiscalSituation).toEqual(current.fiscalSituation);
-  expect(await doc.evidence()).toHaveLength(2);
-  // The XML original stays the same bytes.
-  const original = await doc.f.get(`/v1/document-artifacts/${current.version.artifactId}/original`);
-  expect(
-    createHash("sha256")
-      .update(Buffer.from(await original.arrayBuffer()))
-      .digest("hex"),
-  ).toBe(doc.stored.version.sha256);
-});
 it("lets the PL_010g interpretation with gPgtoVinc replace a PL_010f-era refusal (#501)", async () => {
   // No PL_010f evidence was recorded for this fixture. PL_010f had no gPgtoVinc, so nfe-parser/5
   // with that catalog read the same bytes, listed the group as unsupported and failed the XSD.

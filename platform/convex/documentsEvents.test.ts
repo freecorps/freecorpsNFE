@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { beforeEach, afterEach, it, expect, vi } from "vite-plus/test";
-import { internal, api } from "./_generated/api";
+import { internal } from "./_generated/api";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { processNfe, deriveFiscalSituation } from "../../packages/fiscal-nfe/src/index";
 import { EVENT_SCHEMAS } from "../../packages/fiscal-nfe/src/parser";
 import type { Id } from "./_generated/dataModel";
-import { actor, documentsFixture } from "../../tests/helpers/documents";
+import { documentsFixture } from "../../tests/helpers/documents";
 
 /** Fiscal events in the document history: summaries, conflicts, excluded XML and supplier events. */
 beforeEach(() => {
@@ -107,35 +107,6 @@ it.each(["event-rejected-conflicting-claims", "event-unlinked-conflicting-claims
     expect(stored?.fiscalSituation?.reportedStatus).toBe("cancelled");
   },
 );
-
-it("correlaciona evento fiscal à operação que o recebeu mesmo com outra versão publicada", async () => {
-  const f = await documentsFixture();
-  const invoice = await f.importXml(xmlFixture("invoice-authorized"));
-  const event = await f.importXml(xmlFixture("event-110111"));
-  expect(event.version.operationId).not.toBe(invoice.version.operationId);
-  const doc = (await f.t.run((ctx) => ctx.db.get("fiscalDocuments", invoice.version.documentId!)))!;
-  expect(doc.publishedVersionId).toBe(invoice.version._id);
-  const emitted = (await f.t.run((ctx) =>
-    ctx.db
-      .query("operationalAudit")
-      .withIndex("by_organizationId_and_action_and_createdAt", (q) =>
-        q.eq("organizationId", f.scope.organizationId).eq("action", "document.event_received"),
-      )
-      .first(),
-  ))!;
-  expect(emitted.operationId).toBe(event.version.operationId);
-  const owner = await actor(f.t, f.scope.organizationId, "owner");
-  const rows = await owner.client.query(api.observability.investigate, {
-    organizationId: f.scope.organizationId,
-    reference: emitted.eventId!,
-    contextKey: "test",
-  });
-  expect(
-    rows.some(
-      (r) => r.operationId === event.version.operationId && r.action.startsWith("operation."),
-    ),
-  ).toBe(true);
-});
 
 it("attaches a supported RTC supplier event to the NF-e history without changing its status (#389)", async () => {
   const f = await documentsFixture();

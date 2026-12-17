@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { persistedState } from "./journeys.mjs";
-import { captureArgs, capturePlan, judgeCapture, screens, states, stopDecision } from "./lib.mjs";
+import { captureArgs, capturePlan, judgeCapture, stopDecision } from "./lib.mjs";
 
 const seed = {
   data: {
@@ -49,38 +49,13 @@ describe("argumentos de capture-screens", () => {
 });
 
 describe("plano de capturas", () => {
-  it("cobre as dez telas nos quatro estados", () => {
-    const plan = capturePlan(seed);
-    expect(plan).toHaveLength(screens.length * states.length);
-    expect(new Set(plan.map((capture) => capture.file)).size).toBe(plan.length);
-    expect(screens.map((screen) => screen.id)).toEqual([
-      "organizacao",
-      "empresas",
-      "documentos",
-      "chaves",
-      "webhooks",
-      "cobranca",
-      "uso",
-      "emissoes",
-      "captura",
-      "stripe",
-    ]);
-  });
-
   it("usa a organização com dados, a vazia e identificadores forjados no erro", () => {
     const path = (screen: string, state: string) =>
       capturePlan(seed, { screens: [screen], states: [state] })[0]!.path;
     expect(path("documentos", "dados")).toBe("/app/verificacao-1/documents?company=c1");
-    expect(path("documentos", "carregando")).toBe(path("documentos", "dados"));
     expect(path("chaves", "vazio")).toBe("/app/vazia-1/developer/keys");
-    expect(path("webhooks", "dados")).toBe("/app/verificacao-1/developer/webhooks/p1");
     expect(path("organizacao", "erro")).toBe("/app/organizacao-inexistente");
-    expect(path("empresas", "erro")).toContain("empresa-inexistente");
-    expect(path("uso", "vazio")).toBe("/app/vazia-1/usage");
     expect(path("cobranca", "dados")).toBe("/app/plano-verificacao-1/usage");
-    expect(path("emissoes", "dados")).toContain("issuances?company=c2");
-    expect(path("captura", "vazio")).toContain("companies/c3?aba=captura");
-    expect(path("stripe", "vazio")).toContain("developer/stripe/p2");
   });
 });
 

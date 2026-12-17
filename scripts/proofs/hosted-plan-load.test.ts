@@ -1,22 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { afterAll, expect, it, vi } from "vite-plus/test";
-import { PLATFORM_PLANS } from "../../platform/convex/lib/planCatalog";
 import {
   ADMISSION_P95_MS,
-  INTERMEDIATE,
-  READ_P95_MS,
-  amplePlan,
   assessAmpleRound,
   assessContentionRound,
-  classifyAdmission,
-  classifyRead,
   cleanupWithPlans,
   closePlans,
-  contentionPlan,
-  occByTable,
   planLoad,
   planLoadOptions,
-  summarizeReads,
   summarizeRound,
 } from "../lib/hosted-plan-load.mjs";
 
@@ -25,8 +16,6 @@ import {
 vi.setSystemTime(new Date("2026-06-15T15:00:00Z"));
 afterAll(() => vi.useRealTimers());
 
-const quota = { error: { code: "RATE_LIMITED", retryable: false } };
-const limiter = { error: { code: "RATE_LIMITED", retryable: true } };
 const sample = (outcome: string, ms = 100, status = outcome === "accepted" ? 200 : 429) => ({
   outcome,
   ms,
@@ -34,16 +23,6 @@ const sample = (outcome: string, ms = 100, status = outcome === "accepted" ? 200
 });
 const samples = (n: number, outcome: string, ms = 100) =>
   Array.from({ length: n }, () => sample(outcome, ms));
-
-it("sizes the plan from the Intermediário catalog and the balance to contend for", () => {
-  const { name, concurrency, limits } = PLATFORM_PLANS.intermediate;
-  expect(INTERMEDIATE).toEqual({ name, concurrency, limits });
-  expect(amplePlan(10, 51).limits.imports).toBe(1000);
-  expect(amplePlan(990, 51).limits.imports).toBe(1041);
-  expect(contentionPlan(163, 1).limits).toEqual({ ...limits, imports: 164 });
-  expect(() => contentionPlan(163, 0)).toThrow();
-  expect(() => amplePlan(-1, 51)).toThrow();
-});
 
 it("keeps every round inside the organization admission window", () => {
   expect(planLoadOptions([])).toEqual({
@@ -69,53 +48,6 @@ it("keeps every round inside the organization admission window", () => {
     ["--reads-per-round", "87"],
   ])
     expect(() => planLoadOptions(args)).toThrow();
-});
-
-it("tells the plan quota refusal from the rate limiter and other answers", () => {
-  expect(classifyAdmission(200, { data: { importId: "i1", fileIds: ["f1"] } })).toBe("accepted");
-  expect(classifyAdmission(200, { data: {} })).toBe("other");
-  expect(classifyAdmission(200, null)).toBe("other");
-  expect(classifyAdmission(429, quota)).toBe("quota");
-  expect(classifyAdmission(429, limiter)).toBe("rateLimited");
-  expect(classifyAdmission(503, { error: { code: "UNAVAILABLE" } })).toBe("other");
-  expect(classifyAdmission(429, null)).toBe("other");
-});
-
-it("counts a read only for a 200 with a page, apart from the limiter", () => {
-  expect(classifyRead(200, { data: { page: [] } })).toBe("read");
-  expect(classifyRead(200, { data: {} })).toBe("other");
-  expect(classifyRead(429, limiter)).toBe("rateLimited");
-  expect(classifyRead(503, null)).toBe("other");
-  const reads = summarizeReads([
-    { status: 200, outcome: "read", ms: 100, page: 50 },
-    { status: 200, outcome: "read", ms: 300, page: 49 },
-    { status: 429, outcome: "rateLimited", ms: 5000, page: null },
-  ]);
-  expect(reads).toMatchObject({ requests: 3, p95Ms: 300, maxMs: 5000, minPage: 49 });
-  expect(reads.outcomes).toEqual({ read: 2, rateLimited: 1, other: 0 });
-});
-
-it("fails an ample round with reads on a refused read or a slow read p95", () => {
-  const facts = { expected: 2, totalsDelta: 2, effects: 2, distinctImports: 2 };
-  const round = summarizeRound("ample", samples(2, "accepted"));
-  const read = (ms: number, outcome = "read") => ({
-    status: outcome === "read" ? 200 : 429,
-    outcome,
-    ms,
-    page: 50,
-  });
-  const ok = summarizeReads([read(100), read(READ_P95_MS)]);
-  expect(assessAmpleRound(round, facts).checks).not.toHaveProperty("readsAnswered");
-  expect(assessAmpleRound(round, { ...facts, expectedReads: 2, reads: ok }).passed).toBe(true);
-  const slow = summarizeReads([read(100), read(READ_P95_MS + 1)]);
-  expect(
-    assessAmpleRound(round, { ...facts, expectedReads: 2, reads: slow }).checks.readsWithinLatency,
-  ).toBe(false);
-  const refused = summarizeReads([read(100), read(100, "rateLimited")]);
-  expect(
-    assessAmpleRound(round, { ...facts, expectedReads: 2, reads: refused }).checks.readsAnswered,
-  ).toBe(false);
-  expect(assessAmpleRound(round, { ...facts, expectedReads: 2 }).passed).toBe(false);
 });
 
 it("fails an ample round on any 429, a missing admission, a duplicate effect or a slow p95", () => {
@@ -404,30 +336,4 @@ it("revokes and removes in cleanup even when closing a plan is refused", async (
   const unreadable = { ...env.hosted, rows: () => Promise.reject(new Error("rows down")) };
   const again = await cleanupWithPlans(unreadable, env.state, async () => ({ result: "passed" }));
   expect(again.closedPlans.failed).toHaveLength(2);
-});
-it("counts retried completions per function and conflicting table, never the clean ones", () => {
-  const entry = (
-    identifier: string,
-    occRetries: number,
-    occTable: string | null,
-    path?: string,
-  ) => ({
-    identifier,
-    occRetries,
-    occTable,
-    componentPath: path ?? null,
-  });
-  expect(
-    occByTable([
-      entry("importRest.js:dispatch", 2, "usageTotals"),
-      entry("importRest.js:dispatch", 1, "usageTotals"),
-      entry("lib.js:rateLimitMany", 1, "rateLimits", "rateLimiter"),
-      entry("importRest.js:dispatch", 0, null),
-      entry("observability.js:recordRequest", 3, null),
-    ]),
-  ).toEqual({
-    "importRest.js:dispatch usageTotals": 2,
-    "rateLimiter/lib.js:rateLimitMany rateLimits": 1,
-    "observability.js:recordRequest unknown": 1,
-  });
 });

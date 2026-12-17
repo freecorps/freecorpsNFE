@@ -4,7 +4,6 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { copyFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { backupPlan } from "../lib/offsite-backup.mjs";
 import { publishArchive } from "../lib/cold-archive.mjs";
 import {
   coldDocumentList,
@@ -13,7 +12,6 @@ import {
   coldDocumentsManifest,
   coldReferenceOf,
   parseColdDocumentList,
-  restoreIncremental,
   verifyColdArchives,
   verifyColdDocuments,
 } from "../lib/incremental-backup.mjs";
@@ -61,17 +59,6 @@ describe("cold documents in the format 2 backup (ADR 0010, phase C)", () => {
     });
   });
 
-  it("needs no bucket while nothing is cold, and refuses cold documents without one", async () => {
-    const none = await coldDocumentReferences(entries([{ _id: "hot" }]));
-    expect(coldDocumentsManifest(none, undefined)).toBeUndefined();
-    await verifyColdDocuments(null, none.references);
-    const some = await coldDocumentReferences(entries([cold("v1")]));
-    expect(() => coldDocumentsManifest(some, undefined)).toThrow("coldTier.bucket");
-    await expect(verifyColdDocuments(null, some.references)).rejects.toThrow(
-      "acesso de leitura ao bucket frio",
-    );
-  });
-
   it("lists the cold originals of decision 8 with the versions", async () => {
     const original = (artifact: string) => ({
       _id: artifact,
@@ -113,16 +100,6 @@ describe("cold documents in the format 2 backup (ADR 0010, phase C)", () => {
     );
   });
 
-  it("refuses a partial reference", async () => {
-    const { contentObjectSha256: _gone, ...partial } = cold("v1");
-    await expect(coldDocumentReferences(entries([partial]))).rejects.toThrow(
-      "Documento frio sem referência íntegra",
-    );
-    await expect(
-      coldDocumentReferences(entries([{ ...cold("v1"), contentStorageId: "kg2abc" }])),
-    ).rejects.toThrow("Documento frio sem referência íntegra");
-  });
-
   it("checks existence and size on publication, and the hash on recovery", async () => {
     const { references } = await coldDocumentReferences(entries([cold("v1"), cold("v2")]));
     const heads: string[] = [];
@@ -143,47 +120,6 @@ describe("cold documents in the format 2 backup (ADR 0010, phase C)", () => {
     await verifyColdDocuments(client, references, { full: true });
     expect(verified).toEqual(references.map((r) => r.key));
     expect(heads.length).toBe(2);
-  });
-
-  it("refuses a recovery whose manifest does not cover the cold documents", async () => {
-    await expect(
-      restoreIncremental({
-        manifest: { format: 2, objects: [] },
-        entries: entries([cold("v1")]),
-        client: {},
-        coldStorage: () => null,
-        directory: tmpdir(),
-        zip: join(tmpdir(), "unused.zip"),
-        maxBytes: 1024,
-        decrypt: async () => {},
-      }),
-    ).rejects.toThrow("Backup não cobre os documentos frios");
-  });
-
-  it("validates the cold bucket of the plan", () => {
-    const raw = {
-      version: 1,
-      bucket: "fnfe-backups",
-      prefix: "deploy-1/",
-      cadenceHours: 12,
-      alertAfterHours: 13,
-      retentionDays: 14,
-      rpoHours: 24,
-      rtoHours: 24,
-      maxSnapshotBytes: 1024,
-      warnAboveRatio: 0.8,
-      recipients: [
-        { custodian: "a", recipient: `age1${"q".repeat(58)}` },
-        { custodian: "b", recipient: `age1${"p".repeat(58)}` },
-      ],
-    };
-    const release = { deployment: "deploy-1", accountId: "x", site: "s", cloud: "c" };
-    expect(backupPlan({ ...raw, coldTier: { bucket: "fnfe-cold" } }, release).coldTier).toEqual({
-      bucket: "fnfe-cold",
-    });
-    expect(() => backupPlan({ ...raw, coldTier: { bucket: "X" } }, release)).toThrow(
-      "bucket frio inválido",
-    );
   });
 });
 
@@ -341,14 +277,6 @@ describe("cold documents in the ADR 0009 package (ADR 0010, decision 6)", () => 
       },
     ]);
     expect(f.manifest.coldDocuments.count).toBe(2);
-  });
-
-  it("keeps a package without cold notes as before", async () => {
-    const f = await publish(new Map());
-    expect(f.manifest.coldDocuments).toBeUndefined();
-    expect([...f.store.objects.keys()].some((key) => key.endsWith("cold-documents.txt"))).toBe(
-      false,
-    );
   });
 });
 

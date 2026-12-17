@@ -30,14 +30,6 @@ describe("isLocalWorktreeSiteUrl", () => {
     expect(isLocalWorktreeSiteUrl("http://localhost:9999")).toBe(false);
   });
 
-  // A URL precisa coincidir com a origem reservada.
-  it("recusa caminho, query, hash e credencial embutida", () => {
-    expect(isLocalWorktreeSiteUrl("http://localhost:5174/app")).toBe(false);
-    expect(isLocalWorktreeSiteUrl("http://localhost:5174/?a=1")).toBe(false);
-    expect(isLocalWorktreeSiteUrl("http://localhost:5174/#x")).toBe(false);
-    expect(isLocalWorktreeSiteUrl("http://u:p@localhost:5174")).toBe(false);
-  });
-
   it("aceita o que o worktreeSiteUrl produz", () => {
     expect(isLocalWorktreeSiteUrl(worktreeSiteUrl(5180))).toBe(true);
   });

@@ -17,24 +17,36 @@ function transport(status = 200) {
   });
   return { request, send: send as unknown as typeof https.request, spy: send, response };
 }
-it.each(["127.0.0.1", "169.254.169.254", "::ffff:127.0.0.1", "fc00::1"])(
-  "rejects internal and reserved DNS %s before opening a socket",
-  async (address) => {
-    const t = transport();
-    await expect(
-      postWebhook(
-        "https://receiver.example.com/",
-        "{}",
-        {},
-        { resolve: resolver([address]), request: t.send },
-      ),
-    ).rejects.toMatchObject({ code: "DESTINATION_DENIED" });
-    expect(t.spy).not.toHaveBeenCalled();
-  },
-);
+it.each([
+  "127.0.0.1",
+  "10.0.0.1",
+  "169.254.169.254",
+  "100.100.100.200",
+  "172.16.0.1",
+  "192.168.1.1",
+  "::1",
+  "::ffff:127.0.0.1",
+  "fe80::1",
+  "fc00::1",
+  "2001:db8::1",
+])("rejects internal and reserved DNS %s before opening a socket", async (address) => {
+  const t = transport();
+  await expect(
+    postWebhook(
+      "https://receiver.example.com/",
+      "{}",
+      {},
+      { resolve: resolver([address]), request: t.send },
+    ),
+  ).rejects.toMatchObject({ code: "DESTINATION_DENIED" });
+  expect(t.spy).not.toHaveBeenCalled();
+});
 it.each([
   "http://receiver.example.com",
+  "https://receiver.example.com:8443",
   "https://user:pass@receiver.example.com",
+  "https://127.0.0.1",
+  "https://metadata.internal",
   "https://receiver.example.com/?secret=x",
 ])("rejects unsafe URL %s", async (url) => {
   const t = transport();

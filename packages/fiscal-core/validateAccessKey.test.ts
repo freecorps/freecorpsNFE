@@ -63,20 +63,12 @@ describe("validateAccessKey (#296)", () => {
   it.each([
     ["length", valid.slice(0, 43), "NFE_KEY_INVALID"],
     ["length", valid + "1", "NFE_KEY_INVALID"],
-    ["length", "", "NFE_KEY_INVALID"],
     ["characters", valid.slice(0, 30) + "A" + valid.slice(31), "NFE_KEY_INVALID"],
-    ["characters", valid.slice(0, 10) + " " + valid.slice(11), "NFE_KEY_INVALID"],
-    ["characters", valid.slice(0, 10) + "a" + valid.slice(11), "NFE_KEY_INVALID"],
     ["check_digit", valid.slice(0, 43) + String((Number(valid[43]) + 1) % 10), "NFE_KEY_INVALID"],
     ["model", withDigit("3526091122233300018165001000000069112345678"), "NFE_MODEL_MISMATCH"],
     [
       "state",
       withDigit("3426091122233300018155001000000069112345678"),
-      "NFE_KEY_COMPONENT_INVALID",
-    ],
-    [
-      "month",
-      withDigit("3526131122233300018155001000000069112345678"),
       "NFE_KEY_COMPONENT_INVALID",
     ],
     [

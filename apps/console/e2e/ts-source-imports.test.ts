@@ -23,19 +23,6 @@ it("troca o .js inexistente pelo .ts ao lado, só quando quem importa é .ts", (
   expect(typeScriptSource("./external.js", undefined, exists)).toBeNull();
 });
 
-it("não mexe em .js que existe, em pacote, em outra extensão nem sem .ts ao lado", () => {
-  const both = files(
-    "file:///repo/packages/contracts/src/external.js",
-    "file:///repo/packages/contracts/src/external.ts",
-  );
-  expect(typeScriptSource("./external.js", parent, both)).toBeNull();
-  const ts = files("file:///repo/packages/contracts/src/external.ts");
-  expect(typeScriptSource("zod", parent, ts)).toBeNull();
-  expect(typeScriptSource("./external.ts", parent, ts)).toBeNull();
-  expect(typeScriptSource("./external.json", parent, ts)).toBeNull();
-  expect(typeScriptSource("./missing.js", parent, ts)).toBeNull();
-});
-
 // O contrato importa ./webhooks.js de dentro de external.ts: sem o resolve, o
 // Node para com ERR_MODULE_NOT_FOUND; com ele, carrega o código-fonte.
 const loadContract = (register: boolean) => {

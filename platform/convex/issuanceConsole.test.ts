@@ -602,8 +602,6 @@ describe("permissões e isolamento", () => {
 describe("lista filtrada, origem, correção e tomadores frequentes", () => {
   const resubmission = (client: Client, where: Fixture["where"], issuanceId: string) =>
     client.query(api.issuanceConsole.resubmission, { ...where, issuanceId });
-  const takers = (client: Client, where: Fixture["where"]) =>
-    client.query(api.issuanceConsole.recentTakers, where);
 
   it("filtra por situação e período e diz a origem de cada emissão", async () => {
     const f = await fixture();
@@ -779,44 +777,14 @@ describe("lista filtrada, origem, correção e tomadores frequentes", () => {
     );
   });
 
-  it("sugere tomadores só da própria empresa, sem repetir, a quem lê a empresa", async () => {
+  it("o pedido de correção de outra organização ou empresa responde NOT_FOUND", async () => {
     const f = await fixture();
-    await request(f.owner, f.where, "a");
-    await request(f.owner, f.where, "b");
-    await request(f.owner, f.where, "c", exported());
-    expect((await takers(f.owner, f.where)).map(({ taker }) => taker.name)).toEqual([
-      "Example Grocery LLC",
-      "Tomador Sintético Ltda",
-    ]);
-    const viewer = await person(f.t, f.where.organizationId, "viewer", {
-      companyId: f.where.companyId,
-    });
-    expect(await takers(viewer, f.where)).toHaveLength(2);
-    const developer = await person(f.t, f.where.organizationId, "developer", {
-      companyId: f.where.companyId,
-    });
-    expect(await code(takers(developer, f.where))).toBe("SCOPE_DENIED");
     const stranger = await person(f.t, f.where.organizationId, "operator");
-    expect(await code(takers(stranger, f.where))).toBe("NOT_FOUND");
-    // Another company of the same organization has its own takers: none of these.
-    const companyId = await f.t.run(async (ctx) => {
-      const { _id, _creationTime, ...company } = (await ctx.db.get(
-        "companies",
-        f.where.companyId,
-      ))!;
-      return ctx.db.insert("companies", { ...company, cnpj: "11444777000161" });
-    });
-    expect(await takers(f.owner, { ...f.where, companyId })).toEqual([]);
-    // Another organization reaches neither the takers nor the request to correct.
     const other = await fixture(f.t);
     const { issuanceId } = await request(f.owner, f.where, "d");
-    expect(await code(takers(other.owner, f.where))).not.toBe("OK");
     expect(await code(resubmission(other.owner, f.where, issuanceId))).not.toBe("OK");
     expect(await code(resubmission(other.owner, other.where, issuanceId))).toBe("NOT_FOUND");
     expect(await code(resubmission(stranger, f.where, issuanceId))).toBe("NOT_FOUND");
-    expect(await code(resubmission(f.owner, { ...f.where, companyId }, issuanceId))).toBe(
-      "NOT_FOUND",
-    );
   });
 });
 

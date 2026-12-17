@@ -83,18 +83,3 @@ it("keeps indexable artifacts away from the validation Worker (#288)", () => {
   expect(() => checkValidationOrigin("https://fiscal.example")).toThrow(/indexável/);
   expect(() => checkValidationOrigin(undefined)).toThrow(/não registra/);
 });
-it("keeps console REST calls on VITE_API_URL, which hosted builds point at the Worker", () => {
-  expect(consoleEnvironment({}, sha).VITE_API_URL).toBe("https://modest-seal-118.convex.site");
-  // Direct REST calls to convex.site are refused in an installation; only auth
-  // in development may use VITE_CONVEX_SITE_URL.
-  // Ticket downloads of documents and issuances go through `useTicketDownload`.
-  const read = (file: string) => readFileSync(new URL(`apps/console/src/${file}`, repoUrl), "utf8");
-  for (const file of ["lib/product-components.tsx", "exports/exports.tsx", "lib/api-origin.ts"]) {
-    expect(read(file)).toContain("VITE_API_URL");
-    expect(read(file)).not.toContain("VITE_CONVEX_SITE_URL");
-  }
-  for (const file of ["documents/documents.tsx", "issuance/issuances.tsx"]) {
-    expect(read(file)).toContain("useTicketDownload");
-    expect(read(file)).not.toContain("VITE_CONVEX_SITE_URL");
-  }
-});

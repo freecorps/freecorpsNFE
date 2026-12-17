@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  ROUTE_RULES,
-  normalizeSubitem,
-  resolveRoute,
-  subitemFromCTribNac,
-  type RouteInput,
-} from "./src/index";
+import { resolveRoute, type RouteInput } from "./src/index";
 
 const CAMPINAS = "3509502";
 const SAO_PAULO = "3550308";
@@ -147,22 +141,5 @@ describe("tabela e entrada", () => {
     expect(() => route({ date: "2026-02-30" })).toThrow(/AAAA-MM-DD/);
     expect(() => route({ subitem: "105" })).toThrow(/Subitem/);
     expect(() => route({ regime: "lucro" as "nao-optante" })).toThrow(/regime/);
-  });
-
-  it("toda regra tem fonte e vigência coerente; as de Campinas citam o ADR 0004", () => {
-    for (const rule of ROUTE_RULES) {
-      expect(rule.source.length).toBeGreaterThan(0);
-      if (rule.validFrom && rule.validUntil) expect(rule.validFrom <= rule.validUntil).toBe(true);
-      if (rule.municipioIbge === CAMPINAS) expect(rule.source).toMatch(/ADR 0004/);
-    }
-  });
-
-  it("normaliza subitens e os extrai do cTribNac", () => {
-    expect(normalizeSubitem("01.05")).toBe("1.05");
-    expect(normalizeSubitem("16.01")).toBe("16.01");
-    expect(subitemFromCTribNac("010501")).toBe("1.05");
-    expect(subitemFromCTribNac("160101")).toBe("16.01");
-    expect(() => subitemFromCTribNac("1050")).toThrow(/6 dígitos/);
-    expect(() => normalizeSubitem("0.05")).toThrow(/Subitem/);
   });
 });

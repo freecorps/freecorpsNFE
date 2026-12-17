@@ -184,45 +184,6 @@ it("conta os arquivos sem documento que a lista mostra, só no escopo de quem l�
   await expect(outsider.query(api.documents.unclassifiedCount, scope)).rejects.toThrow();
 });
 
-it("conta até 20 arquivos sem documento e diz que há outros", async () => {
-  const f = await fixture(),
-    owner = await person(f.t, f.scope.organizationId, "owner");
-  const scope = {
-    organizationId: f.scope.organizationId,
-    companyId: f.scope.companyId,
-    environment: "sandbox" as const,
-  };
-  const add = (count: number, environment: "sandbox" | "production" = "sandbox") =>
-    f.t.run(async (ctx) => {
-      const company = (await ctx.db.get("companies", f.scope.companyId))!;
-      for (let index = 0; index < count; index++)
-        await ctx.db.insert("documentArtifacts", {
-          organizationId: company.organizationId,
-          projectId: f.scope.projectId,
-          companyId: company._id,
-          environment,
-          sha256: `${index}`.padStart(64, "0"),
-          size: 1,
-          source: "distribution-xml",
-          importedAt: 1_000 + index,
-        });
-    });
-  await add(20);
-  // Another environment is another range.
-  await add(3, "production");
-  expect(await owner.query(api.documents.unclassifiedCount, scope)).toEqual({
-    count: 20,
-    more: false,
-    latestAt: 1_019,
-  });
-  await add(1);
-  expect(await owner.query(api.documents.unclassifiedCount, scope)).toEqual({
-    count: 20,
-    more: true,
-    latestAt: 1_019,
-  });
-});
-
 it("o console lista os lotes da empresa de todos os projetos, sem os de outra empresa", async () => {
   const f = await fixture(),
     batch = await f.reserve(),

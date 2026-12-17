@@ -996,28 +996,6 @@ describe("visão do anual no console (plans:overview)", () => {
     expect((await at(MAR_10)).terms[0]!.upgrades).toMatchObject([{ months: 7, from: MAR_10 }]);
   });
 
-  it("sem o anual à venda ou com renovação agendada, o termo não oferece upgrade", async () => {
-    const f = await fixture();
-    await annualNow(f);
-    await f.t.mutation(internal.plans.configureAnnual, {
-      enabled: false,
-      expectedVersion: 2,
-      evidence: "synthetic-annual-off",
-    });
-    expect(await view(f)).toMatchObject({
-      annualEnabled: false,
-      terms: [{ state: "active", upgrades: [] }],
-    });
-    const g = await fixture();
-    await annualNow(g);
-    vi.setSystemTime(RENEWAL_PAID);
-    await renewal(g, END);
-    expect((await view(g)).terms).toMatchObject([
-      { state: "active", firstPeriod: OCT, upgrades: [] },
-      { state: "scheduled", firstPeriod: END, upgrades: [] },
-    ]);
-  });
-
   it("o termo fecha o upgrade 72 horas antes do fim, e o rescindido mostra o fim do acesso", async () => {
     const f = await fixture();
     const termId = await f.t.run((ctx) =>

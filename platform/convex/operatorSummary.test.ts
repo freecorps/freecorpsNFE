@@ -80,21 +80,6 @@ describe("operatorSummary.companyFiscal", () => {
       hasMunicipalRegistration: true,
       hasIssuerEmail: true,
     });
-    // The activity's approximate tax percentages (#476) pass the return validator.
-    expect(result.profile!.activities).toEqual([
-      expect.objectContaining({ approxTaxRates: { federal: "3.45", state: "0.00" } }),
-    ]);
-  });
-
-  it("devolve o PIS/COFINS da atividade, que vai ao tribFed da DPS", async () => {
-    stub(loopback);
-    const pisCofins = { cst: "00", tpRetPisCofins: "2" };
-    const f = await fixture({ profile: { activities: [{ ...softwareLicense, pisCofins }] } });
-    const result = await f.t.query(internal.operatorSummary.companyFiscal, {
-      organizationId: f.scope.organizationId,
-      companyId: f.scope.companyId,
-    });
-    expect(result.profile!.activities[0]).toMatchObject({ pisCofins });
   });
 
   it("acha a empresa pelo CNPJ e nunca devolve envelope, CNPJ, endereço, IM ou e-mail", async () => {

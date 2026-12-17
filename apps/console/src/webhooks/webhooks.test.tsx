@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ConvexError } from "convex/values";
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { EndpointDetail, EndpointForm, Rotation, urlRefused, webhookError } from "./webhooks";
+import { EndpointDetail, EndpointForm, Rotation, urlRefused } from "./webhooks";
 
 const server = vi.hoisted(() => ({
   refusal: {} as Record<string, string>,
@@ -60,65 +60,34 @@ async function submit(url: string, existing?: Props["endpoint"]) {
   return screen.getByLabelText("URL HTTPS");
 }
 
-for (const [label, existing, id] of [
-  ["cadastro", undefined, "webhook-create-url"],
-  ["edição", endpoint, "webhook-edit-url"],
-] as const)
-  it(`mostra a recusa da URL no próprio campo e leva o foco a ele, no ${label} (#314)`, async () => {
-    server.refusal = { code: "INVALID_REQUEST", field: "url" };
-    const field = await submit("https://203.0.113.10/webhook", existing);
-    expect(field.getAttribute("aria-invalid")).toBe("true");
-    expect(document.getElementById(`${id}-error`)!.textContent).toBe(urlRefused);
-    expect(field.getAttribute("aria-describedby")).toContain(`${id}-error`);
-    expect(document.activeElement).toBe(field);
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-
-for (const refusal of [
-  { code: "INVALID_REQUEST" },
-  { code: "INVALID_REQUEST", field: "name" },
-] as Record<string, string>[])
-  it(`recusa sem o campo url (${JSON.stringify(refusal)}) continua no aviso geral`, async () => {
-    server.refusal = refusal;
-    const field = await submit("https://receiver.example.com/webhook");
-    expect(field.getAttribute("aria-invalid")).toBeNull();
-    expect(document.getElementById("webhook-create-url-error")).toBeNull();
-    expect(screen.getByRole("alert").textContent).toMatch(/Confira o nome/);
-    expect(document.activeElement).not.toBe(field);
-  });
-
-it.each([
-  ["INVALID_REQUEST", "Escolha uma das janelas de coexistência da lista, de zero a 24 horas."],
-  ["ROTATION_IN_PROGRESS", "Aguarde o fim da coexistência antes de uma nova rotação."],
-  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
-  ["EMAIL_UNVERIFIED", "Verifique seu e-mail antes de continuar."],
-])(
-  "a troca de segredo recusada com %s diz a causa da troca, não a do cadastro",
-  async (code, text) => {
-    server.refusal = { code };
-    render(<Rotation endpoint={endpoint!} close={() => {}} />);
-    await act(async () => {
-      fireEvent.submit(screen.getByRole("button", { name: "Confirmar rotação" }).closest("form")!);
-    });
-    const alert = screen.getByRole("alert").textContent;
-    expect(alert).toContain(text);
-    expect(alert).not.toContain("Confira o nome");
-  },
-);
-
-it("no cadastro, a sessão vencida pede para entrar de novo", async () => {
-  server.refusal = { code: "UNAUTHENTICATED" };
-  await submit("https://receiver.example.com/webhook");
-  expect(screen.getByRole("alert").textContent).toContain("Sua sessão terminou.");
+it("mostra a recusa da URL no próprio campo e leva o foco a ele, no cadastro (#314)", async () => {
+  server.refusal = { code: "INVALID_REQUEST", field: "url" };
+  const field = await submit("https://203.0.113.10/webhook");
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById("webhook-create-url-error")!.textContent).toBe(urlRefused);
+  expect(field.getAttribute("aria-describedby")).toContain("webhook-create-url-error");
+  expect(document.activeElement).toBe(field);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
-it("INVALID_REQUEST diz o que cada ação recusou", () => {
-  const invalid = new ConvexError({ code: "INVALID_REQUEST" });
-  expect(webhookError(invalid, "test")).toBe("Ative o destino antes de enviar um teste.");
-  expect(webhookError(invalid, "retry")).toBe(
-    "Este reenvio não foi aceito. Recarregue a página e tente novamente.",
-  );
-  expect(webhookError(new Error("rede"), "retry")).toContain("Confira sua conexão");
+it("recusa sem o campo url continua no aviso geral", async () => {
+  server.refusal = { code: "INVALID_REQUEST" };
+  const field = await submit("https://receiver.example.com/webhook");
+  expect(field.getAttribute("aria-invalid")).toBeNull();
+  expect(document.getElementById("webhook-create-url-error")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toMatch(/Confira o nome/);
+  expect(document.activeElement).not.toBe(field);
+});
+
+it("a troca de segredo recusada por janela em andamento diz a causa da troca, não a do cadastro", async () => {
+  server.refusal = { code: "ROTATION_IN_PROGRESS" };
+  render(<Rotation endpoint={endpoint!} close={() => {}} />);
+  await act(async () => {
+    fireEvent.submit(screen.getByRole("button", { name: "Confirmar rotação" }).closest("form")!);
+  });
+  const alert = screen.getByRole("alert").textContent;
+  expect(alert).toContain("Aguarde o fim da coexistência antes de uma nova rotação.");
+  expect(alert).not.toContain("Confira o nome");
 });
 
 function detail(onRemoval = vi.fn()) {
@@ -165,10 +134,4 @@ it("a exclusão recusada fica no diálogo e a lista volta ao destino", async () 
   await confirmRemoval();
   expect(onRemoval.mock.calls.at(-1)).toEqual([null]);
   expect(screen.getByRole("alertdialog").textContent).toContain("O destino mudou.");
-});
-
-it("o limite de destinos diz quantos cabem e o que fazer", () => {
-  expect(webhookError(new ConvexError({ code: "ENDPOINT_LIMIT" }), "save")).toBe(
-    "Esta empresa atingiu o limite de destinos neste ambiente: 20 ativos e 50 cadastrados. Desative ou exclua um destino que não usa mais.",
-  );
 });

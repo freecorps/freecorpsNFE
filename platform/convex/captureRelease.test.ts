@@ -249,7 +249,7 @@ describe("captura fiscal pelo console", () => {
     await s.freecorps("emergency_withdraw");
     expect(await s.status()).toMatchObject({ blocked: true, acceptedTerms: null });
   });
-  it.each(["viewer"] as const)(
+  it.each(["developer", "operator", "viewer"] as const)(
     "%s vê a versão e o horário do aceite, sem o nome de quem aceitou",
     async (role) => {
       const s = await scope();
@@ -266,6 +266,19 @@ describe("captura fiscal pelo console", () => {
       });
     },
   );
+  it("o admin vê o nome de quem aceitou, também depois que a pessoa saiu", async () => {
+    const s = await scope();
+    await s.enable();
+    await s.t.run((ctx) =>
+      ctx.db.patch("memberships", s.member.membershipId, { state: "removed", name: "Ex-gestora" }),
+    );
+    const admin = await person(s.t, s.organizationId, "admin", { companyId: s.companyId });
+    const seen = await admin.query(api.captureRelease.status, {
+      organizationId: s.organizationId,
+      companyId: s.companyId,
+    });
+    expect(seen.acceptedTerms?.acceptedBy).toBe("Ex-gestora");
+  });
   it("revoga as chaves de produção que alcançam a empresa, e só elas", async () => {
     const s = await scope();
     await s.t.run(async (ctx) => {
@@ -283,24 +296,31 @@ describe("captura fiscal pelo console", () => {
       ]),
     );
   });
-  it("recusa ativar com termo de outra versão", async () => {
+  it.each([
+    [{ terms: "outra-versao" }, "CAPTURE_RELEASE_TERMS_REQUIRED"],
+    [{ minIntervalHours: 0 }, "CAPTURE_RELEASE_INTERVAL_INVALID"],
+  ])("recusa ativar com %o", async (override, code) => {
     const s = await scope();
-    await expect(s.enable({ terms: "outra-versao" })).rejects.toThrow(
-      "CAPTURE_RELEASE_TERMS_REQUIRED",
-    );
+    await expect(s.enable(override)).rejects.toThrow(code);
     expect(await s.served("connections:write")).toBe(false);
   });
-  it("recusa sem o A1 da própria empresa (certificado de outro CNPJ)", async () => {
-    const s = await scope({ certificate: "foreign" });
-    expect((await s.status()).requirements.certificate).toBe(false);
-    await expect(s.enable()).rejects.toThrow("CAPTURE_RELEASE_CERTIFICATE_REQUIRED");
-  });
-  it("viewer vê a situação mas não ativa nem desativa", async () => {
-    const s = await scope({ role: "viewer" });
-    expect((await s.status()).canManage).toBe(false);
-    await expect(s.enable()).rejects.toThrow("SCOPE_DENIED");
-    await expect(s.disable()).rejects.toThrow("SCOPE_DENIED");
-  });
+  it.each(["none", "foreign"] as const)(
+    "recusa sem o A1 da própria empresa (%s)",
+    async (certificate) => {
+      const s = await scope({ certificate });
+      expect((await s.status()).requirements.certificate).toBe(false);
+      await expect(s.enable()).rejects.toThrow("CAPTURE_RELEASE_CERTIFICATE_REQUIRED");
+    },
+  );
+  it.each(["operator", "viewer"] as const)(
+    "%s vê a situação mas não ativa nem desativa",
+    async (role) => {
+      const s = await scope({ role });
+      expect((await s.status()).canManage).toBe(false);
+      await expect(s.enable()).rejects.toThrow("SCOPE_DENIED");
+      await expect(s.disable()).rejects.toThrow("SCOPE_DENIED");
+    },
+  );
   it("sem a chave do deployment, ou em demonstração, a captura fiscal não existe", async () => {
     const s = await scope();
     vi.stubEnv("FNFE_CAPTURE_FISCAL", undefined);
@@ -309,6 +329,20 @@ describe("captura fiscal pelo console", () => {
     vi.stubEnv("FNFE_CAPTURE_FISCAL", "enabled");
     await s.t.run((ctx) => ctx.db.patch("companies", s.companyId, { kind: "demonstration" }));
     await expect(s.enable()).rejects.toThrow("CAPTURE_RELEASE_DEMONSTRATION_DENIED");
+  });
+  it("recusa ativar em organização em encerramento", async () => {
+    const s = await scope();
+    await s.t.run((ctx) =>
+      ctx.db.insert("organizationClosures", {
+        organizationId: s.organizationId,
+        state: "closing",
+        requestedAt: Date.now(),
+        exportUntil: Date.now() + 30 * 86_400_000,
+        purgeBy: Date.now() + 37 * 86_400_000,
+        generation: 1,
+      }),
+    );
+    await expect(s.enable()).rejects.toThrow();
   });
 });
 
@@ -356,11 +390,15 @@ describe("intervalo mínimo sem desativar (#432)", () => {
     expect((await change(s, 24)).nextAllowedAt).toBeNull();
     expect(await s.stream(id)).toEqual(before);
   });
-  it("recusa intervalo zero", async () => {
+  it.each([0, 25, 1.5])("recusa o intervalo %s", async (hours) => {
     const s = await scope();
     await s.enable();
-    await expect(change(s, 0)).rejects.toThrow("CAPTURE_RELEASE_INTERVAL_INVALID");
+    await expect(change(s, hours)).rejects.toThrow("CAPTURE_RELEASE_INTERVAL_INVALID");
     expect((await s.status()).minIntervalHours).toBe(2);
+  });
+  it.each(["operator", "viewer"] as const)("%s não muda o intervalo", async (role) => {
+    const s = await scope({ role });
+    await expect(change(s, 4)).rejects.toThrow("SCOPE_DENIED");
   });
   it("outra organização não muda o intervalo da empresa", async () => {
     const a = await scope();
@@ -526,6 +564,15 @@ describe("desbloquear nunca retira (#424)", () => {
       expect(visibility(fn)).toEqual({ isPublic: false, isInternal: true });
     for (const fn of [captureReleaseModule.enable, captureReleaseModule.disable])
       expect(visibility(fn)).toEqual({ isPublic: true, isInternal: false });
+  });
+  it("o desbloqueio depois da emergência não mexe no stream já pausado", async () => {
+    const s = await scope();
+    await s.enable();
+    const id = await s.productionStream();
+    await s.freecorps("emergency_withdraw");
+    await s.freecorps("unblock");
+    expect(await s.stream(id)).toMatchObject({ state: "paused", version: 2 });
+    expect(await s.status()).toMatchObject({ state: "withdrawn", blocked: false });
   });
 });
 
@@ -942,5 +989,11 @@ describe("ambientes do seletor do console (ADR 0007, §1)", () => {
     await expect(
       s.t.query(api.deployment.environments, { organizationId: s.organizationId }),
     ).rejects.toThrow();
+  });
+  it("um bloqueio sem liberação anterior não abre Produção para quem não é gestor", async () => {
+    const s = await scope();
+    const viewer = await person(s.t, s.organizationId, "viewer");
+    await s.freecorps("emergency_withdraw");
+    expect(await offered(viewer, s.organizationId)).toEqual(["sandbox"]);
   });
 });

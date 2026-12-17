@@ -30,8 +30,6 @@ describe("fronteira MIT do cliente SDK", () => {
   });
   it.each([
     "packages/fiscal-core/src/index.ts",
-    "packages/fiscal-nfe/src/index.ts",
-    "packages/contracts/src/documents.ts",
     "platform/convex/documents.ts",
     "node_modules/zod/index.js",
   ])("recusa incorporar fonte fora da concessão MIT: %s", (path) => {

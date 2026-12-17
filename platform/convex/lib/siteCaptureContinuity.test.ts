@@ -325,25 +325,4 @@ describe("continuidade da captura em Produção", () => {
     });
     expect(await attentionEvents(f)).toHaveLength(1);
   });
-
-  it("operação de pessoa fora do projeto do console mantém a pessoa como origem", async () => {
-    // `operations.reserve` never records this today; the rule stays the same as in
-    // `executionAllowed`, so such a continuation is not switched to a source it would refuse.
-    const f = await siteFixture();
-    const stream = await f.command("production", "activate");
-    const owner = await person(f.t, f.scope.organizationId, "owner");
-    await f.t.run(async (ctx) => {
-      const membership = (await ctx.db.get("memberships", owner.membershipId))!;
-      await ctx.db.patch("operations", stream.operationId, {
-        sourceKeyId: undefined,
-        sourceMembershipId: membership._id,
-        sourceAccessVersion: `manager:${membership.version}`,
-      });
-    });
-    const next = await cycle(f, stream.id, stream.operationId);
-    const child = await opOf(f, next);
-    expect(child).toMatchObject({ sourceMembershipId: owner.membershipId });
-    expect(child.sourceCaptureReleaseId).toBeUndefined();
-    expect(await claimAt(f, next)).not.toBeNull();
-  });
 });

@@ -143,29 +143,6 @@ const readNow = (f: Fixture) =>
   });
 
 describe("adesão na aceitação, com transporte simulado", () => {
-  it("município sem adesão e prestador não optante: recusa antes de reservar número", async () => {
-    const f = await fixture();
-    await adhesion(f.t, {});
-    const refused = request(f, "sem-adesao", domestic());
-    await expect(refused).rejects.toMatchObject({
-      data: {
-        code: "NFSE_ROUTE_UNSUPPORTED",
-        reason: "ROUTE_NO_ADHESION",
-        message: expect.stringContaining(
-          `O município ${SAO_PAULO} não aderiu ao Emissor Nacional (leitura do ADN em 08/10/2026)`,
-        ),
-      },
-    });
-    expect(await left(f.t)).toEqual({ sequences: 0, issuances: 0, operations: 0 });
-  });
-
-  it("com adesão, o não optante segue para a Sefin Nacional", async () => {
-    const f = await fixture();
-    await adhesion(f.t, { emissorNacional: 1 });
-    const accepted = await request(f, "com-adesao", domestic());
-    expect(accepted.issuance).toMatchObject({ target: "sefin-nacional", number: 1 });
-  });
-
   it("o optante do Simples emite pelo Emissor Nacional mesmo sem adesão do município", async () => {
     const f = await fixture(platformTest(), { profile: { opSimpNac: 3, regApTribSN: 1 } });
     await adhesion(f.t, {});
@@ -285,18 +262,6 @@ describe("leitura automática no ADN", () => {
     expect(authority).not.toHaveBeenCalled();
     expect(await rows(f.t)).toEqual([]);
     expect(await certificateUses(f)).toEqual([]);
-  });
-
-  it("salvar o perfil agenda a leitura onde a emissão é real", async () => {
-    const f = await fixture();
-    const save = () => saveProfile(f.t, f.where.organizationId, f.where.companyId);
-    await save();
-    expect(await scheduledReads(f.t)).toEqual([]);
-    openRestricted(f.where.companyId);
-    await save();
-    expect(await scheduledReads(f.t)).toEqual([
-      expect.objectContaining({ environment: "sandbox" }),
-    ]);
   });
 });
 

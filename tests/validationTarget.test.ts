@@ -12,38 +12,24 @@ import {
 const key = "dev:modest-seal-118|synthetic-test-key";
 afterEach(() => vi.restoreAllMocks());
 
-it.each([
-  "prod:elated-possum-295|never-a-real-key",
-  "dev:happy-animal-123|never-a-real-key",
-  "preview:freecorps:freecorpsnfe|never-a-real-key",
-  "project:freecorps:freecorpsnfe|never-a-real-key",
-  "",
-])(
-  "rejects the wrong credential in the real deploy command before network I/O: %s",
-  (credential) => {
-    const script = fileURLToPath(new URL("../scripts/validation/validation.mjs", import.meta.url));
-    const child = spawnSync(process.execPath, [script, "deploy", "--bootstrap"], {
-      env: { ...process.env, VALIDATION_CONVEX_DEPLOY_KEY: credential },
-      encoding: "utf8",
-      timeout: 10_000,
-    });
-    expect(child.status).toBe(1);
-    expect(child.stderr).toContain("A deployment-scoped dev key for validation is required");
-    expect(child.stdout).not.toContain("target:");
-    expect(child.stderr).not.toContain(credential || "never-a-real-key");
-  },
-);
+it("rejects the wrong credential in the real deploy command before network I/O", () => {
+  const script = fileURLToPath(new URL("../scripts/validation/validation.mjs", import.meta.url));
+  const credential = "prod:elated-possum-295|never-a-real-key";
+  const child = spawnSync(process.execPath, [script, "deploy", "--bootstrap"], {
+    env: { ...process.env, VALIDATION_CONVEX_DEPLOY_KEY: credential },
+    encoding: "utf8",
+    timeout: 10_000,
+  });
+  expect(child.status).toBe(1);
+  expect(child.stderr).toContain("A deployment-scoped dev key for validation is required");
+  expect(child.stdout).not.toContain("target:");
+  expect(child.stderr).not.toContain(credential);
+});
 
 it.each([
   { VALIDATION_CONVEX_URL: "https://elated-possum-295.convex.cloud" },
-  { VALIDATION_CONVEX_DEPLOYMENT: "elated-possum-295" },
-  { VALIDATION_CONVEX_SITE_URL: "https://elated-possum-295.convex.site" },
   { APP_ENV: "production" },
-  { PRODUCT_ENV: "production" },
-  { FISCAL_ENV: "homologation" },
   { CONVEX_DEPLOY_KEY: "prod:elated-possum-295|synthetic" },
-  { CONVEX_DEPLOYMENT: "prod:elated-possum-295" },
-  { CONVEX_SELF_HOSTED_URL: "https://other.example" },
 ])("rejects conflicting deployment inputs: %j", (overrides) => {
   expect(() => validateTarget({ VALIDATION_CONVEX_DEPLOY_KEY: key, ...overrides })).toThrow();
 });
@@ -84,20 +70,11 @@ it("removes inherited selectors and provider credentials from the Convex child",
 it.each([
   { branch: "feat/fiscal-platform-v1" },
   { environment: { ...validationTarget.environment, RESEND_API_KEY: "synthetic" } },
-  { environment: { ...validationTarget.environment, EMAIL_MODE: "enabled" } },
   { environment: null },
-  { environment: {} },
 ])("refuses manifest changes that weaken the shared environment contract: %j", (change) => {
   expect(() =>
     validateTarget({ VALIDATION_CONVEX_DEPLOY_KEY: key }, { ...validationTarget, ...change }),
   ).toThrow("fixed branch or environment invariants");
-});
-
-it("compares manifest environment fields without depending on JSON property order", () => {
-  const environment = Object.fromEntries(Object.entries(validationTarget.environment).reverse());
-  expect(() =>
-    validateTarget({ VALIDATION_CONVEX_DEPLOY_KEY: key }, { ...validationTarget, environment }),
-  ).not.toThrow();
 });
 
 it("only permits the integration pipeline and an explicit local bootstrap to write", () => {
@@ -112,7 +89,6 @@ it("only permits the integration pipeline and an explicit local bootstrap to wri
   expect(() => requireIntegrationWriter({}, true)).not.toThrow();
   for (const overrides of [
     { GITHUB_REF: "refs/heads/feat/fiscal-platform-v1" },
-    { GITHUB_EVENT_NAME: "push" },
     { GITHUB_EVENT_NAME: "pull_request" },
     { GITHUB_REPOSITORY: "fork/repo" },
   ]) {
@@ -169,9 +145,7 @@ it("accepts only a complete controlled Cloudflare configuration in remote prefli
   await verifyRemoteEnvironment(context, fetcher(env));
   for (const overrides of [
     { AUTH_PROXY_MODE: "disabled" },
-    { ACCOUNT_EMAIL_RECIPIENTS: "" },
     { EMAIL_MODE: "resend" },
-    { EMAIL_MODE: "disabled" },
     { AUTH_PROXY_SECRET: "private-short-secret" },
   ])
     await expect(

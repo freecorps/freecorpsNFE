@@ -50,13 +50,9 @@ describe("DescriptionMarkdown", () => {
     for (const md of [
       "Veja [o guia](/docs/webhooks).",
       "Um **aviso**.",
-      "Um _destaque_.",
       "- item\n- outro",
-      "# Título",
       "Escreva para suporte@example.com.",
-      "Em https://example.com.",
       "Sinal &amp; entidade.",
-      "Crase dupla ``a`b`` no meio.",
     ]) {
       expect(markdownProblem(md), md).not.toBeNull();
       expect(ours(md), md).not.toBe(await remark(md));

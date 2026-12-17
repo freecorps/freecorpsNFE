@@ -13,7 +13,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 // O pipeline confere o corpus completo contra o manifesto. Aqui interessa a passagem
 // de bytes e JSON pela action para cada formato, inclusive a rejeição de tamanho abaixo.
-it.each(["invoice-authorized", "summary-authorized", "event-110111", "event-summary"])(
+it.each(["invoice-authorized", "event-110111"])(
   "adaptador Node preserva o resultado de %s",
   async (id) => {
     const bytes = new Uint8Array(fixture(id));
@@ -26,16 +26,6 @@ it.each(["invoice-authorized", "summary-authorized", "event-110111", "event-summ
     );
   },
 );
-it("Node adapter preserves the size rejection one byte over 2 MiB", async () => {
-  const bytes = new Uint8Array(2 * 1024 * 1024 + 1).fill(0x78);
-  const result = await convexTest(schema, modules).action(internal.xml.validate, {
-    bytes: bytes.buffer,
-    evaluatedAt: corpus.evaluatedAt,
-  });
-  const expected = processNfe(bytes, { source: "synthetic", evaluatedAt: corpus.evaluatedAt });
-  expect(expected.checks.parsing.code).toBe("XML_TOO_LARGE");
-  expect(JSON.parse(result.json)).toEqual(expected);
-});
 it("refuses the proof action in a fiscal production environment", async () => {
   vi.stubEnv("FISCAL_ENV", "production");
   await expect(

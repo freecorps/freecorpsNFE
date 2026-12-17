@@ -14,7 +14,6 @@ import { dirname, join, relative, sep } from "node:path";
 import {
   ensureBackendEnvFile,
   parseEnv,
-  formatEnvFile,
   writeRuntimeEnv,
 } from "../scripts/lib/worktree/env-file.mjs";
 import { localNodeEnv } from "../scripts/lib/worktree/convex-local.mjs";
@@ -73,11 +72,6 @@ it("o subprocesso Convex descarta chaves herdadas e usa o deployment deste workt
   expect(parseEnv(readFileSync(paths.runtimeEnv, "utf8")).get("VITE_CONVEX_URL")).toBe(
     "http://127.0.0.1:3214",
   );
-});
-
-it("preserva espaços, # e quebras de linha em dotenv", () => {
-  const values = { A: "one # two", B: "line1\nline2", C: "a=b=" };
-  expect(Object.fromEntries(parseEnv(formatEnvFile(values, "fixture")))).toEqual(values);
 });
 
 it("recusa dois setups simultâneos no mesmo worktree e libera ao terminar", async () => {

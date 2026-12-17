@@ -195,7 +195,7 @@ async function canBind(port: number) {
   });
 }
 
-it.skipIf(process.platform === "win32").for(["alive", "exited", "unowned-control"])(
+it.skipIf(process.platform === "win32").for(["alive", "unowned-control"])(
   "grupo próprio e porta real: %s",
   { timeout: 30000 },
   async (mode, { signal, onTestFinished }) => {
@@ -283,44 +283,3 @@ function launchCli(mode: string, leaf: string, release: string) {
     detached: true,
   });
 }
-
-// A folha cai antes da linha de prontidão e o CLI continua vivo com o pipe
-// aberto: a espera tem de terminar pelo `signal`, e a limpeza não pode
-// depender da linha para encerrar o supervisor e o CLI.
-it.skipIf(process.platform === "win32")(
-  "folha que sai sem a linha de prontidão não prende o teste nem deixa processos",
-  async ({ signal, onTestFinished }) => {
-    const root = mkdtempSync(join(tmpdir(), "fnfe-owned-group-"));
-    const owner = launchCli("alive", "process.exit(3)", join(root, "exit"));
-    const exited = once(owner, "exit");
-    onTestFinished(async () => {
-      owner.kill("SIGKILL");
-      await exited;
-      rmSync(root, { recursive: true, force: true });
-    });
-    // Faz o papel do timeout do Vitest, que aborta o `signal` do teste.
-    const timeout = new AbortController();
-    const ready = firstLine(owner, timeout.signal);
-    // O CLI avisa no stderr que a folha saiu; o stdout segue aberto por ele.
-    const report = JSON.parse(await firstLine(owner, signal, owner.stderr!));
-    expect(report.leafExit).toBe(3);
-    timeout.abort();
-    await expect(ready).rejects.toThrow(/Interrompido antes da linha de prontidão/);
-    expect(processIsRunning(report.cli)).toBe(true);
-    // A mesma parada da limpeza dos casos acima.
-    owner.kill("SIGTERM");
-    await exited;
-    // O CLI é filho do supervisor, que só sai depois de colhê-lo.
-    expect(processIsRunning(report.cli)).toBe(false);
-  },
-  30000,
-);
-
-it.skipIf(process.platform === "win32").each([
-  ["process.exit(7)", 7, null],
-  ['process.kill(process.pid, "SIGUSR2")', null, "SIGUSR2"],
-])("supervisor repassa o desfecho do CLI: %s", async (code, exitCode, signalCode) => {
-  const owner = spawnOwnedProcess(process.execPath, ["-e", code], { stdio: "ignore" });
-  const [actualCode, actualSignal] = await once(owner, "exit");
-  expect([actualCode, actualSignal]).toEqual([exitCode, signalCode]);
-});

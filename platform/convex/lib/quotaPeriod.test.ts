@@ -324,26 +324,13 @@ describe("âncora dos termos anuais", () => {
     });
   }
 
-  it("a linha concedida por um termo do dia 1 tem a âncora dele e as chaves de hoje", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    await configure(t);
-    const firstPeriod = Date.UTC(2026, 9, 1);
-    const termId = await term(t, organizationId, firstPeriod);
-    expect(await plan(t, organizationId)).toMatchObject({ termId, periodAnchor: firstPeriod });
-    const event = await t.run((ctx) =>
-      reserveUsage(ctx, organizationId, "sandbox", "imports", "termo"),
-    );
-    expect(event.period).toBe("2026-10");
-  });
-
   it("um termo iniciado fora do dia 1 conta pelos aniversários dele", async () => {
     const t = platformTest();
     const organizationId = await organization(t);
     await configure(t);
     const firstPeriod = at("2026-10-15T14:30:00.000Z");
-    await term(t, organizationId, firstPeriod);
-    expect((await plan(t, organizationId))?.periodAnchor).toBe(firstPeriod);
+    const termId = await term(t, organizationId, firstPeriod);
+    expect(await plan(t, organizationId)).toMatchObject({ termId, periodAnchor: firstPeriod });
     const event = await t.run((ctx) =>
       reserveUsage(ctx, organizationId, "sandbox", "imports", "termo"),
     );

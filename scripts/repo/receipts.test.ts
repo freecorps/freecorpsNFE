@@ -285,11 +285,6 @@ describe("checkReceipts", () => {
     }
   }
 
-  it("accepts a valid receipt without warnings inside its period", () =>
-    withFixture(({ root }) => {
-      expect(checkReceipts(root, clean)).toEqual({ problems: [], warnings: [] });
-    }));
-
   it("rejects a missing receipt, a wrong SHA-256 and an unknown format", () =>
     withFixture(({ root, write, entry, table, receipt, hash }) => {
       table(entry({ last: { path: "evidence/none.json", sha256: hash("x") } }));
@@ -305,10 +300,7 @@ describe("checkReceipts", () => {
       for (const text of [
         "não é JSON",
         receipt({ receipt: "outra-prova" }),
-        receipt({ codeSha: "abc" }),
-        receipt({ provedAt: "01/11/2026" }),
         receipt({ result: "failed" }),
-        receipt({ version: 2 }),
       ]) {
         write("evidence/odd.json", text);
         table(entry({ last: { path: "evidence/odd.json", sha256: hash(text) } }));

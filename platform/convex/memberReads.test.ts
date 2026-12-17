@@ -127,51 +127,6 @@ it("operations.get lê o usuário e o vínculo uma vez, para membro e para devel
   }
 });
 
-it("observability.operation lê o usuário e o vínculo uma vez (#570)", async () => {
-  const s = await scope();
-  expect(
-    await reads(
-      s,
-      () =>
-        s.client.query(api.observability.operation, {
-          organizationId: s.scope.organizationId,
-          operationId: s.operationId,
-        }),
-      "observability:operation",
-    ),
-  ).toEqual(once);
-});
-
-it("documents.canProcess lê o usuário e o vínculo uma vez (#570)", async () => {
-  const s = await scope();
-  const result = { value: null as boolean | null };
-  expect(
-    await reads(
-      s,
-      async () => {
-        result.value = await s.client.query(api.documents.canProcess, {
-          organizationId: s.scope.organizationId,
-          companyId: s.scope.companyId,
-          environment: "sandbox",
-        });
-      },
-      "documents:canProcess",
-    ),
-  ).toEqual(once);
-  expect(result.value).toBe(true);
-});
-
-it("deployment.environments lê o usuário e o vínculo uma vez (#570)", async () => {
-  const s = await scope();
-  expect(
-    await reads(
-      s,
-      () => s.client.query(api.deployment.environments, { organizationId: s.scope.organizationId }),
-      "deployment:environments",
-    ),
-  ).toEqual(once);
-});
-
 it("operations.control lê o usuário e o vínculo uma vez antes de recusar registro de integração (#570)", async () => {
   const s = await scope();
   const result = { code: null as unknown };

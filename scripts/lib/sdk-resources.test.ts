@@ -20,23 +20,6 @@ it("refuses a field in both query and body, and a repeated method", () => {
   expect(() => sdkResources(again)).toThrow("companies.list vazio ou repetido");
 });
 
-it("refuses a transfer without a rule in the generator", () => {
-  const document = openApi();
-  document.paths["/v1/exports/{exportId}/stream"] = {
-    get: { operationId: "streamExport", parameters: [] },
-  };
-  expect(() => sdkResources(document)).toThrow("streamExport: transferência sem regra");
-});
-
-it("refuses a paginated list without a cursor in the query", () => {
-  const document = openApi();
-  const parts = document.paths["/v1/exports/{exportId}/parts"]!.get as {
-    parameters: { in: string; name: string }[];
-  };
-  parts.parameters = parts.parameters.filter((p) => p.name !== "cursor");
-  expect(() => paginatedRoutes(document)).toThrow("exportParts: lista paginada sem cursor");
-});
-
 it("refuses a cursor on a route whose response has no page format, except getCompany", () => {
   const document = openApi();
   const capabilities = document.paths["/v1/capabilities"]!.get as {

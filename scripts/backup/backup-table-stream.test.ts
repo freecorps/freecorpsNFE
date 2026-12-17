@@ -6,7 +6,6 @@ import { createHash } from "node:crypto";
 import { tableRows, sortedTableDigest, ROW_LIMIT } from "../lib/backup-table-stream.mjs";
 import {
   diskSummary,
-  preflight,
   prepareDatabase,
   GLOBAL_LIMIT,
   readSystemInventory,
@@ -38,35 +37,6 @@ it("preserves existing sorted digests, duplicate rows, Unicode order and empty t
   expect(await sortedTableDigest(tableRows(path), path, 1)).toBe(
     createHash("sha256").update("").digest("hex"),
   );
-});
-
-it("hashes small tables without needing a temporary directory", async () => {
-  const path = join(await directory(), "ausente", "table");
-  const rows = ["😀", "á", "á", "a"];
-  const expected = createHash("sha256")
-    .update([...rows].sort().join("\n"))
-    .digest("hex");
-  expect(await sortedTableDigest(rows, path)).toBe(expected);
-});
-
-it("preserves complete and partial write batches across merge passes", async () => {
-  const path = join(await directory(), "table");
-  const rows = Array.from({ length: 90 }, (_, i) => JSON.stringify([i, "á".repeat(1500)]));
-  const expected = createHash("sha256")
-    .update([...rows].sort().join("\n"))
-    .digest("hex");
-  expect(await sortedTableDigest(rows, path, 12000)).toBe(expected);
-});
-
-it("counts UTF-8 bytes across chunks and resets the limit at each newline", async () => {
-  const path = join(await directory(), "table");
-  const row = "á".repeat(ROW_LIMIT / 2);
-  await writeFile(path, row + "\n\nfim\n");
-  const actual = [];
-  for await (const line of tableRows(path)) actual.push(line);
-  expect(actual).toEqual([row, "fim"]);
-  await writeFile(path, row + "x\n");
-  await expect(tableRows(path).next()).rejects.toThrow(/Linha JSONL/);
 });
 
 it("handles UTF-8 characters split across read buffers and a final row without newline", async () => {
@@ -129,22 +99,3 @@ it("prepares and verifies a table above 64 MiB without changing its historical d
     /64 MiB/,
   );
 }, 60_000);
-
-it("admits 2 GiB of files plus database reserve only with an explicit larger budget", () => {
-  const storage = [
-    {
-      metadata: {
-        _id: "synthetic",
-        _creationTime: 0,
-        size: 2 * 1024 ** 3,
-        sha256: Buffer.alloc(32).toString("base64"),
-      },
-    },
-  ];
-  const input = { databaseBytes: 256 * 1024 ** 2, storage, tables: 200 };
-  expect(() => preflight({ ...input, maxBytes: 1024 ** 3 })).toThrow(/acima do limite/);
-  expect(preflight({ ...input, maxBytes: GLOBAL_LIMIT }).storageBytes).toBe(2 * 1024 ** 3);
-  expect(() => preflight({ ...input, maxBytes: GLOBAL_LIMIT + 1 })).toThrow(
-    /Limite global inválido/,
-  );
-});

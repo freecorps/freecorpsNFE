@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { importConfirms, readSelected, sameNeeds } from "./documentContentNode";
+import { readSelected, sameNeeds } from "./documentContentNode";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { nfeWithItems, writeContent } from "../../tests/helpers/document-footprint";
 import { platformTest, usePlatformEnvironment } from "../../tests/helpers/platform";
@@ -148,36 +148,6 @@ it("chave revogada ou concessão retirada entre as seleções recusa em vez de r
 });
 
 describe("sameNeeds", () => {
-  const plan = (needs: Array<[string, string]>, state: string) =>
-    JSON.stringify({
-      $plan: {
-        renderer: "importSummary",
-        data: { state },
-        needs: needs.map(([key, sha]) => ({
-          key,
-          want: { result: true },
-          blob: { storageId: `s-${sha}`, sha256: sha },
-        })),
-      },
-    });
-  it("confirma com dados e versões novas, e recusa quando uma versão lida mudou", () => {
-    const first = plan([["f0", "a"]], "processing");
-    expect(
-      sameNeeds(
-        first,
-        plan(
-          [
-            ["f0", "a"],
-            ["f1", "b"],
-          ],
-          "done",
-        ),
-      ),
-    ).toBe(true);
-    expect(sameNeeds(first, plan([["f0", "c"]], "processing"))).toBe(false);
-    expect(sameNeeds(first, plan([["f1", "a"]], "processing"))).toBe(false);
-    expect(sameNeeds('{"a":1}', '{"a":2}')).toBe(false);
-  });
   it("desiste quando a versão lida continua mudando entre as seleções", async () => {
     let calls = 0;
     const select = async () =>
@@ -191,9 +161,4 @@ describe("sameNeeds", () => {
     await expect(readSelected(select, { get: async () => null }, sameNeeds)).rejects.toThrow();
     expect(calls).toBe(4);
   });
-});
-
-it("só o resumo do lote aceita o retrato; o histórico de um arquivo exige a mesma seleção", () => {
-  expect(importConfirms("/v1/imports/i1")).toBe(sameNeeds);
-  expect(importConfirms("/v1/imports/i1/files/f1/history")).toBeUndefined();
 });

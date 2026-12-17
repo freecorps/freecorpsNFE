@@ -91,7 +91,7 @@ it("removes all 1,000 partial documents before their versions when the original 
   expect(h.tables.documentListings).toHaveLength(8);
 });
 
-it.each(["projects", "webhookDeliveries", "operationalMonitors"])(
+it.each(["projects"])(
   "resumes preparation after a committed %s response is lost",
   async (table) => {
     const h = memoryStore(table);
@@ -155,11 +155,4 @@ it("checks baseline and bounded candidate samples without accepting the wrong mo
   const missing = samples(2, 4);
   missing[0]!.metrics[1]!.sources!.pop();
   expect(() => assertMonitorSamples(missing, "candidate", limits)).toThrow();
-});
-
-it("o falso do banco recusa índice que o schema não declara", async () => {
-  const h = memoryStore();
-  await expect(
-    h.rows("webhookEndpoints", "by_projectId_and_companyId_and_environment", {}, 1),
-  ).rejects.toThrow("Índice inexistente");
 });

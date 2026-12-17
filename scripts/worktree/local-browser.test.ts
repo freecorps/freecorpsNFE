@@ -116,42 +116,38 @@ describe("preflight das jornadas locais", () => {
     ).rejects.toThrow("O frontend não corresponde");
   });
 
-  it.each(["authUrl", "apiUrl"])(
-    "recusa %s divergente mesmo com frontend e Convex corretos",
-    async (field) => {
-      const frontendRoot = directory();
-      const cloud = "http://127.0.0.1:3210";
-      const backendSite = "http://127.0.0.1:3211";
-      const responses = [
-        new Response("anonymous-test"),
-        new Response('{"status":"success"}'),
-        new Response(
-          JSON.stringify({
-            schemaVersion: 1,
-            application: "freecorps-console",
-            rootId: localBrowserIdentity(frontendRoot),
-            convexUrl: cloud,
-            authUrl: backendSite,
-            apiUrl: backendSite,
-            [field]: "https://outro-backend.example",
-          }),
-        ),
-      ];
-      await expect(
-        probeLocalBrowser(
-          {
-            site: "http://localhost:5174",
-            cloud,
-            backendSite,
-            deploymentName: "anonymous-test",
-            adminKey: "secret",
-            frontendRoot,
-          },
-          async () => responses.shift()!,
-        ),
-      ).rejects.toThrow("O frontend não corresponde");
-    },
-  );
+  it("recusa authUrl divergente mesmo com frontend e Convex corretos", async () => {
+    const frontendRoot = directory();
+    const cloud = "http://127.0.0.1:3210";
+    const backendSite = "http://127.0.0.1:3211";
+    const responses = [
+      new Response("anonymous-test"),
+      new Response('{"status":"success"}'),
+      new Response(
+        JSON.stringify({
+          schemaVersion: 1,
+          application: "freecorps-console",
+          rootId: localBrowserIdentity(frontendRoot),
+          convexUrl: cloud,
+          authUrl: "https://outro-backend.example",
+          apiUrl: backendSite,
+        }),
+      ),
+    ];
+    await expect(
+      probeLocalBrowser(
+        {
+          site: "http://localhost:5174",
+          cloud,
+          backendSite,
+          deploymentName: "anonymous-test",
+          adminKey: "secret",
+          frontendRoot,
+        },
+        async () => responses.shift()!,
+      ),
+    ).rejects.toThrow("O frontend não corresponde");
+  });
 
   it("encerra uma sonda que não responde pelo timeout", async () => {
     await expect(

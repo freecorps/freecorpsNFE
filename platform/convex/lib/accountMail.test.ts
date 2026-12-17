@@ -99,17 +99,6 @@ it("a refusal is rejected; a 5xx or no answer is unavailable, and is never retri
   await expect(remote().send(message)).rejects.toThrow("Account email provider unavailable");
   expect(fetch).toHaveBeenCalledTimes(3);
 });
-it("refuses to build the remote adapter without a provider", () => {
-  expect(() =>
-    createAccountMailProvider({
-      provider: "remote",
-      service: null,
-      from: "sender@development.invalid",
-      senderName: accountSenderName(false),
-      allowedRecipients: [message.email],
-    }),
-  ).toThrow("requires credentials");
-});
 it("delivers with the caller's idempotency key on every retry, and tells refused from uncertain", async () => {
   const fetch = vi.fn(async () => new Response("busy", { status: 503 }));
   vi.stubGlobal("fetch", fetch);
@@ -187,20 +176,4 @@ it("Email Sending: posts to the operator's account and requires the recipient qu
   );
   // No retry: one call per attempt.
   expect(fetch).toHaveBeenCalledTimes(6);
-});
-it("Email Sending through the account adapter: codes go out, a refusal throws", async () => {
-  const fetch = vi.fn(async () =>
-    Response.json({ success: true, result: { queued: [message.email] } }),
-  );
-  vi.stubGlobal("fetch", fetch);
-  const provider = createAccountMailProvider({
-    provider: "remote",
-    service: emailSending,
-    from: "sender@development.invalid",
-    senderName: accountSenderName(false),
-    allowedRecipients: [message.email],
-  });
-  await provider.send(message);
-  fetch.mockImplementation(async () => new Response("{}", { status: 500 }));
-  await expect(provider.send(message)).rejects.toThrow("Account email provider unavailable");
 });

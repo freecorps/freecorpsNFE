@@ -220,6 +220,37 @@ it("compartilha o limite entre chaves e projetos, com concorrência e isolamento
   ).toBe(404);
 });
 
+it("erros de escopo e parâmetros consomem o limite técnico sem depender de plano vigente", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  const f = await projectFixture();
+  await f.t.mutation(internal.usage.assignPlan, {
+    organizationId: f.scope.organizationId,
+    name: "Vencido",
+    startsAt: 0,
+    endsAt: 1,
+    limits: { imports: 0, captures: 0, registry: 0, bytes: 0, deliveries: 0 },
+    concurrency: 1,
+    expectedVersion: 0,
+    actor: "test",
+    reason: "Plano sintético vencido",
+  });
+  expect((await rest(f.t, f.key.secretOnce)).response.status).toBe(200);
+  for (let i = 0; i < 59; i++)
+    expect((await rest(f.t, f.key.secretOnce, "/v1/companies", "production")).response.status).toBe(
+      403,
+    );
+  expect((await rest(f.t, f.key.secretOnce)).response.status).toBe(429);
+  const second = await f.owner.client.action(api.keys.create, f.keyArgs);
+  for (let i = 0; i < 60; i++)
+    expect(
+      (await rest(f.t, second.secretOnce, "/v1/companies?limit=invalid")).response.status,
+    ).toBe(400);
+  expect((await rest(f.t, second.secretOnce)).response.status).toBe(429);
+  expect(await f.t.run((ctx) => ctx.db.query("apiUsageEvents").collect())).toHaveLength(1);
+  expect(await f.t.run((ctx) => ctx.db.query("usageEvents").collect())).toHaveLength(0);
+});
+
 it("compacta recibos legados em lotes, preserva totais e não mistura organizações ou rotas", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-01T00:00:00Z"));
@@ -404,7 +435,7 @@ it("authenticates real HTTP handlers, returns public DTOs and writes partitionab
   expect(JSON.stringify(usage)).not.toContain(key.secretOnce);
   expect(JSON.stringify(usage)).not.toContain("keyHash");
 });
-it.each(["", "fnfe_short"])(
+it.each(["", "anything", "fnfe_short", `fnfe_${"x".repeat(43)}`])(
   "refuses absent/malformed/unknown key %s without internal errors",
   async (secret) => {
     const { t } = await projectFixture();
@@ -625,7 +656,15 @@ it("bounds pagination and refuses a cursor copied from another project key", asy
   const path = `/v1/companies?limit=1&cursor=${encodeURIComponent(first.body.nextCursor)}`;
   expect((await rest(t, key.secretOnce, path)).body.data[0].id).toBe(second.companyId);
   expect((await rest(t, other.secretOnce, path)).response.status).toBe(400);
-  for (const query of ["limit=0", "limit=2&limit=3", "cursor=garbage"])
+  for (const query of [
+    "limit=0",
+    "limit=51",
+    "limit=1.5",
+    "limit=2&limit=3",
+    "cursor=garbage",
+    "organizationId=other",
+    "limit=",
+  ])
     expect((await rest(t, key.secretOnce, `/v1/companies?${query}`)).response.status).toBe(400);
 });
 it("rotation coexists only until the approved deadline and cannot rotate the predecessor twice", async () => {
@@ -645,13 +684,26 @@ it("rotation coexists only until the approved deadline and cannot rotate the pre
   expect((await rest(t, key.secretOnce)).response.status).toBe(401);
   expect((await rest(t, next.secretOnce)).response.status).toBe(200);
 });
+it("rotation with zero overlap immediately blocks the predecessor", async () => {
+  const { t, owner, key, keyArgs } = await projectFixture();
+  const next = await owner.client.action(api.keys.rotate, {
+    ...keyArgs,
+    keyId: key.keyId,
+    overlapMs: 0,
+  });
+  expect((await rest(t, key.secretOnce)).response.status).toBe(401);
+  expect((await rest(t, next.secretOnce)).response.status).toBe(200);
+});
 it("caps overlap at original expiration and refuses escalation or excessive windows", async () => {
   const { t, owner, keyArgs } = await projectFixture();
   const args = { ...keyArgs, expiresAt: Date.now() + 60_000 };
   const key = await owner.client.action(api.keys.create, args);
   for (const overrides of [
     { overlapMs: 86400_001 },
+    { overlapMs: -1 },
+    { overlapMs: 0.5 },
     { scopes: ["documents:import" as const] },
+    { environment: "production" as const },
     { expiresAt: args.expiresAt + 1 },
   ])
     await expect(
@@ -900,7 +952,7 @@ it("lists current grant changes so rotation never starts with hidden, ineligible
     owner.client.action(api.keys.rotate, { ...keyArgs, keyId: key.keyId, overlapMs: 0 }),
   ).rejects.toThrow("GRANT_DENIED");
 });
-it.each(["owner", "developer", "viewer"] as const)(
+it.each(["owner", "admin", "developer", "operator", "viewer"] as const)(
   "enforces direct project/key management for role %s",
   async (role) => {
     const { t, owner, scope } = await fixture();
@@ -910,7 +962,7 @@ it.each(["owner", "developer", "viewer"] as const)(
       name: "Role project",
       externalReference: role,
     };
-    if (role === "viewer") {
+    if (role === "operator" || role === "viewer") {
       await expect(person.client.mutation(api.projects.create, args)).rejects.toThrow();
       return;
     }

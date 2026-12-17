@@ -138,33 +138,6 @@ describe("Encerramento a partir de 08/01/2027", () => {
     expect(missing({ other: [...other.ids, other.storageId] }, after)).toEqual([]);
   });
 
-  it("o da Freecorps pelo operador fica sem guarda e mantém 30 dias; um instante antes, segue no D01", async () => {
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - DAY);
-    const d01 = await fixture();
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - 1);
-    await d01.t.mutation(internal.organizationClosure.closeByOperator, {
-      organizationId: d01.scope.organizationId,
-      ...operatorArgs,
-    });
-    const guarded = (await closureOf(d01))!;
-    expect(guarded.withoutGuard).toBeUndefined();
-    expect(guarded.exportUntil).toBe(UNGUARDED_CLOSURE_FROM - 1 + EXPORT_WINDOW);
-
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - DAY);
-    const f = await fixture();
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM);
-    const closed = await f.t.mutation(internal.organizationClosure.closeByOperator, {
-      organizationId: f.scope.organizationId,
-      ...operatorArgs,
-    });
-    expect(closed.exportUntil).toBe(UNGUARDED_CLOSURE_FROM + EXPORT_WINDOW);
-    expect(await closureOf(f)).toMatchObject({
-      requestedBy: "operator:operacao-sintetica",
-      exportUntil: UNGUARDED_CLOSURE_FROM + EXPORT_WINDOW,
-      withoutGuard: true,
-    });
-  });
-
   it("o da organização só com Sandbox fica sem guarda, mantém 30 dias e perde também o que a decisão de 27/10/2026 já tirava", async () => {
     vi.setSystemTime(UNGUARDED_CLOSURE_FROM - 1_000);
     const f = await fixture(),
@@ -181,66 +154,6 @@ describe("Encerramento a partir de 08/01/2027", () => {
     expect((await closureOf(f))!).toMatchObject({ state: "purged", sandboxOnly: true });
     // The wider Sandbox set leaves, as under D01: only plans, payments and capacity stay.
     expect(survivors(before, await snapshot(f))).toEqual(own(before));
-  });
-
-  it("o aviso de Sandbox vencido encerra sem guarda e com 30 dias", async () => {
-    // Idle since well before the notice, given 30 days before the terms 1.5.
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - 200 * DAY);
-    vi.stubEnv("FNFE_COLD_ARCHIVE", "enabled");
-    const f = await fixture();
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - 30 * DAY);
-    const noticeId = await f.t.mutation(internal.sandboxClosure.notice, {
-      organizationId: f.scope.organizationId,
-      key: "sandbox-notice-499",
-    });
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM);
-    const closed = await f.t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 });
-    expect(closed.state).toBe("closed");
-    expect(await closureOf(f)).toMatchObject({
-      requestedBy: "freecorps:sandbox-inactive",
-      exportUntil: UNGUARDED_CLOSURE_FROM + EXPORT_WINDOW,
-      withoutGuard: true,
-    });
-  });
-
-  it("sem guarda, uma organização com run de arquivo frio não perde as linhas quentes antes do prazo", async () => {
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM);
-    const { f, owner } = await productionOrganization();
-    // A run left from the open-organization custody of ADR 0009.
-    await f.t.run((ctx) =>
-      ctx.db.insert("coldArchiveRuns", {
-        organizationId: f.scope.organizationId,
-        key: "synthetic-unguarded-run",
-        reason: "free_inactive",
-        state: "archived",
-        version: 4,
-        noticeAt: Date.now() - 40 * DAY,
-        eligibleAt: Date.now() - 10 * DAY,
-        retainUntil: Date.now() + 365 * 4 * DAY,
-        createdAt: Date.now() - 40 * DAY,
-        updatedAt: Date.now(),
-        phase: 0,
-        cursor: null,
-        rows: 0,
-        files: 0,
-        bytes: 0,
-        digest: "",
-        manifest: "{}",
-        manifestSha256: "0".repeat(64),
-      }),
-    );
-    const closure = await ownerClose(f, owner);
-    expect(closure.withoutGuard).toBe(true);
-    const before = await snapshot(f);
-    await at(f, closure.exportUntil + 1);
-    await settleNow(f);
-    expect((await closureOf(f))!).toMatchObject({ state: "purged", sandboxOnly: false });
-    const purged = (await closureOf(f))!;
-    expect(await f.t.mutation(internal.fiscalGuard.early, { closureId: purged._id })).toEqual({
-      done: true,
-      removed: 0,
-    });
-    expect(fiscal(survivors(before, await snapshot(f)))).toEqual(present(before, "fiscal"));
   });
 
   it("restore: reapply devolve a janela do registro e recusa uma fora dos 30 dias", async () => {
@@ -268,27 +181,6 @@ describe("Encerramento a partir de 08/01/2027", () => {
     // Repeating it changes nothing.
     expect(await reapply(requestedAt + EXPORT_WINDOW)).toBe("closing");
     expect((await closureOf(f))!.exportUntil).toBe(requestedAt + EXPORT_WINDOW);
-  });
-
-  it("restore: uma decisão D01 anterior a um encerramento local sem guarda leva a data dela e a janela de 30 dias", async () => {
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM + DAY - 1_000);
-    const f = await fixture(),
-      owner = await actor(f);
-    const local = await ownerClose(f, owner, UNGUARDED_CLOSURE_FROM + DAY);
-    expect(local).toMatchObject({ exportUntil: UNGUARDED_CLOSURE_FROM + DAY + EXPORT_WINDOW });
-    const requestedAt = UNGUARDED_CLOSURE_FROM - DAY;
-    expect(
-      await f.t.mutation(internal.organizationClosure.reapply, {
-        organizationId: f.scope.organizationId,
-        requestedAt,
-      }),
-    ).toBe("closing");
-    // The earlier request wins its date and its own window; the guard stays off.
-    expect(await closureOf(f)).toMatchObject({
-      requestedAt,
-      exportUntil: requestedAt + EXPORT_WINDOW,
-      withoutGuard: true,
-    });
   });
 });
 

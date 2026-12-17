@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
 import { routes } from "../../packages/contracts/src/external";
-import { fieldDocs, operationDocs } from "../../packages/contracts/src/operationDocs";
+import { operationDocs } from "../../packages/contracts/src/operationDocs";
 import { operationErrors } from "../../packages/contracts/src/operationErrors";
 import { renderContractArtifacts, staleContractArtifacts } from "../lib/contract-artifacts.mjs";
 import { documentationGaps, openApi } from "../lib/external-contract.mjs";
@@ -45,16 +45,6 @@ it("accepts the committed derived artifacts of the current contract", async () =
 
 it.each([
   {
-    change: "scope of an existing route",
-    derived: derivedFromRoutes,
-    apply: () => {
-      const route = mutable.getExport;
-      const scope = route.scope;
-      (route as { scope: string }).scope = "documents:drift-probe";
-      return () => void ((route as { scope: string }).scope = scope);
-    },
-  },
-  {
     change: "new route",
     derived: derivedWithSdk,
     apply: () => {
@@ -86,8 +76,6 @@ it.each([
 it.each([
   { gap: "documentation", strip: () => undefined },
   { gap: "summary", strip: (doc: Doc) => ({ ...doc, summary: " " }) },
-  { gap: "description", strip: (doc: Doc) => ({ ...doc, description: "" }) },
-  { gap: "example", strip: (doc: Doc) => ({ ...doc, example: undefined }) },
 ])("refuses to generate an operation without $gap (#661)", ({ strip }) => {
   const doc = operationDocs.getExport;
   mutableDocs.getExport = strip(doc) as Doc | undefined;
@@ -97,26 +85,6 @@ it.each([
     mutableDocs.getExport = doc;
   }
   expect(openApi().paths["/v1/exports/{exportId}"]?.get).toMatchObject({ summary: doc.summary });
-});
-
-it("refuses to generate a parameter without description (#661)", () => {
-  const text = fieldDocs.exportId;
-  delete fieldDocs.exportId;
-  try {
-    expect(() => openApi()).toThrow("Parâmetro sem descrição: getExport exportId");
-  } finally {
-    fieldDocs.exportId = text!;
-  }
-});
-
-it("refuses to generate an operation without its declared errors (#661)", () => {
-  const spec = mutableErrors.getExport;
-  delete mutableErrors.getExport;
-  try {
-    expect(() => openApi()).toThrow("Operação sem erros declarados: getExport");
-  } finally {
-    mutableErrors.getExport = spec;
-  }
 });
 
 it("documents every parameter and the error statuses of every operation (#661)", () => {

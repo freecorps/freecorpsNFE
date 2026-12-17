@@ -188,23 +188,17 @@ describe("documentos já recebidos depois da retirada", () => {
   });
 
   it("parada geral da Freecorps (#424): as notas aparecem, com ou sem retirada", async () => {
-    for (const withdrawn of [false, true]) {
-      vi.unstubAllEnvs();
-      stub(development);
-      const { f, owner, children } = await receivedByConsole();
-      await f.t.mutation(internal.captureRelease.setHalt, {
-        kind: "halt",
-        operator: "ana-freecorps",
-        reason: "Parada sintética de todas as empresas",
-        runId: "4242",
-        runAttempt: 1,
-      });
-      expect((await f.t.query(internal.operatorSummary.deployment, {})).captureFiscal).toBe(
-        "halted",
-      );
-      if (withdrawn) await withdraw(f, owner);
-      await expectAvailable(f, owner, children);
-    }
+    // Without the withdrawal too: the halt alone, the case the withdrawal test does not reach.
+    const { f, owner, children } = await receivedByConsole();
+    await f.t.mutation(internal.captureRelease.setHalt, {
+      kind: "halt",
+      operator: "ana-freecorps",
+      reason: "Parada sintética de todas as empresas",
+      runId: "4242",
+      runAttempt: 1,
+    });
+    expect((await f.t.query(internal.operatorSummary.deployment, {})).captureFiscal).toBe("halted");
+    await expectAvailable(f, owner, children);
   });
 
   it("captura de chave retirada: as notas aparecem pela origem da chave", async () => {

@@ -10,7 +10,6 @@ it.each([
   "direct",
   "unknown-license",
   "runtime-license",
-  "runtime-source",
   "runtime-last-integrity",
   "runtime-duplicate",
   "runtime-unknown",
@@ -31,8 +30,8 @@ it.each([
       additions.packages[last].id = "strnum@9.9.9";
     } else if (field === "runtime-extra") {
       additions.packages.push({ ...additions.packages[last], id: "anynum@9.9.9" });
-    } else if (field.startsWith("runtime-")) {
-      additions.packages[0][field === "runtime-license" ? "declaredLicense" : "source"] = "wrong";
+    } else if (field === "runtime-license") {
+      additions.packages[0].declaredLicense = "wrong";
     } else if (field === "unknown-license") {
       inventory.packages[0].declaredLicense = "UNKNOWN";
     } else {

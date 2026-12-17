@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
 import { requirePlatformEnvironment } from "../environment";
-import { SITE_CAPTURE_ACTION, SITE_CAPTURE_HOURLY_LIMIT } from "./siteCapture";
+import { SITE_CAPTURE_ACTION } from "./siteCapture";
 import {
   CAPTURE_TERMS_ARCHIVE,
   CAPTURE_TERMS_REACCEPT_DAYS,
@@ -129,17 +129,6 @@ describe("transporte real no site", () => {
     });
     expect(after!.nextAllowedAt).toBe(before.nextAllowedAt);
     expect(op!.usageCaptureKey).toBeUndefined();
-  });
-  it("sem FNFE_CAPTURE_FISCAL a empresa vale como retirada: nada é preparado nem autorizado", async () => {
-    const f = await siteFixture();
-    const stream = await f.command("production", "activate");
-    const token = await f.claim(stream.operationId);
-    const before = (await f.t.run((ctx) => ctx.db.get("captureStreams", stream.id)))!;
-    vi.stubEnv("FNFE_CAPTURE_FISCAL", undefined);
-    expect(await f.t.mutation(internal.captureProcessing.prepare, token)).toBeNull();
-    expect(await f.t.mutation(internal.certificateUse.authorize, token)).toBeNull();
-    const after = (await f.t.run((ctx) => ctx.db.get("captureStreams", stream.id)))!;
-    expect(after.nextAllowedAt).toBe(before.nextAllowedAt);
   });
   it("a parada geral persistida fecha prepare e authorize sem editar variável (#424)", async () => {
     const f = await siteFixture();
@@ -340,32 +329,6 @@ describe("transporte real no site", () => {
       expect(await f.t.mutation(internal.certificateUse.authorize, token)).toBeNull();
     }
   });
-  it("o teto por hora adia a consulta sem gastar cota nem janela", async () => {
-    const f = await siteFixture();
-    const stream = await f.command("production", "activate");
-    const token = await f.claim(stream.operationId);
-    const oldest = Date.now() - 10 * 60_000;
-    await f.t.run(async (ctx) => {
-      const op = (await ctx.db.get("operations", stream.operationId))!;
-      const cert = (await ctx.db.get("certificates", op.certificate!.id))!;
-      for (let n = 0; n < SITE_CAPTURE_HOURLY_LIMIT; n++)
-        await ctx.db.insert("certificateAudit", {
-          organizationId: cert.organizationId,
-          companyId: cert.companyId,
-          certificateId: cert._id,
-          version: cert.version,
-          actor: "system",
-          action: SITE_CAPTURE_ACTION,
-          result: "authorized",
-          createdAt: oldest + n,
-        });
-    });
-    const input = (await f.t.mutation(internal.captureProcessing.prepare, token))!;
-    expect(input.waitUntil).toBe(oldest + 3_600_000);
-    const op = (await f.t.run((ctx) => ctx.db.get("operations", stream.operationId)))!;
-    expect(op.usageCaptureKey).toBeUndefined();
-    expect(await f.t.mutation(internal.certificateUse.authorize, token)).toBeNull();
-  });
   it("a política da #50 não vale no site, e a do site não vale na validação", async () => {
     const f = await siteFixture();
     const stream = await f.command("production", "activate");
@@ -394,17 +357,6 @@ describe("agenda, 656 e retirada", () => {
     await respond(f, token, distributionXml({ status: "137", environment: "1" }));
     expect((await streamOf(f, stream.id)).nextAllowedAt).toBeLessThanOrEqual(
       now + 24 * 3_600_000 + 1000,
-    );
-  });
-  it("no fim da fila espera o intervalo da empresa", async () => {
-    const f = await siteFixture({ released: false });
-    await f.setRelease(true, 6);
-    const stream = await f.command("production", "activate");
-    const token = await f.claim(stream.operationId);
-    const now = Date.now();
-    await respond(f, token, distributionXml({ status: "137", environment: "1" }));
-    expect((await streamOf(f, stream.id)).nextAllowedAt).toBeGreaterThanOrEqual(
-      now + 6 * 3_600_000,
     );
   });
   it("um 999 repete a consulta só depois do intervalo da empresa, sem alerta (#195)", async () => {

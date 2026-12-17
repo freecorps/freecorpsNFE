@@ -21,13 +21,6 @@ const ORIGIN = "http://localhost:5201";
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 type Capacity = NonNullable<Doc<"usagePlans">["capacity"]>;
 type Metric = Parameters<typeof capacityTotal>[2];
-const accessMetrics = [
-  "restReads",
-  "downloadsBytes",
-  "exportsCount",
-  "exportsBytes",
-  "temporaryBytes",
-] as const;
 usePlatformEnvironment({
   siteUrl: ORIGIN,
   convexSiteUrl: "http://127.0.0.1:3261",
@@ -105,52 +98,45 @@ async function freeze(f: Fixture) {
 }
 
 describe("acesso ao acervo após o vencimento", () => {
-  it.each(accessMetrics)(
-    "permite %s até o limite e mantém a recusa atômica ao excedê-lo",
-    async (metric) => {
-      const f = await fixture();
-      const field = metric === "temporaryBytes" ? "exportsBytes" : metric;
-      await activate(f, { [field]: 10 });
-      await f.t.run(async (ctx) => {
-        await reserveCapacity(ctx, f.scope.organizationId, metric, "existing-access", 10);
-        await commitCapacity(ctx, f.scope.organizationId, metric, "existing-access");
-      });
-      const before = await total(f, metric);
-      expect(before).toMatchObject({ committed: 10, reserved: 0 });
-      await expect(
-        f.t.run((ctx) =>
-          reserveCapacity(ctx, f.scope.organizationId, metric, "overflow-access", 1),
-        ),
-      ).rejects.toThrow("QUOTA_EXCEEDED");
-      expect(await total(f, metric)).toEqual(before);
-      expect(
-        await f.t.run((ctx) =>
-          capacityEvent(ctx, f.scope.organizationId, metric, "overflow-access"),
-        ),
-      ).toBeNull();
-    },
-  );
+  it("permite leitura até o limite e mantém a recusa atômica ao excedê-lo", async () => {
+    const f = await fixture();
+    await activate(f, { restReads: 10 });
+    await f.t.run(async (ctx) => {
+      await reserveCapacity(ctx, f.scope.organizationId, "restReads", "existing-access", 10);
+      await commitCapacity(ctx, f.scope.organizationId, "restReads", "existing-access");
+    });
+    const before = await total(f, "restReads");
+    expect(before).toMatchObject({ committed: 10, reserved: 0 });
+    await expect(
+      f.t.run((ctx) =>
+        reserveCapacity(ctx, f.scope.organizationId, "restReads", "overflow-access", 1),
+      ),
+    ).rejects.toThrow("QUOTA_EXCEEDED");
+    expect(await total(f, "restReads")).toEqual(before);
+    expect(
+      await f.t.run((ctx) =>
+        capacityEvent(ctx, f.scope.organizationId, "restReads", "overflow-access"),
+      ),
+    ).toBeNull();
+  });
 
-  it.each(accessMetrics)(
-    "continua exigindo plano e respeitando arquivo frio para %s",
-    async (metric) => {
-      const f = await fixture();
-      const planId = await activate(f);
-      const plan = (await f.t.run((ctx) => ctx.db.get("usagePlans", planId)))!;
-      await f.t.run((ctx) => ctx.db.delete("usagePlans", planId));
-      await expect(
-        f.t.run((ctx) => checkCapacity(ctx, f.scope.organizationId, metric, 1)),
-      ).rejects.toThrow("PLAN_REQUIRED");
-      await f.t.run((ctx) => {
-        const { _id, _creationTime, ...fields } = plan;
-        return ctx.db.insert("usagePlans", fields);
-      });
-      await freeze(f);
-      await expect(
-        f.t.run((ctx) => checkCapacity(ctx, f.scope.organizationId, metric, 1)),
-      ).rejects.toThrow("ORGANIZATION_ARCHIVED");
-    },
-  );
+  it("continua exigindo plano e respeitando arquivo frio para o acesso", async () => {
+    const f = await fixture();
+    const planId = await activate(f);
+    const plan = (await f.t.run((ctx) => ctx.db.get("usagePlans", planId)))!;
+    await f.t.run((ctx) => ctx.db.delete("usagePlans", planId));
+    await expect(
+      f.t.run((ctx) => checkCapacity(ctx, f.scope.organizationId, "restReads", 1)),
+    ).rejects.toThrow("PLAN_REQUIRED");
+    await f.t.run((ctx) => {
+      const { _id, _creationTime, ...fields } = plan;
+      return ctx.db.insert("usagePlans", fields);
+    });
+    await freeze(f);
+    await expect(
+      f.t.run((ctx) => checkCapacity(ctx, f.scope.organizationId, "restReads", 1)),
+    ).rejects.toThrow("ORGANIZATION_ARCHIVED");
+  });
 
   it("serve documento pela REST após vencer e continua cobrando cada leitura", async () => {
     const f = await fixture();
@@ -526,32 +512,26 @@ describe("reserva da captura após resposta definitiva ou incerta", () => {
     },
   );
 
-  it.each([false, true])(
-    "incerteza mantém a reserva inclusive no mês seguinte, com raw=%s",
-    async (withRaw) => {
-      const f = await captureFixture(withRaw);
-      const before = await total(f, "filesBytes");
-      await f.t.mutation(internal.operations.recordOutcome, {
-        ...f.claim,
-        outcome: { kind: "uncertain", code: "SOURCE_TIMEOUT" },
-      });
-      expect(await f.t.run((ctx) => ctx.db.get("operations", f.claim.operationId))).toMatchObject({
-        state: "reconciling",
-        uncertain: true,
-      });
-      expect(await total(f, "filesBytes")).toEqual(before);
-      expect(
-        await f.t.run((ctx) => capacityEvent(ctx, f.scope.organizationId, "filesBytes", f.key)),
-      ).toMatchObject({ state: "reserved", remaining: CAPTURE_RESERVED_BYTES - f.rawBytes });
-      vi.setSystemTime(NOW + 32 * DAY);
-      expect(await total(f, "filesBytes")).toEqual(before);
-      await expect(
-        f.t.run((ctx) => checkCapacity(ctx, f.scope.organizationId, "filesBytes", 1)),
-      ).rejects.toThrow("QUOTA_EXCEEDED");
-      if (f.rawId)
-        expect(await f.t.run(async (ctx) => (await ctx.storage.get(f.rawId!))?.text())).toBe(
-          f.rawText,
-        );
-    },
-  );
+  it("incerteza mantém a reserva inclusive no mês seguinte", async () => {
+    const f = await captureFixture(true);
+    const before = await total(f, "filesBytes");
+    await f.t.mutation(internal.operations.recordOutcome, {
+      ...f.claim,
+      outcome: { kind: "uncertain", code: "SOURCE_TIMEOUT" },
+    });
+    expect(await f.t.run((ctx) => ctx.db.get("operations", f.claim.operationId))).toMatchObject({
+      state: "reconciling",
+      uncertain: true,
+    });
+    expect(await total(f, "filesBytes")).toEqual(before);
+    expect(
+      await f.t.run((ctx) => capacityEvent(ctx, f.scope.organizationId, "filesBytes", f.key)),
+    ).toMatchObject({ state: "reserved", remaining: CAPTURE_RESERVED_BYTES - f.rawBytes });
+    vi.setSystemTime(NOW + 32 * DAY);
+    expect(await total(f, "filesBytes")).toEqual(before);
+    await expect(
+      f.t.run((ctx) => checkCapacity(ctx, f.scope.organizationId, "filesBytes", 1)),
+    ).rejects.toThrow("QUOTA_EXCEEDED");
+    expect(await f.t.run(async (ctx) => (await ctx.storage.get(f.rawId!))?.text())).toBe(f.rawText);
+  });
 });

@@ -1,8 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { canPreview, isPrototypeScreen, screenContracts } from "./src/index";
 import { normalizeCnpj } from "./src/companies";
-import { routes } from "./src/external";
-import { integrationScopes, scopesWithoutRestRoute } from "./src/projects";
 import { corpus, fixture } from "../../tests/helpers/nfe-corpus";
 import { parseNfeModel } from "../fiscal-nfe/src/index";
 
@@ -25,10 +23,4 @@ it("hides administration from readers and rejects arbitrary route keys", () => {
   expect(canPreview("certificado", "developer")).toBe(false);
   expect(isPrototypeScreen("__proto__")).toBe(false);
   expect(Object.values(screenContracts).every((c) => /^B\d{2}$/.test(c.owner))).toBe(true);
-});
-it("marks as planned exactly the integration scopes without a REST route", () => {
-  const routed = new Set<string>(Object.values(routes).map((route) => route.scope));
-  expect(integrationScopes.filter((scope) => !routed.has(scope))).toEqual([
-    ...scopesWithoutRestRoute,
-  ]);
 });

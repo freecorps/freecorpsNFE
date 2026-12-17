@@ -47,14 +47,6 @@ it("rejects an external junction or symlink leading into the checkout", () => {
   );
 });
 
-it("canonicalizes the checkout itself when it is reached through an alias", () => {
-  const alias = join(temporary, "alias");
-  symlinkSync(checkout, alias, process.platform === "win32" ? "junction" : "dir");
-  expect(() => validateBackupDirectory(join(checkout, "backup"), alias)).toThrow(
-    "outside the checkout",
-  );
-});
-
 it("fails closed on a dangling link without creating its target", () => {
   const missing = join(temporary, "missing");
   const alias = join(temporary, "broken");

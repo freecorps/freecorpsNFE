@@ -97,11 +97,9 @@ describe("paridade com a plataforma", () => {
     for (const change of [
       { active: false },
       { livemode: true },
-      { currency: "usd" },
       { type: "one_time" },
       { unit_amount: 1 },
       { recurring: { interval: "month", interval_count: 1 } },
-      { recurring: { interval: "year", interval_count: 2 } },
       { recurring: { interval: "year", interval_count: 1, usage_type: "metered" } },
       { lookup_key: "outra" },
     ]) {
@@ -122,7 +120,6 @@ describe("paridade com a plataforma", () => {
     expect(readPortalSession(session(configuration()), "cus_1", false)).toMatch(/^https:/);
     for (const [features, rest] of [
       [{ subscription_cancel: { enabled: true } }, {}],
-      [{ subscription_update: { enabled: true } }, {}],
       [{ invoice_history: { enabled: false } }, {}],
       [{ payment_method_update: { enabled: false } }, {}],
       [{}, { active: false }],

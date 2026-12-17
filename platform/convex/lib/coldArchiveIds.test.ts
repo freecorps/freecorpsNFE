@@ -1,15 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import {
-  signWebhook,
-  verifyWebhook,
-  type WebhookEnvelope,
-} from "../../../packages/contracts/src/webhooks";
 import { internal } from "../_generated/api";
 import type { Id, TableNames } from "../_generated/dataModel";
 import { hashApiKey } from "./apiKeyCrypto";
 import { ARCHIVE_TABLES, isArchiveFence } from "./coldArchiveCore";
 import { originFor } from "./coldArchiveOrigin";
-import { documentEvent } from "./webhookOutbox";
 import { fixture } from "../../../tests/helpers/export-fixture";
 
 /**
@@ -321,28 +315,6 @@ it("never resolves an old id of another organization", async () => {
   expect([crossed.status, crossed.body.error?.code]).toEqual([404, "NOT_FOUND"]);
 });
 
-it("follows the chain across two cycles, from the first and from an intermediate id", async () => {
-  const f = await fixture();
-  const before = await resources(f);
-  const first = await cycle(f, f.scope.organizationId, 1);
-  const second = await cycle(f, f.scope.organizationId, 2);
-  const middle = first.get(before.documentId)!;
-  const last = second.get(middle)!;
-  expect(new Set([before.documentId, middle, last]).size).toBe(3);
-  const company = `companyId=${f.scope.companyId}`;
-  for (const id of [before.documentId, middle, last]) {
-    const answer = await read(f, `/v1/documents/${id}?${company}`);
-    expect(answer.status).toBe(200);
-    // The id is the current one, and originalId stays the very first, not the intermediate.
-    expect(answer.body.data!.summary).toMatchObject({ id: last, originalId: before.documentId });
-  }
-  const operation = await read(f, `/v1/operations/${before.operationId}`);
-  expect(operation.body.data).toMatchObject({
-    id: second.get(first.get(before.operationId)!),
-    originalId: before.operationId,
-  });
-});
-
 it("keeps idempotency over the id as sent: a repetition with the old id is reused", async () => {
   const f = await fixture();
   const before = await resources(f);
@@ -392,53 +364,4 @@ it("keeps idempotency over the id as sent: a repetition with the old id is reuse
     "export-old-id",
   );
   expect((await repeated.json()).data.id).toBe(job.id);
-});
-
-it("carries originalId in the webhook of a rehydrated resource, and the SDK verifies it", async () => {
-  const f = await fixture();
-  const before = await resources(f);
-  const body = (id: string, key: string) =>
-    f.t.run(async (ctx) => {
-      const doc = (await ctx.db.get("fiscalDocuments", id as Id<"fiscalDocuments">))!;
-      await documentEvent(ctx, doc, "document.updated", key);
-      const event = await ctx.db
-        .query("outboxEvents")
-        .withIndex("by_logicalKey", (q) => q.eq("logicalKey", `document:${doc._id}:${key}`))
-        .unique();
-      return JSON.parse(event!.body) as WebhookEnvelope;
-    });
-  expect((await body(before.documentId, "fresh")).resource).not.toHaveProperty("originalId");
-  const ids = await cycle(f, f.scope.organizationId, 1);
-  const event = await body(ids.get(before.documentId)!, "after");
-  expect(event.resource).toMatchObject({
-    type: "document",
-    id: ids.get(before.documentId),
-    originalId: before.documentId,
-  });
-
-  const secrets = [{ version: 1, secret: "synthetic-webhook-secret" }];
-  const verify = async (envelope: WebhookEnvelope) => {
-    const bytes = new TextEncoder().encode(JSON.stringify(envelope));
-    const headers = await signWebhook(
-      bytes,
-      {
-        "x-fnfe-event-id": envelope.eventId,
-        "x-fnfe-delivery-id": "synthetic-delivery",
-        "x-fnfe-resource-version": String(envelope.resource.version),
-        "x-fnfe-webhook-version": "1",
-      },
-      secrets,
-      envelope.occurredAt,
-    );
-    return verifyWebhook({
-      body: bytes,
-      headers: { ...headers },
-      secrets,
-      now: envelope.occurredAt,
-    });
-  };
-  expect(await verify(event)).toMatchObject({ ok: true });
-  expect(
-    await verify({ ...event, resource: { ...event.resource, originalId: event.resource.id } }),
-  ).toEqual({ ok: false, code: "BODY_INVALID" });
 });

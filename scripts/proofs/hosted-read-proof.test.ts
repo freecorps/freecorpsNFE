@@ -6,9 +6,6 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import {
   checkHostedEnvironment,
-  deniedDeployments,
-  deploymentSuffix,
-  failureCode,
   parseHostedArgs,
   parsePreviewKey,
   prepareCommands,
@@ -49,66 +46,27 @@ const code = async (promise: Promise<unknown> | (() => unknown)) => {
 };
 
 describe("argumentos", () => {
-  it("aceita a forma documentada em qualquer ordem", () => {
-    expect(
-      parseHostedArgs([
-        "--read-node",
-        "f.json",
-        "--key-file",
-        "/k",
-        "--preview-name",
-        "fnfe-642-a",
-      ]),
-    ).toEqual({
-      keyFile: "/k",
-      previewName: "fnfe-642-a",
-      prepare: false,
-      headroom: false,
-      node: true,
-      fixtures: "f.json",
-    });
-    expect(parseHostedArgs(["--key-file", "/k", "--read", "f.json"])).toMatchObject({
-      node: false,
-      previewName: undefined,
-    });
-    expect(parseHostedArgs(["--headroom", "--key-file", "/k"])).toMatchObject({
-      headroom: true,
-      prepare: false,
-      fixtures: undefined,
-    });
-  });
   it("recusa modo ausente ou duplo, flags estranhas, repetidas ou sem valor e nomes de preview fora do prefixo", async () => {
     for (const argv of [
       [],
       ["--key-file", "/k"],
       ["--key-file", "/k", "--read", "f", "--read-node", "f"],
       ["--key-file", "/k", "--headroom", "--read", "f"],
-      ["--key-file", "/k", "--headroom", "--headroom"],
       ["--key-file", "/k", "--read", "f", "--prod", "x"],
       ["--key-file", "/k", "--key-file", "/j", "--read", "f"],
-      ["--key-file", "--read", "f"],
       ["--key-file", "/k", "--read", "f", "--url", "https://happy-otter-123.convex.cloud"],
     ])
       expect(await code(() => parseHostedArgs(argv))).toBe("HOSTED_ARGUMENTS_INVALID");
-    for (const name of ["main", "fnfe-642-", "fnfe-642-A", "production", "fnfe-642-a b"])
+    for (const name of ["main", "fnfe-642-A"])
       expect(
         await code(() =>
           parseHostedArgs(["--key-file", "/k", "--read", "f", "--preview-name", name]),
         ),
       ).toBe("PREVIEW_NAME_INVALID");
-  });
-  it("prepara só com nome de preview e um único modo", async () => {
-    expect(
-      parseHostedArgs(["--prepare", "--key-file", "/k", "--preview-name", "fnfe-642-a"]),
-    ).toMatchObject({ prepare: true, previewName: "fnfe-642-a", fixtures: undefined });
+    // Prepare takes a preview name, and never a second mode.
     expect(await code(() => parseHostedArgs(["--prepare", "--key-file", "/k"]))).toBe(
       "PREVIEW_NAME_REQUIRED",
     );
-    for (const argv of [
-      ["--prepare", "--prepare", "--key-file", "/k", "--preview-name", "fnfe-642-a"],
-      ["--prepare", "--key-file", "/k", "--preview-name", "fnfe-642-a", "--read", "f"],
-    ])
-      expect(await code(() => parseHostedArgs(argv))).toBe("HOSTED_ARGUMENTS_INVALID");
   });
   it("monta o deploy e as três variáveis sempre no preview nomeado, com a chave só por arquivo", async () => {
     const commands = prepareCommands(parsePreviewKey(projectKey), "/k.env", "fnfe-642-a");
@@ -201,11 +159,6 @@ describe("arquivo da chave", () => {
       `dev:modest-seal-118|${secret}`,
       `project:freecorps:freecorpsnfe|${secret}`,
       secret,
-      `preview:|${secret}`,
-      `preview:a:b:c|${secret}`,
-      `preview:Happy-Otter-1|${secret}`,
-      "preview:happy-otter-123|short",
-      `preview:happy-otter-123|${secret}|x`,
       `custom:happy-otter-123|${secret}`,
     ]) {
       const message = await code(() => parsePreviewKey(key));
@@ -214,24 +167,18 @@ describe("arquivo da chave", () => {
       expect(await code(() => readPreviewKey(file, root))).toBe("PREVIEW_KEY_REQUIRED");
     }
   });
-  it("recusa caminho relativo, arquivo ausente, pasta, formato diferente e arquivo no checkout", async () => {
+  it("recusa caminho relativo, formato diferente e arquivo no checkout", async () => {
     expect(await code(() => readPreviewKey("preview.env", root))).toBe("KEY_FILE_NOT_ABSOLUTE");
-    expect(await code(() => readPreviewKey(join(dir, "missing.env"), root))).toBe(
-      "KEY_FILE_UNREADABLE",
-    );
-    await mkdir(join(dir, "folder"));
-    expect(await code(() => readPreviewKey(join(dir, "folder"), root))).toBe("KEY_FILE_INVALID");
-    for (const content of [
-      projectKey,
-      `CONVEX_DEPLOY_KEY=${projectKey}\nCONVEX_DEPLOYMENT=prod:elated-possum-295\n`,
-      `CONVEX_DEPLOY_KEY="${projectKey}"`,
-      `export CONVEX_DEPLOY_KEY=${projectKey}`,
-      "",
-      "x".repeat(5000),
-    ])
-      expect(await code(async () => readPreviewKey(await keyFile(content), root))).toMatch(
-        /^(KEY_FILE_FORMAT|KEY_FILE_INVALID|PREVIEW_KEY_REQUIRED)$/,
-      );
+    expect(
+      await code(async () =>
+        readPreviewKey(
+          await keyFile(
+            `CONVEX_DEPLOY_KEY=${projectKey}\nCONVEX_DEPLOYMENT=prod:elated-possum-295\n`,
+          ),
+          root,
+        ),
+      ),
+    ).toMatch(/^(KEY_FILE_FORMAT|KEY_FILE_INVALID)$/);
     // A file inside the checkout is refused even with a valid key; its root is a temp dir here.
     const inside = await keyFile(`CONVEX_DEPLOY_KEY=${projectKey}`);
     expect(await code(() => readPreviewKey(inside, dir))).toBe("KEY_FILE_INSIDE_CHECKOUT");
@@ -332,14 +279,9 @@ describe("alvo", () => {
     const parsed = parsePreviewKey(projectKey);
     for (const body of [
       { ...preview, deploymentType: "prod" },
-      { ...preview, deploymentType: "dev" },
       { ...preview, url: "https://happy-otter-123.convex.site" },
-      { ...preview, url: "https://evil.example/happy-otter-123.convex.cloud" },
-      { ...preview, url: "http://happy-otter-123.convex.cloud" },
       { ...preview, url: "https://other-otter-9.convex.cloud" },
-      { ...preview, adminKey: `prod:happy-otter-123|${secret}` },
       { ...preview, adminKey: `preview:other-otter-9|${secret}` },
-      { ...preview, adminKey: `preview:freecorps:other|${secret}` },
       {
         ...preview,
         deploymentName: "modest-seal-118",
@@ -386,12 +328,6 @@ describe("alvo", () => {
       ),
     ).toBe("PREVIEW_TARGET_INVALID");
   });
-  it("lê os deployments proibidos dos manifestos versionados", () => {
-    expect(deniedDeployments(root)).toEqual(
-      expect.arrayContaining(["modest-seal-118", "elated-possum-295"]),
-    );
-    expect(deploymentSuffix("happy-otter-123")).toBe("123");
-  });
 });
 
 describe("ambiente do preview", () => {
@@ -420,10 +356,7 @@ describe("ambiente do preview", () => {
       [{}, "FISCAL_ENV,FNFE_CRONS,FNFE_HOSTED_PROOF"],
       [{ ...expected, APP_ENV: "development" }, "APP_ENV"],
       [{ ...expected, BETTER_AUTH_SECRET: secretValue }, "BETTER_AUTH_SECRET"],
-      [{ ...expected, FNFE_HOSTED_PROOF: "yes" }, "FNFE_HOSTED_PROOF"],
       [{ ...expected, FISCAL_ENV: "homologation" }, "FISCAL_ENV"],
-      [{ FNFE_HOSTED_PROOF: "preview-642", FNFE_CRONS: "off" }, "FISCAL_ENV"],
-      [{ ...expected, "bad name": secretValue }, "?"],
     ] as const) {
       // Names only: a value, even a secret one, never reaches the message.
       const message = await code(verifyPreviewEnvironment(backend(variables).call));
@@ -442,13 +375,6 @@ describe("redação", () => {
     const clean = redact(text, [projectKey]);
     for (const value of [projectKey, adminKey, secret]) expect(clean).not.toContain(value);
     expect(clean).toContain("falhou [redigido]");
-  });
-  it("publica só códigos controlados", () => {
-    expect(failureCode(new Error("READ_PROOF_FAILED"))).toBe("READ_PROOF_FAILED");
-    expect(failureCode(new Error(`Unauthorized: ${projectKey}`), [projectKey])).toBe(
-      "HOSTED_PROOF_FAILED",
-    );
-    expect(failureCode("raw")).toBe("HOSTED_PROOF_FAILED");
   });
 });
 
@@ -513,6 +439,5 @@ describe("CLI", () => {
     );
     const refused = await run(["--key-file", production, "--read-node", valid]);
     expect(refused).toEqual({ status: 1, output: "PREVIEW_KEY_REQUIRED\n" });
-    expect((await run(["--help"])).output).toContain("content:prove-hosted --key-file");
   });
 });

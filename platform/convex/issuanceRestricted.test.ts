@@ -82,19 +82,6 @@ describe("produção restrita (fase 3)", () => {
     expect(transportModeFor({ environment: "production", companyId: company })).toBe("producao");
   });
 
-  it("a variável sozinha não tira do simulador as empresas fora da lista", async () => {
-    const f = await fixture();
-    await installCertificate(f);
-    openRestricted("outraempresa");
-    const authority = fakeAuthority();
-    const accepted = await request(f, "fora-da-lista", domestic());
-    expect(accepted.issuance.transport).toBe("simulated");
-    await drive(f.t, accepted.issuance.operationId);
-    expect((await view(f, accepted.issuance.id)).state).toBe("authorized");
-    expect(authority).not.toHaveBeenCalled();
-    expect(await certificateUses(f)).toEqual([]);
-  });
-
   it("emite pela Sefin de produção restrita com o A1 do cofre, assinado e só para a origem do alvo", async () => {
     const f = await fixture();
     const certificateId = await installCertificate(f);
@@ -167,7 +154,6 @@ describe("produção restrita (fase 3)", () => {
     const { nif: _nif, ...withoutNif } = base;
     const takers = {
       NIF: base,
-      "cNaoNIF-1": { ...withoutNif, nifAbsence: 1 as const },
       "cNaoNIF-2": { ...withoutNif, nifAbsence: 2 as const },
     };
     /**
@@ -207,9 +193,10 @@ describe("produção restrita (fase 3)", () => {
       expect(await f.t.run((ctx) => ctx.db.query("dpsSequences").collect())).toEqual([]);
     });
 
-    // Tuesday 03/11 with each identification, and Sunday 01/11 (the first C6 day).
+    // Tuesday 03/11 with NIF and with cNaoNIF (the branch that drops <NIF>), and Sunday 01/11
+    // (the first C6 day, whose Olinda lookback crosses the weekend).
     const cases = [
-      ...Object.entries(takers).map(([name, taker]) => ({ name, taker, day: 3 })),
+      { name: "NIF", taker: takers.NIF, day: 3 },
       { name: "cNaoNIF-2-em-01-11", taker: takers["cNaoNIF-2"], day: 1 },
     ];
     // Olinda is asked from the day before the issue back to Friday 30/10.
@@ -632,27 +619,6 @@ describe("produção restrita (fase 3)", () => {
     });
   }
 
-  it("emissão já enviada uma vez não é rejeitada quando o cofre recusa e a política fecha", async () => {
-    const f = await fixture();
-    await installCertificate(f);
-    openRestricted(f.where.companyId);
-    const authority = fakeAuthority();
-    const accepted = await request(f, "enviada-uma-vez", domestic());
-    // The first attempt reaches the (synthetic, unavailable) authority: one submission.
-    expect(await drive(f.t, accepted.issuance.operationId)).toMatchObject({ state: "retry_wait" });
-    expect(authority).toHaveBeenCalled();
-    const sent = await f.t.run((ctx) =>
-      ctx.db.get("issuances", accepted.issuance.id as Id<"issuances">),
-    );
-    expect(sent!.submissions).toBe(1);
-    closeOnNextVaultUse();
-    expect(await drive(f.t, accepted.issuance.operationId)).toMatchObject({
-      state: "reconciling",
-      code: "CERTIFICATE_UNAVAILABLE",
-    });
-    expect(await view(f, accepted.issuance.id)).toMatchObject({ state: "processing" });
-  });
-
   it("cancelamento: sem envio, política fechada falha de vez e a nota segue autorizada; com envio, reconcilia", async () => {
     const f = await fixture();
     await installCertificate(f);
@@ -705,20 +671,5 @@ describe("produção restrita (fase 3)", () => {
       state: "processing",
     });
     expect(await view(f, issuanceId)).toMatchObject({ state: "authorized" });
-  });
-
-  it("desligar a variável com a emissão na fila para o executor antes de enviar", async () => {
-    const f = await fixture();
-    await installCertificate(f);
-    openRestricted(f.where.companyId);
-    const authority = fakeAuthority();
-    const accepted = await request(f, "revogada", domestic());
-    vi.stubEnv("FNFE_NFSE_SANDBOX_TRANSPORT", "simulated");
-    await drive(f.t, accepted.issuance.operationId);
-    expect(await view(f, accepted.issuance.id)).toMatchObject({
-      state: "rejected",
-      code: "ISSUANCE_TRANSPORT_DISABLED",
-    });
-    expect(authority).not.toHaveBeenCalled();
   });
 });

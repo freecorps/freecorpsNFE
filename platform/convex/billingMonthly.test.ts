@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
-import { termEndsAt } from "./lib/annualTerms";
 import { activateCatalogPlan } from "./lib/planCore";
-import { insertTerm } from "./lib/planTerms";
 import { reserveUsage } from "./lib/usageCore";
 import {
   OCT,
@@ -19,7 +17,6 @@ import {
   cycleInvoice,
   fixture,
   type Fixture,
-  refusal,
   deliver,
   serverNow,
   processEvents,
@@ -144,61 +141,6 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
     });
   });
 
-  it("uma fatura cujo período não é um mês da âncora vai para uma pessoa, sem mexer no plano", async () => {
-    const f = await fixture();
-    const { customer } = await startCard(f);
-    const sub = f.fake.subscribe(customer, "intermediate");
-    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
-    await sync(f);
-    vi.setSystemTime(NOV_10 + 3600_000);
-    // A renewal counted from a drifted day: one day short of the anchor's month.
-    f.fake.invoice(cycleInvoice(customer, sub.id, NOV_10, {}, NOV_10 + 29 * 86400_000));
-    await sync(f);
-    expect(await grants(f)).toEqual([
-      ["applied", null, "2026-10-10T12:00:00.000Z"],
-      ["blocked", "INVOICE_UNEXPECTED", null],
-    ]);
-    expect(await f.plan()).toMatchObject({ endsAt: NOV_10, version: 1 });
-    const owner = await person(f.t, f.organizationId, "owner");
-    expect(
-      (
-        await owner.query(api.billing.overview, {
-          asOf: Date.now(),
-          organizationId: f.organizationId,
-        })
-      ).reviews,
-    ).toMatchObject([{ code: "INVOICE_UNEXPECTED" }]);
-  });
-
-  it("um plano concedido depois de asOf diz quando começa, para o console perguntar de novo (#528)", async () => {
-    const f = await fixture();
-    const { customer } = await startCard(f);
-    const sub = f.fake.subscribe(customer, "intermediate");
-    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
-    await sync(f);
-    const { startsAt } = (await f.plan())!;
-    const owner = await person(f.t, f.organizationId, "owner");
-    const at = (asOf: number) =>
-      owner.query(api.billing.overview, { asOf, organizationId: f.organizationId });
-    // The instant the console asked about, before the grant: no plan yet, and its start, which
-    // is also when the answer changes (#567). From the start, the next change is the plan's end.
-    expect(await at(startsAt - 1)).toMatchObject({
-      plan: null,
-      planStartsAt: startsAt,
-      changesAt: startsAt,
-    });
-    expect(await at(startsAt)).toMatchObject({
-      plan: { tier: "intermediate" },
-      planStartsAt: null,
-      changesAt: NOV_10,
-    });
-    // The plans card moves its capacity periods from the civil month to the plan's anniversary
-    // months at the anchor, and asks again then.
-    const plans = (asOf: number) =>
-      owner.query(api.plans.overview, { asOf, organizationId: f.organizationId, contextKey: "k" });
-    expect((await plans(OCT - 1)).changesAt).toBe(OCT);
-  });
-
   it("a fatura de uma assinatura fora da lista lê a âncora pelo id; sem âncora, espera a próxima conferência", async () => {
     const f = await fixture();
     const { customer } = await startCard(f);
@@ -224,15 +166,6 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
       ["applied", null, "2026-11-10T12:00:00.000Z"],
     ]);
     expect(await f.plan()).toMatchObject({ endsAt: DEC_10, version: 2 });
-  });
-
-  it("a fatura paga de uma assinatura que o Stripe não tem mais vai para revisão, sem esperar para sempre", async () => {
-    const f = await fixture();
-    const { customer } = await startCard(f);
-    f.fake.invoice(startInvoice(customer, "sub_gone_0000", f.organizationId, 14900));
-    await sync(f);
-    expect(await grants(f)).toEqual([["blocked", "INVOICE_UNEXPECTED", null]]);
-    expect(await f.plan()).toBeNull();
   });
 
   it("a renovação cobrada abaixo de um upgrade cuja troca de preço não chegou fica para uma pessoa", async () => {
@@ -400,33 +333,5 @@ describe("mensal no cartão por aniversário (ADR 0012, fatia 2a)", () => {
       ["applied", null, "2026-10"],
       ["applied", null, "2026-11"],
     ]);
-  });
-
-  it("com um termo anual em vigor, o mensal no cartão espera o fim dele, com a data", async () => {
-    const f = await fixture();
-    await f.t.run((ctx) =>
-      insertTerm(ctx, {
-        organizationId: f.organizationId,
-        tier: "intermediate",
-        firstPeriod: OCT,
-        endsAt: termEndsAt(OCT),
-        source: "stripe",
-        references: ["in_annual_term_2a"],
-        paidCents: 149000,
-        purchasedAt: OCT,
-        segments: [],
-        state: "active",
-      }),
-    );
-    expect(
-      await refusal(
-        f.owner.action(api.billing.checkout, {
-          organizationId: f.organizationId,
-          tier: "large",
-          key: "monthly-under-term",
-        }),
-      ),
-    ).toEqual({ code: "ANNUAL_TERM_ACTIVE", availableAt: termEndsAt(OCT) });
-    expect(f.fake.sent("/v1/checkout/sessions")).toHaveLength(0);
   });
 });

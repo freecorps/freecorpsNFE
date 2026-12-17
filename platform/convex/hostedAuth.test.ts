@@ -6,6 +6,7 @@ import {
   accountPolicy,
   recipientAllowed,
 } from "../account-policy.mjs";
+import { accountSenderName } from "./lib/accountMail";
 import {
   ACCOUNT_MAIL_PER_DAY,
   SIGN_IN_PER_ACCOUNT,
@@ -94,6 +95,12 @@ async function signup(t: PlatformTest) {
   expect(result.status).toBe(202);
   return code();
 }
+it("validates controlled configuration and keeps remote credentials out of local worktrees", () => {
+  expect(accountPolicy({ EMAIL_MODE: "disabled" }).enabled).toBe(false);
+  expect(() => accountPolicy({ EMAIL_MODE: "mail" })).toThrow();
+  expect(() => accountPolicy({ EMAIL_MODE: "local", MAIL_API_KEY: "private" }, true)).toThrow();
+  expect(() => accountPolicy({ EMAIL_MODE: "disabled", AUTH_PROXY_SECRET: secret })).toThrow();
+});
 it("sends through the provider the operator chose, with its own credentials", () => {
   const remote = {
     EMAIL_MODE: "mail",
@@ -156,6 +163,10 @@ it("sends through the provider the operator chose, with its own credentials", ()
       CLOUDFLARE_EMAIL_ACCOUNT_ID: account,
     }),
   ).toThrow();
+});
+it("names the sender without Validação only in the installation profile", () => {
+  expect(accountSenderName(true)).toBe("Freecorps Fiscal");
+  expect(accountSenderName(false)).toBe("Freecorps Fiscal · Validação");
 });
 it("lifts the allowlist with * only in the installation profile (#428)", () => {
   const remote = {
@@ -297,6 +308,49 @@ it("atomically limits parallel clients and shares an IPv6 /64 bucket", async () 
     401,
   );
 });
+it.each(["validation", "installation"])(
+  "preserva a sessão por sete dias e renova após 24 horas em %s",
+  async (environment) => {
+    vi.stubEnv("APP_ENV", environment);
+    vi.stubEnv("API_URL", "https://api.example.invalid");
+    const t = platformTest();
+    const otp = await signup(t);
+    expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+    const startedAt = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    const login = await request(t, "/sign-in/email", { email, password });
+    expect(login.status).toBe(200);
+    const cookie = login.headers
+      .get("set-better-auth-cookie")!
+      .match(/__Secure-better-auth\.session_token=[^;,\s]+/)![0];
+
+    // Voltar à tarde precisa recuperar o login sem renovar antes das 24 horas.
+    vi.setSystemTime(startedAt + 8 * 60 * 60 * 1000);
+    const afternoon = await (await request(t, "/get-session", undefined, undefined, cookie)).json();
+    expect(afternoon?.user.email).toBe(email);
+    expect(new Date(afternoon.session.expiresAt).getTime()).toBe(startedAt + 7 * day);
+    const actor = t.withIdentity({ subject: afternoon.user.id, sessionId: afternoon.session.id });
+    expect(await actor.query(api.account.profile, {})).toMatchObject({ emailVerified: true });
+
+    vi.setSystemTime(startedAt + day);
+    const renewedResponse = await request(t, "/get-session", undefined, undefined, cookie);
+    const renewed = await renewedResponse.json();
+    expect(renewed?.session.id).toBe(afternoon.session.id);
+    expect(new Date(renewed.session.expiresAt).getTime()).toBe(startedAt + 8 * day);
+    expect(renewedResponse.headers.get("set-better-auth-cookie")).toContain("Max-Age=604800");
+
+    // Sem novo acesso, até a sessão renovada vence: o Better Auth não emite outro token e a
+    // mutation recusa. A query não lê o relógio; o JWT que já tem dura 15 minutos (#43).
+    vi.setSystemTime(startedAt + 8 * day + 1000);
+    await expect(actor.mutation(api.account.rename, { name: "Outro nome" })).rejects.toThrow(
+      "UNAUTHENTICATED",
+    );
+    expect(
+      await (await request(t, "/get-session", undefined, undefined, cookie)).json(),
+    ).toBeNull();
+  },
+);
+
 it("refuses a renewal of an unknown session instead of renewing it without a ceiling", () => {
   const now = Date.UTC(2026, 11, 10);
   const renewal = { expiresAt: new Date(now + 7 * 86400_000) };
@@ -556,10 +610,19 @@ it("caps the mail one recipient receives per UTC day, minute after minute", asyn
   }
 });
 
-it("refuses a removed account even when its session is still valid", async () => {
+it("limits delivery per recipient across IPs and refuses a removed account", async () => {
   const t = platformTest();
   const otp = await signup(t);
   expect((await request(t, "/email-otp/verify-email", { email, otp })).status).toBe(200);
+  for (let i = 1; i <= 3; i++) {
+    const result = await request(
+      t,
+      "/email-otp/request-password-reset",
+      { email },
+      `203.0.113.${i}`,
+    );
+    expect(result.status).toBe(i < 3 ? 202 : 429);
+  }
   const login = await request(t, "/sign-in/email", { email, password });
   const cookie = login.headers
     .get("set-better-auth-cookie")!
@@ -632,8 +695,10 @@ it("rejects foreign redirects, exhausted codes and expired hosted sessions", asy
 });
 
 it.each([
+  ["/email-otp/request-password-reset", false],
   ["/email-otp/request-password-reset", true],
   ["/email-otp/send-verification-otp", false],
+  ["/email-otp/send-verification-otp", true],
 ])(
   "does not expose membership or account existence under throttling/provider failure: %s %s",
   async (path, providerFailure) => {
@@ -667,7 +732,7 @@ it.each([
     if (providerFailure) expect(warn).toHaveBeenCalledWith("ACCOUNT_EMAIL_UNAVAILABLE");
   },
 );
-it.each([true])(
+it.each([false, true])(
   "does not disclose signup allowlist membership or claim account creation, provider failure=%s",
   async (providerFailure) => {
     const t = platformTest();

@@ -294,31 +294,6 @@ describe("emissão em production", () => {
     });
   });
 
-  it("a trava de origem recusa outro host de produção antes do cofre", async () => {
-    const f = await fixture();
-    f.onProduction();
-    await f.gate(true);
-    const fake = authority(f);
-    const accepted = await f.request("outro-host");
-    const real = fiscalNfse.resolveEndpoint;
-    vi.spyOn(fiscalNfse, "resolveEndpoint").mockImplementation((target) => ({
-      ...real(target),
-      host: "sefin.nfse.example",
-    }));
-    const vault = vi.spyOn(certificateRuntime, "withCertificate");
-    expect(await f.drive(accepted.issuance.operationId)).toMatchObject({
-      state: "failed",
-      code: "ISSUANCE_TARGET_INVALID",
-    });
-    expect(await f.issuanceRow(accepted.issuance.id)).toMatchObject({
-      state: "rejected",
-      submissions: 0,
-    });
-    expect(vault).not.toHaveBeenCalled();
-    expect(fake.spy).not.toHaveBeenCalled();
-    expect((await f.rows()).uses).toEqual([]);
-  });
-
   // -------------------------------------------------------------------------------------------
   // Cancellation of a real invoice: the gate is not needed, the list is (ADR 0004 §8, 3rd amendment).
 

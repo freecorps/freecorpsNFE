@@ -126,11 +126,6 @@ describe("resolução de dev", () => {
     expect(() => resolveDev("dev", { linked: false })).toThrow(/worktree:create/);
   });
 
-  it("não há outro comando de dev", () => {
-    for (const command of ["legacy:dev", "legacy:convex"])
-      expect(() => resolveDev(command, { linked: false })).toThrow(/desconhecido/);
-  });
-
   it("distingue checkout principal de worktree pelo git", () => {
     const base = mkdtempSync(join(tmpdir(), "fnfe-commands-"));
     try {

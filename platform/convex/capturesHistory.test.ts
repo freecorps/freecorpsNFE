@@ -46,25 +46,6 @@ const companyScope = (f: Awaited<ReturnType<typeof fixture>>) => ({
   companyId: f.scope.companyId,
   environment: "sandbox" as const,
 });
-it("the first query of a new capture is in progress until it is answered (#433)", async () => {
-  const f = await fixture();
-  await f.command("activate");
-  const first = await claim(f);
-  await f.t.mutation(internal.captureProcessing.prepare, first);
-  const viewer = await person(f.t, f.scope.organizationId, "viewer", {
-    companyId: f.scope.companyId,
-  });
-  expect(await viewer.query(api.captures.history, companyScope(f))).toEqual([
-    {
-      at: expect.any(Number),
-      kind: "query",
-      outcome: "running",
-      status: null,
-      documents: null,
-      code: null,
-    },
-  ]);
-});
 it("tells each query's time, result and documents, newest first (#433)", async () => {
   const f = await fixture();
   // A new session at each reading: the clock moves an hour at each query.

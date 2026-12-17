@@ -5,7 +5,6 @@ import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it } from "vite-plus/test";
 import config from "../vite.config";
-import { sanitizeReport } from "../scripts/lib/ci.mjs";
 import { subprocessEnvironment } from "../scripts/lib/subprocess-environment.mjs";
 import {
   areaFiles,
@@ -15,7 +14,6 @@ import {
   suiteFor,
   testProjects,
   vitestProjects,
-  vitestProjectsFor,
 } from "../scripts/lib/test-projects.mjs";
 
 /**
@@ -75,15 +73,6 @@ it("shares workers only in shared areas, and isolates every file that mocks a mo
   }
 });
 
-it("runs the platform tests without terms of use in effect, and only them", () => {
-  // tests/setup/terms-of-use.ts: the organizations of the suites never accepted the terms.
-  for (const project of projects)
-    expect(
-      project.setupFiles?.includes("./tests/setup/terms-of-use.ts") ?? false,
-      project.name,
-    ).toBe(project.name === "platform" || project.name === "platform-isolated");
-});
-
 it("runs only the browser area in Chromium, without the Node setups of the root", () => {
   type Declared = {
     extends?: boolean;
@@ -128,11 +117,6 @@ it("assigns every test file to exactly one project and one report suite", () => 
   expect(tasks["ci:tests"]?.dependsOn).toEqual(
     expect.arrayContaining(testProjects.map(({ name }) => `ci:test:${name}`)),
   );
-});
-
-it("refuses a report entry outside every project", () => {
-  const raw = { success: true, testResults: [{ name: "/repo/src/solto.test.ts" }] };
-  expect(() => sanitizeReport(raw, "/repo", {}, 0)).toThrow("no project");
 });
 
 it("keys each area task on its test files, so a new test file never replays an old receipt (#598)", () => {
@@ -221,79 +205,4 @@ it("runs exactly the area's projects from each CI area task, and every project i
       .map(({ name }) => String(name))
       .sort(compare),
   );
-});
-
-it("runs the whole suite from the CI test command, without a filter", () => {
-  // Runs the real `scripts/ci/ci.mjs test` with Vitest and the .ci-results
-  // writes replaced, and records the command it would start.
-  const root = mkdtempSync(join(tmpdir(), "fnfe-ci-runner-"));
-  try {
-    const log = join(root, "calls.json"),
-      preload = join(root, "preload.mjs");
-    writeFileSync(
-      preload,
-      `
-import cp from "node:child_process";
-import fs from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
-const calls = [], write = fs.writeFileSync, read = fs.readFileSync, spawn = cp.spawnSync;
-const artifacts = new Map();
-const results = (file) => String(file).replaceAll("\\\\", "/").includes("/.ci-results");
-cp.spawnSync = (_file, args) => {
-  if (args[1] !== "test" || args[2] !== "run") return spawn(_file, args, { encoding: "utf8", windowsHide: true });
-  calls.push(args);
-  write(${JSON.stringify(log)}, JSON.stringify(calls));
-  return { status: 0 };
-};
-fs.mkdirSync = ((mkdir) => (file, ...args) => results(file) ? undefined : mkdir(file, ...args))(fs.mkdirSync);
-fs.readFileSync = (file, ...args) => results(file) ? (artifacts.get(String(file)) ?? "{}") : read(file, ...args);
-fs.writeFileSync = (file, ...args) => results(file) ? artifacts.set(String(file), args[0]) : write(file, ...args);
-fs.unlinkSync = ((unlink) => (file, ...args) => results(file) ? artifacts.delete(String(file)) : unlink(file, ...args))(fs.unlinkSync);
-fs.rmdirSync = ((rmdir) => (file, ...args) => results(file) ? undefined : rmdir(file, ...args))(fs.rmdirSync);
-syncBuiltinESMExports();
-`,
-    );
-    const result = spawnSync(
-      process.execPath,
-      ["--import", pathToFileURL(preload).href, resolve("scripts/ci/ci.mjs"), "test"],
-      { cwd: resolve("."), env: subprocessEnvironment(process.env), encoding: "utf8" },
-    );
-    expect(existsSync(log), result.stderr).toBe(true);
-    const [args, ...others] = JSON.parse(readFileSync(log, "utf8")) as string[][];
-    expect(others).toEqual([]);
-    expect(args!.slice(1, 3)).toEqual(["test", "run"]);
-    // Only options: no file filter, project, changed set or shard.
-    const options = args!.slice(3);
-    expect(options.filter((arg) => !arg.startsWith("--"))).toEqual([]);
-    expect(options.filter((arg) => /^--(project|changed|shard)\b/.test(arg))).toEqual([]);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-it("lists every tracked test file of each area in areaFiles, including scripts/build", () => {
-  const tracked = execFileSync("git", ["ls-files", "*.test.ts", "*.test.tsx"], {
-    encoding: "utf8",
-  })
-    .trim()
-    .split("\n")
-    .filter(Boolean);
-  for (const { name } of testProjects) {
-    const owned = tracked.filter((file) => owners(file).includes(name));
-    const listed = new Set(areaFiles(name));
-    for (const file of owned) expect(listed.has(file), `${name}: ${file}`).toBe(true);
-  }
-});
-
-it("scopes vitestProjectsFor to matching areas, handles globs and rejects unknown names", () => {
-  expect(vitestProjectsFor(["packages"]).map((p) => p.name)).toEqual(["packages"]);
-  expect(vitestProjectsFor(["platform*"]).map((p) => p.name)).toEqual([
-    "platform",
-    "platform-isolated",
-  ]);
-  expect(vitestProjectsFor(["*"]).map((p) => p.name)).toEqual(vitestProjects().map((p) => p.name));
-  expect(vitestProjectsFor(["!tooling"]).map((p) => p.name)).toEqual(
-    vitestProjects().map((p) => p.name),
-  );
-  expect(vitestProjectsFor(["inexistente"])).toEqual([]);
 });

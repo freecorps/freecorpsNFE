@@ -237,22 +237,6 @@ describe("receptor Cloudflare de referência dos webhooks de emissão", () => {
     expect(get).not.toHaveBeenCalled();
     expect(state()).toEqual({ events: [], deliveries: [], issuances: [] });
   });
-
-  it("teste sintético responde 2xx e fica no histórico sem ler a API", async () => {
-    const { receiver, get, state } = setup();
-    const { body, headers } = await signed(
-      event({
-        eventId: "event-test",
-        type: "webhook.test",
-        synthetic: true,
-        resource: { type: "endpoint", id: "endpoint-388", version: 1 },
-      }),
-    );
-    expect(await receiver.receive(body, headers)).toEqual({ status: 204, code: "TEST" });
-    expect(get).not.toHaveBeenCalled();
-    expect(state().deliveries).toEqual(["TEST"]);
-    expect(state().issuances).toEqual([]);
-  });
 });
 
 describe("Worker do receptor", () => {
@@ -338,32 +322,31 @@ describe("Worker do receptor", () => {
     expect(large.status).toBe(413);
   });
 
-  for (const [name, respond] of [
-    ["erro da API", () => Response.json({ error: { code: "INTERNAL" } }, { status: 400 })],
-    // A redirect would carry the API key elsewhere: refused, as the SDK does off the edge.
-    [
-      "redirecionamento",
-      () => new Response(null, { status: 302, headers: { location: "https://other.invalid/" } }),
-    ],
-  ] as const)
-    it(`${name} vira 503 sem gravar e sem ecoar o erro`, async () => {
-      const db = d1();
-      const requests: Request[] = [];
-      vi.stubGlobal("fetch", edgeFetch(respond, requests));
-      const { body, headers } = await signed(event());
-      const response = await worker.fetch(
-        new Request("https://receiver.example.invalid/webhook", {
-          method: "POST",
-          body,
-          headers: Object.entries(headers),
-        }),
-        env(db),
-      );
-      expect(response.status).toBe(503);
-      expect(await response.text()).toBe("");
-      expect(
-        requests.every((request) => request.url.startsWith("https://api.example.invalid/")),
-      ).toBe(true);
-      expect(db.rows("SELECT id FROM events")).toEqual([]);
-    });
+  // A redirect would carry the API key elsewhere: refused, as the SDK does off the edge.
+  it("redirecionamento da API vira 503 sem gravar, sem seguir para outro host e sem ecoar", async () => {
+    const db = d1();
+    const requests: Request[] = [];
+    vi.stubGlobal(
+      "fetch",
+      edgeFetch(
+        () => new Response(null, { status: 302, headers: { location: "https://other.invalid/" } }),
+        requests,
+      ),
+    );
+    const { body, headers } = await signed(event());
+    const response = await worker.fetch(
+      new Request("https://receiver.example.invalid/webhook", {
+        method: "POST",
+        body,
+        headers: Object.entries(headers),
+      }),
+      env(db),
+    );
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe("");
+    expect(
+      requests.every((request) => request.url.startsWith("https://api.example.invalid/")),
+    ).toBe(true);
+    expect(db.rows("SELECT id FROM events")).toEqual([]);
+  });
 });

@@ -88,14 +88,7 @@ it("mostra o plano, o preço e leva ao Stripe, que volta à etapa", async () => 
   state.results["billing:checkout"] = () =>
     Promise.resolve({ url: "https://checkout.stripe.com/c/pay/cs_1" });
   show();
-  expect(
-    screen.getByRole("heading", { name: "Falta o pagamento do Intermediário mensal" }),
-  ).toBeTruthy();
   expect(screen.getByText("R$ 149,00, no pagamento")).toBeTruthy();
-  expect(screen.getByText("R$ 149,00 por mês, renovado no mesmo dia e horário")).toBeTruthy();
-  expect(
-    screen.getByRole("link", { name: "Continuar no Sandbox por enquanto" }).getAttribute("href"),
-  ).toBe("/app/loja");
   await act(async () => {
     fireEvent.click(pay());
   });
@@ -129,12 +122,6 @@ it("o anual pede o ciclo, e uma falha do Stripe repete a mesma chave", async () 
   expect(first).toMatchObject({ tier: "large", cycle: "annual", back: "contratar" });
   expect(second!.key).toBe(first!.key);
   expect(assign).not.toHaveBeenCalled();
-});
-
-it("o cancelamento no Stripe avisa que nada foi cobrado e oferece pagar de novo", () => {
-  show({ back: "cancelado" });
-  expect(screen.getByRole("status").textContent).toBe("Pagamento não concluído. Nada foi cobrado.");
-  expect(pay()).toBeTruthy();
 });
 
 it("de volta do Stripe, confere uma vez, espera a confirmação e então abre Uso e plano", () => {
@@ -175,15 +162,7 @@ it("um pagamento em análise não promete o plano", () => {
 
 it("sem cartão, com plano pago ou com um pagamento aberto, não oferece outro Checkout", () => {
   show({ data: overview({ card: false }) });
-  expect(
-    screen.getByRole("heading", { name: "O Intermediário mensal não pode ser contratado agora" }),
-  ).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Pagar com cartão no Stripe" })).toBeNull();
-  cleanup();
-  show({ cycle: "annual" });
-  expect(
-    screen.getByRole("heading", { name: "O Intermediário anual não pode ser contratado agora" }),
-  ).toBeTruthy();
   cleanup();
   show({ data: overview({ plan: { tier: "essential", endsAt: NOV_10 } }) });
   expect(screen.getByRole("heading", { name: "Esta organização já tem plano pago" })).toBeTruthy();

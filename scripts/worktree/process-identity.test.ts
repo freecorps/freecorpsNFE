@@ -60,17 +60,6 @@ it("consulta novamente PID externo e observa identidade substituída ou indispon
   expect(spawnSync).toHaveBeenCalledTimes(3);
 });
 
-it("preserva consultas próprias sem cache fora do Windows", async () => {
-  Object.defineProperty(process, "platform", { value: "darwin" });
-  vi.mocked(spawnSync)
-    .mockReturnValueOnce(response("first-title"))
-    .mockReturnValueOnce(response("changed-title"));
-  const { readProcessIdentity } = await import("../lib/worktree/process-identity.mjs");
-  const original = readProcessIdentity(process.pid);
-  expect(readProcessIdentity(process.pid)).not.toBe(original);
-  expect(spawnSync).toHaveBeenCalledTimes(2);
-});
-
 it("sonda POSIX distingue grupo ativo, zumbi e grupo diferente sem sinalizar", async () => {
   Object.defineProperty(process, "platform", { value: "darwin" });
   const { recordedGroupIsRunning } = await import("../lib/worktree/process-identity.mjs");

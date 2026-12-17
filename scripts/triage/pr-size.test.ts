@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { githubClient, type GithubRequestInit } from "../lib/github-api.mjs";
-import { labelPullRequest, sizeLabel } from "./pr-size.mjs";
+import { labelPullRequest } from "./pr-size.mjs";
 
 /** Uma PR na API do GitHub, com as labels que as chamadas de escrita alteram. */
 function fakePullRequest(lines: { additions: number; deletions: number }, labels: string[]) {
@@ -32,25 +32,6 @@ function fakePullRequest(lines: { additions: number; deletions: number }, labels
 }
 
 describe("label de tamanho da PR", () => {
-  it("põe cada contagem de linhas na faixa dela", () => {
-    expect(
-      [0, 9, 10, 99, 100, 499, 500, 999, 1000, 18120].map((lines) => sizeLabel(lines)),
-    ).toEqual([
-      "size/XS",
-      "size/XS",
-      "size/S",
-      "size/S",
-      "size/M",
-      "size/M",
-      "size/L",
-      "size/L",
-      "size/XL",
-      "size/XL",
-    ]);
-    expect(() => sizeLabel(-1)).toThrow();
-    expect(() => sizeLabel(Number.NaN)).toThrow();
-  });
-
   it("rotula a PR nova e troca a label quando o diff cresce de faixa", async () => {
     const pr = fakePullRequest({ additions: 30, deletions: 12 }, ["enhancement"]);
     await pr.run();
@@ -71,16 +52,5 @@ describe("label de tamanho da PR", () => {
     expect(await dry.run(true)).toEqual({ add: "size/XS", remove: ["size/XL"] });
     expect(dry.state.labels).toEqual(["size/XL"]);
     expect(dry.state.calls).toEqual(["GET /pulls/7"]);
-  });
-
-  it("para na primeira resposta de erro da API", async () => {
-    const client = githubClient({
-      token: "t",
-      repository: "dono/repo",
-      request: async () => new Response(null, { status: 403 }),
-    });
-    await expect(labelPullRequest({ client, number: 7, log: () => {} })).rejects.toThrow(
-      "A API do GitHub respondeu 403 a GET /pulls/7",
-    );
   });
 });

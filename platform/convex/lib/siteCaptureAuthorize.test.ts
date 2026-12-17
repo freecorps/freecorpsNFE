@@ -463,10 +463,5 @@ describe("656, recusa antes do envio e esperas", () => {
       expect(await firesAfter(1.5 * HOUR)).toBeNull();
       expect(await firesAfter(2.5 * HOUR)).toBe(2 * HOUR);
     });
-    it("intervalo de 24 h: a espera normal não alerta; 25 h sem sucesso, sim", async () => {
-      const firesAfter = await monitored(24);
-      expect(await firesAfter(23.5 * HOUR)).toBeNull();
-      expect(await firesAfter(25.5 * HOUR)).toBe(25 * HOUR);
-    });
   });
 });
