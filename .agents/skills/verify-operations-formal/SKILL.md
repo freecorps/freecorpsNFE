@@ -49,6 +49,7 @@ de execução (Java ausente, checksum divergente). Leva cerca de 30 segundos.
 | `broken-no-reconciliation-effect` | Viola `AtMostOneEffect` |
 | `broken-no-reconciliation-execute` | Viola `NoExecuteWhileOwed` |
 | `broken-resend-without-dedup` | Viola `AtMostOneEffect` |
+| `broken-resend-without-consult` | Viola `NoResendWithoutConsult` |
 | `broken-abandon-after-effect` | Viola `AtMostOneEffect` |
 | `reach-success-by-reconciliation` | Viola `NoSuccessByReconciliation` (testemunha de alcance) |
 | `reach-manual-reconciliation` | Viola `NoManualReconciliation` (testemunha de alcance) |
@@ -70,6 +71,9 @@ Dentro dos limites e das hipóteses:
   nenhum claim roda o executor; só a reconciliação. A obrigação é registrada
   num histórico próprio do modelo, independente do `uncertain` do código, e a
   ausência observada pelo reconciliador não a encerra.
+- **`NoResendWithoutConsult`** (emissão): com uma submissão já registrada, a
+  tentativa só marca e envia de novo depois de a consulta da DPS, na mesma
+  tentativa, responder "não encontrada".
 - **`SucceededHasEffect`**: `succeeded` só com o efeito aplicado na fonte.
 - **`TerminalIsFinal`**: `succeeded` e `failed` não mudam mais.
 
@@ -78,7 +82,9 @@ Na emissão NFS-e, o executor e o reconciliador são a mesma função
 de "não encontrada". Uma requisição antiga ainda em voo pode chegar depois
 dessa consulta. `broken-resend-without-dedup` mostra que, sem a deduplicação
 do fisco pelo Id da DPS, isso daria duas notas: a garantia da emissão depende
-dessa hipótese externa, que o modelo não prova.
+dessa hipótese externa, que o modelo não prova. Como a deduplicação sozinha
+manteria `AtMostOneEffect` verde, `broken-resend-without-consult` pula a
+consulta mantendo a deduplicação e confere a regra da consulta em si.
 
 ## Limites e hipóteses
 
@@ -101,12 +107,16 @@ dessa hipótese externa, que o modelo não prova.
   pode chegar à fonte a qualquer momento, inclusive depois de outra geração;
   qualquer pausa (pessoa, acesso, certificado, gate) pode ocorrer em qualquer
   estado não terminal e não pausado.
-- **Contrato dos adaptadores**: `transient` só quando o adaptador prova que
-  a requisição não chegou (o modelo a descarta); `definitive` é recusa da
-  fonte, sem efeito; `success` só com o efeito aplicado; `uncertain` em
-  qualquer caso. `abandonBeforeEffect` só é chamado antes do envio; a recusa
-  por `effectAt` é a defesa quando o domínio erra depois de
-  `certificateUse.complete`.
+- **Contrato dos adaptadores**: no protocolo genérico, `transient` só quando
+  o adaptador prova que a requisição não chegou (o modelo a descarta). A
+  emissão classifica 429, 5xx, 401 e 403 como `transient`
+  (`packages/fiscal-nfse/src/nacional.ts`), o que não prova ausência: ali a
+  requisição continua podendo chegar, e a segurança vem da consulta antes do
+  reenvio e da deduplicação do fisco. `definitive` é recusa da fonte, sem
+  efeito; `success` só com o efeito aplicado; `uncertain` em qualquer caso.
+  `abandonBeforeEffect` só é chamado antes do envio (na emissão, por
+  `pauseRevoked`, incerto quando já houve submissão); a recusa por `effectAt`
+  é a defesa quando o domínio erra depois de `certificateUse.complete`.
 - **Fora do modelo**: o desfecho `wait` (`waitOperation`, nada enviado, não
   gasta orçamento; excluído para a exploração terminar), `markSubmitted`
   bloqueado (vira `uncertain` sem envio), `onSucceeded`, checkpoint do
@@ -124,7 +134,7 @@ dessa hipótese externa, que o modelo não prova.
 | `MarkEffect` | `markEffectSent`, chamado por `certificateUse.complete` |
 | `Land` | a fonte externa aplicando a requisição |
 | `RecordOutcome` | `operations.recordOutcome` (com `retryOperation`) |
-| `Abandon` | `abandonBeforeEffect` |
+| `Abandon` | `abandonBeforeEffect`; na emissão, por `issuanceProcessing.pauseRevoked` |
 | `Checkpoint`, `Publish` | `operations.checkpoint`, `operations.publish` |
 | `Crash` | a action do worker que lança ou some |
 | `LeaseExpire` | o relógio passando de `leaseUntil` |
@@ -139,14 +149,19 @@ espaços colapsados) na revisão `reviewedCommit`, conferida contra o modelo.
 ## Correspondência com o código
 
 `broken-no-reconciliation-*` corresponde a tirar `|| op.stage === "calling"`
-de `recover` em `platform/convex/operations.ts`. Na revisão `039fe6bf`, essa
+de `recover` em `platform/convex/operations.ts`, e só dali: a pausa continua
+marcando `calling` como incerto. Na revisão `039fe6bf`, essa
 mesma quebra no código, feita numa cópia descartável, reprovou 2 testes de
 `operations.test.ts` ("retoma após falha na etapa calling sem duplicar
 documento/resultado/uso" e "falha transitória e ausência na reconciliação
 nunca liberam nova execução") e 6 sementes de
-`operationInterleaving.test.ts`. O contraexemplo do TLC é a mesma ordem:
-claim, `beginEffect`, lease vence, o envio sai e chega, a recuperação volta a
-`retry_wait` sem incerteza, outro worker reivindica e reenvia.
+`operationInterleaving.test.ts`. Os contraexemplos do TLC seguem essa ordem:
+claim, `beginEffect`, o worker cai ou a lease vence durante o envio, a
+recuperação volta a `retry_wait` sem incerteza e outro worker reivindica como
+executor; em `-effect`, a requisição antiga chega e o reenvio também.
+
+`broken-resend-without-consult` corresponde a tirar a consulta por Id da DPS
+de `runIssue` quando `submissions > 0`.
 
 `broken-abandon-after-effect` corresponde à recusa de `abandonBeforeEffect`
 depois de `effectAt`, provada no código por `certificates.test.ts`.

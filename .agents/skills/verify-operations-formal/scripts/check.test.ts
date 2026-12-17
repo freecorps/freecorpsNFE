@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { classify, configNames, expectations } from "./check.mjs";
+import { classify, configNames, expectations, selectConfigs } from "./check.mjs";
 
 const clean = [
   "Model checking completed. No error has been found.",
@@ -37,6 +37,16 @@ describe("check.mjs do modelo de operações", () => {
     const deadlock = classify({ output: "Error: Deadlock reached.", exit: 11 }, "AtMostOneEffect");
     expect(deadlock).toMatchObject({ ok: false, outcome: "deadlock" });
     expect(classify({ output: "", exit: null }, null).ok).toBe(false);
+    // A mensagem de violação sem o código 12 (processo morto, saída truncada) não basta.
+    const killed = classify({ output: violation("AtMostOneEffect"), exit: null }, "AtMostOneEffect");
+    expect(killed.ok).toBe(false);
+  });
+
+  it("recusa seleção vazia ou desconhecida em vez de aprovar sem rodar", () => {
+    expect(() => selectConfigs([])).toThrow("--only sem configuração");
+    expect(() => selectConfigs(["main", "nada"])).toThrow("configuração desconhecida: nada");
+    expect(selectConfigs(["main"])).toEqual(["main"]);
+    expect(selectConfigs(null)).toEqual(Object.keys(expectations));
   });
 
   it("cada configuração do modelo tem desfecho esperado, e cada esperado tem configuração", () => {

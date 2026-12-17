@@ -15,7 +15,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const TLC_URL = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar";
@@ -32,6 +32,7 @@ export const expectations = {
   "broken-no-reconciliation-effect": "AtMostOneEffect",
   "broken-no-reconciliation-execute": "NoExecuteWhileOwed",
   "broken-resend-without-dedup": "AtMostOneEffect",
+  "broken-resend-without-consult": "NoResendWithoutConsult",
   "broken-abandon-after-effect": "AtMostOneEffect",
   "reach-success-by-reconciliation": "NoSuccessByReconciliation",
   "reach-manual-reconciliation": "NoManualReconciliation",
@@ -43,6 +44,19 @@ export function configNames() {
     .filter((file) => file.endsWith(".cfg"))
     .map((file) => file.slice(0, -4))
     .sort();
+}
+
+/**
+ * Configurações a rodar: todas, ou as de `--only`. Seleção vazia ou desconhecida é erro, para
+ * que nenhuma execução termine aprovada sem ter rodado o TLC.
+ * @param {string[] | null} only
+ */
+export function selectConfigs(only) {
+  const names = only ?? Object.keys(expectations);
+  if (!names.length) throw new Error("--only sem configuração; veja --help");
+  const unknown = names.filter((name) => !(name in expectations));
+  if (unknown.length) throw new Error(`configuração desconhecida: ${unknown.join(", ")}`);
+  return names;
 }
 
 /**
@@ -59,7 +73,8 @@ export function classify({ output, exit }, expected) {
   );
   const found = violated.length ? `violated:${violated.join(",")}` : /^Error: Deadlock reached/m.test(output) ? "deadlock" : null;
   const clean = exit === 0 && /Model checking completed\. No error has been found\./.test(output);
-  const ok = expected === null ? clean : exit !== 0 && violated.length === 1 && violated[0] === expected;
+  // 12 é o código de saída do TLC para violação de invariante (EC.ExitStatus.VIOLATION_SAFETY).
+  const ok = expected === null ? clean : exit === 12 && violated.length === 1 && violated[0] === expected;
   const outcome = clean ? "no-error" : (found ?? `failed:exit-${exit}`);
   return { ok, outcome, states: states === undefined ? null : Number(states) };
 }
@@ -70,8 +85,10 @@ function sha256(file) {
 
 async function ensureJar(given) {
   if (given) {
-    if (sha256(given) !== TLC_SHA256) throw new Error(`checksum divergente em ${given}; não execute o arquivo`);
-    return given;
+    // Absoluto: o Java roda com outra pasta de trabalho.
+    const jar = resolve(given);
+    if (sha256(jar) !== TLC_SHA256) throw new Error(`checksum divergente em ${jar}; não execute o arquivo`);
+    return jar;
   }
   const dir = join(tmpdir(), "fnfe-tla2tools-1.7.4");
   const jar = join(dir, "tla2tools.jar");
@@ -131,9 +148,7 @@ async function main() {
     );
     return 0;
   }
-  const names = args.only ?? Object.keys(expectations);
-  const unknown = names.filter((name) => !(name in expectations));
-  if (unknown.length) throw new Error(`configuração desconhecida: ${unknown.join(", ")}`);
+  const names = selectConfigs(args.only);
   const jar = await ensureJar(args.jar);
   const root = mkdtempSync(join(tmpdir(), "fnfe-operations-formal-"));
   const results = [];

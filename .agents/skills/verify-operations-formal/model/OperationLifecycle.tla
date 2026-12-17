@@ -8,7 +8,7 @@
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Workers, MaxAttempts, MaxRecoveries, HasReconciler, Adapter,
-          RequireReconciliation, SourceDedup, GuardAbandon
+          RequireReconciliation, SourceDedup, ConsultBeforeResend, GuardAbandon
 
 ASSUME Adapter \in {"generic", "issuance"}
 
@@ -21,13 +21,13 @@ VARIABLES state, stage, gen, fence, leaseValid, uncertain, attempts, maxAttempts
           recoveries, submissions,
           pc, tok, mode, req, reply, marked,
           inflight, landed, effects, nextReq,
-          owed, blindSend, executedWhileOwed
+          owed, blindSend, executedWhileOwed, resendWithoutConsult
 
 opVars == <<state, stage, gen, fence, leaseValid, uncertain, attempts, maxAttempts,
             recoveries, submissions>>
 wVars == <<pc, tok, mode, req, reply, marked>>
 srcVars == <<inflight, landed, effects, nextReq>>
-histVars == <<owed, blindSend, executedWhileOwed>>
+histVars == <<owed, blindSend, executedWhileOwed, resendWithoutConsult>>
 vars == <<opVars, wVars, srcVars, histVars>>
 
 Init ==
@@ -39,6 +39,7 @@ Init ==
   /\ reply = [w \in Workers |-> "none"] /\ marked = [w \in Workers |-> FALSE]
   /\ inflight = {} /\ landed = {} /\ effects = 0 /\ nextReq = 1
   /\ owed = FALSE /\ blindSend = FALSE /\ executedWhileOwed = FALSE
+  /\ resendWithoutConsult = FALSE
 
 \* activeClaim (lib/operationCore.ts): generation, fence, running and a live lease.
 Active(w) == state = "running" /\ tok[w] = <<gen, fence>> /\ leaseValid
@@ -50,7 +51,7 @@ LeavesCallingUnsettled == owed' = (owed \/ stage = "calling")
 \* pauseOperation (lib/operationCore.ts): a pause during `calling` keeps the effect uncertain.
 PauseOp ==
   /\ state' = "paused" /\ gen' = gen + 1 /\ leaseValid' = FALSE
-  /\ uncertain' = (uncertain \/ (RequireReconciliation /\ stage = "calling"))
+  /\ uncertain' = (uncertain \/ stage = "calling")
   /\ UNCHANGED <<stage, fence, attempts, recoveries, submissions>>
 
 \* retryOperation (lib/operationCore.ts), with `max` the attempt limit in force.
@@ -87,7 +88,7 @@ Claim(w) ==
           /\ marked' = [marked EXCEPT ![w] = FALSE]
           /\ executedWhileOwed' = (executedWhileOwed \/ (~resume /\ ~uncertain /\ owed))
           /\ UNCHANGED <<stage, gen, uncertain, maxAttempts, recoveries, submissions,
-                         srcVars, owed, blindSend>>
+                         srcVars, owed, blindSend, resendWithoutConsult>>
 
 \* operations.beginEffect: ready -> calling under the active claim.
 BeginEffect(w) ==
@@ -106,7 +107,8 @@ Send(w) ==
   /\ req' = [req EXCEPT ![w] = nextReq]
   /\ blindSend' = (blindSend \/ (Adapter = "generic" /\ (inflight /= {} \/ effects > 0)))
   /\ Goto(w, "wait")
-  /\ UNCHANGED <<opVars, tok, mode, reply, marked, landed, effects, owed, executedWhileOwed>>
+  /\ UNCHANGED <<opVars, tok, mode, reply, marked, landed, effects, owed, executedWhileOwed,
+                 resendWithoutConsult>>
 
 \* Executor or reconciler action (operationWorker.run calls one; never atomic with a mutation).
 \* generic: the executor sends; the reconciler only consults (OPERATIONS.md, "absent").
@@ -124,10 +126,11 @@ Act(w) ==
                 \/ Answer(w, "uncertain")
                 \/ Answer(w, "transient")
      \/ /\ Adapter = "issuance"
-        /\ IF submissions = 0
+        /\ IF submissions = 0 \/ ~ConsultBeforeResend
            THEN Goto(w, "mark") /\ UNCHANGED reply
            ELSE \/ effects > 0 /\ Answer(w, "success")
-                \/ effects = 0 /\ Goto(w, "mark") /\ UNCHANGED reply
+                \* "absent" here records the 404 that allows this attempt to resend.
+                \/ effects = 0 /\ Goto(w, "mark") /\ reply' = [reply EXCEPT ![w] = "absent"]
                 \/ Answer(w, "uncertain")
   /\ UNCHANGED <<opVars, tok, mode, req, marked, srcVars, histVars>>
 
@@ -136,10 +139,12 @@ MarkSubmitted(w) ==
   /\ pc[w] = "mark"
   /\ IF Active(w)
      THEN /\ submissions' = submissions + 1 /\ Goto(w, "send") /\ UNCHANGED reply
+          /\ resendWithoutConsult' =
+               (resendWithoutConsult \/ (submissions > 0 /\ reply[w] /= "absent"))
           /\ UNCHANGED <<state, stage, gen, fence, leaseValid, uncertain, attempts,
                          maxAttempts, recoveries>>
-     ELSE /\ Answer(w, "transient") /\ UNCHANGED opVars \* CHANGED: nothing left
-  /\ UNCHANGED <<tok, mode, req, marked, srcVars, histVars>>
+     ELSE /\ Answer(w, "transient") /\ UNCHANGED <<opVars, resendWithoutConsult>> \* CHANGED
+  /\ UNCHANGED <<tok, mode, req, marked, srcVars, owed, blindSend, executedWhileOwed>>
 
 \* markEffectSent, from certificateUse.complete: the request may have left.
 MarkEffect(w) ==
@@ -153,13 +158,17 @@ Land(r) ==
   /\ effects' = IF SourceDedup /\ effects > 0 THEN effects ELSE effects + 1
   /\ UNCHANGED <<opVars, wVars, nextReq, histVars>>
 
-\* What the adapter answers about the request it sent.
+\* What the adapter answers about the request it sent. A generic `transient` is the adapter
+\* proving the request never reached the source; the issuance maps 429, 5xx, 401 and 403 to
+\* `transient` (fiscal-nfse nacional.ts), which proves nothing, so its request stays in flight.
 Respond(w) ==
   /\ pc[w] = "wait"
   /\ LET r == req[w] IN
      \/ /\ r \in landed /\ Answer(w, "success") /\ UNCHANGED inflight
      \/ /\ r \in inflight /\ Answer(w, "definitive") /\ inflight' = inflight \ {r}
-     \/ /\ r \in inflight /\ Answer(w, "transient") /\ inflight' = inflight \ {r}
+     \/ /\ Adapter = "generic" /\ r \in inflight /\ Answer(w, "transient")
+        /\ inflight' = inflight \ {r}
+     \/ /\ Adapter = "issuance" /\ Answer(w, "transient") /\ UNCHANGED inflight
      \/ /\ Answer(w, "uncertain") /\ UNCHANGED inflight
   /\ UNCHANGED <<opVars, tok, mode, req, marked, landed, effects, nextReq, histVars>>
 
@@ -186,16 +195,19 @@ RecordOutcome(w) ==
                  /\ RetryOp(TRUE, maxAttempts) /\ Idle(w) /\ owed' = TRUE
                  /\ UNCHANGED maxAttempts
      ELSE /\ Idle(w) /\ UNCHANGED <<opVars, owed>>
-  /\ UNCHANGED <<tok, mode, req, reply, marked, srcVars, blindSend, executedWhileOwed>>
+  /\ UNCHANGED <<tok, mode, req, reply, marked, srcVars, blindSend, executedWhileOwed,
+                 resendWithoutConsult>>
 
 \* abandonBeforeEffect: the domain gives up before its request. GuardAbandon is the
-\* `effectAt` refusal; without it, an attempt whose request may have left can rewind.
+\* `effectAt` refusal; without it, an attempt whose request may have left can rewind. The
+\* issuance abandons through pauseRevoked, uncertain when an earlier submission exists.
 Abandon(w) ==
   /\ \/ pc[w] \in {"act", "mark"}
      \/ ~GuardAbandon /\ pc[w] = "wait" /\ marked[w]
   /\ Active(w) /\ stage \in {"ready", "calling"}
   /\ state' = "paused" /\ gen' = gen + 1 /\ leaseValid' = FALSE /\ stage' = "ready"
-  /\ UNCHANGED <<uncertain, fence, attempts, maxAttempts, recoveries, submissions>>
+  /\ uncertain' = (uncertain \/ (Adapter = "issuance" /\ submissions > 0))
+  /\ UNCHANGED <<fence, attempts, maxAttempts, recoveries, submissions>>
   /\ Idle(w) /\ UNCHANGED <<tok, mode, req, reply, marked, srcVars, histVars>>
 
 \* operations.checkpoint and operations.publish.
@@ -230,18 +242,21 @@ LeaseExpire ==
 
 \* recover (operations.ts), reached by recoverOne, the recoverBatch sweep and onComplete:
 \* a running attempt past its lease, or a waiting one whose pool job finished or never existed.
+\* RequireReconciliation = FALSE models losing `|| op.stage === "calling"` here, and only here.
 Recover ==
   /\ \/ state = "running" /\ ~leaseValid
      \/ state \in Claimable
   /\ RetryOp(uncertain \/ (RequireReconciliation /\ stage = "calling"), maxAttempts)
   /\ LeavesCallingUnsettled
-  /\ UNCHANGED <<maxAttempts, wVars, srcVars, blindSend, executedWhileOwed>>
+  /\ UNCHANGED <<maxAttempts, wVars, srcVars, blindSend, executedWhileOwed,
+                 resendWithoutConsult>>
 
 \* controlOperation pause, and the pauses for lost access, certificate or gate.
 Pause ==
   /\ state \notin Terminal \cup {"paused"}
   /\ PauseOp /\ LeavesCallingUnsettled
-  /\ UNCHANGED <<maxAttempts, wVars, srcVars, blindSend, executedWhileOwed>>
+  /\ UNCHANGED <<maxAttempts, wVars, srcVars, blindSend, executedWhileOwed,
+                 resendWithoutConsult>>
 
 Exhausted == attempts >= maxAttempts /\ stage \notin {"response", "checkpoint"}
 CanResume ==
@@ -284,6 +299,7 @@ TypeOK ==
 AtMostOneEffect == effects <= 1
 NoBlindExecute == ~blindSend
 NoExecuteWhileOwed == ~executedWhileOwed
+NoResendWithoutConsult == ~resendWithoutConsult
 SucceededHasEffect == state = "succeeded" => effects >= 1
 TerminalIsFinal == [][(state \in Terminal) => (state' = state)]_vars
 

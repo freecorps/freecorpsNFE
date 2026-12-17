@@ -134,6 +134,12 @@
       "sha256": "5b2ba88b750ba5c05d32441e2b9d4a2a75a722bc266140f504cbf7a4eef8ddb3"
     },
     {
+      "file": "platform/convex/issuanceProcessing.ts",
+      "name": "pauseRevoked",
+      "actions": ["Abandon"],
+      "sha256": "b97fb3b8cba565153bc9c145f27174c8d83176c321ed57a351babf4479fe7c4d"
+    },
+    {
       "file": "platform/convex/certificateUse.ts",
       "name": "complete",
       "actions": ["MarkEffect"],

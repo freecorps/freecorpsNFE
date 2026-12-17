@@ -84,13 +84,13 @@ stateDiagram-v2
     queued --> running: claim autorizado
     retry_wait --> running: claim na janela
     reconciling --> running: claim do reconciliador
-    queued --> paused: claim com tentativas esgotadas ou pausa
+    queued --> paused: pausa
     retry_wait --> paused: claim com tentativas esgotadas ou pausa
     reconciling --> paused: claim com tentativas esgotadas ou pausa
     queued --> retry_wait: recuperação de job perdido
     running --> succeeded: resposta, checkpoint e publicação
     running --> failed: recusa definitiva
-    running --> retry_wait: falha transitória comprovada ou lease perdida antes de calling
+    running --> retry_wait: falha transitória ou lease perdida antes de calling
     running --> reconciling: efeito incerto, ausência observada ou lease perdida em calling
     running --> paused: orçamento esgotado, sem reconciliador, abandono ou pausa
     paused --> retry_wait: retomada sem incerteza
@@ -102,8 +102,9 @@ stateDiagram-v2
 `retry_wait` e `reconciling` também voltam a si mesmos quando a recuperação
 encontra o job do pool perdido, sem setas próprias no desenho. Uma operação em
 `running` com resposta ou checkpoint gravado e lease perdida volta a
-`retry_wait` (ou `reconciling`, se já era incerta) e retoma do estágio
-gravado, sem repetir a chamada externa.
+`retry_wait`, pois a resposta gravada encerrou a incerteza, e retoma do
+estágio gravado, sem repetir a chamada externa. Uma falha transitória de uma
+operação já incerta volta a `reconciling`, não a `retry_wait`.
 
 Cada claim recebe generation + fence e lease de 60 segundos. Todas as
 gravações de resultado exigem a geração e o fence atuais, estado running
@@ -496,10 +497,12 @@ reconciliação, o TLC acha a duplicação: a requisição chega depois da lease
 vencida, a recuperação volta a `retry_wait` e outro worker reenvia. A mesma
 quebra no código reprova `operations.test.ts` e `operationInterleaving.test.ts`.
 
-O reenvio da emissão NFS-e depois de a consulta não achar a DPS
-([ISSUANCE.md](ISSUANCE.md)) só não duplica porque o fisco deduplica pelo Id
-da DPS: uma requisição anterior pode chegar depois da consulta. O modelo
-mostra a duplicação sem essa deduplicação e a trata como hipótese externa.
+Na emissão NFS-e ([ISSUANCE.md](ISSUANCE.md)), com submissão registrada,
+toda tentativa consulta a DPS antes de reenviar, e o modelo confere essa
+consulta. Uma falha transitória do fisco (429, 5xx) não prova que a DPS não
+chegou, e uma requisição anterior pode chegar depois da consulta: o reenvio
+só não duplica porque o fisco deduplica pelo Id da DPS. O modelo mostra a
+duplicação sem essa deduplicação e a trata como hipótese externa.
 
 Roda localmente com
 `node .agents/skills/verify-operations-formal/scripts/check.mjs` (Java 11+).
