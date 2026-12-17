@@ -116,19 +116,18 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.fig-rack .rk-pulse {
+.fig-rack .rk-glow {
   filter: url(#iso-glow);
 }
-.fig-rack .rk-dash {
+.fig-rack .rk-box {
   fill: none;
+}
+.fig-rack .rk-glow line {
   stroke: var(--glow-hi);
+  stroke-width: 2.4;
   stroke-linecap: round;
 }
-/* Still, a pulse sits halfway along the cable. */
-.fig-rack .rk-up .rk-dash {
-  transform: translateX(55px);
-}
-.fig-rack .rk-down {
+.fig-rack .rk-down .rk-dash {
   opacity: 0;
 }
 
@@ -181,16 +180,16 @@
   .fig-rack:not(.open) .rk-lock-on {
     animation: rk-lock 8s steps(1, end) infinite;
   }
-  .fig-rack:not(.open) .rk-pulse {
-    animation: rk-pulse-on 8s linear infinite;
+  .fig-rack:not(.open) .rk-up .rk-dash {
+    animation:
+      rk-pulse 8s linear infinite,
+      rk-pulse-on 8s linear infinite;
   }
-  .fig-rack:not(.open) .rk-dash {
-    animation: rk-pulse 8s linear infinite;
-  }
-  /* The answer runs 18% behind. */
-  .fig-rack .rk-pulse.rk-down,
-  .fig-rack .rk-down .rk-dash {
-    animation-delay: -6.56s;
+  /* The answer rides the same corners backwards, from 70 to 82%. */
+  .fig-rack:not(.open) .rk-down .rk-dash {
+    animation:
+      rk-pulse 8s linear -5.2047s infinite reverse,
+      rk-back-on 8s linear infinite;
   }
   .fig-rack.open .rk-pulse {
     opacity: 0;
@@ -329,15 +328,46 @@
     opacity: 0;
   }
 }
-/* In hundredths of the cable (run in kit.ts). */
+/* The dash runs the cable at 102 hundredths per 12% (52 to 64%) on to 110:
+   pulseAt in rack.ts at every other corner. Regenerate if the cable moves. */
 @keyframes rk-pulse {
   0%,
   52% {
-    transform: translateX(0);
+    transform: translate(123.14px, 89.56px) rotate(30deg) scaleX(0);
   }
-  64%,
+  53.18% {
+    transform: translate(129.27px, 93.24px) rotate(31deg) scaleX(1);
+  }
+  53.68% {
+    transform: translate(131.73px, 95.03px) rotate(33.6deg) scaleX(1);
+  }
+  54.95% {
+    transform: translate(137.49px, 100.21px) rotate(42.1deg) scaleX(1);
+  }
+  56.12% {
+    transform: translate(142px, 105.72px) rotate(50.7deg) scaleX(1);
+  }
+  57.24% {
+    transform: translate(145.41px, 111.6px) rotate(59.6deg) scaleX(1);
+  }
+  58.35% {
+    transform: translate(147.85px, 117.88px) rotate(68.4deg) scaleX(1);
+  }
+  59.49% {
+    transform: translate(149.47px, 124.6px) rotate(76.3deg) scaleX(1);
+  }
+  60.68% {
+    transform: translate(150.41px, 131.8px) rotate(82.6deg) scaleX(1);
+  }
+  61.95% {
+    transform: translate(150.81px, 139.5px) rotate(87.1deg) scaleX(1);
+  }
+  63.76% {
+    transform: translate(150.86px, 150.56px) rotate(90deg) scaleX(1);
+  }
+  64.94%,
   100% {
-    transform: translateX(102px);
+    transform: translate(150.86px, 150.56px) rotate(90deg) scaleX(0);
   }
 }
 @keyframes rk-pulse-on {
@@ -350,6 +380,20 @@
     opacity: 1;
   }
   64%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes rk-back-on {
+  0%,
+  70% {
+    opacity: 0;
+  }
+  71%,
+  81% {
+    opacity: 1;
+  }
+  82%,
   100% {
     opacity: 0;
   }

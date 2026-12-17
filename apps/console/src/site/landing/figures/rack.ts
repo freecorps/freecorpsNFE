@@ -1,4 +1,4 @@
-import { frame, plate, run, runScale, type Figure, type Point } from "./kit.ts";
+import { frame, plate, runScale, type Figure, type Point } from "./kit.ts";
 
 // Self-hosting: a server rack, front panel toward the viewer, cabled to the
 // certificate vault beside it. LEDs blink with disk and link activity; the
@@ -30,11 +30,22 @@ const f = (v: number) => Number(v.toFixed(2));
 const blink = (i: number) => `rk-b${i % 4} rk-o${(i * 7) % 3}`;
 
 // An activity LED blinks as a lit copy over it that turns on and off by
-// opacity (rack.css), so its fill never animates (#695).
-function led(x: number, y: number, w: number, h: number, i: number, steady = false) {
+// opacity, so its fill never animates (#695). The copies of the LEDs that
+// blink alike share one group, `lit` (keyed by pattern), and only the group
+// animates: every animated element costs Chrome a layer and a style pass.
+function led(
+  lit: Record<string, string>,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  i: number,
+  steady = false,
+) {
   const at = `x="${f(x)}" y="${f(y)}" width="${w}" height="${h}" rx="0.3"`;
   if (steady) return `<rect class="led hot" ${at}/>`;
-  return `<rect class="led hot rk-blink" ${at}/><rect class="led hot rk-on ${blink(i)}" ${at}/>`;
+  lit[blink(i)] = (lit[blink(i)] ?? "") + `<rect class="led hot" ${at}/>`;
+  return `<rect class="led hot rk-blink" ${at}/>`;
 }
 
 function vents(x0: number, x1: number, y0: number, y1: number, step = 1.8) {
@@ -61,6 +72,7 @@ function rackFront() {
     s += `<circle class="rk-hole" cx="6" cy="${f(v)}" r="0.45"/><circle class="rk-hole" cx="56" cy="${f(v)}" r="0.45"/>`;
   let v = 7;
   let n = 0;
+  const lit: Record<string, string> = {};
 
   // Patch panel: twelve ports in two groups.
   s += chassis(v, 1);
@@ -85,18 +97,20 @@ function rackFront() {
     const x = 10.5 + i * 2.55;
     sw.push(x + 0.9);
     s += `<rect class="recess" x="${f(x)}" y="${v + 3}" width="1.8" height="2.3" rx="0.2"/>`;
-    s += led(x + 0.3, v + 1.3, 1.2, 0.8, n++);
+    s += led(lit, x + 0.3, v + 1.3, 1.2, 0.8, n++);
   }
-  s += led(52, v + 3, 1.2, 1.2, 0, true);
+  s += led(lit, 52, v + 3, 1.2, 1.2, 0, true);
   const vSwitch = v;
   v += U;
 
-  // Patch cords: short straight drops from the panel into the switch.
+  // Patch cords: short straight drops from the panel into the switch. They
+  // cross the switch LEDs, so they go on last, over the lit copies.
+  let cords = "";
   for (const p of [0, 2, 3, 5, 6, 8, 9, 11]) {
     const x = patch[p]!;
     const j = sw.reduce((b, c, i) => (Math.abs(c - x) < Math.abs(sw[b]! - x) ? i : b), 0);
     const x2 = sw[j]!;
-    s += `<path class="rk-cord" d="M${f(x)} ${vPatch + 4.8}C${f(x)} ${vPatch + 9} ${f(x2)} ${vSwitch - 1} ${f(x2)} ${vSwitch + 3}"/>`;
+    cords += `<path class="rk-cord" d="M${f(x)} ${vPatch + 4.8}C${f(x)} ${vPatch + 9} ${f(x2)} ${vSwitch - 1} ${f(x2)} ${vSwitch + 3}"/>`;
   }
 
   // Blank panel with a vent.
@@ -111,10 +125,10 @@ function rackFront() {
       const x = 13 + i * 3.9;
       s += `<rect class="recess" x="${f(x)}" y="${v + 1.6}" width="3.3" height="10.8" rx="0.3"/>`;
       s += `<line class="detail" x1="${f(x + 0.8)}" y1="${v + 3}" x2="${f(x + 2.5)}" y2="${v + 3}"/>`;
-      s += led(x + 1.15, v + 10.4, 1, 1, n++);
+      s += led(lit, x + 1.15, v + 10.4, 1, 1, n++);
     }
     s += `<rect class="led hot" x="46.4" y="${v + 2}" width="1.6" height="1.6" rx="0.8"/>`;
-    s += led(49.4, v + 2, 1.6, 1.6, n++);
+    s += led(lit, 49.4, v + 2, 1.6, 1.6, n++);
     s += vents(46.4, 53, v + 5.5, v + 12, 1.65);
     v += 2 * U;
   }
@@ -125,10 +139,10 @@ function rackFront() {
     for (let i = 0; i < 4; i++) {
       const x = 11 + i * 8.4;
       s += `<rect class="recess" x="${f(x)}" y="${v + 1.6}" width="7.6" height="3.8" rx="0.3"/>`;
-      s += led(x + 5.6, v + 3, 1, 1, n++);
+      s += led(lit, x + 5.6, v + 3, 1, 1, n++);
     }
     s += `<rect class="led hot" x="46.4" y="${v + 2.8}" width="1.4" height="1.4" rx="0.7"/>`;
-    s += led(49.4, v + 2.8, 1.4, 1.4, n++);
+    s += led(lit, 49.4, v + 2.8, 1.4, 1.4, n++);
     v += U;
   }
 
@@ -139,7 +153,7 @@ function rackFront() {
       const x = 10.5 + i * 7;
       const y = v + 1.6 + r * 5.6;
       s += `<rect class="recess" x="${f(x)}" y="${f(y)}" width="6.3" height="4.8" rx="0.3"/>`;
-      s += led(x + 4.6, y + 1.8, 1, 1, n++);
+      s += led(lit, x + 4.6, y + 1.8, 1, 1, n++);
     }
   s += vents(53, 53, v + 2, v + 12);
   v += 2 * U;
@@ -160,7 +174,8 @@ function rackFront() {
     `<rect class="led hot" x="38.4" y="${v + 4}" width="1.6" height="1.6" rx="0.8"/>` +
     `<rect class="led" x="41.8" y="${v + 4}" width="1.6" height="1.6" rx="0.8"/>` +
     vents(35, 52, v + 8, v + 18.5, 1.7);
-  return s;
+  for (const [cls, copies] of Object.entries(lit)) s += `<g class="rk-on ${cls}">${copies}</g>`;
+  return s + cords;
 }
 
 export function rack(): Figure {
@@ -326,19 +341,48 @@ export function rack(): Figure {
   );
   s += `<g class="rk-vault">${vg.join("")}</g>`;
 
-  // The cable and the data pulses it carries. Each pulse is a 10-hundredths
-  // dash that rides the cable by transform (see run()): the line holds three
-  // dashes a hundred apart, so as one leaves the far end the next enters, as
-  // the dash pattern of the stroke it replaces did. The glow filter sits on
-  // the group, outside the clips, so the clip at the ends keeps it.
+  // The cable and the data pulses it carries. Each pulse is one dash, 10
+  // hundredths of the cable long, that rides it by transform alone (#695):
+  // rack.css moves it through the cable's corners (pulseAt). No clip: the dash
+  // shortens against the glands by scaleX instead, since a clip around a
+  // moving part costs Chrome a full relayerize every frame. Its glow filter
+  // sits on a still group inside the moving one, for the same reason; the
+  // invisible box gives the filter region the height a flat line lacks.
   s += k.path(cable, "rk-cable-under");
   s += k.path(cable, "rk-cable");
   const line = cable.map((p) => k.P(...p));
-  const unit = runScale(line);
-  const dash = `<line class="rk-dash" x1="-110" y1="0" x2="100" y2="0" stroke-width="${n(2.4 / unit)}" stroke-dasharray="10 90"/>`;
-  s += `<g class="rk-pulse rk-up">${run("rack-up", line, dash, 1.2, true)}</g>`;
-  s += `<g class="rk-pulse rk-down">${run("rack-down", line.slice().reverse(), dash, 1.2, true)}</g>`;
+  const len = n(10 * runScale(line));
+  const pulse = (cls: string) =>
+    `<g class="rk-pulse ${cls}"><g class="rk-dash" transform="${pulseAt(line, 55)}"><g class="rk-glow">` +
+    `<rect class="rk-box" x="${-len - 12}" y="-12" width="${len + 24}" height="24"/>` +
+    `<line x1="${-len}" y1="0" x2="0" y2="0"/></g></g></g>`;
+  // Still, the request sits halfway: its dash from 45 to 55.
+  s += pulse("rk-up") + pulse("rk-down");
   return { name: "rack", svg: s, viewBox: k.viewBox };
 }
 
 const n = (v: number) => Number(v.toFixed(3));
+
+// The dash whose head is h hundredths along the run, as the transform
+// rack.css gives it at the run's corners: the visible stretch, from h - 10 to h
+// cut to the run, scaled along the chord from its tail to its head, which sits
+// at the transform's origin.
+function pulseAt(pts: [number, number][], h: number) {
+  const lens = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i]![0], p[1] - pts[i]![1]));
+  const unit = lens.reduce((a, b) => a + b, 0) / 100;
+  const at = (t: number): [number, number] => {
+    let d = t * unit;
+    let i = 0;
+    while (i < lens.length - 1 && d > lens[i]!) d -= lens[i++]!;
+    const [ax, ay] = pts[i]!;
+    const [bx, by] = pts[i + 1]!;
+    const r = d / lens[i]!;
+    return [ax + (bx - ax) * r, ay + (by - ay) * r];
+  };
+  const head = Math.min(h, 100);
+  const tail = Math.max(h - 10, 0);
+  const [x, y] = at(head);
+  const [tx, ty] = at(tail);
+  const deg = (Math.atan2(y - ty, x - tx) * 180) / Math.PI;
+  return `translate(${n(x)} ${n(y)}) rotate(${n(deg)}) scale(${n((head - tail) / 10)} 1)`;
+}
