@@ -53,11 +53,9 @@ export const consumedDocumentation = [
   "docs/v1.0/**",
   // Termos arquivados, lidos pelos testes do console por hash.
   "docs/termos/**",
-  // Skills: os atalhos de .claude/skills copiam o frontmatter delas, e
-  // scripts/sync-claude-skills.mjs lê cada entrada de .agents/skills.
+  // Skills: scripts/repo/commands.test.ts lê cada SKILL.md.
   ".agents/skills/*/SKILL.md",
   ".agents/skills/*.md",
-  ".claude/skills/**",
 ];
 
 const matches = (file, patterns) => patterns.some((pattern) => posix.matchesGlob(file, pattern));

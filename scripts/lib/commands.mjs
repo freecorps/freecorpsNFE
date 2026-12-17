@@ -444,11 +444,6 @@ export const routines = {
     "instalação própria",
     "CLI da instalação própria do operador (docs/operacao/instalacao-propria.md)",
   ],
-  "scripts/sync-claude-skills.mjs": [
-    "repositório",
-    "local",
-    "Regrava os atalhos de .claude/skills a partir de .agents/skills (.agents/README.md)",
-  ],
   "scripts/validation/prove-smoke-diagnostics.mjs": [
     "plataforma",
     "local",
