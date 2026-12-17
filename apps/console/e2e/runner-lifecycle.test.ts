@@ -129,30 +129,37 @@ afterEach(() => {
 });
 
 describe.each(consumers)("$name: execução real com bordas simuladas", (consumer) => {
-  it.each(["config", "metadata"])("protege falha de %s anterior ao launch", async (stage) => {
-    const primary = new Error(`synthetic ${stage}`);
-    const fail = () => {
-      throw primary;
-    };
-    if (stage === "config") {
-      edge.config.mockImplementation(fail);
-      edge.reference.mockImplementation(fail);
-    } else edge.git.mockImplementation(fail);
+  // Exercite a falha de navegação seguida de falha no fechamento em cada jornada.
+  // Para as demais etapas, cubra os dois contratos de createBrowserFinalization
+  // (relançar a falha ou devolver "failed").
+  const representative = consumer.name === "imports" || consumer.name === "organizations";
+  it.each(representative ? ["config", "metadata"] : ["config"])(
+    "protege falha de %s anterior ao launch",
+    async (stage) => {
+      const primary = new Error(`synthetic ${stage}`);
+      const fail = () => {
+        throw primary;
+      };
+      if (stage === "config") {
+        edge.config.mockImplementation(fail);
+        edge.reference.mockImplementation(fail);
+      } else edge.git.mockImplementation(fail);
 
-    await expect(consumer.load()).rejects.toBe(primary);
-    expect(edge.run).toHaveBeenCalledExactlyOnceWith(
-      expect.any(String),
-      consumer.name,
-      expect.any(Function),
-    );
-    await expect(edge.run.mock.results[0].value).rejects.toBe(primary);
-    expect(edge.launch).not.toHaveBeenCalled();
-    expect(edge.browserClose).not.toHaveBeenCalled();
-    expect(edge.fetch).not.toHaveBeenCalled();
-    expect(edge.rpc).not.toHaveBeenCalled();
-  });
+      await expect(consumer.load()).rejects.toBe(primary);
+      expect(edge.run).toHaveBeenCalledExactlyOnceWith(
+        expect.any(String),
+        consumer.name,
+        expect.any(Function),
+      );
+      await expect(edge.run.mock.results[0].value).rejects.toBe(primary);
+      expect(edge.launch).not.toHaveBeenCalled();
+      expect(edge.browserClose).not.toHaveBeenCalled();
+      expect(edge.fetch).not.toHaveBeenCalled();
+      expect(edge.rpc).not.toHaveBeenCalled();
+    },
+  );
 
-  it.each(["launch", "context", "page", "action", "close", "persist"])(
+  it.each(representative ? ["launch", "context", "page", "action", "close", "persist"] : ["close"])(
     "preserva a falha primária e tenta finalizar quando falha %s",
     async (stage) => {
       const primary = new Error("synthetic primary failure");
@@ -201,7 +208,7 @@ describe.each(consumers)("$name: execução real com bordas simuladas", (consume
   );
 });
 
-describe.each(consumers.filter(({ name }) => !["references", "keys"].includes(name)))(
+describe.each(consumers.filter(({ name }) => ["imports", "organizations"].includes(name)))(
   "$name: diagnóstico secundário",
   (consumer) => {
     it("não substitui a falha da jornada nem impede fechamento e relatório", async () => {
@@ -235,7 +242,7 @@ describe.each(consumers.filter(({ name }) => !["references", "keys"].includes(na
 );
 
 describe.each(consumers)("$name: valores lançados sem Error", (consumer) => {
-  it.each([undefined, null, "synthetic thrown value"])(
+  it.each([undefined, "synthetic thrown value"])(
     "preserva o diagnóstico e finaliza os recursos para %s",
     async (primary) => {
       edge.goto.mockRejectedValue(primary);

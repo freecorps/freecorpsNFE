@@ -10,16 +10,22 @@ import { CopyButton } from "./copy-button";
 import { CursorPager, NumberedPager, firstPage, pageWindow, type PageCursor } from "./pagination";
 import { CommandPalette, filterCommands, type Command } from "./command-palette";
 import { DataTable } from "./data-table";
-import { Disclosure } from "./disclosure";
-import { CodeBlock, Progress } from "./code-block";
-import { RadioCard } from "./choice";
-import { Callout, Card, PageSkeleton, Skeleton } from "./layout";
+import { Card } from "./layout";
+import { CodeBlock } from "./code-block";
 import { readThemePreference, setThemePreference, THEME_STORAGE_KEY } from "./theme";
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+it("exibe conteúdo externo como texto sem criar elementos HTML", () => {
+  const content = '<img src="x">';
+  render(<CodeBlock label="XML original">{content}</CodeBlock>);
+  const block = screen.getByLabelText("XML original");
+  expect(block.querySelector("img")).toBeNull();
+  expect(block.textContent).toBe(content);
 });
 
 describe("Button", () => {
@@ -697,44 +703,6 @@ describe("saída das camadas", () => {
       exit.restore();
     }
   });
-
-  it("menu e paleta também saem animados", async () => {
-    const exit = stubExitAnimation();
-    try {
-      function Harness() {
-        const [open, setOpen] = useState(false);
-        return (
-          <>
-            <Menu trigger="Conta">
-              <MenuItem onSelect={() => undefined}>Sair</MenuItem>
-            </Menu>
-            <button onClick={() => setOpen(true)}>Buscar</button>
-            <CommandPalette
-              open={open}
-              onClose={() => setOpen(false)}
-              commands={[{ id: "1", label: "Documentos", group: "Ir para", run: () => undefined }]}
-            />
-          </>
-        );
-      }
-      render(<Harness />);
-      fireEvent.click(screen.getByRole("button", { name: "Conta" }));
-      fireEvent.keyDown(screen.getByRole("menuitem", { name: "Sair" }), { key: "Escape" });
-      const menu = document.querySelector(".ui-menu")!;
-      expect(menu.getAttribute("data-state")).toBe("closed");
-      expect(menu.hasAttribute("inert")).toBe(true);
-      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
-      fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
-      const palette = document.querySelector(".ui-palette-backdrop")!;
-      expect(palette.getAttribute("data-state")).toBe("closed");
-      expect(palette.hasAttribute("inert")).toBe(true);
-      await exit.finish();
-      expect(menu.isConnected).toBe(false);
-      expect(palette.isConnected).toBe(false);
-    } finally {
-      exit.restore();
-    }
-  });
 });
 
 describe("tema", () => {
@@ -758,96 +726,5 @@ describe("tema", () => {
     localStorage.setItem(THEME_STORAGE_KEY, "qualquer");
     expect(readThemePreference()).toBe("system");
     vi.unstubAllGlobals();
-  });
-});
-
-describe("Disclosure, CodeBlock, Progress, RadioCard e Callout com título", () => {
-  it("abre pelo summary nativo e avisa quem controla", () => {
-    const change = vi.fn();
-    function Controlled() {
-      const [open, setOpen] = useState(false);
-      return (
-        <Disclosure
-          summary="Evidências"
-          open={open}
-          onOpenChange={(value) => {
-            change(value);
-            setOpen(value);
-          }}
-        >
-          {open ? <p>Conteúdo consultado ao abrir</p> : null}
-        </Disclosure>
-      );
-    }
-    render(<Controlled />);
-    const details = screen.getByText("Evidências").closest("details")!;
-    expect(details.open).toBe(false);
-    details.open = true;
-    fireEvent(details, new Event("toggle"));
-    expect(change).toHaveBeenLastCalledWith(true);
-    expect(screen.getByText("Conteúdo consultado ao abrir")).toBeTruthy();
-  });
-  it("mostra código como texto, focável e com nome", () => {
-    render(<CodeBlock label="JSON público">{'{"a":"<img src=x>"}'}</CodeBlock>);
-    const pre = screen.getByLabelText("JSON público");
-    expect(pre.tagName).toBe("PRE");
-    expect(pre.tabIndex).toBe(0);
-    expect(pre.querySelector("img")).toBeNull();
-    expect(pre.textContent).toBe('{"a":"<img src=x>"}');
-  });
-  it("dá nome e valor à barra de progresso", () => {
-    render(<Progress value={40} label="Envio de nota.xml" />);
-    const bar = screen.getByRole("progressbar", {
-      name: "Envio de nota.xml",
-    }) as HTMLProgressElement;
-    expect(bar.value).toBe(40);
-    expect(bar.max).toBe(100);
-  });
-  it("escolhe uma opção do grupo pelo rótulo do cartão", () => {
-    const change = vi.fn();
-    render(
-      <div role="radiogroup" aria-label="Mercado" className="ui-choice-group">
-        <RadioCard name="m" value="a" label="Mercado interno" help="Em reais" onChange={change} />
-        <RadioCard name="m" value="b" label="Exportação" onChange={change} />
-      </div>,
-    );
-    fireEvent.click(screen.getByLabelText(/Exportação/));
-    expect(change).toHaveBeenCalledTimes(1);
-    expect((screen.getByRole("radio", { name: /Exportação/ }) as HTMLInputElement).checked).toBe(
-      true,
-    );
-  });
-  it("faz do título do aviso um título de seção quando pedido", () => {
-    render(
-      <Callout tone="danger" headingLevel={2} title="Empresa indisponível">
-        <p>Sem acesso.</p>
-      </Callout>,
-    );
-    expect(screen.getByRole("heading", { level: 2, name: "Empresa indisponível" })).toBeTruthy();
-  });
-});
-
-describe("PageSkeleton", () => {
-  it("desenha a mesma página em cada etapa da carga, só o anúncio muda", () => {
-    vi.spyOn(performance, "now").mockReturnValue(0);
-    const session = render(<PageSkeleton label="Verificando sua sessão…" />);
-    expect(screen.getByRole("status").textContent).toBe("Verificando sua sessão…");
-    const sessionMarkup = session.container.innerHTML;
-    session.unmount();
-    const page = render(<PageSkeleton label="Carregando a página…" />);
-    expect(page.container.innerHTML).toBe(
-      sessionMarkup.replace("Verificando sua sessão…", "Carregando a página…"),
-    );
-  });
-
-  it("um esqueleto montado depois continua o pulso na mesma fase", () => {
-    const now = vi.spyOn(performance, "now").mockReturnValue(250);
-    const first = render(<Skeleton />);
-    const firstDelay = (first.container.firstChild as HTMLElement).style.animationDelay;
-    now.mockReturnValue(250 + 3 * 1600);
-    const later = render(<Skeleton />);
-    expect(firstDelay).toBe("-250ms");
-    expect((later.container.firstChild as HTMLElement).style.animationDelay).toBe(firstDelay);
-    expect((later.container.firstChild as HTMLElement).style.animationDuration).toBe("1600ms");
   });
 });

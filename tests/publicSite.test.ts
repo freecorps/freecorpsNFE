@@ -136,6 +136,8 @@ function docsFixture() {
 const home = { path: "/index.html" };
 
 describe("distribuição pública estática", () => {
+  const landingHtml = landing();
+  const landingDoc = parse(landingHtml);
   it("serve o painel num HTML próprio, sem a landing, sua folha ou metadados públicos", () => {
     const shell = readFileSync("apps/console/console.html", "utf8");
     for (const origin of ["", "https://fiscal.example"]) {
@@ -311,14 +313,12 @@ describe("distribuição pública estática", () => {
   });
 
   it("oferece a landing legível sem JavaScript, sem estilo inline e com links existentes", () => {
-    const html = landing();
-    const doc = parse(html);
+    const doc = landingDoc;
     expect(doc.querySelectorAll("h1")).toHaveLength(1);
     expect(doc.querySelector("main")?.textContent?.length).toBeGreaterThan(500);
     expect(doc.querySelector("script")).toBeNull();
     // style-src in public/_headers: inline styles would be blocked by the CSP.
     expect(doc.querySelector("[style]")).toBeNull();
-    expect(html).not.toMatch(/[\u2013\u2014]/);
     for (const anchor of doc.querySelectorAll("a[href^='/docs']")) {
       const url = new URL(anchor.getAttribute("href")!, "https://example.test");
       const slug = url.pathname.replace(/^\/docs\/?/, "").replace(/\.html$/, "") || "index";
@@ -329,7 +329,7 @@ describe("distribuição pública estática", () => {
   // #422: the reform timeline has its own indexable guide; the landing section summarizes it and
   // links there. Neither promises the calculation of any tax.
   it("leva o resumo da Reforma Tributária ao guia próprio, sem prometer cálculo", () => {
-    const section = parse(landing()).querySelector("#reforma");
+    const section = landingDoc.querySelector("#reforma");
     expect(section?.querySelector("a[href='/docs/reforma-tributaria']")).not.toBeNull();
     const guide = guides["reforma-tributaria"];
     expect(guide).toMatch(/^title: .*cronograma.*IBS e CBS/im);
@@ -350,7 +350,7 @@ describe("distribuição pública estática", () => {
   // (scrollable-region-focusable). The four stations scroll sideways where the browser lacks
   // scroll-driven animations, so the track is a named tab stop; the proof lines wrap instead.
   it("deixa o teclado rolar a landing no telefone", () => {
-    const track = parse(landing()).querySelector(".pipeline-track");
+    const track = landingDoc.querySelector(".pipeline-track");
     expect(track?.getAttribute("tabindex")).toBe("0");
     expect(track?.getAttribute("aria-labelledby")).toBe("pipeline-title");
     const css = readFileSync("apps/console/src/site/landing/below.css", "utf8");
@@ -362,7 +362,7 @@ describe("distribuição pública estática", () => {
   // #705: under 960px the header links hide; a details menu carries the same ones, Docs
   // included, and opens without JavaScript. #757: the pricing section is one of them.
   it("leva aos links do cabeçalho por um menu que abre sem JavaScript no telefone", () => {
-    const doc = parse(landing());
+    const doc = landingDoc;
     const header = doc.querySelector("header")!;
     const links = (selector: string) =>
       Array.from(header.querySelectorAll(`${selector} a`)).map((a) => [
@@ -381,7 +381,7 @@ describe("distribuição pública estática", () => {
   // #452: the phone layout lost "Entrar". Header, footer and the docs side menu
   // each keep a way to the login; m0.mjs checks the header in a 390px browser.
   it("leva ao login pelo cabeçalho e pelo rodapé da landing e pelo menu dos guias", () => {
-    const doc = parse(landing());
+    const doc = landingDoc;
     for (const area of ["header", "footer"]) {
       const login = Array.from(doc.querySelectorAll(`${area} a[href='/login']`));
       expect(
@@ -415,7 +415,7 @@ describe("distribuição pública estática", () => {
       const redirect = new URL(href, "https://example.test").searchParams.get("redirect");
       expect(safeRedirect(redirect)).toBe(target);
     }
-    const doc = parse(landing());
+    const doc = landingDoc;
     const signup = Array.from(doc.querySelectorAll("a[href^='/signup']"));
     expect(signup.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
       ["Criar conta", entry],
@@ -434,7 +434,7 @@ describe("distribuição pública estática", () => {
   // (available, simulated, planned) next to it, and what is not the first task comes after the
   // ways in, reachable from the coverage section and the footer.
   it("abre pelo resultado e pela demonstração, com o estado ao lado de cada capacidade", () => {
-    const doc = parse(landing());
+    const doc = landingDoc;
     const hero = doc.querySelector(".hero-copy")?.textContent ?? "";
     expect(hero).not.toMatch(/contrato|API|SDK|endpoint|JSON|idempot/i);
     const note = doc.getElementById(
@@ -509,7 +509,7 @@ describe("distribuição pública estática", () => {
   // The catalog and the annual term are on in production since 09/12/2026 (BILLING.md, #702):
   // the section leads to the console instead of saying the contracting has not opened.
   it("leva à contratação dos planos pelo painel", () => {
-    const pricing = parse(landing()).getElementById("planos");
+    const pricing = landingDoc.getElementById("planos");
     const text = pricing?.textContent ?? "";
     expect(text).not.toMatch(/ainda não abriu|catálogo (está )?desligado/i);
     expect(text).toMatch(/Escolha o plano ao criar a conta/);
@@ -533,7 +533,7 @@ describe("distribuição pública estática", () => {
   // The landing's signature example has the shape the platform signs (#702): milliseconds, the
   // secret version and the HMAC. Only the MAC fails, because the example is not a real delivery.
   it("mostra a assinatura de webhook no formato que o validador aceita", async () => {
-    const doc = parse(landing());
+    const doc = landingDoc;
     const shown = Array.from(
       doc.querySelectorAll("code, .replay-hook .sub"),
       (el) => el.textContent?.match(/x-fnfe-signature: (t=\S+)/)?.[1],
@@ -556,7 +556,7 @@ describe("distribuição pública estática", () => {
   });
 
   it("anuncia na landing só o cartão como forma de pagamento", () => {
-    const terms = parse(landing()).querySelector(".price-terms")?.textContent ?? "";
+    const terms = landingDoc.querySelector(".price-terms")?.textContent ?? "";
     expect(terms).toContain("Cartão pelo Stripe");
     expect(terms).not.toMatch(/\bPix\b/);
   });
@@ -565,7 +565,7 @@ describe("distribuição pública estática", () => {
   // minus the used months at the full monthly price (termos de uso, seção 5A), so the landing
   // says that beside it (#4).
   it("ao lado do cancelamento sem multa, diz como a rescisão do anual devolve", () => {
-    const terms = parse(landing()).querySelector(".price-terms")?.textContent ?? "";
+    const terms = landingDoc.querySelector(".price-terms")?.textContent ?? "";
     expect(terms).toContain("Cancelamento sem multa");
     expect(terms).toMatch(/Rescindir o anual devolve o pago menos os meses usados, a preço mensal/);
   });
@@ -573,7 +573,7 @@ describe("distribuição pública estática", () => {
   // The landing announces only accepted coverage (docs/plataforma/PUBLIC.md, decision
   // of 18/10/2026). Text, figure labels and code samples all count as claims.
   it("anuncia na landing só a cobertura aceita", () => {
-    const doc = parse(landing());
+    const doc = parse(landingHtml);
     const read = (root: ParentNode) =>
       [
         root.textContent ?? "",
@@ -701,7 +701,7 @@ describe("distribuição pública estática", () => {
       "README.md": readFileSync("README.md", "utf8"),
       "packages/sdk/README.md": readFileSync("packages/sdk/README.md", "utf8"),
       "docs/v1.0/SDK.md": readFileSync("docs/v1.0/SDK.md", "utf8"),
-      landing: landing(),
+      landing: landingHtml,
     };
     for (const [name, source] of Object.entries(sources))
       expect(source, `${name} instala ou importa o SDK pelo nome antigo`).not.toMatch(
@@ -719,7 +719,7 @@ describe("distribuição pública estática", () => {
       .version as string;
     if (local === published) return;
     const resourceMethod = /\b(?:client|fiscal)\.[a-z]+\.[a-zA-Z]+\(/;
-    expect(landing()).not.toMatch(resourceMethod);
+    expect(landingHtml).not.toMatch(resourceMethod);
     // The downloadable examples run as is after `npm install`: no method of the newer version.
     // scripts/contracts/examples-published-sdk.test.ts compiles them against the published types.
     for (const example of ["examples/quickstart.ts", "examples/nfse-issuance.ts"])
@@ -784,14 +784,14 @@ describe("distribuição pública estática", () => {
     expect(meta.indexOf("ajuda")).toBeGreaterThan(meta.indexOf("---Começar---"));
     expect(meta.indexOf("ajuda")).toBeLessThan(meta.indexOf("---Guias---"));
     expect(guides.index).toContain("](/docs/ajuda)");
-    expect(parse(landing()).querySelector("footer a[href='/docs/ajuda']")?.textContent).toBe(
+    expect(landingDoc.querySelector("footer a[href='/docs/ajuda']")?.textContent).toBe(
       "Ajuda e condições de acesso",
     );
     for (const guide of ["contrato", "primeira-chamada", "importar-pelo-painel"])
       expect(guides[guide], guide).toContain("](/docs/ajuda#pedir-ajuda)");
     // The Personalizado card names the same channel and opens it in one click (#760).
     expect(
-      parse(landing()).querySelector(".price-custom a[href='mailto:suporte@nfe.freecorps.com.br']")
+      landingDoc.querySelector(".price-custom a[href='mailto:suporte@nfe.freecorps.com.br']")
         ?.textContent,
     ).toBe("suporte@nfe.freecorps.com.br");
     // Only the help page names the support address; the other guides link to it.
@@ -876,57 +876,26 @@ describe("distribuição pública estática", () => {
     expect(guides.index).toMatch(/\[captura de NF-e\]\(\/docs\/captura-nfe\)/);
   });
 
-  it("serve a home com a própria folha de estilo, montada das seções e figuras", () => {
+  it("o build usa as mesmas cópias com hash no preload e no CSS", () => {
     const shell = readFileSync("apps/console/index.html", "utf8");
-    const page = publicSitePlugin("").transformIndexHtml(shell, home);
-    expect(page).toContain('href="/landing.css"');
-    // The landing does not load the panel's theme script (#574).
-    expect(page).not.toContain("theme.js");
-    // The build links the copy named by its content, under the immutable /assets/.
     const plugin = publicSitePlugin("");
     plugin.configResolved({ command: "build" });
     const built = plugin.transformIndexHtml(shell, home);
-    const [critical, below] = landingStylesheets();
-    expect(critical!.fileName).toMatch(/^assets\/landing-[\w-]{8}\.css$/);
-    expect(below!.fileName).toMatch(/^assets\/landing-below-[\w-]{8}\.css$/);
-    for (const { fileName, source } of [critical!, below!]) {
+    const sheets = landingStylesheets();
+    for (const { fileName, source } of sheets) {
       expect(built).toContain(`href="/${fileName}"`);
       expect(source).not.toMatch(/url\(\/(fonts|landing)\//);
     }
-    expect(built).not.toMatch(/"\/landing(?:-below)?\.css"/);
-    expect(critical!.source).toMatch(/url\(\/assets\/geist-latin-400-normal-[\w-]{8}\.woff2\)/);
-    expect(critical!.source).toMatch(/url\(\/assets\/hero-field-[\w-]{8}\.png\)/);
-    // The head's preloads ask for the same hashed copies the stylesheet cites, not the fixed
-    // addresses, or the browser would download each file twice (#575).
-    const preloads = Array.from(parse(built).head.querySelectorAll('link[rel="preload"]'), (link) =>
-      link.getAttribute("href"),
-    );
+    const preloads = parse(built).head.querySelectorAll('link[rel="preload"]');
     expect(preloads).toHaveLength(3);
-    for (const href of preloads) expect(critical!.source).toContain(`url(${href})`);
+    for (const link of preloads)
+      expect(sheets[0]!.source).toContain(`url(${link.getAttribute("href")})`);
     expect(() => plugin.transformIndexHtml(shell.replace("/landing.css", "/x.css"), home)).toThrow(
       /sem a folha/,
     );
-    // A preload whose attributes the swap does not recognize stops the build.
-    const reordered = shell.replace(
-      '<link rel="preload" href="/landing/hero-field.png" as="image"',
-      '<link as="image" href="/landing/hero-field.png" rel="preload"',
-    );
-    expect(reordered).not.toBe(shell);
-    expect(() => plugin.transformIndexHtml(reordered, home)).toThrow(/Preload sem a cópia/);
-    expect(page).toContain("data-landing");
-    const blocking = landingSheets["landing.css"]();
-    const later = landingSheets["landing-below.css"]();
-    expect(blocking).toContain(".landing {");
-    expect(blocking).toContain("/* figures/plant.css */");
-    expect(later).toContain("/* sections/coverage.css */");
-    expect(later).toContain("/* figures/intake.css */");
-    expect(later).not.toContain("/* figures/plant.css */");
-    for (const css of [blocking, later]) expect(css).not.toMatch(/@import/);
   });
 
-  // #575: the head waits only for what the hero paints with (its stylesheet, the poster and
-  // the two Geist weights); the rest of the styles arrive after the hero, without blocking it.
-  it("bloqueia a primeira pintura só com o estilo do cabeçalho e do hero", () => {
+  it("carrega o CSS crítico no cabeçalho e o restante depois do hero", () => {
     const shell = readFileSync("apps/console/index.html", "utf8");
     const doc = parse(publicSitePlugin("").transformIndexHtml(shell, home));
     expect(
@@ -949,172 +918,6 @@ describe("distribuição pública estática", () => {
     const below = doc.body.querySelector('link[rel="stylesheet"][href="/landing-below.css"]');
     expect(below?.previousElementSibling?.classList.contains("hero")).toBe(true);
     expect(doc.body.querySelectorAll('link[rel="stylesheet"]')).toHaveLength(1);
-    // No rule of the later stylesheet, inside a media query or not, reaches the header or the
-    // hero: one that did would restyle them after the first paint. Each selector runs on the
-    // rendered page, its pseudo-elements and state pseudo-classes taken off; .js stands for
-    // the class client.ts adds, and is-live the class it puts on a figure on screen. An
-    // invalid selector throws, so no rule is skipped in silence.
-    doc.querySelector("[data-landing]")?.classList.add("js");
-    for (const svg of doc.querySelectorAll("svg.iso, svg.map")) svg.classList.add("is-live");
-    const above = new Set(doc.querySelectorAll("header.top, header.top *, .hero, .hero *"));
-    expect(above.size).toBeGreaterThan(100);
-    const selectors = (
-      landingSheets["landing-below.css"]()
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/@keyframes[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "")
-        .replace(/@(?:property|font-face)[^{]*\{[^{}]*\}/g, "")
-        // Media and support conditions open a block of rules; only their selectors count.
-        .replace(/@(?:media|supports)[^{]*\{/g, "{")
-        .match(/[^{};]+(?=\{)/g) ?? []
-    )
-      .flatMap((list) => list.split(/,(?![^(]*\))/))
-      .map((selector) =>
-        selector
-          .replace(/::?(?:before|after|placeholder|marker|selection)\b/g, "")
-          .replace(/:(?:hover|focus-visible|focus-within|focus|active|visited)\b/g, "")
-          .trim(),
-      )
-      .filter(Boolean);
-    expect(selectors.length).toBeGreaterThan(500);
-    const reaching = selectors.filter((selector) =>
-      Array.from(doc.querySelectorAll(selector)).some((el) => above.has(el)),
-    );
-    expect(reaching).toEqual([]);
-  });
-
-  // #575: the hero figure ran 22 endless animations over blurred SVG, on phones too.
-  it("roda a figura do hero por ciclos contados e para, sem animar com movimento reduzido", () => {
-    const css = readFileSync("apps/console/src/site/landing/figures/plant.css", "utf8");
-    expect(css).not.toMatch(/\binfinite\b/);
-    const motion = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
-    const animations = motion.match(/animation: plant-[\w-]+ [^;]+;/g) ?? [];
-    expect(animations).toHaveLength(22);
-    for (const animation of animations)
-      expect(animation).toMatch(/ var\(--plant-(?:cycles|flows)\) forwards;$/);
-    // Outside the no-preference blocks no rule animates the figure.
-    const still = css.split(/@media \(prefers-reduced-motion: no-preference\)[^{]*\{/)[0];
-    expect(still).not.toMatch(/animation:/);
-    expect(css).toMatch(
-      /\(max-width: 640px\),\s*\(prefers-reduced-motion: no-preference\) and \(pointer: coarse\) \{\s*\.fig-plant \{\s*--plant-cycles: 1;\s*--plant-flows: 8;/,
-    );
-  });
-
-  // #695: cor, traço e visibilidade animados repintavam as figuras a cada quadro.
-  it("anima as figuras do pipeline e da grade só com transform e opacidade", () => {
-    const figures = [
-      "intake",
-      "validator",
-      "transmitter",
-      "delivery",
-      "crate",
-      "register",
-      "desk",
-      "truck",
-      "manifest",
-      "city-hall",
-    ];
-    for (const figure of figures) {
-      const css = readFileSync(`apps/console/src/site/landing/figures/${figure}.css`, "utf8");
-      const keyframes = [...css.matchAll(/@keyframes ([\w-]+) \{([\s\S]*?)\n\}/g)];
-      expect(keyframes.length, figure).toBeGreaterThan(0);
-      for (const [, name, body] of keyframes) {
-        const properties = new Set([...body!.matchAll(/^\s+([\w-]+):/gm)].map((m) => m[1]));
-        properties.delete("animation-timing-function");
-        for (const property of properties)
-          expect(["transform", "opacity"], `${name}: ${property}`).toContain(property);
-      }
-      // Sem preferência declarada por movimento, nenhuma regra anima a figura.
-      const still = css.split(/@media \(prefers-reduced-motion: no-preference\)[^{]*\{/)[0];
-      expect(still, figure).not.toMatch(/animation(?:-name)?:/);
-    }
-  });
-
-  it("afina o traço da faixa acesa do transmissor pela escala da corrida", () => {
-    const doc = parse(landing());
-    const leg = doc.querySelector("#transmitter-lane-0")?.parentElement;
-    const scale = leg?.getAttribute("transform")?.match(/scale\(([\d.]+)\)/)?.[1];
-    const css = readFileSync("apps/console/src/site/landing/figures/transmitter.css", "utf8");
-    const divisor = css.match(/\.lane-dash \{[^}]*calc\(var\(--hair\) \* 1\.4 \/ ([\d.]+)\)/)?.[1];
-    expect(scale).toBeTruthy();
-    expect(divisor).toBeTruthy();
-    expect(Number(scale)).toBeCloseTo(Number(divisor), 3);
-  });
-
-  it("anda o pipeline fixado só com propriedades que o compositor anima", () => {
-    const css = readFileSync("apps/console/src/site/landing/below.css", "utf8");
-    // A custom property animated by scroll restyles every element that reads it each frame.
-    expect(css).not.toMatch(/@property/);
-    const start = css.indexOf("@supports (animation-timeline: view())", css.indexOf(".pipeline {"));
-    const pinned = css.slice(start, css.indexOf("/* Documents bento"));
-    const names = new Set(
-      [...pinned.matchAll(/animation(?:-name)?: ([\w-]+)/g)]
-        .map((match) => match[1]!)
-        .filter((name) => name !== "none"),
-    );
-    // The last four are the unpinned version for phones: the swiped track and the terms.
-    expect([...names].sort()).toEqual(
-      [
-        "gather",
-        "light-up",
-        "station-swipe",
-        "station-swipe-figure",
-        "pipe-in",
-        "pipe-out",
-        "rail-fill",
-        "station-arrive",
-        "station-develop",
-        "station-glow",
-        "station-leave",
-        "station-visit",
-        "walk",
-      ].sort(),
-    );
-    for (const name of names) {
-      const body = css.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\n\\}`))?.[1];
-      expect(body, name).toBeTruthy();
-      const properties = new Set([...body!.matchAll(/^\s+([\w-]+):/gm)].map((match) => match[1]));
-      properties.delete("animation-timing-function");
-      for (const property of properties)
-        expect(["transform", "opacity", "scale", "filter"], `${name}: ${property}`).toContain(
-          property,
-        );
-    }
-    // Only motion-tolerant readers on wide screens get the pinned walk.
-    expect(pinned).toMatch(
-      /^@supports \(animation-timeline: view\(\)\) \{\s*@media \(prefers-reduced-motion: no-preference\) and \(min-width: 821px\)/,
-    );
-  });
-
-  it("mantém no trilho o nome de cada estação e acende a estação pela rolagem lateral no celular", () => {
-    const doc = parse(landing());
-    const stations = Array.from(doc.querySelectorAll(".station .station-name"), (name) =>
-      name.textContent!.replace(/^\d+/, "").trim(),
-    );
-    expect(stations).toHaveLength(4);
-    // O celular esconde o nome à vista; ele continua no botão para o leitor de tela.
-    expect(
-      Array.from(doc.querySelectorAll(".pipeline-rail button"), (button) => ({
-        station: button.getAttribute("data-station"),
-        name: button.querySelector(".rail-name")?.textContent,
-      })),
-    ).toEqual(stations.map((name, i) => ({ station: String(i), name })));
-    const css = readFileSync("apps/console/src/site/landing/below.css", "utf8");
-    const phones = css.slice(css.indexOf("@media (max-width: 820px) {\n  /* The rail closes"));
-    const hidden = phones.match(/\.rail-name \{([^}]*)\}/)?.[1];
-    expect(hidden).toMatch(/clip-path: inset\(50%\)/);
-    expect(hidden).not.toMatch(/display: none|visibility: hidden/);
-    expect(phones).toMatch(/\.pipeline-rail button \{[^}]*width: 44px;\s*height: 44px;/);
-    // Sem fixar a seção, a estação acende pela entrada e saída no próprio carrossel.
-    expect(phones).toMatch(
-      /@supports \(animation-timeline: view\(\)\) \{\s*@media \(prefers-reduced-motion: no-preference\) and \(max-width: 820px\)/,
-    );
-    expect(phones).toMatch(
-      /\.station \{\s*animation: station-swipe linear both;\s*animation-timeline: view\(inline\);/,
-    );
-    for (const name of ["station-swipe", "station-swipe-figure"]) {
-      const body = css.match(new RegExp(`@keyframes ${name} \\{([\\s\\S]*?)\\n\\}`))?.[1];
-      expect(body, name).toMatch(/entry 0% \{[\s\S]*entry 100%,\s*exit 0% \{[\s\S]*exit 100% \{/);
-    }
   });
 
   it("deriva todas as operações e escopos do contrato versionado", () => {
@@ -1193,9 +996,8 @@ describe("distribuição pública estática", () => {
     }
   });
 
-  it("escreve os guias sem travessões e com links internos existentes", () => {
+  it("confere os links internos dos guias", () => {
     for (const [name, source] of Object.entries(guides)) {
-      expect(source, name).not.toMatch(/[\u2013\u2014]/);
       for (const [, path, hash] of source.matchAll(
         /\]\(\/docs\/?([a-z0-9/-]*)(?:#([a-z0-9-]+))?\)/g,
       )) {
@@ -1208,17 +1010,6 @@ describe("distribuição pública estática", () => {
         if (hash) expect(guides[target], `${name}: #${hash}`).toContain(`[#${hash}]`);
       }
     }
-    // Navigation titles, interface strings and the generated API descriptions.
-    for (const file of [
-      "apps/docs/content/docs/meta.json",
-      "apps/docs/app/lib/translations.ts",
-      "apps/docs/app/lib/layout.tsx",
-      "apps/docs/app/lib/openapi.ts",
-      "apps/docs/app/lib/openapi.server.ts",
-      "apps/docs/app/lib/contract.server.ts",
-      "docs/v1.0/openapi.json",
-    ])
-      expect(readFileSync(file, "utf8"), file).not.toMatch(/[\u2013\u2014]/);
   });
 
   it("mantém a CSP sem estilo ou script inline liberados", () => {

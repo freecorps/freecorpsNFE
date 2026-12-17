@@ -654,50 +654,43 @@ function expectWritersBlocked() {
 }
 
 describe("shared CI writers", () => {
-  it.each(["identity-test", "identity", "test"])(
-    "excludes other writers and runners throughout raw %s",
-    async (command) => {
-      const args = prepareCi();
-      const child = spawnProcess(process.execPath, [...args, command], {
-        cwd: root,
-        env: { ...subprocessEnvironment(process.env), PAUSE_CI_WRITE: "1" },
-        stdio: "ignore",
-        windowsHide: true,
-      });
-      const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
-      const tokens: string[] = [];
-      try {
-        const writes =
-          command === "identity-test"
-            ? ["revision.json", "tests.json"]
-            : [command === "identity" ? "revision.json" : "tests.json"];
-        for (const file of writes) {
-          const ready = join(root, `${file}.ready`);
-          // Espera o marcador do filho; um filho que saiu antes encerra a espera.
-          await vi.waitFor(
-            () => {
-              if (child.exitCode === null) expect(existsSync(ready)).toBe(true);
-            },
-            { timeout: 15000, interval: 30 },
-          );
-          expect(existsSync(ready)).toBe(true);
-          tokens.push(JSON.parse(readFileSync(ready, "utf8")).token);
-          writeFileSync(join(root, ".ci-results/tests.json"), "sentinel");
-          expectWritersBlocked();
-          expect(() => local()).toThrow(/Validação indisponível/);
-          expect(existsSync(join(root, "out"))).toBe(false);
-          writeFileSync(join(root, `${file}.allow`), "");
-        }
-        expect(await exited).toBe(0);
-        expect(new Set(tokens).size).toBe(1);
-        expect(existsSync(join(root, ".ci-results/validation.lock"))).toBe(false);
-      } finally {
-        if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-        await exited;
+  it("mantém a exclusão durante as duas gravações de identity-test", async () => {
+    const command = "identity-test";
+    const args = prepareCi();
+    const child = spawnProcess(process.execPath, [...args, command], {
+      cwd: root,
+      env: { ...subprocessEnvironment(process.env), PAUSE_CI_WRITE: "1" },
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
+    const tokens: string[] = [];
+    try {
+      for (const file of ["revision.json", "tests.json"]) {
+        const ready = join(root, `${file}.ready`);
+        // Espera o marcador do filho; um filho que saiu antes encerra a espera.
+        await vi.waitFor(
+          () => {
+            if (child.exitCode === null) expect(existsSync(ready)).toBe(true);
+          },
+          { timeout: 15000, interval: 30 },
+        );
+        expect(existsSync(ready)).toBe(true);
+        tokens.push(JSON.parse(readFileSync(ready, "utf8")).token);
+        writeFileSync(join(root, ".ci-results/tests.json"), "sentinel");
+        expectWritersBlocked();
+        expect(() => local()).toThrow(/Validação indisponível/);
+        expect(existsSync(join(root, "out"))).toBe(false);
+        writeFileSync(join(root, `${file}.allow`), "");
       }
-    },
-    30000,
-  );
+      expect(await exited).toBe(0);
+      expect(new Set(tokens).size).toBe(1);
+      expect(existsSync(join(root, ".ci-results/validation.lock"))).toBe(false);
+    } finally {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      await exited;
+    }
+  }, 30000);
 
   it("passes the runner's current token to real CI subprocesses without releasing its lock", () => {
     prepareCi();
@@ -730,21 +723,19 @@ describe("shared CI writers", () => {
     const previous = acquireValidationLock(root);
     const stale = previous.token;
     previous();
-    const check = (token: string) => {
-      for (const command of ["identity-test", "identity", "test"]) {
-        const result = rawCi(command, { [VALIDATION_LOCK_TOKEN]: token });
-        expect(result.status, result.stderr).toBe(1);
-        expect(result.stderr).toContain("Token de validação inválido");
-        expect(JSON.parse(readFileSync(join(root, ".ci-results/revision.json"), "utf8"))).toEqual({
-          checkedSha: HEAD,
-        });
-        expect(readFileSync(join(root, ".ci-results/tests.json"), "utf8")).toBe("sentinel");
-      }
+    const check = (token: string, command = "identity-test") => {
+      const result = rawCi(command, { [VALIDATION_LOCK_TOKEN]: token });
+      expect(result.status, result.stderr).toBe(1);
+      expect(result.stderr).toContain("Token de validação inválido");
+      expect(JSON.parse(readFileSync(join(root, ".ci-results/revision.json"), "utf8"))).toEqual({
+        checkedSha: HEAD,
+      });
+      expect(readFileSync(join(root, ".ci-results/tests.json"), "utf8")).toBe("sentinel");
     };
     check(stale);
     const release = acquireValidationLock(root);
     try {
-      check("forged");
+      for (const command of ["identity", "test", "identity-test"]) check("forged", command);
       check("");
       check(stale);
       const ownerFile = join(root, ".ci-results/validation.lock/owner.json");

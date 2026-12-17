@@ -195,10 +195,6 @@ describe("SDK compatibility gate against the published version (#135)", () => {
       "        readonly count: () => Promise<number>;\n",
     );
 
-    it("finds no change in an identical resource", () => {
-      expect(fixture(published, published).changes).toEqual([]);
-    });
-
     it("names narrowed parameters as breaks and a new method as additive", () => {
       const result = fixture(
         resource(
@@ -239,35 +235,10 @@ describe("SDK compatibility gate against the published version (#135)", () => {
     });
   });
 
-  // Each case below runs one comparison, so that none of them nears the timeout (#345).
-  it("treats a removed optional field as a break", () => {
-    const removed = fixture((files) => edit(files, index, "    timeoutMs?: number;\n", ""));
-    expect(breaks(removed.changes)).toContainEqual({
-      subject: ". ClientOptions",
-      change: "breaking",
-      detail: "campo timeoutMs removido",
-    });
-  });
-
-  it("treats a new optional field as additive", () => {
-    const added = fixture((files) =>
-      edit(
-        files,
-        contractWebhooks,
-        "    eventId: string;\n",
-        "    eventId: string;\n    note?: string;\n",
-      ),
-    );
-    expect(breaks(added.changes)).toEqual([]);
-    expect(subjects(added.changes, ["additive"])).toEqual(
-      expect.arrayContaining([". WebhookEnvelope", "./webhooks WebhookEnvelope"]),
-    );
-    expect(added.classification).toBe("additive");
-  });
-
   it("names fields lost inside a route, even when the object is left empty", () => {
     const external = "types/contracts/src/external.d.ts";
     const result = fixture((files) => {
+      edit(files, index, "    timeoutMs?: number;\n", "");
       edit(
         files,
         external,
@@ -283,6 +254,11 @@ describe("SDK compatibility gate against the published version (#135)", () => {
     });
     expect(breaks(result.changes)).toEqual(
       expect.arrayContaining([
+        {
+          subject: ". ClientOptions",
+          change: "breaking",
+          detail: "campo timeoutMs removido",
+        },
         {
           subject: "rota exportParts (entrada)",
           change: "breaking",
@@ -455,6 +431,12 @@ describe("SDK compatibility gate against the published version (#135)", () => {
         "    private binary;\n",
         "    private binary;\n    ping(): Promise<void>;\n    static defaultTimeoutMs: number;\n",
       );
+      edit(
+        files,
+        contractWebhooks,
+        "    eventId: string;\n",
+        "    eventId: string;\n    note?: string;\n",
+      );
     });
     expect(breaks(result.changes)).toEqual([]);
     expect(result.classification).toBe("additive");
@@ -466,7 +448,13 @@ describe("SDK compatibility gate against the published version (#135)", () => {
         ". FreecorpsClient (estático).defaultTimeoutMs",
       ]),
     );
-    expect(subjects(result.changes, ["additive"])).toContain(". ClientOptions");
+    expect(subjects(result.changes, ["additive"])).toEqual(
+      expect.arrayContaining([
+        ". ClientOptions",
+        ". WebhookEnvelope",
+        "./webhooks WebhookEnvelope",
+      ]),
+    );
   });
 });
 

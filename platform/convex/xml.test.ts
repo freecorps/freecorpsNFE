@@ -11,16 +11,21 @@ beforeEach(() => {
     vi.stubEnv(name, value as string);
 });
 afterEach(() => vi.unstubAllEnvs());
-it.each(corpus.cases)("Node adapter preserves corpus result: $id", async ({ id }) => {
-  const bytes = new Uint8Array(fixture(id));
-  const result = await convexTest(schema, modules).action(internal.xml.validate, {
-    bytes: bytes.buffer,
-    evaluatedAt: corpus.evaluatedAt,
-  });
-  expect(JSON.parse(result.json)).toEqual(
-    processNfe(bytes, { source: "synthetic", evaluatedAt: corpus.evaluatedAt }),
-  );
-});
+// O pipeline confere o corpus completo contra o manifesto. Aqui interessa a passagem
+// de bytes e JSON pela action para cada formato, inclusive a rejeição de tamanho abaixo.
+it.each(["invoice-authorized", "summary-authorized", "event-110111", "event-summary"])(
+  "adaptador Node preserva o resultado de %s",
+  async (id) => {
+    const bytes = new Uint8Array(fixture(id));
+    const result = await convexTest(schema, modules).action(internal.xml.validate, {
+      bytes: bytes.buffer,
+      evaluatedAt: corpus.evaluatedAt,
+    });
+    expect(JSON.parse(result.json)).toEqual(
+      processNfe(bytes, { source: "synthetic", evaluatedAt: corpus.evaluatedAt }),
+    );
+  },
+);
 it("Node adapter preserves the size rejection one byte over 2 MiB", async () => {
   const bytes = new Uint8Array(2 * 1024 * 1024 + 1).fill(0x78);
   const result = await convexTest(schema, modules).action(internal.xml.validate, {

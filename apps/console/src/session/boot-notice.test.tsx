@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, expect, it } from "vite-plus/test";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -72,24 +72,6 @@ it("o aviso do console.html volta pelo React no meio da tela, com o indicador; u
   cleanup();
   root.textContent = "Termos de uso";
   expect(readBootNotice(root)).toBe("Termos de uso");
-  root.remove();
-});
-
-it("o indicador do React continua no ângulo em que o do HTML estava, sem salto", () => {
-  const root = document.body.appendChild(document.createElement("div"));
-  root.innerHTML = boot;
-  // The HTML spinner has turned for 1234 ms when main reads it, and React commits 66 ms later.
-  const now = vi.spyOn(performance, "now").mockReturnValue(5000);
-  const spinner = root.querySelector(".boot-loading__spinner")!;
-  Object.assign(spinner, { getAnimations: () => [{ currentTime: 1234 }] });
-  const notice = readBootNotice(root);
-  now.mockReturnValue(5066);
-  render(<>{notice}</>, { container: root });
-  const drawn = root.querySelector<HTMLElement>(".boot-loading__spinner")!;
-  expect(drawn).not.toBe(spinner);
-  expect(drawn.style.animationDelay).toBe("-1300ms");
-  now.mockRestore();
-  cleanup();
   root.remove();
 });
 

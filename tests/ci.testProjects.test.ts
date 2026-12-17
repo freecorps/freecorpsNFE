@@ -46,7 +46,11 @@ const testFiles = execFileSync(
 )
   .split("\n")
   .filter(Boolean);
-const owners = (file: string) => projectsFor(file).map(({ name }) => name);
+const ownersByFile = new Map(
+  testFiles.map((file) => [file, projectsFor(file).map(({ name }) => name)]),
+);
+const owners = (file: string) =>
+  ownersByFile.get(file) ?? projectsFor(file).map(({ name }) => name);
 
 it("builds the Vitest projects from the shared list", () => {
   const expected = vitestProjects();
@@ -84,9 +88,8 @@ it("shares workers only in shared areas, and isolates every file that mocks a mo
       expect(isolated, project.name).toBeDefined();
       expect(isolated!.isolate).toBe(true);
       expect(isolated!.include.length).toBeGreaterThan(0);
-      for (const file of files) expect(isolated!.include.includes(file), file).toBe(mocks(file));
-      for (const file of isolated!.include) expect(files).toContain(file);
-      for (const file of isolated!.include) expect(project.exclude).toContain(file);
+      expect([...isolated!.include].sort()).toEqual([...mocked].sort());
+      expect(project.exclude).toEqual(expect.arrayContaining(mocked));
     } else {
       expect(isolated, project.name).toBeUndefined();
     }
@@ -360,7 +363,7 @@ it("lists every tracked test file of each area in areaFiles, including scripts/b
     .split("\n")
     .filter(Boolean);
   for (const { name } of testProjects) {
-    const owned = tracked.filter((file) => projectsFor(file).some((owner) => owner.name === name));
+    const owned = tracked.filter((file) => owners(file).includes(name));
     const listed = new Set(areaFiles(name));
     for (const file of owned) expect(listed.has(file), `${name}: ${file}`).toBe(true);
   }

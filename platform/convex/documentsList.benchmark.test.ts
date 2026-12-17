@@ -58,9 +58,8 @@ it("opens any page by position at about the reads of one page by cursor", async 
   // the same write, as the writers do. Seeding them all took up to two minutes on CI (#340):
   // convex-test answers every index lookup by scanning the whole database, and each seeded
   // document makes about thirty (capacity, archive, listings), so the seed grew with the square of
-  // DOCUMENTS. The list reads the same rows and tree nodes either way: every metric below is the
-  // same as with 599 seeded documents. Copies skip only the capacity accounting, which the list
-  // never reads. The second seeded document is the copy the copier would build at its place: if the
+  // DOCUMENTS. Copies skip capacity accounting and unrelated filter trees.
+  // The second seeded document is the copy the copier would build at its place: if the
   // writers change what they write, the comparison fails instead of measuring stale rows.
   const OFFSET = 1000;
   await f.t.mutation(internal.testing.usageProof.seed, {
@@ -144,7 +143,11 @@ it("opens any page by position at about the reads of one page by cursor", async 
         const documentId = await ctx.db.insert("fiscalDocuments", copy.doc);
         const versionId = await ctx.db.insert("documentVersions", { ...copy.version, documentId });
         await ctx.db.patch("fiscalDocuments", documentId, { publishedVersionId: versionId });
-        const listings = copy.listings.map((row) => ({ ...row, documentId }));
+        // Todas as consultas abaixo usam a árvore sem filtro de situação ou origem.
+        // Cada combinação tem um namespace independente, inclusive no backfill.
+        const listings = copy.listings
+          .filter((row) => row.filterKey === "*:*")
+          .map((row) => ({ ...row, documentId }));
         for (const listing of listings) await ctx.db.insert("documentListings", listing);
         await backfillListings(ctx, listings);
       }
@@ -184,13 +187,15 @@ it("opens any page by position at about the reads of one page by cursor", async 
     last: await read({ cursor: null, page: pages }),
   };
   // A period bounds the count and the walk: keys are compared on the way down.
-  const period = { from: Date.now() + 1000 + 100, to: Date.now() + 1000 + 400 };
+  // O drain avança o relógio simulado enquanto espera a fila. Fixe o recorte nos dados.
+  const period = { from: template.doc.createdAt + 100, to: template.doc.createdAt + 400 };
   const dated = {
     cursorFirst: await read({ cursor: null, ...period }),
     positionFirst: await read({ cursor: null, page: 1, ...period }),
     positionMiddle: await read({ cursor: null, page: 8, ...period }),
   };
   expect(cursorFirst.rows).toBe(LIMIT);
+  for (const page of Object.values(dated)) expect(page.rows).toBe(LIMIT);
   expect(position.first.rows).toBe(LIMIT);
   expect(position.middle.rows).toBe(LIMIT);
   expect(position.last.rows).toBe(DOCUMENTS - (pages - 1) * LIMIT || LIMIT);

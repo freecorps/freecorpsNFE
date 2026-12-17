@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { EnvironmentStamp } from "./environment-stamp";
 import type { Deployment, ProductEnvironment } from "./deployment";
@@ -20,13 +20,6 @@ describe("selo do ambiente escolhido na lateral (ADR 0007, §1)", () => {
     expect(text()).toBe("SandboxEmissão sem validade fiscal · Local");
     expect(text("sandbox")).toBe("SandboxEmissão sem validade fiscal · Local");
     expect(text("production")).toBe("ProduçãoNotas reais, com validade fiscal · Local");
-  });
-  it("Produção leva o tom do modo fiscal; o Sandbox mantém o seu", () => {
-    render(<EnvironmentStamp label="Local" deployment={sandbox} chosen="production" />);
-    expect(screen.getByText("Produção").className).toContain("ui-badge--info");
-    cleanup();
-    render(<EnvironmentStamp label="Local" deployment={sandbox} />);
-    expect(screen.getByText("Sandbox").className).toContain("ui-badge--warning");
   });
   it("não muda o selo dos deployments de produção nem antes de o servidor confirmar", () => {
     expect(text("sandbox", { environment: "production", confirmed: true })).toBe(

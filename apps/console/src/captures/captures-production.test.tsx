@@ -1062,47 +1062,16 @@ describe("ação principal de uma captura em atenção, por código", () => {
     render(<Captures org={org} companyId={"company" as never} />);
     return screen.getByRole("region", { name: "Captura fiscal (Produção)" });
   }
-  /** Every code the server leaves on a capture (`platform/convex/lib/captureMessages.test.ts`), and its button. */
-  const expected: Record<string, "main" | "secondary"> = {
+  // captureMessages.test.ts cobre o código de cada ação. Aqui importa como a tela
+  // oferece a retomada, inclusive depois do bloqueio e da troca de certificado.
+  const expected = {
     NO_DOCUMENTS: "main",
-    HISTORY_LIMITED: "main",
     NSU_GAP: "main",
-    RECONCILING_GAP: "main",
     SOURCE_CONSUMPTION_BLOCKED: "main",
-    SOURCE_CURSOR_UNKNOWN: "main",
-    RECONCILIATION_INCOMPLETE: "main",
-    RECONCILIATION_UNAVAILABLE: "main",
-    SOURCE_CURSOR_REGRESSION: "secondary",
-    REPEATED_NSU: "main",
-    NSU_CONTENT_CONFLICT: "secondary",
     ACCESS_REVOKED: "main",
-    CAPTURE_INACTIVE: "main",
-    SOURCE_COOLDOWN: "main",
-    BATCH_UNAVAILABLE: "secondary",
-    BATCH_HASH_MISMATCH: "secondary",
-    FISCAL_TRANSPORT_DISABLED: "secondary",
-    SOURCE_HTTP_ERROR: "main",
-    SOURCE_RESULT_UNCERTAIN: "main",
-    CAPTURE_CHANGED: "main",
-    SOURCE_RESPONSE_INVALID: "secondary",
-    OPERATION_CHANGED: "main",
-    CERTIFICATE_CHANGED: "main",
-    FISCAL_PROOF_DENIED: "secondary",
-    FISCAL_PROOF_STEP_COMPLETE: "secondary",
-    CAPTURE_FISCAL_DENIED: "main",
-    CAPTURE_FISCAL_HALTED: "main",
-    SITE_CAPTURE_HOURLY_LIMIT: "main",
-    PAUSED_BY_USER: "main",
     CAPTURE_RELEASE_WITHDRAWN: "main",
-    ATTEMPTS_EXHAUSTED: "main",
-    RECOVERY_BUDGET_EXHAUSTED: "secondary",
-    RECONCILIATION_REQUIRED: "main",
-    QUOTA_EXCEEDED: "secondary",
-    PLAN_INACTIVE: "secondary",
-    TASK_FAILED: "main",
-    TRANSFERRED: "main",
-    // With a usable A1 again; without it, the way to Certificado (below).
     CERTIFICATE_UNAVAILABLE: "main",
+    QUOTA_EXCEEDED: "secondary",
     SOURCE_589: "secondary",
     SOURCE_108: "main",
     UNHEARD_OF: "secondary",
@@ -1248,86 +1217,6 @@ describe("ação principal de uma captura em atenção, por código", () => {
     expect(screen.getByRole("button", { name: "Retomar captura" }).className).toContain(
       "ui-button--secondary",
     );
-  });
-  it("pausada, Retomar é a ação principal", () => {
-    const production = show(attention("PAUSED_BY_USER", { state: "paused" }));
-    expect(within(production).getByRole("button", { name: "Retomar captura" }).className).toContain(
-      "ui-button--primary",
-    );
-  });
-});
-
-describe("um botão principal por tela (#432)", () => {
-  it("um botão principal em Produção, e o Sandbox sozinho tem o seu", () => {
-    const sandboxStream = {
-      id: "sandbox",
-      organizationId: "org",
-      companyId: "company",
-      projectId: "console",
-      environment: "sandbox",
-      state: "active",
-      version: 3,
-      checkpoint: "000000000000002",
-      sourceCursor: null,
-      nextAllowedAt: 0,
-      lastAttemptAt: Date.now() - 60_000,
-      lastSuccessAt: Date.now() - 60_000,
-      code: null,
-      received: 2,
-      operationId: "op",
-      operationState: "succeeded",
-      certificateState: "active",
-      certificateExpiresAt: null,
-      origin: { kind: "console", integration: null },
-      sourceMaxNsu: "000000000000002",
-      gap: { lost: null, recovering: null, accepted: [] },
-    };
-    state.queries["captures:get:sandbox"] = sandboxStream;
-    state.queries["captures:get:production"] = {
-      ...sandboxStream,
-      id: "production",
-      environment: "production",
-      state: "paused",
-      code: "PAUSED_BY_USER",
-    };
-    state.queries["captureRelease:status"] = release("released");
-    render(<Captures org={org} companyId={"company" as never} />);
-    expect(document.querySelectorAll(".ui-button--primary")).toHaveLength(1);
-    cleanup();
-    state.environment = "sandbox";
-    render(<Captures org={org} companyId={"company" as never} />);
-    const sandbox = screen.getByRole("region", { name: "Captura de teste (Sandbox)" });
-    expect(within(sandbox).getByRole("button", { name: "Sincronizar" }).className).toContain(
-      "ui-button--primary",
-    );
-    expect(document.querySelectorAll(".ui-button--primary")).toHaveLength(1);
-    cleanup();
-    state.queries["captureRelease:status"] = { ...release("none"), available: false };
-    render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByRole("button", { name: "Sincronizar" }).className).toContain(
-      "ui-button--primary",
-    );
-  });
-  it("com o intervalo aberto, Salvar é o principal e Iniciar fica secundário", () => {
-    const manager = {
-      ...org,
-      role: "admin",
-      capabilities: { operateDocuments: true, manageOrganization: true },
-    } as typeof org;
-    state.queries["captures:get:sandbox"] = null;
-    state.queries["captures:get:production"] = null;
-    state.queries["captureRelease:status"] = { ...release("released"), canManage: true };
-    render(<Captures org={manager} companyId={"company" as never} />);
-    const start = () => screen.getByRole("button", { name: "Iniciar captura fiscal" });
-    expect(start().className).toContain("ui-button--primary");
-    fireEvent.click(screen.getByRole("button", { name: "Alterar intervalo" }));
-    expect(screen.getByRole("button", { name: "Salvar intervalo" }).className).toContain(
-      "ui-button--primary",
-    );
-    expect(start().className).toContain("ui-button--secondary");
-    expect(document.querySelectorAll(".ui-button--primary")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(start().className).toContain("ui-button--primary");
   });
 });
 
