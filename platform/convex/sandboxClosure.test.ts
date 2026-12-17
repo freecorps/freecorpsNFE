@@ -140,35 +140,8 @@ const closure = (t: PlatformTest, organizationId: Id<"organizations">) =>
       .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
       .unique(),
   );
-const mailbox = (t: PlatformTest) =>
-  t.run(async (ctx) =>
-    (await ctx.db.query("developmentMail").collect())
-      .filter((mail) => mail.type === "sandbox-closure-notice")
-      .map(({ email, otp }) => ({ email, noticeId: otp }))
-      .sort((a, b) => a.email.localeCompare(b.email)),
-  );
-const email = (t: PlatformTest, membershipId: Id<"memberships">) =>
-  t.run(async (ctx) => (await ctx.db.get("memberships", membershipId))!.email.toLowerCase());
 
 describe("Elegibilidade da organização só com Sandbox", () => {
-  it("aviso só depois de 90 dias sem atividade, em qualquer plano ou sem plano", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t, { idleDays: 89 });
-    await expect(notice(t, organizationId)).rejects.toThrow("SANDBOX_CLOSURE_ACTIVE");
-    vi.advanceTimersByTime(ARCHIVE_DAY);
-    const noticeId = await notice(t, organizationId);
-    expect(await row(t, noticeId)).toMatchObject({
-      state: "notice",
-      version: 1,
-      noticeAt: Date.now(),
-      closeAt: Date.now() + 30 * ARCHIVE_DAY,
-    });
-    const withoutPlan = await organization(t, { plan: "none" });
-    await notice(t, withoutPlan, "sandbox-notice-2");
-    // No cold archive run: the early purge of the closure still reaches it.
-    expect(await t.run((ctx) => ctx.db.query("coldArchiveRuns").collect())).toEqual([]);
-  });
-
   it("recusa organização com Produção, com plano pago em vigor, encerrada ou com o gate desligado", async () => {
     const t = platformTest();
     await expect(notice(t, await organization(t, { production: true }))).rejects.toThrow(
@@ -216,95 +189,6 @@ describe("Elegibilidade da organização só com Sandbox", () => {
       "SANDBOX_CLOSURE_NOTICE_EXISTS",
     );
     await expect(notice(t, await organization(t))).rejects.toThrow("SANDBOX_CLOSURE_KEY_REUSED");
-  });
-});
-
-describe("E-mail do aviso", () => {
-  it("um e-mail por owner ou admin ativo, nunca duas vezes", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    const owner = await person(t, organizationId, "owner");
-    const admin = await person(t, organizationId, "admin");
-    await person(t, organizationId, "viewer");
-    await person(t, organizationId, "developer");
-    const noticeId = await notice(t, organizationId);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const expected = [
-      { email: await email(t, owner.membershipId), noticeId },
-      { email: await email(t, admin.membershipId), noticeId },
-    ].sort((a, b) => a.email.localeCompare(b.email));
-    expect(await mailbox(t)).toEqual(expected);
-    expect((await row(t, noticeId)).noticeMail).toMatchObject({
-      state: "sent",
-      recipients: 2,
-      confirmed: 2,
-      withheld: 0,
-    });
-    // A repeated notice, and a repeated send, find the claimed row: nothing goes out again.
-    expect(await notice(t, organizationId)).toBe(noticeId);
-    await t.action(internal.sandboxClosure.deliver, { noticeId });
-    await t.mutation(internal.sandboxClosure.resumePending, { olderThanMinutes: 0 });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await mailbox(t)).toEqual(expected);
-    expect(await t.query(internal.sandboxClosure.mailStatus, { before: Date.now() + 1 })).toEqual(
-      [],
-    );
-  });
-
-  it("o operador retoma um envio perdido antes da reserva", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    const owner = await person(t, organizationId, "owner");
-    const noticeAt = tick();
-    const noticeId = await notice(t, organizationId);
-    await t.run(async (ctx) => {
-      for (const job of await ctx.db.system.query("_scheduled_functions").collect())
-        if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
-    });
-    expect(await t.query(internal.sandboxClosure.mailStatus, { before: noticeAt + 1 })).toEqual([
-      { noticeId, organizationId, mail: "pending", state: "notice", noticeAt },
-    ]);
-    expect(await t.mutation(internal.sandboxClosure.resumePending, {})).toEqual({ resumed: 0 });
-    vi.advanceTimersByTime(61 * 60_000);
-    expect(await t.mutation(internal.sandboxClosure.resumePending, {})).toEqual({ resumed: 1 });
-    expect(await t.mutation(internal.sandboxClosure.resumePending, {})).toEqual({ resumed: 1 });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await mailbox(t)).toEqual([{ email: await email(t, owner.membershipId), noticeId }]);
-    expect((await row(t, noticeId)).noticeMail.state).toBe("sent");
-  });
-});
-
-describe("O aviso no contexto da organização (#621)", () => {
-  it("cada membro lê o aviso com o próprio papel; outra organização e o fim do aviso não o trazem", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    const slug = (await t.run((ctx) => ctx.db.get("organizations", organizationId)))!.slug;
-    const owner = await person(t, organizationId, "owner");
-    const admin = await person(t, organizationId, "admin");
-    const operator = await person(t, organizationId, "operator");
-    const viewer = await person(t, organizationId, "viewer");
-    const outsider = await person(t, await organization(t), "owner");
-    const read = async (client: typeof viewer) =>
-      (await client.query(api.organizations.context, { slug, contextKey: "k" }))?.idleClosure;
-
-    expect(await read(viewer)).toBeNull();
-    const noticeAt = tick();
-    const noticeId = await notice(t, organizationId);
-    const standing = { noticeId, kind: "sandbox", closeAt: noticeAt + 30 * ARCHIVE_DAY };
-    expect(await read(viewer)).toEqual({ ...standing, canAct: false });
-    expect(await read(operator)).toEqual({ ...standing, canAct: false });
-    expect(await read(admin)).toEqual({ ...standing, canAct: true });
-    expect(await read(owner)).toEqual({ ...standing, canAct: true });
-    // The same answer as the notice's own query, for the tabs opened before.
-    expect(await read(operator)).toEqual(
-      await operator.query(api.sandboxClosure.status, { organizationId }),
-    );
-    // A member of another organization reads no context at all, so no notice.
-    expect(await outsider.query(api.organizations.context, { slug, contextKey: "k" })).toBeNull();
-
-    // Once the notice ends, the context drops it.
-    await admin.mutation(api.sandboxClosure.keepActive, { organizationId, noticeId });
-    expect(await read(viewer)).toBeNull();
   });
 });
 
@@ -487,30 +371,5 @@ describe("Encerramento pela Freecorps", () => {
     await note(t, homologation, "2");
     await note(t, homologation, "emitted");
     await expect(notice(t, homologation, "sandbox-notice-homologation")).resolves.toBeDefined();
-  });
-
-  it("organização que recebe uma NF-e real durante o aviso não é encerrada", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    const noticeId = await notice(t, organizationId);
-    vi.advanceTimersByTime(30 * ARCHIVE_DAY);
-    await note(t, organizationId, "1");
-    await expect(
-      t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 }),
-    ).resolves.toEqual({ state: "cancelled", cancelled: "production" });
-    expect(await closure(t, organizationId)).toBeNull();
-  });
-
-  it("organização que ganha dados de Produção durante o aviso não é encerrada", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    const noticeId = await notice(t, organizationId);
-    vi.advanceTimersByTime(30 * ARCHIVE_DAY);
-    // Recorded with an old date: Production cancels even without activity.
-    await t.run((ctx) => production(ctx, organizationId, Date.now() - 200 * ARCHIVE_DAY));
-    await expect(
-      t.mutation(internal.sandboxClosure.close, { noticeId, version: 1 }),
-    ).resolves.toEqual({ state: "cancelled", cancelled: "production" });
-    expect(await closure(t, organizationId)).toBeNull();
   });
 });

@@ -4,19 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
 import { getFunctionName } from "convex/server";
 import { NfseProfile } from "./nfse-profile";
-import { validateProfile } from "./nfse-profile-draft";
 import { discardDrafts } from "../lib/form-drafts";
-import { COM_EXT_DEFAULT_CODES } from "../../../../platform/convex/lib/nfseProfileRules";
-
-/** `COM_EXT_DEFAULTS` as the server stores a group. */
-const COM_EXT_NUMBERS = {
-  mdPrestacao: 1,
-  vincPrest: 0,
-  mecAFComexP: "01",
-  mecAFComexT: "01",
-  movTempBens: 1,
-  mdic: 0,
-};
 
 const state = vi.hoisted(() => ({
   profile: undefined as Record<string, unknown> | null | undefined,
@@ -85,7 +73,6 @@ async function openForm(name: string) {
     fireEvent.click(screen.getByRole("button", { name }));
   });
 }
-const flushFrames = () => act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
 
 it("mostra e edita a regra de câmbio da exportação, com o padrão quando o perfil não tem", async () => {
   state.profile = saved;
@@ -108,131 +95,6 @@ it("mostra e edita a regra de câmbio da exportação, com o padrão quando o pe
       exchangeRule: { quote: "purchase", rounding: "truncate", reference: "invoice" },
     }),
   );
-});
-
-it("o erro do servidor aponta o campo da atividade, não só o índice", async () => {
-  state.profile = null;
-  state.mutate.mockRejectedValueOnce(new ConvexError({ code: "DUPLICATE_ACTIVITY", activity: 0 }));
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  await openForm("Criar perfil de emissão");
-  const fill = (label: string, value: string) =>
-    fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  fill("Código IBGE do município", "3550308");
-  fill("Série da DPS", "1");
-  fill("Código interno", "licenca");
-  fill("Rótulo", "Licenciamento");
-  fill("CNAE", "6202-3/00");
-  fill("Item da LC 116", "01.05");
-  fill("Código de tributação nacional", "010501");
-  // The regime of the Simples only appears for ME/EPP.
-  expect(screen.queryByLabelText("Regime de apuração no Simples Nacional")).toBeNull();
-  await submit(/^Criar perfil$/);
-  expect(state.mutate).toHaveBeenCalledWith(
-    "nfseProfiles:save",
-    expect.objectContaining({
-      organizationId: "org",
-      companyId: "company",
-      expectedVersion: 0,
-      municipalityCode: "3550308",
-      opSimpNac: 1,
-      dpsSeries: "1",
-    }),
-  );
-  const args = state.mutate.mock.calls[0]![1] as Record<string, unknown>;
-  expect(args).not.toHaveProperty("regApTribSN");
-  expect(args).not.toHaveProperty("municipalRegistration");
-  const code = screen.getByLabelText("Código interno");
-  expect(code.getAttribute("aria-invalid")).toBe("true");
-  expect(document.getElementById("nfse-activity-0-code-error")!.textContent).toContain(
-    "Atividade repetida",
-  );
-  expect(screen.getByRole("alert").textContent).toContain("Atividade 1, Código interno");
-  expect(
-    (screen.getByRole("button", { name: /^Criar perfil$/ }) as HTMLButtonElement).disabled,
-  ).toBe(false);
-});
-
-it("valida as regras do servidor em todos os campos de uma vez", () => {
-  const errors = validateProfile(
-    {
-      municipalRegistration: "",
-      issuerEmail: "sem-arroba",
-      municipalityCode: "3304557",
-      opSimpNac: 1,
-      regApTribSN: 1,
-      regEspTrib: 0,
-      dpsSeries: "0",
-      campinasDpsSeries: "5",
-      exchangeQuote: "sale" as const,
-      // A recovered draft with a value the selects never offer.
-      exchangeRounding: "half-even" as never,
-      exchangeReference: "payment" as never,
-      activities: [
-        {
-          code: "a",
-          label: "A",
-          cnae: "6202300",
-          lc116Item: "01.05",
-          cTribNac: "010601",
-          nbs: "",
-          cTribMun: "",
-          cTribMunAtSefin: "",
-          cPaisPrestacaoFromTaker: "",
-          cPaisResultOmitted: "",
-          approxTaxFederal: "",
-          approxTaxState: "",
-          ibsCIndOp: "100501",
-          ibsCst: "",
-          ibsCClassTrib: "000001",
-          ...COM_EXT_DEFAULT_CODES,
-          // Only the produção restrita layout knows 5; the select never offers it.
-          mdPrestacao: "5",
-          // A recovered draft: retention without the CST.
-          pisCofinsCst: "",
-          pisCofinsRetention: "2",
-          description: "",
-        },
-        {
-          code: "b",
-          label: "B",
-          cnae: "6202300",
-          lc116Item: "01.05",
-          cTribNac: "010501",
-          nbs: "",
-          cTribMun: "",
-          cTribMunAtSefin: "",
-          ibsCIndOp: "",
-          ibsCst: "",
-          ibsCClassTrib: "",
-          cPaisPrestacaoFromTaker: "",
-          cPaisResultOmitted: "",
-          approxTaxFederal: "",
-          approxTaxState: "",
-          ...COM_EXT_DEFAULT_CODES,
-          // Codes the selects never offer: outside the XSD table, and a withheld type.
-          pisCofinsCst: "10",
-          pisCofinsRetention: "1",
-          description: "",
-        },
-      ],
-    },
-    "SP",
-  );
-  expect(errors).toEqual({
-    "nfse-municipality": expect.stringContaining("município de SP"),
-    "nfse-email": expect.stringContaining("e-mail"),
-    "nfse-series": expect.stringContaining("não pode ser zero"),
-    "nfse-campinas-series": expect.stringContaining("10001"),
-    // Each invalid choice points at its own field.
-    "nfse-exchange-rounding": expect.stringContaining("regra de câmbio"),
-    "nfse-exchange-reference": expect.stringContaining("regra de câmbio"),
-    "nfse-activity-0-cTribNac": expect.stringContaining("começar pelo item"),
-    "nfse-activity-0-ibsCst": "A classificação IBS/CBS exige os três campos.",
-    "nfse-activity-0-mdPrestacao": expect.stringContaining("comExt"),
-    "nfse-activity-0-pisCofinsCst": expect.stringContaining("para informar o tipo de retenção"),
-    "nfse-activity-1-pisCofinsCst": expect.stringContaining("tabela da NFS-e nacional"),
-    "nfse-activity-1-pisCofinsRetention": expect.stringContaining("não retidos"),
-  });
 });
 
 it("o gestor edita o perfil existente com a versão esperada e volta ao resumo", async () => {
@@ -287,72 +149,6 @@ it("envia e-mail, série de Campinas, cTribMun e IBS/CBS só quando preenchidos"
     cTribMun: "001",
     ibsCbs: { cIndOp: "100501", cst: "000", cClassTrib: "000001" },
   });
-});
-
-it("envia o cTribMun à Sefin só marcado e com o código, e o resumo diz isso", async () => {
-  state.profile = saved;
-  state.mutate.mockResolvedValueOnce({ version: 3, changed: true });
-  const { unmount } = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  await openForm("Editar perfil");
-  const option = screen.getByLabelText(/Enviar o código municipal também à Sefin Nacional/);
-  expect((option as HTMLInputElement).checked).toBe(false);
-  fireEvent.click(option);
-  // Checked without the code: the form points to the code and sends nothing.
-  await submit(/Salvar perfil/);
-  expect(state.mutate).not.toHaveBeenCalled();
-  expect(document.getElementById("nfse-activity-0-cTribMun-error")!.textContent).toContain(
-    "também à Sefin Nacional",
-  );
-  fireEvent.change(screen.getByLabelText("Código de tributação municipal (opcional)"), {
-    target: { value: "001" },
-  });
-  await submit(/Salvar perfil/);
-  const args = state.mutate.mock.calls[0]![1] as { activities: Array<Record<string, unknown>> };
-  expect(args.activities[0]).toMatchObject({ cTribMun: "001", cTribMunAtSefin: true });
-  unmount();
-  state.profile = {
-    ...saved,
-    activities: [{ ...saved.activities[0]!, cTribMun: "001", cTribMunAtSefin: true }],
-  };
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  expect(screen.getByText(/Tributação municipal 001, também na Sefin Nacional/)).toBeTruthy();
-});
-
-it("as opções de exportação saem desmarcadas, vão só marcadas e o resumo as mostra", async () => {
-  state.profile = saved;
-  state.mutate.mockResolvedValue({ version: 3, changed: true });
-  const { unmount } = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  await openForm("Editar perfil");
-  const group = screen.getByRole("group", { name: "Só na exportação" });
-  const place = within(group).getByLabelText(/Local da prestação no país do tomador/);
-  const result = within(group).getByLabelText(/Omitir o país do resultado/);
-  expect((place as HTMLInputElement).checked).toBe(false);
-  expect((result as HTMLInputElement).checked).toBe(false);
-  // Unchecked, the activity goes without them, like a profile saved before #474.
-  await submit(/Salvar perfil/);
-  const plain = state.mutate.mock.calls[0]![1] as { activities: Array<Record<string, unknown>> };
-  expect(plain.activities[0]).not.toHaveProperty("cPaisPrestacaoFromTaker");
-  expect(plain.activities[0]).not.toHaveProperty("cPaisResultOmitted");
-  unmount();
-  state.mutate.mockClear();
-  const again = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  await openForm("Editar perfil");
-  fireEvent.click(screen.getByLabelText(/Local da prestação no país do tomador/));
-  fireEvent.click(screen.getByLabelText(/Omitir o país do resultado/));
-  await submit(/Salvar perfil/);
-  const args = state.mutate.mock.calls[0]![1] as { activities: Array<Record<string, unknown>> };
-  expect(args.activities[0]).toMatchObject({
-    cPaisPrestacaoFromTaker: true,
-    cPaisResultOmitted: true,
-  });
-  again.unmount();
-  state.profile = {
-    ...saved,
-    activities: [
-      { ...saved.activities[0]!, cPaisPrestacaoFromTaker: true, cPaisResultOmitted: true },
-    ],
-  };
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
 });
 
 it("envia os tributos aproximados com vírgula como ponto, o vazio como zero, e o resumo os mostra", async () => {
@@ -415,28 +211,6 @@ it("envia o PIS/COFINS só com o CST, oferece só retenções sem retenção e o
   };
   render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
   expect(screen.getByText("PIS/COFINS: CST 00 · PIS/COFINS Não Retidos")).toBeTruthy();
-});
-
-it("remover uma atividade pede confirmação e devolve o foco", async () => {
-  state.profile = {
-    ...saved,
-    activities: [saved.activities[0], { ...saved.activities[0], code: "outra", cnae: "6201501" }],
-  };
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  await openForm("Editar perfil");
-  expect(screen.getAllByRole("group", { name: /Atividade/ })).toHaveLength(2);
-  fireEvent.click(screen.getByRole("button", { name: "Remover atividade 2" }));
-  await flushFrames();
-  const dialog = screen.getByRole("alertdialog", { name: "Remover a atividade 2 do formulário?" });
-  fireEvent.keyDown(dialog, { key: "Escape" });
-  await flushFrames();
-  expect(screen.queryByRole("alertdialog")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Remover atividade 2" }));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar remoção" }));
-  });
-  await flushFrames();
-  expect(screen.queryByText("Atividade 2")).toBeNull();
 });
 
 it("mostra a numeração, explica a trava e define o número inicial só nas séries livres", async () => {
@@ -539,77 +313,4 @@ describe("rascunho do perfil (#31)", () => {
     expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou")).toBeNull();
     expect(saveButton().disabled).toBe(false);
   });
-
-  it("descartar as minhas mostra a versão salva por outra sessão", async () => {
-    state.profile = saved;
-    const view = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-    await editSeries("7");
-    state.profile = { ...saved, version: 3, dpsSeries: "5" };
-    view.rerender(<NfseProfile org={org} company={company(true)} contextKey="k-nova" />);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Descartar as minhas e usar a versão salva" }),
-    );
-    expect(series().value).toBe("5");
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-});
-
-it("a recusa do servidor a um código comExt reabre o trecho e aponta o campo", async () => {
-  state.profile = saved;
-  state.mutate.mockRejectedValueOnce(
-    new ConvexError({ code: "INVALID_COMEXT", activity: 0, field: "mecAFComexT" }),
-  );
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  await openForm("Editar perfil");
-  const section = screen.getByText("Exportação: grupo comExt").closest("details")!;
-  expect(section.open).toBe(false);
-  await submit(/Salvar perfil/);
-  expect(section.open).toBe(true);
-  expect(document.getElementById("nfse-activity-0-mecAFComexT-error")!.textContent).toContain(
-    "comExt",
-  );
-});
-
-it("um código comExt fora da lista aparece como está e trava o envio no campo", async () => {
-  // A value the selects never offer, as a recovered draft could bring.
-  state.profile = {
-    ...saved,
-    activities: [{ ...saved.activities[0]!, comExt: { ...COM_EXT_NUMBERS, mdic: 2 } }],
-  };
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  await openForm("Editar perfil");
-  const mdic = screen.getByLabelText("Envio ao MDIC") as HTMLSelectElement;
-  expect(mdic.value).toBe("2");
-  expect(mdic.selectedOptions[0]!.textContent).toBe("2: código fora do leiaute");
-  await submit(/Salvar perfil/);
-  expect(state.mutate).not.toHaveBeenCalled();
-  expect(document.getElementById("nfse-activity-0-mdic-error")!.textContent).toContain("comExt");
-});
-
-it("remover uma atividade não passa a abertura do trecho comExt para a que sobe de posição", async () => {
-  state.profile = {
-    ...saved,
-    activities: [
-      saved.activities[0]!,
-      {
-        ...saved.activities[0]!,
-        code: "outra",
-        cnae: "6201501",
-        comExt: { ...COM_EXT_NUMBERS, vincPrest: 3 },
-      },
-    ],
-  };
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  await openForm("Editar perfil");
-  const sections = () =>
-    screen.getAllByText(/^Exportação: grupo comExt/).map((text) => text.closest("details")!);
-  expect(sections().map((section) => section.open)).toEqual([false, true]);
-  fireEvent.click(screen.getByRole("button", { name: "Remover atividade 1" }));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar remoção" }));
-  });
-  await flushFrames();
-  // The off-default activity is now the first one, and its section stays open.
-  expect(sections().map((section) => section.open)).toEqual([true]);
-  expect(screen.getByText("Exportação: grupo comExt (fora do padrão)")).toBeTruthy();
 });

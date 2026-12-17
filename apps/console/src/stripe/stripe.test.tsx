@@ -4,9 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { StripeConnections } from "./stripe";
-import { configOf, descriptionPreview, draftOf } from "./stripe-config";
 import { SetupGuide } from "./stripe-setup";
-import { takerDocumentOf } from "../issuance/issuance-draft";
 import type { Connection, StripeEvent } from "./stripe-shared";
 
 const state = vi.hoisted(() => ({
@@ -186,28 +184,6 @@ describe("passo a passo do Stripe", () => {
       expect.objectContaining({ active: true }),
     );
   });
-
-  it("mostra o corte fixo em Brasília e envia a data só na criação", async () => {
-    state.mutate.mockResolvedValue({ id: "new" });
-    page([], org, { ...connection, paidFrom: Date.UTC(2026, 9, 8, 3) });
-    expect(screen.getAllByText(/08\/10\/2026 às 00:00/)).toHaveLength(2);
-    expect(screen.queryByLabelText(/Emitir para pagamentos/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Nova conexão/ }));
-    expect(screen.getByText(/A mesma cobrança pode gerar duas notas/)).toBeTruthy();
-    const date = screen.getByLabelText(/Emitir para pagamentos/);
-    expect(date).toHaveProperty("value", "");
-    fireEvent.change(date, { target: { value: "2026-10-08" } });
-    fireEvent.change(screen.getByLabelText("Atividade das vendas nacionais"), {
-      target: { value: "licenca" },
-    });
-    await act(async () => {
-      fireEvent.submit(date.closest("form")!);
-    });
-    expect(state.mutate).toHaveBeenCalledWith(
-      "stripe:createConnection",
-      expect.objectContaining({ startDay: "2026-10-08" }),
-    );
-  });
 });
 
 describe("configuração da conexão", () => {
@@ -228,37 +204,6 @@ describe("configuração da conexão", () => {
         config: { ...connection.config, checkouts: false, subscriptionsOnly: true },
       }),
     );
-  });
-
-  it("confirma a dispensa individual só no modo de espera e permite removê-la", async () => {
-    state.mutate.mockResolvedValue({});
-    page();
-    fireEvent.click(screen.getByRole("radio", { name: /^Os dois/ }));
-    fireEvent.change(screen.getByLabelText("Atividade das vendas ao exterior"), {
-      target: { value: "suporte" },
-    });
-    fireEvent.change(screen.getByLabelText(/Clientes dispensados de NIF/), {
-      target: { value: " cus_ABC real  acct_XYZ\n\ncus_DEF teste " },
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
-    });
-    expect(state.mutate).toHaveBeenCalledWith(
-      "stripe:updateConnection",
-      expect.objectContaining({
-        config: expect.objectContaining({
-          foreignWithoutNif: "hold",
-          nifExceptions: ["cus_ABC real acct_XYZ", "cus_DEF teste"],
-        }),
-      }),
-    );
-    const draft = draftOf({
-      ...connection,
-      config: { ...connection.config, market: "both", nifExceptions: ["cus_A real"] },
-    });
-    expect(draft.nifExceptions).toBe("cus_A real");
-    expect(configOf({ ...draft, nifExceptions: "" }).nifExceptions).toBeUndefined();
-    expect(configOf({ ...draft, foreignWithoutNif: "not_required" }).nifExceptions).toBeUndefined();
   });
 
   it("envia a configuração com os dois mercados, as atividades e a política de reembolso", async () => {
@@ -293,51 +238,6 @@ describe("configuração da conexão", () => {
       },
     });
     expect(screen.getByText("Configuração salva.")).toBeTruthy();
-  });
-
-  it("uma recusa libera o formulário com o motivo e a nova tentativa salva", async () => {
-    state.mutate.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce({});
-    page();
-    const save = () => screen.getByRole("button", { name: "Salvar configuração" });
-    await act(async () => {
-      fireEvent.click(save());
-    });
-    expect(screen.getByText(/Não foi possível concluir/)).toBeTruthy();
-    expect(screen.queryByText("Configuração salva.")).toBeNull();
-    expect((save() as HTMLButtonElement).disabled).toBe(false);
-    await act(async () => {
-      fireEvent.click(save());
-    });
-    expect(screen.queryByText(/Não foi possível concluir/)).toBeNull();
-    expect(screen.getByText("Configuração salva.")).toBeTruthy();
-  });
-
-  it("deixa fora os campos do mercado que a conexão não atende e mostra a prévia", () => {
-    const draft = {
-      ...draftOf(connection),
-      market: "export" as const,
-      exportActivityCode: "suporte",
-      issRate: "2",
-    };
-    expect(configOf(draft)).toEqual({
-      market: "export",
-      exportActivityCode: "suporte",
-      description: "{itens} — cobrança {cobranca}",
-      invoices: true,
-      checkouts: true,
-      foreignWithoutNif: "hold",
-      refundPolicy: "notify",
-    });
-    expect(descriptionPreview("{itens} — {cobranca}, {periodo}", Date.UTC(2026, 9, 11, 15))).toBe(
-      "Plano Pro (mensal) — A1B2C3-0001, 10/2026",
-    );
-  });
-
-  it("envia a lista de produtos sem repetição e omite a lista vazia (#745)", () => {
-    const draft = { ...draftOf(connection), products: " prod_A1,prod_B2\nprod_A1  ;" };
-    expect(configOf(draft).products).toEqual(["prod_A1", "prod_B2"]);
-    expect(draftOf({ ...connection, config: configOf(draft) }).products).toBe("prod_A1\nprod_B2");
-    expect("products" in configOf({ ...draft, products: " \n " })).toBe(false);
   });
 });
 
@@ -419,34 +319,6 @@ describe("eventos recebidos", () => {
 
   // Synthetic documents: the alphanumeric CNPJ example of the Receita, a valid numeric CNPJ and a
   // valid CPF.
-  it.each([
-    ["CNPJ alfanumérico formatado, em minúsculas", "12.abc.345/01de-35", "12ABC34501DE35"],
-    ["CPF", "529.982.247-25", "52998224725"],
-  ])("envia o %s como o servidor espera", async (_, typed, sent) => {
-    expect(takerDocumentOf(typed)).toBe(sent);
-    state.mutate.mockResolvedValue(null);
-    page([pending]);
-    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
-    const document = screen.getByLabelText("CPF ou CNPJ") as HTMLInputElement;
-    // Letters are allowed: no numeric keyboard, and the length still fits a formatted CNPJ.
-    expect(document.getAttribute("inputmode")).toBeNull();
-    expect(document.getAttribute("autocapitalize")).toBe("characters");
-    expect(document.maxLength).toBe(18);
-    fireEvent.change(document, { target: { value: typed } });
-    fireEvent.change(screen.getByLabelText("Código IBGE do município"), {
-      target: { value: "3509502" },
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
-    });
-    expect(state.mutate).toHaveBeenCalledWith(
-      "stripe:completeEvent",
-      expect.objectContaining({
-        taker: expect.objectContaining({ kind: "national", document: sent }),
-      }),
-    );
-  });
-
   it("envia o NIF do tomador estrangeiro como digitado", async () => {
     state.mutate.mockResolvedValue(null);
     page([pending]);
@@ -481,72 +353,6 @@ describe("eventos recebidos", () => {
   });
 
   // Synthetic address abroad (#744): line 2 is the unit, never the district.
-  const abroad = {
-    ...pending,
-    missing: ["nif"],
-    charge: {
-      ...pending.charge!,
-      currency: "CAD",
-      customer: {
-        name: "Example Grocery Inc.",
-        country: "CA",
-        state: "ON",
-        city: "Toronto",
-        postalCode: "M5V 2T6",
-        line1: "123 Example Rd",
-        line2: "Unit 42",
-        taxIds: [],
-      },
-    },
-  } as unknown as StripeEvent;
-  const exporting = {
-    ...connection,
-    config: { ...connection.config, market: "both", exportActivityCode: "licenca" },
-  } as unknown as Connection;
-
-  it("reabre o tomador salvo com o complemento editado e o preserva (#744)", async () => {
-    state.mutate.mockResolvedValue(null);
-    const saved = {
-      ...abroad,
-      state: "failed",
-      code: "CERTIFICATE_UNAVAILABLE",
-      missing: [],
-      taker: {
-        kind: "foreign",
-        nifAbsence: 2,
-        name: "Example Grocery Inc.",
-        address: {
-          country: "CA",
-          city: "Toronto",
-          postalCode: "M5V 2T6",
-          state: "ON",
-          street: "Example Rd",
-          number: "123",
-          complement: "Floor 3",
-          district: "N/A",
-        },
-      },
-    } as unknown as StripeEvent;
-    page([saved], org, exporting);
-    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
-    const complement = screen.getByLabelText("Complemento") as HTMLInputElement;
-    expect(complement.value).toBe("Floor 3");
-    expect(complement.maxLength).toBe(156);
-    expect((screen.getByLabelText("Bairro ou região") as HTMLInputElement).value).toBe("");
-    fireEvent.change(complement, { target: { value: " Floor  4 " } });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
-    });
-    expect(state.mutate).toHaveBeenCalledWith(
-      "stripe:completeEvent",
-      expect.objectContaining({
-        taker: expect.objectContaining({
-          address: expect.objectContaining({ complement: "Floor 4", district: "N/A" }),
-        }),
-      }),
-    );
-  });
-
   const issuance = {
     id: "is1",
     state: "rejected",

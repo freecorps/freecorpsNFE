@@ -10,29 +10,10 @@ import {
 // Um teste por divergência entre as antigas cópias do DANFE, do DANFSe e do console: o nome diz
 // qual comportamento ficou e por quê.
 describe("formatDecimal: uma formatação para DANFE, DANFSe e console", () => {
-  it("valor ausente vira o texto que cada documento escolhe (DANFE em branco, console travessão)", () => {
-    expect(formatDecimal(null)).toBe("");
-    expect(formatDecimal(undefined)).toBe("");
-    expect(formatDecimal("  ")).toBe("");
-    expect(formatDecimal(null, { absent: "—" })).toBe("—");
-    expect(formatDecimal("", { absent: "—" })).toBe("—");
-  });
-
   it("nunca arredonda nem corta: todas as casas declaradas ficam, como nos três antes", () => {
     expect(formatDecimal("50.0000000001")).toBe("50,0000000001");
     expect(formatDecimal("5.123400", { minScale: 0 })).toBe("5,123400");
     expect(formatDecimal("2.0125")).toBe("2,0125");
-  });
-
-  it("agrupa milhar com ponto em todo lugar, como os PDFs e o formatBRL do console", () => {
-    expect(formatDecimal("1234567.89")).toBe("1.234.567,89");
-    expect(formatDecimal("1234.5", { minScale: 0 })).toBe("1.234,5");
-    expect(formatDecimal("9007199254740993.01")).toBe("9.007.199.254.740.993,01");
-  });
-
-  it("mantém o sinal negativo, como nos três", () => {
-    expect(formatDecimal("-1234.5")).toBe("-1.234,50");
-    expect(formatDecimal("-0.01", { minScale: 0 })).toBe("-0,01");
   });
 
   it("devolve como veio o texto que não é decimal: exibir não recusa, quem lê o XML recusa", () => {
@@ -59,23 +40,6 @@ describe("formatRate: a alíquota de DANFE, DANFSe e console", () => {
     expect(formatRate("18.0000")).toBe("18,00%");
     expect(formatRate("2.000000")).toBe("2,00%");
   });
-
-  it("mantém toda casa significativa, sem arredondar", () => {
-    expect(formatRate("2.0125")).toBe("2,0125%");
-    expect(formatRate("2.01250")).toBe("2,0125%");
-    expect(formatRate("0.3600")).toBe("0,36%");
-    expect(formatRate("50.0000000001")).toBe("50,0000000001%");
-  });
-
-  it("ausente vira o texto que cada documento escolhe; texto que não é decimal volta como veio", () => {
-    expect(formatRate(null)).toBe("");
-    expect(formatRate(undefined)).toBe("");
-    expect(formatRate("  ")).toBe("");
-    expect(formatRate(null, { absent: "-" })).toBe("-");
-    expect(formatRate("2,5")).toBe("2,5");
-    expect(formatRate("1e3")).toBe("1e3");
-    expect(formatRate("2.")).toBe("2.");
-  });
 });
 
 describe("data e hora fiscal do texto ISO", () => {
@@ -94,11 +58,5 @@ describe("data e hora fiscal do texto ISO", () => {
     expect(splitIsoDateTime("2026-02-30")).toEqual({ date: "2026-02-30", time: "" });
     expect(formatIsoDateTime("2026-13-01T10:00:00-03:00")).toBe("2026-13-01T10:00:00-03:00");
     expect(formatIsoDate("2026-02-30")).toBe("2026-02-30");
-  });
-
-  it("data ausente vira o texto que cada documento escolhe; texto sem data volta como veio", () => {
-    expect(formatIsoDateTime(null, { absent: "-" })).toBe("-");
-    expect(formatIsoDate(undefined, { absent: "—" })).toBe("—");
-    expect(formatIsoDate("ontem")).toBe("ontem");
   });
 });

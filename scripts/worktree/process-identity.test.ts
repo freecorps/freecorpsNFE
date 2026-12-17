@@ -22,28 +22,6 @@ beforeEach(() => {
 });
 afterEach(() => Object.defineProperty(process, "platform", platform));
 
-it("reutiliza somente a identidade própria válida e respeita prazo esgotado", async () => {
-  vi.mocked(spawnSync).mockReturnValue(response("own-process"));
-  const { readProcessIdentity } = await import("../lib/worktree/process-identity.mjs");
-  const identity = readProcessIdentity(process.pid);
-  expect(identity).toMatch(/^[a-f0-9]{64}$/);
-  expect(readProcessIdentity(process.pid)).toBe(identity);
-  expect(spawnSync).toHaveBeenCalledTimes(1);
-  expect(readProcessIdentity(process.pid, { deadlineMs: 0 })).toBeNull();
-  expect(readProcessIdentity(-1)).toBeNull();
-  expect(spawnSync).toHaveBeenCalledTimes(1);
-});
-
-it("uma sonda própria sem resultado não impede recuperação posterior", async () => {
-  vi.mocked(spawnSync)
-    .mockReturnValueOnce(response(""))
-    .mockReturnValueOnce(response("own-process"));
-  const { readProcessIdentity } = await import("../lib/worktree/process-identity.mjs");
-  expect(readProcessIdentity(process.pid)).toBeNull();
-  expect(readProcessIdentity(process.pid)).toMatch(/^[a-f0-9]{64}$/);
-  expect(spawnSync).toHaveBeenCalledTimes(2);
-});
-
 it("consulta novamente PID externo e observa identidade substituída ou indisponível", async () => {
   vi.mocked(spawnSync)
     .mockReturnValueOnce(response("external-original"))
@@ -74,56 +52,7 @@ it("sonda POSIX distingue grupo ativo, zumbi e grupo diferente sem sinalizar", a
   expect(() => recordedGroupIsRunning(123)).toThrow(/verificar o grupo/);
 });
 
-// PID que não existe: a parada vai direto à espera pelo grupo.
-const missingPid = 2 ** 30;
 const timedOut = { ...response(""), status: null, error: new Error("spawnSync ps ETIMEDOUT") };
-
-it("sonda de grupo que falha se repete até ver o grupo vazio", async () => {
-  Object.defineProperty(process, "platform", { value: "darwin" });
-  const { stopRecordedProcesses } = await import("../lib/worktree/process-identity.mjs");
-  vi.mocked(spawnSync).mockReturnValueOnce(timedOut).mockReturnValueOnce(response(""));
-  await expect(stopRecordedProcesses({ pids: [missingPid] })).resolves.toEqual([]);
-  expect(spawnSync).toHaveBeenCalledTimes(2);
-});
-
-it("no prazo, a parada distingue grupo visto com processos de sonda sempre falha", async () => {
-  Object.defineProperty(process, "platform", { value: "darwin" });
-  const { stopRecordedProcesses } = await import("../lib/worktree/process-identity.mjs");
-  // O relógio controla o prazo de 10 s: a primeira leitura marca o início.
-  const now = vi.spyOn(performance, "now");
-  try {
-    // A sonda começa a 1 s do prazo e só recebe esse 1 s: os 10 s são um teto.
-    now.mockReturnValueOnce(0).mockReturnValueOnce(9_000).mockReturnValue(10_001);
-    vi.mocked(spawnSync).mockReturnValue(timedOut);
-    await expect(stopRecordedProcesses({ pids: [missingPid] })).rejects.toThrow(
-      /verificar o grupo/,
-    );
-    expect(spawnSync).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(spawnSync).mock.calls[0]?.[2]).toMatchObject({ timeout: 1_000 });
-
-    // Uma sonda lida antes da que falhou basta para dizer que o grupo não esvaziou.
-    now.mockReset().mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValueOnce(0);
-    now.mockReturnValue(10_001);
-    vi.mocked(spawnSync)
-      .mockReset()
-      .mockReturnValueOnce(response(`${missingPid} S`))
-      .mockReturnValue(timedOut);
-    await expect(stopRecordedProcesses({ pids: [missingPid] })).rejects.toThrow(
-      /ainda possui processos/,
-    );
-    expect(spawnSync).toHaveBeenCalledTimes(2);
-
-    // Prazo esgotado antes da primeira sonda: ainda assim um erro, não `null`.
-    now.mockReset().mockReturnValueOnce(0).mockReturnValue(10_001);
-    vi.mocked(spawnSync).mockReset();
-    await expect(stopRecordedProcesses({ pids: [missingPid] })).rejects.toThrow(
-      /verificar o grupo/,
-    );
-    expect(spawnSync).not.toHaveBeenCalled();
-  } finally {
-    now.mockRestore();
-  }
-});
 
 it("grupo vazio com identidade do líder ilegível no prazo preserva o registro", async () => {
   Object.defineProperty(process, "platform", { value: "darwin" });

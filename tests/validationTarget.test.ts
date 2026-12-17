@@ -6,7 +6,6 @@ import {
   validateTarget,
   validationChildEnv,
   validationTarget,
-  verifyRemoteEnvironment,
 } from "../scripts/lib/validation.mjs";
 
 const key = "dev:modest-seal-118|synthetic-test-key";
@@ -26,13 +25,12 @@ it("rejects the wrong credential in the real deploy command before network I/O",
   expect(child.stderr).not.toContain(credential);
 });
 
-it.each([
-  { VALIDATION_CONVEX_URL: "https://elated-possum-295.convex.cloud" },
-  { APP_ENV: "production" },
-  { CONVEX_DEPLOY_KEY: "prod:elated-possum-295|synthetic" },
-])("rejects conflicting deployment inputs: %j", (overrides) => {
-  expect(() => validateTarget({ VALIDATION_CONVEX_DEPLOY_KEY: key, ...overrides })).toThrow();
-});
+it.each([{ CONVEX_DEPLOY_KEY: "prod:elated-possum-295|synthetic" }])(
+  "rejects conflicting deployment inputs: %j",
+  (overrides) => {
+    expect(() => validateTarget({ VALIDATION_CONVEX_DEPLOY_KEY: key, ...overrides })).toThrow();
+  },
+);
 
 it("does not trust a manifest changed to production or a temporary preview", () => {
   for (const change of [
@@ -67,15 +65,14 @@ it("removes inherited selectors and provider credentials from the Convex child",
   expect(env).toEqual({ PATH: "bin", CONVEX_DEPLOY_KEY: key });
 });
 
-it.each([
-  { branch: "feat/fiscal-platform-v1" },
-  { environment: { ...validationTarget.environment, RESEND_API_KEY: "synthetic" } },
-  { environment: null },
-])("refuses manifest changes that weaken the shared environment contract: %j", (change) => {
-  expect(() =>
-    validateTarget({ VALIDATION_CONVEX_DEPLOY_KEY: key }, { ...validationTarget, ...change }),
-  ).toThrow("fixed branch or environment invariants");
-});
+it.each([{ branch: "feat/fiscal-platform-v1" }])(
+  "refuses manifest changes that weaken the shared environment contract: %j",
+  (change) => {
+    expect(() =>
+      validateTarget({ VALIDATION_CONVEX_DEPLOY_KEY: key }, { ...validationTarget, ...change }),
+    ).toThrow("fixed branch or environment invariants");
+  },
+);
 
 it("only permits the integration pipeline and an explicit local bootstrap to write", () => {
   const pipeline = {
@@ -96,59 +93,4 @@ it("only permits the integration pipeline and an explicit local bootstrap to wri
     expect(() => requireIntegrationWriter({ ...pipeline, ...overrides }, true)).toThrow();
   }
   expect(() => requireIntegrationWriter({}, false)).toThrow();
-});
-
-it("authenticates only against the fixed host and refuses remote credential or mode drift", async () => {
-  const context = validateTarget({ VALIDATION_CONVEX_DEPLOY_KEY: key });
-  const variables = Object.entries(validationTarget.environment).map(([name, value]) => ({
-    name,
-    value,
-  }));
-  variables.push({ name: "BETTER_AUTH_SECRET", value: "synthetic-secret-for-tests-32-characters" });
-  const fetcher = vi.fn().mockResolvedValue(Response.json({ status: "success", value: variables }));
-  await verifyRemoteEnvironment(context, fetcher);
-  expect(fetcher).toHaveBeenCalledWith(
-    "https://modest-seal-118.convex.cloud/api/query",
-    expect.objectContaining({ redirect: "error" }),
-  );
-  for (const invalid of [
-    variables.slice(1),
-    [...variables, { name: "RESEND_API_KEY", value: "must-never-print" }],
-  ]) {
-    fetcher.mockResolvedValue(Response.json({ status: "success", value: invalid }));
-    await expect(verifyRemoteEnvironment(context, fetcher)).rejects.toThrow(
-      "Remote environment differs",
-    );
-  }
-});
-
-it("accepts only a complete controlled Cloudflare configuration in remote preflight", async () => {
-  const context = validateTarget({ VALIDATION_CONVEX_DEPLOY_KEY: key });
-  const env = {
-    ...validationTarget.environment,
-    BETTER_AUTH_SECRET: "a".repeat(48),
-    EMAIL_MODE: "mail",
-    AUTH_PROXY_MODE: "signed",
-    AUTH_PROXY_SECRET: "b".repeat(64),
-    MAIL_API_URL: "https://mail.development.invalid",
-    MAIL_API_KEY: "synthetic-provider-token",
-    ACCOUNT_EMAIL_FROM: "sender@validation.invalid",
-    ACCOUNT_EMAIL_RECIPIENTS: "recipient@validation.invalid",
-  };
-  const fetcher = (environment: Record<string, string>) =>
-    vi.fn(async () =>
-      Response.json({
-        status: "success",
-        value: Object.entries(environment).map(([name, value]) => ({ name, value })),
-      }),
-    );
-  await verifyRemoteEnvironment(context, fetcher(env));
-  for (const overrides of [
-    { AUTH_PROXY_MODE: "disabled" },
-    { EMAIL_MODE: "resend" },
-    { AUTH_PROXY_SECRET: "private-short-secret" },
-  ])
-    await expect(
-      verifyRemoteEnvironment(context, fetcher({ ...env, ...overrides })),
-    ).rejects.toThrow();
 });

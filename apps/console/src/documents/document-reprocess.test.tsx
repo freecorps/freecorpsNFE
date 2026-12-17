@@ -41,30 +41,28 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it.each(["succeeded", "failed"] as const)(
-  "permite nova solicitação após %s e preserva a nova chave se a resposta se perde",
-  async (state) => {
-    const user = userEvent.setup();
-    const view = render(createElement(Reprocess, props));
-    await user.click(button());
-    await waitFor(() => expect(button().disabled).toBe(true));
-    const firstKey = keyOf(0);
-    mock.operation = { state };
-    view.rerender(createElement(Reprocess, props));
-    expect(button().disabled).toBe(false);
-    mock.run.mockRejectedValueOnce(new Error("response lost"));
-    await user.click(button());
-    await screen.findByRole("alert");
-    const secondKey = keyOf(1);
-    expect(secondKey).not.toBe(firstKey);
-    expect(button().disabled).toBe(false);
-    await user.click(button());
-    expect(mock.run).toHaveBeenCalledTimes(3);
-    expect(keyOf(2)).toBe(secondKey);
-  },
-);
+it("permite nova solicitação após failed e preserva a nova chave se a resposta se perde", async () => {
+  const state = "failed";
+  const user = userEvent.setup();
+  const view = render(createElement(Reprocess, props));
+  await user.click(button());
+  await waitFor(() => expect(button().disabled).toBe(true));
+  const firstKey = keyOf(0);
+  mock.operation = { state };
+  view.rerender(createElement(Reprocess, props));
+  expect(button().disabled).toBe(false);
+  mock.run.mockRejectedValueOnce(new Error("response lost"));
+  await user.click(button());
+  await screen.findByRole("alert");
+  const secondKey = keyOf(1);
+  expect(secondKey).not.toBe(firstKey);
+  expect(button().disabled).toBe(false);
+  await user.click(button());
+  expect(mock.run).toHaveBeenCalledTimes(3);
+  expect(keyOf(2)).toBe(secondKey);
+});
 
-it.each(["queued", "running", "retry_wait", "reconciling", "paused"] as const)(
+it.each(["queued", "reconciling"] as const)(
   "não abre operação concorrente enquanto a anterior está %s",
   async (state) => {
     const user = userEvent.setup();

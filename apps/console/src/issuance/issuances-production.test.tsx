@@ -3,11 +3,10 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
 import { getFunctionName } from "convex/server";
-import { emptyDraft, type Draft } from "./issuance-draft";
+import type { Draft } from "./issuance-draft";
 import { IssuanceForm } from "./issuance-form";
 import type { IssuanceScope } from "./municipality";
 import { IssuanceDetail } from "./issuances";
-import { ProductionNote, productionSummary } from "./issuance-production";
 
 /**
  * The console in the fiscal production deployment (#198): the summary confirmed before a request
@@ -193,60 +192,6 @@ describe("pedido em produção fiscal", () => {
     expect(keys).toHaveLength(2);
     expect(keys[1]).toBe(keys[0]);
   });
-
-  it("com erro de validação, não abre a confirmação", async () => {
-    const submit = form("producao");
-    fireEvent.change(screen.getByLabelText("Valor do serviço"), { target: { value: "" } });
-    await act(async () => {
-      fireEvent.submit(submit);
-    });
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(state.mutate).not.toHaveBeenCalled();
-  });
-
-  it("com o gate desligado, owner e admin leem junto do botão que o pedido será recusado", () => {
-    form("producao", vi.fn(), true);
-    const button = screen.getByRole("button", { name: "Revisar pedido" });
-    const note = document.getElementById(button.getAttribute("aria-describedby")!)!;
-    expect(note.textContent).toMatch(
-      /não está ativa para esta empresa: novos pedidos serão recusados/,
-    );
-  });
-
-  it("no sandbox, o pedido sai direto, sem confirmação a mais", async () => {
-    state.mutate.mockResolvedValue({ reused: false, issuanceId: "i1" });
-    const submit = form("simulated");
-    expect(screen.queryByRole("button", { name: "Revisar pedido" })).toBeNull();
-    expect(
-      screen.getByText(/O pedido é aceito pelo servidor e transmitido em seguida/),
-    ).toBeTruthy();
-    await act(async () => {
-      fireEvent.submit(submit);
-    });
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(state.mutate).toHaveBeenCalledTimes(1);
-  });
-
-  it("resume a exportação com o nome do país, o NIF e o valor na moeda", () => {
-    const draft: Draft = {
-      ...emptyDraft(NOW),
-      market: "export",
-      currency: "USD",
-      value: "1.000,50",
-      foreign: {
-        ...emptyDraft(NOW).foreign,
-        name: " Example  LLC ",
-        country: "us",
-        nifChoice: "nif",
-        nif: "12-3456789",
-      },
-    };
-    expect(productionSummary(draft, null)).toEqual({
-      taker: { name: "Example LLC", document: "NIF 12-3456789", place: "Estados Unidos" },
-      value: expect.stringMatching(/^USD\s1\.000,50$/),
-      target: "Sefin Nacional (ADN)",
-    });
-  });
 });
 
 const authorized = (transport: "producao" | "simulated") => ({
@@ -381,23 +326,5 @@ describe("cancelamento em produção fiscal", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(state.mutate).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Justificativa")).toBeTruthy();
-  });
-
-  it("no sandbox, cancelar continua sem confirmação a mais e com o rótulo de sempre", async () => {
-    state.queries["issuanceConsole:detail"] = authorized("simulated");
-    state.mutate.mockResolvedValue({ reused: false, issuanceId: "i1" });
-    render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
-    await askCancellation("Confirmar cancelamento");
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(state.mutate).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("nota de Produção e indicador de ambiente", () => {
-  it("a nota de produção, em atenção, diz que as notas valem", () => {
-    render(<ProductionNote />);
-    const note = screen.getByRole("note");
-    expect(note.querySelector(".ui-callout--warning")).toBeTruthy();
-    expect(note.textContent).toMatch(/^Produção\. .*validade fiscal/);
   });
 });

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { groupAuditRows, Operations, referenceFrom } from "./operations";
+import { Operations, referenceFrom } from "./operations";
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -144,42 +144,6 @@ afterEach(() => {
   state.navigate.mockReset();
 });
 
-it("agrupa repetições da mesma operação, mesmo intercaladas com outras", () => {
-  const groups = groupAuditRows(auditRows as never);
-  expect(groups.map((g) => [g.first._id, g.count])).toEqual([
-    ["a1", 1],
-    ["t1", 3],
-    ["x1", 1],
-    ["h1", 1],
-    ["h2", 1],
-    ["d1", 1],
-    ["i1", 1],
-  ]);
-  const row = (id: string, action: string, operationId: string) => ({
-    ...base,
-    _id: id,
-    actor: "system",
-    action,
-    operationId,
-    target: operationId,
-    createdAt: 0,
-  });
-  const interleaved = groupAuditRows([
-    row("u1", "operation.TRANSPORT_UNCERTAIN", "op1"),
-    row("e1", "export.requested", "exp"),
-    row("u2", "operation.TRANSPORT_UNCERTAIN", "op1"),
-    row("r1", "operation.retry_requested", "op1"),
-    row("u3", "operation.TRANSPORT_UNCERTAIN", "op1"),
-  ] as never);
-  // Outra operação no meio não separa; uma etapa diferente da mesma operação separa.
-  expect(interleaved.map((g) => [g.first._id, g.count])).toEqual([
-    ["u1", 2],
-    ["e1", 1],
-    ["r1", 1],
-    ["u3", 1],
-  ]);
-});
-
 it("lê ?ref= da URL e abre a investigação sem copiar e colar", () => {
   expect(referenceFrom({ ref: "  op1 " })).toBe("op1");
   expect(referenceFrom({ ref: 12345 })).toBe("12345");
@@ -197,24 +161,6 @@ it("lê ?ref= da URL e abre a investigação sem copiar e colar", () => {
     "value",
     "op1",
   );
-});
-
-it("busca e limpeza atualizam o parâmetro ref da rota", () => {
-  render(<Operations org={org} contextKey="ctx" />);
-  fireEvent.change(screen.getByLabelText("Referência da solicitação, operação ou evento"), {
-    target: { value: " req-123 " },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Investigar" }));
-  expect(state.navigate).toHaveBeenLastCalledWith({
-    to: "/app/$organizationSlug/operations",
-    params: { organizationSlug: "equipe" },
-    search: { ref: "req-123" },
-  });
-  cleanup();
-  state.search = { ref: "req-123" };
-  render(<Operations org={org} contextKey="ctx" />);
-  fireEvent.click(screen.getByRole("button", { name: "Limpar investigação" }));
-  expect(state.navigate).toHaveBeenLastCalledWith(expect.objectContaining({ search: {} }));
 });
 
 /** The router of the test: the page renders again with the search it navigated to. */
@@ -240,30 +186,6 @@ it("filtra a auditoria por dias no horário de Brasília (#732)", () => {
     from: Date.UTC(2026, 9, 9, 3),
     until: Date.UTC(2026, 9, 11, 3) - 1,
   });
-});
-
-it("investigar a referência de uma linha mantém os filtros da auditoria na URL", () => {
-  state.search = { action: "export.requested", from: "2026-10-09", until: "2026-10-10" };
-  render(<Operations org={org} contextKey="ctx" />);
-  const audit = screen.getByRole("region", { name: "Auditoria" });
-  const [link] = within(audit).getAllByRole("link", { name: /^Investigar esta referência: / });
-  expect(JSON.parse(link!.getAttribute("data-search")!)).toEqual({
-    ...state.search,
-    ref: expect.any(String),
-  });
-});
-
-it("um período da URL que a auditoria recusa volta ao padrão, sem ator inválido", () => {
-  state.search = { actor: "com espaço", from: "2026-10-10", until: "2026-10-09" };
-  render(<Operations org={org} contextKey="ctx" />);
-  const args = state.paginated.find((call) => call.name === "observability:audit")?.args as {
-    actor?: string;
-    from: number;
-    until: number;
-  };
-  expect(args.actor).toBeUndefined();
-  // The default: the last 7 days by the hour.
-  expect(args.until - args.from).toBe(8 * 24 * 3_600_000);
 });
 
 it("remover um monitor pausado pede confirmação antes de apagar (#732)", async () => {

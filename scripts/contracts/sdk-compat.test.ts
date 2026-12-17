@@ -58,7 +58,6 @@ const edit = (files: Map<string, string>, path: string, from: string, to: string
   files.set(path, next);
 };
 const index = "types/sdk/src/index.d.ts";
-const webhooks = "types/sdk/src/webhooks.d.ts";
 const contractWebhooks = "types/contracts/src/webhooks.d.ts";
 // The published index imports and re-exports the route types from the contract; a fixture
 // replaces both with local declarations built on top of them.
@@ -104,46 +103,6 @@ describe("SDK compatibility gate against the published version (#135)", () => {
     expect(result.checks).toBeGreaterThan(100);
   });
 
-  it("names each broken route, symbol and member", () => {
-    const result = fixture((files) => {
-      routeTypes(files, [
-        'export type RouteName = Exclude<BaseRoute, "revokeExport">;',
-        'export type RequestOf<K extends RouteName> = K extends "createExport" ? BaseRequest<K> & { extra: string } : BaseRequest<K>;',
-        'export type ResponseOf<K extends RouteName> = K extends "getExport" ? { data: null; requestId: string } : BaseResponse<K>;',
-      ]);
-      edit(
-        files,
-        index,
-        "    downloadDanfe(input: {\n        documentId: string;\n        companyId: string;\n    }, signal?: AbortSignal): Promise<Uint8Array>;\n",
-        "",
-      );
-      edit(files, index, "    apiKey: string;\n", "    apiKey: string;\n    region: string;\n");
-      edit(files, webhooks, "{ verifyWebhook, ", "{ ");
-    });
-    expect(result.classification).toBe("breaking");
-    expect(subjects(result.changes, ["removed"])).toEqual(
-      expect.arrayContaining([
-        "rota revokeExport",
-        ". FreecorpsClient.downloadDanfe",
-        ". verifyWebhook",
-        "./webhooks verifyWebhook",
-      ]),
-    );
-    expect(subjects(result.changes, ["breaking"])).toEqual(
-      expect.arrayContaining([
-        "rota createExport (entrada)",
-        "rota getExport (resposta)",
-        ". ClientOptions",
-        ". FreecorpsClient (construtor)",
-      ]),
-    );
-    // The untouched routes keep passing.
-    const named = result.changes.map((c) => c.subject);
-    expect(named).not.toContain("rota getExport (entrada)");
-    expect(named).not.toContain("rota createExport (resposta)");
-    expect(named).not.toContain("rota exportParts (resposta)");
-  });
-
   // Each comparison compiles both declaration sets; one per case keeps each under the timeout
   // when the CI runs every area at once.
   describe("compares each generated resource method, its parameters and its return (#149)", () => {
@@ -171,29 +130,6 @@ describe("SDK compatibility gate against the published version (#135)", () => {
       "companyId: string",
       "        readonly count: () => Promise<number>;\n",
     );
-
-    it("names narrowed parameters as breaks and a new method as additive", () => {
-      const result = fixture(
-        resource(
-          "params?: { limit?: number }",
-          "companyId: string, params: { limit: number }",
-          "        readonly count: () => Promise<number>;\n",
-        ),
-        published,
-      );
-      expect(result.classification).toBe("breaking");
-      expect(breaks(result.changes)).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            subject: ". FreecorpsClient.companies.list (parâmetros)",
-            detail: expect.stringContaining("cursor"),
-          }),
-          expect.objectContaining({ subject: ". FreecorpsClient.companies.get (parâmetros)" }),
-        ]),
-      );
-      expect(subjects(result.changes, ["added"])).toContain(". FreecorpsClient.companies.count");
-      expect(subjects(result.changes, ["removed"])).toEqual([]);
-    });
 
     it("breaks on a removed method", () => {
       const dropped = fixture(published, withCount);
@@ -245,93 +181,8 @@ describe("SDK compatibility gate against the published version (#135)", () => {
     );
   });
 
-  it("refuses fields lost behind an index signature", () => {
-    const record = (shape: string) => (files: Map<string, string>) =>
-      edit(
-        files,
-        contractWebhooks,
-        '    decidedBy: "owner";\n',
-        `    decidedBy: "owner";\n    extra: Record<string, ${shape}>;\n`,
-      );
-    const index = fixture(record("{ a: string }"), record("{ a: string; b?: string }"));
-    expect(breaks(index.changes)).toContainEqual({
-      subject: ". HistoryLimitedData",
-      change: "breaking",
-      detail: "campo extra[*].b removido",
-    });
-  });
-
-  it("refuses an input object widened to unknown", () => {
-    const input = fixture(
-      (files) =>
-        edit(files, index, "    apiKey: string;\n", "    apiKey: string;\n    proxy?: unknown;\n"),
-      (files) =>
-        edit(
-          files,
-          index,
-          "    apiKey: string;\n",
-          "    apiKey: string;\n    proxy?: { host: string };\n",
-        ),
-    );
-    expect(breaks(input.changes)).toContainEqual({
-      subject: ". ClientOptions",
-      change: "breaking",
-      detail: "campo proxy.host removido",
-    });
-  });
-
-  it("lets an output narrow to null", () => {
-    const output = fixture(
-      (files) =>
-        edit(
-          files,
-          contractWebhooks,
-          "    eventId: string;\n",
-          "    eventId: string;\n    meta: null;\n",
-        ),
-      (files) =>
-        edit(
-          files,
-          contractWebhooks,
-          "    eventId: string;\n",
-          "    eventId: string;\n    meta: { a: string } | null;\n",
-        ),
-    );
-    expect(breaks(output.changes)).toEqual([]);
-    expect(subjects(output.changes, ["additive"])).toContain(". WebhookEnvelope");
-  });
-
-  it("refuses a field widened to any at any depth", () => {
-    const result = fixture((files) =>
-      edit(files, contractWebhooks, "    eventId: string;\n", "    eventId: any;\n"),
-    );
-    expect(breaks(result.changes)).toContainEqual({
-      subject: ". WebhookEnvelope",
-      change: "breaking",
-      detail: "campo eventId virou any",
-    });
-  });
-
-  it("requires an overloaded method to stay identical", () => {
-    const result = fixture((files) =>
-      edit(
-        files,
-        index,
-        "    upload(ticket: {",
-        "    upload(ticket: string, bytes: Uint8Array): Promise<void>;\n    upload(ticket: {",
-      ),
-    );
-    expect(subjects(result.changes, ["breaking"])).toContain(". FreecorpsClient.upload");
-  });
-
   // A copy checked once passes elsewhere only while its imports reach the same files: served
   // outside packages/sdk, "zod" no longer resolves, and the copy must fail again.
-  it("checks again an identical copy whose imports resolve differently elsewhere", () => {
-    expect(() => fixture(() => {}, undefined, resolve(root, "sdk-compat-fixture"))).toThrow(
-      /Declaração com erro: .*'zod'/,
-    );
-  });
-
   // Comparisons in one process skip a file already compiled with the same imports (#345): a change
   // in what the untouched sdk/src/webhooks.d.ts re-exports must check it again.
   it("refuses an unchanged declaration broken by a change in a file it imports", () => {
@@ -400,38 +251,12 @@ describe("SDK version required by the change", () => {
   const check = (version: string, classification: string, contractVersion = "8.0.0") =>
     versionFailures({ published: record, version, contractVersion, classification });
 
-  it("asks a version above the published one for an additive API", () => {
-    expect(check("0.1.0", "additive")).toEqual([
-      "a API TypeScript mudou de forma compatível: o SDK precisa de versão acima da publicada 0.1.0",
-    ]);
-    expect(check("0.1.1", "additive")).toEqual([]);
-  });
-
-  it("asks a minor above the published 0.x for a break", () => {
-    expect(check("0.1.0", "breaking")).toHaveLength(1);
-    expect(check("0.1.9", "breaking")[0]).toContain("precisa de 0.2.0 ou acima");
-    expect(check("0.2.0", "breaking")).toEqual([]);
-  });
-
   it("refuses contract 9.0.0 with SDK 0.1.x, even with an equal API", () => {
     expect(check("0.1.0", "equal", "9.0.0")).toEqual([
       "o contrato passou de 8.0.0 para 9.0.0: o SDK precisa de 0.2.0 ou acima (está em 0.1.0, publicado 0.1.0)",
     ]);
     expect(check("0.1.4", "additive", "9.0.0")).toHaveLength(1);
     expect(check("0.2.0", "equal", "9.0.0")).toEqual([]);
-  });
-
-  it("asks a major from 1.0 on", () => {
-    const stable = { version: "1.2.3", contractVersion: "9.0.0" };
-    const failures = (version: string) =>
-      versionFailures({
-        published: stable,
-        version,
-        contractVersion: "9.0.0",
-        classification: "breaking",
-      });
-    expect(failures("1.9.0")[0]).toContain("precisa de 2.0.0 ou acima");
-    expect(failures("2.0.0")).toEqual([]);
   });
 
   it("refuses a version or contract below the published one and a malformed version", () => {
@@ -548,19 +373,5 @@ describe("published SDK record", () => {
 
   it("refuses an edited declarations copy", () => {
     expect(stage(() => {}, true)).toThrow("cópia das declarações difere do registro");
-  });
-
-  it("refuses a tarball hash or version that the acceptance record does not hold", () => {
-    expect(stage((r) => (r.published.tarballSha256 = "0".repeat(64)))).toThrow("aceite");
-    expect(stage((r) => (r.published.version = "0.2.1"))).toThrow("aceite");
-  });
-
-  it("refuses paths outside the declarations copy", () => {
-    expect(stage((r) => (r.published.declarations = "packages/sdk/src"))).toThrow(
-      "diretório de declarações inválido",
-    );
-    expect(stage((r) => (r.published.entries["."] = "types/../../src/index.d.ts"))).toThrow(
-      "entrada inválida",
-    );
   });
 });

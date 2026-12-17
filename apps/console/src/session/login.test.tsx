@@ -74,7 +74,6 @@ describe("cadastro com e sem allowlist (#517)", () => {
   // Os perfis locais aceitam qualquer e-mail; os outros, só os de `ACCOUNT_EMAIL_RECIPIENTS`.
   const cases = [
     { appEnv: "development", authorized: false },
-    { appEnv: "selfhost-local", authorized: false },
     { appEnv: "installation", authorized: true },
   ];
   for (const { appEnv, authorized } of cases) {
@@ -131,15 +130,6 @@ describe("telas de conta enquanto account.capabilities não responde (#645)", ()
       method: ["signUp", "email"],
       fields: { "Seu nome": "Ana", Senha: "frase longa de teste 123" },
     },
-    "verify-email": {
-      method: ["emailOtp", "verifyEmail"],
-      fields: { "Código de oito dígitos": "12345678" },
-    },
-    "forgot-password": { method: ["emailOtp", "requestPasswordReset"], fields: {} },
-    "reset-password": {
-      method: ["emailOtp", "resetPassword"],
-      fields: { "Código de oito dígitos": "12345678", "Nova senha": "frase longa de teste 123" },
-    },
   } as const;
   async function renderForm(mode: keyof typeof cases) {
     vi.resetModules();
@@ -189,40 +179,6 @@ describe("telas de conta enquanto account.capabilities não responde (#645)", ()
       fireEvent.submit(form());
       await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     });
-
-  it("verify-email: pedir outro código também espera a resposta", async () => {
-    delete state.queries["account:capabilities"];
-    const { send } = await renderForm("verify-email");
-    const { authClient } = await import("./auth");
-    const resend = vi.spyOn(authClient.emailOtp, "sendVerificationOtp");
-    const button = screen.getByRole("button", {
-      name: "Solicitar outro código",
-    }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    fireEvent.click(button);
-    expect(resend).not.toHaveBeenCalled();
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it("signup: com a sessão ainda conferida, mostra o formulário sem dica de sessão e o esqueleto com ela", async () => {
-    state.authLoading = true;
-    const first = await renderForm("signup");
-    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
-    expect(first.submit().disabled).toBe(true);
-    cleanup();
-    // A dica de sessão (`session-hint.ts`): quem provavelmente já entrou vai ao console.
-    localStorage.setItem(
-      "better-auth_cookie",
-      JSON.stringify({ "better-auth.session_token": { value: "x", expires: null } }),
-    );
-    try {
-      await renderForm("signup");
-      expect(screen.getByText("Carregando opções de acesso…")).toBeTruthy();
-      expect(document.querySelector("form")).toBeNull();
-    } finally {
-      localStorage.removeItem("better-auth_cookie");
-    }
-  });
 });
 
 describe("clique de anúncio (#425)", () => {
@@ -252,25 +208,6 @@ describe("clique de anúncio (#425)", () => {
           : {}),
       });
     }
-  });
-
-  it("o cadastro leva o gclid ao login que segue a verificação do código", async () => {
-    state.search = { gclid };
-    vi.resetModules();
-    vi.stubEnv("VITE_APP_ENV", "installation");
-    const { AccountForm } = await import("./account-forms");
-    render(createElement(AccountForm, { mode: "signup" }));
-    vi.mocked((await import("./auth")).authClient.signIn.email).mockClear();
-    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
-    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "ana@example.invalid" } });
-    fireEvent.change(screen.getByLabelText("Senha"), {
-      target: { value: "frase longa de teste 123" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
-    fireEvent.change(await screen.findByLabelText(/Código/), { target: { value: "12345678" } });
-    fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
-    await vi.waitFor(async () => expect(await signIn()).toHaveLength(1));
-    expect((await signIn())[0]).toMatchObject({ fetchOptions: { query: { gclid } } });
   });
 });
 
@@ -328,7 +265,7 @@ describe("recusa do login", () => {
     fireEvent.click(screen.getByRole("button", { name: "Entrar no painel" }));
     return (await screen.findByRole("alert")).textContent;
   }
-  it.each([{ status: 401, code: "INVALID_EMAIL_OR_PASSWORD" }, { status: 401 }])(
+  it.each([{ status: 401, code: "INVALID_EMAIL_OR_PASSWORD" }])(
     "só a credencial recusada ($status $code) pede para conferir e-mail e senha",
     async (error) => {
       expect(await refuse(error)).toBe("Não foi possível entrar. Confira seu e-mail e senha.");

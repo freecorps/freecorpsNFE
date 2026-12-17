@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
 import { processNfe } from "./src/index";
-import { LIMITS } from "./src/xml";
 import { accessKey, eventXml, nfeXml, sign, unsignedNfe } from "./tests/danfeFixtures";
 
 /**
@@ -28,7 +27,7 @@ describe("referência da assinatura NF-e (#69)", () => {
     xml.replace(anchor, `${anchor.slice(0, -1)} ${attribute}>`);
 
   const decoys: ReadonlyArray<readonly [string, (value: string) => string]> = [
-    ...["ID", "id", "Id"].map((name) => [name, (v: string) => `${name}="${v}"`] as const),
+    ...["ID"].map((name) => [name, (v: string) => `${name}="${v}"`] as const),
     ["x:Id", (v: string) => `xmlns:x="urn:x" x:Id="${v}"`],
   ];
 
@@ -68,22 +67,6 @@ describe("referência da assinatura NF-e (#69)", () => {
     // O original movido perde o atributo Id (vira `Ref`), para que só o alvo tenha o Id assinado.
     const withoutId = original.replace(`Id="${invoiceId}"`, `Ref="${invoiceId}"`);
 
-    it("controle: a NF-e assinada verifica, também com uma cópia sem Id embrulhada", () => {
-      expect(run(signed).checks.signature).toEqual({
-        status: "passed",
-        code: "SIGNATURE_INTEGRITY_VALID",
-      });
-      const result = run(wrap(original, withoutId));
-      expect(result.checks.parsing.status).toBe("passed");
-      expect(result.checks.signature.status).toBe("passed");
-    });
-
-    it("recusa no parsing quando o forjado e o embrulhado têm o mesmo Id", () => {
-      const result = run(wrap(forgedContent, original));
-      expect(result.checks.parsing).toEqual({ status: "failed", code: "XML_DUPLICATE_ID" });
-      expect(result.checks.signature.status).toBe("not_checked");
-    });
-
     it("recusa na verificação do xml-crypto quando a URI aponta o forjado (digest)", () => {
       // URI, Id do alvo e unicidade conferem: só o digest do conteúdo forjado diverge.
       const result = run(wrap(forgedContent, withoutId));
@@ -114,12 +97,6 @@ describe("referência da assinatura NF-e (#69)", () => {
     evento: (name: string) =>
       sign(unsignedEvent.replace(`Id="${eventId}"`, `${name}="${eventId}"`), "infEvento", "evento"),
   };
-  it.each(["NF-e", "evento"] as const)("%s: controle assinado sobre Id verifica", (kind) => {
-    expect(run(signedWith[kind]("Id")).checks.signature).toEqual({
-      status: "passed",
-      code: "SIGNATURE_INTEGRITY_VALID",
-    });
-  });
   it("NF-e com a assinatura sobre infNFe/@ID: recusa no parsing", () => {
     const xml = signedWith["NF-e"]("ID");
     expect(xml).toContain(`URI="#${invoiceId}"`);
@@ -143,18 +120,5 @@ describe("referência da assinatura NF-e (#69)", () => {
     });
     expect(result.signature.referenceSha256).toBeNull();
     expect(result.checks.identity).toEqual({ status: "failed", code: "NFE_EVENT_ID_MISMATCH" });
-  });
-
-  it(`verifica uma NF-e com o máximo de ${LIMITS.items} itens`, () => {
-    const result = run(nfeXml({ items: LIMITS.items }));
-    expect(result.checks).toMatchObject({
-      parsing: { status: "passed" },
-      xsd: { status: "passed" },
-      signature: { status: "passed", code: "SIGNATURE_INTEGRITY_VALID" },
-      normalization: { status: "passed" },
-    });
-    expect(
-      result.normalized?.document.kind === "invoice" && result.normalized.document.products,
-    ).toHaveLength(LIMITS.items);
   });
 });

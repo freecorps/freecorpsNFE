@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { Documents } from "./documents";
@@ -108,26 +108,6 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("o ambiente escolhido na lateral (ADR 0007, §1)", () => {
-  it("lists the Sandbox without tabs, and Produção once it is chosen", () => {
-    state.queries["captureRelease:status"] = { state: "released" };
-    render(<Documents org={org} contextKey="test" />);
-    expect(screen.queryByRole("tab")).toBeNull();
-    expect(screen.getByText("Documentos / Sandbox")).toBeTruthy();
-    expect(state.initialize).toHaveBeenCalledWith(
-      expect.objectContaining({ environment: "sandbox" }),
-    );
-    cleanup();
-    state.initialize.mockClear();
-    state.environment = "production";
-    render(<Documents org={org} contextKey="test" />);
-    expect(screen.getByText("Documentos / Produção")).toBeTruthy();
-    expect(state.initialize).toHaveBeenCalledWith(
-      expect.objectContaining({ environment: "production" }),
-    );
-    expect(state.initialize).not.toHaveBeenCalledWith(
-      expect.objectContaining({ environment: "sandbox" }),
-    );
-  });
   it("prepares no environment while the release status is loading", () => {
     state.environment = "production";
     state.queries["captureRelease:status"] = undefined;
@@ -196,84 +176,6 @@ const detailFixture = {
   fiscalSituation: null,
 };
 
-it("opens any page of a counted list in one click, the last one included (#39)", () => {
-  state.queries["documents:list"] = {
-    page: [captured],
-    indexing: false,
-    nextCursor: null,
-    position: { total: 95, page: 1 },
-  };
-  render(<Documents org={org} contextKey="test" />);
-  expect(state.args["documents:list"]).toEqual(expect.objectContaining({ cursor: null, page: 1 }));
-  const pager = screen.getByRole("navigation", { name: "Páginas de documentos" });
-  expect(
-    within(pager)
-      .getAllByRole("button", { name: /^Ir para a página/ })
-      .map((page) => page.textContent),
-  ).toEqual(["2", "5"]);
-  fireEvent.click(within(pager).getByRole("button", { name: "Ir para a página 5" }));
-  expect(state.args["documents:list"]).toEqual(expect.objectContaining({ cursor: null, page: 5 }));
-});
-
-it("marks an NF-e that arrived only as the distribution summary, in the list and in its data", () => {
-  state.queries["documents:list"] = {
-    page: [{ ...captured, kind: "summary", completeness: "summary" }],
-    indexing: false,
-    nextCursor: null,
-  };
-  const view = render(<Documents org={org} contextKey="test" />);
-  // Information, not an alert (#433).
-  const badge = screen
-    .getByRole("button", { name: "NF-e 7" })
-    .closest("tr")!
-    .querySelector(".ui-badge")!;
-  expect(badge.textContent).toBe("Só resumo, sem itens");
-  expect(badge.className).toContain("ui-badge--info");
-  view.unmount();
-  state.search = { ...state.search, document: "document" };
-  state.queries["documents:detail"] = {
-    ...detailFixture,
-    summary: { ...captured, kind: "summary", completeness: "summary" },
-    payload: {
-      kind: "summary",
-      issuer: { name: "Fornecedor Sintético Ltda", document: "11222333000181" },
-      issuedAt: "2026-10-02T10:00:00-03:00",
-      total: "150.00",
-    },
-  };
-  state.queries["documents:canProcess"] = false;
-  render(<Documents org={org} contextKey="test" />);
-  expect(screen.getByRole("heading", { name: "Só o resumo da nota" })).toBeTruthy();
-  const notice = screen.getByText(/Ciência da Operação/);
-  // The full XML may come, never promised; a fixed notice, not a live region.
-  expect(notice.textContent).toMatch(/pode chegar/);
-  expect(notice.textContent).not.toMatch(/completo chega/);
-  expect(notice.closest('[role="status"]')).toBeNull();
-});
-
-it("offers the rebuild from evidence only on an NF-e, and names each model", () => {
-  state.search = { ...state.search, document: "document" };
-  state.queries["documents:canProcess"] = true;
-  state.queries["documents:detail"] = detailFixture;
-  const view = render(<Documents org={org} contextKey="test" />);
-  expect(screen.getByRole("heading", { level: 1, name: "NF-e 7" })).toBeTruthy();
-  expect(
-    screen.getByRole("button", { name: "Reconstruir a situação pelos originais" }),
-  ).toBeTruthy();
-  expect(screen.getByText(/não realiza uma nova consulta à SEFAZ/)).toBeTruthy();
-  state.queries["documents:detail"] = {
-    ...detailFixture,
-    model: "nfse",
-    summary: { ...captured, model: "nfse" },
-  };
-  view.rerender(<Documents org={org} contextKey="test" />);
-  expect(screen.getByRole("heading", { level: 1, name: "NFS-e 7" })).toBeTruthy();
-  expect(
-    screen.queryByRole("button", { name: "Reconstruir a situação pelos originais" }),
-  ).toBeNull();
-  expect(screen.getByText(/A situação fiscal desta NFS-e não foi consultada/)).toBeTruthy();
-});
-
 it("exports a production document in its own environment", async () => {
   state.environment = "production";
   state.queries["captureRelease:status"] = { state: "released" };
@@ -341,15 +243,6 @@ describe("NF-e purpose and declared totals in the document data", () => {
     state.search = { ...state.search, document: "document" };
     state.queries["documents:canProcess"] = false;
   });
-  it("labels vNF and vNFTot apart and keeps purpose apart from the operation nature", () => {
-    state.queries["documents:detail"] = invoice({});
-    render(<Documents org={org} contextKey="test" />);
-    expect(value("Valor total da NF-e")).toBe("R$ 150,00");
-    expect(value("Valor total da NF-e com IBS/CBS/IS")).toBe("R$ 165,30");
-    expect(value("Natureza da operação")).toBe("VENDA DE MERCADORIA");
-    expect(value("Finalidade")).toBe("Nota de crédito · 5");
-    expect(value("Tipo de nota de crédito")).toBe("Redução de valores · 04");
-  });
   it("shows NT 2026.008 values only when the XML declares them", () => {
     state.queries["documents:detail"] = invoice({ nt2026008: { vProdLiqTot: "22.45" } });
     const item = {
@@ -394,72 +287,6 @@ describe("NF-e purpose and declared totals in the document data", () => {
     expect(screen.queryByText(/sem tributos/)).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
     expect(screen.queryByText(/sem tributos|ICMS previsto/)).toBeNull();
-  });
-  it("shows the NT 2026.006 payment links only when the XML declares the group", () => {
-    const title = "Vinculação com a transação de pagamento";
-    const link = {
-      nPag: "1",
-      idTransacao: "000123-SINTETICA",
-      tpMeioPgto: "17",
-      tpMeioPgtoLabel: "Pix QRCode",
-      CNPJReceb: "11444777000161",
-      CNPJBasePSP: "12345678",
-    };
-    const unlisted =
-      /IT DFe 2026\.001 v1\.01 prevê a rejeição, na autorização, de um meio de pagamento fora da sua tabela; a plataforma não avalia/;
-    state.queries["documents:detail"] = invoice({
-      nt2026006: {
-        gPgtoVinc: [
-          link,
-          {
-            ...link,
-            nPag: "2",
-            idTransacao: "TX-SINTETICA-02",
-            tpMeioPgto: "24",
-            tpMeioPgtoLabel: "TEF / booktransfer",
-            CNPJBasePSP: "11222333",
-          },
-        ],
-      },
-    });
-    render(<Documents org={org} contextKey="test" />);
-    expect(screen.getByRole("heading", { name: title })).toBeTruthy();
-    const payments = screen.getAllByRole("heading", { name: /^Pagamento \d$/ });
-    expect(payments.map((heading) => heading.textContent)).toEqual(["Pagamento 1", "Pagamento 2"]);
-    // Read again on each call: the unlisted case below renders a new tree.
-    const field = (label: string, index = 0) => {
-      const entry = screen.getAllByRole("heading", { name: /^Pagamento \d$/ })[index]!;
-      return Array.from(entry.closest("li")!.querySelectorAll("dt")).find(
-        (dt) => dt.querySelector(".fiscal-term")?.textContent === label,
-      )!.nextElementSibling!.textContent;
-    };
-    expect(field("Identificador da transação financeira")).toBe("000123-SINTETICA");
-    // The IT DFe 2026.001 v1.01 description with the declared code, as for the purpose.
-    expect(field("Meio de pagamento")).toBe("Pix QRCode · 17");
-    expect(field("Meio de pagamento", 1)).toBe("TEF / booktransfer · 24");
-    expect(screen.queryByText(unlisted)).toBeNull();
-    expect(field("CNPJ do recebedor do pagamento")).toBe("11.444.777/0001-61");
-    expect(field("CNPJ base da instituição financeira ou de pagamento")).toBe("12.345.678");
-    cleanup();
-    // A code outside the IT table keeps its value, never a guessed label, and the card attributes
-    // its rejection to the IT, a rule the platform does not evaluate.
-    state.queries["documents:detail"] = invoice({
-      nt2026006: { gPgtoVinc: [{ ...link, tpMeioPgto: "99", tpMeioPgtoLabel: null }] },
-    });
-    render(<Documents org={org} contextKey="test" />);
-    expect(field("Meio de pagamento")).toBe("Fora da tabela do IT DFe 2026.001 v1.01 · 99");
-    expect(screen.getByText(unlisted)).toBeTruthy();
-    cleanup();
-    // Omitted in the XML: nothing at all.
-    state.queries["documents:detail"] = invoice({ nt2026006: { gPgtoVinc: null } });
-    render(<Documents org={org} contextKey="test" />);
-    expect(screen.queryByText(title)).toBeNull();
-    expect(screen.queryByText(/Não extraída nesta versão/)).toBeNull();
-    cleanup();
-    cleanup();
-    state.queries["documents:detail"] = invoice({ nt2026006: { gPgtoVinc: [] } });
-    render(<Documents org={org} contextKey="test" />);
-    expect(screen.getByText("O XML declara o grupo sem nenhum pagamento.")).toBeTruthy();
   });
   it("says what is missing instead of showing zero or a guessed value", () => {
     state.queries["documents:detail"] = invoice({

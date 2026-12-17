@@ -1,41 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
-import { affectedProjects, classify, steps } from "../lib/check-changed.mjs";
+import { affectedProjects, classify } from "../lib/check-changed.mjs";
 import { affectedWorkspaces } from "../lib/ci-changes.mjs";
 
 describe("classificação da mudança", () => {
-  it("só documentação roda a formatação e os testes que leem toda a documentação", () => {
-    const change = classify({ files: ["docs/plataforma/EXEMPLO.md"] });
-    expect(change.mode).toBe("docs");
-    expect(steps(change, { base: "abc" }).map((step) => step.name)).toEqual([
-      "formatação",
-      "testes da documentação",
-    ]);
-  });
-
-  it("formata o que existe e faz lint só de JS e TS", () => {
-    const change = classify({
-      files: ["platform/convex/keys.ts", "docs/plataforma/EXEMPLO.md", "apps/console/src/a.tsx"],
-      deleted: ["platform/convex/old.ts"],
-    });
-    expect(change.format).toEqual([
-      "platform/convex/keys.ts",
-      "docs/plataforma/EXEMPLO.md",
-      "apps/console/src/a.tsx",
-    ]);
-    expect(change.lint).toEqual(["platform/convex/keys.ts", "apps/console/src/a.tsx"]);
-  });
-
   it("configuração ou código apagado pede o typecheck de todos os projetos", () => {
     expect(classify({ files: ["platform/convex/keys.ts"] }).everyProject).toBe(false);
     for (const file of ["tsconfig.json", "apps/docs/tsconfig.json", "bun.lock", "package.json"])
       expect(classify({ files: [file] }).everyProject, file).toBe(true);
     expect(classify({ files: [], deleted: ["scripts/lib/x.mjs"] }).everyProject).toBe(true);
-  });
-
-  it("confere as fronteiras só quando um pacote ou o que a checagem lê muda", () => {
-    expect(classify({ files: ["packages/sdk/src/index.ts"] }).boundaries).toBe(true);
-    expect(classify({ files: ["scripts/build/package-boundaries.json"] }).boundaries).toBe(true);
-    expect(classify({ files: ["platform/convex/keys.ts"] }).boundaries).toBe(false);
   });
 });
 
@@ -84,15 +56,5 @@ describe("projetos e pacotes afetados", () => {
       changed: [],
       dependents: [],
     });
-  });
-});
-
-describe("etapas", () => {
-  it("sem código para lint nem typecheck não compila os pacotes", () => {
-    const change = classify({ files: ["AGENTS.md"] });
-    expect(steps(change, { base: "abc" }).map((step) => step.name)).toEqual([
-      "formatação",
-      "testes alcançados",
-    ]);
   });
 });

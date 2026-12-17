@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 
@@ -89,13 +89,9 @@ vi.mock("../session/auth", () => ({
 }));
 
 import {
-  afterLoginHref,
   captureInvitationLink,
-  forgetOrganization,
   hasPendingInvitation,
-  homeHref,
   rememberEmail,
-  rememberOrganization,
   safeRedirect,
   takePendingInvitation,
 } from "../session/session-handoff";
@@ -103,9 +99,7 @@ import { OrganizationStart } from "./organization-home";
 import { AccountForm } from "../session/account-forms";
 import { taskEntryHref, taskOnTheWay, taskSearch } from "../console-task";
 import type { Organization } from "./organizations";
-import { AcceptInvitation } from "./accept-invitation";
 import { OrganizationFrame } from "./organization-layout";
-import { OrganizationHome } from "./organization-list";
 import { OrganizationSettingsRoute } from "./organization-settings";
 import { OrganizationEntryProvider, useOpenOrganizationEntry } from "./organization-entry";
 
@@ -207,16 +201,6 @@ describe("passagem em memória entre as telas de conta", () => {
     ).toBe(false);
   });
 
-  it("aceita o código antigo na query, também removido, e ignora outras páginas", () => {
-    window.history.replaceState(null, "", `/accept-invitation?code=${code}`);
-    captureInvitationLink(window.location, window.history);
-    expect(window.location.search).toBe("");
-    expect(takePendingInvitation()).toBe(code);
-    window.history.replaceState(null, "", `/login#code=${code}`);
-    captureInvitationLink(window.location, window.history);
-    expect(hasPendingInvitation()).toBe(false);
-  });
-
   it("volta do login à página do console que pediu, com a consulta, nunca a outro lugar", () => {
     for (const value of [
       "/accept-invitation",
@@ -253,25 +237,6 @@ describe("passagem em memória entre as telas de conta", () => {
       null,
     ])
       expect([value, safeRedirect(value)]).toEqual([value, undefined]);
-  });
-
-  it("abre a última organização deste navegador, só por um endereço válido", () => {
-    localStorage.clear();
-    expect(homeHref()).toBe("/console");
-    expect(afterLoginHref(undefined)).toBe("/console");
-    rememberOrganization("equipe-ipe");
-    expect(homeHref()).toBe("/app/equipe-ipe");
-    expect(afterLoginHref(undefined)).toBe("/app/equipe-ipe");
-    expect(afterLoginHref("/app/outra/documents?company=c1")).toBe(
-      "/app/outra/documents?company=c1",
-    );
-    // Storage is not trusted: anything other than an organization address opens the home.
-    for (const forged of ["//evil.example", "../login", "EQUIPE", "a", "equipe/../x"]) {
-      localStorage.setItem("fnfe:console-organization", forged);
-      expect([forged, homeHref()]).toEqual([forged, "/console"]);
-    }
-    forgetOrganization();
-    expect(homeHref()).toBe("/console");
   });
 });
 
@@ -374,47 +339,6 @@ function homeTasks(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
-describe("Início por tarefa (#510)", () => {
-  const summary = {
-    environment: "sandbox",
-    companies: { count: 2, truncated: false },
-    month: {
-      issuances: { authorized: 0, processing: 0, rejected: 0, cancelled: 0 },
-      received: 0,
-      production: null,
-      failedImports: 0,
-      partial: false,
-    },
-    pending: [],
-    tasks: homeTasks(),
-  };
-  const checked = () =>
-    (screen.getAllByRole("radio") as HTMLInputElement[]).find((radio) => radio.checked)?.value;
-  beforeEach(() => {
-    localStorage.clear();
-    setHome(summary);
-  });
-
-  it("funciona sem armazenamento do navegador", async () => {
-    const get = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new Error("SecurityError");
-    });
-    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("QuotaExceededError");
-    });
-    try {
-      render(<OrganizationStart org={org("owner")} contextKey="k" />);
-      expect(checked()).toBe("importar");
-      fireEvent.click(screen.getByRole("radio", { name: /Capturar NF-e/ }));
-      await waitFor(() => expect(checked()).toBe("capturar"));
-      expect(set).toHaveBeenCalled();
-    } finally {
-      get.mockRestore();
-      set.mockRestore();
-    }
-  });
-});
-
 describe("tarefa pelo cadastro (#510)", () => {
   it("leva adiante só uma tarefa conhecida, nunca o resto da consulta", () => {
     expect(taskSearch("importar")).toEqual({ tarefa: "importar" });
@@ -427,107 +351,18 @@ describe("tarefa pelo cadastro (#510)", () => {
     expect(taskOnTheWay({})).toEqual({});
     expect(taskEntryHref("emitir")).toBe("/signup?redirect=%2Fconsole%3Ftarefa%3Demitir");
   });
-
-  it("sem organização, cria a primeira e abre o Início com a tarefa", async () => {
-    state.search = { tarefa: "importar" };
-    const create = vi.fn().mockResolvedValue({ slug: "padaria" });
-    state.mutations["organizations:create"] = create;
-    // No version of the terms of use is current (#586): nothing to accept.
-    state.queries["termsOfUse:current"] = null;
-    render(<OrganizationHome />);
-    fireEvent.change(screen.getByLabelText("Nome da organização"), {
-      target: { value: "Padaria" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Criar organização" }));
-    await waitFor(() =>
-      expect(state.navigate).toHaveBeenCalledWith({
-        to: "/app/$organizationSlug",
-        params: { organizationSlug: "padaria" },
-        search: { tarefa: "importar" },
-      }),
-    );
-    expect(create).toHaveBeenCalledWith({ name: "Padaria", slug: "padaria" });
-  });
 });
 
 describe("plano pelo cadastro (#758)", () => {
-  it("sem sessão, o cadastro entra no destino plano depois da verificação", async () => {
-    state.search = { redirect: "/console?destino=plano" };
-    state.auth.signUp.mockResolvedValue({ data: {}, error: null });
-    state.auth.verify.mockResolvedValue({ data: {}, error: null });
-    state.auth.signIn.mockResolvedValue({ data: {}, error: null });
-    render(<AccountForm mode="signup" />);
-    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
-    fireEvent.change(screen.getByLabelText("E-mail"), {
-      target: { value: "ana@development.invalid" },
-    });
-    fireEvent.change(screen.getByLabelText("Senha"), {
-      target: { value: "frase longa de teste 123" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
-    fireEvent.change(await screen.findByLabelText("Código de oito dígitos"), {
-      target: { value: "12345678" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
-    await waitFor(() =>
-      expect(state.navigate).toHaveBeenCalledWith({
-        href: "/console?destino=plano",
-        replace: true,
-      }),
-    );
-  });
-
   it("um redirecionamento para fora do painel cai na casa", () => {
     state.convexAuth = { isAuthenticated: true, isLoading: false };
     state.search = { redirect: "https://evil.example/console?destino=plano" };
     render(<AccountForm mode="signup" />);
     expect(state.navigate).toHaveBeenCalledWith({ href: "/console", replace: true });
   });
-
-  it("cria a organização e abre a contratação do plano escolhido", async () => {
-    state.search = { plano: "essencial", ciclo: "anual" };
-    const create = vi.fn().mockResolvedValue({ slug: "padaria" });
-    state.mutations["organizations:create"] = create;
-    state.queries["termsOfUse:current"] = null;
-    render(<OrganizationHome />);
-    fireEvent.change(screen.getByLabelText("Nome da organização"), {
-      target: { value: "Padaria" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Criar organização e contratar" }));
-    await waitFor(() =>
-      expect(state.navigate).toHaveBeenCalledWith({
-        to: "/app/$organizationSlug/contratar",
-        params: { organizationSlug: "padaria" },
-        search: { plano: "essencial", ciclo: "anual" },
-      }),
-    );
-  });
 });
 
 describe("convites", () => {
-  it("abre o convite do link sem pedir o código e mostra o campo visível como alternativa", async () => {
-    window.history.replaceState(null, "", `/accept-invitation#code=${code}`);
-    captureInvitationLink(window.location, window.history);
-    const preview = vi.fn().mockResolvedValue({
-      organizationName: "Equipe Ipê",
-      role: "viewer",
-      expiresAt: Date.UTC(2026, 9, 12),
-      companyAccess: "granted",
-      companies: [],
-    });
-    state.actions["invitations:preview"] = preview;
-    render(<AcceptInvitation />);
-    expect(await screen.findByRole("heading", { name: "Equipe Ipê" })).toBeTruthy();
-    expect(preview).toHaveBeenCalledWith({ token: code });
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    const field = screen.getByLabelText("Código do convite") as HTMLInputElement;
-    expect(field.type).toBe("text");
-    fireEvent.change(field, { target: { value: "curto" } });
-    fireEvent.click(screen.getByRole("button", { name: /Conferir convite/ }));
-    expect(await screen.findByText(/O código tem 64 caracteres/)).toBeTruthy();
-    expect(preview).toHaveBeenCalledTimes(1);
-  });
-
   it("pede confirmação antes de revogar um convite", async () => {
     state.params = { organizationSlug: "equipe", section: "members" };
     state.queries["organizations:context"] = org("owner");

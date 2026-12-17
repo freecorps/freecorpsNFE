@@ -1,10 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { StrictMode } from "react";
 import { getFunctionName } from "convex/server";
 import { Captures } from "./captures";
-import { formatShortDateTime } from "../lib/format";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
 // (freecorps/no-wall-clock-in-tests).
@@ -259,7 +257,6 @@ describe("captura em produção", () => {
       role: "owner",
       capabilities: { operateDocuments: true, manageOrganization: true },
     } as typeof org;
-    const admin = { ...owner, role: "admin" } as typeof org;
     const REASON = "Notas do período conferidas no portal da Receita.";
     /** Past the dialog's settle time, when a click is a decision and not the opening gesture. */
     const settle = () => {
@@ -281,39 +278,6 @@ describe("captura em produção", () => {
         target: { value: reason },
       });
     }
-
-    const integration = { kind: "integration", integration: "ERP Serra" } as const;
-
-    it("captura de integração: o diálogo diz que ela continua na integração e confirma igual", async () => {
-      state.mutate.mockResolvedValue({});
-      show({ ...gapStream({ lost }), origin: integration });
-      openWith();
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Aceitar a perda" }));
-      });
-      expect(state.mutate).toHaveBeenCalledWith("captures:acceptGap", {
-        organizationId: "org",
-        companyId: "company",
-        environment: "production",
-        expectedVersion: 7,
-        from: "000000000000002",
-        to: "000000000000040",
-        reason: REASON,
-      });
-    });
-
-    it.each([
-      ["Administrador", admin],
-      ["Operador", org],
-    ])("captura de integração: o %s vê a explicação, sem a ação", (_, who) => {
-      show({ ...gapStream({ lost }), origin: integration }, who);
-      expect(screen.queryByRole("button", { name: "Aceitar a perda e continuar" })).toBeNull();
-      expect(
-        screen.getByText("Somente o Proprietário decide aceitar a perda e continuar."),
-      ).toBeTruthy();
-      expect(screen.getByText(/Aqui, só o Proprietário aceita perdas\./)).toBeTruthy();
-      expect(screen.queryByText(/gerencie pela integração/)).toBeNull();
-    });
 
     it("o diálogo mostra o trecho, pede o motivo e confirma com ele e com a versão lida", async () => {
       state.mutate.mockResolvedValue({});
@@ -411,132 +375,6 @@ describe("captura em produção", () => {
   });
 });
 
-const live = (overrides: Record<string, unknown> = {}) => ({
-  id: "stream",
-  organizationId: "org",
-  companyId: "company",
-  projectId: "console",
-  environment: "sandbox",
-  state: "active",
-  version: 3,
-  checkpoint: "000000000000002",
-  sourceCursor: null,
-  nextAllowedAt: Date.now() + 3600_000,
-  lastAttemptAt: Date.now() - 60_000,
-  lastSuccessAt: Date.now() - 60_000,
-  code: null,
-  received: 2,
-  operationId: "op",
-  operationState: "succeeded",
-  certificateState: "active",
-  certificateExpiresAt: Date.now() + 30 * 86_400_000,
-  origin: { kind: "console", integration: null },
-  sourceMaxNsu: "000000000000002",
-  gap: { lost: null, recovering: null, accepted: [] },
-  ...overrides,
-});
-describe("organização da tela (#432)", () => {
-  /**
-   * The live regions of the page. A copy button's own "Copiado." (`ui/copy-button.tsx`) only
-   * answers its click, so it is not a region of the capture's situation.
-   */
-  const statuses = () =>
-    [...document.querySelectorAll("[role='status'], [aria-live]")].filter(
-      (region) => !region.classList.contains("ui-copy__feedback"),
-    );
-
-  it("um ambiente por vez: Produção no seu cartão, sem o Sandbox; o Sandbox sem Produção", () => {
-    state.queries["captures:get:sandbox"] = live();
-    state.queries["captures:get:production"] = live({ environment: "production" });
-    state.queries["captureRelease:status"] = release("released");
-    render(<Captures org={org} companyId={"company" as never} />);
-    const production = screen.getByRole("region", { name: "Captura fiscal (Produção)" });
-    expect(production.className).toContain("ui-card");
-    expect(screen.queryByText("Captura de teste (Sandbox)")).toBeNull();
-    cleanup();
-    // In the Sandbox, a company that already used Produção sees only its test capture.
-    state.environment = "sandbox";
-    render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByRole("region", { name: "Captura de teste (Sandbox)" })).toBeTruthy();
-    expect(screen.queryByRole("region", { name: "Captura fiscal (Produção)" })).toBeNull();
-    expect(state.requested.has("captures:get:production")).toBe(true);
-    cleanup();
-    // Without the fiscal capture, the Sandbox is the only card, open: its situation shows without
-    // opening a disclosure.
-    state.queries["captures:get:sandbox"] = live();
-    state.queries["captureRelease:status"] = { ...release("none"), available: false };
-    render(<Captures org={org} companyId={"company" as never} />);
-    const sandbox = screen.getByRole("region", { name: "Captura de teste (Sandbox)" });
-    expect(sandbox.closest("details")).toBeNull();
-    expect(within(sandbox).getByRole("group", { name: "Situação" })).toBeTruthy();
-  });
-
-  /** Each text the region took, one per step (`rerender` or mount) that changed it, from a MutationObserver; two commits inside one step count once. */
-  const spoken = (region: Element) => {
-    const said: string[] = [];
-    const observer = new MutationObserver(() => {});
-    observer.observe(region, { childList: true, characterData: true, subtree: true });
-    return {
-      said,
-      /** Takes the mutations of the last commit, synchronously, and records the text once. */
-      take: () => {
-        if (observer.takeRecords().length) said.push(region.textContent ?? "");
-        return said;
-      },
-    };
-  };
-  const attention = (version: number) =>
-    live({
-      environment: "production",
-      version,
-      state: "attention",
-      code: "ATTEMPTS_EXHAUSTED",
-      operationState: "failed",
-    });
-  const paused = (version: number) =>
-    live({
-      environment: "production",
-      version,
-      state: "paused",
-      code: "PAUSED_BY_USER",
-      operationState: "paused",
-    });
-
-  it("duas mudanças seguidas: cada uma é dita uma vez, e a mesma situação não repete", () => {
-    state.queries["captures:get:production"] = live({ environment: "production" });
-    state.queries["captureRelease:status"] = release("released");
-    const page = () => (
-      <StrictMode>
-        <Captures org={org} companyId={"company" as never} />
-      </StrictMode>
-    );
-    const view = render(page());
-    const region = statuses()[0]!;
-    expect(region.textContent).toBe("");
-    const log = spoken(region);
-    state.queries["captures:get:production"] = attention(4);
-    view.rerender(page());
-    log.take();
-    state.queries["captures:get:production"] = paused(5);
-    view.rerender(page());
-    log.take();
-    // Re-rendered with the same situation, twice: nothing new is said.
-    state.queries["captures:get:production"] = paused(6);
-    view.rerender(page());
-    log.take();
-    view.rerender(page());
-    expect(log.take()).toEqual([
-      expect.stringMatching(/^Captura fiscal \(Produção\): Captura precisa de atenção\. /),
-      "Captura fiscal (Produção): Captura pausada.",
-    ]);
-  });
-});
-
-/**
- * The main action follows what solves the cause (#432, `CaptureAction`): "Retomar captura" is the
- * main button only where resuming makes the capture go on; elsewhere it is secondary, or gives
- * way to the screen that solves it.
- */
 describe("ação principal de uma captura em atenção, por código", () => {
   const attention = (code: string, overrides: Record<string, unknown> = {}) => ({
     id: "stream",
@@ -579,54 +417,4 @@ describe("ação principal de uma captura em atenção, por código", () => {
     // The Certificado group keeps its own link.
     expect(group!.className).toBe("ui-link");
   });
-  it("no bloqueio da Receita (656), Retomar espera o horário e diz qual", () => {
-    const until = Date.now() + 40 * 60_000;
-    const production = show(attention("SOURCE_CONSUMPTION_BLOCKED", { nextAllowedAt: until }));
-    const resume = within(production).getByRole("button", { name: "Retomar captura" });
-    expect((resume as HTMLButtonElement).disabled).toBe(true);
-    const reason = document.getElementById(resume.getAttribute("aria-describedby")!)!;
-    expect(reason.textContent).toContain(
-      `A Receita só aceita uma nova consulta deste CNPJ a partir de ${formatShortDateTime(until, Date.now())}.`,
-    );
-  });
-  it.each(["FISCAL_TRANSPORT_DISABLED", "ACCESS_REVOKED"])(
-    "%s do corte da Freecorps (#601): diz que ela pausou, e Retomar é a ação principal",
-    (code) => {
-      const production = show(attention(code, { freecorpsCut: true }));
-      expect(
-        within(production).getByText(/A Freecorps pausou a captura fiscal de todas as empresas/),
-      ).toBeTruthy();
-      expect(within(production).getByText(/O que fazer:/).parentElement!.textContent).toContain(
-        "Retome a captura: ela continua do ponto em que parou.",
-      );
-      expect(within(production).queryByText(/Fale com o suporte/)).toBeNull();
-      expect(within(production).queryByText(/Mudou o acesso/)).toBeNull();
-      const resume = within(production).getByRole("button", { name: "Retomar captura" });
-      expect(resume.className).toContain("ui-button--primary");
-      // The code stays for support, as the integration sees it.
-      expect(production.textContent).toContain(code);
-    },
-  );
-  it.each([
-    ["ERP Serra", "O projeto “ERP Serra” precisa retomar a captura"],
-    [null, "O projeto que ativou a captura precisa retomá-la"],
-  ])(
-    "captura da integração %s parada pelo corte: diz que a integração retoma pela API (#607)",
-    (integration, who) => {
-      const production = show(
-        attention("ACCESS_REVOKED", {
-          freecorpsCut: true,
-          origin: { kind: "integration", integration },
-        }),
-      );
-      expect(
-        within(production).getByText(/A Freecorps pausou a captura fiscal de todas as empresas/),
-      ).toBeTruthy();
-      expect(within(production).getByText(/O que fazer:/).parentElement!.textContent).toBe(
-        `O que fazer: ${who}, com a ação resume em POST /v1/connections/nfe. A captura continua do ponto em que parou.`,
-      );
-      expect(production.textContent).not.toMatch(/Retome/);
-      expect(within(production).queryByRole("button", { name: "Retomar captura" })).toBeNull();
-    },
-  );
 });

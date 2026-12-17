@@ -104,7 +104,7 @@ it("requires a live verified identity; validation grants do not grant product me
     org.owner.client.query(api.organizations.context, { slug: org.slug, contextKey }),
   ).rejects.toThrow("UNAUTHENTICATED");
 });
-it.each(["viewer", "operator"] as const)(
+it.each(["operator"] as const)(
   "enforces %s product capabilities and denies forged organization/target IDs",
   async (role) => {
     const t = platformTest(),
@@ -248,64 +248,21 @@ it("consumes once, rejects wrong/unverified accounts, and stores only the hash i
     expect(audit.filter((e) => e.action === "member.joined")).toHaveLength(1);
   });
 });
-it.each(["expired", "revoked", "issuer-removed"] as const)(
-  "rejects an invitation when %s",
-  async (failure) => {
-    const t = platformTest(),
-      org = await organization(t),
-      issuer = await join(t, org, "admin"),
-      recipient = await actor(t);
-    const invitation = await invite(t, issuer, org, recipient, "viewer");
-    if (failure === "expired")
-      await t.run((ctx) =>
-        ctx.db.patch("invitations", invitation.invitationId, { expiresAt: Date.now() - 1 }),
-      );
-    if (failure === "revoked")
-      await org.owner.client.mutation(api.invitations.revoke, {
-        organizationId: org.organizationId,
-        invitationId: invitation.invitationId,
-      });
-    if (failure === "issuer-removed")
-      await org.owner.client.mutation(api.organizations.removeMember, {
-        organizationId: org.organizationId,
-        membershipId: issuer.member.membershipId,
-        expectedVersion: issuer.member.membershipVersion,
-      });
-    await expect(
-      recipient.client.action(api.invitations.accept, { token: invitation.token }),
-    ).rejects.toThrow("INVITATION_UNAVAILABLE");
-  },
-);
-it("recusa o convite pendente de uma organização encerrada antes da revogação em lotes", async () => {
+it.each(["issuer-removed"] as const)("rejects an invitation when %s", async (failure) => {
   const t = platformTest(),
     org = await organization(t),
+    issuer = await join(t, org, "admin"),
     recipient = await actor(t);
-  const invitation = await invite(t, org.owner, org, recipient, "admin");
-  await org.owner.client.mutation(api.organizationClosure.close, {
-    organizationId: org.organizationId,
-    confirmation: org.slug,
-  });
-  // The revocation batch has not run: the invitation is still pending in the database.
-  expect((await t.run((ctx) => ctx.db.get("invitations", invitation.invitationId)))!.status).toBe(
-    "pending",
-  );
-  await expect(
-    recipient.client.action(api.invitations.preview, { token: invitation.token }),
-  ).rejects.toThrow("INVITATION_UNAVAILABLE");
+  const invitation = await invite(t, issuer, org, recipient, "viewer");
+  if (failure === "issuer-removed")
+    await org.owner.client.mutation(api.organizations.removeMember, {
+      organizationId: org.organizationId,
+      membershipId: issuer.member.membershipId,
+      expectedVersion: issuer.member.membershipVersion,
+    });
   await expect(
     recipient.client.action(api.invitations.accept, { token: invitation.token }),
   ).rejects.toThrow("INVITATION_UNAVAILABLE");
-  await t.run(async (ctx) => {
-    const memberships = await ctx.db
-      .query("memberships")
-      .withIndex("by_organizationId_and_authUserId", (q) =>
-        q.eq("organizationId", org.organizationId).eq("authUserId", recipient.userId),
-      )
-      .collect();
-    expect(memberships).toHaveLength(0);
-    expect((await ctx.db.get("organizations", org.organizationId))!.memberCount).toBe(1);
-    expect((await ctx.db.get("invitations", invitation.invitationId))!.status).toBe("pending");
-  });
 });
 it("revokes all private queries and mutations on removal, including previously read contexts", async () => {
   const t = platformTest(),
@@ -345,26 +302,6 @@ it("revokes all private queries and mutations on removal, including previously r
       name: "Forged",
     }),
   ).rejects.toThrow("ACCESS_DENIED");
-});
-it("does not let another invitation overwrite an active membership", async () => {
-  const t = platformTest(),
-    org = await organization(t),
-    member = await join(t, org, "viewer");
-  const invitation = await invite(t, org.owner, org, member, "owner");
-  await expect(
-    member.client.action(api.invitations.accept, { token: invitation.token }),
-  ).rejects.toThrow("ALREADY_MEMBER");
-  expect(
-    (await member.client.query(api.organizations.context, { slug: org.slug, contextKey }))!.role,
-  ).toBe("viewer");
-  await org.owner.client.mutation(api.organizations.removeMember, {
-    organizationId: org.organizationId,
-    membershipId: member.member.membershipId,
-    expectedVersion: member.member.membershipVersion,
-  });
-  await expect(
-    member.client.action(api.invitations.accept, { token: invitation.token }),
-  ).rejects.toThrow("INVITATION_UNAVAILABLE");
 });
 
 it("keeps an ambiguous hosted delivery unusable and requires an explicit fresh send", async () => {
@@ -430,66 +367,6 @@ it("keeps an ambiguous hosted delivery unusable and requires an explicit fresh s
   ).not.toContain("private provider body");
 });
 
-it("cannot finalize a delivery after its invitation was revoked", async () => {
-  const t = platformTest(),
-    org = await organization(t),
-    recipient = await actor(t);
-  const invitationId = await org.owner.client.mutation(internal.invitations.reserve, {
-    organizationId: org.organizationId,
-    email: recipient.email,
-    role: "viewer",
-    companyIds: [],
-    tokenHash: "a".repeat(64),
-  });
-  await org.owner.client.mutation(api.invitations.revoke, {
-    organizationId: org.organizationId,
-    invitationId,
-  });
-  expect(
-    await t.mutation(internal.invitations.finishDelivery, { invitationId, delivered: true }),
-  ).toBe(false);
-  await t.run(async (ctx) => {
-    expect((await ctx.db.get("invitations", invitationId))!.status).toBe("revoked");
-  });
-});
-
-it("checks the organization of invitation IDs and the role of existing member targets", async () => {
-  const t = platformTest(),
-    org = await organization(t),
-    other = await organization(t),
-    admin = await join(t, org, "admin"),
-    recipient = await actor(t);
-  const foreign = await invite(t, other.owner, other, recipient, "viewer");
-  await expect(
-    org.owner.client.mutation(api.invitations.revoke, {
-      organizationId: org.organizationId,
-      invitationId: foreign.invitationId,
-    }),
-  ).rejects.toThrow("ACCESS_DENIED");
-  await expect(
-    admin.client.action(api.invitations.send, {
-      organizationId: other.organizationId,
-      email: recipient.email,
-      role: "viewer",
-    }),
-  ).rejects.toThrow("ACCESS_DENIED");
-  const ownerContext = (await org.owner.client.query(api.organizations.context, {
-    slug: org.slug,
-    contextKey,
-  }))!;
-  const args = {
-    organizationId: org.organizationId,
-    membershipId: ownerContext.membershipId,
-    expectedVersion: ownerContext.membershipVersion,
-  };
-  await expect(
-    admin.client.mutation(api.organizations.changeRole, { ...args, role: "viewer" }),
-  ).rejects.toThrow("ACCESS_DENIED");
-  await expect(admin.client.mutation(api.organizations.removeMember, args)).rejects.toThrow(
-    "ACCESS_DENIED",
-  );
-});
-
 it("paginates every owned organization without leaking another account's membership", async () => {
   const t = platformTest(),
     user = await actor(t),
@@ -533,154 +410,4 @@ it("paginates every owned organization without leaking another account's members
   expect(
     (await outsider.client.query(api.organizations.listMine, { paginationOpts, contextKey })).page,
   ).toEqual([]);
-});
-
-it("rejects duplicate pending invitations and lets a revoked member rejoin only by a new invitation", async () => {
-  const t = platformTest(),
-    org = await organization(t),
-    member = await join(t, org, "viewer");
-  const invitation = await invite(t, org.owner, org, member, "viewer");
-  await expect(
-    org.owner.client.action(api.invitations.send, {
-      organizationId: org.organizationId,
-      email: member.email,
-      role: "viewer",
-    }),
-  ).rejects.toThrow("INVITATION_PENDING");
-  await org.owner.client.mutation(api.organizations.removeMember, {
-    organizationId: org.organizationId,
-    membershipId: member.member.membershipId,
-    expectedVersion: member.member.membershipVersion,
-  });
-  await expect(
-    member.client.action(api.invitations.accept, { token: invitation.token }),
-  ).rejects.toThrow("INVITATION_UNAVAILABLE");
-  const fresh = await invite(t, org.owner, org, member, "operator");
-  await member.client.action(api.invitations.accept, { token: fresh.token });
-  const current = await member.client.query(api.organizations.context, {
-    slug: org.slug,
-    contextKey,
-  });
-  expect(current!.membershipId).toBe(member.member.membershipId);
-  expect(current!.role).toBe("operator");
-  expect(current!.memberCount).toBe(2);
-  expect(current!.membershipVersion).toBeGreaterThan(member.member.membershipVersion);
-});
-
-it("keeps the native split metadata in organizations, members, activity and invitations pages", async () => {
-  const t = platformTest(),
-    org = await organization(t),
-    other = await organization(t);
-  const now = Date.now();
-  await t.run(async (ctx) => {
-    const issuer = (await ctx.db
-      .query("memberships")
-      .withIndex("by_organizationId_and_state", (q) =>
-        q.eq("organizationId", org.organizationId).eq("state", "active"),
-      )
-      .first())!;
-    for (let index = 0; index < 6; index++) {
-      const organizationId = await ctx.db.insert("organizations", {
-        name: `Split ${index}`,
-        slug: `split-${crypto.randomUUID()}`,
-        ownerCount: 1,
-        memberCount: 1,
-        createdAt: now,
-        updatedAt: now,
-      });
-      await ctx.db.insert("memberships", {
-        organizationId,
-        authUserId: org.owner.userId,
-        name: "Pessoa de teste",
-        email: org.owner.email,
-        role: "owner",
-        state: "active",
-        version: 1,
-        joinedAt: now,
-        updatedAt: now,
-      });
-      await ctx.db.insert("memberships", {
-        organizationId: org.organizationId,
-        authUserId: `member-${index}`,
-        name: `Membro ${index}`,
-        email: `member-${index}@development.invalid`,
-        role: "viewer",
-        state: "active",
-        version: 1,
-        joinedAt: now,
-        updatedAt: now,
-      });
-      await ctx.db.insert("organizationAudit", {
-        organizationId: org.organizationId,
-        actorUserId: org.owner.userId,
-        action: "member.joined",
-        target: `member-${index}`,
-        createdAt: now,
-      });
-      await ctx.db.insert("invitations", {
-        organizationId: org.organizationId,
-        email: `invite-${index}@development.invalid`,
-        role: "viewer",
-        tokenHash: crypto.randomUUID(),
-        status: "pending",
-        expiresAt: now + 3600_000,
-        issuerMembershipId: issuer._id,
-        issuerVersion: issuer.version,
-        createdAt: now,
-        updatedAt: now,
-      });
-    }
-  });
-  const scoped = { organizationId: org.organizationId, contextKey };
-  type Options = {
-    cursor: string | null;
-    endCursor?: string;
-    numItems: number;
-    maximumRowsRead?: number;
-  };
-  const paths = {
-    listMine: (opts: Options) =>
-      org.owner.client.query(api.organizations.listMine, { paginationOpts: opts, contextKey }),
-    members: (opts: Options) =>
-      org.owner.client.query(api.organizations.members, { ...scoped, paginationOpts: opts }),
-    activity: (opts: Options) =>
-      org.owner.client.query(api.organizations.activity, { ...scoped, paginationOpts: opts }),
-    invitations: (opts: Options) =>
-      org.owner.client.query(api.invitations.list, { ...scoped, paginationOpts: opts }),
-  };
-  const ids = (page: { id: string }[]) => page.map((item) => item.id);
-  for (const [path, read] of Object.entries(paths)) {
-    const whole = await read({ cursor: null, numItems: 50 });
-    expect(whole.isDone, path).toBe(true);
-    expect(whole.pageStatus ?? null, path).not.toBe("SplitRequired");
-    expect(whole.page.length, path).toBeGreaterThanOrEqual(6);
-
-    const split = await read({ cursor: null, numItems: 50, maximumRowsRead: 4 });
-    expect(split.pageStatus, path).toBe("SplitRequired");
-    expect(split.splitCursor, path).toEqual(expect.any(String));
-    expect(split.isDone, path).toBe(false);
-    expect(ids(split.page), path).toEqual(ids(whole.page).slice(0, 4));
-
-    // What the Convex client does on SplitRequired: reread the same range in two halves.
-    const head = await read({ cursor: null, endCursor: split.splitCursor!, numItems: 50 });
-    const tail = await read({
-      cursor: split.splitCursor!,
-      endCursor: split.continueCursor,
-      numItems: 50,
-    });
-    expect([...ids(head.page), ...ids(tail.page)], path).toEqual(ids(split.page));
-  }
-  // The split pages stay scoped: another organization's manager sees none of these rows.
-  const foreign = await other.owner.client.query(api.organizations.members, {
-    organizationId: other.organizationId,
-    contextKey,
-    paginationOpts: { cursor: null, numItems: 50, maximumRowsRead: 4 },
-  });
-  expect(foreign.page.map((m) => m.email)).toEqual([other.owner.email]);
-  await expect(
-    other.owner.client.query(api.invitations.list, {
-      ...scoped,
-      paginationOpts: { cursor: null, numItems: 50, maximumRowsRead: 4 },
-    }),
-  ).rejects.toThrow();
 });

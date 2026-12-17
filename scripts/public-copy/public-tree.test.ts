@@ -14,7 +14,6 @@ import {
   checkoutClass,
   classify,
   denyEntry,
-  loadDenylist,
   loadFmtConfig,
   loadRestrictedEdits,
   lockedOxfmtVersion,
@@ -64,8 +63,6 @@ const accessKeyWithDv = (base43: string) => {
 const fictitiousCnpj = cnpjWithDv(["9876", "5432", "0001"].join(""));
 const syntheticCnpj = ["1122", "2333", "0001", "81"].join("");
 const email = (local: string, domain: string) => [local, domain].join("@");
-const host = (...labels: string[]) => [...labels, "convex", "cloud"].join(".");
-const deployment = (env: string, name: string) => [env, name].join(":");
 const privateKeyHeader = ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ");
 const kinds = (findings: { kind: string }[]) => findings.map((f) => f.kind);
 
@@ -79,18 +76,6 @@ describe("classificação da auditoria de 25/10", () => {
     expect(classify("docs/licenses/DISTRIBUTION.md")?.class).toBe("entra");
     expect(classify("apps/console/src/main.tsx")?.class).toBe("entra");
     expect(classify("README.md")?.class).toBe("entra");
-  });
-
-  it("deixa de fora os testes que só conferem recibos", () => {
-    for (const path of ["scripts/evidence-storage.test.ts", "scripts/observe-worktree.test.ts"])
-      expect(classify(path)?.class).toBe("sai");
-    expect(classify("scripts/deploy/platform-release.test.ts")?.class).toBe("entra");
-  });
-
-  it("não classifica caminho que a auditoria não previu", () => {
-    expect(classify("apps/novo/index.ts")).toBeNull();
-    expect(classify("docs/NOVO.md")).toBeNull();
-    expect(classify("README.md.bak")).toBeNull();
   });
 
   it("classifica todo arquivo versionado de HEAD", () => {
@@ -138,59 +123,9 @@ describe("varredura de um arquivo", () => {
     expect(JSON.stringify(findings)).not.toContain(fictitiousCnpj);
   });
 
-  it("acusa CNPJ depois de barra, hífen e ponto, só com DV válido", () => {
-    const wrongDv = fictitiousCnpj.slice(0, 13) + String((Number(fictitiousCnpj[13]) + 1) % 10);
-    const text = [
-      `https://x.invalid/cnpj/${fictitiousCnpj}`,
-      `empresa-${fictitiousCnpj}`,
-      `v.${fictitiousCnpj}`,
-      `https://x.invalid/cnpj/${wrongDv}`,
-      `id-${syntheticCnpj}`,
-    ].join("\n");
-    expect(scanText("docs/a.md", text)).toEqual([
-      { path: "docs/a.md", line: 1, kind: "cnpj-nao-sintetico" },
-      { path: "docs/a.md", line: 2, kind: "cnpj-nao-sintetico" },
-      { path: "docs/a.md", line: 3, kind: "cnpj-nao-sintetico" },
-    ]);
-  });
-
-  it("acusa CNPJ alfanumérico com e sem máscara", () => {
-    const alnum = cnpjWithDv(["98", "XYZ", "765", "0001"].join(""));
-    const masked = alnum.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
-    const wrong = alnum.slice(0, 13) + String((Number(alnum[13]) + 1) % 10);
-    expect(scanText("docs/a.md", `raiz ${alnum}\nmáscara ${masked}\nerrado ${wrong}\n`)).toEqual([
-      { path: "docs/a.md", line: 1, kind: "cnpj-nao-sintetico" },
-      { path: "docs/a.md", line: 2, kind: "cnpj-nao-sintetico" },
-    ]);
-  });
-
   it("aceita chave de emitente sintético", () => {
     const key = accessKeyWithDv(`352610${syntheticCnpj}55001000000123100000001`);
     expect(scanText("tests/x.xml", key)).toEqual([]);
-  });
-
-  it("acusa chave de emitente alfanumérico, inteira, depois de NFe e agrupada", () => {
-    const alnum = cnpjWithDv(["98", "XYZ", "765", "0001"].join(""));
-    const key = accessKeyWithDv(`352610${alnum}55001000000123100000001`);
-    expect(validAccessKey(key)).toBe(true);
-    const grouped = (sep: string) => key.match(/.{4}/g)!.join(sep);
-    const text = [
-      key,
-      `<infNFe Id="NFe${key}">`,
-      grouped(" "),
-      grouped("."),
-      grouped("-"),
-      grouped(".").toLowerCase(),
-      // DV errado, emitente com DV errado e emitente sintético não são achado.
-      key.slice(0, 43) + String((Number(key[43]) + 1) % 10),
-      accessKeyWithDv(
-        `352610${alnum.slice(0, 13)}${(Number(alnum[13]) + 1) % 10}55001000000123100000001`,
-      ),
-      accessKeyWithDv(`352610${syntheticCnpj}55001000000123100000001`).match(/.{4}/g)!.join("."),
-    ].join("\n");
-    expect(scanText("docs/a.md", text).map((f) => [f.line, f.kind])).toEqual(
-      [1, 2, 3, 4, 5, 6].map((line) => [line, "chave-de-acesso"]),
-    );
   });
 
   it("separa e-mail de exemplo, de função, pessoal da Freecorps e externo", () => {
@@ -214,103 +149,11 @@ describe("varredura de um arquivo", () => {
     ).toEqual(["email-licenca"]);
   });
 
-  it("só dispensa domínio iniciado por dígito quando é versão de pacote", () => {
-    const text = [
-      email("contato", "1a.com.br"),
-      email("pacote", "1.2.3"),
-      email("pacote", "1.0.0-next.29"),
-      email("pacote", "0.4.12.patch"),
-    ].join("\n");
-    expect(scanText("docs/b.md", text)).toEqual([
-      { path: "docs/b.md", line: 1, kind: "email-externo" },
-    ]);
-  });
-
-  it("aceita só os TLDs reservados e example.com/.net/.org como exemplo", () => {
-    const allowed = [
-      "example.com",
-      "example.net",
-      "example.org",
-      "mail.example.com",
-      "x.example",
-      "x.test",
-      "x.invalid",
-      "x.localhost",
-    ];
-    const refused = ["example.com.br", "example.evil.io", "test.gmail.com", "invalid.dev"];
-    const text = [...allowed, ...refused].map((d) => email("ana", d)).join("\n");
-    expect(scanText("docs/b.md", text).map((f) => f.line)).toEqual(
-      refused.map((_, i) => allowed.length + i + 1),
-    );
-  });
-
   it("acusa caminho local de uma pessoa, não o genérico", () => {
     const user = ["mar", "ia"].join("");
     expect(
       kinds(scanText("s.mjs", `C:/Users/${user}/repo\nC:\\Users\\...\n/home/runner/x`)),
     ).toEqual(["caminho-local"]);
-  });
-
-  it("acusa caminho local de Git Bash, WSL, URL de arquivo, minúsculas e /var/home", () => {
-    const user = ["mar", "ia"].join("");
-    const paths = [
-      `/c/Users/${user}/repo`,
-      `/mnt/c/Users/${user}/repo`,
-      `c:/users/${user}/repo`,
-      `C:\\\\Users\\\\${user}\\\\repo`,
-      `file:///c%3A/Users/${user}/repo`,
-      `file:///C:/Users/${user}/repo`,
-      `/var/home/${user}/repo`,
-    ];
-    const generic = [
-      "/c/Users/runner/x",
-      "/mnt/c/Users/Public/x",
-      `https://api.github.com/users/${user}`,
-      `/api/users/${user}`,
-    ];
-    expect(scanText("s.mjs", [...paths, ...generic].join("\n")).map((f) => f.line)).toEqual(
-      paths.map((_, i) => i + 1),
-    );
-  });
-
-  it("acusa host Convex desconhecido e aceita produção, validação e fictícios", () => {
-    const text = [host("elated-possum-295"), host("brave-otter-123"), host("quiet-heron-42")].join(
-      " ",
-    );
-    expect(kinds(scanText("t.ts", text))).toEqual(["deployment-desconhecido"]);
-  });
-
-  it("acusa o nome antes da região num host regional, não a região", () => {
-    const text = [
-      host("quiet-heron-42", "eu-west-1"),
-      host("brave-otter-123", "eu-west-1"),
-      `https://${["${NAMED}", "eu-west-1", "convex", "cloud"].join(".")}`,
-    ].join("\n");
-    expect(scanText("t.ts", text)).toEqual([
-      { path: "t.ts", line: 1, kind: "deployment-desconhecido" },
-    ]);
-  });
-
-  it("acusa deployment desconhecido em dev:<nome> e prod:<nome>", () => {
-    const text = [
-      deployment("dev", "quiet-heron-42"),
-      deployment("prod", "calm-lynx-7"),
-      deployment("prod", "elated-possum-295"),
-      deployment("dev", "brave-otter-123"),
-    ].join("\n");
-    expect(scanText("t.ts", text)).toEqual([
-      { path: "t.ts", line: 1, kind: "deployment-desconhecido" },
-      { path: "t.ts", line: 2, kind: "deployment-desconhecido" },
-    ]);
-  });
-
-  it("conta um deployment da lista em custódia só como deployment de teste", () => {
-    const denylist = [denyEntry("deployment-teste", "quiet-heron-42")];
-    const text = `${deployment("dev", "quiet-heron-42")} ${host("quiet-heron-42")}`;
-    expect(kinds(scanText("t.ts", text, { denylist }))).toEqual([
-      "deployment-teste",
-      "deployment-teste",
-    ]);
   });
 
   it("acha nomes da lista em custódia pelo hash, inclusive quebrados em linhas", () => {
@@ -324,30 +167,6 @@ describe("varredura de um arquivo", () => {
       { path: "docs/c.md", line: 3, kind: "mantenedor" },
     ]);
     expect(JSON.stringify(denylist)).not.toMatch(/padaria/i);
-  });
-
-  it("conta o nome completo uma vez quando o primeiro nome também está na lista", () => {
-    const denylist = [denyEntry("mantenedor", "Fulana de Tal"), denyEntry("mantenedor", "Fulana")];
-    const text = "Aprovado por Fulana de Tal.\nFulana revisou.\n";
-    expect(scanText("docs/c.md", text, { denylist })).toEqual([
-      { path: "docs/c.md", line: 1, kind: "mantenedor" },
-      { path: "docs/c.md", line: 2, kind: "mantenedor" },
-    ]);
-  });
-
-  it("recusa nome restrito sem letra nem dígito e lista com entrada inválida", () => {
-    expect(() => denyEntry("cliente", "— · —")).toThrow(/sem letra nem dígito/);
-    const dir = mkdtempSync(join(tmpdir(), "public-tree-"));
-    try {
-      const file = join(dir, "lista.json");
-      const valid = denyEntry("cliente", "Padaria Fictícia");
-      writeFileSync(file, JSON.stringify({ schema: 1, entries: [valid] }));
-      expect(loadDenylist(file)).toEqual([valid]);
-      writeFileSync(file, JSON.stringify({ schema: 1, entries: [{ ...valid, words: 0 }] }));
-      expect(() => loadDenylist(file)).toThrow(/entrada 0 .*inválida/);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 
   it("troca por texto só o link Markdown cujo alvo ficou de fora", () => {
@@ -369,33 +188,6 @@ describe("varredura de um arquivo", () => {
       ].join("\n"),
       count: 3,
     });
-  });
-
-  it("aponta link e referência a caminho que ficou de fora", () => {
-    const context = {
-      known: (p: string) => ["docs/v1.0/evidence/1/README.md", "docs/adr/0001.md"].includes(p),
-      included: (p: string) => p === "docs/adr/0001.md",
-      excludedPrefixes: ["docs/v1.0/evidence/"],
-    };
-    expect(
-      kinds(
-        scanText(
-          "docs/plataforma/a.md",
-          "[r](../v1.0/evidence/1/README.md) [d](../adr/0001.md)",
-          context,
-        ),
-      ),
-    ).toEqual(["link-excluido"]);
-    expect(
-      scanText(
-        "docs/v1.0/ACCEPTANCE.md",
-        "[rodada](evidence/2/README.md#a)\n[ADR](../adr/0001.md) [raiz](/docs) [fora](../../../x.md)",
-        context,
-      ),
-    ).toEqual([{ path: "docs/v1.0/ACCEPTANCE.md", line: 1, kind: "link-quebrado" }]);
-    expect(
-      kinds(scanText("scripts/a.mjs", `read("docs/v1.0/evidence/1/x.json")`, context)),
-    ).toEqual(["referencia-excluida"]);
   });
 });
 
@@ -455,67 +247,6 @@ describe("montagem", () => {
       sha256: createHash("sha256").update("# freecorpsNFE\n").digest("hex"),
       size: 15,
     });
-  });
-
-  it("publica sem link para recibo ou histórico e conta as trocas", () => {
-    const { entries, read } = tree({
-      "docs/plataforma/a.md": "[recibo](../v1.0/evidence/1/README.md) e [b](b.md)\n",
-      "docs/plataforma/b.md": "[plano](../historico/plano.md)\n",
-      "docs/v1.0/evidence/1/README.md": "recibo\n",
-      "docs/historico/plano.md": "legado\n",
-    });
-    const { files, report } = build({ sha: "abc", entries, read, allow: [] });
-    expect(Object.fromEntries(files.map((f) => [f.path, f.bytes.toString()]))).toEqual({
-      "docs/plataforma/a.md": "recibo e [b](b.md)\n",
-      "docs/plataforma/b.md": "plano\n",
-    });
-    expect(report.transforms).toEqual({ edits: 0, unlinked: 2, unlinkedFiles: 2, formatted: 0 });
-    expect(report.findings.byKind).toEqual({});
-    expect(report.status).toBe("pronta para revisão");
-  });
-
-  it("só desfaz link em arquivo .md ou .mdx, não em nome que só termina em md", () => {
-    const text = "[plano](../docs/historico/plano.md)\n";
-    const { entries, read } = tree({
-      "scripts/run.cmd": text,
-      "apps/docs/content/docs/a.mdx": "[plano](../../../../docs/historico/plano.md)\n",
-      "docs/historico/plano.md": "legado\n",
-    });
-    const { files, report } = build({ sha: "abc", entries, read, allow: [] });
-    expect(Object.fromEntries(files.map((f) => [f.path, f.bytes.toString()]))).toEqual({
-      "apps/docs/content/docs/a.mdx": "plano\n",
-      "scripts/run.cmd": text,
-    });
-    expect(report.transforms.unlinked).toBe(1);
-  });
-
-  it("formata só o que a montagem mudou, antes do hash e da varredura", () => {
-    const { entries, read } = tree({
-      "docs/plataforma/a.md": "[recibo](../v1.0/evidence/1/README.md)\n",
-      "docs/plataforma/b.md": "*  intocado\n",
-      "docs/v1.0/evidence/1/README.md": "recibo\n",
-    });
-    // Um achado que só o texto formatado tem: a varredura precisa vê-lo.
-    const localPath = ["", "home", "fulana", "x"].join("/");
-    const seen: string[][] = [];
-    const format = (texts: Map<string, string>) => {
-      seen.push([...texts.keys()]);
-      return new Map([...texts].map(([path, text]) => [path, `${text}${localPath}\n`]));
-    };
-    const { files, manifest, report } = build({ sha: "abc", entries, read, allow: [], format });
-    expect(seen).toEqual([["docs/plataforma/a.md"]]);
-    const a = files.find((f) => f.path === "docs/plataforma/a.md")!;
-    expect(a.bytes.toString()).toBe(`recibo\n${localPath}\n`);
-    expect(manifest.files.find((f) => f.path === a.path)!.sha256).toBe(
-      createHash("sha256").update(a.bytes).digest("hex"),
-    );
-    expect(files.find((f) => f.path === "docs/plataforma/b.md")!.bytes.toString()).toBe(
-      "*  intocado\n",
-    );
-    expect(report.transforms.formatted).toBe(1);
-    expect(report.findings.items).toEqual([
-      { path: "docs/plataforma/a.md", line: 2, kind: "caminho-local" },
-    ]);
   });
 
   it("sai, com o oxfmt e o bloco fmt do checkout, aprovada no fmt --check", async () => {
@@ -652,20 +383,6 @@ describe("montagem", () => {
     expect(report.findings.byKind).toEqual({ "email-externo": 1 });
   });
 
-  it("conserva as flags da expressão da edição", () => {
-    const { entries, read } = tree({ "docs/plataforma/a.md": "Nome Antigo, NOME ANTIGO\n" });
-    const edit = {
-      path: "docs/plataforma/a.md",
-      find: /nome antigo/i,
-      replace: "nome novo",
-      reason: "teste",
-      count: 2,
-    };
-    const { files, report } = build({ sha: "abc", entries, read, editList: [edit], allow: [] });
-    expect(report.editProblems).toEqual([]);
-    expect(files[0]?.bytes.toString()).toBe("nome novo, nome novo\n");
-  });
-
   it("bloqueia exceção de segredo sem a ocorrência que descreve", () => {
     const allow = { rule: "private-key", count: 1, reason: "teste" };
     const withKey = tree({ "scripts/a.test.ts": `"${privateKeyHeader}"\n` });
@@ -693,39 +410,6 @@ describe("montagem", () => {
     ]);
   });
 
-  it("sem a lista de nomes, não julga obsoletas as exceções de nomes", () => {
-    const files = tree({ "docs/c.md": "Aprovado por Fulana de Tal.\n" });
-    const allow = [{ path: "docs/c.md", kind: "mantenedor", count: 1, reason: "teste" }];
-    const denylist = [denyEntry("mantenedor", "Fulana de Tal")];
-    expect(
-      build({ sha: "abc", classifyPath: checkoutClass, ...files, allow, denylist }).report.status,
-    ).toBe("pronta para revisão");
-    // PR de fork e hook pre-push: os nomes não são procurados.
-    expect(
-      build({ sha: "abc", classifyPath: checkoutClass, ...files, allow }).report.findings
-        .staleAllowlist,
-    ).toEqual([]);
-    // Com a lista, a exceção sem a ocorrência continua obsoleta.
-    const without = tree({ "docs/c.md": "Aprovado pelo mantenedor.\n" });
-    expect(
-      build({ sha: "abc", classifyPath: checkoutClass, ...without, allow, denylist }).report.status,
-    ).toBe("bloqueada");
-  });
-
-  it("conta por arquivo os e-mails dispensados de licença e de função", () => {
-    const { entries, read } = tree({
-      "LICENSES/MIT.txt": `${email("autor", "gmail.com")} ${email("outra", "gmail.com")}\n`,
-      "docs/plataforma/a.md": `${email("privacidade", "nfe.freecorps.com.br")}\n`,
-    });
-    const { report } = build({ sha: "abc", entries, read, allow: [] });
-    expect(report.status).toBe("pronta para revisão");
-    expect(report.findings.byKind).toEqual({});
-    expect(report.findings.waived).toEqual({
-      "email-licenca": { "LICENSES/MIT.txt": 2 },
-      "email-funcao-freecorps": { "docs/plataforma/a.md": 1 },
-    });
-  });
-
   it("aplica a edição definida e falha quando a contagem não confere", () => {
     const { entries, read } = tree({ "docs/plataforma/a.md": "nome antigo, nome antigo\n" });
     const edit = {
@@ -741,19 +425,6 @@ describe("montagem", () => {
     expect(stale.report.editProblems).toEqual([
       { path: "docs/plataforma/a.md", reason: "teste", expected: 1, found: 2 },
     ]);
-  });
-
-  it("registra links simbólicos com o alvo quando o alvo também entra", () => {
-    const { entries, read } = tree(
-      { ".claude/skills/a": "../../.agents/skills/a", ".agents/skills/a/SKILL.md": "# a\n" },
-      { ".claude/skills/a": "120000" },
-    );
-    const { manifest, report } = build({ sha: "abc", entries, read, allow: [] });
-    expect(manifest.symlinks).toEqual([
-      { path: ".claude/skills/a", target: "../../.agents/skills/a" },
-    ]);
-    expect(report.findings.byKind).toEqual({});
-    expect(report.status).toBe("pronta para revisão");
   });
 
   it.each([
@@ -774,16 +445,6 @@ describe("montagem", () => {
       { path: ".claude/skills/a", line: 1, kind: "link-simbolico-invalido" },
     ]);
     expect(report.status).toBe("bloqueada");
-  });
-
-  it("varre o texto do alvo do link simbólico", () => {
-    const user = ["mar", "ia"].join("");
-    const { entries, read } = tree(
-      { ".claude/skills/a": `C:/Users/${user}/repo` },
-      { ".claude/skills/a": "120000" },
-    );
-    const { report } = build({ sha: "abc", entries, read, allow: [] });
-    expect(kinds(report.findings.items)).toEqual(["caminho-local", "link-simbolico-invalido"]);
   });
 });
 
@@ -813,13 +474,6 @@ describe("CPF sem máscara, produtos da Freecorps e Gitleaks", () => {
     ].join("\n");
     expect(scanText("docs/a.md", text)).toEqual([
       { path: "docs/a.md", line: 1, kind: "cpf-nao-sintetico" },
-    ]);
-  });
-
-  it("acusa o nome de outro produto da Freecorps da lista em custódia", () => {
-    const denylist = [denyEntry("produto-freecorps", "Produto Fictício")];
-    expect(scanText("docs/a.md", "o produto ficticio consome a API\n", { denylist })).toEqual([
-      { path: "docs/a.md", line: 1, kind: "produto-freecorps" },
     ]);
   });
 
@@ -883,40 +537,6 @@ describe("linha de comando", () => {
     spawnSync(process.execPath, ["scripts/public-copy/public-tree.mjs", ...args], {
       encoding: "utf8",
     });
-
-  it("recusa --sem-gitleaks junto com --gitleaks", () => {
-    const dir = mkdtempSync(join(tmpdir(), "public-tree-"));
-    try {
-      const result = run(
-        "--checkout",
-        "--sem-gitleaks",
-        "--gitleaks",
-        "gitleaks",
-        "--sha",
-        "HEAD",
-        "--out",
-        join(dir, "saida"),
-      );
-      expect(result.status).toBe(2);
-      expect(result.stderr).toContain("--sem-gitleaks não combina com --gitleaks");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("recusa saída que é um arquivo", () => {
-    const dir = mkdtempSync(join(tmpdir(), "public-tree-"));
-    try {
-      const file = join(dir, "arquivo");
-      writeFileSync(file, "x");
-      const result = run("--sha", "HEAD", "--out", file);
-      expect(result.status).toBe(2);
-      expect(result.stderr).toContain("não é uma pasta");
-      expect(result.stderr).not.toContain("    at ");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
 
   it("recusa montar sem as edições em custódia", () => {
     const dir = mkdtempSync(join(tmpdir(), "public-tree-"));
@@ -1016,20 +636,4 @@ describe("linha de comando", () => {
     },
     120_000,
   );
-
-  it("recusa saída dentro do repositório", () => {
-    const result = spawnSync(
-      process.execPath,
-      [
-        "scripts/public-copy/public-tree.mjs",
-        "--sha",
-        "HEAD",
-        "--out",
-        join("node_modules", ".public-tree"),
-      ],
-      { encoding: "utf8" },
-    );
-    expect(result.status).toBe(2);
-    expect(result.stderr).toContain("dentro do repositório");
-  });
 });

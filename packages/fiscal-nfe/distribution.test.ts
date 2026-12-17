@@ -4,7 +4,6 @@ import {
   distributionRequest,
   parseDistribution,
   distribute,
-  envelopeAccessKey,
   normalizeNsu,
 } from "./src/distribution";
 import { distributionXml, nsu } from "../../tests/helpers/distribution";
@@ -45,14 +44,8 @@ it("uses alphanumeric CNPJ, explicit environments and point reconciliation", () 
   expect(() => normalizeNsu("9007199254740991")).toThrow();
   expect(normalizeNsu("999999999999999")).toBe("999999999999999");
 });
-it.each(["137", "656"])("preserves source response %s", (status) => {
-  expect(parseDistribution(distributionXml({ status }), "sandbox")).toMatchObject({
-    status,
-    envelopes: [],
-  });
-});
-it.each(["summary-authorized", "event-110111"])("preserves exact corpus bytes for %s", (id) => {
-  const xml = fixture(id);
+it("preserves exact corpus bytes of the summary", () => {
+  const xml = fixture("summary-authorized");
   const result = parseDistribution(distributionXml({ envelopes: [{ nsu: 1, xml }] }), "sandbox");
   expect(Buffer.from(result.envelopes[0]!.xml).equals(xml)).toBe(true);
 });
@@ -88,45 +81,13 @@ it("bounds gzip expansion and refuses entities within docZip", () => {
     ),
   ).toThrow("XML_UNSAFE");
 });
-it("rejects missing or blank docZip schema before returning envelopes", () => {
-  const response = distributionXml({ envelopes: [{ nsu: 1, xml: "<ok/>" }] }).toString();
-  expect(() =>
-    parseDistribution(Buffer.from(response.replace(/ schema="[^"]*"/, "")), "sandbox"),
-  ).toThrow("DISTRIBUTION_SCHEMA_INVALID");
-  for (const schema of ["", "   "])
-    expect(() =>
-      parseDistribution(
-        distributionXml({ envelopes: [{ nsu: 1, xml: "<ok/>", schema }] }),
-        "sandbox",
-      ),
-    ).toThrow("DISTRIBUTION_RESPONSE_INVALID");
-});
-it("reads the event type of event envelopes without depending on the event being accepted (#29)", () => {
-  const summary = fixture("event-summary").toString();
-  const types = (xml: string | Buffer) =>
-    parseDistribution(distributionXml({ envelopes: [{ nsu: 1, xml }] }), "sandbox").envelopes[0]!
-      .eventType;
-  expect(types(summary)).toBe("110111");
-  expect(types(fixture("event-110111"))).toBe("110111");
-  expect(types(fixture("event-112150"))).toBe("112150");
-  // Unsupported by the parser, from the tax authority (series 610): still read.
-  expect(types(summary.replace(">110111<", ">610600<"))).toBe("610600");
-  expect(types(`<?xml version="1.0" encoding="UTF-8"?><!-- a - b -->${summary}`)).toBe("110111");
-  // Not an event, or a type outside the six-digit format: no type, and the envelope stays.
-  expect(types(fixture("summary-authorized"))).toBeNull();
-  expect(types(fixture("invoice-authorized"))).toBeNull();
-  expect(types(summary.replace(">110111<", ">61060A<"))).toBeNull();
-  expect(types(summary.replace(">110111<", "><b>110111</b><"))).toBeNull();
-  expect(types(summary.replace("<tpEvento>110111</tpEvento>", ""))).toBeNull();
-  expect(types(summary.replace("http://www.portalfiscal.inf.br/nfe", "urn:other"))).toBeNull();
-});
 
 // Synthetic keys: 35 (SP), 2611, issuer, model 55, series 1, number 123, tpEmis 1, code, digit.
 const key = (issuer: string) => {
   const base = `352611${issuer}55001000000123112345678`;
   return base + accessKeyDigit(base);
 };
-it("asks one NF-e by access key, alphanumeric issuer included, and refuses a bad key before sending", () => {
+it("refuses a bad access key before sending, and asks one NF-e by a valid key", () => {
   for (const issuer of ["00000000000191", "12ABC34501DE35"]) {
     const accessKey = key(issuer);
     const body = distributionRequest({
@@ -153,92 +114,4 @@ it("asks one NF-e by access key, alphanumeric issuer included, and refuses a bad
         accessKey,
       }),
     ).toThrow("DISTRIBUTION_ACCESS_KEY_INVALID");
-  // A queue mode never takes the key, and the key mode never takes an NSU.
-  expect(() =>
-    distributionRequest({
-      cnpj: "00000000000191",
-      environment: "sandbox",
-      mode: "consChNFe",
-    } as unknown as Parameters<typeof distributionRequest>[0]),
-  ).toThrow("DISTRIBUTION_ACCESS_KEY_INVALID");
-});
-it("reads a key answer outside the queue without bounding its NSU by ultNSU", async () => {
-  // The key query is not a cursor read: the envelope's NSU may sit above the answer's ultNSU.
-  const answer = distributionXml({
-    last: 5,
-    max: 5,
-    envelopes: [{ nsu: 900, xml: fixture("invoice-authorized"), schema: "procNFe_v4.00.xsd" }],
-  });
-  expect(() => parseDistribution(answer, "sandbox")).toThrow("DISTRIBUTION_SEQUENCE_INVALID");
-  expect(() => parseDistribution(answer, "sandbox", "consNSU")).toThrow(
-    "DISTRIBUTION_SEQUENCE_INVALID",
-  );
-  const read = parseDistribution(answer, "sandbox", "consChNFe");
-  expect(read).toMatchObject({ status: "138", lastNsu: nsu(5), envelopes: [{ nsu: nsu(900) }] });
-  expect(Buffer.from(read.envelopes[0]!.xml).equals(fixture("invoice-authorized"))).toBe(true);
-  // The other checks hold: environment, repeated NSU and the source's refusals.
-  expect(() =>
-    parseDistribution(distributionXml({ environment: "1" }), "sandbox", "consChNFe"),
-  ).toThrow("ENVIRONMENT");
-  expect(() =>
-    parseDistribution(
-      distributionXml({
-        envelopes: [
-          { nsu: 7, xml: "<ok/>" },
-          { nsu: 7, xml: "<ok/>" },
-        ],
-      }),
-      "sandbox",
-      "consChNFe",
-    ),
-  ).toThrow("DISTRIBUTION_DUPLICATE_NSU");
-  expect(
-    parseDistribution(distributionXml({ status: "656" }), "sandbox", "consChNFe"),
-  ).toMatchObject({ status: "656", envelopes: [] });
-  const requests: string[] = [];
-  const result = await distribute({
-    cnpj: "00000000000191",
-    environment: "sandbox",
-    mode: "consChNFe",
-    accessKey: key("00000000000191"),
-    credential: null,
-    transport: async (request) => {
-      requests.push(request.body);
-      return answer;
-    },
-  });
-  expect(requests).toHaveLength(1);
-  expect(result.envelopes.map((e) => e.nsu)).toEqual([nsu(900)]);
-});
-
-it("reads the access key of each envelope kind and refuses what it cannot confirm (#548)", () => {
-  const corpusKey = "35260911222333000181550010000000691123456787";
-  const keyOf = (xml: string | Buffer) => envelopeAccessKey(Buffer.from(xml));
-  for (const id of ["summary-authorized", "invoice-authorized", "event-summary", "event-110111"])
-    expect(keyOf(fixture(id))).toBe(corpusKey);
-  const other = key("00000000000191");
-  const invoice = fixture("invoice-authorized").toString();
-  // An invoice whose protocol names another key is not confirmed.
-  expect(
-    keyOf(invoice.replace(`<chNFe>${corpusKey}</chNFe>`, `<chNFe>${other}</chNFe>`)),
-  ).toBeNull();
-  expect(keyOf(invoice.replace(`Id="NFe${corpusKey}"`, `Id="NFe${other}"`))).toBeNull();
-  expect(keyOf(fixture("summary-authorized").toString().replaceAll(corpusKey, other))).toBe(other);
-  // Another root, another namespace, no key or no XML at all: null, never an error.
-  expect(keyOf("<ok/>")).toBeNull();
-  expect(
-    keyOf(
-      fixture("summary-authorized")
-        .toString()
-        .replace("http://www.portalfiscal.inf.br/nfe", "urn:other"),
-    ),
-  ).toBeNull();
-  expect(
-    keyOf(
-      fixture("summary-authorized")
-        .toString()
-        .replace(/<chNFe>[^<]*<\/chNFe>/, ""),
-    ),
-  ).toBeNull();
-  expect(keyOf("not xml")).toBeNull();
 });

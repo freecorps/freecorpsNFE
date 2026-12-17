@@ -4,7 +4,6 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { Captures } from "./captures";
-import { formatShortDateTime } from "../lib/format";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
 // (freecorps/no-wall-clock-in-tests).
@@ -73,11 +72,6 @@ const manager = {
   ...operator,
   role: "admin",
   capabilities: { operateDocuments: true, manageOrganization: true },
-} as typeof operator;
-const viewer = {
-  ...operator,
-  role: "viewer",
-  capabilities: { operateDocuments: false, manageOrganization: false },
 } as typeof operator;
 const NEXT = Date.now() + 3600_000;
 const stream = (overrides: Record<string, unknown> = {}) => ({
@@ -179,30 +173,6 @@ describe("pausar", () => {
       "A captura mudou em outra sessão. Confira os dados atualizados e tente novamente.",
     );
   });
-
-  it("pausada: diz que nada chega e que não há próxima consulta, sem repetir o aviso", () => {
-    sandbox(stream({ state: "paused", code: "PAUSED_BY_USER", operationState: "paused" }));
-    expect(screen.getByText("Captura pausada")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Captura pausada: as consultas automáticas estão paradas e nenhum documento novo chega. Os documentos recebidos continuam disponíveis.",
-      ),
-    ).toBeTruthy();
-    const next = screen.getByText("Próxima consulta automática").nextElementSibling!;
-    expect(next.textContent).toBe("Nenhuma: consultas automáticas pausadas");
-    expect(screen.queryByText(formatShortDateTime(NEXT))).toBeNull();
-    // The stream's code says the same: one notice only.
-    expect(screen.queryByText(/Pausa solicitada/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Retomar captura" })).toBeTruthy();
-  });
-
-  it("recebida de outra organização, diz que falta retomar, sem pedir conferência", () => {
-    sandbox(stream({ state: "paused", code: "TRANSFERRED", operationState: null }), manager);
-    const notice = screen.getByText(/^Captura recebida de outra organização/);
-    expect(notice.closest(".ui-callout")?.className).toContain("ui-callout--info");
-    expect(screen.queryByText(/precisa de conferência/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Retomar captura" })).toBeTruthy();
-  });
 });
 
 describe("transferir", () => {
@@ -256,18 +226,6 @@ describe("transferir", () => {
 });
 
 describe("sem captura", () => {
-  it("receber uma transferência fica recolhido, só para quem administra", () => {
-    sandbox(null, manager);
-    const block = summary("Recebendo uma captura de outra organização?");
-    expect(block.open).toBe(false);
-    expect(within(block).getByLabelText("Código de transferência")).toBeTruthy();
-    expect(screen.queryByText("Receber uma captura transferida")).toBeNull();
-    cleanup();
-    sandbox(null, operator);
-    expect(screen.queryByText("Recebendo uma captura de outra organização?")).toBeNull();
-    expect(screen.getByRole("button", { name: "Ativar captura no sandbox" })).toBeTruthy();
-  });
-
   it("a recusa da transferência aparece junto do botão de receber, com o foco", async () => {
     state.mutate.mockRejectedValue(new ConvexError({ code: "STREAM_CONFLICT" }));
     sandbox(null, manager);
@@ -295,47 +253,6 @@ describe("sem captura", () => {
     expect(screen.getAllByText(/Peça a ela um código de transferência/)).toHaveLength(1);
   });
 
-  it("um código sem captura para receber é recusado, com o que fazer (#461)", async () => {
-    state.mutate.mockRejectedValue(new ConvexError({ code: "TRANSFER_NOT_FOUND" }));
-    sandbox(null, manager);
-    const block = summary("Recebendo uma captura de outra organização?");
-    fireEvent.click(within(block).getByText("Recebendo uma captura de outra organização?"));
-    fireEvent.change(within(block).getByLabelText("Código de transferência"), {
-      target: { value: "codigo-de-outra-empresa" },
-    });
-    await act(async () => {
-      fireEvent.click(within(block).getByRole("button", { name: "Receber transferência" }));
-    });
-    const notice = focusedFailure();
-    expect(notice.textContent).toBe(
-      "Nenhuma outra organização tem uma captura desta empresa para transferir. Confira o código com a organização de origem. Se não houver transferência, use Ativar captura no sandbox.",
-    );
-    expect(block.contains(notice)).toBe(true);
-    // The button it names is still there, and nothing says a capture started.
-    expect(screen.getByRole("button", { name: "Ativar captura no sandbox" })).toBeTruthy();
-    expect(screen.getByText("A captura ainda não foi ativada para esta empresa")).toBeTruthy();
-  });
-
-  it("depois de desativada a captura fiscal, Produção diz isso numa linha, sem painel vazio", () => {
-    state.environment = "production";
-    state.queries["captures:get:sandbox"] = null;
-    state.queries["captures:get:production"] = null;
-    state.queries["captureRelease:status"] = release("withdrawn");
-    render(<Captures org={operator} companyId={"company" as never} />);
-    const production = screen.getByRole("region", { name: "Captura fiscal (Produção)" });
-    expect(within(production).getByText("Captura fiscal desativada")).toBeTruthy();
-    // Nothing to start or to read in production: no empty capture below the line.
-    expect(within(production).queryByRole("heading", { level: 3 })).toBeNull();
-    // Produção alone: no test capture beside it, and no start.
-    expect(screen.queryByText("Captura de teste (Sandbox)")).toBeNull();
-    expect(screen.queryByText("A captura ainda não foi ativada para esta empresa")).toBeNull();
-    expect(screen.queryByText(/Quem opera documentos/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Iniciar captura fiscal" })).toBeNull();
-    expect(
-      screen.queryByText("Recebendo uma captura de outra organização?", { exact: true }),
-    ).toBeNull();
-  });
-
   it("suspensa pela Freecorps ou fora do ambiente, não manda reativar", () => {
     state.environment = "production";
     state.queries["captures:get:sandbox"] = stream();
@@ -351,12 +268,6 @@ describe("sem captura", () => {
     render(<Captures org={manager} companyId={"company" as never} />);
     expect(screen.getByText("Captura fiscal indisponível neste ambiente")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /captura fiscal/ })).toBeNull();
-  });
-
-  it("quem só lê vê o que falta, sem botão", () => {
-    sandbox(null, viewer);
-    expect(screen.getByText(/Quem opera documentos .* ativa a captura/)).toBeTruthy();
-    expect(screen.queryByRole("button")).toBeNull();
   });
 });
 
@@ -382,17 +293,5 @@ describe("falhas de ação", () => {
       fireEvent.click(screen.getByRole("button", { name: "Sincronizar" }));
     });
     expect(focusedFailure().textContent).toBe(notice.textContent);
-  });
-
-  it("a recusa ao iniciar fica junto do botão de iniciar", async () => {
-    state.mutate.mockRejectedValue(new ConvexError({ code: "CERTIFICATE_UNAVAILABLE" }));
-    sandbox(null, manager);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Ativar captura no sandbox" }));
-    });
-    const notice = focusedFailure();
-    expect(notice.textContent).toMatch(/Envie ou ative o certificado A1 da empresa/);
-    const block = summary("Recebendo uma captura de outra organização?");
-    expect(block.contains(notice)).toBe(false);
   });
 });

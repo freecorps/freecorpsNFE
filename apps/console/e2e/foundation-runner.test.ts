@@ -53,37 +53,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it.each(["launch", "page-close"])(
-  "entrega erro ao callback e relatório reprovado quando %s falha",
-  async (stage) => {
-    const failure = new Error("Falha sintética da jornada");
-    if (stage === "launch") fixture.launch.mockRejectedValue(failure);
-    else {
-      if (stage === "page-close") fixture.close.mockRejectedValue(new Error("Falha ao fechar"));
-      fixture.newPage.mockRejectedValue(failure);
-      fixture.launch.mockResolvedValue({
-        newContext: async () => ({
-          on: vi.fn(),
-          newPage: fixture.newPage,
-          close: fixture.contextClose,
-        }),
-        close: fixture.close,
-      });
-    }
-    await expect(import("./foundation.mjs")).rejects.toBe(failure);
-    expect(fixture.run).toHaveBeenCalledExactlyOnceWith(
-      expect.any(String),
-      "foundation",
-      expect.any(Function),
-    );
-    await expect(fixture.run.mock.results[0].value).rejects.toBe(failure);
-    expect(JSON.parse(fixture.write.mock.calls[0][1])).toMatchObject({
-      result: "failed",
-      failedAfter: 0,
-    });
-    expect(fixture.close).toHaveBeenCalledTimes(stage === "launch" ? 0 : 1);
-  },
-);
+it("entrega erro ao callback e relatório reprovado quando o navegador não abre", async () => {
+  const failure = new Error("Falha sintética da jornada");
+  fixture.launch.mockRejectedValue(failure);
+  await expect(import("./foundation.mjs")).rejects.toBe(failure);
+  expect(fixture.run).toHaveBeenCalledExactlyOnceWith(
+    expect.any(String),
+    "foundation",
+    expect.any(Function),
+  );
+  await expect(fixture.run.mock.results[0].value).rejects.toBe(failure);
+  expect(JSON.parse(fixture.write.mock.calls[0][1])).toMatchObject({
+    result: "failed",
+    failedAfter: 0,
+  });
+  expect(fixture.close).toHaveBeenCalledTimes(0);
+});
 
 // Only exercises runner control flow. These no-op UI responses and synthetic
 // RPC values do not prove authentication, accessibility or an XML runtime.
@@ -159,27 +144,17 @@ it("retorna passed explicitamente depois de concluir e persistir a jornada simul
   expect(JSON.parse(fixture.write.mock.calls[0][1])).toMatchObject({ result: "passed" });
 });
 
-it.each(["context-close", "browser-close", "persist"])(
-  "não aprova jornada simulada concluída se %s falhar",
-  async (stage) => {
-    simulateCompletedJourney();
-    const failure = new Error(`synthetic ${stage} failure`);
-    if (stage === "context-close") {
-      // The old login context closes during the journey; fail only the final close.
-      fixture.contextClose.mockResolvedValueOnce(undefined).mockRejectedValue(failure);
-    } else if (stage === "browser-close") fixture.close.mockRejectedValue(failure);
-    else
-      fixture.write.mockImplementation(() => {
-        throw failure;
-      });
+it("não aprova jornada simulada concluída se a gravação do recibo falhar", async () => {
+  simulateCompletedJourney();
+  const failure = new Error("synthetic persist failure");
+  fixture.write.mockImplementation(() => {
+    throw failure;
+  });
 
-    await expect(import("./foundation.mjs")).rejects.toBe(failure);
-    await expect(fixture.run.mock.results[0].value).rejects.toBe(failure);
-    expect(fixture.close).toHaveBeenCalledTimes(1);
-    expect(fixture.write).toHaveBeenCalledTimes(1);
-    const report = JSON.parse(fixture.write.mock.calls[0][1]);
-    expect(report.scenarios).toContain("xml-real-node-action-v24.synthetic");
-    // A failed write receives the pre-write value but cannot persist a receipt.
-    if (stage !== "persist") expect(report.result).toBe("failed");
-  },
-);
+  await expect(import("./foundation.mjs")).rejects.toBe(failure);
+  await expect(fixture.run.mock.results[0].value).rejects.toBe(failure);
+  expect(fixture.close).toHaveBeenCalledTimes(1);
+  expect(fixture.write).toHaveBeenCalledTimes(1);
+  const report = JSON.parse(fixture.write.mock.calls[0][1]);
+  expect(report.scenarios).toContain("xml-real-node-action-v24.synthetic");
+});

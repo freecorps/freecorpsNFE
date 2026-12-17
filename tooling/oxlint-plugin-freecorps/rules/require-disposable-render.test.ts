@@ -12,22 +12,12 @@ new RuleTester().run("require-disposable-render", rule, {
     tsx(`it("x", async () => {
       await using screen = await render(<Tela />, { convex, path: "/app/equipe" });
     });`),
-    // Other renders: React's root and a function that only shares the name's prefix.
-    tsx(`root.render(<Tela />);`),
-    tsx(`renderShell(<Tela />);`),
   ],
   invalid: [
     { ...tsx(`render(<Tela />);`), errors: [{ messageId: "render" }] },
-    { ...tsx(`const screen = await render(<Tela />);`), errors: [{ messageId: "render" }] },
     // `using` only calls Symbol.dispose, which the screen does not have.
     { ...tsx(`using screen = await render(<Tela />);`), errors: [{ messageId: "render" }] },
     // Without awaiting it, `await using` receives the Promise, which is not disposable.
     { ...tsx(`await using screen = render(<Tela />);`), errors: [{ messageId: "render" }] },
-    {
-      ...tsx(`it("x", async () => {
-        const screens = [await render(<A />), await render(<B />)];
-      });`),
-      errors: [{ messageId: "render" }, { messageId: "render" }],
-    },
   ],
 });

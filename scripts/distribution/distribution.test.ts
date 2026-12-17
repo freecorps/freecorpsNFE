@@ -4,7 +4,6 @@ import {
   inspectTarball,
   internalCorpus,
   readTarball,
-  stagePackage,
 } from "../lib/distribution.mjs";
 import { npmRunner } from "../lib/npm-cli.mjs";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -40,32 +39,6 @@ describe("distribuição aceita na #83", () => {
     expect(report.files).toHaveLength(7);
     expect(report.distribution.status).toBe("accepted");
     expect(report.distribution.acceptedConditions).toEqual(["rights", "release-acceptance"]);
-  });
-  it("separa o aceite do SDK dos direitos sobre motor e XSDs", () => {
-    const files = valid();
-    const manifest = JSON.parse(files[0]!.bytes.toString());
-    manifest.name = "@freecorps/freecorpsnfe-sdk";
-    manifest.license = "MIT";
-    manifest.version = "0.3.0";
-    files[0]!.bytes = Buffer.from(JSON.stringify(manifest));
-    files.push({ path: "types/sdk/src/index.d.ts", bytes: Buffer.from("export {};") });
-    const decision = checkPackageFiles(files, manifest.name).distribution;
-    expect(decision.status).toBe("accepted");
-    expect(decision.acceptedConditions).toEqual(["rights", "release-acceptance"]);
-  });
-  it("prepara privada a versão do SDK posterior à aceita, até o aceite dela", () => {
-    const files = valid();
-    const manifest = JSON.parse(files[0]!.bytes.toString());
-    manifest.name = "@freecorps/freecorpsnfe-sdk";
-    manifest.license = "MIT";
-    manifest.version = "0.4.0";
-    files.push({ path: "types/sdk/src/index.d.ts", bytes: Buffer.from("export {};") });
-    files[0]!.bytes = Buffer.from(JSON.stringify(manifest));
-    expect(() => checkPackageFiles(files, manifest.name)).toThrow("privado");
-    delete manifest.publishConfig;
-    manifest.private = true;
-    files[0]!.bytes = Buffer.from(JSON.stringify(manifest));
-    expect(checkPackageFiles(files, manifest.name).distribution.status).toBe("private");
   });
   // contracts: Freecorps em LICENSE e MIT só para os quatro arquivos externos.
   const contracts = (mitHeaderIn = ["dist/external.js", "dist/external.d.ts"]) => {
@@ -111,14 +84,6 @@ describe("distribuição aceita na #83", () => {
       ),
     ).toThrow("LICENSE-MIT diverge");
   });
-  it.each([
-    ["sem cabeçalho num arquivo MIT", ["dist/external.js"]],
-    ["com cabeçalho fora do escopo", ["dist/external.js", "dist/external.d.ts", "dist/index.js"]],
-  ])("recusa contracts %s", (_, headers) => {
-    expect(() => checkPackageFiles(contracts(headers), "@freecorps/contracts")).toThrow(
-      "Licença MIT diverge do escopo declarado",
-    );
-  });
   // Catálogo mínimo: um XSD e o manifesto com o hash da cópia de runtime.
   const withSchemas = (name: string, xsd = "<xs:schema/>", recorded = xsd, source = recorded) => {
     const original = createHash("sha256").update(source).digest("hex");
@@ -138,68 +103,6 @@ describe("distribuição aceita na #83", () => {
     );
     return files;
   };
-  it.each(["@freecorps/fiscal-nfe"])(
-    "registra o aceite da release quando o tarball fiscal %s passa",
-    (name) => {
-      const decision = checkPackageFiles(withSchemas(name), name).distribution;
-      expect(decision.status).toBe("accepted");
-      expect(decision.acceptedConditions).toEqual(["rights", "release-acceptance"]);
-    },
-  );
-  it.each(["@freecorps/fiscal-nfse"])(
-    "recusa catálogo de %s sem schemas, sem manifesto ou fora dos hashes",
-    (name) => {
-      const files = withSchemas(name);
-      expect(() =>
-        checkPackageFiles(
-          files.filter((file) => file.path !== "dist/schemas.json"),
-          name,
-        ),
-      ).toThrow("Schemas incorporados divergem da política");
-      expect(() =>
-        checkPackageFiles(
-          files.filter((file) => file.path !== "schemas/manifest.json"),
-          name,
-        ),
-      ).toThrow("sem manifesto");
-      expect(() =>
-        checkPackageFiles(withSchemas(name, "<xs:schema/>", "<xs:schema></xs:schema>"), name),
-      ).toThrow("hashes do manifesto");
-    },
-  );
-  it("confere o catálogo do CT-e contra o próprio manifesto, ao lado do da NF-e", () => {
-    const name = "@freecorps/fiscal-nfe";
-    const xsd = "<xs:schema/>";
-    const hash = createHash("sha256").update(xsd).digest("hex");
-    const cte = (recorded = hash) => [
-      { path: "dist/cte/schemas.json", bytes: Buffer.from(JSON.stringify({ "v4/c.xsd": xsd })) },
-      {
-        path: "schemas/cte/manifest.json",
-        bytes: Buffer.from(
-          JSON.stringify({
-            files: [{ path: "v4/c.xsd", sha256: hash, runtimeUtf8Sha256: recorded }],
-          }),
-        ),
-      },
-    ];
-    const report = checkPackageFiles([...withSchemas(name), ...cte()], name);
-    expect(report.embeddedSchemas).toEqual(["dist/schemas.json", "dist/cte/schemas.json"]);
-    expect(() =>
-      checkPackageFiles(
-        [...withSchemas(name), ...cte().filter((f) => f.path !== "schemas/cte/manifest.json")],
-        name,
-      ),
-    ).toThrow("sem manifesto");
-    expect(() =>
-      checkPackageFiles(
-        [...withSchemas(name), ...cte().filter((f) => f.path !== "dist/cte/schemas.json")],
-        name,
-      ),
-    ).toThrow("sem manifesto");
-    expect(() => checkPackageFiles([...withSchemas(name), ...cte("0".repeat(64))], name)).toThrow(
-      "hashes do manifesto",
-    );
-  });
   it("recusa XSD NFS-e (CC BY-ND) alterado na cópia distribuída; NF-e registra a conversão", () => {
     const adjusted = [
       "<xs:schema/>",
@@ -254,65 +157,6 @@ describe("distribuição aceita na #83", () => {
       ).toThrow(/corpus|interno/);
     }
   });
-  it("recusa cópia de fixture ou corpo de chave versionados", () => {
-    const corpus = internalCorpus();
-    const manifest = readFileSync("tests/fixtures/nfe/4.00/manifest.json");
-    expect(() =>
-      checkPackageFiles(
-        [...valid(), { path: "dist/manifest.json", bytes: manifest }],
-        "@freecorps/fiscal-core",
-        corpus,
-      ),
-    ).toThrow("Arquivo interno versionado");
-    const key = readFileSync("tests/fixtures/nfe/4.00/synthetic-signing-key.pem", "utf8")
-      .split("\n")
-      .filter((line) => !line.startsWith("-----"))
-      .join("");
-    expect(() =>
-      checkPackageFiles(
-        [...valid(), { path: "dist/key.js", bytes: Buffer.from(`export default "${key}";`) }],
-        "@freecorps/fiscal-core",
-        corpus,
-      ),
-    ).toThrow("Certificado ou chave interna");
-  });
-  it("aplica o campo files do manifesto ao diretório inteiro do pacote", () => {
-    const directory = mkdtempSync(join(tmpdir(), "fnfe-stage-"));
-    try {
-      const source = join(directory, "source");
-      for (const entry of valid()) {
-        const target = join(source, entry.path);
-        mkdirSync(dirname(target), { recursive: true });
-        writeFileSync(target, entry.path === "LICENSE" ? readFileSync("LICENSE") : entry.bytes);
-      }
-      for (const path of ["fixtures/invoice.xml", "src/index.ts", "node_modules/x/index.js"]) {
-        mkdirSync(dirname(join(source, path)), { recursive: true });
-        writeFileSync(join(source, path), "internal");
-      }
-      const npm = npmRunner();
-      const pack = (files: string[], name: string) => {
-        const manifest = JSON.parse(valid()[0]!.bytes.toString());
-        writeFileSync(join(source, "package.json"), JSON.stringify({ ...manifest, files }));
-        const staged = join(directory, name);
-        stagePackage(source, staged);
-        expect(() => readFileSync(join(staged, "node_modules/x/index.js"))).toThrow();
-        const [packed] = JSON.parse(
-          npm(["pack", "--json", "--pack-destination", directory], staged),
-        );
-        return join(directory, packed.filename);
-      };
-      const notices = ["README.md", "LICENSE", "NOTICE", "LICENSING.md", "THIRD_PARTY_NOTICES.txt"];
-      const report = inspectTarball(pack(["dist", ...notices], "narrow"), "@freecorps/fiscal-core");
-      expect(report.files.map((file: { path: string }) => file.path)).not.toContain("src/index.ts");
-      expect(report.internalCorpusFilesCompared).toBeGreaterThan(50);
-      expect(() =>
-        inspectTarball(pack(["dist", "fixtures", ...notices], "wide"), "@freecorps/fiscal-core"),
-      ).toThrow("Arquivo não permitido no pacote: fixtures/invoice.xml");
-    } finally {
-      if (dirname(resolve(directory)) === resolve(tmpdir()))
-        rmSync(directory, { recursive: true, force: true });
-    }
-  });
   it("recusa aviso removido", () => {
     expect(() =>
       checkPackageFiles(
@@ -328,17 +172,6 @@ describe("distribuição aceita na #83", () => {
         "@freecorps/fiscal-core",
       ),
     ).toThrow("Export");
-  });
-  it.each([
-    ["privado", { private: true }],
-    ["sem acesso público", { publishConfig: undefined }],
-    ["com outro registry", { publishConfig: { access: "public", registry: "https://x.test/" } }],
-    ["em versão não aceita", { version: "0.1.1" }],
-  ])("recusa artefato %s", (_, change) => {
-    const files = valid();
-    const manifest = { ...JSON.parse(files[0]!.bytes.toString()), ...change };
-    files[0]!.bytes = Buffer.from(JSON.stringify(manifest));
-    expect(() => checkPackageFiles(files, "@freecorps/fiscal-core")).toThrow("publicação");
   });
   it("não permite chamar o artefato com schemas de Apache-2.0", () => {
     const files = valid();

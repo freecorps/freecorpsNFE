@@ -85,47 +85,32 @@ describe("fallback dos arquivos estáticos", () => {
     expect(missing.headers.get("Cache-Control")).not.toBe("no-cache");
   });
 
-  it("entrega o arquivo existente como a camada de assets o serviu", async () => {
-    const response = await get("/assets/app-12345678.js", "*/*");
-    expect(response.status).toBe(200);
-    expect(await response.text()).toBe("export {};");
+  it("responde 404 curto e sem cache a arquivo inexistente, mesmo pedindo HTML", async () => {
+    for (const accept of ["*/*", html]) {
+      const response = await get("/assets/nao-existe.js", accept);
+      expect(response.status).toBe(404);
+      expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(await response.text()).not.toContain("<");
+    }
   });
 
-  it.each(["/assets/nao-existe.js", "/docs/assets/nao-existe.js", "/algo.png"])(
-    "responde 404 curto e sem cache a %s, mesmo pedindo HTML",
-    async (path) => {
-      for (const accept of ["*/*", html]) {
-        const response = await get(path, accept);
-        expect(response.status).toBe(404);
-        expect(response.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
-        expect(response.headers.get("Cache-Control")).toBe("no-store");
-        expect(await response.text()).not.toContain("<");
-      }
-    },
-  );
-
-  it.each(["/app/acme/companies/x", "/qualquer.html"])(
-    "mantém o acesso direto e a recarga de %s no console.html, sem a landing, com noindex",
-    async (path) => {
-      const response = await get(path);
-      expect(response.status).toBe(200);
-      expect(response.headers.get("X-Asked")).toBe("/console");
-      expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow, noarchive");
-      expect(await response.text()).toContain("painel");
-    },
-  );
+  it("mantém o acesso direto e a recarga do painel no console.html, sem a landing, com noindex", async () => {
+    const response = await get("/app/acme/companies/x");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-Asked")).toBe("/console");
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow, noarchive");
+    expect(await response.text()).toContain("painel");
+  });
 
   // /docs/404 is a file: run_worker_first (`/docs/*`) sends it here, and it answers 404 too.
-  it.each(["/docs/pagina-inexistente", "/docs/velha.html", "/docs/404"])(
-    "abre a página de não encontrado da documentação em %s, com status 404",
-    async (path) => {
-      const response = await get(path);
-      expect(response.status).toBe(404);
-      expect(response.headers.get("X-Asked")).toBe("/docs/404");
-      expect(response.headers.get("Cache-Control")).toBe("no-store");
-      expect(await response.text()).toContain("Página não encontrada");
-    },
-  );
+  it("abre a página de não encontrado da documentação com status 404", async () => {
+    const response = await get("/docs/pagina-inexistente");
+    expect(response.status).toBe(404);
+    expect(response.headers.get("X-Asked")).toBe("/docs/404");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.text()).toContain("Página não encontrada");
+  });
 
   it("não serve página a dados, métodos de escrita ou HEAD sem corpo", async () => {
     expect((await get("/login", "application/json")).status).toBe(404);

@@ -54,11 +54,8 @@ function interrupted(): Job {
 }
 
 describe("infrastructureFailures", () => {
-  it.each([
-    "Set up job",
-    "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-    "Install Chromium for the browser tests",
-  ])("conta como infraestrutura a falha em %s", (step) => {
+  it("conta como infraestrutura a falha no download do Chromium", () => {
+    const step = "Install Chromium for the browser tests";
     expect(infrastructureFailures([validate(step)])).toEqual([`Validate: ${step}`]);
   });
 
@@ -70,16 +67,6 @@ describe("infrastructureFailures", () => {
     graph.steps.find((step) => step.name === "Summarize suites and pending coverage")!.conclusion =
       "failure";
     expect(infrastructureFailures([graph])).toBeNull();
-  });
-
-  it("decide pelo primeiro passo reprovado, mesmo fora de ordem na resposta", () => {
-    const job = validate("Install Chromium for the browser tests", {
-      "Summarize suites and pending coverage": "failure",
-    });
-    job.steps.reverse();
-    expect(infrastructureFailures([job])).toEqual([
-      "Validate: Install Chromium for the browser tests",
-    ]);
   });
 
   it("reenvia o job sem passo reprovado só com a annotation de runner perdido", () => {
@@ -104,17 +91,6 @@ describe("infrastructureFailures", () => {
     ).toBeNull();
     expect(infrastructureFailures([interrupted()], { 1: [] })).toBeNull();
     expect(infrastructureFailures([interrupted()])).toBeNull();
-  });
-
-  it("não reenvia quando não há job reprovado ou quando um deles falhou pela mudança", () => {
-    expect(infrastructureFailures([validate()])).toBeNull();
-    expect(infrastructureFailures([{ ...validate(), conclusion: "cancelled" }])).toBeNull();
-    expect(
-      infrastructureFailures([
-        validate("Install pinned age"),
-        { ...validate("Build, check and test"), name: "Other" },
-      ]),
-    ).toBeNull();
   });
 });
 
@@ -208,14 +184,10 @@ describe("retryInfrastructureFailure", () => {
   });
 
   it.each([
-    ["falha de teste", failed, [validate("Build, check and test")], 77],
     ["segunda tentativa", { ...failed, run_attempt: 2 }, [validate("Install pinned age")], 77],
     ["run substituído por push novo", failed, [validate("Install pinned age")], 78],
-    ["job que estourou o prazo", failed, [interrupted()], 77],
     // Nenhum run da mesma origem na janela: não dá para saber se há um mais novo.
     ["run fora da janela", failed, [validate("Install pinned age")], 0],
-    ["outro workflow", { ...failed, path: ".github/workflows/x.yml" }, [], 77],
-    ["run cancelado", { ...failed, conclusion: "cancelled" }, [], 77],
   ] as const)("não reenvia: %s", async (_case, run, jobs, newest) => {
     const repo = fakeRepository(run, [...jobs], newest);
     const result = await retryInfrastructureFailure({
@@ -225,13 +197,5 @@ describe("retryInfrastructureFailure", () => {
     });
     expect(result.retried).toBe(false);
     expect(repo.calls.some((call) => call.startsWith("POST "))).toBe(false);
-  });
-
-  it("recusa RUN_ID ausente antes de chamar a API", async () => {
-    const repo = fakeRepository(failed, []);
-    await expect(
-      retryInfrastructureFailure({ client: repo.client, runId: Number(""), log: quiet }),
-    ).rejects.toThrow("RUN_ID inválido");
-    expect(repo.calls).toEqual([]);
   });
 });

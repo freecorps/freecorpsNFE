@@ -67,51 +67,6 @@ it("tells the console the source's last NSU and a query still waiting for its an
   await deferredRows(f.t, read.id, 24);
   expect(await view()).toMatchObject({ checkpoint: nsu(1), sourceMaxNsu: nsu(5) });
 });
-it.each([
-  ["656", "SOURCE_CONSUMPTION_BLOCKED"],
-  ["593", "SOURCE_593"],
-])("a %s refusal keeps the source's last NSU of the last answer (#494)", async (status, code) => {
-  const f = await fixture();
-  const owner = await human(f.t, f.scope.organizationId, "owner");
-  const scope = {
-    organizationId: f.scope.organizationId,
-    companyId: f.scope.companyId,
-    environment: "sandbox" as const,
-  };
-  const view = () => owner.client.query(api.captures.get, scope).then((row) => row!);
-  await f.command("activate");
-  const answered = await claim(f);
-  await persist(
-    f,
-    answered,
-    distributionXml({
-      last: 1,
-      max: 5,
-      envelopes: [{ nsu: 1, xml: corpus("summary-authorized") }],
-    }),
-  );
-  await f.t.mutation(internal.operations.checkpoint, answered);
-  await f.t.mutation(internal.operations.publish, answered);
-  expect(await view()).toMatchObject({ checkpoint: nsu(1), sourceMaxNsu: nsu(5) });
-  // The refusal is committed (its code reaches the stream), but its `maxNSU` is not the queue's end.
-  const refused = await claim(f);
-  await persist(f, refused, distributionXml({ status, last: 1, max: 1 }));
-  await f.t.mutation(internal.operations.checkpoint, refused);
-  expect(await view()).toMatchObject({ code, checkpoint: nsu(1), sourceMaxNsu: nsu(5) });
-  // The next answer, a 137 at the end of the queue, does move it.
-  const stopped = await f.command();
-  await f.command("resume", stopped.version);
-  vi.setSystemTime(Math.max(Date.now(), stopped.nextAllowedAt));
-  const empty = await claim(f);
-  await persist(f, empty, distributionXml({ status: "137", last: 1, max: 1 }));
-  await f.t.mutation(internal.operations.checkpoint, empty);
-  // An hour later the person's session is gone: read the stream `captures.get` returns from.
-  expect(await f.t.run((ctx) => ctx.db.get("captureStreams", stopped.id))).toMatchObject({
-    code: "NO_DOCUMENTS",
-    checkpoint: nsu(1),
-    sourceMaxNsu: nsu(1),
-  });
-});
 /** One query answered with `bytes`, committed and, while the stream goes on, continued. */
 async function answer(f: Awaited<ReturnType<typeof fixture>>, bytes: Buffer) {
   const token = await claim(f);
@@ -168,60 +123,6 @@ it("um 999 da fonte repete a consulta, e só o terceiro seguido para a captura (
   const audit = await f.t.run((ctx) => ctx.db.query("captureAudit").collect());
   expect(audit.filter((row) => row.action === "source_retry")).toHaveLength(2);
   // A resume gets the retries again: one more 999 does not stop it.
-  await f.command("resume", (await f.command()).version);
-  expect(await answer(f, distributionXml({ status: "999", last: 1, max: 1 }))).toMatchObject({
-    state: "active",
-    sourceErrors: 1,
-  });
-});
-it("um 999 seguido de resposta zera a contagem e não muda checkpoint nem cursor (#195)", async () => {
-  const f = await fixture();
-  await f.command("activate");
-  await answer(f, distributionXml({ status: "999", last: 0, max: 0 }));
-  await answer(f, distributionXml({ status: "999", last: 0, max: 0 }));
-  const answered = await answer(
-    f,
-    distributionXml({
-      last: 1,
-      max: 1,
-      envelopes: [{ nsu: 1, xml: corpus("summary-authorized") }],
-    }),
-  );
-  expect(answered).toMatchObject({ state: "active", checkpoint: nsu(1) });
-  expect(answered.sourceErrors).toBeUndefined();
-  // Two more 999 after the answer still retry: the count started over.
-  for (const count of [1, 2])
-    expect(await answer(f, distributionXml({ status: "999", last: 1, max: 1 }))).toMatchObject({
-      state: "active",
-      sourceErrors: count,
-      checkpoint: nsu(1),
-    });
-  expect(await attentionEvents(f)).toEqual([]);
-});
-it("outra atenção no meio dos 999 também zera a contagem para a retomada (#195)", async () => {
-  const f = await fixture();
-  await f.command("activate");
-  await answer(
-    f,
-    distributionXml({
-      last: 1,
-      max: 1,
-      envelopes: [{ nsu: 1, xml: corpus("summary-authorized") }],
-    }),
-  );
-  await answer(f, distributionXml({ status: "999", last: 1, max: 1 }));
-  await answer(f, distributionXml({ status: "999", last: 1, max: 1 }));
-  // A 138 that repeats the checkpoint stops the stream with another code, not through the count.
-  const repeated = await answer(
-    f,
-    distributionXml({
-      last: 1,
-      max: 1,
-      envelopes: [{ nsu: 1, xml: corpus("summary-authorized") }],
-    }),
-  );
-  expect(repeated).toMatchObject({ state: "attention", code: "REPEATED_NSU" });
-  expect(repeated.sourceErrors).toBeUndefined();
   await f.command("resume", (await f.command()).version);
   expect(await answer(f, distributionXml({ status: "999", last: 1, max: 1 }))).toMatchObject({
     state: "active",

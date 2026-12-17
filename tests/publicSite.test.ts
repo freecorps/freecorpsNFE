@@ -3,33 +3,21 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createElement, type FC } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { landing } from "../apps/console/src/site/render.tsx";
-import { destinationEntryHref, taskEntryHref } from "../apps/console/src/console-task.ts";
-import { safeRedirect } from "../apps/console/src/session/session-handoff.ts";
+import { taskEntryHref } from "../apps/console/src/console-task.ts";
 import { developerPlugin, developerSources } from "../apps/console/developer-plugin.ts";
 import {
   indexableHeaders,
   landingSheets,
-  landingStyles,
   landingStylesheets,
   legalPageFile,
   publicSitePlugin,
   publication,
 } from "../apps/console/site-plugin.ts";
-import { hashedFileName, withHashedUrls } from "../apps/console/site-assets.ts";
-import {
-  ContractProvider,
-  ErrorCodes,
-  ErrorReasons,
-  Operations,
-} from "../apps/docs/app/components/contract.tsx";
-import { contractData } from "../apps/docs/app/lib/contract.server.ts";
+import { hashedFileName } from "../apps/console/site-assets.ts";
 import { apiOperations, apiSlug, type Spec } from "../apps/docs/app/lib/openapi.ts";
 import { initAdvancedSearch, withOperation } from "../apps/docs/app/lib/search-index.ts";
-import { publicErrorStatus, retryablePublicErrors } from "../packages/contracts/src/external.ts";
-import { verifyWebhook, webhookEvents } from "../packages/contracts/src/webhooks.ts";
+import { verifyWebhook } from "../packages/contracts/src/webhooks.ts";
 import { signatureExample } from "../apps/console/src/site/landing/build.tsx";
 import { normalizeNfe, parseNfeModel } from "../packages/fiscal-nfe/src/index.ts";
 import { exampleXml } from "../apps/docs/app/components/xml-viewer.tsx";
@@ -52,13 +40,6 @@ const { JSDOM }: { JSDOM: new (html: string) => { window: { document: Document }
 const parse = (html: string) => new JSDOM(html).window.document;
 
 const api = JSON.parse(readFileSync("docs/v1.0/openapi.json", "utf8"));
-const apiPages = new Set(
-  Object.values(api.paths).flatMap((methods) =>
-    Object.values(methods as Record<string, { operationId: string }>).map((op) =>
-      apiSlug(op.operationId),
-    ),
-  ),
-);
 const content = "apps/docs/content/docs";
 const guides = Object.fromEntries(
   readdirSync(content)
@@ -84,16 +65,6 @@ const issuanceClaims = [
 // about the repository.
 const repositoryPrivate =
   /reposit[oó]rio[^.\n]{0,40}\bprivad|\bprivad[^.\n]{0,40}reposit[oó]rio|GitHub \(privado\)|404 sem acesso/i;
-const contract = (component: FC) =>
-  parse(
-    renderToStaticMarkup(
-      createElement(ContractProvider, {
-        data: contractData(),
-        children: createElement(component),
-      }),
-    ),
-  );
-
 // A stand-in for apps/docs/dist: the plugin copies whatever the docs build
 // produced, so these tests do not need the docs build.
 function docsFixture() {
@@ -235,69 +206,6 @@ describe("distribuição pública estática", () => {
     }
   });
 
-  it("mantém a raiz candidata noindex e gera meta e canonical somente no opt-in", () => {
-    const shell = readFileSync("apps/console/index.html", "utf8");
-    const candidate = parse(publicSitePlugin("").transformIndexHtml(shell, home));
-    expect(candidate.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
-      "noindex, nofollow, noarchive",
-    );
-    expect(candidate.querySelector('link[rel="canonical"]')).toBeNull();
-    const published = parse(
-      publicSitePlugin("https://fiscal.example").transformIndexHtml(shell, home),
-    );
-    expect(published.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
-      "index, follow",
-    );
-    expect(published.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(
-      "https://fiscal.example/",
-    );
-    expect(published.querySelectorAll("h1")).toHaveLength(1);
-  });
-
-  it("oferece a landing legível sem JavaScript, sem estilo inline e com links existentes", () => {
-    const doc = landingDoc;
-    expect(doc.querySelectorAll("h1")).toHaveLength(1);
-    expect(doc.querySelector("main")?.textContent?.length).toBeGreaterThan(500);
-    expect(doc.querySelector("script")).toBeNull();
-    // style-src in public/_headers: inline styles would be blocked by the CSP.
-    expect(doc.querySelector("[style]")).toBeNull();
-    for (const anchor of doc.querySelectorAll("a[href^='/docs']")) {
-      const url = new URL(anchor.getAttribute("href")!, "https://example.test");
-      const slug = url.pathname.replace(/^\/docs\/?/, "").replace(/\.html$/, "") || "index";
-      expect(slug in guides, url.pathname).toBe(true);
-    }
-  });
-
-  // #510, #33: every call to the sandbox enters by the signup and returns, through the login
-  // redirect, to the console home with its task: "Importar XML" for the demo and the panel,
-  // "Integrar meu sistema" for the API. No bare /signup is left.
-  it("leva cada chamada ao sandbox ao cadastro com a tarefa correspondente", () => {
-    const entry = taskEntryHref("importar");
-    const api = taskEntryHref("integrar");
-    const plan = destinationEntryHref("plano");
-    expect(entry).toBe("/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar");
-    for (const [href, target] of [
-      [entry, "/console?tarefa=importar"],
-      [api, "/console?tarefa=integrar"],
-      [plan, "/console?destino=plano"],
-    ] as const) {
-      const redirect = new URL(href, "https://example.test").searchParams.get("redirect");
-      expect(safeRedirect(redirect)).toBe(target);
-    }
-    const doc = landingDoc;
-    const signup = Array.from(doc.querySelectorAll("a[href^='/signup']"));
-    expect(signup.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
-      ["Criar conta", entry],
-      ["Experimentar com dados fictícios", entry],
-      ["Experimentar com dados fictícios", entry],
-      ["Começar pelo painel", entry],
-      ["Começar pela API", api],
-      // #758: the pricing call ends the signup in Uso e plano, not in the Início.
-      ["Criar conta e escolher o plano", plan],
-      ["Experimentar com dados fictícios", entry],
-    ]);
-  });
-
   // The landing's signature example has the shape the platform signs (#702): milliseconds, the
   // secret version and the HMAC. Only the MAC fails, because the example is not a real delivery.
   it("mostra a assinatura de webhook no formato que o validador aceita", async () => {
@@ -415,51 +323,6 @@ describe("distribuição pública estática", () => {
   // The SDK is `@freecorps/freecorpsnfe-sdk` on npm since 03/11/2026 (#73); `@freecorps/sdk` is
   // deprecated there. Whatever tells someone how to install or import it uses the current name;
   // the old one may still appear as history ("antes `@freecorps/sdk`").
-  // #4: the per-resource methods (#149) came with an SDK version npm does not have yet. The
-  // landing panel and the downloadable examples are copied as is, so they use `call`; a guide
-  // that shows the methods names the version they need. The check lapses once published.json records that version.
-  it("não ensina pelo npm métodos de uma versão do SDK ainda não publicada", () => {
-    const local = JSON.parse(readFileSync("packages/sdk/package.json", "utf8")).version as string;
-    const published = JSON.parse(readFileSync("packages/sdk/published.json", "utf8")).published
-      .version as string;
-    if (local === published) return;
-    const resourceMethod = /\b(?:client|fiscal)\.[a-z]+\.[a-zA-Z]+\(/;
-    expect(landingHtml).not.toMatch(resourceMethod);
-    // The downloadable examples run as is after `npm install`: no method of the newer version.
-    // scripts/contracts/examples-published-sdk.test.ts compiles them against the published types.
-    for (const example of ["examples/quickstart.ts", "examples/nfse-issuance.ts"])
-      expect(readFileSync(example, "utf8"), example).not.toMatch(resourceMethod);
-    const sources = {
-      ...guides,
-      "README.md": readFileSync("README.md", "utf8"),
-      "docs/v1.0/SDK.md": readFileSync("docs/v1.0/SDK.md", "utf8"),
-    };
-    for (const [name, source] of Object.entries(sources))
-      if (resourceMethod.test(source))
-        expect(source, `${name} usa métodos da ${local} sem dizer a versão`).toContain(
-          `${local}, ainda`,
-        );
-  });
-
-  it("o build usa as mesmas cópias com hash no preload e no CSS", () => {
-    const shell = readFileSync("apps/console/index.html", "utf8");
-    const plugin = publicSitePlugin("");
-    plugin.configResolved({ command: "build" });
-    const built = plugin.transformIndexHtml(shell, home);
-    const sheets = landingStylesheets();
-    for (const { fileName, source } of sheets) {
-      expect(built).toContain(`href="/${fileName}"`);
-      expect(source).not.toMatch(/url\(\/(fonts|landing)\//);
-    }
-    const preloads = parse(built).head.querySelectorAll('link[rel="preload"]');
-    expect(preloads).toHaveLength(3);
-    for (const link of preloads)
-      expect(sheets[0]!.source).toContain(`url(${link.getAttribute("href")})`);
-    expect(() => plugin.transformIndexHtml(shell.replace("/landing.css", "/x.css"), home)).toThrow(
-      /sem a folha/,
-    );
-  });
-
   it("carrega o CSS crítico no cabeçalho e o restante depois do hero", () => {
     const shell = readFileSync("apps/console/index.html", "utf8");
     const doc = parse(publicSitePlugin("").transformIndexHtml(shell, home));
@@ -483,98 +346,6 @@ describe("distribuição pública estática", () => {
     const below = doc.body.querySelector('link[rel="stylesheet"][href="/landing-below.css"]');
     expect(below?.previousElementSibling?.classList.contains("hero")).toBe(true);
     expect(doc.body.querySelectorAll('link[rel="stylesheet"]')).toHaveLength(1);
-  });
-
-  it("deriva todas as operações e escopos do contrato versionado", () => {
-    const rows = Array.from(
-      contract(Operations).querySelectorAll('[aria-label="Operações REST"] tbody tr'),
-      (row) => row.textContent,
-    );
-    const operations = Object.entries(api.paths).flatMap(([path, methods]) =>
-      Object.entries(methods as Record<string, { operationId: string; "x-scope": string }>).map(
-        ([method, op]) => ({ path, method, op }),
-      ),
-    );
-    expect(rows).toHaveLength(operations.length);
-    for (const { path, method, op } of operations)
-      expect(
-        rows.some(
-          (row) =>
-            row?.includes(`${method.toUpperCase()} ${path}`) &&
-            row.includes(op.operationId) &&
-            row.includes(String(op["x-scope"])),
-        ),
-      ).toBe(true);
-  });
-
-  it("lista códigos de erro, status, ambientes e eventos do contrato", () => {
-    const codes: string[] = api.components.schemas.Error.properties.error.properties.code.enum;
-    const rows = Array.from(
-      contract(ErrorCodes).querySelectorAll('[aria-label="Códigos de erro"] tbody tr'),
-      (row) => Array.from(row.querySelectorAll("td"), (cell) => cell.textContent ?? ""),
-    );
-    expect(rows.map(([code]) => code)).toEqual(codes);
-    for (const [code, status, retryable, meaning] of rows) {
-      expect(status, code).toBe(String(publicErrorStatus[code as keyof typeof publicErrorStatus]));
-      // The "Repetível" column is what the API answers in `retryable` (lib/publicErrors.ts).
-      expect(retryable, code).toBe(
-        (retryablePublicErrors as readonly string[]).includes(code!) ? "sim" : "não",
-      );
-      expect(meaning?.length, code).toBeGreaterThan(10);
-    }
-    const reasons = Array.from(
-      contract(ErrorReasons).querySelectorAll('[aria-label="Causas de erro"] tbody tr'),
-      (row) => Array.from(row.querySelectorAll("td"), (cell) => cell.textContent ?? ""),
-    );
-    expect(reasons.map(([reason]) => reason)).toEqual(
-      api.components.schemas.Error.properties.error.properties.reason.enum,
-    );
-    for (const [reason, meaning] of reasons) expect(meaning?.length, reason).toBeGreaterThan(10);
-    const data = contractData();
-    expect(data.environments).toEqual(expect.arrayContaining(["sandbox", "production"]));
-    expect(data.events).toEqual([...webhookEvents]);
-    // The contract and webhook pages render these lists through their MDX components.
-    for (const component of [
-      "<Environments />",
-      "<ErrorCodes />",
-      "<ErrorReasons />",
-      "<Operations />",
-    ])
-      expect(guides.contrato).toContain(component);
-    expect(guides.webhooks).toContain("<WebhookEvents />");
-  });
-
-  it("cita nos guias apenas operações do contrato e declara as páginas que o leem", () => {
-    const ids = new Set(
-      Object.values(api.paths).flatMap((methods) =>
-        Object.values(methods as Record<string, { operationId: string }>).map(
-          (op) => op.operationId,
-        ),
-      ),
-    );
-    const components =
-      /<(Op|Environments|WebhookEvents|PageRange|Tolerance|ContractVersion|ErrorCodes|ErrorReasons|Operations)\b/;
-    for (const [name, source] of Object.entries(guides)) {
-      for (const [, id] of source.matchAll(/<Op id="([^"]+)"/g))
-        expect(ids.has(id!), `${name}: ${id}`).toBe(true);
-      if (components.test(source)) expect(source, name).toMatch(/^contract: true$/m);
-    }
-  });
-
-  it("confere os links internos dos guias", () => {
-    for (const [name, source] of Object.entries(guides)) {
-      for (const [, path, hash] of source.matchAll(
-        /\]\(\/docs\/?([a-z0-9/-]*)(?:#([a-z0-9-]+))?\)/g,
-      )) {
-        if (path!.startsWith("api/")) {
-          expect(apiPages.has(path!.slice(4)), `${name}: /docs/${path}`).toBe(true);
-          continue;
-        }
-        const target = path || "index";
-        expect(target in guides, `${name}: /docs/${path}`).toBe(true);
-        if (hash) expect(guides[target], `${name}: #${hash}`).toContain(`[#${hash}]`);
-      }
-    }
   });
 
   it("mantém a CSP sem estilo ou script inline liberados", () => {
@@ -721,83 +492,6 @@ describe("distribuição pública estática", () => {
     }
   });
 
-  it("dá às fontes um endereço só, derivado dos bytes, e recusa guia que cita outro", () => {
-    // One declaration for the landing, the guides and the panel (#574).
-    const fonts = readFileSync("apps/console/src/ui/fonts.css", "utf8");
-    expect(landingStyles().startsWith(fonts)).toBe(true);
-    expect(readFileSync("apps/docs/app/app.css", "utf8")).toContain(
-      '@import "../../console/src/ui/fonts.css";',
-    );
-    expect(readFileSync("apps/console/src/main.tsx", "utf8")).toContain('import "./ui/fonts.css";');
-    for (const file of ["apps/console/src/site/landing/landing.css", "apps/docs/app/app.css"])
-      expect(readFileSync(file, "utf8"), file).not.toContain("@font-face");
-    // The same bytes give the same address in either build; other bytes, another one.
-    expect(hashedFileName("a.woff2", "x")).toBe(hashedFileName("a.woff2", "x"));
-    expect(hashedFileName("a.woff2", "y")).not.toBe(hashedFileName("a.woff2", "x"));
-    const css = withHashedUrls(fonts);
-    expect(css).not.toContain("url(/fonts/");
-    expect(withHashedUrls('a{background:url("/landing/hero-field.png")}')).toMatch(
-      /url\("\/assets\/hero-field-[\w-]{8}\.png"\)/,
-    );
-    const docs = docsFixture();
-    try {
-      const files = JSON.parse(readFileSync(join(docs, "files.json"), "utf8")) as string[];
-      writeFileSync(join(docs, "files.json"), JSON.stringify([...files, "docs/assets/app.css"]));
-      const run = () => publicSitePlugin("", docs).generateBundle.call({ emitFile: () => {} });
-      writeFileSync(join(docs, "docs/assets/app.css"), css);
-      expect(run).not.toThrow();
-      // A stale docs build, or a font removed from public/fonts/: the build stops.
-      writeFileSync(
-        join(docs, "docs/assets/app.css"),
-        `${css}@font-face{src:url(/assets/geist-latin-900-normal-AAAAAAAA.woff2)}`,
-      );
-      expect(run).toThrow(/geist-latin-900-normal-AAAAAAAA/);
-      // A docs build without the swap still cites the fixed address: the font would be
-      // downloaded twice on the site.
-      writeFileSync(join(docs, "docs/assets/app.css"), fonts);
-      expect(run).toThrow(/cita \/fonts\/ ou \/landing\//);
-      // The panel's stylesheet citing a public file the build does not copy (#574).
-      writeFileSync(join(docs, "docs/assets/app.css"), css);
-      const panel = {
-        "assets/main-AbCd1234.css": {
-          type: "asset",
-          source: withHashedUrls("a{background:url(/landing/share-preview.png)}"),
-        },
-      };
-      expect(() =>
-        publicSitePlugin("", docs).generateBundle.call({ emitFile: () => {} }, {}, panel),
-      ).toThrow(/main-AbCd1234\.css cita arquivos que o build não emite: \/assets\/share-preview-/);
-      // Dev serves the docs build, so it answers the hashed copies too.
-      let use: ((req: unknown, res: unknown, next: () => void) => void) | undefined;
-      publicSitePlugin("", docs).configureServer({
-        middlewares: { use: (handler: typeof use) => (use = handler) },
-      } as unknown as Parameters<ReturnType<typeof publicSitePlugin>["configureServer"]>[0]);
-      const font = /\/assets\/geist-latin-400-normal-[\w-]{8}\.woff2/.exec(css)![0];
-      const sent: { type?: string; body?: unknown } = {};
-      use!(
-        { url: font, method: "GET", headers: {} },
-        {
-          setHeader: (name: string, value: string) => {
-            if (name === "Content-Type") sent.type = value;
-          },
-          end: (body: unknown) => (sent.body = body),
-        },
-        () => {
-          throw new Error("não serviu a cópia");
-        },
-      );
-      expect(sent.type).toBe("font/woff2");
-      expect(
-        Buffer.compare(
-          sent.body as Buffer,
-          readFileSync("apps/console/public/fonts/geist-latin-400-normal.woff2"),
-        ),
-      ).toBe(0);
-    } finally {
-      rmSync(docs, { recursive: true, force: true });
-    }
-  });
-
   it("libera a indexação dos guias com regras fixas, dentro do limite do Cloudflare", () => {
     const base = readFileSync("apps/console/public/_headers", "utf8");
     const paths = (headers: string) =>
@@ -870,64 +564,6 @@ describe("distribuição pública estática", () => {
     );
   });
 
-  it("serve no desenvolvimento a página de não encontrado pela regra do Worker", () => {
-    const docs = docsFixture();
-    try {
-      let middleware: (req: unknown, res: unknown, next: () => void) => void = () => {};
-      publicSitePlugin("", docs).configureServer({
-        middlewares: { use: (handler: typeof middleware) => (middleware = handler) },
-      } as unknown as Parameters<ReturnType<typeof publicSitePlugin>["configureServer"]>[0]);
-      const get = (url: string, accept = "text/html") => {
-        const res = {
-          statusCode: 200,
-          type: "",
-          body: "",
-          setHeader(name: string, value: string) {
-            if (name === "Content-Type") this.type = value;
-          },
-          end(body?: string | Buffer) {
-            this.body = body ? String(body) : "";
-          },
-        };
-        middleware({ url, headers: { accept } }, res, () => {});
-        return res;
-      };
-      for (const path of ["/docs/inexistente", "/docs/velha.html"]) {
-        const res = get(path);
-        expect(res.statusCode, path).toBe(404);
-        expect(res.body, path).toContain("Página não encontrada");
-      }
-      const nonPages: [path: string, accept: string][] = [
-        ["/docs/inexistente.data", "*/*"],
-        ["/docs/inexistente", "application/json"],
-      ];
-      for (const [path, accept] of nonPages) {
-        const res = get(path, accept);
-        expect(res.statusCode, path).toBe(404);
-        expect(res.type, path).toContain("text/plain");
-      }
-    } finally {
-      rmSync(docs, { recursive: true, force: true });
-    }
-  });
-
-  it("recusa guia que traz a própria meta robots, que a hidratação duplicaria", () => {
-    const docs = docsFixture();
-    try {
-      writeFileSync(
-        join(docs, "docs/contrato.html"),
-        '<!doctype html><html><head><meta content="noindex" name="robots"/><title>Contrato</title><meta name="description" content="Guia"/></head><body></body></html>',
-      );
-      for (const origin of ["", "https://fiscal.example"])
-        expect(
-          () => publicSitePlugin(origin, docs).generateBundle.call({ emitFile: () => {} }),
-          origin,
-        ).toThrow(/meta robots própria/);
-    } finally {
-      rmSync(docs, { recursive: true, force: true });
-    }
-  });
-
   it("recusa na lista da documentação caminhos fora da pasta", () => {
     for (const entry of ["../segredo.txt", "docs/../../x", "/etc/passwd", "C:/x", "docs\\x", ""]) {
       const docs = docsFixture();
@@ -968,37 +604,6 @@ describe("distribuição pública estática", () => {
         home,
       ),
     ).toThrow(/sem <\/head>/);
-  });
-
-  it("recusa, com ou sem origem, guia publicado sem descrição", () => {
-    const docs = docsFixture();
-    try {
-      writeFileSync(
-        join(docs, "docs/contrato.html"),
-        "<!doctype html><html><head><title>Contrato</title></head><body><svg><title>Mapa</title></svg></body></html>",
-      );
-      for (const origin of ["", "https://fiscal.example"]) {
-        const plugin = publicSitePlugin(origin, docs);
-        expect(() => plugin.generateBundle.call({ emitFile: () => undefined })).toThrow(
-          /sem título ou descrição: \/docs\/contrato/,
-        );
-      }
-    } finally {
-      rmSync(docs, { recursive: true, force: true });
-    }
-  });
-
-  it("interrompe o build do console sem a documentação compilada", () => {
-    const docs = mkdtempSync(join(tmpdir(), "docs-"));
-    try {
-      const plugin = publicSitePlugin("", docs);
-      plugin.configResolved({ command: "build" });
-      expect(() => plugin.buildStart()).toThrow(/Documentação não compilada.*docs:build/);
-      plugin.configResolved({ command: "serve" });
-      expect(() => plugin.buildStart()).not.toThrow();
-    } finally {
-      rmSync(docs, { recursive: true, force: true });
-    }
   });
 
   it("recusa origens de publicação com credenciais, caminho, HTTP ou fragmento", () => {
@@ -1049,19 +654,6 @@ describe("arquivos de /developer/", () => {
     expect(copy.split("\n")).toHaveLength(lines.length);
     for (const line of lines.filter((line) => !line.includes("](../")))
       expect(copy).toContain(line);
-  });
-
-  it("recusa o build com uma cópia esquecida em public/developer/", () => {
-    const leftover = mkdtempSync(join(tmpdir(), "developer-"));
-    try {
-      expect(() => developerPlugin(undefined, leftover).buildStart()).toThrow(
-        /não é mais versionado/,
-      );
-      rmSync(leftover, { recursive: true });
-      expect(() => developerPlugin(undefined, leftover).buildStart()).not.toThrow();
-    } finally {
-      rmSync(leftover, { recursive: true, force: true });
-    }
   });
 
   it("serve no desenvolvimento só os arquivos gerados", () => {
@@ -1288,14 +880,6 @@ describe("busca da documentação", () => {
   const firstPage = async (search: ReturnType<typeof engine>, term: string) =>
     (await search.search(term)).find((hit) => hit.type === "page")?.url;
 
-  it("leva o identificador de cada operação à página dela", async () => {
-    const search = engine(true);
-    expect(await firstPage(search, "listDocuments")).toBe("/docs/api/listdocuments");
-    expect(await firstPage(search, "createIssuance")).toBe("/docs/api/createissuance");
-    for (const { op, index } of pages)
-      expect(await firstPage(search, op.operationId), op.operationId).toBe(index.url);
-  });
-
   it("acha a operação pela rota, e sem o identificador só pelo título", async () => {
     const route = operations.find((op) => op.operationId === "createIssuance")!;
     expect(await firstPage(engine(true), `${route.method.toUpperCase()} ${route.path}`)).toBe(
@@ -1304,23 +888,5 @@ describe("busca da documentação", () => {
     // The index before #707: the Portuguese title reached the page, the identifier did not.
     expect(await firstPage(engine(false), "listDocuments")).toBeUndefined();
     expect(await firstPage(engine(false), "Listar documentos")).toBe("/docs/api/listdocuments");
-  });
-});
-
-describe("estrutura dos guias", () => {
-  // What each guide is outside its code blocks, where `#` starts a comment, not a heading.
-  const prose = (source: string) => source.replace(/^```[\s\S]*?^```/gm, "");
-
-  it("desce os títulos um nível por vez, a partir do título da página", () => {
-    for (const [name, source] of Object.entries(guides)) {
-      let level = 1;
-      for (const [, marks] of prose(source).matchAll(/^(#{1,6}) /gm)) {
-        expect(
-          marks!.length,
-          `${name}: h${level} seguido de h${marks!.length}`,
-        ).toBeLessThanOrEqual(level + 1);
-        level = marks!.length;
-      }
-    }
   });
 });

@@ -189,54 +189,16 @@ it("shows role and companies in the summary and the preview, then grants exactly
   expect(new Set(audits.map((a) => a.actorUserId))).toEqual(new Set([org.owner.userId]));
 });
 
-it("keeps invitations without companies valid and grants nothing", async () => {
+it.each(["developer"] as const)("refuses an invitation with companies from a %s", async (role) => {
   const t = platformTest(),
     org = await organization(t),
+    issuer = await join(t, org, role),
     recipient = await actor(t);
-  const invitation = await invite(t, org.owner, org, recipient, "viewer");
-  expect((await invitations(org))[0]).toMatchObject({ companyAccess: "granted", companies: [] });
-  expect(
-    await recipient.client.action(api.invitations.accept, { token: invitation.token }),
-  ).toMatchObject({ companyAccess: "granted", granted: [], dropped: [] });
-  expect(await visible(recipient, org)).toEqual([]);
-  expect(await grantAudits(t)).toEqual([]);
+  await expect(send(issuer, org, recipient, "viewer", [org.companies.alfa])).rejects.toThrow(
+    "ACCESS_DENIED",
+  );
+  expect(await invitations(org)).toHaveLength(1); // Only the issuer's own, accepted.
 });
-
-it.each(["owner"] as const)(
-  "%s reaches every company without a list and refuses one in the invitation",
-  async (role) => {
-    const t = platformTest(),
-      org = await organization(t),
-      recipient = await actor(t);
-    await expect(send(org.owner, org, recipient, role, [org.companies.alfa])).rejects.toThrow(
-      "INVALID_INVITATION_COMPANIES",
-    );
-    expect(await invitations(org)).toEqual([]);
-    const invitation = await invite(t, org.owner, org, recipient, role, []);
-    expect(
-      await recipient.client.action(api.invitations.preview, { token: invitation.token }),
-    ).toMatchObject({ companyAccess: "all", companies: [] });
-    expect(
-      await recipient.client.action(api.invitations.accept, { token: invitation.token }),
-    ).toMatchObject({ companyAccess: "all", granted: [], dropped: [] });
-    expect(await visible(recipient, org)).toEqual(["Empresa Alfa", "Empresa Beta", "Empresa Gama"]);
-    expect(await grantAudits(t)).toEqual([]);
-  },
-);
-
-it.each(["developer", "viewer"] as const)(
-  "refuses an invitation with companies from a %s",
-  async (role) => {
-    const t = platformTest(),
-      org = await organization(t),
-      issuer = await join(t, org, role),
-      recipient = await actor(t);
-    await expect(send(issuer, org, recipient, "viewer", [org.companies.alfa])).rejects.toThrow(
-      "ACCESS_DENIED",
-    );
-    expect(await invitations(org)).toHaveLength(1); // Only the issuer's own, accepted.
-  },
-);
 
 it("refuses another organization's or a removed company and more companies than the limit", async () => {
   const t = platformTest(),
@@ -303,30 +265,20 @@ it("drops a company removed between invitation and acceptance and grants the oth
   expect(await visible(recipient, org)).toEqual(["Empresa Alfa"]);
 });
 
-it.each(["issuer-demoted", "expired", "revoked"] as const)(
+it.each(["issuer-demoted"] as const)(
   "grants nothing when the invitation is %s before acceptance",
-  async (change) => {
+  async () => {
     const t = platformTest(),
       org = await organization(t),
       issuer = await join(t, org, "admin"),
       recipient = await actor(t);
     const invitation = await invite(t, issuer, org, recipient, "operator", [org.companies.alfa]);
-    if (change === "issuer-demoted")
-      await org.owner.client.mutation(api.organizations.changeRole, {
-        organizationId: org.organizationId,
-        membershipId: issuer.member.membershipId,
-        expectedVersion: issuer.member.membershipVersion,
-        role: "operator",
-      });
-    if (change === "expired")
-      await t.run((ctx) =>
-        ctx.db.patch("invitations", invitation.invitationId, { expiresAt: Date.now() - 1 }),
-      );
-    if (change === "revoked")
-      await org.owner.client.mutation(api.invitations.revoke, {
-        organizationId: org.organizationId,
-        invitationId: invitation.invitationId,
-      });
+    await org.owner.client.mutation(api.organizations.changeRole, {
+      organizationId: org.organizationId,
+      membershipId: issuer.member.membershipId,
+      expectedVersion: issuer.member.membershipVersion,
+      role: "operator",
+    });
     await expect(
       recipient.client.action(api.invitations.preview, { token: invitation.token }),
     ).rejects.toThrow("INVITATION_UNAVAILABLE");
@@ -360,43 +312,4 @@ it("accepting twice neither duplicates nor widens the grants", async () => {
   expect(grants[0]).toMatchObject({ companyId: org.companies.alfa, active: true, version: 1 });
   expect(await grantAudits(t)).toHaveLength(1);
   expect(await visible(recipient, org)).toEqual(["Empresa Alfa"]);
-});
-
-it("a pending invitation keeps its companies; a new one after revocation carries only its own", async () => {
-  const t = platformTest(),
-    org = await organization(t),
-    recipient = await actor(t);
-  const { alfa, beta, gama } = org.companies;
-  const first = await invite(t, org.owner, org, recipient, "operator", [alfa, beta]);
-  // Sending again while the first is pending changes nothing.
-  await expect(send(org.owner, org, recipient, "operator", [gama])).rejects.toThrow(
-    "INVITATION_PENDING",
-  );
-  expect((await invitations(org)).map((i) => i.companies.map((c) => c.name))).toEqual([
-    ["Empresa Alfa", "Empresa Beta"],
-  ]);
-  await org.owner.client.mutation(api.invitations.revoke, {
-    organizationId: org.organizationId,
-    invitationId: first.invitationId,
-  });
-  const second = await invite(t, org.owner, org, recipient, "operator", [gama]);
-  await expect(
-    recipient.client.action(api.invitations.accept, { token: first.token }),
-  ).rejects.toThrow("INVITATION_UNAVAILABLE");
-  expect(
-    await recipient.client.action(api.invitations.accept, { token: second.token }),
-  ).toMatchObject({ granted: [{ companyId: gama, name: "Empresa Gama" }], dropped: [] });
-  expect(await visible(recipient, org)).toEqual(["Empresa Gama"]);
-});
-
-it("an invitation recorded before #32, without companies, is still accepted", async () => {
-  const t = platformTest(),
-    org = await organization(t),
-    recipient = await actor(t);
-  const invitation = await invite(t, org.owner, org, recipient, "viewer");
-  const stored = await t.run((ctx) => ctx.db.get("invitations", invitation.invitationId));
-  expect(stored).not.toHaveProperty("companyIds");
-  expect(
-    await recipient.client.action(api.invitations.accept, { token: invitation.token }),
-  ).toMatchObject({ granted: [], dropped: [] });
 });

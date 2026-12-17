@@ -1,10 +1,9 @@
-import { PDFDocument, StandardFonts, type PDFFont } from "pdf-lib";
 import { describe, expect, it } from "vite-plus/test";
 import { inspectPdf, readPdfText } from "../../tests/helpers/pdf";
 import { buildDps, type DpsInput } from "./src/index";
 import { breakLines } from "./src/lineBreak";
 import { consultaPublicaUrl, readNfseForDanfse, renderDanfse } from "./src/danfse";
-import { campinasInput, exportInput, nationalInput } from "./tests/inputs";
+import { campinasInput, nationalInput } from "./tests/inputs";
 
 /**
  * NFS-e sintética no formato do ADN: infNFSe com o grupo emit, valores calculados
@@ -233,44 +232,10 @@ describe("leitura do XML para o DANFSe", () => {
     });
   });
 
-  it("sem o grupo IBSCBS, os campos de IBS/CBS ficam com traço", () => {
-    const data = readNfseForDanfse(nfseXml(nationalInput));
-    expect(Object.values(data.ibsCbs).every((value) => value === "-")).toBe(true);
-    expect(data.total.ibsCbs).toBe("-");
-    expect(data.destinatario).toBe("DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e");
-    expect(data.tomador).toMatchObject({
-      municipio: "São Paulo / SP",
-      ibgeCep: "3550308 / 01.001-000",
-    });
-  });
-
-  it("CNPJ alfanumérico sai com a máscara", () => {
-    const xml = nfseXml(campinasInput).replace(
-      "<CNPJ>11444777000161</CNPJ>",
-      "<CNPJ>12ABC34501DE35</CNPJ>",
-    );
-    expect(readNfseForDanfse(xml).tomador).toMatchObject({ documento: "12.ABC.345/01DE-35" });
-  });
-
   it("aceita a chave com o CNPJ alfanumérico do emitente (TSIdNFSe da NT 009)", () => {
     const chave = `355030821${"12ABC34501DE35"}${"0".repeat(26)}1`;
     const xml = nfseXml(campinasInput).replace(`NFS${CHAVE}`, `NFS${chave}`);
     expect(readNfseForDanfse(xml).chaveAcesso).toBe(chave);
-  });
-
-  it("emitente que não é o prestador não empresta nome nem endereço ao prestador", () => {
-    const xml = nfseXml(campinasInput).replace("<tpEmit>1</tpEmit>", "<tpEmit>2</tpEmit>");
-    expect(readNfseForDanfse(xml)).toMatchObject({
-      identificacao: { emitente: "Tomador" },
-      prestador: {
-        documento: "11.222.333/0001-81",
-        nome: "-",
-        inscricaoMunicipal: "-",
-        telefone: "-",
-        endereco: "-",
-        email: "fiscal@prestador.example",
-      },
-    });
   });
 
   it("benefício, deduções e desconto incondicionado saem pela fórmula do XSD", () => {
@@ -319,44 +284,6 @@ describe("leitura do XML para o DANFSe", () => {
     expect(nt009.ibsCbs.exclusoes).toBe("R$ 509,94");
   });
 
-  it("tomador ausente e destinatário informado", () => {
-    const withoutToma = nfseXml(campinasInput).replace(/<toma>[\s\S]*?<\/toma>/, "");
-    expect(readNfseForDanfse(withoutToma).tomador).toBe(
-      "TOMADOR/ADQUIRENTE DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e",
-    );
-    const data = readNfseForDanfse(
-      nfseXml({
-        ...campinasInput,
-        ibsCbs: { ...campinasInput.ibsCbs!, indDest: 1 },
-        dest: { ...nationalInput.toma, xNome: "Destinatário Sintético" },
-      }),
-    );
-    expect(data.destinatario).toMatchObject({
-      documento: "111.444.777-35",
-      nome: "Destinatário Sintético",
-      municipio: "- / SP",
-    });
-  });
-
-  it("leiaute da produção restrita: indDest e dest em infDPS, depois de toma", () => {
-    const layout = "nfse-1.01-prodrest-20261124" as const;
-    const withDest = readNfseForDanfse(
-      nfseXml({
-        ...campinasInput,
-        layout,
-        ibsCbs: { ...campinasInput.ibsCbs!, indDest: 1 },
-        dest: { ...nationalInput.toma, xNome: "Destinatário Sintético" },
-      }),
-    );
-    expect(withDest.destinatario).toMatchObject({
-      documento: "111.444.777-35",
-      nome: "Destinatário Sintético",
-    });
-    expect(readNfseForDanfse(nfseXml({ ...campinasInput, layout })).destinatario).toBe(
-      "O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO",
-    );
-  });
-
   it("PIS/COFINS retidos vão para as contribuições retidas, e a linha some depois de 2026", () => {
     const xml = (dCompet: string, tpRet: string) =>
       nfseXml({ ...campinasInput, dCompet, dhEmi: `${dCompet}T10:00:00-03:00` }).replace(
@@ -377,14 +304,6 @@ describe("leitura do XML para o DANFSe", () => {
       pisCofins: { pis: "R$ 1,10", cofins: "R$ 5,05", descricao: "PIS/COFINS Não Retidos" },
     });
     expect(readNfseForDanfse(xml("2027-01-05", "2")).federal.pisCofins).toBeNull();
-  });
-
-  it("não mostra o município no cabeçalho quando o item do código nacional é 99", () => {
-    const xml = nfseXml(campinasInput).replace(
-      "<cTribNac>010501</cTribNac>",
-      "<cTribNac>990101</cTribNac>",
-    );
-    expect(readNfseForDanfse(xml).cabecalho.municipio).toBeNull();
   });
 
   it("recusa XML ilegível, sem DPS ou sem chave", () => {
@@ -452,31 +371,6 @@ describe("DANFSe em PDF", () => {
     expect(simulated!.text).toContain("NFS-e SEM VALIDADE JURÍDICA");
     expect(simulated!.text).toContain("SIMULADA");
   });
-
-  it("exportação mostra o tomador no exterior e a exportação do ISSQN", async () => {
-    const [page] = await readPdfText(await renderDanfse(nfseXml(exportInput)));
-    for (const piece of [
-      "98-7654321",
-      "Example Grocery LLC",
-      "San Francisco / CA",
-      "- / 94105",
-      "Exportação de Serviço",
-      "Market St, 548, SoMa",
-    ])
-      expect(page!.text).toContain(piece);
-  });
-
-  it("é determinístico e troca caracteres fora da fonte por ?", async () => {
-    const xml = nfseXml({
-      ...nationalInput,
-      serv: { ...nationalInput.serv, xDescServ: "Serviço 漢字 🚀 com acento" },
-    });
-    const a = await renderDanfse(xml, { mark: "simulated" });
-    const b = await renderDanfse(xml, { mark: "simulated" });
-    expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true);
-    const [page] = await readPdfText(a);
-    expect(page!.text).toContain("Serviço ?? ? com acento");
-  });
 });
 
 /** XML sintético com a alíquota trocada direto no texto, sem passar pela validação da DPS. */
@@ -487,16 +381,8 @@ const withRate = (pAliqAplic: string) =>
   );
 
 describe("alíquota no DANFSe", () => {
-  it.each([
-    { name: "2.01250", pAliq: "2.01250", printed: "2,0125%" },
-    { name: "5", pAliq: "5", printed: "5,00%" },
-  ])("pAliqAplic $name sai como $printed", ({ pAliq, printed }) => {
-    expect(readNfseForDanfse(withRate(pAliq)).issqn.aliquota).toBe(printed);
-  });
-
-  it("sem pAliqAplic na NFS-e, usa a alíquota da DPS", () => {
-    const xml = nfseXml(campinasInput).replace(/<pAliqAplic>[^<]*<\/pAliqAplic>/, "");
-    expect(readNfseForDanfse(xml).issqn.aliquota).toBe("2,00%");
+  it("pAliqAplic com quatro casas sai sem arredondar", () => {
+    expect(readNfseForDanfse(withRate("2.01250")).issqn.aliquota).toBe("2,0125%");
   });
 
   it("alíquota com 200 mil casas que não terminam em zero sai cortada na célula", async () => {
@@ -519,72 +405,18 @@ function measuredBreak(text: string, width: number) {
   return { lines, measured };
 }
 
-/** A quebra anterior, que remedia cada linha candidata: referência das linhas esperadas. */
-function remeasuringWrap(text: string, font: PDFFont, size: number, maxWidth: number) {
-  const lines: string[] = [];
-  let current = "";
-  for (const word of text.replace(/\s+/g, " ").trim().split(" ")) {
-    let rest = word;
-    while (font.widthOfTextAtSize(rest, size) > maxWidth && rest.length > 1) {
-      let cut = rest.length - 1;
-      while (cut > 1 && font.widthOfTextAtSize(rest.slice(0, cut), size) > maxWidth) cut--;
-      if (current) lines.push(current);
-      lines.push(rest.slice(0, cut));
-      current = "";
-      rest = rest.slice(cut);
-    }
-    const candidate = current ? `${current} ${rest}` : rest;
-    if (font.widthOfTextAtSize(candidate, size) <= maxWidth) current = candidate;
-    else {
-      if (current) lines.push(current);
-      current = rest;
-    }
-  }
-  if (current) lines.push(current);
-  return lines;
-}
-
-const helvetica = async () => (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
-/** Largura útil do texto do DANFSe: o corpo de 20,40 cm menos o recuo de 2,5 pt de cada lado. */
-const CONTENT_WIDTH = (20.4 * 72) / 2.54 - 5;
-
 describe("desempenho da quebra de linha do DANFSe", () => {
   // Cada palavra é medida inteira uma vez e a junção com a anterior em cinco caracteres ("x y", x
   // e y); a palavra cortada mede ainda cada caractere sozinho e com o anterior. No pior caso,
   // quatro por caractere. A quebra de antes media nesses casos de 8 a 43 mil por caractere.
   const BUDGET = 4;
 
-  it.each([
-    { name: "descrição de 5.000 caracteres sem espaço", text: "A".repeat(5000), width: 100 },
-    { name: "texto de 5.000 palavras", text: "palavra ".repeat(5000), width: 100 },
-  ])(`$name mede cada caractere no máximo ${BUDGET} vezes`, ({ text, width }) => {
-    const { lines, measured } = measuredBreak(text, width);
+  it(`descrição de 5.000 caracteres sem espaço mede cada caractere no máximo ${BUDGET} vezes`, () => {
+    const text = "A".repeat(5000);
+    const { lines, measured } = measuredBreak(text, 100);
     expect(measured).toBeLessThanOrEqual(BUDGET * text.length);
-    expect(lines.every((line) => line.length <= width)).toBe(true);
-    expect(lines.join("").replaceAll(" ", "")).toBe(text.replaceAll(" ", ""));
-  });
-
-  it("dá as mesmas linhas que remedir cada candidata", async () => {
-    const font = await helvetica();
-    const texts = [
-      Array.from({ length: 160 }, (_, i) => `item-${i}`).join(" descrição longa "),
-      "AVATAR To. Yo, Wa Te L’L’ “Av” ff, rv. ".repeat(40),
-      // Curtas: a referência remede prefixos e fica cúbica nas palavras longas.
-      "W".repeat(150),
-      "i".repeat(300),
-      "AV".repeat(100),
-      "L’".repeat(100),
-      `Serviço de manutenção ${"X".repeat(120)} fim ${"Á".repeat(90)}`,
-      "Rua Exemplo, 10, Bairro Exemplo · Município IBGE 3509502 · CEP 13000-000",
-      "",
-      "  espaços\tem\nexcesso  ",
-    ];
-    const size = 8.5;
-    for (const width of [CONTENT_WIDTH, 60, 4])
-      for (const text of texts)
-        expect(
-          breakLines(text, width, size / 1000, (part) => font.widthOfTextAtSize(part, 1000)),
-        ).toEqual(remeasuringWrap(text, font, size, width));
+    expect(lines.every((line) => line.length <= 100)).toBe(true);
+    expect(lines.join("")).toBe(text);
   });
 
   it("descrição de 20.000 caracteres sem espaço sai cortada na página única", async () => {

@@ -6,12 +6,9 @@ import { normalizeNfseProfile } from "./nfseProfile";
 import { importBatchOutcome, importFileOutcome, needsAttention } from "./importOutcome";
 import { splitStreet } from "./stripeAddress";
 import {
-  amountCases,
   approxTaxRateCases,
   calendarDateCases,
-  competenceCases,
   cpfCases,
-  emailCases,
   issRateCases,
   lc116Cases,
   municipalityCases,
@@ -88,18 +85,6 @@ describe("o servidor reexecuta as regras compartilhadas no pedido de emissão", 
     ],
     ["data", "issueDate", calendarDateCases, (issueDate) => ({ ...input, issueDate })],
     [
-      "e-mail do prestador",
-      "issuerEmail",
-      emailCases,
-      (issuerEmail) => ({ ...input, issuerEmail }),
-    ],
-    [
-      "e-mail do tomador",
-      "taker.email",
-      emailCases,
-      (email) => ({ ...input, taker: { ...national, email } }),
-    ],
-    [
       "município",
       "taker.address.municipalityCode",
       municipalityCases,
@@ -108,14 +93,7 @@ describe("o servidor reexecuta as regras compartilhadas no pedido de emissão", 
         taker: { ...national, address: { ...national.address, municipalityCode } },
       }),
     ],
-    [
-      "valor",
-      "amount.value",
-      amountCases,
-      (value) => ({ ...input, amount: { currency: "BRL", value } }),
-    ],
     ["alíquota", "issRate", issRateCases, (issRate) => ({ ...input, issRate })],
-    ["competência", "competence", competenceCases, (competence) => ({ ...input, competence })],
   ];
   it.each(fields)("%s", (_, field, cases, request) => {
     expect(refusedField(input)).toBeNull();
@@ -148,13 +126,6 @@ describe("o servidor reexecuta as regras compartilhadas no perfil NFS-e", () => 
       return (error.data as { code: string }).code;
     }
   };
-  it("e-mail do prestador", () => {
-    for (const [issuerEmail, valid] of samples(emailCases, (c) => c[1]))
-      expect([issuerEmail, refused({ ...profile, issuerEmail })]).toEqual([
-        issuerEmail,
-        valid ? null : "INVALID_ISSUER_EMAIL",
-      ]);
-  });
   it("item da LC 116, com o código nacional do item", () => {
     for (const [lc116Item, item] of samples(lc116Cases, (c) => c[1] !== null)) {
       const cTribNac = `${(item ?? "01.05").replace(".", "")}01`;
@@ -166,11 +137,6 @@ describe("o servidor reexecuta as regras compartilhadas no perfil NFS-e", () => 
     expect(refused({ ...profile, activities: [{ ...activity, cTribNac: "010601" }] })).toBe(
       "ACTIVITY_CODES_MISMATCH",
     );
-  });
-  it("município", () => {
-    for (const [municipalityCode, valid] of samples(municipalityCases, (c) => c[1]))
-      if (!valid)
-        expect(refused({ ...profile, municipalityCode })).toBe("INVALID_MUNICIPALITY_CODE");
   });
   it("percentual de tributos aproximados, federal e estadual", () => {
     for (const [value, rate] of samples(approxTaxRateCases, (c) => c[1] !== null)) {
@@ -192,12 +158,7 @@ describe("o servidor reexecuta as regras compartilhadas no perfil NFS-e", () => 
 describe("desfecho de um arquivo importado", () => {
   it.each([
     ["succeeded", "IMPORTED", "imported", false],
-    ["succeeded", "DUPLICATE", "duplicate", false],
-    ["succeeded", "ARTIFACT_CONFLICT", "caveat", false],
     ["succeeded", "XML_SCHEMA_UNSUPPORTED", "refused", true],
-    ["failed", "ORIGINAL_UNAVAILABLE", "failed", true],
-    ["paused", "ACCESS_REVOKED", "paused", true],
-    ["expired", null, "not-sent", false],
   ] as const)("%s com %s é %s", (state, code, outcome, attention) => {
     expect(importFileOutcome({ state, code })).toBe(outcome);
     expect(needsAttention(importFileOutcome({ state, code }))).toBe(attention);

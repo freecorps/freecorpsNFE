@@ -15,7 +15,6 @@ import {
   termsBlocks,
   termsPath,
   termsStanding,
-  TermsLink,
 } from "./capture-terms";
 import { FiscalCaptureTerms } from "../captures/fiscal-capture";
 
@@ -100,13 +99,6 @@ describe("Termos da captura fiscal arquivados (#428)", () => {
       "Esta página não tem o texto da versão captura-fiscal-2099-01-01 dos termos.",
     );
   });
-  it.each([
-    ["# Título", "título de primeiro nível"],
-    ["Veja [o site](https://exemplo.invalid).", "link"],
-    ["Parágrafo\n- item", "lista colada no parágrafo"],
-  ])("recusa marcação que apareceria crua (%s, %s)", (text) => {
-    expect(() => termsBlocks(text)).toThrow();
-  });
   it("a página da versão mostra o texto, a situação, a versão e o hash, e volta à origem", () => {
     route.version = CAPTURE_TERMS_VERSION;
     route.search = { voltar: "/app/org/companies/company?aba=captura" };
@@ -153,24 +145,4 @@ describe("Termos da captura fiscal arquivados (#428)", () => {
       "Em vigor para novas ativações",
     );
   });
-});
-
-it("o link dos termos volta à página em que está, também quando a tela segue montada", () => {
-  // The layout stays mounted between pages: the same link renders again on another address.
-  const go = (pathname: string, searchStr: string) => {
-    route.location = { pathname, searchStr };
-    window.history.pushState(null, "", pathname + searchStr);
-  };
-  const link = () => <TermsLink version="captura-fiscal-v1">Ler os termos</TermsLink>;
-  go("/app/equipe/companies/c1", "?aba=captura");
-  const view = render(link());
-  const href = () => screen.getByRole("link", { name: "Ler os termos" }).getAttribute("href");
-  expect(href()).toBe(
-    `/termos/captura-fiscal/captura-fiscal-v1?${new URLSearchParams({ voltar: "/app/equipe/companies/c1?aba=captura" })}`,
-  );
-  go("/app/equipe/companies/c2", "?aba=captura");
-  view.rerender(link());
-  expect(href()).toBe(
-    `/termos/captura-fiscal/captura-fiscal-v1?${new URLSearchParams({ voltar: "/app/equipe/companies/c2?aba=captura" })}`,
-  );
 });

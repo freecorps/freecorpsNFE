@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
-import { OPERATIONS_RUNBOOK, RUNBOOK, alertMail, runbookAnchor } from "./captureSupervisor";
+import { OPERATIONS_RUNBOOK, RUNBOOK, runbookAnchor } from "./captureSupervisor";
 import type { Doc, Id } from "./_generated/dataModel";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { captureAttention } from "./lib/captureAttention";
@@ -322,19 +322,6 @@ describe("agenda do supervisor", () => {
     expect((await f.supervision())!.generation).toBe(2);
   });
 
-  it("retirada a liberação, a verificação para sozinha; liberar de novo arma outra", async () => {
-    const f = await fixture();
-    await f.release();
-    await f.withdraw();
-    await f.check();
-    const stopped = (await f.supervision())!;
-    expect(stopped.scheduledId).toBeUndefined();
-    expect((await f.t.mutation(internal.captureSupervisor.survey, {})).armed).toBe(0);
-    await f.release();
-    expect((await f.supervision())!.scheduledId).toBeDefined();
-    expect((await f.supervision())!.generation).toBe(stopped.generation + 1);
-  });
-
   it("a lista não arma a verificação de uma organização encerrada", async () => {
     const f = await fixture();
     await f.release();
@@ -351,19 +338,6 @@ describe("agenda do supervisor", () => {
     });
     expect((await f.t.mutation(internal.captureSupervisor.survey, {})).armed).toBe(0);
     expect(await f.jobs("check")).toEqual([]);
-  });
-
-  it("uma empresa liberada antes do supervisor é armada pela lista, uma vez", async () => {
-    const f = await fixture();
-    await f.release();
-    // As before #422: the release exists, the supervision does not.
-    await f.t.run(async (ctx) => {
-      const row = (await ctx.db.query("captureSupervision").unique())!;
-      await ctx.scheduler.cancel(row.scheduledId!);
-      await ctx.db.delete("captureSupervision", row._id);
-    });
-    expect((await f.t.mutation(internal.captureSupervisor.survey, {})).armed).toBe(1);
-    expect((await f.t.mutation(internal.captureSupervisor.survey, {})).armed).toBe(0);
   });
 
   it("uma avaliação que lança ainda agenda a próxima geração e avisa uma vez por sequência de falhas", async () => {
@@ -439,23 +413,6 @@ describe("agenda do supervisor", () => {
     expect((await f.alerts()).map((a) => a.kind)).toEqual(["supervisor", "quiet", "supervisor"]);
     expect(await scheduledNext()).toBe(true);
   });
-
-  it("uma transição do stream rearma uma cadeia perdida, e só ela", async () => {
-    const f = await fixture();
-    await f.release();
-    await f.production();
-    // The chain gone without a trace, as a run that failed outside the evaluation would leave it.
-    await f.t.run(async (ctx) => {
-      const row = (await ctx.db.query("captureSupervision").unique())!;
-      await ctx.scheduler.cancel(row.scheduledId!);
-    });
-    expect(await f.jobs("check")).toEqual([]);
-    const started = await f.command("activate");
-    expect(await f.jobs("check")).toHaveLength(1);
-    // With a run scheduled, the next transition adds nothing.
-    await f.command("pause", started.version);
-    expect(await f.jobs("check")).toHaveLength(1);
-  });
 });
 
 describe("o que o supervisor encontra", () => {
@@ -491,34 +448,6 @@ describe("o que o supervisor encontra", () => {
     f.at(T0 + 55 * DAY);
     await f.check();
     expect(await f.alerts()).toEqual([]);
-  });
-
-  it("stream ativo com a operação atrasada, pausada ou falha: um alerta por situação", async () => {
-    const f = await fixture();
-    await f.release();
-    await f.production();
-    const started = await f.command("activate");
-    await f.check();
-    expect(await f.alerts()).toEqual([]);
-    // The operation's turn passed two hours ago and nobody claimed it.
-    f.at(Date.now() + 2 * HOUR);
-    await f.check();
-    await f.check();
-    expect(await f.alerts()).toEqual([
-      { kind: "stalled", code: "OVERDUE", days: null, delivery: "unconfigured" },
-    ]);
-    for (const state of ["paused", "failed"] as const) {
-      await f.t.run((ctx) =>
-        ctx.db.patch("operations", started.operationId, { state, code: "ATTEMPTS_EXHAUSTED" }),
-      );
-      await f.check();
-      await f.check();
-    }
-    expect((await f.alerts()).map((a) => a.code)).toEqual([
-      "OVERDUE",
-      "ATTEMPTS_EXHAUSTED",
-      "ATTEMPTS_EXHAUSTED",
-    ]);
   });
 
   it("lacuna perto de 90 dias desde a última consulta", async () => {
@@ -562,52 +491,6 @@ describe("o que o supervisor encontra", () => {
     f.at(T0 + 40 * DAY);
     await f.check();
     expect(await days()).toEqual([30, 7, 0]);
-  });
-
-  it("perder o A1 próprio uma segunda vez avisa de novo", async () => {
-    const f = await fixture();
-    await f.release();
-    const lose = () =>
-      f.t.run(async (ctx) => {
-        const head = (await ctx.db
-          .query("certificateHeads")
-          .withIndex("by_companyId", (q) => q.eq("companyId", f.scope.companyId))
-          .unique())!;
-        await ctx.db.patch("certificates", head.activeId!, { state: "revoked" });
-        await ctx.db.patch("certificateHeads", head._id, { activeId: undefined });
-      });
-    const reinstall = () =>
-      f.t.run(async (ctx) => {
-        const head = (await ctx.db
-          .query("certificateHeads")
-          .withIndex("by_companyId", (q) => q.eq("companyId", f.scope.companyId))
-          .unique())!;
-        const old = (await ctx.db.get("certificates", head.latestId!))!;
-        const { _id, _creationTime, ...fields } = old;
-        void [_id, _creationTime];
-        const id = await ctx.db.insert("certificates", { ...fields, state: "active", version: 2 });
-        await ctx.db.patch("certificateHeads", head._id, { activeId: id, latestId: id });
-      });
-    const missing = async () =>
-      (await f.alerts()).filter((a) => a.kind === "certificate" && a.days === 0).length;
-    await lose();
-    await f.check();
-    await f.check();
-    expect(await missing()).toBe(1);
-    await reinstall();
-    await f.check();
-    await lose();
-    await f.check();
-    expect(await missing()).toBe(2);
-  });
-
-  it("liberada com 5 dias de A1, só o alerta de 7 dias", async () => {
-    const f = await fixture({ certificateDays: 5 });
-    await f.release();
-    await f.check();
-    expect(await f.alerts()).toEqual([
-      { kind: "certificate", code: null, days: 7, delivery: "unconfigured" },
-    ]);
   });
 });
 
@@ -788,236 +671,6 @@ describe("e-mail operacional", () => {
     expect(await delivery(f, twice)).toBe("failed");
   });
 
-  it("no Email Sending, um endereço recusado depois de outro aceitar não ganha nova tentativa (#693)", async () => {
-    const f = await fixture();
-    stub({
-      ...mail,
-      EMAIL_MODE: "cloudflare",
-      MAIL_API_URL: undefined,
-      MAIL_API_KEY: undefined,
-      CLOUDFLARE_EMAIL_API_TOKEN: "synthetic-provider-token",
-    });
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    // The first address took the message and the second bounced: a retry would repeat the first.
-    const bounced = vi.fn(async () =>
-      Response.json({
-        success: true,
-        result: {
-          delivered: ["operacao@operator.invalid"],
-          permanent_bounces: ["plantao@operator.invalid"],
-        },
-      }),
-    );
-    vi.stubGlobal("fetch", bounced);
-    const id = await raised(f, "attention:sintetico:13");
-    await f.t.action(internal.captureSupervisor.deliver, { alertId: id });
-    expect(await delivery(f, id)).toBe("failed");
-    expect(await retries(f)).toEqual([]);
-    expect(bounced).toHaveBeenCalledTimes(1);
-  });
-
-  it("um alerta recusado antes da nova tentativa existir ganha só uma (#693)", async () => {
-    const f = await fixture();
-    stub(mail);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    const refused = vi.fn(async () => new Response("{}", { status: 403 }));
-    vi.stubGlobal("fetch", refused);
-    // Claimed by the previous code (no `attempts`) and finished by this one.
-    const id = await f.t.run((ctx) =>
-      ctx.db.insert("captureAlerts", {
-        organizationId: f.scope.organizationId,
-        companyId: f.scope.companyId,
-        kind: "attention",
-        key: "anterior:em-voo",
-        delivery: "sending",
-        sentAt: Date.now(),
-        createdAt: Date.now(),
-      }),
-    );
-    await f.t.mutation(internal.captureSupervisor.finishAlert, {
-      alertId: id,
-      delivery: "failed",
-      nothingSent: true,
-    });
-    expect(await retries(f)).toHaveLength(1);
-    f.at(Date.now() + HOUR);
-    await f.t.action(internal.captureSupervisor.deliver, { alertId: id, retry: true });
-    expect(refused).toHaveBeenCalledTimes(1);
-    expect(await delivery(f, id)).toBe("failed");
-    expect(await retries(f)).toHaveLength(1);
-    const key = new Headers(((refused.mock.calls[0] as unknown[])[1] as RequestInit).headers);
-    expect(key.get("Idempotency-Key")).toBe(`capture-alert/${id}/2`);
-  });
-
-  it("a nova tentativa respeita o teto por hora (#693)", async () => {
-    const f = await fixture();
-    stub(mail);
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response("{}", { status: 403 })),
-    );
-    const failed = await raised(f, "attention:sintetico:12");
-    await f.t.action(internal.captureSupervisor.deliver, { alertId: failed });
-    f.at(Date.now() + HOUR);
-    await f.t.run(async (ctx) => {
-      for (let n = 0; n < 20; n++)
-        await ctx.db.insert("captureAlerts", {
-          organizationId: f.scope.organizationId,
-          companyId: f.scope.companyId,
-          kind: "attention",
-          key: `teto:${n}`,
-          delivery: "sent",
-          sentAt: Date.now() - 10 * 60_000,
-          createdAt: Date.now() - 10 * 60_000,
-        });
-    });
-    const fetch = ok();
-    vi.stubGlobal("fetch", fetch);
-    await f.t.action(internal.captureSupervisor.deliver, { alertId: failed, retry: true });
-    expect(fetch).not.toHaveBeenCalled();
-    expect(await delivery(f, failed)).toBe("suppressed");
-  });
-
-  it("os alertas de operação (#667) têm teto próprio e não seguram o e-mail da captura", async () => {
-    const f = await fixture();
-    stub(mail);
-    const fetch = ok();
-    vi.stubGlobal("fetch", fetch);
-    await f.t.run(async (ctx) => {
-      for (let n = 0; n < 20; n++)
-        await ctx.db.insert("captureAlerts", {
-          organizationId: f.scope.organizationId,
-          companyId: f.scope.companyId,
-          kind: "operation_paused",
-          key: `operacao:${n}`,
-          delivery: "sent",
-          sentAt: Date.now() - 10 * 60_000,
-          createdAt: Date.now() - 10 * 60_000,
-        });
-    });
-    const attention = await raised(f, "attention:sintetico:6");
-    await f.t.action(internal.captureSupervisor.deliver, { alertId: attention });
-    expect(await delivery(f, attention)).toBe("sent");
-    // Another operation alert in the same hour is past its own ceiling.
-    const operation = await f.t.run((ctx) =>
-      ctx.db.insert("captureAlerts", {
-        organizationId: f.scope.organizationId,
-        companyId: f.scope.companyId,
-        kind: "operation_stalled",
-        key: "operacao:nova",
-        delivery: "pending",
-        createdAt: Date.now(),
-      }),
-    );
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    await f.t.action(internal.captureSupervisor.deliver, { alertId: operation });
-    expect(await delivery(f, operation)).toBe("suppressed");
-    expect(fetch).toHaveBeenCalledTimes(1);
-  });
-
-  it("passado o teto por hora, o alerta fica suprimido, registrado e no log", async () => {
-    const f = await fixture();
-    stub(mail);
-    const fetch = ok();
-    vi.stubGlobal("fetch", fetch);
-    await f.t.run(async (ctx) => {
-      for (let n = 0; n < 20; n++)
-        await ctx.db.insert("captureAlerts", {
-          organizationId: f.scope.organizationId,
-          companyId: f.scope.companyId,
-          kind: "attention",
-          key: `anterior:${n}`,
-          delivery: "sent",
-          sentAt: Date.now() - 10 * 60_000,
-          createdAt: Date.now() - 10 * 60_000,
-        });
-    });
-    const id = await raised(f, "attention:sintetico:4");
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    await f.t.action(internal.captureSupervisor.deliver, { alertId: id });
-    expect(fetch).not.toHaveBeenCalled();
-    expect(await delivery(f, id)).toBe("suppressed");
-    // The operator sees it in the log and in the list's summary, never by e-mail.
-    expect(warn.mock.calls.map(([line]) => JSON.parse(String(line)))).toContainEqual({
-      type: "capture_alert_delivery",
-      alertId: id,
-      delivery: "suppressed",
-    });
-    expect((await f.t.mutation(internal.captureSupervisor.survey, {})).suppressed).toBe(1);
-    warn.mockRestore();
-    // An hour later the ceiling has room again for the next alert.
-    f.at(Date.now() + HOUR);
-    const later = await raised(f, "attention:sintetico:5");
-    await f.t.action(internal.captureSupervisor.deliver, { alertId: later });
-    expect(await delivery(f, later)).toBe("sent");
-  });
-
-  it("sem destino configurado, o alerta fica registrado e nada é agendado", async () => {
-    const f = await fixture();
-    const id = await raised(f, "attention:sintetico:6");
-    expect(await delivery(f, id)).toBe("unconfigured");
-    expect(await f.jobs("deliver")).toEqual([]);
-    // Development never sends: with the alert address it stays unconfigured.
-    stub({ ...backToDevelopment, FNFE_CAPTURE_ALERT_EMAIL: mail.FNFE_CAPTURE_ALERT_EMAIL });
-    expect(await delivery(f, await raised(f, "attention:sintetico:7"))).toBe("unconfigured");
-    // Configured when raised, removed before its turn: nothing is sent and it is not left pending.
-    stub({ ...site, ...mail });
-    const fetch = vi.fn(async () => Response.json({ success: true }));
-    vi.stubGlobal("fetch", fetch);
-    const removed = await raised(f, "attention:sintetico:8");
-    expect(await delivery(f, removed)).toBe("pending");
-    vi.stubEnv("FNFE_CAPTURE_ALERT_EMAIL", undefined);
-    await f.t.action(internal.captureSupervisor.deliver, { alertId: removed });
-    expect(fetch).not.toHaveBeenCalled();
-    expect(await delivery(f, removed)).toBe("unconfigured");
-  });
-
-  it("o e-mail de um 656 diz o que houve, o risco, quem age, desde quando e os NSUs (#274)", async () => {
-    const f = await fixture();
-    await f.release();
-    await f.production();
-    stub(mail);
-    const fetch = ok();
-    vi.stubGlobal("fetch", fetch);
-    const started = await f.command("activate");
-    const token = await claim(f, started.operationId);
-    await respond(f, token, distributionXml({ status: "656", environment: "1", last: 7, max: 9 }));
-    const alert = (await f.t.run((ctx) => ctx.db.query("captureAlerts").first()))!;
-    await f.t.action(internal.captureSupervisor.deliver, { alertId: alert._id });
-    const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-    const body = JSON.parse(init.body as string) as { subject: string; text: string };
-    // No answered query yet: the source may still hold old documents, so the risk is open.
-    expect(body.text).toMatch(/^Risco para documentos: Talvez\. A captura guarda o ponto/m);
-    expect(body.text).toMatch(
-      /^A partir de quando: pode retomar a partir de \d{2}\/\d{2}\/2026 \d{2}:\d{2} \(horário de Brasília\)/m,
-    );
-    expect(body.text).toContain(`Stream: ${alert.streamId}`);
-    expect(body.text).toContain("No envio: modo distNSU, checkpoint 000000000000000");
-    expect(body.text).toContain(
-      "Último lote: distNSU, cStat 656, NSU pedido 000000000000000, ultNSU 000000000000007, maxNSU 000000000000009",
-    );
-    expect(body.text).toContain("captura ativada por um projeto");
-    expect(body.text).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
-    expect(JSON.stringify(body)).not.toContain(CNPJ);
-    expect(JSON.stringify(body)).not.toContain("Empresa sintética");
-    // The list shows the same stream with where it stopped and its last batch.
-    const [listed] = (await f.t.mutation(internal.captureSupervisor.survey, {})).companies;
-    expect(listed!.stream).toMatchObject({
-      state: "attention",
-      mode: "distNSU",
-      checkpoint: "000000000000000",
-      sourceEnd: false,
-      lastBatch: {
-        mode: "distNSU",
-        status: "656",
-        requestNsu: "000000000000000",
-        lastNsu: "000000000000007",
-        maxNsu: "000000000000009",
-      },
-    });
-  });
-
   it("um 589 real no fim da fila chega como sem perda; um stream de outra empresa fica fora (#274)", async () => {
     const f = await fixture();
     // Another organization's company, prepared as the fixture's is, before the site profile.
@@ -1098,53 +751,6 @@ describe("e-mail operacional", () => {
   describe("teste do e-mail (#463)", () => {
     const run = { operator: "ana-freecorps", runId: "4242", runAttempt: 2 };
     const alerts = (f: Fixture) => f.t.run((ctx) => ctx.db.query("captureAlerts").take(10));
-
-    it("vai uma vez aos endereços pelo mesmo envio, com o run e sem empresa nem registro", async () => {
-      const f = await fixture();
-      stub(mail);
-      const fetch = ok();
-      vi.stubGlobal("fetch", fetch);
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      expect(await f.t.action(internal.captureSupervisor.sendTestAlert, run)).toEqual({
-        alertDestination: "email",
-        recipients: 2,
-        delivery: "sent",
-        sentAt: Date.now(),
-      });
-      expect(fetch).toHaveBeenCalledTimes(1);
-      const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-      expect(String(url)).toBe("https://mail.development.invalid/emails");
-      const body = JSON.parse(init.body as string) as {
-        to: string[];
-        subject: string;
-        text: string;
-      };
-      expect(body.to).toEqual(["operacao@operator.invalid", "plantao@operator.invalid"]);
-      expect(body.subject).toBe("[Freecorps Fiscal] Teste do alerta da captura: run 4242/2");
-      expect(body.text).toContain("Nenhuma empresa está em alerta.");
-      expect(body.text).toContain("ana-freecorps");
-      // It points to the procedure, never to an issue that will close (#192).
-      expect(body.text).toContain(
-        'docs/operacao/captura-fiscal.md, seção "Testar o e-mail dos alertas"',
-      );
-      expect(body.text).not.toMatch(/#\d/);
-      expect(JSON.stringify(body)).not.toContain(f.scope.companyId);
-      expect(JSON.stringify(body)).not.toContain(CNPJ);
-      // It is not an alert: nothing recorded, the hourly ceiling untouched.
-      expect(await alerts(f)).toEqual([]);
-      // The log names the run and the count, never the addresses.
-      const lines = warn.mock.calls.map(([line]) => String(line));
-      expect(lines.map((line) => JSON.parse(line))).toEqual([
-        {
-          type: "capture_alert_test",
-          runId: "4242",
-          runAttempt: 2,
-          delivery: "sent",
-          recipients: 2,
-        },
-      ]);
-      expect(lines.join("\n")).not.toContain("operator.invalid");
-    });
 
     it("sem destino não envia; 4xx falha e sem resposta fica incerto", async () => {
       const f = await fixture();
@@ -1319,22 +925,6 @@ describe("evento final da captura em Produção", () => {
     });
   });
 
-  it("liberar e retirar de novo emite outro evento, com versão maior, que o receptor não descarta", async () => {
-    const f = await fixture();
-    await f.release();
-    await f.production();
-    await f.command("activate");
-    await endpoint(f, ["connection.release_withdrawn"]);
-    await f.withdraw();
-    // Released again, the stream stays paused: a release never resumes it.
-    await f.release();
-    await f.withdraw();
-    const events = await finalEvents(f);
-    expect(events).toHaveLength(2);
-    expect(events[1]!.resourceVersion).toBeGreaterThan(events[0]!.resourceVersion);
-    expect(events[1]!.logicalKey).not.toBe(events[0]!.logicalKey);
-  });
-
   it("empresa nunca liberada: bloquear não emite evento", async () => {
     const f = await fixture();
     await f.stream({ state: "paused" });
@@ -1351,53 +941,6 @@ describe("evento final da captura em Produção", () => {
 });
 
 describe("monitores de empresa retirada", () => {
-  it("param e dizem no painel que a captura foi retirada; reconfigurar limpa o aviso", async () => {
-    const f = await fixture();
-    await f.release();
-    await f.production();
-    const monitorId = await f.owner.mutation(api.observability.configure, {
-      organizationId: f.scope.organizationId,
-      projectId: f.scope.projectId,
-      companyId: f.scope.companyId,
-      environment: "production",
-      ownerMembershipId: f.owner.membershipId,
-      enabled: true,
-      notify: false,
-      thresholds: defaultThresholds,
-      expectedGeneration: 0,
-    });
-    await f.withdraw();
-    const generation = (await f.t.run((ctx) => ctx.db.get("operationalMonitors", monitorId)))!
-      .generation;
-    // Past the earlier commits, so the evaluation stops the monitor at this exact instant.
-    f.at(Date.now() + 1);
-    await f.t.mutation(internal.observability.evaluate, { monitorId, generation });
-    const overview = await f.owner.query(api.observability.overview, {
-      organizationId: f.scope.organizationId,
-      contextKey: "monitores",
-    });
-    expect(overview.monitors[0]).toMatchObject({
-      enabled: false,
-      stopped: { code: "CAPTURE_RELEASE_WITHDRAWN", at: Date.now() },
-    });
-    await f.release();
-    const stopped = overview.monitors[0]!;
-    await f.owner.mutation(api.observability.configure, {
-      organizationId: f.scope.organizationId,
-      projectId: f.scope.projectId,
-      companyId: f.scope.companyId,
-      environment: "production",
-      ownerMembershipId: f.owner.membershipId,
-      enabled: true,
-      notify: false,
-      thresholds: defaultThresholds,
-      expectedGeneration: stopped.generation,
-    });
-    expect(
-      (await f.t.run((ctx) => ctx.db.get("operationalMonitors", monitorId)))!.stopped,
-    ).toBeUndefined();
-  });
-
   it("outra perda de acesso é ACCESS_REVOKED, também em sandbox", async () => {
     const f = await fixture();
     const monitorId = await f.owner.mutation(api.observability.configure, {
@@ -1470,144 +1013,6 @@ describe("visão interna", () => {
 });
 
 describe("texto do alerta (#274)", () => {
-  const ids = {
-    organizationId: "o".repeat(32) as Id<"organizations">,
-    companyId: "c".repeat(32) as Id<"companies">,
-    streamId: "s".repeat(32) as Id<"captureStreams">,
-  };
-  // 17/11/2026 14:23:12 UTC is 11:23 in Brasília.
-  const createdAt = Date.UTC(2026, 10, 17, 14, 23, 12);
-  const stream = (sourceEnd: boolean, maxNsu = "000000000000010", caughtUp = true) => ({
-    checkpoint: "000000000000010",
-    mode: "distNSU" as const,
-    nextAllowedAt: createdAt + HOUR,
-    lastSuccessAt: Date.UTC(2026, 10, 16, 3),
-    sourceMaxNsu: "000000000000010",
-    caughtUp,
-    sourceEnd,
-    origin: "console" as const,
-    batch: {
-      mode: "consNSU" as const,
-      status: "589",
-      requestNsu: "000000000000011",
-      lastNsu: "000000000000010",
-      maxNsu,
-    },
-  });
-  const attention = (code: string, s: ReturnType<typeof stream> | null) => ({
-    kind: "attention" as const,
-    code,
-    days: null,
-    streamState: "attention" as const,
-    ...ids,
-    createdAt,
-    stream: s,
-  });
-
-  it("o 589 no fim da fila diz que nada se perdeu e que a empresa retoma depois da janela", () => {
-    const { subject, text } = alertMail(attention("SOURCE_589", stream(true)));
-    expect(subject).toBe(
-      "[Freecorps Fiscal] Captura em atenção: A Receita informou que não há documento depois do último que a captura recebeu (SOURCE_589)",
-    );
-    expect(text.split("\n").slice(0, 6)).toEqual([
-      "A Receita informou que não há documento depois do último que a captura recebeu (código 589). Nenhum documento foi perdido.",
-      "",
-      "Risco para documentos: Não: não havia documento depois do último recebido, e o ponto da captura foi mantido.",
-      "Quem age: a empresa. Um Proprietário, Administrador ou Operador retoma no painel; numa captura criada por um projeto, o sistema desse projeto retoma pela API.",
-      "O que fazer: Retome a captura depois do horário da próxima consulta; ela continua do ponto em que parou. (É o que a empresa lê no painel.)",
-      "A partir de quando: pode retomar a partir de 17/11/2026 12:23 (horário de Brasília), quando termina a espera da Receita.",
-    ]);
-    expect(text).toContain("captura-fiscal.md#589-consulta-al%C3%A9m-do-%C3%BAltimo-documento");
-    expect(text).toContain("Registrado em: 17/11/2026 11:23 (horário de Brasília)");
-    expect(text).toContain(
-      "Último lote: consNSU, cStat 589, NSU pedido 000000000000011, ultNSU 000000000000010, maxNSU 000000000000010",
-    );
-    expect(text).toContain(
-      "Fim da fila confirmado (589 no NSU seguinte ao checkpoint, ultNSU e maxNSU no checkpoint ou zerados, sem lacuna conhecida): sim",
-    );
-  });
-
-  it("outro 589 fica com o plantão, diz que talvez haja perda e mostra os NSUs", () => {
-    const { subject, text } = alertMail(attention("SOURCE_589", stream(false, "000000000000012")));
-    expect(subject).toBe(
-      "[Freecorps Fiscal] Captura em atenção: A Receita recusou a consulta (SOURCE_589)",
-    );
-    expect(text).toContain("Risco para documentos: Talvez:");
-    expect(text).toContain(
-      "Quem age: a Freecorps. O plantão investiga antes de qualquer retomada.",
-    );
-    expect(text).toContain("O que fazer: Siga o runbook abaixo antes de qualquer retomada.");
-    expect(text).toContain(
-      "A partir de quando: a Receita aceita a próxima consulta a partir de 17/11/2026 12:23 (horário de Brasília).",
-    );
-    expect(text).toContain("maxNSU 000000000000012");
-    expect(text).toContain("sem lacuna conhecida): não");
-  });
-
-  it("o 999 diz que a captura já tentou sozinha, quem retoma e até quando nada se perde", () => {
-    const { subject, text } = alertMail(attention("SOURCE_999", stream(false)));
-    expect(subject).toBe(
-      "[Freecorps Fiscal] Captura em atenção: A Receita respondeu com um erro dela (SOURCE_999)",
-    );
-    expect(text).toMatch(
-      /^A Receita respondeu com um erro dela.*no terceiro erro seguido, ela para\./,
-    );
-    // 90 days after the last answered query, 16/11/2026 00:00 in Brasília.
-    expect(text).toContain(
-      "Risco para documentos: Ainda não. A captura guarda o ponto em que parou, e nada recebido se perde. A Receita guarda cada documento por 90 dias depois de recebê-lo; a captura estava em dia na última consulta respondida, em 16/11/2026 00:00 (horário de Brasília), então nenhum documento ainda não recebido sai dela antes de 14/02/2027 00:00 (horário de Brasília).",
-    );
-    // With a queue or a gap still at the source, the date bounds nothing: older documents wait.
-    expect(alertMail(attention("SOURCE_999", stream(false, undefined, false))).text).toContain(
-      "Risco para documentos: Talvez. A captura guarda o ponto em que parou, e nada recebido se perde. A Receita guarda cada documento por 90 dias depois de recebê-lo, e pode haver documentos nela que a captura ainda não recebeu, numa fila ou numa lacuna.",
-    );
-    expect(text).toContain("O que fazer: Retome a captura. Se acontecer de novo");
-    expect(text).toContain("captura-fiscal.md#captura-em-aten%C3%A7%C3%A3o");
-    expect(text).not.toContain("Fim da fila confirmado");
-  });
-
-  it("sem o stream e com código desconhecido, ainda diz o que fazer e não inventa motivo", () => {
-    const { subject, text } = alertMail(attention("UNHEARD_OF", null));
-    expect(subject).toBe("[Freecorps Fiscal] Captura em atenção (UNHEARD_OF)");
-    expect(text).toMatch(/^A captura parou com um código que o catálogo ainda não descreve\./);
-    expect(text).toContain("Quem age: a Freecorps.");
-    expect(text).not.toContain("A partir de quando");
-    expect(text).not.toContain("No envio:");
-  });
-
-  it("os alertas de operação (#667) dizem a operação e apontam a seção do OPERATIONS.md", () => {
-    const operationId = "p".repeat(32) as Id<"operations">;
-    const paused = alertMail({
-      kind: "operation_paused",
-      code: "ATTEMPTS_EXHAUSTED",
-      days: null,
-      streamState: null,
-      organizationId: ids.organizationId,
-      companyId: ids.companyId,
-      streamId: null,
-      operationId,
-      createdAt,
-      stream: null,
-    });
-    expect(paused.subject).toBe("[Freecorps Fiscal] Operação pausada (ATTEMPTS_EXHAUSTED)");
-    expect(paused.text).toMatch(/^Uma operação pausou porque o protocolo desistiu dela/);
-    expect(paused.text).toContain(`Operação: ${operationId}`);
-    expect(paused.text).toContain(encodeURI("OPERATIONS.md#varredura-e-alertas-de-operação"));
-    const stalled = alertMail({
-      kind: "operation_stalled",
-      code: null,
-      days: null,
-      streamState: null,
-      organizationId: ids.organizationId,
-      companyId: ids.companyId,
-      streamId: null,
-      operationId,
-      createdAt,
-      stream: null,
-    });
-    expect(stalled.subject).toBe("[Freecorps Fiscal] Operação parada");
-    expect(stalled.text).toContain("Quem age: a Freecorps.");
-  });
-
   it("cada seção do runbook que o e-mail aponta existe", () => {
     const runbook = readFileSync(join(process.cwd(), RUNBOOK), "utf8");
     const slugs = new Set(

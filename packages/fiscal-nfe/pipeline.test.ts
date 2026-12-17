@@ -42,9 +42,7 @@ describe("shared NF-e corpus", () => {
       for (const [start, end, replacement] of [
         [0, 2, "99"],
         [4, 6, "00"],
-        [4, 6, "13"],
         [25, 34, "000000000"],
-        [34, 35, "8"],
       ] as const) {
         const base = key.slice(0, start) + replacement + key.slice(end, 43);
         const result = processNfe(

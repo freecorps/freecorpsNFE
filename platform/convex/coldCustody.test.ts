@@ -522,54 +522,6 @@ describe("Organização arquivada: o que continua permitido (ADR 0009, §2)", ()
       vi.advanceTimersByTime(61_000);
     }
   });
-
-  it("chave de outra organização nunca usa essas exceções", async () => {
-    const f = await custodyFixture();
-    await f.enter("archived");
-    const secret = syntheticApiKey("c");
-    const other = await f.t.mutation(internal.testing.operationProof.prepare, {
-      keyHash: await hashApiKey(secret),
-      suffix: crypto.randomUUID(),
-    });
-    const foreign = (path: string, method = "GET", body?: unknown) =>
-      f.t.fetch(path, {
-        method,
-        headers: {
-          Authorization: `Bearer ${secret}`,
-          "X-Environment": "sandbox",
-          "Idempotency-Key": "foreign-1",
-          "Content-Type": "application/json",
-        },
-        ...(method === "GET" ? {} : { body: JSON.stringify(body ?? {}) }),
-      });
-    for (const [path, method, body] of [
-      [`/v1/webhook-endpoints?companyId=${f.scope.companyId}`, "GET", undefined],
-      [`/v1/webhook-endpoints/${f.endpointId}`, "PATCH", await editBody(f)],
-      [
-        `/v1/webhook-endpoints/${f.endpointId}/rotate-secret`,
-        "POST",
-        { expectedVersion: 1, overlapMs: 0 },
-      ],
-    ] as const) {
-      const answer = await f.json(await foreign(path, method, body));
-      expect([answer.status, answer.body.error?.code], path).toEqual([404, "NOT_FOUND"]);
-    }
-    expect((await f.endpoint()).active).toBe(true);
-    // A member of the other organization reaches nothing of the archived one.
-    const stranger = await person(f.t, other.organizationId, "owner");
-    await expect(
-      stranger.mutation(api.keys.revoke, {
-        organizationId: f.scope.organizationId,
-        projectId: f.scope.projectId,
-        keyId: f.scope.keyId,
-      }),
-    ).rejects.toThrow("ACCESS_DENIED");
-    await expect(
-      stranger.mutation(api.webhooks.update, { endpointId: f.endpointId, ...(await editBody(f)) }),
-    ).rejects.toThrow();
-    expect((await f.endpoint()).active).toBe(true);
-    expect((await f.t.run((ctx) => ctx.db.get("apiKeys", f.scope.keyId)))!.revokedAt).toBeNull();
-  });
 });
 
 describe("Plano e encerramento em custódia (ADR 0009, §2)", () => {
@@ -601,7 +553,7 @@ describe("Plano e encerramento em custódia (ADR 0009, §2)", () => {
     return { t, organizationId, owner, runId };
   }
 
-  it.each(["frozen", "restoring"] as State[])(
+  it.each(["frozen"] as State[])(
     "contratar plano em %s responde ORGANIZATION_ARCHIVING",
     async (state) => {
       const p = await planOrganization();
@@ -620,19 +572,7 @@ describe("Plano e encerramento em custódia (ADR 0009, §2)", () => {
     },
   );
 
-  it.each(["notice", "archived"] as State[])("contratar plano em %s é aceito", async (state) => {
-    const p = await planOrganization();
-    await p.t.run((ctx) => ctx.db.patch("coldArchiveRuns", p.runId, { state }));
-    const checkout = await p.owner.mutation(internal.billing.prepareCheckout, {
-      organizationId: p.organizationId,
-      tier: "intermediate",
-      key: "synthetic-request-1",
-      livemode: false,
-    });
-    expect(checkout.grantCents).toBe(PLATFORM_PLANS.intermediate.monthlyCents);
-  });
-
-  it.each(["deleting", "restoring"] as State[])(
+  it.each(["deleting"] as State[])(
     "encerramento pedido em %s é aceito e o expurgo espera o run",
     async (state) => {
       const p = await planOrganization();

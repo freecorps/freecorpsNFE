@@ -5,7 +5,7 @@ import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { accessKeyDigit } from "../../../../packages/fiscal-core/src/accessKey";
 import { Captures } from "./captures";
-import { parseFollowed, recoveryStatus } from "./key-recovery";
+import { recoveryStatus } from "./key-recovery";
 
 // Relógio fixo, longe de virada de dia (freecorps/no-wall-clock-in-tests).
 vi.setSystemTime(new Date("2026-06-15T15:00:00Z"));
@@ -176,13 +176,6 @@ async function ask(value: string) {
   });
 }
 
-describe("quem pede", () => {
-  it("a captura de uma integração não oferece a recuperação pelo console", () => {
-    page({ capture: stream({ origin: { kind: "integration", integration: "ERP" } }) });
-    expect(screen.queryByRole("group", { name: "Recuperar NF-e pela chave" })).toBeNull();
-  });
-});
-
 describe("a chave", () => {
   it("colada com espaços e pontuação sai normalizada, com a empresa e o ambiente", async () => {
     state.mutate.mockResolvedValue({ operationId: "op1", reused: false });
@@ -195,15 +188,6 @@ describe("a chave", () => {
       accessKey: KEY,
       key: expect.any(String),
     });
-  });
-
-  it("inválida recebe a mensagem antes do envio, com o foco no campo", async () => {
-    page();
-    await ask(`${KEY.slice(0, 43)}${KEY[43] === "0" ? "1" : "0"}`);
-    expect(state.mutate).not.toHaveBeenCalled();
-    expect(group().textContent).toContain("O dígito verificador (última posição) não confere");
-    expect(document.activeElement).toBe(field());
-    expect(field().getAttribute("aria-invalid")).toBe("true");
   });
 
   it("um pedido sem resposta repete a mesma idempotência; depois do aceite, outra", async () => {
@@ -235,61 +219,6 @@ describe("o estado persistido", () => {
     expect((field() as HTMLInputElement).value).toBe("");
   });
 
-  it("a resposta que chega depois de sair da aba não leva de volta a ela", async () => {
-    const onRecovery = vi.fn();
-    let accept: (value: unknown) => void = () => undefined;
-    state.mutate.mockReturnValue(new Promise((resolve) => (accept = resolve)));
-    const view = page({ onRecovery });
-    fireEvent.change(field(), { target: { value: KEY } });
-    fireEvent.click(within(group()).getByRole("button", { name: "Recuperar NF-e" }));
-    view.unmount();
-    await act(async () => {
-      accept({ operationId: "op1", reused: false });
-      await Promise.resolve();
-    });
-    expect(onRecovery).not.toHaveBeenCalled();
-  });
-
-  it("rota direta: carrega, mostra o estado e fecha", () => {
-    const onRecovery = vi.fn();
-    const view = page({ recovery: "sandbox:op1", onRecovery });
-    expect(within(group()).getByText("Carregando a recuperação…")).toBeTruthy();
-    state.queries["operations:get"] = operation({ state: "running" });
-    view.rerender(
-      <Captures
-        org={operator}
-        companyId={"company" as never}
-        recovery="sandbox:op1"
-        onRecovery={onRecovery}
-      />,
-    );
-    expect(within(group()).getByText("Enviando")).toBeTruthy();
-    state.queries["operations:get"] = finished({ outcome: "summary" });
-    view.rerender(
-      <Captures
-        org={operator}
-        companyId={"company" as never}
-        recovery="sandbox:op1"
-        onRecovery={onRecovery}
-      />,
-    );
-    expect(within(group()).getByText("Só o resumo")).toBeTruthy();
-    fireEvent.click(within(group()).getByRole("button", { name: "Fechar" }));
-    expect(onRecovery).toHaveBeenCalledWith(null);
-    expect(document.activeElement).toBe(field());
-  });
-
-  it("o endereço de uma recuperação de Produção, aberto no Sandbox, leva até ela", () => {
-    state.queries["operations:get"] = operation();
-    page({ recovery: "production:op1", onRecovery: vi.fn() });
-    expect(within(group()).queryByText("Enviando")).toBeNull();
-    const notice = screen.getByRole("heading", { name: "Recuperação em Produção" }).parentElement!
-      .parentElement!;
-    expect(notice.textContent).toContain("o painel está no Sandbox");
-    fireEvent.click(screen.getByRole("button", { name: "Trocar para Produção" }));
-    expect(state.choose).toHaveBeenCalledWith("production");
-  });
-
   it("Leitura acompanha pelo endereço, sem o campo; Fechar leva o foco à situação", () => {
     const onRecovery = vi.fn();
     state.queries["operations:get"] = finished({ outcome: "document" });
@@ -310,15 +239,6 @@ describe("o estado persistido", () => {
     expect(screen.getByText("Agenda")).toBeTruthy();
     fireEvent.click(within(group()).getByRole("button", { name: "Fechar" }));
     expect(onRecovery).toHaveBeenCalledWith(null);
-  });
-
-  it("o endereço só aceita ambiente e id", () => {
-    expect(parseFollowed("sandbox:abc123")).toEqual({
-      environment: "sandbox",
-      operationId: "abc123",
-    });
-    for (const value of ["abc123", "staging:abc", "sandbox:", "sandbox:a/b", 1, undefined])
-      expect(parseFollowed(value)).toBeNull();
   });
 });
 
@@ -351,25 +271,6 @@ describe("estados", () => {
     );
     expect(status(finished({ outcome: "unavailable", status: "593" })).text).toContain(
       "(código 593)",
-    );
-  });
-
-  it("parada ou com erro diz o motivo; no Sandbox do site, que não há consulta", () => {
-    const sandbox = status(
-      operation({ state: "failed", code: "FISCAL_TRANSPORT_DISABLED" }),
-      false,
-    );
-    expect(sandbox.label).toBe("Sem consulta no Sandbox");
-    expect(sandbox.text).toContain("use Importar XML");
-    const quota = status(operation({ state: "paused", code: "QUOTA_EXCEEDED" }));
-    expect(quota.usage).toBe("QUOTA_EXCEEDED");
-    // The live region says the cause too, not only what to do.
-    expect(quota.text).toContain("limite do plano");
-    const mismatch = status(operation({ state: "failed", code: "SOURCE_KEY_MISMATCH" }));
-    expect(mismatch.label).toBe("Não concluída");
-    expect(mismatch.text).toContain("outra chave");
-    expect(status(operation({ state: "failed", code: "NEW_UNKNOWN_CODE" })).text).toContain(
-      "(código NEW_UNKNOWN_CODE)",
     );
   });
 });

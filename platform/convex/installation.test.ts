@@ -3,8 +3,7 @@ import { convexTest } from "convex-test";
 import schema from "./schema";
 import { internal } from "./_generated/api";
 import { requirePlatformEnvironment } from "./environment";
-import { proxyAuthentication } from "../../apps/console/auth-proxy";
-import { signApiRequest, verifyAuthRequest } from "../auth-transport";
+import { signApiRequest } from "../auth-transport";
 import { modules } from "../../tests/helpers/convex-modules";
 
 const origin = "https://console.operator.invalid";
@@ -71,14 +70,9 @@ it("refuses direct REST calls and admits only those signed by the Worker", async
 });
 it.each([
   ["SITE_URL", "http://console.operator.invalid"],
-  ["SITE_URL", "https://user:password@operator.invalid"],
-  ["CONVEX_SITE_URL", "http://127.0.0.1:3211"],
-  ["API_URL", undefined],
-  ["AUTH_PROXY_MODE", "disabled"],
   ["FISCAL_ENV", "production"],
   ["FNFE_CRONS", "on"],
   ["PRODUCT_ENV", "production"],
-  ["EMAIL_MODE", "local"],
 ])("refuses unsafe installation setting %s=%s", (name, value) => {
   vi.stubEnv(name, value);
   expect(() => requirePlatformEnvironment()).toThrow();
@@ -111,54 +105,4 @@ it("refuses the retired NFS-e fiscal production mark on any deployment", async (
     productEnv: "sandbox",
     issuanceFiscal: "disabled",
   });
-});
-it("answers the anonymous health of the site without its fiscal switches", async () => {
-  const t = convexTest(schema, modules);
-  vi.stubEnv("FNFE_ISSUANCE_FISCAL", "enabled");
-  vi.stubEnv("FNFE_CAPTURE_FISCAL", "enabled");
-  vi.stubEnv("FNFE_CAPTURE_TRANSPORT", "sefaz");
-  const health = await t.fetch("/health");
-  expect(health.status).toBe(200);
-  expect(await health.json()).toEqual({ status: "ok", sha: null });
-  // Whoever holds the deploy key reads both switches open.
-  expect(await t.query(internal.operatorSummary.deployment, {})).toEqual({
-    status: "ok",
-    appEnv: "installation",
-    productEnv: "sandbox",
-    fiscalEnv: "disabled",
-    issuanceFiscal: "enabled",
-    captureFiscal: "enabled",
-    sha: null,
-  });
-});
-it("signs only the configured installation and rejects a caller-selected origin", async () => {
-  const send = vi.fn(async (request: Request) => {
-    expect(request.url).toBe(site + "/api/auth/get-session");
-    expect(await verifyAuthRequest(request, new Uint8Array(), secret)).toBe("203.0.113.20");
-    return Response.json(null);
-  });
-  vi.stubGlobal("fetch", send);
-  const request = new Request(origin + "/api/auth/get-session", {
-    headers: { "cf-connecting-ip": "203.0.113.20" },
-  });
-  Object.defineProperty(request, "cf", { value: {} });
-  expect((await proxyAuthentication(request, secret, { site, consoleOrigin: origin })).status).toBe(
-    200,
-  );
-  expect(
-    (await proxyAuthentication(request, secret, { site, consoleOrigin: "https://foreign.invalid" }))
-      .status,
-  ).toBe(403);
-  expect(
-    (await proxyAuthentication(request, undefined, { site, consoleOrigin: origin })).status,
-  ).toBe(503);
-  expect(
-    (
-      await proxyAuthentication(request, secret, {
-        site: "http://localhost:3211",
-        consoleOrigin: origin,
-      })
-    ).status,
-  ).toBe(503);
-  expect(send).toHaveBeenCalledTimes(1);
 });

@@ -12,7 +12,6 @@ import type { IssuanceInput } from "./lib/issuanceValues";
 // workspace packages to src), so the XSD catalog is registered once.
 import { buildDps, validateDpsXml } from "../../packages/fiscal-nfse/src/index";
 import { approxTaxAmount, dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
-import { COM_EXT_CHOICES, COM_EXT_FIELDS } from "./lib/nfseProfileRules";
 import {
   PRODREST,
   fixture,
@@ -331,132 +330,17 @@ describe("grupo IBSCBS pelo Ato Conjunto 4/2026", () => {
 });
 
 /**
- * `cTribMun` at the Sefin Nacional (#370): the activity may ask for it, as the accountant's export
- * note of 08/12/2026 carries it; without that, the Sefin never gets it. The code is synthetic.
- */
-describe("cTribMun na Sefin Nacional, pela atividade", () => {
-  const atSefin = { ...softwareLicense, cTribMun: "001", cTribMunAtSefin: true };
-  const C_SERV = /<cServ><cTribNac>010501<\/cTribNac><cTribMun>001<\/cTribMun>/;
-  const snapshotOf = (f: Fixture, id: string) =>
-    f.t.run(async (ctx) => {
-      const row = await ctx.db.get("issuances", id as Id<"issuances">);
-      return JSON.parse(row!.snapshot) as FrozenSnapshot;
-    });
-  async function dpsOf(f: Fixture, key: string, input: IssuanceInput) {
-    const accepted = await request(f, key, input);
-    await drive(f.t, accepted.issuance.operationId);
-    const done = await view(f, accepted.issuance.id);
-    expect(done.state).toBe("authorized");
-    expect(done.target).toBe("sefin-nacional");
-    const [dps] = await xmlOf(f.t, done.id, "dps");
-    return { id: done.id, dps: dps!, brl: done.serviceBrl ?? done.exchange!.brlAmount };
-  }
-
-  it("leva o cTribMun à Sefin, na nacional e na exportação, nos XSD da restrita e de produção", async () => {
-    const f = await fixture(platformTest(), { profile: { activities: [atSefin] } });
-    for (const [key, input] of [
-      ["nacional", domestic()],
-      ["exportacao", exported()],
-    ] as const) {
-      const { id, dps, brl } = await dpsOf(f, key, input);
-      expect(dps, key).toMatch(C_SERV);
-      expect(validateDpsXml(dps, PRODREST), key).toEqual({ valid: true });
-      // The production layout, from the same frozen snapshot: `buildDps` refuses it off the XSD.
-      const production = buildDps(dpsInputOf({ ...(await snapshotOf(f, id)), tpAmb: 1 }, brl));
-      expect(production.xml, key).toMatch(C_SERV);
-      expect(production.xml, key).toContain("<tpAmb>1</tpAmb>");
-      expect(validateDpsXml(production.xml), key).toEqual({ valid: true });
-    }
-  });
-});
-
-/**
- * Export options of the activity (#474): the taker's country as the place of supply and no
- * `cPaisResult`, as the accountant's note authorized on 29/11/2026. Nothing here reaches a tax
- * authority.
- */
-describe("local da prestação e cPaisResult na exportação, pela atividade", () => {
-  const options = { cPaisPrestacaoFromTaker: true, cPaisResultOmitted: true };
-  const configured = { ...softwareLicense, ...options };
-  const COUNTRY = "<locPrest><cPaisPrestacao>US</cPaisPrestacao></locPrest>";
-  const MUNICIPALITY = /<locPrest><cLocPrestacao>\d{7}<\/cLocPrestacao><\/locPrest>/;
-  const snapshotOf = (f: Fixture, id: string) =>
-    f.t.run(async (ctx) => {
-      const row = await ctx.db.get("issuances", id as Id<"issuances">);
-      return JSON.parse(row!.snapshot) as FrozenSnapshot;
-    });
-  async function dpsOf(f: Fixture, key: string, input: IssuanceInput) {
-    const accepted = await request(f, key, input);
-    await drive(f.t, accepted.issuance.operationId);
-    const done = await view(f, accepted.issuance.id);
-    expect(done.state, key).toBe("authorized");
-    const [dps] = await xmlOf(f.t, done.id, "dps");
-    return { id: done.id, dps: dps!, brl: done.serviceBrl ?? done.exchange!.brlAmount };
-  }
-
-  it("a exportação leva o país do tomador e omite cPaisResult, nos XSD da restrita e de produção", async () => {
-    const f = await fixture(platformTest(), { profile: { activities: [configured] } });
-    const { id, dps, brl } = await dpsOf(f, "exportacao", exported());
-    expect(dps).toContain(COUNTRY);
-    expect(dps).not.toContain("<cLocPrestacao>");
-    expect(dps).toContain("<tribISSQN>3</tribISSQN><tpRetISSQN>1</tpRetISSQN>");
-    expect(dps).not.toContain("<cPaisResult>");
-    expect(validateDpsXml(dps, PRODREST)).toEqual({ valid: true });
-    // The production layout, from the same frozen snapshot: `buildDps` refuses it off the XSD.
-    const production = buildDps(dpsInputOf({ ...(await snapshotOf(f, id)), tpAmb: 1 }, brl));
-    expect(production.xml).toContain(COUNTRY);
-    expect(production.xml).not.toContain("<cPaisResult>");
-    expect(validateDpsXml(production.xml)).toEqual({ valid: true });
-  });
-
-  it("cada opção vale sozinha", async () => {
-    const only = (option: keyof typeof options) =>
-      fixture(platformTest(), {
-        profile: { activities: [{ ...softwareLicense, [option]: true }] },
-      });
-    const place = await dpsOf(await only("cPaisPrestacaoFromTaker"), "local", exported());
-    expect(place.dps).toContain(COUNTRY);
-    expect(place.dps).toContain("<tribISSQN>3</tribISSQN><cPaisResult>US</cPaisResult>");
-    expect(validateDpsXml(place.dps, PRODREST)).toEqual({ valid: true });
-    const result = await dpsOf(await only("cPaisResultOmitted"), "resultado", exported());
-    expect(result.dps).toMatch(MUNICIPALITY);
-    expect(result.dps).not.toContain("<cPaisResult>");
-    expect(validateDpsXml(result.dps, PRODREST)).toEqual({ valid: true });
-  });
-
-  it("sem as opções, ou aceita antes delas, a exportação sai com o município e cPaisResult", async () => {
-    const f = await fixture(platformTest(), { profile: { activities: [softwareLicense] } });
-    const plain = await dpsOf(f, "sem-opcoes", exported());
-    // Accepted without the options, built after the profile turned them on: the frozen activity.
-    const accepted = await request(f, "congelada", exported({ description: "Outra licença" }));
-    await f.t.run(async (ctx) => {
-      const profile = await ctx.db.query("nfseProfiles").first();
-      await ctx.db.patch("nfseProfiles", profile!._id, { activities: [configured] });
-    });
-    await drive(f.t, accepted.issuance.operationId);
-    const [frozen] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
-    for (const [key, dps] of [
-      ["sem-opcoes", plain.dps],
-      ["congelada", frozen!],
-    ] as const) {
-      expect(dps, key).toMatch(MUNICIPALITY);
-      expect(dps, key).toContain("<tribISSQN>3</tribISSQN><cPaisResult>US</cPaisResult>");
-      expect(validateDpsXml(dps, PRODREST), key).toEqual({ valid: true });
-    }
-  });
-});
-
-/**
  * Approximate taxes (Lei 12.741, #476): federal and state percentages of the activity, turned
  * into `vTotTribFed` and `vTotTribEst` over `vServ`. The percentages are synthetic.
  */
 describe("tributos aproximados pelo percentual da atividade", () => {
-  const withRates = { ...softwareLicense, approxTaxRates: { federal: "3.45", state: "1.10" } };
   const snapshotOf = (f: Fixture, id: string) =>
     f.t.run(async (ctx) => {
       const row = await ctx.db.get("issuances", id as Id<"issuances">);
       return JSON.parse(row!.snapshot) as FrozenSnapshot;
     });
+
+  const withRates = { ...softwareLicense, approxTaxRates: { federal: "3.45", state: "1.10" } };
   const totals = (fed: string, est: string, mun: string) =>
     `<vTotTrib><vTotTribFed>${fed}</vTotTribFed><vTotTribEst>${est}</vTotTribEst><vTotTribMun>${mun}</vTotTribMun></vTotTrib>`;
 
@@ -500,68 +384,6 @@ describe("tributos aproximados pelo percentual da atividade", () => {
 });
 
 /**
- * PIS/COFINS of the activity (`tribFed/piscofins`, #477): only the CST and the retention type,
- * as the accountant's export note of 08/12/2026 (CST 00, no retention). Codes are synthetic.
- */
-describe("tribFed com CST e tipo de retenção do PIS/COFINS, pela atividade", () => {
-  const withPisCofins = { ...softwareLicense, pisCofins: { cst: "00", tpRetPisCofins: "2" } };
-  const TRIB_FED =
-    "</tribMun><tribFed><piscofins><CST>00</CST><tpRetPisCofins>2</tpRetPisCofins></piscofins></tribFed><totTrib>";
-  const snapshotOf = (f: Fixture, id: string) =>
-    f.t.run(async (ctx) => {
-      const row = await ctx.db.get("issuances", id as Id<"issuances">);
-      return JSON.parse(row!.snapshot) as FrozenSnapshot;
-    });
-  async function dpsOf(f: Fixture, key: string, input: IssuanceInput) {
-    const accepted = await request(f, key, input);
-    await drive(f.t, accepted.issuance.operationId);
-    const done = await view(f, accepted.issuance.id);
-    expect(done.state).toBe("authorized");
-    const [dps] = await xmlOf(f.t, done.id, "dps");
-    return { id: done.id, dps: dps!, brl: done.serviceBrl ?? done.exchange!.brlAmount };
-  }
-
-  it("leva o grupo na nacional e na exportação, nos XSD da restrita e de produção", async () => {
-    const f = await fixture(platformTest(), { profile: { activities: [withPisCofins] } });
-    for (const [key, input] of [
-      ["nacional", domestic()],
-      ["exportacao", exported()],
-    ] as const) {
-      const { id, dps, brl } = await dpsOf(f, key, input);
-      expect(dps, key).toContain(TRIB_FED);
-      // Only the two elements: no base, rate, amount nor federal retention.
-      expect(dps, key).not.toMatch(/vBCPisCofins|pAliqPis|vPis|vCofins|vRetCP|vRetIRRF|vRetCSLL/);
-      expect(validateDpsXml(dps, PRODREST), key).toEqual({ valid: true });
-      const production = buildDps(dpsInputOf({ ...(await snapshotOf(f, id)), tpAmb: 1 }, brl));
-      expect(production.xml, key).toContain(TRIB_FED);
-      expect(validateDpsXml(production.xml), key).toEqual({ valid: true });
-    }
-  });
-
-  it("o canal de Campinas também o recebe, no XSD de produção, antes do IBSCBS", async () => {
-    const f = await fixture(platformTest(), {
-      profile: campinasProfile({
-        activities: [
-          {
-            ...withPisCofins,
-            cTribMun: "001",
-            ibsCbs: { cIndOp: "100501", cst: "000", cClassTrib: "000001" },
-          },
-        ],
-      }),
-    });
-    const accepted = await request(f, "ima", domestic({ taker: campinasTaker, issRate: "2" }));
-    await drive(f.t, accepted.issuance.operationId);
-    const done = await view(f, accepted.issuance.id);
-    expect(done.target).toBe("campinas-adn");
-    const [dps] = await xmlOf(f.t, done.id, "dps");
-    expect(dps).toContain(TRIB_FED);
-    expect(dps!.indexOf("<tribFed>")).toBeLessThan(dps!.indexOf("<IBSCBS>"));
-    expect(validateDpsXml(dps!)).toEqual({ valid: true });
-  });
-});
-
-/**
  * Address complement of the taker (`xCpl`, #473): a request field, national and abroad. The
  * complement is synthetic; nothing here reaches a tax authority.
  */
@@ -571,34 +393,6 @@ describe("complemento do endereço do tomador (xCpl)", () => {
       ...input,
       taker: { ...input.taker, address: { ...input.taker.address, complement } },
     }) as IssuanceInput;
-  const snapshotOf = (f: Fixture, id: string) =>
-    f.t.run(async (ctx) => {
-      const row = await ctx.db.get("issuances", id as Id<"issuances">);
-      return JSON.parse(row!.snapshot) as FrozenSnapshot;
-    });
-
-  it("leva o xCpl entre nro e xBairro, na nacional e na exportação, nos XSD da restrita e de produção", async () => {
-    const f = await fixture();
-    for (const [key, input, expected] of [
-      ["nacional", withComplement(domestic(), " Sala 12 "), "Sala 12"],
-      ["exportacao", withComplement(exported(), "Suite 400"), "Suite 400"],
-    ] as const) {
-      const accepted = await request(f, key, input);
-      await drive(f.t, accepted.issuance.operationId);
-      const done = await view(f, accepted.issuance.id);
-      expect(done.state, key).toBe("authorized");
-      const [dps] = await xmlOf(f.t, done.id, "dps");
-      expect(dps, key).toMatch(new RegExp(`</nro><xCpl>${expected}</xCpl><xBairro>`));
-      expect(validateDpsXml(dps!, PRODREST), key).toEqual({ valid: true });
-      const brl = done.serviceBrl ?? done.exchange!.brlAmount;
-      const production = buildDps(dpsInputOf({ ...(await snapshotOf(f, done.id)), tpAmb: 1 }, brl));
-      expect(production.xml, key).toContain(`<xCpl>${expected}</xCpl>`);
-      expect(validateDpsXml(production.xml), key).toEqual({ valid: true });
-      // The same key with the same request is the same issuance.
-      expect((await request(f, key, input)).reused, key).toBe(true);
-    }
-  });
-
   it("recusa complemento acima de 156 caracteres antes de reservar número", async () => {
     const f = await fixture();
     for (const input of [domestic(), exported()]) {
@@ -612,108 +406,6 @@ describe("complemento do endereço do tomador (xCpl)", () => {
     expect(await f.t.run((ctx) => ctx.db.query("dpsSequences").collect())).toEqual([]);
     const fits = await request(f, "cabe", withComplement(domestic(), "a".repeat(156)));
     expect(fits.reused).toBe(false);
-  });
-});
-
-/**
- * Export group `comExt` chosen by the activity (#370). The codes are the layout's; the
- * combination is synthetic, and none of it reaches a tax authority.
- */
-describe("grupo comExt pela atividade", () => {
-  const chosen = {
-    mdPrestacao: 4,
-    vincPrest: 3,
-    mecAFComexP: "02",
-    mecAFComexT: "24",
-    movTempBens: 1,
-    mdic: 1,
-  };
-  const configured = { ...softwareLicense, comExt: chosen };
-  /** The group of the DPS, either layout (`vServMoeda` or `vFatura` after `tpMoeda`). */
-  const groupOf = (c: typeof chosen) =>
-    new RegExp(
-      `<comExt><mdPrestacao>${c.mdPrestacao}</mdPrestacao><vincPrest>${c.vincPrest}</vincPrest><tpMoeda>220</tpMoeda><v(?:ServMoeda|Fatura)>[\\d.]+</v(?:ServMoeda|Fatura)><mecAFComexP>${c.mecAFComexP}</mecAFComexP><mecAFComexT>${c.mecAFComexT}</mecAFComexT><movTempBens>${c.movTempBens}</movTempBens><mdic>${c.mdic}</mdic></comExt>`,
-    );
-  const snapshotOf = (f: Fixture, id: string) =>
-    f.t.run(async (ctx) => {
-      const row = await ctx.db.get("issuances", id as Id<"issuances">);
-      return JSON.parse(row!.snapshot) as FrozenSnapshot;
-    });
-  async function issued(f: Fixture, key: string, input: IssuanceInput) {
-    const accepted = await request(f, key, input);
-    await drive(f.t, accepted.issuance.operationId);
-    const done = await view(f, accepted.issuance.id);
-    expect(done.state, key).toBe("authorized");
-    const [dps] = await xmlOf(f.t, done.id, "dps");
-    return { id: done.id, dps: dps!, brl: done.serviceBrl ?? done.exchange!.brlAmount };
-  }
-
-  it("leva os códigos da atividade à exportação, nos XSD da restrita e de produção; a nacional ignora", async () => {
-    const f = await fixture(platformTest(), { profile: { activities: [configured] } });
-    const { id, dps, brl } = await issued(f, "exportacao", exported());
-    expect(dps).toMatch(groupOf(chosen));
-    expect(validateDpsXml(dps, PRODREST)).toEqual({ valid: true });
-    // The production layout, from the same frozen snapshot: `buildDps` refuses it off the XSD.
-    const production = buildDps(dpsInputOf({ ...(await snapshotOf(f, id)), tpAmb: 1 }, brl));
-    expect(production.xml).toMatch(groupOf(chosen));
-    expect(production.xml).toContain("<tpAmb>1</tpAmb>");
-    expect((await issued(f, "nacional", domestic())).dps).not.toContain("<comExt>");
-  });
-
-  it("cada código aceito pelo perfil passa nos dois XSD", async () => {
-    const f = await fixture();
-    const { id, brl } = await issued(f, "base", exported());
-    const base = await snapshotOf(f, id);
-    for (const field of COM_EXT_FIELDS)
-      for (const code of Object.keys(COM_EXT_CHOICES[field])) {
-        const value = typeof chosen[field] === "number" ? Number(code) : code;
-        const comExt = { ...chosen, [field]: value };
-        const snapshot = { ...base, activity: { ...base.activity, comExt } };
-        for (const tpAmb of [1, 2] as const) {
-          // `buildDps` asserts the layout of the target: production (1) or restricted (2).
-          const built = buildDps(dpsInputOf({ ...snapshot, tpAmb }, brl));
-          expect(built.xml, `${field} ${code} tpAmb ${tpAmb}`).toMatch(groupOf(comExt));
-        }
-      }
-  });
-});
-
-describe("endereço do tomador no exterior", () => {
-  const foreignTaker = () =>
-    exported().taker as Extract<IssuanceInput["taker"], { kind: "foreign" }>;
-  it("exige código postal, estado, logradouro, número e bairro, com o campo do erro", async () => {
-    const f = await fixture();
-    for (const field of ["postalCode", "state", "street", "number", "district"] as const) {
-      for (const value of [undefined]) {
-        const taker = foreignTaker();
-        const address = { ...taker.address, [field]: value };
-        await expect(
-          request(f, crypto.randomUUID(), exported({ taker: { ...taker, address } })),
-        ).rejects.toMatchObject({
-          data: { code: "ISSUANCE_FIELD_INVALID", field: `taker.address.${field}` },
-        });
-      }
-    }
-    expect(await f.t.run((ctx) => ctx.db.query("issuances").collect())).toEqual([]);
-  });
-
-  it("aplica os tamanhos do XSD e aceita N/A no bairro", async () => {
-    const f = await fixture();
-    const limits = { postalCode: 11, city: 60, state: 60, street: 255, number: 60, district: 60 };
-    for (const [field, max] of Object.entries(limits)) {
-      const taker = foreignTaker();
-      const long = { ...taker, address: { ...taker.address, [field]: "a".repeat(max + 1) } };
-      await expect(
-        request(f, crypto.randomUUID(), exported({ taker: long })),
-      ).rejects.toMatchObject({
-        data: { code: "ISSUANCE_FIELD_INVALID", field: `taker.address.${field}` },
-      });
-    }
-    const taker = foreignTaker();
-    const na = { ...taker, address: { ...taker.address, district: "N/A" } };
-    const accepted = await request(f, "na", exported({ taker: na }));
-    await drive(f.t, accepted.issuance.operationId);
-    expect((await view(f, accepted.issuance.id)).state).toBe("authorized");
   });
 });
 

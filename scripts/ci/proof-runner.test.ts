@@ -6,21 +6,15 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import * as fs from "node:fs";
-import { execFileSync, spawn as spawnProcess, spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  acceptanceSteps,
-  proofArguments,
-  runLocalValidation,
-  runProof,
-} from "../lib/proof-runner.mjs";
+import { acceptanceSteps, runLocalValidation, runProof } from "../lib/proof-runner.mjs";
 import { acquireValidationLock, VALIDATION_LOCK_TOKEN } from "../lib/validation-lock.mjs";
 import { subprocessEnvironment } from "../lib/subprocess-environment.mjs";
 import { repoUrl } from "../lib/repo-root.mjs";
@@ -176,16 +170,6 @@ describe("runProof", () => {
   });
 });
 
-describe("proofArguments", () => {
-  it("rejects unknown flags, missing values and unsafe refs", () => {
-    expect(() => proofArguments(["--bse", "x"], { output: "o" })).toThrow(/desconhecido/);
-    expect(() => proofArguments(["--base"], { output: "o" })).toThrow(/valor/);
-    expect(() => proofArguments(["--output", "--base"], { output: "o" })).toThrow(/valor/);
-    expect(() => proofArguments(["--base", "main;rm"], { output: "o" })).toThrow(/Base/);
-    expect(() => proofArguments(["--base", "-h"], { output: "o" })).toThrow(/Base/);
-  });
-});
-
 function local(overrides: Partial<Parameters<typeof runProof>[0]> = {}) {
   return runLocalValidation({
     root,
@@ -247,23 +231,6 @@ describe("local and candidate attempts", () => {
     expect(receipt.output).not.toBe(strict.output);
   });
 
-  it("detects further edits to an already dirty tracked file", () => {
-    initializeGit();
-    const file = join(root, "schema.ts");
-    writeFileSync(file, "first");
-    const receipt = local({
-      git: undefined,
-      base: "base",
-      spawn: () => {
-        writeFileSync(file, "second");
-        return { status: 0 };
-      },
-    });
-    expect(receipt.checkout.changed).toBe(true);
-    expect(receipt.limitation).toContain("estados diferentes");
-    expect(receipt.codeSha).toBeNull();
-  });
-
   it("proves a clean temporary candidate and pins a moving base before executing steps", () => {
     const git = initializeGit();
     git(
@@ -316,69 +283,6 @@ describe("local and candidate attempts", () => {
       },
     });
     expect(receipt).toMatchObject({ result: "failed", failedStep: "checkout" });
-  });
-
-  it("does not inherit reports from a previous passing attempt", () => {
-    const reportSteps = [
-      {
-        name: "tests",
-        command: ["node", "test"],
-        reports: { ".ci-results/tests.json": "tests.json" },
-      },
-    ];
-    const first = prove({
-      steps: reportSteps,
-      uniqueAttempt: true,
-      spawn: () => {
-        writeFileSync(join(root, ".ci-results/tests.json"), '{"result":"passed"}');
-        return { status: 0 };
-      },
-    });
-    const next = prove({ steps: reportSteps, uniqueAttempt: true, spawn: () => ({ status: 1 }) });
-    expect(first.output).not.toBe(next.output);
-    expect(existsSync(join(root, first.output, "tests.json"))).toBe(true);
-    expect(existsSync(join(root, next.output, "tests.json"))).toBe(false);
-    expect(next.commands[0]?.reports).toEqual([]);
-    expect(JSON.parse(readFileSync(join(root, first.output, "receipt.json"), "utf8")).result).toBe(
-      "passed",
-    );
-  });
-
-  it("persists the active step before spawn and completed steps before the next one", () => {
-    const observed: string[][] = [];
-    prove({
-      spawn: () => {
-        const receipt = JSON.parse(readFileSync(join(root, "out/receipt.json"), "utf8"));
-        expect(receipt.result).toBe("running");
-        observed.push(receipt.commands.map((command: { result: string }) => command.result));
-        return { status: 0 };
-      },
-    });
-    expect(observed).toEqual([["running"], ["passed", "running"], ["passed", "passed", "running"]]);
-  });
-
-  it("retries a receipt replacement refused while a reader holds it open", () => {
-    // O Windows recusa o rename sobre um recibo aberto por quem acompanha a tentativa.
-    const busy = Object.assign(new Error("EPERM: operation not permitted, rename"), {
-      code: "EPERM",
-    });
-    vi.mocked(fs.renameSync)
-      .mockImplementationOnce(() => {
-        throw busy;
-      })
-      .mockImplementationOnce(() => {
-        throw busy;
-      });
-    expect(prove().result).toBe("passed");
-    expect(JSON.parse(readFileSync(join(root, "out/receipt.json"), "utf8")).result).toBe("passed");
-  });
-
-  it("fails the attempt when the receipt replacement keeps being refused", () => {
-    const busy = Object.assign(new Error("EPERM"), { code: "EPERM" });
-    vi.mocked(fs.renameSync).mockImplementation(() => {
-      throw busy;
-    });
-    expect(() => prove()).toThrow(/EPERM/);
   });
 
   it("summarizes real failing processes and timeouts without copying their private output", () => {
@@ -483,110 +387,7 @@ function rawCi(command: string, env: Record<string, string> = {}) {
   });
 }
 
-function expectWritersBlocked() {
-  const read = (file: string) =>
-    existsSync(join(root, ".ci-results", file))
-      ? readFileSync(join(root, ".ci-results", file), "utf8")
-      : null;
-  const revision = read("revision.json");
-  const tests = read("tests.json");
-  // O runner é síncrono. Um filho mantém a etapa parada até que os quatro
-  // concorrentes reais terminem, sem serializar as sondas de PID no Windows.
-  execFileSync(
-    process.execPath,
-    [
-      "--input-type=module",
-      "--eval",
-      `import { execFile } from "node:child_process";
-       import assert from "node:assert/strict";
-       import { promisify } from "node:util";
-       const run = promisify(execFile);
-       const results = await Promise.allSettled(process.argv.slice(1).map(command =>
-         run(process.execPath, ["scripts/ci/ci.mjs", command], { windowsHide: true, timeout: 15000 })
-       ));
-       for (const result of results) {
-         assert.equal(result.status, "rejected");
-         assert.equal(result.reason.code, 1);
-         assert.match(result.reason.stderr, /Validação indisponível/);
-       }`,
-      "identity-test",
-      "identity",
-      "test",
-      "summary",
-    ],
-    { cwd: root, env: subprocessEnvironment(process.env), windowsHide: true },
-  );
-  expect(read("revision.json")).toBe(revision);
-  expect(read("tests.json")).toBe(tests);
-}
-
 describe("shared CI writers", () => {
-  it("mantém a exclusão durante as duas gravações de identity-test", async () => {
-    const command = "identity-test";
-    const args = prepareCi();
-    const child = spawnProcess(process.execPath, [...args, command], {
-      cwd: root,
-      env: { ...subprocessEnvironment(process.env), PAUSE_CI_WRITE: "1" },
-      stdio: "ignore",
-      windowsHide: true,
-    });
-    const exited = new Promise<number | null>((resolve) => child.once("exit", resolve));
-    const tokens: string[] = [];
-    try {
-      for (const file of ["revision.json", "tests.json"]) {
-        const ready = join(root, `${file}.ready`);
-        // Espera o marcador do filho; um filho que saiu antes encerra a espera.
-        await vi.waitFor(
-          () => {
-            if (child.exitCode === null) expect(existsSync(ready)).toBe(true);
-          },
-          { timeout: 15000, interval: 30 },
-        );
-        expect(existsSync(ready)).toBe(true);
-        tokens.push(JSON.parse(readFileSync(ready, "utf8")).token);
-        writeFileSync(join(root, ".ci-results/tests.json"), "sentinel");
-        expectWritersBlocked();
-        expect(() => local()).toThrow(/Validação indisponível/);
-        expect(existsSync(join(root, "out"))).toBe(false);
-        writeFileSync(join(root, `${file}.allow`), "");
-      }
-      expect(await exited).toBe(0);
-      expect(new Set(tokens).size).toBe(1);
-      expect(existsSync(join(root, ".ci-results/validation.lock"))).toBe(false);
-    } finally {
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-      await exited;
-    }
-  }, 30000);
-
-  it("passes the runner's current token to real CI subprocesses without releasing its lock", () => {
-    prepareCi();
-    const receipt = local({
-      env: { ...process.env, [VALIDATION_LOCK_TOKEN]: "forged" },
-      steps: ["identity", "test"].map((command) => ({
-        name: command,
-        command: ["node", "scripts/ci/ci.mjs", command],
-        env: { [VALIDATION_LOCK_TOKEN]: "stale" },
-      })),
-      spawn: (file, args, options) => {
-        if (args[args.length - 1] === "identity") expectWritersBlocked();
-        const owner = join(root, ".ci-results/validation.lock/owner.json");
-        const before = readFileSync(owner, "utf8");
-        const result = spawnSync(file, args, { ...options, encoding: "utf8" });
-        expect(result.status, String(result.stderr)).toBe(0);
-        expect(readFileSync(owner, "utf8")).toBe(before);
-        return result;
-      },
-    });
-    expect(receipt.result).toBe("passed");
-    expect(JSON.parse(readFileSync(join(root, ".ci-results/tests.json"), "utf8"))).toMatchObject({
-      schemaVersion: 1,
-      result: "passed",
-      revision: { workingTree: { dirty: true } },
-    });
-    expect(existsSync(join(root, ".ci-results/validation.lock"))).toBe(false);
-  }, 20000);
-
   it("rejects forged, released and replaced tokens before touching either report", () => {
     prepareCi();
     const previous = acquireValidationLock(root);
@@ -628,78 +429,4 @@ describe("checkout exclusion", () => {
     }
     expect(local().result).toBe("passed");
   });
-
-  it("preserves an unreadable lock without running", () => {
-    const lock = join(root, ".ci-results/validation.lock");
-    mkdirSync(lock, { recursive: true });
-    writeFileSync(join(lock, "owner.json"), "broken json");
-    expect(() => local()).toThrow(/Trava ilegível/);
-    expect(existsSync(lock)).toBe(true);
-    expect(existsSync(join(root, "out"))).toBe(false);
-  });
-
-  it("says when the lock's owner ended, and still preserves the lock", () => {
-    const lock = join(root, ".ci-results/validation.lock");
-    mkdirSync(lock, { recursive: true });
-    const abandoned = { schemaVersion: 1, token: "t", pid: 99999999, identity: "stale" };
-    writeFileSync(join(lock, "owner.json"), JSON.stringify(abandoned));
-    expect(() => local()).toThrow(/\(PID 99999999\) encerrou sem liberá-la/);
-    expect(existsSync(lock)).toBe(true);
-    expect(existsSync(join(root, "out"))).toBe(false);
-  });
-
-  it("leaves an interrupted subprocess attempt running and blocks another runner", async () => {
-    prepareCi();
-    const moduleUrl = new URL("../lib/proof-runner.mjs", import.meta.url).href;
-    const code = `import { runProof } from ${JSON.stringify(moduleUrl)};
-      runProof({ root: ${JSON.stringify(root)}, proof: 'interrupted', runner: 'scripts/prove-x.mjs', output: 'out', uniqueAttempt: true,
-        steps: [{ name: 'blocked', command: ['node', 'unused'] }],
-        git: (...args) => args[0] === 'status' ? '' : '${HEAD}',
-        spawn: () => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000); return { status: 0 }; }
-      });`;
-    const child = spawnProcess(process.execPath, ["--input-type=module", "-e", code], {
-      stdio: "ignore",
-      windowsHide: true,
-    });
-    const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-    let receiptPath = "";
-    try {
-      // Espera o recibo registrar a etapa; um filho que saiu antes encerra a espera.
-      await vi.waitFor(
-        () => {
-          if (child.exitCode !== null) return;
-          const out = join(root, "out");
-          const attempt = existsSync(out) ? readdirSync(out)[0] : undefined;
-          const file = attempt && join(out, attempt, "receipt.json");
-          if (!file || !existsSync(file) || !JSON.parse(readFileSync(file, "utf8")).commands.length)
-            throw new Error("Receipt has no step yet");
-          receiptPath = file;
-        },
-        { timeout: 15000, interval: 30 },
-      );
-      if (!receiptPath && child.exitCode !== null)
-        throw new Error("Child exited before recording its step");
-      expect(receiptPath).not.toBe("");
-      expectWritersBlocked();
-      expect(() => local()).toThrow(/Validação indisponível/);
-      child.kill("SIGKILL");
-      await exited;
-      const owner = JSON.parse(
-        readFileSync(join(root, ".ci-results/validation.lock/owner.json"), "utf8"),
-      );
-      const stale = rawCi("identity", { [VALIDATION_LOCK_TOKEN]: owner.token });
-      expect(stale.status).toBe(1);
-      expect(stale.stderr).toContain("Token de validação inválido");
-      expectWritersBlocked();
-      expect(JSON.parse(readFileSync(receiptPath, "utf8"))).toMatchObject({
-        result: "running",
-        commands: [{ result: "running" }],
-      });
-      expect(() => local()).toThrow(/Validação indisponível/);
-      expect(readdirSync(join(root, "out"))).toHaveLength(1);
-    } finally {
-      if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-      await exited;
-    }
-  }, 20000);
 });

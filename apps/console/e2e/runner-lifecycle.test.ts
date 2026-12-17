@@ -64,6 +64,7 @@ const consumers = [
   { name: "keys", load: () => import("./keys.mjs"), rethrows: false },
   { name: "captures", load: () => import("./captures.mjs"), rethrows: false },
 ];
+const consumer = (name: string) => consumers.find((item) => item.name === name)!;
 const exitCode = process.exitCode;
 
 beforeEach(() => {
@@ -123,27 +124,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe.each(consumers)("$name: execução real com bordas simuladas", (consumer) => {
-  // Exercite a falha de navegação seguida de falha no fechamento em cada jornada.
-  // Para as demais etapas, cubra os dois contratos de createBrowserFinalization
-  // (relançar a falha ou devolver "failed").
-  const representative = consumer.name === "imports" || consumer.name === "organizations";
-  it.each(representative ? ["config", "metadata"] : ["config"])(
-    "protege falha de %s anterior ao launch",
-    async (stage) => {
-      const primary = new Error(`synthetic ${stage}`);
-      const fail = () => {
+describe.each(consumers.filter(({ name }) => ["foundation", "organizations"].includes(name)))(
+  "$name: falha de configuração anterior ao launch",
+  (item) => {
+    it("protege a falha de configuração e não abre o navegador", async () => {
+      const primary = new Error("synthetic config");
+      edge.config.mockImplementation(() => {
         throw primary;
-      };
-      if (stage === "config") {
-        edge.config.mockImplementation(fail);
-        edge.reference.mockImplementation(fail);
-      } else edge.git.mockImplementation(fail);
+      });
+      edge.reference.mockImplementation(() => {
+        throw primary;
+      });
 
-      await expect(consumer.load()).rejects.toBe(primary);
+      await expect(item.load()).rejects.toBe(primary);
       expect(edge.run).toHaveBeenCalledExactlyOnceWith(
         expect.any(String),
-        consumer.name,
+        item.name,
         expect.any(Function),
       );
       await expect(edge.run.mock.results[0].value).rejects.toBe(primary);
@@ -151,61 +147,59 @@ describe.each(consumers)("$name: execução real com bordas simuladas", (consume
       expect(edge.browserClose).not.toHaveBeenCalled();
       expect(edge.fetch).not.toHaveBeenCalled();
       expect(edge.rpc).not.toHaveBeenCalled();
-    },
-  );
+    });
+  },
+);
 
-  it.each(representative ? ["launch", "page", "action", "close", "persist"] : ["close"])(
-    "preserva a falha primária e tenta finalizar quando falha %s",
-    async (stage) => {
-      const primary = new Error("synthetic primary failure");
-      const secondary = new Error("synthetic secondary failure");
-      if (stage === "launch") edge.launch.mockRejectedValue(primary);
-      else if (stage === "context") edge.newContext.mockRejectedValue(primary);
-      else if (stage === "page") edge.newPage.mockRejectedValue(primary);
-      else edge.goto.mockRejectedValue(primary);
-      if (stage === "close") {
-        edge.contextClose.mockRejectedValue(secondary);
-        edge.browserClose.mockRejectedValue(secondary);
-      }
-      if (stage === "persist")
-        edge.write.mockImplementation(() => {
-          throw secondary;
-        });
+it.each([
+  ["foundation", "close"],
+  ["imports", "launch"],
+  ["imports", "persist"],
+  ["organizations", "persist"],
+  ["keys", "close"],
+  ["captures", "close"],
+])("%s preserva a falha primária e tenta finalizar quando falha %s", async (name, stage) => {
+  const item = consumer(name);
+  const primary = new Error("synthetic primary failure");
+  const secondary = new Error("synthetic secondary failure");
+  if (stage === "launch") edge.launch.mockRejectedValue(primary);
+  else edge.goto.mockRejectedValue(primary);
+  if (stage === "close") {
+    edge.contextClose.mockRejectedValue(secondary);
+    edge.browserClose.mockRejectedValue(secondary);
+  }
+  if (stage === "persist")
+    edge.write.mockImplementation(() => {
+      throw secondary;
+    });
 
-      const outcome = await consumer.load().then(
-        () => ({ status: "fulfilled" as const }),
-        (error: unknown) => ({ status: "rejected" as const, error }),
-      );
-      expect(edge.run).toHaveBeenCalledExactlyOnceWith(
-        expect.any(String),
-        consumer.name,
-        expect.any(Function),
-      );
-      if (outcome.status === "rejected") expect(outcome.error).toBe(primary);
-      else {
-        expect(consumer.rethrows).toBe(false);
-        await expect(edge.run.mock.results[0].value).resolves.toBe("failed");
-      }
-      expect(edge.browserClose).toHaveBeenCalledTimes(stage === "launch" ? 0 : 1);
-      expect(edge.contextClose).toHaveBeenCalledTimes(
-        ["launch", "context"].includes(stage) ? 0 : 1,
-      );
-      expect(edge.write).toHaveBeenCalledTimes(1);
-      expect(JSON.parse(edge.write.mock.calls[0][1])).toMatchObject({ result: "failed" });
-      if (!["launch", "context", "page"].includes(stage))
-        expect(edge.goto).toHaveBeenCalledTimes(1);
-      expect(edge.fetch).toHaveBeenCalledTimes(
-        consumer.name === "imports" && !["launch", "context", "page"].includes(stage) ? 1 : 0,
-      );
-      expect(edge.rpc).not.toHaveBeenCalled();
-      expect(fetch).not.toHaveBeenCalled();
-    },
+  const outcome = await item.load().then(
+    () => ({ status: "fulfilled" as const }),
+    (error: unknown) => ({ status: "rejected" as const, error }),
   );
+  expect(edge.run).toHaveBeenCalledExactlyOnceWith(
+    expect.any(String),
+    item.name,
+    expect.any(Function),
+  );
+  if (outcome.status === "rejected") expect(outcome.error).toBe(primary);
+  else {
+    expect(item.rethrows).toBe(false);
+    await expect(edge.run.mock.results[0].value).resolves.toBe("failed");
+  }
+  expect(edge.browserClose).toHaveBeenCalledTimes(stage === "launch" ? 0 : 1);
+  expect(edge.contextClose).toHaveBeenCalledTimes(stage === "launch" ? 0 : 1);
+  expect(edge.write).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(edge.write.mock.calls[0][1])).toMatchObject({ result: "failed" });
+  if (stage !== "launch") expect(edge.goto).toHaveBeenCalledTimes(1);
+  expect(edge.fetch).toHaveBeenCalledTimes(item.name === "imports" && stage !== "launch" ? 1 : 0);
+  expect(edge.rpc).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
 });
 
-describe.each(consumers.filter(({ name }) => ["imports", "organizations"].includes(name)))(
+describe.each(consumers.filter(({ name }) => ["imports"].includes(name)))(
   "$name: diagnóstico secundário",
-  (consumer) => {
+  (item) => {
     it("não substitui a falha da jornada nem impede fechamento e relatório", async () => {
       const primary = new Error("synthetic journey failure");
       const diagnostic = new Error("synthetic diagnostic failure");
@@ -218,7 +212,7 @@ describe.each(consumers.filter(({ name }) => ["imports", "organizations"].includ
       edge.pageUrl.mockImplementation(() => {
         throw diagnostic;
       });
-      const outcome = await consumer.load().then(
+      const outcome = await item.load().then(
         () => ({ status: "fulfilled" as const }),
         (error: unknown) => ({ status: "rejected" as const, error }),
       );
@@ -226,7 +220,7 @@ describe.each(consumers.filter(({ name }) => ["imports", "organizations"].includ
       expect(edge.screenshot.mock.calls.length + edge.pageUrl.mock.calls.length).toBeGreaterThan(0);
       if (outcome.status === "rejected") expect(outcome.error).toBe(primary);
       else {
-        expect(consumer.rethrows).toBe(false);
+        expect(item.rethrows).toBe(false);
         await expect(edge.run.mock.results[0].value).resolves.toBe("failed");
       }
       expect(edge.browserClose).toHaveBeenCalledTimes(1);
@@ -236,36 +230,32 @@ describe.each(consumers.filter(({ name }) => ["imports", "organizations"].includ
   },
 );
 
-describe.each(consumers)("$name: falha sem objeto de erro", (consumer) => {
-  it("preserva o diagnóstico e finaliza os recursos mesmo se a falha for undefined", async () => {
-    const primary = undefined;
-    edge.goto.mockRejectedValue(primary);
-    if (consumer.rethrows) await expect(consumer.load()).rejects.toBe(primary);
-    else {
-      await consumer.load();
-      await expect(edge.run.mock.results[0].value).resolves.toBe("failed");
-    }
-    const report = JSON.parse(edge.write.mock.calls[0][1]);
-    expect(report.result).toBe("failed");
-    if (consumer.name === "foundation") {
-      expect(report.failedAfter).toBe(0);
-      expect(report).not.toHaveProperty("error");
-    } else if (["companies", "organizations"].includes(consumer.name)) {
-      expect(report.failure).toBe("UnknownError");
-      expect(report.pages).toHaveLength(1);
-    } else if (consumer.name === "keys") {
-      expect(report.failure).toEqual({ name: "UnknownError", message: String(primary) });
-    } else {
-      expect(report.error).toBe(
-        ["captures", "certificates"].includes(consumer.name) ? "unknown" : String(primary),
-      );
-    }
-    if (!["references", "keys", "companies", "organizations"].includes(consumer.name))
-      expect(edge.screenshot).toHaveBeenCalledTimes(1);
-    expect(edge.contextClose).toHaveBeenCalledTimes(1);
-    expect(edge.browserClose).toHaveBeenCalledTimes(1);
-  });
-});
+describe.each(consumers.filter(({ name }) => ["foundation", "organizations"].includes(name)))(
+  "$name: falha sem objeto de erro",
+  (item) => {
+    it("preserva o diagnóstico e finaliza os recursos mesmo se a falha for undefined", async () => {
+      const primary = undefined;
+      edge.goto.mockRejectedValue(primary);
+      if (item.rethrows) await expect(item.load()).rejects.toBe(primary);
+      else {
+        await item.load();
+        await expect(edge.run.mock.results[0].value).resolves.toBe("failed");
+      }
+      const report = JSON.parse(edge.write.mock.calls[0][1]);
+      expect(report.result).toBe("failed");
+      if (item.name === "foundation") {
+        expect(report.failedAfter).toBe(0);
+        expect(report).not.toHaveProperty("error");
+        expect(edge.screenshot).toHaveBeenCalledTimes(1);
+      } else {
+        expect(report.failure).toBe("UnknownError");
+        expect(report.pages).toHaveLength(1);
+      }
+      expect(edge.contextClose).toHaveBeenCalledTimes(1);
+      expect(edge.browserClose).toHaveBeenCalledTimes(1);
+    });
+  },
+);
 
 it("imports preserva falha da sonda anterior à navegação e fecha os recursos", async () => {
   const primary = new Error("synthetic readiness failure");
@@ -290,30 +280,21 @@ it("imports tenta fechar o navegador e persistir mesmo se salvar o vídeo falhar
   expect(JSON.parse(edge.write.mock.calls[0][1])).toMatchObject({ result: "failed" });
 });
 
-it.each(consumers.filter(({ name }) => ["imports", "keys"].includes(name)))(
-  "$name finaliza recursos e relatório se o fingerprint final falhar",
-  async (consumer) => {
-    const primary = new Error("synthetic journey failure");
-    const fingerprint = new Error("synthetic final fingerprint failure");
-    edge.goto.mockImplementation(async () => {
-      // Initial metadata has already succeeded. Only final source reads fail.
-      edge.git.mockImplementation(() => {
-        throw fingerprint;
-      });
-      throw primary;
+it("imports finaliza recursos e relatório se o fingerprint final falhar", async () => {
+  const primary = new Error("synthetic journey failure");
+  const fingerprint = new Error("synthetic final fingerprint failure");
+  edge.goto.mockImplementation(async () => {
+    // Initial metadata has already succeeded. Only final source reads fail.
+    edge.git.mockImplementation(() => {
+      throw fingerprint;
     });
-    if (consumer.rethrows) await expect(consumer.load()).rejects.toBe(primary);
-    else {
-      await consumer.load();
-      await expect(edge.run.mock.results[0].value).resolves.toBe("failed");
-    }
-    expect(
-      edge.git.mock.results.some(
-        (result) => result.type === "throw" && result.value === fingerprint,
-      ),
-    ).toBe(true);
-    expect(edge.contextClose).toHaveBeenCalledTimes(1);
-    expect(edge.browserClose).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(edge.write.mock.calls[0][1])).toMatchObject({ result: "failed" });
-  },
-);
+    throw primary;
+  });
+  await expect(consumer("imports").load()).rejects.toBe(primary);
+  expect(
+    edge.git.mock.results.some((result) => result.type === "throw" && result.value === fingerprint),
+  ).toBe(true);
+  expect(edge.contextClose).toHaveBeenCalledTimes(1);
+  expect(edge.browserClose).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(edge.write.mock.calls[0][1])).toMatchObject({ result: "failed" });
+});

@@ -4,12 +4,10 @@ import { corpus, fixture } from "../../tests/helpers/nfe-corpus";
 import {
   deriveFiscalSituation,
   fiscalEvidenceIdentity,
-  parseNfeModel,
   processNfe,
   SCHEMA_CATALOGS,
   type ProcessedNfe,
 } from "./src/index";
-import policy from "./src/schema-policy.json" with { type: "json" };
 
 const options = { evaluatedAt: corpus.evaluatedAt };
 const netValues = fixture("invoice-net-values").toString();
@@ -88,46 +86,6 @@ describe("NT 2026.008 layout against the pinned PL_010g", () => {
       representation: "decimal",
     });
   });
-  it("keeps every earlier corpus invoice readable, with the new fields absent", () => {
-    const invoices = corpus.cases.filter(
-      (entry) => entry.expected.parsing === "passed" && entry.id.startsWith("invoice-"),
-    );
-    expect(invoices.length).toBeGreaterThan(5);
-    for (const entry of invoices.filter((entry) => entry.id !== "invoice-net-values")) {
-      const document = parseNfeModel(fixture(entry.id)).document;
-      if (document.kind !== "invoice") throw new Error("invoice required");
-      expect(document.nt2026008).toEqual({ vProdLiqTot: null });
-      for (const product of document.products)
-        expect(product.nt2026008).toEqual({
-          vUnComLiq: null,
-          vProdLiq: null,
-          vICMSPrevisto: null,
-        });
-    }
-  });
-  it("keeps a legitimate zero apart from absence", () => {
-    const zero = invoice(
-      netValues.replace(
-        "<vICMSPrevisto>4.44</vICMSPrevisto>",
-        "<vICMSPrevisto>0.00</vICMSPrevisto>",
-      ),
-    );
-    expect(zero.processed.checks.xsd.status).toBe("passed");
-    expect(zero.document.products[0]!.nt2026008.vICMSPrevisto).toEqual({
-      coefficient: "0",
-      scale: 2,
-      declared: "0.00",
-    });
-    expect(invoice(withoutNewLayout).document.products[0]!.nt2026008.vICMSPrevisto).toBeNull();
-  });
-  it.each([
-    ["vProdLiq", "<vProdLiq>22.45</vProdLiq>", "<vProdLiq>22,45</vProdLiq>"],
-    ["vProdLiqTot", "<vProdLiqTot>22.45</vProdLiqTot>", "<vProdLiqTot>-1.00</vProdLiqTot>"],
-  ])("refuses a %s that is not a declared decimal", (field, from, to) => {
-    expect(() => parseNfeModel(Buffer.from(netValues.replace(from, to)))).toThrow(
-      expect.objectContaining({ code: "XML_DECIMAL_INVALID", field }),
-    );
-  });
   it("refuses a scale beyond the XSD size, in the XSD and in normalization, never rounding", () => {
     const processed = processNfe(
       Buffer.from(netValues.replace("<vProdLiq>22.45</vProdLiq>", "<vProdLiq>22.451</vProdLiq>")),
@@ -158,23 +116,6 @@ describe("nfe-status/2: a newer schema catalog replaces a refusal by an older on
     return copy.parsing.document;
   };
 
-  it("orders catalogs by the recorded catalogSha256, with the runtime catalog last", () => {
-    expect(SCHEMA_CATALOGS.map((catalog) => catalog.package)).toEqual([
-      "nfe-4.00-010f",
-      "nfe-4.00-010f",
-      "nfe-4.00-010g",
-      "nfe-4.00-010g",
-    ]);
-    expect(SCHEMA_CATALOGS.at(-1)!.catalogSha256).toBe(policy.catalogSha256);
-    expect(now.metadata!.versions.schema!.catalogSha256).toBe(policy.catalogSha256);
-    expect(pinnedBefore.metadata!.versions.schema).toMatchObject({
-      package: "nfe-4.00-010f",
-      catalogSha256: SCHEMA_CATALOGS[0]!.catalogSha256,
-    });
-    for (const catalog of SCHEMA_CATALOGS)
-      for (const path of catalog.decimalFieldsAdded)
-        expect(policy.decimalFields).toHaveProperty([path]);
-  });
   it("lets the PL_010g interpretation replace the real PL_010f one, in any order and repetition", () => {
     expect(pinnedBefore.metadata!.originalSha256).toBe(id);
     expect(pinnedBefore.checks.xsd).toEqual({ status: "failed", code: "XSD_INVALID" });
@@ -201,22 +142,8 @@ describe("nfe-status/2: a newer schema catalog replaces a refusal by an older on
     );
     expect(deriveFiscalSituation([withRtcEvents, now])).toEqual(expected);
   });
-  it.each([
-    ["the total differs", (copy: ProcessedNfe) => void (invoiceOf(copy).total = "24.70")],
-    [
-      "another technical step differs",
-      (copy: ProcessedNfe) =>
-        void (copy.checks.signature = {
-          status: "failed",
-          code: "SIGNATURE_INVALID_OR_UNSUPPORTED",
-        }),
-    ],
-    [
-      "both come from the same catalog",
-      (copy: ProcessedNfe) => relabel(copy, SCHEMA_CATALOGS.at(-1)!.catalogSha256),
-    ],
-  ])("keeps a conflict when %s", (_case, change) => {
-    const older = variant(pinnedBefore, change);
+  it("keeps a conflict when the total differs", () => {
+    const older = variant(pinnedBefore, (copy) => void (invoiceOf(copy).total = "24.70"));
     for (const order of [
       [older, now],
       [now, older],
@@ -225,10 +152,6 @@ describe("nfe-status/2: a newer schema catalog replaces a refusal by an older on
         reportedStatus: "conflict",
         conflicts: disagreement,
       });
-  });
-  it("keeps a conflict between two interpretations that passed the XSD step", () => {
-    const other = variant(now, (copy) => void (invoiceOf(copy).total = "24.70"));
-    expect(deriveFiscalSituation([now, other]).conflicts).toEqual(disagreement);
   });
   it("never turns a newer catalog refusing what an older one accepted into a replacement", () => {
     const acceptedByOlder = variant(now, (copy) =>

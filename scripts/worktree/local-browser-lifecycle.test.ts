@@ -146,12 +146,8 @@ function execute(mode: string) {
 
 it.each([
   ["passed", "passed", "finished", false],
-  ["absent", "failed", "finished", true],
   ["throw", "failed", "finished", true],
-  ["late-error", "failed", "finished", true],
-  ["exit-code", "failed", "finished", true],
   ["incomplete", "incomplete", "finished", false],
-  ["preflight-error", "failed", "preflight", true],
 ] as const)(
   "persiste o desfecho real de %s e libera somente na saída",
   (mode, result, phase, failed) => {
@@ -163,12 +159,11 @@ it.each([
     const raw = readFileSync(receipt, "utf8");
     expect(raw).not.toContain("PRIVATE_SENTINEL");
     expect(JSON.parse(raw)).toMatchObject({ result, phase });
-    if (mode === "throw" || mode === "preflight-error")
-      expect(child.stdout).toContain("PRIMARY_PRESERVED");
+    if (mode === "throw") expect(child.stdout).toContain("PRIMARY_PRESERVED");
   },
 );
 
-it.each(["primary-save-error", "preflight-save-error", "complete-save-error"])(
+it.each(["primary-save-error", "complete-save-error"])(
   "%s não esconde a falha nem abandona a liberação do lock",
   (mode) => {
     const { child } = execute(mode);

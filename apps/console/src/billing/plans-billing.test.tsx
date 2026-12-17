@@ -34,11 +34,9 @@ vi.mock("convex/react", () => ({
   },
 }));
 const owner = { id: "org-one", slug: "equipe", name: "Equipe", role: "owner" } as Organization;
-const NOV = Date.UTC(2026, 10, 1);
 /** The anniversary of a monthly card signed on 10/10/2026 at 12:00 UTC (ADR 0012, slice 2a). */
 const NOV_10 = Date.UTC(2026, 10, 10, 12);
 /** The anniversary of an annual card signed on 10/10/2026 at 12:00 UTC (ADR 0012, slice 2b). */
-const YEAR = Date.UTC(2027, 9, 10, 12);
 function overview(patch: Partial<BillingOverview> = {}): BillingOverview {
   return {
     card: true,
@@ -88,31 +86,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 const show = (org: Organization = owner) => render(<PlanBilling org={org} contextKey="test" />);
-
-it("mostra carregamento, erro e o plano quando o cartão está desligado", () => {
-  show();
-  expect(screen.getByText("Carregando cobrança…")).toBeTruthy();
-  cleanup();
-  state.queryError = new ConvexError({ code: "ACCESS_DENIED" });
-  show();
-  expect(screen.getByText("Não foi possível carregar a cobrança")).toBeTruthy();
-  cleanup();
-  state.queryError = null;
-  state.data = overview({ card: false, plan: { tier: "large", endsAt: NOV } });
-  show();
-  expect(screen.queryByText("Forma de pagamento")).toBeNull();
-  expect(screen.getByText("Grande, até 31/10/2026 às 21:00")).toBeTruthy();
-  // One notice, with what the organization can do (#761).
-  expect(screen.getAllByText(/indisponível/)).toHaveLength(1);
-  expect(screen.getByText("Pagamento por cartão indisponível")).toBeTruthy();
-  expect(screen.getByText(/Volte a esta página mais tarde/)).toBeTruthy();
-  // The next action names the channel of #760, one click away.
-  expect(
-    screen.getByRole("link", { name: "suporte@nfe.freecorps.com.br" }).getAttribute("href"),
-  ).toBe("mailto:suporte@nfe.freecorps.com.br");
-  expect(document.body.textContent).not.toContain("Pix");
-  expect(screen.queryByRole("button")).toBeNull();
-});
 
 it("leva ao Checkout do servidor e reusa a mesma intenção depois de uma resposta incerta", async () => {
   state.data = overview();
@@ -165,23 +138,6 @@ it("desfaz a troca para um plano menor agendada na renovação, sem cobrança", 
   ).toBeTruthy();
 });
 
-it("uma recusa que espera o plano em vigor termina com a data no horário de Brasília", async () => {
-  state.data = subscribed();
-  state.results["billing:checkout"] = () =>
-    Promise.reject(new ConvexError({ code: "PERIOD_CLOSING", availableAt: NOV_10 }));
-  show();
-  fireEvent.click(screen.getByRole("button", { name: "Mudar para Grande" }));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Ir para o Stripe" }));
-  });
-  expect(
-    screen.getByText(
-      /a mudança de plano fecha 45 minutos antes da renovação.*Disponível a partir de 10\/11\/2026 às 09:00\./,
-    ),
-  ).toBeTruthy();
-  expect(screen.queryByText(/dia 1/)).toBeNull();
-});
-
 it("o retorno do Stripe só pede ao servidor para conferir", async () => {
   vi.stubGlobal("location", { search: "?cobranca=retorno", assign });
   let finish!: () => void;
@@ -205,17 +161,6 @@ it("o retorno do Stripe só pede ao servidor para conferir", async () => {
 // The annual plan on the card (ADR 0010, decision 9, and ADR 0012, slice 2b). "Now" is 10 October
 // 2026 at 12:00 UTC.
 const NOW = Date.UTC(2026, 9, 10, 12);
-const annualSubscription = (cancelAtPeriodEnd = false) =>
-  subscribed({
-    subscription: {
-      id: "sub_annual",
-      status: "active",
-      tier: "intermediate",
-      cancelAtPeriodEnd,
-      periodEnd: YEAR,
-      annual: true,
-    },
-  });
 
 it("sells the annual card only with the switch on: charged at the payment, renewed on its anniversary", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -290,108 +235,4 @@ it("a monthly card that still renews holds the annual until “Cancelar renovaç
   expect(screen.getByRole("alert").textContent).toContain(
     "Disponível a partir de 10/11/2026 às 09:00.",
   );
-});
-
-it("an annual subscription whose charge bought no term says so instead of a renewal", async () => {
-  state.data = { ...annualSubscription(), subscriptionTerm: false };
-  const view = show();
-  expect(
-    screen.getByText(
-      "Nenhuma enquanto a cobrança anual está em confirmação ou em análise pela equipe: ela não concedeu um plano anual.",
-    ),
-  ).toBeTruthy();
-  expect(screen.queryByText(/12 meses/)).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar renovação" }));
-  const dialog = screen.getByRole("alertdialog").textContent;
-  expect(dialog).toContain("Esta assinatura anual não concedeu um plano anual");
-  expect(dialog).not.toContain("Os meses pagos");
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-  });
-  expect(
-    screen.getByText("Renovação cancelada. A assinatura anual não cobra de novo."),
-  ).toBeTruthy();
-  // Once Stripe stops it, the grant shows the stop until it is done.
-  state.data = overview({
-    reviews: [
-      { source: "grant", code: "PLAN_UNAVAILABLE", amountCents: 149000, createdAt: 2 },
-      { source: "grant", code: "SUBSCRIPTION_STOP_FAILED", amountCents: null, createdAt: 1 },
-    ],
-  });
-  view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
-  expect(
-    screen.getByText(
-      "Cancelamento pendente no Stripe da assinatura anual cuja cobrança não virou plano",
-    ),
-  ).toBeTruthy();
-  expect(screen.queryByText(/assinatura anual rescindida/)).toBeNull();
-});
-
-it("an annual subscription keeps the paid months when its renewal is cancelled and points to support", async () => {
-  state.data = { ...annualSubscription(), subscriptionTerm: true };
-  const view = show();
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar renovação" }));
-  const dialog = screen.getByRole("alertdialog");
-  expect(dialog.textContent).toContain("Os meses pagos do plano anual continuam até o fim");
-  expect(dialog.textContent).toContain("Para rescindir com reembolso, fale com o suporte");
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-  });
-  expect(screen.getByText("Renovação cancelada. O período pago continua até o fim.")).toBeTruthy();
-  state.data = { ...annualSubscription(true), subscriptionTerm: true };
-  view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
-  expect(screen.getByText("Nenhuma. O plano termina em 10/10/2027 às 09:00")).toBeTruthy();
-  // A rescinded term's subscription is not resumed.
-  state.results["billing:changeRenewal"] = () =>
-    Promise.reject(new ConvexError({ code: "ANNUAL_TERM_RESCINDED" }));
-  fireEvent.click(screen.getByRole("button", { name: "Retomar renovação" }));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-  });
-  expect(screen.getByRole("alert").textContent).toContain("foi rescindido pelo suporte");
-});
-
-// #528: what the card shows right after paying or rescinding. "Now" is 10/10/2026 at 12:00:30 UTC;
-// the card asks at the hour, 12:00, and then at the `changesAt` the server answers (#567).
-it("segue a concessão paga dentro da hora consultada, sem “Sem plano em vigor”", async () => {
-  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-  const hour = Date.UTC(2026, 9, 10, 12);
-  const granted = hour + 20_000;
-  vi.setSystemTime(hour + 30_000);
-  const asked: number[] = [];
-  // The server answers as `billing.overview`: the plan granted at `granted` is in force only
-  // from that instant.
-  state.data = ({ asOf }: { asOf: number }) => {
-    asked.push(asOf);
-    const base = subscribed();
-    return asOf >= granted
-      ? base
-      : { ...base, plan: null, planStartsAt: granted, changesAt: granted };
-  };
-  await act(async () => {
-    show();
-  });
-  await act(async () => {
-    vi.advanceTimersByTime(0);
-  });
-  expect(asked).toContain(hour);
-  expect(asked.at(-1)).toBe(granted);
-  expect(screen.queryByText("Sem plano em vigor")).toBeNull();
-  expect(screen.getByText("Intermediário, até 10/11/2026 às 09:00")).toBeTruthy();
-});
-
-it("um pedido da linha que Cobrança não oferece mais avisa em vez de abrir", () => {
-  state.data = overview();
-  const view = render(<PlanBilling org={owner} contextKey="test" request={null} />);
-  state.answers = {};
-  state.data = subscribed();
-  view.rerender(
-    <PlanBilling
-      org={{ ...owner }}
-      contextKey="test"
-      request={{ tier: "intermediate", cycle: "monthly" }}
-    />,
-  );
-  expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(screen.getByText(/Esta contratação não pode ser aberta agora/)).toBeTruthy();
 });

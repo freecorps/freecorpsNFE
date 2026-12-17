@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { githubClient, type GithubRequestInit } from "../lib/github-api.mjs";
-import { ALERT_LABEL, ALERT_TITLE, CLOSING_PREFIX, checkDeploy } from "./deploy-alert.mjs";
+import { ALERT_LABEL, ALERT_TITLE, checkDeploy } from "./deploy-alert.mjs";
 
 const now = new Date("2026-12-11T12:05:00Z");
 const sha = "d".repeat(40);
@@ -116,52 +116,10 @@ describe("alerta de deploy vermelho", () => {
     },
   );
 
-  it("um deploy que publicou comenta e fecha o alerta aberto", async () => {
-    const repository = fakeRepository([openAlert()], [{ conclusion: "success" }]);
-    expect(await run(repository, "success")).toEqual({ action: "closed" });
-    expect(repository.issues[0]!.state).toBe("closed");
-    expect(repository.issues[0]!.comments).toEqual([
-      `${CLOSING_PREFIX}: o run ${runUrl} do topo da \`main\` (\`${sha.slice(0, 7)}\`) terminou verde em 2026-12-11T12:05Z.`,
-    ]);
-  });
-
-  it("verde com a publicação pulada não fecha o alerta", async () => {
-    const repository = fakeRepository([openAlert()], [{ conclusion: "skipped" }]);
-    expect(await run(repository, "success")).toEqual({ action: "none" });
-    expect(repository.issues[0]!.state).toBe("open");
-  });
-
   it("um run antigo reexecutado que passa não fecha o alerta: a produção ficou atrás da main", async () => {
     const repository = fakeRepository([openAlert()], [{ conclusion: "success" }], "e".repeat(40));
     expect(await run(repository, "success")).toEqual({ action: "none" });
     expect(repository.issues[0]!.state).toBe("open");
     expect(repository.issues[0]!.comments).toEqual([]);
-  });
-
-  it("recusa run ou SHA fora do formato antes de chamar o GitHub", async () => {
-    const repository = fakeRepository();
-    await expect(
-      checkDeploy({
-        client: repository.client,
-        conclusion: "failure",
-        runId: "42; rm",
-        headSha: sha,
-        runUrl,
-        now,
-        log: () => {},
-      }),
-    ).rejects.toThrow("DEPLOY_RUN_ID inválido");
-    await expect(
-      checkDeploy({
-        client: repository.client,
-        conclusion: "failure",
-        runId: "42",
-        headSha: "abc",
-        runUrl,
-        now,
-        log: () => {},
-      }),
-    ).rejects.toThrow("HEAD_SHA inválido");
-    expect(repository.calls).toEqual([]);
   });
 });

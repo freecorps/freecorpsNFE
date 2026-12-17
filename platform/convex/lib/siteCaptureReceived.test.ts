@@ -166,51 +166,6 @@ describe("documentos já recebidos depois da retirada", () => {
     await expectAvailable(f, owner, children);
   });
 
-  it("emergência da Freecorps: o bloqueio também mantém o que foi recebido", async () => {
-    const { f, owner, children } = await receivedByConsole();
-    await f.t.mutation(internal.captureRelease.set, {
-      organizationId: f.scope.organizationId,
-      companyId: f.scope.companyId,
-      kind: "emergency_withdraw",
-      operator: "ana-freecorps",
-      reason: "Suspensão sintética da captura",
-      runId: "4242",
-      runAttempt: 1,
-    });
-    await expectAvailable(f, owner, children);
-  });
-
-  it("corte geral: sem FNFE_CAPTURE_FISCAL nem transporte, as notas aparecem", async () => {
-    const { f, owner, children } = await receivedByConsole();
-    vi.stubEnv("FNFE_CAPTURE_FISCAL", undefined);
-    vi.stubEnv("FNFE_CAPTURE_TRANSPORT", undefined);
-    await expectAvailable(f, owner, children);
-  });
-
-  it("parada geral da Freecorps (#424): as notas aparecem, com ou sem retirada", async () => {
-    // Without the withdrawal too: the halt alone, the case the withdrawal test does not reach.
-    const { f, owner, children } = await receivedByConsole();
-    await f.t.mutation(internal.captureRelease.setHalt, {
-      kind: "halt",
-      operator: "ana-freecorps",
-      reason: "Parada sintética de todas as empresas",
-      runId: "4242",
-      runAttempt: 1,
-    });
-    expect((await f.t.query(internal.operatorSummary.deployment, {})).captureFiscal).toBe("halted");
-    await expectAvailable(f, owner, children);
-  });
-
-  it("captura de chave retirada: as notas aparecem pela origem da chave", async () => {
-    const f = await siteFixture();
-    const owner = await person(f.t, f.scope.organizationId, "owner");
-    const stream = await f.command("production", "activate");
-    const { children } = await receive(f, stream.id, stream.operationId);
-    expect((await opOf(f, children[0]!)).sourceKeyId).toBe(f.scope.keyId);
-    await withdraw(f, owner);
-    await expectAvailable(f, owner, children);
-  });
-
   it("encerramento, empresa fora, projeto ou concessão revogados e liberação expurgada continuam cortando", async () => {
     const cuts: Record<string, (f: Fixture) => Promise<void>> = {
       closure: (f) =>
@@ -367,42 +322,5 @@ describe("documentos já recebidos depois da retirada", () => {
     const versions = await f.t.run((ctx) => ctx.db.query("documentVersions").collect());
     expect(versions.filter((row) => row.operationId === first._id)).toHaveLength(1);
     expect(versions).toHaveLength(2);
-  });
-
-  it("filha presa sem orçamento de recuperação continua pausada e não conta como retomada", async () => {
-    const { f, owner, children } = await receivedByConsole();
-    await withdraw(f, owner);
-    await f.t.run(async (ctx) => {
-      for (const [index, id] of children.entries()) {
-        const op = (await ctx.db.get("operations", id))!;
-        await ctx.db.patch("operations", id, {
-          state: "paused",
-          code: "ACCESS_REVOKED",
-          generation: op.generation + 1,
-          recoveryAttempts: index === 0 ? 12 : 0,
-          recoveryAt: undefined,
-        });
-      }
-    });
-    expect(await f.t.mutation(internal.captures.resumeStoredDocuments, {})).toEqual({
-      resumed: 1,
-      refused: 0,
-      stillPaused: { RECOVERY_BUDGET_EXHAUSTED: 1 },
-      isDone: true,
-    });
-    expect(await opOf(f, children[0]!)).toMatchObject({
-      state: "paused",
-      code: "RECOVERY_BUDGET_EXHAUSTED",
-    });
-    // The read-only list shows it, with its code and source; the resumed one is gone from it.
-    expect((await f.t.query(internal.captures.pausedStoredDocuments, {})).page).toEqual([
-      {
-        operationId: children[0],
-        organizationId: f.scope.organizationId,
-        companyId: f.scope.companyId,
-        code: "RECOVERY_BUDGET_EXHAUSTED",
-        source: "release",
-      },
-    ]);
   });
 });

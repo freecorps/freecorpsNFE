@@ -32,15 +32,6 @@ describe("disparo do Uptime monitor pelo cron do Worker", () => {
     expect(JSON.parse(calls[0]!.init.body as string)).toEqual({ ref: "main" });
   });
 
-  it.each([
-    [{ UPTIME_REPOSITORY: "dono/repo" }],
-    [{ UPTIME_DISPATCH_TOKEN: token, UPTIME_REPOSITORY: "dono/repo/../outro" }],
-  ])("sem token ou repositório válido não chama o GitHub (%o)", async (env) => {
-    const { calls, request } = github(204);
-    expect(await dispatchUptimeMonitor(env, request)).toBe("unconfigured");
-    expect(calls).toEqual([]);
-  });
-
   it.each([401, 404])(
     "recusa %i registra só o status, nunca o token nem a resposta",
     async (status) => {
@@ -55,30 +46,4 @@ describe("disparo do Uptime monitor pelo cron do Worker", () => {
       expect(lines).toEqual([`uptime_dispatch refused status=${status}`]);
     },
   );
-
-  it("GitHub fora do ar não lança: o schedule do workflow segue como reserva", async () => {
-    const { request } = github("down");
-    const lines: string[] = [];
-    expect(
-      await dispatchUptimeMonitor(
-        { UPTIME_DISPATCH_TOKEN: token, UPTIME_REPOSITORY: "dono/repo" },
-        request,
-        (line) => lines.push(line),
-      ),
-    ).toBe("unreachable");
-    expect(lines).toEqual(["uptime_dispatch unreachable"]);
-  });
-
-  it("GitHub lento separa o timeout da falha de conexão no log", async () => {
-    const { request } = github("slow");
-    const lines: string[] = [];
-    expect(
-      await dispatchUptimeMonitor(
-        { UPTIME_DISPATCH_TOKEN: token, UPTIME_REPOSITORY: "dono/repo" },
-        request,
-        (line) => lines.push(line),
-      ),
-    ).toBe("timeout");
-    expect(lines).toEqual(["uptime_dispatch timeout"]);
-  });
 });

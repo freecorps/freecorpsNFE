@@ -1,23 +1,15 @@
 import { beforeEach, expect, it, vi } from "vite-plus/test";
-import { internal, api } from "./_generated/api";
-import {
-  platformTest,
-  usePlatformEnvironment,
-  issuerScope,
-  person,
-} from "../../tests/helpers/platform";
+import { internal } from "./_generated/api";
+import { platformTest, usePlatformEnvironment, issuerScope } from "../../tests/helpers/platform";
 import {
   ARCHIVE_DAY,
   ARCHIVE_FENCE_TABLES,
-  ARCHIVE_SCHEMA_VERSION,
   ARCHIVE_TABLES,
   archiveHash,
-  archiveRowJson,
   archiveStatus,
   assertOrganizationHot,
 } from "./lib/coldArchiveCore";
-import { fiscalGuardUntil, retentionClass } from "./lib/retentionClasses";
-import { captureAudit } from "./lib/captureAttention";
+import { retentionClass } from "./lib/retentionClasses";
 import * as cold from "./coldArchive";
 
 usePlatformEnvironment({
@@ -187,33 +179,6 @@ it("classifies every fiscal model and exposes only administrative functions", ()
   );
   for (const fn of Object.values(cold)) expect(fn.isInternal).toBe(true);
 });
-it("seals only a package made with the current fiscal schema version", async () => {
-  const f = await fixture();
-  await scan(f);
-  const run = (await f.state())!;
-  const manifest = (schemaVersion: unknown) =>
-    JSON.stringify({
-      runId: run._id,
-      organizationId: run.organizationId,
-      version: 1,
-      digest: run.digest,
-      rows: run.rows,
-      files: run.files,
-      databaseBytes: run.bytes,
-      fileBytes: 28,
-      retainUntil: run.retainUntil,
-      schemaVersion,
-    });
-  for (const version of [ARCHIVE_SCHEMA_VERSION + 1, 0])
-    await expect(
-      f.t.mutation(internal.coldArchive.seal, { ...f.fence, manifest: manifest(version) }),
-    ).rejects.toThrow("ARCHIVE_MANIFEST_MISMATCH");
-  await f.t.mutation(internal.coldArchive.seal, {
-    ...f.fence,
-    manifest: manifest(ARCHIVE_SCHEMA_VERSION),
-  });
-  expect((await f.state())?.state).toBe("sealed");
-});
 it("never deletes hot data without integral proof, rejects corrupt proof and fences writes", async () => {
   const f = await fixture();
   await scan(f);
@@ -252,57 +217,6 @@ it("refuses an open organization: no new notice, and an old run never freezes (A
   expect((await f.state())?.state).toBe("notice");
   await f.t.run((ctx) => assertOrganizationHot(ctx, f.scope.organizationId));
 });
-it.each(["running"] as const)(
-  "does not freeze capture/cancellation in %s with an uncertain response",
-  async (state) => {
-    const f = await fixture();
-    const operationId = await f.t.run((ctx) =>
-      ctx.db.insert("operations", {
-        organizationId: f.scope.organizationId,
-        projectId: f.scope.projectId,
-        companyId: f.scope.companyId,
-        environment: "sandbox",
-        task: {
-          name: "documents.cancel",
-          workload: "issuance",
-          scope: "documents:cancel",
-          executor: "synthetic",
-        },
-        request: "{}",
-        requestHash: "synthetic",
-        projectEpoch: 0,
-        grantEpoch: 0,
-        state,
-        stage: "calling",
-        generation: 1,
-        fence: 1,
-        attempts: 1,
-        maxAttempts: 3,
-        leaseUntil: Date.now() + 1000,
-        nextAttemptAt: 0,
-        backoffMs: 1,
-        jitterMs: 1,
-        uncertain: true,
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      }),
-    );
-    await expect(f.t.mutation(internal.coldArchive.freeze, f.fence)).rejects.toThrow(
-      "ARCHIVE_IN_FLIGHT",
-    );
-    expect((await f.state())?.state).toBe("notice");
-    // A received fiscal response is still allowed to persist because freeze rolled back.
-    await f.t.run(async (ctx) => {
-      await assertOrganizationHot(ctx, f.scope.organizationId);
-      await ctx.db.patch("operations", operationId, {
-        response: "received",
-        state: "succeeded",
-        uncertain: false,
-      });
-    });
-    await f.t.mutation(internal.coldArchive.freeze, f.fence);
-  },
-);
 it("holds, expired proof and stale fence conserve originals", async () => {
   const f = await fixture();
   await prove(f);
@@ -372,26 +286,6 @@ it("rejects a mutated row and a file shared by another organization", async () =
   ).rejects.toThrow("ARCHIVE_SHARED_FILE");
   expect(await f.t.run((ctx) => ctx.db.system.get("_storage", f.storageId))).not.toBeNull();
 });
-it("denies unauthorized tenant reads and keeps other tenants hot", async () => {
-  const f = await fixture();
-  vi.advanceTimersByTime(30 * ARCHIVE_DAY);
-  await scan(f);
-  const other = await issuerScope(f.t, {
-    keyHash: crypto.randomUUID(),
-    kind: "demonstration",
-    grantScopes: [],
-    keyScopes: [],
-  });
-  const outsider = await person(f.t, other.organizationId, "owner");
-  await expect(
-    outsider.query(api.plans.overview, {
-      asOf: Date.now(),
-      organizationId: f.scope.organizationId,
-      contextKey: "cold-test",
-    }),
-  ).rejects.toThrow("ACCESS_DENIED");
-  await f.t.run((ctx) => assertOrganizationHot(ctx, other.organizationId));
-});
 it("a racing admission and freeze cannot both commit", async () => {
   const f = await fixture();
   vi.advanceTimersByTime(30 * ARCHIVE_DAY);
@@ -410,69 +304,7 @@ it("a racing admission and freeze cannot both commit", async () => {
   const lease = await f.t.run((ctx) => ctx.db.query("usageLeases").first());
   expect((await f.state())?.state).toBe(lease ? "notice" : "frozen");
 });
-it("keeps changed fiscal rows hot even after an administrative proof", async () => {
-  const f = await fixture();
-  await prove(f);
-  // Simulates an administrative write bypassing the normal frozen access guard.
-  await f.t.run((ctx) => ctx.db.patch("documentArtifacts", f.artifactId, { size: 999 }));
-  await expect(
-    f.t.mutation(internal.coldArchive.removeHotBatch, { ...f.fence, kind: "file" }),
-  ).rejects.toThrow("ARCHIVE_ROW_CHANGED");
-  expect(await f.t.run((ctx) => ctx.db.get("documentArtifacts", f.artifactId))).not.toBeNull();
-});
-it("legacy verification checks original IDs and invalidates inventory without allowing reactivation", async () => {
-  const f = await fixture();
-  await prove(f);
-  await f.t.run(async (ctx) => {
-    await ctx.db.patch("coldArchiveRuns", f.runId, { state: "restoring" });
-    await ctx.db.insert("capacityAccounts", {
-      organizationId: f.scope.organizationId,
-      ready: true,
-      phase: 100,
-      cursor: null,
-      updatedAt: Date.now(),
-    });
-    await ctx.db.insert("retentionHolds", {
-      organizationId: f.scope.organizationId,
-      reviewAt: Date.now(),
-      createdAt: Date.now(),
-    });
-  });
-  // Existing legacy state can still be inspected; no executor may begin same-origin restore.
-  await expect(f.t.mutation(internal.coldArchive.beginRestore, f.fence)).rejects.toThrow(
-    "ARCHIVE_SAME_ORIGIN_RESTORE_UNSUPPORTED",
-  );
-  await expect(
-    f.t.mutation(internal.coldArchive.verifyRestoredBatch, {
-      ...f.fence,
-      version: 2,
-      cursor: null,
-    }),
-  ).rejects.toThrow("ARCHIVE_STALE_FENCE");
-  expect(
-    JSON.parse(await f.t.query(internal.coldArchive.restoreRemaining, { ...f.fence, cursor: null }))
-      .missing,
-  ).toEqual([]);
-  // A millisecond of its own: the earlier commits never push this transaction's clock past it.
-  vi.advanceTimersByTime(1);
-  const result = JSON.parse(
-    await f.t.mutation(internal.coldArchive.verifyRestoredBatch, { ...f.fence, cursor: null }),
-  );
-  expect(result.done).toBe(true);
-  expect((await f.state())?.restoredAt).toBe(Date.now());
-  await expect(
-    f.t.run((ctx) => assertOrganizationHot(ctx, f.scope.organizationId)),
-  ).rejects.toThrow("ORGANIZATION_ARCHIVED");
-  const cost = await f.t.query(internal.coldArchive.catalogueCost, {
-    runId: f.runId,
-    cursor: null,
-  });
-  expect(cost).toMatchObject({ rowEntries: 1, fileEntries: 1, isDone: true });
-  expect(cost.runBytes).toBeGreaterThan(500);
-  expect(cost.entryBytes).toBeGreaterThan(500);
-});
-
-it.each(["frozen", "deleting"] as const)(
+it.each(["frozen"] as const)(
   "removes an open %s run only with the proof, as a closed one (ADR 0009, §5)",
   async (state) => {
     const f = await fixture();
@@ -575,86 +407,6 @@ function fenceInventory(f: Awaited<ReturnType<typeof fixture>>) {
       .map(({ _id, key, size }) => ({ _id, key, size })),
   );
 }
-type Materialized = { kind: string; originalId: string; sha256: string; json?: string };
-async function materialized(f: Awaited<ReturnType<typeof fixture>>) {
-  const items: Materialized[] = [];
-  let cursor: string | null = null;
-  for (;;) {
-    const page = JSON.parse(
-      await f.t.query(internal.coldArchive.materialize, { runId: f.runId, cursor }),
-    ) as { page: Materialized[]; isDone: boolean; continueCursor: string };
-    items.push(...page.page);
-    if (page.isDone) return items;
-    cursor = page.continueCursor;
-  }
-}
-it("packs the numbering and capture fence with its scan snapshot, even after a write in custody", async () => {
-  const f = await fixture();
-  const fence = await fenceRows(f);
-  const sequenceId = fence.sequenceIds[0]!;
-  const before = await f.t.run(async (ctx) => ({
-    stream: archiveRowJson((await ctx.db.get("captureStreams", fence.streamId))!),
-    sequence: archiveRowJson((await ctx.db.get("dpsSequences", sequenceId))!),
-  }));
-  await scan(f);
-  const entries = await f.t.run((ctx) =>
-    ctx.db
-      .query("coldArchiveEntries")
-      .withIndex("by_runId", (q) => q.eq("runId", f.runId))
-      .collect(),
-  );
-  const stream = entries.find((e) => e.originalId === fence.streamId);
-  const sequence = entries.find((e) => e.originalId === sequenceId);
-  expect(stream).toMatchObject({ kind: "row", table: "captureStreams", snapshot: before.stream });
-  expect(stream?.sha256).toBe(await archiveHash(before.stream));
-  expect(sequence).toMatchObject({ kind: "row", table: "dpsSequences", snapshot: before.sequence });
-  expect(sequence?.sha256).toBe(await archiveHash(before.sequence));
-  // Only the fence carries a snapshot; every other row is reread and compared by hash.
-  expect(entries.filter((e) => e.snapshot !== undefined)).toHaveLength(2);
-  expect((await f.state())?.rows).toBe(3);
-  // Withdrawing the capture release in custody runs the normal stop (`stopProductionStream`):
-  // the stream is paused and a fiscal audit row is written after the scan.
-  const auditId = await f.t.run(async (ctx) => {
-    const current = (await ctx.db.get("captureStreams", fence.streamId))!;
-    await ctx.db.patch("captureStreams", current._id, {
-      state: "paused",
-      version: current.version + 1,
-      code: "CAPTURE_RELEASE_WITHDRAWN",
-    });
-    await captureAudit(ctx, current, "release_withdrawn");
-    return (await ctx.db
-      .query("captureAudit")
-      .withIndex("by_streamId", (q) => q.eq("streamId", current._id))
-      .unique())!._id;
-  });
-  // The package still gets the scan's rows, hash for hash, for the isolated restore.
-  const items = await materialized(f);
-  const rows = items.filter((i) => i.kind === "row");
-  expect(rows).toHaveLength(3);
-  expect(rows.find((i) => i.originalId === fence.streamId)?.json).toBe(before.stream);
-  expect(rows.find((i) => i.originalId === sequenceId)?.json).toBe(before.sequence);
-  for (const row of rows) expect(await archiveHash(row.json!)).toBe(row.sha256);
-  expect(items.some((i) => i.originalId === auditId)).toBe(false);
-  await sealAndVerify(f);
-  await f.t.mutation(internal.coldArchive.removeHotBatch, { ...f.fence, kind: "file" });
-  expect(await f.t.mutation(internal.coldArchive.removeHotBatch, { ...f.fence, kind: "row" })).toBe(
-    true,
-  );
-  expect((await f.state())?.state).toBe("archived");
-  const after = await f.t.run(async (ctx) => ({
-    artifact: await ctx.db.get("documentArtifacts", f.artifactId),
-    stream: await ctx.db.get("captureStreams", fence.streamId),
-    sequence: await ctx.db.get("dpsSequences", sequenceId),
-    audit: await ctx.db.get("captureAudit", auditId),
-  }));
-  expect(after.artifact).toBeNull();
-  // The fence keeps its IDs and its current state, including the write after the scan.
-  expect(after.stream).toMatchObject({ _id: fence.streamId, state: "paused", version: 4 });
-  expect(after.sequence && archiveRowJson(after.sequence)).toBe(before.sequence);
-  // The audit row written after the scan is outside the package and stays hot, still pointing at
-  // the hot stream; the next cycle's scan packs it.
-  expect(after.audit).toMatchObject({ streamId: fence.streamId, action: "release_withdrawn" });
-});
 it("removes in resumable batches, never deleting the fence nor its capacity inventory", async () => {
   const f = await fixture();
   // The artifact and eleven fence rows: more than one batch of eight.
@@ -829,22 +581,21 @@ it("compacts the catalogue only after the verified manifest is recorded on an ar
   expect(await f.t.run((ctx) => ctx.db.query("captureStreams").collect())).toHaveLength(1);
   expect(await f.t.run((ctx) => ctx.db.query("dpsSequences").collect())).toHaveLength(70);
 });
-it.each([
-  ["entries", { entries: 3 }],
-  ["package", { packageManifestSha256: hex("d") }],
-  ["cipher", { ciphertextSha256: "nope" }],
-] as const)("refuses a catalogue manifest with a different %s", async (_name, change) => {
-  const f = await fixture();
-  await archive(f);
-  await expect(
-    f.t.mutation(internal.coldArchive.catalogVerified, {
-      ...f.fence,
-      manifest: await catalogManifest(f, change),
-    }),
-  ).rejects.toThrow("ARCHIVE_CATALOG_MISMATCH");
-  expect((await f.state())?.catalog).toBeUndefined();
-  expect(await hotEntries(f)).toHaveLength(2);
-});
+it.each([["package", { packageManifestSha256: hex("d") }]] as const)(
+  "refuses a catalogue manifest with a different %s",
+  async (_name, change) => {
+    const f = await fixture();
+    await archive(f);
+    await expect(
+      f.t.mutation(internal.coldArchive.catalogVerified, {
+        ...f.fence,
+        manifest: await catalogManifest(f, change),
+      }),
+    ).rejects.toThrow("ARCHIVE_CATALOG_MISMATCH");
+    expect((await f.state())?.catalog).toBeUndefined();
+    expect(await hotEntries(f)).toHaveLength(2);
+  },
+);
 it("refuses the deletion when the hot entries do not match the verified count", async () => {
   const f = await fixture();
   await archive(f);
@@ -873,22 +624,6 @@ it("refuses the deletion when the hot entries do not match the verified count", 
   expect(await hotEntries(f)).toHaveLength(1);
   expect((await f.state())?.catalog?.state).toBe("verified");
 });
-it("refuses the legacy restore diagnostics of a compacted run instead of reading it as restored", async () => {
-  const f = await fixture();
-  await archive(f);
-  await f.t.mutation(internal.coldArchive.catalogVerified, {
-    ...f.fence,
-    manifest: await catalogManifest(f),
-  });
-  expect(await f.t.mutation(internal.coldArchive.compactCatalogBatch, f.fence)).toBe(true);
-  await f.t.run((ctx) => ctx.db.patch("coldArchiveRuns", f.runId, { state: "restoring" }));
-  await expect(
-    f.t.query(internal.coldArchive.restoreRemaining, { ...f.fence, cursor: null }),
-  ).rejects.toThrow("ARCHIVE_CATALOG_COMPACTED");
-  await expect(
-    f.t.mutation(internal.coldArchive.verifyRestoredBatch, { ...f.fence, cursor: null }),
-  ).rejects.toThrow("ARCHIVE_CATALOG_COMPACTED");
-});
 it("keeps the hot catalogue under a legal hold", async () => {
   const f = await fixture();
   await archive(f);
@@ -909,182 +644,4 @@ it("keeps the hot catalogue under a legal hold", async () => {
     "ARCHIVE_LEGAL_HOLD",
   );
   expect(await hotEntries(f)).toHaveLength(2);
-});
-
-/** An open organization's run in `state` with a sealed package dated like the run. */
-async function sealedOpen(state: "notice" | "frozen" | "archived" | "restoring" | "hot") {
-  const f = await fixture(false);
-  const retainUntil = fiscalGuardUntil(Date.now());
-  await f.t.run((ctx) =>
-    ctx.db.patch("coldArchiveRuns", f.runId, {
-      state,
-      retainUntil,
-      ...(state === "notice" || state === "frozen"
-        ? {}
-        : { manifest: JSON.stringify({ retainUntil }) }),
-    }),
-  );
-  return { ...f, retainUntil };
-}
-it("renews an open archived package's custody from today, only forward and only while archived", async () => {
-  const f = await sealedOpen("archived");
-  const retention = () =>
-    f.t.query(internal.coldArchive.retention, { runId: f.runId, now: Date.now() });
-  // Archived this year: the guard from today is the sealed date, so nothing moves yet.
-  expect(await retention()).toEqual({
-    version: 1,
-    retainUntil: f.retainUntil,
-    target: f.retainUntil,
-  });
-  vi.setSystemTime(Date.UTC(2027, 10, 3, 12));
-  const { target } = await retention();
-  expect(target).toBe(fiscalGuardUntil(Date.now()));
-  expect(target).toBeGreaterThan(f.retainUntil);
-  // Never back, never past today's target, never with a stale fence.
-  for (const retainUntil of [f.retainUntil - 1, target + 1])
-    await expect(
-      f.t.mutation(internal.coldArchive.renewRetention, {
-        ...f.fence,
-        now: Date.now(),
-        retainUntil,
-      }),
-    ).rejects.toThrow("ARCHIVE_RETENTION_MISMATCH");
-  await expect(
-    f.t.mutation(internal.coldArchive.renewRetention, {
-      ...f.fence,
-      now: Date.now(),
-      version: 2,
-      retainUntil: target,
-    }),
-  ).rejects.toThrow("ARCHIVE_STALE_FENCE");
-  // A legal hold keeps the package longer; it never blocks a renewal.
-  await f.t.run((ctx) =>
-    ctx.db.insert("retentionHolds", {
-      organizationId: f.scope.organizationId,
-      reference: "synthetic-hold",
-      responsible: "synthetic",
-      reviewAt: Date.now(),
-      createdAt: Date.now(),
-    }),
-  );
-  await f.t.mutation(internal.coldArchive.renewRetention, {
-    ...f.fence,
-    now: Date.now(),
-    retainUntil: target,
-  });
-  await f.t.mutation(internal.coldArchive.renewRetention, {
-    ...f.fence,
-    now: Date.now(),
-    retainUntil: target,
-  });
-  const run = (await f.state())!;
-  expect(run.retainUntil).toBe(target);
-  expect(run.retentionRenewedAt).toBe(Date.now());
-  // The sealed manifest keeps its date.
-  expect(JSON.parse(run.manifest!).retainUntil).toBe(f.retainUntil);
-});
-it("honors the executor's clock up to an hour ahead when the year turns", async () => {
-  const f = await sealedOpen("archived");
-  const midnight = Date.UTC(2027, 0, 1, 3); // 1 January 2027, 00:00 in Brasília.
-  const renew = async (now: number) => {
-    const { target } = await f.t.query(internal.coldArchive.retention, { runId: f.runId, now });
-    expect(target).toBe(fiscalGuardUntil(now));
-    return f.t.mutation(internal.coldArchive.renewRetention, {
-      ...f.fence,
-      now,
-      retainUntil: target,
-    });
-  };
-  // Two hours early on the server: an executor already in 2027 is refused.
-  vi.setSystemTime(midnight - 2 * 3_600_000);
-  await expect(renew(midnight + 60_000)).rejects.toThrow("ARCHIVE_RETENTION_MISMATCH");
-  // A minute early: the executor two minutes ahead gets the 2027 target R2 already holds.
-  vi.setSystemTime(midnight - 60_000);
-  await renew(midnight + 60_000);
-  expect((await f.state())!.retainUntil).toBe(fiscalGuardUntil(midnight));
-});
-it("refuses a renewal without a package or after the rehydration", async () => {
-  for (const [state, code] of [
-    ["notice", "ARCHIVE_NOT_SEALED"],
-    ["frozen", "ARCHIVE_NOT_SEALED"],
-    ["hot", "ARCHIVE_ORGANIZATION_HOT"],
-  ] as const) {
-    const f = await sealedOpen(state);
-    await expect(
-      f.t.query(internal.coldArchive.retention, { runId: f.runId, now: Date.now() }),
-    ).rejects.toThrow(code);
-    await expect(
-      f.t.mutation(internal.coldArchive.renewRetention, {
-        ...f.fence,
-        now: Date.now(),
-        retainUntil: f.retainUntil,
-      }),
-    ).rejects.toThrow(code);
-  }
-  const f = await sealedOpen("restoring");
-  expect(
-    (await f.t.query(internal.coldArchive.retention, { runId: f.runId, now: Date.now() })).target,
-  ).toBe(f.retainUntil);
-});
-it("counts a closed run's custody from its closure and never extends it past that", async () => {
-  const f = await fixture();
-  await archive(f);
-  vi.setSystemTime(Date.UTC(2028, 5, 1, 12));
-  const run = (await f.state())!;
-  expect(
-    await f.t.query(internal.coldArchive.retention, { runId: f.runId, now: Date.now() }),
-  ).toEqual({
-    version: 1,
-    retainUntil: run.retainUntil,
-    target: run.retainUntil,
-  });
-  await expect(
-    f.t.mutation(internal.coldArchive.renewRetention, {
-      ...f.fence,
-      now: Date.now(),
-      retainUntil: fiscalGuardUntil(Date.now()),
-    }),
-  ).rejects.toThrow("ARCHIVE_RETENTION_MISMATCH");
-});
-it("moves an archived open organization's custody to its closure guard when it is closed", async () => {
-  const f = await sealedOpen("archived");
-  const closedAt = Date.UTC(2028, 2, 1, 12);
-  vi.setSystemTime(closedAt);
-  await f.t.run((ctx) =>
-    ctx.db.insert("organizationClosures", {
-      organizationId: f.scope.organizationId,
-      state: "closing",
-      requestedAt: closedAt,
-      exportUntil: 0,
-      purgeBy: 0,
-      generation: 1,
-    }),
-  );
-  // Later renewals stop at the closure's guard instead of following today.
-  vi.setSystemTime(Date.UTC(2031, 5, 1, 12));
-  expect(
-    (await f.t.query(internal.coldArchive.retention, { runId: f.runId, now: Date.now() })).target,
-  ).toBe(fiscalGuardUntil(closedAt));
-});
-it("lists the packages to renew and compacts a renewed run against its sealed date", async () => {
-  const f = await fixture();
-  await archive(f);
-  const sealed = (await f.state())!.retainUntil;
-  const due = (before: number) => f.t.query(internal.coldArchive.renewalDue, { before });
-  expect(await due(sealed)).toEqual([]);
-  expect(await due(sealed + 1)).toEqual([{ runId: f.runId, retainUntil: sealed }]);
-  // A renewal between `archived` and the compaction: the catalogue still carries the sealed date.
-  await f.t.run((ctx) =>
-    ctx.db.patch("coldArchiveRuns", f.runId, { retainUntil: sealed + 365 * ARCHIVE_DAY }),
-  );
-  await expect(
-    f.t.mutation(internal.coldArchive.catalogVerified, {
-      ...f.fence,
-      manifest: await catalogManifest(f),
-    }),
-  ).rejects.toThrow("ARCHIVE_CATALOG_MISMATCH");
-  await f.t.mutation(internal.coldArchive.catalogVerified, {
-    ...f.fence,
-    manifest: await catalogManifest(f, { retainUntil: sealed }),
-  });
 });

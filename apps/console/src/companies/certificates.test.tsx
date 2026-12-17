@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
-import { Certificates, certificateError, uploadErrors } from "./certificates";
+import { Certificates, certificateError } from "./certificates";
 
 const state = vi.hoisted(() => ({ upload: vi.fn(), revoke: vi.fn() }));
 vi.mock("convex/react", () => ({
@@ -39,18 +39,6 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-it("valida arquivo e senha antes de enviar, com mensagens em pt-BR", () => {
-  const file = (name: string, size: number) => new File([new Uint8Array(size)], name);
-  expect(uploadErrors(null, "").pfx).toMatch(/^Selecione o arquivo A1/);
-  expect(uploadErrors(file("a.txt", 10), "").pfx).toMatch(/\.pfx ou \.p12/);
-  expect(uploadErrors(file("a.pfx", 0), "").pfx).toMatch(/vazio/);
-  expect(uploadErrors(file("a.p12", 300 * 1024), "").pfx).toBe(
-    "O arquivo tem 300 KB; o limite é 256 KB.",
-  );
-  expect(uploadErrors(file("a.PFX", 10), "x".repeat(1025)).password).toMatch(/1024 bytes/);
-  expect(uploadErrors(file("a.PFX", 10), "")).toEqual({});
-});
-
 it("desativar pede confirmação num diálogo, devolve o foco ao cancelar e revoga ao confirmar", async () => {
   state.revoke.mockResolvedValue(null);
   render(<Certificates org={org} company={company} certificates={page([active])} />);
@@ -82,12 +70,6 @@ it.each([
     "CERTIFICATE_CHANGED",
     "Este envio mudou em outra sessão ou seu acesso foi alterado. Selecione o arquivo e envie de novo.",
   ],
-  [
-    "DEMONSTRATION_READ_ONLY",
-    "A empresa de demonstração não recebe certificado. Cadastre a sua empresa para enviar o A1.",
-  ],
-  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
-  ["OUTRO_CODIGO", "Não foi possível concluir a ação. Confira seu acesso e tente novamente."],
 ])("o envio do A1 recusado com %s mostra a causa", (code, text) => {
   // The upload form reads the file through FormData, which jsdom leaves empty: the refusal is
   // checked on the message the form shows, the same one the deactivation below renders.

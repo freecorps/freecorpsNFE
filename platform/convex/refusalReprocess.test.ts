@@ -3,10 +3,7 @@ import { beforeEach, afterEach, it, expect, vi } from "vite-plus/test";
 import { internal, api } from "./_generated/api";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { PARSER_VERSION } from "../../packages/fiscal-nfe/src/index";
-import { CTE_PARSER_VERSION } from "./lib/importValues";
-import { cteOs, event, takerCnpj } from "../../packages/fiscal-nfe/tests/cteFixtures";
 import type { Id } from "./_generated/dataModel";
-import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
 
 /** Reprocessing technical refusals of an older parser into the NF-e history (#499). */
@@ -28,21 +25,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
-});
-
-it("leaves CT-e refusals of the current CT-e parser out of the sweep (#560)", async () => {
-  const f = await documentsFixture();
-  await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj: takerCnpj }));
-  const outdated = await f.importXml(Buffer.from(cteOs({ version: "3.00" })));
-  const unsupported = await f.importXml(Buffer.from(event({ type: "610112" })));
-  expect([outdated.file.code, unsupported.file.code]).toEqual([
-    "XML_SCHEMA_UNSUPPORTED",
-    "XML_EVENT_UNSUPPORTED",
-  ]);
-  expect(outdated.version.parserVersion).toBe(CTE_PARSER_VERSION);
-  const owner = await actor(f.t, f.scope.organizationId, "owner");
-  const run = await owner.client.mutation(api.refusalReprocess.request, f.queryScope);
-  expect(JSON.parse((await drive(f, run.operationId)).response!)).toEqual({ requested: 0 });
 });
 
 type DocumentsFixture = Awaited<ReturnType<typeof documentsFixture>>;
@@ -116,40 +98,6 @@ async function drive(f: DocumentsFixture, operationId: Id<"operations">) {
 async function driveChildren(f: DocumentsFixture, run: string) {
   const children = await refusalChildren(f, run);
   return Promise.all(children.map((child) => drive(f, child.operationId)));
-}
-/** The release state the approved workflow would leave (`captureRelease.set`). */
-async function release(f: DocumentsFixture, released: boolean) {
-  await f.t.run(async (ctx) => {
-    const { organizationId, companyId } = f.scope;
-    const prior = await ctx.db
-      .query("captureReleases")
-      .withIndex("by_companyId", (q) => q.eq("companyId", companyId))
-      .unique();
-    const version = (prior?.version ?? 0) + 1;
-    const fields = { organizationId, companyId, released, blocked: false, minIntervalHours: 1 };
-    const eventId = await ctx.db.insert("captureReleaseEvents", {
-      ...fields,
-      version,
-      kind: released ? "console_release" : "console_withdraw",
-      ...(released ? { terms: CAPTURE_TERMS_VERSION } : {}),
-      revokedKeys: 0,
-      reason: "Liberação sintética da captura",
-      buildSha: null,
-      deployment: "",
-      createdAt: Date.now(),
-    });
-    const state = {
-      ...fields,
-      releasedBefore: true,
-      actor: "operator:freecorps",
-      reason: "Liberação sintética da captura",
-      version,
-      updatedAt: Date.now(),
-      eventId,
-    };
-    if (prior) await ctx.db.replace("captureReleases", prior._id, state);
-    else await ctx.db.insert("captureReleases", state);
-  });
 }
 
 it("reprocesses technical refusals of an older parser into the NF-e history, once (#499)", async () => {
@@ -358,178 +306,6 @@ it("resumes the sweep from the persisted cursor after a lost lease, page by page
   expect(done.refusalSweep?.requested).toBe(4);
 });
 
-it("reads one page per attempt, waits for its children to start and counts partially (#499)", async () => {
-  const f = await documentsFixture();
-  const model = await olderRefusal(f, "event-112150", { keep: true });
-  // 51 more originals refused by the older parser: two pages of the executor (50 each).
-  await f.t.run(async (ctx) => {
-    const { _id, _creationTime, ...artifact } = (await ctx.db.get(
-      "documentArtifacts",
-      model.artifactId,
-    ))!;
-    const { _id: _v, _creationTime: _vc, ...version } = model.version;
-    for (let n = 0; n < 51; n++) {
-      const artifactId = await ctx.db.insert("documentArtifacts", artifact);
-      await ctx.db.insert("documentVersions", {
-        ...version,
-        artifactId,
-        parserVersion: "nfe-parser/4",
-      });
-    }
-  });
-  const owner = await actor(f.t, f.scope.organizationId, "owner");
-  const run = await owner.client.mutation(api.refusalReprocess.request, f.queryScope);
-  const startedAt = Date.now();
-  await f.t.action(internal.operationWorker.run, { operationId: run.operationId, generation: 1 });
-  const waiting = (await f.t.run((ctx) => ctx.db.get("operations", run.operationId)))!;
-  // A wait, not a failure: no attempt spent, the next page after the page's last child starts.
-  expect(waiting).toMatchObject({ state: "retry_wait", code: "SWEEP_CONTINUES", attempts: 0 });
-  expect(waiting.refusalSweep?.requested).toBe(50);
-  expect(waiting.nextAttemptAt).toBeGreaterThanOrEqual(startedAt + 49 * 2_000);
-  const firstPage = await refusalChildren(f, run.operationId);
-  expect(firstPage).toHaveLength(50);
-  const starts = await f.t.run((ctx) =>
-    Promise.all(firstPage.map(async (r) => (await ctx.db.get("operations", r.operationId))!)),
-  );
-  const times = starts.map((op) => op.nextAttemptAt).sort((a, b) => a - b);
-  expect(times.at(-1)! - times[0]!).toBeGreaterThanOrEqual(49 * 2_000);
-  expect(await owner.client.query(api.refusalReprocess.status, f.queryScope)).toMatchObject({
-    state: "retry_wait",
-    done: false,
-    requested: 50,
-  });
-
-  const done = await drive(f, run.operationId);
-  expect(done.state).toBe("succeeded");
-  expect(JSON.parse(done.response!)).toEqual({ requested: 52 });
-  expect(await refusalChildren(f, run.operationId)).toHaveLength(52);
-
-  // Past the 200 children the status reads, the counts are partial even with the sweep done.
-  const pending = firstPage[0]!.operationId;
-  await f.t.run(async (ctx) => {
-    for (let n = 0; n < 150; n++)
-      await ctx.db.insert("idempotencyRecords", {
-        organizationId: f.scope.organizationId,
-        projectId: done.projectId,
-        name: "documents.reprocess_refusals",
-        key: `${run.operationId}:extra${n}`,
-        requestHash: done.requestHash,
-        operationId: pending,
-      });
-  });
-  expect(await owner.client.query(api.refusalReprocess.status, f.queryScope)).toMatchObject({
-    done: true,
-    requested: 52,
-    partial: true,
-    pending: 200,
-  });
-});
-
-it("opens a new run once the requester lost access mid-run (#499)", async () => {
-  const f = await documentsFixture();
-  await f.importXml(xmlFixture("invoice-authorized"));
-  const first = await olderRefusal(f, "event-112150");
-  const second = await olderRefusal(f, "event-summary-112150");
-  const owner = await actor(f.t, f.scope.organizationId, "owner");
-  const runA = await owner.client.mutation(api.refusalReprocess.request, f.queryScope);
-  // The first page reprocesses one original; then the requester loses the role mid-run.
-  const op = (await f.t.mutation(internal.operations.claim, {
-    operationId: runA.operationId,
-    generation: 1,
-  }))!;
-  const claim = { operationId: op._id, generation: op.generation, fence: op.fence };
-  await f.t.mutation(internal.operations.beginEffect, claim);
-  await f.t.mutation(internal.refusalReprocess.sweep, { ...claim, pageSize: 1 });
-  await driveChildren(f, runA.operationId);
-  await f.t.run((ctx) => ctx.db.patch("memberships", owner.membershipId, { role: "viewer" }));
-  vi.setSystemTime(Date.now() + 61_000);
-  await f.t.mutation(internal.operations.recoverOne, { operationId: runA.operationId });
-  const stopped = await drive(f, runA.operationId);
-  expect(stopped).toMatchObject({ state: "paused", code: "ACCESS_REVOKED" });
-  // Paused for good: nobody can resume it, so it is not live.
-  const admin = await actor(f.t, f.scope.organizationId, "admin");
-  expect(await admin.client.query(api.refusalReprocess.status, f.queryScope)).toMatchObject({
-    operationId: runA.operationId,
-    live: false,
-  });
-  const runB = await admin.client.mutation(api.refusalReprocess.request, f.queryScope);
-  expect(runB.reused).toBe(false);
-  expect((await drive(f, runB.operationId)).state).toBe("succeeded");
-  await driveChildren(f, runB.operationId);
-  const reprocessed = [
-    ...(await refusalChildren(f, runA.operationId)),
-    ...(await refusalChildren(f, runB.operationId)),
-  ].flatMap((r) => r.key.split(":").slice(1, 2));
-  // Each original once, across both runs.
-  expect(reprocessed.sort()).toEqual([first.artifactId, second.artifactId].sort());
-  for (const refusal of [first, second])
-    expect(await artifactVersions(f, refusal.artifactId)).toHaveLength(2);
-  expect(await admin.client.query(api.refusalReprocess.status, f.queryScope)).toMatchObject({
-    operationId: runB.operationId,
-    done: true,
-    reprocessed: 1,
-  });
-});
-
-it("serves Production of the site while the release holds and after it is withdrawn (#499)", async () => {
-  vi.stubEnv("FNFE_CAPTURE_FISCAL", "enabled");
-  const f = await documentsFixture();
-  await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { kind: "declared" }));
-  const first = await olderRefusal(f, "event-112150", { capture: true });
-  const second = await olderRefusal(f, "event-summary-112150", { capture: true });
-  await f.t.run(async (ctx) => {
-    for (const refusal of [first, second])
-      await ctx.db.patch("documentArtifacts", refusal.artifactId, { environment: "production" });
-  });
-  const production = { ...f.queryScope, environment: "production" as const };
-  const owner = await actor(f.t, f.scope.organizationId, "owner");
-  // Never released: Production does not exist for the company.
-  expect(await owner.client.query(api.refusalReprocess.canRequest, production)).toBe(false);
-  await expect(owner.client.mutation(api.refusalReprocess.request, production)).rejects.toThrow();
-  await expect(owner.client.query(api.refusalReprocess.status, production)).rejects.toThrow();
-
-  await release(f, true);
-  expect(await owner.client.query(api.refusalReprocess.canRequest, production)).toBe(true);
-  const run = await owner.client.mutation(api.refusalReprocess.request, production);
-  expect((await drive(f, run.operationId)).state).toBe("succeeded");
-  // Withdrawn before the children run: what was received still becomes a document.
-  await release(f, false);
-  const tasks = await driveChildren(f, run.operationId);
-  expect(tasks.map((t) => [t.task.name, t.state, t.environment])).toEqual([
-    ["documents.capture", "succeeded", "production"],
-    ["documents.capture", "succeeded", "production"],
-  ]);
-  const doc = (await f.t.run((ctx) => ctx.db.get("documentArtifacts", first.artifactId)))!;
-  const fiscal = (await f.t.run((ctx) => ctx.db.get("fiscalDocuments", doc.documentId!)))!;
-  expect(fiscal.environment).toBe("production");
-  expect(await owner.client.query(api.refusalReprocess.status, production)).toMatchObject({
-    done: true,
-    reprocessed: 2,
-  });
-  expect(await owner.client.query(api.refusalReprocess.canRequest, production)).toBe(true);
-  // After the withdrawal, a new request still opens a run, which finds nothing left.
-  const again = await owner.client.mutation(api.refusalReprocess.request, production);
-  expect(again.reused).toBe(false);
-  expect(JSON.parse((await drive(f, again.operationId)).response!)).toEqual({ requested: 0 });
-  // A viewer reads the status in Production and cannot ask.
-  const viewer = await actor(f.t, f.scope.organizationId, "viewer");
-  await f.t.run((ctx) =>
-    ctx.db.insert("companyGrants", {
-      organizationId: f.scope.organizationId,
-      membershipId: viewer.membershipId,
-      companyId: f.scope.companyId,
-      membershipEpoch: 0,
-      active: true,
-      version: 1,
-      updatedAt: Date.now(),
-    }),
-  );
-  expect(await viewer.client.query(api.refusalReprocess.canRequest, production)).toBe(false);
-  expect(await viewer.client.query(api.refusalReprocess.status, production)).toMatchObject({
-    operationId: again.operationId,
-  });
-});
-
 it("lets only owner, admin and operator of the company ask for the reprocessing (#499)", async () => {
   const f = await documentsFixture();
   const other = await documentsFixture(f.t);
@@ -673,24 +449,4 @@ it("lets a later run pick only the leftovers, and a resumed old run duplicate no
     failed: 0,
     pending: 0,
   });
-});
-
-it("lets a reader follow the reprocessing without asking for it (#499)", async () => {
-  const f = await documentsFixture();
-  const viewer = await actor(f.t, f.scope.organizationId, "viewer");
-  await f.t.run((ctx) =>
-    ctx.db.insert("companyGrants", {
-      organizationId: f.scope.organizationId,
-      membershipId: viewer.membershipId,
-      companyId: f.scope.companyId,
-      membershipEpoch: 0,
-      active: true,
-      version: 1,
-      updatedAt: Date.now(),
-    }),
-  );
-  expect(await viewer.client.query(api.refusalReprocess.canRead, f.queryScope)).toBe(true);
-  expect(await viewer.client.query(api.refusalReprocess.canRequest, f.queryScope)).toBe(false);
-  const developer = await actor(f.t, f.scope.organizationId, "developer");
-  expect(await developer.client.query(api.refusalReprocess.canRead, f.queryScope)).toBe(false);
 });

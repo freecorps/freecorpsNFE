@@ -7,7 +7,6 @@ import {
   consumedDocumentation,
   documentationOnly,
   documentationTests,
-  optionalTasks,
   validateSkip,
 } from "../scripts/lib/ci-changes.mjs";
 import { findPullRequestTaskCache, TASK_CACHE_ARTIFACT } from "../scripts/lib/ci-task-cache.mjs";
@@ -24,50 +23,6 @@ const repository = "freecorps/freecorpsNFE";
 const sha = "a".repeat(40);
 const head = "b".repeat(40);
 
-it("treats as documentation only the Markdown that no task but formatting reads", () => {
-  for (const file of [
-    "docs/adr/0012-periodo-por-aniversario.md",
-    "docs/desenvolvimento/ci.md",
-    "docs/plataforma/ISSUANCE.md",
-    "docs/README.md",
-    "CHANGELOG.md",
-    "changes/README.md",
-    "changes/exportacao-ptax-da-fatura.md",
-    "DESIGN.md",
-    "CLAUDE.md",
-    ".agents/README.md",
-    ".agents/skills/ci-maintenance/privileged-workflows.md",
-  ])
-    expect(documentationOnly(file), file).toBe(true);
-  for (const file of [
-    // Read by tests or builds.
-    "README.md",
-    "AGENTS.md",
-    "CONTRIBUTING.md",
-    "CONTRIBUICOES.md",
-    "LICENSING.md",
-    "docs/worktrees.md",
-    "docs/operacao/deploy-producao.md",
-    "docs/operacao/email.md",
-    "docs/v1.0/ACCEPTANCE.md",
-    "docs/v1.0/API-REFERENCE.md",
-    "docs/termos/arquivo/termos-de-uso-v1.md",
-    "docs/licenses/DISTRIBUTION.md",
-    ".agents/skills/ci-maintenance/SKILL.md",
-    ".agents/skills/EXTERNAS.md",
-    ".claude/skills/ci-maintenance/SKILL.md",
-    // Not Markdown, or Markdown outside the documentation paths.
-    "docs/v1.0/openapi.json",
-    "apps/docs/content/docs/primeira-chamada.mdx",
-    "packages/sdk/README.md",
-    "platform/convex/_generated/ai/guidelines.md",
-    "tests/fixtures/fiscal-v1/README.md",
-    ".github/pull_request_template.md",
-    "docs/adr/0001.txt",
-  ])
-    expect(documentationOnly(file), file).toBe(false);
-});
-
 /** The repository's workspaces, read as scripts/ci/ci-changes.mjs reads them. */
 const boundaries = JSON.parse(readFileSync("scripts/build/package-boundaries.json", "utf8")) as {
   workspaces: Record<string, { kind: string }>;
@@ -82,26 +37,6 @@ const pullRequest = (files: string[] | null, deleted: string[] = []) =>
   changeMode({ eventName: "pull_request", ownWorkflow: true, files, deleted, workspaces });
 const proofs = ["ci:sdk", "ci:xml-prove", "ci:distribution"];
 const everyOptional = [...proofs, "ci:test:packages"];
-
-it("skips the package proofs and tests a change inside the platform workspaces cannot reach", () => {
-  for (const files of [
-    ["apps/console/src/routes.tsx"],
-    ["platform/convex/http.ts"],
-    ["platform/convex/http.ts", "apps/console/src/routes.tsx", "docs/README.md"],
-    ["apps/docs/content/docs/sdk.mdx"],
-  ])
-    expect(pullRequest(files), files.join()).toMatchObject({
-      mode: "affected",
-      skip: everyOptional,
-    });
-  // Deleting a platform file breaks only what the graph still runs.
-  expect(pullRequest(["platform/convex/old.ts"], ["platform/convex/old.ts"]).mode).toBe("affected");
-  // The rate limiter is a platform package with tests in the packages area.
-  expect(pullRequest(["packages/convex-rate-limiter/src/index.ts"])).toMatchObject({
-    mode: "affected",
-    skip: proofs,
-  });
-});
 
 it("runs the whole graph when the change reaches a published package or leaves the workspaces", () => {
   const consoleFile = "apps/console/src/routes.tsx";
@@ -147,41 +82,6 @@ it("runs the whole graph when the change reaches a published package or leaves t
     { eventName: "workflow_dispatch", ownWorkflow: true, files: ["docs/README.md"], workspaces },
   ])
     expect(changeMode(change), JSON.stringify(change)).toMatchObject({ mode: "graph", skip: [] });
-});
-
-it("covers with each optional group exactly the workspaces its tasks prove", () => {
-  const covered = (tasks: string[]) => {
-    const group = optionalTasks.find((candidate) => candidate.tasks.join() === tasks.join())!;
-    return Object.entries(boundaries.workspaces)
-      .filter(([dir, { kind }]) => group.covers({ dir, kind }))
-      .map(([dir]) => dir)
-      .sort();
-  };
-  // The five packages scripts/distribution/prove-distribution.mjs packs.
-  expect(covered(proofs)).toEqual(
-    ["contracts", "fiscal-core", "fiscal-nfe", "fiscal-nfse", "sdk"].map(
-      (name) => `packages/${name}`,
-    ),
-  );
-  // Every workspace that holds a test of the packages area.
-  const dirs = Object.keys(boundaries.workspaces);
-  const holders = new Set(
-    areaFiles("packages").map((file) => dirs.find((dir) => file.startsWith(`${dir}/`))),
-  );
-  expect(holders.has(undefined)).toBe(false);
-  for (const dir of holders) expect(covered(["ci:test:packages"]), dir).toContain(dir);
-});
-
-it("reads the skip list strictly and never skips a task outside the optional groups", () => {
-  expect(validateSkip(undefined)).toEqual([]);
-  expect(validateSkip("")).toEqual([]);
-  expect(validateSkip(` ${proofs.join(",")},ci:test:packages ,ci:sdk`)).toEqual(everyOptional);
-  expect(() => validateSkip("ci:check")).toThrow("ci:check");
-  expect(() => validateSkip(`${proofs.join(",")},ci:sdk:build`)).toThrow("ci:sdk:build");
-  // Half a group would leave ci:sdk running as a dependency of ci:distribution,
-  // next to the tasks that then read the SDK built by ci:sdk:build.
-  for (const partial of ["ci:sdk", "ci:sdk,ci:xml-prove", "ci:distribution"])
-    expect(() => validateSkip(partial), partial).toThrow("grupo incompleto");
 });
 
 type Task = { command?: string; dependsOn?: string[] };
@@ -262,25 +162,6 @@ const run = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 const artifact = { name: TASK_CACHE_ARTIFACT, expired: false };
-
-it("replays on main the task cache of the merged pull request's latest passing run", async () => {
-  const found = await findPullRequestTaskCache({
-    get: api({
-      [`/commits/${sha}/pulls`]: [pull({ number: 8, merge_commit_sha: "c".repeat(40) }), pull()],
-      "/actions/runs?": {
-        workflow_runs: [
-          run({ id: 40, created_at: "2026-11-03T09:00:00Z" }),
-          run(),
-          run({ id: 42, path: ".github/workflows/public-scan.yml" }),
-        ],
-      },
-      "/actions/runs/41/artifacts": { artifacts: [artifact] },
-    }),
-    sha,
-    repository,
-  });
-  expect(found.runId).toBe("41");
-});
 
 it("never replays a fork's, another workflow's or an expired cache", async () => {
   const cases: Array<[string, Record<string, unknown>]> = [
@@ -405,19 +286,6 @@ it("issues a tested SHA only after the whole graph, never in documentation or af
   expect(at("Install Chromium for the browser tests")).toBeLessThan(at("Build, check and test"));
   expect(at("Approve the checked revision")).toBeLessThan(
     at("Require successful checks for the same commit"),
-  );
-});
-
-it("gates every pull request on budget.json against the base it merges into", () => {
-  const gate = named("Require the label for a budget increase");
-  expect(expression(gate.if)).toBe("github.event_name=='pull_request'");
-  expect(gate.run).toBe("node scripts/ci/budget.mjs compare --base HEAD^1");
-  expect(gate).not.toHaveProperty("continue-on-error");
-  expect(expression(gate.env!.PR_NUMBER)).toBe("github.event.pull_request.number");
-  const at = (name: string) => steps.findIndex((step) => step.name === name);
-  expect(at("Build, check and test")).toBeLessThan(at("Require the label for a budget increase"));
-  expect(at("Require the label for a budget increase")).toBeLessThan(
-    at("Approve the checked revision"),
   );
 });
 

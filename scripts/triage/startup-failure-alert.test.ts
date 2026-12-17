@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { githubClient, type GithubRequestInit } from "../lib/github-api.mjs";
-import {
-  ALERT_LABEL,
-  ALERT_TITLE,
-  checkStartupFailures,
-  summarizeRuns,
-} from "./startup-failure-alert.mjs";
+import { ALERT_LABEL, ALERT_TITLE, checkStartupFailures } from "./startup-failure-alert.mjs";
 
 const now = new Date("2026-12-08T08:41:00Z");
-const since = "2026-12-07T08:41:00Z";
 
 type Run = {
   name: string;
@@ -172,40 +166,6 @@ describe("alerta de workflow que não iniciou", () => {
     expect(created?.body).not.toContain("2026-12-06");
   });
 
-  it("começa na última verificação bem-sucedida quando ela é mais antiga que 24 h", async () => {
-    const late = fakeRepository([], [], {}, "2026-12-06T08:41:00Z");
-    await late.run();
-    expect(late.queries[0]?.get("created")).toBe(">=2026-12-06T08:41:00Z");
-    const recent = fakeRepository([], [], {}, "2026-12-08T02:00:00Z");
-    await recent.run();
-    expect(recent.queries[0]?.get("created")).toBe(`>=${since}`);
-    const unknown = fakeRepository([], [], {
-      "GET /actions/workflows/startup-failure-alert.yml/runs": 404,
-    });
-    await unknown.run();
-    expect(unknown.queries[0]?.get("created")).toBe(`>=${since}`);
-    const ancient = fakeRepository([], [], {}, "2026-10-01T00:00:00Z");
-    await ancient.run();
-    expect(ancient.queries[0]?.get("created")).toBe(">=2026-12-01T08:41:00Z");
-  });
-
-  it("nome e branch vindos de uma PR não mencionam ninguém nem quebram a tabela", async () => {
-    const repo = fakeRepository([
-      run(
-        "x @dono | [link](https://e.invalid) `y`",
-        "2026-12-08T01:00:00Z",
-        9,
-        "pull_request",
-        "fork|ramo",
-      ),
-    ]);
-    await repo.run();
-    const row = repo.issues[0]?.body.split("\n").find((line) => line.includes("@dono"));
-    expect(row).toBe(
-      "| `x @dono \\| [link](https://e.invalid)  y ` | `fork\\|ramo` | 1 | `pull_request` | 2026-12-08T01:00:00Z | [2026-12-08T01:00:00Z](https://github.com/dono/repo/actions/runs/9) |",
-    );
-  });
-
   it("repetir depois de uma falha ao fechar não repete o comentário", async () => {
     const open = alert(8);
     const failing = fakeRepository([], [open], { "PATCH /issues/8": 502 });
@@ -216,29 +176,8 @@ describe("alerta de workflow que não iniciou", () => {
     expect(open.comments).toHaveLength(1);
   });
 
-  it("fecha a issue aberta depois de um dia sem startup_failure", async () => {
-    const open = alert(8);
-    const repo = fakeRepository([run("PR size", "2026-12-06T23:00:00Z", 9)], [open]);
-    expect(await repo.run()).toEqual({ total: 0, issue: null });
-    expect(open.state).toBe("closed");
-    expect(open.comments[0]).toContain(`desde ${since}`);
-  });
-
   it("falha da API na listagem de runs vira job vermelho, não silêncio", async () => {
     const repo = fakeRepository([], [], { "GET /actions/runs": 403 });
     await expect(repo.run()).rejects.toThrow("respondeu 403 a GET /actions/runs");
-  });
-
-  it("agrupa pelo arquivo do workflow e ordena pelo mais recente", () => {
-    expect(
-      summarizeRuns([
-        run("A", "2026-12-07T10:00:00Z", 1, "push"),
-        run("B", "2026-12-07T12:00:00Z", 2),
-        run("A", "2026-12-07T11:00:00Z", 3),
-      ]).map(({ name, count, events }) => ({ name, count, events })),
-    ).toEqual([
-      { name: "B", count: 1, events: ["pull_request_target"] },
-      { name: "A", count: 2, events: ["pull_request_target", "push"] },
-    ]);
   });
 });

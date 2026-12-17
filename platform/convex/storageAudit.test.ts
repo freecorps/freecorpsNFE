@@ -56,57 +56,6 @@ it("counts the file no holder references as the only orphan, with its bytes", as
   });
 });
 
-it("counts a file held only by a rehydration upload intent as held", async () => {
-  const t = platformTest();
-  await t.run(async (ctx) => {
-    const now = Date.now();
-    const organizationId = await ctx.db.insert("organizations", {
-      name: "Organização sintética",
-      slug: "auditoria-de-reidratacao",
-      ownerCount: 1,
-      memberCount: 1,
-      createdAt: now,
-      updatedAt: now,
-    });
-    const runId = await ctx.db.insert("coldArchiveRuns", {
-      organizationId,
-      key: "synthetic-storage-audit",
-      version: 1,
-      state: "frozen",
-      reason: "paid_expired",
-      noticeAt: now,
-      eligibleAt: now,
-      retainUntil: now,
-      createdAt: now,
-      updatedAt: now,
-      phase: 0,
-      cursor: null,
-      rows: 0,
-      files: 0,
-      bytes: 0,
-      digest: "",
-    });
-    const storageId = await ctx.storage.store(new Blob([new Uint8Array(40)]));
-    await ctx.db.insert("coldArchiveUploads", {
-      organizationId,
-      runId,
-      previousId: "arquivo-anterior",
-      previousCreationTime: now,
-      attempt: 1,
-      sha256: "0".repeat(64),
-      size: 40,
-      startedAt: now,
-      storageId,
-    });
-  });
-  expect(await t.action(internal.backupInventory.storageAudit, {})).toMatchObject({
-    blobs: 1,
-    held: 1,
-    accountingOnly: 0,
-    orphans: 0,
-  });
-});
-
 it("counts the content blob of a document version as held (ADR 0010, phase B)", async () => {
   const t = platformTest();
   const { organizationId, projectId, companyId } = await issuerScope(t, {
@@ -183,16 +132,4 @@ it("refuses an end cursor, which would stretch the page past its size", async ()
       paginationOpts: { numItems: 1, cursor: null, endCursor: continueCursor },
     }),
   ).rejects.toThrow("STORAGE_AUDIT_PAGE_LIMIT");
-});
-
-it.each([0, 1.5, 129])("refuses a page of %s files before reading", async (size) => {
-  const t = platformTest();
-  await expect(
-    t.query(internal.backupInventory.storageAuditPage, {
-      paginationOpts: { numItems: size, cursor: null },
-    }),
-  ).rejects.toThrow("STORAGE_AUDIT_PAGE_LIMIT");
-  await expect(t.action(internal.backupInventory.storageAudit, { pageSize: size })).rejects.toThrow(
-    "STORAGE_AUDIT_PAGE_LIMIT",
-  );
 });

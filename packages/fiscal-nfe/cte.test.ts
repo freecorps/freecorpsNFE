@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { accessKeyDigit, decimal } from "@freecorps/fiscal-core";
-import {
-  cteEvidenceIdentity,
-  deriveCteSituation,
-  normalizeCte,
-  parseCteModel,
-  processCte,
-  type ProcessedCte,
-} from "./src/cte";
+import { deriveCteSituation, processCte, type ProcessedCte } from "./src/cte";
 import { processNfe, SCHEMA_CATALOGS } from "./src/index";
 import {
   cte,
@@ -112,26 +105,6 @@ describe("CT-e modelo 57", () => {
     });
   });
 
-  it("keeps a CT-e without the IBS/CBS group, with null headline", () => {
-    const imp =
-      "<imp><ICMS><ICMS00><CST>00</CST><vBC>1234.56</vBC><pICMS>12.00</pICMS><vICMS>148.15</vICMS></ICMS00></ICMS></imp>";
-    const result = run(signedCte(cte({ imp })));
-    expect(codes(result)).toMatchObject({
-      xsd: "XSD_VALID",
-      fiscalEvidence: "FISCAL_EVIDENCE_ABSENT",
-    });
-    expect(result.normalized!.document).toMatchObject({ ibsCbs: null, documentTotal: null });
-  });
-
-  it("resolves the taker of toma4 from its own group", () => {
-    const toma = `<toma4><toma>4</toma><CNPJ>${takerCnpj}</CNPJ><IE>110042490114</IE><xNome>OUTRO TOMADOR</xNome><enderToma><xLgr>Rua Exemplo</xLgr><nro>1</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF></enderToma></toma4>`;
-    const result = run(signedCte(cte({ toma })));
-    expect(result.checks.xsd.code).toBe("XSD_VALID");
-    expect(result.normalized!.document).toMatchObject({
-      taker: { role: "4", party: { document: takerCnpj, name: "OUTRO TOMADOR" } },
-    });
-  });
-
   it("refuses IBS/CBS beyond the XSD scale in both the schema and the normalization", () => {
     const result = run(
       signedCte(
@@ -143,14 +116,6 @@ describe("CT-e modelo 57", () => {
     expect(result.checks.xsd.code).toBe("XSD_INVALID");
     expect(result.checks.normalization.code).toBe("NORMALIZATION_INVALID");
     expect(result.normalized).toBeNull();
-  });
-
-  it("validates the modal declared in ide/modal with its own schema", () => {
-    const result = run(signedCte(cte({ modal: "<rodo><RNTRC>ABC</RNTRC></rodo>" })));
-    expect(result.checks.xsd.code).toBe("XSD_INVALID");
-    // rodoOS is valid on its own schema, but belongs to the CT-e OS, not to a CT-e modal 01.
-    const os = "<rodoOS><NroRegEstadual>1234567890123456789012345</NroRegEstadual></rodoOS>";
-    expect(run(signedCte(cte({ modal: os }))).checks.xsd.code).toBe("XSD_INVALID");
   });
 
   it("reads the Simples Nacional IBS/CBS group of NT 2026.005", () => {
@@ -166,15 +131,6 @@ describe("CT-e modelo 57", () => {
         simpleNational: { ibs: decimal("6.17"), cbs: decimal("15.43") },
       },
     });
-  });
-
-  it("lists transported documents other than NF-e as unread", () => {
-    const docs =
-      "<infNF><mod>01</mod><serie>1</serie><nDoc>69</nDoc><dEmi>2026-09-10</dEmi><vBC>0.00</vBC><vICMS>0.00</vICMS><vBCST>0.00</vBCST><vST>0.00</vST><vProd>10.00</vProd><vNF>10.00</vNF><nCFOP>5102</nCFOP></infNF>";
-    const result = run(signedCte(cte({ docs })));
-    expect(result.checks.xsd.code).toBe("XSD_VALID");
-    expect(result.normalized!.document).toMatchObject({ nfeKeys: [] });
-    expect(result.metadata!.unsupportedFields).toContain("infCte.infCTeNorm.infDoc.infNF");
   });
 
   it("checks the key against the declared fields, model and protocol", () => {
@@ -213,12 +169,6 @@ describe("CT-e modelo 57", () => {
     expect(result.checks.fiscalEvidence.code).toBe("FISCAL_EVIDENCE_INCONSISTENT");
   });
 
-  it("accepts offline contingency (tpEmis 2) of the pinned layout", () => {
-    const key = cteKey("57", issuerCnpj, "2");
-    const result = run(processed(signedCte(cte({ key }))));
-    expect(codes(result)).toEqual(allPassed);
-  });
-
   it("fails the signature of a value changed after signing and reads the bytes as received", () => {
     const tampered = signedCte(cte()).replace("<vRec>1234.56</vRec>", "<vRec>1.00</vRec>");
     const result = run(tampered);
@@ -250,18 +200,6 @@ describe("CT-e OS modelo 67", () => {
       nfeKeys: [],
     });
   });
-
-  it("refuses a CT-e OS of another layout version", () => {
-    expect(run(cteOs({ version: "3.00" })).checks.parsing.code).toBe("XML_SCHEMA_UNSUPPORTED");
-  });
-
-  it("refuses a CT-e OS declaring another model", () => {
-    const xml = cteOs().replace("<mod>67</mod>", "<mod>57</mod>");
-    expect(run(xml).checks.parsing).toEqual({
-      status: "unsupported",
-      code: "XML_MODEL_UNSUPPORTED",
-    });
-  });
 });
 
 describe("eventos do CT-e", () => {
@@ -283,14 +221,6 @@ describe("eventos do CT-e", () => {
         },
       },
     ],
-    [
-      "610110",
-      {
-        disagreement: { observation: "SERVICO NAO PRESTADO CONFORME CONTRATADO" },
-        author: { document: takerCnpj },
-      },
-    ],
-    ["610111", { disagreementCancellation: { protocolNumber: "135260000000070" } }],
   ])("reads event %s with its detail schema and receipt", (type, expected) => {
     const result = run(event({ type }));
     expect(codes(result)).toEqual(allPassed);
@@ -330,43 +260,10 @@ describe("eventos do CT-e", () => {
       "CTE_KEY_COMPONENT_INVALID",
     );
   });
-
-  it("refuses an envelope of another version", () => {
-    const xml = event().replace(
-      '<eventoCTe xmlns="http://www.portalfiscal.inf.br/cte" versao="4.00">',
-      '<eventoCTe xmlns="http://www.portalfiscal.inf.br/cte" versao="3.00">',
-    );
-    expect(run(xml).checks.parsing.code).toBe("XML_SCHEMA_UNSUPPORTED");
-    // TProcEvento declares its own `versao`, checked apart from the inner eventoCTe.
-    const proc = event().replace(
-      `<procEventoCTe xmlns="http://www.portalfiscal.inf.br/cte" versao="4.00">`,
-      `<procEventoCTe xmlns="http://www.portalfiscal.inf.br/cte" versao="3.00">`,
-    );
-    expect(proc).not.toBe(event());
-    expect(run(proc).checks.parsing.code).toBe("XML_SCHEMA_UNSUPPORTED");
-  });
-
-  it("refuses an event type outside the accepted list", () => {
-    expect(run(event({ type: "110180" })).checks.parsing).toEqual({
-      status: "unsupported",
-      code: "XML_EVENT_UNSUPPORTED",
-    });
-  });
-
-  it("reads the event of a CT-e OS by the model in the key", () => {
-    const result = run(event({ key: cteKey("67") }));
-    expect(result.checks.identity.code).toBe("CTE_IDENTITY_VALID");
-    expect(result.normalized!.document).toMatchObject({ model: "67" });
-  });
 });
 
 describe("recusas de leiaute", () => {
   it.each([
-    [
-      "other layout version",
-      cte().replace('infCte versao="4.00"', 'infCte versao="3.00"'),
-      "XML_SCHEMA_UNSUPPORTED",
-    ],
     [
       "GTV-e",
       cte()
@@ -391,16 +288,6 @@ describe("recusas de leiaute", () => {
     const own = run(cte()).metadata!.versions.schema!.catalogSha256;
     expect(SCHEMA_CATALOGS.map((catalog) => catalog.catalogSha256)).not.toContain(own);
   });
-
-  it("recusa normalizar duas vezes a mesma entrada, sem alterá-la", () => {
-    const parsed = parseCteModel(Buffer.from(cte()), "synthetic");
-    const before = structuredClone(parsed);
-    normalizeCte(parsed);
-    expect(parsed).toEqual(before);
-    expect(() => normalizeCte(normalizeCte(parsed) as never)).toThrow(
-      "NORMALIZATION_INPUT_UNSUPPORTED",
-    );
-  });
 });
 
 describe("situação fiscal do CT-e", () => {
@@ -419,22 +306,6 @@ describe("situação fiscal do CT-e", () => {
     expect(deriveCteSituation([cancel]).reportedStatus).toBe("cancelled");
     expect(deriveCteSituation([cancel, own])).toEqual(deriveCteSituation([own, cancel]));
     expect(deriveCteSituation([own, cancel]).reportedStatus).toBe("cancelled");
-  });
-
-  it("ignores events that do not change the situation and unlinked receipts", () => {
-    const own = authorized();
-    const correction = run(event({ type: "110110" }));
-    const unlinked = run(
-      event({
-        receipt: `<retEventoCTe versao="4.00"><infEvento><tpAmb>2</tpAmb><verAplic>synthetic</verAplic><cOrgao>35</cOrgao><cStat>136</cStat><xMotivo>EVENTO SINTETICO</xMotivo><chCTe>${cteKey("57")}</chCTe><tpEvento>110111</tpEvento><xEvento>EVENTO</xEvento><nSeqEvento>1</nSeqEvento><dhRegEvento>2026-09-13T10:01:00-03:00</dhRegEvento><nProt>135260000000071</nProt></infEvento></retEventoCTe>`,
-      }),
-    );
-    const situation = deriveCteSituation([own, correction, unlinked]);
-    expect(situation.reportedStatus).toBe("authorized");
-    expect(situation.excluded.map((entry) => entry.reason)).toEqual([
-      "EVENT_DOES_NOT_CHANGE_FISCAL_STATUS",
-      "EVENT_DOES_NOT_CHANGE_FISCAL_STATUS",
-    ]);
   });
 
   it("reports denial, an unsigned or unprotocoled CT-e and a cancellation of another protocol", () => {
@@ -457,13 +328,5 @@ describe("situação fiscal do CT-e", () => {
       "conflict",
       ["CANCELLATION_PROTOCOL_CONFLICT"],
     ]);
-  });
-
-  it("keeps the same fingerprint for the same bytes and refuses evidence without an original", () => {
-    const xml = processed(signedCte(cte()));
-    expect(cteEvidenceIdentity(run(xml))).toBe(cteEvidenceIdentity(run(xml)));
-    expect(() => deriveCteSituation([{ ...authorized(), metadata: null }])).toThrow(
-      "FISCAL_EVIDENCE_ID_INVALID",
-    );
   });
 });

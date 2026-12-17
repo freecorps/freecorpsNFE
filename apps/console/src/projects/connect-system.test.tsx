@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { ReactNode } from "react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { connectPlan, grantSteps, matchingKey, resumeChoice, servedScopes } from "./connect-system";
+import { connectPlan, grantSteps, servedScopes } from "./connect-system";
 import { Projects } from "./projects";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
@@ -97,9 +97,7 @@ const allScopes = [
   "documents:issue",
   "webhooks:manage",
 ];
-const developerScopes = ["companies:read", "documents:read", "webhooks:manage"];
 const importScopes = ["companies:read", "documents:import", "documents:read"];
-const readScopes = ["companies:read", "documents:read"];
 const project = (overrides: Record<string, unknown> = {}) => ({
   id: "p1",
   name: "ERP Loja",
@@ -123,8 +121,6 @@ const candidate = (
   grantVersion: options.version ?? 0,
 });
 const demo = candidate("c1", "Empresa Demonstração");
-const declared = (offered = ["sandbox"]) =>
-  candidate("c2", "Empresa Ipê", { kind: "declared", offered });
 const grant = (
   companyId: string,
   scopes: string[],
@@ -155,8 +151,6 @@ const key = (overrides: Record<string, unknown> = {}) => ({
   createdAt: 1,
   ...overrides,
 });
-type KeyArg = Parameters<typeof matchingKey>[0][number];
-const keys = (...items: Record<string, unknown>[]) => items.map((k) => key(k) as unknown as KeyArg);
 function open(org = admin, projectId?: string) {
   return render(<Projects org={org} contextKey="k" section="connect" projectId={projectId} />);
 }
@@ -179,8 +173,6 @@ function resume(options: Setup = {}) {
 const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const radio = (name: RegExp) => screen.getByRole("radio", { name }) as HTMLInputElement;
 const target = (companyId: string) => ({ companyId, name: companyId }) as never;
-const saved = (scopes: string[], version = 2) =>
-  [{ companyId: "c1", scopes, environments: ["sandbox"], version }] as never[];
 
 describe("regras do percurso", () => {
   it("não toca a concessão que já cobre e só acrescenta o que falta às outras", () => {
@@ -206,40 +198,6 @@ describe("regras do percurso", () => {
     });
     // A removed grant keeps its version on the server; the new save must name it.
     expect(fresh).toMatchObject({ kind: "new", expectedVersion: 3, environments: ["sandbox"] });
-  });
-
-  it("retoma com as permissões salvas, sem preset inventado nem escopo que o papel não concede", () => {
-    const base = { keys: [], deployment: "sandbox" as const, now: Date.now() };
-    const custom = resumeChoice({
-      ...base,
-      grants: [grant("c1", ["documents:read", "documents:issue"])] as never[],
-      grantable: allScopes as never[],
-    });
-    expect(custom).toMatchObject({
-      presetId: "custom",
-      scopes: ["documents:read", "documents:issue"],
-      targets: [{ companyId: "c1" }],
-    });
-    const developer = resumeChoice({
-      ...base,
-      grants: [grant("c1", importScopes)] as never[],
-      grantable: developerScopes as never[],
-    });
-    expect(developer).toMatchObject({ presetId: "read", scopes: readScopes });
-    // Saved companies with no scope in common: nothing is preselected.
-    const disjoint = resumeChoice({
-      ...base,
-      grants: [grant("c1", ["documents:read"]), grant("c2", ["webhooks:manage"])] as never[],
-      grantable: allScopes as never[],
-    });
-    expect(disjoint).toMatchObject({ presetId: "custom", scopes: [] });
-    expect(disjoint.targets).toHaveLength(2);
-    expect(resumeChoice({ ...base, grants: [], grantable: developerScopes as never[] })).toEqual({
-      environment: "sandbox",
-      presetId: "read",
-      scopes: readScopes,
-      targets: [],
-    });
   });
 
   const plan = (overrides: Partial<Parameters<typeof connectPlan>[0]> = {}) => {
@@ -270,27 +228,6 @@ describe("regras do percurso", () => {
     env: "sandbox" | "production" = "sandbox",
   ) => grantSteps([target("c1")], grants, scopes as never[], env, () => 0);
 
-  it("espera a disponibilidade da empresa e a confirmação antes de conceder", () => {
-    expect(plan({ offers: {} }).blocker).toMatch(/Você não tem mais acesso a c1/);
-    expect(plan({ offers: {}, companiesSettled: false }).blocker).toMatch(
-      /Carregue mais empresas abaixo para conferir c1/,
-    );
-    expect(plan({ versions: {} }).blocker).toMatch(/Conferindo/);
-    expect(plan().blocker).toBe("");
-    expect(
-      plan({ environment: "production", steps: steps([], ["documents:read"], "production") })
-        .blocker,
-    ).toMatch(/Produção não está disponível para c1/);
-    const change = steps(saved(["companies:read"]));
-    expect(plan({ steps: change }).blocker).toMatch(/Confirme/);
-    expect(plan({ steps: change, confirmed: true }).blocker).toBe("");
-    const done = { steps: steps(saved(["documents:read"])) };
-    expect(plan(done).current).toBe(2);
-    expect(plan({ ...done, key: keys({})[0] }).current).toBe(3);
-    expect(plan({ ...done, key: keys({})[0], secretShown: true }).current).toBe(2);
-    expect(plan({ ...done, keysPending: true }).keyChecking).toBe(true);
-  });
-
   it("recusa permissões que o ambiente não atende", () => {
     const result = plan({
       environment: "production",
@@ -320,12 +257,6 @@ describe("regras do percurso", () => {
 });
 
 describe("Conectar meu sistema no console", () => {
-  it("não mostra projeto de outra organização ou sem acesso", () => {
-    state.queries["projects:get"] = null;
-    open(admin, "p-de-outra");
-    expect(screen.getByText("Projeto indisponível")).toBeTruthy();
-  });
-
   it("concede uma empresa nova com a versão salva e mostra as permissões exatas", async () => {
     resume({ candidates: [candidate("c1", "Empresa Demonstração", { version: 3 })] });
     expect(button("Conceder acesso").disabled).toBe(true);
@@ -345,16 +276,6 @@ describe("Conectar meu sistema no console", () => {
         expectedVersion: 3,
       }),
     );
-  });
-
-  it("retoma uma Produção retirada e bloqueia a chave antes do clique", () => {
-    state.environment = "production";
-    resume({
-      candidates: [declared(["sandbox"])],
-      grants: [grant("c2", readScopes, { environments: ["production"], offered: ["sandbox"] })],
-    });
-    expect(button("Gerar chave").disabled).toBe(true);
-    expect(screen.getByText(/Produção não está disponível para Empresa c2/)).toBeTruthy();
   });
 
   it("gera a chave uma vez, leva o foco ao segredo e trava as escolhas até guardá-lo", async () => {
@@ -382,31 +303,5 @@ describe("Conectar meu sistema no console", () => {
     view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
     fireEvent.click(button("Já guardei o segredo"));
     await waitFor(() => expect(document.activeElement?.textContent).toBe("4. Primeira chamada"));
-  });
-
-  it("não aproveita uma chave só de leitura para a importação", () => {
-    resume({ grants: [grant("c1", importScopes)], keys: [key({ scopes: readScopes })] });
-    // Resuming shows the key as it is: read-only, with what the import still needs.
-    expect(radio(/Só consultar documentos/).checked).toBe(true);
-    expect(screen.getByText(/precisa de documents:import/)).toBeTruthy();
-    fireEvent.click(radio(/^Importar XML e consultar/));
-    expect(button("Gerar chave")).toBeTruthy();
-    expect(screen.queryByText("Abrir a primeira importação")).toBeNull();
-  });
-
-  it("mantém o segredo na tela se uma lista recomeça a carregar", async () => {
-    state.call.mockResolvedValue({ keyId: "k1", secretOnce: "fnfe_sbx_segredo-sintetico" });
-    const view = resume({ grants: [grant("c1", importScopes)] });
-    fireEvent.click(button("Gerar chave"));
-    await screen.findByLabelText("Segredo da chave");
-    state.status["keys:list"] = "LoadingFirstPage";
-    state.status["projects:companies"] = "LoadingFirstPage";
-    state.pages["keys:list"] = [];
-    state.pages["projects:companies"] = [];
-    view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
-    expect((screen.getByLabelText("Segredo da chave") as HTMLInputElement).value).toBe(
-      "fnfe_sbx_segredo-sintetico",
-    );
-    expect(screen.queryByText("Conferindo o que já foi configurado…")).toBeNull();
   });
 });

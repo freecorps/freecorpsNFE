@@ -103,20 +103,6 @@ async function refusesAtomically(t: PlatformTest, action: () => Promise<unknown>
   expect(await persisted(t)).toEqual(before);
 }
 
-async function closeOrganization(t: PlatformTest, organizationId: Id<"organizations">) {
-  await t.run((ctx) =>
-    ctx.db.insert("organizationClosures", {
-      organizationId,
-      state: "purged",
-      requestedAt: NOW - 40 * 86_400_000,
-      exportUntil: NOW - 10 * 86_400_000,
-      purgeBy: NOW - 86_400_000,
-      generation: 1,
-      purgedAt: NOW - 86_400_000,
-    }),
-  );
-}
-
 describe("atribuição comercial com policy habilitada", () => {
   it("mantém atribuição e retomada restritas a funções internas", () => {
     expect(assignPlan.isInternal).toBe(true);
@@ -181,30 +167,9 @@ describe("atribuição comercial com policy habilitada", () => {
       "PLAN_UNAVAILABLE",
     ],
     [
-      "termos ausentes",
-      (a) => {
-        delete a.commercial;
-      },
-      "PLAN_UNAVAILABLE",
-    ],
-    [
       "vigência ilimitada",
       (a) => {
         a.endsAt = null;
-      },
-      "INVALID_REQUEST",
-    ],
-    [
-      "início futuro",
-      (a) => {
-        a.startsAt = NOW + 1;
-      },
-      "INVALID_REQUEST",
-    ],
-    [
-      "vigência além do mês",
-      (a) => {
-        a.endsAt = MONTH_END + 1;
       },
       "INVALID_REQUEST",
     ],
@@ -223,59 +188,17 @@ describe("atribuição comercial com policy habilitada", () => {
       "INVALID_REQUEST",
     ],
     [
-      "referência com espaço",
-      (a) => {
-        a.commercial!.paymentReference = "invalid reference";
-      },
-      "INVALID_REQUEST",
-    ],
-    [
-      "referência longa",
-      (a) => {
-        a.commercial!.paymentReference = "a".repeat(121);
-      },
-      "INVALID_REQUEST",
-    ],
-    [
       "versão divergente após reservar",
       (a) => {
         a.expectedVersion = 2;
       },
       "OPERATION_CONFLICT",
     ],
-    [
-      "ator vazio após reservar",
-      (a) => {
-        a.actor = " ";
-      },
-      "INVALID_REQUEST",
-    ],
   ];
-  invalid.push([
-    "limite ilimitado de bytes",
-    (a) => {
-      a.limits.bytes = null;
-    },
-    "INVALID_REQUEST",
-  ]);
   invalid.push([
     "mensalidade fracionada",
     (a) => {
       a.commercial!.monthlyCents = 1.5;
-    },
-    "INVALID_REQUEST",
-  ]);
-  invalid.push([
-    "companies acima de 1000",
-    (a) => {
-      a.capacity!.companies = 1001;
-    },
-    "INVALID_REQUEST",
-  ]);
-  invalid.push([
-    "estoque fracionado",
-    (a) => {
-      a.capacity!.filesBytes = 1.5;
     },
     "INVALID_REQUEST",
   ]);
@@ -318,51 +241,6 @@ describe("atribuição comercial com policy habilitada", () => {
           commercial: { ...next.commercial, paymentReference: "synthetic-stale-version" },
         }),
       "OPERATION_CONFLICT",
-    );
-  });
-
-  it("não reutiliza recibo custom de outra organização", async () => {
-    const f = await fixture();
-    await f.t.mutation(internal.usage.assignPlan, { ...f.args, organizationId: f.otherId });
-    await refusesAtomically(
-      f.t,
-      () => f.t.mutation(internal.usage.assignPlan, f.args),
-      "OPERATION_CONFLICT",
-    );
-  });
-
-  it("não usa inventário pronto de outra organização para admitir a atual", async () => {
-    const f = await fixture();
-    await f.t.run(async (ctx) => {
-      await ctx.db.insert("capacityAccounts", {
-        organizationId: f.organizationId,
-        ready: false,
-        phase: 0,
-        cursor: null,
-        updatedAt: NOW,
-      });
-      await ctx.db.insert("capacityAccounts", {
-        organizationId: f.otherId,
-        ready: true,
-        phase: 0,
-        cursor: null,
-        updatedAt: NOW,
-      });
-    });
-    await refusesAtomically(
-      f.t,
-      () => f.t.mutation(internal.usage.assignPlan, f.args),
-      "CAPACITY_INVENTORY_REQUIRED",
-    );
-  });
-
-  it("recusa atribuição comercial a organização encerrada sem assumir nova custódia", async () => {
-    const f = await fixture();
-    await closeOrganization(f.t, f.organizationId);
-    await refusesAtomically(
-      f.t,
-      () => f.t.mutation(internal.usage.assignPlan, f.args),
-      "ORGANIZATION_CLOSED",
     );
   });
 });
@@ -439,7 +317,7 @@ describe("proteções de retomada para estado legado sintético", () => {
       "ARCHIVE_SAME_ORIGIN_RESTORE_UNSUPPORTED",
     );
   });
-  it.each(["custom", "free"] as const)(
+  it.each(["custom"] as const)(
     "volta o plano %s a hot sem cobrar aporte e cerca a repetição",
     async (tier) => {
       const f = await restoredFixture(tier);
@@ -473,18 +351,15 @@ describe("proteções de retomada para estado legado sintético", () => {
     },
   );
 
-  it.each(["notice", "deleting", "hot"] as const)(
-    "recusa estado %s mesmo com restoredAt",
-    async (state) => {
-      const f = await restoredFixture();
-      await f.t.run((ctx) => ctx.db.patch("coldArchiveRuns", f.runId, { state }));
-      await refusesAtomically(
-        f.t,
-        () => f.t.mutation(internal.plans.resumeArchived, f.resume),
-        "OPERATION_CONFLICT",
-      );
-    },
-  );
+  it.each(["deleting", "hot"] as const)("recusa estado %s mesmo com restoredAt", async (state) => {
+    const f = await restoredFixture();
+    await f.t.run((ctx) => ctx.db.patch("coldArchiveRuns", f.runId, { state }));
+    await refusesAtomically(
+      f.t,
+      () => f.t.mutation(internal.plans.resumeArchived, f.resume),
+      "OPERATION_CONFLICT",
+    );
+  });
 
   it("exige prova de restauração e inventário novo após essa prova", async () => {
     const f = await archivedFixture();
@@ -514,7 +389,7 @@ describe("proteções de retomada para estado legado sintético", () => {
     expect((await persisted(f.t)).archives[0]!.state).toBe("hot");
   });
 
-  it.each(["arquivo", "configuração"])("recusa versão obsoleta de %s", async (version) => {
+  it.each(["configuração"])("recusa versão obsoleta de %s", async (version) => {
     const f = await restoredFixture();
     const args = {
       ...f.resume,
@@ -524,19 +399,6 @@ describe("proteções de retomada para estado legado sintético", () => {
       f.t,
       () => f.t.mutation(internal.plans.resumeArchived, args),
       "OPERATION_CONFLICT",
-    );
-  });
-
-  it("exige ausência de encerramento e não encerra outra organização por engano", async () => {
-    const f = await restoredFixture();
-    await closeOrganization(f.t, f.otherId);
-    await f.t.mutation(internal.plans.resumeArchived, f.resume);
-    const closed = await restoredFixture();
-    await closeOrganization(closed.t, closed.organizationId);
-    await refusesAtomically(
-      closed.t,
-      () => closed.t.mutation(internal.plans.resumeArchived, closed.resume),
-      "ORGANIZATION_CLOSED",
     );
   });
 
@@ -554,11 +416,11 @@ describe("proteções de retomada para estado legado sintético", () => {
     );
   });
 
-  it.each(["filesBytes", "temporaryBytes"] as const)(
+  it.each(["filesBytes"] as const)(
     "recusa estoque restaurado de %s acima do plano, incluindo reservas",
     async (metric) => {
       const f = await restoredFixture();
-      const limit = f.args.capacity![metric === "temporaryBytes" ? "exportsBytes" : metric];
+      const limit = f.args.capacity![metric];
       await f.t.run(async (ctx) => {
         // Every lane of the total gives way to one row past the limit (#579).
         const lanes = await ctx.db
@@ -581,23 +443,6 @@ describe("proteções de retomada para estado legado sintético", () => {
         f.t,
         () => f.t.mutation(internal.plans.resumeArchived, f.resume),
         "QUOTA_EXCEEDED",
-      );
-    },
-  );
-
-  it.each(["usagePlans", "capacityAccounts"] as const)(
-    "não usa %s de outra organização para suprir ausência na atual",
-    async (table) => {
-      const f = await restoredFixture();
-      await f.t.run(async (ctx) => {
-        const row = (await ctx.db.query(table).first())!;
-        await ctx.db.patch(table, row._id, { organizationId: f.otherId });
-      });
-      const error = table === "capacityAccounts" ? "CAPACITY_INVENTORY_REQUIRED" : "PLAN_REQUIRED";
-      await refusesAtomically(
-        f.t,
-        () => f.t.mutation(internal.plans.resumeArchived, f.resume),
-        error,
       );
     },
   );

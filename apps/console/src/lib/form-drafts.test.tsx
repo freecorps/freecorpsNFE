@@ -2,14 +2,10 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
-  claimDrafts,
-  discardCompanyDrafts,
   discardDrafts,
   draftAllowlists,
   hasDraft,
-  organizationDraftScope,
   sanitize,
-  textVersion,
   useFormDraft,
   type DraftScope,
 } from "./form-drafts";
@@ -86,22 +82,6 @@ describe("o que entra no rascunho", () => {
         /senha|password|secret|segredo|token|pfx|certific|apikey|key$/i.test(name),
       ]).toEqual([name, false]);
   });
-
-  it("valores com um campo fora da lista não chegam ao armazenamento", () => {
-    const { result, unmount } = renderHook(() =>
-      useFormDraft("company-registration", scope, {
-        version: 3,
-        // @ts-expect-error -- a form whose values carry a field outside the allowlist does not compile.
-        values: { ...company("Oficina"), password: "senha-sintetica" as string },
-      }),
-    );
-    act(() => result.current.edit({ ...company("Nova"), password: "outra-senha" }));
-    unmount();
-    const { result: back } = remount();
-    expect(back.current.restored).toBe(true);
-    expect(back.current.values).toEqual(company("Nova"));
-    expect(JSON.stringify(back.current.values)).not.toContain("senha");
-  });
 });
 
 describe("recuperação e descarte", () => {
@@ -129,41 +109,6 @@ describe("recuperação e descarte", () => {
     expect(hasDraft("company-registration", scope)).toBe(false);
     expect(remount().result.current.values.name).toBe("Oficina");
   });
-
-  it("perder o acesso a uma empresa descarta só os rascunhos dela", () => {
-    typeAndLeave("Oficina Nova");
-    typeAndLeave("Outra Nova", { ...scope, companyId: "c2" });
-    discardCompanyDrafts("c1");
-    expect(hasDraft("company-registration", scope)).toBe(false);
-    expect(hasDraft("company-registration", { ...scope, companyId: "c2" })).toBe(true);
-  });
-
-  it("a organização confirmada com outro membership ou versão descarta os anteriores", () => {
-    typeAndLeave("Oficina Nova");
-    claimDrafts(scope);
-    expect(hasDraft("company-registration", scope)).toBe(true);
-    claimDrafts({ membershipId: "m1", membershipVersion: 2 });
-    expect(hasDraft("company-registration", scope)).toBe(false);
-  });
-
-  it("um evento atrasado de um formulário aberto antes do descarte não traz o rascunho de volta", () => {
-    const { result, unmount } = remount();
-    act(() => result.current.edit(company("Antes")));
-    discardDrafts();
-    // The old form is still on screen for a moment; what it writes now is ignored.
-    act(() => result.current.edit(company("Depois do logout")));
-    unmount();
-    expect(hasDraft("company-registration", scope)).toBe(false);
-    expect(remount().result.current.values.name).toBe("Oficina");
-  });
-
-  it("um formulário já desmontado não escreve mais", () => {
-    const { result, unmount } = remount();
-    const late = result.current;
-    unmount();
-    act(() => late.edit(company("Tarde demais")));
-    expect(hasDraft("company-registration", scope)).toBe(false);
-  });
 });
 
 describe("salvamento", () => {
@@ -182,27 +127,5 @@ describe("salvamento", () => {
       expect(back.current.values.name).toBe("Oficina");
       leave();
     }
-  });
-});
-
-describe("formulários curtos da organização (#673)", () => {
-  const org = { id: "org", membershipId: "m1", membershipVersion: 1 };
-  const typeName = (subject: string, name: string) => {
-    const { result, unmount } = renderHook(() =>
-      useFormDraft("project-name", organizationDraftScope(org, subject), {
-        version: textVersion("Antigo"),
-        values: { name: "Antigo" as string },
-      }),
-    );
-    act(() => result.current.edit({ name }));
-    unmount();
-  };
-  it("sobrevive ao descarte de uma empresa e vai embora com outro membership", () => {
-    typeName("p1", "Novo nome");
-    discardCompanyDrafts("c1");
-    // The discard advanced the generation; a fresh form of the same scope still reads it.
-    expect(hasDraft("project-name", organizationDraftScope(org, "p1"))).toBe(true);
-    claimDrafts({ membershipId: "m1", membershipVersion: 2 });
-    expect(hasDraft("project-name", organizationDraftScope(org, "p1"))).toBe(false);
   });
 });

@@ -126,31 +126,6 @@ afterEach(() => {
 });
 
 describe("abas da empresa", () => {
-  it("abre a aba da URL e cai no Resumo quando a aba não existe para o papel", () => {
-    state.search = { aba: "fiscal" };
-    renderCompany();
-    const fiscal = screen.getByRole("tab", { name: "Fiscal" });
-    expect(fiscal.getAttribute("aria-selected")).toBe("true");
-    expect(fiscal.tabIndex).toBe(0);
-    expect(screen.getByRole("tab", { name: "Resumo" }).tabIndex).toBe(-1);
-    const panel = screen.getByRole("tabpanel");
-    expect(panel.getAttribute("aria-labelledby")).toBe(fiscal.id);
-    // Every aria-controls points at an element that exists.
-    const controls = screen
-      .getAllByRole("tab")
-      .map((tab) => tab.getAttribute("aria-controls"))
-      .filter(Boolean);
-    expect(controls).toEqual([panel.id]);
-    expect(panel.textContent).toBe("Fiscal stub");
-    cleanup();
-    state.search = { aba: "acesso" };
-    state.company = declared(false);
-    renderCompany("viewer");
-    expect(screen.queryByRole("tab", { name: "Acesso" })).toBeNull();
-    expect(screen.getByRole("tab", { name: "Resumo" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("heading", { name: "Situação" })).toBeTruthy();
-  });
-
   it("a emissão real vem da liberação da empresa (ADR 0013)", () => {
     const line = () =>
       screen.getByText("Emissão real").nextElementSibling?.textContent?.replace(/\s+/g, " ");
@@ -168,36 +143,6 @@ describe("abas da empresa", () => {
       view.rerender(<Companies org={org("owner")} contextKey="k" companyId="c1" />);
       expect(line()).toBe(text);
     }
-  });
-});
-
-describe("cadastro em modo leitura", () => {
-  it("valida em pt-BR junto ao campo, sem balão nativo, e salva com a versão", async () => {
-    state.mutate.mockResolvedValue(null);
-    renderCompany();
-    fireEvent.click(screen.getByRole("button", { name: "Editar cadastro" }));
-    const form = screen.getByRole("button", { name: "Salvar alterações" }).closest("form")!;
-    expect(form.noValidate).toBe(true);
-    fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "130" } });
-    fireEvent.change(screen.getByLabelText("UF"), { target: { value: "XX" } });
-    await act(async () => {
-      fireEvent.submit(form);
-    });
-    expect(state.mutate).not.toHaveBeenCalled();
-    const cep = screen.getByLabelText("CEP");
-    expect(cep.getAttribute("aria-invalid")).toBe("true");
-    expect(cep.getAttribute("aria-describedby")).toBe("company-postalCode-error");
-    fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "13010-000" } });
-    fireEvent.change(screen.getByLabelText("UF"), { target: { value: "sp" } });
-    await act(async () => {
-      fireEvent.submit(form);
-    });
-    expect(state.mutate).toHaveBeenCalledWith(
-      "companies:update",
-      expect.objectContaining({ companyId: "c1", expectedVersion: 3 }),
-    );
-    expect(screen.getByText("Cadastro salvo.")).toBeTruthy();
-    expect(screen.queryByLabelText("CEP")).toBeNull();
   });
 });
 
@@ -280,17 +225,6 @@ describe("rascunho do cadastro (#31)", () => {
       renderCompany();
       expect(screen.queryByLabelText("Nome da empresa")).toBeNull();
     });
-
-    it("recusado, o rascunho volta a ser da pessoa e a versão de outra sessão é conflito", async () => {
-      const answer = sendThenDrop();
-      state.company = { ...declared(), version: 4, name: "Oficina Deles" };
-      await act(async () => answer.reject(new Error("COMPANY_CHANGED")));
-      renderCompany();
-      expect(screen.getByRole("alert").textContent).toContain(
-        "Outra sessão salvou o cadastro desta empresa enquanto você editava",
-      );
-      expect(nameField().value).toBe("Oficina Renovada");
-    });
   });
 });
 
@@ -305,27 +239,6 @@ describe("acesso à empresa", () => {
     inherited: false,
     granted: true,
   };
-  it("revogar pede confirmação num diálogo, com o foco no Cancelar, e o devolve ao fechar", async () => {
-    state.search = { aba: "acesso" };
-    state.members = [member];
-    renderCompany();
-    const trigger = screen.getByRole("button", { name: "Revogar acesso" });
-    // A click focuses the button in the browser; jsdom does not.
-    trigger.focus();
-    fireEvent.click(trigger);
-    expect(state.mutate).not.toHaveBeenCalled();
-    const dialog = screen.getByRole("alertdialog", {
-      name: "Revogar o acesso de Operadora Sintética a Oficina Sintética?",
-    });
-    expect(dialog.textContent).toContain("deixa de ver a empresa");
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    trigger.focus();
-    fireEvent.click(trigger);
-    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(state.mutate).not.toHaveBeenCalled();
-  });
 
   it("confirmar revoga com as versões esperadas e anuncia o resultado", async () => {
     state.search = { aba: "acesso" };

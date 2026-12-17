@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, it, expect, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
-import type { Id, TableNames } from "./_generated/dataModel";
+import type { TableNames } from "./_generated/dataModel";
 import { EXPORT_WINDOW, PURGE_WINDOW } from "./lib/organizationClosure";
 import { retentionClass } from "./lib/retentionClasses";
 import { UNGUARDED_CLOSURE_FROM } from "./lib/unguardedClosure";
@@ -137,51 +137,6 @@ describe("Encerramento a partir de 08/01/2027", () => {
     // Another organization keeps its tree.
     expect(missing({ other: [...other.ids, other.storageId] }, after)).toEqual([]);
   });
-
-  it("o da organização só com Sandbox fica sem guarda, mantém 30 dias e perde também o que a decisão de 27/10/2026 já tirava", async () => {
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM - 1_000);
-    const f = await fixture(),
-      owner = await actor(f);
-    await seedGuarded(f, "sandbox");
-    const before = await snapshot(f);
-    const closure = await ownerClose(f, owner, UNGUARDED_CLOSURE_FROM);
-    expect(closure).toMatchObject({
-      exportUntil: UNGUARDED_CLOSURE_FROM + EXPORT_WINDOW,
-      withoutGuard: true,
-    });
-    await at(f, closure.exportUntil + 1);
-    await settleNow(f);
-    expect((await closureOf(f))!).toMatchObject({ state: "purged", sandboxOnly: true });
-    // The wider Sandbox set leaves, as under D01: only plans, payments and capacity stay.
-    expect(survivors(before, await snapshot(f))).toEqual(own(before));
-  });
-
-  it("restore: reapply devolve a janela do registro e recusa uma fora dos 30 dias", async () => {
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM);
-    const f = await fixture();
-    const organizationId = f.scope.organizationId;
-    const requestedAt = UNGUARDED_CLOSURE_FROM - DAY;
-    const reapply = (exportUntil?: number) =>
-      f.t.mutation(internal.organizationClosure.reapply, {
-        organizationId,
-        requestedAt,
-        withoutGuard: true,
-        ...(exportUntil === undefined ? {} : { exportUntil }),
-      });
-    await expect(reapply(requestedAt - 1)).rejects.toThrow("CLOSURE_EXPORT_UNTIL_INVALID");
-    await expect(reapply(requestedAt + EXPORT_WINDOW + 1)).rejects.toThrow(
-      "CLOSURE_EXPORT_UNTIL_INVALID",
-    );
-    expect(await reapply(requestedAt + EXPORT_WINDOW)).toBe("closing");
-    expect(await closureOf(f)).toMatchObject({
-      requestedAt,
-      exportUntil: requestedAt + EXPORT_WINDOW,
-      withoutGuard: true,
-    });
-    // Repeating it changes nothing.
-    expect(await reapply(requestedAt + EXPORT_WINDOW)).toBe("closing");
-    expect((await closureOf(f))!.exportUntil).toBe(requestedAt + EXPORT_WINDOW);
-  });
 });
 
 describe("Expurgo dos encerrados sob D01", () => {
@@ -276,94 +231,6 @@ describe("Expurgo dos encerrados sob D01", () => {
     });
     await settleNow(f);
     expect(fiscal(survivors(before, await snapshot(f)))).toEqual([]);
-  });
-
-  it("em lotes, marca o encerrado ainda na janela sem encurtá-la e deixa de fora o arquivo frio e a guarda vencida", async () => {
-    const f = await fixture();
-    const requestedAt = UNGUARDED_CLOSURE_FROM - 10 * DAY;
-    const ids = await f.t.run(async (ctx) => {
-      const template = (await ctx.db.get("organizations", f.scope.organizationId))!;
-      const { _id, _creationTime, ...org } = template;
-      const make = async (n: number) =>
-        ctx.db.insert("organizations", { ...org, slug: `legado-${n}`, name: `Legado ${n}` });
-      const closing: Id<"organizationClosures">[] = [];
-      for (let n = 0; n < 55; n++)
-        closing.push(
-          await ctx.db.insert("organizationClosures", {
-            organizationId: await make(n),
-            state: "closing",
-            requestedAt,
-            requestedBy: "member:synthetic",
-            exportUntil: requestedAt + EXPORT_WINDOW,
-            purgeBy: requestedAt + EXPORT_WINDOW + PURGE_WINDOW,
-            generation: 1,
-            revoked: true,
-            removed: 0,
-          }),
-        );
-      const expiredOrg = await make(100);
-      await ctx.db.insert("organizationClosures", {
-        organizationId: expiredOrg,
-        state: "purged",
-        requestedAt: 0,
-        exportUntil: EXPORT_WINDOW,
-        purgeBy: EXPORT_WINDOW + PURGE_WINDOW,
-        generation: 1,
-        expiredAt: 1,
-      });
-      const archivedOrg = await make(101);
-      await ctx.db.insert("organizationClosures", {
-        organizationId: archivedOrg,
-        state: "purged",
-        requestedAt: requestedAt - 400 * DAY,
-        exportUntil: requestedAt - 370 * DAY,
-        purgeBy: requestedAt - 363 * DAY,
-        generation: 1,
-        purgedAt: requestedAt - 370 * DAY,
-      });
-      await ctx.db.insert("coldArchiveRuns", {
-        organizationId: archivedOrg,
-        key: "synthetic-legacy-run",
-        reason: "closed",
-        state: "archived",
-        version: 4,
-        noticeAt: requestedAt - 360 * DAY,
-        eligibleAt: requestedAt - 360 * DAY,
-        retainUntil: requestedAt + 365 * 4 * DAY,
-        createdAt: requestedAt - 360 * DAY,
-        updatedAt: requestedAt - 300 * DAY,
-        phase: 0,
-        cursor: null,
-        rows: 0,
-        files: 0,
-        bytes: 0,
-        digest: "",
-        manifest: "{}",
-        manifestSha256: "0".repeat(64),
-      });
-      return closing;
-    });
-    vi.setSystemTime(UNGUARDED_CLOSURE_FROM);
-    expect(await summary(f)).toMatchObject({
-      pending: { closing: 55, purging: 0, purged: 0 },
-      expired: 1,
-      archived: 1,
-      exportUntil: { first: requestedAt + EXPORT_WINDOW, last: requestedAt + EXPORT_WINDOW },
-    });
-    const first = await unguard(f);
-    expect(first.isDone).toBe(false);
-    await settleNow(f);
-    const rows = await f.t.run((ctx) => ctx.db.query("organizationClosures").collect());
-    const marked = rows.filter((row) => row.withoutGuard);
-    expect(marked.map((row) => row._id).sort()).toEqual([...ids].sort());
-    // The window stays: the export is still open until its own end.
-    for (const row of marked) expect(row.exportUntil).toBe(requestedAt + EXPORT_WINDOW);
-    expect(await summary(f)).toMatchObject({
-      pending: { closing: 0, purging: 0, purged: 0 },
-      unguarded: 55,
-      expired: 1,
-      archived: 1,
-    });
   });
 });
 

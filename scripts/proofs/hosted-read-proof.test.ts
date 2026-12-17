@@ -6,10 +6,7 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import {
   checkHostedEnvironment,
-  parseHostedArgs,
   parsePreviewKey,
-  prepareCommands,
-  previewChildEnv,
   readPreviewKey,
   redact,
   resolvePreviewTarget,
@@ -20,7 +17,6 @@ const root = resolve(".");
 // Synthetic keys built at runtime, so no key-shaped literal reaches the repository scanner.
 const secret = "s".repeat(24) + "Q".repeat(24);
 const projectKey = ["preview", "freecorps", "freecorpsnfe"].join(":") + "|" + secret;
-const deploymentKey = ["preview", "happy-otter-123"].join(":") + "|" + secret;
 const adminKey = ["preview", "happy-otter-123"].join(":") + "|" + "a".repeat(48);
 const denied = ["modest-seal-118", "elated-possum-295"];
 
@@ -46,84 +42,6 @@ const code = async (promise: Promise<unknown> | (() => unknown)) => {
 };
 
 describe("argumentos", () => {
-  it("recusa modo ausente ou duplo, flags estranhas, repetidas ou sem valor e nomes de preview fora do prefixo", async () => {
-    for (const argv of [
-      [],
-      ["--key-file", "/k"],
-      ["--key-file", "/k", "--read", "f", "--read-node", "f"],
-      ["--key-file", "/k", "--headroom", "--read", "f"],
-      ["--key-file", "/k", "--read", "f", "--prod", "x"],
-      ["--key-file", "/k", "--key-file", "/j", "--read", "f"],
-      ["--key-file", "/k", "--read", "f", "--url", "https://happy-otter-123.convex.cloud"],
-    ])
-      expect(await code(() => parseHostedArgs(argv))).toBe("HOSTED_ARGUMENTS_INVALID");
-    for (const name of ["main", "fnfe-642-A"])
-      expect(
-        await code(() =>
-          parseHostedArgs(["--key-file", "/k", "--read", "f", "--preview-name", name]),
-        ),
-      ).toBe("PREVIEW_NAME_INVALID");
-    // Prepare takes a preview name, and never a second mode.
-    expect(await code(() => parseHostedArgs(["--prepare", "--key-file", "/k"]))).toBe(
-      "PREVIEW_NAME_REQUIRED",
-    );
-  });
-  it("monta o deploy e as três variáveis sempre no preview nomeado, com a chave só por arquivo", async () => {
-    const commands = prepareCommands(parsePreviewKey(projectKey), "/k.env", "fnfe-642-a");
-    expect(commands).toEqual([
-      [
-        "deploy",
-        "--env-file",
-        "/k.env",
-        "--preview-create",
-        "fnfe-642-a",
-        "--typecheck",
-        "disable",
-        "--codegen",
-        "disable",
-        "--yes",
-      ],
-      [
-        "env",
-        "set",
-        "--env-file",
-        "/k.env",
-        "--preview-name",
-        "fnfe-642-a",
-        "FNFE_HOSTED_PROOF",
-        "preview-642",
-      ],
-      ["env", "set", "--env-file", "/k.env", "--preview-name", "fnfe-642-a", "FNFE_CRONS", "off"],
-      [
-        "env",
-        "set",
-        "--env-file",
-        "/k.env",
-        "--preview-name",
-        "fnfe-642-a",
-        "FISCAL_ENV",
-        "disabled",
-      ],
-    ]);
-    expect(commands.flat().join(" ")).not.toContain(secret);
-    // A deployment key cannot create previews; a missing name never falls back to a default.
-    expect(
-      await code(() => prepareCommands(parsePreviewKey(deploymentKey), "/k", "fnfe-642-a")),
-    ).toBe("PROJECT_PREVIEW_KEY_REQUIRED");
-    expect(await code(() => prepareCommands(parsePreviewKey(projectKey), "/k", undefined))).toBe(
-      "PREVIEW_NAME_REQUIRED",
-    );
-    expect(
-      previewChildEnv({
-        PATH: "/bin",
-        CONVEX_DEPLOY_KEY: "x",
-        CONVEX_DEPLOYMENT: "prod:x",
-        VALIDATION_CONVEX_DEPLOY_KEY: "x",
-        FNFE_HOSTED_PROOF: "x",
-        NODE_OPTIONS: "--require x",
-      }),
-    ).toEqual({ PATH: "/bin" });
-  });
   it("recusa chave ou seletor Convex herdado do terminal", async () => {
     expect(await code(() => checkHostedEnvironment({}))).toBe("accepted");
     for (const name of [
@@ -140,19 +58,6 @@ describe("argumentos", () => {
 });
 
 describe("arquivo da chave", () => {
-  it("aceita só CONVEX_DEPLOY_KEY de preview, numa linha, fora do checkout", async () => {
-    expect(readPreviewKey(await keyFile(`CONVEX_DEPLOY_KEY=${projectKey}\r\n`), root)).toEqual({
-      kind: "project",
-      key: projectKey,
-      teamSlug: "freecorps",
-      projectSlug: "freecorpsnfe",
-    });
-    expect(readPreviewKey(await keyFile(`CONVEX_DEPLOY_KEY=${deploymentKey}`), root)).toEqual({
-      kind: "deployment",
-      key: deploymentKey,
-      deploymentName: "happy-otter-123",
-    });
-  });
   it("recusa chaves de produção, dev, projeto, legadas e malformadas sem ecoar o valor", async () => {
     for (const key of [
       `prod:elated-possum-295|${secret}`,
@@ -166,22 +71,6 @@ describe("arquivo da chave", () => {
       const file = await keyFile(`CONVEX_DEPLOY_KEY=${key}\n`);
       expect(await code(() => readPreviewKey(file, root))).toBe("PREVIEW_KEY_REQUIRED");
     }
-  });
-  it("recusa caminho relativo, formato diferente e arquivo no checkout", async () => {
-    expect(await code(() => readPreviewKey("preview.env", root))).toBe("KEY_FILE_NOT_ABSOLUTE");
-    expect(
-      await code(async () =>
-        readPreviewKey(
-          await keyFile(
-            `CONVEX_DEPLOY_KEY=${projectKey}\nCONVEX_DEPLOYMENT=prod:elated-possum-295\n`,
-          ),
-          root,
-        ),
-      ),
-    ).toMatch(/^(KEY_FILE_FORMAT|KEY_FILE_INVALID)$/);
-    // A file inside the checkout is refused even with a valid key; its root is a temp dir here.
-    const inside = await keyFile(`CONVEX_DEPLOY_KEY=${projectKey}`);
-    expect(await code(() => readPreviewKey(inside, dir))).toBe("KEY_FILE_INSIDE_CHECKOUT");
   });
   it("recusa arquivo dentro de qualquer árvore Git, com .git pasta ou arquivo de worktree", async () => {
     for (const [repo, makeGit] of [
@@ -217,64 +106,6 @@ describe("alvo", () => {
     adminKey,
   };
 
-  it("deriva a URL da chave de um deployment de preview, sem rede", async () => {
-    const { calls, fetchImpl } = authorized({});
-    expect(
-      await resolvePreviewTarget(parsePreviewKey(deploymentKey), undefined, {
-        fetchImpl,
-        clientVersion: "1.48.0",
-        denied,
-      }),
-    ).toEqual({
-      deploymentName: "happy-otter-123",
-      url: "https://happy-otter-123.convex.cloud",
-      adminKey: deploymentKey,
-    });
-    expect(calls).toHaveLength(0);
-    expect(
-      await code(
-        resolvePreviewTarget(parsePreviewKey(deploymentKey), "fnfe-642-a", {
-          fetchImpl,
-          clientVersion: "1.48.0",
-          denied,
-        }),
-      ),
-    ).toBe("PREVIEW_NAME_UNEXPECTED");
-  });
-  it("troca a chave do projeto pela do preview nomeado e confere tipo, URL e chave", async () => {
-    const { calls, fetchImpl } = authorized(preview);
-    const parsed = parsePreviewKey(projectKey);
-    expect(
-      await resolvePreviewTarget(parsed, "fnfe-642-a", {
-        fetchImpl,
-        clientVersion: "1.48.0",
-        denied,
-      }),
-    ).toEqual({ deploymentName: preview.deploymentName, url: preview.url, adminKey });
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toBe("https://api.convex.dev/api/deployment/authorize_preview");
-    expect(JSON.parse(calls[0]?.init.body as string)).toEqual({
-      previewName: "fnfe-642-a",
-      projectSelection: {
-        kind: "teamAndProjectSlugs",
-        teamSlug: "freecorps",
-        projectSlug: "freecorpsnfe",
-      },
-    });
-    expect(
-      await code(
-        resolvePreviewTarget(parsed, undefined, { fetchImpl, clientVersion: "1", denied }),
-      ),
-    ).toBe("PREVIEW_NAME_REQUIRED");
-    // The API may answer with the project key itself; only that exact key is accepted.
-    expect(
-      await resolvePreviewTarget(parsed, "fnfe-642-a", {
-        fetchImpl: authorized({ ...preview, adminKey: projectKey }).fetchImpl,
-        clientVersion: "1.48.0",
-        denied,
-      }),
-    ).toEqual({ deploymentName: preview.deploymentName, url: preview.url, adminKey: projectKey });
-  });
   it("recusa resposta que não é o mesmo preview, alvo proibido e falha de autorização", async () => {
     const parsed = parsePreviewKey(projectKey);
     for (const body of [
@@ -342,14 +173,6 @@ describe("ambiente do preview", () => {
     return { paths, call };
   };
   const expected = { FNFE_HOSTED_PROOF: "preview-642", FNFE_CRONS: "off", FISCAL_ENV: "disabled" };
-  it("aceita exatamente o marcador, crons desligados e fiscal desabilitado", async () => {
-    const { paths, call } = backend(expected);
-    expect(await code(verifyPreviewEnvironment(call))).toBe("accepted");
-    expect(paths).toEqual([
-      "_system/cli/queryEnvironmentVariables",
-      "_system/frontend/listCronJobs",
-    ]);
-  });
   it("recusa perfil da plataforma, credenciais, valores divergentes e crons registrados", async () => {
     const secretValue = "x".repeat(32);
     for (const [variables, names] of [

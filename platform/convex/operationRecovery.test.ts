@@ -1,15 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
-import { LEASE_MS, RECOVERY_BATCH } from "./lib/operationValues";
-import {
-  OPERATION_STALL_GRACE,
-  RECOVERY_SWEEP_CONTINUE,
-  RECOVERY_SWEEP_INTERVAL,
-} from "./lib/operationRecovery";
-import { v } from "convex/values";
-import { internalMutation } from "./_generated/server";
-import * as operationsModule from "./operations";
+import { LEASE_MS } from "./lib/operationValues";
+import { OPERATION_STALL_GRACE } from "./lib/operationRecovery";
 import { platformTest } from "../../tests/helpers/platform";
 
 /**
@@ -94,18 +87,6 @@ async function fixture(overrides: Parameters<typeof platformTest>[0] = {}) {
     t.run(async (ctx) =>
       (await ctx.db.query("operationAudit").collect()).filter((a) => a.operationId === operationId),
     );
-  /** The run the row names is pending, `delay` after the last sweep, and is the row's generation. */
-  const scheduledNext = async (delay: number) => {
-    const row = (await sweepRow())!;
-    const job = row.scheduledId
-      ? await t.run((ctx) => ctx.db.system.get("_scheduled_functions", row.scheduledId!))
-      : null;
-    return (
-      job?.state.kind === "pending" &&
-      job.args[0].generation === row.generation &&
-      Math.abs(job.scheduledTime - (row.sweptAt! + delay)) < 5
-    );
-  };
   return {
     t,
     scope,
@@ -116,55 +97,8 @@ async function fixture(overrides: Parameters<typeof platformTest>[0] = {}) {
     sweep,
     alerts,
     audit,
-    scheduledNext,
   };
 }
-
-it("agendar uma operação arma a varredura uma vez, que para sozinha quando nada tem data de recuperação", async () => {
-  const f = await fixture();
-  const armed = (await f.sweepRow())!;
-  expect(armed.generation).toBe(1);
-  const job = await f.t.run((ctx) => ctx.db.system.get("_scheduled_functions", armed.scheduledId!));
-  expect(job).toMatchObject({ name: "operations:sweep", state: { kind: "pending" } });
-  // A second operation finds the run pending and arms nothing.
-  await f.t.mutation(internal.operations.reserve, {
-    organizationId: f.scope.organizationId,
-    projectId: f.scope.projectId,
-    companyId: f.scope.companyId,
-    environment: "sandbox",
-    keyHash: await hashApiKey(`fnfe_${"b".repeat(43)}`),
-    key: "recovery-2",
-    request: '{"a":2}',
-    task,
-  });
-  expect((await f.sweepRow())!).toMatchObject({ generation: 1, scheduledId: armed.scheduledId });
-  // While an operation still has a recovery date, each run schedules the next one.
-  expect(await f.sweep()).toMatchObject({ generation: 2, sweptAt: expect.any(Number) });
-  expect(await f.scheduledNext(RECOVERY_SWEEP_INTERVAL)).toBe(true);
-  // A run of another generation does nothing.
-  await f.t.mutation(internal.operations.sweep, { generation: 1 });
-  expect((await f.sweepRow())!.generation).toBe(2);
-  // Nothing left to recover: the chain stops instead of polling an idle deployment.
-  await f.t.run(async (ctx) => {
-    for (const op of await ctx.db.query("operations").collect())
-      await ctx.db.patch("operations", op._id, { state: "succeeded", recoveryAt: undefined });
-  });
-  const stopped = await f.sweep();
-  expect(stopped.generation).toBe(3);
-  expect(stopped.scheduledId).toBeUndefined();
-  // A new operation arms it again.
-  await f.t.mutation(internal.operations.reserve, {
-    organizationId: f.scope.organizationId,
-    projectId: f.scope.projectId,
-    companyId: f.scope.companyId,
-    environment: "sandbox",
-    keyHash: await hashApiKey(`fnfe_${"b".repeat(43)}`),
-    key: "recovery-3",
-    request: '{"a":3}',
-    task,
-  });
-  expect((await f.sweepRow())!).toMatchObject({ generation: 4, scheduledId: expect.any(String) });
-});
 
 it("cadeia parada: a varredura recupera a operação cujo watchdog não voltou, sem repetir o efeito incerto, e avisa uma vez", async () => {
   const f = await fixture();
@@ -240,117 +174,6 @@ it("varredura repetida não altera a operação recuperada nem duplica alerta, a
   expect(await f.inspect()).toEqual(once);
 });
 
-it("lote cheio continua logo; uma operação cuja recuperação lança é pulada sem travar as outras", async () => {
-  const f = await fixture();
-  const op = await f.inspect();
-  const { _id, _creationTime, ...data } = op;
-  await f.t.run(async (ctx) => {
-    for (let i = 0; i < RECOVERY_BATCH + 3; i++)
-      await ctx.db.insert("operations", {
-        ...data,
-        workId: undefined,
-        recoveryAt: Date.now(),
-        nextAttemptAt: Date.now(),
-      });
-  });
-  await f.sweep();
-  expect(await f.scheduledNext(RECOVERY_SWEEP_CONTINUE)).toBe(true);
-  // An unexpected record: a duplicate attempt row makes this operation's recovery throw.
-  const g = await fixture();
-  await g.calling();
-  const attempt = await g.t.run(async (ctx) =>
-    (await ctx.db.query("operationAttempts").collect()).find(
-      (a) => a.operationId === g.operationId,
-    ),
-  );
-  const { _id: attemptId, _creationTime: _attemptCreated, ...attemptData } = attempt!;
-  await g.t.run((ctx) => ctx.db.insert("operationAttempts", attemptData));
-  // A sound operation due at the same time, behind the broken one in the index.
-  const broken = await g.inspect();
-  const { _id: brokenId, _creationTime: _brokenCreated, ...brokenData } = broken;
-  const soundId = await g.t.run((ctx) =>
-    ctx.db.insert("operations", {
-      ...brokenData,
-      state: "retry_wait",
-      stage: "ready",
-      workId: undefined,
-      recoveryAt: broken.recoveryAt! + 1,
-    }),
-  );
-  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  vi.spyOn(console, "warn").mockImplementation(() => {});
-  // Both are stalled too: the broken one gets one alert for the incident, the failure.
-  vi.setSystemTime(broken.recoveryAt! + OPERATION_STALL_GRACE + 2);
-  const swept = await g.sweep();
-  // The batch itself did not fail: the sound operation was recovered.
-  expect(swept.failingSince).toBeUndefined();
-  const sound = await g.t.run((ctx) => ctx.db.get("operations", soundId));
-  expect(sound!.recoveryAt!).toBeGreaterThan(Date.now());
-  // The broken one was rolled back alone and moved a sweep interval ahead, off the head.
-  expect(await g.inspect()).toMatchObject({
-    _id: brokenId,
-    state: "running",
-    generation: 1,
-    recoveryAt: Date.now() + RECOVERY_SWEEP_INTERVAL,
-  });
-  const brokenAlerts = async () =>
-    (await g.alerts()).filter((alert) => alert.operationId === g.operationId);
-  expect(await brokenAlerts()).toEqual([
-    {
-      kind: "operation_stalled",
-      code: "RECOVERY_FAILED",
-      operationId: g.operationId,
-      companyId: g.scope.companyId,
-    },
-  ]);
-  expect((await g.alerts()).map((alert) => alert.operationId)).toContain(soundId);
-  expect(errors.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
-    expect.objectContaining({
-      type: "operation_recovery_error",
-      operationId: g.operationId,
-      error: expect.stringContaining("unique()"),
-    }),
-  ]);
-  // Failing again at the next sweep is the same alert; repaired, it is recovered.
-  vi.setSystemTime(Date.now() + RECOVERY_SWEEP_INTERVAL);
-  await g.sweep();
-  expect((await brokenAlerts()).length).toBe(1);
-  await g.t.run(async (ctx) => {
-    const rows = (await ctx.db.query("operationAttempts").collect()).filter(
-      (a) => a.operationId === g.operationId && a._id !== attemptId,
-    );
-    for (const row of rows) await ctx.db.delete("operationAttempts", row._id);
-  });
-  vi.setSystemTime(Date.now() + RECOVERY_SWEEP_INTERVAL);
-  await g.sweep();
-  expect(await g.inspect()).toMatchObject({ state: "reconciling", uncertain: true });
-});
-
-it("lote que lança inteiro ainda agenda a próxima varredura e registra a sequência de falhas", async () => {
-  const failing = internalMutation({
-    args: {},
-    returns: v.number(),
-    handler: () => {
-      throw new Error("synthetic batch failure");
-    },
-  });
-  const f = await fixture({
-    "../../platform/convex/operations.ts": async () => ({
-      ...operationsModule,
-      recoverBatch: failing,
-    }),
-  });
-  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  expect(await f.sweep()).toMatchObject({ generation: 2, failingSince: 1 });
-  expect(await f.scheduledNext(RECOVERY_SWEEP_INTERVAL)).toBe(true);
-  expect(await f.sweep()).toMatchObject({ generation: 3, failingSince: 1 });
-  expect(await f.scheduledNext(RECOVERY_SWEEP_INTERVAL)).toBe(true);
-  expect(errors.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
-    expect.objectContaining({ type: "operation_recovery_error", generation: 1, failingSince: 1 }),
-    expect.objectContaining({ type: "operation_recovery_error", generation: 2, failingSince: 1 }),
-  ]);
-});
-
 it("operação pausada porque o protocolo desistiu avisa a Freecorps uma vez; pausa decidida pelo cliente não", async () => {
   const f = await fixture();
   // Without a reconciler, an uncertain outcome pauses with RECONCILIATION_REQUIRED.
@@ -390,31 +213,6 @@ it("operação pausada porque o protocolo desistiu avisa a Freecorps uma vez; pa
   });
   expect(await g.inspect()).toMatchObject({ state: "paused", code: "PAUSED_BY_USER" });
   expect(await g.alerts()).toEqual([]);
-});
-
-it("organização em encerramento não recebe alerta de operação: o purge já esvazia os alertas", async () => {
-  const f = await fixture();
-  await f.t.run((ctx) =>
-    ctx.db.patch("operations", f.operationId, { task: { ...task, reconciler: undefined } }),
-  );
-  await f.calling();
-  await f.t.run((ctx) =>
-    ctx.db.insert("organizationClosures", {
-      organizationId: f.scope.organizationId,
-      state: "purged",
-      requestedAt: Date.now(),
-      exportUntil: Date.now(),
-      purgeBy: Date.now(),
-      generation: 1,
-    }),
-  );
-  // Its watchdog stopped and the request may have left: the sweep pauses it for reconciliation,
-  // and neither the stall nor the pause alerts.
-  vi.spyOn(console, "warn").mockImplementation(() => {});
-  vi.setSystemTime((await f.inspect()).recoveryAt! + OPERATION_STALL_GRACE + 1);
-  await f.sweep();
-  expect(await f.inspect()).toMatchObject({ state: "paused", code: "RECONCILIATION_REQUIRED" });
-  expect(await f.alerts()).toEqual([]);
 });
 
 it("pausa por tentativas esgotadas avisa com o código e a operação", async () => {

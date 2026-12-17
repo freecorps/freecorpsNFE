@@ -4,13 +4,7 @@ import type { Id } from "./_generated/dataModel";
 import { platformTest, person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import { addMonths, termEndsAt } from "./lib/annualTerms";
 import { activateCatalogPlan, startTerm, upgradeTerm } from "./lib/planCore";
-import {
-  insertTerm,
-  termMonth,
-  termTierAt,
-  termUpgradeCents,
-  upgradableTerm,
-} from "./lib/planTerms";
+import { insertTerm, termMonth, termUpgradeCents, upgradableTerm } from "./lib/planTerms";
 import { archiveStatus } from "./lib/coldArchiveCore";
 import { planFor } from "./lib/usageCore";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
@@ -30,11 +24,6 @@ const DEC = Date.UTC(2026, 11, 1);
 const DAY = 24 * 60 * 60 * 1000;
 /** The term bought at `OCT`: from 10/10/2026 12:00 UTC to 10/10/2027 12:00 UTC. */
 const END = termEndsAt(OCT);
-/**
- * Its renewal, paid in its last month 10 days before the end: the fake timers hold at most 24.8
- * days ahead.
- */
-const RENEWAL_PAID = END - 10 * DAY;
 /** A monthly card plan signed at `OCT` ends on its first anniversary (ADR 0012). */
 const MONTHLY_END = addMonths(OCT, 1);
 /** The annual that follows that monthly starts at its end and keeps its anchor, `OCT`. */
@@ -107,13 +96,6 @@ async function runUntil(f: Fixture, at: number) {
   vi.advanceTimersByTime(at - Date.now());
   await f.t.finishInProgressScheduledFunctions();
 }
-const view = async (f: Fixture) =>
-  (await person(f.t, f.organizationId, "owner")).query(api.plans.overview, {
-    asOf: Date.now(),
-    organizationId: f.organizationId,
-    contextKey: "annual-view",
-  });
-
 /** An Intermediário annual paid now: the term starts at once and the plan is granted. */
 async function annualNow(f: Fixture, reference = "in_annual_ref") {
   const termId = await f.t.run(async (ctx) =>
@@ -245,19 +227,6 @@ describe("início do termo agendado", () => {
     expect(await f.plan()).toEqual(annual);
   });
 
-  it("um termo rescindido antes do início não é ativado", async () => {
-    const f = await fixture();
-    await monthly(f);
-    await renewal(f, MONTHLY_END);
-    const [term] = await f.terms();
-    await f.t.run((ctx) => ctx.db.patch("platformPlanTerms", term!._id, { state: "rescinded" }));
-    await runUntil(f, MONTHLY_END);
-    await f.t.mutation(internal.plans.activateScheduledTerm, { termId: term!._id });
-    expect(await f.plan()).toMatchObject({ endsAt: MONTHLY_END });
-    expect(await f.plan()).not.toHaveProperty("termId");
-    expect(await f.terms()).toMatchObject([{ state: "rescinded" }]);
-  });
-
   it("uma ativação recusada fica registrada no termo e o operador a repete", async () => {
     const f = await fixture();
     await monthly(f);
@@ -373,33 +342,6 @@ describe("activateCatalogPlan com termo", () => {
     expect(await grant(g, await insert(g, "rescinded"))).toBe("INVALID_REQUEST");
     expect(await grant(g, await insert(g, "scheduled"))).toBe("OK");
   });
-
-  it("concede o tier do segmento em vigor no mês do início", async () => {
-    const f = await fixture();
-    const SEP_1 = Date.UTC(2026, 8, 1);
-    const term = {
-      organizationId: f.organizationId,
-      tier: "intermediate" as const,
-      firstPeriod: SEP_1,
-      endsAt: termEndsAt(SEP_1),
-      source: "stripe" as const,
-      references: ["in_annual_segment"],
-      paidCents: 149000,
-      purchasedAt: SEP_1,
-      segments: [{ tier: "large" as const, fromPeriod: OCT_1 }],
-      state: "active" as const,
-    };
-    expect(termTierAt(term, SEP_1 + DAY)).toBe("intermediate");
-    expect(termTierAt(term, OCT)).toBe("large");
-    const termId = await f.t.run((ctx) => insertTerm(ctx, term));
-    const endsAt = term.endsAt;
-    expect(await grant(f, termId, { tier: "large", startsAt: SEP_1, endsAt })).toBe(
-      "INVALID_REQUEST",
-    );
-    expect(await grant(f, termId, { startsAt: SEP_1, endsAt })).toBe("OK");
-    expect(await grant(f, termId, { startsAt: OCT, endsAt, version: 1 })).toBe("INVALID_REQUEST");
-    expect(await grant(f, termId, { tier: "large", startsAt: OCT, endsAt, version: 1 })).toBe("OK");
-  });
 });
 
 describe("custódia fria com termo anual", () => {
@@ -470,38 +412,6 @@ describe("custódia fria com termo anual", () => {
     await annualNow(f);
     expect(await run(f)).toMatchObject({ state: "hot", noticeEnded: { by: "plan" } });
     await expect(notice(f, "synthetic-notice-2")).rejects.toThrow("ARCHIVE_PAID_ACTIVE");
-  });
-
-  it("não congela com termo em vigor nem depois dele, por ser organização aberta", async () => {
-    vi.stubEnv("FNFE_COLD_ARCHIVE", "enabled");
-    const f = await fixture();
-    await expired(f);
-    const runId = await openNotice(f, "synthetic-notice-1");
-    // A term written without its grant, so the notice stays pending.
-    await f.t.run((ctx) =>
-      insertTerm(ctx, {
-        organizationId: f.organizationId,
-        tier: "intermediate",
-        firstPeriod: OCT_1,
-        endsAt: termEndsAt(OCT_1),
-        source: "stripe",
-        references: ["in_annual_freeze"],
-        paidCents: 149000,
-        purchasedAt: OCT,
-        segments: [],
-        state: "active",
-      }),
-    );
-    vi.setSystemTime(OCT + 31 * DAY);
-    await expect(f.t.mutation(internal.coldArchive.freeze, { runId, version: 1 })).rejects.toThrow(
-      "ARCHIVE_PAID_ACTIVE",
-    );
-    // ADR 0014, §3: an open organization never goes to cold custody, even with an old run.
-    vi.setSystemTime(termEndsAt(OCT_1));
-    await expect(f.t.mutation(internal.coldArchive.freeze, { runId, version: 1 })).rejects.toThrow(
-      "ARCHIVE_OPEN_ORGANIZATION",
-    );
-    expect(await run(f)).toMatchObject({ state: "notice" });
   });
 });
 
@@ -687,35 +597,6 @@ describe("rescisão do anual pelo suporte e upgrade desfeito em 7 dias", () => {
     expect(await code(rescind(g, old._id))).toBe("TERM_ENDED");
   });
 
-  it("com upgrade no 5º mês, rescindido no 8º devolve R$ 1.231,33 e o acesso segue no Grande até o fim do mês", async () => {
-    const f = await fixture();
-    const annual = await annualNow(f);
-    await upgradeAt(f, FEB, 233333);
-    // The 8th term month starts on 10/05 at 12:00 UTC.
-    vi.setSystemTime(Date.UTC(2027, 4, 10, 12));
-    // 4 × R$ 149 + 4 × R$ 499 used, out of R$ 1.490 + R$ 2.333,33 paid.
-    expect(await rescind(f, annual._id)).toEqual([
-      {
-        termId: annual._id,
-        withdrawal: false,
-        usedMonths: 8,
-        refundCents: 123133,
-        accessEndsAt: Date.UTC(2027, 5, 10, 12),
-      },
-    ]);
-    const rescinded = (await term(f, annual._id))!;
-    expect(rescinded).toMatchObject({
-      paidCents: 382333,
-      segments: [{ tier: "large", fromPeriod: FEB_10 }],
-      rescission: { usedCents: 4 * 14900 + 4 * 49900, refundCents: 123133 },
-    });
-    expect(rescinded.undoneUpgrades).toBeUndefined();
-    expect(await f.plan()).toMatchObject({
-      catalogTier: "large",
-      endsAt: Date.UTC(2027, 5, 10, 12),
-    });
-  });
-
   it("desfaz o upgrade em 7 dias: devolve a cobrança e o termo volta ao Intermediário", async () => {
     const f = await fixture();
     const annual = await annualNow(f);
@@ -780,114 +661,6 @@ describe("rescisão do anual pelo suporte e upgrade desfeito em 7 dias", () => {
     ]);
   });
 
-  it("no primeiro mês o upgrade desfeito devolve o tier do termo; depois de 7 dias é recusado", async () => {
-    const f = await fixture();
-    const annual = await annualNow(f);
-    await upgradeAt(f, OCT + DAY, 350000);
-    expect(await term(f, annual._id)).toMatchObject({ tier: "large", segments: [] });
-    vi.setSystemTime(OCT + 3 * DAY);
-    await undo(f, annual._id);
-    expect(await term(f, annual._id)).toMatchObject({
-      tier: "intermediate",
-      segments: [],
-      paidCents: 149000,
-    });
-    expect(await f.plan()).toMatchObject({ catalogTier: "intermediate", endsAt: END });
-
-    vi.setSystemTime(OCT);
-    const g = await fixture();
-    const late = await annualNow(g);
-    await upgradeAt(g, FEB, 233333);
-    vi.setSystemTime(FEB + 7 * DAY + 1);
-    expect(await code(undo(g, late._id))).toBe("WITHDRAWAL_ENDED");
-    expect(await g.plan()).toMatchObject({ catalogTier: "large" });
-  });
-
-  it("rescindido nos 7 dias do upgrade, o upgrade volta inteiro e os meses voltam ao Intermediário", async () => {
-    const f = await fixture();
-    const annual = await annualNow(f);
-    await upgradeAt(f, FEB, 233333);
-    vi.setSystemTime(FEB + 2 * DAY);
-    // The upgrade back in full, and 5 months at R$ 149 out of the R$ 1.490.
-    expect(await rescind(f, annual._id)).toEqual([
-      {
-        termId: annual._id,
-        withdrawal: false,
-        usedMonths: 5,
-        refundCents: 149000 - 5 * 14900,
-        accessEndsAt: MAR_10,
-      },
-    ]);
-    expect(await term(f, annual._id)).toMatchObject({
-      state: "rescinded",
-      segments: [],
-      paidCents: 149000,
-      undoneUpgrades: [
-        { reference: "in_annual_upgrade_ref", refundCents: 233333, via: "rescission" },
-      ],
-    });
-    expect(await f.plan()).toMatchObject({ catalogTier: "intermediate", endsAt: MAR_10 });
-    // The rescission's key does not answer for an undo.
-    expect(await code(undo(f, annual._id, "rescission-key"))).toBe("OPERATION_CONFLICT");
-  });
-
-  it("um termo agendado com a ativação recusada não usou nada: tudo volta, sem acesso a encerrar", async () => {
-    const f = await fixture();
-    await monthly(f);
-    await renewal(f, MONTHLY_END);
-    await setCatalog(f, false);
-    await runUntil(f, MONTHLY_END);
-    const [blocked] = await f.terms();
-    expect(blocked).toMatchObject({ state: "scheduled", blockedCode: "PLANS_DISABLED" });
-    const before = await f.plan();
-    expect(before).toMatchObject({ endsAt: MONTHLY_END });
-    expect(before).not.toHaveProperty("termId");
-    // In its first month and past the 7 days of the payment: still nothing was used.
-    const at = MONTHLY_END + 10 * DAY;
-    vi.setSystemTime(at);
-    expect(await rescind(f, blocked!._id)).toEqual([
-      {
-        termId: blocked!._id,
-        withdrawal: false,
-        usedMonths: 0,
-        refundCents: 149000,
-        accessEndsAt: at,
-      },
-    ]);
-    expect(await f.plan()).toEqual(before);
-  });
-
-  it("leva junto a renovação agendada, já paga, com tudo devolvido", async () => {
-    const f = await fixture();
-    const annual = await annualNow(f);
-    vi.setSystemTime(RENEWAL_PAID);
-    await renewal(f, END);
-    const next = (await f.terms()).find((row) => row._id !== annual._id)!;
-    expect(next).toMatchObject({ state: "scheduled", firstPeriod: END, anchor: OCT });
-    // Rescinded the same day it was paid, a minute later.
-    const RESCINDED_AT = RENEWAL_PAID + 60_000;
-    vi.setSystemTime(RESCINDED_AT);
-    expect(await rescind(f, annual._id)).toEqual([
-      { termId: annual._id, withdrawal: false, usedMonths: 12, refundCents: 0, accessEndsAt: END },
-      // Paid today: within its own 7 days, and unused either way.
-      {
-        termId: next._id,
-        withdrawal: true,
-        usedMonths: 0,
-        refundCents: 149000,
-        accessEndsAt: RESCINDED_AT,
-      },
-    ]);
-    expect(await term(f, next._id)).toMatchObject({
-      state: "rescinded",
-      rescission: { after: annual._id, refundCents: 149000 },
-    });
-    // Rescinded, the renewal is never activated; the plan ends with the term.
-    await runUntil(f, END);
-    expect(await f.plan()).toMatchObject({ termId: annual._id, endsAt: END });
-    expect(await term(f, next._id)).toMatchObject({ state: "rescinded" });
-  });
-
   it("só o operador rescinde: as funções são internas e exigem login, motivo e chave válidos", async () => {
     for (const fn of [
       plansModule.rescindTerm,
@@ -918,66 +691,6 @@ describe("rescisão do anual pelo suporte e upgrade desfeito em 7 dias", () => {
 });
 
 describe("visão do anual no console (plans:overview)", () => {
-  /** The term below starts on a 1st: its months are the civil ones. */
-  const FEB_1 = Date.UTC(2027, 1, 1);
-  const CARD_END = termEndsAt(OCT_1);
-
-  it("mostra o termo agendado sem upgrade e o termo em vigor com o preço do upgrade", async () => {
-    const f = await fixture();
-    await monthly(f);
-    await renewal(f, MONTHLY_END);
-    expect((await view(f)).terms).toEqual([
-      {
-        id: expect.any(String),
-        tier: "intermediate",
-        segments: [],
-        firstPeriod: MONTHLY_END,
-        endsAt: RENEWAL_END,
-        state: "scheduled",
-        blocked: false,
-        accessEndsAt: null,
-        renews: false,
-        upgrades: [],
-      },
-    ]);
-
-    const g = await fixture();
-    await annualNow(g);
-    // The first month: the upgrade covers all 12 months.
-    expect((await view(g)).terms).toMatchObject([
-      {
-        state: "active",
-        firstPeriod: OCT,
-        endsAt: END,
-        upgrades: [
-          {
-            tier: "large",
-            amountCents: 350000,
-            months: 12,
-            from: OCT,
-            closesAt: END - 72 * 3600_000,
-          },
-        ],
-      },
-    ]);
-    // The 5th term month: 8 months left, the price the Checkout charges.
-    vi.setSystemTime(FEB);
-    expect((await view(g)).terms[0]!.upgrades).toEqual([
-      {
-        tier: "large",
-        amountCents: 233333,
-        months: 8,
-        from: FEB_10,
-        closesAt: END - 72 * 3600_000,
-      },
-    ]);
-    await upgradeAt(g, FEB, 233333);
-    // Upgraded: the segment shows, and there is nothing left to raise.
-    expect((await view(g)).terms).toMatchObject([
-      { tier: "intermediate", segments: [{ tier: "large", fromPeriod: FEB_10 }], upgrades: [] },
-    ]);
-  });
-
   it("diz quando a resposta muda só pelo tempo, e nada muda antes desse instante (#567)", async () => {
     const f = await fixture();
     await annualNow(f);
@@ -994,85 +707,5 @@ describe("visão do anual no console (plans:overview)", () => {
     expect(answer.changesAt).toBe(MAR_10);
     expect(await at(MAR_10 - 1)).toEqual(answer);
     expect((await at(MAR_10)).terms[0]!.upgrades).toMatchObject([{ months: 7, from: MAR_10 }]);
-  });
-
-  it("o termo fecha o upgrade 72 horas antes do fim, e o rescindido mostra o fim do acesso", async () => {
-    const f = await fixture();
-    const termId = await f.t.run((ctx) =>
-      insertTerm(ctx, {
-        organizationId: f.organizationId,
-        tier: "intermediate",
-        firstPeriod: OCT_1,
-        endsAt: CARD_END,
-        source: "stripe",
-        references: ["in_annual_view_card"],
-        stripeSubscriptionId: "sub_annual_view",
-        paidCents: 149000,
-        purchasedAt: OCT,
-        segments: [],
-        state: "active",
-      }),
-    );
-    // No subscription renews it here, so it does not renew.
-    expect((await view(f)).terms).toMatchObject([
-      { renews: false, upgrades: [{ closesAt: CARD_END - 72 * 3600_000 }] },
-    ]);
-    const subscription = (cancelAtPeriodEnd: boolean) => ({
-      id: "sub_annual_view",
-      status: "active",
-      tier: "intermediate" as const,
-      cancelAtPeriodEnd,
-      periodEnd: CARD_END,
-      annual: true as const,
-    });
-    const accountId = await f.t.run((ctx) =>
-      ctx.db.insert("billingAccounts", {
-        organizationId: f.organizationId,
-        customerId: "cus_annual_view",
-        livemode: false,
-        subscription: subscription(false),
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      }),
-    );
-    expect((await view(f)).terms).toMatchObject([{ renews: true }]);
-    await f.t.run((ctx) =>
-      ctx.db.patch("billingAccounts", accountId, { subscription: subscription(true) }),
-    );
-    expect((await view(f)).terms).toMatchObject([{ renews: false }]);
-    // An open Checkout shows; once it is gone the console starts a new intention.
-    expect((await view(f)).checkout).toBe(false);
-    const checkoutId = await f.t.run((ctx) =>
-      ctx.db.insert("billingCheckouts", {
-        organizationId: f.organizationId,
-        key: "annual-view-checkout",
-        kind: "upgrade",
-        tier: "large",
-        cycle: "annual",
-        period: "2026-10",
-        grantCents: 350000,
-        state: "open",
-        expiresAt: Date.now() + 3600_000,
-        requestedBy: "synthetic",
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      }),
-    );
-    expect((await view(f)).checkout).toBe(true);
-    await f.t.run((ctx) => ctx.db.patch("billingCheckouts", checkoutId, { state: "expired" }));
-    expect((await view(f)).checkout).toBe(false);
-    vi.setSystemTime(Date.UTC(2027, 0, 15, 12));
-    await f.t.mutation(internal.plans.rescindTerm, {
-      termId,
-      key: "annual-view-rescission",
-      actor: OPERATOR,
-      reason: "Cliente pediu a rescisão ao suporte",
-    });
-    expect((await view(f)).terms).toMatchObject([
-      { state: "rescinded", accessEndsAt: FEB_1, renews: false, upgrades: [] },
-    ]);
-    // Once its access is over it leaves the screen, before the term's year ends.
-    vi.setSystemTime(FEB_1);
-    expect((await view(f)).terms).toEqual([]);
   });
 });

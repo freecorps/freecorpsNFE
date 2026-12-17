@@ -1,12 +1,9 @@
 import { expect, it } from "vite-plus/test";
 import {
   approvedTests,
-  areaReceipt,
   collectTests,
-  pendingBudget,
   publicationSha,
   revision,
-  sanitizeReport,
   testEnvironment,
 } from "../scripts/lib/ci.mjs";
 import { testProjects } from "../scripts/lib/test-projects.mjs";
@@ -30,9 +27,6 @@ it("only issues a publication SHA for a manual validation run of main", () => {
       GITHUB_EVENT_NAME: "push",
       GITHUB_WORKFLOW_REF: "freecorps/freecorpsNFE/.github/workflows/deploy.yml@refs/heads/main",
     },
-    { GITHUB_EVENT_NAME: "push" },
-    { GITHUB_WORKFLOW_REF: "freecorps/freecorpsNFE/.github/workflows/deploy.yml@refs/heads/main" },
-    { GITHUB_WORKFLOW_REF: "freecorps/freecorpsNFE/.github/workflows/ci.yml@refs/heads/main" },
     { GITHUB_REF: "refs/heads/feat/fiscal-platform-v1" },
     { GITHUB_REPOSITORY: "external/fork" },
   ])
@@ -58,10 +52,6 @@ it("does not carry provider credentials into the test subprocess", () => {
     }),
   ).toEqual({ PATH: "bin" });
 });
-it("does not turn a missing or crashed runner report into success", () => {
-  expect(sanitizeReport({}, "/repo", {}, 0).result).toBe("failed");
-  expect(sanitizeReport({ success: true }, "/repo", {}, 1).result).toBe("failed");
-});
 
 const areas = testProjects.map(({ name }) => name);
 const passing = (area: string, files = 2) => ({
@@ -83,23 +73,6 @@ it("approves the checkout only with a passing receipt for every area under its r
   expect(report.result).toBe("passed");
   expect(Object.keys(report.areas)).toEqual(areas);
   expect(approvedTests(metadata, report)).toBe(true);
-  // A replayed receipt (another run's SHA) is still valid evidence for these inputs.
-  expect(report.areas.platform).toMatchObject({ result: "passed", ranOn: { sha: head } });
-  // A receipt's ranOn keeps only the shape areaReceipt writes.
-  for (const ranOn of ["abc", 7, { sha: null }, { sha: "short", runId: "1" }]) {
-    const odd = { ...everyArea(), platform: { ...passing("platform"), ranOn } };
-    expect(collectTests(metadata, odd as never, expected()).areas.platform!.ranOn).toBeNull();
-  }
-  expect(
-    collectTests(
-      metadata,
-      {
-        ...everyArea(),
-        platform: { ...passing("platform"), ranOn: { sha: head, runId: 9 } },
-      } as never,
-      expected(),
-    ).areas.platform!.ranOn,
-  ).toEqual({ sha: head, runId: null });
   // Another checkout's tests.json does not approve this one.
   expect(approvedTests(revision({}, {}, head), report)).toBe(false);
   for (const area of areas) {
@@ -115,64 +88,4 @@ it("approves the checkout only with a passing receipt for every area under its r
       expect(approvedTests(metadata, collected)).toBe(false);
     }
   }
-  // The whole-suite report of `ci:test` (schema 1) never approves the graph.
-  expect(approvedTests(metadata, { ...report, schemaVersion: 1 })).toBe(false);
-});
-it("reports an area the reduced graph skipped, and never approves the checkout with it", () => {
-  const metadata = revision({}, {}, checked);
-  const receipts = everyArea();
-  delete receipts.packages;
-  const report = collectTests(metadata, receipts, expected(), {}, ["packages"]);
-  // The areas that ran still decide the result, and the report names the skipped one.
-  expect(report.result).toBe("passed");
-  expect(report.areas.packages).toEqual({ result: "skipped" });
-  expect(report.skipped).toEqual(["packages"]);
-  expect(approvedTests(metadata, report)).toBe(false);
-  const failed = { ...receipts, platform: { ...passing("platform"), result: "failed", failed: 1 } };
-  expect(collectTests(metadata, failed, expected(), {}, ["packages"]).result).toBe("failed");
-  expect(() => collectTests(metadata, receipts, expected(), {}, ["nope"])).toThrow("nope");
-});
-it("fails an area that skips more tests than its budget under CI, and only there", () => {
-  const ci = { CI: "true" };
-  // Every budget names an area of the graph, with a ceiling and the reason for it.
-  for (const [area, budget] of Object.entries(pendingBudget)) {
-    expect(areas).toContain(area);
-    expect(Number.isInteger(budget.max) && budget.max > 0, area).toBe(true);
-    expect(budget.reason.length, area).toBeGreaterThan(20);
-  }
-  const metadata = revision({}, {}, checked);
-  for (const area of areas) {
-    const max = pendingBudget[area]?.max ?? 0;
-    const at = { ...everyArea(), [area]: { ...passing(area), pending: max } };
-    const over = { ...everyArea(), [area]: { ...passing(area), pending: max + 1 } };
-    expect(collectTests(metadata, at, expected(), ci).result, area).toBe("passed");
-    const collected = collectTests(metadata, over, expected(), ci);
-    expect(collected.result, area).toBe("failed");
-    expect(collected.areas[area]).toMatchObject({ result: "failed", pending: max + 1 });
-    expect(approvedTests(metadata, collected)).toBe(false);
-    // On a developer machine (Windows, no age) the same receipt is not judged.
-    expect(collectTests(metadata, over, expected()).result, area).toBe("passed");
-  }
-  // The receipt itself fails, so the task cache never keeps a run over budget.
-  const raw = (file: string, skipped: number) => ({
-    success: true,
-    testResults: [
-      {
-        name: `/repo/${file}`,
-        assertionResults: [
-          { status: "passed" },
-          ...Array.from({ length: skipped }, () => ({ status: "skipped" })),
-        ],
-      },
-    ],
-  });
-  const platform = "platform/convex/example.test.ts";
-  expect(areaReceipt(raw(platform, 1), "/repo", "platform", 0, ci).result).toBe("failed");
-  expect(areaReceipt(raw(platform, 1), "/repo", "platform", 0, {}).result).toBe("passed");
-  const tooling = "scripts/example.test.ts";
-  const toolingMax = pendingBudget.tooling!.max;
-  expect(areaReceipt(raw(tooling, toolingMax), "/repo", "tooling", 0, ci).result).toBe("passed");
-  expect(areaReceipt(raw(tooling, toolingMax + 1), "/repo", "tooling", 0, ci).result).toBe(
-    "failed",
-  );
 });

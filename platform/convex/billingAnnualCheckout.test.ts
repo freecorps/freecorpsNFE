@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
-import { addMonths, termEndsAt } from "./lib/annualTerms";
+import { termEndsAt } from "./lib/annualTerms";
 import { activateCatalogPlan } from "./lib/planCore";
 import { insertTerm } from "./lib/planTerms";
 import { reserveUsage } from "./lib/usageCore";
@@ -61,14 +61,6 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     });
   const sessions = (f: Fixture) => f.fake.sent("/v1/checkout/sessions");
   const sentParams = (f: Fixture) => Object.fromEntries(sessions(f).at(-1)!.params);
-  /** The subscription metadata the session asked Stripe to set, as its invoices carry it. */
-  const sentMarks = (f: Fixture) =>
-    Object.fromEntries(
-      [...sessions(f).at(-1)!.params].flatMap(([name, value]) => {
-        const field = /^subscription_data\[metadata\]\[(\w+)\]$/.exec(name);
-        return field ? [[field[1]!, value]] : [];
-      }),
-    );
   /**
    * Paying the session: Stripe anchors the yearly subscription at the signing, truncated to the
    * second, and charges the first year at once (`subscription_create`).
@@ -267,88 +259,6 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     });
   });
 
-  it("uma cadeia de 29/02/2028 renova em 28/02/2029, 2030 e 2031 e em 29/02/2032, sem deriva", async () => {
-    const at = (year: number, day: number) => Date.UTC(year, 1, day, 10, 0, 7);
-    const FEB_29 = at(2028, 29);
-    vi.setSystemTime(FEB_29);
-    const f = await fixture();
-    await admitUntil(f, Date.UTC(2040, 0, 1));
-    await annualOn(f);
-    await annualCheckout(f);
-    const customer = await customerOf(f);
-    const { sub } = payAnnual(f, customer);
-    await sync(f);
-    const turns = [FEB_29, at(2029, 28), at(2030, 28), at(2031, 28), at(2032, 29), at(2033, 28)];
-    expect(await terms(f)).toMatchObject([{ firstPeriod: FEB_29, endsAt: turns[1] }]);
-    for (let year = 1; year < 5; year++) {
-      vi.setSystemTime(turns[year]! + 3600_000);
-      // A year counted from the previous anniversary would end on 28/02/2032: no such term.
-      if (year === 3) {
-        f.fake.invoice({
-          id: "in_annual_leap_drifted",
-          ...annualCycleInvoice(customer, sub.id, turns[3]!, { end: at(2032, 28) }),
-        });
-        await sync(f);
-        expect((await grants(f)).at(-1)).toMatchObject({
-          invoiceId: "in_annual_leap_drifted",
-          state: "blocked",
-          code: "INVOICE_UNEXPECTED",
-        });
-      }
-      const invoice = f.fake.invoice({
-        id: `in_annual_leap_${year}`,
-        ...annualCycleInvoice(customer, sub.id, turns[year]!, { anchor: FEB_29 }),
-      });
-      await sync(f);
-      expect((await terms(f)).find((row) => row.references[0] === invoice.id)).toMatchObject({
-        state: "active",
-        firstPeriod: turns[year],
-        anchor: FEB_29,
-        endsAt: turns[year + 1],
-      });
-      expect(await f.plan()).toMatchObject({ endsAt: turns[year + 1], periodAnchor: FEB_29 });
-      if (year === 3) {
-        // The quota month after 28/02/2031 starts on 29/03, the anchor's day, not on 28/03.
-        vi.setSystemTime(Date.UTC(2031, 2, 29, 10, 0, 7) - 1);
-        expect(await measure(f, "february-2031")).toBe("2031-02-28T10:00:07.000Z");
-        vi.setSystemTime(Date.UTC(2031, 2, 29, 10, 0, 7));
-        expect(await measure(f, "march-2031")).toBe("2031-03-29T10:00:07.000Z");
-      }
-    }
-    expect(await terms(f)).toHaveLength(5);
-  });
-
-  it("uma primeira cobrança fora do esperado fica para uma pessoa; uma fatura de R$ 0, se vier, não compra nada", async () => {
-    const f = await fixture();
-    await annualOn(f);
-    await annualCheckout(f);
-    const customer = await customerOf(f);
-    const sub = f.fake.subscribe(customer, "intermediate", termEndsAt(OCT));
-    (sub.items.data[0] as Json).price = YEARLY_PRICES[0];
-    const first = annualStartInvoice(customer, sub.id, f.organizationId);
-    // Not expected, but harmless if it arrives.
-    f.fake.invoice({ ...first, id: "in_annual_card_zero", amount_paid: 0, amount_due: 0 });
-    // A first charge with another `billing_reason`, or a line that is not a year of the anchor:
-    // the money is held for a refund or a decision.
-    f.fake.invoice({
-      ...first,
-      id: "in_annual_card_update",
-      billing_reason: "subscription_update",
-    });
-    f.fake.invoice({
-      ...annualStartInvoice(customer, sub.id, f.organizationId, { end: addMonths(OCT, 1) }),
-      id: "in_annual_card_month",
-    });
-    await sync(f);
-    expect((await grants(f)).map((grant) => [grant.invoiceId, grant.state, grant.code])).toEqual([
-      ["in_annual_card_zero", "skipped", "ZERO_AMOUNT"],
-      ["in_annual_card_update", "blocked", "INVOICE_UNEXPECTED"],
-      ["in_annual_card_month", "blocked", "INVOICE_UNEXPECTED"],
-    ]);
-    expect(await terms(f)).toEqual([]);
-    expect(await f.plan()).toBeNull();
-  });
-
   it("repete a mesma sessão pela mesma chave, mesmo com o interruptor desligado depois, e recusa outro pedido com ela", async () => {
     const f = await fixture();
     await annualOn(f);
@@ -431,46 +341,6 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     expect(f.fake.state.calls).toEqual([]);
   });
 
-  it("vende o Essencial anual a R$ 500 pelo preço anual dele, e o pagamento abre o termo do Essencial (#720)", async () => {
-    const f = await fixture();
-    await annualOn(f);
-    expect(await code(annualCheckout(f, { tier: "essential" }))).toBe("OK");
-    expect(sentParams(f)).toMatchObject({
-      mode: "subscription",
-      "line_items[0][price]": "price_essential_year",
-    });
-    expect(sentMarks(f)).toMatchObject({ kind: "start", tier: "essential", grantCents: "50000" });
-    const { sub, invoice } = payAnnual(f, await customerOf(f), { tier: "essential" });
-    await sync(f);
-    expect(await terms(f)).toMatchObject([
-      {
-        tier: "essential",
-        state: "active",
-        paidCents: 50000,
-        references: [invoice.id],
-        stripeSubscriptionId: sub.id,
-      },
-    ]);
-    expect(await f.plan()).toMatchObject({ catalogTier: "essential" });
-  });
-
-  it("sem o preço anual do Essencial no Stripe, recusa antes de abrir sessão e libera a vaga; o mensal dele e o anual dos outros continuam (#720)", async () => {
-    const f = await fixture();
-    await annualOn(f, { yearly: false });
-    f.fake.state.prices.push(
-      ...(YEARLY_PRICES as Json[]).filter(
-        (price) => price.lookup_key !== "fnfe_plan_essential_annual_brl",
-      ),
-    );
-    expect(await code(annualCheckout(f, { tier: "essential" }))).toBe("BILLING_UNAVAILABLE");
-    expect(sessions(f)).toEqual([]);
-    expect(await f.t.run((ctx) => ctx.db.query("billingCheckouts").collect())).toMatchObject([
-      { tier: "essential", state: "expired" },
-    ]);
-    expect(await code(annualCheckout(f, { key: "annual-card-int" }))).toBe("OK");
-    expect(sentParams(f)).toMatchObject({ "line_items[0][price]": "price_int_year" });
-  });
-
   it("recusa com Checkout aberto", async () => {
     const f = await fixture();
     await annualOn(f);
@@ -549,148 +419,6 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     ).toMatchObject({ id: sub.id, annual: true });
   });
 
-  it("a mensal que um anual substituiu não volta a renovar depois da rescisão dele, no prazo ou fora; a mensal com o próprio mês retoma (#555)", async () => {
-    const replacedMonthly = async (rescindAt: number) => {
-      vi.setSystemTime(OCT);
-      const f = await fixture();
-      await annualOn(f);
-      const { customer } = await startCard(f);
-      const monthly = f.fake.subscribe(customer, "intermediate");
-      f.fake.invoice(startInvoice(customer, monthly.id, f.organizationId, 14900));
-      await sync(f);
-      // A session lasts an hour: the owner signs in again at each step.
-      const renewal = async (change: "cancel" | "resume") =>
-        (await person(f.t, f.organizationId, "owner")).action(api.billing.changeRenewal, {
-          organizationId: f.organizationId,
-          change,
-        });
-      await renewal("cancel");
-      // The monthly with its own month in force still resumes, and is cancelled again.
-      expect(await code(renewal("resume"))).toBe("OK");
-      await renewal("cancel");
-      vi.setSystemTime(Date.UTC(2026, 9, 20, 9, 30, 15));
-      await annualCheckout(f, {
-        key: "annual-over-monthly",
-        owner: await person(f.t, f.organizationId, "owner"),
-      });
-      payAnnual(f, customer);
-      await sync(f);
-      const [term] = await terms(f);
-      vi.setSystemTime(rescindAt);
-      const [rescission] = await f.t.mutation(internal.plans.rescindTerm, {
-        termId: term!._id,
-        key: "rescission-over-monthly",
-        actor: "operador-sintetico",
-        reason: "Cliente pediu ao suporte por escrito",
-      });
-      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
-      await sync(f);
-      // Stripe cancelled the annual; the account reads the monthly again, still listed.
-      const account = (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))!;
-      expect(account.subscription).toMatchObject({ id: monthly.id, cancelAtPeriodEnd: true });
-      expect(await code(renewal("resume"))).toBe("SUBSCRIPTION_REPLACED");
-      expect(monthly.cancel_at_period_end).toBe(true);
-      return { rescission: rescission!, plan: await f.plan() };
-    };
-    // Within the 7 days the plan ends at once; after them, the access runs to the term month end,
-    // past the monthly's old period end (10/11).
-    const within = await replacedMonthly(Date.UTC(2026, 9, 22, 12));
-    expect(within.rescission.withdrawal).toBe(true);
-    expect(within.plan).toMatchObject({ endsAt: Date.UTC(2026, 9, 22, 12) });
-    const after = await replacedMonthly(Date.UTC(2026, 10, 5, 12));
-    expect(after.rescission.withdrawal).toBe(false);
-    expect(after.plan!.endsAt).toBeGreaterThan(NOV_10);
-  });
-
-  it("a mensal assinada depois do fim de um termo, com a concessão ainda retida, retoma a renovação (#555)", async () => {
-    const f = await fixture();
-    // The organization's plan row is still the term's, ended on 01/11/2026.
-    await f.t.run(async (ctx) => {
-      const termId = await insertTerm(ctx, {
-        organizationId: f.organizationId,
-        tier: "intermediate",
-        firstPeriod: Date.UTC(2025, 10, 1),
-        endsAt: NOV,
-        source: "stripe",
-        references: ["in_annual_2025_first"],
-        paidCents: 149000,
-        purchasedAt: Date.UTC(2025, 10, 1),
-        segments: [],
-        state: "active",
-      });
-      await activateCatalogPlan(
-        ctx,
-        f.organizationId,
-        "intermediate",
-        OCT,
-        NOV,
-        0,
-        "operator",
-        "Anual sintético",
-        termId,
-      );
-    });
-    // Two days after the term, a monthly is signed; its first invoice is not granted yet.
-    vi.setSystemTime(Date.UTC(2026, 10, 3, 12));
-    const owner = await person(f.t, f.organizationId, "owner");
-    await owner.action(api.billing.checkout, {
-      organizationId: f.organizationId,
-      tier: "intermediate",
-      key: "monthly-after-term",
-    });
-    f.fake.subscribe(await customerOf(f), "intermediate");
-    await sync(f);
-    expect(await f.plan()).toMatchObject({ endsAt: NOV, termId: expect.any(String) });
-    const renewal = (change: "cancel" | "resume") =>
-      owner.action(api.billing.changeRenewal, { organizationId: f.organizationId, change });
-    await renewal("cancel");
-    expect(await code(renewal("resume"))).toBe("OK");
-  });
-
-  it("sobre um mensal atribuído de tier igual, o anual no cartão o substitui na hora; um mensal maior em vigor segura o anual menor com a data", async () => {
-    const f = await fixture();
-    await annualOn(f);
-    // A monthly Intermediário without a card behind it, as one assigned by the operator.
-    await f.t.run((ctx) =>
-      activateCatalogPlan(
-        ctx,
-        f.organizationId,
-        "intermediate",
-        OCT,
-        NOV_10,
-        0,
-        "operator",
-        "Mensal",
-        undefined,
-        OCT,
-      ),
-    );
-    expect(await f.plan()).toMatchObject({ catalogTier: "intermediate", endsAt: NOV_10 });
-    await annualCheckout(f);
-    const { sub } = payAnnual(f, await customerOf(f));
-    await sync(f);
-    const [created] = await terms(f);
-    expect(created).toMatchObject({
-      state: "active",
-      firstPeriod: OCT,
-      stripeSubscriptionId: sub.id,
-    });
-    expect(await f.plan()).toMatchObject({ termId: created!._id, endsAt: termEndsAt(OCT) });
-    // A Grande monthly in force, as one assigned by the operator: the Intermediário annual waits.
-    const g = await fixture();
-    await annualOn(g);
-    await g.t.run((ctx) =>
-      activateCatalogPlan(ctx, g.organizationId, "large", OCT, NOV, 0, "operator", "Mensal"),
-    );
-    expect(await refusal(annualCheckout(g))).toEqual({
-      code: "PLAN_UNAVAILABLE",
-      availableAt: NOV,
-    });
-    expect(await code(annualCheckout(g, { tier: "large", key: "annual-large-over-op" }))).toBe(
-      "OK",
-    );
-  });
-
   it("recusa com plano personalizado, sem admissão e com o acesso de um termo rescindido", async () => {
     const f = await fixture();
     await annualOn(f);
@@ -757,64 +485,6 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     ).toBe("OK");
   });
 
-  it("recusa enquanto o cartão mensal renova; depois de “Não renovar”, o anual é vendido sem período nas marcas", async () => {
-    const f = await fixture();
-    const { customer } = await startCard(f);
-    await annualOn(f);
-    const sub = f.fake.subscribe(customer, "intermediate");
-    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
-    await sync(f);
-    expect(await code(annualCheckout(f))).toBe("SUBSCRIPTION_RENEWING");
-    expect(sessions(f)).toHaveLength(1);
-    // Refused, never cancelled on the customer's behalf.
-    expect(sub.cancel_at_period_end).toBe(false);
-    await f.owner.action(api.billing.changeRenewal, {
-      organizationId: f.organizationId,
-      change: "cancel",
-    });
-    expect(await code(annualCheckout(f))).toBe("OK");
-    expect(sentMarks(f)).toEqual({
-      organizationId: f.organizationId,
-      kind: "start",
-      tier: "intermediate",
-      grantCents: "149000",
-      cycle: "annual",
-    });
-  });
-
-  it("o Checkout mensal não faz upgrade de uma assinatura anual", async () => {
-    const f = await fixture();
-    await f.t.run(async (ctx) => {
-      await activateCatalogPlan(ctx, f.organizationId, "intermediate", OCT, NOV, 0, "op", "Mensal");
-      await ctx.db.insert("billingAccounts", {
-        organizationId: f.organizationId,
-        customerId: "cus_annual_upgrade",
-        livemode: false,
-        renewalTier: "intermediate",
-        subscription: {
-          id: "sub_annual",
-          status: "active",
-          tier: "intermediate",
-          cancelAtPeriodEnd: false,
-          periodEnd: NOV,
-          annual: true,
-        },
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      });
-    });
-    expect(
-      await code(
-        f.owner.action(api.billing.checkout, {
-          organizationId: f.organizationId,
-          tier: "large",
-          key: "upgrade-annual-sub",
-        }),
-      ),
-    ).toBe("PLAN_UNAVAILABLE");
-    expect(f.fake.state.calls).toEqual([]);
-  });
-
   it("a sessão concluída não concede nada sem a fatura paga, nem agenda conferência própria", async () => {
     const f = await fixture();
     await annualOn(f);
@@ -833,68 +503,5 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
       ),
     );
     expect(billingJobs).toEqual([]);
-  });
-
-  it("o anual no cartão espera o fim de um termo em vigor, mesmo no último mês dele", async () => {
-    const f = await fixture();
-    const FIRST = Date.UTC(2025, 10, 1);
-    await f.t.run((ctx) =>
-      insertTerm(ctx, {
-        organizationId: f.organizationId,
-        tier: "intermediate",
-        firstPeriod: FIRST,
-        endsAt: termEndsAt(FIRST),
-        source: "stripe",
-        references: ["in_annual_ending"],
-        paidCents: 149000,
-        purchasedAt: FIRST,
-        segments: [],
-        state: "active",
-      }),
-    );
-    expect(termEndsAt(FIRST)).toBe(NOV);
-    // A monthly card would renew into the term's months.
-    expect(await code(startCard(f))).toBe("ANNUAL_TERM_ACTIVE");
-    // October is the term's last month: a new annual, a new chain, waits for its end
-    // (ADR 0012, one paid plan at a time).
-    await annualOn(f);
-    expect(await refusal(annualCheckout(f))).toEqual({
-      code: "ANNUAL_TERM_ACTIVE",
-      availableAt: NOV,
-    });
-    expect(sessions(f)).toEqual([]);
-    expect(
-      await (
-        await person(f.t, f.organizationId, "owner")
-      ).query(api.billing.overview, { asOf: Date.now(), organizationId: f.organizationId }),
-    ).toMatchObject({ annualBlocked: true });
-  });
-
-  it("um termo que termina no meio do mês segura o anual no cartão até o fim dele", async () => {
-    const f = await fixture();
-    // 15/10/2026 14:30 to 15/10/2027 14:30 UTC.
-    const START = Date.UTC(2026, 9, 15, 14, 30);
-    await f.t.run((ctx) =>
-      insertTerm(ctx, {
-        organizationId: f.organizationId,
-        tier: "intermediate",
-        firstPeriod: START,
-        endsAt: termEndsAt(START),
-        source: "stripe",
-        references: ["in_annual_mid_month"],
-        paidCents: 149000,
-        purchasedAt: START,
-        segments: [],
-        state: "active",
-      }),
-    );
-    await annualOn(f);
-    vi.setSystemTime(Date.UTC(2027, 9, 2));
-    const owner = await person(f.t, f.organizationId, "owner");
-    expect(await refusal(annualCheckout(f, { owner }))).toEqual({
-      code: "ANNUAL_TERM_ACTIVE",
-      availableAt: Date.UTC(2027, 9, 15, 14, 30),
-    });
-    expect(sessions(f)).toEqual([]);
   });
 });

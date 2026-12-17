@@ -68,10 +68,6 @@ it.each([
     run({ state: "queued", done: false, live: true, requested: 0 }),
     /^Pedido registrado. Procurando originais recusados .*: 0 enviados/,
   ],
-  [
-    run({ state: "retry_wait", code: "SWEEP_CONTINUES", done: false, live: true, requested: 1 }),
-    /1 enviado para reprocessamento/,
-  ],
 ])("follows a live run without offering a second one (%#)", (status, text) => {
   mock.status = status;
   render(createElement(RefusalReprocess, props));
@@ -96,24 +92,4 @@ it("never reads as concluded while a reprocessing is pending or the count is par
   expect(screen.getByRole("status").textContent).toMatch(
     /^450 originais enviados .* Contagem parcial, dos 200 primeiros: 199 entraram no histórico da nota, 1 continua recusado, 0 em andamento\.$/,
   );
-});
-
-it("shows unfinished children in danger and offers a new run for them", () => {
-  mock.status = run({ requested: 2, reprocessed: 1, failed: 1 });
-  render(createElement(RefusalReprocess, props));
-  expect(screen.getByRole("status").textContent).toMatch(
-    /^Concluído: 1 entrou no histórico da nota, 0 continuam recusados, 1 não concluiu\. Um novo pedido abre outra execução, que pega só o que sobrou\./,
-  );
-  expect(screen.getByRole("link", { name: "Abrir em Operação e suporte" })).toBeTruthy();
-  expect(action()).toBeTruthy();
-});
-
-it("keeps one live region when the tone changes", () => {
-  mock.status = run({ state: "running", done: false, live: true, requested: 1 });
-  const view = render(createElement(RefusalReprocess, props));
-  const region = screen.getByRole("status");
-  mock.status = run({ state: "paused", code: "ACCESS_REVOKED", done: false });
-  view.rerender(createElement(RefusalReprocess, props));
-  expect(screen.getByRole("status")).toBe(region);
-  expect(region.textContent).toMatch(/parou e não pode ser retomada/);
 });

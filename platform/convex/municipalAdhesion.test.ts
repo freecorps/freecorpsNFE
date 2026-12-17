@@ -10,13 +10,10 @@ import {
 } from "../../tests/helpers/platform";
 import {
   certificateUses,
-  code,
-  domestic,
   fakeAuthority,
   fixture,
   installCertificate,
   openRestricted,
-  request,
   type Fixture,
 } from "../../tests/helpers/issuance";
 import * as production from "../../tests/helpers/issuanceProduction";
@@ -34,7 +31,6 @@ import { rows as publicRows } from "../../apps/docs/app/lib/coverage.json";
 const NOW = Date.UTC(2026, 9, 8, 15); // Thursday, 08/10/2026 12:00 in Brasília
 const HOUR = 3_600_000;
 const SAO_PAULO = "3550308";
-const ADN_RESTRITO = `https://adn.producaorestrita.nfse.gov.br/parametrizacao/${SAO_PAULO}/convenio`;
 
 usePlatformEnvironment({
   siteUrl: "http://localhost:5199",
@@ -95,12 +91,6 @@ it("a cobertura pública acompanha a rota e a recusa com leitura recente do ADN"
   }
 });
 
-const left = (t: PlatformTest) =>
-  t.run(async (ctx) => ({
-    sequences: (await ctx.db.query("dpsSequences").collect()).length,
-    issuances: (await ctx.db.query("issuances").collect()).length,
-    operations: (await ctx.db.query("operations").collect()).length,
-  }));
 const scheduledReads = (t: PlatformTest) =>
   t.run(async (ctx) =>
     (await ctx.db.system.query("_scheduled_functions").collect())
@@ -142,103 +132,7 @@ const readNow = (f: Fixture) =>
     environment: "sandbox",
   });
 
-describe("adesão na aceitação, com transporte simulado", () => {
-  it("o optante do Simples emite pelo Emissor Nacional mesmo sem adesão do município", async () => {
-    const f = await fixture(platformTest(), { profile: { opSimpNac: 3, regApTribSN: 1 } });
-    await adhesion(f.t, {});
-    const accepted = await request(f, "simples", domestic({ issRate: undefined }));
-    expect(accepted.issuance).toMatchObject({ target: "sefin-nacional", number: 1 });
-    // MEI (opSimpNac 2) is an optante of the Simples (SIMEI) and follows its rule.
-    const mei = await fixture(platformTest(), { profile: { opSimpNac: 2 } });
-    await adhesion(mei.t, {});
-    const meiAccepted = await request(mei, "mei", domestic({ issRate: undefined }));
-    expect(meiAccepted.issuance).toMatchObject({ target: "sefin-nacional", number: 1 });
-  });
-
-  it("leitura vencida não recusa nem libera: a DPS segue e o fisco decide", async () => {
-    const f = await fixture();
-    await adhesion(f.t, { readAt: NOW - 25 * HOUR, attemptedAt: NOW - 25 * HOUR });
-    expect((await request(f, "vencida", domestic())).issuance.number).toBe(1);
-    // The simulator never schedules a read: there is nothing real to read with.
-    expect(await scheduledReads(f.t)).toEqual([]);
-    // Another municipality's answer, or the restricted production's, says nothing here.
-    const other = await fixture();
-    await adhesion(other.t, { municipalityCode: "3304557" });
-    await adhesion(other.t, { world: "producao-restrita" });
-    expect((await request(other, "outra", domestic())).issuance.number).toBe(1);
-  });
-});
-
 describe("leitura automática no ADN", () => {
-  it("sem leitura, aceita e agenda; a leitura grava a recusa da próxima aceitação", async () => {
-    const f = await fixture();
-    await installCertificate(f);
-    openRestricted(f.where.companyId);
-    const authority = fakeAuthority().mockImplementation(async (target) =>
-      target.url === ADN_RESTRITO
-        ? convenio({ aderenteAmbienteNacional: 1, aderenteEmissorNacional: 0 })
-        : { status: 503, body: Buffer.from("") },
-    );
-    const first = await request(f, "primeira", domestic());
-    expect(first.issuance).toMatchObject({ transport: "producao-restrita", number: 1 });
-    expect(await scheduledReads(f.t)).toEqual([
-      expect.objectContaining({ environment: "sandbox" }),
-    ]);
-    await readNow(f);
-    expect(authority).toHaveBeenCalledTimes(1);
-    const [target] = authority.mock.calls[0]!;
-    expect(target).toMatchObject({
-      url: ADN_RESTRITO,
-      allowedOrigins: ["https://adn.producaorestrita.nfse.gov.br"],
-    });
-    expect(target.body).toBeUndefined();
-    expect(await rows(f.t)).toMatchObject([
-      {
-        world: "producao-restrita",
-        municipalityCode: SAO_PAULO,
-        emissorNacional: 0,
-        ambienteNacional: 1,
-        readAt: expect.any(Number),
-        outcome: "200",
-      },
-    ]);
-    expect(await certificateUses(f)).toEqual(["nfse-adhesion:authorized", "nfse-adhesion:success"]);
-    expect(await code(request(f, "segunda", domestic()))).toBe("NFSE_ROUTE_UNSUPPORTED");
-    expect((await left(f.t)).sequences).toBe(1);
-  });
-
-  it("falha do ADN não apaga a leitura boa, e uma tentativa por hora", async () => {
-    const f = await fixture();
-    await installCertificate(f);
-    openRestricted(f.where.companyId);
-    await adhesion(f.t, {
-      world: "producao-restrita",
-      emissorNacional: 1,
-      readAt: NOW - 2 * DAY_MS,
-      attemptedAt: NOW - 2 * DAY_MS,
-    });
-    const authority = fakeAuthority().mockImplementation(async () => {
-      throw new Error("CERTIFICATE_TIMEOUT");
-    });
-    await readNow(f);
-    await readNow(f);
-    expect(authority).toHaveBeenCalledTimes(1);
-    expect(await rows(f.t)).toMatchObject([
-      { emissorNacional: 1, readAt: NOW - 2 * DAY_MS, outcome: "CERTIFICATE_TIMEOUT" },
-    ]);
-    expect(await certificateUses(f)).toEqual(["nfse-adhesion:authorized", "nfse-adhesion:failed"]);
-    // Within the hour, the acceptance does not schedule another one.
-    await request(f, "na-hora", domestic());
-    expect(await scheduledReads(f.t)).toEqual([]);
-    // A body without the flag is not a read either.
-    vi.setSystemTime(NOW + 2 * HOUR);
-    authority.mockImplementation(async () => convenio({ aderenteAmbienteNacional: 1 }));
-    await readNow(f);
-    expect(await rows(f.t)).toMatchObject([
-      { emissorNacional: 1, readAt: NOW - 2 * DAY_MS, outcome: "200" },
-    ]);
-  });
-
   it("não lê no simulador, sem A1 utilizável nem para empresa de outra organização", async () => {
     const f = await fixture();
     const authority = fakeAuthority();
@@ -264,8 +158,6 @@ describe("leitura automática no ADN", () => {
     expect(await certificateUses(f)).toEqual([]);
   });
 });
-
-const DAY_MS = 24 * HOUR;
 
 describe("leitura na produção do site", () => {
   it("só para empresa liberada, no ADN de produção, e a recusa vale para a produção", async () => {

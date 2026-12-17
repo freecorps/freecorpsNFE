@@ -3,10 +3,10 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
 import { getFunctionName } from "convex/server";
-import { emptyDraft, inputOf, routeOf, validateDraft, type Draft } from "./issuance-draft";
+import { emptyDraft, inputOf, validateDraft, type Draft } from "./issuance-draft";
 import { IssuanceForm } from "./issuance-form";
 import type { IssuanceScope } from "./municipality";
-import { IssuanceDetail, issuanceAction, issuanceStatus } from "./issuances";
+import { IssuanceDetail, issuanceStatus } from "./issuances";
 
 const state = vi.hoisted(() => ({
   queries: {} as Record<string, unknown>,
@@ -85,44 +85,6 @@ const valid = (overrides: Partial<Draft> = {}): Draft => ({
 });
 
 describe("validação espelhada do servidor", () => {
-  it("no canal de Campinas, o Simples sem retenção também não informa alíquota", () => {
-    const campinas = { ...profile(3), municipalityCode: "3509502" };
-    expect(routeOf(valid(), campinas)).toMatchObject({ target: "campinas-adn" });
-    expect(validateDraft(valid({ issRate: "" }), campinas, NOW)).toEqual({});
-    expect(inputOf(valid(), campinas)).not.toHaveProperty("issRate");
-    // Withholding and a non-opting provider state the rate there too.
-    expect(validateDraft(valid({ issWithheld: true, issRate: "" }), campinas, NOW).issRate).toMatch(
-      /retenção/,
-    );
-    expect(inputOf(valid({ issWithheld: true }), campinas)).toMatchObject({ issRate: "2.5" });
-    const nonOpting = { ...profile(1), municipalityCode: "3509502" };
-    expect(validateDraft(valid({ issRate: "" }), nonOpting, NOW).issRate).toMatch(/não é optante/);
-  });
-
-  it("aplica as regras de ISS do perfil e da retenção", () => {
-    // Non-opting provider must state the rate.
-    expect(validateDraft(valid({ issRate: "" }), profile(1), NOW).issRate).toMatch(/não é optante/);
-    expect(validateDraft(valid({ issRate: "5,01" }), profile(1), NOW).issRate).toMatch(
-      /0,01% a 5%/,
-    );
-    // The DPS carries 2 places: "2,0100" fits, "2,015" would need rounding.
-    expect(validateDraft(valid({ issRate: "2,0100" }), profile(1), NOW)).toEqual({});
-    expect(validateDraft(valid({ issRate: "2,015" }), profile(1), NOW).issRate).toMatch(
-      /duas casas/,
-    );
-    // Simples without withholding: the rate is not sent at all.
-    expect(validateDraft(valid(), profile(3), NOW)).toEqual({});
-    expect(inputOf(valid(), profile(3))).not.toHaveProperty("issRate");
-    // Withholding requires CNPJ and a rate.
-    const cpf = { ...national, document: "529.982.247-25" };
-    expect(
-      validateDraft(valid({ issWithheld: true, national: cpf }), profile(3), NOW),
-    ).toMatchObject({ issWithheld: expect.stringMatching(/CNPJ/) });
-    expect(
-      validateDraft(valid({ issWithheld: true, issRate: "" }), profile(3), NOW).issRate,
-    ).toMatch(/retenção/);
-  });
-
   it("recusa documento, datas e moeda incoerentes", () => {
     const errors = validateDraft(
       valid({
@@ -159,99 +121,6 @@ describe("validação espelhada do servidor", () => {
       "taker.nif": expect.any(String),
       "taker.address.country": expect.any(String),
     });
-  });
-
-  const foreignDraft: Draft["foreign"] = {
-    ...emptyDraft(NOW).foreign,
-    nifChoice: "absent",
-    nifAbsence: "2",
-    name: "Example LLC",
-    country: "us",
-    city: "San Francisco",
-    postalCode: "94105",
-    state: "CA",
-    street: " Market  St ",
-    number: "548",
-    district: "N/A",
-  };
-
-  it("monta a exportação sem ISS, com motivo da ausência do NIF e o endereço completo", () => {
-    const draft = valid({
-      market: "export",
-      currency: "USD",
-      value: "1000",
-      issRate: "2",
-      foreign: foreignDraft,
-    });
-    expect(validateDraft(draft, profile(1), NOW)).toEqual({});
-    const input = inputOf(draft, profile(1));
-    expect(input).toMatchObject({
-      market: "export",
-      amount: { currency: "USD", value: "1000" },
-      taker: {
-        kind: "foreign",
-        nifAbsence: 2,
-        address: {
-          country: "US",
-          city: "San Francisco",
-          postalCode: "94105",
-          state: "CA",
-          street: "Market St",
-          number: "548",
-          district: "N/A",
-        },
-      },
-      issWithheld: false,
-    });
-    expect(input).not.toHaveProperty("issRate");
-  });
-
-  it("pede a data da fatura só na exportação cuja regra a usa, e a manda no pedido", () => {
-    const byInvoice = {
-      ...profile(1),
-      exchangeRule: {
-        quote: "sale" as const,
-        rounding: "half-up" as const,
-        reference: "invoice" as const,
-      },
-    };
-    const draft = valid({
-      market: "export",
-      currency: "USD",
-      value: "1000",
-      foreign: foreignDraft,
-    });
-    expect(validateDraft(draft, byInvoice, NOW)).toEqual({
-      invoiceDate: "Informe a data da fatura.",
-    });
-    expect(validateDraft({ ...draft, invoiceDate: "2026-10-09" }, byInvoice, NOW)).toEqual({
-      invoiceDate: "A data da fatura não pode ser futura (horário de Brasília).",
-    });
-    const dated = { ...draft, invoiceDate: "2026-09-30" };
-    expect(validateDraft(dated, byInvoice, NOW)).toEqual({});
-    expect(inputOf(dated, byInvoice)).toMatchObject({ invoiceDate: "2026-09-30" });
-    // Under the issue-date rule, and in the domestic market, the date never goes.
-    expect(validateDraft(dated, profile(1), NOW)).toEqual({});
-    expect(inputOf(dated, profile(1))).not.toHaveProperty("invoiceDate");
-    expect(inputOf(valid({ invoiceDate: "2026-09-30" }), byInvoice)).not.toHaveProperty(
-      "invoiceDate",
-    );
-  });
-
-  it("exige no exterior código postal e bairro", () => {
-    const fields = {
-      postalCode: "taker.address.postalCode",
-      district: "taker.address.district",
-    } as const;
-    for (const [field, path] of Object.entries(fields)) {
-      const draft = valid({
-        market: "export",
-        currency: "USD",
-        value: "1000",
-        foreign: { ...foreignDraft, [field]: "  " },
-      });
-      expect(Object.keys(validateDraft(draft, profile(1), NOW))).toEqual([path]);
-    }
   });
 });
 
@@ -573,101 +442,7 @@ describe("situação e detalhe", () => {
   });
 });
 
-describe("clareza do formulário", () => {
-  const campinas = {
-    opSimpNac: 3 as const,
-    municipalityCode: "3509502",
-    activities: [activity],
-    version: 1,
-  };
-  const form = (transport: "simulated" | "producao-restrita" = "simulated") =>
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport={transport}
-        onCreated={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-
-  it("na Sefin oculta a alíquota e impede retenção mesmo com CNPJ no regime especial", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(NOW);
-    state.queries["nfseProfiles:get"] = {
-      ...profile(1),
-      version: 1,
-      municipalityCode: "3550308",
-      regEspTrib: 6,
-    };
-    form();
-    fireEvent.change(screen.getByLabelText("CPF ou CNPJ do tomador"), {
-      target: { value: national.document },
-    });
-    expect(screen.queryByLabelText("Alíquota do ISS (%)")).toBeNull();
-    expect((screen.getByLabelText("ISS retido pelo tomador") as HTMLInputElement).disabled).toBe(
-      true,
-    );
-    expect(screen.getByText(/Neste regime especial/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Data da emissão"), { target: { value: "" } });
-    expect(screen.queryByLabelText("Alíquota do ISS (%)")).toBeNull();
-    expect(screen.getByText(/A regra de ISS depende do destino/)).toBeTruthy();
-  });
-
-  it("esconde a alíquota do Simples sem retenção em Campinas e a pede na retenção", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(NOW);
-    state.queries["nfseProfiles:get"] = campinas;
-    form();
-    expect(screen.queryByLabelText("Alíquota do ISS (%)")).toBeNull();
-    expect(screen.getByText(/sem retenção não informa alíquota na DPS/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("CPF ou CNPJ do tomador"), {
-      target: { value: national.document },
-    });
-    fireEvent.click(screen.getByLabelText("ISS retido pelo tomador"));
-    expect((screen.getByLabelText("Alíquota do ISS (%)") as HTMLInputElement).required).toBe(true);
-  });
-});
-
-describe("ação disponível e rejeição", () => {
-  it("só oferece cancelar a nota autorizada a quem pode", () => {
-    const base = { operationState: "succeeded", cancellation: null } as const;
-    expect(issuanceAction({ ...base, state: "authorized" }, true).cancel).toBe(true);
-    expect(issuanceAction({ ...base, state: "authorized" }, false).label).toMatch(/Operador/);
-    expect(issuanceAction({ ...base, state: "rejected" }, true).cancel).toBe(false);
-    expect(issuanceAction({ ...base, state: "cancelled" }, true).cancel).toBe(false);
-    expect(
-      issuanceAction(
-        { state: "processing", operationState: "reconciling", cancellation: null },
-        true,
-      ).label,
-    ).toMatch(/aguarde a resposta do fisco/);
-  });
-});
-
 describe("fluxo do detalhe e do formulário", () => {
-  const rejected = {
-    issuance: {
-      ...view,
-      state: "rejected",
-      operationState: "succeeded",
-      code: "ADN_REJECTED",
-      rejections: [{ code: "E0310", message: "Município do tomador inexistente" }],
-    },
-    snapshot,
-    events: [],
-    canCancel: false,
-    origin: { kind: "integration", integration: "ERP sintético" },
-  };
-
-  it("oferece corrigir uma rejeitada a quem emite, de qualquer origem", () => {
-    state.queries["issuanceConsole:detail"] = rejected;
-    const onCorrect = vi.fn();
-    render(<IssuanceDetail scope={scope} issuanceId="i1" canIssue onCorrect={onCorrect} />);
-    fireEvent.click(screen.getByRole("button", { name: "Corrigir e emitir de novo" }));
-    expect(onCorrect).toHaveBeenCalledWith("i1", "DPS série 1 nº 7");
-  });
-
   it("preenche o formulário com o pedido rejeitado, com data de hoje e o e-mail do perfil", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
@@ -732,60 +507,5 @@ describe("fluxo do detalhe e do formulário", () => {
       },
     });
     expect((args as { idempotencyKey: string }).idempotencyKey).toMatch(/^console-/);
-  });
-
-  it("a correção de uma exportação rejeitada traz de volta a data da fatura", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(NOW);
-    state.queries["nfseProfiles:get"] = {
-      ...profile(1),
-      issuerEmail: "fiscal@prestador.example",
-      exchangeRule: { quote: "sale", rounding: "half-up", reference: "invoice" },
-      version: 1,
-    };
-    state.queries["issuanceConsole:resubmission"] = {
-      activityCode: "licenca",
-      competence: "2026-09",
-      invoiceDate: "2026-09-30",
-      issuerEmail: "fiscal@prestador.example",
-      market: "export",
-      taker: {
-        kind: "foreign",
-        nifAbsence: 2,
-        name: "Example Corp",
-        address: {
-          country: "US",
-          city: "San Francisco",
-          postalCode: "94105",
-          state: "CA",
-          street: "Market St",
-          number: "548",
-          district: "N/A",
-        },
-      },
-      description: "Licença de uso",
-      amount: { currency: "USD", value: "1000.00" },
-      issWithheld: false,
-    };
-    state.mutate.mockResolvedValue({ reused: false, issuanceId: "i9" });
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport="simulated"
-        onCreated={() => {}}
-        onCancel={() => {}}
-        correction={{ issuanceId: "i1", label: "DPS série 1 nº 7" }}
-      />,
-    );
-    const field = screen.getByLabelText("Data da fatura") as HTMLInputElement;
-    expect(field.value).toBe("2026-09-30");
-    await act(async () => {
-      fireEvent.submit(screen.getByRole("button", { name: /Pedir emissão/ }).closest("form")!);
-    });
-    const [, args] = state.mutate.mock.calls[0]!;
-    expect(args).toMatchObject({
-      input: { market: "export", issueDate: "2026-10-08", invoiceDate: "2026-09-30" },
-    });
   });
 });

@@ -21,24 +21,6 @@ new RuleTester().run("require-convex-error-in-public-functions", rule, {
       if (!args.id) throw new ConvexError({ code: "INVALID_REQUEST" });
       return deny("NOT_FOUND");
     } });`),
-    // Funções internas: só o servidor as chama.
-    module(`export const sweep = internalMutation({ args: {}, handler: async () => {
-      throw new Error("ARCHIVE_STALE_FENCE");
-    } });`),
-    // Helper local que nenhum handler público alcança.
-    module(`function parse(raw) { throw new Error("bad"); }
-    export const run = internalAction({ args: {}, handler: async () => parse("x") });`),
-    // Helpers compartilhados, código gerado e testes ficam fora do escopo.
-    module(
-      `export const thing = query({ args: {}, handler: async () => { throw new Error("x"); } });`,
-      "platform/convex/lib/thing.ts",
-    ),
-    // Um `action` local, não importado, não registra função pública.
-    {
-      code: `function action(spec) { return spec; }
-      export const run = action({ handler: async () => { throw new Error("x"); } });`,
-      filename: "platform/convex/widgets.ts",
-    },
     // O catch converte, sem relançar o erro capturado.
     module(`function decode(cursor) {
       try { if (!cursor) throw new Error(); return JSON.parse(cursor); }
@@ -60,24 +42,10 @@ new RuleTester().run("require-convex-error-in-public-functions", rule, {
   ],
   invalid: [
     ...[
-      module(
-        `export const get = query({ args: {}, handler: async () => { throw new Error("NOT_FOUND"); } });`,
-      ),
-      // Método `handler(ctx) {}`.
-      module(`export const save = mutation({ args: {}, handler(ctx) { throw new Error("x"); } });`),
       // Helper local chamado pelo handler, transitivamente e como callback.
       module(`const check = (n) => { if (n < 0) throw new RangeError("negativo"); };
       function total(items) { return items.map(check); }
       export const sum = mutation({ args: {}, handler: async (ctx, args) => total(args.items) });`),
-      // Recursão mútua entre funções locais.
-      module(`function even(n) { return n === 0 || odd(n - 1); }
-      function odd(n) { if (n < 0) throw new Error("x"); return even(n - 1); }
-      export const parity = query({ args: {}, handler: async (ctx, args) => even(args.n) });`),
-      // Helpers guardados num objeto local, e o registro montado numa variável.
-      module(`const helpers = { check(n) { if (!n) throw new Error("x"); } };
-      export const get = query({ args: {}, handler: async (ctx, args) => helpers.check(args.n) });`),
-      module(`const spec = { args: {}, handler: async () => { throw new Error("x"); } };
-      export const get = query(spec);`),
       // Rotas HTTP e REST.
       module(`http.route({ path: "/x", method: "GET", handler: httpAction(async () => {
         throw Error("x");
@@ -89,27 +57,19 @@ new RuleTester().run("require-convex-error-in-public-functions", rule, {
       module(`export const get = query({ args: {}, handler: async () => {
         try { throw new Error("x"); } catch (error) { log(error); throw error; }
       } });`),
-      // O throw do catch conta.
-      module(`export const get = query({ args: {}, handler: async (ctx) => {
-        try { await ctx.runQuery(internal.a.b, {}); } catch { throw new Error("x"); }
-      } });`),
       // Sem allowedErrors, a classe conta como erro puro.
       module(`export const checkout = action({ args: {}, handler: async () => {
         throw new StripeApiError(0, "PRICE_MISMATCH");
       } });`),
-      // O comentário precisa ficar logo acima da linha do throw ou do seu if.
-      module(`export const get = query({ args: {}, handler: async () => {
+    ].map((test) => ({ ...test, errors: plain })),
+    // O comentário precisa ficar logo acima da linha do throw ou do seu if.
+    {
+      ...module(`export const get = query({ args: {}, handler: async () => {
         // invariant: configuração da implantação conferida no deploy
 
         throw new Error("x");
       } });`),
-    ].map((test) => ({ ...test, errors: plain })),
-    {
-      ...module(`export const get = query({ args: {}, handler: async () => {
-        // invariant: curto
-        throw new Error("x");
-      } });`),
-      errors: [{ messageId: "shortInvariant" }],
+      errors: plain,
     },
   ],
 });

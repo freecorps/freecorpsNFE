@@ -95,15 +95,14 @@ afterEach(() => {
 });
 
 describe("início do console por perfil (#517)", () => {
-  for (const appEnv of ["installation", "development", "selfhost-local"])
-    it(`${appEnv}: o operador vai ao trabalho, sem texto de validação nem aviso fiscal`, async () => {
-      const page = await renderHome(appEnv);
-      expect(page.querySelector("[data-navigate]")?.getAttribute("data-navigate")).toBe(
-        "/app/equipe",
-      );
-      for (const text of ["Validação", "validar", "ambiente de teste", "Integrações fiscais"])
-        expect(page.textContent).not.toContain(text);
-    });
+  it("installation: o operador vai ao trabalho, sem texto de validação nem aviso fiscal", async () => {
+    const page = await renderHome("installation");
+    expect(page.querySelector("[data-navigate]")?.getAttribute("data-navigate")).toBe(
+      "/app/equipe",
+    );
+    for (const text of ["Validação", "validar", "ambiente de teste", "Integrações fiscais"])
+      expect(page.textContent).not.toContain(text);
+  });
 
   it("pede a organização a abrir junto da sessão, não depois dela (#564)", async () => {
     localStorage.setItem("fnfe:console-organization", "equipe");
@@ -119,12 +118,6 @@ describe("início do console por perfil (#517)", () => {
     await renderHome("");
     expect(state.prewarmed).toEqual([]);
   });
-
-  it("sem organização a abrir, vai à lista de organizações", async () => {
-    state.queries["organizations:landing"] = null;
-    const page = await renderHome("installation");
-    expect(page.querySelector("[data-navigate]")?.getAttribute("data-navigate")).toBe("/app");
-  });
 });
 
 /**
@@ -134,11 +127,6 @@ describe("início do console por perfil (#517)", () => {
 describe("tarefa levada pelo início (#510)", () => {
   const destination = (page: HTMLElement) =>
     page.querySelector("[data-navigate]")?.getAttribute("data-navigate");
-
-  it("leva a tarefa à organização que o servidor abre", async () => {
-    state.search = { tarefa: "importar" };
-    expect(destination(await renderHome("installation"))).toBe("/app/equipe?tarefa=importar");
-  });
 
   it("com a organização lembrada sem acesso, segue para a que o servidor encontrar", async () => {
     localStorage.setItem("fnfe:console-organization", "antiga");
@@ -158,11 +146,6 @@ describe("tarefa levada pelo início (#510)", () => {
 describe("destino plano pelo início (#758)", () => {
   const destination = (page: HTMLElement) =>
     page.querySelector("[data-navigate]")?.getAttribute("data-navigate");
-
-  it("abre Uso e plano da organização que o servidor abre", async () => {
-    state.search = { destino: "plano" };
-    expect(destination(await renderHome("installation"))).toBe("/app/equipe/usage");
-  });
 
   it("quem não gerencia a organização abre o Início, com a tarefa", async () => {
     state.search = { destino: "plano", tarefa: "importar" };

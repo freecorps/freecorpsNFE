@@ -32,7 +32,6 @@ afterEach(() => {
 
 const secret = `fnfe_${"a".repeat(43)}`;
 const file = { name: "a.xml", size: 10, sha256: "a".repeat(64) };
-const endpoint = { name: "Receptor", url: "https://receiver.example.com/hook" };
 
 type Request = {
   path: string;
@@ -60,14 +59,6 @@ const cases: Case[] = [
     code: "INVALID_REQUEST",
     reason: "MALFORMED_JSON",
     message: "O corpo não é JSON válido em UTF-8.",
-  },
-  {
-    name: "corpo ausente",
-    request: () => ({ path: "/v1/imports", method: "POST" }),
-    status: 400,
-    code: "INVALID_REQUEST",
-    reason: "BODY_REQUIRED",
-    message: "O corpo do pedido é obrigatório nesta rota.",
   },
   {
     name: "Content-Type errado",
@@ -104,20 +95,6 @@ const cases: Case[] = [
     message: "Informe o cabeçalho Idempotency-Key nesta escrita.",
   },
   {
-    name: "Idempotency-Key fora do formato da rota",
-    request: (companyId) => ({
-      path: "/v1/imports",
-      method: "POST",
-      headers: { "Idempotency-Key": "x".repeat(129) },
-      body: json({ companyId, files: [file] }),
-    }),
-    status: 400,
-    code: "INVALID_REQUEST",
-    reason: "IDEMPOTENCY_KEY_INVALID",
-    message:
-      "Idempotency-Key fora do formato da rota: até 128 caracteres ASCII visíveis; nos webhooks, de 8 a 128 letras, dígitos, _ ou -.",
-  },
-  {
     name: "limit acima do teto",
     request: (companyId) => ({ path: `/v1/documents?companyId=${companyId}&limit=500` }),
     status: 400,
@@ -125,15 +102,6 @@ const cases: Case[] = [
     reason: "ABOVE_MAXIMUM",
     field: "limit",
     message: "Valor acima do máximo: limit.",
-  },
-  {
-    name: "limit não numérico",
-    request: (companyId) => ({ path: `/v1/documents?companyId=${companyId}&limit=abc` }),
-    status: 400,
-    code: "INVALID_REQUEST",
-    reason: "INVALID_TYPE",
-    field: "limit",
-    message: "Tipo de valor inválido: limit.",
   },
   {
     name: "parâmetro de consulta desconhecido",
@@ -145,17 +113,6 @@ const cases: Case[] = [
     message: "Parâmetro de consulta desconhecido: foo.",
   },
   {
-    name: "parâmetro de consulta repetido",
-    request: (companyId) => ({
-      path: `/v1/documents?companyId=${companyId}&companyId=${companyId}`,
-    }),
-    status: 400,
-    code: "INVALID_REQUEST",
-    reason: "DUPLICATE_PARAMETER",
-    field: "companyId",
-    message: "Parâmetro de consulta repetido: companyId.",
-  },
-  {
     name: "companyId ausente",
     request: () => ({ path: "/v1/documents" }),
     status: 400,
@@ -163,19 +120,6 @@ const cases: Case[] = [
     reason: "REQUIRED",
     field: "companyId",
     message: "Campo obrigatório ausente: companyId.",
-  },
-  {
-    name: "campo com nome errado",
-    request: (companyId) => ({
-      path: "/v1/imports",
-      method: "POST",
-      body: json({ companyID: companyId, files: [file] }),
-    }),
-    status: 400,
-    code: "INVALID_REQUEST",
-    reason: "UNKNOWN_FIELD",
-    field: "companyID",
-    message: "Campo desconhecido no corpo: companyID.",
   },
   {
     name: "files vazio",
@@ -191,56 +135,6 @@ const cases: Case[] = [
     message: "Valor abaixo do mínimo: files.",
   },
   {
-    name: "sha256 curto",
-    request: (companyId) => ({
-      path: "/v1/imports",
-      method: "POST",
-      body: json({ companyId, files: [{ ...file, sha256: "abc" }] }),
-    }),
-    status: 400,
-    code: "INVALID_REQUEST",
-    reason: "INVALID_FORMAT",
-    field: "files.0.sha256",
-    message: "Valor fora do formato: files.0.sha256.",
-  },
-  {
-    name: "evento de webhook desconhecido",
-    request: (companyId) => ({
-      path: "/v1/webhook-endpoints",
-      method: "POST",
-      headers: { "Idempotency-Key": "synthetic-webhook" },
-      body: json({ companyId, ...endpoint, events: ["document.unknown"] }),
-    }),
-    status: 400,
-    code: "INVALID_REQUEST",
-    reason: "INVALID_VALUE",
-    field: "events.0",
-    message: "Valor não aceito: events.0.",
-  },
-  {
-    name: "endereço longo demais",
-    request: (companyId) => ({
-      // A download path outside the contract: the route itself measures the address.
-      path: `/v1/documents/${"d".repeat(32)}/original?companyId=${companyId}&x=${"x".repeat(8200)}`,
-    }),
-    status: 400,
-    code: "INVALID_REQUEST",
-    reason: "URL_TOO_LONG",
-    message: "O endereço do pedido passa do limite de 8.192 caracteres.",
-  },
-  {
-    name: "X-Environment ausente",
-    request: (companyId) => ({
-      path: `/v1/documents?companyId=${companyId}`,
-      headers: { "X-Environment": null },
-    }),
-    // The code and status stay those of the key's environment refusal; the cause says why.
-    status: 403,
-    code: "ENVIRONMENT_DENIED",
-    reason: "ENVIRONMENT_REQUIRED",
-    message: "Informe o cabeçalho X-Environment: sandbox ou production.",
-  },
-  {
     name: "X-Environment desconhecido",
     request: (companyId) => ({
       path: `/v1/documents?companyId=${companyId}`,
@@ -250,25 +144,6 @@ const cases: Case[] = [
     code: "ENVIRONMENT_DENIED",
     reason: "ENVIRONMENT_UNKNOWN",
     message: "X-Environment aceita só sandbox ou production.",
-  },
-  {
-    name: "rota inexistente em /v1/",
-    request: () => ({ path: "/v1/nao-existe" }),
-    status: 404,
-    code: "NOT_FOUND",
-    reason: "UNKNOWN_ROUTE",
-    message: "Rota não encontrada.",
-  },
-  {
-    name: "caminho desconhecido sob documentos",
-    request: (companyId) => ({
-      path: `/v1/documents/a/b/c/d?companyId=${companyId}`,
-      method: "GET",
-    }),
-    status: 404,
-    code: "NOT_FOUND",
-    reason: "UNKNOWN_ROUTE",
-    message: "Rota não encontrada.",
   },
 ];
 

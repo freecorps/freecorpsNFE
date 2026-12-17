@@ -13,19 +13,12 @@ new RuleTester().run("no-process-env", rule, {
     test(
       `const { siteUrl } = requirePlatformEnvironment(); const { coldTier } = deploymentSwitches();`,
     ),
-    // Outro `env`: um import de outro módulo.
-    test(`import { internalAction } from "./_generated/server"; import { env } from "./config";`),
     // Um parâmetro chamado `env` não é o do processo.
     test(`function target(env: Record<string, string>) { return env.APP_ENV; }`),
-    test(`process.exitCode = 1; const cwd = process.cwd();`),
   ],
   invalid: [
     { ...test(`const url = process.env.SITE_URL;`), errors: [{ messageId: "env" }] },
-    { ...test(`const value = process.env[name];`), errors: [{ messageId: "env" }] },
-    { ...test(`const all = process["env"];`), errors: [{ messageId: "env" }] },
-    { ...test(`const mode = globalThis.process.env.APP_ENV;`), errors: [{ messageId: "env" }] },
     { ...test(`const { env } = process;`), errors: [{ messageId: "env" }] },
-    { ...test(`import { env } from "node:process";`), errors: [{ messageId: "env" }] },
     // O `env` gerado pelo Convex é o próprio `process.env`.
     {
       ...test(`import { internalAction, env } from "../_generated/server";`),

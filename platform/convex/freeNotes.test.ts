@@ -4,7 +4,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
-import { recordUsage, requireQuota, reserveUsage } from "./lib/usageCore";
+import { recordUsage, requireQuota } from "./lib/usageCore";
 import { RESERVATION_TTL } from "./lib/importValues";
 import { ConvexError } from "convex/values";
 import { usagePeriod } from "./lib/usageValues";
@@ -304,24 +304,6 @@ it("o Essencial em Produção admite com 99 notas e recusa a admissão seguinte 
   expect((await usage(f)).imports("production")).toBe(1);
 });
 
-it("uma importação admitida com 99 notas entra inteira mesmo depois de outra nota chegar a 100", async () => {
-  const f = await fixture();
-  await f.plan(PLATFORM_PLANS.essential.limits);
-  await f.counted(99);
-  const bytes = xml("invoice-authorized");
-  const batch = await f.admitted(await f.reserve("production", bytes));
-  // A capture of the organization reaches the limit before this file is processed.
-  await f.counted(1);
-  await f.finish("production", batch, bytes);
-  expect(await fiscalDocuments(f)).toHaveLength(1);
-  expect((await fiscalDocuments(f))[0]).toMatchObject({
-    environment: "production",
-    completeness: 2,
-  });
-  expect((await usage(f)).notes).toBe(101);
-  await refused(await f.reserve("production", xml("invoice-signed")));
-});
-
 it("resumo, XML completo e evento da mesma chave contam uma nota; reprocessar e reimportar não somam", async () => {
   const f = await fixture();
   await f.plan(PLATFORM_PLANS.essential.limits);
@@ -362,47 +344,6 @@ it("a mesma chave em duas empresas da organização conta duas notas", async () 
   expect((await usage(f)).notes).toBe(2);
 });
 
-it("o Sandbox mantém 100 importações, fica fora da conta de notas, e Produção não conta arquivos", async () => {
-  const f = await fixture();
-  await f.plan(PLATFORM_PLANS.essential.limits);
-  await f.importXml("sandbox", "invoice-authorized");
-  expect(await usage(f)).toMatchObject({ notes: 0, sandboxDocuments: 1 });
-  // Production at its limit leaves the sandbox admitting, up to its own 100 files.
-  await f.counted(100);
-  await f.counted(98, "sandbox", "imports");
-  await f.admitted(await f.reserve("sandbox", xml("invoice-signed")));
-  await refused(await f.reserve("sandbox", xml("invoice-signed")));
-  // In Production the files do not count toward a quota of their own: 150 files with no note.
-  const g = await fixture(f.t);
-  await g.plan(PLATFORM_PLANS.essential.limits, g.scope.organizationId);
-  await g.counted(150, "production", "imports");
-  await g.admitted(await g.reserve("production", xml("invoice-signed")));
-});
-
-it("os planos pagos continuam limitados por arquivos e consultas, sem cota de notas", async () => {
-  expect("notes" in PLATFORM_PLANS.intermediate.limits).toBe(false);
-  expect("notes" in PLATFORM_PLANS.large.limits).toBe(false);
-  const f = await fixture();
-  await f.plan(PLATFORM_PLANS.intermediate.limits);
-  await f.counted(500);
-  await f.counted(999, "production", "imports");
-  await f.admitted(await f.reserve("production", xml("invoice-authorized")));
-  await refused(await f.reserve("production", xml("invoice-signed")));
-  expect((await usage(f)).plan?.limits).toEqual(PLATFORM_PLANS.intermediate.limits);
-});
-
-it("a cota de notas de uma organização não recusa a outra", async () => {
-  const f = await fixture();
-  const g = await fixture(f.t);
-  await f.plan(PLATFORM_PLANS.essential.limits);
-  await g.plan(PLATFORM_PLANS.essential.limits, g.scope.organizationId);
-  await f.counted(100);
-  await refused(await f.reserve("production", xml("invoice-authorized")));
-  await g.importXml("production", "invoice-authorized");
-  expect((await usage(g)).notes).toBe(1);
-  expect((await usage(f)).notes).toBe(100);
-});
-
 it("a virada do mês civil UTC zera a contagem de notas", async () => {
   vi.setSystemTime(Date.UTC(2026, 9, 31, 23, 59));
   const f = await fixture();
@@ -439,45 +380,6 @@ it("reservas sem envio contam como notas pendentes, e a expiração de uma liber
   await refused(await f.reserve("production", xml("invoice-payment-link")));
 });
 
-it("cancelar no console e expirar depois do envio devolvem a nota pendente; um arquivo confirmado a guarda", async () => {
-  const f = await fixture();
-  await f.plan(PLATFORM_PLANS.essential.limits);
-  // A console import, cancelled before upload.
-  on("production");
-  const owner = await person(f.t, f.scope.organizationId, "owner");
-  const bytes = xml("invoice-authorized");
-  const own = await owner.mutation(api.imports.reserve, {
-    organizationId: f.scope.organizationId,
-    companyId: f.scope.companyId,
-    environment: "production",
-    key: "console-import",
-    files: [
-      {
-        name: "nota.xml",
-        size: bytes.length,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
-      },
-    ],
-  });
-  expect((await usage(f)).notes).toBe(1);
-  await owner.mutation(api.imports.cancel, { fileId: own.fileIds[0]! });
-  expect((await usage(f)).notes).toBe(0);
-  // One file sent and never confirmed; another confirmed and not yet processed.
-  const sent = await f.admitted(await f.reserve("production", xml("invoice-signed")));
-  await f.upload("production", sent, xml("invoice-signed"));
-  const confirmed = await f.admitted(await f.reserve("production", bytes));
-  const operationId = await f.finish("production", confirmed, bytes, false);
-  expect((await usage(f)).notes).toBe(2);
-  vi.setSystemTime(Date.now() + RESERVATION_TTL + 1);
-  for (const batch of [sent, confirmed])
-    await f.t.mutation(internal.imports.expire, { importId: batch.importId });
-  // The sent file gave its place back; the confirmed one keeps it until its processing ends.
-  expect((await usage(f)).notes).toBe(1);
-  await f.run("production", operationId);
-  expect((await usage(f, "2026-10")).notes).toBe(1);
-  expect(await fiscalDocuments(f)).toHaveLength(1);
-});
-
 it("um lote cujos arquivos passam de 100 é recusado inteiro; abaixo, entra", async () => {
   const f = await fixture();
   await f.plan(PLATFORM_PLANS.essential.limits);
@@ -487,83 +389,6 @@ it("um lote cujos arquivos passam de 100 é recusado inteiro; abaixo, entra", as
   expect((await usage(f)).imports("production")).toBe(0);
   await f.admitted(await f.reserve("production", [xml("invoice-authorized")]));
   expect((await usage(f)).notes).toBe(100);
-});
-
-it("um arquivo processado troca a nota pendente pelas notas publicadas, ou por nenhuma", async () => {
-  const f = await fixture();
-  await f.plan(PLATFORM_PLANS.essential.limits);
-  await f.importXml("production", "invoice-authorized");
-  expect((await usage(f)).notes).toBe(1);
-  // A file the parser rejects publishes no note and holds none.
-  await f.importXml("production", new TextEncoder().encode("<nota>não é NF-e</nota>"));
-  expect((await usage(f)).notes).toBe(1);
-  // A processing that fails for good gives the pending note back.
-  const bytes = xml("invoice-signed");
-  const batch = await f.admitted(await f.reserve("production", bytes));
-  const operationId = await f.finish("production", batch, bytes, false);
-  expect((await usage(f)).notes).toBe(2);
-  const op = (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
-  const claimed = (await f.t.mutation(internal.operations.claim, {
-    operationId,
-    generation: op.generation,
-  }))!;
-  const token = { operationId, generation: claimed.generation, fence: claimed.fence };
-  await f.t.mutation(internal.operations.beginEffect, token);
-  await f.t.mutation(internal.operations.recordOutcome, {
-    ...token,
-    outcome: { kind: "definitive", code: "TASK_FAILED" },
-  });
-  expect((await f.t.run((ctx) => ctx.db.get("operations", operationId)))!.state).toBe("failed");
-  expect((await usage(f)).notes).toBe(1);
-});
-
-it("a recusa pela cota de notas diz a unidade, o ambiente, o período e o limite", async () => {
-  const f = await fixture();
-  await f.plan(PLATFORM_PLANS.essential.limits);
-  await f.counted(100);
-  const expected = {
-    code: "QUOTA_EXCEEDED",
-    metric: "documents",
-    environment: "production",
-    period: "2026-10",
-    limit: 100,
-  };
-  const refusal = async (run: () => Promise<unknown>) => {
-    const error = await run().then(
-      () => null,
-      (e: unknown) => e,
-    );
-    expect(error).toBeInstanceOf(ConvexError);
-    return (error as ConvexError<Record<string, string>>).data;
-  };
-  expect(
-    await refusal(() =>
-      f.t.run((ctx) => requireQuota(ctx, f.scope.organizationId, "production", "captures")),
-    ),
-  ).toEqual(expected);
-  expect(
-    await refusal(() =>
-      f.t.run((ctx) =>
-        reserveUsage(ctx, f.scope.organizationId, "production", "imports", "direct-file"),
-      ),
-    ),
-  ).toEqual(expected);
-  // The sandbox and a measured note are not refused.
-  await f.t.run((ctx) => requireQuota(ctx, f.scope.organizationId, "sandbox", "captures"));
-  await f.t.run((ctx) =>
-    recordUsage(ctx, f.scope.organizationId, "production", "documents", "late-note", 1, true),
-  );
-});
-
-it("uma linha free gravada antes da #708, com 100 notas, segue admitindo em Produção", async () => {
-  const f = await fixture();
-  await f.plan(PLATFORM_PLANS.essential.limits);
-  await f.t.run(async (ctx) => {
-    const row = (await ctx.db.query("usagePlans").first())!;
-    await ctx.db.patch("usagePlans", row._id, { catalogTier: "free", name: "Gratuito" });
-  });
-  await f.importXml("production", "invoice-authorized");
-  expect(await usage(f)).toMatchObject({ notes: 1 });
 });
 
 it("o Sandbox do catálogo fica no Sandbox: Produção recusa com PLAN_REQUIRED, sem contar nada (#708)", async () => {

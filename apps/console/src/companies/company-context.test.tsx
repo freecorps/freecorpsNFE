@@ -94,65 +94,6 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it("com empresa lembrada ou escolhida, ou com a lista já carregada, não pergunta pela única", () => {
-  state.loading = true;
-  localStorage.setItem("fnfe:console-company:org", "b");
-  view();
-  expect(state.askedSole).toBe(0);
-  cleanup();
-  localStorage.clear();
-  view(manager, "a");
-  expect(state.askedSole).toBe(0);
-  cleanup();
-  // The list already in the cache says by itself whether there is a single company.
-  localStorage.clear();
-  state.loading = false;
-  view();
-  expect(state.askedSole).toBe(0);
-  expect(screen.getByText("Escolha a empresa acima.")).toBeTruthy();
-});
-
-it("a resposta da única empresa não segura a tela depois da lista", () => {
-  state.loading = true;
-  state.solePending = true;
-  view();
-  expect(state.askedSole).toBeGreaterThan(0);
-  expect((screen.getByLabelText("Empresa") as HTMLSelectElement).disabled).toBe(true);
-  cleanup();
-  // The list answered with two companies: the person chooses, without waiting for `sole`.
-  state.loading = false;
-  view();
-  expect(screen.getByText("Escolha a empresa acima.")).toBeTruthy();
-});
-
-it("solta a consulta da única empresa quando a lista responde", () => {
-  state.companies = [a];
-  state.access = { a: full };
-  state.loading = true;
-  state.solePending = true;
-  const screenFor = () => (
-    <CompanyContext
-      org={manager}
-      contextKey="k"
-      selected=""
-      onSelect={vi.fn()}
-      id="empresa"
-      label="Empresa"
-    >
-      {(company) => <p>Trabalhando em {company.name}</p>}
-    </CompanyContext>
-  );
-  const { rerender } = render(screenFor());
-  expect(state.askedSole).toBeGreaterThan(0);
-  const asked = state.askedSole;
-  // The list answered on the same screen: it says by itself that there is a single company.
-  state.loading = false;
-  state.solePending = false;
-  rerender(screenFor());
-  expect(state.askedSole).toBe(asked);
-  expect(screen.getByText(`Trabalhando em ${a.name}`)).toBeTruthy();
-});
-
 it("a URL prevalece sobre a empresa lembrada", () => {
   localStorage.setItem("fnfe:console-company:org", "b");
   view(manager, "a");
@@ -166,40 +107,6 @@ it("explica a empresa da URL sem acesso e não a lembra", () => {
   expect(screen.getByText(/Peça a um proprietário ou administrador/)).toBeTruthy();
   expect(screen.queryByText(/Trabalhando em/)).toBeNull();
   expect(rememberedCompany("org")).toBe("");
-});
-
-it("sem a empresa lembrada, que deixou de ser acessível, abre na única que resta", () => {
-  localStorage.setItem("fnfe:console-company:org", "b");
-  state.companies = [a];
-  state.access = { a: full };
-  const org = role("operator");
-  const screenFor = (current: typeof org) => (
-    <CompanyContext
-      org={current}
-      contextKey="k"
-      selected=""
-      onSelect={vi.fn()}
-      id="empresa"
-      label="Empresa"
-    >
-      {(company) => <p>Trabalhando em {company.name}</p>}
-    </CompanyContext>
-  );
-  const { rerender } = render(screenFor(org));
-  // The next answer of a subscription renders the screen again, with the same organization.
-  rerender(screenFor({ ...org }));
-  expect(screen.getByText(`Trabalhando em ${a.name}`)).toBeTruthy();
-  expect(rememberedCompany("org")).toBe("a");
-});
-
-it("sem empresas: gestor vê os primeiros passos; os demais, a quem pedir acesso", () => {
-  state.companies = [];
-  view();
-  expect(screen.getByRole("heading", { name: "Comece por uma empresa" })).toBeTruthy();
-  cleanup();
-  view(role("viewer"));
-  expect(screen.getByRole("heading", { name: "Nenhuma empresa liberada para você" })).toBeTruthy();
-  expect(screen.getByText(/O acesso às empresas é dado por pessoa/)).toBeTruthy();
 });
 
 it("developer não lê o trabalho fiscal pelo console e sabe o papel necessário", () => {

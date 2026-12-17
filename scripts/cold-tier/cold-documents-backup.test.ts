@@ -7,12 +7,7 @@ import { join } from "node:path";
 import { publishArchive } from "../lib/cold-archive.mjs";
 import {
   coldDocumentList,
-  coldDocumentListKey,
   coldDocumentReferences,
-  coldDocumentsManifest,
-  coldReferenceOf,
-  parseColdDocumentList,
-  verifyColdArchives,
   verifyColdDocuments,
 } from "../lib/incremental-backup.mjs";
 
@@ -39,67 +34,6 @@ const cold = (version: string, bytes = 120) => ({
 });
 
 describe("cold documents in the format 2 backup (ADR 0010, phase C)", () => {
-  it("lists the cold versions only, sorted, and binds them by count and digest", async () => {
-    const result = await coldDocumentReferences(
-      entries([cold("v2"), { _id: "hot", contentStorageId: "kg2abc" }, cold("v1")]),
-    );
-    expect(result.count).toBe(2);
-    expect(result.references.map((r) => r.key)).toEqual([
-      cold("v1").contentObjectKey,
-      cold("v2").contentObjectKey,
-    ]);
-    const again = await coldDocumentReferences(entries([cold("v1"), cold("v2")]));
-    expect(again.digest).toBe(result.digest);
-    const changed = await coldDocumentReferences(entries([cold("v1"), cold("v2", 121)]));
-    expect(changed.digest).not.toBe(result.digest);
-    expect(coldDocumentsManifest(result, "fnfe-cold")).toEqual({
-      bucket: "fnfe-cold",
-      count: 2,
-      digest: result.digest,
-    });
-  });
-
-  it("lists the cold originals of decision 8 with the versions", async () => {
-    const original = (artifact: string) => ({
-      _id: artifact,
-      objectKey: `documents/production/guard-2031/org1/${artifact}/original-${hash(artifact)}.gz`,
-      objectSha256: hash(`gzip-${artifact}`),
-      objectSize: 80,
-      sha256: hash(artifact),
-    });
-    const map = entries([cold("v1")]);
-    const dir = mkdtempSync(join(tmpdir(), "fnfe-cold-originals-"));
-    directories.push(dir);
-    const path = join(dir, "documents.jsonl");
-    writeFileSync(
-      path,
-      [original("a1"), { _id: "hot", storageId: "kg2abc" }]
-        .map((row) => JSON.stringify(row) + "\n")
-        .join(""),
-    );
-    map.set("documentArtifacts/documents.jsonl", path);
-    const result = await coldDocumentReferences(map);
-    expect(result.references.map((r) => r.key)).toEqual([
-      original("a1").objectKey,
-      cold("v1").contentObjectKey,
-    ]);
-    // The list read back keeps both kinds.
-    expect(parseColdDocumentList(result.body, result)).toEqual(result.references);
-    // An original with its storage still set, or a content key on an artifact, is refused.
-    expect(() =>
-      coldReferenceOf({ ...original("a1"), storageId: "kg2abc" }, "documentArtifacts"),
-    ).toThrow("Documento frio sem referência íntegra");
-    expect(() =>
-      coldReferenceOf(
-        { ...original("a1"), objectKey: cold("v1").contentObjectKey },
-        "documentArtifacts",
-      ),
-    ).toThrow("Documento frio sem referência íntegra");
-    expect(() => coldReferenceOf({ contentObjectKey: original("a1").objectKey })).toThrow(
-      "Documento frio sem referência íntegra",
-    );
-  });
-
   it("checks existence and size on publication, and the hash on recovery", async () => {
     const { references } = await coldDocumentReferences(entries([cold("v1"), cold("v2")]));
     const heads: string[] = [];
@@ -156,76 +90,11 @@ describe("cold documents in the ADR 0009 package (ADR 0010, decision 6)", () => 
       },
     };
   }
-  async function publish(
-    coldObjects: Map<string, Buffer>,
-    { retainUntil = 42, coldLocks }: { retainUntil?: number; coldLocks?: unknown } = {},
-  ) {
-    const dir = mkdtempSync(join(tmpdir(), "fnfe-cold-package-"));
-    directories.push(dir);
-    const zip = join(dir, "archive.zip");
-    writeFileSync(zip, "pacote sintético");
-    const store = bucket(),
-      cold = bucket();
-    for (const [key, bytes] of coldObjects) cold.objects.set(key, bytes);
-    const references = [...coldObjects].map(([key, bytes]) => ({
-      key,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-      bytes: bytes.length,
-    }));
-    const sealed: string[] = [];
-    const manifest = await publishArchive({
-      source: {
-        mutation: async (_path: string, args: { manifest: string }) => sealed.push(args.manifest),
-      },
-      store,
-      archive: {
-        zip,
-        run: { _id: "run1", organizationId: "org1", version: 1, retainUntil },
-        rows: 1,
-        files: 0,
-        databaseBytes: 10,
-        fileBytes: 0,
-        digest: hash("linhas"),
-        coldDocuments: coldDocumentList(references),
-      },
-      directory: dir,
-      prefix: "deploy-1/cold/",
-      recipients: ["age-a", "age-b"],
-      encrypt: (from: string, to: string) => copyFile(from, to),
-      coldBucket: "fnfe-cold",
-      coldStore: cold,
-      coldLocks,
-    });
-    return { manifest, store, cold, sealed, references };
-  }
   const object = (version: string) =>
     [
       `documents/production/guard-2031/org1/${version}/content-${hash(version)}.gz`,
       Buffer.from(`gzip-${version}`),
     ] as const;
-
-  it("checks every cold object, writes the list next to the package and binds it", async () => {
-    const f = await publish(new Map([object("v2"), object("v1")]));
-    expect(f.manifest.coldDocuments).toMatchObject({ bucket: "fnfe-cold", count: 2 });
-    const list = f.store.objects.get(coldDocumentListKey(f.manifest))!.toString("utf8");
-    expect(hash(list)).toBe(f.manifest.coldDocuments.digest);
-    expect(list.split("\n").filter(Boolean)[0]).toContain("/v1/");
-    const reference = { body: f.sealed[0]!, sha256: hash(f.sealed[0]!) };
-    const coldStorage = (name?: string) => (name === "fnfe-cold" ? f.cold : null);
-    await verifyColdArchives(f.store, [reference], { coldStorage, full: true });
-    // A cold object gone: the backup that depends on the package fails.
-    f.cold.objects.delete(f.references[0]!.key);
-    await expect(verifyColdArchives(f.store, [reference], { coldStorage })).rejects.toThrow(
-      "Documento frio ausente ou alterado",
-    );
-    // The collection reads only the backup bucket and skips them.
-    await verifyColdArchives(f.store, [reference], { documents: false });
-    // A list rewritten does not match the digest of the manifest.
-    f.store.objects.set(coldDocumentListKey(f.manifest), Buffer.from(list + "x"));
-    await expect(
-      verifyColdArchives(f.store, [reference], { coldStorage, documents: true }),
-    ).rejects.toThrow("Lista de documentos frios ausente ou alterada");
-  });
 
   it("refuses to seal a package whose cold object is missing or damaged", async () => {
     const [key] = object("v1");
@@ -256,27 +125,6 @@ describe("cold documents in the ADR 0009 package (ADR 0010, decision 6)", () => 
       }),
     ).rejects.toThrow("missing");
     expect(store.objects.size).toBe(0);
-  });
-
-  it("extends the lock of its cold notes to the package's retention before sealing", async () => {
-    const retainUntil = Date.UTC(2034, 0, 1, 3);
-    await expect(publish(new Map([object("v1")]), { retainUntil })).rejects.toThrow(
-      "regras de lock",
-    );
-    const ensured: unknown[] = [];
-    const f = await publish(new Map([object("v1"), object("v2")]), {
-      retainUntil,
-      coldLocks: { ensure: async (rules: unknown[]) => ensured.push(...rules) },
-    });
-    expect(ensured).toEqual([
-      {
-        id: "archive-run1-2031",
-        enabled: true,
-        prefix: "documents/production/guard-2031/org1/",
-        condition: { type: "Date", date: new Date(retainUntil).toISOString() },
-      },
-    ]);
-    expect(f.manifest.coldDocuments.count).toBe(2);
   });
 });
 

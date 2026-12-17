@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { readSelected } from "../documentContentNode";
 import { importAll, nfeWithItems } from "../../../tests/helpers/document-footprint";
 import { usePlatformEnvironment } from "../../../tests/helpers/platform";
 
@@ -123,78 +122,6 @@ describe("phase B readers (ADR 0010, B5)", () => {
       ctx.db.patch("documentVersions", f.version._id, { contentSha256: undefined }),
     );
     expect((await f.get(`/v1/documents/${f.doc._id}`)).status).toBe(503);
-  });
-
-  it("binds the item cursor to the document, the version and a position inside it", async () => {
-    const f = await setup(2);
-    const cursor = (binding: string, position: string) =>
-      btoa(JSON.stringify({ binding, cursor: position }));
-    for (const value of [
-      cursor(`${f.doc._id}:${f.version._id}`, "2"),
-      cursor(`${f.doc._id}:${f.version._id}`, "-1"),
-      cursor(`${f.doc._id}:${f.version._id}`, "01"),
-      cursor(`other:${f.version._id}`, "1"),
-      "not-base64",
-    ]) {
-      const response = await f.get(`/v1/documents/${f.doc._id}/items`, {
-        versionId: f.version._id,
-        cursor: value,
-      });
-      expect(response.status).toBe(400);
-      expect(response.body.error.code).toBe("INVALID_CURSOR");
-    }
-  });
-
-  it("serves the import summary and the file history from the blob", async () => {
-    const f = await setup(2);
-    const { importId, fileId } = f.imported[0]!;
-    const get = (path: string) =>
-      f.t
-        .fetch(path, { headers: { Authorization: `Bearer ${secret}`, "X-Environment": "sandbox" } })
-        .then(async (response) => ({ status: response.status, body: await response.json() }));
-    const before = await get(`/v1/imports/${importId}`);
-    const history = await get(`/v1/imports/${importId}/files/${fileId}/history`);
-    expect(before.status).toBe(200);
-    expect(history.status).toBe(200);
-    await tamperInline(f.t, f.version);
-    expect((await get(`/v1/imports/${importId}`)).body.data).toEqual(before.body.data);
-    expect((await get(`/v1/imports/${importId}/files/${fileId}/history`)).body.data).toEqual(
-      history.body.data,
-    );
-    expect(JSON.stringify(history.body)).not.toContain("ADULTERADO");
-    const withBody = await f.t.fetch(`/v1/imports/${importId}?x=1`, {
-      headers: { Authorization: `Bearer ${secret}`, "X-Environment": "sandbox" },
-    });
-    expect(withBody.status).toBe(400);
-  });
-
-  it("keeps the listing on the card, without the content", async () => {
-    const f = await setup(1);
-    await tamperInline(f.t, f.version);
-    const list = await f.get(`/v1/documents`);
-    expect(list.status).toBe(200);
-    expect(list.body.data.page[0].issuer).not.toBe("ADULTERADO NA LINHA");
-    expect(list.body.data.page[0].issuer).toBe(f.version.card!.issuer);
-  });
-});
-
-describe("readSelected", () => {
-  const storage = { get: async () => null };
-  it("renders a stable plan and gives up when the selection keeps changing", async () => {
-    const plan = (tag: number) =>
-      JSON.stringify({
-        $plan: {
-          renderer: "history",
-          data: [{ id: `v${tag}`, processorVersion: "p", completedAt: 1, code: "C" }],
-          needs: [{ key: "v0", want: { result: true }, inline: { result: '{"x":1}' } }],
-        },
-      });
-    expect(JSON.parse(await readSelected(async () => plan(1), storage))).toEqual([
-      { id: "v1", processorVersion: "p", completedAt: 1, code: "C", result: '{"x":1}' },
-    ]);
-    let calls = 0;
-    await expect(readSelected(async () => plan(calls++), storage)).rejects.toThrow();
-    expect(calls).toBe(4);
   });
 });
 

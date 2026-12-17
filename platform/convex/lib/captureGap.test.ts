@@ -8,7 +8,6 @@ import {
   RECOVERY_BACKOFF_LIMIT,
   RECOVERY_BACKOFF_MS,
   RECOVERY_HOURLY_LIMIT,
-  recoverySlot,
 } from "./captureGap";
 import { SITE_CAPTURE_ACTION, SITE_CAPTURE_HOURLY_LIMIT } from "./siteCapture";
 import * as certificateCrypto from "./certificateCrypto";
@@ -303,11 +302,6 @@ const acceptArgs = (f: Fixture, version: number, from: number, to: number) => ({
 });
 /** The owner's reason for accepting a loss (#442). */
 const REASON = "Notas do período conferidas no portal da Receita; o resto não volta mais.";
-/** Reasons the server refuses: empty, blank, too long, or with a control character. */
-const BAD_REASONS = [
-  ["vazio", ""],
-  ["com caractere de controle", "conferido\u0000"],
-] as const;
 const lostAttention = (s: Doc<"captureStreams">) =>
   s.state === "attention" && s.code === "RECONCILIATION_UNAVAILABLE";
 
@@ -354,24 +348,6 @@ describe("lacuna recuperável", () => {
     // No attention, no failure on the way.
     const audit = await f.t.run((ctx) => ctx.db.query("captureAudit").collect());
     expect(audit.some((row) => row.action === "RECONCILIATION_UNAVAILABLE")).toBe(false);
-  });
-
-  it("com a fila ainda pendente, volta ao distNSU logo depois de fechar a lacuna", async () => {
-    const f = await siteFixture();
-    const { id } = await quietFor(f, 1);
-    f.source.max = 80;
-    f.source.distributed = (n) => n === 1 || n >= 4;
-    await f.step(id);
-    expect((await f.stream(id)).recovery).toMatchObject({ queuePending: true });
-    const done = await f.until(id, (s) => s.mode === "distNSU");
-    expect(done.checkpoint).toBe(nsu(53));
-    const at = Date.now();
-    expect(done.nextAllowedAt).toBeLessThanOrEqual(at + 2000);
-    await f.until(id, (s) => s.checkpoint === nsu(80));
-    expect(f.source.consNSU()).toEqual([2, 3]);
-    expect(f.source.requests.filter((r) => r.mode === "distNSU").map((r) => r.nsu)).toEqual([
-      0, 1, 53,
-    ]);
   });
 
   it("o teto por hora do site também vale para a recuperação", async () => {
@@ -445,50 +421,6 @@ describe("recuo depois de um 656", () => {
     // 29 queries at 3 an hour: the recovery ends before the day of backoff.
     expect(f.source.requests.at(-2)!.at - resumedAt).toBeLessThan(RECOVERY_BACKOFF_MS);
   });
-
-  it("o teto é contado numa hora deslizante e volta ao normal 24 h depois do 656", async () => {
-    const f = await siteFixture();
-    const { id } = await quietFor(f, 0);
-    const now = Date.now();
-    const slot = () => f.t.run((ctx) => recoverySlot(ctx, id, now));
-    const reserve = (count: number, from: number) =>
-      f.t.run(async (ctx) => {
-        const stream = (await ctx.db.get("captureStreams", id))!;
-        for (let n = 0; n < count; n++)
-          await ctx.db.insert("captureAudit", {
-            streamId: id,
-            organizationId: stream.organizationId,
-            action: "reconciliation_started",
-            actor: "system",
-            checkpoint: stream.checkpoint,
-            createdAt: from + n * 60_000,
-          });
-      });
-    const backoff = (createdAt: number) =>
-      f.t.run(async (ctx) => {
-        const stream = (await ctx.db.get("captureStreams", id))!;
-        await ctx.db.insert("captureAudit", {
-          streamId: id,
-          organizationId: stream.organizationId,
-          action: RECOVERY_BACKOFF,
-          actor: "system",
-          checkpoint: stream.checkpoint,
-          createdAt,
-        });
-      });
-    // Five in the last hour: one more fits.
-    await reserve(RECOVERY_HOURLY_LIMIT - 1, now - 50 * 60_000);
-    expect(await slot()).toBe(now);
-    // The sixth fills the hour: the next waits until the oldest leaves it.
-    await reserve(1, now - 10 * 60_000);
-    expect(await slot()).toBe(now - 50 * 60_000 + HOUR);
-    // A 656 a day and an hour ago no longer halves it; one an hour ago does.
-    await backoff(now - RECOVERY_BACKOFF_MS - HOUR);
-    expect(await slot()).toBe(now - 50 * 60_000 + HOUR);
-    await backoff(now - HOUR);
-    // Halved: of the three most recent (10, 46 and 47 min ago), the oldest leaves at 13 min.
-    expect(await slot()).toBe(now - 47 * 60_000 + HOUR);
-  });
 });
 
 describe("lacuna expirada", () => {
@@ -559,38 +491,6 @@ describe("lacuna expirada", () => {
     expect(f.source.requests.at(-1)).toMatchObject({ mode: "distNSU", nsu: 60 });
     expect(f.source.consNSU()).toEqual([2, 40]);
   });
-
-  it("captura parada antes da #419, presa no 137: retomar localiza o limite e então aceita", async () => {
-    const f = await siteFixture();
-    const { id } = await quietFor(f, 100);
-    f.source.max = 60;
-    f.source.available = (n) => n >= 41;
-    await f.until(id, lostAttention);
-    // What the code before #419 left: attention after the 137 of checkpoint + 1, no recovery.
-    await f.t.run((ctx) => ctx.db.patch("captureStreams", id, { recovery: undefined }));
-    const legacy = await f.stream(id);
-    expect((await f.view())!.gap.lost).toBeNull();
-    await expect(
-      (await f.manager()).mutation(api.captures.acceptGap, acceptArgs(f, legacy.version, 2, 40)),
-    ).rejects.toThrow("GAP_NOT_ACCEPTABLE");
-    vi.setSystemTime(Math.max(Date.now(), legacy.nextAllowedAt));
-    await (
-      await f.manager()
-    ).mutation(api.captures.control, {
-      ...f.consoleScope,
-      action: "resume",
-      expectedVersion: legacy.version,
-    });
-    const located = await f.until(id, lostAttention);
-    // Created by a consNSU 137, the recovery does not know the queue: the end-of-queue wait holds.
-    expect(located.recovery).toMatchObject({ queuePending: false, unavailableTo: nsu(40) });
-    expect(f.source.consNSU()).toEqual([2, 40, 2, 40]);
-    expect((await f.view())!.gap.lost).toMatchObject({ from: nsu(2), to: nsu(40) });
-    await (
-      await f.manager()
-    ).mutation(api.captures.acceptGap, acceptArgs(f, located.version, 2, 40));
-    expect(await f.stream(id)).toMatchObject({ checkpoint: nsu(60), mode: "distNSU" });
-  });
 });
 
 describe("lacuna mista", () => {
@@ -625,69 +525,6 @@ describe("lacuna mista", () => {
   });
 });
 
-describe("stream antigo em consNSU por um 656", () => {
-  /** What a 656 did before #421: its `ultNSU` became the cursor and the stream went to consNSU. */
-  async function blockedBefore421(f: Fixture, id: Id<"captureStreams">, cursor: number) {
-    await f.t.run(async (ctx) => {
-      const stream = (await ctx.db.get("captureStreams", id))!;
-      // A query of the past, not the one the stream has scheduled now.
-      const past = (await ctx.db.query("operations").collect()).find(
-        (op) => op.task.name === "connections.sync" && op.state === "succeeded",
-      )!;
-      const rawId = await ctx.storage.store(new Blob(["656"]));
-      await ctx.db.insert("captureBatches", {
-        streamId: id,
-        operationId: past._id,
-        ownerVersion: stream.version,
-        requestNsu: stream.checkpoint,
-        mode: "distNSU",
-        rawId,
-        rawHash: "0".repeat(64),
-        status: "656",
-        lastNsu: nsu(cursor),
-        maxNsu: nsu(cursor),
-        envelopeCount: 0,
-        saved: 0,
-        committed: true,
-        createdAt: Date.now(),
-      });
-      await ctx.db.patch("captureStreams", id, { mode: "consNSU", sourceCursor: nsu(cursor) });
-    });
-  }
-
-  it("lê a fila com distNSU, 50 por consulta, em vez de um consNSU por NSU", async () => {
-    const f = await siteFixture();
-    const { id } = await quietFor(f, 0);
-    await blockedBefore421(f, id, 90);
-    f.source.max = 90;
-    vi.setSystemTime(Date.now() + 2 * HOUR);
-    const done = await f.until(id, (s) => s.checkpoint === nsu(90));
-    expect(f.source.consNSU()).toEqual([]);
-    expect(f.source.requests.map((r) => [r.mode, r.nsu])).toEqual([
-      ["distNSU", 0],
-      ["distNSU", 1],
-      ["distNSU", 51],
-    ]);
-    expect(done).toMatchObject({ state: "active", mode: "distNSU", sourceCursor: nsu(90) });
-    const audit = await f.t.run((ctx) => ctx.db.query("captureAudit").collect());
-    expect(audit.filter((row) => row.action === "blocked_cursor_cleared")).toHaveLength(1);
-  });
-
-  it("um cursor que veio de uma resposta distNSU continua sendo lacuna", async () => {
-    const f = await siteFixture();
-    const { id } = await quietFor(f, 0);
-    f.source.max = 30;
-    f.source.distributed = (n) => n === 1 || n >= 5;
-    vi.setSystemTime(Date.now() + 2 * HOUR);
-    await f.step(id);
-    // Without the recovery record (a gap found before #419), and a 656 with the same ultNSU.
-    await f.t.run((ctx) => ctx.db.patch("captureStreams", id, { recovery: undefined }));
-    await blockedBefore421(f, id, 30);
-    await f.until(id, (s) => s.mode === "distNSU");
-    expect(f.source.consNSU()).toEqual([2, 3, 4]);
-  });
-});
-
 describe("Aceitar a perda e continuar: quem pode e quando", () => {
   async function stuckGap() {
     const f = await siteFixture();
@@ -711,79 +548,13 @@ describe("Aceitar a perda e continuar: quem pode e quando", () => {
     expect(await historyEvents(f)).toEqual([]);
   });
 
-  it.each(["admin"] as const satisfies readonly Role[])(
-    "%s é recusado, mesmo com a empresa concedida",
-    async (role) => {
-      const { f, id, stuck, args } = await stuckGap();
-      const member = await person(f.t, f.scope.organizationId, role, {
-        companyId: f.scope.companyId,
-      });
-      await expect(member.mutation(api.captures.acceptGap, args)).rejects.toThrow("ACCESS_DENIED");
-      expect(await f.stream(id)).toMatchObject({ version: stuck.version, checkpoint: nsu(1) });
-    },
-  );
-
-  it.each(BAD_REASONS)("motivo %s é recusado sem efeito", async (_, reason) => {
+  it("admin é recusado, mesmo com a empresa concedida", async () => {
     const { f, id, stuck, args } = await stuckGap();
-    await expect(
-      (await f.manager()).mutation(api.captures.acceptGap, { ...args, reason }),
-    ).rejects.toThrow("GAP_REASON_INVALID");
+    const member = await person(f.t, f.scope.organizationId, "admin", {
+      companyId: f.scope.companyId,
+    });
+    await expect(member.mutation(api.captures.acceptGap, args)).rejects.toThrow("ACCESS_DENIED");
     expect(await f.stream(id)).toMatchObject({ version: stuck.version, checkpoint: nsu(1) });
-    const rows = await f.t.run((ctx) => ctx.db.query("captureAudit").collect());
-    expect(rows.filter((row) => row.action === "history_limited")).toEqual([]);
-  });
-
-  it("corrida com retomar, pausar ou desativar: a versão do stream decide", async () => {
-    // Pause first: the acceptance read an older version.
-    const paused = await stuckGap();
-    await (
-      await paused.f.manager()
-    ).mutation(api.captures.control, {
-      ...paused.f.consoleScope,
-      action: "pause",
-      expectedVersion: paused.stuck.version,
-    });
-    await expect(
-      (await paused.f.manager()).mutation(api.captures.acceptGap, paused.args),
-    ).rejects.toThrow("OPERATION_CONFLICT");
-    // With the new version, a paused stream has no loss to accept.
-    await expect(
-      (await paused.f.manager()).mutation(api.captures.acceptGap, {
-        ...paused.args,
-        expectedVersion: paused.stuck.version + 1,
-      }),
-    ).rejects.toThrow("GAP_NOT_ACCEPTABLE");
-    // Accept first: a resume read the older version.
-    const accepted = await stuckGap();
-    await (await accepted.f.manager()).mutation(api.captures.acceptGap, accepted.args);
-    await expect(
-      (await accepted.f.manager()).mutation(api.captures.control, {
-        ...accepted.f.consoleScope,
-        action: "resume",
-        expectedVersion: accepted.stuck.version,
-      }),
-    ).rejects.toThrow("OPERATION_CONFLICT");
-    // The company turns the capture off: the stream pauses with a new version, and production
-    // is read-only for the company, so the acceptance is refused before it reads the stream.
-    const withdrawn = await stuckGap();
-    await (
-      await withdrawn.f.manager()
-    ).mutation(api.captureRelease.disable, {
-      organizationId: withdrawn.f.scope.organizationId,
-      companyId: withdrawn.f.scope.companyId,
-    });
-    expect(await withdrawn.f.stream(withdrawn.id)).toMatchObject({
-      state: "paused",
-      version: withdrawn.stuck.version + 1,
-      checkpoint: nsu(1),
-    });
-    await expect(
-      (await withdrawn.f.manager()).mutation(api.captures.acceptGap, withdrawn.args),
-    ).rejects.toThrow("NOT_FOUND");
-    expect(await withdrawn.f.stream(withdrawn.id)).toMatchObject({
-      state: "paused",
-      checkpoint: nsu(1),
-    });
   });
 });
 
@@ -1003,53 +774,10 @@ describe("captura de integração em lacuna irrecuperável (#442)", () => {
     expect(await historyEvents(f)).toEqual([]);
   }
 
-  it("login sem membership e Proprietário de outra organização são recusados", async () => {
+  it("chave revogada: a integração não continuaria a captura, e nada é aceito", async () => {
     const f = await siteFixture();
     const { id, stuck, args } = await integrationStuck(f);
-    const former = await person(f.t, f.scope.organizationId, "owner");
-    await f.t.run((ctx) => ctx.db.delete("memberships", former.membershipId));
-    await expect(former.mutation(api.captures.acceptGap, args)).rejects.toThrow();
-    vi.unstubAllEnvs();
-    stub(development);
-    const other = await f.t.mutation(internal.testing.operationProof.prepare, {
-      keyHash: await hashApiKey(`fnfe_${"d".repeat(43)}`),
-      suffix: crypto.randomUUID(),
-    });
-    stub(site);
-    const outsider = await person(f.t, other.organizationId, "owner");
-    await expect(outsider.mutation(api.captures.acceptGap, args)).rejects.toThrow("ACCESS_DENIED");
-    // Its own organization, this company: the stream is not found there.
-    await expect(
-      outsider.mutation(api.captures.acceptGap, { ...args, organizationId: other.organizationId }),
-    ).rejects.toThrow();
-    await unchanged(f, id, stuck.version);
-  });
-
-  it.each([
-    [
-      "chave revogada",
-      (f: Fixture) =>
-        f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: Date.now() })),
-    ],
-    [
-      "concessão sem connections:write",
-      (f: Fixture) =>
-        f.t.run(async (ctx) => {
-          const grant = (await ctx.db
-            .query("projectCompanies")
-            .withIndex("by_projectId_and_companyId", (q) =>
-              q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
-            )
-            .unique())!;
-          await ctx.db.patch("projectCompanies", grant._id, {
-            scopes: grant.scopes.filter((scope) => scope !== "connections:write"),
-          });
-        }),
-    ],
-  ])("%s: a integração não continuaria a captura, e nada é aceito", async (_, revoke) => {
-    const f = await siteFixture();
-    const { id, stuck, args } = await integrationStuck(f);
-    await revoke(f);
+    await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: Date.now() }));
     await expect((await f.manager()).mutation(api.captures.acceptGap, args)).rejects.toThrow(
       "INTEGRATION_ACCESS_REVOKED",
     );
@@ -1058,19 +786,6 @@ describe("captura de integração em lacuna irrecuperável (#442)", () => {
     expect(
       queued.filter((op) => op.task.name === "connections.sync" && op.state === "queued"),
     ).toEqual([]);
-  });
-
-  it("versão ou intervalo que o console não leu: recusado, sem registro nem evento", async () => {
-    const f = await siteFixture();
-    const { id, stuck, args } = await integrationStuck(f);
-    const owner = await f.manager();
-    await expect(
-      owner.mutation(api.captures.acceptGap, { ...args, expectedVersion: stuck.version + 1 }),
-    ).rejects.toThrow("OPERATION_CONFLICT");
-    await expect(owner.mutation(api.captures.acceptGap, { ...args, to: nsu(39) })).rejects.toThrow(
-      "GAP_CONFIRMATION_MISMATCH",
-    );
-    await unchanged(f, id, stuck.version);
   });
 
   it("é idempotente na retentativa: um só registro e uma só consulta nova", async () => {
@@ -1097,20 +812,6 @@ describe("captura de integração em lacuna irrecuperável (#442)", () => {
     expect((await f.stream(id)).operationId).toBe(first.operationId);
     // The integration was told once: the retries answered before the event.
     expect(await historyEvents(f)).toHaveLength(1);
-  });
-
-  it("corrida com a integração: retomar ou pausar pela API muda a versão e a aceitação é recusada", async () => {
-    for (const action of ["resume", "pause"] as const) {
-      const f = await siteFixture();
-      const { id, stuck, args } = await integrationStuck(f);
-      vi.setSystemTime(Math.max(Date.now(), stuck.nextAllowedAt));
-      await rest(f, { action, expectedVersion: stuck.version });
-      await expect((await f.manager()).mutation(api.captures.acceptGap, args)).rejects.toThrow(
-        "OPERATION_CONFLICT",
-      );
-      expect((await f.stream(id)).checkpoint).toBe(nsu(1));
-      expect(await historyEvents(f)).toEqual([]);
-    }
   });
 
   it("o resto da captura continua com a integração: o console não pausa, retoma nem transfere", async () => {

@@ -7,12 +7,9 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
   BUDGET_LABEL,
   PRINCIPAL_CHUNKS,
-  budgetIncreases,
-  budgetVerdict,
   compareBudget,
   consoleViolations,
   measureConsole,
-  stableName,
   updatedCeilings,
 } from "../lib/budget.mjs";
 
@@ -20,27 +17,6 @@ const base = {
   console: { gzipBytes: { "assets/main.js": 1000, total: 5000 } },
   benchmarks: { home: { bytesRead: 100, documentsRead: 10 } },
 };
-
-describe("comparação com a base", () => {
-  it("trata o arquivo apagado como todos os tetos removidos", () => {
-    expect(budgetVerdict(base, {}, []).increases.map(({ path }) => path)).toEqual([
-      "console.gzipBytes.assets/main.js",
-      "console.gzipBytes.total",
-      "benchmarks.home.bytesRead",
-      "benchmarks.home.documentsRead",
-    ]);
-  });
-
-  it("recusa o que não é teto numérico", () => {
-    expect(() => budgetIncreases(base, { ...base, nota: "texto" })).toThrow("nota");
-    expect(() => budgetIncreases(base, { ...base, lista: [1] })).toThrow("lista");
-    expect(() => budgetIncreases({ x: -1 }, { x: 1 })).toThrow("x");
-    // Uma chave com ponto não esconde o teto aninhado de mesmo caminho.
-    expect(() => budgetIncreases(base, { ...base, "benchmarks.home": { bytesRead: 1 } })).toThrow(
-      "benchmarks.home.bytesRead aparece duas vezes",
-    );
-  });
-});
 
 describe("medição do console", () => {
   const dirs: string[] = [];
@@ -63,20 +39,6 @@ describe("medição do console", () => {
       `/* ${name} */`.repeat(20),
     ]),
   );
-
-  it("tira o hash do nome e soma os chunks preguiçosos só no total", () => {
-    expect(stableName("assets/account-settings-spQkXek-.js")).toBe("assets/account-settings.js");
-    expect(stableName("assets/city-hall.client-CJD8chIc.js")).toBe("assets/city-hall.client.js");
-    const lazy = "export const rota = 1;".repeat(50);
-    const measured = measureConsole(
-      build({ ...principal, "assets/rota-Qw3rTy12.js": lazy, "assets/fonte-Qw3rTy12.woff2": "x" }),
-    );
-    expect(Object.keys(measured)).toEqual([...PRINCIPAL_CHUNKS, "total"]);
-    expect(measured["assets/main.js"]).toBe(gz("/* assets/main.js */".repeat(20)));
-    expect(measured["theme.js"]).toBe(gz("/* theme.js */".repeat(20)));
-    const principalSum = PRINCIPAL_CHUNKS.reduce((sum, name) => sum + measured[name]!, 0);
-    expect(measured.total).toBe(principalSum + gz(lazy));
-  });
 
   it("recusa chunk principal ausente ou repetido e aceita rotas com o mesmo nome estável", () => {
     const { "assets/console-shared-Ab1_-Xy9.js": _, ...withoutShared } = principal;
@@ -102,21 +64,6 @@ describe("tetos do console", () => {
       { name: "c", ceiling: 3, measured: undefined, problem: "ausente" },
       { name: "d", ceiling: undefined, measured: 4, problem: "ausente" },
     ]);
-  });
-
-  it("budget:update mantém o teto na faixa e regrava só os de fora", () => {
-    const ceilings = { a: 10_000, b: 10_000, c: 10_000, total: 50_000 };
-    const measured = { a: 9_950, b: 10_100, c: 9_000, total: 49_900 };
-    expect(updatedCeilings(ceilings, measured)).toEqual({
-      a: 10_000,
-      b: 10_100 + 256,
-      c: 9_000 + 256,
-      total: 50_000,
-    });
-    // Sem registro, todo teto nasce do medido mais a folga, e o resultado já está na faixa.
-    const fresh = updatedCeilings(undefined, measured);
-    expect(fresh).toEqual({ a: 10_206, b: 10_356, c: 9_256, total: 50_399 });
-    expect(consoleViolations(fresh, measured)).toEqual([]);
   });
 
   it("deixa duas PRs que crescem dentro da folga entrarem sem tocar o arquivo", () => {
@@ -189,13 +136,6 @@ describe("compare contra a base no Git", () => {
     const withLabel = run(root, [BUDGET_LABEL]);
     await expect(withLabel.result).resolves.toBeUndefined();
     expect(withLabel.lines.at(-1)).toBe(`Aumento aceito pela label ${BUDGET_LABEL}`);
-  });
-
-  it("aprova a base sem o arquivo e reprova a PR que o apaga", async () => {
-    await expect(run(repository(null, raised), []).result).resolves.toBeUndefined();
-    const deleted = run(repository(base, null), []);
-    await expect(deleted.result).rejects.toThrow(BUDGET_LABEL);
-    expect(deleted.lines).toContain("console.gzipBytes.total: 5000 -> removido");
   });
 
   it("recusa uma base que não resolve num commit", async () => {

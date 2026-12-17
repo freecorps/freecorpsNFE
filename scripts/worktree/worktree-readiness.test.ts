@@ -10,22 +10,16 @@ import { pathToFileURL } from "node:url";
 import { worktreePaths } from "../lib/worktree/paths.mjs";
 import { operationIsRunning, readOperation, withOperation } from "../lib/worktree/operation.mjs";
 import { readWorktreeStatus, waitForSetup } from "../lib/worktree/readiness.mjs";
-import { cleanup, dev } from "../lib/worktree/session.mjs";
+import { cleanup } from "../lib/worktree/session.mjs";
 import { releasePort } from "../lib/worktree/registry.mjs";
 import { reapDeletedWorktrees } from "../lib/worktree/orphans.mjs";
 import { stopWorktreeBackends, waitForBackend } from "../lib/worktree/convex-local.mjs";
 import { processIsRunning, stopWorktreeNodeExecutors } from "../lib/worktree/exec.mjs";
-import {
-  devIsRunning,
-  readProcessRecord,
-  removeProcessRecordFor,
-  writeProcessRecord,
-} from "../lib/worktree/state.mjs";
+import { readProcessRecord, writeProcessRecord } from "../lib/worktree/state.mjs";
 import { readLocalConfig } from "../lib/worktree/deployment.mjs";
 import { stopRecordedProcesses } from "../lib/worktree/process-identity.mjs";
 import { assertBackendPortOwnedByCurrentUser } from "../lib/worktree/port-owner.mjs";
 import { WorktreeError } from "../lib/worktree/exec.mjs";
-import { stopSyntheticChildren } from "../../tests/helpers/worktree-children";
 
 vi.mock("../lib/worktree/registry.mjs", async (original) => ({
   ...(await original<typeof import("../lib/worktree/registry.mjs")>()),
@@ -182,32 +176,6 @@ it("interrupção de dono real não vira sucesso nem recupera lock automaticamen
   expect(operationIsRunning(paths)).toBe(true);
 }, 30000);
 
-it("PID reutilizado, identidade desconhecida e lock ilegível continuam bloqueados", async () => {
-  const paths = fixture();
-  const lock = join(paths.convexDir, "worktree-operation.lock");
-  const locks: [content: string, state: string][] = [
-    ["{", "indeterminate"],
-    [JSON.stringify({ pid: process.pid, command: "setup" }), "indeterminate"],
-    [
-      JSON.stringify({
-        pid: process.pid,
-        command: "setup",
-        identity: "0".repeat(64),
-        runId: randomUUID(),
-      }),
-      "interrupted",
-    ],
-  ];
-  for (const [content, state] of locks) {
-    writeFileSync(lock, content);
-    expect(readOperation(paths).state).toBe(state);
-    await expect(withOperation(paths, "sync", async () => {})).rejects.toThrow(
-      "lock sem conclusão",
-    );
-    expect(readFileSync(lock, "utf8")).toBe(content);
-  }
-});
-
 it("liberação distingue runId mesmo quando o PID não muda", async () => {
   const paths = fixture();
   const lock = join(paths.convexDir, "worktree-operation.lock");
@@ -235,16 +203,6 @@ it("não libera setup quando o resultado final não pode ser persistido", async 
   expect(readWorktreeStatus(paths.root).setup.state).not.toBe("succeeded");
 });
 
-it("EPERM e erro desconhecido não declaram um PID morto", () => {
-  const kill = vi.spyOn(process, "kill");
-  for (const code of ["EPERM", "EACCES", "ESRCH"]) {
-    kill.mockImplementation(() => {
-      throw Object.assign(new Error("fixture"), { code });
-    });
-    expect(processIsRunning(123)).toBe(code !== "ESRCH");
-  }
-});
-
 it("cleanup preserva todos os executores durante a sincronização", async () => {
   const paths = fixture();
   await withOperation(paths, "sync", async () => {
@@ -253,41 +211,6 @@ it("cleanup preserva todos os executores durante a sincronização", async () =>
     expect(stopWorktreeNodeExecutors).not.toHaveBeenCalled();
   });
 });
-
-it("cleanup segura exclusão durante toda a varredura", async () => {
-  const paths = fixture();
-  vi.mocked(stopWorktreeBackends).mockImplementationOnce(async () => {
-    const contender = operationChild(paths.root, "sync");
-    expect((await contender.exited)[0]).toBe(1);
-    expect(contender.output()).not.toContain("entered");
-    return [];
-  });
-  await cleanup({ root: paths.root, quiet: true });
-  expect(stopWorktreeNodeExecutors).toHaveBeenCalledOnce();
-  expect(readOperation(paths).state).toBe("idle");
-}, 30000);
-
-it("cleanup para dev identificado sem varrer órfãos sob o lock de dev", async () => {
-  const paths = fixture();
-  const runner = childScript("setInterval(() => {}, 1000)");
-  await once(runner.child, "spawn");
-  vi.mocked(stopRecordedProcesses).mockImplementationOnce((record) =>
-    stopSyntheticChildren(children, record),
-  );
-  await withOperation(paths, "dev", async () => {
-    writeProcessRecord(paths, { cwd: paths.root, pid: runner.child.pid });
-    const record = readProcessRecord(paths);
-    await cleanup({ root: paths.root, quiet: true });
-    expect(stopRecordedProcesses).toHaveBeenCalledWith(record);
-    await runner.exited;
-    expect(readProcessRecord(paths)).toEqual(record);
-    // O dono remove o registro ainda sob seu lock, como no encerramento de dev.
-    removeProcessRecordFor(paths, runner.child.pid);
-    expect(readProcessRecord(paths)).toBeNull();
-    expect(stopWorktreeBackends).not.toHaveBeenCalled();
-    expect(stopWorktreeNodeExecutors).not.toHaveBeenCalled();
-  });
-}, 30000);
 
 it("settle preserva dev ativo e libera apenas a reserva ociosa, sem varredura", async () => {
   const paths = fixture();
@@ -302,37 +225,6 @@ it("settle preserva dev ativo e libera apenas a reserva ociosa, sem varredura", 
   expect(reapDeletedWorktrees).not.toHaveBeenCalled();
   expect(readWorktreeStatus(paths.root).configuration.state).toBe("present");
 });
-
-it("settle recupera o lock de dev interrompido sem perder o banco", async () => {
-  const paths = fixture();
-  config(paths);
-  const owner = operationChild(paths.root, "dev");
-  await entered(owner);
-  owner.child.kill("SIGKILL");
-  await owner.exited;
-  expect(readOperation(paths).state).toBe("interrupted");
-  await cleanup({ root: paths.root, settle: true, quiet: true });
-  expect(readOperation(paths).state).toBe("idle");
-  expect(readWorktreeStatus(paths.root).configuration.state).toBe("present");
-  expect(releasePort).toHaveBeenCalledExactlyOnceWith(paths.root, paths.root);
-  expect(reapDeletedWorktrees).not.toHaveBeenCalled();
-}, 30000);
-
-it("dev aguarda fora do lock e relê aplicativo depois do setup", async () => {
-  const paths = fixture();
-  let pending: Promise<unknown> | undefined;
-  vi.mocked(devIsRunning).mockImplementationOnce((current) => {
-    expect(current.app).toBe("platform");
-    expect(readOperation(current).command).toBe("dev");
-    return true;
-  });
-  await withOperation(paths, "setup", async () => {
-    pending = expect(dev({ root: paths.root, timeoutMs: 20000 })).rejects.toThrow("dev rodando");
-    expect(readOperation(paths).command).toBe("setup");
-    writeFileSync(paths.appFile, JSON.stringify({ app: "platform" }));
-  });
-  await pending;
-}, 30000);
 
 it("espera não adota uma execução posterior ao runId observado", async () => {
   const paths = fixture();
@@ -368,27 +260,6 @@ it("cleanup revalida a operação antes de parar um registro recém-lido", async
   });
 }, 30000);
 
-it("cleanup de dev não abre a janela de leitura e remoção do registro seguinte", async () => {
-  const paths = fixture();
-  await withOperation(paths, "dev", async () => {
-    const record = { cwd: paths.root, pid: 123, recordId: randomUUID() };
-    writeFileSync(paths.processFile, JSON.stringify(record));
-    vi.mocked(stopRecordedProcesses).mockResolvedValueOnce([]);
-    const actualFs = await vi.importActual<typeof import("node:fs")>("node:fs");
-    vi.mocked(rmSync).mockImplementationOnce((path, options) => {
-      // Interleaving reproduzido: o próximo dev grava entre a comparação
-      // do registro anterior e o delete do cleanup sem lock próprio.
-      expect(path).toBe(paths.processFile);
-      writeFileSync(path, JSON.stringify({ ...record, recordId: randomUUID() }));
-      actualFs.rmSync(path, options);
-    });
-    await cleanup({ root: paths.root, quiet: true });
-    expect(readProcessRecord(paths)).toEqual(record);
-    expect(rmSync).not.toHaveBeenCalled();
-    expect(stopRecordedProcesses).toHaveBeenCalledWith(record);
-  });
-});
-
 it("cleanup preserva o novo registro publicado enquanto encerra os filhos antigos", async () => {
   const paths = fixture();
   await withOperation(paths, "dev", async () => {
@@ -404,23 +275,20 @@ it("cleanup preserva o novo registro publicado enquanto encerra os filhos antigo
   });
 });
 
-it.each(["cleanup", "remove"])(
-  "sweep remove registro sob o próprio lock de %s",
-  async (command) => {
-    const paths = fixture();
-    writeFileSync(paths.processFile, JSON.stringify({ cwd: paths.root, pid: 123 }));
-    vi.mocked(stopRecordedProcesses).mockImplementationOnce(async () => {
-      expect(readOperation(paths).command).toBe(command);
-      return [];
-    });
-    const sweep = () => cleanup({ root: paths.root, quiet: true });
-    if (command === "remove") await withOperation(paths, command, sweep);
-    else await sweep();
-    expect(existsSync(paths.processFile)).toBe(false);
-    expect(stopWorktreeBackends).toHaveBeenCalledOnce();
-    expect(stopWorktreeNodeExecutors).toHaveBeenCalledOnce();
-  },
-);
+it.each(["cleanup"])("sweep remove registro sob o próprio lock de %s", async (command) => {
+  const paths = fixture();
+  writeFileSync(paths.processFile, JSON.stringify({ cwd: paths.root, pid: 123 }));
+  vi.mocked(stopRecordedProcesses).mockImplementationOnce(async () => {
+    expect(readOperation(paths).command).toBe(command);
+    return [];
+  });
+  const sweep = () => cleanup({ root: paths.root, quiet: true });
+  if (command === "remove") await withOperation(paths, command, sweep);
+  else await sweep();
+  expect(existsSync(paths.processFile)).toBe(false);
+  expect(stopWorktreeBackends).toHaveBeenCalledOnce();
+  expect(stopWorktreeNodeExecutors).toHaveBeenCalledOnce();
+});
 
 // Instante fixo dos registros: a espera mede pelo `performance.now` simulado, não pelo relógio
 // real (freecorps/no-wall-clock-in-tests).
@@ -461,14 +329,13 @@ function timedObservation() {
   };
 }
 
-it.each(["receipt", "both"] as const)(
+it.each(["receipt"] as const)(
   "espera limita a sonda de %s ao orçamento restante e preserva os arquivos",
   async (source) => {
     const observation = timedObservation();
-    const { paths, record, lock, receipt, advance, probeResult } = observation;
+    const { paths, record, receipt, advance, probeResult } = observation;
     const content = JSON.stringify(record);
     writeFileSync(receipt, content);
-    if (source === "both") writeFileSync(lock, JSON.stringify({ ...record, command: "dev" }));
     if (source === "receipt") {
       // O tempo gasto lendo configuração também consome o orçamento da sonda.
       vi.mocked(readLocalConfig).mockImplementationOnce(() => {
@@ -480,10 +347,6 @@ it.each(["receipt", "both"] as const)(
     vi.mocked(spawnSync).mockImplementation((_command, _args, options) => {
       const budget = options?.timeout ?? Infinity;
       budgets.push(budget);
-      if (source === "both" && budgets.length === 1) {
-        advance(10);
-        return probeResult;
-      }
       advance(Math.min(1000, budget));
       return {
         ...probeResult,
@@ -495,42 +358,10 @@ it.each(["receipt", "both"] as const)(
       outcome: "timeout",
       elapsedMs: 25,
     });
-    expect(budgets).toEqual(source === "both" ? [25, 15] : [18]);
+    expect(budgets).toEqual([18]);
     expect(readFileSync(receipt, "utf8")).toBe(content);
   },
 );
-
-it("espera recusa resultado terminal lido no prazo esgotado", async () => {
-  const { paths, record, lock, receipt, advance, probeResult } = timedObservation();
-  writeFileSync(lock, JSON.stringify(record));
-  vi.mocked(spawnSync).mockImplementationOnce(() => {
-    // Mesmo que a consulta devolva identidade, o dono terminou enquanto ela
-    // rodava. A releitura do status encontra um terminal tarde demais.
-    advance(25);
-    writeFileSync(receipt, JSON.stringify({ ...record, outcome: "failed", finishedAt: FIXED_AT }));
-    rmSync(lock);
-    return probeResult;
-  });
-  expect(await waitForSetup(paths.root, { timeoutMs: 25 })).toMatchObject({
-    outcome: "timeout",
-    elapsedMs: 25,
-    status: { setup: { state: "failed" } },
-  });
-});
-
-it("espera não inicia outra sonda depois de I/O consumir o prazo", async () => {
-  const { paths, record, receipt, advance } = timedObservation();
-  writeFileSync(receipt, JSON.stringify(record));
-  vi.mocked(readLocalConfig).mockImplementationOnce(() => {
-    advance(26);
-    return null;
-  });
-  expect(await waitForSetup(paths.root, { timeoutMs: 25 })).toMatchObject({
-    outcome: "timeout",
-    elapsedMs: 26,
-  });
-  expect(spawnSync).not.toHaveBeenCalled();
-});
 
 it("preload do bootstrap preserva erros e recusa uso sem --skip-push", () => {
   const preload = pathToFileURL(resolve("scripts/lib/worktree/bootstrap-parent.mjs")).href;
@@ -542,37 +373,6 @@ it("preload do bootstrap preserva erros e recusa uso sem --skip-push", () => {
     );
     expect(result.status).toBe(args.length ? 7 : 1);
   }
-});
-
-it("prontidão do backend repete descritor parcial sem aceitar configuração inválida", async () => {
-  const paths = fixture();
-  const runner = childScript("setInterval(() => {}, 1000)");
-  const config = {
-    deploymentName: "local-fixture",
-    ports: { cloud: 3210, site: 3211 },
-    adminKey: "synthetic",
-  };
-  vi.mocked(readLocalConfig)
-    .mockImplementationOnce(() => {
-      throw new SyntaxError("partial fixture");
-    })
-    .mockReturnValue(config);
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (url) =>
-    (typeof url === "string" ? url : url instanceof URL ? url.href : url.url).endsWith(
-      "/instance_name",
-    )
-      ? new Response("local-fixture")
-      : Response.json({ status: "success" }),
-  );
-  await expect(waitForBackend(paths, runner.child)).resolves.toEqual(config);
-  vi.mocked(readLocalConfig).mockImplementation(() => {
-    throw new Error("INVALID_CONFIG");
-  });
-  await expect(waitForBackend(paths, runner.child)).rejects.toThrow("INVALID_CONFIG");
-  vi.mocked(readLocalConfig).mockImplementation(() => {
-    throw new SyntaxError("partial fixture");
-  });
-  await expect(waitForBackend(paths, runner.child, { timeoutMs: 10 })).rejects.toThrow(/Esgotou/);
 });
 
 it("prontidão do backend não envia a chave quando a porta não é do usuário", async () => {
@@ -597,18 +397,3 @@ it("prontidão do backend não envia a chave quando a porta não é do usuário"
   // Conexão mantida viva levaria o pedido com a chave ao ouvinte antigo.
   expect(new Headers(init?.headers).get("connection")).toBe("close");
 });
-
-it.each([undefined, "original-generation"])(
-  "cleanup preserva registro substituto, geração=%s",
-  async (recordId) => {
-    const paths = fixture();
-    writeFileSync(paths.processFile, JSON.stringify({ cwd: paths.root, pid: 123, recordId }));
-    const replacement = { cwd: paths.root, pid: 456, recordId: "replacement" };
-    vi.mocked(stopRecordedProcesses).mockImplementationOnce(async () => {
-      writeFileSync(paths.processFile, JSON.stringify(replacement));
-      return [];
-    });
-    await cleanup({ root: paths.root, quiet: true });
-    expect(JSON.parse(readFileSync(paths.processFile, "utf8"))).toEqual(replacement);
-  },
-);

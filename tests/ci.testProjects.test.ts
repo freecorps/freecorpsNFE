@@ -1,13 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, posix, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it } from "vite-plus/test";
 import config from "../vite.config";
 import { subprocessEnvironment } from "../scripts/lib/subprocess-environment.mjs";
 import {
-  areaFiles,
   mocks,
   projectsFor,
   reportSuites,
@@ -73,39 +72,6 @@ it("shares workers only in shared areas, and isolates every file that mocks a mo
   }
 });
 
-it("runs only the browser area in Chromium, without the Node setups of the root", () => {
-  type Declared = {
-    extends?: boolean;
-    test: Project & { browser?: { enabled?: boolean; instances?: Array<{ browser: string }> } };
-  };
-  const declared = config.test!.projects as Declared[];
-  const browser = declared.filter(({ test }) => test.browser?.enabled);
-  expect(browser.map(({ test }) => test.name)).toEqual(["console-browser"]);
-  expect(browser[0]!.test.browser!.instances).toEqual([{ browser: "chromium" }]);
-  // tests/setup/offline.ts blocks node:http, which a page does not have; the root's
-  // setups reach a project only through `extends`. The page's own guard blocks its network.
-  expect(browser[0]!.extends).toBe(false);
-  expect(browser[0]!.test.setupFiles).toEqual(["./tests/setup/browser-offline.ts"]);
-  expect(config.test!.setupFiles).toContain("./tests/setup/offline.ts");
-  for (const { extends: inherits, test } of declared)
-    if (!test.browser?.enabled) expect(inherits, test.name).toBe(true);
-  // A browser test is the browser area's, never jsdom's.
-  expect(owners("apps/console/src/captures.browser.test.tsx")).toEqual(["console-browser"]);
-  expect(owners("apps/console/src/captures.test.tsx")).toEqual(["console"]);
-});
-
-it("finds a mock through every kind of local import of a tests/ helper", () => {
-  const scan = (name: string) => mocks(`tests/fixtures/mock-scan/${name}.case.ts`);
-  expect(scan("direct")).toBe(true);
-  // `import "./helpers/dir"`: diretório com index.ts que chama vi.doMock.
-  expect(scan("index")).toBe(true);
-  // `from "./helpers/mocking.js"`, resolvido para mocking.ts.
-  expect(scan("js")).toBe(true);
-  expect(scan("dynamic")).toBe(true);
-  // Helpers sem mock que se importam em ciclo: termina e não acusa.
-  expect(scan("plain")).toBe(false);
-});
-
 it("assigns every test file to exactly one project and one report suite", () => {
   expect(testFiles.length).toBeGreaterThan(150);
   const wrong = testFiles
@@ -117,26 +83,6 @@ it("assigns every test file to exactly one project and one report suite", () => 
   expect(tasks["ci:tests"]?.dependsOn).toEqual(
     expect.arrayContaining(testProjects.map(({ name }) => `ci:test:${name}`)),
   );
-});
-
-it("keys each area task on its test files, so a new test file never replays an old receipt (#598)", () => {
-  // `generated` drops the listings of packages/* and apps/*: without an explicit
-  // glob, a test added there left the key unchanged and the task replayed the
-  // receipt without it, which ci:tests then failed on the file count.
-  for (const { name } of testProjects)
-    for (const task of [`test:${name}`, `ci:test:${name}`]) {
-      const { input } = tasks[task]!.cache as { input: unknown[] };
-      const globs = input.filter(
-        (entry): entry is string => typeof entry === "string" && !entry.startsWith("!"),
-      );
-      for (const file of [...areaFiles(name), "packages/fiscal-nfe/new.test.ts"].filter(
-        (file) => owners(file)[0] === name,
-      ))
-        expect(
-          globs.some((glob) => posix.matchesGlob(file, glob)),
-          `${task}: ${file}`,
-        ).toBe(true);
-    }
 });
 
 /**

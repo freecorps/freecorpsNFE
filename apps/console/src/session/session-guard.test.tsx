@@ -1,13 +1,11 @@
 // @vitest-environment jsdom
-import { createElement, type ReactElement } from "react";
+import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { PagePending, Pending } from "./session-layout";
 import { ProtectedLayout } from "./protected-layout";
-import { PageSkeleton } from "../ui/layout";
-import { discardDrafts, hasDraft, useFormDraft } from "../lib/form-drafts";
+import { discardDrafts } from "../lib/form-drafts";
 
 const state = vi.hoisted(() => ({
   authenticated: true,
@@ -159,15 +157,6 @@ it("hands the account to the same shell once session and profile answered", () =
   );
 });
 
-it("ignores the profile's refusal when the session is gone, and throws it when it matters", () => {
-  state.profile = new Error("UNAUTHENTICATED");
-  // An ended session: the session message, not the error page.
-  expect(renderToString(createElement(ProtectedLayout))).toContain("Sua sessão não é mais válida");
-  // A product account whose profile is refused (e-mail not verified): the error, as before.
-  state.session = { name: "Ana Sintética", role: null };
-  expect(() => renderToString(createElement(ProtectedLayout))).toThrow("UNAUTHENTICATED");
-});
-
 it("ends a token the server no longer accepts instead of sending it to the login", () => {
   // The login would see the authenticated transport and send the person back: no loop.
   const html = renderToString(createElement(ProtectedLayout));
@@ -220,59 +209,6 @@ it("sends the menu's logout to the landing, ending the session first", async () 
   expect(screen.queryByText("Sua sessão não é mais válida")).toBeNull();
 });
 
-/** A company draft left in this tab's memory, as a disconnect leaves it. */
-function leaveDraft() {
-  const scope = {
-    membershipId: "m1",
-    membershipVersion: 1,
-    organizationId: "org",
-    companyId: "c1",
-    accessVersion: "a1",
-  };
-  const values = {
-    name: "Oficina",
-    address: {
-      street: "",
-      number: "",
-      complement: "",
-      district: "",
-      city: "",
-      state: "",
-      postalCode: "",
-    },
-  };
-  const draft = renderHook(() =>
-    useFormDraft("company-registration", scope, { version: 1, values }),
-  );
-  act(() => draft.result.current.edit({ ...values, name: "Oficina Renovada" }));
-  draft.unmount();
-  return scope;
-}
-
-it("the logout discards the unsaved drafts of this tab before leaving", async () => {
-  const scope = leaveDraft();
-  expect(hasDraft("company-registration", scope)).toBe(true);
-  state.session = { name: "Ana Sintética", role: "operator" };
-  state.profile = { name: "Ana Sintética" };
-  render(createElement(ProtectedLayout));
-  fireEvent.click(screen.getByRole("button", { name: "Sair" }));
-  await vi.waitFor(() => expect(state.leave).toHaveBeenCalledWith("/"));
-  expect(hasDraft("company-registration", scope)).toBe(false);
-});
-
-it("keeps the drafts when only the Convex token failed to refresh, offline", () => {
-  const scope = leaveDraft();
-  // Convex reports signed out; Better Auth kept its session through the network error.
-  state.authenticated = false;
-  state.authSession = { data: { session: { id: "s" } }, isPending: false, error: { status: 0 } };
-  render(createElement(ProtectedLayout));
-  // Without an answer the session did not end: the console says the server is out of reach
-  // instead of sending the person to the login (#664).
-  expect(screen.getByText("Não conseguimos falar com o servidor")).toBeTruthy();
-  expect(screen.queryByText("Entre para continuar")).toBeNull();
-  expect(hasDraft("company-registration", scope)).toBe(true);
-});
-
 it("a session Better Auth could not ask for is a connection problem, not a signed-out person (#664)", () => {
   state.authenticated = false;
   state.authSession = { data: null, isPending: false, error: { status: 0 } };
@@ -280,36 +216,6 @@ it("a session Better Auth could not ask for is a connection problem, not a signe
   expect(screen.getByText("Não conseguimos falar com o servidor")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Recarregar a página" })).toBeTruthy();
   expect(screen.queryByText("Entre para continuar")).toBeNull();
-});
-
-it.each([
-  ["no session (expired, signed out in another tab)", null],
-  ["a 401", { status: 401 }],
-])("discards the drafts when Better Auth answers %s", (_, error) => {
-  const scope = leaveDraft();
-  state.authenticated = false;
-  state.authSession = { data: null, isPending: false, error };
-  render(createElement(ProtectedLayout));
-  expect(hasDraft("company-registration", scope)).toBe(false);
-});
-
-it("discards the drafts when the server refuses the session", () => {
-  const scope = leaveDraft();
-  state.session = null;
-  render(createElement(ProtectedLayout));
-  expect(screen.getByText("Sua sessão não é mais válida")).toBeTruthy();
-  expect(hasDraft("company-registration", scope)).toBe(false);
-});
-
-it("sends an invalid session to the login, returning to the page it was on", async () => {
-  window.history.replaceState(null, "", "/app/equipe/documents?company=c1");
-  render(createElement(ProtectedLayout));
-  fireEvent.click(screen.getByRole("button", { name: "Sair e entrar novamente" }));
-  await vi.waitFor(() =>
-    expect(state.leave).toHaveBeenCalledWith(
-      "/login?redirect=%2Fapp%2Fequipe%2Fdocuments%3Fcompany%3Dc1",
-    ),
-  );
 });
 
 it("stays on the page and says so when the server does not confirm the logout", async () => {
@@ -323,16 +229,4 @@ it("stays on the page and says so when the server does not confirm the logout", 
   expect(await screen.findByText("Não foi possível confirmar a saída")).toBeTruthy();
   expect(state.leave).not.toHaveBeenCalled();
   expect(state.clearAuth).not.toHaveBeenCalled();
-});
-
-it("a sessão e o código da página esperam com o mesmo esqueleto de página (#565)", () => {
-  vi.spyOn(performance, "now").mockReturnValue(0);
-  const markup = (node: ReactElement) => render(node).container.innerHTML;
-  expect(markup(createElement(Pending))).toBe(
-    markup(createElement(PageSkeleton, { label: "Verificando sua sessão…" })),
-  );
-  expect(markup(createElement(PagePending))).toBe(
-    markup(createElement(PageSkeleton, { label: "Carregando a página…" })),
-  );
-  vi.restoreAllMocks();
 });

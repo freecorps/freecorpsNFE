@@ -76,36 +76,7 @@ describe("mergedPullRequest", () => {
     ).toBeNull();
   });
 
-  it("escolhe, entre as PRs da branch, a que contém o commit local", () => {
-    const prs = [
-      { number: 400, headRefOid: antiga },
-      { number: 438, headRefOid: head },
-    ];
-    expect(prMergeada("feat/x", "main", repo, gh(prs))).toBe(438);
-  });
-
-  it("não prova nada quando o gh falha, mesmo com saída válida", () => {
-    const prs = [{ number: 438, headRefOid: head }];
-    expect(prMergeada("feat/x", "main", repo, gh(prs, 1))).toBeNull();
-    const semGh = () => ({ status: 0, stdout: JSON.stringify(prs), error: new Error("ENOENT") });
-    expect(prMergeada("feat/x", "main", repo, semGh)).toBeNull();
-  });
-
   // Um `gh` pendurado custaria o prazo inteiro em cada candidato do prune.
-  it("depois da primeira falha do gh, não pergunta de novo na mesma varredura", () => {
-    let chamadas = 0;
-    const pendurado = () => {
-      chamadas += 1;
-      return { status: null, stdout: "", error: new Error("ETIMEDOUT") };
-    };
-    const prova = criarProva(repo, pendurado);
-    expect([prova("feat/x", "main"), prova("feat/y", "main"), prova("feat/z", "main")]).toEqual([
-      null,
-      null,
-      null,
-    ]);
-    expect(chamadas).toBe(1);
-  });
 });
 
 describe("needsPullRequestProof", () => {

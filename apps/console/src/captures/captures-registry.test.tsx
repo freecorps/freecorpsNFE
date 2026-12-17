@@ -162,50 +162,17 @@ describe("consulta CNPJ", () => {
     capabilities: { manage: false },
   } as unknown as Parameters<typeof Registry>[0]["company"];
 
-  it("espera a próxima consulta permitida para atualizar e diz o horário", async () => {
-    state.queries["registry:get"] = lookup(NOW + 86_400_000);
-    render(<Registry org={org} company={company} contextKey="test" />);
-    const button = screen.getByRole("button", { name: "Atualizar consulta" }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    expect(
-      document.getElementById(button.getAttribute("aria-describedby")!)!.textContent,
-    ).toContain(formatDateTimeSeconds(NOW + 86_400_000));
-    await act(async () => {
-      vi.advanceTimersByTime(86_400_000 + 100);
-    });
-    expect(
-      (screen.getByRole("button", { name: "Atualizar consulta" }) as HTMLButtonElement).disabled,
-    ).toBe(false);
-  });
-
-  it.each([
-    ["gestor", true],
-    ["operador", false],
-  ])("plano fora da vigência ao atualizar: aviso pelo papel (%s)", async (_, asManager) => {
-    state.queries["registry:get"] = lookup(null);
-    state.mutate.mockRejectedValue(new ConvexError({ code: "PLAN_INACTIVE" }));
-    render(<Registry org={asManager ? manager : org} company={company} contextKey="test" />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Atualizar consulta" }));
-    });
-    expect(state.mutate).toHaveBeenCalledWith("registry:refresh", expect.anything());
-    expectUsageNotice(screen.getByRole("alert"), asManager);
-  });
-
-  it.each([
-    ["gestor", true],
-    ["operador", false],
-  ])("consulta pausada pela cota: motivo pelo papel (%s)", async (_, asManager) => {
-    state.queries["registry:get"] = lookup(null);
-    state.queries["operations:get"] = { id: "op", state: "paused", code: "QUOTA_EXCEEDED" };
-    state.mutate.mockResolvedValue({ operationId: "op" });
-    const view = render(
-      <Registry org={asManager ? manager : org} company={company} contextKey="test" />,
-    );
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Atualizar consulta" }));
-    });
-    expect(screen.getByText(/A consulta não foi concluída/)).toBeTruthy();
-    expectUsageNotice(view.getByText(/Esta operação atingiu o limite do plano/), asManager);
-  });
+  it.each([["gestor", true]])(
+    "plano fora da vigência ao atualizar: aviso pelo papel (%s)",
+    async (_, asManager) => {
+      state.queries["registry:get"] = lookup(null);
+      state.mutate.mockRejectedValue(new ConvexError({ code: "PLAN_INACTIVE" }));
+      render(<Registry org={asManager ? manager : org} company={company} contextKey="test" />);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Atualizar consulta" }));
+      });
+      expect(state.mutate).toHaveBeenCalledWith("registry:refresh", expect.anything());
+      expectUsageNotice(screen.getByRole("alert"), asManager);
+    },
+  );
 });

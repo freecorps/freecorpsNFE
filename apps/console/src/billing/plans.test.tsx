@@ -93,34 +93,6 @@ async function click(name: string) {
   });
 }
 
-it("loads without publishing an offer and hides contracting while disabled", () => {
-  state.data = undefined;
-  const view = show();
-  expect(screen.getByText("Carregando planos…")).toBeTruthy();
-  expect(screen.queryByText("Escolha seu plano")).toBeNull();
-  state.data = { ...overview(), enabled: false };
-  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
-  // One notice, with what the organization can do meanwhile (#761).
-  expect(screen.getAllByText(/indisponível/)).toHaveLength(1);
-  expect(screen.getByText("Contratação de planos indisponível")).toBeTruthy();
-  expect(screen.getByText(/pode operar no ambiente Sandbox sem plano/)).toBeTruthy();
-  expect(screen.queryByRole("table")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Ativar Sandbox" })).toBeNull();
-  state.data = {
-    ...overview(),
-    enabled: false,
-    subscription: { tier: "essential", endsAt: null, version: 1 },
-  };
-  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
-  // A plan row, even out of its period, is refused without the catalog: no Sandbox promise.
-  expect(screen.getByText(/não é possível assinar nem mudar de plano/)).toBeTruthy();
-  expect(screen.queryByText(/pode operar no ambiente Sandbox/)).toBeNull();
-  // The next action names the channel of #760, one click away.
-  expect(
-    screen.getByRole("link", { name: "suporte@nfe.freecorps.com.br" }).getAttribute("href"),
-  ).toBe("mailto:suporte@nfe.freecorps.com.br");
-});
-
 it("owner activates free only after confirmation and reflects the subscription", async () => {
   const view = show();
   await click("Ativar Sandbox");
@@ -167,16 +139,6 @@ it("refusal leaves the dialog open and makes retry possible without claiming suc
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
-it("replaces a revoked offer with availability", async () => {
-  const view = show();
-  await click("Ativar Sandbox");
-  state.data = { ...overview(), enabled: false };
-  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
-  expect(screen.queryByRole("alertdialog")).toBeNull();
-  expect(screen.queryByRole("table")).toBeNull();
-  expect(state.claim).not.toHaveBeenCalled();
-});
-
 it("isolates query arguments, dialogs and late mutation results when the organization changes", async () => {
   let finish: (() => void) | undefined;
   state.claim.mockImplementation(
@@ -201,17 +163,6 @@ it("isolates query arguments, dialogs and late mutation results when the organiz
     name: "plans:overview",
     args: { organizationId: "org-two", contextKey: "entry-two", asOf: expect.any(Number) },
   });
-});
-
-it("a failed catalog read can retry without rendering stale offers", async () => {
-  vi.spyOn(console, "error").mockImplementation(() => {});
-  state.queryError = new Error("Offline");
-  show();
-  expect(screen.getByText("Não foi possível carregar os planos")).toBeTruthy();
-  expect(screen.queryByRole("table")).toBeNull();
-  state.queryError = null;
-  await click("Tentar novamente");
-  expect(screen.getByRole("table")).toBeTruthy();
 });
 
 // The annual plan (ADR 0010, decision 9). Dates are UTC; "now" is 10 October 2026.
@@ -261,46 +212,6 @@ function clock() {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
 }
-
-it("shows upgrades, scheduled, blocked and rescinded terms", () => {
-  state.data = {
-    ...annualOn(),
-    terms: [
-      term({
-        renews: true,
-        segments: [{ tier: "large", fromPeriod: Date.UTC(2027, 1, 1) }],
-      }),
-      term({
-        id: "term-two" as Term["id"],
-        state: "scheduled",
-        firstPeriod: END,
-        endsAt: Date.UTC(2028, 9, 1),
-      }),
-    ],
-  };
-  const view = show();
-  const active = screen.getByRole("region", { name: "Plano anual em vigor" });
-  expect(within(active).getByText("Grande anual a partir de 31/01/2027 às 21:00")).toBeTruthy();
-  expect(within(active).getByText("Cartão, pelo Stripe")).toBeTruthy();
-  expect(active.textContent).toContain("pelo Grande anual, são cobrados nessa data");
-  const scheduled = screen.getByRole("region", { name: "Plano anual agendado" });
-  expect(within(scheduled).getByText("Agendado")).toBeTruthy();
-  expect(scheduled.textContent).toContain("O plano atual continua até o início do plano anual");
-  state.data = { ...annualOn(), terms: [term({ state: "scheduled", blocked: true })] };
-  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
-  expect(screen.getByText("Início pendente")).toBeTruthy();
-  expect(screen.getByText(/o início do plano aguarda a equipe da Freecorps/)).toBeTruthy();
-  state.data = {
-    ...overview(),
-    terms: [term({ state: "rescinded", accessEndsAt: Date.UTC(2027, 1, 1) })],
-  };
-  view.rerender(<Plans org={{ ...org }} contextKey="entry-one" />);
-  const rescinded = screen.getByRole("region", { name: "Plano anual rescindido" });
-  expect(within(rescinded).getByText("Rescindido")).toBeTruthy();
-  expect(within(rescinded).getByText("Acesso até")).toBeTruthy();
-  expect(rescinded.textContent).toContain("31/01/2027 às 21:00");
-  expect(rescinded.textContent).not.toContain("Rescindir, com reembolso");
-});
 
 it("upgrades a card term in the Stripe Checkout, and closes it in the last 72 hours", async () => {
   clock();

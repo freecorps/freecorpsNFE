@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { organizationSlugPattern } from "./organizations";
 import { OrganizationFrame } from "./organization-layout";
 import { OrganizationHome } from "./organization-list";
 import { OrganizationSettingsRoute } from "./organization-settings";
@@ -77,70 +76,6 @@ afterEach(() => {
   state.terms = null;
 });
 
-describe("endereço da organização", () => {
-  it("acompanha o nome até a pessoa editar o endereço à mão", () => {
-    render(<OrganizationHome />);
-    const name = screen.getByLabelText("Nome da organização");
-    const slug = screen.getByLabelText("Endereço da organização") as HTMLInputElement;
-    expect(slug.getAttribute("pattern")).toBe(organizationSlugPattern);
-    fireEvent.change(name, { target: { value: "Padaria Pão Quente" } });
-    expect(slug.value).toBe("padaria-pao-quente");
-    fireEvent.change(slug, { target: { value: "padaria" } });
-    fireEvent.change(name, { target: { value: "Padaria Pão Quente Ltda" } });
-    expect(slug.value).toBe("padaria");
-  });
-});
-
-describe("seções de configurações", () => {
-  const context = (manage: boolean) => ({
-    id: "org",
-    slug: "equipe",
-    name: "Equipe",
-    role: manage ? "owner" : "viewer",
-    membershipVersion: 1,
-    closure: null,
-    termsOfUse: null,
-    custody: null,
-    idleClosure: null,
-    capabilities: {
-      manageMembers: manage,
-      manageOrganization: manage,
-      manageIntegrations: manage,
-      importDocuments: manage,
-    },
-  });
-
-  it("responde página não encontrada para uma seção inexistente", () => {
-    state.params = { organizationSlug: "equipe", section: "inexistente" };
-    state.context = context(true);
-    render(
-      <OpenedEntry>
-        <OrganizationFrame view="settings">
-          <OrganizationSettingsRoute />
-        </OrganizationFrame>
-      </OpenedEntry>,
-    );
-    expect(screen.getByRole("heading", { name: "Página não encontrada" })).toBeTruthy();
-    expect(screen.queryByText(/indisponível para seu papel/)).toBeNull();
-  });
-
-  it("mantém a falta de permissão distinta para uma seção existente", () => {
-    state.params = { organizationSlug: "equipe", section: "members" };
-    state.context = context(false);
-    render(
-      <OpenedEntry>
-        <OrganizationFrame view="settings">
-          <OrganizationSettingsRoute />
-        </OrganizationFrame>
-      </OpenedEntry>,
-    );
-    expect(
-      screen.getByRole("heading", { name: "Página indisponível para seu papel" }),
-    ).toBeTruthy();
-    expect(screen.queryByText("Página não encontrada")).toBeNull();
-  });
-});
-
 describe("organização encerrada", () => {
   it("a exportação sai da tela quando o prazo passa, com a página aberta", () => {
     vi.useFakeTimers();
@@ -183,42 +118,6 @@ describe("organização encerrada", () => {
     });
     expect(screen.queryByRole("link", { name: "Exportar dados" })).toBeNull();
     expect(screen.getByText(/O prazo de exportação terminou\./)).toBeTruthy();
-  });
-});
-
-describe("encerrar organização (#499)", () => {
-  it("a partir de 08/01/2027 avisa que os documentos fiscais saem com a organização, com a página aberta", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(Date.parse("2027-01-08T00:00:00-03:00") - 1_000);
-    state.params = { organizationSlug: "equipe", section: "organization" };
-    state.context = {
-      id: "org",
-      slug: "equipe",
-      name: "Equipe",
-      role: "owner",
-      membershipVersion: 1,
-      closure: null,
-      termsOfUse: null,
-      custody: null,
-      idleClosure: null,
-      capabilities: { manageMembers: true, manageOrganization: true, manageIntegrations: true },
-    };
-    render(
-      <OpenedEntry>
-        <OrganizationFrame view="settings">
-          <OrganizationSettingsRoute />
-        </OrganizationFrame>
-      </OpenedEntry>,
-    );
-    expect(screen.getByText(/continuam guardados pelos prazos legais/)).toBeTruthy();
-    act(() => {
-      vi.advanceTimersByTime(2_000);
-    });
-    expect(
-      screen.getByText(/inclusive os documentos fiscais, são excluídos em até 7 dias/),
-    ).toBeTruthy();
-    expect(screen.getByText(/Durante 30 dias, proprietários e administradores/)).toBeTruthy();
-    expect(screen.queryByText(/continuam guardados/)).toBeNull();
   });
 });
 

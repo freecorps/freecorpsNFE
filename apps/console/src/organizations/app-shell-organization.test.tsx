@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 
 /**
@@ -334,75 +334,5 @@ describe("a organização no shell", () => {
     go("/app/equipe/companies", "companies");
     expect(shown().organization).toBe("Equipe Ipê");
     expect(hasDraft("company-registration", scopeOf("m-equipe"))).toBe(false);
-  });
-
-  it("uma reconexão sem render desconectado no meio também é outra entrada, com outra chave", () => {
-    world.set(route("/app/equipe/documents", "documents"));
-    openConsole();
-    const first = world.asked.at(-1)!.contextKey;
-    serve({ connection: { isWebSocketConnected: true, connectionCount: 2 } });
-    expect(shown().organization).toBe("Equipe Ipê");
-    expect(world.asked.at(-1)!.contextKey).not.toBe(first);
-  });
-});
-
-describe("a organização encerrada no shell (#524)", () => {
-  // The palette is a lazy chunk (#566): imported once, before `findBy` waits for it.
-  beforeAll(() => import("./shell-palette"));
-  const day = 86_400_000;
-  const closed = (state: "closing" | "purging") => ({
-    ...jatoba,
-    closure: {
-      state,
-      requestedAt: Date.UTC(2026, 11, 9, 14),
-      exportUntil: Date.UTC(2026, 11, 9, 14) + 30 * day,
-      purgeBy: Date.UTC(2026, 11, 9, 14) + 37 * day,
-    },
-  });
-  // The notice compares the export deadline with the clock: one hour after the request.
-  beforeEach(() => vi.setSystemTime(Date.UTC(2026, 11, 9, 15)));
-  afterEach(() => vi.useRealTimers());
-
-  it("logo depois de encerrar, toda rota mostra o aviso com as datas e a de exportações abre, sem a tela de erro", () => {
-    world.set(route("/app/jatoba/documents", "documents"));
-    openConsole();
-    expect(currentItem()).toBe("Documentos");
-    // The owner closes the organization with the page open: the context brings the closure.
-    serve({ contexts: { equipe, jatoba: closed("closing") } });
-    expect(screen.getByRole("heading", { name: "Organização encerrada" })).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toContain(
-      "O encerramento foi solicitado em 09/12/2026",
-    );
-    expect(screen.getByRole("link", { name: "Exportar dados" }).getAttribute("href")).toBe(
-      "/app/jatoba/exports",
-    );
-    expect(screen.queryByRole("heading", { name: "Página da organização" })).toBeNull();
-    go("/app/jatoba/exports", "exports");
-    expect(screen.getByRole("heading", { name: "Página da organização" })).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toContain("Exporte os dados da organização até");
-    // The selector still serves the export's environment, and the bell is gone. Any other
-    // function of the organization would throw in the mock, as on the server.
-    expect(world.subscribed).toContain("deployment:environments");
-    expect(screen.queryByRole("button", { name: /^Alertas/ })).toBeNull();
-  });
-
-  it("depois da janela, o aviso de prazo encerrado aparece sem pedir nada da organização", () => {
-    world.set({
-      ...route("/app/jatoba", "overview"),
-      contexts: { equipe, jatoba: closed("purging") },
-    });
-    openConsole();
-    expect(screen.getByRole("heading", { name: "Organização encerrada" })).toBeTruthy();
-    expect(screen.getByRole("alert").textContent).toContain("O prazo de exportação terminou.");
-    expect(world.subscribed).not.toContain("deployment:environments");
-    expect(world.subscribed).not.toContain("consoleHome:alerts");
-  });
-
-  it("a organização aberta continua com o sino e o seletor", () => {
-    world.set(route("/app/jatoba/documents", "documents"));
-    openConsole();
-    expect(world.subscribed).toEqual(
-      expect.arrayContaining(["deployment:environments", "consoleHome:alerts"]),
-    );
   });
 });

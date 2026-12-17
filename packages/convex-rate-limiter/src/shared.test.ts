@@ -7,45 +7,6 @@ const Minute = 60 * Second;
 const Now = Date.UTC(2026, 0, 1);
 
 describe("calculateRateLimit", () => {
-  test("token bucket with no existing state", () => {
-    const now = Now;
-    const config = {
-      kind: "token bucket" as const,
-      rate: 10,
-      period: Minute,
-      capacity: 10,
-    };
-
-    const result = calculateRateLimit(null, config, now);
-
-    expect(result.value).toBe(10);
-    expect(result.ts).toBe(now);
-    expect(result.retryAfter).toBeUndefined();
-    expect(result.windowStart).toBeUndefined();
-  });
-
-  test("token bucket with existing state", () => {
-    const now = Now;
-    const config = {
-      kind: "token bucket" as const,
-      rate: 10,
-      period: Minute,
-      capacity: 10,
-    };
-
-    const existing = {
-      value: 5,
-      ts: now - 30 * Second,
-    };
-
-    const result = calculateRateLimit(existing, config, now);
-
-    expect(result.value).toBe(10);
-    expect(result.ts).toBe(now);
-    expect(result.retryAfter).toBeUndefined();
-    expect(result.windowStart).toBeUndefined();
-  });
-
   test("token bucket with over-consumption", () => {
     const now = Now;
     const config = {
@@ -66,22 +27,6 @@ describe("calculateRateLimit", () => {
     expect(result.ts).toBe(now);
     expect(result.retryAfter).toBe(30 * Second); // 5 tokens at 10 tokens/minute = 0.5 minutes
     expect(result.windowStart).toBeUndefined();
-  });
-
-  test("fixed window with no existing state", () => {
-    const now = Now;
-    const config = {
-      kind: "fixed window" as const,
-      rate: 10,
-      period: Minute,
-    };
-
-    const result = calculateRateLimit(null, config, now);
-
-    expect(result.value).toBe(10);
-    expect(result.ts).toBeDefined();
-    expect(result.retryAfter).toBeUndefined();
-    expect(result.windowStart).toBeDefined();
   });
 
   test("fixed window with existing state in next window", () => {

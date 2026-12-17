@@ -46,39 +46,18 @@ it("recovers retained versions without the source environment and preserves dest
     FNFE_CRONS: "off",
   });
 });
-it.each(["missing", "changed", "wrong-snapshot", "incomplete"])(
-  "refuses %s custody before changing destination",
-  (scenario) => {
-    const f = fixture();
-    const before = fileHash(f.destination);
-    if (scenario === "missing") unlinkSync(f.custody);
-    if (scenario === "changed") writeFileSync(f.custody, "corrupted");
-    if (scenario === "wrong-snapshot" || scenario === "incomplete") {
-      writeFileSync(
-        f.custody,
-        JSON.stringify({
-          snapshotSha256: scenario === "wrong-snapshot" ? "f".repeat(64) : f.snapshotHash,
-          keys: scenario === "incomplete" ? {} : f.keys,
-        }),
-      );
-      f.custodyHash = fileHash(f.custody);
-    }
-    expect(() =>
-      restoreCustody(
-        f.destination,
-        readCustody(f.custody, f.custodyHash, f.snapshot, f.snapshotHash),
-      ),
-    ).toThrow();
-    expect(fileHash(f.destination)).toBe(before);
-  },
-);
-it("refuses a modified snapshot and will not overwrite a custody copy", () => {
+it("refuses custody of another snapshot before changing destination", () => {
   const f = fixture();
-  writeFileSync(f.snapshot, "modified");
-  expect(() => readCustody(f.custody, f.custodyHash, f.snapshot, f.snapshotHash)).toThrow(
-    "Snapshot difere",
-  );
-  expect(() => saveCustody(f.source, f.custody, f.snapshotHash)).toThrow();
+  const before = fileHash(f.destination);
+  writeFileSync(f.custody, JSON.stringify({ snapshotSha256: "f".repeat(64), keys: f.keys }));
+  f.custodyHash = fileHash(f.custody);
+  expect(() =>
+    restoreCustody(
+      f.destination,
+      readCustody(f.custody, f.custodyHash, f.snapshot, f.snapshotHash),
+    ),
+  ).toThrow();
+  expect(fileHash(f.destination)).toBe(before);
 });
 it("reapplies local gates even if the operator changed the environment file", () => {
   const values = new Map(

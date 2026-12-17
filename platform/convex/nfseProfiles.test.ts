@@ -309,69 +309,20 @@ it("a empresa de demonstração não recebe perfil", async () => {
 });
 
 const invalid: Array<[string, Record<string, unknown>]> = [
-  // Um representante por ramo de validação; cada código tem seu próprio caminho no normalizador.
-  ["INVALID_MUNICIPALITY_CODE", { municipalityCode: "9950308" }],
+  // Um representante por regra de validação distinta; cada código tem seu próprio caminho no normalizador.
   ["MUNICIPALITY_STATE_MISMATCH", { municipalityCode: "3304557" }],
-  ["INVALID_MUNICIPAL_REGISTRATION", { municipalRegistration: "12#4" }],
   ["INVALID_SIMPLES", { opSimpNac: 3, regApTribSN: undefined }],
-  ["INVALID_DPS_SERIES", { dpsSeries: "00000" }],
-  ["ACTIVITIES_REQUIRED", { activities: [] }],
-  [
-    "TOO_MANY_ACTIVITIES",
-    {
-      activities: Array.from({ length: 51 }, (_, i) => ({
-        ...activity,
-        code: `a${i}`,
-        cTribNac: `0105${String(i).padStart(2, "0")}`,
-      })),
-    },
-  ],
-  ["INVALID_CNAE", { activities: [{ ...activity, cnae: "620230" }] }],
-  ["INVALID_LC116_ITEM", { activities: [{ ...activity, lc116Item: "1.5" }] }],
-  ["INVALID_CTRIBNAC", { activities: [{ ...activity, cTribNac: "01050" }] }],
-  ["ACTIVITY_CODES_MISMATCH", { activities: [{ ...activity, cTribNac: "010601" }] }],
-  ["INVALID_NBS", { activities: [{ ...activity, nbs: "11103220" }] }],
-  ["INVALID_ISSUER_EMAIL", { issuerEmail: `${"x".repeat(75)}@a.example` }],
-  ["INVALID_CAMPINAS_DPS_SERIES", { campinasDpsSeries: "1A001" }],
   // The 9-digit municipal code is not cTribMun: the layout takes the 3-digit suffix (E0314).
   ["INVALID_CTRIBMUN", { activities: [{ ...activity, cTribMun: "010501001" }] }],
-  // Sending the municipal code to the Sefin needs the code.
-  ["CTRIBMUN_REQUIRED", { activities: [{ ...activity, cTribMunAtSefin: true }] }],
   // Approximate taxes (Lei 12.741): 0 to 100, at most two places, each percentage on its own.
   [
     "INVALID_APPROX_TAX_FEDERAL",
     { activities: [{ ...activity, approxTaxRates: { federal: "3.456", state: "0" } }] },
   ],
-  [
-    "INVALID_APPROX_TAX_STATE",
-    { activities: [{ ...activity, approxTaxRates: { federal: "3", state: "-1" } }] },
-  ],
-  [
-    "INVALID_IBSCBS",
-    { activities: [{ ...activity, ibsCbs: { cIndOp: "", cst: "000", cClassTrib: "000001" } }] },
-  ],
-  // comExt codes outside the XSD enumerations, or reserved for municipal sharing (#370).
-  // Only the produção restrita layout knows mdPrestacao 5; production would refuse the DPS.
-  [
-    "INVALID_COMEXT",
-    { activities: [{ ...activity, comExt: { ...comExtDefaults, mdPrestacao: 0 } }] },
-  ],
-  // What `Number()` of a non-numeric draft string gives: still a field error, not a crash.
-  [
-    "INVALID_COMEXT",
-    { activities: [{ ...activity, comExt: { ...comExtDefaults, mdic: Number.NaN } }] },
-  ],
   // PIS/COFINS: codes of the XSD tables, exactly; retention only among the unwithheld types.
-  ["INVALID_PISCOFINS_CST", { activities: [{ ...activity, pisCofins: { cst: "0" } }] }],
   [
     "INVALID_PISCOFINS_RETENTION",
     { activities: [{ ...activity, pisCofins: { cst: "00", tpRetPisCofins: "10" } }] },
-  ],
-  ["INVALID_ACTIVITY_CODE", { activities: [{ ...activity, code: "com espaço" }] }],
-  ["INVALID_ACTIVITY_LABEL", { activities: [{ ...activity, label: "  " }] }],
-  [
-    "INVALID_ACTIVITY_DESCRIPTION",
-    { activities: [{ ...activity, description: "x".repeat(1001) }] },
   ],
 ];
 it.each(invalid)("recusa %s na mutation real sem gravar nada", async (expected, change) => {

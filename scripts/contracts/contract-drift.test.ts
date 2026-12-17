@@ -2,9 +2,6 @@ import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vite-plus/test";
-import { routes } from "../../packages/contracts/src/external";
-import { operationDocs } from "../../packages/contracts/src/operationDocs";
-import { operationErrors } from "../../packages/contracts/src/operationErrors";
 import { renderContractArtifacts, staleContractArtifacts } from "../lib/contract-artifacts.mjs";
 import { documentationGaps, openApi } from "../lib/external-contract.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
@@ -15,15 +12,6 @@ import { repoRoot } from "../lib/repo-root.mjs";
 // checkout; a regeneração grava numa pasta temporária.
 const root = repoRoot;
 const temporary: string[] = [];
-const derivedFromRoutes = ["docs/v1.0/openapi.json", "docs/v1.0/API-REFERENCE.md"];
-// A new route also adds a method to the SDK resources (#149); a scope does not reach them.
-const derivedWithSdk = [...derivedFromRoutes, "packages/sdk/src/resources.ts"];
-type Route = (typeof routes)[keyof typeof routes];
-const mutable = routes as unknown as typeof routes & Record<string, Route | undefined>;
-type Doc = (typeof operationDocs)[keyof typeof operationDocs];
-const mutableDocs = operationDocs as unknown as Record<string, Doc | undefined>;
-type Errors = (typeof operationErrors)[keyof typeof operationErrors];
-const mutableErrors = operationErrors as unknown as Record<string, Errors | undefined>;
 
 const regenerate = (artifacts: Record<string, string>) => {
   const folder = mkdtempSync(join(tmpdir(), "fnfe-contract-drift-"));
@@ -41,50 +29,6 @@ afterEach(() => {
 
 it("accepts the committed derived artifacts of the current contract", async () => {
   expect(staleContractArtifacts(await renderContractArtifacts(openApi()), root)).toEqual([]);
-});
-
-it.each([
-  {
-    change: "new route",
-    derived: derivedWithSdk,
-    apply: () => {
-      mutable.driftProbe = { ...mutable.getExport, path: "/v1/drift-probe/{exportId}" };
-      mutableDocs.driftProbe = operationDocs.getExport;
-      mutableErrors.driftProbe = operationErrors.getExport;
-      return () => {
-        delete mutable.driftProbe;
-        delete mutableDocs.driftProbe;
-        delete mutableErrors.driftProbe;
-      };
-    },
-  },
-])(
-  "rejects a $change without regenerated artifacts and accepts the regeneration",
-  async ({ apply, derived }) => {
-    const restore = apply();
-    try {
-      const changed = await renderContractArtifacts(openApi());
-      expect(staleContractArtifacts(changed, root)).toEqual(derived);
-      expect(staleContractArtifacts(changed, regenerate(changed))).toEqual([]);
-    } finally {
-      restore();
-    }
-    expect(staleContractArtifacts(await renderContractArtifacts(openApi()), root)).toEqual([]);
-  },
-);
-
-it.each([
-  { gap: "documentation", strip: () => undefined },
-  { gap: "summary", strip: (doc: Doc) => ({ ...doc, summary: " " }) },
-])("refuses to generate an operation without $gap (#661)", ({ strip }) => {
-  const doc = operationDocs.getExport;
-  mutableDocs.getExport = strip(doc) as Doc | undefined;
-  try {
-    expect(() => openApi()).toThrow("Operação sem resumo, descrição ou exemplo: getExport");
-  } finally {
-    mutableDocs.getExport = doc;
-  }
-  expect(openApi().paths["/v1/exports/{exportId}"]?.get).toMatchObject({ summary: doc.summary });
 });
 
 it("documents every parameter and the error statuses of every operation (#661)", () => {

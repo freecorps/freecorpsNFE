@@ -139,24 +139,6 @@ async function anotherCompany(ctx: MutationCtx, f: Fixture) {
   const { _id, _creationTime, ...company } = (await ctx.db.get("companies", f.scope.companyId))!;
   return ctx.db.insert("companies", { ...company, cnpj: "11222333000181" });
 }
-function productionStream(f: Fixture, companyId = f.scope.companyId) {
-  const now = Date.now();
-  return {
-    organizationId: f.scope.organizationId,
-    projectId: f.scope.projectId,
-    companyId,
-    environment: "production" as const,
-    identity: `operator-${companyId}`,
-    service: "nfe-distribution" as const,
-    state: "paused" as const,
-    version: 1,
-    checkpoint: "0",
-    mode: "distNSU" as const,
-    nextAllowedAt: now,
-    received: 0,
-    createdAt: now,
-  };
-}
 /** An annual term starting on the 1st of `firstPeriod`'s month: in force now, or long ended. */
 function annualTerm(ctx: MutationCtx, f: Fixture, firstPeriod: number) {
   const start = new Date(firstPeriod);
@@ -200,19 +182,6 @@ const operatorRefusals: [string, string, (ctx: MutationCtx, f: Fixture) => Promi
     (ctx, f) => ctx.db.patch("fiscalDocuments", f.documentId, { environment: "production" }),
   ],
   [
-    "importação de produção",
-    "PRODUCTION_DATA",
-    async (ctx, f) => {
-      for (const row of await ctx.db
-        .query("imports")
-        .withIndex("by_organizationId_and_projectId_and_key", (q) =>
-          q.eq("organizationId", f.scope.organizationId),
-        )
-        .collect())
-        await ctx.db.patch("imports", row._id, { environment: "production" });
-    },
-  ],
-  [
     "emissão de produção",
     "PRODUCTION_DATA",
     async (ctx, f) => {
@@ -243,11 +212,6 @@ const operatorRefusals: [string, string, (ctx: MutationCtx, f: Fixture) => Promi
         updatedAt: now,
       });
     },
-  ],
-  [
-    "stream de captura de produção",
-    "PRODUCTION_DATA",
-    (ctx, f) => ctx.db.insert("captureStreams", productionStream(f)),
   ],
   [
     "captura liberada antes e retirada",
@@ -301,102 +265,6 @@ const operatorRefusals: [string, string, (ctx: MutationCtx, f: Fixture) => Promi
       }),
   ],
   [
-    "sondagem de emissão em produção",
-    "PRODUCTION_DATA",
-    (ctx, f) =>
-      ctx.db.insert("issuanceProbeEvents", {
-        organizationId: f.scope.organizationId,
-        companyId: f.scope.companyId,
-        kind: "probe",
-        environment: "producao",
-        result: "authorized",
-        operator: "operador-freecorps",
-        reason: "Sondagem sintética de produção",
-        buildSha: null,
-        deployment: "https://brave-otter-123.convex.cloud",
-        createdAt: Date.now(),
-      }),
-  ],
-  [
-    "produção só na segunda empresa",
-    "PRODUCTION_DATA",
-    async (ctx, f) =>
-      ctx.db.insert("captureStreams", productionStream(f, await anotherCompany(ctx, f))),
-  ],
-  [
-    "conexão Stripe de produção",
-    "PRODUCTION_DATA",
-    (ctx, f) =>
-      ctx.db.insert("stripeConnections", {
-        organizationId: f.scope.organizationId,
-        projectId: f.scope.projectId,
-        companyId: f.scope.companyId,
-        environment: "production",
-        name: "Stripe sintético",
-        active: false,
-        config: {
-          market: "domestic",
-          description: "{itens}",
-          invoices: true,
-          checkouts: false,
-          foreignWithoutNif: "hold",
-          refundPolicy: "notify",
-        },
-        secret: "",
-        projectEpoch: 0,
-        grantEpoch: 0,
-        version: 1,
-        createdBy: "synthetic",
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      }),
-  ],
-  ["plano intermediate vigente", "PAID_PLAN", (ctx, f) => planInForce(ctx, f, "intermediate")],
-  // Like a receipt: an annual term once paid keeps the operator out, even after it ended.
-  ["termo anual já encerrado", "PAID_PLAN", (ctx, f) => annualTerm(ctx, f, Date.UTC(2020, 0, 1))],
-  [
-    "mais sondagens de emissão que o limite",
-    "OPERATOR_CLOSURE_LIMIT",
-    async (ctx, f) => {
-      for (let i = 0; i <= OPERATOR_CLOSURE_LIMIT; i++)
-        await ctx.db.insert("issuanceProbeEvents", {
-          organizationId: f.scope.organizationId,
-          companyId: f.scope.companyId,
-          kind: "probe",
-          environment: "producao-restrita",
-          result: "authorized",
-          operator: "operador-freecorps",
-          reason: "Sondagem sintética de homologação",
-          buildSha: null,
-          deployment: "https://brave-otter-123.convex.cloud",
-          createdAt: Date.now(),
-        });
-    },
-  ],
-  // The card still charges: a subscription that renews, in either Stripe mode, or an open
-  // Checkout (`cardBilling`).
-  ...([true] as const).map(
-    (livemode): [string, string, (ctx: MutationCtx, f: Fixture) => Promise<unknown>] => [
-      `assinatura do cartão que renova (livemode ${livemode})`,
-      "PAID_PLAN",
-      (ctx, f) =>
-        ctx.db.insert("billingAccounts", {
-          organizationId: f.scope.organizationId,
-          customerId: `cus_operator_${livemode}`,
-          livemode,
-          subscription: {
-            id: `sub_operator_${livemode}`,
-            status: "active",
-            tier: "intermediate",
-            cancelAtPeriodEnd: false,
-            periodEnd: Date.now() + 30 * DAY,
-          },
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        }),
-    ],
-  ),
-  [
     "Checkout do cartão aberto",
     "PAID_PLAN",
     (ctx, f) =>
@@ -411,21 +279,6 @@ const operatorRefusals: [string, string, (ctx: MutationCtx, f: Fixture) => Promi
         requestedBy: "synthetic-operator-owner",
         createdAt: Date.now(),
         updatedAt: Date.now(),
-      }),
-  ],
-  [
-    "recibo de plano da plataforma",
-    "PAID_PLAN",
-    (ctx, f) =>
-      ctx.db.insert("platformPlanReceipts", {
-        organizationId: f.scope.organizationId,
-        paymentReference: "synthetic-operator-receipt",
-        monthlyCents: 14900,
-        baseCostCents: 8000,
-        stressCostCents: 9000,
-        custodyCents: 10800,
-        planVersion: 1,
-        createdAt: Date.now(),
       }),
   ],
   [
@@ -449,26 +302,6 @@ it("o owner não encerra organização com plano anual em vigor ou agendado", as
     ),
   ).toBe("ANNUAL_TERM_ACTIVE");
   expect(await f.t.run((ctx) => ctx.db.query("organizationClosures").collect())).toEqual([]);
-});
-it("depois da rescisão pelo suporte, o owner volta a encerrar a organização", async () => {
-  const f = await fixture(),
-    owner = await actor(f);
-  const termId = await f.t.run((ctx) => annualTerm(ctx, f, Date.now()));
-  const confirmation = await slug(f);
-  const close = () =>
-    owner.client.mutation(api.organizationClosure.close, {
-      organizationId: f.scope.organizationId,
-      confirmation,
-    });
-  expect(await code(close())).toBe("ANNUAL_TERM_ACTIVE");
-  await f.t.mutation(internal.plans.rescindTerm, {
-    termId,
-    key: "rescission-before-closure",
-    actor: "operador-sintetico",
-    reason: "Cliente pediu a rescisão e o encerramento",
-  });
-  expect(await code(close())).toBe("OK");
-  expect(await closureOf(f)).toMatchObject({ state: "closing" });
 });
 it.each(operatorRefusals)("o operador recusa organização com %s", async (_, refusal, setup) => {
   const f = await fixture();

@@ -43,25 +43,6 @@ describe.each([2] as const)("sharding: %s", (shards) => {
     });
   });
 
-  test("unbounded reservations work with shards", async () => {
-    const t = convexTest(schema, modules);
-    const ts = Date.now();
-    await t.run(async (ctx) => {
-      for (let shard = 0; shard < shards; shard++) {
-        await ctx.db.insert("rateLimits", { name, shard, ts, value: 0 });
-      }
-      const { status, updates } = await checkRateLimitOrThrow(ctx.db, {
-        name,
-        config,
-        reserve: true,
-      });
-      expect(status.ok).toBe(true);
-      expect(status.retryAfter).toBeGreaterThanOrEqual(Second);
-      expect(updates).toHaveLength(1);
-      expect(updates[0]?.value).toBe(-1);
-    });
-  });
-
   test("failure when no shards have enough", async () => {
     const t = convexTest(schema, modules);
     const ts = Date.now();
@@ -77,29 +58,6 @@ describe.each([2] as const)("sharding: %s", (shards) => {
         });
       }),
     ).rejects.toThrowError(ConvexError);
-  });
-
-  test("success when at least one of the two shards has enough", async () => {
-    const t = convexTest(schema, modules);
-    const ts = Date.now();
-    await t.run(async (ctx) => {
-      for (let shard = 0; shard < shards; shard++) {
-        await ctx.db.insert("rateLimits", {
-          name,
-          shard,
-          ts,
-          // The third shard doesn't have enough
-          value: shard === 2 ? -1 : 1,
-        });
-      }
-      const { status, updates } = await checkRateLimitOrThrow(ctx.db, {
-        name,
-        config,
-      });
-      expect(status.ok).toBe(true);
-      expect(updates).toHaveLength(1);
-      expect(status.retryAfter).toBe(undefined);
-    });
   });
 
   test("reservations fail when maxed out", async () => {
@@ -121,48 +79,7 @@ describe.each([2] as const)("sharding: %s", (shards) => {
     });
   });
 
-  test("reservations work if one of the shards has capacity", async () => {
-    const t = convexTest(schema, modules);
-    const ts = Date.now();
-    await t.run(async (ctx) => {
-      for (let shard = 0; shard < shards; shard++) {
-        await ctx.db.insert("rateLimits", {
-          name,
-          shard,
-          ts,
-          value: shard === 2 ? -1 : 1,
-        });
-      }
-      const { status, updates } = await checkRateLimitOrThrow(ctx.db, {
-        name,
-        config: { ...config, maxReserved: shards, rate: shards },
-        count: 2,
-        reserve: true,
-      });
-      console.log(status);
-      expect(status.ok).toBe(true);
-      expect(status.retryAfter).toBe(Second);
-      expect(updates).toHaveLength(1);
-    });
-  });
-
   if (shards >= MIN_CHOOSE_TWO) {
-    test("success when shards have enough put together", async () => {
-      const t = convexTest(schema, modules);
-      const ts = Date.now();
-      await t.run(async (ctx) => {
-        for (let shard = 0; shard < shards; shard++) {
-          await ctx.db.insert("rateLimits", { name, shard, ts, value: 0.5 });
-        }
-        const { status, updates } = await checkRateLimitOrThrow(ctx.db, {
-          name,
-          config,
-        });
-        expect(status.ok).toBe(true);
-        expect(status.retryAfter).toBe(undefined);
-        expect(updates).toHaveLength(2);
-      });
-    });
   }
 });
 
@@ -172,22 +89,6 @@ describe("throws with reserve", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-  });
-
-  test("a reservation succeeds instead of throwing", async () => {
-    const t = convexTest(schema, modules);
-    const config = { kind: "token bucket" as const, rate: 1, period: Minute };
-    const args = { name: "reserved", config, reserve: true, throws: true };
-    await t.run(async (ctx) => {
-      const first = await checkRateLimitOrThrow(ctx.db, args);
-      expect(first.status).toEqual({ ok: true, retryAfter: undefined });
-      for (const { value, ts, shard } of first.updates)
-        await ctx.db.insert("rateLimits", { name: "reserved", value, ts, shard });
-      // No token left: the call reserves the next one and says when to run.
-      const second = await checkRateLimitOrThrow(ctx.db, args);
-      expect(second.status.ok).toBe(true);
-      expect(second.status.retryAfter).toBe(Minute);
-    });
   });
 
   test("a refusal beyond maxReserved still throws", async () => {

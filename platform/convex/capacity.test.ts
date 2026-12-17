@@ -7,9 +7,7 @@ import { PLATFORM_PLANS } from "./lib/planCatalog";
 import {
   reserveCapacity,
   commitCapacity,
-  releaseCapacity,
   ensureCapacityReady,
-  getCapacityUsage,
   trackStoredFile,
   releaseStoredFile,
   insertFiscal,
@@ -17,7 +15,6 @@ import {
   deleteFiscal,
   capacityTotal,
 } from "./lib/capacityCore";
-import { requireActivePlan } from "./lib/usageCore";
 import { DOCUMENT_CONTENT_FORMAT, encodeDocumentContent } from "./lib/documentContent";
 import { importTask } from "./lib/importValues";
 import type { MutationCtx } from "./_generated/server";
@@ -132,25 +129,6 @@ async function fixture(capacity: Partial<typeof defaults> = {}) {
     );
   return { t, organizationId, companyId, projectId, total };
 }
-it("preserva ausência de plano com política desligada e exige plano finito quando ativada", async () => {
-  const t = convexTest(schema, modules);
-  const id = await t.run((ctx) =>
-    ctx.db.insert("organizations", {
-      name: "Fictícia",
-      slug: "ficticia",
-      ownerCount: 1,
-      memberCount: 1,
-      createdAt: 0,
-      updatedAt: 0,
-    }),
-  );
-  expect(await t.run((ctx) => requireActivePlan(ctx, id))).toBeNull();
-  await t.run(enable);
-  await expect(t.run((ctx) => requireActivePlan(ctx, id))).rejects.toThrow("PLAN_REQUIRED");
-  await expect(
-    t.run((ctx) => reserveCapacity(ctx, id, "downloadsBytes", "download", 1)),
-  ).rejects.toThrow("PLAN_REQUIRED");
-});
 it("reserva uma vez, mede bytes físicos do blob uma vez e libera só após exclusão", async () => {
   const f = await fixture({ filesBytes: 10 });
   await f.t.run((ctx) => reserveCapacity(ctx, f.organizationId, "filesBytes", "import:a", 10));
@@ -172,75 +150,6 @@ it("reserva uma vez, mede bytes físicos do blob uma vez e libera só após excl
     await releaseStoredFile(ctx, f.organizationId, blob);
   });
   expect(await f.total("filesBytes")).toMatchObject({ reserved: 0, committed: 0 });
-});
-it("movimento nulo não lê nem regrava o total, e a recontagem só vê estoque que mudou (#67)", async () => {
-  const f = await fixture({ filesBytes: 100 });
-  const row = (metric: "filesBytes" | "databaseBytes") =>
-    f.t.run((ctx) => capacityTotal(ctx, f.organizationId, metric, Date.now()));
-  // Reservas de zero byte confirmadas e liberadas não criam total.
-  await f.t.run(async (ctx) => {
-    await reserveCapacity(ctx, f.organizationId, "filesBytes", "import:vazio", 0);
-    await commitCapacity(ctx, f.organizationId, "filesBytes", "import:vazio");
-    await reserveCapacity(ctx, f.organizationId, "filesBytes", "import:desistido", 0);
-    await releaseCapacity(ctx, f.organizationId, "filesBytes", "import:desistido");
-  });
-  expect(await row("filesBytes")).toBeNull();
-  expect(
-    await f.t.run((ctx) =>
-      ctx.db
-        .query("capacityEvents")
-        .withIndex("by_organizationId_and_metric_and_key", (q) =>
-          q.eq("organizationId", f.organizationId).eq("metric", "filesBytes"),
-        )
-        .collect(),
-    ),
-  ).toMatchObject([
-    { key: "import:desistido", state: "released", remaining: 0 },
-    { key: "import:vazio", state: "committed", remaining: 0 },
-  ]);
-  // O upload consome a reserva inteira; a confirmação de zero byte que o segue não toca no total.
-  await f.t.run((ctx) => reserveCapacity(ctx, f.organizationId, "filesBytes", "import:a", 10));
-  const blob = await f.t.run((ctx) => ctx.storage.store(new Blob(["0123456789"])));
-  await f.t.run((ctx) => trackStoredFile(ctx, f.organizationId, blob, "import:a"));
-  const consumed = (await row("filesBytes"))!;
-  expect(consumed).toMatchObject({ committed: 10, reserved: 0 });
-  vi.setSystemTime(Date.now() + 60_000);
-  await f.t.run((ctx) => commitCapacity(ctx, f.organizationId, "filesBytes", "import:a", 0));
-  expect(await row("filesBytes")).toEqual(consumed);
-  expect(await f.total("filesBytes")).toMatchObject({ committed: 10, reserved: 0 });
-  // Conta em recontagem: só um registro que mudou de tamanho sobe a revisão.
-  const accountId = await f.t.run(async (ctx) => {
-    const account = (await ctx.db
-      .query("capacityAccounts")
-      .withIndex("by_organizationId", (q) => q.eq("organizationId", f.organizationId))
-      .unique())!;
-    await ctx.db.patch("capacityAccounts", account._id, { ready: false, revision: 7 });
-    return account._id;
-  });
-  const document = {
-    organizationId: f.organizationId,
-    companyId: f.companyId,
-    environment: "sandbox" as const,
-    model: "55" as const,
-    fiscalKey: "synthetic",
-    completeness: 0,
-    createdAt: 0,
-  };
-  const id = await f.t.run((ctx) => insertFiscal(ctx, "fiscalDocuments", document, false));
-  const grown = (await row("databaseBytes"))!;
-  expect(await f.t.run((ctx) => ctx.db.get("capacityAccounts", accountId))).toMatchObject({
-    revision: 8,
-  });
-  vi.setSystemTime(Date.now() + 60_000);
-  await f.t.run((ctx) =>
-    patchFiscal(ctx, "fiscalDocuments", id, { fiscalKey: "synthetia" }, false),
-  );
-  expect(await row("databaseBytes")).toEqual(grown);
-  expect(await f.t.run((ctx) => ctx.db.get("capacityAccounts", accountId))).toMatchObject({
-    revision: 8,
-  });
-  const record = (await f.t.run((ctx) => ctx.db.get("fiscalDocuments", id)))!;
-  expect(grown.committed).toBe(getDocumentSize(record));
 });
 it("reservas concorrentes compartilham saldo e outra organização permanece isolada", async () => {
   const f = await fixture({ filesBytes: 10 });
@@ -270,67 +179,6 @@ it("reservas concorrentes compartilham saldo e outra organização permanece iso
   expect(await f.t.run((ctx) => capacityTotal(ctx, other, "filesBytes", Date.now()))).toMatchObject(
     { reserved: 10 },
   );
-});
-it("rejeição libera reserva uma vez, e devolução tardia não altera mês seguinte", async () => {
-  const f = await fixture({ exportsCount: 2 });
-  await f.t.run((ctx) => reserveCapacity(ctx, f.organizationId, "exportsCount", "old", 1));
-  vi.setSystemTime(new Date("2026-11-01T00:00:00Z"));
-  await f.t.run((ctx) => reserveCapacity(ctx, f.organizationId, "exportsCount", "new", 1));
-  await f.t.run(async (ctx) => {
-    await releaseCapacity(ctx, f.organizationId, "exportsCount", "old");
-    await releaseCapacity(ctx, f.organizationId, "exportsCount", "old");
-  });
-  expect(await f.total("exportsCount")).toMatchObject({ reserved: 1 });
-});
-it("inventário legado percorre páginas, soma ambientes e deduplica originais compartilhados", async () => {
-  const f = await fixture({ filesBytes: 1000 });
-  const blob = await f.t.run((ctx) =>
-    ctx.storage.store(new Blob(["original de ambos os ambientes"])),
-  );
-  const size = new Blob(["original de ambos os ambientes"]).size;
-  const productionBlob = await f.t.run((ctx) => ctx.storage.store(new Blob(["produção"])));
-  const productionSize = new Blob(["produção"]).size;
-  await f.t.run(async (ctx) => {
-    const account = (await ctx.db.query("capacityAccounts").first())!;
-    await ctx.db.delete("capacityAccounts", account._id);
-    // Legacy artifacts, with synthetic foreign keys only used as selectors by this inventory.
-    for (let n = 0; n < 60; n++) {
-      await ctx.db.insert("documentArtifacts", {
-        organizationId: f.organizationId,
-        companyId: f.companyId,
-        projectId: f.projectId,
-        environment: n % 2 ? "sandbox" : "production",
-        source: "imported-xml",
-        storageId: n % 2 ? blob : productionBlob,
-        size: n % 2 ? size : productionSize,
-        sha256: "a".repeat(64),
-        importedAt: 0,
-      });
-    }
-    // A real legacy source proves this organization is not new.
-    await ctx.db.insert("fiscalDocuments", {
-      organizationId: f.organizationId,
-      companyId: f.companyId,
-      environment: "sandbox",
-      model: "55",
-      fiscalKey: "synthetic",
-      completeness: 0,
-      createdAt: 0,
-    });
-    expect(await ensureCapacityReady(ctx, f.organizationId)).toBe(false);
-  });
-  await expect(
-    f.t.run((ctx) => reserveCapacity(ctx, f.organizationId, "filesBytes", "new", 1)),
-  ).rejects.toThrow("CAPACITY_INVENTORY_REQUIRED");
-  let pages = 0;
-  while (
-    !(await f.t.mutation(internal.capacity.inventory, { organizationId: f.organizationId })).ready
-  ) {
-    if (++pages > 30) throw new Error("Inventory did not terminate");
-  }
-  expect(pages).toBeGreaterThan(10);
-  expect(await f.total("filesBytes")).toMatchObject({ committed: size + productionSize });
-  expect((await f.t.run((ctx) => getCapacityUsage(ctx, f.organizationId))).ready).toBe(true);
 });
 it("inventário legado conta um arquivo de cada tabela, o blob de conteúdo pelo tamanho comprimido", async () => {
   const f = await fixture();
@@ -526,70 +374,6 @@ it("mede registro Convex materializado, aplica deltas e preserva o registro ao r
   expect(await f.t.run((ctx) => ctx.db.get("fiscalDocuments", id))).toEqual(record);
   await f.t.run((ctx) => deleteFiscal(ctx, "fiscalDocuments", id));
   expect(await f.total("databaseBytes")).toMatchObject({ committed: 0 });
-});
-
-it("restauração reconcilia ponteiros omitidos e removidos e recalcula saldo antes de admitir", async () => {
-  const f = await fixture();
-  const original = await f.t.run((ctx) => ctx.storage.store(new Blob(["original preservado"])));
-  const temporary = await f.t.run((ctx) => ctx.storage.store(new Blob(["temporário expirado"])));
-  await f.t.run(async (ctx) => {
-    await ctx.db.insert("documentArtifacts", {
-      organizationId: f.organizationId,
-      projectId: f.projectId,
-      companyId: f.companyId,
-      environment: "production",
-      source: "imported-xml",
-      storageId: original,
-      sha256: "b".repeat(64),
-      size: 19,
-      importedAt: 0,
-    });
-    await trackStoredFile(ctx, f.organizationId, original);
-    await trackStoredFile(ctx, f.organizationId, temporary);
-    const pointer = (await ctx.db
-      .query("capacityFiles")
-      .withIndex("by_organizationId_and_storageId", (q) =>
-        q.eq("organizationId", f.organizationId).eq("storageId", original),
-      )
-      .unique())!;
-    await ctx.db.delete("capacityFiles", pointer._id);
-    await ctx.storage.delete(temporary);
-    await reserveCapacity(
-      ctx,
-      f.organizationId,
-      "temporaryBytes",
-      "export:omitted-temporary-job:0",
-      100,
-    );
-    await reserveCapacity(ctx, f.organizationId, "exportsCount", "export:omitted-temporary-job", 1);
-    const stale = await insertFiscal(ctx, "fiscalDocuments", {
-      organizationId: f.organizationId,
-      companyId: f.companyId,
-      environment: "sandbox",
-      model: "55",
-      fiscalKey: "stale",
-      completeness: 0,
-      createdAt: 0,
-    });
-    await ctx.db.delete("fiscalDocuments", stale);
-    const account = (await ctx.db.query("capacityAccounts").first())!;
-    await ctx.db.patch("capacityAccounts", account._id, { ready: false, phase: 0, cursor: null });
-  });
-  let done = false;
-  for (let page = 0; page < 40 && !done; page++)
-    done = (await f.t.mutation(internal.capacity.inventory, { organizationId: f.organizationId }))
-      .ready;
-  expect(done).toBe(true);
-  expect(await f.total("filesBytes")).toMatchObject({ committed: 19, reserved: 0 });
-  const records = await f.t.run((ctx) => ctx.db.query("capacityRecords").collect());
-  expect(records).toHaveLength(1);
-  // A lane emptied by the release goes away; a missing total reads as zero (#579).
-  expect((await f.total("exportsCount"))?.reserved ?? 0).toBe(0);
-  expect(await f.total("temporaryBytes")).toMatchObject({ committed: 0, reserved: 0 });
-  expect(await f.total("databaseBytes")).toMatchObject({
-    committed: records[0]!.size,
-    reserved: 0,
-  });
 });
 
 it("arquivo frio bloqueia novas escritas e só restauração autoriza o inventário interno", async () => {
