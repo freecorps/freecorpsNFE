@@ -14,6 +14,7 @@ import {
 } from "../../../../platform/convex/lib/termsOfUseArchive";
 import { termsBlocks } from "./capture-terms";
 import {
+  CurrentPrivacyPolicyPage,
   CurrentTermsOfUsePage,
   PrivacyPolicyVersion,
   TERMS_NOTICE_DAYS,
@@ -80,6 +81,16 @@ describe("Política de privacidade arquivada (#428)", () => {
 });
 
 describe("Textos legais públicos (#428)", () => {
+  it("/privacidade mostra a política em vigor, com versão, data e hash", () => {
+    render(<CurrentPrivacyPolicyPage />);
+    expect(screen.getByRole("heading", { level: 1, name: "Política de privacidade" })).toBeTruthy();
+    expect(screen.getByText(/Encarregado: Wolf Stievano/)).toBeTruthy();
+    expect(screen.getByText(PRIVACY_POLICY_ARCHIVE[PRIVACY_POLICY_VERSION]!.sha256)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Termos de uso" }).getAttribute("href")).toBe(
+      "/termos",
+    );
+  });
+
   it("/termos diz para quem cada versão vale e até quando a substituída vale para quem a aceitou (#703)", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {

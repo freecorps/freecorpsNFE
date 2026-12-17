@@ -12,7 +12,7 @@ import {
   listLines,
   siteTarget,
 } from "../lib/capture-release.mjs";
-import { deployKeyFor, verifiedRun } from "../lib/issuance-gate.mjs";
+import { deployKeyFor, gateConfig, verifiedRun } from "../lib/issuance-gate.mjs";
 import { repoUrl } from "../lib/repo-root.mjs";
 
 /**
@@ -161,6 +161,19 @@ describe("run, aprovação e chamada", () => {
       expect(code(() => verify(key, "outra-pessoa"))).toBe("ACTOR_NOT_AUTHORIZED");
     },
   );
+  it("aceita a config já validada pelo runner, como no workflow real", () => {
+    // The runners pass `gateConfig(file)` to `verifiedRun`, which validates it again.
+    const parsed = gateConfig(JSON.parse(read("deploy/issuance-gate.json")));
+    expect(
+      verifiedRun({
+        action: "unblock",
+        env: envFor("unblock"),
+        run: runFor("unblock", "wolf-stievano"),
+        config: parsed,
+        workflows: CAPTURE_WORKFLOWS,
+      }),
+    ).toMatchObject({ operator: "wolf-stievano" });
+  });
   it("o tipo vem da ação do workflow, nunca de uma entrada", () => {
     const run = { operator: "ana-freecorps", runId: "4242", runAttempt: 1 };
     const person = {
