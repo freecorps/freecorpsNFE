@@ -1,6 +1,6 @@
 ---
 name: verify-console
-description: "Verificar no navegador as telas principais do console local (organização, empresas, documentos, chaves de API e webhooks) nos estados dados, vazio, carregando e erro, com capturas antes e depois de uma mudança. Use ao conferir uma mudança visível do console num worktree."
+description: "Verificar no navegador organização, empresas, documentos, chaves de API, webhooks, cobrança, uso e plano, emissões, captura e Stripe no console local. Compare dados, vazio, carregando e erro antes e depois de uma mudança no worktree."
 ---
 
 # Verificar o console local
@@ -25,12 +25,15 @@ Regras que valem em todos os passos:
 
 ## 1. Preparar
 
-1. `bun run worktree status --json`. Se `setup` não for `succeeded`, aguarde
-   com `bun run worktree wait --timeout-ms 600000`; num checkout sem setup,
-   rode `bun run worktree:setup` antes.
+1. Confira `bun run worktree status --json`. Num checkout sem setup, rode
+   `vp install --frozen-lockfile` e `bun run worktree:setup`. Se o setup já
+   estiver em andamento, aguarde com `bun run worktree wait --timeout-ms 600000`.
+   Confira que `setup` ficou em `succeeded`.
 2. `node .agents/skills/verify-console/scripts/start-dev.mjs`. Ele reaproveita
    o dev que já roda ou inicia um, e termina quando o preflight do navegador
    confirma backend e frontend deste worktree.
+3. Se o Chromium ainda não estiver instalado, rode
+   `node apps/console/node_modules/playwright/cli.js install chromium`.
 
 Pronto quando o script imprime `dev: pronto em http://localhost:<porta>`. Se
 ele sair com erro, leia `.ci-results/verify-console/dev.log` e relate o
@@ -45,15 +48,19 @@ login) e, como a própria conta:
 
 - a organização "Verificação do console", com a empresa de demonstração, um
   projeto, uma chave de API, um webhook e uma NF-e sintética importada pela
-  REST;
+  REST. Uma prestadora com A1 sintético recebe a emissão NFS-e, a captura e a
+  conexão Stripe. Outra empresa e outro projeto ficam sem movimentação;
+- a "Assinatura de verificação", com o plano Sandbox gratuito. O script
+  restaura o catálogo local após a adesão;
 - a "Organização vazia".
 
-Nas seguintes, reaproveita `account.json` enquanto a conta entrar e as duas
-organizações existirem. A espera inicial de 65 segundos é o ritmo do login
-local, não uma falha.
+Nas seguintes, reaproveita `account.json` e completa as etapas pendentes.
+O A1 e o segredo de assinatura do evento são gerados em memória. A entrega
+de `invoice.paid` usa o endpoint local. Não configure Stripe nem transporte
+fiscal externo. A autenticação reserva janelas de 65 segundos de inatividade
+no início e durante rodadas longas.
 
-Pronto quando imprime `seed: organizações ... ` ou `seed: conta e organizações
-reaproveitadas`.
+Pronto quando imprime `seed: assinatura, emissão, captura e evento Stripe conferidos`.
 
 ## 3. Capturar antes da mudança
 
@@ -62,12 +69,12 @@ própria conta:
 
 `node .agents/skills/verify-console/scripts/capture-screens.mjs --label antes`
 
-O script entra pela tela de login e percorre as cinco telas nos quatro estados:
+O script entra pela tela de login e percorre as dez telas nos quatro estados.
 
 | Estado     | Como aparece                                                        |
 | ---------- | ------------------------------------------------------------------- |
 | dados      | Organização com dados                                               |
-| vazio      | Organização vazia                                                   |
+| vazio      | Organização sem dados, empresa sem movimento ou projeto sem conexão  |
 | carregando | URL de dados com as respostas do Convex retidas no navegador         |
 | erro       | Organização, empresa ou projeto forjado, que o backend recusa        |
 
@@ -75,7 +82,16 @@ Para cada captura grava o PNG, o que a tela mostrou (título, carregamento,
 alerta), o veredito e as violações do axe em
 `.ci-results/verify-console/capturas/antes/report.json`. `--screen <id>` e
 `--state <estado>` refazem só parte da rodada. Pronto quando o relatório tem
-`result` e as 20 capturas.
+`result` e as 40 capturas. Para conferir só a cobrança, por exemplo, rode
+`node .agents/skills/verify-console/scripts/capture-screens.mjs --label antes --screen cobranca`.
+Os outros filtros novos são `uso`, `emissoes`, `captura` e `stripe`.
+Repita os mesmos filtros na rodada seguinte. Use um rótulo novo para não
+misturar capturas parciais com as de outra revisão.
+
+Em `dados`, confira `persistedState` no relatório de `emissoes` e `stripe`.
+As consultas autenticadas ao Convex devem devolver `authorized` para a NFS-e
+simulada e `pending_data` para o evento sem NIF. Um registro ausente ou em
+outro estado torna a captura divergente.
 
 ## 4. Capturar depois da mudança
 
@@ -94,7 +110,7 @@ tela e estado por estado, e compare os dois `report.json`. Relate no formato de
   captura;
 - `não exercitado` com o motivo, sem simular o estado por outro caminho.
 
-A verificação termina quando cada uma das 20 capturas da rodada `depois` tem
+A verificação termina quando cada captura da rodada `depois` tem
 veredito e comparação com a `antes`.
 
 ## 6. Encerrar

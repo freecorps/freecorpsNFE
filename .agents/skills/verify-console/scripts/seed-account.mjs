@@ -1,9 +1,8 @@
 // Conta sintética para a skill verify-console, pelo caminho real: cadastro e
 // login na tela, código lido no coletor de e-mail local e, como a própria conta,
 // uma organização com empresa de demonstração, projeto, chave, webhook e uma NF-e
-// importada pela REST, mais uma organização vazia. Nada é inserido no banco por
-// fora. Idempotente por worktree: reaproveita account.json enquanto a conta e as
-// organizações existirem.
+// importada pela REST, as jornadas de sandbox e uma organização vazia.
+// Reaproveita account.json enquanto a conta e as organizações existirem.
 //
 //   node .agents/skills/verify-console/scripts/seed-account.mjs
 import assert from "node:assert/strict";
@@ -22,6 +21,7 @@ import { readLocalConfig, localUrls } from "../../../../scripts/lib/worktree/dep
 import { currentLocalSiteUrl } from "../../../../scripts/lib/worktree/env-file.mjs";
 import { worktreePaths } from "../../../../scripts/lib/worktree/paths.mjs";
 import { outputDirectory } from "./lib.mjs";
+import { seedJourneys, localRpc } from "./journeys.mjs";
 
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 if (process.argv.includes("--help")) {
@@ -49,26 +49,7 @@ await withLocalBrowser(root, "verify-console-seed", async () => {
     await localAuthPacer(report)(context);
     const page = await context.newPage();
 
-    async function rpc(kind, path, args, admin = false) {
-      const authorization = admin
-        ? `Convex ${config.adminKey}`
-        : `Bearer ${await page.evaluate(async () => {
-            const { authClient } = await import("/src/session/auth.ts");
-            return (await authClient.convex.token()).data?.token;
-          })}`;
-      const response = await fetch(`${urls.cloud}/api/${kind}`, {
-        method: "POST",
-        headers: { Authorization: authorization, "Content-Type": "application/json" },
-        body: JSON.stringify({ path, args, format: "json" }),
-      });
-      const body = await response.json();
-      assert.equal(
-        body.status,
-        "success",
-        `${path}: ${JSON.stringify(body.errorData ?? body.errorMessage ?? "falhou")}`,
-      );
-      return body.value;
-    }
+    const rpc = localRpc(page, urls.cloud, config.adminKey);
     async function login(email, password) {
       await page.goto(`${site}/login`);
       await page.getByLabel("E-mail", { exact: true }).fill(email);
@@ -86,6 +67,8 @@ await withLocalBrowser(root, "verify-console-seed", async () => {
 
     // Conta: a gravada, se ainda entra; senão uma nova, pelo cadastro real.
     let account = saved;
+    const save = () =>
+      writeFileSync(accountFile, `${JSON.stringify(account, null, 2)}\n`, { mode: 0o600 });
     if (account) {
       await login(account.email, account.password);
       if (!(await signedIn())) {
@@ -120,15 +103,16 @@ await withLocalBrowser(root, "verify-console-seed", async () => {
         .waitFor();
       await login(account.email, account.password);
       assert.ok(await signedIn(), "O login depois da verificação não abriu o console");
-      console.log(`seed: conta criada (${account.email})`);
+      console.log("seed: conta criada");
       // Gravada já: uma falha adiante não deixa uma conta sem senha conhecida.
-      writeFileSync(accountFile, `${JSON.stringify(account, null, 2)}
-`, { mode: 0o600 });
+      save();
     }
 
     const exists = async (slug) =>
       Boolean(slug && (await rpc("query", "organizations:context", { slug, contextKey: "seed" })));
-    if (!(account.data && (await exists(account.data.slug)) && (await exists(account.empty?.slug)))) {
+    if (
+      !(account.data && (await exists(account.data.slug)) && (await exists(account.empty?.slug)))
+    ) {
       const suffix = randomUUID().slice(0, 8);
       // Organização nova aceita a versão vigente dos termos, como o formulário do console.
       const terms = await rpc("query", "termsOfUse:current", {});
@@ -233,8 +217,10 @@ await withLocalBrowser(root, "verify-console-seed", async () => {
       account.empty = { slug: empty.slug, organizationId: empty.organizationId };
       console.log(`seed: organizações ${org.slug} (com dados) e ${empty.slug} (vazia)`);
     } else console.log("seed: conta e organizações reaproveitadas");
+    save();
+    await seedJourneys(account.data, { rpc, site: urls.site, save, page, consoleSite: site });
     account.updatedAt = new Date().toISOString();
-    writeFileSync(accountFile, `${JSON.stringify(account, null, 2)}\n`, { mode: 0o600 });
+    save();
     report.result = "passed";
   } finally {
     await browser.close();
