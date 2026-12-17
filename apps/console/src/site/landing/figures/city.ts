@@ -1,9 +1,12 @@
-import { frame, plate, type Figure, type K, type Point } from "./kit.ts";
+import { frame, plate, run, runScale, type Figure, type K, type Point } from "./kit.ts";
 
 // Closing: a district of towers. The central tower issues notes: its floors
 // light from the lobby up, its mast beacon flashes, and a dot of light flies
 // to each rooftop; that tower then lights from the roof down. Hovering (or
-// tapping) a tower lights it whole (city.client.ts).
+// tapping) a tower lights it whole (city.client.ts). Everything moves by
+// transform and opacity alone (#695): a window is unlit with a lit copy and a
+// bright copy over it that fade in and out, the beacon is three discs, and
+// each flight's dot rides its curve by transform (see run() in kit.ts).
 
 type Tier = { h: number; i: number };
 type Roof = "tank" | "mast" | "spire" | "hvac" | "garden";
@@ -115,6 +118,11 @@ function height(t: Tower) {
   return t.tiers.reduce((a, b) => a + b.h, 0);
 }
 
+// A window that takes part in the wave: the window, then a lit and a bright
+// copy over it that fade in and out (city.css), in place of animating fill.
+const wave = (tag: string, attrs: string, cls: string) =>
+  ["ct-w", "ct-w-on", "ct-w-hi"].map((c) => `<${tag} class="${c} ${cls}" ${attrs}/>`).join("");
+
 // Windows of one face row as two paths: the ones that take part in the wave
 // and the few that stay dark.
 function row(width: number, cls: string, seed: number, ribbon: boolean) {
@@ -123,7 +131,8 @@ function row(width: number, cls: string, seed: number, ribbon: boolean) {
     let m = "";
     for (let x = 3 + PITCH; x < width - 4; x += PITCH)
       m += `<line class="ct-rib-m" x1="${f(x)}" y1="0" x2="${f(x)}" y2="3.6"/>`;
-    return `<rect class="ct-w ${dark ? "ct-off" : cls}" x="3" y="0" width="${f(width - 6)}" height="3.6"/>${m}`;
+    const attrs = `x="3" y="0" width="${f(width - 6)}" height="3.6"`;
+    return (dark ? `<rect class="ct-w ct-off" ${attrs}/>` : wave("rect", attrs, cls)) + m;
   }
   const cols = Math.floor((width - 4) / PITCH);
   const x0 = (width - (cols - 1) * PITCH - 3.4) / 2;
@@ -135,7 +144,7 @@ function row(width: number, cls: string, seed: number, ribbon: boolean) {
     else on += r;
   }
   return (
-    (on ? `<path class="ct-w ${cls}" d="${on}"/>` : "") +
+    (on ? wave("path", `d="${on}"`, cls) : "") +
     (off ? `<path class="ct-w ct-off" d="${off}"/>` : "")
   );
 }
@@ -179,7 +188,10 @@ function hvac(k: K, x: number, y: number, z: number) {
   );
 }
 
-function mast(k: K, cx: number, cy: number, z: number, h: number, beacon: string, base = true) {
+// The mast's beacon. The transmitting one flashes (city.css): the steady disc
+// gives way to a dim one when the loop starts, and a bright one over them
+// fades out after each flash.
+function mast(k: K, cx: number, cy: number, z: number, h: number, transmit: boolean, base = true) {
   const [x0, y0] = k.P(cx, cy, z);
   const [x1, y1] = k.P(cx, cy, z + h);
   const [xa, ya] = k.P(cx, cy, z + h * 0.45);
@@ -187,7 +199,12 @@ function mast(k: K, cx: number, cy: number, z: number, h: number, beacon: string
     (base ? k.box(cx - 2.5, cy - 2.5, z, 5, 5, 3) : "") +
     `<line class="ct-mast" x1="${x0}" y1="${y0! - (base ? 3 : 0)}" x2="${x1}" y2="${y1}"/>` +
     `<line class="ct-mast" x1="${xa! - 4}" y1="${ya}" x2="${xa! + 4}" y2="${ya}"/>` +
-    `<circle class="ct-beacon ${beacon}" cx="${x1}" cy="${y1}" r="1.7"/>`
+    (transmit ? ["ct-tx", "ct-tx-dim", "ct-tx-hi"] : ["lit"])
+      .map(
+        (c) =>
+          `<circle class="ct-beacon ${c}${transmit ? " ct-d16" : ""}" cx="${x1}" cy="${y1}" r="1.7"/>`,
+      )
+      .join("")
   );
 }
 
@@ -241,7 +258,7 @@ function tower(k: K, t: Tower, delay: (z: number, top: number) => number) {
   for (const item of t.roof) {
     if (item === "tank") s += tank(k, rx + rw * 0.35, ry + rd * 0.4, top, 6);
     if (item === "hvac") s += hvac(k, rx + 6, ry + 7, top) + hvac(k, rx + 22, ry + 7, top);
-    if (item === "mast") s += mast(k, rx + rw / 2, ry + rd / 2, top, 30, "lit");
+    if (item === "mast") s += mast(k, rx + rw / 2, ry + rd / 2, top, 30, false);
     if (item === "garden")
       s += k.on(
         k.TOP(rx, ry, top),
@@ -283,7 +300,7 @@ function tower(k: K, t: Tower, delay: (z: number, top: number) => number) {
         k.SIDE(rx + rw, ry + rd, top),
         `<rect class="lit ct-crown" x="0" y="-1.2" width="${rd}" height="1.6"/>`,
       );
-      s += mast(k, cx, cy, top + h, 24, "ct-tx ct-d16", false);
+      s += mast(k, cx, cy, top + h, 24, true, false);
     }
   }
   return `${s}</g>`;
@@ -343,7 +360,12 @@ export function city(): Figure {
         m(origin[2], lift, to[2]),
       ]);
     }
-    s += k.path(pts, `ct-fly ${dc(arrive.get(t.id)! - TRAVEL)}`);
+    // The dot is a 2.5-hundredth dash with round caps, 3 units wide, that
+    // slides along the run (see run() and city.css).
+    const flight = pts.map((p) => k.P(...p));
+    const d = dc(arrive.get(t.id)! - TRAVEL);
+    const dot = `<line class="ct-dot ${d}" x1="-2.5" y1="0" x2="0" y2="0" stroke-width="${Number((3 / runScale(flight)).toFixed(3))}"/>`;
+    s += `<g class="ct-fly ${d}">${run(`city-fly-${t.id}`, flight, dot, 1.5, true)}</g>`;
   }
   return { name: "city", svg: s, viewBox: k.viewBox };
 }

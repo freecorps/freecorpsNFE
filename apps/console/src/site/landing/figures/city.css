@@ -1,13 +1,29 @@
 /* District of towers. Static state: lobbies, crowns and most windows lit.
    Motion (9 s): the central tower lights from its lobby up, its beacon
    flashes, dots of light fly to every roof and each tower lights from the
-   roof down. Hover or tap a tower to light it whole. */
-.fig-city .ct-w {
+   roof down. Hover or tap a tower to light it whole. Everything moves by
+   transform and opacity alone (#695): a window lights as a lit copy and a
+   bright copy that fade in over it, the beacon flashes as a bright disc over
+   a dim one, and each flight's dot slides along its run (run() in kit.ts). */
+.fig-city .ct-w,
+.fig-city .ct-w-on,
+.fig-city .ct-w-hi {
   fill: var(--glow);
   stroke: var(--line);
   stroke-width: 0.6;
   vector-effect: non-scaling-stroke;
+}
+.fig-city .ct-w {
   transition: fill 300ms;
+}
+.fig-city .ct-w-hi {
+  fill: var(--glow-hi);
+}
+.fig-city .ct-w-on,
+.fig-city .ct-w-hi,
+.fig-city .ct-tx-dim,
+.fig-city .ct-tx-hi {
+  opacity: 0;
 }
 .fig-city .ct-w.ct-off {
   fill: #08100c;
@@ -46,92 +62,155 @@
   fill: var(--glow);
   filter: url(#iso-glow);
 }
+.fig-city .ct-tx-dim {
+  fill: var(--line-2);
+}
+.fig-city .ct-tx-hi {
+  fill: var(--glow-hi);
+}
 .fig-city .ct-tower {
   cursor: pointer;
 }
 .fig-city .ct-fly {
-  fill: none;
-  stroke: var(--glow-hi);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-dasharray: 2.5 97.5;
-  stroke-dashoffset: 2.5;
   filter: url(#iso-glow);
   opacity: 0;
+}
+/* The dot: a dash 2.5 hundredths of the run long, its width set in city.ts
+   from the run's scale (3 units, like the dash it replaces). */
+.fig-city .ct-dot {
+  fill: none;
+  stroke: var(--glow-hi);
+  stroke-linecap: round;
 }
 .fig-city .ct-tower:hover .ct-w,
 .fig-city .ct-tower.on .ct-w {
   fill: var(--glow);
   stroke: var(--glow-hi);
-  animation: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .fig-city .ct-w:not(.ct-off) {
-    animation-name: ct-floor;
-    animation-duration: 9s;
-    animation-timing-function: ease-in-out;
-    animation-iteration-count: infinite;
-    animation-fill-mode: backwards;
-  }
-  .fig-city .ct-tx {
-    animation-name: ct-beacon;
-    animation-duration: 9s;
-    animation-timing-function: linear;
-    animation-iteration-count: infinite;
-    animation-fill-mode: none;
-  }
-  .fig-city .ct-fly {
-    animation-name: ct-fly;
-    animation-duration: 9s;
-    animation-timing-function: linear;
-    animation-iteration-count: infinite;
-    animation-fill-mode: backwards;
-  }
-}
-@keyframes ct-floor {
-  0% {
     fill: #08100c;
   }
-  3% {
-    fill: var(--glow-hi);
+  .fig-city .ct-w-on {
+    animation: ct-floor-on 9s ease-in-out infinite backwards;
   }
-  8%,
+  .fig-city .ct-w-hi {
+    animation: ct-floor-hi 9s ease-in-out infinite backwards;
+  }
+  /* Hover or tap: the lit copy fades in over the unlit window, from wherever
+     the wave had it, and the wave starts over when the pointer leaves. */
+  .fig-city .ct-tower:hover .ct-w:not(.ct-off),
+  .fig-city .ct-tower.on .ct-w:not(.ct-off) {
+    fill: #08100c;
+  }
+  .fig-city .ct-tower:hover :is(.ct-w-on, .ct-w-hi),
+  .fig-city .ct-tower.on :is(.ct-w-on, .ct-w-hi) {
+    stroke: var(--glow-hi);
+    animation: none;
+    transition: opacity 300ms;
+  }
+  .fig-city .ct-tower:hover .ct-w-on,
+  .fig-city .ct-tower.on .ct-w-on {
+    opacity: 1;
+  }
+  /* The beacon holds its steady glow until the first flash (the delay, with
+     no fill), then rests dim between flashes. */
+  .fig-city .ct-tx {
+    animation: ct-beacon-wait 9s infinite;
+  }
+  .fig-city .ct-tx-dim {
+    animation: ct-beacon-dim 9s infinite;
+  }
+  .fig-city .ct-tx-hi {
+    animation: ct-beacon 9s linear infinite;
+  }
+  .fig-city .ct-fly {
+    animation: ct-fly 9s linear infinite backwards;
+  }
+  .fig-city .ct-dot {
+    animation: ct-fly-run 9s linear infinite backwards;
+  }
+}
+/* A window: unlit, flaring bright, lit, unlit again. The lit copy steps in
+   under the bright one as the flare peaks, so neither shows through. */
+@keyframes ct-floor-on {
+  0% {
+    opacity: 0;
+    animation-timing-function: steps(1, end);
+  }
+  3%,
   48% {
-    fill: var(--glow);
+    opacity: 1;
   }
   57%,
   100% {
-    fill: #08100c;
+    opacity: 0;
+  }
+}
+@keyframes ct-floor-hi {
+  0% {
+    opacity: 0;
+  }
+  3% {
+    opacity: 1;
+  }
+  8%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ct-beacon-wait {
+  0%,
+  100% {
+    opacity: 0;
+  }
+}
+/* The dim disc steps in only as the bright one starts to fade, so their glows
+   do not add up during the flash. */
+@keyframes ct-beacon-dim {
+  0% {
+    opacity: 0;
+    animation-timing-function: steps(1, end);
+  }
+  6%,
+  100% {
+    opacity: 1;
   }
 }
 @keyframes ct-beacon {
   0%,
   6% {
-    fill: var(--glow-hi);
+    opacity: 1;
     animation-timing-function: ease-out;
   }
   20%,
   100% {
-    fill: var(--line-2);
+    opacity: 0;
   }
 }
 @keyframes ct-fly {
   0% {
-    stroke-dashoffset: 2.5;
     opacity: 0;
   }
-  0.5% {
-    opacity: 1;
-  }
+  0.5%,
   10% {
-    stroke-dashoffset: -98;
     opacity: 1;
   }
   10.5%,
   100% {
-    stroke-dashoffset: -98;
     opacity: 0;
+  }
+}
+/* The dot enters at the beacon and slides 100.5 hundredths, to rest on the
+   roof with 2 of its 2.5 still showing, as the dash offset did. */
+@keyframes ct-fly-run {
+  0% {
+    transform: translateX(0);
+  }
+  10%,
+  100% {
+    transform: translateX(100.5px);
   }
 }
 .fig-city .ct-d1 {
