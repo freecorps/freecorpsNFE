@@ -188,14 +188,19 @@ export function routeOf(draft: Draft, profile: RateProfile): RouteResult | null 
     return null;
   }
 }
-export function specialAtSefin(draft: Draft, profile: RateProfile) {
-  if (!profile.regEspTrib || draft.market !== "domestic") return false;
-  const route = routeOf(draft, profile);
-  return route?.kind === "nacional" && route.target === "sefin-nacional";
+export function domesticIssRule(
+  draft: Draft,
+  profile: RateProfile,
+  route = routeOf(draft, profile),
+) {
+  if (!profile.regEspTrib || draft.market !== "domestic") return "standard";
+  // While editing the date or activity, neither Sefin nor IMA is confirmed.
+  if (route?.kind !== "nacional") return "pending";
+  return route.target === "sefin-nacional" ? "special" : "standard";
 }
 export const rateRequired = (draft: Draft, profile: RateProfile) =>
   draft.market === "domestic" &&
-  !specialAtSefin(draft, profile) &&
+  domesticIssRule(draft, profile) === "standard" &&
   (profile.opSimpNac === 1 || draft.issWithheld);
 export const rateAllowed = (draft: Draft, profile: RateProfile) => rateRequired(draft, profile);
 
@@ -255,7 +260,7 @@ export function validateDraft(
     text("taker.address.number", t.number, 60);
     text("taker.address.complement", t.complement, 156, false);
     text("taker.address.district", t.district, 60);
-    if (draft.issWithheld && specialAtSefin(draft, profile))
+    if (draft.issWithheld && domesticIssRule(draft, profile) === "special")
       errors.issWithheld = "Desmarque a retenção de ISS para o regime especial na Sefin Nacional.";
     else if (draft.issWithheld && takerDocumentType(t.document) !== "CNPJ")
       errors.issWithheld = "A retenção do ISS exige tomador com CNPJ.";

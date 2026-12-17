@@ -74,6 +74,17 @@ it("regime especial na Sefin omite alíquota e impede retenção, sem alterar Ca
     "2.5",
   );
 });
+it("aguarda o destino antes de exigir alíquota de regime especial", () => {
+  const special = { ...profile(1), regEspTrib: 6 as const };
+  expect(validateDraft(valid({ issRate: "" }), special, NOW)).not.toHaveProperty("issRate");
+  const campinas = { ...special, municipalityCode: "3509502" };
+  const incomplete = valid({ issueDate: "", issRate: "" });
+  expect(validateDraft(incomplete, campinas, NOW)).toEqual({
+    issueDate: "Informe a data da emissão.",
+  });
+  expect(inputOf(incomplete, campinas)).not.toHaveProperty("issRate");
+  expect(validateDraft(valid({ issRate: "" }), campinas, NOW)).toHaveProperty("issRate");
+});
 const national: Draft["national"] = {
   document: "11.444.777/0001-61",
   name: "Tomador Sintético Ltda",
@@ -914,6 +925,9 @@ describe("clareza do formulário", () => {
       true,
     );
     expect(screen.getByText(/Neste regime especial/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Data da emissão"), { target: { value: "" } });
+    expect(screen.queryByLabelText("Alíquota do ISS (%)")).toBeNull();
+    expect(screen.getByText(/A regra de ISS depende do destino/)).toBeTruthy();
   });
 
   it("esconde a alíquota do Simples sem retenção em Campinas e a pede na retenção", () => {

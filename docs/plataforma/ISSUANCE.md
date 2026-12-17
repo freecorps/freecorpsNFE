@@ -512,15 +512,17 @@ nos demais campos de texto, cujo limite na borda é folgado. Em branco, conta
 como ausente. Sem ele, o pedido normalizado,
 a comparação da chave de idempotência e a DPS ficam como antes do campo.
 
-No mercado interno, a Sefin Nacional recusa alíquota (E0604) e retenção
+No mercado interno, somente no destino `sefin-nacional`, a Sefin
+Nacional recusa alíquota (E0604) e retenção
 (E0588) com regime especial (`regEspTrib` diferente de zero). Nesse caso,
 omita `issRate` e envie `issWithheld: false`. A prontidão de um perfil
 com destino Sefin indica `when-withheld`, mas o regime não permite reter.
 
-Nos demais casos, o não optante (`opSimpNac` 1) informa a
-alíquota; optante do Simples sem retenção não informa (E0625); retenção exige
-alíquota. A regra vale igual no canal de Campinas (ver
-[Canal de Campinas](#canal-de-campinas)). Exportação não tem ISS (`tribISSQN` 3, LC 116/2003, art. 2º, I),
+No [canal de Campinas](#canal-de-campinas) (`campinas-adn`, IMA), inclusive
+com regime especial, e na Sefin sem regime especial, o não optante
+(`opSimpNac` 1) informa a alíquota. O optante do Simples sem retenção não
+informa (E0625). A retenção exige alíquota.
+Exportação não tem ISS (`tribISSQN` 3, LC 116/2003, art. 2º, I),
 nem alíquota, nem retenção. O ISS da DPS (`vTotTribMun`) é valor × alíquota,
 exato, arredondado em 2 casas half-up. Nenhum valor passa por ponto flutuante.
 
