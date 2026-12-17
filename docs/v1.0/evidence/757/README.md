@@ -1,5 +1,9 @@
 # Link para os planos no menu da landing (#757)
 
+> As capturas e vídeos citados aqui saíram da árvore em 17/12/2026 e
+> continuam no histórico, em [`dca2026b`](https://github.com/freecorps/freecorpsNFE/tree/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/757).
+> `media.sha256` confere qualquer cópia.
+
 Conferência de 12/12/2026 no worktree local, com o `vp dev` de `apps/console`
 servindo a landing e o navegador de preview do T3 Code. Sem Convex e sem
 dados: a landing é estática.

@@ -11,6 +11,7 @@
   ],
   "type": "module",
   "scripts": {
+    "preinstall": "bun scripts/worktree/install-guard.mjs",
     "prepare": "vp config --no-agent",
     "backup:collect": "node scripts/backup/backup-offsite.mjs collect",
     "backup:prove-capacity": "node scripts/backup/prove-backup-capacity.mjs",

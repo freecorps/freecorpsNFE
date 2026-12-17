@@ -1,5 +1,9 @@
 # Criar conta e escolher o plano termina em Uso e plano (#758)
 
+> As capturas e vídeos citados aqui saíram da árvore em 17/12/2026 e
+> continuam no histórico, em [`dca2026b`](https://github.com/freecorps/freecorpsNFE/tree/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/758).
+> `media.sha256` confere qualquer cópia.
+
 Rodada de 12/12/2026 no worktree local, com Convex local (`bun run dev`) e
 Chromium headless do Playwright, pelo roteiro
 `node --experimental-strip-types apps/console/e2e/task-entry.mjs`
@@ -22,7 +26,7 @@ escolhida, e "Criar conta" com a sessão aberta vai direto ao mesmo Início.
 
 ## Resultado
 
-![Uso e plano depois do cadastro, 1280 × 800](depois-1280x800-uso-e-plano.png)
+![Uso e plano depois do cadastro, 1280 × 800](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/758/depois-1280x800-uso-e-plano.png)
 
 No ambiente local o catálogo de planos fica desligado, por isso a tela diz que
 a contratação está indisponível; na produção, a mesma seção lista os planos à

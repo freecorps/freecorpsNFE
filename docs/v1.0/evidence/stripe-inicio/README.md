@@ -1,5 +1,9 @@
 # Início da emissão pelo Stripe
 
+> As capturas e vídeos citados aqui saíram da árvore em 17/12/2026 e
+> continuam no histórico, em [`dca2026b`](https://github.com/freecorps/freecorpsNFE/tree/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/stripe-inicio).
+> `media.sha256` confere qualquer cópia.
+
 Formulário de criação com perfil sintético em Chromium, isolado da sessão e
 do Convex. A consulta do perfil devolveu uma atividade de exemplo. As capturas
 mostram o campo de data com foco e o aviso de migração.

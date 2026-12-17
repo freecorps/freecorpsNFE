@@ -25,8 +25,10 @@ Regras que valem em todos os passos:
 
 ## 1. Preparar
 
-1. Confira `bun run worktree status --json`. Num checkout sem setup, rode
-   `vp install --frozen-lockfile` e `bun run worktree:setup`. Se o setup já
+1. Confira `bun run worktree status --json`. Se a operação for `install`, a
+   instalação que o T3 dispara ao criar o worktree ainda roda: aguarde.
+   Num checkout sem setup, rode `bun run worktree install` (pule se o T3 já
+   instalou) e `bun run worktree:setup`. Se o setup já
    estiver em andamento, aguarde com `bun run worktree wait --timeout-ms 600000`.
    Confira que `setup` ficou em `succeeded`.
 2. `node .agents/skills/verify-console/scripts/start-dev.mjs`. Ele reaproveita

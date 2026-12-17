@@ -9,8 +9,9 @@
     },
     {
       "name": "Instalar dependências",
-      "command": "vp install --frozen-lockfile",
-      "icon": "configure"
+      "command": "bun run worktree install",
+      "icon": "configure",
+      "runOnWorktreeCreate": true
     },
     { "name": "Dev", "command": "bun run dev", "icon": "play", "stopOnSettle": true },
     {

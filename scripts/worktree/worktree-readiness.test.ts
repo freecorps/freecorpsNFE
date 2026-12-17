@@ -19,10 +19,12 @@ import { worktreePaths } from "../lib/worktree/paths.mjs";
 import { operationIsRunning, readOperation, withOperation } from "../lib/worktree/operation.mjs";
 import {
   readWorktreeStatus,
+  waitForInstall,
   waitForObservedSetup,
   waitForSetup,
 } from "../lib/worktree/readiness.mjs";
 import { cleanup, dev } from "../lib/worktree/session.mjs";
+import { spawnOwnedProcess } from "../lib/worktree/owned-process.mjs";
 import { releasePort } from "../lib/worktree/registry.mjs";
 import { reapDeletedWorktrees } from "../lib/worktree/orphans.mjs";
 import { stopWorktreeBackends, waitForBackend } from "../lib/worktree/convex-local.mjs";
@@ -179,6 +181,65 @@ it("espera antes do setup, recusa concorrente real e só aprova o resultado pers
   expect(await waiting).toMatchObject({ outcome: "succeeded", runId: running.setup.runId });
   expect(readWorktreeStatus(paths.root).operation.state).toBe("idle");
 }, 40000);
+
+it("a espera da instalação do T3 dura até o fim dela, que exclui o setup e não grava recibo", async () => {
+  const paths = fixture();
+  const owner = operationChild(paths.root, "install");
+  await entered(owner);
+  const waiting = waitForInstall(paths.root, { timeoutMs: 25000, pollMs: 25 });
+  expect(readWorktreeStatus(paths.root).operation).toMatchObject({
+    command: "install",
+    state: "running",
+  });
+  await expect(withOperation(paths, "setup", async () => {})).rejects.toThrow(
+    "worktree install já está rodando",
+  );
+  owner.child.stdin!.write("finish");
+  expect((await owner.exited)[0]).toBe(0);
+  expect(await waiting).toMatchObject({ state: "idle" });
+  expect(readWorktreeStatus(paths.root).setup.state).toBe("unobserved");
+}, 40000);
+
+it("instalação interrompida barra o dev até o cleanup liberar o lock", async () => {
+  const paths = fixture();
+  const owner = operationChild(paths.root, "install");
+  await entered(owner);
+  owner.child.kill("SIGKILL");
+  await owner.exited;
+  await expect(waitForInstall(paths.root, { timeoutMs: 0 })).rejects.toThrow("interrompida");
+  await expect(dev({ root: paths.root, timeoutMs: 0 })).rejects.toThrow("interrompida");
+  await cleanup({ root: paths.root, quiet: true });
+  expect(readOperation(paths).state).toBe("idle");
+  expect(await waitForInstall(paths.root, { timeoutMs: 0 })).toMatchObject({ state: "idle" });
+}, 30000);
+
+it("cleanup para o bun install que sobreviveu à instalação interrompida", async () => {
+  const paths = fixture();
+  const owner = operationChild(paths.root, "install");
+  await entered(owner);
+  // O filho da instalação, criado como em installDependencies; no Windows ele
+  // sobrevive à morte do pai.
+  const child = spawnOwnedProcess(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+    stdio: "ignore",
+    windowsHide: true,
+  });
+  children.push(child);
+  const exited = once(child, "exit");
+  await once(child, "spawn");
+  const pid = child.pid!;
+  writeFileSync(
+    join(paths.convexDir, "worktree-install.json"),
+    JSON.stringify({ pid, pids: [pid], identities: { [pid]: readProcessIdentity(pid) } }),
+  );
+  owner.child.kill("SIGKILL");
+  await owner.exited;
+  expect(processIsRunning(pid)).toBe(true);
+  await cleanup({ root: paths.root, quiet: true });
+  await exited;
+  expect(processIsRunning(pid)).toBe(false);
+  expect(readOperation(paths).state).toBe("idle");
+  expect(existsSync(join(paths.convexDir, "worktree-install.json"))).toBe(false);
+}, 30000);
 
 it("timeout do observador preserva dono, lock e recibo", async () => {
   const paths = fixture();

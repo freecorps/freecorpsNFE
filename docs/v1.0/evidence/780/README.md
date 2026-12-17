@@ -1,5 +1,9 @@
 # Plano no cadastro e etapa de contratação (#780)
 
+> As capturas e vídeos citados aqui saíram da árvore em 17/12/2026 e
+> continuam no histórico, em [`dca2026b`](https://github.com/freecorps/freecorpsNFE/tree/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/780).
+> `media.sha256` confere qualquer cópia.
+
 Rodada de 12/12/2026 no worktree local, com Convex local (`bun run dev`) e o
 navegador do T3 Code, numa sessão nova. Conta e organização sintéticas
 ("Ana Exemplo", `fluxo@development.invalid`, "Mercado Modelo"), criadas pelo
@@ -33,11 +37,11 @@ ligado no Convex local e o cartão recebeu uma chave fictícia do Stripe.
 | `4-contratacao-390x844.png`         | A mesma etapa no celular.                           |
 | `5-retorno-do-stripe-1280x820.png`  | A espera pela confirmação depois do Stripe.         |
 
-![Cadastro](1-cadastro-1280x820.png)
-![Criar organização](2-criar-organizacao-1280x1010.png)
-![Contratação](3-contratacao-1280x820.png)
-![Contratação no celular](4-contratacao-390x844.png)
-![Retorno do Stripe](5-retorno-do-stripe-1280x820.png)
+![Cadastro](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/780/1-cadastro-1280x820.png)
+![Criar organização](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/780/2-criar-organizacao-1280x1010.png)
+![Contratação](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/780/3-contratacao-1280x820.png)
+![Contratação no celular](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/780/4-contratacao-390x844.png)
+![Retorno do Stripe](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/780/5-retorno-do-stripe-1280x820.png)
 
 Conclusão: o plano escolhido no cadastro chega à etapa de contratação logo
 depois da criação da organização, e cancelado, falha do Stripe e retorno

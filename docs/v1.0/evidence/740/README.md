@@ -1,5 +1,9 @@
 # Lateral do Sandbox sem rolagem horizontal (#740)
 
+> As capturas e vídeos citados aqui saíram da árvore em 17/12/2026 e
+> continuam no histórico, em [`dca2026b`](https://github.com/freecorps/freecorpsNFE/tree/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/740).
+> `media.sha256` confere qualquer cópia.
+
 Medição de 11/12/2026 no worktree local, sem Convex: o HTML da lateral saiu do
 `AppShell` renderizado no jsdom (o teste de `app-shell.test.tsx`, com a
 organização sintética "Equipe Ipê", papel dono, Sandbox e Produção
@@ -29,7 +33,7 @@ Sandbox tira 28 px de altura, a lista rola na vertical e a barra vertical tira
 15 px de largura; com a coluna `auto`, o item não encolhia abaixo de
 "Tabelas de referência" inteiro (223 px). Depois, o nome corta com "…".
 
-![antes](antes-sandbox-1280x700.png) ![depois](depois-sandbox-1280x700.png)
+![antes](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/740/antes-sandbox-1280x700.png) ![depois](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/740/depois-sandbox-1280x700.png)
 
 Conferido à parte, sem captura: a lateral recolhida mede o mesmo antes e
 depois, e a gaveta do telefone (390 px) fica sem transbordo.

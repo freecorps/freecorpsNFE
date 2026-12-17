@@ -1,5 +1,9 @@
 # Página atual, nomes por linha, títulos e cores forçadas (#658)
 
+> As capturas e vídeos citados aqui saíram da árvore em 17/12/2026 e
+> continuam no histórico, em [`dca2026b`](https://github.com/freecorps/freecorpsNFE/tree/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/658).
+> `media.sha256` confere qualquer cópia.
+
 Revisão de 12/12/2026 no worktree local (`bun run dev`, Convex local), com
 uma conta, uma organização, uma empresa, um projeto e uma chave sintéticos
 criados pelo cadastro em `/signup` e pela UI. Chromium headless do
@@ -34,11 +38,11 @@ atual da lateral e a aba "Chaves de API" tinham a mesma cor dos outros, e
 a aba atuais levam `Highlight`/`HighlightText` (fundo ciano, texto preto na
 paleta emulada) e os três botões ganham borda de 1 px.
 
-| Antes                                                                      | Depois                                                                       |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| ![Chaves de API em cores forçadas, antes](chaves-cores-forcadas-antes.png) | ![Chaves de API em cores forçadas, depois](chaves-cores-forcadas-depois.png) |
+| Antes                                                                                                                                                                                               | Depois                                                                                                                                                                                                |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Chaves de API em cores forçadas, antes](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/658/chaves-cores-forcadas-antes.png) | ![Chaves de API em cores forçadas, depois](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/658/chaves-cores-forcadas-depois.png) |
 
-![Criar organização enviado sem o aceite, com o erro junto da caixa](criar-organizacao-sem-aceite.png)
+![Criar organização enviado sem o aceite, com o erro junto da caixa](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/658/criar-organizacao-sem-aceite.png)
 
 ## Espaçamento de texto (item 7)
 

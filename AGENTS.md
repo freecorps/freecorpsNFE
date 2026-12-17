@@ -153,6 +153,9 @@ aplicaram:
   webhooks, SDK e exemplos (`bun run contracts:check` e `bun run sdk:prove`).
 - **Desfechos.** Duplicidade, rejeição, timeout, reconciliação, retry, limite
   de uso e cancelamento; a tela mostra o estado persistido.
+- **Volta.** Toda entrada tem saída e um jeito de vê-la: ativar e retirar a
+  emissão, liberar e retirar a captura, revogar uma chave e criar outra. Uma
+  porta só de ida é defeito.
 - **Telas.** Carregamento, vazio, erro e dados, navegação, filtros e rota
   direta; visual em [DESIGN.md](DESIGN.md).
 - **Docs.** Veja [Documentação](#documentação).
@@ -168,8 +171,14 @@ existem"). Regras para agentes:
   iniciar ou remover um e use `bun run worktree:*`. Crie a branch a partir de
   `origin/main`. `node_modules` nunca é compartilhado por junction ou symlink.
   Depois do merge, `bun run worktree:finish --no-sweep` no T3.
-- **Dev local.** `bun run dev` roda só em worktree e prepara o Convex local na
-  primeira vez. Código, testes e build não precisam dele.
+- **Dependências.** O T3 roda `bun run worktree install` ao criar o worktree
+  (prova: `scripts/repo/commands.test.ts` › "T3 só instala ao criar o worktree
+  e encerra a thread sem concluir nem excluir worktrees"). Enquanto ela ou um
+  setup instalam, o `preinstall` recusa `bun install` e `vp install` manuais;
+  aguarde. Para reinstalar num worktree, rode o mesmo comando.
+- **Dev local.** `bun run dev` roda só em worktree, aguarda a instalação e
+  prepara o Convex local na primeira vez. Código, testes e build não precisam
+  dele.
 - **Dados de teste.** Não há seed: contas nascem pelo `/signup` (código em
   `bun run worktree mail <e-mail>`) ou nos testes, com `tests/fixtures/`,
   `tests/helpers/` e `convex-test`. Fisco, webhooks e e-mail ficam simulados.
@@ -230,17 +239,33 @@ protege.
 - Commit, push, PR e merge só dentro do escopo pedido, em branch própria.
 - Título curto em pt-BR. O corpo começa pelo problema e explica o resultado e a
   validação, por `--body-file` e sem hard wrap.
-- Um assunto por PR, com a documentação junto do código; mudança visual leva
-  evidência.
+- Um assunto por PR, com a documentação junto do código.
+- A prova diz quais testes ficam; `Testes mantidos: nenhum` vale quando a
+  prova está registrada ([testes.md](docs/desenvolvimento/testes.md#manter-o-teste-ou-descartar)).
+- Mudança visual leva captura antes e depois; movimento ou tempo, um vídeo
+  curto. Anexe à PR: mídia de revisão não entra no Git, e o diretório de
+  evidência só aceita exceção listada (prova:
+  `scripts/repo/evidence-media.test.ts` › "só versiona a mídia de evidência
+  listada como exceção").
+- O corpo termina com o modelo e o harness que fizeram a mudança.
 - Em review, confira cada comentário no código atual, corrija os válidos e
   explique os falsos positivos.
 - CI que não iniciou não é teste aprovado.
 
 ## Documentação
 
+- Documente só o que um mantenedor erraria sem o texto: decisões e seus
+  motivos, restrições entre componentes e armadilhas que o código não mostra.
+  Se ler o código responde, não escreva. Não liste campos, constantes,
+  timeouts nem passos do fluxo, nem resuma a PR num documento: o que pode
+  divergir do código vai divergir. Motivo local vai num comentário curto junto
+  do código.
 - Mudou contrato, fluxo, operação ou configuração: corrija na mesma PR os
   documentos que citam o comportamento ou o valor antigo (procure com
   `git grep`). Reescreva o trecho afetado em vez de acrescentar outro relato.
+- Plano de implementação, nota de pesquisa e rascunho de agente não entram no
+  repositório: ficam fora do worktree, e o trabalho em andamento se acompanha
+  na issue. A PR mergeada é o registro da implementação.
 - Mudou o que existe ou seu limite: atualize
   [ACCEPTANCE.md](docs/v1.0/ACCEPTANCE.md).
 - Código que contraria uma decisão de `docs/adr/` expõe a divergência, sem

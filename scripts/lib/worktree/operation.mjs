@@ -6,7 +6,7 @@ import { readProcessIdentity } from "./process-identity.mjs";
 import { normalizePath } from "./paths.mjs";
 
 const owned = new Map();
-const commands = new Set(["setup", "sync", "dev", "remove", "cleanup"]);
+const commands = new Set(["install", "setup", "sync", "dev", "remove", "cleanup"]);
 
 export function readOperationRecord(path) {
   try {
@@ -101,18 +101,20 @@ function lockPath(paths) {
 }
 
 /**
- * Libera a trava de um `dev` cujo dono morreu sem soltá-la (parada forçada,
- * terminal fechado). Só apaga se a trava ainda for a lida em `expected` e o
- * dono continuar morto ou com outra identidade; dono vivo, identidade ilegível
- * ou trava trocada ficam como estão. Quem chama já encerrou os filhos
- * registrados. Devolve se apagou.
+ * Libera a trava de um `dev` ou `install` cujo dono morreu sem soltá-la
+ * (parada forçada, terminal fechado). Só apaga se a trava ainda for a lida em
+ * `expected` e o dono continuar morto ou com outra identidade; dono vivo,
+ * identidade ilegível ou trava trocada ficam como estão. Setup, sync e remove
+ * ficam de fora: o resultado deles exige conferência manual. Quem chama já
+ * encerrou os filhos registrados. Devolve se apagou.
  */
-export function releaseInterruptedDev(paths, expected) {
+export function releaseInterruptedOperation(paths, expected) {
   const path = lockPath(paths);
   const current = readOperationRecord(path);
   if (
     current.state !== "recorded" ||
-    current.command !== "dev" ||
+    !["dev", "install"].includes(current.command) ||
+    current.command !== expected.command ||
     current.runId !== expected.runId ||
     current.pid !== expected.pid ||
     operationOwnerState(current) !== "interrupted"
@@ -159,7 +161,7 @@ export async function withOperation(paths, command, action) {
     if (error.code !== "EEXIST") throw error;
     const owner = readOperationRecord(path);
     fail(
-      `worktree ${owner.command ?? "desconhecido"} já está rodando ou deixou um lock sem conclusão. Consulte worktree status; aguarde o dono ou confirme manualmente os processos antes de remover o lock. Use worktree:cleanup para parar um dev identificado ou liberar o lock de um dev que terminou sem soltá-lo.`,
+      `worktree ${owner.command ?? "desconhecido"} já está rodando ou deixou um lock sem conclusão. Consulte worktree status; aguarde o dono ou confirme manualmente os processos antes de remover o lock. Use worktree:cleanup para parar um dev identificado ou liberar o lock de um dev ou install que terminou sem soltá-lo.`,
     );
   }
   owned.set(normalizePath(paths.root), record.runId);
