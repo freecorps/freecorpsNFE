@@ -1,11 +1,16 @@
-import { frame, plate, type Figure, type K, type Point } from "./kit.ts";
+import { frame, plate, run, runScale, type Figure, type K, type Point } from "./kit.ts";
 
 // Stripe: a card machine (maquininha) wired to the NFS-e issuer. Paying makes
 // the sequence run: the card goes into the chip slot, the machine approves,
 // a pulse rides the cable, the issuer reports invoice.paid and prints the
 // note onto its tray. Without JS or with reduced motion the end state shows.
+// Everything moves by transform and opacity alone (#695): the screens, the OK
+// key and the LED light as copies that fade in over them, and the trail, the
+// pulse and the check are runs (kit.ts).
 
 const n = (v: number) => Number(v.toFixed(2));
+// Stroke widths inside a run, in hundredths of it: finer, so they hold.
+const n3 = (v: number) => Number(v.toFixed(3));
 
 // Smooth 3D curve through control points (Catmull-Rom), sampled for k.path.
 function curve(pts: Point[], steps = 10): Point[] {
@@ -84,12 +89,18 @@ function machine(k: K) {
     .map(
       (cls, c) =>
         `<rect class="key-sh" x="${n(5.5 + c * 11.7)}" y="77.5" width="9.6" height="4"/>` +
-        `<rect class="key ${cls}" x="${n(5.5 + c * 11.7)}" y="76.6" width="9.6" height="4" rx="0.8"/>`,
+        `<rect class="key ${cls}" x="${n(5.5 + c * 11.7)}" y="76.6" width="9.6" height="4" rx="0.8"/>` +
+        // The OK key flashes as a lit copy over it (terminal.css).
+        (cls === "t-ok"
+          ? `<rect class="key t-ok-on" x="${n(5.5 + c * 11.7)}" y="76.6" width="9.6" height="4" rx="0.8"/>`
+          : ""),
     )
     .join("");
   s += k.on(
     k.TOP(20, 4, 17),
     `<rect class="recess" x="3.5" y="27" width="37" height="24" rx="2.6"/>` +
+      // The screen lights as a copy over the dark glass (terminal.css).
+      `<rect class="glass" x="5" y="28.5" width="34" height="21" rx="1.6"/>` +
       `<rect class="glass hot t-glass" x="5" y="28.5" width="34" height="21" rx="1.6"/>` +
       `<g class="t-idle"><text class="scr t-dim" x="22" y="38" text-anchor="middle">R$ 1.500</text>` +
       `<text class="scr t-dim t-small" x="22" y="44.6" text-anchor="middle">insira o cartão</text></g>` +
@@ -115,13 +126,14 @@ function issuer(k: K) {
   s += k.on(
     k.FRONT(128, 68, 56),
     `<rect class="recess" x="5" y="4" width="56" height="20" rx="2"/>` +
+      `<rect class="glass" x="6.5" y="5.5" width="53" height="17" rx="1.4"/>` +
       `<rect class="glass hot t-iglass" x="6.5" y="5.5" width="53" height="17" rx="1.4"/>` +
       `<g class="t-idle"><text class="scr t-dim t-itext" x="10" y="12">aguardando</text>` +
       `<rect class="t-caret" x="10" y="14.4" width="2.6" height="3.6"/></g>` +
       `<g class="t-on t-on-1"><text class="scr t-itext" x="10" y="12">invoice.paid</text></g>` +
       `<g class="t-on t-on-2"><text class="scr t-itext" x="10" y="19">NFS-e emitida</text>` +
       `<polyline class="t-tick" points="51,16.6 52.8,18.4 56,15"/></g>` +
-      `<circle class="led hot" cx="9" cy="29" r="1.3"/><circle class="led hot t-led" cx="14" cy="29" r="1.3"/>` +
+      `<circle class="led hot" cx="9" cy="29" r="1.3"/><circle class="led" cx="14" cy="29" r="1.3"/><circle class="led hot t-led" cx="14" cy="29" r="1.3"/>` +
       `<text class="label" x="19" y="30.5">NFS-e</text>` +
       `<rect class="recess" x="12" y="32.6" width="46" height="3" rx="1"/>` +
       `<line class="detail" x1="10" y1="37.6" x2="60" y2="37.6"/>` +
@@ -161,15 +173,40 @@ export function terminal(): Figure {
     [132, 75, 10.6],
     [133.5, 71, 14.2],
   ]);
-  s += k.path(cable, "wire t-cable") + k.path(cable, "t-trail") + k.path(cable, "t-pulse");
+  s += k.path(cable, "wire t-cable");
+  // The lit trail draws itself and the pulse rides the cable by transform
+  // (see run()), in hundredths of the cable as pathLength="100" measured them.
+  // The cable has 70 short legs: their clips overlap by only 0.08 at the
+  // bends, since every overlap draws the stroke's soft edge twice and the
+  // trail would read brighter than the path it replaces. The round caps at
+  // the two ends still get the stroke's full half width.
+  const route = cable.map((p) => k.P(...p));
+  const unit = runScale(route);
+  const ride = (id: string, cls: string, x1: number, x2: number, width: number) =>
+    run(
+      id,
+      route,
+      `<line class="${cls}" x1="${x1}" y1="0" x2="${x2}" y2="0" stroke-width="${n3(width / unit)}"/>`,
+      0.08,
+      true,
+    ).replace(/(<circle cx="[^"]+" cy="0" r=")[^"]+"/g, `$1${n3(width / 2 / unit)}"`);
+  s +=
+    `<g class="t-trail">${ride("terminal-trail", "t-trail-ink", 0, 100, 1.1)}</g>` +
+    `<g class="t-pulse">${ride("terminal-pulse", "t-pulse-ink", -10, 0, 2.6)}</g>`;
   // The printed note: it slides out of the slot onto the tray (clipped so
-  // it never shows inside the machine).
+  // it never shows inside the machine). Its hairlines are in user units
+  // (class moves, see landing.css); the check is a run that writes itself.
   const L = 24;
   const W = 40;
+  const tick: [number, number][] = [
+    [31.2, 18.6],
+    [33, 20.4],
+    [36, 16.8],
+  ];
   s += k.on(
     k.TOP(142, 68, 20.2),
     `<clipPath id="terminal-paper-clip"><rect x="-2" y="0" width="46" height="40"/></clipPath>` +
-      `<g clip-path="url(#terminal-paper-clip)"><g class="t-paper"><g class="sheet lit">` +
+      `<g clip-path="url(#terminal-paper-clip)"><g class="t-paper"><g class="sheet lit"><g class="moves">` +
       `<rect class="paper" width="${W}" height="${L}" rx="0.6"/>` +
       `<text class="scr dark t-head" x="4" y="6.4">NFS-e</text>` +
       `<line class="ink" x1="4" y1="9.2" x2="36" y2="9.2"/>` +
@@ -177,12 +214,19 @@ export function terminal(): Figure {
       `<line class="ink" x1="4" y1="17.2" x2="25" y2="17.2"/>` +
       `<line class="ink" x1="4" y1="20.8" x2="22" y2="20.8"/>` +
       `<circle class="seal-ring t-ring" cx="33.5" cy="18.4" r="4.4"/>` +
-      `<polyline class="check t-check" pathLength="1" points="31.2,18.6 33,20.4 36,16.8"/>` +
+      `</g>` +
+      run(
+        "terminal-check",
+        tick,
+        `<line class="t-check" x1="0" y1="0" x2="100" y2="0" stroke-width="${n3(1.2 / runScale(tick))}"/>`,
+        0.6,
+        true,
+      ) +
       `</g></g></g>`,
   );
   // The card, chip first into the slot (clipped at the machine's near end).
   s +=
-    `<g clip-path="url(#terminal-card-clip)"><g class="t-card">` +
+    `<g clip-path="url(#terminal-card-clip)"><g class="t-card moves">` +
     k.box(31, 70, 11, 24, 36, 1, "card") +
     k.on(
       k.TOP(31, 70, 12),
