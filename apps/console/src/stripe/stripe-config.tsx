@@ -219,7 +219,7 @@ export function ConfigForm({
                 id={`${id}-iss`}
                 label="Alíquota do ISS (%)"
                 optional
-                help="Deixe em branco no Simples Nacional sem retenção. A conexão emite sempre sem ISS retido."
+                help="Deixe em branco no Simples Nacional ou em regime especial na Sefin Nacional. A conexão emite sempre sem ISS retido."
               >
                 <Input
                   {...controlProps(`${id}-iss`, undefined, true)}

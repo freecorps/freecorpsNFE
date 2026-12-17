@@ -63,7 +63,8 @@ const messages: Record<string, string> = {
   ISSUANCE_AMOUNT_INVALID: "Valor do serviço inválido.",
   ISSUANCE_ISS_RATE_INVALID: "Alíquota de ISS inválida.",
   ISSUANCE_ISS_RATE_REQUIRED: "Informe a alíquota de ISS.",
-  ISSUANCE_ISS_RATE_NOT_ALLOWED: "Optante do Simples sem retenção não informa alíquota de ISS.",
+  ISSUANCE_ISS_RATE_NOT_ALLOWED:
+    "Não informe alíquota de ISS no Simples sem retenção ou em regime especial na Sefin Nacional.",
   ISSUANCE_ISS_NOT_LEVIED: "Exportação de serviço não tem ISS.",
   ISSUANCE_WITHHOLDING_INVALID: "Retenção de ISS não permitida para este pedido.",
   ISSUANCE_COMPETENCE_INVALID: "Competência inválida; use AAAA-MM.",

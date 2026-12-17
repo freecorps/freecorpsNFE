@@ -24,6 +24,7 @@ import {
   issuanceError,
   invoiceDateUsed,
   rateAllowed,
+  specialAtSefin,
   routeOf,
   serverMessages,
   takerDocumentType,
@@ -286,8 +287,11 @@ function DraftForm({
   const today = todayInBrasilia();
   const simples = profile.opSimpNac !== 1;
   const showRate = draft.market === "domestic" && rateAllowed(draft, profile);
+  const special = specialAtSefin(draft, profile);
   const withholdingPossible =
-    draft.market === "domestic" && takerDocumentType(draft.national.document) === "CNPJ";
+    !special &&
+    draft.market === "domestic" &&
+    takerDocumentType(draft.national.document) === "CNPJ";
   const route = routeOf(draft, profile);
   const targets = fieldTargets(draft);
   const activity = profile.activities.find((a) => a.code === draft.activityCode);
@@ -982,10 +986,12 @@ function DraftForm({
                 }
               />
               <p id="issuance-withheld-help" className="ui-help">
-                {withholdingPossible
-                  ? "A retenção exige a alíquota do ISS."
-                  : "Disponível para tomador com CNPJ."}{" "}
-                {simples && !draft.issWithheld && !showRate
+                {special
+                  ? "Neste regime especial, a Sefin Nacional não permite alíquota nem retenção de ISS."
+                  : withholdingPossible
+                    ? "A retenção exige a alíquota do ISS."
+                    : "Disponível para tomador com CNPJ."}{" "}
+                {!special && simples && !draft.issWithheld && !showRate
                   ? "Optante do Simples Nacional sem retenção não informa alíquota na DPS."
                   : ""}
               </p>

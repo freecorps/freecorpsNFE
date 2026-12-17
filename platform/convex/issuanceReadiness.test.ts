@@ -219,6 +219,25 @@ describe("sandbox", () => {
     expect(await status(accepted)).toBe("202");
   });
 
+  it("regime especial na Sefin dispensa alíquota e recusa retenção pela REST", async () => {
+    const t = platformTest();
+    const f = await sandbox({ profile: false }, t);
+    await nfseProfile(t, f.scope, { opSimpNac: 1, regEspTrib: 6 });
+    expect(await answer(await f.readiness())).toMatchObject({
+      profile: { issRate: "when-withheld" },
+    });
+    const { issRate, ...body } = request(f.scope.companyId);
+    const send = (key: string, extras: object) =>
+      f.call("/v1/issuances", { method: "POST", key, body: { ...body, ...extras } });
+    expect(await status(await send("especial-aliquota", { issRate }))).toBe(
+      "400:ISSUANCE_ISS_RATE_NOT_ALLOWED",
+    );
+    expect(await status(await send("especial-retencao", { issWithheld: true }))).toBe(
+      "400:ISSUANCE_WITHHOLDING_INVALID",
+    );
+    expect(await status(await send("especial-coerente", {}))).toBe("202");
+  });
+
   it("sem perfil e de demonstração: cada motivo, e o primeiro é a recusa do pedido", async () => {
     const noProfile = await sandbox({ profile: false });
     const missing = await answer(await noProfile.readiness());

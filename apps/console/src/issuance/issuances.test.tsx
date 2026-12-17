@@ -62,6 +62,18 @@ const activity = {
   cTribNac: "010501",
 };
 const profile = (opSimpNac: 1 | 2 | 3) => ({ opSimpNac, activities: [activity] });
+it("regime especial na Sefin omite alíquota e impede retenção, sem alterar Campinas", () => {
+  const special = { ...profile(1), municipalityCode: "3550308", regEspTrib: 6 as const };
+  expect(validateDraft(valid({ issRate: "" }), special, NOW)).toEqual({});
+  expect(inputOf(valid(), special)).not.toHaveProperty("issRate");
+  expect(validateDraft(valid({ issWithheld: true }), special, NOW).issWithheld).toMatch(
+    /regime especial/,
+  );
+  expect(inputOf(valid(), { ...special, municipalityCode: "3509502" })).toHaveProperty(
+    "issRate",
+    "2.5",
+  );
+});
 const national: Draft["national"] = {
   document: "11.444.777/0001-61",
   name: "Tomador Sintético Ltda",
@@ -882,6 +894,26 @@ describe("clareza do formulário", () => {
       /Campinas \(IMA, padrão nacional\), pela regra vigente em 08\/10\/2026/,
     );
     expect(screen.getByRole("note").textContent).toMatch(/fisco de verdade/);
+  });
+
+  it("na Sefin oculta a alíquota e impede retenção mesmo com CNPJ no regime especial", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+    state.queries["nfseProfiles:get"] = {
+      ...profile(1),
+      version: 1,
+      municipalityCode: "3550308",
+      regEspTrib: 6,
+    };
+    form();
+    fireEvent.change(screen.getByLabelText("CPF ou CNPJ do tomador"), {
+      target: { value: national.document },
+    });
+    expect(screen.queryByLabelText("Alíquota do ISS (%)")).toBeNull();
+    expect((screen.getByLabelText("ISS retido pelo tomador") as HTMLInputElement).disabled).toBe(
+      true,
+    );
+    expect(screen.getByText(/Neste regime especial/)).toBeTruthy();
   });
 
   it("esconde a alíquota do Simples sem retenção em Campinas e a pede na retenção", () => {

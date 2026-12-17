@@ -160,7 +160,7 @@ export { takerDocumentOf };
 export const takerDocumentType = (document: string) =>
   takerDocumentOf(document).length === 11 ? "CPF" : "CNPJ";
 type RateProfile = Pick<Profile, "opSimpNac"> &
-  Partial<Pick<Profile, "municipalityCode" | "activities" | "exchangeRule">>;
+  Partial<Pick<Profile, "municipalityCode" | "activities" | "exchangeRule" | "regEspTrib">>;
 /**
  * Whether the request carries the invoice date: an export whose exchange rule converts by the
  * PTAX of the invoice date (#381). The server refuses the date in any other request.
@@ -188,12 +188,15 @@ export function routeOf(draft: Draft, profile: RateProfile): RouteResult | null 
     return null;
   }
 }
-/**
- * Mirror of the server rule: the rate goes for a non-opting provider and any withholding, and is
- * forbidden for the Simples without withholding (E0625), on every channel, Campinas included.
- */
+export function specialAtSefin(draft: Draft, profile: RateProfile) {
+  if (!profile.regEspTrib || draft.market !== "domestic") return false;
+  const route = routeOf(draft, profile);
+  return route?.kind === "nacional" && route.target === "sefin-nacional";
+}
 export const rateRequired = (draft: Draft, profile: RateProfile) =>
-  draft.market === "domestic" && (profile.opSimpNac === 1 || draft.issWithheld);
+  draft.market === "domestic" &&
+  !specialAtSefin(draft, profile) &&
+  (profile.opSimpNac === 1 || draft.issWithheld);
 export const rateAllowed = (draft: Draft, profile: RateProfile) => rateRequired(draft, profile);
 
 export function validateDraft(
@@ -252,7 +255,9 @@ export function validateDraft(
     text("taker.address.number", t.number, 60);
     text("taker.address.complement", t.complement, 156, false);
     text("taker.address.district", t.district, 60);
-    if (draft.issWithheld && takerDocumentType(t.document) !== "CNPJ")
+    if (draft.issWithheld && specialAtSefin(draft, profile))
+      errors.issWithheld = "Desmarque a retenção de ISS para o regime especial na Sefin Nacional.";
+    else if (draft.issWithheld && takerDocumentType(t.document) !== "CNPJ")
       errors.issWithheld = "A retenção do ISS exige tomador com CNPJ.";
     const rate = decimalText(draft.issRate);
     if (rateRequired(draft, profile)) {
@@ -383,11 +388,11 @@ export const serverMessages: Record<string, string> = {
   ISSUANCE_ISS_RATE_REQUIRED:
     "Informe a alíquota do ISS: o prestador não optante e a retenção exigem a alíquota.",
   ISSUANCE_ISS_RATE_NOT_ALLOWED:
-    "Optante do Simples Nacional sem retenção não informa a alíquota do ISS.",
+    "Não informe alíquota de ISS no Simples sem retenção ou em regime especial na Sefin Nacional.",
   ISSUANCE_ISS_RATE_MUNICIPAL_MISMATCH: "Confira a alíquota do ISS.",
   ISSUANCE_ISS_NOT_LEVIED: "Na exportação de serviços não incide ISS: deixe a alíquota em branco.",
   ISSUANCE_WITHHOLDING_INVALID:
-    "A retenção do ISS exige tomador com CNPJ e não se aplica à exportação.",
+    "A retenção do ISS exige tomador com CNPJ e não se aplica à exportação ou ao regime especial na Sefin Nacional.",
   ISSUANCE_COMPETENCE_INVALID: "Informe a competência no formato mês/ano.",
   ISSUANCE_COMPETENCE_FUTURE: "A competência não pode ser posterior ao mês da emissão.",
   ISSUANCE_DATE_INVALID: "Informe uma data válida.",

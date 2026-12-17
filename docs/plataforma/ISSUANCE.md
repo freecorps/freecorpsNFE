@@ -512,7 +512,12 @@ nos demais campos de texto, cujo limite na borda é folgado. Em branco, conta
 como ausente. Sem ele, o pedido normalizado,
 a comparação da chave de idempotência e a DPS ficam como antes do campo.
 
-Regras de ISS, conferidas com o perfil: não optante (`opSimpNac` 1) informa a
+No mercado interno, a Sefin Nacional recusa alíquota (E0604) e retenção
+(E0588) com regime especial (`regEspTrib` diferente de zero). Nesse caso,
+omita `issRate` e envie `issWithheld: false`. A prontidão de um perfil
+com destino Sefin indica `when-withheld`, mas o regime não permite reter.
+
+Nos demais casos, o não optante (`opSimpNac` 1) informa a
 alíquota; optante do Simples sem retenção não informa (E0625); retenção exige
 alíquota. A regra vale igual no canal de Campinas (ver
 [Canal de Campinas](#canal-de-campinas)). Exportação não tem ISS (`tribISSQN` 3, LC 116/2003, art. 2º, I),
@@ -1417,7 +1422,8 @@ numa empresa nunca liberada esbarra no acesso (`NOT_FOUND`).
   única atividade, vem preenchida com a descrição da atividade no perfil, e a
   ajuda pede revisão.
 - **Validação.** O formulário espelha `normalizeIssuanceInput` e as regras de
-  ISS do perfil (alíquota obrigatória para não optante e na retenção, ausente
+  ISS do perfil (sem alíquota ou retenção com regime especial na Sefin,
+  nos demais casos alíquota obrigatória para não optante e na retenção, ausente
   no Simples sem retenção, também em Campinas, retenção só com CNPJ,
   exportação sem ISS e em moeda estrangeira), deixa
   o e-mail do prestador opcional quando o perfil tem um, aceita valores com vírgula e converte para texto decimal sem
@@ -1822,9 +1828,20 @@ leitura, com a política e a auditoria acima.
     leitura cobre `dCompet`. Diferente:
     `ISSUANCE_ISS_RATE_MUNICIPAL_MISMATCH`, com o campo `issRate` e as duas
     alíquotas na mensagem. No Simples com o ISSQN dentro, a alíquota da
-    retenção é a do próprio Simples e não se compara. Um regime especial tem
-    regras municipais próprias (`regimes_especiais`), que a plataforma ainda
-    não interpreta, e também não se compara.
+    retenção é a do próprio Simples e não se compara.
+  - **Regime especial na Sefin.** Mesmo sem leitura, antes da reserva,
+    o servidor recusa retenção com `ISSUANCE_WITHHOLDING_INVALID` e
+    alíquota, inclusive se coincidir com a ordinária, com
+    `ISSUANCE_ISS_RATE_NOT_ALLOWED`. As regras E0588 e E0604 constam na
+    aba RN DPS_NFS-e do [Anexo I da documentação de produção](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual)
+    nas versões 1.01 e 1.02. O canal próprio da IMA mantém sua regra.
+  - **Limite da leitura.** O [Guia do Painel Municipal](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/guia-painel-administrativo-municipal-snnfse-v1.4-20261208.pdf),
+    seções 3.7 e 3.8, permite vínculos por contribuinte e serviço.
+    A plataforma não deduz admissão de regime de um 404 nem proibição de
+    retenção de uma lista vazia. Os códigos de `situacao` e
+    `tiposRetencao` do ADN não têm correspondência comprovada com
+    `regEspTrib` e `tpRetISSQN` da DPS. O probe não guarda essas listas
+    nem inscrições de beneficiários. A emissão não envia `nBM`.
   - Sem leitura, ou sem período que cubra `dCompet`, o aceite segue como
     antes. Uma leitura de ano anterior ao de `dCompet` só confere pelo
     período fechado que cobre `dCompet`; o período aberto e o código
