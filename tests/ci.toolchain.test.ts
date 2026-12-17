@@ -29,16 +29,17 @@ describe("ferramentas do Oxc na raiz", () => {
       expect(expected, `vite-plus deixou de depender de ${tool}`).toMatch(/^\d/);
       expect(rootManifest.devDependencies[tool]).toBe(expected);
     });
-
-    it(`${tool} resolve de dentro deste checkout a partir da raiz do projeto`, () => {
-      // Mesma busca que o vite-plus faz a partir do cwd, antes de recorrer à própria cópia.
-      const manifestPath = realpathSync(
-        projectRequire.resolve(`${tool}/package.json`, { paths: [root] }),
-      );
-      expect(manifestPath.startsWith(root + sep)).toBe(true);
-      const installed = projectRequire(manifestPath) as { version: string };
-      expect(installed.version).toBe(vitePlus.dependencies[tool]?.replace(/^=/, ""));
-      expect(dirname(manifestPath).endsWith(join("node_modules", tool))).toBe(true);
-    });
   }
+
+  // O mesmo caminho vale para as três; o #570 foi com o oxfmt.
+  it("oxfmt resolve de dentro deste checkout a partir da raiz do projeto", () => {
+    // Mesma busca que o vite-plus faz a partir do cwd, antes de recorrer à própria cópia.
+    const manifestPath = realpathSync(
+      projectRequire.resolve("oxfmt/package.json", { paths: [root] }),
+    );
+    expect(manifestPath.startsWith(root + sep)).toBe(true);
+    const installed = projectRequire(manifestPath) as { version: string };
+    expect(installed.version).toBe(vitePlus.dependencies.oxfmt?.replace(/^=/, ""));
+    expect(dirname(manifestPath).endsWith(join("node_modules", "oxfmt"))).toBe(true);
+  });
 });

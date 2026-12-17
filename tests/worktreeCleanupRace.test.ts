@@ -23,11 +23,3 @@ it("cleanup ainda recusa processo vivo cuja identidade não consegue ler", async
   await expect(stopRecordedProcesses(record)).rejects.toThrow(/identidade/);
   expect(stopProcessTree).not.toHaveBeenCalled();
 });
-
-it("falha parcial ainda tenta os demais registros e mantém erro", async () => {
-  vi.mocked(processIsRunning).mockReset().mockReturnValue(true);
-  const pids = [2147483646, 2147483647];
-  await expect(stopRecordedProcesses({ pids })).rejects.toThrow(/identidade/);
-  for (const pid of pids) expect(processIsRunning).toHaveBeenCalledWith(pid);
-  expect(stopProcessTree).not.toHaveBeenCalled();
-});

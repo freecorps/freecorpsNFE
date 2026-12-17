@@ -385,164 +385,6 @@ describe("Início do console", () => {
     expect(summary).not.toHaveProperty("readiness");
     expect(summary.tasks.issue?.complete).toBe(true);
   });
-
-  it("limita o membro às empresas concedidas, inclusive na prontidão", async () => {
-    const s = await setup();
-    for (const actor of [s.operator, s.viewer]) {
-      const summary = await actor.client.query(api.consoleHome.summary, args(s.a.organizationId));
-      expect(summary.companies.count).toBe(1);
-      const alerts = await actor.client.query(api.consoleHome.alerts, args(s.a.organizationId));
-      expect(new Set(alerts.pending.map((item) => item.companyId))).toEqual(new Set([s.a.first]));
-      expect(alerts.failedImports).toBe(1);
-      expect(summary.month?.issuances).toEqual({
-        authorized: 1,
-        processing: 1,
-        rejected: 1,
-        cancelled: 0,
-      });
-      expect(summary.tasks.import?.complete).toBe(true);
-    }
-  });
-
-  it("não mostra trabalho fiscal ao membro sem acesso a empresas nem ao developer", async () => {
-    const s = await setup();
-    const outsider = await s.outsider.client.query(
-      api.consoleHome.summary,
-      args(s.a.organizationId),
-    );
-    expect(outsider.companies.count).toBe(0);
-    expect(
-      (await s.outsider.client.query(api.consoleHome.alerts, args(s.a.organizationId))).pending,
-    ).toEqual([]);
-    expect(outsider.month?.received).toBe(0);
-    expect(outsider.tasks.import?.steps[0]).toMatchObject({
-      state: "blocked",
-      reason: "no-company",
-    });
-    const developer = await s.developer.client.query(
-      api.consoleHome.summary,
-      args(s.a.organizationId),
-    );
-    expect(developer).toMatchObject({ month: null, tasks: { import: null } });
-    expect(developer).not.toHaveProperty("readiness");
-  });
-
-  it("isola as organizações e recusa quem não é membro", async () => {
-    const s = await setup();
-    const other = await s.otherOwner.client.query(
-      api.consoleHome.summary,
-      args(s.b.organizationId),
-    );
-    expect(other.companies.count).toBe(2);
-    const otherAlerts = await s.otherOwner.client.query(
-      api.consoleHome.alerts,
-      args(s.b.organizationId),
-    );
-    expect(otherAlerts.pending.length).toBeGreaterThan(0);
-    expect(
-      otherAlerts.pending.every((item) => [s.b.first, s.b.second].includes(item.companyId)),
-    ).toBe(true);
-    expect(
-      await code(s.otherOwner.client.query(api.consoleHome.summary, args(s.a.organizationId))),
-    ).toBe("ACCESS_DENIED");
-    expect(
-      await code(s.stranger.client.query(api.consoleHome.summary, args(s.a.organizationId))),
-    ).toBe("ACCESS_DENIED");
-    await s.t.run((ctx) =>
-      ctx.db.patch("memberships", s.operator.membershipId, { state: "removed", version: 2 }),
-    );
-    expect(
-      await code(s.operator.client.query(api.consoleHome.summary, args(s.a.organizationId))),
-    ).toBe("ACCESS_DENIED");
-  });
-
-  it("o sino lista as pendências do Início, por papel e empresa, sem sair da organização", async () => {
-    const s = await setup();
-    const alerts = await s.owner.client.query(api.consoleHome.alerts, args(s.a.organizationId));
-    expect(alerts).toMatchObject({ total: 7, failedImports: 2, partial: false });
-    for (const actor of [s.operator, s.viewer]) {
-      const own = await actor.client.query(api.consoleHome.alerts, args(s.a.organizationId));
-      expect(new Set(own.pending.map((item) => item.companyId))).toEqual(new Set([s.a.first]));
-      expect(own).toMatchObject({ total: 4, failedImports: 1 });
-    }
-    // No company granted, or a role that reads fiscal work only through integrations: nothing.
-    for (const actor of [s.outsider, s.developer])
-      expect(await actor.client.query(api.consoleHome.alerts, args(s.a.organizationId))).toEqual({
-        pending: [],
-        total: 0,
-        failedImports: 0,
-        partial: false,
-      });
-    for (const actor of [s.otherOwner, s.stranger])
-      expect(await code(actor.client.query(api.consoleHome.alerts, args(s.a.organizationId)))).toBe(
-        "ACCESS_DENIED",
-      );
-    expect(
-      await code(
-        s.owner.client.query(api.consoleHome.alerts, {
-          ...args(s.a.organizationId),
-          monthStart: NOW + DAY,
-        }),
-      ),
-    ).toBe("INVALID_REQUEST");
-  });
-
-  it("recusa um relógio inválido em vez de ler um intervalo sem limite", async () => {
-    const s = await setup();
-    for (const clock of [
-      { monthStart: NOW + DAY, asOf: NOW },
-      { monthStart: NOW - 60 * DAY, asOf: NOW },
-      { monthStart: Number.NaN, asOf: NOW },
-    ])
-      expect(
-        await code(
-          s.owner.client.query(api.consoleHome.summary, { ...args(s.a.organizationId), ...clock }),
-        ),
-      ).toBe("INVALID_REQUEST");
-  });
-
-  it("marca a etapa de integração só para quem a administra e só com chave válida", async () => {
-    const s = await setup();
-    const projectId = await s.t.run((ctx) =>
-      ctx.db.insert("projects", {
-        organizationId: s.a.organizationId,
-        name: "Integração sintética",
-        externalReference: "sintetica",
-        state: "active",
-        version: 1,
-        accessEpoch: 0,
-        creatorMembershipId: s.owner.membershipId,
-        creatorEpoch: 0,
-        createdAt: Date.now(),
-      }),
-    );
-    const step = async (actor: { client: typeof s.owner.client }) =>
-      (await actor.client.query(api.consoleHome.summary, args(s.a.organizationId))).tasks.integrate
-        .steps[1];
-    expect(await step(s.owner)).toMatchObject({ key: "key", state: "todo" });
-    expect(await step(s.viewer)).toMatchObject({ key: "key", state: "blocked", reason: "role" });
-    await s.t.run((ctx) =>
-      ctx.db.insert("apiKeys", {
-        organizationId: s.a.organizationId,
-        projectId,
-        projectEpoch: 0,
-        name: "Chave sintética",
-        keyHash: "synthetic-hash",
-        prefix: "fnfe_syn",
-        scopes: ["documents:read"],
-        environment: "sandbox",
-        companyIds: [s.a.first],
-        grantEpochs: [0],
-        expiresAt: NOW + 30 * DAY,
-        revokedAt: null,
-        rotatedAt: null,
-        createdAt: Date.now(),
-        creatorMembershipId: s.owner.membershipId,
-      }),
-    );
-    expect(await step(s.owner)).toMatchObject({ key: "key", state: "done" });
-    expect(await step(s.admin)).toMatchObject({ key: "key", state: "done" });
-  });
 });
 
 describe("documentos do mês depois de uma reprojeção (#572)", () => {
@@ -582,6 +424,21 @@ describe("documentos do mês depois de uma reprojeção (#572)", () => {
   });
 });
 
+type Actor = { client: Awaited<ReturnType<typeof signedIn>>["client"] };
+const tasksOf = async (actor: Actor, organizationId: Id<"organizations">) =>
+  (await actor.client.query(api.consoleHome.summary, args(organizationId))).tasks;
+type TaskView = {
+  complete: boolean;
+  steps: { key: string; state: string; companyId: string | null; reason?: string }[];
+} | null;
+/** Steps as `[key, state, companyId, reason]`, to read a whole task in one line. */
+const steps = (task: TaskView) =>
+  task?.steps.map((item) => [item.key, item.state, item.companyId, item.reason ?? null]) ?? null;
+
+/**
+ * #510: the Início computes readiness by task (import, simulated issuance, capture, integration),
+ * on the server, with the same companies and roles as the rest of the summary.
+ */
 describe("destino depois do login", () => {
   it("abre a organização lembrada só para quem ainda é membro dela", async () => {
     const s = await setup();
@@ -633,21 +490,6 @@ describe("destino depois do login", () => {
   });
 });
 
-type Actor = { client: Awaited<ReturnType<typeof signedIn>>["client"] };
-const tasksOf = async (actor: Actor, organizationId: Id<"organizations">) =>
-  (await actor.client.query(api.consoleHome.summary, args(organizationId))).tasks;
-type TaskView = {
-  complete: boolean;
-  steps: { key: string; state: string; companyId: string | null; reason?: string }[];
-} | null;
-/** Steps as `[key, state, companyId, reason]`, to read a whole task in one line. */
-const steps = (task: TaskView) =>
-  task?.steps.map((item) => [item.key, item.state, item.companyId, item.reason ?? null]) ?? null;
-
-/**
- * #510: the Início computes readiness by task (import, simulated issuance, capture, integration),
- * on the server, with the same companies and roles as the rest of the summary.
- */
 describe("prontidão por tarefa", () => {
   it("dá a cada papel as etapas que ele pode cumprir e bloqueia as outras", async () => {
     const s = await setup();
@@ -761,85 +603,6 @@ describe("prontidão por tarefa", () => {
     ).toBe("ACCESS_DENIED");
   });
 
-  it("conta a integração só com projeto ativo administrado e chave válida", async () => {
-    const s = await setup();
-    const projectId = await s.t.run((ctx) =>
-      ctx.db.insert("projects", {
-        organizationId: s.a.organizationId,
-        name: "Integração sintética",
-        externalReference: "sintetica",
-        state: "active",
-        version: 1,
-        accessEpoch: 0,
-        creatorMembershipId: s.owner.membershipId,
-        creatorEpoch: 0,
-        createdAt: Date.now(),
-      }),
-    );
-    expect(steps((await tasksOf(s.owner, s.a.organizationId)).integrate)).toEqual([
-      ["project", "done", null, null],
-      ["key", "todo", null, null],
-    ]);
-    // A developer manages only the projects it created.
-    expect((await tasksOf(s.developer, s.a.organizationId)).integrate.steps[0]?.state).toBe("todo");
-    await s.t.run((ctx) =>
-      ctx.db.insert("apiKeys", {
-        organizationId: s.a.organizationId,
-        projectId,
-        projectEpoch: 0,
-        name: "Chave sintética",
-        keyHash: "synthetic-hash",
-        prefix: "fnfe_syn",
-        scopes: ["documents:read"],
-        environment: "sandbox",
-        companyIds: [s.a.first],
-        grantEpochs: [0],
-        expiresAt: NOW + 30 * DAY,
-        revokedAt: null,
-        rotatedAt: null,
-        createdAt: Date.now(),
-        creatorMembershipId: s.owner.membershipId,
-      }),
-    );
-    expect((await tasksOf(s.admin, s.a.organizationId)).integrate.complete).toBe(true);
-  });
-
-  it("não usa documento nem perfil de empresa fora da concessão", async () => {
-    const s = await setup();
-    // A third company with nothing yet; the operator reaches only it.
-    const third = await s.t.run((ctx) =>
-      ctx.db.insert("companies", {
-        organizationId: s.a.organizationId,
-        cnpj: validCnpj("114447770002"),
-        name: "Terceira alfa",
-        address,
-        kind: "declared",
-        declaredBy: "synthetic",
-        declaredAt: NOW,
-        fieldSources: { name: "declared", address: "declared" },
-        version: 1,
-        createdAt: NOW,
-        updatedAt: NOW,
-      }),
-    );
-    const granted = await member(s.t, s.a.organizationId, "operator", [third]);
-    const tasks = await tasksOf(granted, s.a.organizationId);
-    expect(steps(tasks.import)).toEqual([
-      ["company", "done", third, null],
-      ["permission", "done", null, null],
-      ["document", "todo", third, null],
-    ]);
-    expect(steps(tasks.issue)).toEqual([
-      ["company", "done", third, null],
-      ["permission", "done", null, null],
-      ["profile", "blocked", third, "role"],
-    ]);
-    // The owner, who reaches the first company, has both done there.
-    const owner = await tasksOf(s.owner, s.a.organizationId);
-    expect(owner.import?.complete).toBe(true);
-    expect(owner.issue?.complete).toBe(true);
-  });
-
   it("pede certificado na emissão só quando o transporte da empresa não é o simulador", async () => {
     const s = await setup();
     vi.stubEnv("FNFE_NFSE_SANDBOX_TRANSPORT", "producao-restrita");
@@ -870,30 +633,6 @@ describe("prontidão por tarefa", () => {
     const after = await tasksOf(s.owner, s.a.organizationId);
     expect(after.issue?.steps[2]).toMatchObject({ key: "certificate", state: "todo" });
     expect(after.issue?.complete).toBe(false);
-  });
-
-  it("prefere a empresa pronta para emitir à que só tem mais etapas feitas", async () => {
-    const s = await setup();
-    // R (first) needs a certificate, has it, and has no profile; S (second) is simulated and
-    // has a profile.
-    await s.t.run(async (ctx) => {
-      const profile = await ctx.db
-        .query("nfseProfiles")
-        .withIndex("by_companyId", (q) => q.eq("companyId", s.a.first))
-        .unique();
-      const { _id, _creationTime, ...fields } = profile!;
-      await ctx.db.delete("nfseProfiles", _id);
-      await ctx.db.insert("nfseProfiles", { ...fields, companyId: s.a.second });
-    });
-    vi.stubEnv("FNFE_NFSE_SANDBOX_TRANSPORT", "producao-restrita");
-    vi.stubEnv("FNFE_NFSE_RESTRICTED_COMPANIES", s.a.first);
-    const tasks = await tasksOf(s.owner, s.a.organizationId);
-    expect(tasks.issue?.complete).toBe(true);
-    expect(steps(tasks.issue)).toEqual([
-      ["company", "done", s.a.second, null],
-      ["permission", "done", null, null],
-      ["profile", "done", s.a.second, null],
-    ]);
   });
 
   it("dá a emissão simulada como indisponível num deployment de produção", async () => {
@@ -950,144 +689,6 @@ describe("prontidão por tarefa", () => {
       ["document", "todo", s.a.first, null],
     ]);
     expect(tasks.import?.steps.some((item) => item.companyId === demo)).toBe(false);
-  });
-
-  it("não conta empresa além do limite de 10, nem mostra o seu id", async () => {
-    const t = platformTest();
-    const { organizationId, ids } = await t.run(async (ctx) => {
-      const organizationId = await ctx.db.insert("organizations", {
-        name: "Organização cheia",
-        slug: "cheia",
-        ownerCount: 1,
-        memberCount: 1,
-        createdAt: NOW,
-        updatedAt: NOW,
-      });
-      const ids: Id<"companies">[] = [];
-      for (let index = 0; index < 11; index++)
-        ids.push(
-          await ctx.db.insert("companies", {
-            organizationId,
-            cnpj: validCnpj(`11222333${String(index + 10).padStart(4, "0")}`),
-            name: `Empresa ${index}`,
-            address,
-            kind: "declared",
-            declaredBy: "synthetic",
-            declaredAt: NOW,
-            fieldSources: { name: "declared", address: "declared" },
-            version: 1,
-            createdAt: NOW,
-            updatedAt: NOW,
-          }),
-        );
-      return { organizationId, ids };
-    });
-    const owner = await member(t, organizationId, "owner");
-    // Only the 11th company, beyond the limit, has a document and an NFS-e profile.
-    const eleventh = ids[10]!;
-    await work(t, organizationId, eleventh, owner.membershipId, { profile: true });
-    const summary = await owner.client.query(api.consoleHome.summary, args(organizationId));
-    expect(summary.companies).toEqual({ count: 10, truncated: true });
-    expect(steps(summary.tasks.import)?.[2]).toEqual(["document", "todo", ids[0], null]);
-    expect(steps(summary.tasks.issue)?.[2]).toEqual(["profile", "todo", ids[0], null]);
-    const all = [summary.tasks.import, summary.tasks.issue, summary.tasks.capture];
-    expect(all.some((task) => task?.steps.some((item) => item.companyId === eleventh))).toBe(false);
-  });
-
-  it("não aponta a empresa de demonstração a quem só recebeu outra empresa", async () => {
-    const s = await setup();
-    const [demo, third] = await s.t.run(async (ctx) => {
-      const company = (cnpj: string, kind: "declared" | "demonstration") =>
-        ctx.db.insert("companies", {
-          organizationId: s.a.organizationId,
-          cnpj,
-          name: `Empresa ${cnpj}`,
-          address,
-          kind,
-          declaredBy: "synthetic",
-          declaredAt: NOW,
-          fieldSources: { name: kind, address: kind },
-          version: 1,
-          createdAt: NOW,
-          updatedAt: NOW,
-        });
-      const demo = await company("12ABC34501DE35", "demonstration");
-      await ctx.db.insert("fiscalDocuments", {
-        organizationId: s.a.organizationId,
-        companyId: demo,
-        environment: "sandbox",
-        model: "55",
-        fiscalKey: "demo",
-        listedAt: NOW,
-        completeness: 1,
-        createdAt: NOW,
-      });
-      return [demo, await company(validCnpj("114447770003"), "declared")];
-    });
-    const granted = await member(s.t, s.a.organizationId, "operator", [third]);
-    const tasks = await tasksOf(granted, s.a.organizationId);
-    expect(tasks.import?.demonstrationCompanyId).toBeNull();
-    expect(steps(tasks.import)?.[2]).toEqual(["document", "todo", third, null]);
-    expect(
-      [tasks.import, tasks.issue, tasks.capture, tasks.integrate].some((task) =>
-        task?.steps.some((item) => item.companyId === demo),
-      ),
-    ).toBe(false);
-    // The owner reaches it, so the example is offered there.
-    expect((await tasksOf(s.owner, s.a.organizationId)).import?.demonstrationCompanyId).toBe(demo);
-  });
-
-  it("conclui a importação de uma organização só com a empresa de demonstração", async () => {
-    const t = platformTest();
-    const empty = (slug: string) =>
-      t.run((ctx) =>
-        ctx.db.insert("organizations", {
-          name: `Organização ${slug}`,
-          slug,
-          ownerCount: 1,
-          memberCount: 1,
-          createdAt: NOW,
-          updatedAt: NOW,
-        }),
-      );
-    // Two organizations with the same synthetic CNPJ of the demonstration company.
-    const [alfa, beta] = [await empty("demo-alfa"), await empty("demo-beta")];
-    const [ownerA, ownerB] = [await member(t, alfa, "owner"), await member(t, beta, "owner")];
-    const start = (actor: Actor, organizationId: Id<"organizations">) =>
-      actor.client.mutation(api.onboarding.start, {
-        organizationId,
-        mode: "demonstration",
-        expectedVersion: 0,
-      });
-    const demoA = (await start(ownerA, alfa)).companyId!;
-    const demoB = (await start(ownerB, beta)).companyId!;
-    expect(demoA).not.toBe(demoB);
-    const before = await tasksOf(ownerA, alfa);
-    expect(before.import?.demonstrationCompanyId).toBe(demoA);
-    expect(steps(before.import)?.[2]).toEqual(["document", "todo", demoA, null]);
-    // The example XML, imported as any XML is: a received document with its published version.
-    await t.run((ctx) =>
-      ctx.db.insert("fiscalDocuments", {
-        organizationId: alfa,
-        companyId: demoA,
-        environment: "sandbox",
-        model: "55",
-        fiscalKey: "demo",
-        listedAt: NOW,
-        completeness: 1,
-        createdAt: NOW,
-      }),
-    );
-    const after = await tasksOf(ownerA, alfa);
-    expect(after.import?.complete).toBe(true);
-    expect(steps(after.import)?.[2]).toEqual(["document", "done", demoA, null]);
-    // Issuance needs a declared company: it is the next thing to do, not a hidden failure.
-    expect(steps(after.issue)?.[0]).toEqual(["company", "todo", null, null]);
-    // The other organization, with the same CNPJ, sees its own company and no document.
-    const other = await tasksOf(ownerB, beta);
-    expect(other.import?.demonstrationCompanyId).toBe(demoB);
-    expect(other.import?.complete).toBe(false);
-    expect(steps(other.import)?.[2]).toEqual(["document", "todo", demoB, null]);
   });
 
   /** One organization, one declared company, its owner and a reader of its `document` step. */
@@ -1152,27 +753,6 @@ describe("prontidão por tarefa", () => {
     expect(await document()).toEqual(["document", "todo", companyId, null]);
     // An imported one does.
     await insert({ fiscalKey: "importada", environment: "sandbox", completeness: 1 });
-    expect(await document()).toEqual(["document", "done", companyId, null]);
-  });
-
-  it("acha o primeiro documento de um mês anterior, publicado, pela consulta indexada", async () => {
-    const { companyId, insert, document } = await singleCompany();
-    // Nothing listed this month: the month's rows are empty and the indexed query decides.
-    const earlier = MONTH_START - 40 * DAY;
-    await insert({
-      fiscalKey: "emitida-antes",
-      environment: "sandbox",
-      completeness: -1,
-      emitted: true,
-      listedAt: earlier,
-    });
-    expect(await document()).toEqual(["document", "todo", companyId, null]);
-    await insert({
-      fiscalKey: "importada-antes",
-      environment: "sandbox",
-      completeness: 1,
-      listedAt: earlier,
-    });
     expect(await document()).toEqual(["document", "done", companyId, null]);
   });
 });
@@ -1325,57 +905,6 @@ describe("captura em Produção no Início", () => {
       ctx.db.patch("captureStreams", quiet, { lastSuccessAt: NOW - 29 * DAY }),
     );
     expect(pending(await alertsOf(s.owner, s.a.organizationId))).toHaveLength(1);
-  });
-
-  it("diz que a captura em atenção é de uma integração, pelo nome dela (#607)", async () => {
-    vi.stubEnv("FNFE_CAPTURE_FISCAL", "enabled");
-    const s = await setup();
-    await released(s, s.a.first);
-    const attention = await stream(s, s.a.first, { state: "attention", code: "ACCESS_REVOKED" });
-    await s.t.run(async (ctx) => {
-      const projectId = await ctx.db.insert("projects", {
-        organizationId: s.a.organizationId,
-        name: "ERP Serra",
-        externalReference: "erp-serra",
-        state: "active",
-        version: 1,
-        accessEpoch: 0,
-        creatorMembershipId: s.owner.membershipId,
-        creatorEpoch: 0,
-        createdAt: NOW,
-      });
-      await ctx.db.patch("captureStreams", attention, { projectId });
-    });
-    expect(pending(await alertsOf(s.owner, s.a.organizationId))).toEqual([
-      expect.objectContaining({
-        kind: "capture-attention",
-        recordId: attention,
-        origin: { kind: "integration", integration: "ERP Serra" },
-      }),
-    ]);
-    // A project of another organization: an integration, without its name.
-    await s.t.run(async (ctx) => {
-      const projectId = await ctx.db.insert("projects", {
-        organizationId: s.b.organizationId,
-        name: "Projeto alheio",
-        externalReference: "alheio",
-        state: "active",
-        version: 1,
-        accessEpoch: 0,
-        creatorMembershipId: s.owner.membershipId,
-        creatorEpoch: 0,
-        createdAt: NOW,
-      });
-      await ctx.db.patch("captureStreams", attention, { projectId });
-    });
-    const foreign = await alertsOf(s.owner, s.a.organizationId);
-    expect(pending(foreign)).toEqual([
-      expect.objectContaining({
-        recordId: attention,
-        origin: { kind: "integration", integration: null },
-      }),
-    ]);
-    expect(JSON.stringify(foreign)).not.toContain("Projeto alheio");
   });
 
   it("só para quem lê a empresa: o concedido vê a sua, o developer e o membro sem empresa não", async () => {

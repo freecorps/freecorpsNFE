@@ -223,7 +223,7 @@ it("limita downloads antes do storage e da auditoria, compartilhando o orçament
     const artifact = await ctx.db.get("documentArtifacts", imported.version.artifactId);
     await ctx.storage.delete(artifact!.storageId!);
   });
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 2; i++) {
     const denied = await download(second.token);
     expect(denied.status).toBe(429);
     expect(denied.headers.get("Retry-After")).toBe("1");

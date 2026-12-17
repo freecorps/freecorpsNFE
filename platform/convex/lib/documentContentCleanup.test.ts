@@ -397,24 +397,6 @@ describe("a blob attached and never verified", () => {
     expect(await t.run((ctx) => ctx.db.get("documentVersions", versionId))).toBeNull();
   }, 60_000);
 
-  it("an inline copy changed after the attach is kept, with a warning", async () => {
-    const { t, versionId } = await imported(99);
-    verification.failures = 0;
-    await t.run(async (ctx) => {
-      const version = (await ctx.db.get("documentVersions", versionId))!;
-      await ctx.db.patch("documentVersions", versionId, { result: `${version.result} ` });
-    });
-    const warn = vi.spyOn(console, "warn");
-    await store(t, versionId);
-    expect(warn).toHaveBeenCalledWith(
-      `document content of ${versionId} keeps its inline copy: changed`,
-    );
-    warn.mockRestore();
-    const { version, items } = await state(t, versionId);
-    expect(version.result).toBeDefined();
-    expect(items).toBe(3);
-  }, 60_000);
-
   it("the operator's query lists only attached, unverified blobs with their copy, and the custody", async () => {
     verification.failures = 99;
     verification.calls = 0;

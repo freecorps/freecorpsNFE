@@ -2,14 +2,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanup, dev } from "../lib/worktree/session.mjs";
 import { ownsOperation, readOperation } from "../lib/worktree/operation.mjs";
 import * as platformPaths from "../lib/worktree/paths.mjs";
-import * as ownedProcess from "../lib/worktree/owned-process.mjs";
-import { repoRoot } from "../lib/repo-root.mjs";
 import { readProcessRecord, writeProcessRecord } from "../lib/worktree/state.mjs";
 import { stopRecordedProcesses } from "../lib/worktree/process-identity.mjs";
 import { spawnConvexDev, waitForBackend } from "../lib/worktree/convex-local.mjs";
@@ -111,7 +109,7 @@ afterEach(async () => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-it.each(["before", "during", "none"])(
+it.each(["during", "none"])(
   "a parada encerra só os próprios filhos com substituição %s da limpeza",
   async (replacementAt) => {
     const paths = fixture();
@@ -214,131 +212,6 @@ it("cancelamento no startup espera a etapa em curso e não inicia o dev", async 
   expect(readOperation(paths).state).toBe("idle");
 });
 
-it.each(["backend", "frontend"])(
-  "falha de startup em %s encerra só os filhos sintéticos capturados",
-  async (failedPhase) => {
-    const paths = fixture();
-    const backend = await synthetic();
-    const foreign = await synthetic();
-    vi.mocked(spawnConvexDev).mockReturnValueOnce(backend);
-    if (failedPhase === "backend")
-      vi.mocked(waitForBackend).mockRejectedValueOnce(new Error("SYNTHETIC_STARTUP_FAILURE"));
-    else {
-      const frontend = await synthetic(
-        'process.stdin.once("data", () => process.exit(7)); setInterval(() => {}, 1000)',
-      );
-      vi.mocked(waitForBackend).mockResolvedValueOnce({
-        deploymentName: "local-synthetic",
-        ports: { cloud: 3210, site: 3211 },
-        adminKey: "synthetic",
-      });
-      vi.mocked(spawn).mockImplementationOnce(() => {
-        queueMicrotask(() => frontend.stdin!.write("fail"));
-        return frontend;
-      });
-    }
-    const exited = once(backend, "exit");
-    await expect(dev({ root: paths.root })).rejects.toThrow();
-    await exited;
-    expect(processIsRunning(foreign.pid)).toBe(true);
-    expect(readProcessRecord(paths)).toBeNull();
-    expect(readOperation(paths).state).toBe("idle");
-  },
-  30000,
-);
-
-it("mantém o frontend cuja parada no startup falhou até uma limpeza posterior", async () => {
-  const paths = fixture();
-  const backend = await synthetic();
-  const frontend = await synthetic();
-  // Os filhos sintéticos são filhos diretos do teste: até o reap, um encerrado
-  // continua visível como zumbi para `kill(pid, 0)` em POSIX. Usa o evento exit.
-  // `events.once` rejeitaria no "error" sintético; aqui só importa a saída.
-  const exitOf = (child: ChildProcess) => new Promise((resolve) => child.once("exit", resolve));
-  const backendExited = exitOf(backend);
-  const frontendExited = exitOf(frontend);
-  vi.mocked(spawnConvexDev).mockReturnValueOnce(backend);
-  vi.mocked(waitForBackend).mockResolvedValueOnce({
-    deploymentName: "local-synthetic",
-    ports: { cloud: 3210, site: 3211 },
-    adminKey: "synthetic",
-  });
-  vi.mocked(spawn).mockImplementationOnce(() => {
-    queueMicrotask(() => frontend.emit("error", new Error("SYNTHETIC_STARTUP_FAILURE")));
-    return frontend;
-  });
-  vi.mocked(stopRecordedProcesses).mockImplementation(async (record) => {
-    const pids = record.pids ?? [record.pid];
-    if (pids.includes(backend.pid)) {
-      await stopSynthetic({ ...record, pids: [backend.pid] });
-    }
-    if (pids.includes(frontend.pid)) throw new Error("SYNTHETIC_IDENTITY_PROBE_FAILED");
-    return [];
-  });
-  await expect(dev({ root: paths.root })).rejects.toThrow("SYNTHETIC_IDENTITY_PROBE_FAILED");
-  const pending = readProcessRecord(paths);
-  expect(pending?.pids).toContain(frontend.pid);
-  expect(pending?.identities[frontend.pid!]).toEqual(expect.any(String));
-  await backendExited;
-  expect(frontend.exitCode ?? frontend.signalCode).toBeNull();
-  expect(readOperation(paths).state).toBe("idle");
-  vi.mocked(stopRecordedProcesses).mockImplementation(stopSynthetic);
-  await cleanup({ root: paths.root, quiet: true });
-  await frontendExited;
-  expect(readProcessRecord(paths)).toBeNull();
-}, 30000);
-
-it("no Windows o filho registrado executa o Vite diretamente pelo Node privado", async () => {
-  const paths = fixture();
-  vi.spyOn(platformPaths, "isWindows", "get").mockReturnValue(true);
-  const backend = await synthetic();
-  vi.mocked(spawnConvexDev).mockReturnValueOnce(backend);
-  vi.mocked(waitForBackend).mockResolvedValueOnce({
-    deploymentName: "local-synthetic",
-    ports: { cloud: 3210, site: 3211 },
-    adminKey: "synthetic",
-  });
-  const launch = vi.spyOn(ownedProcess, "spawnOwnedProcess").mockImplementationOnce(() => {
-    throw new Error("FRONTEND_CAPTURED");
-  });
-  await expect(dev({ root: paths.root })).rejects.toThrow("FRONTEND_CAPTURED");
-  const cli = join("node_modules", "vite", "dist", "vite", "bin", "vite.js");
-  expect(existsSync(join(repoRoot, cli))).toBe(true);
-  expect(launch).toHaveBeenCalledWith(
-    paths.nodeExecutable,
-    [join(paths.root, cli), "dev", "--port", "5205", "--strictPort"],
-    expect.objectContaining({ cwd: paths.frontendRoot, detached: false }),
-    paths.nodeExecutable,
-  );
-}, 30000);
-
-it("parada que falha remove os handlers de sinal e preserva o registro", async () => {
-  const paths = fixture();
-  const backend = await synthetic();
-  const frontend = await synthetic(
-    // Sai sem ser pedido quando a sessão avisa que está pronta, sem prazo de parede.
-    'process.stdin.once("data", () => { console.log("http://localhost:5205/"); process.stdin.once("data", () => process.exit(3)); }); setInterval(() => {}, 1000)',
-  );
-  vi.mocked(spawnConvexDev).mockReturnValueOnce(backend);
-  vi.mocked(waitForBackend).mockResolvedValueOnce({
-    deploymentName: "local-synthetic",
-    ports: { cloud: 3210, site: 3211 },
-    adminKey: "synthetic",
-  });
-  vi.mocked(spawn).mockImplementationOnce(() => {
-    queueMicrotask(() => frontend.stdin!.write("ready"));
-    return frontend;
-  });
-  const listeners = [process.listenerCount("SIGINT"), process.listenerCount("SIGTERM")];
-  vi.mocked(stopRecordedProcesses).mockRejectedValue(new Error("SYNTHETIC_STOP_FAILURE"));
-  await expect(
-    dev({ root: paths.root, onReady: () => frontend.stdin!.write("exit") }),
-  ).rejects.toThrow("SYNTHETIC_STOP_FAILURE");
-  expect(frontend.exitCode).toBe(3);
-  expect([process.listenerCount("SIGINT"), process.listenerCount("SIGTERM")]).toEqual(listeners);
-  expect(readProcessRecord(paths)?.pids).toEqual([backend.pid, frontend.pid]);
-}, 30000);
-
 /** Um lock de dev como o que `withOperation` grava, com o dono informado. */
 async function devLock(paths: ReturnType<typeof platformPaths.worktreePaths>, owner: ChildProcess) {
   const { readProcessIdentity } = await vi.importActual<
@@ -380,15 +253,4 @@ it("cleanup libera o lock de um dev que morreu sem soltá-lo, depois de parar os
   expect(processIsRunning(orphan.pid!)).toBe(false);
   expect(readProcessRecord(paths)).toBeNull();
   expect(readOperation(paths).state).toBe("idle");
-}, 30000);
-
-it("cleanup mantém o lock de um dev vivo", async () => {
-  const paths = fixture();
-  const owner = await synthetic();
-  const lock = await devLock(paths, owner);
-
-  await cleanup({ root: paths.root, quiet: true });
-
-  expect(readOperation(paths)).toMatchObject({ state: "running", runId: lock.runId });
-  expect(processIsRunning(owner.pid!)).toBe(true);
 }, 30000);

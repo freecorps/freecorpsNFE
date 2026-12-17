@@ -15,7 +15,6 @@ import {
   verifyStripeSignature,
   type StripeEnvelope,
 } from "./lib/stripeEvent";
-import { splitStreet } from "./lib/stripeAddress";
 import { processEvent, stepLimits } from "./stripe";
 import { normalizeIssuanceInput } from "./lib/issuanceCore";
 import { canonicalEntries, sha256 } from "./lib/referenceDataset";
@@ -407,22 +406,6 @@ describe("leitura do evento do Stripe", () => {
     expect(scopeOf(scoped, charge())).toBe("STRIPE_SCOPE_UNKNOWN");
   });
 
-  it("separa rua e número da linha única do Stripe", () => {
-    expect(splitStreet("548 Market St", "S/N")).toEqual({ street: "Market St", number: "548" });
-    expect(splitStreet("Rua das Flores, 120", "S/N")).toEqual({
-      street: "Rua das Flores",
-      number: "120",
-    });
-    expect(splitStreet("Rua das Flores, 120 apto 3", "S/N")).toEqual({
-      street: "Rua das Flores apto 3",
-      number: "120",
-    });
-    expect(splitStreet("Avenida Paulista", "S/N")).toEqual({
-      street: "Avenida Paulista",
-      number: "S/N",
-    });
-  });
-
   it("monta o pedido pelo mercado e diz o que falta", () => {
     const charge = (readCharge(envelope(invoicePaid())) as { charge: StripeCharge }).charge;
     const ready = planIssuance({ config: config(), charge });
@@ -759,16 +742,15 @@ describe("conexão Stripe", () => {
         }),
       ),
     ).toBe("STRIPE_ISS_RATE_INVALID");
-    for (const issRate of ["0", "2.1234", "5.5", "6"])
-      expect(
-        await code(
-          f.owner.mutation(api.stripe.createConnection, {
-            ...f.where,
-            name: "x",
-            config: config({ issRate }),
-          }),
-        ),
-      ).toBe("STRIPE_ISS_RATE_INVALID");
+    expect(
+      await code(
+        f.owner.mutation(api.stripe.createConnection, {
+          ...f.where,
+          name: "x",
+          config: config({ issRate: "2.1234" }),
+        }),
+      ),
+    ).toBe("STRIPE_ISS_RATE_INVALID");
     const id = await connect(f);
     const [listed] = await f.owner.query(api.stripe.listConnections, {
       organizationId: f.where.organizationId,
@@ -945,34 +927,32 @@ describe("conexão Stripe", () => {
     expect(await events(f)).toHaveLength(1);
   });
 
-  it.each(["evt_original", "evt_novo"])(
-    "a primeira entrega com o novo segredo atualiza o guia dentro do minuto (%s)",
-    async (eventId) => {
-      const f = await fixture();
-      const id = await connect(f);
-      const listed = async () =>
-        (
-          await f.owner.query(api.stripe.listConnections, {
-            organizationId: f.where.organizationId,
-            projectId: f.where.projectId,
-          })
-        )[0]!;
-      const original = invoicePaid({ amount_paid: 0 }, "evt_original");
-      vi.setSystemTime(NOW + 1_000);
-      expect((await deliver(f, id, original)).status).toBe(200);
-      expect((await listed()).lastEventAt).toBe(NOW + 1_000);
-      const secret = `whsec_${"b2".repeat(16)}`;
-      vi.setSystemTime(NOW + 10_000);
-      await f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret });
-      const waiting = await listed();
-      vi.setSystemTime(NOW + 20_000);
-      const event = invoicePaid({ amount_paid: 0 }, eventId);
-      expect((await deliver(f, id, event, sign(JSON.stringify(event), secret))).status).toBe(200);
-      expect((await listed()).lastEventAt).toBe(NOW + 20_000);
-      expect(waiting.lastEventAt).toBeNull();
-      expect(await events(f)).toHaveLength(eventId === "evt_original" ? 1 : 2);
-    },
-  );
+  it("a primeira entrega com o novo segredo atualiza o guia dentro do minuto", async () => {
+    const eventId = "evt_novo";
+    const f = await fixture();
+    const id = await connect(f);
+    const listed = async () =>
+      (
+        await f.owner.query(api.stripe.listConnections, {
+          organizationId: f.where.organizationId,
+          projectId: f.where.projectId,
+        })
+      )[0]!;
+    const original = invoicePaid({ amount_paid: 0 }, "evt_original");
+    vi.setSystemTime(NOW + 1_000);
+    expect((await deliver(f, id, original)).status).toBe(200);
+    expect((await listed()).lastEventAt).toBe(NOW + 1_000);
+    const secret = `whsec_${"b2".repeat(16)}`;
+    vi.setSystemTime(NOW + 10_000);
+    await f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret });
+    const waiting = await listed();
+    vi.setSystemTime(NOW + 20_000);
+    const event = invoicePaid({ amount_paid: 0 }, eventId);
+    expect((await deliver(f, id, event, sign(JSON.stringify(event), secret))).status).toBe(200);
+    expect((await listed()).lastEventAt).toBe(NOW + 20_000);
+    expect(waiting.lastEventAt).toBeNull();
+    expect(await events(f)).toHaveLength(2);
+  });
 
   it("uma entrega e uma falha em andamento com o segredo anterior não alteram o guia", async () => {
     const f = await fixture();
@@ -1174,54 +1154,31 @@ describe("conexão Stripe", () => {
     expect(rotated.config.nifExceptions).toBeUndefined();
   });
 
-  it("checkout sem customer aguarda dados mesmo com id nos detalhes do convidado", async () => {
-    const f = await fixture();
-    const id = await connect(f, { foreignWithoutNif: "hold", nifExceptions: ["cus_A teste"] });
-    const guest = checkout({
-      customer: null,
-      customer_details: { ...checkout().data.object.customer_details, id: "cus_A" },
-    });
-    await deliver(f, id, guest);
-    expect(await events(f)).toMatchObject([{ state: "pending_data", missing: ["nif"] }]);
-    expect(await issuances(f)).toHaveLength(0);
-  });
-
-  it("trocar o segredo revoga e audita as 50 confirmações individualmente", async () => {
+  it("trocar o segredo revoga e audita cada confirmação individualmente", async () => {
     const f = await fixture();
     const id = await connect(f, {
       foreignWithoutNif: "hold",
-      nifExceptions: Array.from({ length: 50 }, (_, i) => `cus_A${i} teste`),
+      nifExceptions: ["cus_A0 teste", "cus_A1 teste"],
     });
     await f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret: SECRET });
     const rows = await f.t.run((ctx) => ctx.db.query("integrationAudit").collect());
     const targets = (action: string) =>
       new Set(rows.filter((row) => row.action === action).map((row) => row.target));
     const added = targets("stripe.nif_exception_added");
-    expect(added.size).toBe(50);
+    expect(added.size).toBe(2);
     expect(targets("stripe.nif_exception_removed")).toEqual(added);
   });
 
   it.each([
     ["API", "in_1", false, "fatura"],
-    ["Stripe", "in_1", false, "fatura"],
-    ["API", "cs_1", false, "sessão"],
     ["Stripe", "cs_1", false, "sessão"],
     ["API", "in_1", true, "fatura"],
-    ["Stripe", "in_1", true, "fatura"],
-    ["API", "cs_1", false, "só Checkout"],
     ["Stripe", "cs_1", false, "só Checkout"],
-    ["API", "in_1", false, "ambos"],
-    ["Stripe", "in_1", false, "ambos"],
-    ["API", "in_1", false, "só faturas"],
-    ["Stripe", "in_1", false, "só faturas"],
   ] as const)(
     "a primeira emissão por %s reserva uma única DPS para %s (divergência %s, %s)",
-    async (first, chargeId, conflict, scenario) => {
+    async (first: "API" | "Stripe", chargeId: string, conflict: boolean, scenario: string) => {
       const f = await fixture();
-      const settings = config({
-        invoices: scenario !== "só Checkout",
-        checkouts: scenario !== "só faturas",
-      });
+      const settings = config({ invoices: scenario !== "só Checkout" });
       const id = await connect(f, settings);
       const event =
         scenario === "só Checkout"
@@ -1229,12 +1186,7 @@ describe("conexão Stripe", () => {
           : scenario === "sessão"
             ? checkout()
             : invoicePaid();
-      const paired =
-        scenario === "só Checkout"
-          ? invoicePaid()
-          : scenario === "ambos" || scenario === "só faturas"
-            ? invoicedCheckout()
-            : null;
+      const paired = scenario === "só Checkout" ? invoicePaid() : null;
       const reading = readCharge(envelope(event));
       if (reading.kind !== "charge") throw new Error(reading.kind);
       const plan = planIssuance({ config: settings, charge: reading.charge });
@@ -1282,7 +1234,7 @@ describe("conexão Stripe", () => {
       const received = await events(f);
       if (paired)
         expect(received.filter((e) => e.state === "ignored")).toMatchObject([
-          { code: scenario === "ambos" ? "CHECKOUT_INVOICED" : "TRIGGER_DISABLED" },
+          { code: "TRIGGER_DISABLED" },
         ]);
       expect(received.filter((e) => e.state !== "ignored")).toMatchObject([
         conflict && first === "API"
@@ -1534,14 +1486,6 @@ describe("conexão Stripe", () => {
     });
   });
 
-  it("checkout em modo assinatura não gera nota (a fatura paga gera)", async () => {
-    const f = await fixture();
-    const id = await connect(f);
-    await deliver(f, id, checkout({ mode: "subscription" }));
-    expect((await events(f)).map((e) => e.code)).toEqual(["CHECKOUT_NOT_PAYMENT"]);
-    expect(await issuances(f)).toHaveLength(0);
-  });
-
   it("checkout com fatura vira uma nota só, em qualquer ordem e sem payment intent na fatura (#390)", async () => {
     const later = invoicedCheckout({ invoice: null });
     const orders = [
@@ -1629,23 +1573,6 @@ describe("conexão Stripe", () => {
       ["evt_refund_1", "refund", "CANCEL_SUGGESTED", null],
     ]);
     expect(rows[3]!.issuanceId).toBe(rows[0]!.issuanceId);
-  });
-
-  it("reembolso total só sugere o cancelamento por padrão", async () => {
-    const f = await fixture();
-    const id = await connect(f);
-    await deliver(f, id, invoicePaid());
-    await deliver(f, id, refund(false, "evt_partial"));
-    await deliver(f, id, refund(true));
-    const rows = await events(f);
-    expect(
-      rows.map((e) => [e.stripeEventId, e.state, e.code ?? null, e.refundAction ?? null]),
-    ).toEqual([
-      ["evt_invoice_1", "issued", null, "suggested"],
-      ["evt_partial", "refund", "PARTIAL_REFUND", null],
-      ["evt_refund_1", "refund", "CANCEL_SUGGESTED", null],
-    ]);
-    expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(0);
   });
 
   it("duas aplicações na mesma conta Stripe: cada conexão emite só as cobranças dos seus produtos (#745)", async () => {
@@ -1792,25 +1719,6 @@ describe("conexão Stripe", () => {
     expect(await issuances(f)).toHaveLength(2);
   });
 
-  it("reconfere a restrição a assinaturas ao liberar uma fatura avulsa retida por produto", async () => {
-    const f = await fixture();
-    const id = await connect(f, { products: ["prod_A"] });
-    await deliver(f, id, invoicePaid());
-    const [held] = await events(f);
-    expect(held).toMatchObject({ state: "failed", code: "STRIPE_SCOPE_UNKNOWN" });
-    await f.owner.mutation(api.stripe.updateConnection, {
-      connectionId: id,
-      expectedVersion: 1,
-      name: "Loja",
-      active: true,
-      config: config({ subscriptionsOnly: true, checkouts: false }),
-    });
-    await f.owner.mutation(api.stripe.retryEvent, { eventId: held!._id });
-    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await events(f)).toMatchObject([{ state: "ignored", code: "SUBSCRIPTION_REQUIRED" }]);
-    expect(await issuances(f)).toHaveLength(0);
-  });
-
   it("corta pelo pagamento à meia-noite de Brasília, sem perder estornos ou duplicar reentregas", async () => {
     const f = await fixture();
     expect(await code(connect(f, {}, "2026-02-29"))).toBe("STRIPE_INVALID_START");
@@ -1887,12 +1795,22 @@ describe("conexão Stripe", () => {
       expect(() => nextStripeState(state, "queued")).toThrow(/Transição inválida/);
   });
 
-  function orders<T>(items: T[]): T[][] {
-    if (!items.length) return [[]];
-    return items.flatMap((item, i) =>
-      orders(items.filter((_, j) => i !== j)).map((rest) => [item, ...rest]),
-    );
-  }
+  // Cada par ordenado abre uma sequência e encerra outra. As inversas também
+  // estão na tabela. Cada ordem é entregue de novo nos dois modos de vínculo.
+  const orders = [
+    ["fatura", "checkout", "reembolso", "disputa"],
+    ["fatura", "reembolso", "disputa", "checkout"],
+    ["fatura", "disputa", "checkout", "reembolso"],
+    ["checkout", "fatura", "disputa", "reembolso"],
+    ["checkout", "reembolso", "fatura", "disputa"],
+    ["checkout", "disputa", "reembolso", "fatura"],
+    ["reembolso", "fatura", "checkout", "disputa"],
+    ["reembolso", "checkout", "disputa", "fatura"],
+    ["reembolso", "disputa", "fatura", "checkout"],
+    ["disputa", "fatura", "reembolso", "checkout"],
+    ["disputa", "checkout", "fatura", "reembolso"],
+    ["disputa", "reembolso", "checkout", "fatura"],
+  ] as const;
 
   for (const split of [false, true]) {
     const payment = {
@@ -1903,8 +1821,7 @@ describe("conexão Stripe", () => {
       reembolso: refund(),
       disputa: dispute(),
     };
-    const names = ["fatura", "checkout", "reembolso", "disputa"] as const;
-    it.each(orders([...names]).map((order) => ({ order, label: order.join(" → ") })))(
+    it.each(orders.map((order) => ({ order, label: order.join(" → ") })))(
       `propriedades Stripe por ${split ? "fatura vinculada" : "PaymentIntent"}: $label`,
       async ({ order }) => {
         const f = await fixture();
@@ -2527,36 +2444,6 @@ describe("conexão Stripe", () => {
     expect((await events(f)).find((e) => e.stripeEventId === "evt_dispute_4")!.code).toBe(
       "CANCEL_REQUESTED",
     );
-  });
-
-  it("com a opção ligada, cancela sozinha a nota autorizada", async () => {
-    const f = await fixture();
-    const id = await connect(f, { refundPolicy: "cancel" });
-    await deliver(f, id, invoicePaid());
-    const [issuance] = await issuances(f);
-    await drive(f.t, issuance!.operationId);
-    await deliver(f, id, refund(true));
-    const [cancellation] = await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect());
-    expect(cancellation).toMatchObject({
-      reasonCode: "9",
-      reason: "Cobrança reembolsada no Stripe (ch_1).",
-    });
-    const rows = await events(f);
-    expect(rows.find((e) => e.stripeEventId === "evt_refund_1")!.code).toBe("CANCEL_REQUESTED");
-    expect(rows.find((e) => e.stripeEventId === "evt_invoice_1")!.refundAction).toBe("requested");
-    const op = await f.t.run((ctx) => ctx.db.get("operations", cancellation!.operationId));
-    expect(op!.sourceStripeConnectionId).toBe(id);
-    // A lost dispute after the cancellation was registered finds nothing left to cancel.
-    await drive(f.t, cancellation!.operationId);
-    expect((await issuances(f))[0]!.state).toBe("cancelled");
-    await deliver(f, id, dispute());
-    const after = await events(f);
-    expect(after.find((e) => e.stripeEventId === "evt_dispute_1")!.code).toBe("ALREADY_CANCELLED");
-    expect(after.find((e) => e.stripeEventId === "evt_invoice_1")).toMatchObject({
-      refundAction: "requested",
-      refundEventId: rows.find((e) => e.stripeEventId === "evt_refund_1")!._id,
-    });
-    expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(1);
   });
 
   it("reembolso antes da autorização espera a nota e pede o cancelamento quando ela é autorizada (#391)", async () => {

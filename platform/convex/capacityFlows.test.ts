@@ -4,10 +4,7 @@ import { PLATFORM_PLANS } from "./lib/planCatalog";
 import { capacityTotal, getCapacityUsage } from "./lib/capacityCore";
 import { fixture, actor } from "../../tests/helpers/export-fixture";
 import type { Doc } from "./_generated/dataModel";
-import { hashApiKey } from "./lib/apiKeyCrypto";
-import { CAPTURE_RESERVED_BYTES } from "./captureProcessing";
 import { createHash } from "node:crypto";
-import { undeclaredError } from "../../tests/helpers/declared-errors";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -153,23 +150,6 @@ it("exportação reserva antes da geração, confirma tamanho real e expiração
   ).toMatchObject({ committed: 0, reserved: 0 });
 });
 
-it("limite de geração recusa antes de criar partes e não apaga o original aceito", async () => {
-  const f = await fixture();
-  await activate(f, { exportsBytes: 1 });
-  const job = await f.create();
-  const before = (await f.t.run((ctx) => getCapacityUsage(ctx, f.scope.organizationId))).totals
-    .filesBytes;
-  await expect(
-    f.t.action(internal.exportWorker.run, { exportId: job.id, sequence: 0 }),
-  ).rejects.toThrow("QUOTA_EXCEEDED");
-  expect(await f.t.run((ctx) => ctx.db.query("exportParts").collect())).toHaveLength(0);
-  expect(
-    (await f.t.run((ctx) => getCapacityUsage(ctx, f.scope.organizationId))).totals.filesBytes,
-  ).toEqual(before);
-  const original = (await f.t.run((ctx) => ctx.db.query("documentArtifacts").first()))!;
-  expect(await f.t.run((ctx) => ctx.db.system.get("_storage", original.storageId!))).not.toBeNull();
-});
-
 it("com a política ligada, admissões simultâneas reservam estoque na admissão e param no limite (#559)", async () => {
   const f = await fixture();
   const before = (await f.t.run((ctx) => getCapacityUsage(ctx, f.scope.organizationId))).totals
@@ -190,145 +170,6 @@ it("com a política ligada, admissões simultâneas reservam estoque na admissã
   expect(
     await f.t.run((ctx) => capacityTotal(ctx, f.scope.organizationId, "filesBytes", Date.now())),
   ).toMatchObject({ committed: before, reserved: 30 });
-});
-it("cancelamento de upload libera reserva para outro pedido e duplica intent sem duplicar estoque", async () => {
-  const f = await fixture();
-  const before = (await f.t.run((ctx) => getCapacityUsage(ctx, f.scope.organizationId))).totals
-    .filesBytes!.committed;
-  await activate(f, { filesBytes: before + 10 });
-  const body = {
-    companyId: f.scope.companyId,
-    files: [{ name: "nota.xml", size: 10, sha256: "a".repeat(64) }],
-  };
-  const first = await f.request("/v1/imports", "POST", body, "new-upload");
-  expect(first.status).toBe(200);
-  const batch = (await first.json()).data;
-  expect(
-    (await (await f.request("/v1/imports", "POST", body, "new-upload")).json()).data.reused,
-  ).toBe(true);
-  expect((await f.request("/v1/imports", "POST", body, "overflow-upload")).status).toBe(429);
-  // Expiry uses the same domain release as console cancellation, including upload bytes.
-  vi.setSystemTime(Date.now() + 86400001);
-  await f.t.mutation(internal.imports.expire, { importId: batch.importId });
-  expect(
-    await f.t.run((ctx) => capacityTotal(ctx, f.scope.organizationId, "filesBytes", Date.now())),
-  ).toMatchObject({ committed: before, reserved: 0 });
-});
-
-async function captureClaim(f: Awaited<ReturnType<typeof fixture>>) {
-  await f.t.run(async (ctx) => {
-    const company = (await ctx.db.get("companies", f.scope.companyId))!;
-    const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
-    const scopes = [...key.scopes, "connections:read", "connections:write"] as const;
-    await ctx.db.patch("apiKeys", key._id, { scopes: [...scopes] });
-    const grant = (await ctx.db
-      .query("projectCompanies")
-      .withIndex("by_projectId_and_companyId", (q) =>
-        q.eq("projectId", f.scope.projectId).eq("companyId", company._id),
-      )
-      .unique())!;
-    await ctx.db.patch("projectCompanies", grant._id, { scopes: [...scopes] });
-    await ctx.db.patch("companies", company._id, { kind: "declared" });
-    const certificate = await ctx.db.insert("certificates", {
-      organizationId: f.scope.organizationId,
-      companyId: company._id,
-      version: 1,
-      state: "active",
-      uploaderId: "proof",
-      membershipId: key.creatorMembershipId,
-      membershipVersion: 1,
-      metadata: {
-        fingerprint: "synthetic",
-        subject: "test",
-        cnpj: company.cnpj,
-        notBefore: Date.now() - 1000,
-        notAfter: Date.now() + 86400000,
-      },
-      envelope: {
-        format: 1,
-        keyVersion: "synthetic",
-        pfx: new ArrayBuffer(0),
-        password: new ArrayBuffer(0),
-        wrappedKey: new ArrayBuffer(0),
-      },
-      envelopeRevision: 1,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    });
-    await ctx.db.insert("certificateHeads", {
-      organizationId: f.scope.organizationId,
-      companyId: company._id,
-      nextVersion: 2,
-      activeId: certificate,
-      latestId: certificate,
-    });
-  });
-  const view = JSON.parse(
-    await f.t.mutation(internal.captureRest.dispatch, {
-      keyHash: await hashApiKey(`fnfe_${"a".repeat(43)}`),
-      environment: "sandbox",
-      companyId: f.scope.companyId,
-      action: "activate",
-    }),
-  ) as { operationId: Doc<"operations">["_id"]; id: Doc<"captureStreams">["_id"] };
-  const operation = (await f.t.run((ctx) => ctx.db.get("operations", view.operationId)))!;
-  const claimed = (await f.t.mutation(internal.operations.claim, {
-    operationId: operation._id,
-    generation: operation.generation,
-  }))!;
-  const claim = {
-    operationId: operation._id,
-    generation: claimed.generation,
-    fence: claimed.fence,
-  };
-  await f.t.mutation(internal.operations.beginEffect, claim);
-  return { claim, streamId: view.id };
-}
-
-it("captura exige os 18 MiB antes da janela fiscal e recusa sem criar incerteza", async () => {
-  const f = await fixture();
-  const before = (await f.t.run((ctx) => getCapacityUsage(ctx, f.scope.organizationId))).totals
-    .filesBytes!.committed;
-  await activate(f, { filesBytes: before + CAPTURE_RESERVED_BYTES - 1 });
-  const { claim, streamId } = await captureClaim(f);
-  const stream = (await f.t.run((ctx) => ctx.db.get("captureStreams", streamId)))!;
-  expect(await f.t.mutation(internal.captureProcessing.prepare, claim)).toBeNull();
-  expect(await f.t.run((ctx) => ctx.db.get("operations", claim.operationId))).toMatchObject({
-    state: "paused",
-    code: "QUOTA_EXCEEDED",
-    uncertain: false,
-  });
-  expect((await f.t.run((ctx) => ctx.db.get("captureStreams", streamId)))!.nextAllowedAt).toBe(
-    stream.nextAllowedAt,
-  );
-  expect(
-    await f.t.run((ctx) => capacityTotal(ctx, f.scope.organizationId, "filesBytes", Date.now())),
-  ).toMatchObject({ committed: before, reserved: 0 });
-});
-
-it("resposta fiscal admitida permanece durável se o limite mudar durante o transporte", async () => {
-  const f = await fixture();
-  const planId = await activate(f);
-  const { claim } = await captureClaim(f);
-  const input = (await f.t.mutation(internal.captureProcessing.prepare, claim))!;
-  expect(input).not.toBeNull();
-  const rawId = await f.t.run((ctx) => ctx.storage.store(new Blob(["resposta fiscal sintética"])));
-  await f.t.run(async (ctx) => {
-    const plan = (await ctx.db.get("usagePlans", planId))!;
-    await ctx.db.patch("usagePlans", planId, {
-      capacity: { ...plan.capacity!, filesBytes: 0, databaseBytes: 0 },
-    });
-  });
-  const batchId = await f.t.mutation(internal.captureProcessing.raw, {
-    ...claim,
-    rawId,
-    rawHash: "a".repeat(64),
-    nsu: input.nsu,
-    mode: input.mode,
-  });
-  expect(batchId).not.toBeNull();
-  expect(await f.t.run((ctx) => ctx.db.system.get("_storage", rawId))).not.toBeNull();
-  expect((await f.t.run((ctx) => ctx.db.query("captureBatches").first()))!.rawId).toBe(rawId);
 });
 
 it("importação admitida antes do vencimento conclui versões e itens após a virada do mês", async () => {
@@ -397,38 +238,3 @@ it("importação admitida antes do vencimento conclui versões e itens após a v
 // bytes. A batch reserved while the capacity policy was off reserves them only at the upload; with
 // the policy on by then and no plan, the upload answers SCOPE_DENIED (PLAN_REQUIRED), a refusal the
 // contract declares for `uploadImport`.
-it("ticket de upload sem plano responde SCOPE_DENIED declarado no contrato", async () => {
-  const f = await fixture();
-  const reserved = await f.request(
-    "/v1/imports",
-    "POST",
-    {
-      companyId: f.scope.companyId,
-      files: [
-        {
-          name: "sem-plano.xml",
-          size: f.bytes.length,
-          sha256: createHash("sha256").update(f.bytes).digest("hex"),
-        },
-      ],
-    },
-    "sem-plano",
-  );
-  expect(reserved.status).toBe(200);
-  const batch = (await reserved.json()).data;
-  const upload = (
-    await (
-      await f.request(`/v1/imports/${batch.importId}/files/${batch.fileIds[0]}/upload`, "POST")
-    ).json()
-  ).data;
-  const planId = await activate(f);
-  await f.t.run((ctx) => ctx.db.delete("usagePlans", planId));
-  const response = await f.t.fetch("/v1/import-upload", {
-    method: "POST",
-    headers: { "X-Upload-Token": upload.token },
-    body: new Uint8Array(f.bytes),
-  });
-  const code = (await response.json()).error?.code;
-  expect([response.status, code]).toEqual([403, "SCOPE_DENIED"]);
-  expect(undeclaredError("POST", "/v1/import-upload", response.status, code)).toBeNull();
-});

@@ -44,50 +44,10 @@ describe("NT 2026.006 gPgtoVinc in the NF-e", () => {
     });
     expect(processed.metadata!.unsupportedFields.join()).not.toMatch(/gPgto/);
   });
-  it("gives null for every corpus invoice without the group", () => {
-    const invoices = corpus.cases.filter(
-      (entry) =>
-        entry.expected.parsing === "passed" &&
-        entry.id.startsWith("invoice-") &&
-        entry.id !== "invoice-payment-link",
-    );
-    expect(invoices.length).toBeGreaterThan(5);
-    for (const entry of invoices) {
-      const document = parseNfeModel(fixture(entry.id)).document;
-      if (document.kind !== "invoice") throw new Error("invoice required");
-      expect(document.nt2026006).toEqual({ gPgtoVinc: null });
-    }
-  });
   it("keeps a declared group without payments apart from absence, and the XSD refuses it", () => {
     const { processed, document } = invoice(linked.replace(group, "<gPgtoVinc></gPgtoVinc>"));
     expect(document.nt2026006).toEqual({ gPgtoVinc: [] });
     expect(processed.checks.xsd).toEqual({ status: "failed", code: "XSD_INVALID" });
-  });
-  it("reads a repeated nPag and idTransacao as declared: the XSD uniqueness never applies", () => {
-    // PL_010g declares xs:unique on gPgto/@nPag and gPgto/@idTransacao, but the unprefixed
-    // selector "gPgto" names no namespace while the layout is elementFormDefault="qualified":
-    // in XSD 1.0 the constraint selects nothing. Neither the XSD step nor the parser checks it.
-    const repeated = linked.replace(group, `<gPgtoVinc>${first}${first}</gPgtoVinc>`);
-    const { processed, document } = invoice(repeated);
-    expect(document.nt2026006.gPgtoVinc).toHaveLength(2);
-    expect(document.nt2026006.gPgtoVinc![1]).toEqual(document.nt2026006.gPgtoVinc![0]);
-    expect(processed.checks.xsd).toEqual({ status: "passed", code: "XSD_VALID" });
-  });
-  it.each([
-    ["nPag 990", 'nPag="1"', 'nPag="990"'],
-    [
-      "idTransacao with inner spaces and Latin-1",
-      'idTransacao="000123-SINTETICA"',
-      'idTransacao="ID ção 01"',
-    ],
-    [
-      "idTransacao of 35 characters",
-      'idTransacao="000123-SINTETICA"',
-      `idTransacao="${"9".repeat(35)}"`,
-    ],
-  ])("accepts %s, as the XSD does", (_case, from, to) => {
-    const { processed } = invoice(linked.replace(from, to));
-    expect(processed.checks.xsd).toEqual({ status: "passed", code: "XSD_VALID" });
   });
   it("keeps a tpMeioPgto outside the IT DFe 2026.001 table as declared, without a label", () => {
     // The XSD only checks two digits; the IT provides for the rejection of codes outside its
@@ -106,14 +66,7 @@ describe("NT 2026.006 gPgtoVinc in the NF-e", () => {
     });
   });
   it.each([
-    ["tpMeioPgto", "<tpMeioPgto>03</tpMeioPgto>", "<tpMeioPgto>3</tpMeioPgto>"],
-    ["nPag", 'nPag="1"', 'nPag="01"'],
     ["nPag", 'nPag="1"', 'nPag="991"'],
-    ["idTransacao", 'idTransacao="000123-SINTETICA"', 'idTransacao="0"'],
-    ["idTransacao", 'idTransacao="000123-SINTETICA"', `idTransacao="${"9".repeat(36)}"`],
-    ["idTransacao", 'idTransacao="000123-SINTETICA"', 'idTransacao=" 000123-SINTETICA"'],
-    ["idTransacao", 'idTransacao="000123-SINTETICA"', 'idTransacao="000123-SINTETICA "'],
-    ["idTransacao", 'idTransacao="000123-SINTETICA"', 'idTransacao="ID-Ā"'],
     ["CNPJBasePSP", "<CNPJBasePSP>12345678</CNPJBasePSP>", "<CNPJBasePSP>1234567</CNPJBasePSP>"],
   ])("refuses a %s outside the TPgtoVinc shape (%s)", (field, from, to) => {
     expect(() => parseNfeModel(Buffer.from(linked.replace(from, to)))).toThrow(

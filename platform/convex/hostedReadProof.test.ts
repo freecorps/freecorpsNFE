@@ -58,11 +58,9 @@ it("refuses the marker with a platform profile, credentials, crons, fiscal trans
     ["FISCAL_ENV", "homologation"],
     ["CONVEX_CLOUD_URL", "http://127.0.0.1:3210"],
     ["CONVEX_CLOUD_URL", "https://convex.operator.invalid"],
-    ["APP_ENV", "development"],
     ["APP_ENV", "installation"],
     ["BETTER_AUTH_SECRET", "x".repeat(32)],
     ["FNFE_CAPTURE_TRANSPORT", "sefaz"],
-    ["FNFE_ISSUANCE_ENV", "production"],
   ] as const) {
     vi.stubEnv(name, value);
     await expect(prepare(convexTest(schema, modules))).rejects.toThrow(

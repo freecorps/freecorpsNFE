@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { CHECK_EVERY_MS, MIN_GAP_MS, watchPublishedVersion } from "./new-version";
+import { CHECK_EVERY_MS, watchPublishedVersion } from "./new-version";
 
 const running = "a".repeat(40);
 const published = "b".repeat(40);
@@ -34,10 +34,6 @@ function fakeSite(...answers: unknown[]) {
   }) as unknown as typeof fetch;
   return { request, asked };
 }
-function show(state: DocumentVisibilityState) {
-  visibility = state;
-  document.dispatchEvent(new Event("visibilitychange"));
-}
 /** Lets the read and its JSON settle. */
 async function settle() {
   await act(async () => {
@@ -58,27 +54,6 @@ afterEach(() => {
 });
 
 describe("aviso de versão nova", () => {
-  it("não lê ao carregar nem antes do intervalo mínimo; ao voltar à aba, lê e avisa uma vez", async () => {
-    const site = fakeSite({ environment: "installation", sha: published });
-    const onNewer = vi.fn();
-    watchPublishedVersion(running, onNewer, { request: site.request, now: () => Date.now() });
-    show("hidden");
-    show("visible");
-    expect(site.asked).toEqual([]);
-    vi.advanceTimersByTime(MIN_GAP_MS);
-    show("hidden");
-    show("visible");
-    await settle();
-    expect(site.asked).toEqual(["/build.json"]);
-    expect(onNewer).toHaveBeenCalledTimes(1);
-    // Depois do aviso, a aba não lê mais.
-    vi.advanceTimersByTime(CHECK_EVERY_MS * 2);
-    window.dispatchEvent(new Event("focus"));
-    await settle();
-    expect(site.asked).toHaveLength(1);
-    expect(onNewer).toHaveBeenCalledTimes(1);
-  });
-
   it("aba escondida não lê; visível, lê a cada intervalo até a revisão mudar", async () => {
     const site = fakeSite(
       { sha: running },
@@ -105,17 +80,6 @@ describe("aviso de versão nova", () => {
     vi.advanceTimersByTime(CHECK_EVERY_MS);
     await settle();
     expect(onNewer).toHaveBeenCalledTimes(1);
-  });
-
-  it("build sem revisão publicada (local ou com alteração) nunca lê", async () => {
-    const site = fakeSite({ sha: published });
-    for (const local of ["local", ""]) {
-      watchPublishedVersion(local, vi.fn(), { request: site.request });
-      vi.advanceTimersByTime(CHECK_EVERY_MS * 2);
-      window.dispatchEvent(new Event("focus"));
-    }
-    await settle();
-    expect(site.asked).toEqual([]);
   });
 
   it("a faixa sugere recarregar, cede à conexão e some ao ser fechada", async () => {

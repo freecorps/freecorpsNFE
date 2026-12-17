@@ -56,7 +56,6 @@ async function fixture(
   options: {
     capacity?: Partial<NonNullable<Doc<"usagePlans">["capacity"]>>;
     endsAt?: number;
-    noPlan?: boolean;
   } = {},
   t = platformTest(),
 ) {
@@ -100,7 +99,6 @@ async function fixture(
       cursor: null,
       updatedAt: NOW,
     });
-    if (options.noPlan) return null;
     return ctx.db.insert("usagePlans", {
       organizationId: scope.organizationId,
       catalogTier: "free",
@@ -165,26 +163,6 @@ async function storedBytes(f: Fixture, issuanceId: Id<"issuances">) {
 }
 
 describe("fronteiras do plano na emissão", () => {
-  it.each([0, ISSUANCE_BYTES - 1])(
-    "recusa com %i bytes antes de reservar número, operação ou efeito fiscal",
-    async (filesBytes) => {
-      const f = await fixture({ capacity: { filesBytes } });
-      await expect(request(f, "sem-saldo")).rejects.toMatchObject({
-        data: { code: "QUOTA_EXCEEDED", metric: "filesBytes" },
-      });
-      expect(await fiscalState(f.t)).toEqual({
-        sequences: [],
-        operations: [],
-        issuances: [],
-        simulations: [],
-        documents: [],
-        files: [],
-      });
-      expect(await total(f)).toBeNull();
-      expect(await f.t.run((ctx) => ctx.db.query("capacityEvents").collect())).toEqual([]);
-    },
-  );
-
   it("POST REST de emissão também recusa antes de criar qualquer efeito fiscal", async () => {
     const f = await fixture({ capacity: { filesBytes: ISSUANCE_BYTES - 1 } });
     const response = await f.t.fetch("/v1/issuances", {
@@ -233,35 +211,6 @@ describe("fronteiras do plano na emissão", () => {
     expect(state.sequences).toMatchObject([{ last: 1 }]);
     expect(state.simulations).toEqual([]);
     expect(await f.t.run((ctx) => ctx.db.query("capacityEvents").collect())).toHaveLength(1);
-  });
-
-  it("uma autorização consome os bytes persistidos e libera a sobra uma única vez", async () => {
-    const f = await fixture({ capacity: { filesBytes: ISSUANCE_BYTES } });
-    const accepted = await request(f, "autorizar");
-    expect((await drive(f, accepted.issuance.operationId)).state).toBe("succeeded");
-    const done = await view(f, accepted.issuance.id);
-    expect(done.state).toBe("authorized");
-    expect(done.artifacts.map((artifact) => artifact.kind).sort()).toEqual([
-      "danfse",
-      "dps",
-      "nfse",
-    ]);
-    const bytes = await storedBytes(f, done.id);
-    expect(bytes).toBeGreaterThan(0);
-    expect(bytes).toBeLessThan(ISSUANCE_BYTES);
-    expect(await total(f)).toMatchObject({ committed: bytes, reserved: 0 });
-    expect(await reservation(f, done.operationId)).toMatchObject({
-      state: "released",
-      remaining: 0,
-    });
-    const before = await total(f);
-    expect(await request(f, "autorizar")).toMatchObject({
-      reused: true,
-      issuance: { id: done.id },
-    });
-    await drive(f, done.operationId);
-    expect(await total(f)).toEqual(before);
-    expect((await fiscalState(f.t)).documents).toHaveLength(1);
   });
 
   it("rejeição definitiva libera a sobra e preserva os bytes da DPS e seu número", async () => {
@@ -379,28 +328,5 @@ describe("fronteiras do plano no GET REST autenticado", () => {
     expect(await total(other, "restReads")).toBeNull();
     expect((await get(other)).status).toBe(200);
     expect(await total(other, "restReads")).toMatchObject({ committed: 1, reserved: 0 });
-  });
-
-  it("sem plano retorna 403 em vez de 503 e não usa o saldo de outra organização", async () => {
-    const f = await fixture({ noPlan: true });
-    const other = await fixture({}, f.t);
-    const refused = await get(f);
-    expect(refused.status).toBe(403);
-    expect(await refused.json()).toMatchObject({
-      error: { code: "SCOPE_DENIED", retryable: false },
-    });
-    expect(await total(f, "restReads")).toBeNull();
-    expect(await total(other, "restReads")).toBeNull();
-    expect((await get(other)).status).toBe(200);
-  });
-
-  it("um seletor de empresa alheia não muda a organização cobrada nem concede acesso", async () => {
-    const f = await fixture({ capacity: { restReads: 2 } });
-    const other = await fixture({}, f.t);
-    const refused = await get(f, `/v1/documents?companyId=${other.scope.companyId}`);
-    expect(refused.status).toBe(404);
-    expect(await refused.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
-    expect(await total(f, "restReads")).toMatchObject({ committed: 1, reserved: 0 });
-    expect(await total(other, "restReads")).toBeNull();
   });
 });

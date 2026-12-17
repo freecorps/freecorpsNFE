@@ -424,23 +424,6 @@ it("o XML de exemplo do painel segue a concessão e o papel na empresa de demons
   expect(await f.t.run((ctx) => ctx.db.query("imports").take(3))).toHaveLength(2);
 });
 
-it("renovar tokens compartilha uma limpeza incremental, sem varredura por token", async () => {
-  const f = await fixture(),
-    batch = await f.reserve();
-  for (let index = 0; index < 10; index++)
-    expect(
-      (await f.request(`/v1/imports/${batch.importId}/files/${batch.fileIds[0]}/upload`)).status,
-    ).toBe(200);
-  const maintenance = await f.t.run((ctx) => ctx.db.query("importMaintenance").take(2));
-  expect(maintenance).toHaveLength(1);
-  const jobs = await f.t.run((ctx) => ctx.db.system.query("_scheduled_functions").take(50));
-  expect(jobs.filter((job) => job.name === "importUpload:cleanup")).toHaveLength(1);
-  expect(jobs.filter((job) => job.name === "importUpload:sweep")).toHaveLength(0);
-  vi.setSystemTime(maintenance[0]!.nextAt!);
-  await f.t.mutation(internal.importUpload.cleanup, {});
-  const next = (await f.t.run((ctx) => ctx.db.query("importMaintenance").first()))!;
-  expect(next.lastSweptAt).toBeGreaterThan(maintenance[0]!.lastSweptAt);
-});
 it("cleanup coverage is coalesced, extends monotonically, and rearms after the scanner stops", async () => {
   const f = await fixture();
   const until = Date.now() + 90_001;

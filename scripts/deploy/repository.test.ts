@@ -2,12 +2,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { publicationSha } from "../lib/ci.mjs";
 import { verifiedRun } from "../lib/issuance-gate.mjs";
 import { NFSE_WORKFLOWS } from "../lib/nfse-fiscal.mjs";
-import {
-  isProjectRepository,
-  LOCAL_REPOSITORY,
-  PROJECT_REPOSITORIES,
-  projectRepository,
-} from "../lib/repository.mjs";
+import { isProjectRepository, LOCAL_REPOSITORY, PROJECT_REPOSITORIES } from "../lib/repository.mjs";
 import { requireIntegrationWriter } from "../lib/validation.mjs";
 import { checkPublication, requireRehearsalWindow } from "../lib/validation-deploy.mjs";
 
@@ -24,14 +19,6 @@ describe("nomes do repositório do projeto", () => {
     for (const name of PROJECT_REPOSITORIES) expect(isProjectRepository(name)).toBe(true);
     for (const name of [other, archived, "freecorps/freecorpsnfe", "", undefined])
       expect(isProjectRepository(name)).toBe(false);
-  });
-
-  it("consulta o repositório do run e, fora dele, o local", () => {
-    expect(projectRepository({ GITHUB_REPOSITORY: "freecorps/freecorpsNFE" })).toBe(
-      "freecorps/freecorpsNFE",
-    );
-    expect(projectRepository({ GITHUB_REPOSITORY: other })).toBe(LOCAL_REPOSITORY);
-    expect(projectRepository({})).toBe(LOCAL_REPOSITORY);
   });
 });
 

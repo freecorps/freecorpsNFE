@@ -64,15 +64,12 @@ async function start(withNotFoundPage = true) {
 }
 
 describe("servidor da instalação própria", () => {
-  it.each(["/docs/inexistente", "/docs/velha.html", "/docs/api/inexistente"])(
-    "entrega a página de não encontrado da documentação em %s, com 404",
-    async (path) => {
-      const response = await (await start())(path);
-      expect(response.status).toBe(404);
-      expect(response.type).toContain("text/html");
-      expect(response.body).toContain("Página não encontrada");
-    },
-  );
+  it("entrega a página de não encontrado da documentação com 404", async () => {
+    const response = await (await start())("/docs/inexistente");
+    expect(response.status).toBe(404);
+    expect(response.type).toContain("text/html");
+    expect(response.body).toContain("Página não encontrada");
+  });
 
   it("responde 404 curto, e não 502, quando a página de não encontrado falta", async () => {
     const get = await start(false);

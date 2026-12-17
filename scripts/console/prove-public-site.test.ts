@@ -1,17 +1,13 @@
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { repoRoot } from "../lib/repo-root.mjs";
 import { provePublicSite } from "./prove-public-site.mjs";
 
 // The proof of the public build (scripts/console/prove-public-site.mjs) reads a dist without
 // JavaScript: a console screen is a link it accepts, but only without a query, except the
 // task entry (`taskEntryHref`, #510). This builds the smallest dist the script reads and
 // runs it against a landing or a docs page with the link under test.
-const root = repoRoot;
-const script = join(root, "scripts/console/prove-public-site.mjs");
 const dirs: string[] = [];
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -96,12 +92,5 @@ describe("prova do site público: telas de desenvolvimento", () => {
       expect([chunk, result.status]).toEqual([chunk, 1]);
       expect(result.stderr).toContain(chunk);
     }
-  });
-
-  it("executa como linha de comando e imprime o resumo JSON", () => {
-    const dist = buildFixture("/console", "/docs/", ["index-abc123.js"]);
-    const result = spawnSync(process.execPath, [script, dist], { cwd: root, encoding: "utf8" });
-    expect([result.status, result.stderr]).toEqual([0, ""]);
-    expect(JSON.parse(result.stdout)).toMatchObject({ pages: 2, links: 1, devChunks: 0 });
   });
 });

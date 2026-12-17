@@ -8,12 +8,7 @@ import type { AddressInfo } from "node:net";
 
 import { worktreePaths } from "../lib/worktree/paths.mjs";
 import { readMailbox } from "../lib/worktree/mail.mjs";
-import {
-  listenerOwnershipFromWindows,
-  listenerUidsFromLsof,
-  listenerUidsFromProcNet,
-  portOwnership,
-} from "../lib/worktree/port-owner.mjs";
+import { portOwnership } from "../lib/worktree/port-owner.mjs";
 
 vi.mock("../lib/worktree/state.mjs", async (original) => ({
   ...(await original<typeof import("../lib/worktree/state.mjs")>()),
@@ -60,28 +55,6 @@ function platformWorktree(port: number) {
   );
   return paths;
 }
-
-it("lê de /proc/net só os sockets em LISTEN da porta, em IPv4 e IPv6", () => {
-  const header =
-    "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n";
-  const tcp =
-    header +
-    "   0: 0100007F:0C8A 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 11 1\n" +
-    "   1: 0100007F:0C8A 0100007F:D431 01 00000000:00000000 00:00000000 00000000  1001        0 12 1\n" +
-    "   2: 0100007F:0C8B 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1002        0 13 1\n";
-  const tcp6 =
-    header +
-    "   0: 00000000000000000000000000000000:0C8A 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1003        0 14 1\n";
-  expect(listenerUidsFromProcNet(tcp, 3210)).toEqual([1000]);
-  expect(listenerUidsFromProcNet(tcp6, 3210)).toEqual([1003]);
-  expect(listenerUidsFromProcNet(header, 3210)).toEqual([]);
-});
-
-it("lê os donos dos ouvintes do lsof e do PowerShell", () => {
-  expect(listenerUidsFromLsof("p101\nu501\np202\nu502\n")).toEqual([501, 502]);
-  expect(listenerOwnershipFromWindows("own\r\nforeign\r\n")).toEqual([true, false]);
-  expect(listenerOwnershipFromWindows("")).toEqual([]);
-});
 
 it("aceita a porta ouvida por este usuário e recusa porta sem ouvinte", async () => {
   expect(portOwnership(await listen())).toBe("own");

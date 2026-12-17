@@ -814,7 +814,6 @@ export const gitleaksAllowlist = [
   ["platform/convex/httpSurface.test.ts", "stripe-access-token", 1, "rk_test sintético"],
   ["platform/convex/lib/captureGap.test.ts", "generic-api-key", 1, "Segredo de webhook sintético"],
   ["platform/convex/issuanceRest.test.ts", "generic-api-key", 1, "Chave de idempotência do teste"],
-  ["packages/sdk/index.test.ts", "generic-api-key", 1, "SHA-256 do OpenAPI publicado"],
 ].map(([path, rule, count, reason]) => ({ path, rule, count, reason }));
 
 /**

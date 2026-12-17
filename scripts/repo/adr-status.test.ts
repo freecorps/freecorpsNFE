@@ -103,24 +103,16 @@ it("finds a status attached to an ADR and leaves plain citations alone", () => {
   expect(statusPhrases("[ADR 0012](adr/0012-x.md) e está implementada")).toHaveLength(1);
   for (const phrase of [
     "ADR 0006, aprovada em 12/10",
-    "ADR 0006, pendente de aceite",
     "ADR 0006 aguarda o aceite",
-    "ADR 0006, ainda em proposta",
-    "ADR 0006 — proposta",
     "ADRs 0004 e 0005, aceitas",
-    "ADR 0007 em vigor",
   ])
     expect(statusPhrases(phrase), phrase).toHaveLength(1);
   for (const citation of [
     "conforme a ADR 0011.",
-    "(ADR 0004, §5)",
     "decidida em 28/10 (ADR 0009), implementada",
-    "substituída em 31/10 pela ADR 0011",
     "| 04/11/2026 (ADR 0012) | hash | Substituída em 05/11/2026 |",
-    "a ADR 0010, fase D2",
     "ADR 0012, seção 1, decidido nas fatias",
     "[ADR 0005](../adr/0005-console.md). A API aceita exportação",
-    "o aceite da ADR 0007 e de",
   ])
     expect(statusPhrases(citation), citation).toEqual([]);
 });

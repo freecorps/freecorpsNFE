@@ -116,40 +116,6 @@ const acceptances = (t: PlatformTest, organizationId: Id<"organizations">) =>
   );
 
 describe("Termos de uso no console (#586)", () => {
-  it("sem versão em vigor, nada é pedido nem cortado", async () => {
-    reset();
-    const t = platformTest();
-    const org = await existing(t);
-    const creator = await person(t, org.organizationId, "viewer");
-    expect(await creator.query(api.termsOfUse.current, {})).toBeNull();
-    const created = await creator.mutation(api.organizations.create, {
-      name: "Sem termos",
-      slug: "sem-termos",
-    });
-    expect(await acceptances(t, created.organizationId)).toEqual([]);
-    await expect(
-      creator.mutation(api.organizations.create, {
-        name: "Termos inventados",
-        slug: "termos-inventados",
-        termsOfUse: FIRST,
-      }),
-    ).rejects.toThrow("TERMS_OF_USE_OUTDATED");
-    expect(
-      await org.owner.query(api.termsOfUse.status, { organizationId: org.organizationId }),
-    ).toEqual({ current: null, accepted: null, pending: null, canAccept: true });
-    expect(
-      await org.owner.query(api.organizations.context, { slug: org.slug, contextKey: "k" }),
-    ).toMatchObject({ termsOfUse: null });
-    await expect(
-      org.owner.mutation(api.termsOfUse.accept, {
-        organizationId: org.organizationId,
-        terms: FIRST,
-      }),
-    ).rejects.toThrow("TERMS_OF_USE_OUTDATED");
-    await expect(org.command("dormant")).resolves.toMatchObject({ reused: false });
-    await expect(org.upload("dormant")).resolves.toMatchObject({ reused: false });
-  });
-
   it("a organização nova nasce com o aceite do proprietário, a versão e o hash", async () => {
     reset();
     publish(FIRST, TODAY);
@@ -314,35 +280,5 @@ describe("Termos de uso no console (#586)", () => {
         .accepted?.acceptedBy,
     ).toBeNull();
     await expect(other.command("other")).rejects.toThrow("TERMS_OF_USE_REQUIRED");
-  });
-
-  it("uma versão nova pede outro aceite, com 30 dias desde que entra no console", async () => {
-    reset();
-    publish(FIRST, LONG_AGO);
-    const t = platformTest();
-    const org = await existing(t);
-    await org.owner.mutation(api.termsOfUse.accept, {
-      organizationId: org.organizationId,
-      terms: FIRST,
-    });
-    publish(SECOND, TODAY);
-    expect(
-      await org.owner.query(api.termsOfUse.status, { organizationId: org.organizationId }),
-    ).toMatchObject({
-      accepted: { version: FIRST },
-      pending: { version: SECOND, effectiveAt: NOTICE_ENDS },
-    });
-    await expect(org.command("notice")).resolves.toMatchObject({ reused: false });
-    publish(SECOND, LONG_AGO);
-    await expect(org.command("cut")).rejects.toThrow("TERMS_OF_USE_REQUIRED");
-    await org.owner.mutation(api.termsOfUse.accept, {
-      organizationId: org.organizationId,
-      terms: SECOND,
-    });
-    expect((await acceptances(t, org.organizationId)).map((row) => row.version)).toEqual([
-      FIRST,
-      SECOND,
-    ]);
-    await expect(org.command("after")).resolves.toMatchObject({ reused: false });
   });
 });

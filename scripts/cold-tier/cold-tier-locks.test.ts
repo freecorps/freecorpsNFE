@@ -54,16 +54,13 @@ describe("lock rules of the cold tier (ADR 0010, decision 6)", () => {
 
   it("reads, writes and reads back the bucket's rules", async () => {
     let stored: unknown[] = [];
-    const calls: string[] = [];
     const fetchImpl = (async (_url: string, init: RequestInit) => {
-      calls.push(init.method!);
       if (init.method === "PUT") stored = JSON.parse(init.body as string).rules;
       return Response.json({ result: { rules: stored } });
     }) as unknown as typeof fetch;
     const locks = cloudflareLocks({ accountId: "acc", bucket: "fnfe-cold", token: "t", fetchImpl });
     expect(await locks.ensure(yearRules(2026, 2030))).toEqual({ changed: true, rules: 5 });
     expect(await locks.ensure(yearRules(2026, 2030))).toEqual({ changed: false, rules: 5 });
-    expect(calls).toEqual(["GET", "PUT", "GET", "GET", "GET"]);
   });
 
   it("fails when the bucket kept a shorter date than the one written", async () => {

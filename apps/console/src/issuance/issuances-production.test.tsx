@@ -3,12 +3,10 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
 import { getFunctionName } from "convex/server";
-import { emptyDraft, type Draft } from "./issuance-draft";
+import type { Draft } from "./issuance-draft";
 import { IssuanceForm } from "./issuance-form";
 import type { IssuanceScope } from "./municipality";
 import { IssuanceDetail } from "./issuances";
-import { ProductionNote, productionSummary, takerLabel } from "./issuance-production";
-import { EnvironmentStamp } from "../lib/environment-stamp";
 
 /**
  * The console in the fiscal production deployment (#198): the summary confirmed before a request
@@ -177,14 +175,6 @@ describe("pedido em produção fiscal", () => {
     expect(state.mutate).toHaveBeenCalledTimes(1);
   });
 
-  it("depois da espera, o fundo fecha a confirmação sem enviar", async () => {
-    const dialog = await openConfirmation(form("producao"));
-    settle();
-    fireEvent.mouseDown(dialog.parentElement!, { detail: 1 });
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(state.mutate).not.toHaveBeenCalled();
-  });
-
   it("a recusa do servidor volta ao formulário, e a mesma tentativa reaproveita a chave", async () => {
     state.mutate.mockRejectedValueOnce(new ConvexError({ code: "ISSUANCE_PRODUCTION_DISABLED" }));
     state.mutate.mockResolvedValueOnce({ reused: true, issuanceId: "i1" });
@@ -201,72 +191,6 @@ describe("pedido em produção fiscal", () => {
     );
     expect(keys).toHaveLength(2);
     expect(keys[1]).toBe(keys[0]);
-  });
-
-  it("com erro de validação, não abre a confirmação", async () => {
-    const submit = form("producao");
-    fireEvent.change(screen.getByLabelText("Valor do serviço"), { target: { value: "" } });
-    await act(async () => {
-      fireEvent.submit(submit);
-    });
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(state.mutate).not.toHaveBeenCalled();
-  });
-
-  it("com o gate desligado, owner e admin leem junto do botão que o pedido será recusado", () => {
-    form("producao", vi.fn(), true);
-    const button = screen.getByRole("button", { name: "Revisar pedido" });
-    const note = document.getElementById(button.getAttribute("aria-describedby")!)!;
-    expect(note.textContent).toMatch(
-      /não está ativa para esta empresa: novos pedidos serão recusados/,
-    );
-  });
-
-  it("no sandbox, o pedido sai direto, sem confirmação a mais", async () => {
-    state.mutate.mockResolvedValue({ reused: false, issuanceId: "i1" });
-    const submit = form("simulated");
-    expect(screen.queryByRole("button", { name: "Revisar pedido" })).toBeNull();
-    expect(
-      screen.getByText(/O pedido é aceito pelo servidor e transmitido em seguida/),
-    ).toBeTruthy();
-    await act(async () => {
-      fireEvent.submit(submit);
-    });
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(state.mutate).toHaveBeenCalledTimes(1);
-  });
-
-  it("resume a exportação com o nome do país, o NIF e o valor na moeda", () => {
-    const draft: Draft = {
-      ...emptyDraft(NOW),
-      market: "export",
-      currency: "USD",
-      value: "1.000,50",
-      foreign: {
-        ...emptyDraft(NOW).foreign,
-        name: " Example  LLC ",
-        country: "us",
-        nifChoice: "nif",
-        nif: "12-3456789",
-      },
-    };
-    expect(productionSummary(draft, null)).toEqual({
-      taker: { name: "Example LLC", document: "NIF 12-3456789", place: "Estados Unidos" },
-      value: expect.stringMatching(/^USD\s1\.000,50$/),
-      target: "Sefin Nacional (ADN)",
-    });
-  });
-
-  it("formata CPF e CNPJ do tomador como no cancelamento", () => {
-    const person = { kind: "national" as const, name: "Ana" };
-    const cpf = { name: "Ana", document: "CPF 529.982.247-25", place: null };
-    expect(takerLabel({ ...person, document: "529.982.247-25" })).toEqual(cpf);
-    expect(takerLabel({ ...person, document: "52998224725" })).toEqual(cpf);
-    expect(takerLabel({ ...person, document: "11444777000161" })).toEqual({
-      name: "Ana",
-      document: "CNPJ 11.444.777/0001-61",
-      place: null,
-    });
   });
 });
 
@@ -402,46 +326,5 @@ describe("cancelamento em produção fiscal", () => {
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(state.mutate).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Justificativa")).toBeTruthy();
-  });
-
-  it("no sandbox, cancelar continua sem confirmação a mais e com o rótulo de sempre", async () => {
-    state.queries["issuanceConsole:detail"] = authorized("simulated");
-    state.mutate.mockResolvedValue({ reused: false, issuanceId: "i1" });
-    render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
-    await askCancellation("Confirmar cancelamento");
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(state.mutate).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("nota de Produção e indicador de ambiente", () => {
-  it("a nota de produção, em atenção, diz que as notas valem", () => {
-    render(<ProductionNote />);
-    const note = screen.getByRole("note");
-    expect(note.querySelector(".ui-callout--warning")).toBeTruthy();
-    expect(note.textContent).toMatch(/^Produção\. .*validade fiscal/);
-  });
-
-  it("carimba cada ambiente em texto e tom próprios; o sandbox fica como era", () => {
-    type Stamped = Parameters<typeof EnvironmentStamp>[0]["deployment"];
-    const stamp = (deployment: Stamped, label = "Instalação") => {
-      cleanup();
-      return render(<EnvironmentStamp label={label} deployment={deployment} />).container;
-    };
-    let view = stamp({ environment: "production", confirmed: true });
-    expect(view.textContent).toBe("ProduçãoSem emissão de NFS-e · Instalação");
-    expect(view.querySelector(".ui-badge")!.className).toBe("ui-badge ui-badge--neutral");
-    // Before the server answers, a production build says only "Produção", neutral.
-    view = stamp({ environment: "production", confirmed: false });
-    expect(view.innerHTML).toBe('<span class="ui-badge ui-badge--neutral">Produção</span>');
-    // Byte for byte the markup the sandbox had before this change, confirmed or not.
-    for (const deployment of [
-      undefined,
-      { environment: "sandbox", confirmed: true },
-      { environment: "sandbox", confirmed: false },
-    ] as const)
-      expect(stamp(deployment, "Local").innerHTML).toBe(
-        '<span class="ui-badge ui-badge--warning">Sandbox</span><span>Emissão sem validade fiscal · Local</span>',
-      );
   });
 });

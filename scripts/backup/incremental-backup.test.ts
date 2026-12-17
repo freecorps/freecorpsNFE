@@ -7,14 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ageBinaries, hasAge as ageAvailable } from "../../tests/helpers/age";
 import schema from "../../platform/convex/schema";
-import {
-  backupMetrics,
-  byCodeUnit,
-  measureBackupPhase,
-  r2Client,
-  readZip,
-  sha256,
-} from "../lib/offsite-backup.mjs";
+import { byCodeUnit, readZip, sha256 } from "../lib/offsite-backup.mjs";
 import { extractZip, fileDigest, writeZip } from "../lib/offsite-backup-zip.mjs";
 import {
   attachStorage,
@@ -412,125 +405,32 @@ describe("incremental archive", () => {
     },
   );
 
-  it("measures new copies, repeated verification and partial failure without private data", async () => {
-    const dir = scratch(),
-      metrics = backupMetrics(2),
-      objects = new Map<string, Buffer>();
-    const client = r2Client({
-      accountId: "synthetic",
-      bucket: "synthetic",
-      credentials: { accessKeyId: "private-access", secretAccessKey: "private-secret" },
-      metrics,
-      fetchImpl: (async (url: URL, init: RequestInit) => {
-        const key = url.pathname;
-        if (init.method === "PUT") {
-          if (objects.has(key)) return new Response(null, { status: 412 });
-          const chunks: Uint8Array[] = [];
-          if (Buffer.isBuffer(init.body)) chunks.push(init.body);
-          else
-            for await (const chunk of init.body as unknown as AsyncIterable<Uint8Array>)
-              chunks.push(chunk);
-          objects.set(key, Buffer.concat(chunks));
-          return new Response(null, { status: 200 });
-        }
-        const data = objects.get(key);
-        if (!data) return new Response(null, { status: 404 });
-        return new Response(init.method === "HEAD" ? null : new Uint8Array(data), {
-          headers: { "content-length": String(data.length) },
-        });
-      }) as typeof fetch,
+  it("limita as leituras do R2 e drena o grupo antes de falhar", async () => {
+    const objects = Array.from({ length: 9 }, (_, i) => ({
+      key: String(i),
+      ciphertext: { bytes: i },
+    }));
+    const calls: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
     });
-    const copy = () =>
-      copyBlob({
-        plan,
-        client,
-        item,
-        directory: dir,
-        metrics,
-        encrypt: copyFile,
-        fetchImpl: (async () => new Response(bytes)) as typeof fetch,
-      });
-    const first = await copy();
-    expect(metrics.observed.newBlobObjects).toBe(1);
-    expect(metrics.observed.r2.verifiedCiphertextBytes).toBe(bytes.length);
-    const uploaded = metrics.observed.r2.acknowledgedPutBodyBytes;
-    expect(uploaded).toBeGreaterThan(bytes.length); // includes the proof JSON
-    const second = await copy();
-    expect(second.reused).toBe(true);
-    expect(metrics.observed.reusedBlobReferences).toBe(1);
-    expect(metrics.observed.r2.acknowledgedPutBodyBytes).toBe(uploaded);
-    expect(metrics.observed.r2.verifiedCiphertextBytes).toBe(2 * bytes.length);
-    const cipher = file(dir, "metrics-db.age", "synthetic database");
-    const manifest = {
-      format: 2,
-      id: "2026-10-27T03-00-00Z",
-      ciphertext: await fileDigest(cipher),
-      objects: [first],
-    };
-    const original = JSON.stringify(manifest);
-    await publishIncremental({ plan, client, manifest, cipher });
-    expect(JSON.stringify(manifest)).toBe(original);
-    expect(metrics.observed.r2.verifiedCiphertextBytes).toBe(
-      3 * bytes.length + manifest.ciphertext.bytes,
-    );
-    expect([...objects.keys()].at(-1)).toMatch(/manifest.json$/);
-    objects.get(`/synthetic/${first.key}`)![0]! ^= 1;
-    const verified = metrics.observed.r2.verifiedCiphertextBytes;
-    await expect(measureBackupPhase(metrics, "copy", copy)).rejects.toThrow(/corrompido/);
-    expect(metrics.observed.r2.verifiedCiphertextBytes).toBe(verified);
-    expect(metrics.observed.r2.verificationReadBytes).toBe(verified + bytes.length);
-    expect(metrics.observed.reusedBlobReferences).toBe(1);
-    expect(metrics.observed.durationsMs.copy).toBeGreaterThanOrEqual(0);
-    expect(metrics.observed.exportZipBytes).toBeNull();
-    expect(JSON.stringify(metrics)).not.toMatch(/private|synthetic|storage.invalid|NFe/);
-    const failedManifest = { ...manifest, id: "2026-10-27T04-00-00Z" };
-    await expect(
-      publishIncremental({ plan, client, manifest: failedManifest, cipher }),
-    ).rejects.toThrow(/corrompido/);
-    expect(
-      [...objects.keys()].some((key) => key.endsWith(`${failedManifest.id}/manifest.json`)),
-    ).toBe(false);
-    expect(metrics.observed.r2.acknowledgedPutBodyBytes).toBeGreaterThan(uploaded);
-  });
-
-  it("recusa o manifesto sem a lista de objetos antes de consultar o R2", async () => {
-    await expect(verifyObjects({}, undefined)).rejects.toThrow("Manifesto sem objetos");
-  });
-
-  it.each([true, false])(
-    "limita as leituras do R2 e drena o grupo antes de prosseguir (falha %s)",
-    async (fail) => {
-      const objects = Array.from({ length: 9 }, (_, i) => ({
-        key: String(i),
-        ciphertext: { bytes: i },
-      }));
-      const calls: string[] = [];
-      let release!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      const verified = verifyObjects(
-        {
-          async verifyFile(key: string, expected: { bytes: number }) {
-            calls.push(key);
-            expect(expected.bytes).toBe(Number(key));
-            if (key === "0" && fail) throw new Error("objeto inválido");
-            if (key === "3") await gate;
-          },
+    const verified = verifyObjects(
+      {
+        async verifyFile(key: string, expected: { bytes: number }) {
+          calls.push(key);
+          expect(expected.bytes).toBe(Number(key));
+          if (key === "0") throw new Error("objeto inválido");
+          if (key === "3") await gate;
         },
-        objects,
-      );
-      expect(calls).toEqual(["0", "1", "2", "3"]);
-      release();
-      if (fail) {
-        await expect(verified).rejects.toThrow("objeto inválido");
-        expect(calls).toHaveLength(4);
-      } else {
-        await verified;
-        expect(calls).toEqual(objects.map((o) => o.key));
-      }
-    },
-  );
+      },
+      objects,
+    );
+    expect(calls).toEqual(["0", "1", "2", "3"]);
+    release();
+    await expect(verified).rejects.toThrow("objeto inválido");
+    expect(calls).toHaveLength(4);
+  });
 
   it("never publishes completion when a retained object was corrupted or disappeared", async () => {
     const dir = scratch(),

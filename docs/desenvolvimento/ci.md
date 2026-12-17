@@ -649,8 +649,9 @@ projeto reprova `tests/ci.testProjects.test.ts`.
 `scripts/repo/adr-status.test.ts` (todo Markdown, atrás de status de ADR fora
 do cabeçalho dela), `scripts/repo/doc-links.test.ts` (todo Markdown, atrás de
 link relativo para arquivo ou âncora que não existe),
-`scripts/repo/docs-claims.test.ts` (os documentos de entrada e os testes que
-eles citam como prova, em qualquer pasta) e
+`scripts/repo/docs-claims.test.ts` (todo Markdown, atrás de marca `prova:`
+para teste ou regra que não existe, e os testes que os documentos de entrada
+citam, em qualquer pasta) e
 `tests/ci.changes.test.ts` (todo código-fonte, atrás de caminhos de
 documentação), além de `scripts/repo/receipts.test.ts`, que confere
 `deploy/receipts.json` contra a história do Git até o HEAD

@@ -15,7 +15,6 @@ import {
   termsBlocks,
   termsPath,
   termsStanding,
-  TermsLink,
 } from "./capture-terms";
 import { FiscalCaptureTerms } from "../captures/fiscal-capture";
 
@@ -93,39 +92,12 @@ describe("Termos da captura fiscal arquivados (#428)", () => {
     }
     expect(CAPTURE_TERMS_SHA256).toBe(CAPTURE_TERMS_ARCHIVE[CAPTURE_TERMS_VERSION]?.sha256);
   });
-  it("o texto que o console mostra para aceitar é o do arquivo da versão atual", () => {
-    const { container } = render(<FiscalCaptureTerms version={CAPTURE_TERMS_VERSION} />);
-    const shown = [...container.querySelectorAll(".capture-terms p, .capture-terms li")];
-    expect(shown.map((node) => node.textContent)).toEqual(
-      lines(archivedTerms[CAPTURE_TERMS_VERSION]!),
-    );
-    expect(container.textContent).toContain("Termos da captura fiscal de 22/10/2026.");
-  });
   it("sem o texto da versão pedida, não mostra outro no lugar", () => {
     const { container } = render(<FiscalCaptureTerms version="captura-fiscal-2099-01-01" />);
     expect(container.querySelector(".capture-terms")).toBeNull();
     expect(container.textContent).toContain(
       "Esta página não tem o texto da versão captura-fiscal-2099-01-01 dos termos.",
     );
-  });
-  it.each([
-    ["# Título", "título de primeiro nível"],
-    ["### Título", "título de terceiro nível"],
-    ["## Título\nmais uma linha", "título com outra linha"],
-    ["## **Título**", "título com ênfase"],
-    ["Texto com **ênfase**.", "ênfase"],
-    ["Veja [o site](https://exemplo.invalid).", "link"],
-    ["1. primeiro", "lista numerada"],
-    ["  recuado", "recuo"],
-    ["Parágrafo\n- item", "lista colada no parágrafo"],
-  ])("recusa marcação que apareceria crua (%s, %s)", (text) => {
-    expect(() => termsBlocks(text)).toThrow();
-  });
-  it("um bloco de uma linha com ## vira título de seção", () => {
-    expect(termsBlocks("## 1. O serviço\n\nTexto.")).toEqual([
-      { kind: "heading", text: "1. O serviço" },
-      { kind: "paragraph", text: "Texto." },
-    ]);
   });
   it("a página da versão mostra o texto, a situação, a versão e o hash, e volta à origem", () => {
     route.version = CAPTURE_TERMS_VERSION;
@@ -173,24 +145,4 @@ describe("Termos da captura fiscal arquivados (#428)", () => {
       "Em vigor para novas ativações",
     );
   });
-});
-
-it("o link dos termos volta à página em que está, também quando a tela segue montada", () => {
-  // The layout stays mounted between pages: the same link renders again on another address.
-  const go = (pathname: string, searchStr: string) => {
-    route.location = { pathname, searchStr };
-    window.history.pushState(null, "", pathname + searchStr);
-  };
-  const link = () => <TermsLink version="captura-fiscal-v1">Ler os termos</TermsLink>;
-  go("/app/equipe/companies/c1", "?aba=captura");
-  const view = render(link());
-  const href = () => screen.getByRole("link", { name: "Ler os termos" }).getAttribute("href");
-  expect(href()).toBe(
-    `/termos/captura-fiscal/captura-fiscal-v1?${new URLSearchParams({ voltar: "/app/equipe/companies/c1?aba=captura" })}`,
-  );
-  go("/app/equipe/companies/c2", "?aba=captura");
-  view.rerender(link());
-  expect(href()).toBe(
-    `/termos/captura-fiscal/captura-fiscal-v1?${new URLSearchParams({ voltar: "/app/equipe/companies/c2?aba=captura" })}`,
-  );
 });

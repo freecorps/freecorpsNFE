@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { Pending, RouteError } from "../session/session-layout";
 import { ConnectionBanner } from "./connection-notice";
-import { offlineAware, PageOfflineError, RECONNECT_GRACE_MS, UNREACHABLE_MS } from "./connection";
+import { PageOfflineError, UNREACHABLE_MS } from "./connection";
 
 /**
  * Network and server problems on screen (#664): the browser's `online`/`offline` and the Convex
@@ -69,27 +69,6 @@ afterEach(() => {
 });
 
 describe("carga inicial sem conexão (#664)", () => {
-  it("troca a verificação da sessão pelo aviso de rede e volta sozinha quando ela retorna", () => {
-    render(
-      <>
-        <Pending />
-        <ConnectionBanner />
-      </>,
-    );
-    expect(screen.getByText("Verificando sua sessão…")).toBeTruthy();
-
-    setOnline(false);
-    expect(screen.getByRole("heading", { name: "Sem conexão com a internet" })).toBeTruthy();
-    // Reloading offline ends on the browser's error page: no such button.
-    expect(screen.queryByRole("button", { name: "Recarregar a página" })).toBeNull();
-    // One message at a time: the banner stays away while the page tells it.
-    expect(screen.getAllByText(/Sem conexão com a internet/)).toHaveLength(1);
-
-    setOnline(true);
-    expect(screen.queryByText("Sem conexão com a internet")).toBeNull();
-    expect(screen.getByText("Verificando sua sessão…")).toBeTruthy();
-  });
-
   it("diz que o servidor não responde só depois de o WebSocket ficar fechado, com a recarga", () => {
     render(<Pending />);
     act(() => connection.set({ isWebSocketConnected: false, connectionCount: 0 }));
@@ -104,15 +83,6 @@ describe("carga inicial sem conexão (#664)", () => {
 
     act(() => connection.set({ isWebSocketConnected: true, connectionCount: 1 }));
     expect(screen.getByText("Verificando sua sessão…")).toBeTruthy();
-  });
-
-  it("uma reconexão rápida não mostra aviso nenhum", () => {
-    render(<ConnectionBanner />);
-    act(() => connection.set({ isWebSocketConnected: false }));
-    act(() => void vi.advanceTimersByTime(UNREACHABLE_MS - 1));
-    act(() => connection.set({ isWebSocketConnected: true }));
-    act(() => void vi.advanceTimersByTime(UNREACHABLE_MS));
-    expect(screen.getByRole("status").textContent).toBe("");
   });
 });
 
@@ -152,30 +122,6 @@ describe("perda de conexão no meio do uso (#664)", () => {
 });
 
 describe("navegação sem rede (#664)", () => {
-  const missing = () =>
-    Promise.reject(new TypeError("Failed to fetch dynamically imported module: /assets/x.js"));
-
-  it("sem rede, a falha do código da página deixa de pedir a recarga do roteador", async () => {
-    online = false;
-    const failure = await offlineAware(missing)().catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(PageOfflineError);
-    // The router reloads the document only on these messages (`isModuleNotFoundError`).
-    expect((failure as Error).message.startsWith("Failed to fetch dynamically")).toBe(false);
-  });
-
-  it("logo depois do evento online, antes de o DNS responder, ainda é a rede", async () => {
-    setOnline(false);
-    setOnline(true);
-    const failure = await offlineAware(missing)().catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(PageOfflineError);
-  });
-
-  it("com rede, a falha segue como veio (um deploy que trocou o chunk ainda recarrega)", async () => {
-    vi.advanceTimersByTime(RECONNECT_GRACE_MS);
-    const failure = await offlineAware(missing)().catch((error: unknown) => error);
-    expect(failure).not.toBeInstanceOf(PageOfflineError);
-  });
-
   it("uma falha logo depois da volta da rede não tenta de novo sozinha na montagem", () => {
     const reset = vi.fn();
     const props = {

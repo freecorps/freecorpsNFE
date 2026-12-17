@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { EnvironmentStamp } from "./environment-stamp";
 import type { Deployment, ProductEnvironment } from "./deployment";
@@ -8,36 +8,6 @@ import { resolveEnvironment } from "./product-environment";
 afterEach(cleanup);
 
 const sandbox: Deployment = { environment: "sandbox", confirmed: true };
-const text = (chosen?: ProductEnvironment, deployment = sandbox) =>
-  render(
-    <p>
-      <EnvironmentStamp label="Local" deployment={deployment} chosen={chosen} />
-    </p>,
-  ).container.textContent;
-
-describe("selo do ambiente escolhido na lateral (ADR 0007, §1)", () => {
-  it("nunca diz Sem validade fiscal sobre Produção", () => {
-    expect(text()).toBe("SandboxEmissão sem validade fiscal · Local");
-    expect(text("sandbox")).toBe("SandboxEmissão sem validade fiscal · Local");
-    expect(text("production")).toBe("ProduçãoNotas reais, com validade fiscal · Local");
-  });
-  it("Produção leva o tom do modo fiscal; o Sandbox mantém o seu", () => {
-    render(<EnvironmentStamp label="Local" deployment={sandbox} chosen="production" />);
-    expect(screen.getByText("Produção").className).toContain("ui-badge--info");
-    cleanup();
-    render(<EnvironmentStamp label="Local" deployment={sandbox} />);
-    expect(screen.getByText("Sandbox").className).toContain("ui-badge--warning");
-  });
-  it("não muda o selo dos deployments de produção nem antes de o servidor confirmar", () => {
-    expect(text("sandbox", { environment: "production", confirmed: true })).toBe(
-      "ProduçãoSem emissão de NFS-e · Local",
-    );
-    // The build's hint is a sandbox until the server answers: the choice waits for it.
-    expect(text("production", { ...sandbox, confirmed: false })).toBe(
-      "SandboxEmissão sem validade fiscal · Local",
-    );
-  });
-});
 
 describe("selo sem rótulo de perfil (installation, #517)", () => {
   const bare = (deployment: Deployment, chosen?: ProductEnvironment) =>

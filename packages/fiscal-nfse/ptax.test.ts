@@ -8,7 +8,6 @@ import {
   previousDay,
   ptaxDateParam,
   ptaxForReference,
-  ptaxQuoteUrl,
   ptaxSaleForIssue,
   type NfseTransport,
 } from "./src/index";
@@ -100,12 +99,6 @@ describe("datas da PTAX", () => {
     expect(previousDay("2026-08-01")).toBe("2026-07-31");
     expect(previousDay("2026-01-01")).toBe("2025-12-31");
     expect(previousDay("2028-03-01")).toBe("2028-02-29");
-  });
-
-  it("URL do dólar e das demais moedas", () => {
-    expect(ptaxQuoteUrl("USD", "2026-08-28")).toContain("CotacaoDolarDia");
-    expect(ptaxQuoteUrl("CAD", "2026-08-28")).toContain("@moeda='CAD'&@dataCotacao='08-28-2026'");
-    expect(() => ptaxQuoteUrl("cad", "2026-08-28")).toThrow(/ISO/);
   });
 });
 

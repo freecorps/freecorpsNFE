@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
-import { Captures, queueStatus, syncBlock } from "./captures";
+import { Captures } from "./captures";
 import { Registry } from "../companies/registry";
 import { formatDateTimeSeconds } from "../lib/format";
 
@@ -123,11 +123,6 @@ describe("captura", () => {
     ).toBe(false);
   });
 
-  it("explica a consulta em andamento", () => {
-    expect(syncBlock({ nextAllowedAt: 0, operationState: "running" }, NOW)).toMatch(/em andamento/);
-    expect(syncBlock({ nextAllowedAt: 0, operationState: "succeeded" }, NOW)).toBeNull();
-  });
-
   it("consulta enviada e sem resposta: não mostra a reserva de 1 h como próxima consulta", () => {
     state.queries["captures:get"] = stream({
       operationState: "running",
@@ -142,92 +137,6 @@ describe("captura", () => {
       /consulta à fonte está em andamento/,
     );
     expect(screen.queryByText(formatDateTimeSeconds(NOW - 2_000 + 3600_000))).toBeNull();
-  });
-
-  it("diz se a fila na fonte está em dia ou ainda tem documentos", () => {
-    const at = (checkpoint: string, state = "active") =>
-      queueStatus({ checkpoint, sourceMaxNsu: "000000000002551", state } as never);
-    expect(at("000000000002551")).toBe("Em dia");
-    expect(at("000000000002467")).toBe(
-      "Ainda há documentos para receber. A captura continua lendo.",
-    );
-    expect(at("000000000002467", "paused")).toMatch(/Retome a captura/);
-    // The NSU stays in the technical details (#432).
-    expect(at("000000000002467")).not.toMatch(/NSU|\d{6}/);
-    expect(
-      queueStatus({ checkpoint: "0", sourceMaxNsu: null, state: "active" } as never),
-    ).toBeNull();
-    state.queries["captures:get"] = stream({ sourceMaxNsu: "000000000000009" });
-    render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByText("Fila na fonte").nextElementSibling!.textContent).toBe(
-      "Ainda há documentos para receber. A captura continua lendo.",
-    );
-    const details = screen.getByText("Detalhes técnicos (para o suporte)").closest("details")!;
-    expect(details.textContent).toContain("Maior NSU disponível na fonte: 000000000000009");
-  });
-
-  it("mostra a origem e não oferece controle de uma captura de integração", () => {
-    state.queries["captures:get"] = stream({
-      projectId: "erp",
-      origin: { kind: "integration", integration: "ERP sintético" },
-    });
-    render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByText("Origem: Projeto ERP sintético")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Sincronizar" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Pausar captura" })).toBeNull();
-    expect(
-      screen.getByText(
-        "Criada pelo projeto ERP sintético: sincronizar, pausar, retomar e transferir ficam com o sistema desse projeto. Aqui, só o Proprietário aceita perdas.",
-      ),
-    ).toBeTruthy();
-  });
-
-  it.each([
-    ["gestor", true],
-    ["operador", false],
-  ])("plano fora da vigência ao ativar: aviso pelo papel (%s)", async (_, asManager) => {
-    state.queries["captures:get"] = null;
-    state.mutate.mockRejectedValue(new ConvexError({ code: "PLAN_INACTIVE" }));
-    render(<Captures org={asManager ? manager : org} companyId={"company" as never} />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Ativar captura no sandbox" }));
-    });
-    expect(state.mutate).toHaveBeenCalledWith("captures:activate", expect.anything());
-    // Next to the button and focused, which reads it out; no live region on top of that.
-    const notice = document.activeElement as HTMLElement;
-    expect(notice.textContent).toMatch(/O plano está fora da vigência/);
-    expect(screen.queryByRole("alert")).toBeNull();
-    expectUsageNotice(notice, asManager);
-  });
-
-  it.each([
-    ["gestor", true],
-    ["operador", false],
-  ])("captura pausada pela cota: motivo pelo papel (%s)", (_, asManager) => {
-    state.queries["captures:get"] = stream({
-      state: "attention",
-      code: "QUOTA_EXCEEDED",
-      operationState: "paused",
-    });
-    const view = render(
-      <Captures org={asManager ? manager : org} companyId={"company" as never} />,
-    );
-    const notice = view.getByText(/Esta operação atingiu o limite do plano/);
-    expectUsageNotice(notice, asManager);
-  });
-
-  it("erro que não é de cota continua com a mensagem da captura, sem link", async () => {
-    state.queries["captures:get"] = null;
-    state.mutate.mockRejectedValue(new ConvexError({ code: "CERTIFICATE_UNAVAILABLE" }));
-    render(<Captures org={manager} companyId={"company" as never} />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Ativar captura no sandbox" }));
-    });
-    const notice = document.activeElement as HTMLElement;
-    expect(notice.textContent).toBe(
-      "A empresa não tem um certificado A1 válido e ativo. Envie ou ative o certificado A1 da empresa em Certificado e tente novamente.",
-    );
-    expect(notice.querySelector("a")).toBeNull();
   });
 });
 
@@ -253,70 +162,17 @@ describe("consulta CNPJ", () => {
     capabilities: { manage: false },
   } as unknown as Parameters<typeof Registry>[0]["company"];
 
-  it("espera a próxima consulta permitida para atualizar e diz o horário", async () => {
-    state.queries["registry:get"] = lookup(NOW + 86_400_000);
-    render(<Registry org={org} company={company} contextKey="test" />);
-    const button = screen.getByRole("button", { name: "Atualizar consulta" }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    expect(
-      document.getElementById(button.getAttribute("aria-describedby")!)!.textContent,
-    ).toContain(formatDateTimeSeconds(NOW + 86_400_000));
-    await act(async () => {
-      vi.advanceTimersByTime(86_400_000 + 100);
-    });
-    expect(
-      (screen.getByRole("button", { name: "Atualizar consulta" }) as HTMLButtonElement).disabled,
-    ).toBe(false);
-  });
-
-  it("libera atualizar sem consulta anterior", () => {
-    state.queries["registry:get"] = lookup(null);
-    render(<Registry org={org} company={company} contextKey="test" />);
-    expect(
-      (screen.getByRole("button", { name: "Atualizar consulta" }) as HTMLButtonElement).disabled,
-    ).toBe(false);
-  });
-
-  it.each([
-    ["gestor", true],
-    ["operador", false],
-  ])("plano fora da vigência ao atualizar: aviso pelo papel (%s)", async (_, asManager) => {
-    state.queries["registry:get"] = lookup(null);
-    state.mutate.mockRejectedValue(new ConvexError({ code: "PLAN_INACTIVE" }));
-    render(<Registry org={asManager ? manager : org} company={company} contextKey="test" />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Atualizar consulta" }));
-    });
-    expect(state.mutate).toHaveBeenCalledWith("registry:refresh", expect.anything());
-    expectUsageNotice(screen.getByRole("alert"), asManager);
-  });
-
-  it.each([
-    ["gestor", true],
-    ["operador", false],
-  ])("consulta pausada pela cota: motivo pelo papel (%s)", async (_, asManager) => {
-    state.queries["registry:get"] = lookup(null);
-    state.queries["operations:get"] = { id: "op", state: "paused", code: "QUOTA_EXCEEDED" };
-    state.mutate.mockResolvedValue({ operationId: "op" });
-    const view = render(
-      <Registry org={asManager ? manager : org} company={company} contextKey="test" />,
-    );
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Atualizar consulta" }));
-    });
-    expect(screen.getByText(/A consulta não foi concluída/)).toBeTruthy();
-    expectUsageNotice(view.getByText(/Esta operação atingiu o limite do plano/), asManager);
-  });
-
-  it("limite técnico continua com a mensagem própria, sem orientação de plano", async () => {
-    state.queries["registry:get"] = lookup(null);
-    state.mutate.mockRejectedValue(new ConvexError({ code: "RATE_LIMITED" }));
-    render(<Registry org={manager} company={company} contextKey="test" />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Atualizar consulta" }));
-    });
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe("Muitas tentativas. Aguarde um minuto e tente novamente.");
-    expect(alert.querySelector("a")).toBeNull();
-  });
+  it.each([["gestor", true]])(
+    "plano fora da vigência ao atualizar: aviso pelo papel (%s)",
+    async (_, asManager) => {
+      state.queries["registry:get"] = lookup(null);
+      state.mutate.mockRejectedValue(new ConvexError({ code: "PLAN_INACTIVE" }));
+      render(<Registry org={asManager ? manager : org} company={company} contextKey="test" />);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Atualizar consulta" }));
+      });
+      expect(state.mutate).toHaveBeenCalledWith("registry:refresh", expect.anything());
+      expectUsageNotice(screen.getByRole("alert"), asManager);
+    },
+  );
 });

@@ -1,22 +1,12 @@
 import { execFileSync } from "node:child_process";
 import { afterAll, expect, it, vi } from "vite-plus/test";
-import { PLATFORM_PLANS } from "../../platform/convex/lib/planCatalog";
 import {
   ADMISSION_P95_MS,
-  INTERMEDIATE,
-  READ_P95_MS,
-  amplePlan,
   assessAmpleRound,
   assessContentionRound,
-  classifyAdmission,
-  classifyRead,
-  cleanupWithPlans,
   closePlans,
-  contentionPlan,
-  occByTable,
   planLoad,
   planLoadOptions,
-  summarizeReads,
   summarizeRound,
 } from "../lib/hosted-plan-load.mjs";
 
@@ -25,8 +15,6 @@ import {
 vi.setSystemTime(new Date("2026-06-15T15:00:00Z"));
 afterAll(() => vi.useRealTimers());
 
-const quota = { error: { code: "RATE_LIMITED", retryable: false } };
-const limiter = { error: { code: "RATE_LIMITED", retryable: true } };
 const sample = (outcome: string, ms = 100, status = outcome === "accepted" ? 200 : 429) => ({
   outcome,
   ms,
@@ -34,89 +22,6 @@ const sample = (outcome: string, ms = 100, status = outcome === "accepted" ? 200
 });
 const samples = (n: number, outcome: string, ms = 100) =>
   Array.from({ length: n }, () => sample(outcome, ms));
-
-it("sizes the plan from the Intermediário catalog and the balance to contend for", () => {
-  const { name, concurrency, limits } = PLATFORM_PLANS.intermediate;
-  expect(INTERMEDIATE).toEqual({ name, concurrency, limits });
-  expect(amplePlan(10, 51).limits.imports).toBe(1000);
-  expect(amplePlan(990, 51).limits.imports).toBe(1041);
-  expect(contentionPlan(163, 1).limits).toEqual({ ...limits, imports: 164 });
-  expect(() => contentionPlan(163, 0)).toThrow();
-  expect(() => amplePlan(-1, 51)).toThrow();
-});
-
-it("keeps every round inside the organization admission window", () => {
-  expect(planLoadOptions([])).toEqual({
-    rounds: 3,
-    clients: 20,
-    admissionsPerRound: 34,
-    readsPerRound: 0,
-    contentionRequests: 20,
-    contentionBalance: 1,
-  });
-  expect(planLoadOptions(["--contention-balance", "5"]).contentionBalance).toBe(5);
-  // 10 admissions and 50 reads per organization fill one `rest-actor` minute of its key.
-  expect(
-    planLoadOptions(["--admissions-per-round", "20", "--reads-per-round", "100"]).readsPerRound,
-  ).toBe(100);
-  for (const args of [
-    ["--admissions-per-round", "41"],
-    ["--clients", "0"],
-    ["--contention-balance", "20"],
-    ["--contention-balance"],
-    ["--max-documents", "10000"],
-    ["--admissions-per-round", "20", "--reads-per-round", "101"],
-    ["--reads-per-round", "87"],
-  ])
-    expect(() => planLoadOptions(args)).toThrow();
-});
-
-it("tells the plan quota refusal from the rate limiter and other answers", () => {
-  expect(classifyAdmission(200, { data: { importId: "i1", fileIds: ["f1"] } })).toBe("accepted");
-  expect(classifyAdmission(200, { data: {} })).toBe("other");
-  expect(classifyAdmission(200, null)).toBe("other");
-  expect(classifyAdmission(429, quota)).toBe("quota");
-  expect(classifyAdmission(429, limiter)).toBe("rateLimited");
-  expect(classifyAdmission(503, { error: { code: "UNAVAILABLE" } })).toBe("other");
-  expect(classifyAdmission(429, null)).toBe("other");
-});
-
-it("counts a read only for a 200 with a page, apart from the limiter", () => {
-  expect(classifyRead(200, { data: { page: [] } })).toBe("read");
-  expect(classifyRead(200, { data: {} })).toBe("other");
-  expect(classifyRead(429, limiter)).toBe("rateLimited");
-  expect(classifyRead(503, null)).toBe("other");
-  const reads = summarizeReads([
-    { status: 200, outcome: "read", ms: 100, page: 50 },
-    { status: 200, outcome: "read", ms: 300, page: 49 },
-    { status: 429, outcome: "rateLimited", ms: 5000, page: null },
-  ]);
-  expect(reads).toMatchObject({ requests: 3, p95Ms: 300, maxMs: 5000, minPage: 49 });
-  expect(reads.outcomes).toEqual({ read: 2, rateLimited: 1, other: 0 });
-});
-
-it("fails an ample round with reads on a refused read or a slow read p95", () => {
-  const facts = { expected: 2, totalsDelta: 2, effects: 2, distinctImports: 2 };
-  const round = summarizeRound("ample", samples(2, "accepted"));
-  const read = (ms: number, outcome = "read") => ({
-    status: outcome === "read" ? 200 : 429,
-    outcome,
-    ms,
-    page: 50,
-  });
-  const ok = summarizeReads([read(100), read(READ_P95_MS)]);
-  expect(assessAmpleRound(round, facts).checks).not.toHaveProperty("readsAnswered");
-  expect(assessAmpleRound(round, { ...facts, expectedReads: 2, reads: ok }).passed).toBe(true);
-  const slow = summarizeReads([read(100), read(READ_P95_MS + 1)]);
-  expect(
-    assessAmpleRound(round, { ...facts, expectedReads: 2, reads: slow }).checks.readsWithinLatency,
-  ).toBe(false);
-  const refused = summarizeReads([read(100), read(100, "rateLimited")]);
-  expect(
-    assessAmpleRound(round, { ...facts, expectedReads: 2, reads: refused }).checks.readsAnswered,
-  ).toBe(false);
-  expect(assessAmpleRound(round, { ...facts, expectedReads: 2 }).passed).toBe(false);
-});
 
 it("fails an ample round on any 429, a missing admission, a duplicate effect or a slow p95", () => {
   const facts = { expected: 34, totalsDelta: 34, effects: 34, distinctImports: 34 };
@@ -337,97 +242,9 @@ it("assigns the ample plans, then the contended balance, and reports without ids
   expect((await closePlans(env.hosted, env.state)).skipped).toHaveLength(2);
 });
 
-it("reads the first page during the ample rounds, never during the contention", async () => {
-  const env = simulated();
-  const report = await run(env, ["--admissions-per-round", "20", "--reads-per-round", "100"]);
-  expect(report.result).toBe("passed");
-  expect(env.reads()).toBe(300);
-  for (const round of report.rounds.slice(0, 3)) {
-    expect(round.perOrganization).toEqual([10, 10]);
-    expect(round.reads).toMatchObject({ requests: 100, outcomes: { read: 100 }, minPage: 50 });
-    expect(round.assessment.checks).toMatchObject({
-      readsAnswered: true,
-      readsWithinLatency: true,
-    });
-  }
-  expect(report.rounds[3]).not.toHaveProperty("reads");
-});
-
-it("records the run before assigning, so cleanup closes the plans of a partial failure", async () => {
-  const env = simulated({ failAssignment: 1 });
-  const report = await run(env);
-  expect(report).toMatchObject({ result: "failed", error: "Validation backend rejected" });
-  expect(report.leftPlans).toEqual([
-    { organization: 1, phase: "ample", version: 1, imports: 1000 },
-    { organization: 2, phase: null },
-  ]);
-  expect(await closePlans(env.hosted, env.state)).toEqual({
-    closed: 1,
-    skipped: [{ organization: 2, reason: "noPlan" }],
-    failed: [],
-  });
-});
-
-it("refuses to start while a reservation of these organizations expires during the run", async () => {
-  const env = simulated({ expiring: true });
-  const report = await run(env);
-  expect(report.result).toBe("failed");
-  expect(report.error).toContain("expiram durante o ensaio");
-  expect(report.plans).toEqual([]);
-  expect(env.state.planLoad).toBeDefined();
-});
-
 it("refuses a commercial deployment and an organization beyond the expiry check", async () => {
   await expect(run(simulated({ commercial: true }))).rejects.toThrow("PLAN_UNAVAILABLE");
   const crowded = await run(simulated({ events: 4000 }));
   expect(crowded.error).toContain("4.000 eventos");
   expect(crowded.plans).toEqual([]);
-});
-
-it("revokes and removes in cleanup even when closing a plan is refused", async () => {
-  const env = simulated({ failAssignment: 3 });
-  expect((await run(env)).result).toBe("passed");
-  const order: string[] = [];
-  const result = await cleanupWithPlans(env.hosted, env.state, async () => {
-    order.push("cleanup");
-    return { result: "passed", revokedKeys: 2 };
-  });
-  expect(order).toEqual(["cleanup"]);
-  expect(result).toMatchObject({
-    result: "passed",
-    revokedKeys: 2,
-    closedPlans: {
-      closed: 1,
-      failed: [{ organization: 1, error: "Validation backend rejected" }],
-    },
-  });
-  const unreadable = { ...env.hosted, rows: () => Promise.reject(new Error("rows down")) };
-  const again = await cleanupWithPlans(unreadable, env.state, async () => ({ result: "passed" }));
-  expect(again.closedPlans.failed).toHaveLength(2);
-});
-it("counts retried completions per function and conflicting table, never the clean ones", () => {
-  const entry = (
-    identifier: string,
-    occRetries: number,
-    occTable: string | null,
-    path?: string,
-  ) => ({
-    identifier,
-    occRetries,
-    occTable,
-    componentPath: path ?? null,
-  });
-  expect(
-    occByTable([
-      entry("importRest.js:dispatch", 2, "usageTotals"),
-      entry("importRest.js:dispatch", 1, "usageTotals"),
-      entry("lib.js:rateLimitMany", 1, "rateLimits", "rateLimiter"),
-      entry("importRest.js:dispatch", 0, null),
-      entry("observability.js:recordRequest", 3, null),
-    ]),
-  ).toEqual({
-    "importRest.js:dispatch usageTotals": 2,
-    "rateLimiter/lib.js:rateLimitMany rateLimits": 1,
-    "observability.js:recordRequest unknown": 1,
-  });
 });

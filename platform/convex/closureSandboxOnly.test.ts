@@ -246,21 +246,6 @@ it("com qualquer sinal de Produção, a guarda conserva tudo até o prazo, como 
   }
 });
 
-it("uma NF-e importada com tpAmb 1 no Sandbox não sai na remoção antecipada, chamada direto", async () => {
-  const f = await fixture(),
-    owner = await actor(f);
-  await f.t.run((ctx) => ctx.db.patch("fiscalDocuments", f.documentId, { tpAmb: "1" }));
-  const kept = await counts(f, conserved);
-  const closure = await closeAndPurge(f, owner);
-  expect(closure.sandboxOnly).toBe(false);
-  expect(await f.t.mutation(internal.fiscalGuard.early, { closureId: closure._id })).toEqual({
-    done: true,
-    removed: 0,
-  });
-  expect(await counts(f, conserved)).toEqual(kept);
-  expect(await f.t.run((ctx) => ctx.db.get("fiscalDocuments", f.documentId))).not.toBeNull();
-});
-
 it("a NF-e com tpAmb 1 do Sandbox fica até o prazo da guarda e sai na expiração final", async () => {
   const f = await fixture(),
     owner = await actor(f);

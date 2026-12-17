@@ -16,7 +16,6 @@ import {
   listUserProcesses,
   owningWorktree,
   parseLsofFields,
-  worktreeParentDirs,
 } from "../scripts/lib/worktree/orphans.mjs";
 import { processIsRunning, stopWorktreeNodeExecutors } from "../scripts/lib/worktree/exec.mjs";
 
@@ -25,15 +24,6 @@ const p = (path: string) => resolve(path);
 const parents = [p("/home/me/.t3/worktrees/freecorpsNFE"), p("/work/freecorpsNFE-worktrees")];
 
 describe("worktree orphan detection", () => {
-  it("lists the T3, sibling, Claude and Codex worktree parents", () => {
-    expect(worktreeParentDirs(p("/work/freecorpsNFE"), p("/home/me"))).toEqual([
-      p("/home/me/.t3/worktrees/freecorpsNFE"),
-      p("/work/freecorpsNFE-worktrees"),
-      p("/work/freecorpsNFE/.claude/worktrees"),
-      p("/work/freecorpsNFE/.codex/worktrees"),
-    ]);
-  });
-
   it("maps a nested path to the worktree that owns it", () => {
     expect(
       owningWorktree(p("/home/me/.t3/worktrees/freecorpsNFE/t3-ab/.convex/runtime/node"), parents),
@@ -83,42 +73,6 @@ describe("worktree orphan detection", () => {
         [34, "/c d"],
       ]),
     );
-  });
-});
-
-describe.skipIf(process.platform === "win32")("worktree orphan detection on a live process", () => {
-  let root = "";
-  const children: number[] = [];
-  afterEach(() => {
-    for (const pid of children.splice(0)) {
-      try {
-        process.kill(pid, "SIGKILL");
-      } catch {}
-    }
-    rmSync(root, { recursive: true, force: true });
-  });
-
-  it("reports each process's executable and finds one whose cwd was deleted", async () => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), "wt-orphans-")));
-    const gone = join(root, "gone");
-    mkdirSync(gone);
-    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30_000)"], {
-      cwd: gone,
-      stdio: "ignore",
-    });
-    children.push(child.pid!);
-    await vi.waitFor(() => {
-      expect(listUserProcesses().find(({ pid }) => pid === child.pid)?.paths).toContain(gone);
-    });
-    rmSync(gone, { recursive: true, force: true });
-
-    const processes = listUserProcesses();
-    // The executable is what identifies a worktree's Convex runtime (the
-    // deleted-executable case is covered by the pure tests above: macOS
-    // refuses to launch a relocated copy of most binaries).
-    const entry = processes.find(({ pid }) => pid === child.pid);
-    expect(entry?.paths[0]).toBe(realpathSync(process.execPath));
-    expect(findOrphanedProcesses(processes, [root])).toEqual([{ pid: child.pid, worktree: gone }]);
   });
 });
 

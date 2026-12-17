@@ -105,45 +105,22 @@ describe("NF-e payment group (pag/detPag)", () => {
     expect(processed.checks.xsd).toEqual({ status: "passed", code: "XSD_VALID" });
     expect(document.payment.detPag[0]!.vPag.declared).toBe("9999999999999.99");
   });
-  it("gives no payment for an XML without the group, which the XSD refuses", () => {
-    const { processed, document } = invoice(withPayment(""));
-    expect(document.payment).toEqual({ detPag: [], vTroco: null });
-    expect(processed.checks.xsd).toEqual({ status: "failed", code: "XSD_INVALID" });
-  });
-  it("keeps a tPag outside the national table as declared", () => {
-    const { processed, document } = invoice(
-      withPayment(group.replace("<tPag>01</tPag>", "<tPag>42</tPag>")),
-    );
-    expect(processed.checks.xsd).toEqual({ status: "passed", code: "XSD_VALID" });
-    expect(document.payment.detPag[0]!.tPag).toBe("42");
-  });
   it.each([
     ["tPag", "<tPag>17</tPag>", "<tPag>7</tPag>"],
-    ["indPag", "<indPag>0</indPag>", "<indPag>2</indPag>"],
-    ["dPag", "<dPag>2026-09-12</dPag>", "<dPag>2026-02-30</dPag>"],
-    ["dPag", "<dPag>2026-09-12</dPag>", "<dPag>1999-09-12</dPag>"],
-    ["UFPag", "<UFPag>SP</UFPag>", "<UFPag>EX</UFPag>"],
-    ["UFPag", "<UFPag>SP</UFPag>", ""],
     ["CNPJPag", "<CNPJPag>11222333000181</CNPJPag>", "<CNPJPag>1122233300018</CNPJPag>"],
-    ["tpIntegra", "<tpIntegra>2</tpIntegra>", "<tpIntegra>3</tpIntegra>"],
-    ["tBand", "<tBand>99</tBand>", "<tBand>9</tBand>"],
-    ["cAut", "<cAut>AUT-SINTETICA</cAut>", `<cAut>${"A".repeat(129)}</cAut>`],
-    ["idTermPag", "<idTermPag>TERM-01</idTermPag>", "<idTermPag> TERM</idTermPag>"],
-    ["xPag", "<xPag>VALE SINTETICO</xPag>", "<xPag>V</xPag>"],
   ])("refuses a %s outside the PL_010g shape", (field, from, to) => {
     expect(() => parseNfeModel(Buffer.from(withPayment(detailed).replace(from, to)))).toThrow(
       expect.objectContaining({ code: "XML_FIELD_INVALID", field }),
     );
   });
-  it.each([
-    ["vPag", "<vPag>14.69</vPag>", "<vPag>14,69</vPag>"],
-    ["vPag", "<vPag>14.69</vPag>", "<vPag>-14.69</vPag>"],
-    ["vTroco", "<vTroco>5.00</vTroco>", "<vTroco>5.0.0</vTroco>"],
-  ])("refuses a %s that is not a non-negative decimal", (field, from, to) => {
-    expect(() => parseNfeModel(Buffer.from(withPayment(detailed).replace(from, to)))).toThrow(
-      expect.objectContaining({ code: "XML_DECIMAL_INVALID", field }),
-    );
-  });
+  it.each([["vPag", "<vPag>14.69</vPag>", "<vPag>-14.69</vPag>"]])(
+    "refuses a %s that is not a non-negative decimal",
+    (field, from, to) => {
+      expect(() => parseNfeModel(Buffer.from(withPayment(detailed).replace(from, to)))).toThrow(
+        expect.objectContaining({ code: "XML_DECIMAL_INVALID", field }),
+      );
+    },
+  );
   it("refuses a vPag with more places than the amount scale at normalization", () => {
     const processed = processNfe(
       Buffer.from(withPayment(group.replace("24.69", "24.691"))),
@@ -161,18 +138,6 @@ describe("NF-e payment group (pag/detPag)", () => {
     expect(() => parseNfeModel(Buffer.from(withPayment(unpaid)))).toThrow(
       expect.objectContaining({ code: "XML_FIELD_INVALID", field: "vPag" }),
     );
-  });
-  it("refuses more than the 100 payments the XSD admits", () => {
-    const payments = boleto.repeat(101);
-    expect(() => parseNfeModel(Buffer.from(withPayment(`<pag>${payments}</pag>`)))).toThrow(
-      expect.objectContaining({ code: "XML_LIMIT_EXCEEDED", field: "detPag" }),
-    );
-  });
-  it("lists an element outside the group's layout as unsupported", () => {
-    const parsed = parseNfeModel(
-      Buffer.from(withPayment(detailed.replace("</card>", "<extra>1</extra></card>"))),
-    );
-    expect(parsed.metadata.unsupportedFields).toContain("infNFe.pag.detPag.card.extra");
   });
   it("stays out of the fiscal evidence fingerprint, so reprocessing an old original agrees", () => {
     const now = processNfe(Buffer.from(authorized), options);

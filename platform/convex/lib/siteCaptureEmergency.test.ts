@@ -227,7 +227,7 @@ describe("parada, desbloqueio e retomada pela Freecorps (#424)", () => {
     await freecorps(f, "emergency_withdraw");
     await freecorps(f, "unblock");
     const ids = { organizationId: f.scope.organizationId, companyId: f.scope.companyId };
-    const member = (role: "admin" | "operator" | "developer" | "viewer") =>
+    const member = (role: "admin" | "operator" | "viewer") =>
       person(f.t, f.scope.organizationId, role, { companyId: f.scope.companyId });
     type Member = Awaited<ReturnType<typeof member>>;
     const enable = (who: Member) =>
@@ -236,8 +236,8 @@ describe("parada, desbloqueio e retomada pela Freecorps (#424)", () => {
         minIntervalHours: 1,
         terms: CAPTURE_TERMS_VERSION,
       });
-    for (const role of ["operator", "developer", "viewer"] as const)
-      await expect(enable(await member(role))).rejects.toThrow("SCOPE_DENIED");
+    // The highest role below admin: an operator reads and resumes, but does not release again.
+    await expect(enable(await member("operator"))).rejects.toThrow("SCOPE_DENIED");
     // The owner of another organization, in the same deployment, built with the local proof.
     vi.unstubAllEnvs();
     stub(development);

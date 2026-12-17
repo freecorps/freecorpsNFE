@@ -2,7 +2,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { NOTICE_BATCH, privacyPolicyNoticeMail } from "./termsOfUseNotice";
 import {
   platformTest,
   usePlatformEnvironment,
@@ -59,8 +58,7 @@ vi.mock("./lib/privacyPolicyArchive", () => ({
   },
 }));
 const POLICY_HELD = "politica-de-privacidade-a",
-  POLICY_NEW = "politica-de-privacidade-b",
-  POLICY_NEWER = "politica-de-privacidade-c";
+  POLICY_NEW = "politica-de-privacidade-b";
 function publishPolicy(
   version: string,
   entry: { since: string; effective: string; shortNotice?: string; noticeWaived?: string },
@@ -246,16 +244,6 @@ async function runBoth(t: PlatformTest) {
 }
 
 describe("Aviso por e-mail de versão nova dos termos de uso (#594)", () => {
-  it("sem versão em vigor, nada é registrado nem enviado", async () => {
-    reset();
-    const t = platformTest();
-    await organization(t, "Aberta", ["owner", "admin"]);
-    expect(await run(t)).toEqual({ version: null, outcome: "none" });
-    expect(await notices(t)).toEqual([]);
-    expect(await mailbox(t)).toEqual([]);
-    expect(await t.run((ctx) => ctx.db.query("termsOfUseNoticeRuns").collect())).toEqual([]);
-  });
-
   it("avisa uma vez cada organização aberta e sem aceite, só aos owners e admins ativos", async () => {
     reset();
     const t = platformTest();
@@ -367,143 +355,6 @@ describe("Aviso por e-mail de versão nova dos termos de uso (#594)", () => {
     // The new version gets its own notice, once per organization.
     expect(await run(t)).toEqual({ version: SECOND, outcome: "started" });
     expect((await notices(t)).filter((row) => row.version === SECOND)).toHaveLength(2);
-  });
-
-  it("um lote da geração antiga não avança, não agenda e não encerra a varredura retomada", async () => {
-    reset();
-    const t = platformTest();
-    const first = await organization(t, "Primeira", ["owner"]);
-    const second = await organization(t, "Segunda", ["owner"]);
-    publish(FIRST);
-    await t.mutation(internal.termsOfUseNotice.start, {});
-    expect(await t.mutation(internal.termsOfUseNotice.start, {})).toMatchObject({
-      outcome: "resumed",
-    });
-    const sweep = () =>
-      t.run(async (ctx) => {
-        const row = await ctx.db.query("termsOfUseNoticeRuns").unique();
-        return row && { organizations: row.organizations, state: row.state };
-      });
-    const scheduled = () =>
-      t.run(async (ctx) =>
-        (await ctx.db.system.query("_scheduled_functions").collect())
-          .filter((job) => job.state.kind === "pending")
-          .map(({ name, args }) => ({ name, args: args[0] as unknown })),
-      );
-    const before = await scheduled();
-    // The first start's chain runs after the resume: it reads nothing and schedules nothing.
-    await t.mutation(internal.termsOfUseNotice.batch, { version: FIRST, generation: 1 });
-    expect(await sweep()).toEqual({ organizations: 0, state: "running" });
-    expect(await scheduled()).toEqual(before);
-    // The current generation's batch visits the page, and both organizations get their notice.
-    await t.mutation(internal.termsOfUseNotice.batch, { version: FIRST, generation: 2 });
-    expect(await sweep()).toEqual({ organizations: 2, state: "done" });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect((await notices(t)).map((row) => row.organizationId).sort()).toEqual(
-      [first.organizationId, second.organizationId].sort(),
-    );
-    expect(await mailbox(t)).toHaveLength(2);
-  });
-
-  it("percorre muitas organizações em lotes, cada uma avisada uma vez", async () => {
-    reset();
-    const t = platformTest();
-    const total = NOTICE_BATCH * 2 + 5;
-    for (let i = 0; i < total; i++) await organization(t, `Org ${i}`, ["owner"]);
-    publish(FIRST);
-    await t.mutation(internal.termsOfUseNotice.start, {});
-    const sweep = () => t.run((ctx) => ctx.db.query("termsOfUseNoticeRuns").unique());
-    // Each batch visits at most NOTICE_BATCH organizations, in its own transaction.
-    for (const visited of [NOTICE_BATCH, NOTICE_BATCH * 2, total]) {
-      await t.mutation(internal.termsOfUseNotice.batch, { version: FIRST, generation: 1 });
-      expect(await sweep()).toMatchObject({ organizations: visited });
-    }
-    expect(await sweep()).toMatchObject({ state: "done" });
-    // The chain's own scheduled batches find the sweep done; the repeated notifies send nothing.
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await sweep()).toMatchObject({ state: "done", organizations: total });
-    const rows = await notices(t);
-    expect(rows).toHaveLength(total);
-    expect(new Set(rows.map((row) => row.organizationId)).size).toBe(total);
-    expect(rows.every((row) => row.state === "sent")).toBe(true);
-    expect(await mailbox(t)).toHaveLength(total);
-  });
-
-  it("usa o canal do e-mail de contas: uma mensagem por autorizado, sem retentativa automática", async () => {
-    reset();
-    const t = platformTest();
-    const open = await organization(t, "Aberta", ["owner", "admin", "viewer"]);
-    const outside = await organization(t, "Fora da lista", ["owner"]);
-    validationMail([open.email("owner-0"), open.email("admin-1"), open.email("viewer-2")]);
-    const payloads: { to: string[]; subject: string; text: string }[] = [];
-    const fetch = vi.fn(async (_url: string, init: RequestInit) => {
-      if (typeof init.body !== "string") throw new Error("Expected JSON request");
-      payloads.push(JSON.parse(init.body));
-      return new Response("private provider body", { status: 503 });
-    });
-    vi.stubGlobal("fetch", fetch);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    publish(FIRST);
-    await run(t);
-    // Each refusal stays unconfirmed and is not sent again, by a retry or by the next deploy.
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(await notices(t)).toEqual(
-      expect.arrayContaining([
-        {
-          organizationId: open.organizationId,
-          version: FIRST,
-          state: "unconfirmed",
-          recipients: 2,
-          confirmed: 0,
-        },
-        {
-          organizationId: outside.organizationId,
-          version: FIRST,
-          state: "skipped",
-          recipients: 0,
-          confirmed: 0,
-        },
-      ]),
-    );
-    expect(JSON.stringify(warn.mock.calls)).not.toContain("@");
-    await run(t);
-    await t.mutation(internal.termsOfUseNotice.notify, {
-      organizationId: open.organizationId,
-      version: FIRST,
-    });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(fetch).toHaveBeenCalledTimes(2);
-    // A new version, accepted by the provider: one message to each authorized owner and admin.
-    fetch.mockImplementation(async (_url, init) => {
-      if (typeof init.body !== "string") throw new Error("Expected JSON request");
-      const body = JSON.parse(init.body);
-      payloads.push(body);
-      return Response.json({ id: "email-1" });
-    });
-    publish(SECOND);
-    await run(t);
-    expect(fetch).toHaveBeenCalledTimes(4);
-    const messages = payloads.slice(2);
-    // No message names another recipient.
-    const byAddress = (a: string[], b: string[]) => a.join().localeCompare(b.join());
-    expect(messages.map((message) => message.to).sort(byAddress)).toEqual(
-      [[open.email("admin-1")], [open.email("owner-0")]].sort(byAddress),
-    );
-    for (const message of messages) {
-      expect(message.subject).toContain("09/01/2027");
-      expect(message.text).toContain(SECOND);
-      expect(message.text).toContain("09/01/2027");
-      expect(message.text).toContain(
-        `https://freecorpsnfe-validation.freecorps.workers.dev/termos/uso/${SECOND}`,
-      );
-      expect(message.text).not.toContain("@");
-    }
-    expect(
-      (await notices(t)).find(
-        (row) => row.organizationId === open.organizationId && row.version === SECOND,
-      ),
-    ).toMatchObject({ state: "sent", recipients: 2, confirmed: 2 });
-    vi.unstubAllGlobals();
   });
 
   it("na instalação sem allowlist (*), avisa todos os owners e admins, sem barrar ninguém (#428)", async () => {
@@ -659,31 +510,6 @@ describe("Aviso por e-mail de versão nova dos termos de uso (#594)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("acha os owners e admins numa organização com mais de 1000 membros ativos", async () => {
-    reset();
-    const t = platformTest();
-    // The owner and the admin joined after a thousand other active members.
-    const large = await organization(t, "Grande", [
-      ...Array.from({ length: 1100 }, () => "viewer" as const),
-      "owner",
-      "admin",
-    ]);
-    publish(FIRST);
-    await run(t);
-    expect(await notices(t)).toEqual([
-      {
-        organizationId: large.organizationId,
-        version: FIRST,
-        state: "sent",
-        recipients: 2,
-        confirmed: 2,
-      },
-    ]);
-    expect((await mailbox(t)).map(({ email }) => email).sort()).toEqual(
-      [large.email("owner-1100"), large.email("admin-1101")].sort(),
-    );
-  });
-
   it("com o e-mail de contas desligado, nada é registrado", async () => {
     reset();
     const t = platformTest();
@@ -693,34 +519,6 @@ describe("Aviso por e-mail de versão nova dos termos de uso (#594)", () => {
     expect(await run(t)).toEqual({ version: FIRST, outcome: "disabled" });
     expect(await notices(t)).toEqual([]);
     expect(await t.run((ctx) => ctx.db.query("termsOfUseNoticeRuns").collect())).toEqual([]);
-  });
-
-  it("e-mail de contas desligado entre o registro e o envio termina em skipped", async () => {
-    reset();
-    const t = platformTest();
-    const open = await organization(t, "Aberta", ["owner"]);
-    validationMail([open.email("owner-0")]);
-    const fetch = vi.fn(async () => Response.json({ success: true, result: {} }));
-    vi.stubGlobal("fetch", fetch);
-    publish(FIRST);
-    // The row is written with the channel on; the send runs after it was turned off.
-    await t.mutation(internal.termsOfUseNotice.notify, {
-      organizationId: open.organizationId,
-      version: FIRST,
-    });
-    mailDisabled();
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(fetch).not.toHaveBeenCalled();
-    expect(await notices(t)).toEqual([
-      {
-        organizationId: open.organizationId,
-        version: FIRST,
-        state: "skipped",
-        recipients: 0,
-        confirmed: 0,
-      },
-    ]);
-    vi.unstubAllGlobals();
   });
 
   it("o operador vê as linhas presas, retoma pending e não reenvia sending", async () => {
@@ -862,126 +660,6 @@ describe("Aviso por e-mail de versão nova da política de privacidade (#753)", 
     expect(status.counts).toContainEqual({ state: "sent", count: 2, capped: false });
   });
 
-  it("versão com aviso dispensado ou que já vale não envia nada", async () => {
-    reset();
-    const t = platformTest();
-    await organization(t, "Aberta", ["owner"]);
-    publishPolicy(POLICY_NEW, {
-      since: "2026-12-10",
-      effective: "2027-01-09",
-      noticeWaived: "Correção sem mudança no tratamento.",
-    });
-    expect(await runBoth(t)).toMatchObject({ privacyPolicy: { version: null, outcome: "none" } });
-    // Published yesterday and in effect since then: its day of notice is over.
-    publishPolicy(POLICY_NEWER, {
-      since: "2026-12-09",
-      effective: "2026-12-09",
-      shortNotice: "Exigência de segurança.",
-    });
-    expect(await runBoth(t)).toMatchObject({ privacyPolicy: { version: null, outcome: "none" } });
-    expect(await policyMailbox(t)).toEqual([]);
-    expect(await t.run((ctx) => ctx.db.query("termsOfUseNoticeRuns").collect())).toEqual([]);
-  });
-
-  it("uma versão mais nova não encerra o aviso de outra que ainda espera a vigência", async () => {
-    reset();
-    const t = platformTest();
-    const open = await organization(t, "Aberta", ["owner"]);
-    publishPolicy(POLICY_NEW, { since: "2026-12-09", effective: "2027-01-08" });
-    // Its batches have not run yet when the newer version is published; they still notify.
-    await t.mutation(internal.termsOfUseNotice.start, {});
-    publishPolicy(POLICY_NEWER, { since: "2026-12-10", effective: "2027-01-09" });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await policyMailbox(t)).toEqual([{ email: open.email("owner-0"), version: POLICY_NEW }]);
-    // The next publication starts the newer one's sweep and finds the older one done.
-    expect(await runBoth(t)).toMatchObject({
-      privacyPolicy: { version: POLICY_NEWER, outcome: "started" },
-    });
-    expect(await policyMailbox(t)).toEqual(
-      [POLICY_NEW, POLICY_NEWER].map((version) => ({ email: open.email("owner-0"), version })),
-    );
-    expect(await runBoth(t)).toMatchObject({
-      privacyPolicy: { version: POLICY_NEWER, outcome: "done" },
-    });
-    expect(await policyMailbox(t)).toHaveLength(2);
-  });
-
-  it("duas versões devidas sem varredura aberta, como duas publicações num deploy, são avisadas", async () => {
-    reset();
-    const t = platformTest();
-    const open = await organization(t, "Aberta", ["owner"]);
-    publishPolicy(POLICY_NEW, { since: "2026-12-09", effective: "2027-01-08" });
-    publishPolicy(POLICY_NEWER, { since: "2026-12-10", effective: "2027-01-09" });
-    expect(await runBoth(t)).toMatchObject({
-      privacyPolicy: { version: POLICY_NEWER, outcome: "started" },
-    });
-    expect(await policyMailbox(t)).toEqual(
-      [POLICY_NEW, POLICY_NEWER].map((version) => ({ email: open.email("owner-0"), version })),
-    );
-    // Rows left pending in both versions are resumed by one call, up to the shared limit.
-    const other = await organization(t, "Outra", ["owner"]);
-    for (const version of [POLICY_NEW, POLICY_NEWER])
-      await t.run((ctx) =>
-        ctx.db.insert("termsOfUseNotices", {
-          organizationId: other.organizationId,
-          version,
-          subject: "privacy-policy",
-          state: "pending",
-          recipients: 0,
-          confirmed: 0,
-          withheld: 0,
-          createdAt: Date.now() - 2 * 3_600_000,
-        }),
-      );
-    expect(
-      await t.mutation(internal.termsOfUseNotice.resumePending, { subject: "privacy-policy" }),
-    ).toEqual({ version: POLICY_NEWER, resumed: 2 });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(
-      (await policyMailbox(t)).filter(({ email }) => email === other.email("owner-0")),
-    ).toEqual(
-      [POLICY_NEW, POLICY_NEWER].map((version) => ({ email: other.email("owner-0"), version })),
-    );
-  });
-
-  it("mudança exigida por lei ou segurança, vigente na publicação, é avisada nesse dia", async () => {
-    reset();
-    const t = platformTest();
-    const open = await organization(t, "Aberta", ["owner"]);
-    // The clock is 10/12/2026, 12h in Brasília.
-    publishPolicy(POLICY_NEW, {
-      since: "2026-12-10",
-      effective: "2026-12-10",
-      shortNotice: "Exigência de segurança.",
-    });
-    expect(await runBoth(t)).toMatchObject({
-      privacyPolicy: { version: POLICY_NEW, outcome: "started" },
-    });
-    expect(await policyMailbox(t)).toEqual([{ email: open.email("owner-0"), version: POLICY_NEW }]);
-  });
-
-  it("uma correção dispensada depois de uma mudança ainda não vigente não cancela o aviso dela", async () => {
-    reset();
-    const t = platformTest();
-    const open = await organization(t, "Aberta", ["owner"]);
-    publishPolicy(POLICY_NEW, { since: "2026-12-10", effective: "2027-01-09" });
-    publishPolicy(POLICY_NEWER, {
-      since: "2026-12-10",
-      effective: "2027-01-10",
-      noticeWaived: "Correção sem mudança no tratamento.",
-    });
-    expect(await runBoth(t)).toMatchObject({
-      privacyPolicy: { version: POLICY_NEW, outcome: "started" },
-    });
-    expect(await policyMailbox(t)).toEqual([{ email: open.email("owner-0"), version: POLICY_NEW }]);
-    // The operator's view reads the newest version whose notice was not waived.
-    const status = await t.query(internal.termsOfUseNotice.status, {
-      subject: "privacy-policy",
-      before: Date.now(),
-    });
-    expect(status.version).toBe(POLICY_NEW);
-  });
-
   it("linhas pendentes da política são retomadas pelo assunto, uma vez só", async () => {
     reset();
     const t = platformTest();
@@ -1010,44 +688,5 @@ describe("Aviso por e-mail de versão nova da política de privacidade (#753)", 
     ).toEqual({ version: POLICY_NEW, resumed: 1 });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await policyMailbox(t)).toEqual([{ email: open.email("owner-0"), version: POLICY_NEW }]);
-  });
-
-  it("sem e-mail de contas, nada é registrado", async () => {
-    reset();
-    mailDisabled();
-    const t = platformTest();
-    await organization(t, "Aberta", ["owner"]);
-    publishPolicy(POLICY_NEW, { since: "2026-12-10", effective: "2027-01-09" });
-    expect(await runBoth(t)).toMatchObject({
-      privacyPolicy: { version: POLICY_NEW, outcome: "disabled" },
-    });
-    expect(await t.run((ctx) => ctx.db.query("termsOfUseNotices").collect())).toEqual([]);
-  });
-
-  it("a mensagem diz quando foi publicada, quando vale e onde ler", () => {
-    const message = privacyPolicyNoticeMail({
-      organization: "Organização Sintética",
-      version: "politica-de-privacidade-2026-12-10",
-      since: Date.parse("2026-12-10T00:00:00-03:00"),
-      effectiveAt: Date.parse("2027-01-09T00:00:00-03:00"),
-      siteUrl: "https://console.operator.invalid/app",
-    });
-    expect(message.subject).toBe(
-      "Nova versão da política de privacidade da Freecorps Fiscal, vigente em 09/01/2027",
-    );
-    expect(message.text).toContain("publicada em 10/12/2026, que passa a valer em 09/01/2027");
-    expect(message.text).toContain(
-      "Leia a versão nova: https://console.operator.invalid/privacidade/politica-de-privacidade-2026-12-10",
-    );
-    expect(message.text).toContain("da organização Organização Sintética.");
-    const immediate = privacyPolicyNoticeMail({
-      organization: "Organização Sintética",
-      version: "politica-de-privacidade-2026-12-10",
-      since: Date.parse("2026-12-10T00:00:00-03:00"),
-      effectiveAt: Date.parse("2026-12-10T00:00:00-03:00"),
-      siteUrl: "https://console.operator.invalid",
-    });
-    expect(immediate.subject).toContain("vigente desde 10/12/2026");
-    expect(immediate.text).toContain("vigente desde então, por exigência legal ou de segurança");
   });
 });

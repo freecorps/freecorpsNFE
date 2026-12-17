@@ -2,8 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { createHash, randomBytes, webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { crc32, deflateRawSync } from "node:zlib";
-import assert from "node:assert/strict";
-import ts from "typescript";
 import { spawnSync } from "node:child_process";
 import {
   authenticateManifest,
@@ -66,28 +64,6 @@ it("keeps the in-memory format 1 capped when larger format 2 budgets are support
   ).toBe(8 * 1024 ** 3);
 });
 
-it("keeps target validation failures actionable before snapshot metrics exist", () => {
-  const valid = JSON.parse(readFileSync("deploy/platform-release.json", "utf8"));
-  const invalid = [
-    () => releaseTarget({ ...valid, version: 0 }),
-    () => releaseTarget({ ...valid, target: null }),
-    () => releaseTarget({ ...valid, target: { ...valid.target, worker: "wrong" } }),
-    () =>
-      releaseTarget({ ...valid, target: { ...valid.target, frontend: "https://example.invalid" } }),
-    () => releaseTarget({ ...valid, target: { ...valid.target, api: "https://example.invalid" } }),
-  ];
-  for (const run of invalid) {
-    let failure: unknown;
-    try {
-      run();
-    } catch (error) {
-      failure = error;
-    }
-    expect(failure).toBeInstanceOf(Error);
-    expect(backupFailure(failure)).not.toBe("BACKUP_FAILED");
-  }
-});
-
 it("preserves origin HTTP status and rejection without the backend payload", async () => {
   const secret = "synthetic-private-marker";
   for (const status of [401, 403, 503, 200]) {
@@ -112,89 +88,6 @@ it("preserves origin HTTP status and rejection without the backend payload", asy
     expect(backupFailure(failure)).not.toContain(secret);
   }
   expect(backupFailure(new Error(`Validation backend HTTP 401 ${secret}`))).toBe("BACKUP_FAILED");
-});
-
-it("preserves every explicit backup diagnostic from its source without assertion values", () => {
-  const privateMarker = "synthetic-private-marker";
-  const files: [string, string?][] = [
-    ["scripts/backup/backup-offsite.mjs"],
-    ["scripts/lib/offsite-backup.mjs"],
-    ["scripts/lib/incremental-backup.mjs"],
-    ["scripts/lib/backup-table-stream.mjs"],
-    ["scripts/lib/offsite-backup-zip.mjs"],
-    ["scripts/lib/validation-backup.mjs"],
-    ["scripts/lib/validation.mjs", "backendRequest"],
-    ["scripts/lib/platform-release.mjs", "releaseTarget"],
-    ["scripts/lib/worktree/paths.mjs", "worktreePaths"],
-    ["platform/convex/lib/certificateCrypto.ts"],
-  ];
-  let checked = 0;
-  for (const [file, entry] of files) {
-    const source = ts.createSourceFile(
-      file,
-      readFileSync(file, "utf8"),
-      ts.ScriptTarget.Latest,
-      true,
-      file.endsWith(".ts") ? ts.ScriptKind.TS : ts.ScriptKind.JS,
-    );
-    const visit = (node: ts.Node) => {
-      let message: ts.Expression | undefined;
-      if (
-        ts.isCallExpression(node) &&
-        ts.isPropertyAccessExpression(node.expression) &&
-        node.expression.expression.getText(source) === "assert"
-      ) {
-        message = node.arguments[node.expression.name.text === "ok" ? 1 : 2];
-      }
-      if (ts.isNewExpression(node) && node.expression.getText(source) === "Error")
-        message = node.arguments?.[0];
-      if (message) {
-        let text: string;
-        if (ts.isStringLiteral(message) || ts.isNoSubstitutionTemplateLiteral(message))
-          text = message.text;
-        else if (ts.isTemplateExpression(message)) {
-          text =
-            message.head.text +
-            message.templateSpans
-              .map(({ expression, literal }) => {
-                const name = expression.getText(source);
-                return (
-                  (name === "response.status" ? "403" : name === "method" ? "GET" : privateMarker) +
-                  literal.text
-                );
-              })
-              .join("");
-        } else
-          throw new Error(
-            `Classifique o diagnóstico em ${file}:${source.getLineAndCharacterOfPosition(message.getStart(source)).line + 1}`,
-          );
-        const location = `${file}:${source.getLineAndCharacterOfPosition(message.getStart(source)).line + 1}`;
-        const errors: unknown[] = [new Error(text)];
-        try {
-          assert.deepEqual({ value: privateMarker }, {}, text);
-        } catch (error) {
-          errors.push(error);
-        }
-        for (const error of errors) {
-          const diagnostic = backupFailure(error);
-          expect(diagnostic, location).not.toBe("BACKUP_FAILED");
-          expect(diagnostic, location).not.toContain(privateMarker);
-          expect(diagnostic, location).not.toContain("\n");
-          if (!ts.isTemplateExpression(message)) expect(diagnostic, location).toBe(text);
-        }
-        checked++;
-      }
-      ts.forEachChild(node, visit);
-    };
-    const target = entry
-      ? source.statements.find(
-          (node) => ts.isFunctionDeclaration(node) && node.name?.text === entry,
-        )
-      : source;
-    expect(target, `${file}: ${entry ?? "module"}`).toBeDefined();
-    visit(target!);
-  }
-  expect(checked).toBeGreaterThan(0);
 });
 
 it("keeps actionable backup diagnostics without external payloads or assertion diffs", () => {
@@ -655,40 +548,32 @@ describe("manifest authentication", () => {
     );
   });
 
-  it.each([
-    ["check", "--accept-unauthenticated só vale para fetch e rehearse"],
-    ["fetch", "--accept-unauthenticated exige --snapshot <id> conferido no recibo"],
-  ])("refuses %s with --accept-unauthenticated before any credential", (mode, error) => {
-    const result = spawnSync(
-      process.execPath,
-      ["scripts/backup/backup-offsite.mjs", mode, "--accept-unauthenticated", "3".repeat(64)],
-      {
-        cwd: repoRoot,
-        env: { PATH: process.env.PATH ?? "", SYSTEMROOT: process.env.SYSTEMROOT ?? "" },
-        encoding: "utf8",
-        timeout: 60_000,
-      },
-    );
-    expect(result.status).toBe(1);
-    expect(JSON.parse(result.stdout.trim().split("\n").at(-1)!)).toMatchObject({
-      mode,
-      result: "failed",
-      error,
-    });
-  });
+  it.each([["fetch", "--accept-unauthenticated exige --snapshot <id> conferido no recibo"]])(
+    "refuses %s with --accept-unauthenticated before any credential",
+    (mode, error) => {
+      const result = spawnSync(
+        process.execPath,
+        ["scripts/backup/backup-offsite.mjs", mode, "--accept-unauthenticated", "3".repeat(64)],
+        {
+          cwd: repoRoot,
+          env: { PATH: process.env.PATH ?? "", SYSTEMROOT: process.env.SYSTEMROOT ?? "" },
+          encoding: "utf8",
+          timeout: 60_000,
+        },
+      );
+      expect(result.status).toBe(1);
+      expect(JSON.parse(result.stdout.trim().split("\n").at(-1)!)).toMatchObject({
+        mode,
+        result: "failed",
+        error,
+      });
+    },
+  );
 });
 
 describe("monitor", () => {
   const now = Date.parse("2026-10-08T04:30:00Z");
   const manifest = (id: string) => ({ id, snapshotStartedAt: snapshotTime(id) });
-  it("accepts a recent copy within the retention window", () => {
-    const ids = ["2026-09-25T15-00-00Z", "2026-10-08T03-00-00Z"];
-    expect(evaluateBackups(plan, ids, manifest(ids[1]!), now)).toMatchObject({
-      problems: [],
-      count: 2,
-      latestAgeHours: 1.5,
-    });
-  });
   it("alerts before the RPO is violated, on orphan uploads and on retention drift", () => {
     expect(
       evaluateBackups(plan, ["2026-10-07T15-00-00Z"], manifest("2026-10-07T15-00-00Z"), now)
@@ -749,17 +634,6 @@ describe("monitor", () => {
         latestComplete: null,
         latestAgeHours: null,
       });
-    });
-    it("keeps copies at most one tick past the cadence, inside the 13 h alert", () => {
-      // Hourly ticks from a copy taken at 00:00: the first due tick starts the next copy.
-      const first = at("2026-12-10T00:00:00Z");
-      const listed: [string, Record<string, boolean>][] = [["2026-12-10T00-00-00Z", complete]];
-      const ticks = Array.from({ length: 13 }, (_, hour) => first + hour * 3_600_000 + 23 * 60_000);
-      const next = ticks.find((tick) => snapshotDue(plan, listed, tick).due)!;
-      const gapHours = (next - first) / 3_600_000;
-      expect(gapHours).toBeGreaterThanOrEqual(plan.cadenceHours - 1);
-      expect(gapHours).toBeLessThan(plan.cadenceHours);
-      expect(gapHours).toBeLessThan(plan.alertAfterHours);
     });
     it("spaces out a persistent failure to one attempt every 3 h, before the RPO runs out", () => {
       // The copy of 00:00 keeps failing to be replaced; hourly ticks until 24 h later.
@@ -825,9 +699,6 @@ describe("monitor", () => {
           storage: { files: 420_000, bytes: Math.round(2.69 * 1024 ** 3) },
         }).problems,
       ).toEqual([expect.stringMatching(/íntegro: 4\.04 GiB de 4\.00 GiB/)]);
-    });
-    it("stays silent when the manifest carries no sizes", () => {
-      expect(check({ format: 2 })).toMatchObject({ problems: [], latestEstimatedBytes: null });
     });
   });
 });

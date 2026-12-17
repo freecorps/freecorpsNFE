@@ -23,10 +23,17 @@ describe("exemplos das operações (#661)", () => {
     expect(routeNames.length + transferIds.length).toBe(63);
   });
 
-  it.each(routeNames)("%s: o servidor aceitaria o pedido e a resposta do exemplo", (name) => {
-    const { example } = operationDocs[name];
-    expect(() => routes[name].input.parse(example.request)).not.toThrow();
-    expect(() => routes[name].output.parse(example.response)).not.toThrow();
+  it("cada exemplo de rota é aceito pelo validator do pedido e da resposta", () => {
+    // Uma lista só: a falha de qualquer rota aparece com o nome dela, sem um caso por rota.
+    const refused = routeNames.flatMap((name) => {
+      const { example } = operationDocs[name];
+      const failures: string[] = [];
+      if (!routes[name].input.safeParse(example.request).success) failures.push(`${name}: pedido`);
+      if (!routes[name].output.safeParse(example.response).success)
+        failures.push(`${name}: resposta`);
+      return failures;
+    });
+    expect(refused).toEqual([]);
   });
 
   it("transferências: parâmetros do exemplo cobrem os obrigatórios e a resposta JSON confere", () => {

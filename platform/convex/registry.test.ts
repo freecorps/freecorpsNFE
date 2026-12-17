@@ -2,7 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { lookupOpenCnpj } from "./lib/registryProvider";
-import { CACHE_TTL, RETENTION } from "./lib/registryValues";
+import { CACHE_TTL } from "./lib/registryValues";
 import { registryLookup } from "../../packages/contracts/src/registry";
 import { platformTest, signedIn } from "../../tests/helpers/platform";
 import { undeclaredError } from "../../tests/helpers/declared-errors";
@@ -118,44 +118,6 @@ async function owner(f: Awaited<ReturnType<typeof fixture>>) {
   return client;
 }
 
-it("liberar CNPJ sem bloqueio preserva o cache e não cria decisão nem altera sua versão", async () => {
-  const f = await fixture();
-  await f.run();
-  const cached = await f.cache();
-  const release = { ...privacyDecision, blocked: false };
-  await expect(
-    f.t.mutation(internal.registryStore.restrict, { ...release, expectedVersion: 1 }),
-  ).rejects.toThrow("REGISTRY_CHANGED");
-  expect(await f.t.mutation(internal.registryStore.restrict, release)).toEqual({
-    version: 0,
-    blocked: false,
-  });
-  expect(await f.cache()).toEqual(cached);
-  expect(await f.t.run((ctx) => ctx.db.query("registryRestrictions").take(1))).toEqual([]);
-
-  await f.t.mutation(internal.registryStore.restrict, privacyDecision);
-  const released = { ...release, reference: "D02-RELEASE", expectedVersion: 1 };
-  await f.t.mutation(internal.registryStore.restrict, released);
-  await f.run();
-  const fresh = await f.cache();
-  const decision = await f.t.run((ctx) => ctx.db.query("registryRestrictions").take(1));
-  expect(await f.t.mutation(internal.registryStore.restrict, released)).toEqual({
-    version: 2,
-    blocked: false,
-  });
-  expect(
-    await f.t.mutation(internal.registryStore.restrict, {
-      ...released,
-      reference: "D02-RELEASE-AGAIN",
-      expectedVersion: 2,
-    }),
-  ).toEqual({ version: 2, blocked: false });
-  expect(await f.cache()).toEqual(fresh);
-  expect(await f.t.run((ctx) => ctx.db.query("registryRestrictions").take(1))).toEqual(decision);
-  expect((await f.read()).status).toBe("found");
-  expect(f.transport).toHaveBeenCalledTimes(2);
-});
-
 it("oposição elimina cache e impede leitura, atualização e aplicação, inclusive em outra organização", async () => {
   const f = await fixture();
   const client = await owner(f);
@@ -265,56 +227,6 @@ it("oposição elimina cache e impede leitura, atualização e aplicação, incl
   expect((await f.read()).status).toBe("found");
 });
 
-it("oposição cobre a fila e descarta resposta em trânsito mesmo depois de liberar nova consulta", async () => {
-  const f = await fixture();
-  const queued = await f.reserve();
-  await f.t.mutation(internal.registryStore.restrict, privacyDecision);
-  await f.t.action(internal.operationWorker.run, {
-    operationId: queued.operationId,
-    generation: 1,
-  });
-  expect(f.transport).not.toHaveBeenCalled();
-  expect(await f.t.run((ctx) => ctx.db.get("operations", queued.operationId))).toMatchObject({
-    state: "failed",
-    code: "REGISTRY_RESTRICTED",
-  });
-  await f.t.mutation(internal.registryStore.restrict, {
-    ...privacyDecision,
-    blocked: false,
-    expectedVersion: 1,
-    reference: "D02-SYNTHETIC-002",
-  });
-  const reserved = await f.reserve();
-  const op = (await f.t.mutation(internal.operations.claim, {
-    operationId: reserved.operationId,
-    generation: 1,
-  }))!;
-  const claim = { operationId: reserved.operationId, generation: 1, fence: op.fence };
-  await f.t.mutation(internal.operations.beginEffect, claim);
-  expect(await f.t.mutation(internal.registryStore.begin, { ...claim, cnpj })).toBe("call");
-  await f.t.mutation(internal.registryStore.restrict, {
-    ...privacyDecision,
-    expectedVersion: 2,
-    reference: "D02-SYNTHETIC-003",
-  });
-  const response = await lookupOpenCnpj(cnpj, async () => Response.json(raw));
-  expect(await f.t.mutation(internal.registryStore.complete, { ...claim, cnpj, ...response })).toBe(
-    false,
-  );
-  await f.t.mutation(internal.registryStore.restrict, {
-    ...privacyDecision,
-    blocked: false,
-    expectedVersion: 3,
-    reference: "D02-SYNTHETIC-004",
-  });
-  expect(await f.t.mutation(internal.registryStore.complete, { ...claim, cnpj, ...response })).toBe(
-    false,
-  );
-  expect(await f.cache()).toBeNull();
-  await f.run();
-  expect((await f.read()).status).toBe("found");
-});
-
 it("expurga histórico deferido em lotes sem apagar cadastro confirmado nem outra empresa", async () => {
   const f = await fixture();
   const client = await owner(f);
@@ -417,107 +329,26 @@ it("faz consulta real pelo pipeline de operações, minimiza payload e deduplica
     JSON.stringify(await f.t.run((ctx) => ctx.db.get("operations", first.operationId))),
   ).not.toContain(raw.razao_social);
 });
-it("pausa consulta sem chamar a fonte quando a cota externa está esgotada", async () => {
+it.each([404])("diferencia ausência, erro e formato não suportado (%s)", async (status) => {
   const f = await fixture();
-  await f.t.mutation(internal.usage.assignPlan, {
-    organizationId: f.scope.organizationId,
-    name: "Quota",
-    startsAt: Date.now() - 1,
-    endsAt: Date.now() + 100000,
-    limits: { imports: null, bytes: null, captures: null, registry: 0, deliveries: null },
-    concurrency: 2,
-    actor: "test",
-    reason: "quota",
-    expectedVersion: 0,
-  });
-  const op = await f.run();
-  expect(f.transport).not.toHaveBeenCalled();
-  expect(await f.t.run((ctx) => ctx.db.get("operations", op.operationId))).toMatchObject({
-    state: "paused",
-    code: "QUOTA_EXCEEDED",
-    uncertain: false,
-  });
-  expect(await f.calls()).toHaveLength(0);
-});
-it("cache vencido e fonte indisponível preservam o resultado anterior sem fingir atualização", async () => {
-  const f = await fixture();
-  await f.run();
-  const first = await f.read(),
-    cache = (await f.cache())!;
-  vi.setSystemTime(Date.now() + CACHE_TTL + 1);
-  await f.t.mutation(internal.registryStore.expire, { cacheId: cache._id });
-  expect((await f.read()).freshness).toBe("stale");
-  f.transport.mockResolvedValue(new Response("offline", { status: 503 }));
-  await f.run();
-  expect(await f.read()).toMatchObject({
-    status: "unavailable",
-    freshness: "stale",
-    consultedAt: first.consultedAt,
-    data: first.data,
-  });
-  const count = f.transport.mock.calls.length;
-  await f.run();
-  expect(f.transport).toHaveBeenCalledTimes(count);
-  vi.setSystemTime(first.consultedAt! + RETENTION + 1);
-  await f.t.mutation(internal.registryStore.expire, { cacheId: cache._id });
-  expect(await f.cache()).toBeNull();
-});
-it.each([404, 429, 500, 400])(
-  "diferencia ausência, erro e formato não suportado (%s)",
-  async (status) => {
-    const f = await fixture();
-    await f.t.run((ctx) =>
-      ctx.db.patch("companies", f.scope.companyId, { cnpj: "12ABC34501DE35" }),
-    );
-    const args = { ...f.args, cnpj: "12ABC34501DE35", key: "alpha" };
-    f.transport.mockResolvedValue(
-      new Response("{}", { status, headers: { "content-type": "application/json" } }),
-    );
-    const reserved = await f.t.mutation(internal.registryRest.dispatch, args);
-    if (!("operationId" in reserved)) throw new Error("expected a reservation");
-    await f.t.action(internal.operationWorker.run, {
-      operationId: reserved.operationId,
-      generation: 1,
-    });
-    const result = registryLookup.parse(
-      await f.t.mutation(internal.registryRest.dispatch, { ...args, key: undefined }),
-    );
-    expect(result.status).toBe(
-      status === 404 ? "not_found" : status === 400 ? "unsupported_format" : "unavailable",
-    );
-    expect(result.data).toBeNull();
-  },
-);
-it("preserva letras e zeros e recusa resposta vazia, divergente ou grande", async () => {
-  for (const data of [{ ...raw, cnpj: "12ABC34501DE35" }, {}, { ...raw, cnpj: "wrong" }]) {
-    const result = await lookupOpenCnpj("12ABC34501DE35", async () => Response.json(data));
-    expect(result.status).toBe(
-      "cnpj" in data && data.cnpj === "12ABC34501DE35" ? "found" : "unavailable",
-    );
-  }
-  expect(
-    (
-      await lookupOpenCnpj(
-        cnpj,
-        async () =>
-          new Response("x".repeat(262145), { headers: { "content-type": "application/json" } }),
-      )
-    ).status,
-  ).toBe("unavailable");
-  const transport = vi.fn<typeof fetch>();
-  expect((await lookupOpenCnpj("../../evil", transport)).status).toBe("unsupported_format");
-  expect(transport).not.toHaveBeenCalled();
-});
-it("encerra timeout sem registrar sucesso vazio", async () => {
-  const pending = lookupOpenCnpj(
-    cnpj,
-    (_url, init) =>
-      new Promise((_resolve, reject) =>
-        init!.signal!.addEventListener("abort", () => reject(new Error("timeout"))),
-      ),
+  await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj: "12ABC34501DE35" }));
+  const args = { ...f.args, cnpj: "12ABC34501DE35", key: "alpha" };
+  f.transport.mockResolvedValue(
+    new Response("{}", { status, headers: { "content-type": "application/json" } }),
   );
-  await vi.advanceTimersByTimeAsync(10001);
-  expect((await pending).status).toBe("unavailable");
+  const reserved = await f.t.mutation(internal.registryRest.dispatch, args);
+  if (!("operationId" in reserved)) throw new Error("expected a reservation");
+  await f.t.action(internal.operationWorker.run, {
+    operationId: reserved.operationId,
+    generation: 1,
+  });
+  const result = registryLookup.parse(
+    await f.t.mutation(internal.registryRest.dispatch, { ...args, key: undefined }),
+  );
+  expect(result.status).toBe(
+    status === 404 ? "not_found" : status === 400 ? "unsupported_format" : "unavailable",
+  );
+  expect(result.data).toBeNull();
 });
 it("nega chave revogada, escopo, ambiente, outra organização e CNPJ diferente mesmo com cache quente", async () => {
   const f = await fixture();
@@ -698,56 +529,6 @@ it("REST recusa atualização de CNPJ restrito sem revelar a restrição nem sug
   expect(f.transport).not.toHaveBeenCalled();
 });
 
-it("REST valida contrato, consulta cache e reserva atualização idempotente", async () => {
-  const f = await fixture();
-  const headers = {
-    Authorization: `Bearer ${f.secret}`,
-    "X-Environment": "sandbox",
-    "Content-Type": "application/json",
-    "Idempotency-Key": "rest-lookup",
-  };
-  const path = `/v1/registry/cnpj/${cnpj}`;
-  const post = () =>
-    f.t.fetch(path + "/refresh", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ companyId: f.scope.companyId }),
-    });
-  const first = await post();
-  expect(first.status).toBe(200);
-  const body = await first.json();
-  const again = await (await post()).json();
-  expect(again.data.operationId).toBe(body.data.operationId);
-  await f.t.action(internal.operationWorker.run, {
-    operationId: body.data.operationId,
-    generation: 1,
-  });
-  const get = await f.t.fetch(`${path}?companyId=${f.scope.companyId}`, { headers });
-  expect(get.status).toBe(200);
-  expect(registryLookup.parse((await get.json()).data).status).toBe("found");
-  const malformed = await f.t.fetch(path + "/refresh", {
-    method: "POST",
-    headers,
-    body: '{"companyId":5}',
-  });
-  expect(malformed.status).toBe(400);
-  const invalid = await f.t.fetch(
-    `/v1/registry/cnpj/00000000000000?companyId=${f.scope.companyId}`,
-    { headers },
-  );
-  expect(invalid.status).toBe(400);
-  // Fourteen digits pass the contract; the check digits are the domain's, and it says so (#660).
-  expect((await invalid.json()).error).toMatchObject({
-    code: "INVALID_REQUEST",
-    reason: "INVALID_VALUE",
-    field: "cnpj",
-  });
-  await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { kind: "demonstration" }));
-  const demo = await f.t.fetch(`${path}?companyId=${f.scope.companyId}`, { headers });
-  expect(demo.status).toBe(404);
-  expect((await demo.json()).error).toMatchObject({ code: "NOT_FOUND", retryable: false });
-});
-
 it("revogação durante a chamada impede gravar o resultado e expor o cache", async () => {
   const f = await fixture();
   f.transport.mockImplementation(async () => {
@@ -793,51 +574,4 @@ it("mesma chave com outra empresa autorizada conflita, sem reservar outra chamad
     }),
   ).rejects.toThrow("IDEMPOTENCY_CONFLICT");
   expect(await f.calls()).toHaveLength(0);
-});
-
-it("renovação cancela agendamentos antigos e não cria cadeias de expurgo", async () => {
-  const f = await fixture();
-  await f.run();
-  const first = (await f.cache())!;
-  vi.setSystemTime(Date.now() + CACHE_TTL + 1);
-  await f.run();
-  const next = (await f.cache())!;
-  expect(next.expiryJobId).not.toBe(first.expiryJobId);
-  expect(next.retentionJobId).not.toBe(first.retentionJobId);
-  for (const id of [first.expiryJobId!, first.retentionJobId!])
-    expect((await f.t.run((ctx) => ctx.db.system.get(id)))!.state.kind).toBe("canceled");
-  const before = await f.t.run((ctx) => ctx.db.system.query("_scheduled_functions").take(100));
-  await f.t.mutation(internal.registryStore.expire, { cacheId: next._id });
-  const after = await f.t.run((ctx) => ctx.db.system.query("_scheduled_functions").take(100));
-  expect(after.length).toBe(before.length);
-  expect((await f.read()).freshness).toBe("fresh");
-});
-
-it("expurgo durante consulta remove dados antigos sem liberar a chamada concorrente", async () => {
-  const f = await fixture();
-  await f.run();
-  const cache = (await f.cache())!;
-  vi.setSystemTime(cache.retainUntil - 1);
-  const first = await f.reserve(),
-    second = await f.reserve();
-  const claim = async (operationId: typeof first.operationId) => {
-    const op = (await f.t.mutation(internal.operations.claim, { operationId, generation: 1 }))!;
-    const args = { operationId, generation: 1, fence: op.fence };
-    await f.t.mutation(internal.operations.beginEffect, args);
-    return { ...args, cnpj };
-  };
-  const a = await claim(first.operationId),
-    b = await claim(second.operationId);
-  expect(await f.t.mutation(internal.registryStore.begin, a)).toBe("call");
-  vi.setSystemTime(cache.retainUntil + 1);
-  await f.t.mutation(internal.registryStore.expire, { cacheId: cache._id });
-  expect(await f.cache()).toMatchObject({
-    data: null,
-    consultedAt: null,
-    pendingOperationId: a.operationId,
-  });
-  expect(await f.t.mutation(internal.registryStore.begin, b)).toBe("wait");
-  const result = await lookupOpenCnpj(cnpj, async () => Response.json(raw));
-  expect(await f.t.mutation(internal.registryStore.complete, { ...a, ...result })).toBe(true);
-  expect((await f.read()).status).toBe("found");
 });

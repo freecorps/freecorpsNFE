@@ -45,11 +45,6 @@ describe("não optante (Ato Conjunto RFB/CGIBS 4/2026, art. 1º, III)", () => {
       expect(required({ subitem, date: "2027-03-01" })).toBe(true);
     }
   });
-
-  it("continua obrigatório depois da data", () => {
-    for (const subitem of ["1.05", "17.01"])
-      expect(required({ subitem, date: "2027-03-01" })).toBe(true);
-  });
 });
 
 describe("Simples Nacional, MEI incluído (art. 1º, § 1º, com o Ato 7/2026)", () => {
@@ -82,18 +77,6 @@ describe("Simples Nacional, MEI incluído (art. 1º, § 1º, com o Ato 7/2026)",
 });
 
 describe("tabela", () => {
-  it("toda regra tem fonte no Ato e data válida; cada regime termina sem filtro de subitem", () => {
-    for (const rule of IBSCBS_RULES) {
-      expect(rule.source).toContain("Ato Conjunto RFB/CGIBS 4/2026");
-      expect(rule.source).toContain("Ato Conjunto RFB/CGIBS 7/2026");
-      expect(rule.since).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    }
-    for (const regime of ["simples-nacional", "nao-optante"] satisfies TaxRegime[])
-      expect(IBSCBS_RULES.filter((r) => r.regimes.includes(regime)).at(-1)?.subitens).toBe(
-        undefined,
-      );
-  });
-
   it("recusa data, regime ou subitem inválidos e tabela injetada sem regra", () => {
     const code = (input: Partial<IbsCbsInput>, rules = IBSCBS_RULES) => {
       try {

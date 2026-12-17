@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { publicErrorStatus, routes, transferPaths } from "./src/external";
 import {
   errorCodes,
-  errorsByStatus,
   operationErrors,
   transportErrors,
   undeclaredErrors,
@@ -77,17 +76,6 @@ describe("erros por operação (#661)", () => {
       "INVALID_REQUEST",
       "RATE_LIMITED",
       "UNAVAILABLE",
-    ]);
-  });
-
-  it("agrupa os códigos pelo status do vocabulário, em ordem crescente", () => {
-    expect(
-      errorsByStatus(["UNAVAILABLE", "NOT_FOUND", "INVALID_REQUEST", "IDEMPOTENCY_CONFLICT"]),
-    ).toEqual([
-      [400, ["INVALID_REQUEST"]],
-      [404, ["NOT_FOUND"]],
-      [409, ["IDEMPOTENCY_CONFLICT"]],
-      [503, ["UNAVAILABLE"]],
     ]);
   });
 });

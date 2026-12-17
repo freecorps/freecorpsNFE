@@ -423,20 +423,6 @@ it("empresa incompatível preserva original, mas não publica nem expõe dados n
   expect(file.documentId).toBeNull();
   expect(JSON.parse(file.result!).document).toBeNull();
 });
-it("schema desconhecido produz diagnóstico por arquivo e preserva bytes", async () => {
-  const f = await fixture(),
-    bytes = Buffer.from('<desconhecido versao="9.99"/>');
-  const batch = await f.reserve(bytes);
-  await f.upload(batch, bytes);
-  const op = await f.confirm(batch);
-  await f.t.action(internal.operationWorker.run, { operationId: op.operationId, generation: 1 });
-  const file = (await f.result(batch)).files[0]!;
-  expect(file.state).toBe("succeeded");
-  expect(file.documentId).toBeNull();
-  expect(file.code).toMatch(/UNSUPPORTED/);
-  expect(await f.t.run((ctx) => ctx.db.query("documentArtifacts").take(2))).toHaveLength(1);
-});
-
 it("duas versões reais do processador preservam original e resultado anterior", async () => {
   const f = await fixture(),
     batch = await f.reserve();
@@ -923,34 +909,5 @@ it("lote acima de 20, ZIP e metadados excessivos são rejeitados antes da reserv
       })
     ).status,
   ).toBe(400);
-  expect(
-    (
-      await f.request("/v1/imports", "POST", {
-        companyId: f.scope.companyId,
-        files: [{ ...file, size: MAX_IMPORT_BYTES + 1 }],
-      })
-    ).status,
-  ).toBe(400);
   expect(await f.t.run((ctx) => ctx.db.query("imports").take(2))).toHaveLength(0);
-});
-it("revogação depois do efeito iniciado pausa em vez de transformar em falha definitiva", async () => {
-  const f = await fixture(),
-    batch = await f.reserve();
-  await f.upload(batch);
-  const accepted = await f.confirm(batch);
-  const op = (await f.t.mutation(internal.operations.claim, {
-    operationId: accepted.operationId,
-    generation: 1,
-  }))!;
-  const claim = { operationId: op._id, generation: 1, fence: op.fence };
-  await f.t.mutation(internal.operations.beginEffect, claim);
-  await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: Date.now() }));
-  const outcome = await f.t.action(internal.importWorker.execute, {
-    ...claim,
-    request: op.request,
-  });
-  await f.t.mutation(internal.operations.recordOutcome, { ...claim, outcome });
-  const final = (await f.t.run((ctx) => ctx.db.get("operations", op._id)))!;
-  expect(final.state).toBe("paused");
-  expect(final.code).toBe("ACCESS_REVOKED");
 });

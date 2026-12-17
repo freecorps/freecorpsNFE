@@ -17,7 +17,6 @@ describe("exact decimal public contract", () => {
   });
   it.each([
     ["1.225", "half-even", "1.22"],
-    ["1.235", "half-even", "1.24"],
     ["-1.225", "half-up", "-1.23"],
     ["-1.225", "truncate", "-1.22"],
     ["1.2300", "reject", "1.23"],

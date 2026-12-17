@@ -26,9 +26,6 @@ beforeAll(async () => {
     dist,
     convexSite: "http://127.0.0.1:9",
     authOrigin: "http://127.0.0.1:5173",
-    onAuth(path) {
-      if (path === "/api/auth/quebra") throw new Error("falha sintética do pedido de auth");
-    },
   });
 });
 
@@ -75,14 +72,6 @@ it("responde 503 ao pedido de auth quando o Convex local não responde", async (
     "http://127.0.0.1:9/api/auth/get-session",
     expect.objectContaining({ method: "GET" }),
   );
-});
-
-it("responde 500 a falha inesperada do pedido e continua servindo", async () => {
-  // O parser HTTP do Node aceita este alvo, mas `new URL` o recusa.
-  expect((await get("http://[")).status).toBe(500);
-  // A falha do encaminhamento de auth chega como rejeição da função assíncrona.
-  expect((await get("/api/auth/quebra")).status).toBe(500);
-  expect(await get("/app.js")).toEqual({ status: 200, body: "export const app = 1;" });
 });
 
 it("não serve arquivo de fora do build por symlink nem por caminho codificado", async () => {

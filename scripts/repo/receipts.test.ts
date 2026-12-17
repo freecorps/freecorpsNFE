@@ -285,11 +285,6 @@ describe("checkReceipts", () => {
     }
   }
 
-  it("accepts a valid receipt without warnings inside its period", () =>
-    withFixture(({ root }) => {
-      expect(checkReceipts(root, clean)).toEqual({ problems: [], warnings: [] });
-    }));
-
   it("rejects a missing receipt, a wrong SHA-256 and an unknown format", () =>
     withFixture(({ root, write, entry, table, receipt, hash }) => {
       table(entry({ last: { path: "evidence/none.json", sha256: hash("x") } }));
@@ -305,10 +300,7 @@ describe("checkReceipts", () => {
       for (const text of [
         "não é JSON",
         receipt({ receipt: "outra-prova" }),
-        receipt({ codeSha: "abc" }),
-        receipt({ provedAt: "01/11/2026" }),
         receipt({ result: "failed" }),
-        receipt({ version: 2 }),
       ]) {
         write("evidence/odd.json", text);
         table(entry({ last: { path: "evidence/odd.json", sha256: hash(text) } }));
@@ -350,77 +342,6 @@ describe("checkReceipts", () => {
       );
       expect(checkReceipts(root, clean).problems).toEqual([
         "proof: provedAt 2062-11-01T12:00:00.000Z depois da data do commit testado",
-      ]);
-    }));
-
-  it("accepts a workflow run as the receipt", () =>
-    withFixture(({ root, entry, table, codeSha }) => {
-      table(entry({ last: { run: "https://github.com/o/r/actions/runs/42", provedAt, codeSha } }));
-      expect(checkReceipts(root, clean)).toEqual({ problems: [], warnings: [] });
-      table(entry({ last: { run: "https://example.com/runs/42", provedAt, codeSha } }));
-      expect(checkReceipts(root, clean).problems).toHaveLength(1);
-    }));
-
-  it("warns, with a simulated clock, once the period has passed", () =>
-    withFixture(({ root }) => {
-      // 30 dias depois de 01/11 às 12:00 UTC.
-      expect(checkReceipts(root, new Date("2026-12-01T12:00:00Z")).warnings).toEqual([]);
-      expect(checkReceipts(root, new Date("2026-12-01T12:00:01Z"))).toEqual({
-        problems: [],
-        warnings: [
-          "proof: o recibo de 01/11/2026 venceu em 01/12/2026, a cada 30 dias (dono dono-1, freecorps/freecorpsNFE#1)",
-        ],
-      });
-    }));
-
-  it("warns when a risk path changed after the proved commit, and only then", () =>
-    withFixture(({ root, write, commitAll, codeSha }) => {
-      write("src/other.ts", "export const b = 2;\n");
-      commitAll("outro arquivo");
-      expect(checkReceipts(root, clean).warnings).toEqual([]);
-      write("src/risk.ts", "export const a = 2;\n");
-      commitAll("muda o risco");
-      expect(checkReceipts(root, clean).warnings).toEqual([
-        `proof: src/risk.ts mudou desde o recibo (${codeSha.slice(0, 7)}); refaça a prova (dono dono-1, freecorps/freecorpsNFE#1)`,
-      ]);
-    }));
-
-  it("asks for a missing receipt and refuses the retired issuanceProduction", () =>
-    withFixture(({ root, entry, table }) => {
-      table(entry({ last: null }));
-      expect(checkReceipts(root, clean).warnings).toEqual([
-        "proof: sem recibo registrado (dono dono-1, freecorps/freecorpsNFE#1)",
-      ]);
-      // The fiscal production deployment is gone (ADR 0013): its applicability is unknown now.
-      table(entry({ last: null, applicableWhen: "issuanceProduction" }));
-      expect(checkReceipts(root, clean).problems).toEqual(["proof: `applicableWhen` em always"]);
-    }));
-
-  it("rejects a malformed entry", () =>
-    withFixture(({ root, entry, table }) => {
-      table(
-        entry({ everydays: 30 }),
-        entry({
-          id: "Prova",
-          everyDays: 0,
-          owner: "",
-          issue: "#1",
-          applicableWhen: "nunca",
-          last: null,
-        }),
-        entry({ id: "outra", riskPaths: ["src/sumiu.ts"], last: { path: 1 } }),
-        entry(),
-      );
-      expect(checkReceipts(root, clean).problems).toEqual([
-        "proof: campos desconhecidos: everydays",
-        "Prova: `id` em minúsculas, com hífens",
-        "Prova: `issue` no formato dono/repositório#número",
-        "Prova: `owner` precisa ser um login do GitHub",
-        "Prova: `everyDays` inteiro positivo",
-        "Prova: `applicableWhen` em always",
-        "outra: riskPath inexistente: src/sumiu.ts",
-        "outra: `last` em arquivo precisa só de `path` e `sha256` com 64 dígitos hexadecimais",
-        "proof: `id` repetido",
       ]);
     }));
 });

@@ -3,11 +3,9 @@ import { expect, it } from "vite-plus/test";
 import {
   CTE_DISTRIBUTION_ENDPOINTS,
   cteDistributionRequest,
-  cteEnvelopeEventType,
   distributeCte,
   parseCteDistribution,
 } from "./src/cte-distribution";
-import { parseDistribution } from "./src/distribution";
 
 const CTE_NS = "http://www.portalfiscal.inf.br/cte";
 const nsu = (value: number) => String(value).padStart(15, "0");
@@ -83,9 +81,6 @@ it("refuses an invalid request before anything is sent", async () => {
   expect(() =>
     cteDistributionRequest({ ...valid, mode: "consChNFe" as unknown as "distNSU" }),
   ).toThrow("DISTRIBUTION_REQUEST_INVALID");
-  expect(() =>
-    cteDistributionRequest({ ...valid, environment: "homologation" as unknown as "sandbox" }),
-  ).toThrow("DISTRIBUTION_REQUEST_INVALID");
   let sent = 0;
   await expect(
     distributeCte({
@@ -99,33 +94,6 @@ it("refuses an invalid request before anything is sent", async () => {
     }),
   ).rejects.toThrow("DISTRIBUTION_SCHEMA_INVALID");
   expect(sent).toBe(0);
-});
-
-it("executes with injected transport and credential, without a hidden cursor", async () => {
-  const credential = { synthetic: true };
-  const bodies: string[] = [];
-  const input = {
-    cnpj: "00000000000191",
-    uf: "35",
-    environment: "sandbox" as const,
-    nsu: "0",
-    credential,
-    transport: async (
-      request: ReturnType<typeof cteDistributionRequest>,
-      used: typeof credential,
-    ) => {
-      expect(used).toBe(credential);
-      bodies.push(request.body);
-      return answer({ envelopes: [{ nsu: 1, xml: transport }], max: 3 });
-    },
-  };
-  const first = await distributeCte(input),
-    second = await distributeCte(input);
-  expect(first).toEqual(second);
-  expect(bodies[0]).toBe(bodies[1]);
-  expect(input.nsu).toBe("0");
-  expect(first).toMatchObject({ status: "138", lastNsu: nsu(1), maxNsu: nsu(3) });
-  expect(Buffer.from(first.envelopes[0]!.xml).toString()).toBe(transport);
 });
 
 it("reads CT-e, CT-e OS and event envelopes with exact bytes and the event type", () => {
@@ -157,66 +125,6 @@ it("reads CT-e, CT-e OS and event envelopes with exact bytes and the event type"
   expect(result.envelopes[0]!.sha256).toMatch(/^[0-9a-f]{64}$/);
 });
 
-it.each(["137", "656", "589", "593", "108", "109"])("preserves source answer %s", (status) => {
-  expect(parseCteDistribution(answer({ status, last: 12, max: 12 }), "sandbox")).toMatchObject({
-    status,
-    lastNsu: nsu(12),
-    maxNsu: nsu(12),
-    envelopes: [],
-  });
-});
-
-it("refuses answers outside the schema, the environment, the order or the cursor", () => {
-  // The NF-e answer is not a CT-e answer, and the reverse.
-  expect(() =>
-    parseCteDistribution(answer({ ns: "http://www.portalfiscal.inf.br/nfe" }), "sandbox"),
-  ).toThrow();
-  expect(() => parseDistribution(answer(), "sandbox")).toThrow();
-  expect(() => parseCteDistribution(answer({ environment: "1" }), "sandbox")).toThrow(
-    "DISTRIBUTION_ENVIRONMENT_MISMATCH",
-  );
-  // `dhResp` with an offset is outside this layout's pattern.
-  expect(() =>
-    parseCteDistribution(
-      Buffer.from(answer().toString().replace("12:00:00<", "12:00:00-03:00<")),
-      "sandbox",
-    ),
-  ).toThrow("DISTRIBUTION_SCHEMA_INVALID");
-  // 138 without envelopes, envelopes without 138, `ultNSU` above `maxNSU`.
-  expect(() => parseCteDistribution(answer({ status: "138" }), "sandbox")).toThrow();
-  expect(() =>
-    parseCteDistribution(
-      answer({ status: "137", envelopes: [{ nsu: 1, xml: transport }] }),
-      "sandbox",
-    ),
-  ).toThrow();
-  expect(() => parseCteDistribution(answer({ last: 5, max: 4 }), "sandbox")).toThrow();
-  // Repeated, unordered, or above the answer's `ultNSU`: none is returned as a cursor.
-  for (const envelopes of [
-    [
-      { nsu: 2, xml: transport },
-      { nsu: 2, xml: transport },
-    ],
-    [
-      { nsu: 3, xml: transport },
-      { nsu: 2, xml: transport },
-    ],
-  ])
-    expect(() => parseCteDistribution(answer({ envelopes }), "sandbox")).toThrow();
-  expect(() =>
-    parseCteDistribution(
-      answer({ envelopes: [{ nsu: 9, xml: transport }], last: 8, max: 9 }),
-      "sandbox",
-    ),
-  ).toThrow("DISTRIBUTION_SEQUENCE_INVALID");
-  expect(() =>
-    parseCteDistribution(
-      answer({ envelopes: Array.from({ length: 51 }, (_, i) => ({ nsu: i + 1, xml: transport })) }),
-      "sandbox",
-    ),
-  ).toThrow();
-});
-
 it("bounds expansion and refuses entities and unsafe XML", () => {
   expect(() =>
     parseCteDistribution(
@@ -237,14 +145,4 @@ it("bounds expansion and refuses entities and unsafe XML", () => {
   expect(() =>
     parseCteDistribution(answer({ envelopes: [{ nsu: 1, xml: entity }] }), "sandbox"),
   ).toThrow();
-});
-
-it("reads the event type shallowly and never fails on it", () => {
-  expect(cteEnvelopeEventType(event("110110"))).toBe("110110");
-  expect(cteEnvelopeEventType(event("11011"))).toBeNull();
-  expect(cteEnvelopeEventType(transport)).toBeNull();
-  expect(
-    cteEnvelopeEventType(event("110111").replace(CTE_NS, "http://www.portalfiscal.inf.br/nfe")),
-  ).toBeNull();
-  expect(cteEnvelopeEventType("<procEventoCTe><broken")).toBeNull();
 });

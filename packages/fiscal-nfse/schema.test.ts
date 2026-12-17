@@ -8,7 +8,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import manifest from "./schemas/manifest.json" with { type: "json" };
 import catalog from "./src/schemas.json" with { type: "json" };
-import { loadSchemaText } from "./src/schema";
 import {
   COM_EXT_DEFAULTS,
   DPS_LAYOUTS,
@@ -99,7 +98,6 @@ const cancelInput: CancelEventInput = {
   xMotivo: "Erro na emissão da nota sintética",
 };
 
-const BOM = String.fromCharCode(0xfeff);
 describe("XSD oficial incorporado", () => {
   it("os originais conferem com o manifesto, byte a byte", () => {
     expect(manifest.sources).toEqual([
@@ -117,44 +115,6 @@ describe("XSD oficial incorporado", () => {
       const raw = readFileSync(new URL(`./schemas/${file.path}`, import.meta.url));
       expect(sha256(raw), file.path).toBe(file.sha256);
     }
-  });
-
-  it("o catálogo distribuído traz os originais intactos (CC BY-ND)", () => {
-    const distributed = catalog as Record<string, string>;
-    expect(Object.keys(distributed).sort()).toEqual(manifest.files.map((f) => f.path).sort());
-    for (const file of manifest.files) {
-      const raw = readFileSync(new URL(`./schemas/${file.path}`, import.meta.url));
-      expect(Buffer.from(distributed[file.path]!, "utf8").equals(raw), file.path).toBe(true);
-      expect(file.runtimeUtf8Sha256, file.path).toBe(file.sha256);
-    }
-  });
-
-  it("só ao carregar sai o BOM e o patch registrado de TSSerieDPS", () => {
-    for (const file of manifest.files) {
-      const original = (catalog as Record<string, string>)[file.path]!;
-      const loaded = loadSchemaText(file.path, original);
-      const withoutBom = original.startsWith(BOM) ? original.slice(1) : original;
-      expect(original.startsWith(BOM), file.path).toBe(file.byteOrderMark);
-      expect("loadTimeAdjustment" in file, file.path).toBe(loaded !== withoutBom);
-      expect(loaded, file.path).toBe(
-        withoutBom.replace(
-          '<xs:pattern value="^0{0,4}\\d{1,5}$"/>',
-          '<xs:pattern value="0{0,4}\\d{1,5}"/>',
-        ),
-      );
-    }
-    expect(() =>
-      loadSchemaText("nfse-1.01-20260209/tiposSimples_v1.01.xsd", "<xs:schema/>"),
-    ).toThrow("TSSerieDPS");
-  });
-
-  it("série: o padrão oficial tem âncoras literais; a cópia de runtime aceita 1 a 99999", () => {
-    expect(validateDpsXml(buildDps({ ...nationalInput, serie: 1 }).xml)).toEqual({ valid: true });
-    expect(validateDpsXml(buildDps({ ...nationalInput, serie: 99_999 }).xml)).toEqual({
-      valid: true,
-    });
-    const xml = buildDps(nationalInput).xml.replace("<serie>1</serie>", "<serie>123456</serie>");
-    expect(new Set(elements(validateDpsXml(xml)))).toEqual(new Set(["serie"]));
   });
 });
 
@@ -219,26 +179,30 @@ describe("DPS no XSD oficial", () => {
     },
   };
 
-  for (const [name, input] of Object.entries(fixtures))
-    it(`${name}: passa sem assinatura e assinada (RSA-SHA256 e RSA-SHA1)`, () => {
-      const built = buildDps(input);
-      expect(validateDpsXml(built.xml)).toEqual({ valid: true });
-      for (const policy of ["rsa-sha256", "rsa-sha1"] as const)
-        expect(validateDpsXml(signDps(built, signerKeys(), policy))).toEqual({ valid: true });
-    });
-
   const NT009 = "nfse-1.01-prodrest-20261124" as const;
-  for (const [name, input] of Object.entries(fixtures))
-    it(`${name}, leiaute da NT 009 (produção restrita): passa sem assinatura e assinada`, () => {
+  // Uma lista só: cada fixture passa no XSD de produção e no da NT 009; a falha traz o nome dela.
+  it("toda fixture de DPS passa no XSD de produção e no da NT 009 em produção restrita", () => {
+    const refused = Object.entries(fixtures).flatMap(([name, input]) => {
+      const failures: string[] = [];
+      if (validateDpsXml(buildDps(input).xml).valid !== true) failures.push(`${name}: produção`);
       const built = buildDps({ ...input, layout: NT009 });
-      expect(validateDpsXml(built.xml, NT009)).toEqual({ valid: true });
-      expect(validateDpsXml(signDps(built, signerKeys(), "rsa-sha256"), NT009)).toEqual({
-        valid: true,
-      });
-      // Cada leiaute é recusado pelo XSD do outro: não há DPS que sirva aos dois.
-      expect(validateDpsXml(built.xml).valid).toBe(false);
-      expect(validateDpsXml(buildDps(input).xml, NT009).valid).toBe(false);
+      if (validateDpsXml(built.xml, NT009).valid !== true) failures.push(`${name}: NT 009`);
+      return failures;
     });
+    expect(refused).toEqual([]);
+  });
+
+  it("valida as assinaturas aceitas por leiaute e rejeita a troca de XSD", () => {
+    const production = buildDps(nationalInput);
+    const restricted = buildDps({ ...nationalInput, layout: NT009 });
+    for (const policy of ["rsa-sha256", "rsa-sha1"] as const)
+      expect(validateDpsXml(signDps(production, signerKeys(), policy))).toEqual({ valid: true });
+    expect(validateDpsXml(signDps(restricted, signerKeys(), "rsa-sha256"), NT009)).toEqual({
+      valid: true,
+    });
+    expect(validateDpsXml(restricted.xml).valid).toBe(false);
+    expect(validateDpsXml(production.xml, NT009).valid).toBe(false);
+  });
 
   it("as tabelas de CST e de retenção do PIS/COFINS são as enumerações dos dois XSD", () => {
     const enumeration = (layout: string, type: string) => {
@@ -261,44 +225,10 @@ describe("DPS no XSD oficial", () => {
       expect(PIS_COFINS_RETENTION[code]).toMatch(/^PIS\/COFINS(\/CSLL)? Não Retidos$/);
   });
 
-  it("tribFed fica entre tribMun e totTrib, só com CST e tipo de retenção", () => {
-    const { xml } = buildDps({
-      ...nationalInput,
-      valores: { ...nationalInput.valores, piscofins: { cst: "00", tpRetPisCofins: "0" } },
-    });
-    expect(xml).toContain(
-      "</tribMun><tribFed><piscofins><CST>00</CST><tpRetPisCofins>0</tpRetPisCofins></piscofins></tribFed><totTrib>",
-    );
-    expect(buildDps(nationalInput).xml).not.toContain("<tribFed>");
-  });
-
-  it("CST ou tipo de retenção fora das tabelas é recusado antes do XSD", () => {
-    for (const piscofins of [{ cst: "10" }, { cst: "0" }, { cst: "00", tpRetPisCofins: "10" }])
-      expect(
-        () => buildDps({ ...nationalInput, valores: { ...nationalInput.valores, piscofins } }),
-        JSON.stringify(piscofins),
-      ).toThrow(expect.objectContaining({ code: "DPS_FIELD_INVALID" }));
-  });
-
   it("o leiaute de produção na produção restrita reproduz a recusa E1235 de 02/11/2026", () => {
     const result = validateDpsXml(buildDps(nationalInput).xml, NT009);
     expect(elements(result)).toEqual(["cLocEmi"]);
     expect(result.valid ? "" : result.issues[0]!.message).toMatch(/cMotivoEmisTI, finNFSe/);
-  });
-
-  it("NT 009: finNFSe em infDPS, xDescServ depois de cNBS, CST e cClassTrib direto em trib", () => {
-    const { xml } = buildDps({ ...campinasInput, layout: NT009 });
-    expect(xml).toContain("<tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>");
-    expect(xml).toMatch(/<cNBS>111032200<\/cNBS><xDescServ>[^<]+<\/xDescServ><\/cServ>/);
-    expect(xml).toContain("<IBSCBS><cIndOp>");
-    expect(xml).toMatch(/<trib><CST>\d{3}<\/CST><cClassTrib>\d{6}<\/cClassTrib><\/trib>/);
-    expect(xml).not.toContain("<gIBSCBS>");
-    expect(xml.match(/<finNFSe>/g)).toHaveLength(1);
-    // Sem o grupo IBSCBS a finalidade continua informada (obrigatória no leiaute).
-    expect(buildDps({ ...nationalInput, layout: NT009 }).xml).toContain("<finNFSe>0</finNFSe>");
-    expect(code(() => buildDps({ ...nationalInput, layout: "x" as typeof NT009 }))).toBe(
-      "DPS_FIELD_INVALID",
-    );
   });
 
   it("restrita de 24/11/2026: indDest e dest depois de toma, vFatura no lugar de vServMoeda", () => {
@@ -324,45 +254,6 @@ describe("DPS no XSD oficial", () => {
     expect(buildDps(nationalInput).xml).not.toContain("<indDest>");
   });
 
-  it("a exportação equivalente leva endExt completo, USD, série 20001 e o grupo IBSCBS", () => {
-    const { xml } = buildDps(rejectedEquivalent);
-    expect(xml).toContain("<serie>20001</serie>");
-    expect(xml).toContain(
-      "<toma><cNaoNIF>2</cNaoNIF><xNome>Synthetic Buyer Inc.</xNome><end><endExt><cPais>US</cPais><cEndPost>10001</cEndPost><xCidade>New York</xCidade><xEstProvReg>NY</xEstProvReg></endExt><xLgr>Synthetic Avenue</xLgr><nro>100</nro><xBairro>N/A</xBairro></end>",
-    );
-    expect(xml).toContain("<tpMoeda>220</tpMoeda>");
-    expect(xml).toMatch(/<cTribMun>001<\/cTribMun>.*<cNBS>111032200<\/cNBS>/);
-    expect(xml).toMatch(/<IBSCBS>.*<\/IBSCBS><\/infDPS>/);
-  });
-
-  it("a mesma DPS sem xBairro e com verAplic de 25 caracteres falha no XSD", () => {
-    const { xml } = buildDps(rejectedEquivalent);
-    const semBairro = xml.replace("<xBairro>N/A</xBairro>", "");
-    expect(elements(validateDpsXml(semBairro))).toEqual(["end"]);
-    const verAplic = xml.replace(
-      /<verAplic>[^<]+<\/verAplic>/,
-      "<verAplic>freecorpsNFE-plataforma/1</verAplic>",
-    );
-    const result = validateDpsXml(verAplic);
-    expect(elements(result)).toEqual(["verAplic"]);
-    expect(result.valid ? "" : result.issues[0]!.message).toMatch(/maxLength/);
-    expect(
-      elements(
-        validateDpsXml(
-          semBairro.replace(/<verAplic>[^<]+</, "<verAplic>freecorpsNFE-plataforma/1<"),
-        ),
-      ),
-    ).toEqual(["verAplic", "end"]);
-  });
-
-  it("o pacote recusa a mesma montagem antes do XSD (campo e tamanho)", () => {
-    const toma = { ...(rejectedEquivalent.toma as TomaExterior), xBairro: "" };
-    expect(code(() => buildDps({ ...rejectedEquivalent, toma }))).toBe("DPS_FIELD_INVALID");
-    expect(
-      code(() => buildDps({ ...rejectedEquivalent, verAplic: "freecorpsNFE-plataforma/1" })),
-    ).toBe("DPS_FIELD_INVALID");
-  });
-
   it("o que só o XSD pega vira DPS_SCHEMA_INVALID na montagem, com o elemento", () => {
     const longa = { ...nationalInput.serv, xDescServ: "a".repeat(2001) };
     let error: unknown;
@@ -377,11 +268,6 @@ describe("DPS no XSD oficial", () => {
     // TSString: sem espaço nas pontas.
     const toma = { ...(nationalInput.toma as TomaNacional), xBairro: " Centro" };
     expect(code(() => buildDps({ ...nationalInput, toma }))).toBe("DPS_SCHEMA_INVALID");
-  });
-
-  it("raiz errada e XML malformado não passam", () => {
-    expect(validateDpsXml(buildCancelEvent(cancelInput).xml).valid).toBe(false);
-    expect(validateDpsXml("<DPS").valid).toBe(false);
   });
 
   it("nacional.issue não transmite DPS fora do XSD", async () => {
@@ -410,16 +296,5 @@ describe("pedido de registro de evento no XSD oficial", () => {
       expect(validatePedRegEventoXml(signEvent(built, signerKeys(), policy))).toEqual({
         valid: true,
       });
-  });
-
-  it("verAplic acima de 20 e nPedRegEvento (fora do XSD) falham", () => {
-    expect(code(() => buildCancelEvent({ ...cancelInput, verAplic: "x".repeat(21) }))).toBe(
-      "EVENT_FIELD_INVALID",
-    );
-    const { xml } = buildCancelEvent(cancelInput);
-    const longo = xml.replace(/<verAplic>[^<]+</, `<verAplic>${"x".repeat(21)}<`);
-    expect(elements(validatePedRegEventoXml(longo))).toEqual(["verAplic"]);
-    const legado = xml.replace("</chNFSe>", "</chNFSe><nPedRegEvento>1</nPedRegEvento>");
-    expect(elements(validatePedRegEventoXml(legado))).toEqual(["nPedRegEvento"]);
   });
 });

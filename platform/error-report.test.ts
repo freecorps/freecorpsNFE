@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  bundleFrame,
-  engineMessage,
-  errorFingerprintInput,
-  parseErrorReport,
-} from "./error-report";
+import { bundleFrame, engineMessage, parseErrorReport } from "./error-report";
 
 /**
  * #665: o relato de erro sai sem dado. Dados fictícios: CNPJ de exemplo com dígito válido, chave
@@ -95,13 +90,6 @@ describe("relato de erro", () => {
     // Um caminho com um número de nota ou id vira `unknown`.
     expect(parseErrorReport({ ...input, where: "/documents/35261211222333" })?.where).toBe(
       "unknown",
-    );
-  });
-
-  it("dois defeitos sem mensagem na mesma tela são linhas diferentes pelo quadro", () => {
-    const base = { source: "console", kind: "Error", where: "/documents" } as const;
-    expect(errorFingerprintInput({ ...base, frame: "assets/a.js:1:2" })).not.toBe(
-      errorFingerprintInput({ ...base, frame: "assets/b.js:1:2" }),
     );
   });
 

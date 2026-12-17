@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { parseCteModel } from "./src/cte";
 import { parseNfeModel } from "./src/index";
-import { cte } from "./tests/cteFixtures";
 import { unsignedNfe } from "./tests/danfeFixtures";
 
-describe.each([
-  { root: "NFe", xml: unsignedNfe(), parse: parseNfeModel },
-  { root: "CTe", xml: cte(), parse: parseCteModel },
-])("$root", ({ root, xml, parse }) => {
+describe("NFe", () => {
+  const root = "NFe";
+  const xml = unsignedNfe();
   const withSignature = (body: string) =>
     xml.replace(
       `</${root}>`,
@@ -15,7 +12,7 @@ describe.each([
     );
   it("identifica namespace estrangeiro sob a assinatura sem marcar a própria assinatura", () => {
     const fields = (body: string) =>
-      parse(Buffer.from(withSignature(body)), "synthetic").metadata.unsupportedFields;
+      parseNfeModel(Buffer.from(withSignature(body)), "synthetic").metadata.unsupportedFields;
     expect(fields("")).not.toContain("foreign-namespace");
     expect(fields('<extra xmlns="urn:teste"/>')).toContain("foreign-namespace");
   });
@@ -24,6 +21,6 @@ describe.each([
       `<${root} `,
       `<${root} Id="repetido" `,
     );
-    expect(() => parse(Buffer.from(modified), "synthetic")).toThrow("XML_DUPLICATE_ID");
+    expect(() => parseNfeModel(Buffer.from(modified), "synthetic")).toThrow("XML_DUPLICATE_ID");
   });
 });

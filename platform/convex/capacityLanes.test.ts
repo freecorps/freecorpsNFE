@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
-import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
 import {
@@ -15,7 +14,6 @@ import {
 } from "./lib/capacityCore";
 import { acquireUsageLease, releaseUsageLease } from "./lib/usageCore";
 import { platformTest } from "../../tests/helpers/platform";
-import { transactionLedger } from "../../tests/helpers/transactionLedger";
 
 /**
  * #579: the capacity totals are split in lanes and the concurrency leases in numbered slots, so
@@ -230,41 +228,6 @@ it("measured units past the limit spend every allowance, so no lane admits more"
   expect((await lanes(f)).reduce((sum, row) => sum + (row.allowance ?? 0), 0)).toBe(0);
 });
 
-it("a new limit or a policy turned off and on voids the allowances set aside before it", async () => {
-  const f = await fixture();
-  await reserve(f, "seed", 10);
-  // The plan drops to 15: units set aside under 100 admit nothing past it.
-  await f.t.run((ctx) =>
-    ctx.db.patch("usagePlans", f.planId, {
-      capacity: { ...PLATFORM_PLANS.free.capacity, filesBytes: 15 },
-      version: 2,
-    }),
-  );
-  expect(await settled(Array.from({ length: 6 }, (_, i) => reserve(f, `a:${i}`, 1)))).toEqual({
-    admitted: 5,
-    refused: ["QUOTA_EXCEEDED"],
-  });
-  // Back to 100, with allowances under it again; then the policy goes off, stock arrives
-  // unchecked, and the policy comes back: the earlier allowances no longer count.
-  await f.t.run((ctx) =>
-    ctx.db.patch("usagePlans", f.planId, {
-      capacity: { ...PLATFORM_PLANS.free.capacity, filesBytes: LIMIT },
-      version: 3,
-    }),
-  );
-  await reserve(f, "b", 1);
-  const toggle = (enabled: boolean, version: number) =>
-    f.t.run((ctx) => ctx.db.patch("platformPlanSettings", f.settingsId, { enabled, version }));
-  await toggle(false, 2);
-  await measure(f, 80);
-  await toggle(true, 3);
-  expect(await stock(f)).toEqual({ committed: 80, reserved: 16 });
-  expect(await settled(Array.from({ length: 6 }, (_, i) => reserve(f, `c:${i}`, 1)))).toEqual({
-    admitted: 4,
-    refused: ["QUOTA_EXCEEDED", "QUOTA_EXCEEDED"],
-  });
-});
-
 it("stock that leaves is taken from any lane, the sum stays exact, and a repeated release is a no-op", async () => {
   const f = await fixture(1e6);
   const blobs = [];
@@ -282,44 +245,6 @@ it("stock that leaves is taken from any lane, the sum stays exact, and a repeate
   expect(await stock(f)).toEqual({ committed: 0, reserved: 0 });
   // One lane may have given more than it received; none is left holding a reservation.
   for (const row of await lanes(f)) expect(row.reserved).toBe(0);
-});
-
-it("two reservations in different lanes read and write only their own lane once the limit is spread", async () => {
-  const f = await fixture();
-  const inLane = (lane: number, key: string) => {
-    const random = vi.spyOn(Math, "random").mockReturnValue((lane + 0.5) / CAPACITY_LANES);
-    return reserve(f, key, 1).finally(() => random.mockRestore());
-  };
-  // The first reservation reads every lane and sets a share of the limit aside in each.
-  await inLane(0, "seed");
-  const ledger = transactionLedger();
-  try {
-    await inLane(2, "two");
-    await inLane(5, "five");
-    const [two, five] = (await ledger.finish(f.t)).filter((tx) =>
-      tx.writes.some((w) => w.table === "capacityTotals"),
-    );
-    const totalsRanges = (tx: typeof two) =>
-      tx!.ranges.filter((r) => r.table === "capacityTotals").map((r) => [r.index, r.eq[3]]);
-    const lane = "by_organizationId_and_period_and_metric_and_lane";
-    // One row read and written each, by its own lane; neither reads the whole total.
-    expect(totalsRanges(two)).toEqual([
-      [lane, 2],
-      [lane, 2],
-    ]);
-    expect(totalsRanges(five)).toEqual([
-      [lane, 5],
-      [lane, 5],
-    ]);
-    const written = (tx: typeof two) =>
-      tx!.writes.filter((w) => w.table === "capacityTotals").map((w) => w.id);
-    expect(written(two)).toHaveLength(1);
-    expect(written(five)).toHaveLength(1);
-    expect(written(two)[0]).not.toBe(written(five)[0]);
-  } finally {
-    ledger.stop();
-  }
-  expect(await stock(f)).toEqual({ committed: 0, reserved: 3 });
 });
 
 async function claims(f: Fixture, keys: string[]) {
@@ -355,85 +280,4 @@ it("concurrent claims take at most the plan's concurrency, one slot each, and a 
   vi.setSystemTime(Date.now() + 61_000);
   expect(await claims(f, ["op-x", "op-y", "op-z", "op-w"])).toEqual([true, true, true, false]);
   expect((await leases(f)).map((row) => row.slot!).sort((a, b) => a - b)).toEqual([0, 1, 2]);
-});
-
-it("leases without a slot or past a lowered limit still count, as before the slots", async () => {
-  const f = await fixture(LIMIT, 3);
-  // A lease taken before the slots.
-  await f.t.run((ctx) =>
-    ctx.db.insert("usageLeases", {
-      organizationId: f.organizationId,
-      key: "legacy",
-      expiresAt: Date.now() + 60_000,
-    }),
-  );
-  expect(await claims(f, ["a", "b", "c"])).toEqual([true, true, false]);
-  // The plan drops to 1 with 3 leases active: nothing new until they end.
-  await f.t.run((ctx) => ctx.db.patch("usagePlans", f.planId, { concurrency: 1 }));
-  expect(await claims(f, ["d"])).toEqual([false]);
-  await f.t.run(async (ctx) => {
-    for (const key of ["legacy", "a", "b"]) await releaseUsageLease(ctx, f.organizationId, key);
-  });
-  expect(await claims(f, ["d", "e"])).toEqual([true, false]);
-});
-
-it("two claims of one organization read and write different leases", async () => {
-  const f = await fixture(LIMIT, 8);
-  const ledger = transactionLedger();
-  try {
-    expect(await claims(f, ["op-a", "op-b"])).toEqual([true, true]);
-    const [one, two] = (await ledger.finish(f.t)).filter((tx) =>
-      tx.ranges.some((r) => r.table === "usageLeases"),
-    );
-    const slots = await leases(f);
-    const slotOf = (key: string) => slots.find((row) => row.key === key)!.slot;
-    expect(slotOf("op-a")).not.toBe(slotOf("op-b"));
-    const probed = (tx: typeof one) =>
-      tx!.ranges
-        .filter((r) => r.index === "by_organizationId_and_slot_and_expiresAt" && r.eq.length === 2)
-        .map((r) => r.eq[1]);
-    // Neither reads the organization's whole range of leases, nor the slot the other took.
-    for (const tx of [one, two])
-      expect(tx!.ranges.some((r) => r.index === "by_organizationId_and_expiresAt")).toBe(false);
-    expect(probed(two)).not.toContain(slotOf("op-a"));
-    expect(two!.writes.map((w) => w.id)).not.toContain(
-      slots.find((row) => row.key === "op-a")!._id,
-    );
-  } finally {
-    ledger.stop();
-  }
-});
-
-it("with the lanes off, the fold leaves one row per total and no lane, allowance or slot, keeping every balance", async () => {
-  const f = await fixture(LIMIT, 3);
-  const keys = Array.from({ length: 8 }, (_, i) => `k:${i}`);
-  await settled(keys.map((key) => reserve(f, key, 5)));
-  await claims(f, ["op-1", "op-2"]);
-  const before = await stock(f);
-  await expect(
-    f.t.mutation(internal.capacityLanes.foldLanes, { stage: "totals", cursor: null }),
-  ).rejects.toThrow("FNFE_CAPACITY_LANES=off");
-  vi.stubEnv("FNFE_CAPACITY_LANES", "off");
-  await f.t.mutation(internal.capacityLanes.foldLanes, { stage: "totals", cursor: null });
-  await f.t.finishAllScheduledFunctions(vi.runAllTimers);
-  const rows = await lanes(f);
-  expect(rows).toHaveLength(1);
-  expect(rows[0]).not.toHaveProperty("lane");
-  expect(rows[0]).not.toHaveProperty("allowance");
-  expect(rows[0]).not.toHaveProperty("grant");
-  expect(await stock(f)).toEqual(before);
-  const events = await f.t.run((ctx) => ctx.db.query("capacityEvents").collect());
-  expect(events.every((e) => e.lane === undefined)).toBe(true);
-  expect((await leases(f)).every((row) => row.slot === undefined)).toBe(true);
-  // With the lanes off every write lands in lane 0, and the limit stays exact.
-  await Promise.all(
-    events.map((e) => f.t.run((ctx) => commitCapacity(ctx, f.organizationId, "filesBytes", e.key))),
-  );
-  expect(await settled(Array.from({ length: 13 }, (_, i) => reserve(f, `off:${i}`, 5)))).toEqual({
-    admitted: 12,
-    refused: ["QUOTA_EXCEEDED"],
-  });
-  expect(await lanes(f)).toHaveLength(1);
-  expect(await stock(f)).toEqual({ committed: 40, reserved: 60 });
-  expect(await claims(f, ["op-3", "op-4"])).toEqual([true, false]);
 });

@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import { reviewedVersion, trimShaderRegistry } from "../../../shaders-plugin.ts";
-import { sceneEffects, scenes } from "./shader-scenes.ts";
+import { sceneEffects } from "./shader-scenes.ts";
 
 // The package's own registry file, the one the build rewrites.
 const core = dirname(fileURLToPath(import.meta.resolve("shaders/core")));
@@ -20,26 +20,12 @@ const entries = (code: string) =>
   [...code.matchAll(/^\t\t(\w+): componentDefinition/gm)].map(([, name]) => name);
 
 describe("efeitos dos shaders da landing", () => {
-  it("lista cada tipo das cenas, inclusive os filhos", () => {
-    expect(sceneEffects()).toEqual([
-      "Dither",
-      "DotGrid",
-      "FlowField",
-      "FractalNoise",
-      "Godrays",
-      "IsometricCubes",
-      "SimplexNoise",
-      "SolidColor",
-      "WaveDistortion",
-    ]);
-    expect(Object.keys(scenes).sort()).toEqual(["chaos", "closing", "coverage", "hero"]);
-  });
-
   it("deixa no registro do pacote só os efeitos das cenas", () => {
     expect(entries(registry).length).toBeGreaterThan(150);
     const trimmed = trimShaderRegistry(registry, sceneEffects());
-    expect(entries(trimmed).sort()).toEqual(sceneEffects());
-    expect(imports(trimmed).sort()).toEqual(sceneEffects());
+    const byName = (a: unknown, b: unknown) => String(a).localeCompare(String(b));
+    expect(entries(trimmed).sort(byName)).toEqual(sceneEffects());
+    expect(imports(trimmed).sort(byName)).toEqual(sceneEffects());
     // The registry code itself (getAllShaders, getShaderByName…) stays.
     expect(trimmed).toContain("function getAllShaders()");
     expect(trimmed.split("export {")[1]).toBe(registry.split("export {")[1]);

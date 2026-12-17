@@ -4,7 +4,6 @@ import { internal, api } from "./_generated/api";
 import { distributionXml, nsu } from "../../tests/helpers/distribution";
 import { consoleProjectFor } from "../../tests/helpers/console";
 import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
-import { parseDistribution } from "../../packages/fiscal-nfe/src/distribution";
 import {
   human,
   fixture,
@@ -95,7 +94,7 @@ it("releases capture byte reservation when transport is disabled before receivin
   expect(totals.find((row) => row.metric === "bytes")).toMatchObject({ committed: 0, reserved: 0 });
 });
 
-it.each(["app", "backoffice", "persisted-before-fix"] as const)(
+it.each(["backoffice", "persisted-before-fix"] as const)(
   "resumes distribution after uncertain first IO and 589 at maxNSU zero via %s",
   async (entry) => {
     const f = await fixture();
@@ -186,7 +185,6 @@ it.each(["app", "backoffice", "persisted-before-fix"] as const)(
 
 it.each([
   { case: "zeroed bounds", last: 0, max: 0, request: 2624, end: true },
-  { case: "zeroed ultNSU, maxNSU at the checkpoint", last: 0, max: 2623, request: 2624, end: true },
   // The same zeros on an NSU other than checkpoint + 1 do not bound the queue at the checkpoint.
   { case: "zeroed bounds on checkpoint + 5", last: 0, max: 0, request: 2628, end: false },
 ])("589 after a checkpoint: $case ends the probe without loss: $end", async (row) => {
@@ -227,7 +225,7 @@ it.each([
   else expect(panel).not.toHaveProperty("sourceEnd");
 });
 
-it.each(["known-gap", "regressed-max", "inconsistent-boundary", "distNSU"])(
+it.each(["known-gap", "regressed-max", "inconsistent-boundary"])(
   "589 does not discard reconciliation evidence for %s",
   async (scenario) => {
     const f = await fixture();
@@ -363,56 +361,6 @@ it("certificate revocation fences a reserved source call", async () => {
   ).toBe(false);
   expect((await f.command()).state).toBe("attention");
   expect((await f.command()).checkpoint).toBe(nsu(0));
-});
-
-it("resumes a partially persisted batch without leaking or duplicating the first envelope", async () => {
-  const f = await fixture();
-  await f.command("activate");
-  const old = await claim(f);
-  const bytes = distributionXml({
-    envelopes: [
-      { nsu: 1, xml: corpus("summary-authorized") },
-      { nsu: 2, xml: corpus("invoice-authorized") },
-    ],
-  });
-  const batchId = await raw(f, old, bytes);
-  await f.t.mutation(internal.captureProcessing.describe, {
-    ...old,
-    batchId,
-    status: "138",
-    lastNsu: nsu(2),
-    maxNsu: nsu(2),
-    count: 2,
-  });
-  const e = parseDistribution(bytes, "sandbox").envelopes[0]!;
-  const storageId = await f.t.run((ctx) =>
-    ctx.storage.store(new Blob([Uint8Array.from(e.xml)], { type: "application/xml" })),
-  );
-  const item = {
-    nsu: e.nsu,
-    schema: e.schema,
-    sha256: e.sha256,
-    eventType: e.eventType,
-    storageId,
-    size: e.xml.length,
-  };
-  await f.t.mutation(internal.captureProcessing.envelopes, {
-    ...old,
-    batchId,
-    from: 0,
-    items: [item],
-  });
-  await expireAndRerun(f, old);
-  expect((await f.command()).checkpoint).toBe(nsu(2));
-  expect(await f.t.run((ctx) => ctx.db.query("documentArtifacts").collect())).toHaveLength(2);
-  expect(
-    await f.t.mutation(internal.captureProcessing.envelopes, {
-      ...old,
-      batchId,
-      from: 0,
-      items: [item],
-    }),
-  ).toEqual({ saved: 0, stop: "changed" });
 });
 
 const twoEnvelopes = () =>

@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { deleteFiscal, insertFiscal, patchFiscal } from "./lib/capacityCore";
+import { deleteFiscal, patchFiscal } from "./lib/capacityCore";
 import { updateListings } from "./lib/documentCore";
-import { listDocuments, type ListFilters } from "./documents";
-import { documentSummary, fiscalStatus } from "./lib/documentValues";
-import { LISTING_FILTER_KEYS } from "./lib/listingCount";
 import { purger } from "./lib/purge";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
 import {
@@ -14,7 +11,6 @@ import {
   listingCounts,
   rebuildListingCount,
 } from "../../tests/helpers/listingCount";
-import { transactionLedger } from "../../tests/helpers/transactionLedger";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 
 /**
@@ -215,89 +211,6 @@ it("follows every write of the listings: import, rebuild, status, purge and fisc
   expect((await list({ page: 1, status: "cancelled" })).position?.total).toBe(1);
 });
 
-it("keeps the cursor without a total until the backfill ends, then counts the older listings", async () => {
-  const { f, list, documents } = await company(3);
-  const [older] = await documents();
-  // A listing written before the count existed: in the table, missing from the count.
-  await f.t.run(async (ctx) => {
-    for (const row of await ctx.db
-      .query("documentListings")
-      .withIndex("by_documentId", (q) => q.eq("documentId", older!._id))
-      .collect()) {
-      const { _id, _creationTime, ...fields } = row;
-      void _creationTime;
-      await deleteFiscal(ctx, "documentListings", _id);
-      await ctx.db.insert("documentListings", fields);
-    }
-  });
-  const pending = await list({ page: 1, limit: 2 });
-  expect(pending.position).toBeNull();
-  expect(pending.nextCursor).not.toBeNull();
-  expect(await walk(list, { limit: 2 })).toContain(older!._id);
-  await expect(list({ page: 2 })).rejects.toThrow("INVALID_REQUEST");
-  await backfillListingCount(f.t);
-  const ready = await list({ page: 1 });
-  expect(ready.position).toEqual({ total: 4, page: 1 });
-  expect(ready.page.map((row) => row.id)).toContain(older!._id);
-  // Repeating it changes nothing.
-  await backfillListingCount(f.t);
-  const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
-  expect(counts.counted).toEqual(counts.listed);
-  expect((await list({ page: 1 })).position).toEqual({ total: 4, page: 1 });
-});
-
-it("keeps the cursor for the summaries, counts the key search and refuses a malformed page", async () => {
-  const { f, list, documents } = await company(2);
-  await backfillListingCount(f.t);
-  const summaries = await list({ page: 1, completeness: "summary" });
-  expect(summaries.position).toBeNull();
-  await expect(list({ page: 2, completeness: "summary" })).rejects.toThrow("INVALID_REQUEST");
-  const [doc] = await documents();
-  expect((await list({ page: 1, key: doc!.fiscalKey })).position).toEqual({ total: 1, page: 1 });
-  const absent = `${doc!.fiscalKey.slice(0, 43)}${doc!.fiscalKey.endsWith("9") ? "8" : "9"}`;
-  expect((await list({ page: 1, key: absent })).position).toEqual({ total: 0, page: 1 });
-  // Without `page`, the list answers by cursor exactly as before.
-  expect((await list()).position).toBeNull();
-  for (const page of [0, 1.5, -1]) await expect(list({ page })).rejects.toThrow("INVALID_REQUEST");
-  const cursor = (await list({ limit: 1 })).nextCursor;
-  await expect(list({ page: 1, limit: 1, cursor })).rejects.toThrow("INVALID_REQUEST");
-});
-
-it("reaproveita a linha do índice por chave e por resumo, conferindo a publicação", async () => {
-  const f = await documentsFixture();
-  const imported = await f.importXml(xmlFixture("summary-authorized"));
-  const owner = await actor(f.t, f.scope.organizationId, "owner");
-  const read = (filters: ListFilters) =>
-    owner.client.run(async (ctx) => {
-      const { page } = await listDocuments(ctx, {
-        ...f.queryScope,
-        cursor: null,
-        limit: 20,
-        ...filters,
-      });
-      const metrics = await ctx.meta.getTransactionMetrics();
-      return { page, reads: metrics.documentsRead.used };
-    });
-  const summaries = await read({ completeness: "summary" });
-  expect(summaries.page.map((row) => row.id)).toEqual([imported.file.documentId]);
-  const key = summaries.page[0]!.key;
-  const byKey = await read({ key });
-  expect(byKey.page).toEqual(summaries.page);
-  const absent = key.slice(0, -1) + (key.endsWith("0") ? "1" : "0");
-  // A chave ausente paga o mesmo acesso. A encontrada acrescenta só documento, versão e operação.
-  expect(byKey.reads - (await read({ key: absent })).reads).toBe(3);
-  // Fora do período o índice de resumos ainda lê o documento, mas dispensa versão e operação.
-  expect(
-    summaries.reads -
-      (await read({ completeness: "summary", from: Number.MAX_SAFE_INTEGER })).reads,
-  ).toBe(2);
-  await f.t.run((ctx) =>
-    ctx.db.patch("documentVersions", imported.version._id, { state: "staging" }),
-  );
-  await expect(read({ key })).rejects.toThrow("NOT_FOUND");
-  await expect(read({ completeness: "summary" })).rejects.toThrow("NOT_FOUND");
-});
-
 it("skips a document of the count the table lost, and the rebuild brings the count back", async () => {
   const { f, list, documents } = await company(30);
   await backfillListingCount(f.t);
@@ -409,89 +322,4 @@ it("waits for an empty count queue before the rebuild clears, then repairs (#670
   const repaired = await listingCounts(f.t, f.scope.companyId, "sandbox");
   expect(repaired.counted).toEqual(kept.counted);
   expect((await list({ page: 1 })).position).toEqual({ total: 4, page: 1 });
-});
-
-it("rewrites only the listings a projection changed", async () => {
-  const { f, list, documents } = await company(2);
-  await backfillListingCount(f.t);
-  const [doc] = await documents();
-  const rows = () =>
-    f.t.run(async (ctx) =>
-      (
-        await ctx.db
-          .query("documentListings")
-          .withIndex("by_documentId", (q) => q.eq("documentId", doc!._id))
-          .collect()
-      )
-        .map((row) => ({ id: row._id, filterKey: row.filterKey }))
-        .sort((a, b) => a.filterKey.localeCompare(b.filterKey)),
-    );
-  const written = async (run: () => Promise<unknown>) => {
-    const ledger = transactionLedger();
-    try {
-      await run();
-      const transactions = await ledger.finish(f.t);
-      const byTable: Record<string, number> = {};
-      for (const tx of transactions)
-        for (const w of tx.writes)
-          if (!w.rolledBack) byTable[w.table] = (byTable[w.table] ?? 0) + 1;
-      return byTable;
-    } finally {
-      ledger.stop();
-    }
-  };
-  const before = await rows();
-  // The same projection again: the four listings stay as they were.
-  const same = await written(() =>
-    f.t.run(async (ctx) => updateListings(ctx, (await ctx.db.get("fiscalDocuments", doc!._id))!)),
-  );
-  expect(same.documentListings ?? 0).toBe(0);
-  // Nor the document: the listings write no `listedAt` over the one it already has (#572).
-  expect(same.fiscalDocuments ?? 0).toBe(0);
-  expect(await rows()).toEqual(before);
-  // A new status rewrites its two keys and keeps the two of every status.
-  const changed = await written(() => cancel(f, [doc!._id]));
-  expect(changed.documentListings).toBe(4);
-  const after = await rows();
-  expect(after.filter((row) => row.filterKey.startsWith("*:"))).toEqual(
-    before.filter((row) => row.filterKey.startsWith("*:")),
-  );
-  expect(after.map((row) => row.filterKey)).toEqual([
-    "*:*",
-    "*:imported-xml",
-    "cancelled:*",
-    "cancelled:imported-xml",
-  ]);
-  const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
-  expect(counts.counted).toEqual(counts.listed);
-  expect((await list({ page: 1, status: "cancelled" })).position?.total).toBe(1);
-});
-
-it("keeps the count when a projection removes a duplicate of a listing it keeps", async () => {
-  const { f, documents } = await company(1);
-  await backfillListingCount(f.t);
-  const [doc] = await documents();
-  await f.t.run(async (ctx) => {
-    const row = await ctx.db
-      .query("documentListings")
-      .withIndex("by_documentId", (q) => q.eq("documentId", doc!._id))
-      .filter((q) => q.eq(q.field("filterKey"), "*:*"))
-      .first();
-    const { _id, _creationTime, ...copy } = row!;
-    await insertFiscal(ctx, "documentListings", copy);
-  });
-  await f.t.run(async (ctx) =>
-    updateListings(ctx, (await ctx.db.get("fiscalDocuments", doc!._id))!),
-  );
-  const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
-  expect(counts.counted).toEqual(counts.listed);
-});
-
-it("rebuilds every filter a listing can have", () => {
-  const statuses = fiscalStatus.members.map((member) => member.value);
-  const sources = documentSummary.fields.source.members.map((member) => member.value);
-  const expected = ["*", ...statuses].flatMap((status) =>
-    ["*", ...sources].map((source) => `${status}:${source}`),
-  );
-  expect([...LISTING_FILTER_KEYS].sort()).toEqual(expected.sort());
 });

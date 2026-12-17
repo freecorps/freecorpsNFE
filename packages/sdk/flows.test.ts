@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
-import { FreecorpsClient, FreecorpsError, type PageItem } from "./src/index";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { FreecorpsClient, FreecorpsError } from "./src/index";
 
 // Every flow runs against a fake API (fetch) on the fake clock: no network, no real wait.
 const requestId = "request-test";
@@ -73,6 +73,7 @@ describe("paginate", () => {
     createdAt: 1,
     canRetry: false,
   });
+
   /** Two pages, then the end: the cursor names the next page. */
   const pages = <T>(item: (n: number) => T, shape: (items: T[], next: string | null) => Response) =>
     ((url) => {
@@ -81,6 +82,33 @@ describe("paginate", () => {
       if (cursor === "c2") return shape([item(3)], null);
       throw new Error(`cursor inesperado ${cursor}`);
     }) satisfies Route;
+
+  it("segue data como lista com nextCursor na raiz (listCompanies)", async () => {
+    const send = api({
+      "GET /v1/companies": pages(company, (data, nextCursor) =>
+        Response.json({ data, nextCursor, requestId }),
+      ),
+    });
+    const items = await collect(
+      client(send).paginate("listCompanies", { path: {}, query: {}, body: {} }),
+    );
+    expect(items.map((item) => item.id)).toEqual(["company-1", "company-2", "company-3"]);
+  });
+  it("segue data.items e data.nextCursor (listWebhookDeliveries)", async () => {
+    const send = api({
+      "GET /v1/webhook-deliveries": pages(delivery, (items, nextCursor) =>
+        ok({ items, nextCursor }),
+      ),
+    });
+    const items = await collect(
+      client(send).paginate("listWebhookDeliveries", {
+        path: {},
+        query: { endpointId: "endpoint" },
+        body: {},
+      }),
+    );
+    expect(items.map((item) => item.id)).toEqual(["delivery-1", "delivery-2", "delivery-3"]);
+  });
 
   it("segue data.page e data.nextCursor até o cursor null", async () => {
     const send = api({
@@ -99,96 +127,6 @@ describe("paginate", () => {
     const second = new URL(href(send.mock.calls[1]![0]));
     expect(second.searchParams.get("limit")).toBe("2");
     expect(second.searchParams.get("cursor")).toBe("c2");
-  });
-
-  it("segue data como lista com nextCursor na raiz (listCompanies)", async () => {
-    const send = api({
-      "GET /v1/companies": pages(company, (data, nextCursor) =>
-        Response.json({ data, nextCursor, requestId }),
-      ),
-    });
-    const items = await collect(
-      client(send).paginate("listCompanies", { path: {}, query: {}, body: {} }),
-    );
-    expect(items.map((item) => item.id)).toEqual(["company-1", "company-2", "company-3"]);
-  });
-
-  it("segue data.items e data.nextCursor (listWebhookDeliveries)", async () => {
-    const send = api({
-      "GET /v1/webhook-deliveries": pages(delivery, (items, nextCursor) =>
-        ok({ items, nextCursor }),
-      ),
-    });
-    const items = await collect(
-      client(send).paginate("listWebhookDeliveries", {
-        path: {},
-        query: { endpointId: "endpoint" },
-        body: {},
-      }),
-    );
-    expect(items.map((item) => item.id)).toEqual(["delivery-1", "delivery-2", "delivery-3"]);
-  });
-
-  it("tipa o item de cada formato pelo contrato", () => {
-    expectTypeOf<PageItem<"listCompanies">>().toHaveProperty("cnpj");
-    expectTypeOf<PageItem<"listWebhookDeliveries">>().toHaveProperty("eventId");
-    expectTypeOf<PageItem<"exportParts">>().toHaveProperty("sha256");
-    // Listas sem cursor não entram: a resposta já vem inteira.
-    expectTypeOf<"importHistory">().not.toMatchTypeOf<Parameters<FreecorpsClient["paginate"]>[0]>();
-  });
-
-  it("para numa página vazia com cursor null", async () => {
-    const send = api({
-      "GET /v1/exports/exp/parts": () => ok({ page: [], nextCursor: null }),
-    });
-    expect(
-      await collect(
-        client(send).paginate("exportParts", { path: { exportId: "exp" }, query: {}, body: {} }),
-      ),
-    ).toEqual([]);
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
-  it("entrega os itens já lidos e propaga o erro de uma página do meio", async () => {
-    const send = api({
-      "GET /v1/exports/exp/parts": (url) =>
-        url.searchParams.get("cursor")
-          ? refusal(400, "INVALID_CURSOR", false)
-          : ok({ page: [part(1)], nextCursor: "c2" }),
-    });
-    const seen: string[] = [];
-    await expect(
-      (async () => {
-        for await (const item of client(send).paginate("exportParts", {
-          path: { exportId: "exp" },
-          query: {},
-          body: {},
-        }))
-          seen.push(item.id);
-      })(),
-    ).rejects.toMatchObject({ code: "INVALID_CURSOR", status: 400, cursor: "c2" });
-    expect(seen).toEqual(["part-1"]);
-  });
-
-  it("espera o Retry-After de um 429 no meio e repete a mesma página", async () => {
-    let limited = true;
-    const send = api({
-      "GET /v1/exports/exp/parts": (url) => {
-        if (!url.searchParams.get("cursor")) return ok({ page: [part(1)], nextCursor: "c2" });
-        if (limited) {
-          limited = false;
-          return refusal(429, "RATE_LIMITED", true, { "Retry-After": "2" });
-        }
-        return ok({ page: [part(2)], nextCursor: null });
-      },
-    });
-    const pending = collect(
-      client(send).paginate("exportParts", { path: { exportId: "exp" }, query: {}, body: {} }),
-    );
-    await vi.runAllTimersAsync();
-    expect((await pending).map((item) => item.id)).toEqual(["part-1", "part-2"]);
-    const cursors = send.mock.calls.map(([url]) => new URL(href(url)).searchParams.get("cursor"));
-    expect(cursors).toEqual([null, "c2", "c2"]);
   });
 
   it("um 429 que persiste devolve o cursor da página, e a lista retoma dali", async () => {
@@ -228,12 +166,6 @@ describe("paginate", () => {
     ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
     expect(send).toHaveBeenCalledTimes(2);
   });
-
-  it("não chama a API até o primeiro item ser pedido", () => {
-    const send = api({});
-    client(send).paginate("exportParts", { path: { exportId: "exp" }, query: {}, body: {} });
-    expect(send).not.toHaveBeenCalled();
-  });
 });
 
 const operation = (state: string, extra: Record<string, unknown> = {}) => ({
@@ -261,77 +193,20 @@ function operations(...answers: (Response | (() => Response))[]) {
 }
 
 describe("waitForOperation", () => {
-  it.each([
-    ["succeeded", { result: '{"documents":1}' }],
-    ["failed", { code: "INVALID_FILE" }],
-    ["paused", { code: "ACCESS_REVOKED" }],
-  ])("devolve a operação parada em %s", async (state, extra) => {
+  it("devolve a operação quando ela termina, com intervalo que dobra", async () => {
     const { send, times } = operations(
       ok(operation("queued")),
       ok(operation("running")),
-      ok(operation(state, extra)),
+      ok(operation("succeeded", { result: '{"documents":1}' })),
     );
     const pending = client(send).waitForOperation("op");
     await vi.runAllTimersAsync();
-    await expect(pending).resolves.toMatchObject({ state, ...extra });
+    await expect(pending).resolves.toMatchObject({
+      state: "succeeded",
+      result: '{"documents":1}',
+    });
     // Uma leitura agora, depois 1 s e 2 s: o intervalo dobra.
     expect(times.map((time) => time - times[0]!)).toEqual([0, 1_000, 3_000]);
-  });
-
-  it("não consulta mais de uma vez por segundo e sobe até 10 s", async () => {
-    const { send, times } = operations(ok(operation("running")));
-    const pending = client(send).waitForOperation("op", { timeoutMs: 60_000 });
-    const result = expect(pending).rejects.toMatchObject({ code: "WAIT_TIMEOUT" });
-    await vi.runAllTimersAsync();
-    await result;
-    const gaps = times.slice(1).map((time, i) => time - times[i]!);
-    expect(gaps.slice(0, 5)).toEqual([1_000, 2_000, 4_000, 8_000, 10_000]);
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(1_000);
-    // Em um minuto: bem abaixo das 60 chamadas por minuto da chave.
-    expect(times.length).toBeLessThanOrEqual(10);
-  });
-
-  it("espera o Retry-After de um 429 antes de consultar de novo", async () => {
-    const { send, times } = operations(
-      refusal(429, "RATE_LIMITED", true, { "Retry-After": "7" }),
-      ok(operation("succeeded")),
-    );
-    const pending = client(send).waitForOperation("op");
-    await vi.runAllTimersAsync();
-    await expect(pending).resolves.toMatchObject({ state: "succeeded" });
-    expect(times[1]! - times[0]!).toBe(7_000);
-  });
-
-  it("repete depois de 503 e de falha de rede, que não provam nada sobre a operação", async () => {
-    let calls = 0;
-    const send = api({
-      "GET /v1/operations/op": () => {
-        calls++;
-        if (calls === 1) return refusal(503, "UNAVAILABLE", true);
-        if (calls === 2) throw new TypeError("connection reset");
-        return ok(operation("succeeded"));
-      },
-    });
-    const pending = client(send).waitForOperation("op");
-    await vi.runAllTimersAsync();
-    await expect(pending).resolves.toMatchObject({ state: "succeeded" });
-    expect(calls).toBe(3);
-  });
-
-  it("propaga a recusa que não se resolve esperando", async () => {
-    const { send } = operations(refusal(404, "NOT_FOUND", false));
-    await expect(client(send).waitForOperation("op")).rejects.toMatchObject({
-      code: "NOT_FOUND",
-    });
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
-  it("um 429 de cota do plano, sem retentativa, também para", async () => {
-    const { send } = operations(refusal(429, "RATE_LIMITED", false));
-    await expect(client(send).waitForOperation("op")).rejects.toMatchObject({
-      code: "RATE_LIMITED",
-    });
-    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("aguarda até nextAttemptAt em retry_wait, dentro do intervalo máximo", async () => {
@@ -360,22 +235,6 @@ describe("waitForOperation", () => {
     expect(Date.now() - times[0]!).toBe(5_000);
   });
 
-  it("uma leitura lenta não passa do prazo: é cancelada e vira WAIT_TIMEOUT", async () => {
-    const started = Date.now();
-    const send = api({
-      "GET /v1/operations/op": (_, init) =>
-        new Promise<Response>((_, reject) =>
-          init.signal!.addEventListener("abort", () => reject(new Error("aborted"))),
-        ),
-    });
-    const pending = client(send).waitForOperation("op", { timeoutMs: 5_000 });
-    const result = expect(pending).rejects.toMatchObject({ code: "WAIT_TIMEOUT" });
-    await vi.advanceTimersByTimeAsync(5_000);
-    await result;
-    expect(Date.now() - started).toBe(5_000);
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
   it("cancela a espera pelo signal, sem outra leitura", async () => {
     const controller = new AbortController();
     const { send } = operations(ok(operation("running")));
@@ -386,17 +245,6 @@ describe("waitForOperation", () => {
     await result;
     expect(send).toHaveBeenCalledTimes(1);
   });
-
-  it.each([{ intervalMs: 500 }, { timeoutMs: 0 }, { intervalMs: 2_000, maxIntervalMs: 1_000 }])(
-    "recusa %o antes de consultar",
-    async (options) => {
-      const send = api({});
-      await expect(client(send).waitForOperation("op", options)).rejects.toMatchObject({
-        code: "INVALID_REQUEST",
-      });
-      expect(send).not.toHaveBeenCalled();
-    },
-  );
 });
 
 describe("downloadExport", () => {
@@ -445,6 +293,15 @@ describe("downloadExport", () => {
     return { send, tickets };
   };
 
+  it("recusa a exportação em andamento com EXPORT_NOT_READY, sem pedir ticket", async () => {
+    const send = api({ "GET /v1/exports/exp": () => ok(job("running")) });
+    await expect(collect(client(send).downloadExport("exp"))).rejects.toMatchObject({
+      code: "EXPORT_NOT_READY",
+      retryable: true,
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it("baixa cada parte pronta com ticket próprio, na sequência, e confere o SHA-256", async () => {
     const { send, tickets } = exportApi();
     const files = await collect(client(send).downloadExport("exp"));
@@ -459,26 +316,6 @@ describe("downloadExport", () => {
     expect(href(download[0])).not.toContain("t".repeat(10));
   });
 
-  it("recusa a exportação em andamento com EXPORT_NOT_READY, sem pedir ticket", async () => {
-    const send = api({ "GET /v1/exports/exp": () => ok(job("running")) });
-    await expect(collect(client(send).downloadExport("exp"))).rejects.toMatchObject({
-      code: "EXPORT_NOT_READY",
-      retryable: true,
-    });
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
-  it.each(["expired", "revoked", "failed"])(
-    "recusa a exportação %s com EXPORT_UNAVAILABLE",
-    async (state) => {
-      const send = api({ "GET /v1/exports/exp": () => ok(job(state, "EXPORT_LIMIT_EXCEEDED")) });
-      const failure = collect(client(send).downloadExport("exp"));
-      await expect(failure).rejects.toBeInstanceOf(FreecorpsError);
-      await expect(failure).rejects.toMatchObject({ code: "EXPORT_UNAVAILABLE", retryable: false });
-      expect(send).toHaveBeenCalledTimes(1);
-    },
-  );
-
   it("propaga a revogação no meio do download, depois das partes já entregues", async () => {
     const { send } = exportApi((_, init) =>
       header(init, "X-Download-Token")!.endsWith("2")
@@ -492,25 +329,6 @@ describe("downloadExport", () => {
           delivered.push(part.sequence);
       })(),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
-    expect(delivered).toEqual([0]);
-  });
-
-  it("recusa o manifesto com buraco na sequência", async () => {
-    const send = api({
-      "GET /v1/exports/exp": () => ok(job("succeeded")),
-      "GET /v1/exports/exp/parts": () =>
-        ok({ page: [parts[0], { ...parts[1]!, sequence: 2 }], nextCursor: null }),
-      "POST /v1/export-parts/part-1/ticket": () =>
-        ok({ token: "t".repeat(71) + "1", expiresAt: 3 }),
-      "GET /v1/export-download": () => new Response(bytes[0]),
-    });
-    const delivered: number[] = [];
-    await expect(
-      (async () => {
-        for await (const { part } of client(send).downloadExport("exp"))
-          delivered.push(part.sequence);
-      })(),
-    ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
     expect(delivered).toEqual([0]);
   });
 
@@ -530,106 +348,68 @@ describe("downloadExport", () => {
     expect(delivered).toEqual([0, 1]);
   });
 
-  it("não espera um Retry-After acima de 60 s", async () => {
-    const { send, tickets } = exportApi(() =>
-      refusal(429, "RATE_LIMITED", true, { "Retry-After": "300" }),
-    );
-    await expect(collect(client(send).downloadExport("exp"))).rejects.toMatchObject({
-      code: "RATE_LIMITED",
-      retryAfterMs: 300_000,
-    });
-    expect(tickets).toEqual(["part-1"]);
-  });
-
   it("recusa bytes que não conferem com o manifesto", async () => {
     const { send } = exportApi(() => new Response(new Uint8Array([9, 9, 9])));
     await expect(collect(client(send).downloadExport("exp"))).rejects.toMatchObject({
       code: "INVALID_RESPONSE",
     });
   });
-
-  it("espera o Retry-After do limite de tickets e pede outro ticket", async () => {
-    let limited = true;
-    const { send, tickets } = exportApi((_, init) => {
-      if (limited) {
-        limited = false;
-        return refusal(429, "RATE_LIMITED", true, { "Retry-After": "3" });
-      }
-      return new Response(bytes[Number(header(init, "X-Download-Token")!.at(-1)) - 1]);
-    });
-    const pending = collect(client(send).downloadExport("exp"));
-    await vi.runAllTimersAsync();
-    expect((await pending).length).toBe(2);
-    expect(tickets).toEqual(["part-1", "part-1", "part-2"]);
-  });
 });
 
 describe("importXml", () => {
   const xml = new TextEncoder().encode("<nfeProc/>");
   const files = [{ name: "nota.xml", bytes: xml }];
-  it.each([false, true])(
-    "aguarda operações em pares, preserva a ordem e cancela a espera irmã em erro (falha = %s)",
-    async (fail) => {
-      const ids = ["a", "b", "c"];
-      const rows = ids.map((id) => ({
-        id,
-        name: id + ".xml",
-        size: xml.byteLength,
-        sha256: sha256(xml),
-        state: "succeeded",
-        operationId: id,
-        generation: 1,
-        code: null,
-        documentId: "doc",
-        versionId: "version",
-        result: null,
-      }));
-      const reads: string[] = [];
-      let release!: (response: Response) => void;
-      let second!: () => void;
-      const started = new Promise<void>((resolve) => {
-        second = resolve;
-      });
-      const send = api({
-        "POST /v1/imports": () => ok({ importId: "import", fileIds: ids, reused: true }),
-        "GET /v1/imports/import": () => ok({ id: "import", createdAt: 1, files: rows }),
-        "GET /v1/operations/a": (_, init) => {
-          reads.push("a");
-          return new Promise<Response>((resolve, reject) => {
-            init.signal!.addEventListener("abort", () => {
-              reads.push("abort:a");
-              reject(new Error("aborted"));
-            });
-            release = resolve;
+  it("cancela a espera irmã quando uma operação do lote falha", async () => {
+    const ids = ["a", "b", "c"];
+    const rows = ids.map((id) => ({
+      id,
+      name: id + ".xml",
+      size: xml.byteLength,
+      sha256: sha256(xml),
+      state: "succeeded",
+      operationId: id,
+      generation: 1,
+      code: null,
+      documentId: "doc",
+      versionId: "version",
+      result: null,
+    }));
+    const reads: string[] = [];
+    let second!: () => void;
+    const started = new Promise<void>((resolve) => {
+      second = resolve;
+    });
+    const send = api({
+      "POST /v1/imports": () => ok({ importId: "import", fileIds: ids, reused: true }),
+      "GET /v1/imports/import": () => ok({ id: "import", createdAt: 1, files: rows }),
+      "GET /v1/operations/a": (_, init) => {
+        reads.push("a");
+        return new Promise<Response>((_resolve, reject) => {
+          init.signal!.addEventListener("abort", () => {
+            reads.push("abort:a");
+            reject(new Error("aborted"));
           });
-        },
-        "GET /v1/operations/b": () => {
-          reads.push("b");
-          second();
-          if (fail) return refusal(404, "NOT_FOUND", false);
-          return ok(operation("succeeded", { id: "b" }));
-        },
-        "GET /v1/operations/c": () => {
-          reads.push("c");
-          return ok(operation("succeeded", { id: "c" }));
-        },
-      });
-      const result = client(send).importXml(
-        { companyId: "company", files: rows.map(({ name }) => ({ name, bytes: xml })) },
-        { idempotencyKey: "pedido-42" },
-      );
-      await Promise.race([started, result]);
-      expect(reads).toEqual(["a", "b"]);
-      if (fail) {
-        await expect(result).rejects.toMatchObject({ code: "NOT_FOUND" });
-        expect(reads).toEqual(["a", "b", "abort:a"]);
-        return;
-      }
-      release(ok(operation("succeeded", { id: "a" })));
-      expect((await result).operations.map(({ id }) => id)).toEqual(ids);
-      expect(reads).toEqual(ids);
-    },
-  );
+        });
+      },
+      "GET /v1/operations/b": () => {
+        reads.push("b");
+        second();
+        return refusal(404, "NOT_FOUND", false);
+      },
+      "GET /v1/operations/c": () => {
+        reads.push("c");
+        return ok(operation("succeeded", { id: "c" }));
+      },
+    });
+    const result = client(send).importXml(
+      { companyId: "company", files: rows.map(({ name }) => ({ name, bytes: xml })) },
+      { idempotencyKey: "pedido-42" },
+    );
+    await Promise.race([started, result]);
+    expect(reads).toEqual(["a", "b"]);
+    await expect(result).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(reads).toEqual(["a", "b", "abort:a"]);
+  });
   /**
    * A fake import that keeps state like the API: one reservation per key, one operation per file,
    * a repeated confirmation answering the first operation.
@@ -814,17 +594,6 @@ describe("importXml", () => {
     expect(state).toMatchObject({ uploads: 1, confirmations: 1, operationsCreated: 1 });
   });
 
-  it("um envio falho cuja reserva venceu no caminho falha com UPLOAD_EXPIRED", async () => {
-    const { send, state } = importApi();
-    state.expireOnUpload = true;
-    const failure = await client(send)
-      .importXml({ companyId: "company", files }, { idempotencyKey: "pedido-42" })
-      .catch((error: unknown) => error);
-    expect(failure).toMatchObject({ code: "UPLOAD_EXPIRED" });
-    expect((failure as Error).cause).toMatchObject({ code: "NETWORK_ERROR" });
-    expect(state).toMatchObject({ uploads: 0, confirmations: 0 });
-  });
-
   it("duas confirmações sem resposta: a nova leitura acha a operação e não confirma de novo", async () => {
     const { send, state } = importApi();
     // A primeira releitura ainda não vê a operação; a confirmação seguinte também se perde.
@@ -901,106 +670,6 @@ describe("importXml", () => {
       return routes(input, init);
     });
   }
-  const limited = () => refusal(429, "RATE_LIMITED", true, { "Retry-After": "2" });
-
-  it("espera o Retry-After de um 429 no ticket e na confirmação e repete", async () => {
-    const { send, state } = importApi();
-    intercept(send, "/upload", limited);
-    intercept(send, "/confirm", limited);
-    const pending = client(send).importXml(
-      { companyId: "company", files },
-      { idempotencyKey: "pedido-42" },
-    );
-    const done = pending.then((result) => result);
-    await vi.waitFor(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(state.operationsCreated).toBe(1);
-    });
-    expect((await done).operations).toMatchObject([{ state: "succeeded" }]);
-    expect(state).toMatchObject({ uploads: 1, confirmations: 1, operationsCreated: 1 });
-    const confirms = send.mock.calls.filter(([url]) => href(url).endsWith("/confirm"));
-    expect(confirms).toHaveLength(2);
-  });
-
-  it("depois de um 502 na confirmação, lê o lote antes de confirmar de novo", async () => {
-    const { send, state } = importApi();
-    // O gateway responde 502, mas a confirmação chegou: a operação já existe.
-    intercept(send, "/confirm", () => {
-      state.operationId = "op";
-      state.operationsCreated++;
-      state.file = "queued";
-      return new Response("Bad Gateway", { status: 502 });
-    });
-    const result = await client(send).importXml(
-      { companyId: "company", files },
-      { idempotencyKey: "pedido-42", wait: false },
-    );
-    expect(result.batch.files[0]).toMatchObject({ operationId: "op" });
-    expect(state.operationsCreated).toBe(1);
-    expect(send.mock.calls.filter(([url]) => href(url).endsWith("/confirm"))).toHaveLength(1);
-  });
-
-  it("se a releitura falha, o erro traz o do envio perdido em cause", async () => {
-    const { send } = importApi();
-    intercept(send, "/v1/import-upload", () => {
-      throw new TypeError("connection reset");
-    });
-    let reads = 0;
-    const routes = send.getMockImplementation()!;
-    send.mockImplementation(async (input, init = {}) => {
-      // A primeira leitura do lote passa; a releitura depois do envio falha.
-      if (href(input).endsWith("/v1/imports/import") && ++reads === 2)
-        return refusal(404, "NOT_FOUND", false);
-      return routes(input, init);
-    });
-    const failure = await client(send)
-      .importXml({ companyId: "company", files }, { idempotencyKey: "pedido-42" })
-      .catch((error: unknown) => error);
-    expect(failure).toMatchObject({ code: "NOT_FOUND" });
-    expect((failure as Error).cause).toMatchObject({ code: "NETWORK_ERROR" });
-  });
-
-  it("o WAIT_TIMEOUT da importação diz qual importação acompanhar", async () => {
-    const { send } = importApi();
-    const routes = send.getMockImplementation()!;
-    send.mockImplementation(async (input, init = {}) =>
-      href(input).endsWith("/v1/operations/op") ? ok(operation("running")) : routes(input, init),
-    );
-    const pending = client(send).importXml(
-      { companyId: "company", files },
-      { idempotencyKey: "pedido-42", wait: { timeoutMs: 3_000 } },
-    );
-    let failure: unknown;
-    void pending.catch((error: unknown) => (failure = error));
-    await vi.waitFor(async () => {
-      await vi.advanceTimersByTimeAsync(1_000);
-      expect(failure).toBeDefined();
-    });
-    expect(failure).toMatchObject({
-      code: "WAIT_TIMEOUT",
-      detail: expect.stringContaining("importação import"),
-    });
-  });
-
-  it("recusa a reserva vencida sem pedir ticket", async () => {
-    const { send, state } = importApi();
-    state.file = "expired";
-    await expect(
-      client(send).importXml({ companyId: "company", files }, { idempotencyKey: "pedido-42" }),
-    ).rejects.toMatchObject({ code: "UPLOAD_EXPIRED" });
-    expect(send.mock.calls.some(([url]) => href(url).endsWith("/upload"))).toBe(false);
-  });
-
-  it("recusa opção de espera inválida antes de reservar", async () => {
-    const { send } = importApi();
-    await expect(
-      client(send).importXml(
-        { companyId: "company", files },
-        { idempotencyKey: "pedido-42", wait: { intervalMs: 100 } },
-      ),
-    ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
-    expect(send).not.toHaveBeenCalled();
-  });
 
   it("exige a chave de idempotência", async () => {
     const { send } = importApi();

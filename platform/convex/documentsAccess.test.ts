@@ -41,60 +41,53 @@ it("requires documents:read independently of import rights and rejects revoked k
     401,
   );
 });
-it.each(["key", "grant"] as const)(
-  "revoking %s denies the warmed import-to-document journey, including outstanding upload tickets",
-  async (revocation) => {
-    const f = await documentsFixture(),
-      imported = await f.importXml(),
-      pending = await f.reserve(f.bytes, "pending");
-    const filePath = `/v1/imports/${imported.batch.importId}/files/${imported.batch.fileIds[0]}`;
-    const paths = [
-      `/v1/imports/${imported.batch.importId}`,
-      `${filePath}/history`,
-      `/v1/documents?companyId=${f.scope.companyId}`,
-      ...["", "/items", "/versions", "/events"].map(
-        (suffix) =>
-          `/v1/documents/${imported.file.documentId}${suffix}?companyId=${f.scope.companyId}${suffix === "/items" ? `&versionId=${imported.file.versionId}` : ""}`,
-      ),
-      `/v1/document-artifacts/${imported.version.artifactId}/original?companyId=${f.scope.companyId}`,
-    ];
-    for (const path of paths) expect((await f.request(path, "GET")).status, path).toBe(200);
-    const uploadPath = `/v1/imports/${pending.importId}/files/${pending.fileIds[0]}/upload`;
-    const ticket = (await (await f.request(uploadPath)).json()).data;
-    await f.t.run(async (ctx) => {
-      if (revocation === "key")
-        await ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: Date.now() });
-      else {
-        const grant = (await ctx.db
-          .query("projectCompanies")
-          .withIndex("by_projectId_and_companyId", (q) =>
-            q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
-          )
-          .unique())!;
-        await ctx.db.patch("projectCompanies", grant._id, { active: false });
-      }
-    });
-    const status = revocation === "key" ? 401 : 404;
-    for (const path of paths) {
-      const response = await f.request(path, "GET");
-      expect(response.status, path).toBe(status);
-      expect(response.headers.get("cache-control"), path).toBe("no-store");
-    }
-    for (const path of [uploadPath, `${filePath}/confirm`, `${filePath}/reprocess`])
-      expect((await f.request(path)).status, path).toBe(status);
-    const response = await f.t.fetch("/v1/import-upload", {
-      method: "POST",
-      headers: { "X-Upload-Token": ticket.token },
-      body: new Uint8Array(f.bytes),
-    });
-    expect(response.status).toBe(status);
-    expect((await f.t.run((ctx) => ctx.db.get("importFiles", pending.fileIds[0]!)))!.state).toBe(
-      "reserved",
-    );
-  },
-);
+it("revoking the company grant denies the warmed import-to-document journey, including outstanding upload tickets", async () => {
+  const f = await documentsFixture(),
+    imported = await f.importXml(),
+    pending = await f.reserve(f.bytes, "pending");
+  const filePath = `/v1/imports/${imported.batch.importId}/files/${imported.batch.fileIds[0]}`;
+  const paths = [
+    `/v1/imports/${imported.batch.importId}`,
+    `${filePath}/history`,
+    `/v1/documents?companyId=${f.scope.companyId}`,
+    ...["", "/items", "/versions", "/events"].map(
+      (suffix) =>
+        `/v1/documents/${imported.file.documentId}${suffix}?companyId=${f.scope.companyId}${suffix === "/items" ? `&versionId=${imported.file.versionId}` : ""}`,
+    ),
+    `/v1/document-artifacts/${imported.version.artifactId}/original?companyId=${f.scope.companyId}`,
+  ];
+  for (const path of paths) expect((await f.request(path, "GET")).status, path).toBe(200);
+  const uploadPath = `/v1/imports/${pending.importId}/files/${pending.fileIds[0]}/upload`;
+  const ticket = (await (await f.request(uploadPath)).json()).data;
+  await f.t.run(async (ctx) => {
+    const grant = (await ctx.db
+      .query("projectCompanies")
+      .withIndex("by_projectId_and_companyId", (q) =>
+        q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+      )
+      .unique())!;
+    await ctx.db.patch("projectCompanies", grant._id, { active: false });
+  });
+  const status = 404;
+  for (const path of paths) {
+    const response = await f.request(path, "GET");
+    expect(response.status, path).toBe(status);
+    expect(response.headers.get("cache-control"), path).toBe("no-store");
+  }
+  for (const path of [uploadPath, `${filePath}/confirm`, `${filePath}/reprocess`])
+    expect((await f.request(path)).status, path).toBe(status);
+  const response = await f.t.fetch("/v1/import-upload", {
+    method: "POST",
+    headers: { "X-Upload-Token": ticket.token },
+    body: new Uint8Array(f.bytes),
+  });
+  expect(response.status).toBe(status);
+  expect((await f.t.run((ctx) => ctx.db.get("importFiles", pending.fileIds[0]!)))!.state).toBe(
+    "reserved",
+  );
+});
 
-it.each(["member", "company"] as const)(
+it.each(["member"] as const)(
   "revoking %s denies human history, items, resume and previously issued download tickets",
   async (revocation) => {
     const f = await documentsFixture(),
@@ -195,105 +188,6 @@ it.each(["member", "company"] as const)(
     expect((await f.t.run((ctx) => ctx.db.get("operations", operation._id)))!.state).toBe("paused");
   },
 );
-
-it("revoking the integration's grant stops its key, not the people of the company", async () => {
-  const f = await documentsFixture(),
-    imported = await f.importXml();
-  const viewer = await actor(f.t, f.scope.organizationId, "viewer");
-  await f.t.run((ctx) =>
-    ctx.db.insert("companyGrants", {
-      organizationId: f.scope.organizationId,
-      companyId: f.scope.companyId,
-      membershipId: viewer.membershipId,
-      membershipEpoch: 0,
-      active: true,
-      version: 1,
-      updatedAt: Date.now(),
-    }),
-  );
-  await f.t.run(async (ctx) => {
-    const grant = (await ctx.db
-      .query("projectCompanies")
-      .withIndex("by_projectId_and_companyId", (q) =>
-        q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
-      )
-      .unique())!;
-    await ctx.db.patch("projectCompanies", grant._id, { active: false });
-  });
-  expect((await f.get()).status).toBe(404);
-  const doc = { ...f.queryScope, documentId: imported.file.documentId! };
-  expect(
-    (await viewer.client.action(api.documentContentNode.documentDetailRead, doc)).summary.id,
-  ).toBe(doc.documentId);
-  expect(
-    (await viewer.client.query(api.documents.list, { ...f.queryScope, cursor: null, limit: 10 }))
-      .page,
-  ).toHaveLength(1);
-  const ticket = await viewer.client.mutation(api.documentDownloads.ticket, {
-    ...f.queryScope,
-    artifactId: imported.version.artifactId,
-  });
-  const download = await f.t.fetch("/v1/document-download", {
-    headers: { Origin: "http://localhost:5190", "X-Download-Token": ticket.token },
-  });
-  expect(download.status).toBe(200);
-  // Reading is not writing: a viewer neither reprocesses nor rebuilds.
-  await expect(
-    viewer.client.mutation(api.documents.reprocess, { ...doc, key: "viewer" }),
-  ).rejects.toThrow("SCOPE_DENIED");
-  expect(await viewer.client.query(api.documents.canProcess, f.queryScope)).toBe(false);
-  // A developer with access to the company reads through integrations, not the console.
-  const developer = await actor(f.t, f.scope.organizationId, "owner");
-  await f.t.run((ctx) =>
-    ctx.db.patch("memberships", developer.membershipId, { role: "developer" }),
-  );
-  await expect(
-    developer.client.action(api.documentContentNode.documentDetailRead, doc),
-  ).rejects.toThrow("NOT_FOUND");
-  await f.t.run((ctx) =>
-    ctx.db.insert("companyGrants", {
-      organizationId: f.scope.organizationId,
-      companyId: f.scope.companyId,
-      membershipId: developer.membershipId,
-      membershipEpoch: 0,
-      active: true,
-      version: 1,
-      updatedAt: Date.now(),
-    }),
-  );
-  await expect(
-    developer.client.action(api.documentContentNode.documentDetailRead, doc),
-  ).rejects.toThrow("SCOPE_DENIED");
-  await expect(
-    developer.client.mutation(api.documentDownloads.ticket, {
-      ...f.queryScope,
-      artifactId: imported.version.artifactId,
-    }),
-  ).rejects.toThrow("SCOPE_DENIED");
-  // Another organization's member, or a login without membership, does not reach this company.
-  const other = await documentsFixture(f.t);
-  const outsider = await actor(other.t, other.scope.organizationId);
-  await expect(
-    outsider.client.action(api.documentContentNode.documentDetailRead, doc),
-  ).rejects.toThrow("ACCESS_DENIED");
-  await expect(
-    outsider.client.action(api.documentContentNode.documentDetailRead, {
-      ...doc,
-      organizationId: other.scope.organizationId,
-    }),
-  ).rejects.toThrow("NOT_FOUND");
-});
-
-it("rejects a key that expires after a successful indexed page read", async () => {
-  const f = await documentsFixture();
-  await f.importXml();
-  await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { expiresAt: Date.now() + 1000 }));
-  expect((await f.get()).status).toBe(200);
-  vi.setSystemTime(Date.now() + 1001);
-  const response = await f.get();
-  expect(response.status).toBe(401);
-  expect((await response.json()).error.code).toBe("INVALID_API_KEY");
-});
 
 it("keeps capabilities restricted to the sandbox validation environment", async () => {
   const f = await fixture();

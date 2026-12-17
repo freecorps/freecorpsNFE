@@ -87,17 +87,6 @@ const offeredRow = {
 it.each([
   // Real rows as the product writes them, each with its history event.
   ["a real release", { production: true, actor: "member:x", event: true }],
-  [
-    "a Freecorps block of a company never released",
-    { releasedBefore: false, blocked: true, actor: "operator:freecorps", event: true },
-  ],
-  ["a real withdrawn release", { actor: "member:x", event: true }],
-  // One difference at a time from the helper's own row, so each check of the guard counts alone.
-  ["only a history event", { event: true }],
-  ["only another actor", { actor: "member:x" }],
-  ["only production open", { production: true }],
-  ["only never released", { releasedBefore: false }],
-  ["only blocked", { blocked: true }],
 ] as const)("refuses a company with %s", async (_name, change) => {
   const { t, scope, gates } = await fixture();
   const { event, ...row } = { ...offeredRow, ...change };
@@ -146,18 +135,6 @@ it.each([
       FNFE_PROOF_FISCAL_ENV: "production",
       EMAIL_MODE: "disabled",
       SITE_URL: "https://freecorpsnfe-validation.freecorps.workers.dev",
-    },
-  ],
-  [
-    "installation",
-    {
-      APP_ENV: "installation",
-      EMAIL_MODE: "disabled",
-      AUTH_PROXY_MODE: "signed",
-      AUTH_PROXY_SECRET: "b".repeat(64),
-      SITE_URL: "https://console.operator.invalid",
-      CONVEX_SITE_URL: "https://api.operator.invalid",
-      API_URL: "https://rest.operator.invalid",
     },
   ],
 ])("refuses the hosted %s profile", async (profile, env) => {

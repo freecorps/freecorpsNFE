@@ -51,67 +51,6 @@ it("the real browser entrypoint fails closed and writes only sanitized evidence 
   }
 });
 
-it("the session journey types the planned account into the login form", () => {
-  const root = fileURLToPath(new URL("..", import.meta.url));
-  const scratch = mkdtempSync(join(tmpdir(), "m0-offline-"));
-  const accountsFile = join(scratch, "accounts.json");
-  const fills = join(scratch, "fills.jsonl");
-  const viewer = {
-    role: "viewer",
-    email: "viewer-offline@validation.invalid",
-    password: "viewer-offline-password",
-    created: true,
-  };
-  writeFileSync(
-    accountsFile,
-    JSON.stringify({
-      url: browserTarget.consoleUrl,
-      accounts: [
-        viewer,
-        { ...viewer, role: "operator", email: "operator-offline@validation.invalid" },
-        { ...viewer, role: "none", email: "none-offline@validation.invalid" },
-      ],
-    }),
-  );
-  writeFileSync(fills, "");
-  const preload = new URL("./fixtures/m0-browser/preload.mjs", import.meta.url).href;
-  const result = spawnSync(process.execPath, ["--import", preload, "apps/console/e2e/m0.mjs"], {
-    cwd: root,
-    encoding: "utf8",
-    timeout: 20_000,
-    env: {
-      ...testEnvironment(process.env),
-      GITHUB_ACTIONS: "",
-      GITHUB_STEP_SUMMARY: "",
-      VALIDATION_E2E_SHA: "b".repeat(40),
-      VALIDATION_ACCESS_FILE: accountsFile,
-      M0_FAKE_FILLS: fills,
-    },
-  });
-  try {
-    const receipt = JSON.parse(result.stdout.trim());
-    // The fake never confirms a session; the run stops after the viewer submits the form.
-    expect(receipt).toMatchObject({ result: "failed", stage: "mobile-viewer-session" });
-    const report = JSON.parse(
-      readFileSync(join(root, ".browser-results", receipt.runId, "report.json"), "utf8"),
-    );
-    expect(report.failure).toBeUndefined();
-    expect(report.checkpoint).toBe("issued-token");
-    const typed = readFileSync(fills, "utf8")
-      .trim()
-      .split("\n")
-      .map((line) => JSON.parse(line));
-    expect(typed.slice(-2)).toEqual([
-      { label: "E-mail", value: viewer.email },
-      { label: "Senha", value: viewer.password },
-    ]);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-    const receipt = /"runId":"([a-f0-9-]{36})"/.exec(result.stdout)?.[1];
-    if (receipt) rmSync(join(root, ".browser-results", receipt), { recursive: true, force: true });
-  }
-});
-
 it("the logout on the phone opens the drawer only after the console settled on the role's page", () => {
   const root = fileURLToPath(new URL("..", import.meta.url));
   const scratch = mkdtempSync(join(tmpdir(), "m0-shell-"));

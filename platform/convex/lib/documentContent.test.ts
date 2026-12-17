@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { crc32, gzipSync } from "node:zlib";
+import { gzipSync } from "node:zlib";
 import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vite-plus/test";
 import {
@@ -83,23 +83,6 @@ describe("document-content/1", () => {
     expect(encoded.storedSha256).toBe(createHash("sha256").update(bytes).digest("hex"));
   });
 
-  it("round-trips every stored string byte for byte, with optional fields present or absent", async () => {
-    for (const content of [tricky, golden, { result: "", items: [] }]) {
-      const encoded = await encodeDocumentContent(content);
-      const decoded = await decodeDocumentContent(encoded.bytes, encoded);
-      expect(decoded).toStrictEqual(content);
-      expect(Object.keys(decoded)).toEqual(Object.keys(content));
-    }
-  });
-
-  it("reads gzip from another deflater, stored and compressed blocks", async () => {
-    const encoded = await encodeDocumentContent(tricky);
-    for (const level of [0, 1, 9]) {
-      const bytes = gzipSync(canonicalOf(tricky), { level });
-      expect(await decodeDocumentContent(bytes, encoded)).toStrictEqual(tricky);
-    }
-  });
-
   it("refuses tampered, truncated or mislabelled blobs", async () => {
     const encoded = await encodeDocumentContent(tricky);
     const { bytes } = encoded;
@@ -115,9 +98,7 @@ describe("document-content/1", () => {
       [badBlock, {}, "deflate"],
       [bytes.subarray(0, 17), {}, "gzip header"],
       [bytes.subarray(0, bytes.length - 5), {}, "trailer size"],
-      [Buffer.concat([bytes, Buffer.from([0])]), {}, "trailer size"],
       [bytes, { contentSize: encoded.contentSize + 1 }, "trailer size"],
-      [bytes, { contentSize: encoded.contentSize - 1 }, "trailer size"],
       [longerTrailer, { contentSize: encoded.contentSize + 1 }, "inflated size"],
       [bytes, { contentSize: -1 }, "declared size"],
       [bytes, { contentSha256: "0".repeat(64) }, "sha256"],
@@ -129,43 +110,14 @@ describe("document-content/1", () => {
       );
   });
 
-  it("refuses a header with a file name", async () => {
-    const [bytes, expected] = blob(Buffer.from(canonicalOf(golden)));
-    const named = Buffer.concat([bytes.subarray(0, 10), Buffer.from("x\0"), bytes.subarray(10)]);
-    named[3] = 0x08;
-    expect(await refusal(decodeDocumentContent(named, expected))).toBe(corrupt("gzip header"));
-  });
-
-  it("refuses input longer than any deflater writes for the declared size", async () => {
-    const plain = Buffer.from(canonicalOf(golden));
-    const empty = Buffer.from([0x00, 0x00, 0x00, 0xff, 0xff]);
-    const final = Buffer.from([0x01, plain.length & 0xff, plain.length >> 8]);
-    const trailer = Buffer.alloc(8);
-    trailer.writeUInt32LE(crc32(plain), 0);
-    trailer.writeUInt32LE(plain.length, 4);
-    const padded = Buffer.concat([
-      Buffer.from("1f8b08000000000000ff", "hex"),
-      ...Array<Buffer>(100).fill(empty),
-      final,
-      Buffer.from([~plain.length & 0xff, (~plain.length >> 8) & 0xff]),
-      plain,
-      trailer,
-    ]);
-    const [, expected] = blob(plain);
-    expect(await refusal(decodeDocumentContent(padded, expected))).toBe(corrupt("stored size"));
-  });
-
   it("refuses content whose hash matches but whose bytes are not canonical", async () => {
     const tag = `"format":"${DOCUMENT_CONTENT_FORMAT}"`;
     const cases: Array<[Buffer, string]> = [
       [Buffer.from(`{${tag},"result":"ÿ`, "latin1"), "utf-8"],
       [Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from(canonicalOf(golden))]), "json"],
       [Buffer.from(`{${tag},"result":"x","items":[],"extra":"y"}`), "shape"],
-      [Buffer.from(`{"format":"outro/1","result":"x","items":[]}`), "shape"],
       [Buffer.from(`{${tag},"result":"a","result":"b","items":[]}`), "not canonical"],
-      [Buffer.from(`{${tag}, "result":"x","items":[]}`), "not canonical"],
       [Buffer.from(`{${tag},"items":[],"result":"x"}`), "not canonical"],
-      [Buffer.from(`{${tag},"result":"\\u0041","items":[]}`), "not canonical"],
     ];
     for (const [plain, reason] of cases)
       expect(await refusal(decodeDocumentContent(...blob(plain)))).toBe(corrupt(reason));

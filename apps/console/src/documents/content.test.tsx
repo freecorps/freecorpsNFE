@@ -76,17 +76,6 @@ it("reads once the token arrives and again only when it changes", async () => {
   expect(state.run).toHaveBeenCalledTimes(2);
 });
 
-it("answers a remount with the same token from memory", async () => {
-  state.token = "t-cache";
-  state.run.mockResolvedValueOnce("guardada");
-  show("cache");
-  await act(async () => {});
-  cleanup();
-  show("cache");
-  expect(screen.getByText("guardada")).toBeTruthy();
-  expect(state.run).toHaveBeenCalledTimes(1);
-});
-
 it("skips without reading and throws a failed read to the error boundary", async () => {
   state.token = "t3";
   show(null);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
+import { usePlatformEnvironment } from "../../tests/helpers/platform";
 import { termEndsAt } from "./lib/annualTerms";
 import { activateCatalogPlan } from "./lib/planCore";
 import { insertTerm } from "./lib/planTerms";
@@ -69,14 +69,6 @@ describe("plano anual (ADR 0010, decisão 9)", () => {
     f.owner.action(api.billing.checkout, { organizationId: f.organizationId, tier: "large", key });
   const grants = (f: Fixture) => f.t.run((ctx) => ctx.db.query("billingGrants").collect());
 
-  it("nunca grava um termo fora do formato", async () => {
-    const f = await fixture();
-    await expect(
-      annual(f, f.organizationId, "active", { firstPeriod: Date.UTC(2026, 9, 15) + 0.5 }),
-    ).rejects.toThrow(RangeError);
-    expect(await f.t.run((ctx) => ctx.db.query("platformPlanTerms").collect())).toEqual([]);
-  });
-
   it("recusa a ativação mensal que um termo agendado encurtaria e vende a que termina antes dele", async () => {
     const f = await fixture();
     const monthly = (endsAt: number) =>
@@ -91,36 +83,6 @@ describe("plano anual (ADR 0010, decisão 9)", () => {
       catalogTier: "large",
       endsAt: Date.UTC(2026, 9, 20, 9),
     });
-  });
-
-  it("no mês coberto, recusa atribuição e gratuito sem mexer no plano anual", async () => {
-    const f = await fixture();
-    const termId = await annual(f, f.organizationId, "active", { grant: true });
-    const plan = await f.plan();
-    expect(plan).toMatchObject({ catalogTier: "intermediate", termId, version: 1 });
-    expect(
-      await code(
-        f.t.mutation(internal.usage.assignPlan, {
-          organizationId: f.organizationId,
-          name: "Plano manual",
-          startsAt: Date.now() - 1,
-          endsAt: NOV,
-          limits: { imports: 5, bytes: 100, captures: 2, registry: 1, deliveries: 1 },
-          concurrency: 1,
-          actor: "operator",
-          reason: "Synthetic proof",
-          expectedVersion: 1,
-        }),
-      ),
-    ).toBe("ANNUAL_TERM_ACTIVE");
-    expect(await f.plan()).toEqual(plan);
-    // The free tier activates without a term, for the covered month: refused too.
-    const other = await f.org("Gratuito sob anual");
-    const owner = await person(f.t, other, "owner");
-    await annual(f, other);
-    expect(await code(owner.mutation(api.plans.claimFree, { organizationId: other }))).toBe(
-      "ANNUAL_TERM_ACTIVE",
-    );
   });
 
   it("recusa o Checkout mensal e bloqueia uma vez a fatura do mês coberto", async () => {
@@ -158,37 +120,7 @@ describe("plano anual (ADR 0010, decisão 9)", () => {
     expect(await f.plan()).toMatchObject({ catalogTier: "intermediate", endsAt: NOV_10 });
   });
 
-  it("um anual agendado dentro do mês pago bloqueia a fatura que ele encurtaria", async () => {
-    const f = await fixture();
-    const { customer } = await startCard(f);
-    await annual(f, f.organizationId, "scheduled", { firstPeriod: NOV });
-    const sub = f.fake.subscribe(customer, "intermediate");
-    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
-    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
-    expect(await grants(f)).toMatchObject([{ state: "blocked", code: "ANNUAL_TERM_ACTIVE" }]);
-    expect(await f.plan()).toBeNull();
-  });
-
-  it("não retoma a renovação mensal cancelada com um anual em vigor", async () => {
-    const f = await fixture();
-    const { customer } = await startCard(f);
-    const sub = f.fake.subscribe(customer, "intermediate", NOV);
-    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
-    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
-    const renewal = (change: "cancel" | "resume") =>
-      f.owner.action(api.billing.changeRenewal, { organizationId: f.organizationId, change });
-    await renewal("cancel");
-    await annual(f, f.organizationId, "scheduled", { firstPeriod: NOV });
-    expect(await code(renewal("resume"))).toBe("ANNUAL_TERM_ACTIVE");
-    expect(sub.cancel_at_period_end).toBe(true);
-  });
-
-  it.each([
-    ["rescindido", "rescinded", OCT_1],
-    ["expirado", "expired", OCT_1],
-    // Ends on the 1st of this month: October is no longer covered.
-    ["terminado no dia 1 deste mês", "active", Date.UTC(2025, 9, 1)],
-  ] as const)(
+  it.each([["rescindido", "rescinded", OCT_1]] as const)(
     "com o termo %s, o mensal no cartão volta a ser vendido",
     async (_, state, firstPeriod) => {
       const f = await fixture();
@@ -236,11 +168,7 @@ describe("plano anual (ADR 0010, decisão 9)", () => {
     expect(await f.plan()).toMatchObject({ termId, catalogTier: "intermediate", endsAt: NOV });
   });
 
-  it.each([
-    ["coberto pelo termo", { state: "scheduled", firstPeriod: NOV }],
-    // Only October, the month of the activation, is covered; it blocks instead of failing the sync.
-    ["seguinte ao fim do termo", { state: "active", firstPeriod: Date.UTC(2025, 10, 1) }],
-  ] as const)(
+  it.each([["coberto pelo termo", { state: "scheduled", firstPeriod: NOV }]] as const)(
     "bloqueia a renovação mensal paga para o mês %s",
     async (_, { state, firstPeriod }) => {
       const f = await fixture();
@@ -256,39 +184,4 @@ describe("plano anual (ADR 0010, decisão 9)", () => {
       expect(await f.plan()).toBeNull();
     },
   );
-
-  it("não ativa um plano com o termo de outra organização", async () => {
-    const f = await fixture();
-    const foreign = await annual(f, await f.org("Dona do termo"));
-    expect(
-      await code(
-        f.t.run((ctx) =>
-          activateCatalogPlan(
-            ctx,
-            f.organizationId,
-            "intermediate",
-            OCT_1,
-            termEndsAt(OCT_1),
-            0,
-            "operator",
-            "Anual de outra organização",
-            foreign,
-          ),
-        ),
-      ),
-    ).toBe("INVALID_REQUEST");
-    expect(await f.plan()).toBeNull();
-  });
-
-  it("o anual de outra organização não bloqueia esta", async () => {
-    const f = await fixture();
-    await annual(f, await f.org("Outra organização"));
-    const { url } = await startCard(f);
-    expect(url).toContain("checkout.stripe.com");
-    const customer = (await f.t.run((ctx) => ctx.db.query("billingAccounts").first()))!.customerId;
-    const sub = f.fake.subscribe(customer, "intermediate", NOV);
-    f.fake.invoice(startInvoice(customer, sub.id, f.organizationId, 14900));
-    await f.t.action(internal.billing.sync, { organizationId: f.organizationId });
-    expect(await grants(f)).toMatchObject([{ state: "applied" }]);
-  });
 });

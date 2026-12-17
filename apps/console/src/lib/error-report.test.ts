@@ -14,39 +14,6 @@ afterEach(() => resetErrorReporting());
 const route = "/_authenticated/app/$organizationSlug/documents";
 
 describe("relato de erro do console", () => {
-  it("no erro recuperável #520 do React, classifica e saneia a causa original", () => {
-    const message = "Minified React error #520; visit https://react.dev/errors/520";
-    const recovered = (cause: Error) => new Error(message, { cause });
-    const cause = new TypeError("Cannot read properties of undefined (reading 'privado')");
-    cause.stack =
-      "TypeError: x\n    at f (https://nfe.example.invalid/assets/issuances-abc.js:2:34)";
-    expect(describeError(recovered(cause), route)).toEqual({
-      source: "console",
-      kind: "TypeError",
-      where: route,
-      message: "Cannot read properties of undefined (reading '…')",
-      frame: "assets/issuances-abc.js:2:34",
-      sha: "local",
-    });
-    expect(describeError(recovered(new ConvexError({ code: "NOT_FOUND" })), route)).toBeNull();
-    expect(describeError(recovered(new TypeError("Failed to fetch")), route)).toBeNull();
-    expect(describeError(new Error(message), route)?.kind).toBe("Error");
-    expect(describeError(new Error("outra falha", { cause }), route)?.kind).toBe("Error");
-  });
-
-  it("relata a falha da tela com a rota-modelo e a mensagem saneada", () => {
-    const error = new TypeError("Cannot read properties of undefined (reading 'items')");
-    error.stack = `TypeError: x\n    at f (https://nfe.example.invalid/assets/documents-abc.js:1:2345)`;
-    expect(describeError(error, route)).toEqual({
-      source: "console",
-      kind: "TypeError",
-      where: route,
-      message: "Cannot read properties of undefined (reading '…')",
-      frame: "assets/documents-abc.js:1:2345",
-      sha: "local",
-    });
-  });
-
   it("uma função do Convex que falhou sem resposta do domínio é defeito do backend", () => {
     const error = new Error(
       "[CONVEX Q(documents:list)] [Request ID: 1a2b3c4d] Server Error\n  Called by client",

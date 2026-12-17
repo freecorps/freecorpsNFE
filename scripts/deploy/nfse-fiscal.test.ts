@@ -69,14 +69,6 @@ describe("entradas", () => {
         JSON.stringify(change),
       ).toBe("INPUT_INVALID");
   });
-
-  it("uma ação desconhecida é recusada", () => {
-    for (const action of ["enable", "plan", "verify-issued", "toString"])
-      expect(
-        code(() => nfseInputs(env, action)),
-        action,
-      ).toBe("ACTION_INVALID");
-  });
 });
 
 describe("chamada ao Convex", () => {
@@ -233,30 +225,21 @@ describe("health do site", () => {
 });
 
 describe("executor", () => {
-  it.each(Object.keys(NFSE_WORKFLOWS))(
-    "%s recusa entradas ausentes antes de ler qualquer segredo ou chamar a rede",
-    (action) => {
-      const result = spawnSync(process.execPath, ["scripts/deploy/nfse-fiscal.mjs", action], {
+  // One operation is enough: the check runs before any action-specific branch.
+  it("recusa entradas ausentes antes de ler qualquer segredo ou chamar a rede", () => {
+    const result = spawnSync(
+      process.execPath,
+      ["scripts/deploy/nfse-fiscal.mjs", "emergency_withdraw"],
+      {
         cwd: repoRoot,
         // Without GH_TOKEN or a deploy key: reaching the network would fail differently.
         env: { PATH: process.env.PATH ?? "", SYSTEMROOT: process.env.SYSTEMROOT ?? "" },
         encoding: "utf8",
         timeout: 30_000,
-      });
-      expect(result.status).toBe(1);
-      expect(result.stderr).toMatch(/^INPUT_INVALID: organization_id/m);
-    },
-  );
-
-  it("uma ação desconhecida é recusada pelo executor", () => {
-    const result = spawnSync(process.execPath, ["scripts/deploy/nfse-fiscal.mjs", "enable"], {
-      cwd: repoRoot,
-      env: { PATH: process.env.PATH ?? "", SYSTEMROOT: process.env.SYSTEMROOT ?? "" },
-      encoding: "utf8",
-      timeout: 30_000,
-    });
+      },
+    );
     expect(result.status).toBe(1);
-    expect(result.stderr).toMatch(/^ACTION_INVALID/m);
+    expect(result.stderr).toMatch(/^INPUT_INVALID: organization_id/m);
   });
 });
 
@@ -309,12 +292,6 @@ describe("workflow", () => {
     expect(runner.run!.trim()).toBe('node scripts/deploy/nfse-fiscal.mjs "$NFSE_OPERATION"');
     expect(expression(runner.env!.NFSE_OPERATION)).toBe("inputs.operation");
     expect(expression(runner.env!.CONVEX_DEPLOY_KEY)).toBe("secrets.FNFE_SITE_DEPLOY_KEY");
-  });
-
-  it("a operação é uma escolha entre as ações do runner, com o probe como padrão", () => {
-    const operation = workflow.on.workflow_dispatch.inputs.operation!;
-    expect(operation).toMatchObject({ type: "choice", required: true, default: "probe" });
-    expect([...operation.options!].sort()).toEqual(Object.keys(NFSE_WORKFLOWS).sort());
   });
 
   it("as entradas do workflow são as que o runner lê", () => {

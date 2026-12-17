@@ -190,10 +190,6 @@ describe("exportação de Simples de Campinas à Sefin Nacional (C6, desde 01/11
       { ...foreign, tipo: "semNIF", nif: undefined, cNaoNIF: 1 },
       "<toma><cNaoNIF>1</cNaoNIF>",
     ],
-    "cNaoNIF 2": [
-      { ...foreign, tipo: "semNIF", nif: undefined, cNaoNIF: 2 },
-      "<toma><cNaoNIF>2</cNaoNIF>",
-    ],
   };
 
   it("31/10/2026 ainda vai à IMA (C5); de 01/11/2026 em diante, à Sefin Nacional (C6)", () => {

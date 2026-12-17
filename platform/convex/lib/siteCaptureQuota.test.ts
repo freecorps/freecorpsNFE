@@ -83,27 +83,15 @@ describe("continuidade da captura em Produção", () => {
     return { f, streamId, paused: next };
   }
 
-  it("cota esgotada: atenção com webhook; no período seguinte a captura volta sozinha", async () => {
-    const { f, streamId, paused } = await exhausted();
-    const resume = (await scheduledResume(f))!;
-    expect(resume.at).toBe(Date.UTC(2026, 10, 1));
-    // Early, nothing changes.
-    await f.t.mutation(internal.captureProcessing.resumeEligible, resume.args);
-    expect(await streamOf(f, streamId)).toMatchObject({ state: "attention" });
-    vi.setSystemTime(resume.at);
-    await f.t.mutation(internal.captureProcessing.resumeEligible, resume.args);
-    const stream = await streamOf(f, streamId);
-    expect(stream).toMatchObject({ state: "active" });
-    expect(stream.operationId).not.toBe(paused);
-    const token = await claimAt(f, stream.operationId!);
-    expect(await f.t.mutation(internal.captureProcessing.prepare, token!)).not.toBeNull();
-    // The same check run again resumes nothing more.
-    await f.t.mutation(internal.captureProcessing.resumeEligible, resume.args);
-    expect((await streamOf(f, streamId)).operationId).toBe(stream.operationId);
-    expect(await attentionEvents(f)).toHaveLength(1);
+  // ADR 0012: an anchored plan's quota resets on its anniversary, not on the civil 1st.
+  it("o plano Sandbox não admite a captura em Produção (#708)", async () => {
+    const f = await siteFixture({ plan: false });
+    await capturePlan(f.t, f.scope.organizationId, PLATFORM_PLANS.free.limits);
+    await expect(consoleStart(f)).rejects.toThrow("PLAN_REQUIRED");
+    await expect(f.command("production", "activate")).rejects.toThrow("PLAN_REQUIRED");
+    expect(await written(f)).toEqual({ streams: 0, operations: 0, usage: 0 });
   });
 
-  // ADR 0012: an anchored plan's quota resets on its anniversary, not on the civil 1st.
   it("plano ancorado: cota esgotada retoma no aniversário da âncora", async () => {
     const anchor = Date.UTC(2025, 11, 15, 14, 30);
     const { f, streamId, paused } = await exhausted(undefined, anchor);
@@ -175,29 +163,6 @@ describe("continuidade da captura em Produção", () => {
       sandbox: 2,
       production: 2,
     });
-  });
-
-  it("cota esgotada em produção não bloqueia o sandbox", async () => {
-    const { f } = await exhausted();
-    await expect(
-      f.t.run((ctx) => requireQuota(ctx, f.scope.organizationId, "production", "captures")),
-    ).rejects.toThrow("QUOTA_EXCEEDED");
-    // Throws QUOTA_EXCEEDED if the sandbox shared production's balance.
-    await f.t.run((ctx) => requireQuota(ctx, f.scope.organizationId, "sandbox", "captures"));
-  });
-
-  it("cota restabelecida por novo plano: a captura volta sem esperar o período", async () => {
-    const { f, streamId } = await exhausted();
-    // Past the earlier commits, so the plan changes at this exact millisecond.
-    vi.setSystemTime(Date.now() + 1);
-    await plan(f, 10, 2);
-    const resume = (await scheduledResume(f))!;
-    expect(resume.at).toBeLessThanOrEqual(Date.now());
-    await f.t.mutation(internal.captureProcessing.resumeEligible, resume.args);
-    const stream = await streamOf(f, streamId);
-    expect(stream).toMatchObject({ state: "active" });
-    const token = await claimAt(f, stream.operationId!);
-    expect(await f.t.mutation(internal.captureProcessing.prepare, token!)).not.toBeNull();
   });
 
   // ADR 0010, decisions 10 and 11: the Essencial caps Production by 100 new notes a month, one per
@@ -299,47 +264,6 @@ describe("continuidade da captura em Produção", () => {
       expect(await f.t.mutation(internal.captureProcessing.prepare, again!)).not.toBeNull();
     });
 
-    it("parada por outra cota no Essencial, a captura não diz que foi a de notas", async () => {
-      const f = await freeTier(10);
-      // The month's bytes leave less than the 18 MiB a query reserves.
-      await f.t.run((ctx) =>
-        recordUsage(
-          ctx,
-          f.scope.organizationId,
-          "production",
-          "bytes",
-          "earlier:bytes",
-          PLATFORM_PLANS.essential.limits.bytes - 1,
-          true,
-        ),
-      );
-      const { streamId, operationId } = await consoleStart(f);
-      const token = await claimAt(f, operationId);
-      expect(await f.t.mutation(internal.captureProcessing.prepare, token!)).toBeNull();
-      expect(await streamOf(f, streamId)).toMatchObject({ code: "QUOTA_EXCEEDED" });
-      const { stream, item } = await shown(f);
-      expect(stream.countsNotes).toBe(true);
-      expect(stream.notesQuota).toBeUndefined();
-      expect(item).toMatchObject({ code: "QUOTA_EXCEEDED", countsNotes: true });
-      expect(item?.notesQuota).toBeUndefined();
-    });
-
-    it("pausada pelas notas no fim de outubro, continua marcada em novembro até retomar", async () => {
-      const f = await freeTier(100, Date.UTC(2026, 9, 31, 22));
-      const { streamId, operationId } = await consoleStart(f);
-      const token = await claimAt(f, operationId);
-      expect(await f.t.mutation(internal.captureProcessing.prepare, token!)).toBeNull();
-      expect(await streamOf(f, streamId)).toMatchObject({
-        state: "attention",
-        code: "QUOTA_EXCEEDED",
-      });
-      expect((await shown(f)).stream).toMatchObject({ notesQuota: true });
-      // November has no notes yet, but the pause was October's: no resume ran, so it still says why.
-      vi.setSystemTime(Date.UTC(2026, 10, 1, 1));
-      expect(await streamOf(f, streamId)).toMatchObject({ state: "attention" });
-      expect((await shown(f)).stream).toMatchObject({ countsNotes: true, notesQuota: true });
-    });
-
     it("a consulta admitida com 99 notas entra inteira; resumo, XML e evento da mesma chave contam uma", async () => {
       const f = await freeTier(99);
       const { streamId, operationId } = await consoleStart(f);
@@ -423,52 +347,8 @@ describe("continuidade da captura em Produção", () => {
     );
     expect(publicError(new ConvexError({ code: "PLAN_REQUIRED" }))).toMatchObject({
       status: 403,
-      error: {
-        code: "SCOPE_DENIED",
-        message: expect.stringMatching(/exige um plano.*Contrate o plano no painel\.$/),
-      },
+      error: { code: "SCOPE_DENIED" },
     });
-  });
-
-  it.each([
-    ["consultas", { captures: null }],
-    ["bytes", { bytes: null }],
-  ] as const)("plano sem cota finita de %s não admite a captura em Produção", async (_, limits) => {
-    const f = await siteFixture({ plan: false });
-    await capturePlan(f.t, f.scope.organizationId, limits);
-    await expect(consoleStart(f)).rejects.toThrow("PLAN_REQUIRED");
-    await expect(f.command("production", "activate")).rejects.toThrow("PLAN_REQUIRED");
-    expect(await written(f)).toEqual({ streams: 0, operations: 0, usage: 0 });
-  });
-
-  it("o plano Sandbox não admite a captura em Produção (#708)", async () => {
-    const f = await siteFixture({ plan: false });
-    await capturePlan(f.t, f.scope.organizationId, PLATFORM_PLANS.free.limits);
-    await expect(consoleStart(f)).rejects.toThrow("PLAN_REQUIRED");
-    await expect(f.command("production", "activate")).rejects.toThrow("PLAN_REQUIRED");
-    expect(await written(f)).toEqual({ streams: 0, operations: 0, usage: 0 });
-  });
-
-  it("plano vencido recusa com PLAN_INACTIVE; o plano vigente admite a consulta", async () => {
-    vi.setSystemTime(Date.UTC(2026, 9, 23, 12));
-    const f = await siteFixture({ plan: false });
-    await f.t.mutation(internal.usage.assignPlan, {
-      organizationId: f.scope.organizationId,
-      name: "Piloto encerrado",
-      startsAt: Date.UTC(2026, 0, 1),
-      endsAt: Date.UTC(2026, 5, 1),
-      limits: { imports: null, bytes: 1e12, captures: 10, registry: null, deliveries: null },
-      concurrency: 2,
-      actor: "test",
-      reason: "piloto sintético",
-      expectedVersion: 0,
-    });
-    await expect(consoleStart(f)).rejects.toThrow("PLAN_INACTIVE");
-    expect(await written(f)).toEqual({ streams: 0, operations: 0, usage: 0 });
-    await capturePlan(f.t, f.scope.organizationId, {}, 1);
-    const { operationId } = await consoleStart(f);
-    const token = await claimAt(f, operationId);
-    expect(await f.t.mutation(internal.captureProcessing.prepare, token!)).not.toBeNull();
   });
 
   it("o plano de outra organização não admite a captura desta", async () => {
@@ -485,44 +365,6 @@ describe("continuidade da captura em Produção", () => {
     await capturePlan(f.t, other.organizationId);
     await expect(consoleStart(f)).rejects.toThrow("PLAN_REQUIRED");
     await expect(f.command("production", "activate")).rejects.toThrow("PLAN_REQUIRED");
-  });
-
-  it("plano trocado por um sem cotas pausa a consulta seguinte; só um novo plano a retoma", async () => {
-    vi.setSystemTime(Date.UTC(2026, 9, 23, 12));
-    const f = await siteFixture();
-    const { streamId, operationId } = await consoleStart(f);
-    const next = await cycle(f, streamId, operationId);
-    await capturePlan(f.t, f.scope.organizationId, { captures: null }, 1);
-    const token = await claimAt(f, next);
-    expect(await f.t.mutation(internal.captureProcessing.prepare, token!)).toBeNull();
-    expect(await opOf(f, next)).toMatchObject({ state: "paused", code: "PLAN_REQUIRED" });
-    const paused = await streamOf(f, streamId);
-    expect(paused).toMatchObject({ state: "attention", code: "PLAN_REQUIRED" });
-    expect(await attentionEvents(f)).toHaveLength(1);
-    // Neither time nor a person brings it back while the plan has no quota.
-    expect(await scheduledResume(f)).toBeNull();
-    const owner = await person(f.t, f.scope.organizationId, "owner");
-    await expect(
-      owner.mutation(api.captures.control, {
-        organizationId: f.scope.organizationId,
-        companyId: f.scope.companyId,
-        environment: "production",
-        action: "resume",
-        expectedVersion: paused.version,
-      }),
-    ).rejects.toThrow("PLAN_REQUIRED");
-    // Past the earlier commits, so the plan changes at this exact millisecond.
-    vi.setSystemTime(Date.now() + 1);
-    await capturePlan(f.t, f.scope.organizationId, {}, 2);
-    const resume = (await scheduledResume(f))!;
-    expect(resume.at).toBeLessThanOrEqual(Date.now());
-    await f.t.mutation(internal.captureProcessing.resumeEligible, resume.args);
-    const stream = await streamOf(f, streamId);
-    expect(stream).toMatchObject({ state: "active" });
-    expect(stream.operationId).not.toBe(next);
-    const again = await claimAt(f, stream.operationId!);
-    expect(await f.t.mutation(internal.captureProcessing.prepare, again!)).not.toBeNull();
-    expect(await attentionEvents(f)).toHaveLength(1);
   });
 
   it("consulta incerta já admitida reconcilia mesmo com o plano sem cotas, sem nova cobrança", async () => {

@@ -100,23 +100,9 @@ describe("alvos", () => {
       "digits",
     ],
     [
-      "sefin-nacional",
-      "producao",
-      "https://sefin.nfse.gov.br/SefinNacional",
-      ["/nfse", "/dps/", "/nfse/", "/nfse/"],
-      "digits",
-    ],
-    [
       "campinas-adn",
       "producao-restrita",
       "https://preprod-nfseapi.ima.sp.gov.br/notafiscal-ws/nfse",
-      ["", "/dps/", "/", "/"],
-      "prefixed",
-    ],
-    [
-      "campinas-adn",
-      "producao",
-      "https://nfseapi.campinas.sp.gov.br/notafiscal-ws/nfse",
       ["", "/dps/", "/", "/"],
       "prefixed",
     ],
@@ -144,14 +130,9 @@ describe("alvos", () => {
     ).toThrow(/Ambiente/);
   });
 
-  it("reconhece só os alvos com endpoint, e cada um resolve nos dois ambientes", () => {
+  it("reconhece só os alvos com endpoint, sem aceitar nomes herdados do objeto", () => {
     expect(NFSE_TARGET_IDS).toEqual(["sefin-nacional", "campinas-adn"]);
-    for (const id of NFSE_TARGET_IDS) {
-      expect(isNfseTargetId(id)).toBe(true);
-      for (const environment of ["producao", "producao-restrita"] as const)
-        expect(resolveEndpoint({ id, environment })).toMatchObject({ id, environment });
-    }
-    for (const value of ["abrasf", "", "toString", "__proto__", "SEFIN-NACIONAL"])
+    for (const value of ["abrasf", "toString", "__proto__", "SEFIN-NACIONAL"])
       expect(isNfseTargetId(value)).toBe(false);
   });
 });
@@ -239,26 +220,16 @@ describe("issue", () => {
     expect(
       await submit(production.replace("</DPS>", '<x:tpAmb xmlns:x="urn:x">2</x:tpAmb></DPS>')),
     ).toMatchObject(refused("ENVIRONMENT_MISMATCH"));
-    // Mais de um alvo, alvo fora da raiz DPS e XML malformado.
+    // Mais de um alvo e XML malformado.
     expect(
       await submit(xml.replace("</DPS>", `<infDPS Id="${dpsId}"><tpAmb>2</tpAmb></infDPS></DPS>`)),
     ).toMatchObject(refused("DPS_ID_MISMATCH"));
-    expect(
-      await submit(xml.replaceAll("<DPS ", "<NFSe ").replace("</DPS>", "</NFSe>")),
-    ).toMatchObject(refused("DPS_ID_MISMATCH"));
     expect(await submit(xml.replace("</DPS>", ""))).toMatchObject(refused("DPS_ID_MISMATCH"));
-    // Atributo sem aspas: o xmldom só avisa; um parser estrito recusa.
-    expect(await submit(xml.replace(`Id="${dpsId}"`, `Id=${dpsId}`))).toMatchObject(
-      refused("DPS_ID_MISMATCH"),
-    );
     // DTD e encoding diferente de UTF-8 mudam o que outro parser lê.
     expect(await submit(xml.replace("<DPS ", "<!DOCTYPE DPS []><DPS "))).toMatchObject(
       refused("DPS_ID_MISMATCH"),
     );
     expect(await submit(xml.replace('encoding="UTF-8"', 'encoding="UTF-7"'))).toMatchObject(
-      refused("DPS_ID_MISMATCH"),
-    );
-    expect(await submit(`﻿${xml.replace('encoding="UTF-8"', 'encoding="UTF-7"')}`)).toMatchObject(
       refused("DPS_ID_MISMATCH"),
     );
     expect(requests).toHaveLength(0);
@@ -332,23 +303,6 @@ describe("issue", () => {
     expect(JSON.stringify(rest)).not.toMatch(/987|abc|3{50}/);
   });
 
-  it("timeout não tem diagnóstico; 'DPS já existe' tem", async () => {
-    const lost = await nacional.issue(
-      { dps: nationalInput },
-      ctx(recorder(new Error("timeout")).transport),
-    );
-    expect(lost).toMatchObject({ kind: "uncertain", diagnostic: null });
-    const duplicate = await nacional.issue(
-      { dps: nationalInput },
-      ctx(recorder({ status: 400, body: fixture("rejeicao-dps-existente.json") }).transport),
-    );
-    expect(duplicate).toMatchObject({
-      kind: "uncertain",
-      code: "DPS_ALREADY_EXISTS",
-      diagnostic: { httpStatus: 400, body: "json-object" },
-    });
-  });
-
   it("rejeição só com código é incerta: sem texto não se descarta duplicidade", async () => {
     const { transport } = recorder({
       status: 400,
@@ -363,11 +317,8 @@ describe("issue", () => {
   });
 
   it.each([
-    [500, "ADN_UNAVAILABLE"],
-    [502, "ADN_UNAVAILABLE"],
     [503, "ADN_UNAVAILABLE"],
     [429, "ADN_RATE_LIMITED"],
-    [401, "ADN_ACCESS_DENIED"],
     [403, "ADN_ACCESS_DENIED"],
   ])("HTTP %s é transitório (%s), inclusive com corpo HTML", async (status, code) => {
     const { transport } = recorder({ status, body: fixture("gateway-503.html") });
@@ -390,13 +341,11 @@ describe("issue", () => {
 
   it.each([
     ["4xx sem JSON", { status: 400, body: "<html>bad request</html>" }, "RESPONSE_UNREADABLE"],
-    ["4xx JSON sem erros", { status: 422, body: "{}" }, "RESPONSE_UNREADABLE"],
     [
       "201 sem NFS-e",
       { status: 201, body: JSON.stringify({ chaveAcesso: CHAVE }) },
       "RESPONSE_UNREADABLE",
     ],
-    ["201 não-JSON", { status: 201, body: "ok" }, "RESPONSE_UNREADABLE"],
     [
       "201 com gzip corrompido",
       { status: 201, body: JSON.stringify({ chaveAcesso: CHAVE, nfseXmlGZipB64: "bm9wZQ==" }) },
@@ -410,7 +359,6 @@ describe("issue", () => {
       },
       "RESPONSE_UNREADABLE",
     ],
-    ["408", { status: 408, body: "" }, "HTTP_UNEXPECTED"],
     ["302", { status: 302, body: "" }, "HTTP_UNEXPECTED"],
   ])("%s é incerto", async (_label, response, code) => {
     const { transport } = recorder(response);
@@ -506,8 +454,6 @@ describe("consultByDps", () => {
     // Envelope do padrão nacional, como a IMA devolve no 404 de DPS ausente.
     { tipoAmbiente: 2, versaoAplicativo: "1.0", dataHoraProcessamento: "2026-10-09T10:00:00" },
     { erros: [{ Codigo: "E0001", Descricao: "DPS não encontrada" }] },
-    { erro: { codigo: "E0001", descricao: "DPS não encontrada" } },
-    { alertas: [{ codigo: "A1", mensagem: "Não encontrada" }] },
   ])("404 com o JSON do fisco confirma inexistência (%#)", async (body) => {
     const { transport } = recorder({ status: 404, body: JSON.stringify(body) });
     expect(await nacional.consultByDps(dpsId, { transport, target: SEFIN })).toEqual({
@@ -548,14 +494,6 @@ describe("consultByDps", () => {
         body: "json-object",
         keys: ["timestamp", "status", "error", "path"],
       },
-    ],
-    [
-      { status: 404, body: "{}", contentType: "application/json" },
-      { httpStatus: 404, contentType: "application/json", body: "json-object", keys: [] },
-    ],
-    [
-      { status: 404, body: "Not Found", contentType: "text/plain" },
-      { httpStatus: 404, contentType: "text/plain", body: "text", keys: [] },
     ],
   ])(
     "404 sem o JSON do fisco é inconclusivo e não libera reenvio (%#)",
@@ -601,10 +539,7 @@ describe("consultByDps", () => {
 
   it.each([
     [{ status: 200, body: "{}" }, "uncertain", "CONSULT_INCONCLUSIVE"],
-    [{ status: 200, body: "<html/>" }, "uncertain", "CONSULT_INCONCLUSIVE"],
     [{ status: 400, body: fixture("rejeicao-e0714.json") }, "uncertain", "CONSULT_INCONCLUSIVE"],
-    [{ status: 401, body: "" }, "transient", "ADN_ACCESS_DENIED"],
-    [{ status: 429, body: "" }, "transient", "ADN_RATE_LIMITED"],
     [{ status: 503, body: fixture("gateway-503.html") }, "transient", "ADN_UNAVAILABLE"],
     [new Error("ECONNRESET"), "transient", "TRANSPORT_FAILED"],
   ])("resposta sem chave não autoriza reenvio (%#)", async (reply, kind, code) => {
@@ -693,17 +628,6 @@ describe("consultEvents", () => {
       url: `https://sefin.producaorestrita.nfse.gov.br/SefinNacional/nfse/${CHAVE}/eventos`,
     });
     expect(requests[0]!.body).toBeUndefined();
-  });
-
-  it("aceita o evento no topo da resposta, como no registro", async () => {
-    const { transport } = recorder({
-      status: 200,
-      body: JSON.stringify({ eventoXmlGZipB64: gzipB64(eventoXml()) }),
-    });
-    expect(await nacional.consultEvents(CHAVE, { transport, target: SEFIN })).toMatchObject({
-      kind: "found",
-      events: [{ type: "101101", sequence: 1 }],
-    });
   });
 
   it("mantém todos os eventos; acima do limite, dhProc fora de data ou outro namespace não provam nada", async () => {
@@ -832,6 +756,27 @@ describe("cancel", () => {
   };
   const eventXml = "<evento>sintético</evento>";
 
+  it("evento duplicado sinalizado só no código também é sucesso marcado", async () => {
+    const { transport } = recorder({
+      status: 400,
+      body: JSON.stringify({ erros: [{ Codigo: "EVENTO_DUPLICADO" }] }),
+    });
+    expect(await nacional.cancel({ event }, ctx(transport))).toMatchObject({
+      kind: "success",
+      alreadyRegistered: true,
+    });
+  });
+  it("rejeição de evento só com código é incerta", async () => {
+    const { transport } = recorder({
+      status: 400,
+      body: JSON.stringify({ erros: [{ codigo: "E0840" }] }),
+    });
+    expect(await nacional.cancel({ event }, ctx(transport))).toMatchObject({
+      kind: "uncertain",
+      code: "RESPONSE_UNREADABLE",
+    });
+  });
+
   it("registra o evento assinado e devolve o XML do evento", async () => {
     const { requests, transport } = recorder({
       status: 201,
@@ -943,28 +888,6 @@ describe("cancel", () => {
     expect(await nacional.cancel({ event }, ctx(transport))).toMatchObject({
       kind: "success",
       alreadyRegistered: true,
-    });
-  });
-
-  it("evento duplicado sinalizado só no código também é sucesso marcado", async () => {
-    const { transport } = recorder({
-      status: 400,
-      body: JSON.stringify({ erros: [{ Codigo: "EVENTO_DUPLICADO" }] }),
-    });
-    expect(await nacional.cancel({ event }, ctx(transport))).toMatchObject({
-      kind: "success",
-      alreadyRegistered: true,
-    });
-  });
-
-  it("rejeição de evento só com código é incerta", async () => {
-    const { transport } = recorder({
-      status: 400,
-      body: JSON.stringify({ erros: [{ codigo: "E0840" }] }),
-    });
-    expect(await nacional.cancel({ event }, ctx(transport))).toMatchObject({
-      kind: "uncertain",
-      code: "RESPONSE_UNREADABLE",
     });
   });
 

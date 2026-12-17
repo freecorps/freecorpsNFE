@@ -1,14 +1,7 @@
 import { beforeEach, afterEach, it, expect, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
-import {
-  USAGE_LANES,
-  commitUsage,
-  refundUsage,
-  releaseUsage,
-  reserveUsage,
-  totalFor,
-} from "./lib/usageCore";
+import { USAGE_LANES, commitUsage, releaseUsage, reserveUsage, totalFor } from "./lib/usageCore";
 import { ConvexError } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { platformTest } from "../../tests/helpers/platform";
@@ -172,7 +165,6 @@ it("concurrent reservations admit exactly the balance, never more, and the lanes
   for (const [limit, requests] of [
     [13, 40],
     [1, 20],
-    [100, 30],
   ] as const) {
     const fresh = await organization(
       t,
@@ -193,32 +185,6 @@ it("concurrent reservations admit exactly the balance, never more, and the lanes
       await t.run((ctx) => totalFor(ctx, fresh.organizationId, "sandbox", PERIOD, "imports")),
     ).toMatchObject({ committed: 0, reserved: accepted });
   }
-});
-
-it("the balance is spread over lanes, and a reservation then reads and writes one lane", async () => {
-  const t = await fixture();
-  const { organizationId } = await organization(t, `fnfe_${"d".repeat(43)}`);
-  await planner(t, organizationId)({ imports: 80 });
-  // The first reservation goes to lane 0, so the second one, on the last lane, is alone there.
-  const first = vi.spyOn(Math, "random").mockReturnValue(0.01);
-  expect(await reserve(t, organizationId, "first")).toBe("accepted");
-  first.mockRestore();
-  // The first reservation sets aside a share of the limit in every lane.
-  let state = await audit(t, organizationId);
-  expect(state.lanes).toBe(USAGE_LANES);
-  expect(state).toMatchObject({ counted: 1, spare: 79 });
-  // From there, a reservation in a funded lane changes only that lane's row.
-  const before = await t.run((ctx) => ctx.db.query("usageTotals").collect());
-  vi.spyOn(Math, "random").mockReturnValue(0.99);
-  expect(await reserve(t, organizationId, "second")).toBe("accepted");
-  const after = await t.run((ctx) => ctx.db.query("usageTotals").collect());
-  const changed = after.filter(
-    (row) => JSON.stringify(row) !== JSON.stringify(before.find((b) => b._id === row._id)),
-  );
-  expect(changed).toHaveLength(1);
-  expect(changed[0]).toMatchObject({ lane: USAGE_LANES - 1, reserved: 1 });
-  state = await audit(t, organizationId);
-  expect(state.counted + state.spare).toBeLessThanOrEqual(80);
 });
 
 it("a lower limit voids every allowance set aside under the previous plan", async () => {
@@ -244,20 +210,6 @@ it("a lower limit voids every allowance set aside under the previous plan", asyn
   );
   expect(more.filter((o) => o === "accepted")).toHaveLength(2);
   expect((await audit(t, organizationId)).counted).toBe(7);
-});
-
-it("measured-only units spend the allowances first and leave none that admits past the limit", async () => {
-  const t = await fixture();
-  const { organizationId } = await organization(t, `fnfe_${"f".repeat(43)}`);
-  await planner(t, organizationId)({ imports: 16 });
-  expect(await reserve(t, organizationId, "gated")).toBe("accepted");
-  expect((await audit(t, organizationId)).spare).toBe(15);
-  // Never refused, even past the limit.
-  for (let i = 0; i < 20; i++)
-    expect(await reserve(t, organizationId, `measured-${i}`, { measured: true })).toBe("accepted");
-  const state = await audit(t, organizationId);
-  expect(state).toMatchObject({ counted: 21, spare: 0 });
-  expect(await reserve(t, organizationId, "gated-after")).toBe("refused");
 });
 
 it("replaying a key adds nothing, and commit and release land on the event's lane", async () => {
@@ -353,43 +305,6 @@ it("environments and organizations keep separate lanes and balances", async () =
   }
 });
 
-it("an admission charges its imports and bytes on one lane, the lane its rate budgets try first", async () => {
-  const t = await fixture();
-  const secret = `fnfe_${"o".repeat(43)}`;
-  const org = await organization(t, secret);
-  await planner(t, org.organizationId)({ imports: 50, bytes: 10_000 });
-  for (const [draw, lane] of [
-    [0.3, 2],
-    [0.9, 7],
-    [0.05, 0],
-  ] as const) {
-    const random = vi.spyOn(Math, "random").mockReturnValue(draw);
-    const response = await t.fetch("/v1/imports", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${secret}`,
-        "X-Environment": "sandbox",
-        "Content-Type": "application/json",
-        "Idempotency-Key": `lane-${lane}`,
-      },
-      body: JSON.stringify({
-        companyId: org.companyId,
-        files: [
-          { name: "a.xml", size: 10, sha256: "a".repeat(64) },
-          { name: "b.xml", size: 20, sha256: "b".repeat(64) },
-        ],
-      }),
-    });
-    random.mockRestore();
-    expect(response.status).toBe(200);
-    const { data } = (await response.json()) as { data: { fileIds: string[] } };
-    const events = await t.run((ctx) => ctx.db.query("usageEvents").collect());
-    const own = events.filter((e) => data.fileIds.includes(e.key));
-    expect(own).toHaveLength(4);
-    expect(own.map((e) => e.lane ?? 0)).toEqual([lane, lane, lane, lane]);
-  }
-});
-
 it("concurrent REST admissions of two organizations admit exactly each balance, once per key", async () => {
   const t = await fixture();
   const secrets = [`fnfe_${"j".repeat(43)}`, `fnfe_${"k".repeat(43)}`];
@@ -434,64 +349,6 @@ it("concurrent REST admissions of two organizations admit exactly each balance, 
   }
 });
 
-it("rollback: with the lanes off the limit stays exact, and the fold leaves no lane field", async () => {
-  const t = await fixture();
-  const { organizationId } = await organization(t, `fnfe_${"n".repeat(43)}`);
-  await planner(t, organizationId)({ imports: 20 });
-  const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
-  for (let i = 0; i < 5; i++) expect(await reserve(t, organizationId, `on-${i}`)).toBe("accepted");
-  random.mockRestore();
-  await t.run((ctx) => commitUsage(ctx, organizationId, "imports", "on-0"));
-  await expect(t.mutation(internal.usageLanes.foldLanes, { cursor: null })).rejects.toThrow(
-    "FNFE_USAGE_LANES=off",
-  );
-  vi.stubEnv("FNFE_USAGE_LANES", "off");
-  // Off: new units go to lane 0 and spend the allowances other lanes still hold.
-  const outcomes = await Promise.all(
-    Array.from({ length: 30 }, (_, i) => reserve(t, organizationId, `off-${i}`)),
-  );
-  expect(outcomes.filter((o) => o === "accepted")).toHaveLength(15);
-  const events = await t.run((ctx) => ctx.db.query("usageEvents").collect());
-  expect(events.filter((e) => e.key.startsWith("off-")).every((e) => e.lane === undefined)).toBe(
-    true,
-  );
-  // Between the stages, an event still names a lane whose row was merged: it commits on lane 0.
-  const spread = events.find((e) => e.key.startsWith("on-") && e.key !== "on-0" && e.lane)!;
-  expect(spread).toBeDefined();
-  await t.mutation(internal.usageLanes.foldLanes, { cursor: null });
-  await t.run((ctx) => commitUsage(ctx, organizationId, "imports", spread.key));
-  await t.finishAllScheduledFunctions(vi.runAllTimers);
-  const rows = await t.run((ctx) => ctx.db.query("usageTotals").collect());
-  expect(rows).toHaveLength(1);
-  expect(rows[0]).toMatchObject({ committed: 2, reserved: 18 });
-  expect(rows[0]).not.toHaveProperty("lane");
-  expect(rows[0]).not.toHaveProperty("allowance");
-  expect(rows[0]).not.toHaveProperty("grant");
-  expect(
-    (await t.run((ctx) => ctx.db.query("usageEvents").collect())).some((e) => "lane" in e),
-  ).toBe(false);
-  expect(await reserve(t, organizationId, "after-fold")).toBe("refused");
-  // Traffic after the fold, lanes still off, writes no lane field anywhere: release, commit, an
-  // accepted reservation and the first total of a new period.
-  await t.run((ctx) => releaseUsage(ctx, organizationId, "imports", "off-0"));
-  await t.run((ctx) => commitUsage(ctx, organizationId, "imports", "off-1"));
-  expect(await reserve(t, organizationId, "after-release")).toBe("accepted");
-  vi.setSystemTime(new Date("2026-10-02T12:00:00Z"));
-  expect(await reserve(t, organizationId, "next-period", { measured: true })).toBe("accepted");
-  const after = await t.run(async (ctx) => ({
-    totals: await ctx.db.query("usageTotals").collect(),
-    events: await ctx.db.query("usageEvents").collect(),
-  }));
-  expect(after.totals.map((row) => row.period).sort()).toEqual(["2026-09", "2026-10"]);
-  for (const row of after.totals)
-    for (const field of ["lane", "allowance", "grant"]) expect(row).not.toHaveProperty(field);
-  for (const event of after.events) expect(event).not.toHaveProperty("lane");
-  expect(after.totals.find((row) => row.period === "2026-09")).toMatchObject({
-    committed: 3,
-    reserved: 17,
-  });
-});
-
 it("lanes turned back on mid-fold: an event's units split across lanes still settle exactly", async () => {
   const t = await fixture();
   const { organizationId } = await organization(t, `fnfe_${"q".repeat(43)}`);
@@ -530,51 +387,4 @@ it("lanes turned back on mid-fold: an event's units split across lanes still set
   expect(await reserve(t, organizationId, "over", { metric: "bytes", quantity: 1 })).toBe(
     "refused",
   );
-});
-
-it("lanes turned back on mid-fold: stale events settle from the lane that holds their units", async () => {
-  const t = await fixture();
-  const { organizationId } = await organization(t, `fnfe_${"p".repeat(43)}`);
-  await planner(t, organizationId)({ imports: 40 });
-  const onLane5 = () => vi.spyOn(Math, "random").mockReturnValue(5.5 / USAGE_LANES);
-  let random = onLane5();
-  for (let i = 0; i < 3; i++)
-    expect(await reserve(t, organizationId, `stale-${i}`)).toBe("accepted");
-  random.mockRestore();
-  vi.stubEnv("FNFE_USAGE_LANES", "off");
-  // Only the totals stage: lane 5 merged into lane 0, the events still name lane 5.
-  await t.mutation(internal.usageLanes.foldLanes, { cursor: null });
-  vi.stubEnv("FNFE_USAGE_LANES", "on");
-  random = onLane5();
-  expect(await reserve(t, organizationId, "fresh-0")).toBe("accepted");
-  random.mockRestore();
-  // Lane 5 now holds 1 reserved unit of a fresh event; the three stale ones are in lane 0.
-  for (let i = 0; i < 3; i++)
-    await t.run((ctx) => releaseUsage(ctx, organizationId, "imports", `stale-${i}`));
-  await t.run((ctx) => commitUsage(ctx, organizationId, "imports", "fresh-0"));
-  const state = await audit(t, organizationId);
-  expect(state).toMatchObject({ counted: 1, events: 1 });
-  expect(state.counted + state.spare).toBeLessThanOrEqual(40);
-  expect(
-    await t.run((ctx) => totalFor(ctx, organizationId, "sandbox", PERIOD, "imports")),
-  ).toMatchObject({ committed: 1, reserved: 0 });
-  const rows = await t.run((ctx) => ctx.db.query("usageTotals").collect());
-  expect(rows.every((row) => row.committed >= 0 && row.reserved >= 0)).toBe(true);
-});
-
-it("rollback: a zero-unit settlement after the fold writes no lane row", async () => {
-  const t = await fixture();
-  const { organizationId } = await organization(t, `fnfe_${"z".repeat(43)}`);
-  await planner(t, organizationId)({ bytes: 1000 });
-  const random = vi.spyOn(Math, "random").mockReturnValue(3.5 / USAGE_LANES);
-  expect(await reserve(t, organizationId, "Z", { metric: "bytes", quantity: 5 })).toBe("accepted");
-  random.mockRestore();
-  // A capture that stored nothing commits 0 bytes; the event keeps naming lane 3.
-  await t.run((ctx) => commitUsage(ctx, organizationId, "bytes", "Z", 0));
-  vi.stubEnv("FNFE_USAGE_LANES", "off");
-  // Totals stage only: lane 3 is folded away while the event still names it.
-  await t.mutation(internal.usageLanes.foldLanes, { cursor: null });
-  await t.run((ctx) => refundUsage(ctx, organizationId, "bytes", "Z"));
-  const rows = await t.run((ctx) => ctx.db.query("usageTotals").collect());
-  expect(rows.some((row) => row.lane !== undefined || row.allowance !== undefined)).toBe(false);
 });

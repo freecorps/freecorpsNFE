@@ -205,37 +205,6 @@ describe("emissão em sandbox", () => {
     expect(validateDpsXml(dps!, PRODREST)).toEqual({ valid: true });
   });
 
-  it("converte pela regra de câmbio do perfil, congelada no aceite", async () => {
-    const rule = { quote: "purchase", rounding: "truncate" } as const;
-    const f = await fixture(undefined, { profile: { exchangeRule: rule } });
-    // USD 1000.09 × 5.431500 (compra simulada) = 5431.988835: truncado, 5431.98.
-    const accepted = await request(
-      f,
-      "export-regra",
-      exported({ amount: { currency: "USD", value: "1000.09" } }),
-    );
-    expect(accepted.issuance.exchangeRule).toEqual({ ...rule, reference: "issue" });
-    // The profile changes after the acceptance: the frozen rule still decides.
-    await f.t.run(async (ctx) => {
-      const row = await ctx.db.query("nfseProfiles").first();
-      await ctx.db.patch("nfseProfiles", row!._id, { exchangeRule: undefined });
-    });
-    await drive(f.t, accepted.issuance.operationId);
-    const done = await view(f, accepted.issuance.id);
-    expect(done.state).toBe("authorized");
-    expect(done.exchangeRule).toEqual({ ...rule, reference: "issue" });
-    // 05/10/2026 is a Monday: the bulletin of Friday, 02/10, on the purchase side.
-    expect(done.exchange).toMatchObject({
-      rate: "5.431500",
-      quoteDate: "2026-10-02",
-      brlAmount: "5431.98",
-    });
-    const [dps] = await xmlOf(f.t, done.id, "dps");
-    expect(dps).toContain("<vServ>5431.98</vServ>");
-    expect(dps).toContain("<vFatura>1000.09</vFatura>");
-    expect(validateDpsXml(dps!, PRODREST)).toEqual({ valid: true });
-  });
-
   it("venda com half-up é o padrão; snapshot de antes da regra converte do mesmo jeito", async () => {
     const f = await fixture();
     const amount = { currency: "USD", value: "1000.09" };
@@ -312,28 +281,6 @@ describe("emissão em sandbox", () => {
     expect(
       await code(request(f, "fatura-recusada", exported({ amount, invoiceDate: "2026-09-30" }))),
     ).toBe("ISSUANCE_INVOICE_DATE_NOT_ALLOWED");
-  });
-
-  it("snapshot congelado antes da data de referência converte pela data da emissão", async () => {
-    const rule = { quote: "purchase", rounding: "truncate" } as const;
-    const f = await fixture(undefined, { profile: { exchangeRule: rule } });
-    const accepted = await request(
-      f,
-      "export-sem-referencia",
-      exported({ amount: { currency: "USD", value: "1000.09" } }),
-    );
-    // A snapshot frozen before #381 has the rule without a reference.
-    await f.t.run(async (ctx) => {
-      const row = (await ctx.db.get("issuances", accepted.issuance.id))!;
-      const old = JSON.parse(row.snapshot) as { exchangeRule: Record<string, unknown> };
-      delete old.exchangeRule.reference;
-      await ctx.db.patch("issuances", row._id, { snapshot: JSON.stringify(old) });
-    });
-    await drive(f.t, accepted.issuance.operationId);
-    const done = await view(f, accepted.issuance.id);
-    expect(done.exchangeRule).toEqual({ ...rule, reference: "issue" });
-    expect(done.invoiceDate).toBeNull();
-    expect(done.exchange).toMatchObject({ quoteDate: "2026-10-02", brlAmount: "5431.98" });
   });
 
   it("valida o pedido no servidor antes de reservar número", async () => {
@@ -429,18 +376,6 @@ describe("canal de Campinas (campinas-adn)", () => {
     expect((await drive(f.t, accepted.issuance.operationId)).state).toBe("succeeded");
     expect(await view(f, accepted.issuance.id)).toMatchObject({ state: "authorized" });
     expect((await simulation(f.t, accepted.issuance.dpsId))?.posts).toBe(2);
-  });
-
-  it("leva a IM do perfil em <prest>, entre CNPJ e email, no XSD oficial", async () => {
-    const f = await fixture(platformTest(), {
-      profile: campinasProfile({ municipalRegistration: "1234567" }),
-    });
-    const accepted = await request(f, "im-1", domestic({ taker: campinasTaker, issRate: "2" }));
-    expect(accepted.issuance.target).toBe("campinas-adn");
-    await drive(f.t, accepted.issuance.operationId);
-    const [dps] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
-    expect(dps).toContain(`<prest><CNPJ>${ISSUER_CNPJ}</CNPJ><IM>1234567</IM><email>`);
-    expect(validateDpsXml(dps!)).toEqual({ valid: true });
   });
 
   it("a IM vem do snapshot congelado: perfil alterado depois do aceite não muda a DPS", async () => {

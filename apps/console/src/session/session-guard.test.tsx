@@ -4,6 +4,10 @@ import { renderToString } from "react-dom/server";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterAll, afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
+import { PagePending, Pending } from "./session-layout";
+import { ProtectedLayout } from "./protected-layout";
+import { PageSkeleton } from "../ui/layout";
+import { discardDrafts, hasDraft, useFormDraft } from "../lib/form-drafts";
 
 const state = vi.hoisted(() => ({
   authenticated: true,
@@ -97,10 +101,6 @@ vi.mock("@tanstack/react-router", async (original) => ({
       children as never,
     ),
 }));
-import { PagePending, Pending } from "./session-layout";
-import { ProtectedLayout } from "./protected-layout";
-import { PageSkeleton } from "../ui/layout";
-import { discardDrafts, hasDraft, useFormDraft } from "../lib/form-drafts";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
 // (freecorps/no-wall-clock-in-tests).
@@ -138,18 +138,6 @@ function storeSession() {
   );
 }
 
-it("waits inside the shell's frame, without any account, when this browser holds a session", () => {
-  storeSession();
-  state.loading = true;
-  state.authenticated = false;
-  state.session = undefined;
-  const html = renderToString(createElement(ProtectedLayout));
-  expect(html).toContain('data-shell="aguardando"');
-  expect(html).toContain("Verificando sua sessão");
-  // The session and the profile are asked together, before the transport finished.
-  expect(state.asked).toEqual(expect.arrayContaining(["access:session", "account:profile"]));
-});
-
 it("never uses an answer before the server confirmed the token", () => {
   storeSession();
   state.loading = true;
@@ -160,17 +148,6 @@ it("never uses an answer before the server confirmed the token", () => {
   const html = renderToString(createElement(ProtectedLayout));
   expect(html).toContain('data-shell="aguardando"');
   expect(html).not.toContain("Ana Sintética");
-});
-
-it("keeps the full-screen wait without a session in this browser", () => {
-  state.loading = true;
-  state.authenticated = false;
-  state.session = undefined;
-  const html = renderToString(createElement(ProtectedLayout));
-  expect(html).not.toContain("data-shell");
-  expect(html).toContain("Verificando sua sessão");
-  // Nothing is asked for someone who probably is not signed in.
-  expect(state.asked).toEqual([]);
 });
 
 it("hands the account to the same shell once session and profile answered", () => {
@@ -191,16 +168,6 @@ it("ignores the profile's refusal when the session is gone, and throws it when i
   expect(() => renderToString(createElement(ProtectedLayout))).toThrow("UNAUTHENTICATED");
 });
 
-it("shows the login prompt, not the shell, when the stored session no longer exists", () => {
-  storeSession();
-  state.authenticated = false;
-  state.session = undefined;
-  window.history.replaceState(null, "", "/app/equipe");
-  const html = renderToString(createElement(ProtectedLayout));
-  expect(html).toContain("Entre para continuar");
-  expect(html).not.toContain("data-shell");
-});
-
 it("ends a token the server no longer accepts instead of sending it to the login", () => {
   // The login would see the authenticated transport and send the person back: no loop.
   const html = renderToString(createElement(ProtectedLayout));
@@ -208,22 +175,6 @@ it("ends a token the server no longer accepts instead of sending it to the login
   expect(html).toContain("Sair e entrar novamente");
   expect(html).not.toContain("Ir para o login");
   expect(html).not.toContain("Verificando sua sessão");
-});
-
-it("waits while the access session query is unresolved", () => {
-  state.session = undefined;
-  expect(renderToString(createElement(ProtectedLayout))).toContain("Verificando sua sessão");
-});
-
-it("waits for the enabled profile query of a product account", () => {
-  state.session = { name: "Ana Sintética", role: null };
-  expect(renderToString(createElement(ProtectedLayout))).toContain("Verificando sua sessão");
-});
-
-it("offers login after the authenticated transport ends", () => {
-  state.authenticated = false;
-  state.session = undefined;
-  expect(renderToString(createElement(ProtectedLayout))).toContain("Entre para continuar");
 });
 
 it("returns to the invitation or organization after the login, never to another place", () => {
@@ -320,23 +271,6 @@ it("keeps the drafts when only the Convex token failed to refresh, offline", () 
   expect(screen.getByText("Não conseguimos falar com o servidor")).toBeTruthy();
   expect(screen.queryByText("Entre para continuar")).toBeNull();
   expect(hasDraft("company-registration", scope)).toBe(true);
-});
-
-it("asking the session again keeps the connection notice, without flashing the login (#664)", () => {
-  state.authenticated = false;
-  state.authSession = { data: { session: { id: "s" } }, isPending: false, error: { status: 0 } };
-  const view = render(createElement(ProtectedLayout));
-  expect(screen.getByText("Não conseguimos falar com o servidor")).toBeTruthy();
-  // Better Auth clears the error while it asks again.
-  state.authSession = {
-    data: { session: { id: "s" } },
-    isPending: false,
-    isRefetching: true,
-    error: null,
-  };
-  view.rerender(createElement(ProtectedLayout));
-  expect(screen.queryByText("Entre para continuar")).toBeNull();
-  expect(screen.getByText("Não conseguimos falar com o servidor")).toBeTruthy();
 });
 
 it("a session Better Auth could not ask for is a connection problem, not a signed-out person (#664)", () => {

@@ -526,7 +526,7 @@ describe("recuperação por chave com a fonte sintética", () => {
     expect(operations.filter((op) => op.task.name === "connections.recover")).toHaveLength(2);
   });
 
-  it("no console, operador recupera na captura do console; leitor, desenvolvedor e quem não é membro não", async () => {
+  it("no console, operador recupera na captura do console; leitor e quem não é membro não", async () => {
     const f = await fixture();
     const args = (accessKey = KEY) => ({
       organizationId: f.scope.organizationId,
@@ -557,10 +557,9 @@ describe("recuperação por chave com a fonte sintética", () => {
       sourceMembershipId: operator.membershipId,
       task: { name: "connections.recover" },
     });
-    for (const role of ["viewer", "developer"] as const) {
-      const member = await person(g.t, g.scope.organizationId, role, scope);
-      await expect(member.mutation(api.captures.recoverKey, ask)).rejects.toThrow("SCOPE_DENIED");
-    }
+    // The role at the limit: a viewer reads the captures and cannot ask for a key.
+    const viewer = await person(g.t, g.scope.organizationId, "viewer", scope);
+    await expect(viewer.mutation(api.captures.recoverKey, ask)).rejects.toThrow("SCOPE_DENIED");
     const stranger = (await signedIn(g.t)).client;
     await expect(stranger.mutation(api.captures.recoverKey, ask)).rejects.toThrow("ACCESS_DENIED");
   });

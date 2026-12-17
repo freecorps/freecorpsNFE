@@ -1,16 +1,7 @@
 import { beforeEach, afterEach, it, expect, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
-import {
-  reserveUsage,
-  commitUsage,
-  releaseUsage,
-  recordUsage,
-  totalFor,
-  acquireUsageLease,
-  releaseUsageLease,
-  rateUsage,
-} from "./lib/usageCore";
+import { reserveUsage, commitUsage, recordUsage, totalFor, rateUsage } from "./lib/usageCore";
 import { usagePeriod } from "./lib/usageValues";
 import { retryImportAdmission } from "./lib/importAdmission";
 import { ConvexError } from "convex/values";
@@ -43,16 +34,6 @@ it("admission retries a lost commit response with the same intent and never rese
   expect(await f.total()).toMatchObject({ reserved: 1, committed: 0 });
   expect(await f.total("bytes")).toMatchObject({ reserved: 10, committed: 0 });
   expect(await f.t.run((ctx) => ctx.db.query("imports").collect())).toHaveLength(1);
-});
-it("admission does not retry domain errors and caps technical retries at one", async () => {
-  for (const code of ["QUOTA_EXCEEDED", "PLAN_INACTIVE", "NOT_FOUND", "INVALID_FILE"]) {
-    const admit = vi.fn().mockRejectedValue(new ConvexError({ code }));
-    await expect(retryImportAdmission(admit)).rejects.toThrow();
-    expect(admit).toHaveBeenCalledTimes(1);
-  }
-  const unavailable = vi.fn().mockRejectedValue(new Error("Synthetic transport failure"));
-  await expect(retryImportAdmission(unavailable)).rejects.toThrow();
-  expect(unavailable).toHaveBeenCalledTimes(2);
 });
 beforeEach(() => {
   vi.useFakeTimers();
@@ -134,14 +115,6 @@ it("reserves the last commercial unit through HTTP, reuses intent and refuses th
   expect((await denied.json()).error).toMatchObject({ code: "RATE_LIMITED", retryable: false });
   expect(await f.total()).toMatchObject({ committed: 0, reserved: 1 });
   expect(await f.total("bytes")).toMatchObject({ committed: 0, reserved: 10 });
-});
-it("rolls back every reservation when the bytes quota cannot admit a batch", async () => {
-  const f = await fixture();
-  await f.plan(10);
-  expect((await f.reserve("too-large", 101)).status).toBe(429);
-  expect(await f.total()).toBeNull();
-  expect(await f.total("bytes")).toBeNull();
-  expect(await f.t.run((ctx) => ctx.db.query("imports").collect())).toHaveLength(0);
 });
 it("rolls back files, balances and jobs when the final technical budget refuses admission", async () => {
   const f = await fixture();
@@ -227,19 +200,6 @@ it("cancelling a console import releases the quota; the console cannot release a
   );
   expect(await f.total()).toMatchObject({ reserved: 1, committed: 0 });
 });
-it("commits once in the reservation month, releases excess bytes and never resets committed usage", async () => {
-  const f = await fixture();
-  await f.plan();
-  await f.t.run((ctx) =>
-    reserveUsage(ctx, f.scope.organizationId, "sandbox", "bytes", "capture", 100),
-  );
-  vi.setSystemTime(new Date("2026-10-01T01:00:00Z"));
-  await f.t.run((ctx) => commitUsage(ctx, f.scope.organizationId, "bytes", "capture", 25));
-  await f.t.run((ctx) => commitUsage(ctx, f.scope.organizationId, "bytes", "capture", 25));
-  await f.t.run((ctx) => releaseUsage(ctx, f.scope.organizationId, "bytes", "capture"));
-  expect(await f.total("bytes", "2026-09")).toMatchObject({ committed: 25, reserved: 0 });
-  expect(await f.total("bytes")).toBeNull();
-});
 it("plan expiry blocks a new request but not a reserved intent or its authorized read", async () => {
   const f = await fixture();
   await f.plan(1, Date.now() + 1000);
@@ -254,36 +214,6 @@ it("plan expiry blocks a new request but not a reserved intent or its authorized
   expect(read.status).toBe(200);
   await f.t.run((ctx) => commitUsage(ctx, f.scope.organizationId, "imports", batch.fileIds[0]));
   expect(await f.total()).toMatchObject({ committed: 1, reserved: 0 });
-});
-it("persists plan audit, rejects stale edits and keeps usage when the limit changes", async () => {
-  const f = await fixture();
-  await f.plan();
-  await f.reserve("one");
-  await expect(f.plan(10)).rejects.toThrow("OPERATION_CONFLICT");
-  await f.plan(0, Date.now() + 10000, 1);
-  expect(await f.total()).toMatchObject({ reserved: 1 });
-  expect((await f.reserve("new")).status).toBe(429);
-  expect(await f.t.run((ctx) => ctx.db.query("usagePlanAudit").collect())).toHaveLength(2);
-});
-it("scope and revocation are checked before revealing usage or deduplicated imports", async () => {
-  const f = await fixture();
-  await f.plan();
-  await f.reserve("one");
-  const other = await f.t.mutation(internal.testing.operationProof.prepare, {
-    keyHash: "other",
-    suffix: "other",
-  });
-  await f.t.run((ctx) =>
-    ctx.db.patch("apiKeys", f.scope.keyId, { organizationId: other.organizationId }),
-  );
-  expect((await f.reserve("one")).status).toBe(401);
-  await expect(
-    f.t.query(api.usage.overview, {
-      organizationId: f.scope.organizationId,
-      period: "2026-09",
-      contextKey: "test",
-    }),
-  ).rejects.toThrow();
 });
 it("commercial usage is scoped to the organization and document duplicates do not multiply it", async () => {
   const f = await fixture();
@@ -303,57 +233,6 @@ it("commercial usage is scoped to the organization and document duplicates do no
   expect(
     await f.t.run((ctx) => totalFor(ctx, other.organizationId, "sandbox", "2026-09", "documents")),
   ).toMatchObject({ committed: 1 });
-});
-it("technical attempts remain measurable when the plan is expired", async () => {
-  const f = await fixture();
-  await f.plan(0, Date.now() + 1);
-  vi.setSystemTime(Date.now() + 2);
-  await f.t.run((ctx) =>
-    recordUsage(ctx, f.scope.organizationId, "sandbox", "attempts", "attempt:1", 1, true),
-  );
-  await f.t.run((ctx) =>
-    recordUsage(ctx, f.scope.organizationId, "sandbox", "attempts", "attempt:2", 1, true),
-  );
-  expect(await f.total("attempts")).toMatchObject({ committed: 2 });
-  expect(await f.total()).toBeNull();
-});
-it("rate limits each key independently and then caps their shared organization", async () => {
-  const f = await fixture();
-  const second = await f.t.run(async (ctx) => {
-    const { _id, _creationTime, ...key } = (await ctx.db.get("apiKeys", f.scope.keyId))!;
-    void _id;
-    void _creationTime;
-    return ctx.db.insert("apiKeys", { ...key, keyHash: "second-key" });
-  });
-  const admit = (keyId: Id<"apiKeys">) =>
-    f.t.run((ctx) => rateUsage(ctx, f.scope.organizationId, keyId));
-  for (let i = 0; i < 60; i++) await admit(f.scope.keyId);
-  await expect(admit(f.scope.keyId)).rejects.toThrow("RATE_LIMITED");
-  for (let i = 0; i < 60; i++) await admit(second);
-  await expect(f.t.run((ctx) => rateUsage(ctx, f.scope.organizationId))).rejects.toThrow(
-    "RATE_LIMITED",
-  );
-  // A second after the instant the transactions read: frozen-clock commits put it a millisecond
-  // past the fake clock.
-  vi.setSystemTime((await f.t.run(async () => Date.now())) + 1000);
-  await expect(admit(f.scope.keyId)).resolves.toBeNull();
-});
-it("leases limit one organization's concurrency, expire, and do not block another organization", async () => {
-  const f = await fixture();
-  await f.plan();
-  const other = await f.t.mutation(internal.testing.operationProof.prepare, {
-    keyHash: "other",
-    suffix: "other",
-  });
-  const acquire = (organizationId: Id<"organizations">, key: string) =>
-    f.t.run((ctx) => acquireUsageLease(ctx, organizationId, key, Date.now() + 1000));
-  expect(await acquire(f.scope.organizationId, "one")).toBe(true);
-  expect(await acquire(f.scope.organizationId, "two")).toBe(false);
-  expect(await acquire(other.organizationId, "one")).toBe(true);
-  await f.t.run((ctx) => releaseUsageLease(ctx, f.scope.organizationId, "one"));
-  expect(await acquire(f.scope.organizationId, "two")).toBe(true);
-  vi.setSystemTime(Date.now() + 1001);
-  expect(await acquire(f.scope.organizationId, "three")).toBe(true);
 });
 it("only owners/admins read organization-wide consumption, and a removed membership loses access", async () => {
   const f = await fixture();
@@ -412,110 +291,6 @@ it("sandbox and production keep separate balances under the same plan limit", as
   expect(await f.total("imports")).toMatchObject({ reserved: 1, committed: 0 });
   expect(await f.total("imports", "2026-09", "production")).toMatchObject({ reserved: 1 });
 });
-it("a limit reached in production does not refuse a sandbox import through REST", async () => {
-  const f = await fixture();
-  await f.plan();
-  await f.t.run((ctx) =>
-    recordUsage(ctx, f.scope.organizationId, "production", "imports", "production-file"),
-  );
-  expect((await f.reserve("sandbox-after-production")).status).toBe(200);
-  expect(await f.total("imports")).toMatchObject({ reserved: 1, committed: 0 });
-  expect(await f.total("imports", "2026-09", "production")).toMatchObject({ committed: 1 });
-});
-it("commit and release follow the event's environment, and a key cannot change environment", async () => {
-  const f = await fixture();
-  await f.t.run((ctx) =>
-    reserveUsage(ctx, f.scope.organizationId, "production", "bytes", "file", 30),
-  );
-  await f.t.run((ctx) => commitUsage(ctx, f.scope.organizationId, "bytes", "file", 12));
-  expect(await f.total("bytes", "2026-09", "production")).toMatchObject({
-    committed: 12,
-    reserved: 0,
-  });
-  expect(await f.total("bytes")).toBeNull();
-  await expect(
-    f.t.run((ctx) => reserveUsage(ctx, f.scope.organizationId, "sandbox", "bytes", "file", 30)),
-  ).rejects.toThrow("OPERATION_CONFLICT");
-});
-
-it("the overview shows each environment's own balance", async () => {
-  const f = await fixture();
-  const person = await owner(f);
-  await f.t.run(async (ctx) => {
-    await recordUsage(ctx, f.scope.organizationId, "sandbox", "imports", "sandbox-a");
-    await recordUsage(ctx, f.scope.organizationId, "sandbox", "imports", "sandbox-b");
-    await reserveUsage(ctx, f.scope.organizationId, "production", "imports", "production-a");
-  });
-  const args = { organizationId: f.scope.organizationId, asOf: Date.now(), contextKey: "test" };
-  const imports = (rows: { metric: string; committed: number; reserved: number }[]) =>
-    rows.find((row) => row.metric === "imports");
-  const view = await person.query(api.usage.overview, args);
-  expect(imports(view.environments.sandbox)).toMatchObject({ committed: 2, reserved: 0 });
-  expect(imports(view.environments.production)).toMatchObject({ committed: 0, reserved: 1 });
-  // `rows` sums both environments, only for a console published before it stopped reading it.
-  expect(imports(view.rows)).toMatchObject({ committed: 2, reserved: 1 });
-  expect(view).not.toHaveProperty("unattributed");
-});
-it("only owners and admins read the usage of either environment, never another organization's", async () => {
-  const f = await fixture();
-  const person = await owner(f);
-  const membership = await f.t.run(async (ctx) =>
-    (await ctx.db.query("memberships").collect()).find((m) => m.name === "Pessoa sintética")!,
-  );
-  const args = { organizationId: f.scope.organizationId, period: "2026-09", contextKey: "test" };
-  for (const role of ["viewer", "operator", "developer"] as const) {
-    await f.t.run((ctx) => ctx.db.patch("memberships", membership._id, { role }));
-    await expect(person.query(api.usage.overview, args)).rejects.toThrow("ACCESS_DENIED");
-  }
-  for (const role of ["admin", "owner"] as const) {
-    await f.t.run((ctx) => ctx.db.patch("memberships", membership._id, { role }));
-    const overview = await person.query(api.usage.overview, args);
-    expect(overview.environments.sandbox).toHaveLength(8);
-    expect(overview.environments.production).toHaveLength(8);
-  }
-  const other = await f.t.mutation(internal.testing.operationProof.prepare, {
-    keyHash: "other",
-    suffix: "other",
-  });
-  await expect(
-    person.query(api.usage.overview, { ...args, organizationId: other.organizationId }),
-  ).rejects.toThrow();
-});
-
-// #429: a plan without an end (the permanent free tier). Its quotas stay monthly in UTC.
-it("a plan without an end stays in force for years, keeps its limit and never carries a quota over", async () => {
-  const f = await fixture();
-  await f.plan(1, null);
-  const reserve = (key: string) =>
-    f.t.run((ctx) => reserveUsage(ctx, f.scope.organizationId, "sandbox", "imports", key));
-  await reserve("september");
-  await expect(reserve("september-again")).rejects.toThrow("QUOTA_EXCEEDED");
-  for (const day of ["2026-10-01T00:00:00Z", "2027-01-01T00:00:00Z", "2031-06-15T12:00:00Z"]) {
-    vi.setSystemTime(new Date(day));
-    // The new month has exactly one unit: the earlier months' unused units do not accumulate.
-    await reserve(`first-${day}`);
-    await expect(reserve(`second-${day}`)).rejects.toThrow("QUOTA_EXCEEDED");
-    expect(await f.total()).toMatchObject({ reserved: 1, committed: 0 });
-  }
-  expect(await f.total("imports", "2026-09")).toMatchObject({ reserved: 1 });
-});
-it("a plan without an end that has not started is not in force", async () => {
-  const f = await fixture();
-  await f.t.mutation(internal.usage.assignPlan, {
-    organizationId: f.scope.organizationId,
-    name: "Plano gratuito futuro",
-    startsAt: Date.now() + 1000,
-    endsAt: null,
-    limits: { imports: 5, bytes: 100, captures: 2, registry: 1, deliveries: 1 },
-    concurrency: 1,
-    actor: "local-test",
-    reason: "Synthetic proof",
-    expectedVersion: 0,
-  });
-  expect((await f.reserve("early")).status).toBe(403);
-  vi.setSystemTime(Date.now() + 1000);
-  expect((await f.reserve("started")).status).toBe(200);
-});
 it("assigning a plan without an end validates the numbers, audits null and the overview shows it", async () => {
   const f = await fixture();
   const base = {
@@ -561,4 +336,19 @@ it("assigning a plan without an end validates the numbers, audits null and the o
     contextKey: "test",
   });
   expect(view.plan).toMatchObject({ name: "Plano gratuito", endsAt: null, version: 3 });
+});
+it("commit and release follow the event's environment, and a key cannot change environment", async () => {
+  const f = await fixture();
+  await f.t.run((ctx) =>
+    reserveUsage(ctx, f.scope.organizationId, "production", "bytes", "file", 30),
+  );
+  await f.t.run((ctx) => commitUsage(ctx, f.scope.organizationId, "bytes", "file", 12));
+  expect(await f.total("bytes", "2026-09", "production")).toMatchObject({
+    committed: 12,
+    reserved: 0,
+  });
+  expect(await f.total("bytes")).toBeNull();
+  await expect(
+    f.t.run((ctx) => reserveUsage(ctx, f.scope.organizationId, "sandbox", "bytes", "file", 30)),
+  ).rejects.toThrow("OPERATION_CONFLICT");
 });

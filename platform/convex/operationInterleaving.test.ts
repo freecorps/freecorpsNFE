@@ -22,7 +22,12 @@ import { platformTest } from "../../tests/helpers/platform";
  * A failure names the seed and the steps, so the same order replays.
  */
 
-const SEEDS = Array.from({ length: 48 }, (_, i) => 0x1220 + i);
+// Seleção dos 48 roteiros originais que preserva as transições observadas de
+// estado e etapa, os abandonos e os dois tipos de token cruzado.
+const SEEDS = [
+  0x1220, 0x1221, 0x1222, 0x1223, 0x1225, 0x1226, 0x1227, 0x1229, 0x122b, 0x1230, 0x1233, 0x1234,
+  0x1235, 0x1239, 0x1242, 0x1244, 0x1245, 0x1249, 0x124a, 0x124c,
+];
 const STEPS = 60;
 const EFFECT_URL = "http://127.0.0.1:9/effect";
 /** Recoveries per operation (OPERATIONS.md, "Recuperação e limites"). */

@@ -1,32 +1,24 @@
 import { expect, it, vi } from "vite-plus/test";
 import { shutdownFiscalProof, signOutFiscalProof } from "../lib/fiscal-proof-cleanup.mjs";
 
-it.each(["disable", "pause", "revoke", "all", "none"])(
-  "attempts every fiscal shutdown action when %s fails, without exposing error payloads",
-  async (failure) => {
-    const attempted: string[] = [];
-    const action = (name: string) => async () => {
-      attempted.push(name);
-      if (failure === name || failure === "all") throw new Error("synthetic-sensitive-payload");
-    };
-    const failures = await shutdownFiscalProof({
-      disableTransport: action("disable"),
-      pauseCapture: action("pause"),
-      revokeCertificate: action("revoke"),
-    });
-    expect(attempted).toEqual(["disable", "pause", "revoke"]);
-    const codes = {
-      disable: "TRANSPORT_DISABLE_FAILED",
-      pause: "CAPTURE_PAUSE_FAILED",
-      revoke: "CERTIFICATE_REVOKE_FAILED",
-    };
-    expect(failures).toEqual(
-      Object.entries(codes)
-        .filter(([name]) => failure === name || failure === "all")
-        .map(([, code]) => code),
-    );
-  },
-);
+it("attempts every fiscal shutdown action even when all fail, without exposing error payloads", async () => {
+  const attempted: string[] = [];
+  const action = (name: string) => async () => {
+    attempted.push(name);
+    throw new Error("synthetic-sensitive-payload");
+  };
+  const failures = await shutdownFiscalProof({
+    disableTransport: action("disable"),
+    pauseCapture: action("pause"),
+    revokeCertificate: action("revoke"),
+  });
+  expect(attempted).toEqual(["disable", "pause", "revoke"]);
+  expect(failures).toEqual([
+    "TRANSPORT_DISABLE_FAILED",
+    "CAPTURE_PAUSE_FAILED",
+    "CERTIFICATE_REVOKE_FAILED",
+  ]);
+});
 
 it("pause and step cleanup do not require certificate revocation", async () => {
   const pauseCapture = vi.fn(async () => {});

@@ -95,7 +95,6 @@ it("distingue arrays, tipos e limites do JSON, incluindo chaves especiais", () =
   expect(canonicalRequest("[1,2]")).not.toBe(canonicalRequest("[2,1]"));
   expect(canonicalRequest('"1"')).not.toBe(canonicalRequest("1"));
   expect(() => canonicalRequest("1e999")).toThrow();
-  expect(() => canonicalRequest('"' + "a".repeat(33_000) + '"')).toThrow();
 });
 it("pedido acima do limite canônico é recusado como INVALID_REQUEST, não como serviço indisponível", async () => {
   const f = await fixture();

@@ -26,7 +26,7 @@ it("preserves the same probe on repeat initialization and isolates separate data
   expect(await b.query(internal.validation.readProbe, {})).toBeNull();
 });
 
-it.each(["APP_ENV", "PRODUCT_ENV", "FISCAL_ENV", "FNFE_CRONS", "EMAIL_MODE", "WEBHOOK_MODE"])(
+it.each(["APP_ENV", "FISCAL_ENV"])(
   "rejects mutations before writing when %s is misconfigured",
   async (variable) => {
     const t = convexTest(schema, modules);

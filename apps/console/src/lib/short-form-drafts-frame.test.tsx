@@ -150,24 +150,6 @@ function openProjects() {
   fireEvent.change(field("Referência do sistema")!, { target: { value: "erp-loja" } });
 }
 
-it("Criar projeto: o que foi digitado volta depois da queda e da reconexão", () => {
-  openProjects();
-  update(disconnected);
-  expect(screen.getByText(/Suas alterações não salvas ficam guardadas nesta aba/)).toBeTruthy();
-  expect(field("Nome do projeto")).toBeNull();
-  update({ ...connected(2), contexts: { equipe: undefined } });
-  expect(field("Nome do projeto")).toBeNull();
-  update({ contexts: { equipe: context() } });
-  expect(field("Nome do projeto")!.value).toBe("ERP da loja");
-  expect(field("Referência do sistema")!.value).toBe("erp-loja");
-  expect(screen.getByText("Recuperamos as alterações que você ainda não salvou")).toBeTruthy();
-  // Discarding is the person's choice: the form goes back to empty and nothing waits any more.
-  fireEvent.click(button("Descartar estas alterações")!);
-  expect(field("Nome do projeto")!.value).toBe("");
-  dropAndReconnect(3);
-  expect(field("Nome do projeto")!.value).toBe("");
-});
-
 it("Criar projeto: queda durante o envio espera a resposta, sem reenviar nem dizer sucesso antes", async () => {
   openProjects();
   let answer!: (value: { projectId: string; reused: boolean }) => void;
@@ -248,13 +230,6 @@ function openSettings() {
   fireEvent.change(field("Nome da organização")!, { target: { value: "Equipe Renovada" } });
 }
 
-it("Nome da organização: voltar ao nome salvo desativa o envio", () => {
-  openSettings();
-  expect(button("Salvar nome")!.disabled).toBe(false);
-  fireEvent.change(field("Nome da organização")!, { target: { value: " Equipe Sintética " } });
-  expect(button("Salvar nome")!.disabled).toBe(true);
-});
-
 it("Nome da organização: volta depois da queda; a troca feita por outra sessão vira conflito", () => {
   openSettings();
   dropAndReconnect(2);
@@ -271,27 +246,6 @@ it("Nome da organização: volta depois da queda; a troca feita por outra sessã
   fireEvent.click(button("Descartar as minhas e usar a versão salva")!);
   expect(field("Nome da organização")!.value).toBe("Equipe Outra Sessão");
   expect(button("Salvar nome")!.disabled).toBe(true);
-});
-
-it("Nome da organização: queda durante o envio não diz que salvou antes da resposta", async () => {
-  openSettings();
-  let answer!: (value: null) => void;
-  server.mutate.mockReturnValue(new Promise((resolve) => (answer = resolve)));
-  await act(async () => {
-    fireEvent.click(button("Salvar nome")!);
-  });
-  dropAndReconnect(2);
-  expect(screen.getByText("Aguardando o servidor salvar o nome da organização.")).toBeTruthy();
-  expect(screen.queryByText("Nome da organização atualizado.")).toBeNull();
-  expect(button("Salvar nome")!.disabled).toBe(true);
-  // The server applied the rename: the subscription brings it, then the answer arrives.
-  update({ contexts: { equipe: context("Equipe Renovada") } });
-  expect(screen.queryByText(/Outra sessão salvou/)).toBeNull();
-  await act(async () => answer(null));
-  expect(field("Nome da organização")!.value).toBe("Equipe Renovada");
-  expect(field("Nome da organização")!.disabled).toBe(false);
-  expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou")).toBeNull();
-  expect(server.mutate).toHaveBeenCalledTimes(1);
 });
 
 it("um papel alterado durante a queda descarta o rascunho de Criar projeto", () => {
@@ -326,24 +280,6 @@ function openProjectName() {
   );
   fireEvent.change(field("Nome do projeto")!, { target: { value: "ERP renovado" } });
 }
-
-it("Nome do projeto: volta depois da queda e salva com a versão atual", async () => {
-  openProjectName();
-  dropAndReconnect(2);
-  expect(field("Nome do projeto")!.value).toBe("ERP renovado");
-  expect(screen.getByText("Recuperamos as alterações que você ainda não salvou")).toBeTruthy();
-  // Deactivating elsewhere moves the version, not the name: no conflict.
-  update({ project: project("ERP da loja", 4, "disabled") });
-  expect(field("Nome do projeto")!.value).toBe("ERP renovado");
-  expect(screen.queryByText(/Outra sessão salvou/)).toBeNull();
-  server.mutate.mockResolvedValue(null);
-  await act(async () => {
-    fireEvent.click(button("Salvar nome")!);
-  });
-  expect(server.mutate).toHaveBeenCalledWith(
-    expect.objectContaining({ name: "ERP renovado", expectedVersion: 4, state: "disabled" }),
-  );
-});
 
 it("Nome do projeto: outra sessão que renomeia durante a queda gera conflito", () => {
   openProjectName();

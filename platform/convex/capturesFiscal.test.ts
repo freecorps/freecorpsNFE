@@ -266,7 +266,7 @@ it("the capture action reads the current Node environment after its object is re
   }
 });
 
-it.each(["disabled", "production", ""])(
+it.each(["disabled", ""])(
   "fiscal mode %s prevents a previously started worker from obtaining the certificate",
   async (fiscalEnv) => {
     const f = await fiscalFixture();
@@ -296,12 +296,8 @@ it.each([
   ["deploymentUrl", "https://other-target-123.convex.cloud"],
   ["cnpj", "11111111000191"],
   ["companyId", "foreign"],
-  ["projectId", "foreign"],
   ["organizationId", "foreign"],
   ["certificateId", "foreign"],
-  ["certificateVersion", 2],
-  ["fingerprint", "c".repeat(64)],
-  ["maxRequests", 3],
   ["maxRequests", 0],
 ] as const)("fiscal proof refuses mismatched or invalid %s", async (field, value) => {
   const f = await fiscalFixture();

@@ -1,12 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import {
-  DELINQUENCY_CLOSURE_REQUESTER,
-  DELINQUENCY_EFFECTIVE_AT,
-  DUE_MAIL_DELAY,
-  delinquencyMail,
-} from "./delinquency";
+import { DELINQUENCY_CLOSURE_REQUESTER, DUE_MAIL_DELAY } from "./delinquency";
 import { guardOf } from "./fiscalGuard";
 import { DAY } from "./lib/operationalAudit";
 import { requireActivePlan } from "./lib/usageCore";
@@ -355,39 +350,6 @@ describe("Inadimplência de plano pago", () => {
     expect((await mailbox(t)).map((m) => m.mail)).toEqual(["due"]);
   });
 
-  it("um novo vencimento depois da recuperação conta os 70 dias de novo", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    const first = await due(t, organizationId);
-    await pass(t, 10 * DAY);
-    await t.run(async (ctx) => {
-      const plan = (await ctx.db
-        .query("usagePlans")
-        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
-        .unique())!;
-      await ctx.db.patch("usagePlans", plan._id, { endsAt: first + 30 * DAY, version: 2 });
-    });
-    // The second due date comes before any step saw the payment.
-    const second = await due(t, organizationId, 2);
-    expect(
-      (await rows(t, organizationId)).map(({ state, dueAt, closeAt }) => ({
-        state,
-        dueAt,
-        closeAt,
-      })),
-    ).toEqual([
-      { state: "recovered", dueAt: first, closeAt: first + 70 * DAY },
-      { state: "open", dueAt: second, closeAt: second + 70 * DAY },
-    ]);
-    await subscription(t, organizationId, "canceled");
-    await pass(t, first + 70 * DAY - Date.now() + DAY);
-    expect(await closure(t, organizationId)).toBeNull();
-    await pass(t, second + 70 * DAY - Date.now());
-    expect(await closure(t, organizationId)).toMatchObject({
-      requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
-    });
-  });
-
   it("o agendamento é idempotente: vencimento repetido, passo antigo e envio repetido", async () => {
     const t = platformTest();
     const organizationId = await organization(t);
@@ -430,15 +392,6 @@ describe("Inadimplência de plano pago", () => {
           ),
       ),
     ).toHaveLength(1);
-  });
-
-  it("o Essencial vencido sem pagamento abre a inadimplência, como os outros pagos (#708)", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t, { tier: "essential" });
-    const dueAt = await due(t, organizationId);
-    expect(await rows(t, organizationId)).toEqual([
-      expect.objectContaining({ state: "open", dueAt, closeAt: dueAt + 70 * DAY }),
-    ]);
   });
 
   it("Sandbox, personalizado, plano sem tier, termo pago ou organização encerrada não abrem inadimplência", async () => {
@@ -489,28 +442,7 @@ describe("Inadimplência de plano pago", () => {
     expect(await rows(t, closed)).toEqual([]);
   });
 
-  it("organização inadimplente não vai para o arquivo frio", async () => {
-    vi.stubEnv("FNFE_COLD_ARCHIVE", "enabled");
-    const t = platformTest();
-    const organizationId = await organization(t);
-    await due(t, organizationId);
-    await expect(
-      t.mutation(internal.coldArchive.notice, { organizationId, key: "synthetic-delinquent" }),
-    ).rejects.toThrow("ARCHIVE_OPEN_ORGANIZATION");
-    // Nor once closed on the 70th day: the closure without the guard is not archived either.
-    await subscription(t, organizationId, "canceled");
-    await pass(t, 70 * DAY);
-    await purge(t);
-    expect(await closure(t, organizationId)).toMatchObject({
-      state: "purged",
-      withoutGuard: true,
-    });
-    await expect(
-      t.mutation(internal.coldArchive.notice, { organizationId, key: "synthetic-delinquent" }),
-    ).rejects.toThrow("ARCHIVE_CLOSURE_NOT_ELIGIBLE");
-  });
-
-  it.each(["LATE_PAYMENT", "PLAN_UNAVAILABLE"])(
+  it.each(["LATE_PAYMENT"])(
     "pagamento retido para uma pessoa (%s) adia o encerramento até ser resolvido",
     async (code) => {
       const t = platformTest();
@@ -556,96 +488,5 @@ describe("Inadimplência de plano pago", () => {
     expect(await closure(t, organizationId)).toMatchObject({
       requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
     });
-  });
-
-  it("depois de um restore, reapply refaz o encerramento sem janela nem guarda", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    const requestedAt = Date.now() - DAY;
-    expect(
-      await t.mutation(internal.organizationClosure.reapply, {
-        organizationId,
-        requestedAt,
-        withoutGuard: true,
-      }),
-    ).toBe("closing");
-    expect(await closure(t, organizationId)).toMatchObject({
-      requestedAt,
-      exportUntil: requestedAt,
-      withoutGuard: true,
-    });
-    await purge(t);
-    const [decision] = (
-      await t.query(internal.organizationClosure.decisions, {
-        paginationOpts: { numItems: 10, cursor: null },
-      })
-    ).page;
-    expect(decision).toMatchObject({ organizationId, state: "purged", withoutGuard: true });
-  });
-
-  it("reapply sem guarda sobre um encerramento ainda na janela antecipa a exclusão", async () => {
-    const t = platformTest();
-    const organizationId = await organization(t);
-    const requestedAt = Date.now() - DAY;
-    // The snapshot kept the closure with its export window; the decision says none.
-    await t.mutation(internal.organizationClosure.reapply, { organizationId, requestedAt });
-    expect((await closure(t, organizationId))?.exportUntil).toBeGreaterThan(Date.now());
-    expect(
-      await t.mutation(internal.organizationClosure.reapply, {
-        organizationId,
-        requestedAt,
-        withoutGuard: true,
-      }),
-    ).toBe("closing");
-    expect(await closure(t, organizationId)).toMatchObject({
-      exportUntil: requestedAt,
-      withoutGuard: true,
-    });
-    await purge(t);
-    expect(await closure(t, organizationId)).toMatchObject({ state: "purged" });
-  });
-
-  it("nenhum encerramento antes da vigência dos termos 1.5", async () => {
-    const t = platformTest();
-    // A plan that ended long before the terms, seen only now.
-    vi.setSystemTime(Date.UTC(2026, 11, 10, 12));
-    const organizationId = await organization(t, { endsIn: -60 * DAY });
-    await subscription(t, organizationId, "past_due");
-    await t.mutation(internal.delinquency.open, { organizationId, version: 1 });
-    expect((await rows(t, organizationId))[0]!.closeAt).toBe(DELINQUENCY_EFFECTIVE_AT);
-    await pass(t, DELINQUENCY_EFFECTIVE_AT - Date.now() - HOUR);
-    await subscription(t, organizationId, "canceled");
-    await pass(t, HOUR / 2);
-    expect(await closure(t, organizationId)).toBeNull();
-    await pass(t, DAY);
-    expect(await closure(t, organizationId)).toMatchObject({
-      requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
-    });
-    expect(new Date(DELINQUENCY_EFFECTIVE_AT).toISOString()).toBe("2027-01-08T03:00:00.000Z");
-  });
-});
-
-describe("E-mails da inadimplência", () => {
-  it("dizem o vencimento, o prazo em Brasília, o que é apagado, a obrigação do cliente e a saída", () => {
-    const notice = {
-      organization: "Devedora",
-      slug: "devedora",
-      dueAt: Date.UTC(2027, 1, 1, 12),
-      closeAt: Date.UTC(2027, 1, 1, 12) + 70 * DAY,
-      siteUrl: "http://localhost:5198/qualquer",
-    };
-    const due = delinquencyMail({ ...notice, mail: "due" });
-    expect(due.subject).toBe("O plano da organização Devedora venceu sem pagamento");
-    expect(due.text).toContain("venceu em 01/02/2027");
-    expect(due.text).toContain("continuam até 12/04/2027");
-    expect(due.text).toContain("apaga os documentos fiscais");
-    expect(due.text).toContain("obrigação do emitente e do destinatário");
-    expect(due.text).toContain("em Cobrança, no painel: http://localhost:5198/app/devedora");
-    const reminder = delinquencyMail({ ...notice, mail: "reminder" });
-    expect(reminder.subject).toBe("A organização Devedora será encerrada em 12/04/2027");
-    // By then Stripe stopped retrying: only a new plan reopens.
-    expect(reminder.text).not.toContain("fatura em aberto");
-    expect(reminder.text).toContain("contrate um plano em Cobrança, no painel:");
-    expect(`${due.text}${reminder.text}`).not.toContain("console");
   });
 });

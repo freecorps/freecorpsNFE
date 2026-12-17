@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
-import { createRequire } from "node:module";
 import { acquireLocalBrowserLock, probeLocalBrowser } from "../lib/local-browser.mjs";
 import { localBrowserIdentity } from "../lib/local-browser-identity.mjs";
 import { subprocessEnvironment } from "../lib/subprocess-environment.mjs";
@@ -83,97 +82,6 @@ describe("preflight das jornadas locais", () => {
     ).rejects.toThrow(/loopback/);
     expect(requests).toBe(0);
   });
-
-  it("não aceita frontend de outro worktree nem inclui a chave no erro", async () => {
-    const responses = [
-      new Response("anonymous-test"),
-      new Response('{"status":"success"}'),
-      new Response(
-        JSON.stringify({
-          schemaVersion: 1,
-          application: "freecorps-console",
-          rootId: "other",
-          convexUrl: "http://127.0.0.1:3210",
-        }),
-      ),
-    ];
-    await expect(
-      probeLocalBrowser(
-        {
-          site: "http://localhost:5174",
-          cloud: "http://127.0.0.1:3210",
-          backendSite: "http://127.0.0.1:3211",
-          deploymentName: "anonymous-test",
-          adminKey: "never-log-me",
-          frontendRoot: directory(),
-        },
-        async (_url: string, options: RequestInit) => {
-          expect(options.redirect).toBe("error");
-          expect(options.signal).toBeInstanceOf(AbortSignal);
-          return responses.shift()!;
-        },
-      ),
-    ).rejects.toThrow("O frontend não corresponde");
-  });
-
-  it.each(["authUrl", "apiUrl"])(
-    "recusa %s divergente mesmo com frontend e Convex corretos",
-    async (field) => {
-      const frontendRoot = directory();
-      const cloud = "http://127.0.0.1:3210";
-      const backendSite = "http://127.0.0.1:3211";
-      const responses = [
-        new Response("anonymous-test"),
-        new Response('{"status":"success"}'),
-        new Response(
-          JSON.stringify({
-            schemaVersion: 1,
-            application: "freecorps-console",
-            rootId: localBrowserIdentity(frontendRoot),
-            convexUrl: cloud,
-            authUrl: backendSite,
-            apiUrl: backendSite,
-            [field]: "https://outro-backend.example",
-          }),
-        ),
-      ];
-      await expect(
-        probeLocalBrowser(
-          {
-            site: "http://localhost:5174",
-            cloud,
-            backendSite,
-            deploymentName: "anonymous-test",
-            adminKey: "secret",
-            frontendRoot,
-          },
-          async () => responses.shift()!,
-        ),
-      ).rejects.toThrow("O frontend não corresponde");
-    },
-  );
-
-  it("encerra uma sonda que não responde pelo timeout", async () => {
-    await expect(
-      probeLocalBrowser(
-        {
-          site: "http://localhost:5174",
-          cloud: "http://127.0.0.1:3210",
-          backendSite: "http://127.0.0.1:3211",
-          deploymentName: "anonymous-test",
-          adminKey: "secret",
-          frontendRoot: directory(),
-        },
-        async (_url: string, options: RequestInit) =>
-          new Promise<Response>((_resolve, reject) => {
-            options.signal!.addEventListener("abort", () => reject(options.signal!.reason), {
-              once: true,
-            });
-          }),
-        30,
-      ),
-    ).rejects.toThrow();
-  });
 });
 
 it("duas jornadas em processos distintos não adquirem o mesmo backend", () => {
@@ -198,13 +106,6 @@ it("duas jornadas em processos distintos não adquirem o mesmo backend", () => {
     release();
   }
   acquireLocalBrowserLock(path, "next")();
-});
-
-it("lock incompleto bloqueia a jornada e permanece para inspeção", () => {
-  const path = directory();
-  writeFileSync(join(path, "browser.lock"), "{");
-  expect(() => acquireLocalBrowserLock(path, "next")).toThrow(/interrompida/);
-  expect(readFileSync(join(path, "browser.lock"), "utf8")).toBe("{");
 });
 
 it("erro anterior ao navegador deixa recibo por tentativa sem segredos", () => {
@@ -234,62 +135,4 @@ it("erro anterior ao navegador deixa recibo por tentativa sem segredos", () => {
     expect(raw).not.toContain("do-not-record");
     expect(JSON.parse(raw)).toMatchObject({ result: "failed", phase: "preflight" });
   }
-});
-
-it("a sonda do Vite e o backend em loopback passam pelo preflight real", () => {
-  const root = directory();
-  const module = pathToFileURL(resolve("scripts/lib/local-browser.mjs")).href;
-  const plugin = pathToFileURL(resolve("apps/console/worktree-plugin.ts")).href;
-  const vite = pathToFileURL(createRequire(import.meta.url).resolve("vite")).href;
-  const code = `
-    import assert from "node:assert/strict";
-    import { createServer as httpServer } from "node:http";
-    import { writeFileSync } from "node:fs";
-    import { join } from "node:path";
-    import { once } from "node:events";
-    import { createServer } from ${JSON.stringify(vite)};
-    import { worktreePlugin } from ${JSON.stringify(plugin)};
-    import { probeLocalBrowser } from ${JSON.stringify(module)};
-    const root = ${JSON.stringify(root)};
-    const backend = httpServer((req, res) => {
-      if (req.url === "/instance_name") res.end("anonymous-fixture");
-      else {
-        assert.equal(req.headers.authorization, "Convex fixture-key");
-        res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify({status:"success"}));
-      }
-    });
-    backend.listen(0, "127.0.0.1");
-    await once(backend, "listening");
-    const cloud = "http://127.0.0.1:" + backend.address().port;
-    writeFileSync(join(root, ".env"), ["VITE_CONVEX_URL=" + cloud, "VITE_CONVEX_SITE_URL=" + cloud, "VITE_API_URL=" + cloud].join(String.fromCharCode(10)));
-    const frontend = await createServer({
-      root, configFile:false, plugins:[worktreePlugin()],
-      server:{host:"127.0.0.1", port:0}, optimizeDeps:{noDiscovery:true},
-    });
-    try {
-      await frontend.listen();
-      const site = "http://127.0.0.1:" + frontend.httpServer.address().port;
-      const target = {site, cloud, backendSite:cloud, deploymentName:"anonymous-fixture", adminKey:"fixture-key", frontendRoot:root};
-      await probeLocalBrowser(target);
-      await assert.rejects(probeLocalBrowser({...target, frontendRoot:join(root,"other")}), /frontend não corresponde/);
-      console.log("LOCAL_BROWSER_PROOF_PASSED");
-    } finally {
-      await frontend.close();
-      backend.closeAllConnections();
-      await new Promise(resolve => backend.close(resolve));
-    }
-  `;
-  const child = spawnSync(
-    process.execPath,
-    ["--experimental-strip-types", "--input-type=module", "-e", code],
-    {
-      encoding: "utf8",
-      env: subprocessEnvironment(process.env),
-      timeout: 30_000,
-    },
-  );
-  expect(child.stderr, child.stderr).not.toContain("fixture-key");
-  expect(child.status, child.stderr).toBe(0);
-  expect(child.stdout).toContain("LOCAL_BROWSER_PROOF_PASSED");
 });

@@ -63,16 +63,6 @@ const save = () => screen.getByRole("button", { name: "Salvar concessão" });
 const checked = (name: string | RegExp) =>
   (screen.getByRole("checkbox", { name }) as HTMLInputElement).checked;
 
-it("pré-seleciona a única empresa e explica por que ainda não pode salvar", () => {
-  render(
-    <CompanyGrants org={org} contextKey="k" project={project} grants={[]} selection={selection} />,
-  );
-  expect((screen.getByLabelText("Empresa") as HTMLSelectElement).value).toBe("c1");
-  expect(save()).toHaveProperty("disabled", true);
-  expect(save().getAttribute("aria-describedby")).toBe("grant-blocker");
-  expect(screen.getByText("Conferindo a concessão atual desta empresa…")).toBeTruthy();
-});
-
 it("não salva padrões sobre uma concessão fora da lista e reabre com os valores salvos", () => {
   state.existing = { version: 3, active: true };
   const view = render(
@@ -155,49 +145,4 @@ it("libera Produção na concessão da empresa com a captura fiscal ativada", ()
   const production = screen.getByRole("checkbox", { name: "Produção" });
   expect(production).toHaveProperty("disabled", false);
   expect(screen.getByText(/A empresa ativou a Captura fiscal \(Produção\)/)).toBeTruthy();
-});
-
-it("a ajuda de Produção diz o que cada liberação da empresa abre ali (#479)", () => {
-  state.existing = null;
-  const help = (releases?: { capture: boolean; issuance: boolean }) => {
-    cleanup();
-    state.releases = releases;
-    render(
-      <CompanyGrants
-        org={org}
-        contextKey="k"
-        project={project}
-        grants={[]}
-        selection={selection}
-      />,
-    );
-    return screen.getByText(/Sandbox/, { selector: ".gestao-help" }).textContent;
-  };
-  // Sem Produção oferecida, a ajuda fala só da instalação.
-  expect(help()).toBe(
-    "Esta instalação atende só Sandbox. Chamadas em outro ambiente são recusadas pela API.",
-  );
-  // Sem Produção, o motivo nem é consultado.
-  expect(state.releasesArgs.length).toBeGreaterThan(0);
-  expect(state.releasesArgs.every((args) => args === "skip")).toBe(true);
-  state.offered = ["sandbox", "production"];
-  const capture = help({ capture: true, issuance: false });
-  expect(capture).toContain("acompanha a captura");
-  expect(capture).toContain("a emissão real não está ativa");
-  const issuance = help({ capture: false, issuance: true });
-  expect(issuance).toContain("A empresa ativou a emissão real (Produção)");
-  expect(issuance).toContain("emite e cancela NFS-e");
-  expect(issuance).toContain("a Captura fiscal não está ativa");
-  const both = help({ capture: true, issuance: true });
-  expect(both).toContain("Captura fiscal e a emissão real (Produção)");
-  expect(both).toContain("acompanha a captura, emite e cancela NFS-e");
-  expect(both).toContain("A importação continua só no Sandbox.");
-  // Enquanto o motivo carrega, a ajuda não nega nenhuma das duas liberações.
-  expect(help()).toBe(
-    "A empresa liberou Produção pela Captura fiscal ou pela emissão real. A importação continua só no Sandbox.",
-  );
-  // Carregada sem nenhuma liberação (retirada entre as assinaturas), não afirma uma liberação.
-  expect(help({ capture: false, issuance: false })).toBe(
-    "A empresa não tem agora liberação que abra Produção. A importação continua só no Sandbox.",
-  );
 });

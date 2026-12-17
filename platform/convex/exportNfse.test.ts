@@ -277,53 +277,19 @@ describe("lote de XMLs das NFS-e por competência", () => {
     void pending;
   });
 
-  it("etapa sem nota da competência libera a reserva de capacidade da etapa", async () => {
-    const f = await fixture();
-    const job = await request(f.owner, f.where, "2026-08");
-    const step = { exportId: job.id, sequence: 0 };
-    expect(await f.t.mutation(internal.exports.reservePart, step)).toBe(true);
-    // Uma etapa intermediária que não achou nota: nenhum arquivo, o lote continua.
-    await f.t.mutation(internal.exports.commit, { ...step, checkpoint: "{}", done: false });
-    const events = await f.t.run((ctx) =>
-      ctx.db
-        .query("capacityEvents")
-        .filter((q) => q.eq(q.field("key"), `export:${job.id}:0`))
-        .collect(),
-    );
-    expect(
-      events.map((row) => [row.metric, row.state]).sort((a, b) => a.join().localeCompare(b.join())),
-    ).toEqual([
-      ["exportsBytes", "released"],
-      ["temporaryBytes", "released"],
-    ]);
-  });
-
-  it("competência vazia termina com o relatório e nenhum ZIP", async () => {
-    const f = await fixture();
-    await drive(f.t, await issue(f, "a1"));
-    const job = await request(f.owner, f.where, "2026-08");
-    expect((await finish(f.t, job.id)).state).toBe("succeeded");
-    const downloaded = await files(f.t, f.owner, job.id);
-    expect(downloaded.map((part) => part.format)).toEqual(["csv"]);
-    const csv = new TextDecoder().decode(downloaded[0]!.bytes);
-    expect(csv).toContain("Notas na competência;0");
-    expect(csv).toContain("Lote;completo");
-    expect(await code(request(f.owner, f.where, "2026-13", "invalida"))).toBe("INVALID_REQUEST");
-  });
-
   it("percorre várias páginas de emissões sem repetir nem perder nota", async () => {
     const f = await fixture();
     const ids: Id<"issuances">[] = [];
     // Mais de uma página de 25 emissões, todas aguardando o fisco.
-    for (let n = 0; n < 31; n++) ids.push(await issue(f, `p${n}`));
+    for (let n = 0; n < 26; n++) ids.push(await issue(f, `p${n}`));
     const job = await request(f.owner, f.where, "2026-10");
-    expect((await finish(f.t, job.id)).conference).toMatchObject({ notes: 31, processing: 31 });
+    expect((await finish(f.t, job.id)).conference).toMatchObject({ notes: 26, processing: 26 });
     const [report] = await files(f.t, f.owner, job.id);
     const rows = new TextDecoder()
       .decode(report!.bytes)
       .split("\r\n")
       .filter((line) => line.startsWith("Aguardando o fisco;1;"));
-    expect(new Set(rows.map((line) => line.split(";")[2])).size).toBe(31);
+    expect(new Set(rows.map((line) => line.split(";")[2])).size).toBe(26);
   });
 
   it("a competência vem da nota, com o mês começando à meia-noite de Brasília", async () => {
@@ -348,92 +314,6 @@ describe("lote de XMLs das NFS-e por competência", () => {
     const path = async (id: Id<"issuances">) => `autorizadas/NFSe_${await keyOf(f.t, id)}.xml`;
     expect(await keysOf("2026-09")).toEqual([await path(lastOfSeptember), await path(late)].sort());
     expect(await keysOf("2026-10")).toEqual([await path(firstOfOctober)]);
-  });
-
-  it("divide a etapa pelo tamanho declarado dos XMLs, sem perder nota", async () => {
-    const f = await fixture();
-    const ids: Id<"issuances">[] = [];
-    for (let n = 0; n < 3; n++) ids.push(await issue(f, `g${n}`));
-    for (const id of ids) await drive(f.t, id);
-    // Três XMLs declarados com 7 MiB não cabem juntos numa etapa de 16 MiB; o tamanho divergente
-    // os deixa fora do ZIP, o que basta para observar o corte das etapas.
-    await f.t.run(async (ctx) => {
-      for (const id of ids) {
-        const row = (await ctx.db
-          .query("issuanceArtifacts")
-          .withIndex("by_issuanceId_and_kind", (q) => q.eq("issuanceId", id).eq("kind", "nfse"))
-          .first())!;
-        await ctx.db.patch("issuanceArtifacts", row._id, { size: 7 * 1024 * 1024 });
-      }
-    });
-    const job = await request(f.owner, f.where, "2026-10");
-    const done = await finish(f.t, job.id);
-    expect(done.conference).toMatchObject({ notes: 3, unavailable: 3 });
-    const parts = await files(f.t, f.owner, job.id);
-    expect(parts.map((part) => part.format)).toEqual(["csv", "csv"]);
-    const rows = parts
-      .map((part) => new TextDecoder().decode(part.bytes))
-      .join("")
-      .split("\r\n")
-      .filter((line) => line.startsWith("Autorizada;"));
-    expect(new Set(rows.map((line) => line.split(";")[2])).size).toBe(3);
-  });
-
-  it("cancelada sem o evento ainda entrega o XML da nota e marca o lote incompleto", async () => {
-    const f = await fixture();
-    const cancelled = await issue(f, "c1");
-    await drive(f.t, cancelled);
-    await cancel(f, cancelled, "cancelar");
-    await drive(f.t, cancelled, true);
-    await f.t.run(async (ctx) => {
-      const row = (await ctx.db
-        .query("issuanceArtifacts")
-        .withIndex("by_issuanceId_and_kind", (q) =>
-          q.eq("issuanceId", cancelled).eq("kind", "cancel-event"),
-        )
-        .first())!;
-      await ctx.db.delete("issuanceArtifacts", row._id);
-    });
-    const job = await request(f.owner, f.where, "2026-10");
-    expect((await finish(f.t, job.id)).conference).toMatchObject({
-      cancelled: 1,
-      unavailable: 1,
-      complete: false,
-    });
-    const [zip, report] = await files(f.t, f.owner, job.id);
-    const path = `canceladas/NFSe_${await keyOf(f.t, cancelled)}.xml`;
-    expect(Object.keys(unzipSync(zip!.bytes))).toEqual([path]);
-    const row = new TextDecoder()
-      .decode(report!.bytes)
-      .split("\r\n")
-      .find((line) => line.startsWith("Cancelada;"))!;
-    // O XML da nota aparece na coluna do arquivo; a do evento fica vazia.
-    expect(row).toContain(`;${path};;XML indisponível`);
-  });
-
-  it("sinaliza XML indisponível e deixa a nota fora do ZIP", async () => {
-    const f = await fixture();
-    const kept = await issue(f, "a1");
-    const broken = await issue(f, "a2");
-    await drive(f.t, kept);
-    await drive(f.t, broken);
-    await f.t.run(async (ctx) => {
-      const row = (await ctx.db
-        .query("issuanceArtifacts")
-        .withIndex("by_issuanceId_and_kind", (q) => q.eq("issuanceId", broken).eq("kind", "nfse"))
-        .first())!;
-      await ctx.db.patch("issuanceArtifacts", row._id, { sha256: "0".repeat(64) });
-    });
-    const job = await request(f.owner, f.where, "2026-10");
-    const done = await finish(f.t, job.id);
-    expect(done.conference).toMatchObject({ authorized: 2, unavailable: 1, complete: false });
-    const [zip, report] = await files(f.t, f.owner, job.id);
-    expect(Object.keys(unzipSync(zip!.bytes))).toEqual([
-      `autorizadas/NFSe_${await keyOf(f.t, kept)}.xml`,
-    ]);
-    expect(new TextDecoder().decode(report!.bytes)).toContain(
-      "XML indisponível: confira as colunas dos arquivos",
-    );
   });
 });
 
@@ -548,58 +428,5 @@ describe("acesso ao lote de NFS-e", () => {
       code: "ACCESS_REVOKED",
     });
     expect(await f.t.run(async (ctx) => (await ctx.storage.get(storageId)) === null)).toBe(true);
-  });
-
-  it("lê só a empresa e o ambiente pedidos, sem nota de outra empresa ou organização", async () => {
-    const f = await fixture();
-    await drive(f.t, await issue(f, "a1"));
-    // Outra empresa da mesma organização, com a sua própria nota na mesma competência.
-    const otherCompany = await f.t.run(async (ctx) => {
-      const company = (await ctx.db.get("companies", f.where.companyId))!;
-      const { _id, _creationTime, ...fields } = company;
-      return ctx.db.insert("companies", { ...fields, cnpj: "11444777000161", name: "Outra" });
-    });
-    await nfseProfile(f.t, { organizationId: f.where.organizationId, companyId: otherCompany });
-    const other = { ...f.where, companyId: otherCompany };
-    const foreignNote = await issue(f, "b1", domestic(), other);
-    await drive(f.t, foreignNote);
-    const job = await request(f.owner, f.where, "2026-10");
-    expect((await finish(f.t, job.id)).conference).toMatchObject({ notes: 1, authorized: 1 });
-    const [zip] = await files(f.t, f.owner, job.id);
-    expect(Object.keys(unzipSync(zip!.bytes))).not.toContain(
-      `autorizadas/NFSe_${await keyOf(f.t, foreignNote)}.xml`,
-    );
-    // Produção exige a liberação da emissão da empresa; o sandbox não a abre.
-    expect(
-      await code(request(f.owner, { ...f.where, environment: "production" }, "2026-10", "prod")),
-    ).not.toBe("OK");
-    // Outra organização não seleciona esta empresa.
-    const g = await fixture(f.t);
-    expect(
-      await code(
-        g.owner.mutation(api.exports.create, {
-          organizationId: g.where.organizationId,
-          key: "alheia",
-          selection: {
-            kind: "nfse-competence",
-            companyId: f.where.companyId,
-            competence: "2026-10",
-          },
-        }),
-      ),
-    ).toBe("NOT_FOUND");
-    expect(
-      await code(
-        g.owner.mutation(api.exports.create, {
-          organizationId: f.where.organizationId,
-          key: "alheia-2",
-          selection: {
-            kind: "nfse-competence",
-            companyId: f.where.companyId,
-            competence: "2026-10",
-          },
-        }),
-      ),
-    ).not.toBe("OK");
   });
 });

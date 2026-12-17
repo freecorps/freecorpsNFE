@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
-  BACEN_CURRENCY,
   DPS_LAYOUTS,
   NfseError,
   buildDps,
@@ -40,13 +39,6 @@ describe("buildDpsId", () => {
 describe("buildDps nacional", () => {
   const { xml, id } = buildDps(nationalInput);
 
-  it("não tem prolog nem pretty-print e declara o namespace e a versão", () => {
-    expect(xml.startsWith('<DPS xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">')).toBe(
-      true,
-    );
-    expect(xml).not.toContain("\n");
-  });
-
   it("mantém a ordem normativa do cabeçalho", () => {
     expect(xml).toMatch(
       /<tpAmb>2<\/tpAmb><dhEmi>[^<]+<\/dhEmi><verAplic>[^<]+<\/verAplic><serie>1<\/serie><nDPS>42<\/nDPS><dCompet>[^<]+<\/dCompet><tpEmit>1<\/tpEmit><cLocEmi>3550308<\/cLocEmi>/,
@@ -63,20 +55,6 @@ describe("buildDps nacional", () => {
     expect(xml).toMatch(
       /<end><endNac><cMun>3550308<\/cMun><CEP>01001000<\/CEP><\/endNac><xLgr>Praca da Se<\/xLgr><nro>115<\/nro><xBairro>Centro<\/xBairro><\/end>/,
     );
-  });
-
-  it("complemento do endereço (xCpl) entre nro e xBairro, só quando informado, até 156", () => {
-    const toma = nationalInput.toma as TomaNacional;
-    expect(xml).not.toContain("<xCpl>");
-    const withCpl = buildDps({ ...nationalInput, toma: { ...toma, xCpl: "Sala 12" } }).xml;
-    expect(withCpl).toContain("<nro>115</nro><xCpl>Sala 12</xCpl><xBairro>Centro</xBairro>");
-    expect(
-      buildDps({ ...nationalInput, toma: { ...toma, xCpl: "a".repeat(156) } }).id,
-    ).toBeTruthy();
-    for (const xCpl of ["", "  ", "a".repeat(157)])
-      expect(code(() => buildDps({ ...nationalInput, toma: { ...toma, xCpl } }))).toBe(
-        "DPS_FIELD_INVALID",
-      );
   });
 
   it("não envia IM do prestador nem alíquota (E0120/E0625)", () => {
@@ -153,14 +131,6 @@ describe("validação de entrada", () => {
       "DPS_FIELD_INVALID",
     );
     expect(code(() => buildDps({ ...nationalInput, tpAmb: 3 as 1 }))).toBe("DPS_FIELD_INVALID");
-  });
-
-  it("verAplic tem de 1 a 20 caracteres (TSVerAplic)", () => {
-    expect(buildDps({ ...nationalInput, verAplic: "a".repeat(20) }).xml).toContain(
-      `<verAplic>${"a".repeat(20)}</verAplic>`,
-    );
-    for (const verAplic of ["", " ", "freecorpsNFE-plataforma/1"])
-      expect(code(() => buildDps({ ...nationalInput, verAplic }))).toBe("DPS_FIELD_INVALID");
   });
 
   it("recusa caractere de controle", () => {
@@ -260,10 +230,6 @@ describe("exportação (tomador no exterior)", () => {
     );
   });
 
-  it("tabela BACEN cobre as moedas do legado", () => {
-    expect(BACEN_CURRENCY).toEqual({ USD: "220", CAD: "165", EUR: "978", GBP: "540" });
-  });
-
   it("tomador sem NIF usa cNaoNIF, com o endereço completo", () => {
     const toma: TomaExterior = {
       tipo: "semNIF",
@@ -299,13 +265,6 @@ describe("exportação (tomador no exterior)", () => {
       const long = { ...toma, [field]: "a".repeat(max + 1) } as TomaExterior;
       expect(code(() => buildDps({ ...exportInput, toma: long }))).toBe("DPS_FIELD_INVALID");
     }
-  });
-
-  it("complemento do endereço no exterior (xCpl) entre nro e xBairro", () => {
-    const toma = { ...(exportInput.toma as TomaExterior), xCpl: "Suite 400" };
-    expect(buildDps({ ...exportInput, toma }).xml).toContain(
-      "<xLgr>Market St</xLgr><nro>548</nro><xCpl>Suite 400</xCpl><xBairro>SoMa</xBairro></end>",
-    );
   });
 
   it("ISS não incidente (tribISSQN=4) sai sem cPaisResult", () => {

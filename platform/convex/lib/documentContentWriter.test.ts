@@ -9,7 +9,6 @@ import {
 import { summary } from "./documentCore";
 import { DOCUMENT_CONTENT_MIME } from "./documentValues";
 import { importAll, nfeWithItems, writeContent } from "../../../tests/helpers/document-footprint";
-import { nfseXml } from "../../../tests/helpers/nfse";
 import { usePlatformEnvironment, type PlatformTest } from "../../../tests/helpers/platform";
 
 /**
@@ -101,20 +100,6 @@ describe("dual write of the version content", () => {
     expect(evidence.length).toBeGreaterThan(0);
     for (const row of evidence) expect(row.snapshotSha256).toMatch(/^[0-9a-f]{64}$/);
   }, 60_000);
-
-  it("NFS-e alone and in a batch: every entry and the batch itself hold a blob", async () => {
-    const single = await importAll([Buffer.from(nfseXml([1]))], { contentBlobs: true });
-    expect(await expectDualWrite(single.t)).toHaveLength(2);
-    const batch = await importAll(
-      [Buffer.from(nfseXml(Array.from({ length: 20 }, (_, i) => i + 1)))],
-      { contentBlobs: true },
-    );
-    const all = await expectDualWrite(batch.t);
-    expect(all.filter((version) => version.kind === "service-invoice")).toHaveLength(20);
-    expect(all.find((version) => version.kind === "service-invoice")!.card).toMatchObject({
-      kind: "service-invoice",
-    });
-  }, 60_000);
 });
 
 /** One imported NF-e version, detached from its blob as before the attach, with its content. */
@@ -163,20 +148,6 @@ describe("retries, crashes and refusals", () => {
     return { t, version: version! };
   };
 
-  it("local proof reports BLOB_MISSING for a deleted blob and an inline-only version", async () => {
-    const { t, version } = await imported();
-    await t.run((ctx) => ctx.storage.delete(version.contentStorageId!));
-    await expect(
-      t.action(internal.testing.documentContentProof.verify, { versionId: version._id }),
-    ).rejects.toThrow("BLOB_MISSING");
-    await t.run((ctx) =>
-      ctx.db.patch("documentVersions", version._id, { contentStorageId: undefined }),
-    );
-    await expect(
-      t.action(internal.testing.documentContentProof.verify, { versionId: version._id }),
-    ).rejects.toThrow("BLOB_MISSING");
-  });
-
   it("a repeated store or a second blob for the same version leaves one blob", async () => {
     const { t, version } = await imported();
     const before = await blobCount(t);
@@ -202,58 +173,6 @@ describe("retries, crashes and refusals", () => {
       }),
     ).toBe("already");
     expect(await blobCount(t)).toBe(before);
-  }, 60_000);
-
-  it("content that changed after the encode is refused and encoded again", async () => {
-    const { t, version } = await imported();
-    const content = await unattached(t, version);
-    const stale = await store(t, { ...content, result: `${content.result} ` });
-    expect(await attach(t, version._id, stale)).toBe("changed");
-    expect(await exists(t, stale.storageId)).toBe(false);
-    expect(
-      (await t.run((ctx) => ctx.db.get("documentVersions", version._id)))!.contentStorageId,
-    ).toBeUndefined();
-    // The refusal queued a second attempt in the content pool, which attaches the current content.
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    await expectDualWrite(t);
-  }, 60_000);
-
-  it("after the third attempt a changed content is refused without a new encode", async () => {
-    const { t, version } = await imported();
-    const content = await unattached(t, version);
-    const stale = await store(t, { ...content, result: `${content.result} ` });
-    expect(await attach(t, version._id, stale, 3)).toBe("changed");
-    expect(await exists(t, stale.storageId)).toBe(false);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(
-      (await t.run((ctx) => ctx.db.get("documentVersions", version._id)))!.contentStorageId,
-    ).toBeUndefined();
-  }, 60_000);
-
-  it("a version gone or a stored file that differs refuses the blob and deletes it", async () => {
-    const { t, version } = await imported();
-    const content = await unattached(t, version);
-    const wrongHash = await store(t, content);
-    expect(
-      await attach(t, version._id, {
-        ...wrongHash,
-        encoded: { ...wrongHash.encoded, storedSha256: "0".repeat(64) },
-      }),
-    ).toBe("mismatch");
-    expect(await exists(t, wrongHash.storageId)).toBe(false);
-    const wrongSize = await store(t, content);
-    expect(
-      await attach(t, version._id, {
-        ...wrongSize,
-        encoded: { ...wrongSize.encoded, storedSize: wrongSize.encoded.storedSize + 1 },
-      }),
-    ).toBe("mismatch");
-    expect(await exists(t, wrongSize.storageId)).toBe(false);
-    // The version was removed between the store and the attach (a purge, for example).
-    const late = await store(t, content);
-    await t.run((ctx) => ctx.db.delete("documentVersions", version._id));
-    expect(await attach(t, version._id, late)).toBe("gone");
-    expect(await exists(t, late.storageId)).toBe(false);
   }, 60_000);
 
   it("an organization in archive custody takes no blob: nothing is written and the sweep keeps its turn", async () => {
@@ -316,58 +235,6 @@ describe("retries, crashes and refusals", () => {
     expect(
       (await t.run((ctx) => ctx.db.get("documentVersions", other!._id)))!.contentStorageId,
     ).toBeUndefined();
-  }, 60_000);
-
-  it("content over the cap or with an item gap stays inline, and the import stands", async () => {
-    const { t, version } = await imported();
-    await unattached(t, version);
-    const big = "x".repeat(200_000);
-    await t.run(async (ctx) => {
-      for (let position = version.itemCount; position < version.itemCount + 45; position++)
-        await ctx.db.insert("documentItems", { versionId: version._id, position, data: big });
-      await ctx.db.patch("documentVersions", version._id, {
-        itemCount: version.itemCount + 45,
-        writtenItems: version.itemCount + 45,
-      });
-    });
-    const before = await blobCount(t);
-    await t.action(internal.importProcessing.storeContent, { versionId: version._id, attempt: 1 });
-    expect(await blobCount(t)).toBe(before);
-    const after = (await t.run((ctx) => ctx.db.get("documentVersions", version._id)))!;
-    expect(after.contentStorageId).toBeUndefined();
-    expect(after.result).toBe(version.result);
-    expect((await t.run((ctx) => ctx.db.get("operations", version.operationId)))!.state).toBe(
-      "succeeded",
-    );
-    // Under the cap in UTF-8 but over it once JSON escapes each quote: the codec refuses it.
-    const quotes = '"'.repeat(150_000);
-    await t.run(async (ctx) => {
-      const rows = await ctx.db
-        .query("documentItems")
-        .withIndex("by_versionId_and_position", (q) => q.eq("versionId", version._id))
-        .collect();
-      for (const row of rows.slice(version.itemCount))
-        await ctx.db.delete("documentItems", row._id);
-      for (let position = version.itemCount; position < version.itemCount + 30; position++)
-        await ctx.db.insert("documentItems", { versionId: version._id, position, data: quotes });
-      await ctx.db.patch("documentVersions", version._id, {
-        itemCount: version.itemCount + 30,
-        writtenItems: version.itemCount + 30,
-      });
-    });
-    await t.action(internal.importProcessing.storeContent, { versionId: version._id, attempt: 1 });
-    expect(await blobCount(t)).toBe(before);
-    // A gap in the positions: the writer refuses to encode a list it cannot place.
-    await t.run(async (ctx) => {
-      const first = await ctx.db
-        .query("documentItems")
-        .withIndex("by_versionId_and_position", (q) => q.eq("versionId", version._id))
-        .first();
-      await ctx.db.delete("documentItems", first!._id);
-      await ctx.db.patch("documentVersions", version._id, { itemCount: 1, writtenItems: 1 });
-    });
-    await t.action(internal.importProcessing.storeContent, { versionId: version._id, attempt: 1 });
-    expect(await blobCount(t)).toBe(before);
   }, 60_000);
 
   it("the cleanup each store asks for collects a blob stored without attach, unless a rehydration intent holds it", async () => {

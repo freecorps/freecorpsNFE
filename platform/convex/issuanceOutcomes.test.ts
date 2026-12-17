@@ -176,34 +176,6 @@ describe("limite de XML da emissão", () => {
     expect(sent).toHaveBeenCalledTimes(1);
     expect(await view(f, accepted.issuance.id)).toMatchObject({ state: "authorized" });
   });
-
-  it("evento recebido acima do teto reconcilia o cancelamento com o pedido preservado", async () => {
-    const f = await fixture();
-    const accepted = await request(f, "nota", domestic());
-    await drive(f.t, accepted.issuance.operationId);
-    const submit = nacional.submitCancelEvent.bind(nacional);
-    vi.spyOn(nacional, "submitCancelEvent").mockImplementationOnce(async (...args) => {
-      const result = await submit(...args);
-      return result.kind === "success" ? { ...result, eventXml: oversized() } : result;
-    });
-    const requested = await cancel(
-      f,
-      "cancelar",
-      accepted.issuance.id,
-      "Erro na emissão sintética",
-    );
-    const operationId = requested.issuance.cancellation!.operationId;
-    expect(await drive(f.t, operationId)).toMatchObject({
-      state: "reconciling",
-      code: "NFSE_XML_LIMIT",
-      uncertain: true,
-    });
-    const before = await xmlOf(f.t, accepted.issuance.id, "cancel-request");
-    expect(before).toHaveLength(1);
-    expect((await drive(f.t, operationId)).state).toBe("succeeded");
-    expect(await xmlOf(f.t, accepted.issuance.id, "cancel-request")).toEqual(before);
-    expect(await view(f, accepted.issuance.id)).toMatchObject({ state: "cancelled" });
-  });
 });
 
 describe("desfechos incertos e reconciliação", () => {

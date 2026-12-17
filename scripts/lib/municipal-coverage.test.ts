@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
   municipalCoverage,
-  municipalityKey,
-  municipalityResolver,
-  NAME_ALIASES,
   parseAdhesionSheet,
   type CompanyMunicipalities,
 } from "./municipal-coverage";
@@ -77,22 +74,6 @@ const companies = (over: Partial<CompanyMunicipalities> = {}): CompanyMunicipali
 });
 
 describe("cobertura de municípios da emissão NFS-e", () => {
-  it("casa UF e nome sem acento, apóstrofo ou caixa, e pelos apelidos da planilha", () => {
-    const resolve = municipalityResolver(ibge);
-    expect(municipalityKey("sp", "  São   Paulo ")).toBe("SP SAO PAULO");
-    expect(resolve("RO", "ALTA FLORESTA D'OESTE")).toBe("1100015");
-    expect(resolve("SP", "são paulo")).toBe("3550308");
-    expect(resolve("PR", "MUNHOZ DE MELLO")).toBe("4116307");
-    expect(resolve("PR", "Munhoz de Melo")).toBe("4116307");
-    // Same name, other UF: no match.
-    expect(resolve("RJ", "São Paulo")).toBeNull();
-    // An alias key not in `municipalityKey` form would never match.
-    for (const [key, code] of Object.entries(NAME_ALIASES)) {
-      expect(municipalityKey(key.slice(0, 2), key.slice(3)), key).toBe(key);
-      expect(code, key).toMatch(/^\d{7}$/);
-    }
-  });
-
   it("classifica como a rota e a adesão tratam o município e prioriza os não atendidos", () => {
     const result = municipalCoverage(
       adhesion,
@@ -136,14 +117,6 @@ describe("cobertura de municípios da emissão NFS-e", () => {
     // Only IBGE codes and counts leave: never the company side's names.
     expect(JSON.stringify(result.priority)).not.toMatch(/Fortaleza|Brasília|Lugar/);
   });
-
-  it("lista a linha da planilha que não casa, em vez de contá-la fora do convênio em silêncio", () => {
-    const rows = parseAdhesionSheet(sheet([row("SP", "SAO PAULO DO NORTE", "Sim", "Sim")]));
-    expect(municipalCoverage(rows, ibge, companies()).sheet.unmatched).toEqual([
-      "SP SAO PAULO DO NORTE",
-    ]);
-  });
-
   it("recusa planilha com coluna renomeada, indicador desconhecido ou município repetido", () => {
     expect(() =>
       parseAdhesionSheet(

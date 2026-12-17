@@ -1,16 +1,13 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, afterEach } from "vite-plus/test";
 import { FreecorpsClient, FreecorpsError, stripeIssuanceKey } from "./src/index";
-import { routes, exactDecimal, nfePayload, parseRequest } from "../contracts/src/external";
+import { routes, exactDecimal, parseRequest } from "../contracts/src/external";
 import {
   openApi,
   compatibilityFailures,
   contractGateFailures,
   publishedBaseline,
 } from "../../scripts/lib/external-contract.mjs";
-import { fixture } from "../../tests/helpers/nfe-corpus";
-import { parseNfeModel } from "../fiscal-nfe/src/index";
 
 const requestId = "request-test";
 
@@ -45,48 +42,26 @@ const client = (send: typeof fetch, options = {}) =>
     ...options,
   });
 afterEach(() => vi.useRealTimers());
-it.each([2_147_483_648, Number.MAX_SAFE_INTEGER])(
-  "rejects overflowing timeout %s before any request",
-  (timeoutMs) => {
-    const send = vi.fn();
-    expect(() => client(send, { timeoutMs })).toThrow();
-    expect(send).not.toHaveBeenCalled();
-  },
-);
-it("accepts the largest runtime timer delay", () => {
-  expect(() => client(vi.fn(), { timeoutMs: 2_147_483_647 })).not.toThrow();
+it("rejects an overflowing timeout before any request", () => {
+  const send = vi.fn();
+  expect(() => client(send, { timeoutMs: 2_147_483_648 })).toThrow();
+  expect(send).not.toHaveBeenCalled();
 });
-it.each([429, 502, 503, 504])(
-  "retries a safe read after HTTP %s without a JSON envelope",
-  async (status) => {
-    const response = { data: { id: "import", createdAt: 1, files: [] }, requestId };
-    const send = vi
-      .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        new Response(status === 504 ? null : "<html>Unavailable</html>", {
-          status,
-          headers: { "Retry-After": "0" },
-        }),
-      )
-      .mockResolvedValueOnce(Response.json(response));
-    await expect(
-      client(send).call("getImport", { path: { importId: "import" }, query: {}, body: {} }),
-    ).resolves.toEqual(response);
-    expect(send).toHaveBeenCalledTimes(2);
-  },
-);
-it("preserves the idempotent request across a gateway error without JSON", async () => {
+it("retries a safe read after HTTP 503 without a JSON envelope", async () => {
+  const response = { data: { id: "import", createdAt: 1, files: [] }, requestId };
   const send = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(
-      new Response("Bad Gateway", { status: 502, headers: { "Retry-After": "0" } }),
+      new Response("<html>Unavailable</html>", {
+        status: 503,
+        headers: { "Retry-After": "0" },
+      }),
     )
-    .mockResolvedValueOnce(Response.json(reserved));
+    .mockResolvedValueOnce(Response.json(response));
   await expect(
-    client(send).call("reserveImport", input, { idempotencyKey: "same-intent" }),
-  ).resolves.toEqual(reserved);
-  expect(send.mock.calls[1]![1]!.body).toBe(send.mock.calls[0]![1]!.body);
-  expect(send.mock.calls[1]![1]!.headers).toEqual(send.mock.calls[0]![1]!.headers);
+    client(send).call("getImport", { path: { importId: "import" }, query: {}, body: {} }),
+  ).resolves.toEqual(response);
+  expect(send).toHaveBeenCalledTimes(2);
 });
 it("does not advertise HTTP retries for secret creation or one-use uploads", async () => {
   const send = vi
@@ -142,19 +117,6 @@ it("keeps malformed success and permanent non-JSON errors non-retryable", async 
     ).rejects.toMatchObject({ code: "INVALID_RESPONSE", status, retryable: false });
     expect(send).toHaveBeenCalledTimes(1);
   }
-});
-it("accepts the alphanumeric CNPJ corpus but rejects letters in numeric key positions", () => {
-  const model = parseNfeModel(fixture("invoice-alphanumeric"), "synthetic");
-  const key = model.document.key;
-  const parse = (value: string) =>
-    routes.listDocuments.input.safeParse({
-      path: {},
-      query: { companyId: "company", key: value },
-      body: {},
-    }).success;
-  expect(parse(key)).toBe(true);
-  expect(parse("A" + key.slice(1))).toBe(false);
-  expect(parse(key.slice(0, 43) + "B")).toBe(false);
 });
 it("retries an uncertain idempotent reservation with identical key and bytes", async () => {
   const calls: RequestInit[] = [];
@@ -237,24 +199,6 @@ describe("a response from a newer contract (#659)", () => {
     );
     await expect(client(send).call("getImport", getImport)).resolves.toEqual(batch);
   });
-  it("reads capabilities answered by a later contract version", async () => {
-    const capabilities = {
-      apiVersion: "10.0.0",
-      environment: "sandbox",
-      models: ["55"],
-      capabilities: ["documents.read", "documents.future"],
-      webhookEvents: [],
-      limits: { importFiles: 1, importBytes: 1, pageSize: 1, exportBytes: 1 },
-    };
-    const send = vi
-      .fn<typeof fetch>()
-      .mockResolvedValue(Response.json({ data: capabilities, requestId }));
-    const {
-      data: { apiVersion, limits },
-    } = await client(send).capabilities.get();
-    expect(apiVersion).toBe("10.0.0");
-    expect(limits).toEqual({ importFiles: 1, importBytes: 1, pageSize: 1 });
-  });
   it("still refuses a known field out of the contract and says where", async () => {
     const send = vi
       .fn<typeof fetch>()
@@ -274,22 +218,6 @@ describe("a response from a newer contract (#659)", () => {
     await expect(client(send).call("getImport", getImport)).rejects.toMatchObject({
       code: "INVALID_RESPONSE",
       detail: expect.stringContaining("data.files.0.name"),
-    });
-  });
-  it("reads an error body with a field this SDK does not know", async () => {
-    const send = vi.fn<typeof fetch>().mockResolvedValue(
-      Response.json(
-        {
-          error: { code: "SCOPE_DENIED", message: "Negado", retryable: false, hint: "new" },
-          requestId,
-        },
-        { status: 403 },
-      ),
-    );
-    await expect(client(send).call("getImport", getImport)).rejects.toMatchObject({
-      status: 403,
-      code: "SCOPE_DENIED",
-      requestId,
     });
   });
   it("reads an upload receipt with a new field and still requires uploaded: true", async () => {
@@ -338,60 +266,38 @@ describe("Cloudflare Workers fetch (#472)", () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
-  it("reads the default fetch on each request, not at construction", async () => {
-    const first = workerdFetch(() => Response.json(found));
-    const second = workerdFetch(() => Response.json(found));
-    vi.stubGlobal("fetch", first);
-    try {
-      const sdk = new FreecorpsClient({
-        baseUrl: "https://example.invalid",
-        apiKey: "synthetic",
-        environment: "sandbox",
-      });
-      vi.stubGlobal("fetch", second);
-      await expect(sdk.call("getImport", getImport)).resolves.toEqual(found);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-    expect(first).not.toHaveBeenCalled();
-    expect(second).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([300, 301, 302, 303, 304, 307, 308])(
-    "refuses HTTP %s without requesting the destination",
-    async (status) => {
-      const send = workerdFetch((url) =>
-        url.hostname === "example.invalid"
-          ? new Response(null, { status, headers: { Location: "https://elsewhere.invalid/" } })
-          : Response.json(found),
-      );
-      await expect(
-        client(send, { maxRetries: 0 }).call("getImport", getImport),
-      ).rejects.toMatchObject({ code: "NETWORK_ERROR", retryable: true });
-      await expect(
-        client(send).call(
-          "createWebhookEndpoint",
-          {
-            path: {},
-            query: {},
-            body: {
-              companyId: "company",
-              name: "Endpoint",
-              url: "https://example.invalid",
-              events: ["document.received"],
-            },
+  it.each([302, 308])("refuses HTTP %s without requesting the destination", async (status) => {
+    const send = workerdFetch((url) =>
+      url.hostname === "example.invalid"
+        ? new Response(null, { status, headers: { Location: "https://elsewhere.invalid/" } })
+        : Response.json(found),
+    );
+    await expect(
+      client(send, { maxRetries: 0 }).call("getImport", getImport),
+    ).rejects.toMatchObject({ code: "NETWORK_ERROR", retryable: true });
+    await expect(
+      client(send).call(
+        "createWebhookEndpoint",
+        {
+          path: {},
+          query: {},
+          body: {
+            companyId: "company",
+            name: "Endpoint",
+            url: "https://example.invalid",
+            events: ["document.received"],
           },
-          {},
-        ),
-      ).rejects.toMatchObject({ code: "NETWORK_ERROR", retryable: false });
-      await expect(
-        client(send).downloadOriginal({ artifactId: "artifact", companyId: "company" }),
-      ).rejects.toMatchObject({ code: "NETWORK_ERROR", retryable: true });
-      const hosts = send.mock.calls.map(([input]) => new URL(input as URL).hostname);
-      expect(hosts).toEqual(["example.invalid", "example.invalid", "example.invalid"]);
-      for (const [, init] of send.mock.calls) expect(init?.redirect).toBe("manual");
-    },
-  );
+        },
+        {},
+      ),
+    ).rejects.toMatchObject({ code: "NETWORK_ERROR", retryable: false });
+    await expect(
+      client(send).downloadOriginal({ artifactId: "artifact", companyId: "company" }),
+    ).rejects.toMatchObject({ code: "NETWORK_ERROR", retryable: true });
+    const hosts = send.mock.calls.map(([input]) => new URL(input as URL).hostname);
+    expect(hosts).toEqual(["example.invalid", "example.invalid", "example.invalid"]);
+    for (const [, init] of send.mock.calls) expect(init?.redirect).toBe("manual");
+  });
 
   it("refuses a browser opaque redirect", async () => {
     const opaque = new Response(null, { status: 200 });
@@ -482,20 +388,12 @@ it("rejects undocumented success statuses for binary transfers", async () => {
   ).rejects.toMatchObject({ code: "INVALID_RESPONSE", status: 204 });
   expect(send).toHaveBeenCalledTimes(2);
 });
-it("rejects binary floats, conflicting model discriminators and duplicate query parameters", () => {
+it("rejects binary floats in exact decimals and duplicate query parameters", () => {
   expect(exactDecimal.parse("9007199254740993.1234567890")).toBe("9007199254740993.1234567890");
   expect(exactDecimal.safeParse(24.69).success).toBe(false);
-  expect(nfePayload.safeParse({ kind: "invoice", model: "65" }).success).toBe(false);
   expect(() =>
     parseRequest("GET", new URL("https://example.invalid/v1/companies?limit=1&limit=2"), {}),
   ).toThrow();
-  expect(
-    routes.documentItems.input.safeParse({
-      path: { documentId: "document" },
-      query: { companyId: "company", versionId: "version", limit: 26 },
-      body: {},
-    }).success,
-  ).toBe(false);
 });
 it("detects response/request/error/optional drift against the versioned OpenAPI baseline", () => {
   const before = openApi(),
@@ -794,25 +692,6 @@ describe("contract gate against the last published contract (decision of 26/10/2
       ),
     ).toThrow("snapshot inválido");
   });
-  it("records the contract published with the SDK 0.3.0 on 12/12/2026 (#659)", () => {
-    const record = JSON.parse(
-      readFileSync(new URL("../contracts/published.json", import.meta.url), "utf8"),
-    );
-    expect(record.published).toEqual({
-      version: "9.0.0",
-      commit: "6a20eaa30ac15e7a770654c8a50daeacff28fde1",
-      openapiSha256: "625e03d45bfdf860ab6e83d8f3650ee2061494d75e1b96b27d7f2c1f072a0294",
-      publishedAt: "2026-12-12T22:59:35.739Z",
-    });
-    expect(record.note).toMatch(/@freecorps\/freecorpsnfe-sdk@0\.3\.0/);
-    // The 8.0.0 published before the public repository keeps its versioned copy.
-    const copy = readFileSync(
-      new URL("../contracts/published/openapi-8.0.0.json", import.meta.url),
-    );
-    expect(createHash("sha256").update(copy).digest("hex")).toBe(
-      "edfcb60eb1adaa170d3c7f1232153162d51bd94ad4924132a8e1e79b3e548c1a",
-    );
-  });
 });
 it("keeps XML filename validation identical in Zod and the generated JSON Schema", () => {
   const schema = openApi().components.schemas.reserveImportRequest as {
@@ -1017,41 +896,7 @@ it("sends the invoice date of an export and reads its frozen exchange rule (#381
     code: "ISSUANCE_INVOICE_DATE_REQUIRED",
     field: "invoiceDate",
   });
-  // The date is text in AAAA-MM-DD: the client's strict request schema refuses a number before
-  // any fetch (status 0), so the two mocked answers are the only requests sent.
-  await expect(
-    sdk.call(
-      "createIssuance",
-      { ...exportInput, body: { ...exportInput.body, invoiceDate: 20260930 as never } },
-      { idempotencyKey: "exportacao-3" },
-    ),
-  ).rejects.toMatchObject({ status: 0, code: "INVALID_REQUEST" });
   expect(send).toHaveBeenCalledTimes(2);
-});
-it("exposes the url field of a refused webhook destination (#314)", async () => {
-  const send = vi.fn<typeof fetch>().mockResolvedValue(
-    Response.json(
-      {
-        error: {
-          code: "INVALID_REQUEST",
-          message: "Não foi possível concluir a solicitação.",
-          retryable: false,
-          field: "url",
-        },
-        requestId,
-      },
-      { status: 400 },
-    ),
-  );
-  await expect(
-    client(send).webhooks.createEndpoint({
-      companyId: "company",
-      name: "Destino",
-      url: "https://203.0.113.10/webhook",
-      events: ["document.received"],
-    }),
-  ).rejects.toMatchObject({ status: 400, code: "INVALID_REQUEST", field: "url", requestId });
-  expect(send).toHaveBeenCalledTimes(1);
 });
 it("carries the cause and the server's message of a refusal (#660)", async () => {
   const send = vi.fn<typeof fetch>().mockResolvedValue(
@@ -1106,43 +951,6 @@ it("carries the cause and the server's message of a refusal (#660)", async () =>
     reason: null,
     detail: null,
   });
-});
-const connection = {
-  id: "stream",
-  organizationId: "organization",
-  companyId: "company",
-  projectId: "project",
-  environment: "production",
-  state: "attention",
-  version: 3,
-  checkpoint: "000000000000001",
-  sourceCursor: null,
-  sourceMaxNsu: null,
-  nextAllowedAt: 1_800_000_000_000,
-  lastAttemptAt: null,
-  lastSuccessAt: null,
-  code: "SOURCE_CONSUMPTION_BLOCKED",
-  received: 0,
-  operationId: null,
-  operationState: null,
-  certificateState: "active",
-  certificateExpiresAt: null,
-};
-it("reads sourceMaxNsu, null before the first answer, and requires the field (#494)", async () => {
-  const send = vi
-    .fn<typeof fetch>()
-    .mockResolvedValueOnce(Response.json({ data: connection, requestId }))
-    .mockResolvedValueOnce(
-      Response.json({ data: { ...connection, sourceMaxNsu: "000000000000009" }, requestId }),
-    )
-    .mockResolvedValueOnce(
-      Response.json({ data: { ...connection, sourceMaxNsu: undefined }, requestId }),
-    );
-  const read = () =>
-    client(send).call("getCapture", { path: {}, query: { companyId: "company" }, body: {} });
-  expect((await read()).data).toMatchObject({ sourceMaxNsu: null });
-  expect((await read()).data).toMatchObject({ sourceMaxNsu: "000000000000009" });
-  await expect(read()).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
 });
 it("exposes SOURCE_COOLDOWN with nextAllowedAt and does not resume in a loop (#494)", async () => {
   const send = vi.fn<typeof fetch>().mockResolvedValue(

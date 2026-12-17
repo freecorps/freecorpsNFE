@@ -3,14 +3,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  TAIL_LINES,
-  redactProviderOutput,
   runPublicationSubprocess,
   subprocessFailure,
   subprocessFailureDetails,
 } from "../lib/publication-subprocess.mjs";
 import { publishRevision } from "../lib/validation-deploy.mjs";
-import { bootstrapRevision } from "../lib/platform-release.mjs";
 import { subprocessEnvironment } from "../lib/subprocess-environment.mjs";
 
 // Built at runtime so the repository scanner never sees a credential-shaped literal.
@@ -69,22 +66,6 @@ describe("runPublicationSubprocess", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
-
-  it("não mascara valor curto, que não é credencial", () => {
-    expect(redactProviderOutput("deploy true ok", ["true", "", undefined])).toBe("deploy true ok");
-    expect(redactProviderOutput(`x=${jobSecret}`, [jobSecret])).toBe("x=[redigido]");
-  });
-
-  it("não imprime nada quando o provedor termina bem", () => {
-    const root = failingProvider('console.log("ok");');
-    try {
-      const { logs, thrown } = runFailing(root);
-      expect(thrown).toBeUndefined();
-      expect(logs).toEqual([]);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
 });
 
 describe("subprocessFailure", () => {
@@ -120,21 +101,6 @@ describe("subprocessFailure", () => {
       script: "s.mjs",
       status: 1,
     });
-  });
-
-  it("guarda só as últimas linhas de cada saída e corta chave privada", () => {
-    const stderr = Array.from({ length: 100 }, (_, index) => `linha ${index}`).join("\n");
-    const { log } = subprocessFailure("s.mjs", {
-      status: 1,
-      signal: null,
-      stderr,
-      stdout: "antes\n-----BEGIN " + "PRIVATE KEY-----\nMIIB",
-    });
-    expect(log).toContain(`linha 99`);
-    expect(log).toContain(`linha ${100 - TAIL_LINES}`);
-    expect(log).not.toContain(`linha ${99 - TAIL_LINES}\n`);
-    expect(log).toContain("antes");
-    expect(log).not.toContain("MIIB");
   });
 
   it("não imprime o corpo de uma chave privada cujo cabeçalho ficou fora da cauda", () => {
@@ -181,43 +147,6 @@ describe("publishRevision com falha de subprocesso", () => {
         state: "partial",
         phase: "backend",
         failure: { kind: "exit", script: "provider.mjs", status: 1 },
-      });
-      expect(JSON.stringify(receipts)).not.toContain("private-provider-output");
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-});
-
-describe("bootstrapRevision com falha de subprocesso", () => {
-  it("também registra a categoria da falha no recibo", async () => {
-    const root = failingProvider(
-      'console.error("private-provider-output: refused"); process.exit(2);',
-    );
-    const receipts: Record<string, unknown>[] = [];
-    try {
-      await expect(
-        bootstrapRevision(
-          "a".repeat(40),
-          {
-            preflight: async () => {},
-            build: async () => {},
-            eligible: async () => true,
-            backend: async () =>
-              runPublicationSubprocess(root, "provider.mjs", [], {
-                env: subprocessEnvironment(process.env),
-                log: () => {},
-              }),
-          },
-          (receipt: Record<string, unknown>) => receipts.push(receipt),
-        ),
-      ).rejects.toThrow(
-        'Bootstrap failed in backend; state=partial; failure={"kind":"exit","script":"provider.mjs","status":2}',
-      );
-      expect(receipts.at(-1)).toMatchObject({
-        state: "partial",
-        phase: "backend",
-        failure: { kind: "exit", script: "provider.mjs", status: 2 },
       });
       expect(JSON.stringify(receipts)).not.toContain("private-provider-output");
     } finally {

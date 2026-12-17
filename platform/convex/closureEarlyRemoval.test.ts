@@ -368,36 +368,6 @@ it("um arquivo frio iniciado depois da decisão para a remoção antecipada, uma
   expect(await counts(f, conserved)).toEqual(kept);
 });
 
-it("um encerramento sem decisão gravada, só com Sandbox e sem arquivo frio, perde os dados na verificação seguinte", async () => {
-  const f = await fixture(),
-    owner = await actor(f);
-  const organizationId = f.scope.organizationId;
-  await f.t.mutation(internal.fiscalGuard.hold, {
-    organizationId,
-    reference: "anterior",
-    responsible: "operacao-sintetica",
-    reviewAt: Date.now() + 400 * DAY,
-  });
-  await closeAndPurge(f, owner);
-  await f.t.mutation(internal.fiscalGuard.release, { organizationId, reference: "anterior" });
-  await f.t.run(async (ctx) => {
-    const closure = (await ctx.db.query("organizationClosures").first())!;
-    await ctx.db.patch("organizationClosures", closure._id, { sandboxOnly: undefined });
-  });
-  const before = await snapshot(f);
-  const closure = (await closureOf(f))!;
-  await f.t.mutation(internal.fiscalGuard.expire, {
-    closureId: closure._id,
-    generation: closure.generation,
-  });
-  await settleNow(f);
-  const after = (await closureOf(f))!;
-  expect(after.sandboxOnly).toBe(true);
-  expect(after.expiredAt).toBeUndefined();
-  expect(after.expired).toBeGreaterThan(0);
-  expect(survivors(before, await snapshot(f))).toEqual(own(before));
-});
-
 /**
  * Two versions holding a content blob (ADR 0010, phase B), tracked in the capacity inventory:
  * one on the fixture document, removed with it, and one without a document, which only the

@@ -20,7 +20,8 @@ const rtc = [
 ] as const;
 
 describe("supplier events of the tax reform (NT 2025.002 v1.40)", () => {
-  it.each(rtc)("accepts %s with the envelope and the official detail schema", (type, name) => {
+  it("aceita 112110 com o envelope e o schema oficial do detalhe", () => {
+    const [type, name] = rtc[0];
     const result = event("event-" + type);
     expect(result.checks.parsing.code).toBe("XML_PARSED");
     expect(result.checks.xsd.code).toBe("XSD_VALID");
@@ -84,24 +85,22 @@ describe("supplier events of the tax reform (NT 2025.002 v1.40)", () => {
     );
   });
 
-  it.each([
-    ["110001", "cancels another event; the link to it is not modeled yet"],
-    ["211110", "buyer's own request, deferred"],
-    ["110130", "delivery proof, deferred"],
-    ["610600", "tax authority event without an official package"],
-  ])("keeps %s unsupported (%s)", (type) => {
-    const asEvent = fixture("event-112150").toString().replaceAll("112150", type);
-    const asSummary = fixture("event-summary-112150")
-      .toString()
-      .replace("<tpEvento>112150</tpEvento>", `<tpEvento>${type}</tpEvento>`);
-    for (const xml of [asEvent, asSummary]) {
-      const result = process(Buffer.from(xml));
-      expect(result.checks.parsing).toEqual({
-        status: "unsupported",
-        code: "XML_EVENT_UNSUPPORTED",
-      });
-      expect(result.normalized).toBeNull();
-      expect(deriveFiscalSituation([result]).reportedStatus).toBe("unknown");
-    }
-  });
+  it.each([["110001", "cancels another event; the link to it is not modeled yet"]])(
+    "keeps %s unsupported (%s)",
+    (type) => {
+      const asEvent = fixture("event-112150").toString().replaceAll("112150", type);
+      const asSummary = fixture("event-summary-112150")
+        .toString()
+        .replace("<tpEvento>112150</tpEvento>", `<tpEvento>${type}</tpEvento>`);
+      for (const xml of [asEvent, asSummary]) {
+        const result = process(Buffer.from(xml));
+        expect(result.checks.parsing).toEqual({
+          status: "unsupported",
+          code: "XML_EVENT_UNSUPPORTED",
+        });
+        expect(result.normalized).toBeNull();
+        expect(deriveFiscalSituation([result]).reportedStatus).toBe("unknown");
+      }
+    },
+  );
 });

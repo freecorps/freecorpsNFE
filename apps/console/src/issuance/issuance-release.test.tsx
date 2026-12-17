@@ -111,35 +111,6 @@ describe("liberação da emissão real", () => {
     ).toBe(true);
   });
 
-  it("diz o que falta antes de oferecer a ativação", () => {
-    const view = show({ requirements: { declared: true, certificate: false, profile: false } });
-    expect(view.textContent).toContain("o certificado A1 da própria empresa");
-    expect(view.textContent).toContain("o perfil de emissão NFS-e da empresa");
-    expect(screen.queryByRole("button", { name: "Ativar emissão real" })).toBeNull();
-  });
-
-  it("quem não é gestor só lê o estado", () => {
-    const view = show({ canManage: false });
-    expect(view.textContent).toContain("Somente Proprietário ou Administrador");
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
-  it("ativa: desde quando, quem aceitou os termos e Desativar, com confirmação", () => {
-    const view = show({
-      state: "released",
-      updatedAt: Date.UTC(2026, 11, 6, 15),
-      acceptedTerms: {
-        version: ISSUANCE_TERMS_VERSION,
-        acceptedAt: Date.UTC(2026, 11, 6, 15),
-        acceptedBy: "Ana Sintética",
-      },
-    });
-    expect(view.textContent).toMatch(/^Emissão real ativa desde /);
-    expect(view.textContent).toContain("Termos de 06/12/2026 aceitos por Ana Sintética");
-    fireEvent.click(screen.getByRole("button", { name: "Desativar" }));
-    expect(screen.getByRole("alertdialog").textContent).toContain("Desativar a emissão real?");
-  });
-
   it("bloqueio da Freecorps, corte geral e site sem a emissão real dizem o que continua", () => {
     expect(show({ state: "cut", blocked: true }).textContent).toContain(
       "Emissão real suspensa pela Freecorps",

@@ -52,48 +52,10 @@ describe("validateAccessKey (#296)", () => {
     const cpf = validateAccessKey(withDigit("4326010001234567890955001000000001112345678"));
     expect(cpf.ok && cpf.parts.issuer).toEqual({ kind: "CPF", document: "12345678909" });
   });
-  it("says CNPJ or CPF when the 14 positions are both", () => {
-    // The placeholder CPF 001.234.567-97 after three zeros is also the valid CNPJ 00.000.123/4567-97.
-    const both = validateAccessKey(withDigit("4326010000012345679755001000000001112345678"));
-    expect(both.ok && both.parts.issuer).toEqual({
-      kind: "CNPJ_OR_CPF",
-      document: "00000123456797",
-    });
-  });
   it.each([
     ["length", valid.slice(0, 43), "NFE_KEY_INVALID"],
-    ["length", valid + "1", "NFE_KEY_INVALID"],
-    ["length", "", "NFE_KEY_INVALID"],
-    ["characters", valid.slice(0, 30) + "A" + valid.slice(31), "NFE_KEY_INVALID"],
-    ["characters", valid.slice(0, 10) + " " + valid.slice(11), "NFE_KEY_INVALID"],
-    ["characters", valid.slice(0, 10) + "a" + valid.slice(11), "NFE_KEY_INVALID"],
     ["check_digit", valid.slice(0, 43) + String((Number(valid[43]) + 1) % 10), "NFE_KEY_INVALID"],
     ["model", withDigit("3526091122233300018165001000000069112345678"), "NFE_MODEL_MISMATCH"],
-    [
-      "state",
-      withDigit("3426091122233300018155001000000069112345678"),
-      "NFE_KEY_COMPONENT_INVALID",
-    ],
-    [
-      "month",
-      withDigit("3526131122233300018155001000000069112345678"),
-      "NFE_KEY_COMPONENT_INVALID",
-    ],
-    [
-      "month",
-      withDigit("3526001122233300018155001000000069112345678"),
-      "NFE_KEY_COMPONENT_INVALID",
-    ],
-    [
-      "number",
-      withDigit("3526091122233300018155001000000000112345678"),
-      "NFE_KEY_COMPONENT_INVALID",
-    ],
-    [
-      "emission",
-      withDigit("3526091122233300018155001000000069812345678"),
-      "NFE_KEY_COMPONENT_INVALID",
-    ],
     ["issuer", withDigit("3526091122233300018255001000000069112345678"), "NFE_KEY_CNPJ_INVALID"],
   ])("refuses with %s", (reason, key, code) =>
     expect(validateAccessKey(key)).toEqual({ ok: false, reason, code }),

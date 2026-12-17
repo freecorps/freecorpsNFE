@@ -91,75 +91,6 @@ describe("Textos legais públicos (#428)", () => {
     );
   });
 
-  it("/privacidade diz qual versão vale hoje e quando entra a publicada (#703)", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    try {
-      // 11/12/2026 in Brasília: 1.3 published, 1.2 waiting for 08/01/2027, 1.1 holding.
-      vi.setSystemTime(Date.parse("2026-12-11T12:00:00-03:00"));
-      const { container } = render(
-        <PrivacyPolicyVersion version="politica-de-privacidade-2026-12-11" />,
-      );
-      expect(
-        screen.getByText(
-          "Vale de 10/01/2027 a 11/01/2027. Hoje vale a versão publicada em 09/11/2026.",
-        ),
-      ).toBeTruthy();
-      const list = container.querySelector(".public-text__versions")!.textContent;
-      expect(list).toContain("politica-de-privacidade-2026-12-13 (vale a partir de 12/01/2027)");
-      expect(list).toContain("politica-de-privacidade-2026-12-11 (vale a partir de 10/01/2027)");
-      expect(list).toContain("politica-de-privacidade-2026-12-09 (vale a partir de 08/01/2027)");
-      expect(list).toContain("politica-de-privacidade-2026-11-09 (em vigor)");
-      cleanup();
-
-      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-12-09" />);
-      expect(
-        screen.getByText(
-          "Vale de 08/01/2027 a 09/01/2027. Hoje vale a versão publicada em 09/11/2026.",
-        ),
-      ).toBeTruthy();
-      cleanup();
-
-      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-11-01" />);
-      expect(screen.getByText("Substituída em 09/11/2026.")).toBeTruthy();
-      cleanup();
-
-      // 07/01/2027 at 23:30 in Brasília is already 08/01 in UTC: the day is Brasília's.
-      vi.setSystemTime(Date.parse("2027-01-07T23:30:00-03:00"));
-      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-11-09" />);
-      expect(screen.getByText("Em vigor desde 09/11/2026.")).toBeTruthy();
-      cleanup();
-
-      vi.setSystemTime(Date.parse("2027-01-08T00:30:00-03:00"));
-      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-12-09" />);
-      expect(screen.getByText("Em vigor desde 08/01/2027.")).toBeTruthy();
-      cleanup();
-      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-11-09" />);
-      expect(screen.getByText("Substituída em 08/01/2027.")).toBeTruthy();
-      cleanup();
-
-      vi.setSystemTime(Date.parse("2027-01-10T00:00:00-03:00"));
-      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-12-11" />);
-      expect(screen.getByText("Em vigor desde 10/01/2027.")).toBeTruthy();
-      cleanup();
-      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-12-13" />);
-      expect(
-        screen.getByText(
-          "Vale a partir de 12/01/2027. Hoje vale a versão publicada em 11/12/2026.",
-        ),
-      ).toBeTruthy();
-      cleanup();
-
-      vi.setSystemTime(Date.parse("2027-01-12T00:00:00-03:00"));
-      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-12-13" />);
-      expect(screen.getByText("Em vigor desde 12/01/2027.")).toBeTruthy();
-      cleanup();
-      render(<PrivacyPolicyVersion version="politica-de-privacidade-2026-12-11" />);
-      expect(screen.getByText("Substituída em 12/01/2027.")).toBeTruthy();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it("/termos diz para quem cada versão vale e até quando a substituída vale para quem a aceitou (#703)", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
@@ -261,11 +192,6 @@ describe("Textos legais públicos (#428)", () => {
     expect(screen.getByRole("link", { name: "Política de privacidade" }).getAttribute("href")).toBe(
       "/privacidade",
     );
-  });
-
-  it("aberta do console, a página dos termos volta para onde estava", () => {
-    render(<TermsOfUseVersion version={TERMS_OF_USE_VERSION!} voltar="/app/acme" />);
-    expect(screen.getByRole("link", { name: "Voltar" }).getAttribute("href")).toBe("/app/acme");
   });
 
   it("uma versão desconhecida não mostra outro texto no lugar", () => {

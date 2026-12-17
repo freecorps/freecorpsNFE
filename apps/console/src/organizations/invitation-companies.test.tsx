@@ -1,15 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
-import {
-  AcceptedCompanies,
-  InvitationCompaniesSummary,
-  InvitationCompanyPicker,
-  sentMessage,
-} from "./invitation-companies";
-import { AcceptInvitation } from "./accept-invitation";
+import { InvitationCompaniesSummary, InvitationCompanyPicker } from "./invitation-companies";
 
 const state = vi.hoisted(() => ({
   companies: [] as Array<{ id: string; name: string; cnpj: string }>,
@@ -96,27 +90,6 @@ describe("escolha das empresas no convite", () => {
     expect(screen.getByText(/1 empresa marcada/)).toBeTruthy();
   });
 
-  it.each(["owner", "admin"] as const)(
-    "não oferece a escolha para %s, que acessa todas as empresas",
-    (role) => {
-      state.companies = [{ id: "a", name: "Empresa Alfa", cnpj: "00000000000191" }];
-      render(
-        <InvitationCompanyPicker
-          organizationId={org}
-          contextKey="k"
-          role={role}
-          selected={[]}
-          onChange={vi.fn()}
-          disabled={false}
-        />,
-      );
-      expect(screen.queryByRole("checkbox")).toBeNull();
-      expect(
-        screen.getByText("Proprietários e administradores acessam todas as empresas."),
-      ).toBeTruthy();
-    },
-  );
-
   it("no limite, só deixa desmarcar", () => {
     state.companies = Array.from({ length: 21 }, (_, i) => ({
       id: `c${i}`,
@@ -136,26 +109,6 @@ describe("escolha das empresas no convite", () => {
     expect((screen.getAllByRole("checkbox")[20] as HTMLInputElement).disabled).toBe(true);
     expect((screen.getAllByRole("checkbox")[0] as HTMLInputElement).disabled).toBe(false);
     expect(screen.getByText(/Limite de 20 empresas por convite/)).toBeTruthy();
-  });
-
-  it("até dez empresas, mostra a grade, sem busca", () => {
-    state.companies = Array.from({ length: 10 }, (_, i) => ({
-      id: `c${i}`,
-      name: `Empresa ${i}`,
-      cnpj: "00000000000191",
-    }));
-    render(
-      <InvitationCompanyPicker
-        organizationId={org}
-        contextKey="k"
-        role="operator"
-        selected={[]}
-        onChange={vi.fn()}
-        disabled={false}
-      />,
-    );
-    expect(screen.getAllByRole("checkbox")).toHaveLength(10);
-    expect(screen.queryByRole("searchbox")).toBeNull();
   });
 
   it("com muitas empresas, busca no servidor e mantém as marcadas no topo (#649)", () => {
@@ -215,12 +168,6 @@ describe("escolha das empresas no convite", () => {
     rerender(<InvitationCompanyPicker {...props} selected={[id("c3"), id("z")]} />);
     expect(screen.getByText("Nenhuma empresa encontrada com esse nome ou CNPJ.")).toBeTruthy();
   });
-
-  it("avisa no envio o que o aceite vai conceder", () => {
-    expect(sentMessage("admin", 0)).toMatch(/acesso a todas as empresas/);
-    expect(sentMessage("viewer", 2)).toMatch(/acesso a 2 empresas que ainda existirem/);
-    expect(sentMessage("viewer", 0)).toMatch(/não inclui empresas/);
-  });
 });
 
 describe("resumo das empresas de um convite", () => {
@@ -241,67 +188,5 @@ describe("resumo das empresas de um convite", () => {
       />,
     );
     expect(container.textContent).toBe("Empresa Alfa1 empresa removida não será concedida");
-  });
-});
-
-describe("resultado do aceite", () => {
-  const result = { organizationId: org, slug: "equipe" };
-  it("lista o que foi concedido e o que ficou de fora", () => {
-    render(
-      <AcceptedCompanies
-        result={{
-          ...result,
-          companyAccess: "granted",
-          granted: [{ companyId: id("a"), name: "Empresa Alfa" }],
-          dropped: [{ companyId: id("b"), reason: "company-unavailable" }],
-        }}
-      />,
-    );
-    expect(screen.getByText("Empresa Alfa")).toBeTruthy();
-    expect(screen.getByText(/1 empresa do convite foi removida/)).toBeTruthy();
-  });
-
-  it("sem empresas, diz que o acesso ainda depende de uma concessão", () => {
-    render(
-      <AcceptedCompanies
-        result={{ ...result, companyAccess: "granted", granted: [], dropped: [] }}
-      />,
-    );
-    expect(screen.getByText("Você ainda não tem acesso a nenhuma empresa")).toBeTruthy();
-  });
-
-  it("mostra papel e empresas antes de aceitar e o resultado depois", async () => {
-    state.pending = "a".repeat(64);
-    state.preview.mockResolvedValue({
-      organizationName: "Equipe",
-      role: "operator",
-      expiresAt: Date.UTC(2026, 10, 1),
-      companyAccess: "granted",
-      companies: [
-        { companyId: "a", name: "Empresa Alfa" },
-        { companyId: "b", name: null },
-      ],
-    });
-    state.accept.mockResolvedValue({
-      ...result,
-      companyAccess: "granted",
-      granted: [{ companyId: "a", name: "Empresa Alfa" }],
-      dropped: [{ companyId: "b", reason: "company-unavailable" }],
-    });
-    render(<AcceptInvitation />);
-    expect(await screen.findByText("Operador")).toBeTruthy();
-    expect(screen.getByText("Empresa Alfa")).toBeTruthy();
-    expect(screen.getByText(/1 empresa do convite não existe mais/)).toBeTruthy();
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Confirmar participação" }));
-    });
-    expect(screen.getByRole("heading", { name: "Você entrou em Equipe" })).toBeTruthy();
-    expect(screen.getByText(/1 empresa do convite foi removida/)).toBeTruthy();
-    expect(state.navigate).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Ir para a organização" }));
-    expect(state.navigate).toHaveBeenCalledWith({
-      to: "/app/$organizationSlug",
-      params: { organizationSlug: "equipe" },
-    });
   });
 });

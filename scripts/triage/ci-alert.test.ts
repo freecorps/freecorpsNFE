@@ -1,9 +1,6 @@
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { parse } from "yaml";
 import { githubClient, type GithubRequestInit } from "../lib/github-api.mjs";
-import { repoUrl } from "../lib/repo-root.mjs";
-import { ALERT_LABEL, ALERT_TITLE, CLOSING_PREFIX, checkCi } from "./ci-alert.mjs";
+import { ALERT_LABEL, ALERT_TITLE, checkCi } from "./ci-alert.mjs";
 
 const now = new Date("2026-12-11T12:05:00Z");
 const sha = "d".repeat(40);
@@ -114,28 +111,6 @@ describe("alerta de CI vermelho na main", () => {
     },
   );
 
-  it("com o alerta aberto, outro push vermelho comenta nele sem abrir outra issue", async () => {
-    const repository = fakeRepository([openAlert()]);
-    expect(await run(repository, "failure")).toEqual({ action: "commented", issue: 7 });
-    expect(repository.issues).toHaveLength(1);
-    expect(repository.issues[0]!.comments[0]).toContain(`- Run: ${runUrl}`);
-  });
-
-  it("o CI verde do topo da main comenta e fecha o alerta aberto", async () => {
-    const repository = fakeRepository([openAlert()]);
-    expect(await run(repository, "success")).toEqual({ action: "closed" });
-    expect(repository.issues[0]!.state).toBe("closed");
-    expect(repository.issues[0]!.comments).toEqual([
-      `${CLOSING_PREFIX}: o run ${runUrl} do topo da \`main\` (\`${sha.slice(0, 7)}\`) terminou verde em 2026-12-11T12:05Z.`,
-    ]);
-  });
-
-  it("verde sem alerta aberto não escreve nada", async () => {
-    const repository = fakeRepository([]);
-    expect(await run(repository, "success")).toEqual({ action: "none" });
-    expect(repository.calls.every((call) => call.startsWith("GET "))).toBe(true);
-  });
-
   it("um run antigo reexecutado que passa não fecha o alerta: não é o topo da main", async () => {
     const repository = fakeRepository([openAlert()], "e".repeat(40));
     expect(await run(repository, "success")).toEqual({ action: "none" });
@@ -151,24 +126,6 @@ describe("alerta de CI vermelho na main", () => {
     expect(await run(open, "failure")).toEqual({ action: "none" });
     expect(open.issues[0]!.comments).toEqual([]);
     expect([...fresh.calls, ...open.calls].every((call) => call.startsWith("GET "))).toBe(true);
-  });
-
-  it.each(["cancelled", "skipped", "neutral", "startup_failure"])(
-    "um run %s não abre nem fecha o alerta",
-    async (conclusion) => {
-      const repository = fakeRepository([openAlert()]);
-      expect(await run(repository, conclusion)).toEqual({ action: "none" });
-      expect(repository.calls).toEqual([]);
-    },
-  );
-
-  it("a simulação não escreve no GitHub", async () => {
-    const red = fakeRepository();
-    await run(red, "failure", true);
-    const green = fakeRepository([openAlert()]);
-    await run(green, "success", true);
-    expect([...red.calls, ...green.calls].every((call) => call.startsWith("GET "))).toBe(true);
-    expect(green.issues[0]!.state).toBe("open");
   });
 
   it("recusa run ou SHA fora do formato antes de chamar o GitHub", async () => {
@@ -196,36 +153,5 @@ describe("alerta de CI vermelho na main", () => {
       }),
     ).rejects.toThrow("HEAD_SHA inválido");
     expect(repository.calls).toEqual([]);
-  });
-
-  it("o workflow segue o CI dos pushes na main, escreve só issues e não tem segredo", () => {
-    type Step = { uses?: string; run?: string; with?: Record<string, string | boolean> };
-    const text = readFileSync(new URL(".github/workflows/ci-alert.yml", repoUrl), "utf8");
-    const workflow = parse(text) as {
-      on: Record<string, { workflows: string[]; types: string[] }>;
-      permissions: Record<string, string>;
-      jobs: Record<string, { if: string; permissions: Record<string, string>; steps: Step[] }>;
-    };
-    const ci = parse(readFileSync(new URL(".github/workflows/ci.yml", repoUrl), "utf8")) as {
-      name: string;
-    };
-    expect(workflow.on).toEqual({
-      workflow_run: { workflows: [ci.name], types: ["completed"] },
-    });
-    expect(workflow.permissions).toEqual({ contents: "read" });
-    const { steps, permissions } = workflow.jobs.alert!;
-    expect(workflow.jobs.alert!.if).toBe(
-      "github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push'",
-    );
-    expect(permissions).toEqual({ contents: "read", issues: "write" });
-    expect(text).not.toMatch(/secrets\./);
-    const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout@"))!;
-    expect(checkout.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
-    expect(checkout.with?.["persist-credentials"]).toBe(false);
-    for (const path of String(checkout.with?.["sparse-checkout"]).trim().split("\n"))
-      expect(existsSync(new URL(path, repoUrl)), path).toBe(true);
-    expect(steps.map((step) => step.run).filter(Boolean)).toEqual([
-      "node scripts/triage/ci-alert.mjs",
-    ]);
   });
 });

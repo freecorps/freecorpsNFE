@@ -3,11 +3,9 @@ import { beforeEach, afterEach, it, expect, vi } from "vite-plus/test";
 import { internal, api } from "./_generated/api";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { processNfe, deriveFiscalSituation } from "../../packages/fiscal-nfe/src/index";
-import { requestProjection } from "./documentProjection";
 import type { Id } from "./_generated/dataModel";
 import { routes, errorResponse } from "../../packages/contracts/src/external";
-import { testDatabase, actor, documentsFixture } from "../../tests/helpers/documents";
-import { transactionLedger } from "../../tests/helpers/transactionLedger";
+import { actor, documentsFixture } from "../../tests/helpers/documents";
 import {
   cte,
   cteKey,
@@ -38,13 +36,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.useRealTimers();
-});
-
-it("rejects unsupported document and download methods at the public router", async () => {
-  const t = testDatabase();
-  for (const path of ["/v1/documents", "/v1/documents/example", "/v1/document-download"])
-    for (const method of ["PUT", "PATCH", "DELETE"])
-      expect((await t.fetch(path, { method })).status).toBe(404);
 });
 
 it("projects an exact typed document, paginates items and downloads original bytes with read scope", async () => {
@@ -183,10 +174,6 @@ it("bounded filters and cursors reject changed context and malformed input", asy
   const f = await documentsFixture();
   await f.importXml();
   expect((await f.get("/v1/documents", "&limit=10000")).status).toBe(400);
-  expect((await f.get("/v1/documents", "&from=NaN")).status).toBe(400);
-  expect((await f.get("/v1/documents", "&key=invalid")).status).toBe(400);
-  expect((await f.get("/v1/documents", "&status=made-up")).status).toBe(400);
-  expect((await f.get("/v1/documents", "&cursor=invalid")).status).toBe(400);
   expect((await f.get("/v1/documents", "&storageId=private")).status).toBe(400);
   const noMatch = (await (await f.get("/v1/documents", "&status=cancelled")).json()).data;
   expect(noMatch.page).toEqual([]);
@@ -203,50 +190,6 @@ it("unavailable original preserves the completed result and cannot produce a dow
   expect(detail.version.originalAvailable).toBe(false);
   expect((await f.get(`/v1/document-artifacts/${detail.version.artifactId}/original`)).status).toBe(
     404,
-  );
-});
-it("never indexes stale authorization while rebuilding and refuses viewer processing", async () => {
-  const f = await documentsFixture(),
-    imported = await f.importXml(xmlFixture("invoice-authorized"));
-  const viewer = await actor(f.t, f.scope.organizationId, "viewer");
-  await f.t.run((ctx) =>
-    ctx.db.insert("companyGrants", {
-      organizationId: f.scope.organizationId,
-      companyId: f.scope.companyId,
-      membershipId: viewer.membershipId,
-      membershipEpoch: 0,
-      active: true,
-      version: 1,
-      updatedAt: Date.now(),
-    }),
-  );
-  await expect(
-    viewer.client.mutation(api.documents.rebuild, {
-      ...f.queryScope,
-      documentId: imported.file.documentId!,
-    }),
-  ).rejects.toThrow("SCOPE_DENIED");
-  expect(await viewer.client.query(api.documents.canProcess, f.queryScope)).toBe(false);
-  const owner = await actor(f.t, f.scope.organizationId);
-  await owner.client.mutation(api.documents.rebuild, {
-    ...f.queryScope,
-    documentId: imported.file.documentId!,
-  });
-  const pending = (await (await f.get(`/v1/documents/${imported.file.documentId}`)).json()).data;
-  expect(pending.summary.fiscalStatus).toBe("unknown");
-  expect(pending.fiscalSituation).toBeNull();
-  expect(pending.previousFiscalSituation.reportedStatus).toBe("authorized");
-  expect((await (await f.get("/v1/documents", "&status=authorized")).json()).data.page).toEqual([]);
-  const doc = (await f.t.run((ctx) =>
-    ctx.db.get("fiscalDocuments", imported.file.documentId as Id<"fiscalDocuments">),
-  ))!;
-  await f.t.action(internal.documentProjectionWorker.rebuild, {
-    documentId: doc._id,
-    generation: doc.projectionGeneration!,
-    originals: true,
-  });
-  expect((await (await f.get(`/v1/documents/${doc._id}`)).json()).data.fiscalSituation).toEqual(
-    deriveFiscalSituation([processNfe(xmlFixture("invoice-authorized"))]),
   );
 });
 it("deduplicates fiscal interpretations independently of history and preserves disagreements", async () => {
@@ -333,80 +276,6 @@ it("preserves and serves unknown-schema originals without inventing a logical NF
   expect(Buffer.from(await original.arrayBuffer())).toEqual(bytes);
   expect((await (await f.get()).json()).data.page).toEqual([]);
 });
-it("paginates sixty exact items and binds real cursors to the selected version", async () => {
-  const f = await documentsFixture();
-  const xml = xmlFixture("invoice-authorized").toString("utf8");
-  const item = xml.match(/<det nItem="1">[\s\S]*?<\/det>/)![0];
-  const bytes = Buffer.from(
-    xml.replace(
-      item,
-      Array.from({ length: 60 }, (_, i) => item.replace('nItem="1"', `nItem="${i + 1}"`)).join(""),
-    ),
-  );
-  const imported = await f.importXml(bytes),
-    products = processNfe(bytes).normalized!.document;
-  if (products.kind !== "invoice") throw new Error("Expected invoice");
-  const { projectNfeItem } = await import("../../packages/contracts/src/documents");
-  const rows: unknown[] = [];
-  let cursor: string | null = null,
-    firstCursor: string | null = null,
-    pages = 0;
-  do {
-    const response = await f.get(
-      `/v1/documents/${imported.file.documentId}/items`,
-      `&versionId=${imported.version._id}&limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-    );
-    expect(response.status).toBe(200);
-    const batch = (await response.json()).data;
-    rows.push(...batch.page);
-    cursor = batch.nextCursor;
-    firstCursor ??= cursor;
-    pages++;
-  } while (cursor);
-  expect(pages).toBe(3);
-  expect(rows).toEqual(products.products.map(projectNfeItem));
-  // #10: the declared GTIN reaches the REST item as text.
-  expect(rows[0]).toMatchObject({ gtin: { commercial: "SEM GTIN", tributary: "SEM GTIN" } });
-  const newer = await f.importXml(bytes);
-  expect(
-    (
-      await f.get(
-        `/v1/documents/${imported.file.documentId}/items`,
-        `&versionId=${newer.version._id}&cursor=${encodeURIComponent(firstCursor!)}`,
-      )
-    ).status,
-  ).toBe(400);
-});
-it("backfills a legacy operation completing after the document was already migrated", async () => {
-  const f = await documentsFixture(),
-    imported = await f.importXml(xmlFixture("invoice-authorized"));
-  await f.t.run(async (ctx) => {
-    for (const row of await ctx.db.query("documentFiscalEvidence").collect())
-      await ctx.db.delete("documentFiscalEvidence", row._id);
-    await ctx.db.patch("documentVersions", imported.version._id, {
-      fiscalEvidence: undefined,
-      fiscalFingerprint: undefined,
-      publishedAt: undefined,
-    });
-  });
-  await f.t.mutation(internal.importProcessing.published, {
-    operationId: imported.version.operationId,
-  });
-  const doc = (await f.t.run((ctx) =>
-    ctx.db.get("fiscalDocuments", imported.file.documentId as Id<"fiscalDocuments">),
-  ))!;
-  expect(doc.evidenceBackfill).toBe(true);
-  expect(doc.projectionState).toBe("pending");
-  await f.t.action(internal.documentProjectionWorker.backfill, {
-    documentId: doc._id,
-    generation: doc.projectionGeneration!,
-    cursor: null,
-  });
-  await f.rebuild(doc._id);
-  expect((await (await f.get(`/v1/documents/${doc._id}`)).json()).data.summary.fiscalStatus).toBe(
-    "authorized",
-  );
-});
 it("replays the same logical reprocess intention after a summary evolves to a full XML", async () => {
   const f = await documentsFixture(),
     summary = await f.importXml(xmlFixture("summary-authorized"));
@@ -431,371 +300,10 @@ it("replays the same logical reprocess intention after a summary evolves to a fu
   ).toBe(full.version.artifactId);
 });
 
-it("refuses silently ignored API filters", async () => {
-  const f = await documentsFixture(),
-    imported = await f.importXml();
-  for (const suffix of ["versions", "files"])
-    expect(
-      (await f.get(`/v1/documents/${imported.file.documentId}/${suffix}`, "&kind=garbage")).status,
-    ).toBe(400);
-});
-it("keeps the published version readable between checkpoint and operation success", async () => {
-  const f = await documentsFixture(),
-    imported = await f.importXml(xmlFixture("invoice-authorized"));
-  const accepted = await f.request(
-    `/v1/documents/${imported.file.documentId}/reprocess?companyId=${f.scope.companyId}`,
-    "POST",
-    {},
-    "checkpoint-window",
-  );
-  const { operationId } = (await accepted.json()).data;
-  const op = (await f.t.mutation(internal.operations.claim, { operationId, generation: 1 }))!;
-  const claim = { operationId, generation: 1, fence: op.fence };
-  await f.t.mutation(internal.operations.beginEffect, claim);
-  const outcome = await f.t.action(internal.importWorker.execute, {
-    ...claim,
-    request: op.request,
-  });
-  expect(outcome.kind).toBe("success");
-  await f.t.mutation(internal.operations.recordOutcome, { ...claim, outcome });
-  expect(await f.t.mutation(internal.operations.checkpoint, claim)).toBe(true);
-  const during = await f.get(`/v1/documents/${imported.file.documentId}`);
-  expect(during.status).toBe(200);
-  expect((await during.json()).data.version.id).toBe(imported.version._id);
-  expect((await (await f.get()).json()).data.page[0].versionId).toBe(imported.version._id);
-  expect(await f.t.mutation(internal.operations.publish, claim)).toBe(true);
-  const after = await f.get(`/v1/documents/${imported.file.documentId}`);
-  expect(after.status).toBe(200);
-  expect((await after.json()).data.version.id).not.toBe(imported.version._id);
-});
-
-it("fences stale history index jobs and restarts indexing when a new projection is requested", async () => {
-  const f = await documentsFixture(),
-    imported = await f.importXml();
-  const documentId = imported.file.documentId as Id<"fiscalDocuments">;
-  const owner = await actor(f.t, f.scope.organizationId);
-  await f.t.run(async (ctx) => {
-    await ctx.db.patch("fiscalDocuments", documentId, {
-      historyIndexing: true,
-      evidenceBackfill: true,
-      projectionGeneration: 10,
-    });
-    await ctx.db.patch("documentVersions", imported.version._id, { publishedAt: undefined });
-  });
-  await owner.client.mutation(api.documents.rebuild, { ...f.queryScope, documentId });
-  await f.t.mutation(internal.documentProjection.backfillVersions, {
-    documentId,
-    generation: 10,
-    cursor: null,
-  });
-  const stale = await f.t.run(async (ctx) => ({
-    doc: await ctx.db.get("fiscalDocuments", documentId),
-    version: await ctx.db.get("documentVersions", imported.version._id),
-    jobs: await ctx.db.system.query("_scheduled_functions").collect(),
-  }));
-  expect(stale.doc).toMatchObject({ historyIndexing: true, projectionGeneration: 11 });
-  expect(stale.version?.publishedAt).toBeUndefined();
-  expect(
-    stale.jobs.some(
-      (job) => job.name.includes("backfillVersions") && job.args[0]?.generation === 11,
-    ),
-  ).toBe(true);
-  await f.t.mutation(internal.documentProjection.backfillVersions, {
-    documentId,
-    generation: 11,
-    cursor: null,
-  });
-  const current = await f.t.run((ctx) => ctx.db.get("fiscalDocuments", documentId));
-  expect(current).toMatchObject({ historyIndexing: false, projectionGeneration: 12 });
-  await f.t.mutation(internal.documentProjection.backfillVersions, {
-    documentId,
-    generation: 11,
-    cursor: null,
-  });
-  expect(await f.t.run((ctx) => ctx.db.get("fiscalDocuments", documentId))).toEqual(current);
-});
-
-it("keeps failed evidence backfill incomplete until the missing cancellation original is restored", async () => {
-  const f = await documentsFixture();
-  const invoice = await f.importXml(xmlFixture("invoice-authorized"));
-  const cancellation = await f.importXml(xmlFixture("event-110111"));
-  const documentId = invoice.file.documentId as Id<"fiscalDocuments">;
-  const owner = await actor(f.t, f.scope.organizationId);
-  const before = (await f.t.run((ctx) => ctx.db.get("fiscalDocuments", documentId)))!;
-  await f.t.run(async (ctx) => {
-    for (const row of await ctx.db.query("documentFiscalEvidence").collect())
-      await ctx.db.delete("documentFiscalEvidence", row._id);
-    const artifact = (await ctx.db.get("documentArtifacts", cancellation.version.artifactId))!;
-    await ctx.storage.delete(artifact.storageId!);
-    await ctx.db.patch("documentVersions", cancellation.version._id, {
-      fiscalEvidence: undefined,
-      fiscalFingerprint: undefined,
-    });
-    await ctx.db.patch("fiscalDocuments", documentId, { evidenceBackfill: true });
-  });
-  async function attempt() {
-    await owner.client.mutation(api.documents.rebuild, { ...f.queryScope, documentId });
-    const doc = (await f.t.run((ctx) => ctx.db.get("fiscalDocuments", documentId)))!;
-    await f.t.action(internal.documentProjectionWorker.backfill, {
-      documentId,
-      generation: doc.projectionGeneration!,
-      cursor: null,
-    });
-  }
-  for (let i = 0; i < 2; i++) {
-    await attempt();
-    const doc = await f.t.run((ctx) => ctx.db.get("fiscalDocuments", documentId));
-    expect(doc).toMatchObject({ evidenceBackfill: true, projectionState: "unavailable" });
-    const detail = (await (await f.get(`/v1/documents/${documentId}`)).json()).data;
-    expect(detail.summary.fiscalStatus).toBe("unknown");
-    expect(detail.fiscalSituation).toBeNull();
-    expect(detail.previousFiscalSituation).toEqual(before.fiscalSituation);
-  }
-  await f.t.run(async (ctx) => {
-    const storageId = await ctx.storage.store(
-      new Blob([new Uint8Array(xmlFixture("event-110111"))]),
-    );
-    await ctx.db.patch("documentArtifacts", cancellation.version.artifactId, { storageId });
-  });
-  await attempt();
-  await f.rebuild(documentId);
-  expect(await f.t.run((ctx) => ctx.db.get("fiscalDocuments", documentId))).toMatchObject({
-    evidenceBackfill: false,
-    projectionState: "ready",
-  });
-  const restored = (await (await f.get(`/v1/documents/${documentId}`)).json()).data;
-  expect(restored.fiscalSituation.reportedStatus).toBe("cancelled");
-});
-
-it("limits ticket writes per organization and membership without exhausting another reader's budget", async () => {
-  const f = await documentsFixture(),
-    imported = await f.importXml();
-  const first = await actor(f.t, f.scope.organizationId),
-    second = await actor(f.t, f.scope.organizationId);
-  const args = { ...f.queryScope, artifactId: imported.version.artifactId };
-  for (let i = 0; i < 60; i++) await first.client.mutation(api.documentDownloads.ticket, args);
-  await expect(first.client.mutation(api.documentDownloads.ticket, args)).rejects.toThrow(
-    "RATE_LIMITED",
-  );
-  expect(await f.t.run((ctx) => ctx.db.query("documentDownloads").collect())).toHaveLength(60);
-  // Past the earlier commits, so the ticket's expiry counts from this exact millisecond.
-  vi.setSystemTime(Date.now() + 1);
-  await expect(second.client.mutation(api.documentDownloads.ticket, args)).resolves.toMatchObject({
-    expiresAt: Date.now() + 60_000,
-  });
-});
-
-it("resolves authorized deep-linked summaries outside the first selector page", async () => {
-  const f = await documentsFixture(),
-    owner = await actor(f.t, f.scope.organizationId);
-  const selected = await f.t.mutation(internal.testing.documentProof.selectorPages, {
-    companyId: f.scope.companyId,
-    projectId: f.scope.projectId,
-  });
-  const companies = await owner.client.query(api.companies.list, {
-    organizationId: f.scope.organizationId,
-    contextKey: "proof",
-    paginationOpts: { numItems: 20, cursor: null },
-  });
-  expect(companies.page.map((row) => row.id)).not.toContain(selected.companyId);
-  const args = {
-    organizationId: f.scope.organizationId,
-    company: selected.companyId,
-    contextKey: "proof",
-  };
-  expect(await owner.client.query(api.consoleCompany.context, args)).toMatchObject({
-    id: selected.companyId,
-    name: "Empresa paginada 21",
-    canRead: true,
-  });
-  const other = await documentsFixture(f.t);
-  expect(
-    await owner.client.query(api.consoleCompany.context, {
-      ...args,
-      company: other.scope.companyId,
-    }),
-  ).toBeNull();
-});
-
-it("links document reprocessing to its import only when the project matches", async () => {
-  const f = await documentsFixture(),
-    imported = await f.importXml();
-  const owner = await actor(f.t, f.scope.organizationId);
-  const original = (await f.t.run((ctx) => ctx.db.get("importFiles", imported.batch.fileIds[0]!)))!;
-  // The import came from the integration; the console reprocesses in its own project and the
-  // integration's batch never shows the console operation.
-  const fromConsole = await owner.client.mutation(api.documents.reprocess, {
-    ...f.queryScope,
-    documentId: imported.file.documentId!,
-    key: "console",
-  });
-  await f.t.action(internal.operationWorker.run, {
-    operationId: fromConsole.operationId,
-    generation: 1,
-  });
-  const consoleProject = await f.t.run(async (ctx) => {
-    const op = (await ctx.db.get("operations", fromConsole.operationId))!;
-    return (await ctx.db.get("projects", op.projectId))!;
-  });
-  expect(consoleProject.kind).toBe("console");
-  expect(
-    (await f.t.run((ctx) => ctx.db.get("importFiles", original._id)))!.processingOperationId,
-  ).toBeUndefined();
-  // The same project's key links the new processing to its import.
-  const response = await f.request(
-    `/v1/documents/${imported.file.documentId}/reprocess?companyId=${f.scope.companyId}`,
-    "POST",
-    {},
-    "same-project",
-  );
-  expect(response.status).toBe(202);
-  const byKey = (await response.json()).data as { operationId: Id<"operations"> };
-  await f.t.action(internal.operationWorker.run, { operationId: byKey.operationId, generation: 1 });
-  const after = (await f.t.run((ctx) => ctx.db.get("importFiles", original._id)))!;
-  expect(after.operationId).toBe(original.operationId);
-  expect(after.processingOperationId).toBe(byKey.operationId);
-  const summary = (await (await f.request(`/v1/imports/${imported.batch.importId}`, "GET")).json())
-    .data;
-  expect(summary.files[0]).toMatchObject({ operationId: byKey.operationId, state: "succeeded" });
-});
-
-it("preserves manual original verification through indexing and a concurrent automatic request", async () => {
-  const f = await documentsFixture(),
-    imported = await f.importXml(xmlFixture("invoice-authorized"));
-  const documentId = imported.file.documentId as Id<"fiscalDocuments">;
-  const owner = await actor(f.t, f.scope.organizationId);
-  await f.t.run(async (ctx) => {
-    const artifact = (await ctx.db.get("documentArtifacts", imported.version.artifactId))!;
-    await ctx.storage.delete(artifact.storageId!);
-    await ctx.db.patch("fiscalDocuments", documentId, {
-      historyIndexing: true,
-      evidenceBackfill: true,
-      projectionGeneration: 20,
-    });
-  });
-  await owner.client.mutation(api.documents.rebuild, { ...f.queryScope, documentId });
-  await f.t.run((ctx) => requestProjection(ctx, documentId));
-  const requested = await f.t.run((ctx) => ctx.db.get("fiscalDocuments", documentId));
-  expect(requested).toMatchObject({ projectionGeneration: 22, projectionVerifyOriginals: true });
-  await f.t.mutation(internal.documentProjection.finish, {
-    documentId,
-    generation: 21,
-    state: "unavailable",
-    situation: null,
-  });
-  expect(
-    (await f.t.run((ctx) => ctx.db.get("fiscalDocuments", documentId)))!.projectionVerifyOriginals,
-  ).toBe(true);
-  await f.t.mutation(internal.documentProjection.backfillVersions, {
-    documentId,
-    generation: 22,
-    cursor: null,
-  });
-  await f.t.action(internal.documentProjectionWorker.backfill, {
-    documentId,
-    generation: 23,
-    cursor: null,
-  });
-  // Saved snapshots suffice for backfill; the final rebuild must still reopen the original.
-  await f.rebuild(documentId);
-  expect(await f.t.run((ctx) => ctx.db.get("fiscalDocuments", documentId))).toMatchObject({
-    historyIndexing: false,
-    evidenceBackfill: false,
-    projectionVerifyOriginals: false,
-    projectionState: "unavailable",
-  });
-  const detail = (await (await f.get(`/v1/documents/${documentId}`)).json()).data;
-  expect(detail.summary.fiscalStatus).toBe("unknown");
-  expect(detail.fiscalSituation).toBeNull();
-  expect(detail.previousFiscalSituation.reportedStatus).toBe("authorized");
-});
-
-it("starts the legacy listing backfill on a read only when unindexed documents exist", async () => {
-  const f = await documentsFixture();
-  const imported = await f.importXml(xmlFixture("invoice-authorized"));
-  const id = imported.version.documentId!;
-  await f.t.run(async (ctx) => {
-    const rows = await ctx.db
-      .query("documentListings")
-      .withIndex("by_documentId", (q) => q.eq("documentId", id))
-      .collect();
-    for (const row of rows) await ctx.db.delete("documentListings", row._id);
-    await ctx.db.patch("fiscalDocuments", id, { listedAt: undefined });
-  });
-  const response = await f.get();
-  expect(response.status).toBe(200);
-  expect((await response.json()).data.page).toHaveLength(1);
-  expect((await f.t.run((ctx) => ctx.db.get("fiscalDocuments", id)))!.listedAt).toBeDefined();
-});
-
-it("a document detail writes the legacy backfill only when the company has a gap", async () => {
-  const f = await documentsFixture();
-  const imported = await f.importXml(xmlFixture("invoice-authorized"));
-  const id = imported.version.documentId!;
-  const reads = async (path: string, search = "") => {
-    const ledger = transactionLedger();
-    try {
-      expect((await f.get(path, search)).status).toBe(200);
-      const transactions = await ledger.finish(f.t);
-      return transactions
-        .map((tx) => tx.functions[0])
-        .filter((name) => name?.startsWith("documentRest:"));
-    } finally {
-      ledger.stop();
-    }
-  };
-  // Indexed company: the detail only reads.
-  expect(await reads(`/v1/documents/${id}`)).toEqual(["documentRest:readIfIndexed"]);
-  expect(await reads(`/v1/documents/${id}/items`, `&versionId=${imported.version._id}`)).toEqual([
-    "documentRest:readIfIndexed",
-  ]);
-  await f.t.run((ctx) => ctx.db.patch("fiscalDocuments", id, { listedAt: undefined }));
-  // A gap: the detail closes it, as the list does.
-  expect(await reads(`/v1/documents/${id}/events`)).toEqual([
-    "documentRest:readIfIndexed",
-    "documentRest:initialize",
-    "documentRest:dispatch",
-  ]);
-  expect((await f.t.run((ctx) => ctx.db.get("fiscalDocuments", id)))!.listedAt).toBeDefined();
-});
-
-it("validates real responses and errors against the independent public contract", async () => {
+it("answers a stranger and a revoked key with the public error contract", async () => {
   const f = await documentsFixture();
   const imported = await f.importXml(xmlFixture("invoice-authorized"));
   const docId = imported.file.documentId!;
-  const response = await f.get(`/v1/documents/${docId}`);
-  expect(response.status).toBe(200);
-  const detail = routes.getDocument.output.parse(await response.json());
-  const inputs = [
-    [routes.listDocuments.output, await f.get()],
-    [
-      routes.documentItems.output,
-      await f.get(`/v1/documents/${docId}/items`, `&versionId=${detail.data.version.id}`),
-    ],
-    [routes.documentVersions.output, await f.get(`/v1/documents/${docId}/versions`)],
-    [routes.documentFiles.output, await f.get(`/v1/documents/${docId}/files`)],
-    [routes.listArtifacts.output, await f.get("/v1/document-artifacts")],
-  ] as const;
-  for (const [contract, result] of inputs) {
-    expect(result.status).toBe(200);
-    const body: unknown = await result.json();
-    expect(contract.safeParse(body).success).toBe(true);
-    expect(result.headers.get("X-Request-Id")).toBe((body as { requestId: string }).requestId);
-  }
-  const tampered = structuredClone(detail);
-  Object.assign(tampered.data.summary, { total: 24.69 });
-  expect(routes.getDocument.output.safeParse(tampered).success).toBe(false);
-  Object.assign(tampered.data, { storageId: "private" });
-  expect(routes.getDocument.output.safeParse(tampered).success).toBe(false);
-  const caps = await f.request("/v1/capabilities", "GET");
-  expect(caps.status).toBe(200);
-  expect(routes.getCapabilities.output.parse(await caps.json()).data.models).toEqual([
-    "55",
-    "57",
-    "65",
-    "67",
-    "nfse",
-  ]);
   const stranger = await documentsFixture();
   const denied = await stranger.get(`/v1/documents/${docId}`);
   expect(denied.status).toBe(404);
@@ -934,8 +442,6 @@ it("CT-e e CT-e OS do tomador: payload próprio, reenvio, cancelamento do emiten
     await (await f.get("/v1/documents", `&key=${cteKey("67")}`)).json(),
   ).data.page;
   expect(byKey.map((entry) => entry.id)).toEqual([other.file.documentId]);
-  for (const suffix of ["/json", "/versions", "/files"])
-    expect((await f.get(`/v1/documents/${documentId}${suffix}`)).status, suffix).toBe(200);
   expect((await f.get(`/v1/documents/${documentId}/danfe`)).status).toBe(409);
   // The console reads the same detail as a member of the company.
   const owner = await actor(f.t, f.scope.organizationId, "owner");

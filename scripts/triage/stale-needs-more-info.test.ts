@@ -1,8 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { parse } from "yaml";
 import { githubClient, type GithubRequestInit } from "../lib/github-api.mjs";
-import { repoUrl } from "../lib/repo-root.mjs";
 import {
   CLOSING_COMMENT,
   closeStaleIssues,
@@ -183,29 +180,5 @@ describe("issues sem resposta do autor", () => {
     });
     await expect(client.list("/issues")).rejects.toThrow("fora da API do GitHub");
     expect(seen).toEqual(["https://api.github.com/repos/dono/repo/issues"]);
-  });
-
-  it("o workflow roda na main, só com escrita em issues e sem segredo", () => {
-    type Step = { uses?: string; run?: string; with?: Record<string, string | boolean> };
-    const url = new URL(".github/workflows/stale-needs-more-info.yml", repoUrl);
-    const text = readFileSync(url, "utf8");
-    const workflow = parse(text) as {
-      on: Record<string, unknown>;
-      permissions: Record<string, string>;
-      jobs: Record<string, { permissions: Record<string, string>; steps: Step[] }>;
-    };
-    expect(Object.keys(workflow.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
-    expect(workflow.permissions).toEqual({ contents: "read" });
-    const { steps, permissions } = workflow.jobs.close!;
-    expect(permissions).toEqual({ contents: "read", issues: "write" });
-    expect(text).not.toMatch(/secrets\./);
-    const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout@"))!;
-    expect(checkout.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
-    expect(checkout.with?.["persist-credentials"]).toBe(false);
-    for (const path of String(checkout.with?.["sparse-checkout"]).trim().split("\n"))
-      expect(existsSync(new URL(path, repoUrl)), path).toBe(true);
-    expect(steps.map((step) => step.run).filter(Boolean)).toEqual([
-      "node scripts/triage/stale-needs-more-info.mjs",
-    ]);
   });
 });

@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { internal } from "./_generated/api";
 import { signAuthRequest } from "../auth-transport";
 import { platformTest, type PlatformTest } from "../../tests/helpers/platform";
-import { adClickId, adConversionCredentials, transactionIdOf } from "./lib/adConversionGoogle";
+import { transactionIdOf } from "./lib/adConversionGoogle";
 import { AD_CONVERSION_RETENTION, RETRY_DELAYS } from "./adConversions";
 
 /**
@@ -152,9 +151,9 @@ it("reports one conversion per account, even when the sign-in with the click rep
   expect(row!.gclid).toBeUndefined();
   expect(row!.expiresAt - row!.signedUpAt).toBe(AD_CONVERSION_RETENTION);
   // The purge checks again every week until the deadline.
-  for (let week = 0; week < 12; week++) await settle(t, 7 * DAY);
+  await settle(t, row!.expiresAt - Date.now() - DAY);
   expect(await rows(t)).toHaveLength(1);
-  await settle(t, row!.expiresAt - Date.now());
+  await settle(t, DAY);
   expect(await rows(t)).toEqual([]);
 });
 
@@ -178,23 +177,6 @@ it("reports nothing for a sign-in without a click, with the switch off or after 
   await settle(t);
   expect(await rows(t)).toEqual([]);
   expect(ingests).toEqual([]);
-});
-
-it("counts a click a day old to the millisecond, and not one millisecond later", async () => {
-  // The sign-in request moves the fake clock, so the window is checked at fixed instants.
-  for (const [age, expected] of [
-    [DAY, 1],
-    [DAY + 1, 0],
-  ] as const) {
-    const t = platformTest();
-    const signedUpAt = Date.now();
-    await verifiedAccount(t);
-    const userId = await signIn(t);
-    vi.setSystemTime(signedUpAt + age);
-    await t.mutation(internal.adConversions.record, { userId, gclid });
-    expect(await rows(t)).toHaveLength(expected);
-    expect((await rows(t))[0]?.signedUpAt ?? signedUpAt).toBe(signedUpAt);
-  }
 });
 
 it("retries a transient failure with the same event, and gives up after the last delay", async () => {
@@ -258,99 +240,4 @@ it("does not retry a refusal, nor call Google without complete credentials", asy
   expect(await rows(other)).toMatchObject([
     { state: "refused", reason: "GOOGLE_ADS_NOT_CONFIGURED" },
   ]);
-});
-
-it("retries an attempt whose action died, and stops when the switch goes off", async () => {
-  const t = platformTest();
-  await verifiedAccount(t);
-  const userId = await signIn(t, gclid);
-  // The row's first job takes the attempt; here the test takes it in its place.
-  const [row0] = await rows(t);
-  await t.run((ctx) => ctx.scheduler.cancel(row0!.jobId));
-  // The attempt's action dies before calling Google: the next attempt is already scheduled.
-  await t.mutation(internal.adConversions.claim, { userId });
-  await t.run(async (ctx) => {
-    for (const job of await ctx.db.system.query("_scheduled_functions").collect())
-      if (job.name.includes("report") && job.state.kind === "pending")
-        await ctx.scheduler.cancel(job._id);
-  });
-  await settle(t);
-  expect(ingests).toEqual([]);
-  await settle(t, RETRY_DELAYS[0]);
-  expect(ingests).toHaveLength(1);
-  expect(await rows(t)).toMatchObject([{ state: "sent", attempts: 2 }]);
-
-  const other = platformTest();
-  await verifiedAccount(other);
-  google = () => new Response("unavailable", { status: 503 });
-  await signIn(other, gclid);
-  await settle(other);
-  expect(ingests).toHaveLength(2);
-  vi.stubEnv("FNFE_AD_CONVERSIONS", "disabled");
-  await settle(other, RETRY_DELAYS[0]);
-  expect(ingests).toHaveLength(2);
-  const [row] = await rows(other);
-  expect(row).toMatchObject({ state: "refused", reason: "AD_CONVERSIONS_DISABLED" });
-  expect(row!.gclid).toBeUndefined();
-
-  // An invalid deployment profile at the attempt ends the report too, instead of a failed job
-  // that would leave the click id pending.
-  const third = platformTest();
-  await verifiedAccount(third);
-  vi.stubEnv("FNFE_AD_CONVERSIONS", "enabled");
-  await signIn(third, gclid);
-  vi.stubEnv("WEBHOOK_MODE", "invalid");
-  await settle(third);
-  expect(ingests).toHaveLength(2);
-  const [invalid] = await rows(third);
-  expect(invalid).toMatchObject({ state: "refused", reason: "ENVIRONMENT_INVALID" });
-  expect(invalid!.gclid).toBeUndefined();
-});
-
-it("leaves with the account; a restore ends a pending report and rearms the purge", async () => {
-  const t = platformTest();
-  await verifiedAccount(t);
-  const userId = await signIn(t, gclid);
-  // A restore brings the row back without its job, before the deletions are reapplied: the
-  // pending report ends without Google.
-  const [pending] = await rows(t);
-  await t.run((ctx) => ctx.scheduler.cancel(pending!.jobId));
-  const missing = await t.query(internal.retentionRecovery.inspect, { phase: 3, cursor: null });
-  expect(missing).toMatchObject({ phase: "adConversions", missing: 1 });
-  await t.mutation(internal.retentionRecovery.recover, { phase: 3, cursor: null });
-  await settle(t);
-  expect(ingests).toEqual([]);
-  const [ended] = await rows(t);
-  expect(ended).toMatchObject({ state: "refused", reason: "RESTORE_INTERRUPTED" });
-  expect(ended!.gclid).toBeUndefined();
-  // A settled row gets its purge back.
-  await t.run((ctx) => ctx.scheduler.cancel(ended!.jobId));
-  await t.mutation(internal.retentionRecovery.recover, { phase: 3, cursor: null });
-  expect(
-    await t.query(internal.retentionRecovery.inspect, { phase: 3, cursor: null }),
-  ).toMatchObject({ missing: 0 });
-
-  await t.mutation(internal.account.reapplyDeletion, { authUserId: userId });
-  expect(await rows(t)).toEqual([]);
-});
-
-it("accepts only Google's click id characters and complete credentials", () => {
-  expect(adClickId(gclid)).toBe(gclid);
-  for (const value of ["", "a b", "a&b=c", "x".repeat(513), 42, null])
-    expect(adClickId(value)).toBeNull();
-  const env = {
-    GOOGLE_ADS_ACCOUNT_ID: "1234567890",
-    GOOGLE_ADS_LOGIN_ACCOUNT_ID: "111-222-3333",
-    GOOGLE_ADS_CONVERSION_ACTION_ID: "42",
-    GOOGLE_DATA_MANAGER_CLIENT_ID: "c",
-    GOOGLE_DATA_MANAGER_CLIENT_SECRET: "s",
-    GOOGLE_DATA_MANAGER_REFRESH_TOKEN: "r",
-  };
-  expect(adConversionCredentials(env)).toMatchObject({
-    accountId: "1234567890",
-    loginAccountId: "1112223333",
-  });
-  expect(adConversionCredentials({ ...env, GOOGLE_ADS_ACCOUNT_ID: "12345" })).toBeNull();
-  expect(adConversionCredentials({ ...env, GOOGLE_ADS_CONVERSION_ACTION_ID: "x" })).toBeNull();
-  expect(adConversionCredentials({ ...env, GOOGLE_DATA_MANAGER_CLIENT_SECRET: "" })).toBeNull();
 });

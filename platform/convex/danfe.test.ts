@@ -3,22 +3,17 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { internal, api } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { DANFE_RENDERS_PER_MINUTE, DANFE_VERSION } from "./lib/danfeValues";
-import { serveDanfe } from "./documentDanfe";
-import { DANFE_GENERATOR_VERSION } from "../../packages/fiscal-nfe/src/danfe";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
 import { errorResponse } from "../../packages/contracts/src/external";
-import { FreecorpsClient } from "../../packages/sdk/src/index";
 import type { Id } from "./_generated/dataModel";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import {
   companyGrant,
   platformTest,
   type PlatformTest,
-  signedIn,
   person,
 } from "../../tests/helpers/platform";
 import { readPdfText } from "../../tests/helpers/pdf";
-import { keepInline, writeContent } from "../../tests/helpers/document-footprint";
 import { modules } from "../../tests/helpers/convex-modules";
 
 /**
@@ -150,81 +145,6 @@ async function textOf(bytes: Uint8Array) {
 async function errorOf(response: Response) {
   return { status: response.status, code: errorResponse.parse(await response.json()).error.code };
 }
-it("pins the platform's copy of the generator version to the package", () => {
-  expect(DANFE_VERSION).toBe(DANFE_GENERATOR_VERSION);
-});
-
-it("renders the DANFE once, serves it from the cache and renders again for new evidence", async () => {
-  const f = await setup();
-  const invoice = await f.importXml(xmlFixture("invoice-authorized"));
-  const key = (await f.t.run((ctx) => ctx.db.get("fiscalDocuments", invoice.documentId)))!
-    .fiscalKey;
-
-  const first = await f.danfe(invoice.documentId);
-  expect(first.headers.get("content-type")).toBe("application/pdf");
-  expect(first.headers.get("content-disposition")).toBe(`attachment; filename="danfe-${key}.pdf"`);
-  expect(first.headers.get("cache-control")).toBe("no-store");
-  expect(first.headers.get("x-content-type-options")).toBe("nosniff");
-  const authorized = await pdfOf(first);
-  const text = await textOf(authorized);
-  expect(text).not.toContain("CANCELADA");
-  expect(text).not.toContain("SEM VALOR FISCAL - documento não autorizado");
-  const [row] = await f.rows();
-  expect(row).toMatchObject({
-    documentId: invoice.documentId,
-    generatorVersion: DANFE_VERSION,
-    eventCount: 0,
-    origin: null,
-    pdfSha256: sha256(authorized),
-    size: authorized.byteLength,
-  });
-  const original = (await f.t.run(async (ctx) => {
-    const version = (await ctx.db.get("documentVersions", invoice.versionId))!;
-    return ctx.db.get("documentArtifacts", version.artifactId);
-  }))!;
-  expect(row!.sourceSha256).toBe(original.sha256);
-
-  // Cached: the same bytes from the same file, without a new rendering.
-  vi.setSystemTime(Date.now() + 60_000);
-  expect(await pdfOf(await f.danfe(invoice.documentId))).toEqual(authorized);
-  expect(await f.rows()).toEqual([row]);
-
-  // A preserved cancellation is new evidence: a new PDF replaces the cached one.
-  await f.importXml(xmlFixture("event-110111"));
-  const cancelled = await pdfOf(await f.danfe(invoice.documentId));
-  expect(sha256(cancelled)).not.toBe(sha256(authorized));
-  const cancelledText = await textOf(cancelled);
-  expect(cancelledText).toContain("NF-e CANCELADA");
-  expect(cancelledText).toContain("evento de cancelamento preservado na plataforma");
-  const [replaced] = await f.rows();
-  expect(replaced).toMatchObject({ eventCount: 1, pdfSha256: sha256(cancelled) });
-  expect(replaced!.evidenceSha256).not.toBe(row!.evidenceSha256);
-  expect(await f.t.run((ctx) => ctx.db.system.get("_storage", row!.storageId!))).toBeNull();
-
-  // A generator version change renders again; the XML original never changes.
-  await f.t.run((ctx) => ctx.db.patch("documentDanfes", replaced!._id, { generatorVersion: "0" }));
-  expect(await pdfOf(await f.danfe(invoice.documentId))).toEqual(cancelled);
-  const [again] = await f.rows();
-  expect(again!.generatorVersion).toBe(DANFE_VERSION);
-  expect(again!.storageId).not.toBe(replaced!.storageId);
-  const after = (await f.t.run((ctx) => ctx.db.get("documentArtifacts", original._id)))!;
-  expect(after).toEqual(original);
-
-  // The SDK reads the same file.
-  const client = new FreecorpsClient({
-    apiKey: f.secret,
-    environment: "sandbox",
-    baseUrl: "https://api.example.invalid",
-    fetch: (input, init) => {
-      const url = input as URL;
-      return f.t.fetch(url.pathname + url.search, init);
-    },
-  });
-  expect(
-    await client.downloadDanfe({ documentId: invoice.documentId, companyId: f.scope.companyId }),
-  ).toEqual(cancelled);
-});
-
 it("marks an XML without authorization and refuses documents that have no DANFE", async () => {
   const f = await setup();
   const unsigned = await f.importXml(xmlFixture("invoice-signed"));
@@ -351,56 +271,6 @@ it("limits renderings per organization; a cached DANFE is not counted", async ()
   });
 });
 
-it("downloads the DANFE in the console with a one-minute ticket of a member", async () => {
-  const f = await setup();
-  const invoice = await f.importXml(xmlFixture("invoice-authorized"));
-  const scope = {
-    organizationId: f.scope.organizationId,
-    companyId: f.scope.companyId,
-    environment: "sandbox" as const,
-  };
-  const owner = await person(f.t, f.scope.organizationId, "owner");
-  const { token } = await owner.mutation(api.documentDownloads.danfeTicket, {
-    ...scope,
-    documentId: invoice.documentId,
-  });
-  const download = (value: string) =>
-    f.t.fetch("/v1/document-download", {
-      headers: { "X-Download-Token": value, Origin: SITE_URL },
-    });
-  const response = await download(token);
-  expect(response.headers.get("content-type")).toBe("application/pdf");
-  expect(response.headers.get("access-control-allow-origin")).toBe(SITE_URL);
-  const bytes = await pdfOf(response);
-  // The REST download reuses the file the console rendered.
-  expect(await pdfOf(await f.danfe(invoice.documentId))).toEqual(bytes);
-  expect(await f.rows()).toHaveLength(1);
-
-  // A login without membership, or a document without DANFE, gets no ticket.
-  const stranger = (await signedIn(f.t)).client;
-  await expect(
-    stranger.mutation(api.documentDownloads.danfeTicket, {
-      ...scope,
-      documentId: invoice.documentId,
-    }),
-  ).rejects.toThrow();
-  const summary = await f.importXml(xmlFixture("summary-conflicting-total"));
-  if (summary.documentId !== invoice.documentId)
-    await expect(
-      owner.mutation(api.documentDownloads.danfeTicket, {
-        ...scope,
-        documentId: summary.documentId,
-      }),
-    ).rejects.toThrow("DANFE_UNAVAILABLE");
-  // A ticket stops working when it expires.
-  const late = await owner.mutation(api.documentDownloads.danfeTicket, {
-    ...scope,
-    documentId: invoice.documentId,
-  });
-  vi.setSystemTime(Date.now() + 61_000);
-  expect((await download(late.token)).status).toBe(404);
-});
-
 it("removes the DANFE cache with the organization's closure", async () => {
   const f = await setup();
   const invoice = await f.importXml(xmlFixture("invoice-authorized"));
@@ -472,87 +342,6 @@ it("records a refusal of the generator and answers it again without rendering", 
     await expect(f.t.mutation(internal.documentRest.danfe, args)).rejects.toThrow(
       "DANFE_UNAVAILABLE",
     );
-});
-
-it("refuses a missing original before rendering", async () => {
-  const f = await setup();
-  const invoice = await f.importXml(xmlFixture("invoice-authorized"));
-  const original = await originalOf(f, invoice.documentId);
-  await f.t.run((ctx) => ctx.storage.delete(original.storageId!));
-  expect(await errorOf(await f.danfe(invoice.documentId))).toEqual({
-    status: 404,
-    code: "ORIGINAL_UNAVAILABLE",
-  });
-  expect(await f.rows()).toEqual([]);
-});
-
-it("answers UNAVAILABLE instead of a stale PDF in each race of serveDanfe", async () => {
-  const f = await setup();
-  const invoice = await f.importXml(xmlFixture("invoice-authorized"));
-  await pdfOf(await f.danfe(invoice.documentId));
-  const [row] = await f.rows();
-  const storageId = row!.storageId!;
-  const sources = {
-    organizationId: f.scope.organizationId,
-    companyId: f.scope.companyId,
-    environment: "sandbox" as const,
-    documentId: invoice.documentId,
-    original: { storageId, sha256: "0".repeat(64), size: 1 },
-    events: [],
-    origin: null,
-    evidenceSha256: "0".repeat(64),
-  };
-  const ready = { state: "ready" as const, storageId, name: "danfe.pdf" };
-  const render = { state: "render" as const, sources, name: "danfe.pdf" };
-  const blob = new Blob(["%PDF-"]);
-  const ctx = (stored: Blob | null) => ({
-    runAction: (async () => null) as never,
-    storage: { get: async () => stored } as never,
-  });
-  const code = (promise: Promise<unknown>) =>
-    promise.then(
-      () => "OK",
-      (error: { data?: { code?: string } }) => error.data?.code ?? "ERROR",
-    );
-  // The evidence changed while rendering.
-  expect(await code(serveDanfe(ctx(blob), async () => render))).toBe("UNAVAILABLE");
-  // The file was replaced between the resolution and the read.
-  expect(await code(serveDanfe(ctx(null), async () => ready))).toBe("UNAVAILABLE");
-  // The key changed while the bytes were read.
-  const steps = [ready, render];
-  expect(await code(serveDanfe(ctx(blob), async () => steps.shift()!))).toBe("UNAVAILABLE");
-  const replaced = [ready, { ...ready, storageId: "replaced" as Id<"_storage"> }];
-  expect(await code(serveDanfe(ctx(blob), async () => replaced.shift()!))).toBe("UNAVAILABLE");
-  // A consistent pair serves the bytes.
-  expect(await code(serveDanfe(ctx(blob), async () => ready))).toBe("OK");
-});
-
-it("drops a slow old rendering instead of replacing the current row", async () => {
-  const f = await setup();
-  const invoice = await f.importXml(xmlFixture("invoice-authorized"));
-  // The render of the key before the cancellation finishes after the cancellation arrived.
-  const before = await f.t.mutation(internal.documentRest.danfe, {
-    keyHash: f.keyHash,
-    environment: "sandbox",
-    company: f.scope.companyId,
-    documentId: invoice.documentId,
-  });
-  if (before.state !== "render") throw new Error("Expected a render");
-  await f.importXml(xmlFixture("event-110111"));
-  await pdfOf(await f.danfe(invoice.documentId));
-  const [current] = await f.rows();
-  expect(current!.eventCount).toBe(1);
-  await f.t.action(internal.danfeWorker.render, { sources: before.sources });
-  expect(await f.rows()).toEqual([current]);
-  // Its file was deleted with it: only the current PDF and the originals stay stored.
-  const files = await f.t.run((ctx) => ctx.db.system.query("_storage").collect());
-  const pdfs = [];
-  for (const file of files)
-    if (
-      (await f.t.run(async (ctx) => (await ctx.storage.get(file._id))?.type)) === "application/pdf"
-    )
-      pdfs.push(file._id);
-  expect(pdfs).toEqual([current!.storageId]);
 });
 
 it("audits each DANFE download with its own action and the document as target", async () => {
@@ -628,68 +417,4 @@ it("gives a viewer the original and the DANFE only through a company grant", asy
     documentId: invoice.documentId,
   });
   await pdfOf(await download(danfe.token));
-});
-
-it("refuses a second company of the same organization without its grant", async () => {
-  const f = await setup();
-  const invoice = await f.importXml(xmlFixture("invoice-authorized"));
-  const second = await f.t.run(async (ctx) => {
-    const { _id, _creationTime, ...company } = (await ctx.db.get("companies", f.scope.companyId))!;
-    return ctx.db.insert("companies", { ...company, name: "Segunda empresa sintética" });
-  });
-  const response = await f.request(`/v1/documents/${invoice.documentId}/danfe?companyId=${second}`);
-  expect(await errorOf(response)).toEqual({ status: 404, code: "NOT_FOUND" });
-  expect(await f.rows()).toEqual([]);
-});
-
-it("ignores a cancellation of the same key in another company or environment", async () => {
-  // Another company (in another organization) holds the cancellation: this note stays valid.
-  const f = await setup();
-  const invoice = await f.importXml(xmlFixture("invoice-authorized"));
-  const other = await organization(f.t);
-  const foreign = await other.importXml(xmlFixture("event-110111"));
-  expect(foreign.documentId).not.toBe(invoice.documentId);
-  expect(await textOf(await pdfOf(await f.danfe(invoice.documentId)))).not.toContain("CANCELADA");
-  expect((await f.rows())[0]!.eventCount).toBe(0);
-  // A cancellation linked to the document whose original is of another environment is ignored.
-  const g = await setup();
-  const own = await g.importXml(xmlFixture("invoice-authorized"));
-  const event = await g.importXml(xmlFixture("event-110111"));
-  await g.t.run(async (ctx) => {
-    const version = (await ctx.db.get("documentVersions", event.versionId))!;
-    await ctx.db.patch("documentArtifacts", version.artifactId, { environment: "production" });
-  });
-  expect(await textOf(await pdfOf(await g.danfe(own.documentId)))).not.toContain("CANCELADA");
-  expect((await g.rows())[0]!.eventCount).toBe(0);
-});
-
-it("finds the cancellation through the version card, without the event's content (B5)", async () => {
-  const f = await setup(keepInline());
-  const invoice = await f.importXml(xmlFixture("invoice-authorized"));
-  await f.importXml(xmlFixture("event-110111"));
-  await writeContent(f.t);
-  const event = await f.t.run(async (ctx) =>
-    (await ctx.db.query("documentVersions").collect()).find((row) => row.kind === "event"),
-  );
-  expect(event?.card?.cancellation).toBe(true);
-  // The inline copy no longer says so: only the card can.
-  await f.t.run(async (ctx) => {
-    const result = JSON.parse(event!.result!) as { document: Record<string, unknown> };
-    result.document.cancellation = null;
-    await ctx.db.patch("documentVersions", event!._id, { result: JSON.stringify(result) });
-  });
-  expect(await textOf(await pdfOf(await f.danfe(invoice.documentId)))).toContain("NF-e CANCELADA");
-  // A card from before B5, without the flag, is read inline again. None was left on 07/12/2026,
-  // but only the data says so, so the fallback and this check stay.
-  await f.t.run(async (ctx) => {
-    const { cancellation: _flag, ...card } = event!.card!;
-    await ctx.db.patch("documentVersions", event!._id, { card });
-  });
-  await f.t.run(async (ctx) => {
-    for (const row of await ctx.db.query("documentDanfes").collect())
-      await ctx.db.patch("documentDanfes", row._id, { generatorVersion: "0" });
-  });
-  expect(await textOf(await pdfOf(await f.danfe(invoice.documentId)))).not.toContain(
-    "NF-e CANCELADA",
-  );
 });

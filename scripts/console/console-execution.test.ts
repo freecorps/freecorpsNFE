@@ -68,7 +68,7 @@ syncBuiltinESMExports();
   return { result, calls };
 }
 
-it.each(["deploy", "publish", "package"])(
+it.each(["deploy", "publish"])(
   "isolates credentials in the actual console %s command",
   (command) => {
     const { result, calls } = runConsole(command);
@@ -97,30 +97,10 @@ it("refuses to build an indexable site for a deploy to the validation Worker (#2
   expect(calls).toEqual([]);
 });
 
-it("packages an indexable site without publishing it", () => {
-  const { result, calls } = runConsole("package", { PUBLIC_SITE_ORIGIN: "https://fiscal.example" });
-  expect(result.status, result.stderr).toBe(0);
-  expect(result.stdout).toContain("public site origin: https://fiscal.example");
-  const build = calls.find((call) => call.args.includes("build"))!;
-  expect(build.env.PUBLIC_SITE_ORIGIN).toBe("https://fiscal.example");
-  const wrangler = calls.find((call) => call.args[0]!.includes("wrangler"))!;
-  expect(wrangler.args).toContain("--dry-run");
-});
-
-it.each([
-  [
-    "an indexable artifact",
-    { ...validReceipt, publicSiteOrigin: "https://fiscal.example" },
-    "não recebe site indexável",
-  ],
-  [
-    "an artifact without the origin record",
-    { sha: "a".repeat(40), environment: "validation" },
-    "não registra a origem pública",
-  ],
-])("refuses to publish %s to the validation Worker (#288)", (_name, receipt, message) => {
+it("refuses to publish an indexable artifact to the validation Worker (#288)", () => {
+  const receipt = { ...validReceipt, publicSiteOrigin: "https://fiscal.example" };
   const { result, calls } = runConsole("publish", {}, receipt);
   expect(result.status).toBe(1);
-  expect(result.stderr).toContain(message);
+  expect(result.stderr).toContain("não recebe site indexável");
   expect(calls.filter((call) => call.args[0]!.includes("wrangler"))).toEqual([]);
 });

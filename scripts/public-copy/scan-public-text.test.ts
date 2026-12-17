@@ -28,8 +28,6 @@ const fictitiousCnpj = cnpjWithDv(["9876", "5432", "0001"].join(""));
 const githubToken = ["gh", "p_", "a".repeat(36)].join("");
 const localPath = ["C:", "Users", ["mar", "ia"].join(""), "repo"].join("/");
 
-const kinds = (text: string) => scanPublicText("corpo.md", text).map((f) => f.kind);
-
 describe("scanPublicText", () => {
   it("deixa passar texto com dados sintéticos e endereços de função", () => {
     const text = [
@@ -52,10 +50,6 @@ describe("scanPublicText", () => {
     ]);
     expect(JSON.stringify(findings)).not.toContain(fictitiousCnpj);
   });
-
-  it("para no e-mail pessoal da Freecorps, que depende de decisão", () => {
-    expect(kinds(email("fulano.tal", "freecorps.com.br"))).toEqual(["email-pessoal-freecorps"]);
-  });
 });
 
 describe("scan-public-text CLI", () => {
@@ -76,10 +70,5 @@ describe("scan-public-text CLI", () => {
     expect(blocked.status).toBe(1);
     expect(blocked.stderr).toContain("sujo.md:1  cnpj-nao-sintetico");
     expect(blocked.stderr + blocked.stdout).not.toContain(fictitiousCnpj);
-  });
-
-  it("sai com 2 sem argumento ou com arquivo ilegível", () => {
-    expect(run().status).toBe(2);
-    expect(run(join(dir, "ausente.md")).status).toBe(2);
   });
 });

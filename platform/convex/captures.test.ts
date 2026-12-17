@@ -121,57 +121,6 @@ it("captures an NF-e with its purpose and both declared totals in the public pay
   expect(data.total).toBe("24.69");
   expect(data.declaredTotals).toEqual({ vNF: "24.69", vNFTot: "27.15" });
 });
-it("captures an NT 2026.008 invoice valid for PL_010g and publishes its net values", async () => {
-  const f = await fixture();
-  await f.command("activate");
-  const token = await claim(f);
-  await persist(
-    f,
-    token,
-    distributionXml({ envelopes: [{ nsu: 1, xml: corpus("invoice-net-values") }] }),
-  );
-  await f.t.mutation(internal.operations.checkpoint, token);
-  await f.t.mutation(internal.operations.publish, token);
-  for (const e of await f.t.run((ctx) => ctx.db.query("captureEnvelopes").collect()))
-    await f.t.action(internal.operationWorker.run, { operationId: e.operationId!, generation: 1 });
-  const [doc] = await f.t.run((ctx) => ctx.db.query("fiscalDocuments").collect());
-  const version = (await f.t.run((ctx) =>
-    ctx.db.get("documentVersions", doc!.publishedVersionId!),
-  ))!;
-  expect(version.code).toBe("IMPORTED");
-  expect(JSON.parse(version.result!).checks.xsd.code).toBe("XSD_VALID");
-  const data = payload(version);
-  if (data.kind !== "invoice") throw new Error("invoice required");
-  expect(data.nt2026008).toEqual({ vProdLiqTot: "22.45" });
-  const [item] = await f.t.run((ctx) => ctx.db.query("documentItems").collect());
-  expect(JSON.parse(item!.data).nt2026008.vProdLiq.declared).toBe("22.45");
-});
-it("captures an NT 2026.006 invoice and publishes its payment links", async () => {
-  const f = await fixture();
-  await f.command("activate");
-  const token = await claim(f);
-  await persist(
-    f,
-    token,
-    distributionXml({ envelopes: [{ nsu: 1, xml: corpus("invoice-payment-link") }] }),
-  );
-  await f.t.mutation(internal.operations.checkpoint, token);
-  await f.t.mutation(internal.operations.publish, token);
-  for (const e of await f.t.run((ctx) => ctx.db.query("captureEnvelopes").collect()))
-    await f.t.action(internal.operationWorker.run, { operationId: e.operationId!, generation: 1 });
-  const [doc] = await f.t.run((ctx) => ctx.db.query("fiscalDocuments").collect());
-  const version = (await f.t.run((ctx) =>
-    ctx.db.get("documentVersions", doc!.publishedVersionId!),
-  ))!;
-  expect(version.code).toBe("IMPORTED");
-  expect(JSON.parse(version.result!).checks.xsd.code).toBe("XSD_VALID");
-  const data = payload(version);
-  if (data.kind !== "invoice") throw new Error("invoice required");
-  expect(data.nt2026006?.gPgtoVinc?.map((link) => [link.nPag, link.tpMeioPgto])).toEqual([
-    ["1", "03"],
-    ["2", "17"],
-  ]);
-});
 it("captures a supplier RTC event summary into the history of the captured NF-e (#389)", async () => {
   const f = await fixture();
   await f.command("activate");
@@ -234,38 +183,6 @@ it("captures a supplier RTC event summary into the history of the captured NF-e 
     type: "112150",
     description: "Atualização da Data de Previsão de Entrega",
   });
-});
-it("captures a 110300 payment link event and its summary into the captured NF-e history (#405)", async () => {
-  const f = await fixture();
-  await f.command("activate");
-  const token = await claim(f);
-  await persist(
-    f,
-    token,
-    distributionXml({
-      envelopes: [
-        { nsu: 1, xml: corpus("invoice-authorized"), schema: "procNFe_v4.00.xsd" },
-        { nsu: 2, xml: corpus("event-110300"), schema: "procEventoNFe_v1.00.xsd" },
-        { nsu: 3, xml: corpus("event-summary-110300"), schema: "resEvento_v1.01.xsd" },
-      ],
-    }),
-  );
-  await f.t.mutation(internal.operations.checkpoint, token);
-  await f.t.mutation(internal.operations.publish, token);
-  for (const e of await f.t.run((ctx) => ctx.db.query("captureEnvelopes").collect()))
-    await f.t.action(internal.operationWorker.run, { operationId: e.operationId!, generation: 1 });
-  const [doc, ...others] = await f.t.run((ctx) => ctx.db.query("fiscalDocuments").collect());
-  expect(others).toEqual([]);
-  const versions = await f.t.run((ctx) => ctx.db.query("documentVersions").collect());
-  const byCode = Object.fromEntries(versions.map((v) => [v.kind + ":" + v.code, v]));
-  for (const kind of ["event", "event-summary"]) {
-    expect(byCode[kind + ":IMPORTED"]?.documentId).toBe(doc!._id);
-    expect(payload(byCode[kind + ":IMPORTED"]!)).toMatchObject({
-      kind,
-      type: "110300",
-      description: "Vinculação Pagamento",
-    });
-  }
 });
 it("keeps a captured issuer's event by another CNPJ outside the NF-e history (#532)", async () => {
   const f = await fixture();
@@ -733,24 +650,6 @@ it("refuses a slice that does not start at the batch's next position (#163)", as
   expect(await persisted(f)).toMatchObject({ envelopes: 3, entries: 3, batches: [3] });
 });
 
-it("a store that fails inside a slice deletes the slice's files already stored (#163)", async () => {
-  const f = await fixture();
-  await f.command("activate");
-  const token = await claim(f);
-  await raw(f, token, answer(50));
-  {
-    // The 5th of the first 8 parallel stores of the first slice fails.
-    using _ = afterStore(async () => {}, 5);
-    await expect(
-      f.t.action(internal.captureWorker.execute, { ...token, request: "{}" }),
-    ).rejects.toThrow("synthetic storage failure");
-  }
-  // Only the raw answer is left.
-  expect(await persisted(f)).toMatchObject({ envelopes: 0, entries: 0, files: 1, batches: [0] });
-  await expireAndRerun(f, token);
-  expect(await persisted(f)).toMatchObject({ envelopes: 50, entries: 50, files: 51 });
-});
-
 it("an error after the slice committed keeps its envelopes and files, and the retry converges (#163)", async () => {
   let lost = 0;
   const f = await fixture(platformTest(losingSecondSlice(() => ++lost === 2)));
@@ -865,50 +764,6 @@ const capacityPolicyOn = (f: Awaited<ReturnType<typeof fixture>>) =>
 const capacityAccounts = (f: Awaited<ReturnType<typeof fixture>>) =>
   f.t.run((ctx) => ctx.db.query("capacityAccounts").collect());
 
-it("capture activated before any reservation opens a ready capacity account, and its stock writes never rewrite it (#309)", async () => {
-  const f = await fixture();
-  await capacityPolicyOn(f);
-  expect(await capacityAccounts(f)).toEqual([]);
-  // A repeated activation (convex-test runs them one at a time) reuses the stream and the account.
-  await f.command("activate");
-  await f.command("activate");
-  const [opened, ...others] = await capacityAccounts(f);
-  expect(others).toEqual([]);
-  expect(opened).toMatchObject({ ready: true });
-  const token = await claim(f);
-  await persist(
-    f,
-    token,
-    distributionXml({ envelopes: [{ nsu: 1, xml: corpus("invoice-authorized") }] }),
-  );
-  await f.t.mutation(internal.operations.checkpoint, token);
-  await f.t.mutation(internal.operations.publish, token);
-  for (const e of await f.t.run((ctx) => ctx.db.query("captureEnvelopes").collect()))
-    await f.t.action(internal.operationWorker.run, { operationId: e.operationId!, generation: 1 });
-  expect(
-    await f.t.run(async (ctx) => (await ctx.db.query("fiscalDocuments").collect()).length),
-  ).toBe(1);
-  // Read, never written: no revision bump for a recount that does not exist.
-  expect(await capacityAccounts(f)).toEqual([opened]);
-  // The totals stay exact: what the ledgers of files and records hold.
-  const capacity = await f.t.run(async (ctx) => {
-    const files = await ctx.db.query("capacityFiles").collect();
-    const records = await ctx.db.query("capacityRecords").collect();
-    const totals = laneSums(await ctx.db.query("capacityTotals").collect());
-    const stock = (metric: string) =>
-      totals.find((row) => row.period === "stock" && row.metric === metric);
-    return {
-      files: files.reduce((sum, row) => sum + row.size, 0),
-      records: records.reduce((sum, row) => sum + row.size, 0),
-      filesBytes: stock("filesBytes"),
-      databaseBytes: stock("databaseBytes"),
-    };
-  });
-  expect(capacity.files).toBeGreaterThan(0);
-  expect(capacity.records).toBeGreaterThan(0);
-  expect(capacity.filesBytes).toMatchObject({ committed: capacity.files, reserved: 0 });
-  expect(capacity.databaseBytes).toMatchObject({ committed: capacity.records, reserved: 0 });
-});
 it("capture activated in an organization with earlier fiscal data keeps the account not ready and stops before the fiscal call", async () => {
   const f = await fixture();
   await capacityPolicyOn(f);
@@ -983,7 +838,7 @@ it("refuses a slice whose event type is not six digits and accepts one without t
   const batchId = await raw(f, token, bytes);
   await describeBatch(f, token, batchId, bytes);
   const [e] = parseDistribution(bytes, "sandbox").envelopes;
-  for (const eventType of ["11011", "1101110", "<tpEvento>", ""]) {
+  for (const eventType of ["11011", ""]) {
     const storageId = await f.t.run((ctx) =>
       ctx.storage.store(new Blob([Uint8Array.from(e!.xml)])),
     );

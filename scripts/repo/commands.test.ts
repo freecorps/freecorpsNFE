@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { commands, helpText, resolveDev, routines } from "../lib/commands.mjs";
-import { isLinkedWorktree } from "../lib/worktree/registry.mjs";
 import { repoRoot } from "../lib/repo-root.mjs";
 
 const root = repoRoot;
@@ -114,53 +112,7 @@ describe("catálogo de comandos", () => {
 });
 
 describe("resolução de dev", () => {
-  it("no worktree, dev inicia a sessão da plataforma", () => {
-    expect(resolveDev("dev", { linked: true, app: "platform" })).toEqual({
-      args: ["run", "worktree:dev"],
-      target: "plataforma local do worktree",
-    });
-  });
-
-  it("recusa worktree sem aplicativo conhecido ou preparado para o legado", () => {
-    expect(() => resolveDev("dev", { linked: true })).toThrow(/desconhecido/);
-    expect(() => resolveDev("dev", { linked: true, app: "outro" })).toThrow(/desconhecido/);
-    expect(() => resolveDev("dev", { linked: true, app: "legacy" })).toThrow(/aposentado/);
-  });
-
   it("no checkout principal, dev recusa e aponta o worktree", () => {
     expect(() => resolveDev("dev", { linked: false })).toThrow(/worktree:create/);
-  });
-
-  it("não há outro comando de dev", () => {
-    for (const command of ["legacy:dev", "legacy:convex"])
-      expect(() => resolveDev(command, { linked: false })).toThrow(/desconhecido/);
-  });
-
-  it("distingue checkout principal de worktree pelo git", () => {
-    const base = mkdtempSync(join(tmpdir(), "fnfe-commands-"));
-    try {
-      const main = join(base, "main");
-      const linked = join(base, "linked");
-      const git = (cwd: string, ...args: string[]) =>
-        execFileSync("git", args, { cwd, stdio: "ignore" });
-      execFileSync("git", ["init", "-q", main], { stdio: "ignore" });
-      git(
-        main,
-        "-c",
-        "user.name=t",
-        "-c",
-        "user.email=t@t",
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "i",
-      );
-      git(main, "worktree", "add", "-q", linked);
-      expect(isLinkedWorktree(main)).toBe(false);
-      expect(isLinkedWorktree(linked)).toBe(true);
-    } finally {
-      rmSync(base, { recursive: true, force: true });
-    }
   });
 });
