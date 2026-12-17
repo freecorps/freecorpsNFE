@@ -118,6 +118,19 @@ const home = { path: "/index.html" };
 describe("distribuição pública estática", () => {
   const landingHtml = landing();
   const landingDoc = parse(landingHtml);
+  it("só o trilho lê --reached", () => {
+    // client.ts sets --reached on the rail alone: set on the section, the inherited property
+    // restyled every part of every figure at each station change (#751). A reader outside the
+    // rail would silently get the default.
+    const css = readFileSync("apps/console/src/site/landing/below.css", "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    const readers = [...css.matchAll(/([^{}]+)\{[^}]*var\(--reached/g)].map((m) => m[1]!.trim());
+    expect(readers.length).toBeGreaterThan(0);
+    for (const selector of readers) expect(selector).toMatch(/^\.pipeline-rail\b/);
+  });
+
   it("leva cada chamada ao sandbox ao cadastro com a tarefa correspondente", () => {
     const entry = taskEntryHref("importar");
     const api = taskEntryHref("integrar");
