@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
+import { persistedState } from "./journeys.mjs";
 import { captureArgs, capturePlan, judgeCapture, screens, states, stopDecision } from "./lib.mjs";
 
 const seed = {
-  data: { slug: "verificacao-1", companyId: "c1", projectId: "p1" },
+  data: {
+    slug: "verificacao-1",
+    companyId: "c1",
+    projectId: "p1",
+    providerId: "c2",
+    idleId: "c3",
+    idleProjectId: "p2",
+    billing: { slug: "plano-verificacao-1" },
+  },
   empty: { slug: "vazia-1" },
 };
 
@@ -15,7 +24,16 @@ describe("argumentos de capture-screens", () => {
       help: false,
     });
     expect(
-      captureArgs(["--label", "depois", "--screen", "chaves", "--state", "erro", "--state", "vazio"]),
+      captureArgs([
+        "--label",
+        "depois",
+        "--screen",
+        "chaves",
+        "--state",
+        "erro",
+        "--state",
+        "vazio",
+      ]),
     ).toMatchObject({ screens: ["chaves"], states: ["erro", "vazio"] });
     expect(captureArgs(["--help"]).help).toBe(true);
   });
@@ -31,7 +49,7 @@ describe("argumentos de capture-screens", () => {
 });
 
 describe("plano de capturas", () => {
-  it("cobre as cinco telas nos quatro estados", () => {
+  it("cobre as dez telas nos quatro estados", () => {
     const plan = capturePlan(seed);
     expect(plan).toHaveLength(screens.length * states.length);
     expect(new Set(plan.map((capture) => capture.file)).size).toBe(plan.length);
@@ -41,6 +59,11 @@ describe("plano de capturas", () => {
       "documentos",
       "chaves",
       "webhooks",
+      "cobranca",
+      "uso",
+      "emissoes",
+      "captura",
+      "stripe",
     ]);
   });
 
@@ -53,13 +76,45 @@ describe("plano de capturas", () => {
     expect(path("webhooks", "dados")).toBe("/app/verificacao-1/developer/webhooks/p1");
     expect(path("organizacao", "erro")).toBe("/app/organizacao-inexistente");
     expect(path("empresas", "erro")).toContain("empresa-inexistente");
+    expect(path("uso", "vazio")).toBe("/app/vazia-1/usage");
+    expect(path("cobranca", "dados")).toBe("/app/plano-verificacao-1/usage");
+    expect(path("emissoes", "dados")).toContain("issuances?company=c2");
+    expect(path("captura", "vazio")).toContain("companies/c3?aba=captura");
+    expect(path("stripe", "vazio")).toContain("developer/stripe/p2");
   });
 });
 
 describe("veredito da captura", () => {
+  it("lê o registro da jornada mesmo quando a primeira linha sugere sucesso", async () => {
+    const data = {
+      ...seed.data,
+      organizationId: "o1",
+      issuanceId: "nota",
+      connectionId: "conexao",
+    };
+    const note = await persistedState("emissoes", data, async (path: string, args: unknown) => {
+      expect(path).toBe("issuanceConsole:list");
+      expect(args).toMatchObject({ organizationId: "o1", companyId: "c2", environment: "sandbox" });
+      return {
+        page: [
+          { id: "outra", state: "authorized" },
+          { id: "nota", state: "rejected" },
+        ],
+      };
+    });
+    expect(note).toBe("rejected");
+    const event = await persistedState("stripe", data, async (path: string, args: unknown) => {
+      expect(path).toBe("stripe:listEvents");
+      expect(args).toMatchObject({ connectionId: "conexao" });
+      return { page: [{ stripeEventId: "evt_outro", state: "issued" }] };
+    });
+    expect(event).toBeNull();
+  });
+
   it("confere cada estado pelo que a tela mostrou", () => {
     const data = { heading: "Início", busy: false, alert: false };
     expect(judgeCapture("dados", data)).toBe("conforme");
+    expect(judgeCapture("dados", { ...data, matches: false })).toMatch(/^divergente/);
     expect(judgeCapture("vazio", { ...data, busy: true })).toMatch(/^divergente/);
     expect(judgeCapture("dados", { ...data, alert: true })).toMatch(/^divergente/);
     expect(judgeCapture("dados", { ...data, heading: "" })).toMatch(/^divergente/);

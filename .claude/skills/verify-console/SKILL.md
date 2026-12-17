@@ -1,6 +1,6 @@
 ---
 name: verify-console
-description: "Verificar no navegador as telas principais do console local (organização, empresas, documentos, chaves de API e webhooks) nos estados dados, vazio, carregando e erro, com capturas antes e depois de uma mudança. Use ao conferir uma mudança visível do console num worktree."
+description: "Verificar no navegador organização, empresas, documentos, chaves de API, webhooks, cobrança, uso e plano, emissões, captura e Stripe no console local. Compare dados, vazio, carregando e erro antes e depois de uma mudança no worktree."
 ---
 
 The full instructions of this skill live in `.agents/skills/verify-console/SKILL.md`.

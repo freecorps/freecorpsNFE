@@ -15,6 +15,8 @@ import { localAuthPacer } from "../../../../apps/console/e2e/local-auth-pacing.m
 import { withLocalBrowser } from "../../../../scripts/lib/local-browser.mjs";
 import { currentLocalSiteUrl } from "../../../../scripts/lib/worktree/env-file.mjs";
 import { worktreePaths } from "../../../../scripts/lib/worktree/paths.mjs";
+import { readLocalConfig, localUrls } from "../../../../scripts/lib/worktree/deployment.mjs";
+import { expectedState, persistedState, localRpc } from "./journeys.mjs";
 import {
   captureArgs,
   capturePlan,
@@ -47,6 +49,7 @@ if (!existsSync(accountFile)) {
   process.exit(2);
 }
 const account = JSON.parse(readFileSync(accountFile, "utf8"));
+if (!account.data?.subscribed) throw new Error("Atualize os dados com seed-account.mjs.");
 const require = createRequire(join(root, "apps/console/package.json"));
 const { chromium } = require("playwright");
 const AxeBuilder = require("@axe-core/playwright").default;
@@ -87,7 +90,7 @@ await withLocalBrowser(root, "verify-console-capture", async () => {
     await page.getByRole("button", { name: "Entrar no painel" }).click();
     await page.waitForURL(/\/app(\/|$)/);
     const session = await login.storageState();
-    await login.close();
+    const rpc = localRpc(page, localUrls(readLocalConfig(worktreePaths(root))).cloud);
 
     async function contextFor(state) {
       const context = await browser.newContext({
@@ -108,7 +111,9 @@ await withLocalBrowser(root, "verify-console-capture", async () => {
       return target.evaluate(() => {
         const visible = (element) => {
           const box = element.getBoundingClientRect();
-          return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== "hidden";
+          return (
+            box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== "hidden"
+          );
         };
         const all = (selector) => [...document.querySelectorAll(selector)].filter(visible);
         const headings = all("h1, h2, h3").map((element) => element.textContent.trim());
@@ -128,7 +133,9 @@ await withLocalBrowser(root, "verify-console-capture", async () => {
       });
     }
 
-    for (const state of states.filter((s) => !options.states.length || options.states.includes(s))) {
+    for (const state of states.filter(
+      (s) => !options.states.length || options.states.includes(s),
+    )) {
       const plan = capturePlan(account, { screens: options.screens, states: [state] });
       const context = await contextFor(state);
       const target = await context.newPage();
@@ -148,10 +155,36 @@ await withLocalBrowser(root, "verify-console-capture", async () => {
           }
         }
         const observed = await observe(target);
+        const expected = {
+          cobranca: { dados: "sem vencimento", vazio: "Sem plano em vigor" },
+          uso: { dados: "Plano vigente", vazio: "Em medição" },
+          emissoes: { dados: "Autorizada", vazio: "Nenhuma emissão desta empresa" },
+          captura: {
+            dados: "O Sandbox não consulta a Receita",
+            vazio: "Ativar captura no sandbox",
+          },
+          stripe: { dados: "Pendente de dados", vazio: "Nenhuma conexão Stripe neste projeto" },
+        }[capture.screen]?.[state];
+        const card = target
+          .locator(".ui-card")
+          .filter({ has: target.getByRole("heading", { name: "Cobrança", exact: true }) });
+        const crop = capture.screen === "cobranca" && expected && (await card.count()) === 1;
+        if (expected) {
+          const note = capture.screen === "emissoes" && state === "dados";
+          const text = note
+            ? (
+                await target
+                  .getByRole("row")
+                  .filter({ hasText: "Tomador de verificação" })
+                  .allInnerTexts()
+              ).join("\n")
+            : await (crop ? card : target.locator("body")).innerText();
+          observed.matches = (capture.screen !== "cobranca" || crop) && text.includes(expected);
+        }
         // Animações paradas: o brilho dos esqueletos não muda a imagem entre rodadas.
-        await target.screenshot({
+        await (crop ? card : target).screenshot({
           path: join(output, capture.file),
-          fullPage: true,
+          ...(!crop && { fullPage: true }),
           animations: "disabled",
         });
         const axe = await new AxeBuilder({ page: target })
@@ -163,6 +196,13 @@ await withLocalBrowser(root, "verify-console-capture", async () => {
           verdict: judgeCapture(state, observed),
           axeViolations: axe.violations.map((v) => ({ id: v.id, impact: v.impact })),
         };
+        if (state === "dados" && expectedState[capture.screen]) {
+          entry.persistedState = await persistedState(capture.screen, account.data, (path, args) =>
+            rpc("query", path, args),
+          );
+          if (entry.persistedState !== expectedState[capture.screen])
+            entry.verdict = "divergente: estado persistido inesperado";
+        }
         report.captures = report.captures.filter(
           (other) => other.screen !== entry.screen || other.state !== entry.state,
         );

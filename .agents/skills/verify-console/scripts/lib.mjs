@@ -10,6 +10,16 @@ export const stopRequestName = "dev.stop";
 /** Os estados que cada tela precisa mostrar. */
 export const states = ["dados", "vazio", "carregando", "erro"];
 
+function usageUrl(seed, state) {
+  if (state === "erro") return "/app/organizacao-inexistente/usage";
+  return `/app/${state === "vazio" ? seed.empty.slug : seed.data.billing.slug}/usage`;
+}
+
+function provider(data, state) {
+  if (state === "erro") return "empresa-inexistente";
+  return state === "vazio" ? data.idleId : data.providerId;
+}
+
 /**
  * Telas principais e a URL de cada estado. `seed` é o account.json gravado por
  * seed-account.mjs: `data` é a organização com dados, `empty` a vazia.
@@ -63,6 +73,24 @@ export const screens = [
           ? `/app/${seed.empty.slug}/developer/webhooks`
           : `/app/${seed.data.slug}/developer/webhooks/${seed.data.projectId}`,
   },
+  { id: "cobranca", title: "Cobrança", url: usageUrl },
+  { id: "uso", title: "Uso e plano", url: usageUrl },
+  {
+    id: "emissoes",
+    title: "Emissões NFS-e",
+    url: ({ data }, state) => `/app/${data.slug}/issuances?company=${provider(data, state)}`,
+  },
+  {
+    id: "captura",
+    title: "Captura",
+    url: ({ data }, state) => `/app/${data.slug}/companies/${provider(data, state)}?aba=captura`,
+  },
+  {
+    id: "stripe",
+    title: "Stripe",
+    url: ({ data }, state) =>
+      `/app/${data.slug}/developer/stripe/${state === "erro" ? "projeto-inexistente" : state === "vazio" ? data.idleProjectId : data.projectId}`,
+  },
 ];
 
 const label = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -100,7 +128,7 @@ export function captureArgs(argv) {
 
 /**
  * As capturas da rodada, na ordem: cada tela em cada estado pedido.
- * @param {{ data: { slug: string, companyId: string, projectId: string }, empty: { slug: string } }} seed
+ * @param {{ data: { slug: string, companyId: string, projectId: string, providerId: string, idleId: string, idleProjectId: string, billing: {slug:string} }, empty: { slug: string } }} seed
  * @param {{ screens?: string[], states?: string[] }} [filter]
  */
 export function capturePlan(seed, { screens: only = [], states: wanted = [] } = {}) {
@@ -128,6 +156,7 @@ export function judgeCapture(state, observed) {
   if (state === "erro") return observed.alert ? "conforme" : "divergente: nenhum erro visível";
   if (observed.busy) return "divergente: ainda carregando";
   if (observed.alert) return "divergente: erro visível";
+  if (observed.matches === false) return "divergente: conteúdo esperado ausente";
   return observed.heading ? "conforme" : "divergente: sem título principal";
 }
 
