@@ -1,4 +1,4 @@
-import { frame, plate, type Figure, type K, type Point } from "./kit.ts";
+import { frame, plate, run, runScale, type Figure, type K, type Point } from "./kit.ts";
 
 // Hero: a fiscal production line. A messy pile of XML feeds a belt; an arch
 // scanner checks each sheet against the XSD, a C-frame press stamps the
@@ -65,11 +65,12 @@ function sefaz(k: K) {
   s += k.on(
     k.FRONT(x + 14, y + 42, 57),
     [8, 22, 48, 62]
-      .map((wx) => `<rect class="window answer" x="${wx - 4}" y="10" width="8" height="12"/>`)
+      .map((wx) => answer("window", `x="${wx - 4}" y="10" width="8" height="12"`))
       .join("") +
-      `<rect class="door answer" x="31" y="16" width="14" height="26" rx="0.8"/>` +
+      answer("door", `x="31" y="16" width="14" height="26" rx="0.8"`) +
       `<line class="detail" x1="38" y1="16" x2="38" y2="42"/>` +
-      `<rect class="window answer" x="${8 - 4}" y="28" width="8" height="8"/><rect class="window answer" x="${62 - 4}" y="28" width="8" height="8"/>`,
+      answer("window", `x="${8 - 4}" y="28" width="8" height="8"`) +
+      answer("window", `x="${62 - 4}" y="28" width="8" height="8"`),
   );
   s += k.slits(k.SIDE(x + 90, y + 42, 57), 4, 26, 5.5, 8, 30);
   // Columns: base, shaft with flutes, capital.
@@ -139,6 +140,12 @@ function sefaz(k: K) {
   return s;
 }
 
+// A door or window that answers: the unlit part and a lit copy over it that
+// fades in (plant.css), instead of animating fill and stroke (#884).
+function answer(part: "door" | "window", attrs: string) {
+  return `<rect class="${part} answer" ${attrs}/><rect class="${part} answer answer-on" ${attrs}/>`;
+}
+
 // Lattice radio mast: four tapering legs, X bracing, a platform, a whip and a
 // beacon on top.
 function mast(k: K, back: boolean) {
@@ -189,6 +196,16 @@ function mast(k: K, back: boolean) {
   s += `<g class="beacon">${k.rbox(cx - 4, cy - 4, 139, 8, 8, 5, 4, "lit")}</g>`;
   return s;
 }
+
+// A 12-hundredth pulse that rides a run (see run() in kit.ts) from just before
+// its start to just past its end, 3 units wide with round caps: what a dash
+// offset did on the whole path, by transform (#884).
+function pulse(id: string, pts: [number, number][], cls: string) {
+  const line = `<line class="plant-pulse ${cls}" x1="-12" y1="0" x2="0" y2="0" stroke-width="${n(3 / runScale(pts))}"/>`;
+  return `<g class="pulse-glow">${run(id, pts, line, 1.5, true)}</g>`;
+}
+
+const n = (v: number) => Number(v.toFixed(3));
 
 // Numbered callout: leader from a 3D point to a badge at a fixed spot of the
 // drawing, label to its right (or left with `end`).
@@ -255,7 +272,7 @@ export function plant(): Figure {
 
   // Mast (behind the belt) and the press column (behind the belt).
   s += `<g class="st" data-st="4">${mast(k, true)}${mast(k, false)}${k.path(cable.slice(3), "wire")}</g>`;
-  s += `<path class="plant-pulse up" pathLength="100" d="M${cable.map((p) => P(p).join(" ")).join("L")}"/>`;
+  s += pulse("plant-up", cable.map(P), "up");
 
   // 2: gate, back pillar.
   s += `<g class="st" data-st="2">${k.box(100, 36, 8, 8, 8, 56)}${k.slits(k.SIDE(108, 44, 64), 2, 6, 2, 6, 44)}</g>`;
@@ -306,7 +323,7 @@ export function plant(): Figure {
   let slats = "";
   for (let x = 62 - 224; x <= 244; x += 14)
     slats += `<line class="slat" x1="${P([x, 48, BELT_Z])[0]}" y1="${P([x, 48, BELT_Z])[1]}" x2="${P([x, 82, BELT_Z])[0]}" y2="${P([x, 82, BELT_Z])[1]}"/>`;
-  s += `<g clip-path="url(#plant-belt)"><g class="slats">${slats}</g></g>`;
+  s += `<g clip-path="url(#plant-belt)"><g class="slats moves">${slats}</g></g>`;
   // Belt legs at the far end, so the belt is clearly raised over the tray.
   s += k.rect(k.SIDE(244, 84, BELT_Z), 38, 16, "face side");
 
@@ -316,8 +333,13 @@ export function plant(): Figure {
   let stack = "";
   for (let i = 0; i < STACK; i++)
     stack += k.on(k.TOP(260, 50, 10.4 + i * T), sheet("lit", true, true));
-  stack += `<g class="stack-new">${k.on(k.TOP(260, 50, 10.4 + STACK * T), sheet("authorized lit", true, true))}</g>`;
-  tray += `<g clip-path="url(#plant-tray)"><g class="stack">${stack}</g></g>`;
+  // The new sheet lands plain and is authorized: a lit copy fades in over the
+  // plain one and its check comes on, so no colour animates (#884).
+  const top = k.TOP(260, 50, 10.4 + STACK * T);
+  stack +=
+    `<g class="stack-new"><g class="auth-dim">${k.on(top, sheet("lit", true))}</g>` +
+    `<g class="auth-on">${k.on(top, sheet("authorized lit", true, true))}</g></g>`;
+  tray += `<g clip-path="url(#plant-tray)"><g class="stack moves">${stack}</g></g>`;
   tray += k.on(
     k.FRONT(248, 90, 18),
     `<rect class="glass hot" x="8" y="2" width="32" height="6.4" rx="1"/><text class="scr" x="24" y="6.6" text-anchor="middle">nota.json</text>`,
@@ -327,7 +349,7 @@ export function plant(): Figure {
   // The travelling sheet: plain until the press, stamped after it.
   const at = k.TOP(36, 50, SHEET_Z);
   s +=
-    `<g clip-path="url(#plant-feed)"><g class="tv-x"><g class="tv-z">` +
+    `<g clip-path="url(#plant-feed)"><g class="tv-x moves"><g class="tv-z">` +
     `<g class="tv-plain">${k.on(at, sheet())}</g>` +
     `<g class="tv-seal">${k.on(at, sheet("", true))}</g>` +
     `</g></g></g>`;
@@ -341,20 +363,24 @@ export function plant(): Figure {
       [6, 12, 18, 24, 30, 36]
         .map((v) => `<line class="ray" x1="0" y1="${v}" x2="42" y2="${v}"/>`)
         .join("") +
-      `<line class="sweep" x1="0" y1="0" x2="42" y2="0"/></g>`,
+      `<line class="sweep moves" x1="0" y1="0" x2="42" y2="0"/></g>`,
   );
   gate += k.box(100, 86, 8, 8, 8, 56);
   gate += k.slits(k.SIDE(108, 94, 64), 2, 6, 2, 6, 44);
   gate += k.on(
     k.SIDE(108, 94, 64),
     [10, 18, 26, 34, 42]
-      .map((v) => `<rect class="led eye" x="2.6" y="${v}" width="2.8" height="2.8"/>`)
+      .map(
+        (v) =>
+          `<rect class="led eye" x="2.6" y="${v}" width="2.8" height="2.8"/>` +
+          `<rect class="led eye eye-on" x="2.6" y="${v}" width="2.8" height="2.8"/>`,
+      )
       .join(""),
   );
   gate += k.box(98, 34, 64, 12, 62, 10);
   gate += k.on(
     k.SIDE(110, 96, 74),
-    `<rect class="glass xsd" x="16" y="2" width="30" height="6" rx="1"/><text class="scr" x="31" y="6.4" text-anchor="middle">XSD ok</text>`,
+    `<rect class="glass xsd" x="16" y="2" width="30" height="6" rx="1"/><rect class="glass xsd xsd-on" x="16" y="2" width="30" height="6" rx="1"/><text class="scr" x="31" y="6.4" text-anchor="middle">XSD ok</text>`,
   );
   s += `<g class="st" data-st="2">${gate}</g>`;
 
@@ -369,7 +395,7 @@ export function plant(): Figure {
     k.FRONT(145, 81, 62),
     `<circle class="seal lit" cx="15" cy="7" r="4.2"/><circle class="seal-ring" cx="15" cy="7" r="1.9"/>`,
   );
-  s += `<g class="st" data-st="3"><g class="ram">${ram}</g>`;
+  s += `<g class="st" data-st="3"><g class="ram moves">${ram}</g>`;
   s += `<path class="plant-flash" d="M${pts([
     [146, 50, SHEET_Z],
     [174, 50, SHEET_Z],
@@ -394,7 +420,7 @@ export function plant(): Figure {
     .join("");
   s += k.on(
     k.SIDE(182, 29, 77),
-    `<circle class="fly-rim" r="19"/><g class="fly">${spokes}<circle class="fly-inner" r="15"/><circle class="fly-mark" cx="0" cy="-17" r="1.3"/></g><circle class="hub" r="4"/><circle class="screw" r="1.4"/>`,
+    `<circle class="fly-rim" r="19"/><g class="fly moves">${spokes}<circle class="fly-inner" r="15"/><circle class="fly-mark" cx="0" cy="-17" r="1.3"/></g><circle class="hub" r="4"/><circle class="screw" r="1.4"/>`,
   );
   s += `</g>`;
 
@@ -404,10 +430,14 @@ export function plant(): Figure {
     [246, 18, 141],
     [248, -58, 78],
   ];
-  const back: Point[] = [beam[1]!, beam[0]!];
+  // The core's dashes march and the pulses ride by transform (see run() in
+  // kit.ts); the glow filter sits on a group around each run, so the clips at
+  // the ends keep it.
+  const ray = beam.map(P);
   s +=
-    `<g class="beam">${k.path(beam, "beam-halo")}${k.path(beam, "beam-core")}` +
-    `${k.path(beam, "plant-pulse out")}${k.path(back, "plant-pulse in")}</g>`;
+    `<g class="beam">${k.path(beam, "beam-halo")}` +
+    `<g class="beam-glow">${run("plant-beam", ray, `<line class="beam-dash" x1="-6" y1="0" x2="100" y2="0" stroke-width="${n(1.4 / runScale(ray))}" stroke-dasharray="3 3"/>`)}</g>` +
+    `${pulse("plant-out", ray, "out")}${pulse("plant-in", ray.slice().reverse(), "in")}</g>`;
 
   // Callouts, numbered along the story; badges placed in the empty margins.
   s += note(k, 1, [22, 94, 26], [22, 196], "XML de todo jeito");
