@@ -82,10 +82,9 @@ valores exatos ("o badge de rejeição usa só cor; acrescente o ícone
 
 Termine com **Aprovada** ou **Reprovada** e as evidências:
 
-- capturas da matriz do passo 2 em `.ci-results/<assunto>/`, ou no diretório
-  de evidência conforme
-  [EVIDENCE-STORAGE.md](../../../docs/v1.0/EVIDENCE-STORAGE.md), com a
-  conclusão escrita no texto, não só na imagem;
+- capturas da matriz do passo 2 em `.ci-results/<assunto>/`, anexadas à PR e
+  fora do Git ([EVIDENCE-STORAGE.md](../../../docs/v1.0/EVIDENCE-STORAGE.md)),
+  com a conclusão escrita no texto, não só na imagem;
 - o resultado do axe e de `horizontalOverflow` por tela;
 - as linhas correspondentes no bloco de
   [test-and-verify](../test-and-verify/SKILL.md).

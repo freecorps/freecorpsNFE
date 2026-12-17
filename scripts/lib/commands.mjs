@@ -12,6 +12,11 @@
  * publica na conta de produção; `nenhum` só compila ou confere arquivos.
  */
 export const commands = {
+  preinstall: [
+    "repositório",
+    "local",
+    "Roda antes de bun install ou vp install: recusa a instalação manual enquanto worktree install ou setup instala no mesmo worktree",
+  ],
   prepare: [
     "repositório",
     "local",

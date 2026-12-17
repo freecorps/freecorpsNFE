@@ -82,7 +82,7 @@ export async function stopRecordedProcesses(record) {
       }
       if (!expected || !actual) {
         fail(
-          `Não consegui confirmar a identidade do PID ${pid}. Verifique o processo manualmente antes de remover o registro de dev.`,
+          `Não consegui confirmar a identidade do PID ${pid}. Verifique o processo manualmente antes de remover o registro de processos do worktree.`,
         );
       }
       if (actual !== expected) {

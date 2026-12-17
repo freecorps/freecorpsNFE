@@ -6,7 +6,7 @@ import * as fs from "node:fs";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readOperation, releaseInterruptedDev } from "../lib/worktree/operation.mjs";
+import { readOperation, releaseInterruptedOperation } from "../lib/worktree/operation.mjs";
 import { worktreePaths } from "../lib/worktree/paths.mjs";
 import { readProcessIdentity } from "../lib/worktree/process-identity.mjs";
 
@@ -21,8 +21,8 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-/** Um lock de dev cujo dono já morreu, como o de um dev encerrado à força. */
-async function interruptedDev() {
+/** Um lock cujo dono já morreu, como o de um dev encerrado à força. */
+async function interruptedDev(command = "dev") {
   const root = mkdtempSync(join(tmpdir(), "fnfe-release-"));
   roots.push(root);
   const paths = worktreePaths(root);
@@ -36,7 +36,7 @@ async function interruptedDev() {
     runId: randomUUID(),
     pid: owner.pid,
     identity: readProcessIdentity(owner.pid!),
-    command: "dev",
+    command,
     startedAt: "2026-11-04T12:00:00.000Z",
     outcome: "running",
   };
@@ -50,9 +50,9 @@ async function interruptedDev() {
 it("libera o lock de um dev interrompido só uma vez", async () => {
   const { paths, record } = await interruptedDev();
   expect(readOperation(paths).state).toBe("interrupted");
-  expect(releaseInterruptedDev(paths, record)).toBe(true);
+  expect(releaseInterruptedOperation(paths, record)).toBe(true);
   expect(readOperation(paths).state).toBe("idle");
-  expect(releaseInterruptedDev(paths, record)).toBe(false);
+  expect(releaseInterruptedOperation(paths, record)).toBe(false);
 }, 30000);
 
 it("um cleanup simultâneo que liberou antes não faz este falhar", async () => {
@@ -63,6 +63,15 @@ it("um cleanup simultâneo que liberou antes não faz este falhar", async () => 
     actual.unlinkSync(path);
     throw Object.assign(new Error("ENOENT: no such file or directory"), { code: "ENOENT" });
   });
-  expect(releaseInterruptedDev(paths, record)).toBe(false);
+  expect(releaseInterruptedOperation(paths, record)).toBe(false);
   expect(readOperation(paths).state).toBe("idle");
+}, 30000);
+
+it("libera install interrompido, mas nunca setup", async () => {
+  const install = await interruptedDev("install");
+  expect(releaseInterruptedOperation(install.paths, install.record)).toBe(true);
+  expect(readOperation(install.paths).state).toBe("idle");
+  const setup = await interruptedDev("setup");
+  expect(releaseInterruptedOperation(setup.paths, setup.record)).toBe(false);
+  expect(readOperation(setup.paths).state).toBe("interrupted");
 }, 30000);

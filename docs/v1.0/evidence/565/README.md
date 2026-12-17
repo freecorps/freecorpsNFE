@@ -1,5 +1,9 @@
 # Carga a frio do painel em estados estáveis (#565)
 
+> As capturas e vídeos citados aqui saíram da árvore em 17/12/2026 e
+> continuam no histórico, em [`dca2026b`](https://github.com/freecorps/freecorpsNFE/tree/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/565).
+> `media.sha256` confere qualquer cópia.
+
 Medição de 10/12/2026 sobre a base `35ca283` ("antes") e a mesma base com a
 mudança da #565 ("depois"), no worktree local, com a conta e as organizações
 sintéticas de `verify-console` (`seed-account.mjs`).

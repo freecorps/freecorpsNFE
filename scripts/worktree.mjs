@@ -27,7 +27,7 @@ const stateLabels = {
 };
 
 try {
-  if (["setup", "dev", "sync", "seed"].includes(command))
+  if (["install", "setup", "dev", "sync", "seed"].includes(command))
     (await import("./lib/worktree/state.mjs")).assertLinkedWorktree({ root: currentRoot });
   switch (command) {
     case "status": {
@@ -35,7 +35,7 @@ try {
       console.log(
         flags.get("json")
           ? JSON.stringify(status)
-          : `Operação: ${stateLabels[status.operation.state]}; setup: ${stateLabels[status.setup.state]}; configuração: ${stateLabels[status.configuration.state]}.`,
+          : `Operação: ${stateLabels[status.operation.state]}${status.operation.command ? ` (${status.operation.command})` : ""}; setup: ${stateLabels[status.setup.state]}; configuração: ${stateLabels[status.configuration.state]}.`,
       );
       break;
     }
@@ -113,6 +113,13 @@ try {
         sweep: flags.get("no-sweep") ? false : undefined,
       });
       break;
+    case "install": {
+      // Só dependências: o banco Convex continua para o primeiro dev (#852).
+      const { installDependencies } = await import("./lib/worktree/install.mjs");
+      const paths = worktreePaths(currentRoot);
+      await withOperation(paths, "install", () => installDependencies(paths));
+      break;
+    }
     case "setup": {
       const { setup } = await import("./lib/worktree/session.mjs");
       await withOperation(worktreePaths(currentRoot), "setup", () =>

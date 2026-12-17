@@ -10,13 +10,15 @@
 
 ## Prova
 
-<!-- Os comandos e testes que mostram o comportamento (veja docs/desenvolvimento/testes.md e "Verificando" no AGENTS.md), com o antes e o depois de uma correção quando houver, e o que ficou sem prova. Mudança visual leva captura. -->
+<!-- Os comandos e testes que mostram o comportamento (veja docs/desenvolvimento/testes.md e "Verificando" no AGENTS.md), com o antes e o depois de uma correção quando houver, e o que ficou sem prova. Diga quais testes ficam ("Testes mantidos: nenhum" é válido com a prova registrada). Mudança visual leva captura anexada aqui, nunca versionada no repositório. -->
 
 ## Risco e reversão
 
 <!-- Só quando houver: contrato, dados persistidos, consumidores afetados e se reverter é barato ou exige recuperação. Apague a seção numa mudança pequena. -->
 
 <!-- Para fechar uma issue no merge, use a palavra em inglês: "Closes #123". Trabalho parcial: "Relacionado a #123". -->
+
+<!-- Se um agente fez a mudança, termine com o modelo e o harness, por exemplo "Criado com Claude Opus 5.5 no Claude Code." -->
 
 ## Termos de contribuição
 
