@@ -662,12 +662,6 @@ export const findingAllowlist = [
     reason: "Os mesmos XSDs oficiais do CT-e embutidos no pacote",
   },
   {
-    path: ".agents/skills/break-ui/SKILL.md",
-    kind: "email-externo",
-    count: 1,
-    reason: "Persona fictícia da skill",
-  },
-  {
     path: ".agents/skills/domain-modeling/GLOSSARY-FORMAT.md",
     kind: "link-quebrado",
     count: 3,

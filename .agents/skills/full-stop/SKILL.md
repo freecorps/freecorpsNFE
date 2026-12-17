@@ -1,167 +1,142 @@
 ---
 name: full-stop
-description: "Levar uma mudança até uma PR verificada e pronta para merge, acompanhar revisão e CI e parar antes do merge. Use para /full-stop, em briefs de subagente que pedem PR pronta, ou quando o dev quer mergear ele mesmo. Para seguir até o merge e o deploy, o dev invoca full-send."
+description: "Levar uma mudança até uma PR provada, revisada e pronta para merge, e parar antes do merge. Use quando o dev disser 'full stop' (mesmo como um 'Full stop.' de ênfase), em briefs de subagente que pedem PR pronta, ou quando o dev quer mergear ele mesmo."
 ---
 
 # Full stop
 
-Leve o trabalho até uma PR que o dev possa mergear sem reabrir nada, e pare
-ali. O merge é do dev: na `main`, ele publica `platform/convex` e
-`apps/console` em produção sem outra aprovação
-([deploy-producao.md](../../../docs/operacao/deploy-producao.md)). Para ir até
-o merge, o dev usa [full-send](../full-send/SKILL.md).
+Leve a tarefa até uma PR que o dev possa mergear sem reabrir nada, e pare ali.
+O merge é do dev: na `main`, ele publica `platform/convex` e `apps/console` em
+produção ([deploy-producao.md](../../../docs/operacao/deploy-producao.md)).
+Para ir até o merge, o dev invoca [full-send](../full-send/SKILL.md).
 
-Pedir `full-stop` autoriza commit, push, abrir a PR, responder e resolver
-threads dela, e, na issue da tarefa, comentar, aplicar a label
-`ready-for-human` e criar as sub-issues e a issue de continuação descritas
-abaixo. Não autoriza merge, fechar PR, publicar Convex ou Cloudflare, nem ação
-no fisco.
+## Permissões e limites
+
+- Pode commitar, fazer push, rebase e `--force-with-lease` na branch desta
+  tarefa.
+- Pode rodar a prova que a mudança pede sem perguntar antes (navegador,
+  console local, dev server).
+- Na issue da tarefa, pode comentar, aplicar `ready-for-human` e criar as
+  sub-issues e a issue de continuação descritas abaixo.
+- **Nunca mergeia**, liga auto-merge, entra em fila de merge, faz push na
+  `main` ou delega o merge. Também não publica Convex ou Cloudflare nem age no
+  fisco.
 
 ## 1. Enquadre
 
-Quando a tarefa vem de uma issue, confira antes se ela já foi resolvida:
+Quando a tarefa vem de uma issue, confira se ela ainda existe como problema:
 
 ```bash
-gh issue view <n> --json state,title,body,comments
+gh issue view <n> --json state,title,body,comments,labels
 gh pr list --state all --search "<n>" --json number,title,state,body
 ```
 
-A busca por número também devolve PRs que só mencionam o número por acaso;
-conta apenas a PR cujo título ou corpo cita `#<n>` como a issue que ela
-resolve.
-
-Issue fechada, ou PR mergeada que a resolve, encerra a tarefa: pare e relate
-o que encontrou, sem refazer. PR aberta da mesma issue é trabalho a retomar ou
-a perguntar ao dev, não a duplicar.
+Conta só a PR cujo título ou corpo cita `#<n>` como a issue que resolve.
+Issue fechada ou PR mergeada que a resolve encerra a tarefa: relate e pare.
+PR aberta da mesma issue é trabalho a retomar com [takeover](../takeover/SKILL.md),
+não a duplicar.
 
 ### Issue que depende de pessoa
 
-Com a label `ready-for-human`, ou quando o levantamento mostra que a entrega
-depende de algo que só uma pessoa faz (decisão do mantenedor que ADRs e
-contratos não resolvem, painel ou conta externa a que você não tem acesso,
-teste manual), não implemente. Pare no levantamento e publique na issue um
-comentário com as perguntas, cada uma com a sua recomendação, e o material de
-apoio: tabelas, evidências, links para o código. O material fica na issue, não
-num arquivo temporário nem só no relatório. Aplique `ready-for-human` se
-faltar e termine com o relatório do passo 7, apontando o comentário.
+Com a label `ready-for-human`, ou quando a entrega depende de algo que só uma
+pessoa faz (decisão que ADRs e contratos não resolvem, conta externa, teste
+manual), não implemente. Publique na issue um comentário com as perguntas,
+cada uma com a sua recomendação, e o material de apoio (tabelas, evidência,
+links para o código), via [leaving-pr-comments](../leaving-pr-comments/SKILL.md).
+Aplique `ready-for-human` se faltar e termine com o relatório do passo 6.
 
 ### Issue que pede mais de uma PR
 
-Quando a issue pede mais de uma PR, ou uma PR em outro repositório (upstream,
-por exemplo), divida-a em sub-issues com [to-tickets](../to-tickets/SKILL.md)
-antes de implementar, uma por PR, vinculadas à issue original. A tarefa leva
-só a primeira sub-issue sem bloqueador; as demais ficam para outras tarefas.
+Divida-a em sub-issues com [to-tickets](../to-tickets/SKILL.md), uma por PR,
+vinculadas à original. Esta tarefa leva só a primeira sem bloqueador.
 
-Escreva em uma ou duas frases o que muda e a lista do que é "pronto". Leia
-as seções do `AGENTS.md` e os contratos, ADRs e skills do domínio tocado.
-Ambiguidade cara vai ao dev como uma pergunta com sua recomendação; a barata,
-você resolve e declara a leitura escolhida.
-
-Trabalhe numa branch a partir de `origin/main`, nunca na `main`. Num worktree,
-`git switch main` falha porque a `main` está aberta no checkout principal.
-Rode `git fetch origin && vp install --frozen-lockfile` antes de começar.
-
-O passo termina com o critério de pronto escrito.
+Escreva em uma ou duas frases o que muda e o que é "pronto". Ambiguidade cara
+vai ao dev numa pergunta com recomendação; a barata, você resolve e declara.
+Trabalhe numa branch a partir de `origin/main` e rode
+`git fetch origin && vp install --frozen-lockfile` antes de começar.
 
 ## 2. Implemente
 
-Uma preocupação por PR; se a descrição precisa de "também", divida. Inclua
-na mesma mudança os testes do comportamento alterado, o caso negado e o
-isolamento entre organizações, projetos e empresas quando houver acesso, e a
-documentação descritiva que o código altera. Percorra "Cubra todos os
-caminhos" e siga "[Como você trabalha](../../../AGENTS.md#como-você-trabalha)"
-do `AGENTS.md`.
+A menor mudança que resolve o objetivo, uma preocupação por PR. Inclua os
+testes do comportamento alterado (com o caso negado e o isolamento quando há
+acesso) e a documentação que a mudança torna errada. Percorra "Cubra todos os
+caminhos" do `AGENTS.md`.
 
-## 3. Revise o próprio diff
+## 3. Prove
 
-Revise `git diff origin/main...HEAD` com [code-review](../code-review/SKILL.md).
-Quando a sessão permite subagentes, um revisor independente lê o diff e o
-critério de pronto, sem o seu raciocínio, na medida da régua abaixo.
+Prove cada mudança diretamente com [test-and-verify](../test-and-verify/SKILL.md):
+repro antes e depois, checks do repositório e, para o que o usuário vê,
+[ui-review](../ui-review/SKILL.md) na interface rodando. Apague testes
+temporários que não passam na régua de [testes.md](../../../docs/desenvolvimento/testes.md).
+O bloco de verificação entra no corpo da PR e no relatório.
+
+## 4. Revise
 
 ### Régua de revisão
 
-O revisor custa caro e acha defeito real em código de risco; em diff pequeno
-ou só de texto, a leitura final e os bots bastam. Conte as linhas alteradas
-sem os arquivos gerados e o `bun.lock`.
+Conte as linhas alteradas sem os gerados e o `bun.lock`.
 
-| O diff | Subagente revisor |
+| O diff | Revisão |
 | --- | --- |
-| Só documentação, ou até cerca de 50 linhas que não tocam código fiscal, de acesso, `platform/convex/`, o Worker nem o que o usuário vê | Nenhum: ficam os bots da PR e a sua leitura final |
-| Caso comum | Até duas rodadas |
-| Fiscal, Convex de produção ou Worker de produção | Até três rodadas |
+| Só documentação, ou até cerca de 50 linhas sem código fiscal, de acesso, `platform/convex/`, Worker ou tela | Sua leitura do diff inteiro; os bots da PR completam |
+| Caso comum | [sol-loop](../sol-loop/SKILL.md), até 3 rodadas |
+| Fiscal, acesso, idempotência, concorrência, Convex ou Worker de produção | [sol-loop](../sol-loop/SKILL.md), até 5 rodadas |
 
-Em toda faixa, a rodada seguinte só existe depois de outra que achou defeito
-bloqueador, já corrigido; a rodada limpa encerra a revisão.
+Ponha no brief do revisor a lente do domínio tocado:
+[fiscal-review](../fiscal-review/SKILL.md) para XML, valores, chaves,
+emissão, captura, eventos ou guarda; `platform/convex/_generated/ai/guidelines.md`
+e `convex-reviewer` para `platform/convex/`. Correção vinda da revisão passa
+de novo pelo passo 3.
 
-Escolha o modelo pelo papel:
+## 5. Abra a PR e acompanhe
 
-- o mais capaz implementa e revisa código de risco;
-- um intermediário revisa documentação, pesquisa e acompanha o CI;
-- o mais leve tria comentários de bot.
+Commit em pt-BR por arquivo (`git commit -F`), rebase sobre a `origin/main` e
+PR pronta (não draft) com [file-pr](../file-pr/SKILL.md). A PR que resolve a
+issue inteira traz `Closes #<n>`; a parcial traz `Relacionado a #<n>` e abre a
+issue de continuação no formato de [to-tickets](../to-tickets/SKILL.md).
 
-Some a lente do domínio:
+Acompanhe com [babysit-pr](../babysit-pr/SKILL.md) (`watch_pull_request` no
+T3). Prove cada correção antes do push. **Subagente delegado** não registra
+watch: termina depois do push e de responder ao que já chegou.
 
-| O diff toca | Carregue |
-| --- | --- |
-| XML, valores, chaves, emissão, captura, eventos ou guarda fiscal | [fiscal-review](../fiscal-review/SKILL.md) |
-| Algo que o usuário vê no console ou no site | [ui-review](../ui-review/SKILL.md) |
-| Código em `platform/convex/` | `convex-reviewer` e `platform/convex/_generated/ai/guidelines.md` |
+## 6. Pare no gate
 
-Leia o código por trás de cada achado. Corrija os reais; registre o motivo
-dos descartados. O passo termina quando a sua leitura nova não traz achado
-real e as rodadas da régua se esgotaram ou voltaram limpas.
+Confira no GitHub ao vivo: PR aberta, atualizada com a `main` e mergeável,
+sem draft nem `WIP:`, auto-merge desligado, checks obrigatórios (`Validate`)
+verdes no último commit e todo achado de bot ou pessoa respondido. Pare o
+watch e relate, em pt-BR:
 
-## 4. Verifique
+- link e título da PR, SHA do head, estado (pronta, esperando pessoa ou
+  bloqueada);
+- o bloco de verificação, com o que ficou sem prova;
+- a revisão: rodadas, achados aplicados e recusados com motivo;
+- se toca caminho de `.github/CODEOWNERS`;
+- confirmação de que a PR está aberta, não mergeada, e se está em draft.
 
-Siga [test-and-verify](../test-and-verify/SKILL.md) e produza o bloco de
-verificação. Ele entra no corpo da PR e no relatório final.
-
-## 5. Abra a PR
-
-Commit com mensagem em pt-BR por arquivo (`git commit -F`), push e PR com
-[file-pr](../file-pr/SKILL.md). A PR que resolve a issue inteira traz
-`Closes #<n>` no corpo; o GitHub não reconhece "Fecha #<n>". Quando o host T3
-oferecer `link_pull_request`, vincule a PR logo depois de criá-la.
-
-PR que resolve só parte da issue traz `Relacionado a #<n>` e abre a issue de
-continuação com o que falta, no formato de ticket de
-[to-tickets](../to-tickets/SKILL.md) e como sub-issue da original. O corpo da
-PR e o relatório apontam essa issue; o resto não fica só no corpo da PR.
-
-## 6. Acompanhe
-
-Use [babysit-pr](../babysit-pr/SKILL.md) até os checks obrigatórios ficarem
-verdes no último commit e todo achado ter resposta. Correções da revisão
-passam de novo pelos passos 3 e 4 antes do push.
-
-**Subagente delegado** não registra watch nem faz polling de PR: termine
-depois do push e de responder ao que já chegou, e devolva ao pai o estado
-pendente.
-
-## 7. Pare
-
-O fim é o relatório, não o merge. Em pt-BR:
-
-- link e título da PR, SHA do head;
-- estado dos checks e das revisões, achados aplicados e descartados com motivo;
-- o bloco de verificação, com o que ficou não comprovado;
-- se a PR toca um caminho de `.github/CODEOWNERS`;
-- o que falta para o merge, ou "pronta para merge".
-
-Um subagente termina com a linha:
+Um subagente termina com a linha
 `PR <URL completa>, head <SHA>, checks e revisões <estado>`.
+
+## WIP quando o dev contesta
+
+Se a PR está aberta e o dev contesta de qualquer forma (discorda, pede
+mudança, questiona o diff), antes de investigar ou editar:
+
+1. Converta em draft (`gh pr ready --undo`) e prefixe o título com `WIP:`.
+2. Confirme que o auto-merge está desligado. Se já foi mergeada ou fechada,
+   pare e relate.
+3. Itere em draft. Resolvido e enviado, tire o `WIP:`, marque pronta
+   (`gh pr ready`) para CI e bots rodarem e volte ao passo 6.
 
 ## Pare e pergunte
 
-Uma pergunta concisa com recomendação, seguindo no que não depende dela
-([entrega parcial](../../../AGENTS.md#como-você-trabalha)):
+Uma pergunta com a recomendação primeiro, seguindo no que não depende dela:
 
-- comando Convex que publica funções, altera variáveis ou escreve fora do
-  deployment local do worktree; recurso Cloudflare além do desenvolvimento;
-- qualquer coisa da produção fiscal: liberação da emissão ou da captura,
-  `FNFE_ISSUANCE_FISCAL`, workflows `nfse-fiscal.yml` e `capture-fiscal.yml`
-  ou chamada real ao fisco;
+- comando Convex que publica, altera variáveis ou escreve fora do deployment
+  local; recurso Cloudflare além do desenvolvimento;
+- produção fiscal: liberação da emissão ou da captura, `FNFE_ISSUANCE_FISCAL`,
+  workflows `nfse-fiscal.yml` e `capture-fiscal.yml`, chamada real ao fisco;
 - credencial, certificado A1, CSC ou serviço pago;
-- decisão que ADRs e contratos não resolvem e é cara de reverter
-  (considere `council`);
+- decisão cara de reverter que ADRs e contratos não resolvem (sugira
+  [council](../council/SKILL.md));
+- PR que cresce de forma relevante por causa da revisão;
 - a mesma falha depois de duas tentativas honestas.

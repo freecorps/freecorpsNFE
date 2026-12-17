@@ -1,6 +1,6 @@
 ---
 name: council
-description: "Convocar conselheiros independentes, cada um com uma lente do freecorpsNFE, para uma decisão arquitetural cara de reverter, e sintetizar uma recomendação com a divergência preservada."
+description: "Só por invocação do dev: revisão por três modelos de provedores diferentes, em rodadas até todos aprovarem, ou um parecer sobre uma decisão cara de reverter."
 disable-model-invocation: true
 ---
 

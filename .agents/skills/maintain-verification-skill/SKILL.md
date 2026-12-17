@@ -6,8 +6,8 @@ description: "Conferir e atualizar uma skill de verificação e seu mapa de jorn
 # Manter uma skill de verificação
 
 Localize a skill com instruções de preparação, execução e evidências, além
-do mapa de jornadas. Use o alvo indicado pelo dev; se não existir, encaminhe
-para [create-verification-skill](../create-verification-skill/SKILL.md).
+do mapa de jornadas. Use o alvo indicado pelo dev; se não existir, diga isso
+ao dev e pare.
 Esta manutenção altera só o roteiro, o mapa e os helpers que ele possui.
 Uma correção no produto exige que faça parte do pedido.
 
