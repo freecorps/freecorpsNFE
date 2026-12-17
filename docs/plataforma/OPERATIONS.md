@@ -74,23 +74,36 @@ operação sob o ID novo.
 
 ## Estados e posse da execução
 
+O diagrama mostra os estados que o painel e a API devolvem e as transições
+do [modelo verificado](#modelo-verificado-do-ciclo), uma seta por ação do
+modelo que muda o estado:
+
 ```mermaid
 stateDiagram-v2
     [*] --> queued: reserva e agendamento
     queued --> running: claim autorizado
-    retry_wait --> running: janela aberta
-    reconciling --> running: reconciliador
-    running --> succeeded: resposta + checkpoint + publicação
-    running --> failed: rejeição definitiva
-    running --> retry_wait: ausência de efeito comprovada
-    running --> reconciling: efeito incerto
-    running --> paused: pausa / acesso revogado / orçamento
-    queued --> paused: pausa
-    retry_wait --> paused: pausa
-    reconciling --> paused: pausa
-    paused --> retry_wait: retomada autorizada
+    retry_wait --> running: claim na janela
+    reconciling --> running: claim do reconciliador
+    queued --> paused: claim com tentativas esgotadas ou pausa
+    retry_wait --> paused: claim com tentativas esgotadas ou pausa
+    reconciling --> paused: claim com tentativas esgotadas ou pausa
+    queued --> retry_wait: recuperação de job perdido
+    running --> succeeded: resposta, checkpoint e publicação
+    running --> failed: recusa definitiva
+    running --> retry_wait: falha transitória comprovada ou lease perdida antes de calling
+    running --> reconciling: efeito incerto, ausência observada ou lease perdida em calling
+    running --> paused: orçamento esgotado, sem reconciliador, abandono ou pausa
+    paused --> retry_wait: retomada sem incerteza
     paused --> reconciling: retomada de efeito incerto
+    succeeded --> [*]
+    failed --> [*]
 ```
+
+`retry_wait` e `reconciling` também voltam a si mesmos quando a recuperação
+encontra o job do pool perdido, sem setas próprias no desenho. Uma operação em
+`running` com resposta ou checkpoint gravado e lease perdida volta a
+`retry_wait` (ou `reconciling`, se já era incerta) e retoma do estágio
+gravado, sem repetir a chamada externa.
 
 Cada claim recebe generation + fence e lease de 60 segundos. Todas as
 gravações de resultado exigem a geração e o fence atuais, estado running
@@ -467,3 +480,29 @@ segundos, e as importações das outras organizações continuam entrando. O rit
 somam as filhas no pool. A operação termina quando a última página foi lida;
 o resultado de cada filha é lido dela
 ([IMPORTS.md](IMPORTS.md#recusas-técnicas-de-um-leitor-anterior)).
+
+## Modelo verificado do ciclo
+
+O modelo TLA+ em
+[verify-operations-formal](../../.agents/skills/verify-operations-formal/SKILL.md)
+percorre com o TLC todas as ordens de claim, envio, chegada tardia da
+requisição, resposta, lease vencida, recuperação, pausa e retomada, com dois
+workers, uma operação, 2 tentativas (4 numa configuração) e 3 recuperações.
+Nesses limites, a fonte recebe no máximo um efeito por operação, o executor
+nunca volta depois que uma tentativa saiu de `calling` sem resposta que a
+resolva, `succeeded` só existe com o efeito aplicado e `succeeded` e `failed`
+são finais. Sem a regra de que lease perdida em `calling` vai a
+reconciliação, o TLC acha a duplicação: a requisição chega depois da lease
+vencida, a recuperação volta a `retry_wait` e outro worker reenvia. A mesma
+quebra no código reprova `operations.test.ts` e `operationInterleaving.test.ts`.
+
+O reenvio da emissão NFS-e depois de a consulta não achar a DPS
+([ISSUANCE.md](ISSUANCE.md)) só não duplica porque o fisco deduplica pelo Id
+da DPS: uma requisição anterior pode chegar depois da consulta. O modelo
+mostra a duplicação sem essa deduplicação e a trata como hipótese externa.
+
+Roda localmente com
+`node .agents/skills/verify-operations-formal/scripts/check.mjs` (Java 11+).
+`platform/convex/operationModel.test.ts` guarda o hash de cada função que o
+modelo descreve e falha quando uma delas muda, até alguém revisar o modelo e
+gravar o hash novo.
