@@ -1,10 +1,10 @@
 import { convexTest } from "convex-test";
 import { afterEach, assert, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import schema from "./schema.js";
-import { modules } from "./setup.test.js";
+import component from "../test.js";
 import { api } from "./_generated/api.js";
 import type { RateLimitConfig } from "../shared.js";
 
+const { schema, modules } = component;
 const Second = 1_000;
 
 describe.each(["token bucket", "fixed window"] as const)("getValue %s", (kind) => {

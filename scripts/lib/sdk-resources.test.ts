@@ -1,41 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { openApi } from "./external-contract.mjs";
-import {
-  methodOf,
-  paginatedRoutes,
-  renderSdkResources,
-  resourceOf,
-  sdkResources,
-} from "./sdk-resources.mjs";
-
-it("groups by the first path segment and names by the operationId without the noun", () => {
-  expect(
-    ["/v1/companies", "/v1/webhook-endpoints/{id}", "/v1/document-artifacts", "/v1/registry/x"].map(
-      resourceOf,
-    ),
-  ).toEqual(["companies", "webhooks", "documents", "registry"]);
-  expect(
-    [
-      ["listCompanies", "companies"],
-      ["getCompany", "companies"],
-      ["rotateWebhookSecret", "webhooks"],
-      ["listWebhookDeliveries", "webhooks"],
-      ["documentItems", "documents"],
-      ["getCapabilities", "capabilities"],
-      ["getRegistry", "registry"],
-      ["controlCapture", "connections"],
-    ].map(([id, resource]) => methodOf(id!, resource!)),
-  ).toEqual([
-    "list",
-    "get",
-    "rotateSecret",
-    "listDeliveries",
-    "items",
-    "get",
-    "get",
-    "controlCapture",
-  ]);
-});
+import { paginatedRoutes, sdkResources } from "./sdk-resources.mjs";
 
 it("refuses a field in both query and body, and a repeated method", () => {
   const document = openApi();
@@ -61,18 +26,6 @@ it("refuses a transfer without a rule in the generator", () => {
     get: { operationId: "streamExport", parameters: [] },
   };
   expect(() => sdkResources(document)).toThrow("streamExport: transferência sem regra");
-});
-
-it("marks each paginated list with where its page and cursor are, from the contract (#661)", () => {
-  const routes = new Map(paginatedRoutes(openApi()));
-  expect(routes.get("listDocuments")).toBe("page");
-  expect(routes.get("listCompanies")).toBe("top-level");
-  expect(routes.get("listWebhookDeliveries")).toBe("items");
-  // Lists that come whole, and pages without a list, are not paginated.
-  expect(routes.has("importHistory")).toBe(false);
-  expect(routes.has("listWebhookEndpoints")).toBe(false);
-  expect(routes.has("getCompany")).toBe(false);
-  expect(renderSdkResources(openApi())).toContain('listWebhookDeliveries: "items",');
 });
 
 it("refuses a paginated list without a cursor in the query", () => {

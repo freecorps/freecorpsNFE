@@ -75,8 +75,8 @@ comportamento do 0.3.2 publicado, que a plataforma não exercita:
 
 ## Testes
 
-`vp test run packages/convex-rate-limiter` roda os testes do pacote original,
-adaptados ao Vite+. `platform/convex/rate-limits.test.ts` verifica
+`vp test run packages/convex-rate-limiter` verifica o consumo pela API do
+componente e a distribuição entre partições. `platform/convex/rate-limits.test.ts` verifica
 atomicidade, migração de saldo parcial, reposição, coexistência de chamadas
 antigas e rejeição de orçamentos repetidos. Os testes de chaves e uso cobrem
 HTTP, concorrência, revogação, isolamento e cotas.

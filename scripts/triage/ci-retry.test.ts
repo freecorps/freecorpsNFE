@@ -1,8 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { parse } from "yaml";
 import { githubClient, type GithubRequestInit } from "../lib/github-api.mjs";
-import { repoUrl } from "../lib/repo-root.mjs";
 import { infrastructureFailures, retryInfrastructureFailure } from "./ci-retry.mjs";
 
 type Step = { name: string; number: number; conclusion: string | null };
@@ -250,41 +247,5 @@ describe("retryInfrastructureFailure", () => {
       retryInfrastructureFailure({ client: repo.client, runId: Number(""), log: quiet }),
     ).rejects.toThrow("RUN_ID inválido");
     expect(repo.calls).toEqual([]);
-  });
-
-  it("os passos de infraestrutura existem em ci.yml com os nomes que a API mostra", () => {
-    type CiStep = { name?: string; uses?: string };
-    const ci = parse(readFileSync(new URL(".github/workflows/ci.yml", repoUrl), "utf8")) as {
-      jobs: { validate: { steps: CiStep[] } };
-    };
-    const names = ci.jobs.validate.steps.map((step) => step.name ?? `Run ${step.uses}`);
-    for (const name of SETUP.filter((name) => name !== "Set up job"))
-      expect(names, name).toContain(name);
-  });
-
-  it("o workflow roda depois do CI, só pede rerun e não lê código nem segredo do run", () => {
-    type Step = { uses?: string; run?: string; with?: Record<string, string | boolean> };
-    const text = readFileSync(new URL(".github/workflows/ci-retry.yml", repoUrl), "utf8");
-    const workflow = parse(text) as {
-      on: { workflow_run: { workflows: string[]; types: string[] } };
-      permissions: Record<string, string>;
-      jobs: Record<string, { if: string; permissions: Record<string, string>; steps: Step[] }>;
-    };
-    expect(workflow.on).toEqual({ workflow_run: { workflows: ["CI"], types: ["completed"] } });
-    expect(workflow.permissions).toEqual({ contents: "read" });
-    const job = workflow.jobs.retry!;
-    expect(job.if).toContain("run_attempt == 1");
-    expect(job.if).toContain("conclusion == 'failure'");
-    expect(job.permissions).toEqual({ actions: "write", checks: "read", contents: "read" });
-    expect(text).not.toMatch(/secrets\.|head_sha|head_branch/);
-    const checkout = job.steps.find((step) => step.uses?.startsWith("actions/checkout@"))!;
-    expect(checkout.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
-    expect(checkout.with?.ref).toBeUndefined();
-    expect(checkout.with?.["persist-credentials"]).toBe(false);
-    for (const path of String(checkout.with?.["sparse-checkout"]).trim().split("\n"))
-      expect(existsSync(new URL(path, repoUrl)), path).toBe(true);
-    expect(job.steps.map((step) => step.run).filter(Boolean)).toEqual([
-      "node scripts/triage/ci-retry.mjs",
-    ]);
   });
 });

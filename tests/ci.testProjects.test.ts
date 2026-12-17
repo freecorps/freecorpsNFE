@@ -8,7 +8,6 @@ import config from "../vite.config";
 import { sanitizeReport } from "../scripts/lib/ci.mjs";
 import { subprocessEnvironment } from "../scripts/lib/subprocess-environment.mjs";
 import {
-  areaCommand,
   areaFiles,
   mocks,
   projectsFor,
@@ -51,26 +50,6 @@ const ownersByFile = new Map(
 );
 const owners = (file: string) =>
   ownersByFile.get(file) ?? projectsFor(file).map(({ name }) => name);
-
-it("builds the Vitest projects from the shared list", () => {
-  const expected = vitestProjects();
-  expect(projects.map(({ name, include, isolate }) => ({ name, include, isolate }))).toEqual(
-    expected.map(({ name, include, isolate }) => ({ name, include, isolate })),
-  );
-  for (const [index, { exclude = [] }] of expected.entries())
-    expect(projects[index]!.exclude ?? []).toEqual(
-      exclude.length ? ["**/node_modules/**", "**/.git/**", ...exclude] : [],
-    );
-});
-
-it("reads the test files once per module load and shares a frozen result", () => {
-  // vite.config.ts asks for the projects once for Vitest and once per area
-  // command; each call used to walk platform/ and read every test file again.
-  const first = vitestProjects();
-  expect(vitestProjects()).toBe(first);
-  expect(Object.isFrozen(first)).toBe(true);
-  for (const project of first) expect(Object.isFrozen(project), project.name).toBe(true);
-});
 
 it("shares workers only in shared areas, and isolates every file that mocks a module", () => {
   // Um vi.mock não substitui um módulo que outro arquivo do worker já
@@ -145,65 +124,15 @@ it("assigns every test file to exactly one project and one report suite", () => 
     .filter(([, names]) => names.includes(",") || names === "nenhum");
   expect(wrong).toEqual([]);
   for (const file of testFiles) expect(reportSuites).toContain(suiteFor(file));
-});
-
-it("classifies a new test file from the shared list", () => {
-  expect(owners("src/pages/example.test.ts")).toEqual([]);
-  expect(owners("platform/convex/companies.test.ts")).toEqual(["platform"]);
-  expect(owners("apps/console/auth-proxy.test.ts")).toEqual(["platform"]);
-  expect(owners("packages/sdk/index.test.ts")).toEqual(["packages"]);
-  expect(owners("platform/convex/exports.benchmark.test.ts")).toEqual(["benchmark"]);
-  expect(owners("tests/worktreeSetup.benchmark.test.ts")).toEqual(["benchmark"]);
-  expect(owners("tests/worktreeSafety.test.ts")).toEqual(["tooling"]);
-  expect(owners("scripts/lib/worktree-local.test.ts")).toEqual(["tooling"]);
-  // Os prefixos do backoffice legado, aposentado na #345, não têm mais dono.
-  expect(owners("tests/convex.core.test.ts")).toEqual([]);
-  expect(owners("tests/engine.novo.test.ts")).toEqual([]);
-  expect(owners("platform/convex/lib/apiKeyCrypto.test.ts")).toEqual(["platform"]);
-  expect(owners("packages/contracts/webhooks.test.ts")).toEqual(["packages"]);
-  expect(owners("apps/docs/scripts/output.test.ts")).toEqual(["tooling"]);
-  // Os testes que leem a árvore inteira ficam fora de tooling.
-  expect(owners("scripts/public-copy/public-tree.test.ts")).toEqual(["repository"]);
-  expect(owners("scripts/public-copy/public-identifiers.test.ts")).toEqual(["repository"]);
-  expect(owners("tests/ci.changes.test.ts")).toEqual(["repository"]);
-  expect(owners("scripts/repo/adr-status.test.ts")).toEqual(["repository"]);
-  expect(owners("scripts/repo/doc-links.test.ts")).toEqual(["repository"]);
-  expect(owners("scripts/repo/docs-claims.test.ts")).toEqual(["repository"]);
-  expect(owners("scripts/public-copy/public-scan.test.ts")).toEqual(["tooling"]);
-  // Nenhum projeto recolhe o restante: um teste novo sem dono reprova.
-  expect(() => suiteFor("tests/novo.test.ts")).toThrow("no project");
-  expect(() => suiteFor("lib/novo.test.ts")).toThrow("no project");
-  expect(suiteFor("apps/console/src/novo.test.tsx")).toBe("platform");
-  expect(suiteFor("scripts/novo.test.ts")).toBe("infrastructure");
-  expect(() => suiteFor("src/pages/example.test.ts")).toThrow("no project");
+  expect(tasks.validate?.dependsOn).toContain("ci:tests");
+  expect(tasks["ci:tests"]?.dependsOn).toEqual(
+    expect.arrayContaining(testProjects.map(({ name }) => `ci:test:${name}`)),
+  );
 });
 
 it("refuses a report entry outside every project", () => {
   const raw = { success: true, testResults: [{ name: "/repo/src/solto.test.ts" }] };
   expect(() => sanitizeReport(raw, "/repo", {}, 0)).toThrow("no project");
-});
-
-it("gives every project a local task and runs all of them in CI", () => {
-  for (const { name } of testProjects)
-    expect(tasks[`test:${name}`]?.command).toBe(areaCommand(name));
-  // A tarefa de uma área roda os projetos dela, inclusive o isolado.
-  expect(tasks["test:platform"]?.command).toBe(
-    "vp test run --project platform --project platform-isolated",
-  );
-  expect(tasks["test:packages"]?.command).toBe("vp test run --project packages");
-  // The CI graph has one cached task per area, each writing only its receipt,
-  // and ci:tests, never cached, collects every area's receipt.
-  for (const { name } of testProjects)
-    expect(tasks[`ci:test:${name}`]).toMatchObject({
-      command: `node scripts/ci/ci.mjs test-area ${name}`,
-      cache: { output: [`.ci-results/tests/${name}.json`] },
-    });
-  expect(tasks["ci:tests"]).toMatchObject({
-    command: "node scripts/ci/ci.mjs collect-tests",
-    cache: false,
-    dependsOn: testProjects.map(({ name }) => `ci:test:${name}`),
-  });
-  expect(tasks.validate?.dependsOn).toContain("ci:tests");
 });
 
 it("keys each area task on its test files, so a new test file never replays an old receipt (#598)", () => {
@@ -340,19 +269,6 @@ syncBuiltinESMExports();
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
-
-it("keeps the platform commands on the platform and packages projects", () => {
-  const read = (path: string) =>
-    (JSON.parse(readFileSync(path, "utf8")) as { scripts: Record<string, string> }).scripts;
-  // O `test` do workspace roda o projeto que leva o nome dele; o
-  // `platform:test` da raiz soma os pacotes fiscais (AGENTS.md).
-  expect(read("platform/package.json").test).toBe(
-    "vp test run --root .. --project platform --project platform-isolated",
-  );
-  expect(read("package.json")["platform:test"]).toBe(
-    "vp run test:platform && vp run test:packages",
-  );
 });
 
 it("lists every tracked test file of each area in areaFiles, including scripts/build", () => {

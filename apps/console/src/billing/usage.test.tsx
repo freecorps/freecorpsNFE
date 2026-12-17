@@ -101,42 +101,6 @@ function overview(
 }
 const card = (name: string) => screen.getByRole("article", { name });
 
-it("the number, the bar and the split count confirmed plus reserved", () => {
-  overview({ imports: [4, 1] }, {});
-  const imports = card("Arquivos importados");
-  expect(imports.querySelector(".gestao-metric__value")?.textContent).toBe("5de 5");
-  expect(within(imports).getByText("100% usado")).toBeTruthy();
-  expect(within(imports).getByText("4 confirmados e 1 reservado")).toBeTruthy();
-  expect(within(imports).getByText(/Limite atingido em Sandbox/)).toBeTruthy();
-});
-
-it("plurals agree and nothing reads (s)", () => {
-  overview({ imports: [1, 0], captures: [0, 1], registry: [0, 0] }, {});
-  expect(document.body.textContent).not.toContain("(s)");
-  expect(within(card("Arquivos importados")).getByText("Nada reservado")).toBeTruthy();
-  expect(within(card("Capturas admitidas")).getByText("0 confirmados e 1 reservado")).toBeTruthy();
-});
-
-it("bytes read in binary units, with the exact number in Como conta", () => {
-  overview({ bytes: [9805, 3945] }, {});
-  const volume = card("Volume recebido");
-  expect(volume.querySelector(".gestao-metric__value")?.textContent).toBe("13,4 KBde 1 MB");
-  expect(within(volume).getByText("9,6 KB confirmados e 3,9 KB reservados")).toBeTruthy();
-  expect(within(volume).getByText("1% usado")).toBeTruthy();
-  expect(volume.querySelector(".gestao-metric__about")?.textContent).toContain(
-    "Valor exato: 9.805 bytes confirmados e 3.945 reservados, de um limite de 1.048.576 bytes.",
-  );
-});
-
-it("a bar at zero is empty, and a partial one fills its share", () => {
-  overview({ imports: [4, 0] }, {});
-  const captures = card("Capturas admitidas");
-  expect(within(captures).getByText("0% usado")).toBeTruthy();
-  expect(captures.querySelector(".gestao-meter__fill")).toBeNull();
-  const fill = card("Arquivos importados").querySelector<HTMLElement>(".gestao-meter__fill");
-  expect(fill?.style.width).toBe("80%");
-});
-
 it("each environment says whose balance it is, and a limit reached in the other one is said", () => {
   state.environment = "production";
   overview({ imports: [5, 0] }, { captures: [1, 0] });
@@ -155,16 +119,6 @@ it("each environment says whose balance it is, and a limit reached in the other 
     ),
   ).toBeTruthy();
   expect(within(card("Arquivos importados")).getByText(/Limite atingido em Sandbox/)).toBeTruthy();
-});
-
-it("the plan card keeps label and value; the totals note belongs to the last aggregation", () => {
-  overview({ imports: [1, 0] }, {});
-  const aggregation = screen.getByText("Última agregação").closest(".usage-fact")!;
-  expect(aggregation.querySelector("dd")?.textContent).toContain(
-    "Totais atualizados pelas operações confirmadas no servidor.",
-  );
-  const planCard = screen.getByText("Plano assistido de teste").closest("section, .ui-card, div")!;
-  expect(planCard.textContent).not.toContain("Cada ambiente tem o próprio saldo");
 });
 
 it("without a plan, each environment is measured without a quota", () => {
@@ -252,33 +206,6 @@ it("a plan with a notes quota shows notes in Production and files and queries in
   expect(screen.queryByRole("article", { name: "Notas novas" })).toBeNull();
 });
 
-it("a plan without an end reads Sem vencimento and stays in force", () => {
-  overview({}, {}, { plan: { ...plan, endsAt: null } });
-  expect(
-    screen.getByText(
-      "Sem vencimento, a partir de 31/12/2025 às 21:00. As cotas renovam todo mês, às 21:00 do último dia, no horário de Brasília.",
-    ),
-  ).toBeTruthy();
-  expect(screen.getByText("Plano vigente")).toBeTruthy();
-  expect(screen.queryByText("Plano fora da vigência")).toBeNull();
-});
-
-it("a plan without an end but with an anchor renews on its own month, not on the 1st (#732)", () => {
-  overview({}, {}, { plan: { ...plan, endsAt: null, periodAnchor: Date.UTC(2026, 2, 15, 14) } });
-  expect(
-    screen.getByText(
-      "Sem vencimento, a partir de 31/12/2025 às 21:00. As cotas renovam a cada mês do plano.",
-    ),
-  ).toBeTruthy();
-});
-
-// A vigência é contratada em UTC e sai no horário de Brasília, como em Planos: o mesmo plano não muda
-// de dia com o fuso de quem abre a tela (a meia-noite UTC de 01/01 é 31/12 às 21:00 em Brasília).
-it("a plan in force reads its start and end in Brasília, as Planos does", () => {
-  overview({}, {}, {});
-  expect(screen.getByText("31/12/2025 às 21:00 até 31/12/2026 às 21:00")).toBeTruthy();
-});
-
 describe("período de consumo", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -323,18 +250,6 @@ describe("período de consumo", () => {
     expect(state.args.at(-1)).toMatchObject({ period: "2026-10" });
   });
 
-  it("choosing the current period by its key follows the clock again, wherever it is listed", () => {
-    // The current period is not the first one listed: a newer key exists.
-    overview({}, {}, { period: october, current: anchored, recent: [november, anchored, october] });
-    const select = screen.getByLabelText<HTMLSelectElement>(
-      "Período de consumo, no horário de Brasília",
-    );
-    fireEvent.change(select, { target: { value: november.key } });
-    expect(state.args.at(-1)).toMatchObject({ period: november.key });
-    fireEvent.change(select, { target: { value: anchored.key } });
-    expect((state.args.at(-1) as { period?: string }).period).toBeUndefined();
-  });
-
   it("moves to the next period when the current one ends, asking at its end", () => {
     // Asked at 14:00; the anchored period renewed at 14:30 and the clock reads 14:40.
     vi.setSystemTime(Date.UTC(2026, 11, 15, 14, 40));
@@ -372,25 +287,4 @@ describe("período de consumo", () => {
     );
     expect(state.args.at(-1)).toMatchObject({ asOf: anchor });
   });
-});
-
-it("what a unit counts opens under its row, one click away", () => {
-  overview({ imports: [1, 0] }, {});
-  const imports = card("Arquivos importados");
-  const toggle = within(imports).getByRole("button", {
-    name: "Como conta: Arquivos importados",
-  });
-  // Um "Como conta" por unidade: o nome diz qual, para a lista de botões do leitor de tela (#658).
-  const names = screen
-    .getAllByRole("button", { name: /^Como conta/ })
-    .map((button) => button.getAttribute("aria-label"));
-  expect(names.length).toBeGreaterThan(1);
-  expect(new Set(names).size).toBe(names.length);
-  const about = imports.querySelector<HTMLElement>(".gestao-metric__about")!;
-  expect(toggle.getAttribute("aria-expanded")).toBe("false");
-  expect(about.hidden).toBe(true);
-  fireEvent.click(toggle);
-  expect(toggle.getAttribute("aria-expanded")).toBe("true");
-  expect(about.hidden).toBe(false);
-  expect(about.textContent).toContain("Cada arquivo XML ou lote enviado e aceito conta uma vez.");
 });

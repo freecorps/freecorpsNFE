@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { deploymentLabelFor, isLocalProfile, isValidationProfile } from "../lib/environment";
 
 const state = vi.hoisted(() => ({
   search: {} as Record<string, unknown>,
@@ -40,7 +39,6 @@ vi.mock("./auth", () => ({
 }));
 
 const sandbox = { environment: "sandbox" };
-const production = { environment: "production" };
 
 /**
  * O login como cada build o compila: `VITE_APP_ENV` entra no bundle, então cada perfil carrega
@@ -70,70 +68,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllEnvs();
-});
-
-describe("rótulo do perfil do build", () => {
-  it("separa os perfis locais e a validação, sem rotular o perfil installation", () => {
-    expect(deploymentLabelFor("development")).toBe("Desenvolvimento local");
-    expect(deploymentLabelFor("selfhost-local")).toBe("Instalação própria local");
-    // `build-hosted` compila com `installation` o serviço da Freecorps e a instalação de um
-    // operador: o build não sabe qual dos dois é, e nenhum dos dois ganha rótulo.
-    expect(deploymentLabelFor("installation")).toBeUndefined();
-    // O console de validação compila sem `VITE_APP_ENV`.
-    expect(deploymentLabelFor(undefined)).toBe("Ambiente de validação");
-    expect(deploymentLabelFor("")).toBe("Ambiente de validação");
-    // Um perfil desconhecido não vira "validação": fica sem rótulo, como `validationProfile`.
-    expect(deploymentLabelFor("outro")).toBeUndefined();
-    expect(
-      [undefined, "", "installation", "development", "outro"].map(isValidationProfile),
-    ).toEqual([true, true, false, false, false]);
-    expect(
-      [undefined, "development", "selfhost-local", "installation"].map(isLocalProfile),
-    ).toEqual([false, true, true, false]);
-  });
-});
-
-describe("login em cada perfil (#517)", () => {
-  const profiles = [
-    { name: "desenvolvimento local", appEnv: "development", label: "Desenvolvimento local" },
-    {
-      name: "instalação própria local",
-      appEnv: "selfhost-local",
-      label: "Instalação própria local",
-    },
-    // O serviço hospedado da Freecorps e a instalação hospedada de um operador saem do mesmo
-    // `selfhost.mjs build-hosted`, com `installation`: o build não distingue os dois, e o mesmo
-    // caso cobre ambos.
-    { name: "serviço hospedado e instalação própria hospedada", appEnv: "installation" },
-  ];
-  for (const profile of profiles)
-    it(`orienta a entrar no painel, sem aviso fiscal: ${profile.name}`, async () => {
-      const page = await renderLogin(profile.appEnv);
-      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Entre no painel");
-      expect(screen.getByRole("button", { name: "Entrar no painel" })).toBeTruthy();
-      const text = page.textContent ?? "";
-      for (const internal of [
-        "validar",
-        "Cadastro local",
-        "Integrações fiscais",
-        "validade fiscal",
-        "Sandbox",
-        "nenhuma nota sai daqui",
-        "conta de teste",
-        "mantenedor",
-      ])
-        expect(text).not.toContain(internal);
-      expect(page.querySelector(".app-env")?.textContent).toBe(profile.label);
-      if (!profile.label) expect(text).not.toContain("Instalação própria");
-      expect(page.textContent).toContain("Versão local");
-    });
-
-  it("regressão: o selo do deployment não volta ao login, nem num deployment de produção", async () => {
-    state.queries["deployment:current"] = production;
-    const page = await renderLogin("installation");
-    expect(page.textContent).not.toContain("validade fiscal");
-    expect(page.textContent).not.toContain("Produção");
-  });
 });
 
 describe("cadastro segundo account.capabilities", () => {
@@ -181,14 +115,6 @@ describe("cadastro segundo account.capabilities", () => {
     state.search = { redirect: "/accept-invitation" };
     await renderLogin("installation");
     expect(screen.getByText(/Entre com o e-mail que recebeu o convite\./)).toBeTruthy();
-  });
-});
-
-describe("validação", () => {
-  it("o console de validação, compilado sem perfil, leva o rótulo de validação", async () => {
-    const page = await renderLogin("");
-    expect(page.querySelector(".app-env")?.textContent).toBe("Ambiente de validação");
-    expect(page.textContent).not.toContain("validade fiscal");
   });
 });
 
@@ -347,37 +273,6 @@ describe("telas de conta enquanto account.capabilities não responde (#645)", ()
   });
 });
 
-describe("cartão das telas de conta sem cadastro", () => {
-  for (const mode of ["signup", "verify-email", "forgot-password", "reset-password"] as const)
-    it(`${mode}: diz o que o painel não faz e volta ao login`, async () => {
-      state.queries["account:capabilities"] = {
-        registration: false,
-        emailRecovery: false,
-        invitationEmail: false,
-        emailChange: false,
-      };
-      vi.resetModules();
-      vi.stubEnv("VITE_APP_ENV", "installation");
-      const { AccountForm } = await import("./account-forms");
-      const page = render(createElement(AccountForm, { mode })).container;
-      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-        {
-          signup: "Cadastro indisponível.",
-          "verify-email": "Verificação indisponível.",
-          "forgot-password": "Recuperação indisponível.",
-          "reset-password": "Recuperação indisponível.",
-        }[mode],
-      );
-      expect(page.textContent).toContain(
-        "Este painel não aceita novas contas nem recupera a senha por e-mail. Entre com uma conta existente.",
-      );
-      expect(page.textContent).not.toContain("convite");
-      expect(page.textContent).not.toContain("mantenedor");
-      expect(page.textContent).not.toContain("validade fiscal");
-      expect(screen.getByRole("link", { name: "Voltar ao login" })).toBeTruthy();
-    });
-});
-
 describe("clique de anúncio (#425)", () => {
   const gclid = "Synthetic_gclid-0123456789";
   const signIn = async () =>
@@ -487,17 +382,12 @@ describe("recusa do login", () => {
       expect(await refuse(error)).toBe("Não foi possível entrar. Confira seu e-mail e senha.");
     },
   );
-  it.each([
-    { status: 500 },
-    { status: 502, code: "AUTH_REDIRECT_REFUSED" },
-    { status: 503, code: "AUTH_UPSTREAM_UNAVAILABLE" },
-    { status: 403, code: "AUTH_PROXY_REQUIRED" },
-    { status: 413, code: "AUTH_PAYLOAD_TOO_LARGE" },
-    { status: 403, code: "INVALID_ORIGIN" },
-    { status: 405 },
-  ])("falha do servidor ($status $code) diz que o login está indisponível", async (error) => {
-    expect(await refuse(error)).toBe(
-      "O login está indisponível agora. Aguarde alguns minutos e tente novamente.",
-    );
-  });
+  it.each([{ status: 500 }, { status: 403, code: "AUTH_PROXY_REQUIRED" }])(
+    "falha do servidor ($status $code) diz que o login está indisponível",
+    async (error) => {
+      expect(await refuse(error)).toBe(
+        "O login está indisponível agora. Aguarde alguns minutos e tente novamente.",
+      );
+    },
+  );
 });

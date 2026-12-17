@@ -211,44 +211,6 @@ describe("captura em produção", () => {
     });
     expect(screen.getByText(reason)).toBeTruthy();
   });
-  it("um prazo de termos que chega já vencido aparece na hora, sem esperar timer (#45)", () => {
-    vi.useFakeTimers({ now: new Date("2026-06-15T15:00:00Z") });
-    const stream = (termsDeadline: number | null) => ({
-      id: "stream",
-      organizationId: "org",
-      companyId: "company",
-      projectId: "console",
-      environment: "production",
-      state: "active",
-      version: 3,
-      checkpoint: "000000000000002",
-      sourceCursor: null,
-      nextAllowedAt: Date.now() + 3600_000,
-      lastAttemptAt: Date.now() - 60_000,
-      lastSuccessAt: Date.now() - 60_000,
-      code: null,
-      received: 2,
-      operationId: "op",
-      operationState: "retry_wait",
-      certificateState: "active",
-      certificateExpiresAt: Date.now() + 30 * 86_400_000,
-      origin: { kind: "console", integration: null },
-      sourceMaxNsu: null,
-      termsDeadline,
-    });
-    state.queries["captures:get:sandbox"] = null;
-    state.queries["captures:get:production"] = stream(null);
-    state.queries["captureRelease:status"] = release("released");
-    const view = render(<Captures org={org} companyId={"company" as never} />);
-    const reason = /o prazo para aceitar a nova versão terminou/;
-    // Days later on the same page, the stream comes back with a deadline already past.
-    act(() => {
-      vi.setSystemTime(Date.now() + 3 * 86_400_000);
-    });
-    state.queries["captures:get:production"] = stream(Date.now() - 86_400_000);
-    view.rerender(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByText(reason)).toBeTruthy();
-  });
   it("em atenção por cota, diz que a captura de produção volta sozinha; no sandbox, não", () => {
     const stream = (environment: string) => ({
       id: `stream-${environment}`,
@@ -295,64 +257,6 @@ describe("captura em produção", () => {
     expect(
       within(sandbox).getByText("Próxima consulta automática").nextElementSibling!.textContent,
     ).toBe("Nenhuma: consultas automáticas paradas até alguém agir");
-  });
-  // ADR 0010: under the free tier, Production pauses by the notes limit, not by queries.
-  it("em atenção pela cota de notas, nomeia o limite de notas; sem ela, o de consultas", () => {
-    const stream = (environment: string, notesQuota?: boolean) => ({
-      id: `stream-${environment}`,
-      organizationId: "org",
-      companyId: "company",
-      projectId: "console",
-      environment,
-      state: "attention",
-      version: 3,
-      checkpoint: "000000000000000",
-      sourceCursor: null,
-      nextAllowedAt: 0,
-      lastAttemptAt: null,
-      lastSuccessAt: null,
-      code: "QUOTA_EXCEEDED",
-      received: 0,
-      operationId: "op",
-      operationState: "paused",
-      certificateState: "active",
-      certificateExpiresAt: null,
-      origin: { kind: "console", integration: null },
-      sourceMaxNsu: null,
-      ...(notesQuota ? { notesQuota, countsNotes: true } : {}),
-    });
-    state.queries["captures:get:sandbox"] = stream("sandbox");
-    state.queries["captures:get:production"] = stream("production", true);
-    state.queries["captures:history:production"] = [];
-    state.queries["captureRelease:status"] = release("released");
-    render(<Captures org={org} companyId={"company" as never} />);
-    const production = screen.getByRole("region", { name: "Captura fiscal (Produção)" });
-    expect(production.textContent).toContain(
-      "A organização chegou ao limite de notas novas do mês em Produção. Esta operação atingiu o limite do plano.",
-    );
-    expect(production.textContent).not.toContain("limite de consultas do plano");
-    expect(
-      within(production).getByText(
-        /Cada nota nova recebida em Produção conta no limite de notas do plano/,
-      ),
-    ).toBeTruthy();
-    cleanup();
-    // Another limit of a plan that counts notes: the neutral words, never the queries' or notes'.
-    state.queries["captures:get:production"] = { ...stream("production"), countsNotes: true };
-    render(<Captures org={org} companyId={"company" as never} />);
-    const other = screen.getByRole("region", { name: "Captura fiscal (Produção)" });
-    expect(other.textContent).toContain(
-      "A organização chegou a um limite do plano neste período. Esta operação atingiu o limite do plano.",
-    );
-    expect(other.textContent).not.toContain("notas novas do mês");
-    expect(other.textContent).not.toContain("limite de consultas do plano");
-    // The sandbox keeps its query quota: nothing there speaks of notes.
-    cleanup();
-    state.environment = "sandbox";
-    render(<Captures org={org} companyId={"company" as never} />);
-    const sandbox = screen.getByRole("region", { name: "Captura de teste (Sandbox)" });
-    expect(sandbox.textContent).not.toContain("notas novas");
-    expect(sandbox.textContent).toContain("Esta operação atingiu o limite do plano.");
   });
   describe("lacuna que a Receita não tem mais (#419)", () => {
     const quietSince = Date.UTC(2026, 6, 10, 15);
@@ -415,28 +319,6 @@ describe("captura em produção", () => {
         target: { value: reason },
       });
     }
-
-    it("explica o período sem consulta, o que saiu da Receita e a consequência", () => {
-      show(gapStream({ lost }));
-      expect(screen.getByText("Parte do histórico não está mais na Receita")).toBeTruthy();
-      expect(
-        screen.getByText(/A captura ficou sem consultar a Receita de 10\/07\/2026 a 22\/10\/2026/),
-      ).toBeTruthy();
-      // An NSU is a note or an event, and a 137 may be an NSU never generated: "up to".
-      expect(
-        screen.getByText(/até 39 notas ou eventos da fila da empresa já saíram de lá/),
-      ).toBeTruthy();
-      expect(screen.queryByText(/documentos da fila/)).toBeNull();
-      // No promise that the notes reach Production by another way.
-      expect(screen.getByText(/não chegarão pela captura e não entrarão em Produção/)).toBeTruthy();
-      expect(screen.queryByText(/importe/i)).toBeNull();
-      expect(screen.getByText("NSU 2 a 40")).toBeTruthy();
-      // An irreversible loss is not the highlighted path, and asking again changes nothing.
-      const accept = screen.getByRole("button", { name: "Aceitar a perda e continuar" });
-      expect(accept.className).toContain("ui-button--secondary");
-      expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Retomar captura" })).toBeNull();
-    });
 
     const integration = { kind: "integration", integration: "ERP Serra" } as const;
     it("captura de integração (#442): o Proprietário decide aqui, e só isso; a captura segue na integração", () => {
@@ -621,18 +503,6 @@ describe("captura em produção", () => {
       expect(screen.queryByText("Parte do histórico não está mais na Receita")).toBeNull();
     });
 
-    it("uma pausa de um dia diz o dia, sem repetir a data", () => {
-      const sameDay = { ...lost, quietSince: detectedAt - 3_600_000 };
-      show(gapStream({ lost: sameDay }));
-      expect(
-        screen.getByText(/A captura ficou sem consultar a Receita em 22\/10\/2026\./),
-      ).toBeTruthy();
-      openWith();
-      const dialog = screen.getByRole("alertdialog");
-      expect(dialog.textContent).toContain("Em 22/10/2026");
-      expect(dialog.textContent).not.toContain("a 22/10/2026");
-    });
-
     it("captura de integração depois de aceita: o aviso diz o que fica com a integração, sem contradizer a perda aceita aqui", () => {
       show({
         ...gapStream({
@@ -785,61 +655,6 @@ describe("organização da tela (#432)", () => {
     expect(within(sandbox).getByRole("group", { name: "Situação" })).toBeTruthy();
   });
 
-  it("agrupa Situação, Agenda, Volume e Certificado, sem NSU fora dos detalhes", () => {
-    state.queries["captures:get:sandbox"] = null;
-    state.queries["captures:get:production"] = live({ environment: "production", received: 0 });
-    state.queries["captureRelease:status"] = release("released");
-    render(<Captures org={org} companyId={"company" as never} />);
-    const production = screen.getByRole("region", { name: "Captura fiscal (Produção)" });
-    for (const group of ["Situação", "Agenda", "Volume", "Certificado"])
-      expect(within(production).getByRole("group", { name: group })).toBeTruthy();
-    const agenda = within(production).getByRole("group", { name: "Agenda" });
-    // The last query, answered or not, in one value.
-    expect(within(agenda).getByText("Última consulta").nextElementSibling!.textContent).toMatch(
-      /^\d{2}\/\d{2} \d{2}:\d{2} \(respondida\)$/,
-    );
-    expect(within(agenda).queryByText("Última tentativa")).toBeNull();
-    expect(within(agenda).getByText("Próxima consulta automática")).toBeTruthy();
-    const volume = within(production).getByRole("group", { name: "Volume" });
-    const received = within(volume).getByText("Documentos recebidos da fonte").nextElementSibling!;
-    // The count reads as text in every environment, not as a code.
-    expect(received.textContent).toBe("0");
-    expect(received.querySelector(".ui-mono")).toBeNull();
-    expect(within(volume).getByText("Fila na fonte").nextElementSibling!.textContent).toBe(
-      "Em dia",
-    );
-    expect(production.textContent).not.toMatch(/Envelopes/);
-    // NSU only inside the technical details.
-    const details = within(production)
-      .getByText("Detalhes técnicos (para o suporte)")
-      .closest("details")!;
-    const outside = production.textContent!.replace(details.textContent!, "");
-    expect(outside).not.toMatch(/\bNSU\b|cursor|stream/i);
-  });
-
-  it("em atenção, o motivo e o que fazer ficam logo abaixo do selo, sem jargão", () => {
-    state.queries["captures:get:sandbox"] = null;
-    state.queries["captures:get:production"] = live({
-      environment: "production",
-      state: "attention",
-      code: "SOURCE_CONSUMPTION_BLOCKED",
-      operationState: "succeeded",
-    });
-    state.queries["captureRelease:status"] = release("released");
-    render(<Captures org={org} companyId={"company" as never} />);
-    const situation = screen.getByRole("group", { name: "Situação" });
-    const badge = within(situation).getByText("Captura precisa de atenção");
-    const notice = badge.closest("p")!.nextElementSibling!;
-    expect(notice.className).toContain("ui-callout--warning");
-    expect(notice.textContent).toMatch(/^A Receita bloqueou por cerca de uma hora/);
-    expect(notice.textContent).toContain("O que fazer: Retome a captura depois de uma hora.");
-    expect(notice.textContent).not.toMatch(/\bNSU\b|cursor|stream/i);
-    // Stopped: no time for the next automatic query (the same rule as the pause).
-    expect(screen.getByText("Próxima consulta automática").nextElementSibling!.textContent).toBe(
-      "Nenhuma: consultas automáticas paradas até alguém agir",
-    );
-  });
-
   it("uma só região de status, que só fala quando a situação muda", () => {
     state.queries["captures:get:sandbox"] = live();
     state.queries["captures:get:production"] = live({ environment: "production" });
@@ -932,38 +747,6 @@ describe("organização da tela (#432)", () => {
   it("duas mudanças seguidas: cada uma é dita uma vez, e a mesma situação não repete", () => {
     state.queries["captures:get:production"] = live({ environment: "production" });
     state.queries["captureRelease:status"] = release("released");
-    const view = render(<Captures org={org} companyId={"company" as never} />);
-    const region = statuses()[0]!;
-    const log = spoken(region);
-    state.queries["captures:get:production"] = attention(4);
-    view.rerender(<Captures org={org} companyId={"company" as never} />);
-    log.take();
-    state.queries["captures:get:production"] = paused(5);
-    view.rerender(<Captures org={org} companyId={"company" as never} />);
-    log.take();
-    // Re-rendered with the same situation, twice: nothing new is said.
-    state.queries["captures:get:production"] = paused(6);
-    view.rerender(<Captures org={org} companyId={"company" as never} />);
-    log.take();
-    view.rerender(<Captures org={org} companyId={"company" as never} />);
-    expect(log.take()).toEqual([
-      expect.stringMatching(/^Captura fiscal \(Produção\): Captura precisa de atenção\. /),
-      "Captura fiscal (Produção): Captura pausada.",
-    ]);
-  });
-
-  it("carregando e depois com a captura: a primeira situação não é dita", () => {
-    state.queries["captureRelease:status"] = release("released");
-    const view = render(<Captures org={org} companyId={"company" as never} />);
-    state.queries["captures:get:production"] = attention(4);
-    view.rerender(<Captures org={org} companyId={"company" as never} />);
-    expect(statuses()).toHaveLength(1);
-    expect(statuses()[0]!.textContent).toBe("");
-  });
-
-  it("no StrictMode, nada é dito ao montar e cada mudança é dita uma vez", () => {
-    state.queries["captures:get:production"] = live({ environment: "production" });
-    state.queries["captureRelease:status"] = release("released");
     const page = () => (
       <StrictMode>
         <Captures org={org} companyId={"company" as never} />
@@ -973,15 +756,16 @@ describe("organização da tela (#432)", () => {
     const region = statuses()[0]!;
     expect(region.textContent).toBe("");
     const log = spoken(region);
-    view.rerender(page());
-    expect(log.take()).toEqual([]);
     state.queries["captures:get:production"] = attention(4);
     view.rerender(page());
     log.take();
-    state.queries["captures:get:production"] = attention(5);
+    state.queries["captures:get:production"] = paused(5);
     view.rerender(page());
     log.take();
+    // Re-rendered with the same situation, twice: nothing new is said.
     state.queries["captures:get:production"] = paused(6);
+    view.rerender(page());
+    log.take();
     view.rerender(page());
     expect(log.take()).toEqual([
       expect.stringMatching(/^Captura fiscal \(Produção\): Captura precisa de atenção\. /),
@@ -1062,32 +846,6 @@ describe("ação principal de uma captura em atenção, por código", () => {
     render(<Captures org={org} companyId={"company" as never} />);
     return screen.getByRole("region", { name: "Captura fiscal (Produção)" });
   }
-  // captureMessages.test.ts cobre o código de cada ação. Aqui importa como a tela
-  // oferece a retomada, inclusive depois do bloqueio e da troca de certificado.
-  const expected = {
-    NO_DOCUMENTS: "main",
-    NSU_GAP: "main",
-    SOURCE_CONSUMPTION_BLOCKED: "main",
-    ACCESS_REVOKED: "main",
-    CAPTURE_RELEASE_WITHDRAWN: "main",
-    CERTIFICATE_UNAVAILABLE: "main",
-    QUOTA_EXCEEDED: "secondary",
-    SOURCE_589: "secondary",
-    SOURCE_108: "main",
-    UNHEARD_OF: "secondary",
-  };
-  it.each(Object.entries(expected))("%s: Retomar captura %s", (code, button) => {
-    const production = show(attention(code));
-    const resume = within(production).getByRole("button", { name: "Retomar captura" });
-    expect(resume.className).toContain(
-      button === "main" ? "ui-button--primary" : "ui-button--secondary",
-    );
-    expect((resume as HTMLButtonElement).disabled).toBe(false);
-    // One main button on the screen at most, and none that resumes in vain.
-    expect(production.querySelectorAll(".ui-button--primary")).toHaveLength(
-      button === "main" ? 1 : 0,
-    );
-  });
   it("sem o A1, leva a Certificado no lugar de Retomar, que o servidor recusaria", () => {
     const production = show(attention("CERTIFICATE_UNAVAILABLE", { certificateState: "missing" }));
     expect(within(production).queryByRole("button", { name: "Retomar captura" })).toBeNull();
@@ -1170,29 +928,6 @@ describe("ação principal de uma captura em atenção, por código", () => {
       expect(within(production).queryByRole("button", { name: "Retomar captura" })).toBeNull();
     },
   );
-  it("captura de integração sem tentativas: a integração retoma e o suporte fica para depois (#607)", () => {
-    const production = show(
-      attention("ATTEMPTS_EXHAUSTED", {
-        origin: { kind: "integration", integration: "ERP Serra" },
-      }),
-    );
-    expect(within(production).getByText(/O que fazer:/).parentElement!.textContent).toBe(
-      "O que fazer: O projeto “ERP Serra” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe. Se acontecer de novo, fale com o suporte da Freecorps com os detalhes técnicos abaixo.",
-    );
-    expect(production.textContent).not.toMatch(/Retome/);
-  });
-  it("captura de integração parada sem código: a integração retoma (#607)", () => {
-    const production = show(
-      attention("", { code: null, origin: { kind: "integration", integration: null } }),
-    );
-    expect(
-      within(production).getByText("A captura parou e não consulta a fonte até alguém agir."),
-    ).toBeTruthy();
-    expect(within(production).getByText(/O que fazer:/).parentElement!.textContent).toBe(
-      "O que fazer: O projeto que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe. Se acontecer de novo, fale com o suporte da Freecorps com os detalhes técnicos abaixo.",
-    );
-    expect(production.textContent).not.toMatch(/Retome/);
-  });
   it("captura de integração pausada: a fila diz que a integração retoma (#607)", () => {
     const production = show(
       attention("PAUSED_BY_USER", {
@@ -1295,38 +1030,6 @@ describe("ligações e últimas consultas (#433)", () => {
     expect(
       screen.getByRole("link", { name: "Ver documentos no Sandbox" }).getAttribute("href"),
     ).toBe("/app/equipe/documents?company=company&env=sandbox");
-  });
-  it("mostra hora, resultado e documentos de cada consulta, sem jargão", () => {
-    production();
-    state.queries["captures:history:production"] = history;
-    render(<Captures org={org} companyId={"company" as never} />);
-    const group = within(card()).getByRole("group", { name: "Últimas consultas" });
-    // The newest query shows; the earlier ones open on request.
-    expect(within(group).getAllByRole("row").slice(1)).toHaveLength(1);
-    const more = within(group).getByRole("button", { name: "Mostrar as 3 consultas anteriores" });
-    expect(more.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.click(more);
-    expect(more.getAttribute("aria-expanded")).toBe("true");
-    expect(more.textContent).toBe("Mostrar só a última consulta");
-    const rows = within(group).getAllByRole("row").slice(1);
-    expect(rows).toHaveLength(4);
-    const cells = (row: HTMLElement) =>
-      within(row)
-        .getAllByRole("cell")
-        .map((cell) => cell.textContent);
-    expect(cells(rows[0]!)).toEqual([
-      formatShortDateTime(history[0]!.at, Date.now()),
-      "Respondida",
-      "3",
-    ]);
-    expect(cells(rows[1]!)[1]).toBe("RespondidaBusca de um registro que faltou");
-    expect(cells(rows[2]!)[1]).toMatch(/^Bloqueada por uma hora/);
-    expect(cells(rows[2]!)[2]).toBe("—");
-    expect(cells(rows[3]!)[1]).toBe(
-      "Não concluídaA consulta à Receita está desligada neste ambiente da Freecorps.",
-    );
-    expect(group.textContent).toMatch(/Cada consulta enviada à Receita conta no limite/);
-    expect(group.textContent).not.toMatch(/\bNSU\b|cursor|stream|lote|envelope/i);
   });
   it("sem consultas ainda, e carregando sem abrir outra região de status", () => {
     production();

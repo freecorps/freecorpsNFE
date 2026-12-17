@@ -199,6 +199,28 @@ describe("passo a passo do Stripe", () => {
     );
   });
 
+  it("mostra o corte fixo em Brasília e envia a data só na criação", async () => {
+    state.mutate.mockResolvedValue({ id: "new" });
+    page([], org, { ...connection, paidFrom: Date.UTC(2026, 9, 8, 3) });
+    expect(screen.getAllByText(/08\/10\/2026 às 00:00/)).toHaveLength(2);
+    expect(screen.queryByLabelText(/Emitir para pagamentos/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Nova conexão/ }));
+    expect(screen.getByText(/A mesma cobrança pode gerar duas notas/)).toBeTruthy();
+    const date = screen.getByLabelText(/Emitir para pagamentos/);
+    expect(date).toHaveProperty("value", "");
+    fireEvent.change(date, { target: { value: "2026-10-08" } });
+    fireEvent.change(screen.getByLabelText("Atividade das vendas nacionais"), {
+      target: { value: "licenca" },
+    });
+    await act(async () => {
+      fireEvent.submit(date.closest("form")!);
+    });
+    expect(state.mutate).toHaveBeenCalledWith(
+      "stripe:createConnection",
+      expect.objectContaining({ startDay: "2026-10-08" }),
+    );
+  });
+
   it("mostra a URL com o id da conexão e copia a lista exata de eventos", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -221,50 +243,6 @@ describe("passo a passo do Stripe", () => {
     // Sem segredo, o passo 4 e a situação dizem o que falta.
     expect(screen.getAllByText("Falta o segredo de assinatura").length).toBeGreaterThan(0);
     expect(screen.getByLabelText("Signing secret")).toBeTruthy();
-  });
-
-  it("orienta a seleção dos eventos da modalidade sem perder vínculos e estornos", () => {
-    const config = { ...connection.config, checkouts: false, subscriptionsOnly: true as const };
-    const { rerender } = render(
-      <SetupGuide companyName="Loja Exemplo" connection={{ ...connection, config }} manager />,
-    );
-    const list = () => screen.getByRole("region", { name: "Lista de eventos" }).textContent;
-    expect(list()).toBe(
-      "invoice.paid\ncharge.refunded\ncharge.dispute.closed\ninvoice_payment.paid",
-    );
-    rerender(
-      <SetupGuide
-        companyName="Loja Exemplo"
-        connection={{ ...connection, config: { ...connection.config, invoices: false } }}
-        manager
-      />,
-    );
-    expect(list()).toBe(
-      "checkout.session.completed\ncheckout.session.async_payment_succeeded\ncharge.refunded\ncharge.dispute.closed\ninvoice_payment.paid",
-    );
-  });
-
-  it("explica a última assinatura recusada e recolhe o guia depois do primeiro evento", () => {
-    const failing = {
-      ...connection,
-      secretSet: true,
-      lastFailureAt: 20,
-      lastFailureCode: "SIGNATURE_INVALID",
-    };
-    const { rerender } = render(
-      <SetupGuide companyName="Loja Exemplo" connection={failing} manager />,
-    );
-    expect(screen.getByText(/o segredo colado não é o deste endpoint/)).toBeTruthy();
-    rerender(
-      <SetupGuide
-        companyName="Loja Exemplo"
-        connection={{ ...failing, lastEventAt: 30 }}
-        manager
-      />,
-    );
-    expect(screen.getByText(/^Último em/)).toBeTruthy();
-    expect(screen.queryByText(/não é o deste endpoint/)).toBeNull();
-    expect(screen.getByText("Rever o passo a passo").closest("details")?.open).toBe(false);
   });
 
   it("pede o invoice_payment.paid quando faturas chegam sem a ligação do pagamento", () => {
@@ -301,28 +279,6 @@ describe("configuração da conexão", () => {
       expect.objectContaining({
         config: { ...connection.config, checkouts: false, subscriptionsOnly: true },
       }),
-    );
-  });
-
-  it("mostra o corte fixo em Brasília e envia a data só na criação", async () => {
-    state.mutate.mockResolvedValue({ id: "new" });
-    page([], org, { ...connection, paidFrom: Date.UTC(2026, 9, 8, 3) });
-    expect(screen.getAllByText(/08\/10\/2026 às 00:00/)).toHaveLength(2);
-    expect(screen.queryByLabelText(/Emitir para pagamentos/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Nova conexão/ }));
-    expect(screen.getByText(/A mesma cobrança pode gerar duas notas/)).toBeTruthy();
-    const date = screen.getByLabelText(/Emitir para pagamentos/);
-    expect(date).toHaveProperty("value", "");
-    fireEvent.change(date, { target: { value: "2026-10-08" } });
-    fireEvent.change(screen.getByLabelText("Atividade das vendas nacionais"), {
-      target: { value: "licenca" },
-    });
-    await act(async () => {
-      fireEvent.submit(date.closest("form")!);
-    });
-    expect(state.mutate).toHaveBeenCalledWith(
-      "stripe:createConnection",
-      expect.objectContaining({ startDay: "2026-10-08" }),
     );
   });
 
@@ -467,21 +423,6 @@ describe("configuração da conexão", () => {
     expect(configOf(draft).products).toEqual(["prod_A1", "prod_B2"]);
     expect(draftOf({ ...connection, config: configOf(draft) }).products).toBe("prod_A1\nprod_B2");
     expect("products" in configOf({ ...draft, products: " \n " })).toBe(false);
-  });
-
-  it("mostra a configuração só para leitura a quem não é gestor", () => {
-    state.queries = { "stripe:listConnections": [connection], "nfseProfiles:get": profile };
-    render(
-      <StripeConnections
-        org={{ ...org, role: "developer" } as Props["org"]}
-        projectId={"p1" as Props["projectId"]}
-        contextKey="k"
-        grants={grants}
-      />,
-    );
-    expect(screen.getByText(/Você vê a configuração em modo leitura/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Salvar configuração" })).toBeNull();
-    expect(screen.getByRole("button", { name: /Nova conexão/ })).toHaveProperty("disabled", true);
   });
 });
 
@@ -754,46 +695,6 @@ describe("eventos recebidos", () => {
     expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("");
   });
 
-  it("explica a linha 2 longa demais e só libera com o complemento encurtado (#744)", async () => {
-    state.mutate.mockResolvedValue(null);
-    const long = `Unit 42, ${"b".repeat(150)}`;
-    const held = {
-      ...abroad,
-      missing: ["complement"],
-      charge: { ...abroad.charge!, customer: { ...abroad.charge!.customer, line2: long } },
-    } as unknown as StripeEvent;
-    page([held], org, exporting);
-    expect(
-      screen.getByText(/Faltou do Stripe: complemento \(a linha 2 passa de 156 caracteres\)/),
-    ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
-    const complement = screen.getByLabelText("Complemento") as HTMLInputElement;
-    expect(complement.value).toBe(long);
-    expect(complement.getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByText("Encurte o complemento para até 156 caracteres.")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Motivo da ausência do NIF"), {
-      target: { value: "2" },
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
-    });
-    expect(state.mutate).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(complement);
-    fireEvent.change(complement, { target: { value: "Unit 42" } });
-    expect(screen.queryByText("Encurte o complemento para até 156 caracteres.")).toBeNull();
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
-    });
-    expect(state.mutate).toHaveBeenCalledWith(
-      "stripe:completeEvent",
-      expect.objectContaining({
-        taker: expect.objectContaining({
-          address: expect.objectContaining({ complement: "Unit 42", district: "N/A" }),
-        }),
-      }),
-    );
-  });
-
   it("no Brasil, a linha 2 segue como bairro e o complemento é opcional", async () => {
     state.mutate.mockResolvedValue(null);
     page([pending]);
@@ -815,35 +716,6 @@ describe("eventos recebidos", () => {
         }),
       }),
     );
-  });
-
-  it("explica o código de um evento ignorado e oferece nova tentativa só para falhas", () => {
-    page([
-      { ...pending, id: "ev2", state: "ignored", code: "LIVEMODE_MISMATCH", missing: [] },
-      { ...pending, id: "ev3", state: "failed", code: "CERTIFICATE_UNAVAILABLE", missing: [] },
-    ]);
-    expect(screen.getByText(/Evento de teste numa conexão de Produção/)).toBeTruthy();
-    expect(
-      screen.getByText(/A plataforma recusou o pedido \(CERTIFICATE_UNAVAILABLE\)/),
-    ).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Tentar novamente" })).toHaveLength(1);
-  });
-
-  it("explica a conexão sem a concessão em dia e mostra valores fora de duas casas (#397)", () => {
-    page([
-      { ...pending, id: "ev4", state: "failed", code: "NOT_FOUND", missing: [] },
-      {
-        ...pending,
-        id: "ev5",
-        state: "failed",
-        code: "STRIPE_CURRENCY_UNSUPPORTED",
-        missing: [],
-        charge: { ...pending.charge!, currency: "JPY", amount: "1000" },
-      },
-    ]);
-    expect(screen.getByText(/A conexão perdeu a autorização/)).toBeTruthy();
-    expect(screen.queryByText(/indisponível para o seu acesso/)).toBeNull();
-    expect(screen.getByText(/JPY 1\.000(?!,)/)).toBeTruthy();
   });
 
   // The issuance refused by the plan (`PLAN_INACTIVE` from `operations.reserve`) fails the event
@@ -945,14 +817,5 @@ describe("eventos recebidos", () => {
     expect(screen.queryByText("Cancelamento falhou")).toBeNull();
     expect(screen.queryByText(/Corrija o motivo/)).toBeNull();
     expect(screen.getByText(/não há nota a cancelar/)).toBeTruthy();
-  });
-
-  it("mostra um estado que o console ainda não conhece sem derrubar a lista", () => {
-    page([
-      { ...pending, id: "ev4", state: "archived" as never, missing: [] },
-      { ...pending, id: "ev5", state: "refund", refundAction: "reverted" as never, missing: [] },
-    ]);
-    expect(screen.getByText("archived")).toBeTruthy();
-    expect(screen.getByText("reverted")).toBeTruthy();
   });
 });

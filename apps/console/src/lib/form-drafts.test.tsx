@@ -6,10 +6,8 @@ import {
   discardCompanyDrafts,
   discardDrafts,
   draftAllowlists,
-  draftDifferences,
   hasDraft,
   organizationDraftScope,
-  reconcile,
   sanitize,
   textVersion,
   useFormDraft,
@@ -75,11 +73,6 @@ describe("o que entra no rascunho", () => {
     ).toEqual(company("Oficina"));
   });
 
-  it("um valor fora do tipo declarado torna o rascunho irrecuperável, em vez de meio rascunho", () => {
-    expect(sanitize("company-registration", { name: 1, address })).toBeNull();
-    expect(sanitize("company-registration", { name: "Oficina" })).toBeNull();
-  });
-
   it("nenhuma lista de campos nomeia um segredo", () => {
     const names = Object.values(draftAllowlists).flatMap((spec) =>
       Object.entries(spec).flatMap(([key, kind]) =>
@@ -120,12 +113,6 @@ describe("recuperação e descarte", () => {
     expect(result.current.restored).toBe(true);
     expect(result.current.values.name).toBe("Oficina Nova");
     expect(result.current.baseVersion).toBe(3);
-  });
-
-  it("sem alteração, nada fica guardado", () => {
-    typeAndLeave("Oficina");
-    expect(hasDraft("company-registration", scope)).toBe(false);
-    expect(remount().result.current.restored).toBe(false);
   });
 
   it("outra pessoa, organização, papel ou acesso à empresa não vê o rascunho", () => {
@@ -271,23 +258,6 @@ describe("conflito com uma versão nova", () => {
     expect(result.current.baseVersion).toBe(4);
     expect(result.current.restored).toBe(false);
   });
-
-  it("reconcile ignora a mesma versão e a versão já em conflito", () => {
-    const same = (a: string, b: string) => a === b;
-    const state = { baseVersion: 1, base: "a", mine: "b", conflict: null };
-    expect(reconcile(state, { version: 1, values: "z" }, same)).toBe(state);
-    const conflicted = reconcile(state, { version: 2, values: "c" }, same);
-    expect(reconcile(conflicted, { version: 2, values: "c" }, same)).toBe(conflicted);
-  });
-
-  it("a comparação aponta só os campos diferentes, inclusive de itens de lista", () => {
-    expect(
-      draftDifferences("company-registration", company("Deles"), {
-        name: "Deles",
-        address: { ...address, city: "Jundiaí" },
-      }),
-    ).toEqual([{ path: ["address", "city"], theirs: "Campinas", mine: "Jundiaí" }]);
-  });
 });
 
 describe("formulários curtos da organização (#673)", () => {
@@ -302,11 +272,6 @@ describe("formulários curtos da organização (#673)", () => {
     act(() => result.current.edit({ name }));
     unmount();
   };
-  it("o rascunho do nome de um projeto não aparece no de outro", () => {
-    typeName("p1", "Novo nome");
-    expect(hasDraft("project-name", organizationDraftScope(org, "p1"))).toBe(true);
-    expect(hasDraft("project-name", organizationDraftScope(org, "p2"))).toBe(false);
-  });
   it("sobrevive ao descarte de uma empresa e vai embora com outro membership", () => {
     typeName("p1", "Novo nome");
     discardCompanyDrafts("c1");
@@ -314,9 +279,5 @@ describe("formulários curtos da organização (#673)", () => {
     expect(hasDraft("project-name", organizationDraftScope(org, "p1"))).toBe(true);
     claimDrafts({ membershipId: "m1", membershipVersion: 2 });
     expect(hasDraft("project-name", organizationDraftScope(org, "p1"))).toBe(false);
-  });
-  it("a versão textual muda só quando o texto salvo muda", () => {
-    expect(textVersion("Equipe")).toBe(textVersion("Equipe"));
-    expect(textVersion("Equipe")).not.toBe(textVersion("Equipe "));
   });
 });

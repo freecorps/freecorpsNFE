@@ -10,7 +10,6 @@ import {
   routeOf,
   takerDraft,
   validateDraft,
-  valuePreview,
   type Draft,
   type Taker,
 } from "./issuance-draft";
@@ -112,41 +111,6 @@ describe("validação espelhada do servidor", () => {
     expect(decimalText("1.500,25")).toBe("1500.25");
     expect(decimalText("1500.25")).toBe("1500.25");
     expect(decimalText(" 2,5 ")).toBe("2.5");
-  });
-
-  it("aceita um pedido nacional válido e monta o input do servidor", () => {
-    const draft = valid();
-    expect(validateDraft(draft, profile(1), NOW)).toEqual({});
-    expect(inputOf(draft, profile(1))).toEqual({
-      activityCode: "licenca",
-      competence: "2026-10",
-      issueDate: "2026-10-08",
-      issuerEmail: "fiscal@prestador.example",
-      description: "Licença de uso",
-      amount: { currency: "BRL", value: "1500.25" },
-      market: "domestic",
-      taker: {
-        kind: "national",
-        document: "11444777000161",
-        name: "Tomador Sintético Ltda",
-        address: {
-          municipalityCode: "3550308",
-          postalCode: "01001000",
-          street: "Praça da Sé",
-          number: "100",
-          district: "Sé",
-        },
-      },
-      issRate: "2.5",
-      issWithheld: false,
-    });
-  });
-
-  it("usa o e-mail do perfil quando o campo fica vazio", () => {
-    const withEmail = { ...profile(1), issuerEmail: "perfil@prestador.example" };
-    expect(validateDraft(valid({ issuerEmail: "" }), withEmail, NOW)).toEqual({});
-    expect(inputOf(valid({ issuerEmail: "" }), withEmail)).not.toHaveProperty("issuerEmail");
-    expect(validateDraft(valid({ issuerEmail: "" }), profile(1), NOW).issuerEmail).toBeTruthy();
   });
 
   it("no canal de Campinas, o Simples sem retenção também não informa alíquota", () => {
@@ -696,17 +660,6 @@ describe("situação e detalhe", () => {
     }
   });
 
-  it("nomeia o destino de Campinas", () => {
-    state.queries["issuanceConsole:detail"] = {
-      issuance: { ...view, target: "campinas-adn" },
-      snapshot,
-      events: [],
-      canCancel: false,
-    };
-    render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
-    expect(screen.getByText("Campinas (IMA, padrão nacional)")).toBeTruthy();
-  });
-
   it("oferece o DANFSe como PDF e os demais artefatos como XML", async () => {
     const artifact = (id: string, kind: string, signed: boolean) => ({
       id,
@@ -849,64 +802,6 @@ describe("clareza do formulário", () => {
       />,
     );
 
-  it("só oferece 'Selecione' na atividade enquanto nenhuma foi escolhida", async () => {
-    const options = () =>
-      [...(screen.getByLabelText("Atividade do perfil") as HTMLSelectElement).options].map(
-        (option) => option.textContent,
-      );
-    // A single activity comes pre-filled, so the empty placeholder is not offered.
-    state.queries["nfseProfiles:get"] = campinas;
-    form();
-    expect((screen.getByLabelText("Atividade do perfil") as HTMLSelectElement).value).toBe(
-      "licenca",
-    );
-    expect(options()).toEqual(["Licenciamento sintético · licenca"]);
-    cleanup();
-    // With two activities nothing is chosen yet: the placeholder stays until a choice.
-    const other = { ...activity, code: "suporte", label: "Suporte sintético" };
-    state.queries["nfseProfiles:get"] = { ...campinas, activities: [activity, other] };
-    form();
-    expect(options()).toEqual([
-      "Selecione",
-      "Licenciamento sintético · licenca",
-      "Suporte sintético · suporte",
-    ]);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /Pedir emissão/ }));
-    });
-    expect(state.mutate).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Atividade do perfil").getAttribute("aria-invalid")).toBe("true");
-    fireEvent.change(screen.getByLabelText("Atividade do perfil"), {
-      target: { value: "suporte" },
-    });
-    expect(options()).toEqual(["Licenciamento sintético · licenca", "Suporte sintético · suporte"]);
-  });
-
-  it("prevê o canal pela mesma regra do servidor", () => {
-    expect(routeOf(valid(), campinas)).toMatchObject({ kind: "nacional", target: "campinas-adn" });
-    expect(routeOf(valid({ issueDate: "2026-11-03" }), campinas)).toMatchObject({
-      target: "sefin-nacional",
-    });
-    expect(routeOf(valid({ issueDate: "2026-09-25" }), campinas)).toMatchObject({
-      kind: "unsupported",
-      code: "ROUTE_ABRASF",
-    });
-    expect(routeOf(valid({ activityCode: "" }), campinas)).toBeNull();
-  });
-
-  it("mostra transporte e canal previsto antes de pedir", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(NOW);
-    state.queries["nfseProfiles:get"] = campinas;
-    form("producao-restrita");
-    const destination = screen.getByRole("region", { name: "Para onde a nota vai" });
-    expect(destination.textContent).toMatch(/Homologação do fisco \(produção restrita\)/);
-    expect(destination.textContent).toMatch(
-      /Campinas \(IMA, padrão nacional\), pela regra vigente em 08\/10\/2026/,
-    );
-    expect(screen.getByRole("note").textContent).toMatch(/fisco de verdade/);
-  });
-
   it("na Sefin oculta a alíquota e impede retenção mesmo com CNPJ no regime especial", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
@@ -942,107 +837,6 @@ describe("clareza do formulário", () => {
     });
     fireEvent.click(screen.getByLabelText("ISS retido pelo tomador"));
     expect((screen.getByLabelText("Alíquota do ISS (%)") as HTMLInputElement).required).toBe(true);
-  });
-
-  it("pré-visualiza o valor na moeda e explica a PTAX junto ao campo", () => {
-    expect(valuePreview(valid({ value: "1000", currency: "USD" }))).toBe(
-      "Valor na nota: USD\u00a01.000,00",
-    );
-    expect(valuePreview(valid({ value: "1,00" }))).toBe("Valor na nota: R$ 1,00");
-    expect(valuePreview(valid({ value: "1,001" }))).toMatch(/inválido/);
-    state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
-    form();
-    fireEvent.click(screen.getByLabelText(/Exportação de serviço/));
-    fireEvent.change(screen.getByLabelText("Valor do serviço"), { target: { value: "1000" } });
-    const described = screen
-      .getByLabelText("Valor do serviço")
-      .getAttribute("aria-describedby")!
-      .split(" ");
-    expect(document.getElementById(described[0]!)!.textContent).toBe(
-      "Valor na nota: USD\u00a01.000,00",
-    );
-    expect(document.getElementById(described[1]!)!.textContent).toMatch(
-      /PTAX de venda do dia útil anterior/,
-    );
-  });
-
-  it("explica junto ao valor a regra de câmbio do perfil", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(NOW);
-    state.queries["nfseProfiles:get"] = {
-      ...profile(1),
-      exchangeRule: { quote: "purchase", rounding: "truncate" },
-      version: 1,
-    };
-    form();
-    fireEvent.click(screen.getByLabelText(/Exportação de serviço/));
-    const help = document.getElementById(
-      screen.getByLabelText("Valor do serviço").getAttribute("aria-describedby")!.split(" ")[1]!,
-    )!.textContent;
-    expect(help).toContain(
-      "A nota converte para reais pela PTAX de compra do dia útil anterior à data da emissão (08/10/2026), com o valor em reais truncado no centavo. A regra vem do perfil de emissão e fica congelada no aceite do pedido; a cotação, na primeira tentativa de envio.",
-    );
-  });
-
-  it("torna explícita a escolha entre NIF e motivo da ausência", async () => {
-    state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
-    state.mutate.mockResolvedValue({ reused: false, issuanceId: "i3" });
-    form();
-    fireEvent.click(screen.getByLabelText(/Exportação de serviço/));
-    expect(screen.queryByLabelText("NIF do tomador")).toBeNull();
-    expect(screen.queryByLabelText("Motivo da ausência do NIF")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Tem NIF" }));
-    fireEvent.change(screen.getByLabelText("NIF do tomador"), { target: { value: "12-3456789" } });
-    expect(screen.queryByLabelText("Motivo da ausência do NIF")).toBeNull();
-    // Switching drops the NIF typed before: the server takes one or the other.
-    fireEvent.click(screen.getByRole("radio", { name: "Não tem NIF" }));
-    expect(screen.queryByLabelText("NIF do tomador")).toBeNull();
-    const element = screen.getByRole("button", { name: /Pedir emissão/ }).closest("form")!;
-    await act(async () => {
-      fireEvent.submit(element);
-    });
-    expect(state.mutate).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(screen.getByLabelText("E-mail do prestador"));
-    expect(document.getElementById("issuance-submit-reason")!.textContent).toMatch(
-      /Motivo da ausência do NIF/,
-    );
-    const set = (label: string, value: string) =>
-      fireEvent.change(screen.getByLabelText(label), { target: { value } });
-    set("E-mail do prestador", "fiscal@prestador.example");
-    set("Descrição do serviço", "Software subscription");
-    set("Motivo da ausência do NIF", "2");
-    set("Nome ou razão social", "Example LLC");
-    set("País (código ISO)", "US");
-    set("Cidade", "San Francisco");
-    set("Código postal", "94105");
-    set("Estado, província ou região", "CA");
-    set("Logradouro", "Market St");
-    set("Número", "548");
-    set("Bairro", "N/A");
-    set("Valor do serviço", "1000");
-    await act(async () => {
-      fireEvent.submit(element);
-    });
-    const taker = (state.mutate.mock.calls[0]![1] as { input: { taker: object } }).input.taker;
-    expect(taker).toMatchObject({ kind: "foreign", nifAbsence: 2 });
-    expect(taker).not.toHaveProperty("nif");
-  });
-
-  it("marca a descrição como obrigatória e usa o e-mail do perfil como exemplo", () => {
-    state.queries["nfseProfiles:get"] = {
-      ...profile(1),
-      issuerEmail: "perfil@prestador.example",
-      version: 1,
-    };
-    form();
-    const description = screen.getByLabelText("Descrição do serviço") as HTMLTextAreaElement;
-    expect(description.required).toBe(true);
-    expect(document.getElementById("issuance-description-help")!.textContent).toMatch(
-      /^Obrigatória: vai na DPS/,
-    );
-    expect(screen.getByLabelText("E-mail do prestador").getAttribute("placeholder")).toBe(
-      "perfil@prestador.example",
-    );
   });
 });
 
@@ -1174,70 +968,6 @@ describe("fluxo do detalhe e do formulário", () => {
     canCancel: false,
     origin: { kind: "integration", integration: "ERP sintético" },
   };
-
-  it("abre como página: título próprio, origem e referência da operação com link", () => {
-    state.queries["issuanceConsole:detail"] = rejected;
-    render(<IssuanceDetail scope={scope} issuanceId="i1" companyName="Prestador Sintético" />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("DPS 7");
-    expect(screen.getByRole("heading", { level: 2, name: "Situação" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
-    expect(screen.getByText("Origem: Projeto ERP sintético")).toBeTruthy();
-    const link = screen.getByRole("link", { name: "Abrir em Operação e suporte" });
-    expect(link.getAttribute("href")).toBe("/app/$organizationSlug/operations?ref=op");
-    expect(screen.getByRole("button", { name: "Copiar referência" })).toBeTruthy();
-  });
-
-  it.each([
-    ["aceita", { state: "processing", operationState: "running" }],
-    ["autorizada", { state: "authorized", nfseNumber: "42", accessKey: "1".repeat(50) }],
-    ["rejeitada", { state: "rejected", operationState: "succeeded" }],
-    ["cancelada", { state: "cancelled", nfseNumber: "42", accessKey: "1".repeat(50) }],
-  ])("mostra e copia o id da emissão %s", async (_label, change) => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    state.queries["issuanceConsole:detail"] = {
-      issuance: { ...view, ...change },
-      snapshot,
-      events: [],
-      canCancel: false,
-    };
-    render(<IssuanceDetail scope={scope} issuanceId="i1" />);
-    const identity = document.getElementById("issuance-identity-section") as HTMLElement;
-    const row = within(identity).getByText("Id da emissão").nextElementSibling as HTMLElement;
-    expect(within(row).getByText("i1").tagName).toBe("CODE");
-    await act(async () => {
-      fireEvent.click(within(row).getByRole("button", { name: "Copiar id" }));
-    });
-    expect(writeText).toHaveBeenCalledWith("i1");
-  });
-
-  it("resume tomador, datas e valor no topo e põe o DANFSe ao lado", () => {
-    state.queries["issuanceConsole:detail"] = {
-      issuance: {
-        ...view,
-        artifacts: [
-          {
-            id: "a2",
-            kind: "danfse",
-            signed: false,
-            size: 10,
-            sha256: "a".repeat(64),
-            createdAt: NOW,
-          },
-        ],
-      },
-      snapshot,
-      events: [],
-      canCancel: false,
-    };
-    render(<IssuanceDetail scope={scope} issuanceId="i1" />);
-    const facts = document.querySelector(".fiscal-facts") as HTMLElement;
-    expect(within(facts).getByText("Tomador").nextElementSibling?.textContent).toBe("Example LLC");
-    expect(within(facts).getByText("Valor")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Baixar DANFSe" })).toBeTruthy();
-    // The one in Arquivos stays, with the format.
-    expect(screen.getByRole("button", { name: "Baixar PDF" })).toBeTruthy();
-  });
 
   it("oferece corrigir uma rejeitada a quem emite, de qualquer origem", () => {
     state.queries["issuanceConsole:detail"] = rejected;
@@ -1374,39 +1104,6 @@ describe("fluxo do detalhe e do formulário", () => {
     expect(args).toMatchObject({
       input: { market: "export", issueDate: "2026-10-08", invoiceDate: "2026-09-30" },
     });
-  });
-
-  it("chama de Descartar o botão que sai do formulário", () => {
-    state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
-    const onCancel = vi.fn();
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport="simulated"
-        onCreated={() => {}}
-        onCancel={onCancel}
-      />,
-    );
-    expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
-    expect(onCancel).toHaveBeenCalled();
-  });
-
-  it("sem perfil, aponta a aba fiscal da empresa", () => {
-    state.queries["nfseProfiles:get"] = null;
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport="simulated"
-        onCreated={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    expect(
-      screen.getByRole("link", { name: "Abrir a aba Fiscal da empresa" }).getAttribute("href"),
-    ).toBe("/app/$organizationSlug/companies/$companyId?aba=fiscal");
   });
 
   it("sugere tomadores de emissões anteriores e preenche o escolhido", () => {

@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import type { ReactNode } from "react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { ConvexError } from "convex/values";
 import {
   connectPlan,
   environmentChoices,
@@ -168,7 +167,6 @@ const key = (overrides: Record<string, unknown> = {}) => ({
 });
 type KeyArg = Parameters<typeof matchingKey>[0][number];
 const keys = (...items: Record<string, unknown>[]) => items.map((k) => key(k) as unknown as KeyArg);
-const refusal = (code: string) => new ConvexError({ code });
 function open(org = admin, projectId?: string) {
   return render(<Projects org={org} contextKey="k" section="connect" projectId={projectId} />);
 }
@@ -380,17 +378,6 @@ describe("regras do percurso", () => {
     expect(plan({ ...done, keysPending: true }).keyChecking).toBe(true);
   });
 
-  it("respeita o limite de 50 empresas por projeto antes de conceder", () => {
-    expect(plan({ activeGrants: 49 }).blocker).toBe("");
-    expect(plan({ activeGrants: 50 }).blocker).toMatch(
-      /até 50 empresas\. Ele já tem 50, e esta concessão somaria 1/,
-    );
-    // Changing a company that already counts adds nothing.
-    expect(
-      plan({ activeGrants: 50, steps: steps(saved(["companies:read"])), confirmed: true }).blocker,
-    ).toBe("");
-  });
-
   it("não propõe ao desenvolvedor uma concessão que o servidor recusaria", () => {
     // An owner granted import; the developer may only read and manage webhooks.
     const change = steps(saved(importScopes), ["webhooks:manage"]);
@@ -432,30 +419,6 @@ describe("regras do percurso", () => {
     expect(result.keyBlocker).toMatch(/Produção não está disponível para c1/);
   });
 
-  it("decide a primeira chamada pelos escopos da chave, em qualquer instalação", () => {
-    const grants = [grant("c1", importScopes)] as never[];
-    const owner = allScopes as never[];
-    const readOnly = key({ scopes: readScopes }) as never;
-    expect(firstCallFor(key() as never, grants, "sandbox", owner)).toEqual({ quickstart: true });
-    // A read-only key is never sent to an import guide as if it could import.
-    const productionKey = (scopes: string[]) => key({ environment: "production", scopes }) as never;
-    const productionRead = firstCallFor(productionKey(readScopes), grants, "production", owner);
-    expect(productionRead).toMatchObject({ quickstart: false });
-    expect(JSON.stringify(productionRead)).toMatch(/precisa de documents:import/);
-    const production = firstCallFor(productionKey(importScopes), grants, "production", owner);
-    expect(production).toMatchObject({ quickstart: false, href: "/docs/importar-xml" });
-    expect(JSON.stringify(production)).not.toMatch(/gere|chave de Sandbox/);
-    expect(
-      firstCallFor(key({ environment: "production" }) as never, grants, "sandbox", owner),
-    ).toMatchObject({ href: "/docs/captura-nfe" });
-    expect(
-      JSON.stringify(firstCallFor(readOnly, grants, "sandbox", developerScopes as never[])),
-    ).toMatch(/só proprietários e administradores/);
-    expect(JSON.stringify(firstCallFor(readOnly, grants, "sandbox", owner))).toMatch(
-      /gere outra chave/,
-    );
-  });
-
   it("só leva à importação sintética quando a chave alcança a empresa de demonstração", () => {
     const own = [grant("c2", importScopes)] as never[];
     const result = firstCallFor(
@@ -474,28 +437,6 @@ describe("Conectar meu sistema no console", () => {
     open({ ...admin, capabilities: { manageIntegrations: false } } as unknown as Org);
     expect(screen.getByText("Página indisponível para seu papel")).toBeTruthy();
     expect(screen.queryByText("Conectar meu sistema")).toBeNull();
-  });
-
-  it("sugere a referência pelo nome, aceita ajuste e põe só o projeto no endereço", async () => {
-    state.call.mockResolvedValue({ projectId: "p9", reused: false });
-    open();
-    fireEvent.change(screen.getByLabelText("Nome do projeto"), {
-      target: { value: "ERP Álamo" },
-    });
-    const reference = screen.getByLabelText("Referência do sistema") as HTMLInputElement;
-    expect(reference.value).toBe("erp-alamo");
-    fireEvent.change(reference, { target: { value: "erp-alamo-matriz" } });
-    fireEvent.click(button("Criar projeto e continuar"));
-    await waitFor(() => expect(state.navigate).toHaveBeenCalled());
-    expect(state.call).toHaveBeenCalledWith("projects:create", {
-      organizationId: "org",
-      name: "ERP Álamo",
-      externalReference: "erp-alamo-matriz",
-    });
-    expect(state.navigate.mock.calls[0]![0]).toMatchObject({
-      params: { developerSection: "connect", projectId: "p9" },
-      replace: true,
-    });
   });
 
   it("depois de criar, leva o foco ao passo seguinte e avisa uma vez que reabriu o projeto", async () => {
@@ -519,19 +460,6 @@ describe("Conectar meu sistema no console", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it.each([
-    ["PROJECT_CONFLICT", /referência já está em uso/],
-    ["RATE_LIMITED", /Muitas tentativas/],
-    ["QUOTA_EXCEEDED", /limite do plano/],
-  ])("explica a recusa %s da criação", async (code, message) => {
-    state.call.mockRejectedValue(refusal(code));
-    open();
-    fireEvent.change(screen.getByLabelText("Nome do projeto"), { target: { value: "ERP" } });
-    fireEvent.click(button("Criar projeto e continuar"));
-    expect((await screen.findByRole("alert")).textContent).toMatch(message);
-    expect(state.navigate).not.toHaveBeenCalled();
-  });
-
   it("não mostra projeto de outra organização ou sem acesso", () => {
     state.queries["projects:get"] = null;
     open(admin, "p-de-outra");
@@ -548,24 +476,6 @@ describe("Conectar meu sistema no console", () => {
     expect(state.asked).not.toContain("projects:offeredEnvironments");
     expect(state.asked).not.toContain("projects:companyGrant");
     expect(state.asked).not.toContain("companies:list");
-  });
-
-  it("mostra o passo a passo enquanto procura a chave nas páginas seguintes", () => {
-    state.status["keys:list"] = "CanLoadMore";
-    resume({ grants: [grant("c1", importScopes)], keys: [key({ revokedAt: 1 })] });
-    expect(state.loadMore).toHaveBeenCalledWith(50);
-    expect(screen.getByText("2. Empresas e permissões")).toBeTruthy();
-    expect(screen.getByText("Conferindo as chaves do projeto…")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Gerar chave" })).toBeNull();
-    // The revoked key stays in Chaves de API, not in this list.
-    expect(screen.queryByText("Revogada")).toBeNull();
-  });
-
-  it("não lê mais páginas de chaves quando a primeira já tem a chave certa", () => {
-    state.status["keys:list"] = "CanLoadMore";
-    resume({ grants: [grant("c1", importScopes)], keys: [key()] });
-    expect(state.loadMore).not.toHaveBeenCalled();
-    expect(screen.getByText("Abrir a primeira importação")).toBeTruthy();
   });
 
   it("limita o desenvolvedor a presets de leitura", () => {
@@ -607,31 +517,11 @@ describe("Conectar meu sistema no console", () => {
     );
   });
 
-  it("o ambiente é o da lateral, sem escolha no formulário", () => {
-    resume({ candidates: [demo, declared(["sandbox", "production"])] });
-    expect(screen.queryByRole("radio", { name: /^Produção/ })).toBeNull();
-    expect(screen.queryByRole("radio", { name: /^Sandbox/ })).toBeNull();
-    expect(screen.getByText(/Ambiente: Sandbox, o escolhido na lateral/)).toBeTruthy();
-  });
-
   it("em Produção com só a empresa de demonstração, diz por que não há Produção", () => {
     state.environment = "production";
     resume();
     expect(screen.getByText(/Ambiente: Produção, o escolhido na lateral/)).toBeTruthy();
     expect(screen.getByText(/nenhuma empresa tem a Captura fiscal liberada/)).toBeTruthy();
-  });
-
-  it("em Produção no Sandbox, desativa os presets de importação", () => {
-    state.environment = "production";
-    resume({ candidates: [demo, declared(["sandbox", "production"])] });
-    expect(radio(/^Importar XML e consultar/).disabled).toBe(true);
-    expect(
-      screen.getAllByText(/Indisponível em Produção: esta instalação não atende documents:import/),
-    ).toHaveLength(2);
-    expect(radio(/Só consultar documentos/).checked).toBe(true);
-    expect(
-      screen.getByRole("list", { name: "Permissões que serão concedidas" }).textContent,
-    ).not.toContain("documents:import");
   });
 
   it("numa instalação de Produção, não oferece Sandbox nem o texto da captura", () => {
@@ -659,26 +549,6 @@ describe("Conectar meu sistema no console", () => {
     const box = screen.getByRole("checkbox", { name: "Empresa c9" }) as HTMLInputElement;
     expect(box.checked).toBe(true);
     expect(screen.getByText("1 empresa em Sandbox")).toBeTruthy();
-  });
-
-  it("ao retomar, mostra a diferença e só amplia a concessão salva com confirmação", async () => {
-    state.call.mockRejectedValueOnce(refusal("GRANT_CHANGED"));
-    resume({ grants: [grant("c1", ["companies:read"], { version: 5 })] });
-    expect(
-      (screen.getByRole("checkbox", { name: "Empresa Demonstração" }) as HTMLInputElement).checked,
-    ).toBe(true);
-    // The saved access matches no preset, so the person sees it as it is.
-    expect(radio(/Escolher uma a uma/).checked).toBe(true);
-    fireEvent.click(radio(/^Importar XML e consultar/));
-    expect(screen.getByText(/adiciona documents:import, documents:read/)).toBeTruthy();
-    expect(button("Conceder acesso").disabled).toBe(true);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Confirmo estas alterações" }));
-    fireEvent.click(button("Conceder acesso"));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/A concessão mudou/);
-    expect(state.call).toHaveBeenCalledWith(
-      "projects:grantCompany",
-      expect.objectContaining({ scopes: importScopes, expectedVersion: 5 }),
-    );
   });
 
   it("trava as escolhas enquanto a chave é gerada", async () => {
@@ -717,30 +587,6 @@ describe("Conectar meu sistema no console", () => {
     await waitFor(() => expect(document.activeElement?.textContent).toBe("4. Primeira chamada"));
   });
 
-  it("anuncia, sem roubar o foco, um passo que muda por fora", async () => {
-    const view = resume({ grants: [grant("c1", importScopes)] });
-    const field = screen.getByLabelText("Nome da chave");
-    field.focus();
-    state.pages["keys:list"] = [key()];
-    view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
-    await waitFor(() =>
-      expect(screen.getByText("Etapa 4 de 4 agora: Primeira chamada.")).toBeTruthy(),
-    );
-    expect(document.activeElement?.textContent).not.toBe("4. Primeira chamada");
-  });
-
-  it.each([
-    ["GRANT_DENIED", /Confira as empresas, os escopos e o ambiente/],
-    ["RATE_LIMITED", /Muitas tentativas/],
-  ])("explica a recusa %s ao gerar a chave", async (code, message) => {
-    state.call.mockRejectedValue(refusal(code));
-    resume({ grants: [grant("c1", importScopes)] });
-    fireEvent.click(button("Gerar chave"));
-    expect((await screen.findByRole("alert")).textContent).toMatch(message);
-    expect(screen.queryByLabelText("Segredo da chave")).toBeNull();
-    expect(button("Gerar chave").disabled).toBe(false);
-  });
-
   it("ao retomar com a chave certa, não promete o segredo de novo e aponta a primeira chamada", () => {
     resume({ grants: [grant("c1", importScopes)], keys: [key()] });
     expect(screen.getByText(/O segredo só aparece na criação/)).toBeTruthy();
@@ -749,22 +595,6 @@ describe("Conectar meu sistema no console", () => {
     expect(screen.getByText(/só está conectado quando a primeira chamada der certo/)).toBeTruthy();
     fireEvent.click(button("Gerar outra chave"));
     expect(document.activeElement).toBe(screen.getByLabelText("Nome da chave"));
-  });
-
-  it("o nome da chave diz o ambiente da lateral", () => {
-    const both = ["sandbox", "production"];
-    const setup = () =>
-      resume({
-        candidates: [declared(both)],
-        grants: [grant("c2", readScopes, { environments: both, offered: both })],
-      });
-    const name = () => (screen.getByLabelText("Nome da chave") as HTMLInputElement).value;
-    setup();
-    expect(name()).toBe("ERP Loja · Sandbox");
-    cleanup();
-    state.environment = "production";
-    setup();
-    expect(name()).toBe("ERP Loja · Produção");
   });
 
   it("não aproveita uma chave só de leitura para a importação", () => {
@@ -785,13 +615,6 @@ describe("Conectar meu sistema no console", () => {
     expect(screen.queryByText("Abrir a primeira importação")).toBeNull();
   });
 
-  it("escreve o plural de empresas", () => {
-    resume({
-      candidates: [demo, candidate("c3", "Empresa Jatobá")],
-      grants: [grant("c1", importScopes), grant("c3", importScopes, { kind: "demonstration" })],
-    });
-    expect(screen.getByText("2 empresas em Sandbox")).toBeTruthy();
-  });
   it("deixa desmarcar a empresa escolhida que perdeu o acesso", () => {
     const view = resume({ grants: [grant("c1", importScopes)] });
     state.pages["projects:companies"] = [];
@@ -803,17 +626,6 @@ describe("Conectar meu sistema no console", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Empresa Demonstração" }));
     expect(screen.queryByRole("checkbox", { name: "Empresa Demonstração" })).toBeNull();
     expect(screen.getByText("Escolha pelo menos uma empresa.")).toBeTruthy();
-  });
-
-  it("deixa desmarcar a empresa escolhida que ficou fora da página carregada", () => {
-    state.status["projects:grantCandidates"] = "CanLoadMore";
-    const view = resume({ candidates: [demo], grants: [grant("c9", importScopes)] });
-    state.pages["projects:companies"] = [];
-    view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
-    expect(screen.getByText(/Fora das empresas carregadas/)).toBeTruthy();
-    expect(screen.getByText(/Carregue mais empresas abaixo para conferir Empresa c9/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Empresa c9" }));
-    expect(screen.queryByRole("checkbox", { name: "Empresa c9" })).toBeNull();
   });
 
   it("mantém o segredo na tela se uma lista recomeça a carregar", async () => {

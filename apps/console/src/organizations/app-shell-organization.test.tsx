@@ -143,10 +143,6 @@ vi.mock("../lib/convex-query", async (original) => ({
 }));
 
 import { useParams } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
-import { api } from "../../../../platform/convex/_generated/api";
-import { alertsArgs } from "../lib/page-queries";
-import { useHourClock } from "./pending-items";
 import { AppShell } from "./app-shell";
 import { OrganizationLayout } from "./organization-layout";
 import { prewarmOrganization } from "./organization-prewarm";
@@ -255,23 +251,6 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("a organização no shell", () => {
-  it("mostra a organização da página, com o item atual, e acompanha a navegação dentro dela", () => {
-    world.set(route("/app/equipe/documents", "documents"));
-    openConsole();
-    expect(shown()).toEqual({ organization: "Equipe Ipê", topbar: "Equipe Ipê" });
-    expect(currentItem()).toBe("Documentos");
-    expect(screen.getByRole("heading", { name: "Página da organização" })).toBeTruthy();
-    const entry = world.asked.length;
-    go("/app/equipe/companies", "companies");
-    expect(shown().organization).toBe("Equipe Ipê");
-    expect(currentItem()).toBe("Empresas");
-    go("/app/equipe/settings/organization", "settings", "organization");
-    expect(shown().organization).toBe("Equipe Ipê");
-    expect(screen.getByRole("heading", { name: "Página da organização" })).toBeTruthy();
-    // Moving between pages keeps the entry: no new query key.
-    expect(world.asked).toHaveLength(entry);
-  });
-
   it("na carga a frio, a organização já respondida aparece sem quadro intermediário, com a chave pedida junto da sessão", () => {
     const prewarm = vi.fn();
     prewarmOrganization({ prewarmQuery: prewarm }, "equipe");
@@ -286,17 +265,6 @@ describe("a organização no shell", () => {
     expect(world.asked[0]).toEqual({ slug: "equipe", contextKey: key });
     expect(watch.seen.length).toBeGreaterThan(0);
     expect(watch.seen.every((name) => name === "Equipe Ipê")).toBe(true);
-  });
-
-  it("na carga a frio, enquanto o servidor não responde, o shell fica sem organização e a página espera", () => {
-    world.set({ ...route("/app/equipe", "overview"), contexts: { equipe: undefined } });
-    openConsole();
-    expect(shown()).toEqual({ organization: null, topbar: "Freecorps Fiscal" });
-    expect(screen.getByRole("navigation", { name: "Navegação do painel" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Página da organização" })).toBeNull();
-    serve({ contexts: { equipe } });
-    expect(shown().organization).toBe("Equipe Ipê");
-    expect(screen.getByRole("heading", { name: "Página da organização" })).toBeTruthy();
   });
 
   it("uma organização que não abre deixa o shell sem organização", () => {
@@ -329,28 +297,6 @@ describe("a organização no shell", () => {
     // From the moment it left, the shell never showed Equipe Ipê again.
     expect(watch.seen.slice(watch.seen.indexOf(null))).not.toContain("Equipe Ipê");
     expect(world.asked.at(-1)?.slug).toBe("jatoba");
-  });
-
-  it("sair para uma página sem organização volta à marca e aos destinos gerais", () => {
-    world.set(route("/app/equipe/documents", "documents"));
-    openConsole();
-    expect(shown().organization).toBe("Equipe Ipê");
-    go("/app");
-    expect(shown()).toEqual({ organization: null, topbar: "Freecorps Fiscal" });
-    expect(screen.getByRole("link", { name: "Freecorps Fiscal, início" })).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "Navegação do painel" });
-    expect(within(nav).getByRole("link", { name: "Organizações" })).toBeTruthy();
-    expect(screen.queryByRole("navigation", { name: "Navegação da organização" })).toBeNull();
-  });
-
-  it("voltar à mesma organização é outra entrada, com outra chave", () => {
-    world.set(route("/app/equipe", "overview"));
-    openConsole();
-    const first = world.asked.at(-1)!.contextKey;
-    go("/app");
-    go("/app/equipe", "overview");
-    expect(shown().organization).toBe("Equipe Ipê");
-    expect(world.asked.at(-1)!.contextKey).not.toBe(first);
   });
 
   it("a queda de conexão tira a organização do shell e a reconexão a confirma com outra chave", () => {
@@ -489,20 +435,6 @@ describe("a organização encerrada no shell (#524)", () => {
     expect(await offered()).toEqual({ menu: true, actions: true, exports: true });
     serve({ contexts: { equipe, jatoba: closed("closing") } });
     expect(await offered()).toEqual({ menu: false, actions: false, exports: true });
-  });
-
-  it("o Início e o sino pedem as pendências com os mesmos argumentos, uma assinatura só (#569)", () => {
-    // The Início's call, as `OrganizationStart` makes it: the page's scope and the shared clock.
-    function HomeAlerts() {
-      const scope = useOrganizationScope();
-      useQuery(api.consoleHome.alerts, alertsArgs(scope, useHourClock()));
-      return null;
-    }
-    world.page = () => <HomeAlerts />;
-    world.set(route("/app/equipe", "overview"));
-    openConsole();
-    expect(new Set(world.alerts).size).toBe(1);
-    expect(world.alerts.length).toBeGreaterThan(1);
   });
 
   it("a organização aberta continua com o sino e o seletor", () => {

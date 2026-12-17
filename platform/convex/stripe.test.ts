@@ -1887,12 +1887,22 @@ describe("conexão Stripe", () => {
       expect(() => nextStripeState(state, "queued")).toThrow(/Transição inválida/);
   });
 
-  function orders<T>(items: T[]): T[][] {
-    if (!items.length) return [[]];
-    return items.flatMap((item, i) =>
-      orders(items.filter((_, j) => i !== j)).map((rest) => [item, ...rest]),
-    );
-  }
+  // Cada par ordenado abre uma sequência e encerra outra. As inversas também
+  // estão na tabela. Cada ordem é entregue de novo nos dois modos de vínculo.
+  const orders = [
+    ["fatura", "checkout", "reembolso", "disputa"],
+    ["fatura", "reembolso", "disputa", "checkout"],
+    ["fatura", "disputa", "checkout", "reembolso"],
+    ["checkout", "fatura", "disputa", "reembolso"],
+    ["checkout", "reembolso", "fatura", "disputa"],
+    ["checkout", "disputa", "reembolso", "fatura"],
+    ["reembolso", "fatura", "checkout", "disputa"],
+    ["reembolso", "checkout", "disputa", "fatura"],
+    ["reembolso", "disputa", "fatura", "checkout"],
+    ["disputa", "fatura", "reembolso", "checkout"],
+    ["disputa", "checkout", "fatura", "reembolso"],
+    ["disputa", "reembolso", "checkout", "fatura"],
+  ] as const;
 
   for (const split of [false, true]) {
     const payment = {
@@ -1903,8 +1913,7 @@ describe("conexão Stripe", () => {
       reembolso: refund(),
       disputa: dispute(),
     };
-    const names = ["fatura", "checkout", "reembolso", "disputa"] as const;
-    it.each(orders([...names]).map((order) => ({ order, label: order.join(" → ") })))(
+    it.each(orders.map((order) => ({ order, label: order.join(" → ") })))(
       `propriedades Stripe por ${split ? "fatura vinculada" : "PaymentIntent"}: $label`,
       async ({ order }) => {
         const f = await fixture();

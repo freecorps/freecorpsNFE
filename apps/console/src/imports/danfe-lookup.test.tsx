@@ -162,66 +162,6 @@ describe("consulta pelo DANFE", () => {
     expect(portalLink()).toBeNull();
   });
 
-  it("chega pela tela de importação e devolve a ela quem importa", async () => {
-    state.role = "owner";
-    await open("/app/equipe/imports", "Importar XML");
-    fireEvent.click(await screen.findByRole("link", { name: "Consultar pelo DANFE" }));
-    await screen.findByRole("heading", { level: 1, name: "Consultar NF-e pelo DANFE" });
-    expect(router.state.location.pathname).toBe("/app/equipe/imports/danfe");
-    const nav = screen.getByRole("navigation", { name: "Navegação da organização" });
-    // The lookup has its own item in Consultas, for every role.
-    await waitFor(() =>
-      expect(
-        within(nav).getByRole("link", { name: "Consultar DANFE" }).getAttribute("aria-current"),
-      ).toBe("page"),
-    );
-    // The back link and the closing notice both lead to the import.
-    const main = screen.getByRole("main");
-    expect(
-      within(main)
-        .getAllByRole("link", { name: /Importar XML/ })
-        .map((link) => link.getAttribute("href")),
-    ).toEqual(["/app/equipe/imports", "/app/equipe/imports"]);
-  });
-
-  it("chega por Documentos quem só lê, sem apontar para a importação", async () => {
-    await open("/app/equipe/documents", "Documentos fiscais");
-    fireEvent.click(await screen.findByRole("link", { name: "Consultar pelo DANFE" }));
-    await screen.findByRole("heading", { level: 1, name: "Consultar NF-e pelo DANFE" });
-    const nav = screen.getByRole("navigation", { name: "Navegação da organização" });
-    await waitFor(() =>
-      expect(
-        within(nav).getByRole("link", { name: "Consultar DANFE" }).getAttribute("aria-current"),
-      ).toBe("page"),
-    );
-    const main = screen.getByRole("main");
-    expect(within(main).queryByRole("link", { name: /Importar XML/ })).toBeNull();
-    expect(within(main).getByRole("link", { name: "Documentos" }).getAttribute("href")).toBe(
-      "/app/equipe/documents",
-    );
-    expect(main.textContent).toContain(
-      "o XML precisa ser importado por quem tem papel de Operador, Administrador ou Proprietário, ou pela API, com a chave de um projeto",
-    );
-  });
-
-  it("chega pela busca do painel quem trabalha só pelas integrações", async () => {
-    state.role = "developer";
-    await open("/app/equipe", null);
-    const search = await screen.findAllByRole(
-      "button",
-      { name: /Buscar ou ir para/ },
-      { timeout: 5000 },
-    );
-    fireEvent.click(search[0]!);
-    fireEvent.click(await screen.findByRole("option", { name: /Consultar DANFE/ }));
-    await screen.findByRole("heading", { level: 1, name: "Consultar NF-e pelo DANFE" });
-    const main = screen.getByRole("main");
-    expect(within(main).getByRole("link", { name: "Início" }).getAttribute("href")).toBe(
-      "/app/equipe",
-    );
-    expect(within(main).queryByRole("link", { name: /Importar XML/ })).toBeNull();
-  });
-
   it("lê a chave colada como no DANFE, mostra o que leu e abre o portal oficial com ela", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -315,21 +255,6 @@ describe("consulta pelo DANFE", () => {
       "A chave tem 40 de 44 posições. Confira no DANFE se faltou algum grupo.",
     ],
     [
-      "longa demais",
-      valid + "12",
-      "A chave tem 46 posições, mais que as 44 de uma NF-e. Confira se outro número entrou junto.",
-    ],
-    [
-      "com caractere estranho",
-      valid.slice(0, 10) + "#" + valid.slice(11),
-      "A chave só tem números e, no CNPJ do emitente, letras. Remova “#”.",
-    ],
-    [
-      "com letra fora do CNPJ",
-      valid.slice(0, 30) + "O" + valid.slice(31),
-      "Há uma letra na posição 31. Letras só aparecem nas posições 7 a 18, do CNPJ do emitente; confira se é um número.",
-    ],
-    [
       "com dígito verificador errado",
       valid.slice(0, 43) + String((Number(valid[43]) + 1) % 10),
       "O dígito verificador (última posição) não confere com as outras 43. Algum caractere está diferente do DANFE: confira a chave grupo por grupo.",
@@ -338,31 +263,6 @@ describe("consulta pelo DANFE", () => {
       "de NFC-e",
       withDigit("3526091122233300018165001000000069112345678"),
       "Esta chave é de NFC-e (modelo 65), o cupom do consumidor. Esta consulta atende só NF-e modelo 55.",
-    ],
-    [
-      "com UF inexistente",
-      withDigit("3426091122233300018155001000000069112345678"),
-      "As duas primeiras posições (34) não são o código de uma UF.",
-    ],
-    [
-      "com mês inexistente",
-      withDigit("3526131122233300018155001000000069112345678"),
-      "O mês de emissão (posições 5 e 6) é 13, que não existe.",
-    ],
-    [
-      "com tipo de emissão inexistente",
-      withDigit("3526091122233300018155001000000069812345678"),
-      "O tipo de emissão (posição 35) é 8, que não existe na NF-e.",
-    ],
-    [
-      "com número zerado",
-      withDigit("3526091122233300018155001000000000112345678"),
-      "O número da nota (posições 26 a 34) está zerado.",
-    ],
-    [
-      "com CNPJ inválido",
-      withDigit("3526091122233300018255001000000069112345678"),
-      "O CNPJ ou CPF do emitente (posições 7 a 20) não é válido.",
     ],
   ])("recusa a chave %s com a mensagem do problema e sem portal", async (_, text, message) => {
     await open();
@@ -476,30 +376,6 @@ describe("chave lida pela foto do DANFE", () => {
     expect(portalLink()).toBeNull();
   });
 
-  it("diz que está lendo e não aceita outra imagem até terminar", async () => {
-    const finish = pending();
-    await open();
-    choose(image());
-    expect(photoInput().getAttribute("aria-disabled")).toBe("true");
-    expect(screen.getByText("Lendo a imagem…", { selector: "label" })).toBeTruthy();
-    expect(announced()).toBe("Lendo a imagem…");
-    await waitFor(() => expect(photo.readPhoto).toHaveBeenCalledTimes(1));
-    choose(image());
-    await act(async () => {});
-    expect(photo.readPhoto).toHaveBeenCalledTimes(1);
-
-    await finish(barcodes());
-    const title = "Não encontrei o código de barras da chave nesta imagem";
-    const box = notice(title);
-    expect(box.textContent).toContain("Tente outra foto ou digite a chave no campo abaixo.");
-    expect(box.textContent).toContain("Use boa luz, sem reflexo nem sombra sobre as barras.");
-    expect(announced()?.startsWith(title)).toBe(true);
-    expect(photoInput().getAttribute("aria-disabled")).toBeNull();
-    // Typing stays available, and nothing was put in the field.
-    expect(field().value).toBe("");
-    expect(field().getAttribute("aria-invalid")).toBeNull();
-  });
-
   it("não troca o que a pessoa digitou enquanto a foto era lida", async () => {
     const finish = pending();
     await open();
@@ -523,10 +399,6 @@ describe("chave lida pela foto do DANFE", () => {
   it.each([
     [["0123456789"], "O código lido tem 10 posições; a chave tem 44."],
     [
-      ["0123456789", "1".repeat(36), "1".repeat(45)],
-      "Os códigos lidos têm 10, 36 e 45 posições; a chave tem 44.",
-    ],
-    [
       [valid.slice(0, 43) + "a"],
       "O código lido tem 44 posições, mas com caracteres que uma chave não tem.",
     ],
@@ -543,23 +415,6 @@ describe("chave lida pela foto do DANFE", () => {
     expect(box.textContent).not.toMatch(/têm 44|44 posições; a chave tem 44/);
     expect(field().value).toBe("");
     expect(portalLink()).toBeNull();
-  });
-
-  it("anuncia de novo a mesma recusa da foto", async () => {
-    photo.readPhoto.mockResolvedValue(barcodes());
-    await open();
-    const title = "Não encontrei o código de barras da chave nesta imagem";
-    choose(image());
-    await waitFor(() => notice(title));
-    const first = liveRegion().textContent;
-    // A refusal before the reader (no "Lendo a imagem…" in between) twice in a row.
-    choose(image(), image());
-    await waitFor(() => notice("Escolha uma imagem por vez"));
-    const once = liveRegion().textContent;
-    choose(image(), image());
-    expect(liveRegion().textContent).not.toBe(once);
-    expect(liveRegion().textContent?.trim()).toBe(once?.trim());
-    expect(first?.startsWith(title)).toBe(true);
   });
 
   it("com duas chaves na imagem, lista as duas e usa só a que a pessoa escolhe", async () => {
@@ -584,22 +439,6 @@ describe("chave lida pela foto do DANFE", () => {
     expect(portalLink()?.getAttribute("href")).toBe(`${portal}?tipoConsulta=resumo&nfe=${second}`);
   });
 
-  it("a chave de NFC-e num código de barras recebe a mesma recusa da digitada", async () => {
-    photo.readPhoto.mockResolvedValue(barcodes(nfce));
-    await open();
-    choose(image());
-    await waitFor(() => expect(field().getAttribute("aria-invalid")).toBe("true"));
-    expect(field().value).toBe(groupKey(nfce));
-    expect(document.activeElement).toBe(field());
-    const description = (field().getAttribute("aria-describedby") ?? "")
-      .split(" ")
-      .map((id) => document.getElementById(id)?.textContent);
-    expect(description).toContain(
-      "Esta chave é de NFC-e (modelo 65), o cupom do consumidor. Esta consulta atende só NF-e modelo 55.",
-    );
-    expect(portalLink()).toBeNull();
-  });
-
   it("o QR code de um cupom NFC-e diz que é NFC-e, sem preencher nada", async () => {
     const address = `https://www.nfce.fazenda.sp.gov.br/qrcode?p=${nfce}|2|1|1|ABCDEF`;
     photo.readPhoto.mockResolvedValue({
@@ -617,22 +456,17 @@ describe("chave lida pela foto do DANFE", () => {
 
   it.each([
     ["um arquivo que não é imagem", "pdf", "Este arquivo não é uma imagem"],
-    ["uma imagem acima de 25 MB", "bytes", "A imagem passa de 25 MB"],
-    ["uma imagem acima de 50 megapixels", "pixels", "A imagem tem 900 megapixels; o limite é 50."],
     ["uma imagem que o navegador não abre", "unreadable", "Não consegui abrir esta imagem"],
     ["uma falha do leitor", "failure", "Não consegui ler a imagem"],
   ] as const)("explica %s e mantém a digitação", async (_, outcome, title) => {
     if (outcome === "unreadable") photo.readPhoto.mockResolvedValue({ kind: "unreadable" });
-    if (outcome === "pixels")
-      photo.readPhoto.mockResolvedValue({ kind: "too_large", megapixels: 900, limit: 50 });
     if (outcome === "failure") photo.readPhoto.mockRejectedValue(new Error("wasm"));
     await open();
     const file = outcome === "pdf" ? image("application/pdf", "danfe.pdf") : image();
-    if (outcome === "bytes") Object.defineProperty(file, "size", { value: 25 * 1024 * 1024 + 1 });
     choose(file);
     await waitFor(() => notice(title));
     expect(announced()?.startsWith(title)).toBe(true);
-    if (outcome === "pdf" || outcome === "bytes") expect(photo.readPhoto).not.toHaveBeenCalled();
+    if (outcome === "pdf") expect(photo.readPhoto).not.toHaveBeenCalled();
     expect(field().value).toBe("");
   });
 

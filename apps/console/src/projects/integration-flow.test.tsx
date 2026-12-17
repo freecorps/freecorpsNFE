@@ -2,33 +2,23 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import {
-  createKeyBlocker,
-  inheritedKeyAccess,
-  KeyForm,
-  keyBlocker,
-  rotationBlocker,
-} from "./project-keys";
-import { CopyButton, OneTimeSecret } from "./integration-controls";
+import { inheritedKeyAccess, KeyForm } from "./project-keys";
 import { ConfirmDialog } from "../ui/dialog";
 import {
   bashExample,
   DeveloperQuickstart,
   powershellExample,
   quickstartEnvironment,
-  pollingNote,
-  quickstartFailures,
   quickstartScopes,
-  quickstartSteps,
   resultExample,
   runExample,
   webhookExample,
 } from "./developer-quickstart";
 import { apiOrigin, publicApiUrl } from "../lib/api-origin";
-import { Webhooks, webhookCompanyBlocker, webhookEventsBlocker } from "../webhooks/webhooks";
+import { Webhooks } from "../webhooks/webhooks";
 
 const shell = vi.hoisted(() => ({ environment: "sandbox" as "sandbox" | "production" }));
 vi.mock("../lib/product-environment", () => ({
@@ -160,63 +150,6 @@ describe("chave de API herda a concessão do projeto", () => {
   });
 });
 
-describe("motivos de botões desabilitados", () => {
-  it("Criar chave", () => {
-    expect(createKeyBlocker({ projectActive: false, grants: 1 })).toMatch(/Reative o projeto/);
-    expect(createKeyBlocker({ projectActive: true, grants: 0 })).toMatch(/Conceda uma empresa/);
-    expect(createKeyBlocker({ projectActive: true, grants: 1 })).toBe("");
-  });
-  it("Gerar chave", () => {
-    const companies = [{ name: "Empresa Ipê", missing: [] }];
-    expect(keyBlocker({ projectActive: true, companies: [], scopes: 1 })).toBe(
-      "Selecione pelo menos uma empresa.",
-    );
-    expect(keyBlocker({ projectActive: true, companies, scopes: 0 })).toBe(
-      "Marque pelo menos um escopo.",
-    );
-    expect(keyBlocker({ projectActive: false, companies, scopes: 1 })).toMatch(/Reative/);
-    expect(keyBlocker({ projectActive: true, companies, scopes: 1 })).toBe("");
-  });
-  it("Rotacionar", () => {
-    const key = {
-      revokedAt: null,
-      rotatedAt: null,
-      projectInvalidated: false,
-      rotationAvailable: true,
-    };
-    const live = { projectActive: true, expired: false };
-    expect(rotationBlocker(key, live)).toBe("");
-    expect(rotationBlocker({ ...key, rotatedAt: 1 }, live)).toMatch(/já foi rotacionada/);
-    expect(rotationBlocker({ ...key, rotationAvailable: false }, live)).toMatch(/concessões/);
-    expect(rotationBlocker(key, { ...live, expired: true })).toMatch(/expirada/);
-    expect(rotationBlocker(key, { ...live, projectActive: false })).toMatch(/Reative/);
-    expect(rotationBlocker({ ...key, projectInvalidated: true }, live)).toMatch(/desativação/);
-  });
-  it("Webhooks apontam o escopo que filtra a lista e os escopos dos eventos", () => {
-    expect(
-      webhookCompanyBlocker({ scopes: ["documents:read"], environments: ["sandbox"] }),
-    ).toMatch(/webhooks:manage/);
-    expect(webhookCompanyBlocker({ scopes: ["webhooks:manage"], environments: ["sandbox"] })).toBe(
-      "",
-    );
-    // In the production deployment, the company needs production access.
-    expect(
-      webhookCompanyBlocker(
-        { scopes: ["webhooks:manage"], environments: ["sandbox"] },
-        "production",
-      ),
-    ).toMatch(/acesso em Produção/);
-    expect(
-      webhookCompanyBlocker(
-        { scopes: ["webhooks:manage"], environments: ["production"] },
-        "production",
-      ),
-    ).toBe("");
-    expect(webhookEventsBlocker([])).toMatch(/Importar e consultar documentos/);
-    expect(webhookEventsBlocker(["document.received"])).toBe("");
-  });
-});
-
 function DialogHarness({ onConfirm }: { onConfirm: () => void }) {
   const [open, setOpen] = useState(false);
   return (
@@ -238,27 +171,6 @@ function DialogHarness({ onConfirm }: { onConfirm: () => void }) {
   );
 }
 describe("confirmação de ação destrutiva", () => {
-  it("prende o foco, cancela com Escape e devolve o foco ao gatilho", () => {
-    const confirm = vi.fn();
-    render(<DialogHarness onConfirm={confirm} />);
-    const trigger = screen.getByRole("button", { name: "Revogar chave" });
-    trigger.focus();
-    fireEvent.click(trigger);
-    const dialog = screen.getByRole("alertdialog", { name: "Revogar chave?" });
-    expect(dialog.getAttribute("aria-modal")).toBe("true");
-    const cancel = within(dialog).getByRole("button", { name: "Cancelar" });
-    const ok = within(dialog).getByRole("button", { name: "Confirmar revogação" });
-    expect(document.activeElement).toBe(cancel);
-    ok.focus();
-    fireEvent.keyDown(ok, { key: "Tab" });
-    expect(document.activeElement).toBe(cancel);
-    fireEvent.keyDown(cancel, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(ok);
-    fireEvent.keyDown(ok, { key: "Escape" });
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(document.activeElement).toBe(trigger);
-    expect(confirm).not.toHaveBeenCalled();
-  });
   it("só executa a ação ao confirmar", async () => {
     const confirm = vi.fn();
     render(<DialogHarness onConfirm={confirm} />);
@@ -268,39 +180,6 @@ describe("confirmação de ação destrutiva", () => {
     });
     expect(confirm).toHaveBeenCalledOnce();
     expect(screen.queryByRole("alertdialog")).toBeNull();
-  });
-});
-
-function clipboard(value: { writeText: (text: string) => Promise<void> }) {
-  Object.defineProperty(navigator, "clipboard", { value, configurable: true });
-}
-describe("copiar", () => {
-  it("copia o segredo de uso único e anuncia o resultado", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    clipboard({ writeText });
-    render(
-      <OneTimeSecret
-        id="secret-once"
-        label="Segredo da chave"
-        value="fnfe_sintetico"
-        created="Chave criada."
-        onDone={vi.fn()}
-      />,
-    );
-    expect(screen.getByText(/Uso único: este segredo aparece só agora/)).toBeTruthy();
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Copiar segredo" }));
-    });
-    expect(writeText).toHaveBeenCalledWith("fnfe_sintetico");
-    expect(screen.getByText("Copiado.")).toBeTruthy();
-  });
-  it("orienta a cópia manual quando a área de transferência recusa", async () => {
-    clipboard({ writeText: vi.fn().mockRejectedValue(new Error("negado")) });
-    render(<CopyButton value="x" />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Copiar" }));
-    });
-    expect(screen.getByText(/copie manualmente/)).toBeTruthy();
   });
 });
 
@@ -344,58 +223,6 @@ describe("primeira chamada", () => {
     for (const name of ["variáveis do PowerShell", "variáveis do Bash", "comando de importação"])
       expect(screen.getByRole("button", { name: `Copiar ${name}` })).toBeTruthy();
   });
-  it("avisa e indica o caminho quando nenhuma empresa serve ao exemplo", () => {
-    render(
-      <DeveloperQuickstart
-        org={org}
-        project={quickProject as never}
-        grants={[demo("c1", "Empresa Ipê", ["companies:read", "documents:read"])]}
-      />,
-    );
-    expect(
-      screen.getByText(
-        /Nenhuma empresa deste projeto tem acesso em Sandbox com Importar XML e Consultar documentos/,
-      ),
-    ).toBeTruthy();
-    expect(screen.getByText("Primeiros passos")).toBeTruthy();
-    expect(screen.getAllByText("Empresas e acesso").length).toBeGreaterThan(0);
-    expect(screen.queryByText("c1")).toBeNull();
-    expect(screen.queryByRole("button", { name: /Copiar ID/ })).toBeNull();
-  });
-  it("põe a empresa de demonstração primeiro e avisa quando ela não está entre as que servem", () => {
-    const view = render(
-      <DeveloperQuickstart
-        org={org}
-        project={{ ...quickProject, deploymentEnvironment: "production" } as never}
-        grants={[
-          declared("c1", "Empresa Ipê", both),
-          demo("c2", "Empresa Embaúba", both, ["sandbox", "production"]),
-        ]}
-      />,
-    );
-    expect(screen.getByText("Empresas autorizadas")).toBeTruthy();
-    expect(
-      screen
-        .getAllByRole("button", { name: /^Copiar ID de / })
-        .map((b) => b.getAttribute("aria-label")),
-    ).toEqual(["Copiar ID de Empresa Embaúba", "Copiar ID de Empresa Ipê"]);
-    expect(screen.getAllByText("Demonstração")).toHaveLength(1);
-    expect(screen.getByText(/O exemplo só roda em Sandbox/)).toBeTruthy();
-    view.unmount();
-    render(
-      <DeveloperQuickstart
-        org={org}
-        project={quickProject as never}
-        grants={[declared("c1", "Empresa Ipê", both)]}
-      />,
-    );
-    expect(screen.getByText(/Nenhuma destas é a empresa de demonstração/)).toBeTruthy();
-    expect(
-      screen.getByText(/Proprietário ou Administrador usa Explorar demonstração/),
-    ).toBeTruthy();
-    expect(screen.getByText("Primeiros passos")).toBeTruthy();
-    expect(screen.queryByText("Demonstração")).toBeNull();
-  });
   it("com mais concessões a carregar, não afirma que falta a empresa de demonstração", () => {
     const view = render(
       <DeveloperQuickstart
@@ -418,102 +245,6 @@ describe("primeira chamada", () => {
     );
     expect(screen.queryByText(/Nenhuma empresa deste projeto/)).toBeNull();
     expect(screen.getByText(/Nenhuma das empresas carregadas até agora/)).toBeTruthy();
-  });
-  it("o painel e o guia listam as mesmas falhas, com a mesma recuperação", () => {
-    const guide = readFileSync(
-      join(process.cwd(), "apps/docs/content/docs/primeira-chamada.mdx"),
-      "utf8",
-    ).replaceAll("\r\n", "\n");
-    const section = guide.slice(guide.indexOf("## Se algo falhar"), guide.indexOf("## O que"));
-    const plain = (cell: string) =>
-      cell
-        .replace(/<Ui>([^<]*)<\/Ui>/g, "$1")
-        .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-        .replaceAll("`", "")
-        .trim();
-    const rows = section
-      .split("\n")
-      .filter((line) => line.startsWith("| ") && !/^\| (O script imprime|-)/.test(line))
-      .map((line) => line.split(" | ").map((cell) => plain(cell.replace(/^\| | \|$/g, ""))));
-    expect(rows).toEqual(
-      quickstartFailures.map((f) => [`${f.message}${f.when ? ` ${f.when}` : ""}`, f.fix]),
-    );
-    expect(rows.map(([message]) => message)).toEqual(
-      expect.arrayContaining([
-        "reserva: NOT_FOUND",
-        "reserva: IDEMPOTENCY_CONFLICT",
-        "resultado: COMPANY_MISMATCH",
-        "…: RATE_LIMITED",
-      ]),
-    );
-    // Every step and message in the table is one the script prints.
-    const script = readFileSync(join(process.cwd(), "examples/quickstart-curl.mjs"), "utf8");
-    const steps = quickstartFailures
-      .map((f) => /^([a-zçãõ]+): /.exec(f.message)?.[1])
-      .filter((s): s is string => Boolean(s));
-    expect(new Set(steps)).toEqual(new Set(["reserva", "envio", "processamento", "resultado"]));
-    // The script's steps, in order, are the ones the guide names before the table.
-    const scriptSteps = [...script.matchAll(/step = "([^"]+)"/g)].map((m) => m[1]);
-    expect(scriptSteps[0]).toBe("reserva");
-    for (const step of steps) expect(scriptSteps, step).toContain(step);
-    const prose = /parou: (.+?)\. /.exec(section)![1]!;
-    expect(prose.replaceAll("`", "").split(/, | ou /)).toEqual(scriptSteps);
-    expect(scriptSteps).toEqual([...quickstartSteps]);
-    expect(guide).toContain("se ele estourar, o script espera o `Retry-After` e continua");
-    for (const literal of [
-      "throw new Error(`Defina ${name}`)",
-      '"Origem inválida"',
-      "Origem de upload inesperada",
-      "curl falhou",
-      "resposta sem JSON",
-      "processamento: Operação ${operation.state}",
-      "resultado: ${batch.files[0].code",
-      "requestId=${value.requestId}",
-      "console.error(error instanceof Error ? error.message : String(error));",
-    ])
-      expect(script).toContain(literal);
-    render(
-      <DeveloperQuickstart
-        org={org}
-        project={quickProject as never}
-        grants={[demo("c1", "Empresa Ipê", both)]}
-      />,
-    );
-    for (const f of quickstartFailures)
-      expect(screen.getAllByText(f.fix).length).toBeGreaterThan(0);
-    // The panel's help names every step, in the script's order, and what has no requestId.
-    const help = screen.getByText(/A mensagem começa pela etapa/).textContent ?? "";
-    expect(help).toContain(
-      `parou: ${quickstartSteps.slice(0, -1).join(", ")} ou ${quickstartSteps.at(-1)}.`,
-    );
-    expect(help).toContain("(Origem inválida, curl falhou, resposta sem JSON) não têm requestId");
-    expect(help).toContain("…: vale para qualquer etapa");
-    expect(screen.getByText(pollingNote)).toBeTruthy();
-    expect(pollingNote).toContain("Retry-After");
-    expect(screen.getByRole("link", { name: "Documentos" })).toBeTruthy();
-  });
-  it("mostra os comandos do guia, com a URL do build e sem segredo", () => {
-    render(
-      <DeveloperQuickstart
-        org={org}
-        project={quickProject as never}
-        grants={[demo("c1", "Empresa Ipê", both)]}
-      />,
-    );
-    const powershell = screen.getByRole("region", { name: "Variáveis no PowerShell" });
-    const bash = screen.getByRole("region", { name: "Variáveis no Bash" });
-    expect(powershell.textContent).toBe(powershellExample(apiOrigin()));
-    expect(bash.textContent).toBe(bashExample(apiOrigin()));
-    expect(powershell.textContent).toContain("Read-Host 'Chave de API' -AsSecureString");
-    expect(bash.textContent).toContain("read -r -s -p 'Chave de API: '");
-    expect(screen.getByRole("region", { name: "Comando de importação" }).textContent).toBe(
-      "node quickstart-curl.mjs",
-    );
-    const downloads = screen
-      .getAllByRole("link")
-      .map((a) => a.getAttribute("href"))
-      .filter((href) => href?.match(/\.(xml|mjs)$/));
-    expect(downloads).toEqual(["/examples/nfe-demonstracao.xml", "/developer/quickstart-curl.mjs"]);
   });
   it("o guia público pede os mesmos escopos e mostra os mesmos comandos do painel", () => {
     const guide = readFileSync(

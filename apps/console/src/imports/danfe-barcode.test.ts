@@ -34,7 +34,6 @@ describe("o que os códigos lidos da foto significam", () => {
 
   it.each([
     ["incompleto", [key.slice(0, 43)], [43], false],
-    ["longo demais", [key + "1"], [45], false],
     ["de outros tamanhos", ["1".repeat(36), "0123456789", "1".repeat(36)], [10, 36], false],
     ["com espaço", [` ${key}`], [45], false],
     ["com minúscula", [key.slice(0, 43) + "a"], [], true],

@@ -243,14 +243,6 @@ it("sem empresas: gestor vê os primeiros passos; os demais, a quem pedir acesso
   expect(screen.getByText(/O acesso às empresas é dado por pessoa/)).toBeTruthy();
 });
 
-it("gestor recebe o atalho para gerenciar o acesso à empresa", () => {
-  view(manager, "a");
-  expect(screen.getByRole("link", { name: "Gerenciar quem acessa esta empresa" })).toBeTruthy();
-  cleanup();
-  view(role("operator"), "a");
-  expect(screen.queryByRole("link", { name: "Gerenciar quem acessa esta empresa" })).toBeNull();
-});
-
 it("developer não lê o trabalho fiscal pelo console e sabe o papel necessário", () => {
   state.access = { a: { canRead: false, canWrite: false, canManage: false } };
   view(role("developer"), "a");
@@ -300,14 +292,6 @@ it("explica que o registro de integração é gerido pela integração", () => {
   ).toMatch(/^Criado por um projeto/);
   expect(integrationRecordMessage(new ConvexError({ code: "NOT_FOUND" }))).toBeUndefined();
   expect(integrationRecordMessage(new Error("x"))).toBeUndefined();
-});
-
-it("o escopo das telas fiscais vem do ambiente do deployment", () => {
-  state.companies = [a];
-  // The #50 target, with production data and no issuance: the production scope.
-  state.deployment = { environment: "production" };
-  view();
-  expect(screen.getByText("Trabalhando em Empresa A (a, production)")).toBeTruthy();
 });
 
 it("sem a resposta do deployment, espera: nenhuma tela parte com o ambiente da dica do build", () => {

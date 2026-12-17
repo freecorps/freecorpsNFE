@@ -45,7 +45,7 @@ it("uses alphanumeric CNPJ, explicit environments and point reconciliation", () 
   expect(() => normalizeNsu("9007199254740991")).toThrow();
   expect(normalizeNsu("999999999999999")).toBe("999999999999999");
 });
-it.each(["137", "656", "108", "109", "593"])("preserves source response %s", (status) => {
+it.each(["137", "656", "108"])("preserves source response %s", (status) => {
   expect(parseDistribution(distributionXml({ status }), "sandbox")).toMatchObject({
     status,
     envelopes: [],

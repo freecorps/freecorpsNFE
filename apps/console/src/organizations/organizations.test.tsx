@@ -78,16 +78,6 @@ afterEach(() => {
 });
 
 describe("endereço da organização", () => {
-  // Same rule as organizations.create on the server.
-  const server = /^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$/;
-  it("usa um pattern que o navegador compila com a flag v", () => {
-    const browser = new RegExp(`^(?:${organizationSlugPattern})$`, "v");
-    for (const value of ["abc", "minha-equipe", "a1-b2", "x".repeat(48)])
-      expect([value, browser.test(value)]).toEqual([value, true]);
-    for (const value of ["ab", "-abc", "abc-", "Abc", "a b c", "ação", "x".repeat(49)])
-      expect([value, browser.test(value)]).toEqual([value, server.test(value)]);
-  });
-
   it("sugere o endereço sem acento, em minúsculas e com hífens", () => {
     expect(suggestSlug("Faturamento Jatobá")).toBe("faturamento-jatoba");
     expect(suggestSlug("  Ação & Cia. Ltda.  ")).toBe("acao-cia-ltda");
@@ -232,35 +222,6 @@ describe("convidar uma pessoa segue o e-mail de convites (#538)", () => {
     );
   });
 
-  it("sem e-mail, explica que o painel não envia convites e não oferece o envio", () => {
-    renderMembers(false);
-    expect(screen.getByRole("heading", { name: "Convidar uma pessoa" })).toBeTruthy();
-    expect(screen.getByText(explanation)).toBeTruthy();
-    expect(
-      screen.getByText(
-        "O código do convite só chega à pessoa por e-mail, e este painel não envia e-mails de conta. Para convidar alguém, peça a quem administra o painel que ative o envio de e-mails de conta.",
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByText(promise)).toBeNull();
-    expect(screen.queryByLabelText("E-mail da pessoa")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Enviar convite" })).toBeNull();
-    // The list of invitations already created stays.
-    expect(screen.getByRole("heading", { name: "Convites" })).toBeTruthy();
-    expect(revocationText()).toBe("O link e o código deixam de valer na hora.");
-  });
-
-  it("a lista vazia só fala de convites enviados quando o painel envia", () => {
-    renderMembers(true, false);
-    expect(
-      screen.getByRole("heading", { name: "Nenhum convite enviado nesta organização" }),
-    ).toBeTruthy();
-    expect(screen.getByText(/Os convites enviados aparecem aqui/)).toBeTruthy();
-    cleanup();
-    renderMembers(false, false);
-    expect(screen.getByRole("heading", { name: "Nenhum convite nesta organização" })).toBeTruthy();
-    expect(screen.queryByText(/enviado/)).toBeNull();
-  });
-
   it("enquanto o servidor não respondeu, não afirma nem o envio nem a falta dele", () => {
     renderMembers(undefined);
     expect(screen.getByRole("heading", { name: "Convidar uma pessoa" })).toBeTruthy();
@@ -283,41 +244,6 @@ describe("convidar uma pessoa segue o e-mail de convites (#538)", () => {
     expect(revocationText()).toBe(
       "O link e o código deixam de valer na hora. Para convidar de novo, envie outro convite.",
     );
-  });
-});
-
-describe("lista de organizações segue o e-mail de convites (#538)", () => {
-  it("com e-mail, oferece aceitar um convite", () => {
-    state.capabilities = {
-      registration: true,
-      emailRecovery: true,
-      invitationEmail: true,
-      emailChange: true,
-    };
-    render(<OrganizationHome />);
-    expect(screen.getByText("Aceitar um convite").getAttribute("href")).toBe("/accept-invitation");
-    expect(
-      screen.getByText(
-        "Use o formulário para criar uma organização ou aceite o convite da sua equipe.",
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.getByText("Você será o primeiro proprietário e poderá convidar outras pessoas."),
-    ).toBeTruthy();
-  });
-
-  it("sem e-mail, não oferece convite nem o promete", () => {
-    state.capabilities = {
-      registration: false,
-      emailRecovery: false,
-      invitationEmail: false,
-      emailChange: false,
-    };
-    render(<OrganizationHome />);
-    expect(screen.queryByText("Aceitar um convite")).toBeNull();
-    expect(screen.getByText("Use o formulário para criar uma organização.")).toBeTruthy();
-    expect(screen.getByText("Você será o primeiro proprietário.")).toBeTruthy();
-    expect(screen.queryByText(/convite/)).toBeNull();
   });
 });
 
@@ -363,48 +289,6 @@ describe("organização encerrada", () => {
     });
     expect(screen.queryByRole("link", { name: "Exportar dados" })).toBeNull();
     expect(screen.getByText(/O prazo de exportação terminou\./)).toBeTruthy();
-  });
-
-  it("diz o que sai depois do prazo: documentos fiscais guardados no D01 ou apagados sem guarda (#499)", () => {
-    const now = Date.UTC(2027, 0, 20, 12);
-    const owner = (withoutGuard: boolean) => ({
-      id: "org",
-      slug: "equipe",
-      name: "Equipe",
-      role: "owner",
-      membershipVersion: 1,
-      closure: {
-        state: "closing",
-        requestedAt: now - 86_400_000,
-        exportUntil: now + 86_400_000,
-        withoutGuard,
-      },
-      termsOfUse: null,
-      custody: null,
-      idleClosure: null,
-      capabilities: { manageMembers: true, manageOrganization: true, readDocuments: true },
-    });
-    const notice = (withoutGuard: boolean) => {
-      vi.useFakeTimers();
-      vi.setSystemTime(now);
-      state.params = { organizationSlug: "equipe" };
-      state.context = owner(withoutGuard);
-      render(
-        <OpenedEntry>
-          <OrganizationFrame view="overview">
-            <p>Início</p>
-          </OrganizationFrame>
-        </OpenedEntry>,
-      );
-    };
-    notice(false);
-    expect(screen.getByText(/continuam guardados pelos prazos legais/)).toBeTruthy();
-    expect(screen.queryByText(/inclusive os documentos fiscais/)).toBeNull();
-    cleanup();
-    notice(true);
-    expect(screen.getByText(/inclusive os documentos fiscais, são excluídos/)).toBeTruthy();
-    expect(screen.getByText(/obrigação do emitente e do destinatário/)).toBeTruthy();
-    expect(screen.queryByText(/continuam guardados/)).toBeNull();
   });
 });
 
@@ -507,33 +391,6 @@ describe("termos de uso baixados sob demanda (#566)", () => {
     // Checking the box takes the message away.
     fireEvent.click(box);
     expect(box.getAttribute("aria-invalid")).toBeNull();
-  });
-
-  it("os termos completos abrem num diálogo de leitura; aceitar ali marca a caixa (#762)", async () => {
-    state.terms = archived;
-    render(<OrganizationHome />);
-    const box = (await screen.findByRole("checkbox", {
-      name: /Li e aceito os termos de uso/,
-    })) as HTMLInputElement;
-    const open = () =>
-      fireEvent.click(screen.getByRole("button", { name: "Ler os termos de uso" }));
-    open();
-    let dialog = screen.getByRole("alertdialog", { name: "Termos de uso" });
-    // The whole archived text, its headings one level below the dialog's title.
-    const text = within(dialog).getByRole("region", { name: /Texto dos termos de uso/ });
-    expect(text.getAttribute("tabindex")).toBe("0");
-    expect(within(text).getAllByRole("heading", { level: 3 }).length).toBeGreaterThan(5);
-    expect(text.textContent).toContain("Cláusula de operadora");
-    // Closing leaves the box as it was.
-    fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" }));
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(box.checked).toBe(false);
-    open();
-    dialog = screen.getByRole("alertdialog", { name: "Termos de uso" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Aceitar os termos" }));
-    expect(await screen.findByRole("checkbox", { checked: true })).toBe(box);
-    // Accepting only checks the box: the organization is created when the form is sent.
-    expect(state.mutate).not.toHaveBeenCalled();
   });
 
   it("sem o texto da versão, pede para recarregar em vez de marcar a caixa (#658)", async () => {

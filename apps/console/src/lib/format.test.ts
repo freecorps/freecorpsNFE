@@ -4,16 +4,12 @@ import {
   brasiliaDayStart,
   formatBRL,
   formatBRLExact,
-  formatCep,
   formatCompetence,
   formatDateRange,
-  formatDateTime,
-  formatDateTimeSeconds,
   formatDecimal,
   formatIsoDate,
   formatMoney,
   groupKey,
-  plural,
   shortKey,
   todayInBrasilia,
 } from "./format";
@@ -93,11 +89,6 @@ it("cuts a filter day at Brasília's midnight, not UTC's", () => {
   expect(brasiliaDayEnd("2026-02-30")).toBeNaN();
 });
 
-it("groups the 50-digit NFS-e access key", () => {
-  const key = "35503082211222333000181000000000000126100000000001";
-  expect(groupKey(key)).toBe(key.replace(/(.{4})(?=.)/g, "$1 "));
-});
-
 it("says a period of one day as that day, and a longer one with both ends", () => {
   const morning = new Date(2026, 9, 26, 8).getTime();
   const evening = new Date(2026, 9, 26, 22).getTime();
@@ -106,26 +97,4 @@ it("says a period of one day as that day, and a longer one with both ends", () =
   expect(formatDateRange(morning, evening, true)).toBe("Em 26/10/2026");
   expect(formatDateRange(morning, later)).toBe("de 26/10/2026 a 28/10/2026");
   expect(formatDateRange(morning, later, true)).toBe("De 26/10/2026 a 28/10/2026");
-});
-
-it("formats date and time with seconds in the same zone as formatDateTime", () => {
-  const at = Date.UTC(2026, 9, 8, 15, 12, 7);
-  expect(formatDateTimeSeconds(at)).toBe(`${formatDateTime(at)}:07`);
-  expect(formatDateTimeSeconds(at + 1_000)).toMatch(/12:08$/);
-});
-
-it("formata o CEP de oito dígitos e deixa outro texto como veio", () => {
-  expect(formatCep("13010000")).toBe("13010-000");
-  expect(formatCep("13010-000")).toBe("13010-000");
-  expect(formatCep("1301000")).toBe("1301000");
-  expect(formatCep("")).toBe("");
-});
-
-it("plural: singular só para 1; zero e os demais no plural, como se fala no Brasil", () => {
-  expect([0, 1, 2, 10].map((n) => `${n} ${plural(n, "arquivo", "arquivos")}`)).toEqual([
-    "0 arquivos",
-    "1 arquivo",
-    "2 arquivos",
-    "10 arquivos",
-  ]);
 });

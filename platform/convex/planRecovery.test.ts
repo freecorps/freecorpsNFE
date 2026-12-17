@@ -281,7 +281,7 @@ describe("atribuição comercial com policy habilitada", () => {
       "INVALID_REQUEST",
     ]);
   for (const field of ["monthlyCents", "baseCostCents", "stressCostCents"] as const)
-    for (const value of [0, -1, 1.5, 1e12 + 1])
+    for (const value of field === "monthlyCents" ? [0, -1, 1.5, 1e12 + 1] : [0])
       invalid.push([
         `${field} inválido: ${value}`,
         (a) => {

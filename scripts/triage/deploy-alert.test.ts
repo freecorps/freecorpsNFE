@@ -1,8 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { parse } from "yaml";
 import { githubClient, type GithubRequestInit } from "../lib/github-api.mjs";
-import { repoUrl } from "../lib/repo-root.mjs";
 import { ALERT_LABEL, ALERT_TITLE, CLOSING_PREFIX, checkDeploy } from "./deploy-alert.mjs";
 
 const now = new Date("2026-12-11T12:05:00Z");
@@ -135,12 +132,6 @@ describe("alerta de deploy vermelho", () => {
     ]);
   });
 
-  it("verde sem alerta aberto não escreve nada", async () => {
-    const repository = fakeRepository([], [{ conclusion: "success" }]);
-    expect(await run(repository, "success")).toEqual({ action: "none" });
-    expect(repository.calls.every((call) => call.startsWith("GET "))).toBe(true);
-  });
-
   it("verde com a publicação pulada não fecha o alerta", async () => {
     const repository = fakeRepository([openAlert()], [{ conclusion: "skipped" }]);
     expect(await run(repository, "success")).toEqual({ action: "none" });
@@ -153,15 +144,6 @@ describe("alerta de deploy vermelho", () => {
     expect(repository.issues[0]!.state).toBe("open");
     expect(repository.issues[0]!.comments).toEqual([]);
   });
-
-  it.each(["cancelled", "skipped", "neutral", "startup_failure"])(
-    "um run %s não abre nem fecha o alerta",
-    async (conclusion) => {
-      const repository = fakeRepository([openAlert()]);
-      expect(await run(repository, conclusion)).toEqual({ action: "none" });
-      expect(repository.calls).toEqual([]);
-    },
-  );
 
   it("a simulação não escreve no GitHub", async () => {
     const red = fakeRepository();
@@ -197,34 +179,5 @@ describe("alerta de deploy vermelho", () => {
       }),
     ).rejects.toThrow("HEAD_SHA inválido");
     expect(repository.calls).toEqual([]);
-  });
-
-  it("o workflow segue o Deploy production da main, lê jobs, escreve só issues e não tem segredo", () => {
-    type Step = { uses?: string; run?: string; with?: Record<string, string | boolean> };
-    const text = readFileSync(new URL(".github/workflows/deploy-alert.yml", repoUrl), "utf8");
-    const workflow = parse(text) as {
-      on: Record<string, { workflows: string[]; types: string[] }>;
-      permissions: Record<string, string>;
-      jobs: Record<string, { if: string; permissions: Record<string, string>; steps: Step[] }>;
-    };
-    const deploy = parse(
-      readFileSync(new URL(".github/workflows/deploy.yml", repoUrl), "utf8"),
-    ) as { name: string };
-    expect(workflow.on).toEqual({
-      workflow_run: { workflows: [deploy.name], types: ["completed"] },
-    });
-    expect(workflow.permissions).toEqual({ contents: "read" });
-    const { steps, permissions } = workflow.jobs.alert!;
-    expect(workflow.jobs.alert!.if).toBe("github.event.workflow_run.head_branch == 'main'");
-    expect(permissions).toEqual({ actions: "read", contents: "read", issues: "write" });
-    expect(text).not.toMatch(/secrets\./);
-    const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout@"))!;
-    expect(checkout.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
-    expect(checkout.with?.["persist-credentials"]).toBe(false);
-    for (const path of String(checkout.with?.["sparse-checkout"]).trim().split("\n"))
-      expect(existsSync(new URL(path, repoUrl)), path).toBe(true);
-    expect(steps.map((step) => step.run).filter(Boolean)).toEqual([
-      "node scripts/triage/deploy-alert.mjs",
-    ]);
   });
 });

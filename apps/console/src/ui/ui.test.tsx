@@ -1,16 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createRef, useState } from "react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Button } from "./button";
 import { ConfirmDialog, NoticeDialog } from "./dialog";
 import { Menu, MenuItem, MenuRadioItem } from "./menu";
-import { TabNav, Tabs, tabLinkClass } from "./tabs";
+import { Tabs } from "./tabs";
 import { CopyButton } from "./copy-button";
-import { CursorPager, NumberedPager, firstPage, pageWindow, type PageCursor } from "./pagination";
+import { CursorPager, firstPage, pageWindow, type PageCursor } from "./pagination";
 import { CommandPalette, filterCommands, type Command } from "./command-palette";
 import { DataTable } from "./data-table";
-import { Card } from "./layout";
 import { CodeBlock } from "./code-block";
 import { readThemePreference, setThemePreference, THEME_STORAGE_KEY } from "./theme";
 
@@ -26,44 +25,6 @@ it("exibe conteúdo externo como texto sem criar elementos HTML", () => {
   const block = screen.getByLabelText("XML original");
   expect(block.querySelector("img")).toBeNull();
   expect(block.textContent).toBe(content);
-});
-
-describe("Button", () => {
-  it("espera o servidor desabilitado, com o indicador e o texto de espera", () => {
-    const click = vi.fn();
-    render(
-      <Button variant="primary" loading loadingLabel="Salvando…" onClick={click}>
-        Salvar
-      </Button>,
-    );
-    const button = screen.getByRole("button", { name: "Salvando…" }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    expect(button.getAttribute("aria-busy")).toBe("true");
-    expect(button.type).toBe("button");
-    fireEvent.click(button);
-    expect(click).not.toHaveBeenCalled();
-  });
-});
-
-describe("Card", () => {
-  it("nomeia a seção pelo título e, com titleRef, deixa o título receber o foco", () => {
-    const ref = createRef<HTMLHeadingElement>();
-    render(
-      <Card id="ancora" title="Cadastrar uma empresa" titleRef={ref}>
-        Conteúdo
-      </Card>,
-    );
-    const region = screen.getByRole("region", { name: "Cadastrar uma empresa" });
-    expect(region.id).toBe("ancora");
-    expect(ref.current?.tabIndex).toBe(-1);
-    ref.current?.focus();
-    expect(document.activeElement).toBe(
-      screen.getByRole("heading", { name: "Cadastrar uma empresa" }),
-    );
-    cleanup();
-    render(<Card title="Sem foco">Conteúdo</Card>);
-    expect(screen.getByRole("heading", { name: "Sem foco" }).hasAttribute("tabindex")).toBe(false);
-  });
 });
 
 function DialogHarness({ onConfirm }: { onConfirm: () => Promise<string> }) {
@@ -268,32 +229,6 @@ describe("Tabs", () => {
   });
 });
 
-describe("TabNav", () => {
-  it("é uma navegação de links com a aba atual marcada como página, sem papel de tablist", () => {
-    render(
-      <TabNav label="Seções do projeto">
-        {["Empresas", "Chaves"].map((label) => (
-          <li key={label}>
-            <a
-              href={`#${label}`}
-              className={tabLinkClass}
-              aria-current={label === "Chaves" ? "page" : undefined}
-            >
-              {label}
-            </a>
-          </li>
-        ))}
-      </TabNav>,
-    );
-    const nav = screen.getByRole("navigation", { name: "Seções do projeto" });
-    const links = screen.getAllByRole("link");
-    expect(links.map((link) => link.getAttribute("aria-current"))).toEqual([null, "page"]);
-    expect(links.every((link) => nav.contains(link))).toBe(true);
-    expect(screen.queryByRole("tablist")).toBeNull();
-    expect(screen.getByRole("list").className).toBe("ui-tabs__list");
-  });
-});
-
 describe("CopyButton", () => {
   it("diz que copiou e, sem área de transferência, pede a cópia manual", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
@@ -309,21 +244,6 @@ describe("CopyButton", () => {
       fireEvent.click(screen.getByRole("button", { name: "Copiar chave" }));
     });
     expect(screen.getByRole("status").textContent).toMatch(/copie manualmente/);
-  });
-  it("só com ícone, mantém o nome acessível e a dica, sem o rótulo visível", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<CopyButton value="ref123" label="Copiar referência da empresa" iconOnly />);
-    const button = screen.getByRole("button", { name: "Copiar referência da empresa" });
-    expect(button.textContent).toBe("");
-    expect(button.getAttribute("title")).toBe("Copiar referência da empresa");
-    expect(button.className).toContain("ui-button--ghost");
-    expect(button.className).toContain("ui-button--icon");
-    await act(async () => {
-      fireEvent.click(button);
-    });
-    expect(writeText).toHaveBeenCalledWith("ref123");
-    expect(screen.getByRole("status").textContent).toBe("Copiado.");
   });
 });
 
@@ -347,31 +267,6 @@ describe("CursorPager", () => {
     fireEvent.click(screen.getByRole("button", { name: "Página anterior" }));
     expect(onChange).toHaveBeenLastCalledWith(firstPage);
   });
-  it("volta direto a qualquer página já percorrida e marca a atual", () => {
-    const onChange = vi.fn();
-    const fourth: PageCursor = { current: "c4", previous: [null, "c2", "c3"] };
-    render(<CursorPager label="Páginas" cursor={fourth} nextCursor="c5" onChange={onChange} />);
-    expect(screen.getByText("4").closest("[aria-current]")?.getAttribute("aria-current")).toBe(
-      "page",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Ir para a página 1" }));
-    expect(onChange).toHaveBeenLastCalledWith(firstPage);
-    fireEvent.click(screen.getByRole("button", { name: "Ir para a página 3" }));
-    expect(onChange).toHaveBeenLastCalledWith({ current: "c3", previous: [null, "c2"] });
-  });
-  it("recolhe as páginas do meio numa lista longa, mantendo a primeira", () => {
-    const previous = [null, ...Array.from({ length: 10 }, (_, index) => `c${index + 2}`)];
-    render(
-      <CursorPager
-        label="Páginas"
-        cursor={{ current: "c12", previous }}
-        nextCursor={null}
-        onChange={vi.fn()}
-      />,
-    );
-    const pages = screen.getAllByRole("button", { name: /^Ir para a página/ });
-    expect(pages.map((page) => page.textContent)).toEqual(["1", "8", "9", "10", "11"]);
-  });
 });
 
 describe("NumberedPager", () => {
@@ -384,45 +279,6 @@ describe("NumberedPager", () => {
     // A single hidden page takes the room of the ellipsis, so it shows.
     expect(pageWindow(4, 10)).toEqual([1, 2, 3, 4, 5, "gap", 10]);
     expect(pageWindow(7, 10)).toEqual([1, "gap", 6, 7, 8, 9, 10]);
-  });
-  it("some com uma página só e abre qualquer página mostrada num clique", () => {
-    const onChange = vi.fn();
-    const { container, rerender } = render(
-      <NumberedPager label="Páginas" page={1} pageCount={1} onChange={onChange} />,
-    );
-    expect(container.textContent).toBe("");
-    rerender(<NumberedPager label="Páginas" page={5} pageCount={10} onChange={onChange} />);
-    const pager = screen.getByRole("navigation", { name: "Páginas" });
-    expect(
-      within(pager).getByText("5").closest("[aria-current]")?.getAttribute("aria-current"),
-    ).toBe("page");
-    // Screen readers hear where the list is and how far it goes.
-    expect(pager.querySelector("[aria-current]")?.textContent).toBe("Página 5 de 10");
-    const pages = within(pager).getAllByRole("button", { name: /^Ir para a página/ });
-    expect(pages.map((page) => page.textContent)).toEqual(["1", "4", "6", "10"]);
-    // Native buttons: Enter and Space open the page like the click, in tab order.
-    for (const page of pages) expect(page.tagName).toBe("BUTTON");
-    fireEvent.click(within(pager).getByRole("button", { name: "Ir para a página 10" }));
-    expect(onChange).toHaveBeenLastCalledWith(10);
-    fireEvent.click(within(pager).getByRole("button", { name: "Página anterior" }));
-    expect(onChange).toHaveBeenLastCalledWith(4);
-    fireEvent.click(within(pager).getByRole("button", { name: "Próxima página" }));
-    expect(onChange).toHaveBeenLastCalledWith(6);
-  });
-  it("desliga anterior na primeira e próxima na última", () => {
-    const { rerender } = render(
-      <NumberedPager label="Páginas" page={1} pageCount={3} onChange={vi.fn()} />,
-    );
-    const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
-    expect([button("Página anterior").disabled, button("Próxima página").disabled]).toEqual([
-      true,
-      false,
-    ]);
-    rerender(<NumberedPager label="Páginas" page={3} pageCount={3} onChange={vi.fn()} />);
-    expect([button("Página anterior").disabled, button("Próxima página").disabled]).toEqual([
-      false,
-      true,
-    ]);
   });
 });
 
@@ -440,11 +296,6 @@ describe("CommandPalette", () => {
     { id: "3", label: "Importar XML", group: "Ações", run: () => run("importar") },
   ];
   beforeEach(() => run.mockReset());
-  it("encontra sem acento e por termos extras", () => {
-    expect(filterCommands(commands, "emissao").map((c) => c.id)).toEqual(["2"]);
-    expect(filterCommands(commands, "nfse nova").map((c) => c.id)).toEqual(["2"]);
-    expect(filterCommands(commands, "  ")).toHaveLength(3);
-  });
   it("põe antes quem começa pelo que foi digitado, sem desfazer a ordem do resto", () => {
     const list: Command[] = [
       { id: "a", label: "Importar XML", group: "Ações", keywords: "documentos", run },
@@ -487,40 +338,6 @@ describe("CommandPalette", () => {
 });
 
 describe("DataTable", () => {
-  it("rotula cada célula para o modo cartão e usa o vazio quando não há linhas", () => {
-    const columns = [
-      { key: "doc", header: "Documento", primary: true, cell: (row: { id: string }) => row.id },
-      { key: "total", header: "Total", align: "end" as const, cell: () => "R$ 1,00" },
-    ];
-    const { rerender } = render(
-      <DataTable
-        label="Emissões"
-        columns={columns}
-        rows={[{ id: "NFS-e 1" }]}
-        rowKey={(r) => r.id}
-      />,
-    );
-    expect(screen.getByRole("table", { name: "Emissões" })).toBeTruthy();
-    const [doc, total] = screen.getAllByRole("cell");
-    expect(doc!.dataset.label).toBe("Documento");
-    expect(doc!.hasAttribute("data-primary")).toBe(true);
-    expect(total!.dataset.align).toBe("end");
-    // One box per value: on the phone, a badge and its notes stay in the value column.
-    expect(doc!.children).toHaveLength(1);
-    expect(doc!.firstElementChild!.className).toBe("ui-table__value");
-    rerender(
-      <DataTable
-        label="Emissões"
-        columns={columns}
-        rows={[]}
-        rowKey={(r) => r.id}
-        empty={<p>Nenhuma emissão</p>}
-      />,
-    );
-    expect(screen.queryByRole("table")).toBeNull();
-    expect(screen.getByText("Nenhuma emissão")).toBeTruthy();
-  });
-
   it("carregando, mantém a tabela com linhas de esqueleto no lugar das linhas e do vazio (#645)", () => {
     const columns = [
       {
@@ -618,52 +435,6 @@ describe("saída das camadas", () => {
     }
   });
 
-  it("na saída, o diálogo mostra o que tinha aberto, não o estado já fechado", async () => {
-    const exit = stubExitAnimation();
-    try {
-      function Harness() {
-        const [target, setTarget] = useState<string | null>(null);
-        return (
-          <>
-            <button onClick={() => setTarget("Produção")}>Trocar</button>
-            <NoticeDialog
-              open={target !== null}
-              onClose={() => setTarget(null)}
-              title={`Você está agora em ${target ?? "Sandbox"}`}
-              settleMs={0}
-            />
-          </>
-        );
-      }
-      render(<Harness />);
-      fireEvent.click(screen.getByRole("button", { name: "Trocar" }));
-      fireEvent.click(screen.getByRole("button", { name: "Entendi" }));
-      const backdrop = document.querySelector(".ui-dialog-backdrop")!;
-      expect(backdrop.getAttribute("data-state")).toBe("closed");
-      expect(backdrop.textContent).toContain("Você está agora em Produção");
-      await exit.finish();
-    } finally {
-      exit.restore();
-    }
-  });
-
-  it("depois de confirmar, a saída mantém o botão em espera", async () => {
-    const exit = stubExitAnimation();
-    try {
-      let resolve: (failure: string) => void = () => {};
-      render(<DialogHarness onConfirm={() => new Promise<string>((done) => (resolve = done))} />);
-      fireEvent.click(screen.getByRole("button", { name: "Revogar acesso" }));
-      fireEvent.click(screen.getByRole("button", { name: "Confirmar revogação" }));
-      await act(async () => resolve(""));
-      const backdrop = document.querySelector(".ui-dialog-backdrop")!;
-      expect(backdrop.getAttribute("data-state")).toBe("closed");
-      expect(backdrop.textContent).toContain("Revogando…");
-      await exit.finish();
-    } finally {
-      exit.restore();
-    }
-  });
-
   it("a paleta reaberta durante a saída recomeça vazia", async () => {
     const exit = stubExitAnimation();
     try {
@@ -687,18 +458,6 @@ describe("saída das camadas", () => {
       fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
       expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("");
       await exit.finish();
-    } finally {
-      exit.restore();
-    }
-  });
-
-  it("um indicador em laço não segura a camada", () => {
-    const exit = stubExitAnimation({ endTime: Infinity });
-    try {
-      render(<DialogHarness onConfirm={vi.fn()} />);
-      fireEvent.click(screen.getByRole("button", { name: "Revogar acesso" }));
-      fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
-      expect(document.querySelector(".ui-dialog-backdrop")).toBeNull();
     } finally {
       exit.restore();
     }

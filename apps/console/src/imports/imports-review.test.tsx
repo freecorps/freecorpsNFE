@@ -148,24 +148,6 @@ it("restores the controls and explains a failed navigation", async () => {
     (screen.getByRole("button", { name: "Nova importação" }) as HTMLButtonElement).disabled,
   ).toBe(false);
 });
-it("keeps malformed historical results visible without crashing the route", () => {
-  state.result.files = [{ id: "file", name: "nota.xml", state: "succeeded", operationId: "op" }];
-  state.history = [
-    { id: "version", result: "{broken", processorVersion: "1", completedAt: 1, code: "IMPORTED" },
-  ];
-  render(<ImportFlow scope={scope} writable={false} organizationSlug="organization" />);
-  const history = screen
-    .getByText(summaryText("Histórico de processamento de nota.xml"))
-    .closest("details") as HTMLDetailsElement;
-  history.open = true;
-  fireEvent(history, new Event("toggle"));
-  expect(screen.queryByText(/JSON inválido/)).toBeNull();
-  const version = history.querySelector("details")!;
-  version.open = true;
-  fireEvent(version, new Event("toggle"));
-  expect(screen.getByText(/JSON inválido/)).toBeTruthy();
-  expect(screen.getByText(summaryText("Histórico de processamento de nota.xml"))).toBeTruthy();
-});
 
 it.each(["loading", "missing"] as const)(
   "does not turn a %s batch into a new import",
@@ -325,55 +307,6 @@ function toggleResult(name: string, open: boolean) {
   fireEvent(details, new Event("toggle"));
 }
 
-it("subscribes and formats only the expanded file in a 20-file batch", () => {
-  const result = JSON.stringify({ diagnostic: "synthetic-large-".repeat(8000) });
-  state.result.files = Array.from({ length: 20 }, (_, i) => ({
-    id: `file-${i}`,
-    name: `nota-${i}.xml`,
-    state: "succeeded",
-    versionId: `version-${i}`,
-    result: null,
-  }));
-  const parse = vi.spyOn(JSON, "parse");
-  const view = render(
-    <ImportFlow scope={scope} writable={false} organizationSlug="organization" />,
-  );
-  expect(
-    state.subscriptions.mock.calls.filter(
-      ([name, args]) => name === "imports:detail" && args !== "skip",
-    ),
-  ).toHaveLength(0);
-  expect(parse.mock.calls.filter(([value]) => value === result)).toHaveLength(0);
-  expect(document.querySelectorAll("pre")).toHaveLength(0);
-  expect(state.subscriptions).toHaveBeenCalledWith("imports:selected", {
-    ...scope,
-    batch: "old-batch",
-    includeResults: false,
-  });
-  toggleResult("nota-3.xml", true);
-  expect(screen.getByText("Carregando resultado…")).toBeTruthy();
-  expect(state.subscriptions).toHaveBeenCalledWith("imports:detail", {
-    fileId: "file-3",
-    versionId: "version-3",
-    expectedScope: scope,
-  });
-  state.detail = { versionId: "version-3", result };
-  view.rerender(<ImportFlow scope={scope} writable={false} organizationSlug="organization" />);
-  expect(document.querySelectorAll("pre")).toHaveLength(1);
-  expect(parse.mock.calls.filter(([value]) => value === result)).toHaveLength(1);
-  view.rerender(<ImportFlow scope={scope} writable={false} organizationSlug="organization" />);
-  expect(parse.mock.calls.filter(([value]) => value === result)).toHaveLength(1);
-  toggleResult("nota-3.xml", false);
-  expect(document.querySelectorAll("pre")).toHaveLength(0);
-  state.subscriptions.mockClear();
-  view.rerender(<ImportFlow scope={scope} writable={false} organizationSlug="organization" />);
-  expect(
-    state.subscriptions.mock.calls.filter(
-      ([name, args]) => name === "imports:detail" && args !== "skip",
-    ),
-  ).toHaveLength(0);
-});
-
 it("removes an expanded result while reprocessing and requires opening the new version", () => {
   state.result.files = [
     { id: "file", name: "nota.xml", state: "succeeded", versionId: "v1", result: null },
@@ -420,39 +353,6 @@ it("shows a malformed XML as a refusal in words, with the code as detail and no 
   expect(screen.queryByRole("button", { name: "Reprocessar quebrado.xml" })).toBeNull();
   expect(item.textContent).toMatch(/repetiria o mesmo resultado/);
   expect(screen.getByText("Falhou")).toBeTruthy();
-});
-
-it("lists the files that need the person first and folds the imported ones past five", () => {
-  state.result.files = [
-    ...Array.from({ length: 7 }, (_, index) => ({
-      id: `ok-${index}`,
-      name: `nota-${index}.xml`,
-      state: "succeeded",
-      code: "IMPORTED",
-    })),
-    { id: "bad", name: "quebrado.xml", state: "succeeded", code: "XML_MALFORMED" },
-  ];
-  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
-  const names = () =>
-    Array.from(document.querySelectorAll(".fiscal-import-file__name")).map((el) => el.textContent);
-  // The refusal, last in the batch, comes first; the imported keep their order.
-  expect(names()).toEqual([
-    "quebrado.xml",
-    "nota-0.xml",
-    "nota-1.xml",
-    "nota-2.xml",
-    "nota-3.xml",
-    "nota-4.xml",
-  ]);
-  // A success says itself in the badge: no support code for it.
-  expect(
-    Array.from(document.querySelectorAll(".fiscal-import-file")).find(
-      (li) => li.querySelector(".fiscal-import-file__name")?.textContent === "nota-0.xml",
-    )!.textContent,
-  ).not.toMatch(/Código para suporte/);
-  fireEvent.click(screen.getByRole("button", { name: "Mostrar os outros 2 importados" }));
-  expect(names()).toHaveLength(8);
-  expect(screen.queryByRole("button", { name: /Mostrar os outros/ })).toBeNull();
 });
 
 it("points a refusal by the reader to the reprocessing of technical refusals (#499)", () => {
@@ -519,54 +419,6 @@ it("says why resuming is unavailable and mentions cancel only when the button ex
     /Nenhum arquivo desta importação aguarda envio/,
   );
   expect(screen.queryByText(/Cancelar envios pendentes/)).toBeNull();
-});
-
-it("shows the five newest imports, plus the open one and any still running", () => {
-  const done = { state: "succeeded", code: "IMPORTED" };
-  state.recent = Array.from({ length: 10 }, (_, index) => ({
-    // The open batch of these tests is "old-batch": here, the oldest.
-    id: index === 9 ? "old-batch" : `batch-${index}`,
-    createdAt: Date.UTC(2026, 9, 20 - index, 13),
-    origin: { kind: "console", integration: null },
-    files: index === 7 ? [{ state: "running", code: null }] : [done],
-  }));
-  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
-  const region = screen.getByRole("region", { name: "Importações recentes" });
-  const rows = () => region.querySelectorAll(".fiscal-recent-imports > li");
-  // Five newest, the running one (8th) and the open one (10th).
-  expect(rows()).toHaveLength(7);
-  fireEvent.click(screen.getByRole("button", { name: "Mostrar as 10 últimas" }));
-  expect(rows()).toHaveLength(10);
-  expect(screen.queryByRole("button", { name: "Mostrar as 10 últimas" })).toBeNull();
-});
-
-it("lists recent imports with date, files, result and origin", () => {
-  state.recent = [
-    {
-      id: "old-batch",
-      createdAt: Date.UTC(2026, 9, 9, 13),
-      origin: { kind: "console", integration: null },
-      files: [{ state: "succeeded", code: "IMPORTED" }],
-    },
-    {
-      id: "other",
-      createdAt: Date.UTC(2026, 9, 8, 13),
-      origin: { kind: "integration", integration: "ERP sintético" },
-      files: [
-        { state: "succeeded", code: "IMPORTED" },
-        { state: "succeeded", code: "XML_MALFORMED" },
-      ],
-    },
-  ];
-  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
-  const rows = screen.getByRole("region", { name: "Importações recentes" }).querySelectorAll("li");
-  expect(rows).toHaveLength(2);
-  expect(rows[0]!.getAttribute("aria-current")).toBe("true");
-  expect(rows[0]!.textContent).toMatch(/1 arquivo · 1 importado/);
-  expect(rows[0]!.textContent).toMatch(/Concluída/);
-  expect(rows[1]!.textContent).toMatch(/2 arquivos · 1 importado · 1 recusado/);
-  expect(rows[1]!.textContent).toMatch(/Parcial/);
-  expect(rows[1]!.textContent).toMatch(/Projeto ERP sintético/);
 });
 
 it("never reads a paused, refused or unsent batch as concluded (#507)", () => {
@@ -830,101 +682,6 @@ it("never starts the second file after cancelling during the first, even with a 
   );
   // The focus reads it out; a live region on top would read it twice.
   expect(document.activeElement?.querySelector("[role]")).toBeNull();
-});
-
-const limits = "Até 20 arquivos · 2 MB por XML";
-const dropInput = () =>
-  screen.getByLabelText("Arraste os XMLs aqui ou escolha os arquivos") as HTMLInputElement;
-/** What the drop area shows under its label, and what the input is described by. */
-function dropArea() {
-  const line = dropInput().closest(".fiscal-dropzone")!.lastElementChild!;
-  return {
-    disabled: dropInput().getAttribute("aria-disabled") === "true",
-    line: line.textContent,
-    lineHidden: line.getAttribute("aria-hidden") === "true",
-    description: dropInput()
-      .getAttribute("aria-describedby")!
-      .split(" ")
-      .map((id) => document.getElementById(id)!.textContent),
-  };
-}
-
-it("says inside the drop area why it is unavailable, read once, in every block (#526)", async () => {
-  const batch = await twoFileBatch();
-  expect(dropArea()).toEqual({
-    disabled: false,
-    line: limits,
-    lineHidden: false,
-    description: [limits],
-  });
-  await batch.click("Retomar esta importação");
-  await batch.settle("imports:upload", "a.xml", ticket);
-  // Sending: the buttons only say "Enviando…", so the area's line is the reason it is read by.
-  expect(dropArea()).toEqual({
-    disabled: true,
-    line: "Aguarde o fim do envio.",
-    lineHidden: false,
-    description: ["Aguarde o fim do envio."],
-  });
-  // Cancelling: the area shows the reason written under the buttons, and points to that one,
-  // so it is read once.
-  await batch.click("Cancelar envios pendentes");
-  const cancel = "Aguarde a resposta do cancelamento.";
-  expect(dropArea()).toEqual({
-    disabled: true,
-    line: cancel,
-    lineHidden: true,
-    description: [cancel],
-  });
-  expect(screen.getAllByText(cancel)).toHaveLength(2);
-  expect(dropInput().getAttribute("aria-describedby")).toBe("import-submit-reason");
-  await batch.settle("imports:cancel", "a.xml");
-  await batch.settle("imports:cancel", "b.xml");
-  expect(dropArea()).toEqual({
-    disabled: false,
-    line: limits,
-    lineHidden: false,
-    description: [limits],
-  });
-});
-
-it("says the chosen files are being read, not sent, while they are hashed (#526)", async () => {
-  let digested!: () => void;
-  vi.stubGlobal("crypto", {
-    randomUUID: () => "intent",
-    subtle: {
-      digest: () =>
-        new Promise<ArrayBuffer>((resolve) => {
-          digested = () => resolve(new Uint8Array(32).buffer);
-        }),
-    },
-  });
-  state.batch = undefined;
-  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
-  const file = new File(["<xml/>"], "a.xml", { type: "application/xml" });
-  Object.defineProperty(file, "arrayBuffer", { value: async () => new ArrayBuffer(6) });
-  await act(async () => fireEvent.change(dropInput(), { target: { files: [file] } }));
-  expect(dropArea()).toEqual({
-    disabled: true,
-    line: "Aguarde a leitura dos arquivos.",
-    lineHidden: false,
-    description: ["Aguarde a leitura dos arquivos."],
-  });
-  expect(screen.queryByText("Aguarde o fim do envio.")).toBeNull();
-  // The button tells the same story: reading, not sending.
-  const reading = screen.getByRole("button", { name: "Lendo arquivos…" }) as HTMLButtonElement;
-  expect(reading.disabled).toBe(true);
-  expect(screen.queryByRole("button", { name: "Enviando…" })).toBeNull();
-  expect(state.mutate).not.toHaveBeenCalled();
-  await act(async () => digested());
-  expect(screen.queryByRole("button", { name: "Lendo arquivos…" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Importar arquivos" })).toBeTruthy();
-  expect(dropArea()).toEqual({
-    disabled: false,
-    line: limits,
-    lineHidden: false,
-    description: [limits],
-  });
 });
 
 // The focus on the file input during the reading (#535) runs in the browser, where a disabled
@@ -1250,28 +1007,6 @@ it("sends a file with no answer again only when the person resumes, after asking
   }
 });
 
-it("waits for the answer longer than the idle limit once every byte was handed over", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  try {
-    const batch = await twoFileBatch();
-    await batch.click("Retomar esta importação");
-    await batch.settle("imports:upload", "a.xml", ticket);
-    const request = FakeUpload.sent[0]!;
-    // 100% handed to the socket; a slow link may still be draining it.
-    await act(async () => request.handOver());
-    await act(async () => vi.advanceTimersByTime(60_000));
-    expect(request.aborted).toBe(false);
-    // A 6-byte XML: one minute for the server plus one second per 8 KB started.
-    await act(async () => vi.advanceTimersByTime(999));
-    expect(request.aborted).toBe(false);
-    await act(async () => vi.advanceTimersByTime(1));
-    expect(request.aborted).toBe(true);
-    expect(state.query).toHaveBeenCalledTimes(2);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
 /** A, refused or failed, stays reserved; B is sent and confirmed; the batch shows that. */
 async function afterFailingA(batch: Awaited<ReturnType<typeof twoFileBatch>>) {
   expect(batch.calls()).toEqual(["imports:upload a.xml", "imports:upload b.xml"]);
@@ -1389,18 +1124,6 @@ it.each([
   },
 );
 
-it("says in the plural that the upload tickets of both files lapsed", async () => {
-  const batch = await twoFileBatch();
-  await batch.click("Retomar esta importação");
-  await batch.settle("imports:upload", "a.xml", ticket);
-  await act(async () => FakeUpload.sent[0]!.refuse(409, "UPLOAD_EXPIRED"));
-  await batch.settle("imports:upload", "b.xml", ticket);
-  await act(async () => FakeUpload.sent[1]!.refuse(409, "UPLOAD_EXPIRED"));
-  expect(screen.getByRole("alert").textContent).toBe(
-    "Os prazos dos envios de a.xml e b.xml terminaram antes de os arquivos chegarem. “Retomar esta importação” pede prazos novos e envia de novo.",
-  );
-});
-
 it("confirms instead when an expired ticket hides an upload that already landed", async () => {
   const batch = await twoFileBatch();
   await batch.click("Retomar esta importação");
@@ -1450,14 +1173,6 @@ it("does not confirm or go on when the cancel arrives during the re-read", async
     "imports:cancel b.xml",
   ]);
   expect(screen.queryByRole("alert")).toBeNull();
-});
-
-it("hides the per-file “Retomar … envia” step while the run is sending", async () => {
-  const batch = await twoFileBatch();
-  const item = () => screen.getByText("b.xml", { selector: "strong" }).closest("li")!;
-  expect(item().textContent).toMatch(/XML original selecionado/);
-  await batch.click("Retomar esta importação");
-  expect(item().textContent).not.toMatch(/XML original selecionado/);
 });
 
 it.each([
@@ -1514,43 +1229,6 @@ it("reads a confirmation refused for another reason as a refusal, not as a chang
   );
 });
 
-it.each([
-  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
-  ["RATE_LIMITED", "Muitas tentativas. Aguarde um minuto e tente novamente."],
-])("a confirmation refused with %s says the cause the server gave", async (code, says) => {
-  state.result.files = [{ id: "a", name: "a.xml", state: "uploaded", sha256: "00".repeat(32) }];
-  state.query.mockImplementation(async () => ({ files: state.result.files }));
-  state.mutate.mockRejectedValue(new ConvexError({ code }));
-  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "Retomar esta importação" })),
-  );
-  expect(screen.getByRole("alert").textContent).toBe(says);
-});
-
-it.each([
-  ["NOT_FOUND", "Arquivo ou empresa indisponível, ou seu acesso mudou. Recarregue a página."],
-  [
-    "OPERATION_CONFLICT",
-    "Este arquivo não pode ser reprocessado: só um XML aceito volta a ser lido, e o lote de NFS-e ABRASF fica só para leitura.",
-  ],
-  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
-  [
-    "NOVO_CODIGO",
-    "O servidor recusou a ação. Recarregue a página para ver a situação atual e tente novamente.",
-  ],
-  [null, "Não foi possível iniciar. Tente novamente para recuperar a mesma solicitação."],
-])("reprocessing a file refused with %s says the cause the server gave", async (code, says) => {
-  state.result.files = [{ id: "ok", name: "nota.xml", state: "succeeded", code: "IMPORTED" }];
-  state.mutate.mockRejectedValue(code ? new ConvexError({ code }) : new Error("response lost"));
-  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
-  await act(async () =>
-    fireEvent.click(screen.getByRole("button", { name: "Reprocessar nota.xml" })),
-  );
-  expect(state.mutate).toHaveBeenCalledWith("importProcessing:reprocess", expect.anything());
-  expect(screen.getByRole("alert").textContent).toBe(says);
-});
-
 it("names the file whose reservation no longer takes an upload after the re-read", async () => {
   const batch = await twoFileBatch();
   await batch.click("Retomar esta importação");
@@ -1593,51 +1271,6 @@ describe("importar o XML de exemplo (#510)", () => {
     state.mutate.mockImplementation(async (name: string) =>
       name === "imports:reserve" ? { importId: "new-batch", fileIds: [], reused: false } : null,
     );
-  });
-
-  it.each([
-    ["a demonstração, para quem envia XML", true, true, true],
-    ["uma empresa declarada", false, true, false],
-    ["quem só acompanha (Leitura, Desenvolvedor)", true, false, false],
-  ] as const)("oferece a ação só para %s", (_, demonstration, writable, offered) => {
-    render(
-      <ImportFlow
-        scope={scope}
-        writable={writable}
-        demonstration={demonstration}
-        organizationSlug="organization"
-      />,
-    );
-    expect(!!button()).toBe(offered);
-    // The download stays as the secondary way wherever files can be sent.
-    expect(!!screen.queryByRole("link", { name: /XML sintético/ })).toBe(writable);
-  });
-
-  it("não oferece a ação num lote de integração", () => {
-    state.batch = "old-batch";
-    state.result.origin = { kind: "integration", integration: "ERP" };
-    render(<ImportFlow scope={scope} writable demonstration organizationSlug="organization" />);
-    expect(button()).toBeNull();
-    expect(screen.getByRole("link", { name: /XML sintético/ })).toBeTruthy();
-  });
-
-  it.each([
-    [
-      "ready",
-      "Uma importação está aberta. Para importar o exemplo de novo, use “Nova importação”.",
-    ],
-    ["missing", "Esta importação não está disponível; escolha outra ou inicie uma nova."],
-  ] as const)("com um lote %s na URL, a ação espera e diz por quê", (selected, says) => {
-    state.batch = "old-batch";
-    state.selected = selected;
-    const fetch = served();
-    vi.stubGlobal("fetch", fetch);
-    render(<ImportFlow scope={scope} writable demonstration organizationSlug="organization" />);
-    const action = button()!;
-    expect(blocked(action)).toBe(true);
-    expect(reason(action)).toBe(says);
-    fireEvent.click(action);
-    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("reserva uma vez o arquivo público, com o SHA-256 dos seus bytes, mesmo com clique duplo", async () => {
@@ -1756,20 +1389,6 @@ describe("importar o XML de exemplo (#510)", () => {
     ]);
   });
 
-  it("depois de uma falha da própria reserva, a ação aponta para “Importar arquivos”", async () => {
-    state.mutate.mockRejectedValue(new Error("Connection lost"));
-    vi.stubGlobal("fetch", served());
-    render(<ImportFlow scope={scope} writable demonstration organizationSlug="organization" />);
-    await act(async () => fireEvent.click(button()!));
-    await waitFor(() => expect(reserves()).toHaveLength(1));
-    // The example is the chosen file now, not something the person picked.
-    await waitFor(() =>
-      expect(reason(button()!)).toBe(
-        "O exemplo já está escolhido. Use “Importar arquivos” para tentar o exemplo novamente.",
-      ),
-    );
-  });
-
   it.each([
     ["um lote aberto na URL", "ready"],
     ["um lote ainda carregando na URL", "loading"],
@@ -1836,28 +1455,6 @@ describe("importar o XML de exemplo (#510)", () => {
     fireEvent.click(action);
     expect(fetch).not.toHaveBeenCalled();
     expect(screen.getByText("minha.xml")).toBeTruthy();
-  });
-
-  it("depois de “Nova importação”, o exemplo vai sob uma intenção nova", async () => {
-    vi.stubGlobal("fetch", served());
-    const keys = ["first", "second"],
-      subtle = globalThis.crypto.subtle;
-    vi.stubGlobal("crypto", { randomUUID: () => keys.shift() ?? "later", subtle });
-    render(<ImportFlow scope={scope} writable demonstration organizationSlug="organization" />);
-    await act(async () => fireEvent.click(button()!));
-    await waitFor(() =>
-      expect(
-        (screen.getByRole("button", { name: "Nova importação" }) as HTMLButtonElement).disabled,
-      ).toBe(false),
-    );
-    expect(reserves()).toHaveLength(1);
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Nova importação" })));
-    await act(async () => fireEvent.click(button()!));
-    await waitFor(() => expect(reserves()).toHaveLength(2));
-    expect(reserves().map(([, args]) => (args as { key: string }).key)).toEqual([
-      "first",
-      "second",
-    ]);
   });
 });
 

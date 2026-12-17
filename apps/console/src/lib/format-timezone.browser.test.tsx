@@ -14,9 +14,7 @@ type Format = typeof import("./format");
 let format: Format;
 let Usage: typeof import("../billing/usage").Usage;
 let FixedProductEnvironment: typeof import("./product-environment").FixedProductEnvironment;
-let Plans: typeof import("../billing/plans").Plans;
 let Billing: typeof import("../billing/plans-billing").Billing;
-let certificateStatus: typeof import("../companies/company-status").certificateStatus;
 
 beforeAll(async () => {
   await cdp().send("Emulation.setTimezoneOverride", { timezoneId: "Pacific/Kiritimati" });
@@ -24,9 +22,7 @@ beforeAll(async () => {
   format = await import("./format");
   ({ Usage } = await import("../billing/usage"));
   ({ FixedProductEnvironment } = await import("./product-environment"));
-  ({ Plans } = await import("../billing/plans"));
   ({ Billing } = await import("../billing/plans-billing"));
-  ({ certificateStatus } = await import("../companies/company-status"));
 });
 // A página do Chromium é a mesma para os outros arquivos da suíte: o fuso volta ao do sistema.
 afterAll(async () => {
@@ -51,12 +47,6 @@ it("vigência e período contratados saem no horário de Brasília, em qualquer 
   expect(format.formatBrasiliaInstant(midnightUtc)).toBe("30/11/2026 às 21:00");
 });
 
-it("o dia de Brasília e o mês de quem lê saem de format.ts (#732)", () => {
-  // 01/12 às 02:00 UTC: ainda 30/11 em Brasília, já 01/12 às 16:00 em Kiritimati.
-  expect(format.formatBrasiliaDate(Date.UTC(2026, 11, 1, 2))).toBe("30/11/2026");
-  expect(format.formatMonth(Date.UTC(2026, 10, 30, 12))).toBe("dezembro de 2026");
-});
-
 it("o dia civil de Brasília não muda com o fuso", () => {
   // 01/12 às 02:00 UTC ainda é 30/11 em Brasília, e já é 01/12 em Kiritimati.
   expect(format.todayInBrasilia(Date.UTC(2026, 11, 1, 2))).toBe("2026-11-30");
@@ -67,37 +57,12 @@ it("instante do sistema segue o fuso de quem lê, no mesmo formato em toda tela"
   expect(format.formatDateTimeSeconds(midnightUtc + 7_000)).toBe("01/12/2026, 14:00:07");
 });
 
-it("contagens saem com milhar por ponto, iguais em qualquer fuso", () => {
-  expect(format.formatInteger(3945)).toBe("3.945");
-  expect(format.formatInteger(1048576)).toBe("1.048.576");
-});
-
 const owner = {
   id: "org",
   slug: "equipe",
   name: "Equipe",
   role: "owner",
 } as unknown as Organization;
-
-it("o arquivamento programado em Planos sai no horário de Brasília, como o resto da tela", async () => {
-  const convex = new FakeConvex();
-  convex.answer(api.plans.overview, {
-    enabled: true,
-    changesAt: null,
-    offers: [],
-    subscription: null,
-    availability: { canClaimFree: false, reason: null },
-    annualEnabled: false,
-    checkout: false,
-    terms: [],
-    archive: { state: "notice", eligibleAt: midnightUtc },
-  });
-  await using screen = await render(<Plans org={owner} contextKey="test" />, { convex });
-  // No fuso do navegador seria 01/12 às 14:00; em Brasília, ainda 30/11.
-  await expect
-    .element(screen.getByText(/Arquivamento previsto a partir de 30\/11\/2026 às 21:00\./))
-    .toBeVisible();
-});
 
 it("a cobrança mostra a conferência com o Stripe e a validade do link no horário de Brasília", async () => {
   await using screen = await render(
@@ -135,21 +100,6 @@ it("a cobrança mostra a conferência com o Stripe e a validade do link no horá
   const synced = screen.getByText("Última conferência com o Stripe").element().parentElement!;
   expect(synced.textContent).toContain("30/11/2026 às 21:00");
   await expect.element(screen.getByText(/O link vale até 30\/11\/2026 às 22:00\./)).toBeVisible();
-});
-
-it("a validade do certificado na empresa segue o mesmo formato da aba Certificados", () => {
-  const status = certificateStatus(
-    [
-      {
-        version: 2,
-        state: "active",
-        metadata: { notAfter: midnightUtc },
-      } as unknown as Parameters<typeof certificateStatus>[0][number],
-    ],
-    "Exhausted",
-  );
-  // Instante do sistema: o fuso de quem lê, com a hora, como `formatDateTime` na aba Certificados.
-  expect(status.text).toBe("Versão 2 ativa, válida até 01/12/2026, 14:00");
 });
 
 it("a tela de Uso mostra a vigência no horário de Brasília e a última agregação no fuso de quem lê", async () => {

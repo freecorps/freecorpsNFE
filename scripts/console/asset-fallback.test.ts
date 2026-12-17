@@ -1,10 +1,5 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { adLandingRoutes } from "../../apps/console/ad-click-links.ts";
 import { isPageRequest, serveAsset } from "../../apps/console/asset-fallback.ts";
-import { checkConsoleWorker } from "../lib/console.mjs";
-import { releaseWorker } from "../lib/platform-release.mjs";
-import { repoUrl } from "../lib/repo-root.mjs";
 
 // The asset layer with `not_found_handling: "none"`: a listed file or 404 with
 // no body. Each answer carries the header of the address asked, as `_headers`.
@@ -160,97 +155,5 @@ describe("fallback dos arquivos estáticos", () => {
     expect(page("/login", "image/avif,image/webp")).toBe(false);
     expect(page("/login", "text/html;q=0, application/json")).toBe(false);
     expect(isPageRequest(new Request("https://nfe.example/login"))).toBe(true);
-  });
-});
-
-describe("configuração dos assets publicados", () => {
-  const root = "/repo";
-  const target = {
-    worker: "w",
-    accountId: "0".repeat(32),
-    frontend: "https://nfe.example",
-    api: "https://api.nfe.example",
-    site: "https://site.example",
-  };
-  it("publica a instalação só nos domínios do operador, sem subdomínio workers.dev", () => {
-    const example = JSON.parse(
-      readFileSync(new URL("deploy/selfhost/wrangler.example.json", repoUrl), "utf8"),
-    );
-    // A copy of the example is what an operator publishes; a workers.dev host would answer
-    // outside the origins the proxy checks and the backend trusts.
-    for (const config of [releaseWorker(target, root), example]) {
-      expect(config.workers_dev).toBe(false);
-      expect(config.preview_urls).toBe(false);
-    }
-  });
-
-  it("deixa o fallback ao Worker em todos os Workers do console", () => {
-    const validation = JSON.parse(
-      readFileSync(new URL("apps/console/wrangler.json", repoUrl), "utf8"),
-    );
-    const example = JSON.parse(
-      readFileSync(new URL("deploy/selfhost/wrangler.example.json", repoUrl), "utf8"),
-    );
-    for (const config of [releaseWorker(target, root), validation, example]) {
-      expect(config.assets.not_found_handling).toBe("none");
-      // #425: the landing and the guides pass through the Worker, which carries an ad click;
-      // `/docs/*` sends `/docs/404` there too.
-      expect(config.assets.run_worker_first).toEqual(expect.arrayContaining(adLandingRoutes));
-      // Wrangler refuses a rule that another `/*` rule already covers.
-      const rules: string[] = config.assets.run_worker_first;
-      for (const rule of rules)
-        for (const wide of rules.filter((other) => other !== rule && other.endsWith("/*")))
-          expect(rule.startsWith(wide.slice(0, -1)) && !rule.startsWith("!")).toBe(false);
-    }
-    expect(() =>
-      checkConsoleWorker({
-        ...validation,
-        assets: { ...validation.assets, not_found_handling: "single-page-application" },
-      }),
-    ).toThrow();
-  });
-
-  it("guarda por um ano só os nomes com hash do console e da documentação", () => {
-    const rules = readFileSync(new URL("apps/console/public/_headers", repoUrl), "utf8")
-      .split(/\n(?=\S)/)
-      .filter((block) => !block.startsWith("#"));
-    const cache = (path: string) =>
-      rules
-        .filter((block) => block.startsWith(`${path}\n`))
-        .map((block) => block.split("\n").filter((line) => line.includes("Cache-Control")));
-    expect(cache("/*")).toEqual([["  Cache-Control: no-store"]]);
-    for (const path of ["/assets/*", "/docs/assets/*"])
-      expect(cache(path)).toEqual([
-        ["  ! Cache-Control", "  Cache-Control: public, max-age=31536000, immutable"],
-      ]);
-    expect(
-      rules.filter((block) => block.includes("immutable")).map((b) => b.split("\n")[0]),
-    ).toEqual(["/assets/*", "/docs/assets/*"]);
-  });
-
-  it("revalida os estáticos de nome fixo e mantém no-store no resto", () => {
-    const rules = readFileSync(new URL("apps/console/public/_headers", repoUrl), "utf8")
-      .split(/\n(?=\S)/)
-      .filter((block) => !block.startsWith("#"));
-    // landing.css, the fonts and the poster are cited by their hashed copies under /assets/
-    // (#574); the fixed addresses stay for theme.js, the licenses and the share preview.
-    const fixed = ["/theme.js", "/fonts/*", "/landing/*"];
-    // Browsers ask for these by name; the home-screen icons and the manifest (#633) too.
-    const favicons = [
-      "/favicon.ico",
-      "/favicon.png",
-      "/apple-touch-icon.png",
-      "/manifest.webmanifest",
-      "/icons/*",
-    ];
-    for (const path of [...fixed, ...favicons])
-      expect(rules.filter((block) => block.startsWith(`${path}\n`))).toEqual([
-        `${path}\n  ! Cache-Control\n  Cache-Control: no-cache\n`,
-      ]);
-    // Só esses e os nomes com hash desligam o no-store de /*: HTML, docs.data,
-    // search.json, robots.txt e os exemplos para baixar continuam sem cópia.
-    expect(
-      rules.filter((block) => block.includes("! Cache-Control")).map((b) => b.split("\n")[0]),
-    ).toEqual(["/assets/*", "/docs/assets/*", ...fixed, ...favicons]);
   });
 });

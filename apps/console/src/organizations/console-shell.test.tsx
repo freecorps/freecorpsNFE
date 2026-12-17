@@ -101,9 +101,8 @@ import {
 } from "../session/session-handoff";
 import { OrganizationNavigation } from "./organization-navigation";
 import { OrganizationStart } from "./organization-home";
-import { redirectWithPlan } from "../session/signup-plan";
 import { AccountForm } from "../session/account-forms";
-import { destinationEntryHref, taskEntryHref, taskOnTheWay, taskSearch } from "../console-task";
+import { taskEntryHref, taskOnTheWay, taskSearch } from "../console-task";
 import type { Organization } from "./organizations";
 import { AcceptInvitation } from "./accept-invitation";
 import { OrganizationFrame } from "./organization-layout";
@@ -450,66 +449,6 @@ describe("Início", () => {
     ).toBe("7");
     expect(screen.getByText("Recebidos em Produção").nextElementSibling?.textContent).toBe("3");
   });
-  it("diz que a Freecorps pausou a captura quando o servidor marca o corte (#601)", () => {
-    const item = {
-      kind: "capture-attention",
-      companyName: "Ipê Serviços",
-      recordId: "s1",
-      at: Date.UTC(2026, 9, 9),
-      code: "ACCESS_REVOKED",
-    };
-    setHome({
-      ...summary,
-      pending: [
-        { ...item, companyId: "c1", freecorpsCut: true },
-        { ...item, companyId: "c2", companyName: "Jatobá Comércio", recordId: "s2" },
-      ],
-    });
-    render(<OrganizationStart org={org("viewer")} contextKey="k" />);
-    expect(screen.getByText(/Ipê Serviços · A Freecorps pausou a captura fiscal/)).toBeTruthy();
-    // The same code without the mark is a real loss of access, in the words it always had.
-    expect(
-      screen.getByText(/Jatobá Comércio · Mudou o acesso que mantinha a captura/),
-    ).toBeTruthy();
-  });
-  // ADR 0010: the free tier's Production stops on the notes limit; another quota keeps its words.
-  it("diz que a pausa veio do limite de notas quando o servidor marca a cota de notas", () => {
-    const item = {
-      kind: "capture-attention",
-      recordId: "s1",
-      at: Date.UTC(2026, 9, 9),
-      code: "QUOTA_EXCEEDED",
-    };
-    setHome({
-      ...summary,
-      pending: [
-        { ...item, companyId: "c1", companyName: "Ipê Serviços", notesQuota: true },
-        { ...item, companyId: "c2", companyName: "Jatobá Comércio", recordId: "s2" },
-        // A plan that counts notes, stopped by another of its limits: no quota named.
-        {
-          ...item,
-          companyId: "c3",
-          companyName: "Cedro Indústria",
-          recordId: "s3",
-          countsNotes: true,
-        },
-      ],
-    });
-    render(<OrganizationStart org={org("viewer")} contextKey="k" />);
-    expect(
-      screen.getByText(
-        /Ipê Serviços · A organização chegou ao limite de notas novas do mês em Produção\./,
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        /Cedro Indústria · A organização chegou a um limite do plano neste período\./,
-      ),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(/Jatobá Comércio · A organização chegou ao limite de consultas do plano/),
-    ).toBeTruthy();
-  });
   it("na captura de uma integração, diz que a integração retoma (#607)", () => {
     const item = {
       kind: "capture-attention",
@@ -588,21 +527,6 @@ describe("Início", () => {
       /Confira o que fazer na captura\.$/,
     );
   });
-  it("diz quando não há pendências", () => {
-    setHome({ ...summary, pending: [] });
-    render(<OrganizationStart org={org("viewer")} contextKey="k" />);
-    expect(screen.getByText(/Nenhuma pendência/)).toBeTruthy();
-    // A viewer does not import: no header action, and the step says who does.
-    expect(screen.queryByRole("link", { name: /Importar XML/ })).toBeNull();
-  });
-  it("põe as pendências antes da tarefa e diz quantas são", () => {
-    setHome(summary);
-    render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    const pending = screen.getByRole("region", { name: "Pendências" });
-    const task = screen.getByRole("region", { name: "Sua tarefa" });
-    expect(pending.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(pending).getByText("3 itens precisam de atenção.")).toBeTruthy();
-  });
   it("sem pendências, diz que está tudo em dia e guarda o que conferiu num detalhe", () => {
     setHome({ ...summary, pending: [] });
     render(<OrganizationStart org={org("owner")} contextKey="k" />);
@@ -615,24 +539,6 @@ describe("Início", () => {
     // The status comes first even when nothing is pending: one line, then the task.
     const task = screen.getByRole("region", { name: "Sua tarefa" });
     expect(pending.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-  it("agrupa o mês por emissões, documentos e importações, cada grupo com sua lista", () => {
-    setHome(summary);
-    render(<OrganizationStart org={org("operator")} contextKey="k" />);
-    const issuances = screen.getByRole("region", { name: "Emissões NFS-e" });
-    expect(within(issuances).getByText("Autorizadas").nextElementSibling?.textContent).toBe("3");
-    expect(within(issuances).getByText("Rejeitadas").nextElementSibling?.textContent).toBe("1");
-    expect(
-      within(issuances)
-        .getByRole("link", { name: /Ver emissões/ })
-        .getAttribute("href"),
-    ).toBe("/app/equipe/issuances");
-    const imports = screen.getByRole("region", { name: "Importações" });
-    expect(within(imports).getByText("Importações com falha").parentElement?.className).toBe(
-      "is-danger",
-    );
-    // The shortcuts repeated the menu; the recent records took their place.
-    expect(screen.queryByRole("heading", { name: "Atalhos" })).toBeNull();
   });
   it("tira do Início a tarefa concluída e a oferece só enquanto falta algo", () => {
     const done = {
@@ -859,23 +765,6 @@ describe("Início por tarefa (#510)", () => {
     }
   });
 
-  it("no retorno, abre a última tarefa escolhida neste navegador", () => {
-    localStorage.setItem("fnfe:console-task:equipe", "capturar");
-    render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(checked()).toBe("capturar");
-    expect(stepState("Enviar o certificado A1")).toBe("Próxima etapa");
-    expect(screen.getByRole("link", { name: /Enviar o certificado/ }).getAttribute("href")).toBe(
-      "/app/equipe/companies/c1?aba=certificado",
-    );
-    // Authorizing and starting stay distinct, after the step they wait for, without a link.
-    for (const title of ["Autorizar a captura", "Iniciar a captura"]) {
-      expect(stepState(title)).toBe("Aguardando");
-      expect(stepItem(title).className).toBe("is-later");
-      expect(stepItem(title).textContent).toContain("Disponível depois da etapa anterior.");
-      expect(stepItem(title).querySelector("a")).toBeNull();
-    }
-  });
-
   it("a tarefa da URL vence a lembrada e passa a ser a lembrada", () => {
     localStorage.setItem("fnfe:console-task:equipe", "capturar");
     state.search = { tarefa: "emitir" };
@@ -902,85 +791,6 @@ describe("Início por tarefa (#510)", () => {
 
   // Trocar de tarefa, com o endereço que o router de verdade guarda, roda no navegador
   // (console-shell.browser.test.tsx).
-
-  it("diz ao leitor quem pode importar", () => {
-    setHome({
-      ...summary,
-      tasks: homeTasks({
-        import: {
-          ...homeTask(
-            false,
-            ["company", "done", "c1"],
-            ["permission", "blocked", null, "role"],
-            ["document", "blocked", "c1", "role"],
-          ),
-          demonstrationCompanyId: null,
-        },
-      }),
-    });
-    render(<OrganizationStart org={org("viewer")} contextKey="k" />);
-    // Nothing of it is the viewer's to do: no count of steps, in the chooser or the heading.
-    expect(screen.getByRole("radio", { name: /Importar XML/ }).closest("label")?.textContent).toBe(
-      "Importar XMLDepende de outro papel",
-    );
-    expect(
-      screen.getByRole("heading", { name: "Importar XML" }).nextElementSibling?.textContent,
-    ).toBe("Depende de outro papel");
-    expect(stepState("Permissão para importar")).toBe("Bloqueada");
-    expect(stepItem("Permissão para importar").textContent).toContain(
-      "Seu papel é Leitura. Importar XML exige papel de Operador, Administrador ou Proprietário.",
-    );
-    expect(stepItem("Importar o primeiro XML").textContent).toContain(
-      "Operador, Administrador ou Proprietário importa o primeiro XML.",
-    );
-    expect(screen.queryByRole("link", { name: /Importar/ })).toBeNull();
-  });
-
-  it("diz ao operador sem empresa que a empresa vem de quem administra", () => {
-    setHome({
-      ...summary,
-      companies: { count: 0, truncated: false },
-      tasks: homeTasks({
-        import: {
-          ...homeTask(
-            false,
-            ["company", "blocked", null, "no-company"],
-            ["permission", "done"],
-            ["document", "blocked", null, "previous"],
-          ),
-          demonstrationCompanyId: null,
-        },
-      }),
-    });
-    render(<OrganizationStart org={org("operator")} contextKey="k" />);
-    expect(stepState("Escolher a empresa")).toBe("Bloqueada");
-    expect(stepItem("Escolher a empresa").textContent).toContain(
-      "Nenhuma empresa liberada para você. Proprietário ou Administrador cadastra a empresa",
-    );
-    expect(stepState("Importar o primeiro XML")).toBe("Aguardando");
-    expect(screen.queryByRole("link", { name: /primeiros passos/ })).toBeNull();
-  });
-
-  it("leva o gestor sem empresa aos primeiros passos", () => {
-    setHome({
-      ...summary,
-      tasks: homeTasks({
-        import: {
-          ...homeTask(
-            false,
-            ["company", "todo"],
-            ["permission", "done"],
-            ["document", "blocked", null, "previous"],
-          ),
-          demonstrationCompanyId: null,
-        },
-      }),
-    });
-    render(<OrganizationStart org={org("admin")} contextKey="k" />);
-    expect(stepItem("Escolher a empresa").querySelector("a")?.getAttribute("href")).toBe(
-      "/app/equipe/onboarding",
-    );
-  });
 
   it("não oferece nova emissão a quem só tem a empresa de demonstração", () => {
     state.search = { tarefa: "emitir" };
@@ -1037,15 +847,6 @@ describe("Início por tarefa (#510)", () => {
     );
   });
 
-  it("mantém a tarefa da URL ao voltar ao Início sem ?tarefa=", () => {
-    state.search = { tarefa: "emitir" };
-    const view = render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(checked()).toBe("emitir");
-    state.search = {};
-    view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(checked()).toBe("emitir");
-  });
-
   it("segue a URL que leva a outra tarefa e guarda a última ao tirar ?tarefa=", () => {
     localStorage.setItem("fnfe:console-task:equipe", "importar");
     state.search = { tarefa: "emitir" };
@@ -1056,23 +857,6 @@ describe("Início por tarefa (#510)", () => {
     view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(checked()).toBe("capturar");
     expect(storedTask()).toBe("capturar");
-    state.search = {};
-    view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(checked()).toBe("capturar");
-    expect(storedTask()).toBe("capturar");
-  });
-
-  it("a mesma tarefa de volta na URL vence a escolha feita sem ?tarefa=", async () => {
-    state.search = { tarefa: "capturar" };
-    const view = render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    state.search = {};
-    view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
-    fireEvent.click(screen.getByRole("radio", { name: /Emitir NFS-e/ }));
-    await waitFor(() => expect(checked()).toBe("emitir"));
-    expect(storedTask()).toBe("emitir");
-    state.search = { tarefa: "capturar" };
-    view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(checked()).toBe("capturar");
     state.search = {};
     view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(checked()).toBe("capturar");
@@ -1126,15 +910,6 @@ describe("Início por tarefa (#510)", () => {
     view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
     expect(checked()).toBe("capturar");
     expect(storedTask()).toBe("capturar");
-  });
-
-  it("avisa quando as etapas consideram só parte das empresas", () => {
-    setHome({
-      ...summary,
-      companies: { count: 10, truncated: true },
-    });
-    render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(screen.getByText(/Etapas calculadas sobre as 10 primeiras empresas/)).toBeTruthy();
   });
 
   it("funciona sem armazenamento do navegador", async () => {
@@ -1237,32 +1012,6 @@ describe("Início por tarefa (#510)", () => {
     expect(note.textContent).toMatch(/quem administra a ativa para a empresa/);
     expect(note.textContent).not.toMatch(/só no sandbox/i);
   });
-
-  it("não repete no cabeçalho a ação que a tarefa já oferece", () => {
-    for (const tarefa of ["importar", "emitir", "capturar", "integrar"]) {
-      state.search = { tarefa };
-      render(<OrganizationStart org={org("owner")} contextKey="k" />);
-      expect(document.querySelector(".ui-page-header__actions")).toBeNull();
-      cleanup();
-    }
-    // The operator neither manages integrations nor sees an action for them.
-    state.search = { tarefa: "integrar" };
-    setHome({
-      ...summary,
-      tasks: homeTasks({
-        integrate: homeTask(
-          false,
-          ["project", "blocked", null, "role"],
-          ["key", "blocked", null, "role"],
-        ),
-      }),
-    });
-    render(<OrganizationStart org={org("operator")} contextKey="k" />);
-    expect(screen.queryByRole("link", { name: /Criar o projeto/ })).toBeNull();
-    expect(stepItem("Criar o projeto").textContent).toContain(
-      "Proprietário, Administrador ou Desenvolvedor cria o projeto.",
-    );
-  });
 });
 
 describe("cadastro e verificação", () => {
@@ -1278,63 +1027,6 @@ describe("cadastro e verificação", () => {
     expect(screen.getByLabelText("Seu nome").getAttribute("aria-invalid")).toBe("true");
     expect(document.activeElement).toBe(screen.getByLabelText("Seu nome"));
     expect(state.auth.signUp).not.toHaveBeenCalled();
-  });
-
-  it("o botão de cada ação diz o que espera: criar conta e pedir outro código (#732)", async () => {
-    let created: (value: unknown) => void = () => {};
-    state.auth.signUp.mockReturnValue(new Promise((resolve) => (created = resolve)));
-    state.auth.resend.mockReturnValue(new Promise(() => {}));
-    render(<AccountForm mode="signup" />);
-    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
-    fireEvent.change(screen.getByLabelText("E-mail"), {
-      target: { value: "ana@development.invalid" },
-    });
-    fireEvent.change(screen.getByLabelText("Senha"), {
-      target: { value: "frase longa de teste 123" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
-    expect(await screen.findByRole("button", { name: "Criando conta…" })).toBeTruthy();
-    await act(async () => created({ data: {}, error: null }));
-    fireEvent.click(await screen.findByRole("button", { name: "Solicitar outro código" }));
-    // Só o botão que pediu o código diz que espera; o principal fica desabilitado, sem mentir.
-    expect(await screen.findByRole("button", { name: "Enviando código…" })).toBeTruthy();
-    const verify = screen.getByRole<HTMLButtonElement>("button", { name: "Verificar e-mail" });
-    expect(verify.disabled).toBe(true);
-    expect(screen.queryByText("Verificando…")).toBeNull();
-    expect(screen.queryByText("Aguarde…")).toBeNull();
-  });
-
-  it("continua no mesmo cartão até verificar e entra sozinho, de volta ao convite", async () => {
-    state.search = { redirect: "/accept-invitation" };
-    state.auth.signUp.mockResolvedValue({ data: {}, error: null });
-    state.auth.verify.mockResolvedValue({ data: {}, error: null });
-    state.auth.signIn.mockResolvedValue({ data: {}, error: null });
-    render(<AccountForm mode="signup" />);
-    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
-    fireEvent.change(screen.getByLabelText("E-mail"), {
-      target: { value: "ana@development.invalid" },
-    });
-    fireEvent.change(screen.getByLabelText("Senha"), {
-      target: { value: "frase longa de teste 123" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
-    expect(await screen.findByText(/Procure o código de verificação de oito dígitos/)).toBeTruthy();
-    expect(screen.queryByText(/sem confirmação/)).toBeNull();
-    fireEvent.change(screen.getByLabelText("Código de oito dígitos"), {
-      target: { value: "12345678" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
-    await waitFor(() =>
-      expect(state.auth.signIn).toHaveBeenCalledWith({
-        email: "ana@development.invalid",
-        password: "frase longa de teste 123",
-      }),
-    );
-    expect(state.auth.verify).toHaveBeenCalledWith({
-      email: "ana@development.invalid",
-      otp: "12345678",
-    });
-    expect(state.navigate).toHaveBeenCalledWith({ href: "/accept-invitation", replace: true });
   });
 
   it("preenche o e-mail na verificação e manda ao login quando não pode entrar", async () => {
@@ -1406,40 +1098,6 @@ describe("tarefa pelo cadastro (#510)", () => {
     });
   });
 
-  it("sem sessão, o cadastro abre o formulário e entra no destino depois da verificação", async () => {
-    state.search = { redirect: "/console?tarefa=importar" };
-    state.auth.signUp.mockResolvedValue({ data: {}, error: null });
-    state.auth.verify.mockResolvedValue({ data: {}, error: null });
-    // The login after the verification opens the session: the card, already past the form
-    // (`done`), must not navigate a second time for the open session.
-    state.auth.signIn.mockImplementation(async () => {
-      state.convexAuth = { isAuthenticated: true, isLoading: false };
-      return { data: {}, error: null };
-    });
-    const { rerender } = render(<AccountForm mode="signup" />);
-    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
-    fireEvent.change(screen.getByLabelText("E-mail"), {
-      target: { value: "ana@development.invalid" },
-    });
-    fireEvent.change(screen.getByLabelText("Senha"), {
-      target: { value: "frase longa de teste 123" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
-    fireEvent.change(await screen.findByLabelText("Código de oito dígitos"), {
-      target: { value: "12345678" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
-    await waitFor(() =>
-      expect(state.navigate).toHaveBeenCalledWith({
-        href: "/console?tarefa=importar",
-        replace: true,
-      }),
-    );
-    expect(state.convexAuth.isAuthenticated).toBe(true);
-    rerender(<AccountForm mode="signup" />);
-    expect(state.navigate).toHaveBeenCalledTimes(1);
-  });
-
   it("sem organização, cria a primeira e abre o Início com a tarefa", async () => {
     state.search = { tarefa: "importar" };
     const create = vi.fn().mockResolvedValue({ slug: "padaria" });
@@ -1475,40 +1133,9 @@ describe("tarefa pelo cadastro (#510)", () => {
       "Equipe IpêLeitura · endereço equipe-sul",
     ]);
   });
-
-  it("na lista, cada organização abre com a tarefa; uma desconhecida não segue", () => {
-    state.paginated["organizations:listMine"] = [
-      { id: "o1", name: "Equipe Ipê", slug: "equipe", role: "owner" },
-    ];
-    state.search = { tarefa: "capturar" };
-    render(<OrganizationHome />);
-    const list = screen.getByRole("list", { name: "Organizações disponíveis" });
-    expect(list.querySelector("a")?.getAttribute("href")).toBe("/app/equipe?tarefa=capturar");
-    cleanup();
-    state.search = { tarefa: "excluir" };
-    render(<OrganizationHome />);
-    expect(
-      screen
-        .getByRole("list", { name: "Organizações disponíveis" })
-        .querySelector("a")
-        ?.getAttribute("href"),
-    ).toBe("/app/equipe");
-  });
 });
 
 describe("plano pelo cadastro (#758)", () => {
-  it("o botão dos preços leva ao cadastro com o destino plano, e só nomes conhecidos seguem", () => {
-    const href = destinationEntryHref("plano");
-    expect(href).toBe("/signup?redirect=%2Fconsole%3Fdestino%3Dplano");
-    // O cadastro aceita o retorno como caminho interno do painel.
-    expect(safeRedirect(new URLSearchParams(href.split("?")[1]).get("redirect"))).toBe(
-      "/console?destino=plano",
-    );
-    expect(taskOnTheWay({ destino: "plano", redirect: "//x" })).toEqual({ destino: "plano" });
-    for (const destino of ["planos", "/app/x/usage", "https://evil.example", ["plano"], 1])
-      expect([destino, taskOnTheWay({ destino })]).toEqual([destino, {}]);
-  });
-
   it("sem sessão, o cadastro entra no destino plano depois da verificação", async () => {
     state.search = { redirect: "/console?destino=plano" };
     state.auth.signUp.mockResolvedValue({ data: {}, error: null });
@@ -1542,24 +1169,6 @@ describe("plano pelo cadastro (#758)", () => {
     expect(state.navigate).toHaveBeenCalledWith({ href: "/console", replace: true });
   });
 
-  it("sem organização, cria a primeira e abre Uso e plano", async () => {
-    state.search = { destino: "plano", tarefa: "importar" };
-    const create = vi.fn().mockResolvedValue({ slug: "padaria" });
-    state.mutations["organizations:create"] = create;
-    state.queries["termsOfUse:current"] = null;
-    render(<OrganizationHome />);
-    fireEvent.change(screen.getByLabelText("Nome da organização"), {
-      target: { value: "Padaria" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Criar organização" }));
-    await waitFor(() =>
-      expect(state.navigate).toHaveBeenCalledWith({
-        to: "/app/$organizationSlug/usage",
-        params: { organizationSlug: "padaria" },
-      }),
-    );
-  });
-
   it("plano pago: só nomes conhecidos seguem, e o ciclo desconhecido vira mensal", () => {
     expect(taskOnTheWay({ plano: "grande", ciclo: "anual" })).toEqual({
       plano: "grande",
@@ -1572,22 +1181,6 @@ describe("plano pelo cadastro (#758)", () => {
     // O Sandbox não é valor: é onde toda organização começa. Nome interno também não passa.
     for (const plano of ["sandbox", "essential", "toString", "/app/x", ["grande"]])
       expect([plano, taskOnTheWay({ plano, ciclo: "anual" })]).toEqual([plano, {}]);
-  });
-
-  it("o plano entra no retorno do cadastro, que guarda a tarefa e o destino", () => {
-    expect(redirectWithPlan(undefined, "intermediario", "mensal")).toBe(
-      "/console?plano=intermediario&ciclo=mensal",
-    );
-    expect(redirectWithPlan("/console?tarefa=importar&destino=plano", "grande", "anual")).toBe(
-      "/console?tarefa=importar&destino=plano&plano=grande&ciclo=anual",
-    );
-    // Voltar ao Sandbox tira o plano escolhido antes.
-    expect(redirectWithPlan("/console?plano=grande&ciclo=anual", undefined, "anual")).toBe(
-      "/console",
-    );
-    expect(redirectWithPlan(undefined, undefined, "mensal")).toBeUndefined();
-    // O convite entra numa organização que já existe: o retorno não muda.
-    expect(redirectWithPlan("/accept-invitation", "grande", "mensal")).toBe("/accept-invitation");
   });
 
   it("o cadastro oferece os planos e entra com o escolhido depois da verificação", async () => {

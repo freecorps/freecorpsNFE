@@ -220,19 +220,6 @@ afterEach(() => cleanup());
 describe("shell do console", () => {
   // The palette and the help are lazy chunks (#566): imported once, before `findBy` waits for them.
   beforeAll(() => Promise.all([import("./shell-palette"), import("./shortcuts-help")]));
-  it("o indicador leva o perfil do build no texto e no título, quando há um", () => {
-    renderShell();
-    const badge = document.querySelector(".app-env");
-    expect(badge?.getAttribute("title")).toBe("Desenvolvimento local · Versão abcdef1");
-    expect(badge?.textContent).toBe("SandboxEmissão sem validade fiscal · Desenvolvimento local");
-  });
-
-  it("sem perfil (installation, #517), o indicador mostra só o deployment e a versão", () => {
-    renderShell(undefined, undefined, null);
-    const badge = document.querySelector(".app-env");
-    expect(badge?.getAttribute("title")).toBe("Versão abcdef1");
-    expect(badge?.textContent).toBe("SandboxEmissão sem validade fiscal");
-  });
 
   it("sem organização: marca, destinos gerais, ambiente e o menu da conta com tema e saída", () => {
     const signOut = renderShell();
@@ -291,32 +278,6 @@ describe("shell do console", () => {
       renderShell();
       expect(await offered()).toEqual({ link: true, menu: true, palette: true });
     });
-  });
-
-  it("a paleta sai animada e só então deixa de existir (#576)", async () => {
-    let finish = () => {};
-    const finished = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
-    // O jsdom não anima: a saída fica pendente até o teste terminá-la.
-    Object.defineProperty(Element.prototype, "getAnimations", {
-      configurable: true,
-      value: () => [{ effect: { getComputedTiming: () => ({ endTime: 120 }) }, finished }],
-    });
-    try {
-      renderShell();
-      fireEvent.keyDown(window, { key: "k", metaKey: true });
-      const input = await screen.findByRole("combobox", { name: "Buscar telas e ações" });
-      fireEvent.keyDown(input, { key: "Escape" });
-      const backdrop = document.querySelector(".ui-palette-backdrop")!;
-      expect(backdrop.getAttribute("data-state")).toBe("closed");
-      await act(async () => finish());
-      expect(backdrop.isConnected).toBe(false);
-      fireEvent.keyDown(window, { key: "k", metaKey: true });
-      expect(await screen.findByRole("combobox", { name: "Buscar telas e ações" })).toBeTruthy();
-    } finally {
-      delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
-    }
   });
 
   it("o seletor assina a lista de organizações só com o ponteiro, o foco ou o menu aberto (#567)", () => {

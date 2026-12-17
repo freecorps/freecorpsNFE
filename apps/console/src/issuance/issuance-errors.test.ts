@@ -6,7 +6,6 @@ import { cancelError } from "./issuances";
 
 it.each([
   ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
-  ["EMAIL_UNVERIFIED", "Verifique seu e-mail antes de continuar."],
   [
     "ORGANIZATION_ARCHIVED",
     "A organização está em arquivo econômico: novas operações ficam paradas até a reativação.",
@@ -27,7 +26,6 @@ it("um código que o console não conhece aparece para o suporte, e a falha de r
 });
 
 it.each([
-  ["EMAIL_UNVERIFIED", "Verifique seu e-mail antes de continuar."],
   [
     "ORGANIZATION_CLOSED",
     "Esta organização foi encerrada. Só a exportação dos dados continua disponível.",

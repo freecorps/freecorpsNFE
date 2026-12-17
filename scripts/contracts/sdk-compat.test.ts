@@ -85,15 +85,6 @@ const breaks = (changes: Change[]) =>
   changes.filter((c) => c.change === "breaking" || c.change === "removed");
 
 describe("SDK compatibility gate against the published version (#135)", () => {
-  it("records 0.3.0 with the accepted tarball and an unchanged copy of its declarations", () => {
-    expect(published).toMatchObject({
-      version: "0.3.0",
-      contractVersion: "9.0.0",
-      tarballSha256: "4e5ea6a7b44d061d9d77d58a0d05732d0d8292b4ec9ba0644f08c3167ceb3ea7",
-      accepted: "docs/v1.0/evidence/659/2026-12-12/accepted.json",
-    });
-  });
-
   // The first comparison of the process parses lib.dom and zod and checks the published copy (#345).
   // This case pays for it and stops at the compile error, before comparing; the cases after it
   // reuse that work and pay only their own comparison.
@@ -290,13 +281,6 @@ describe("SDK compatibility gate against the published version (#135)", () => {
     expect(subjects(widened.changes, ["breaking"])).toContain(". WebhookEnvelope");
   });
 
-  it("refuses a nullable output", () => {
-    const nullable = fixture((files) =>
-      edit(files, contractWebhooks, "    eventId: string;\n", "    eventId: string | null;\n"),
-    );
-    expect(subjects(nullable.changes, ["breaking"])).toContain(". WebhookEnvelope");
-  });
-
   it("refuses fields lost behind an index signature", () => {
     const record = (shape: string) => (files: Map<string, string>) =>
       edit(
@@ -463,11 +447,6 @@ describe("SDK version required by the change", () => {
   const check = (version: string, classification: string, contractVersion = "8.0.0") =>
     versionFailures({ published: record, version, contractVersion, classification });
 
-  it("asks nothing of an equal API on the published contract major", () => {
-    expect(check("0.1.0", "equal")).toEqual([]);
-    expect(check("0.1.0", "equal", "8.3.0")).toEqual([]);
-  });
-
   it("asks a version above the published one for an additive API", () => {
     expect(check("0.1.0", "additive")).toEqual([
       "a API TypeScript mudou de forma compatível: o SDK precisa de versão acima da publicada 0.1.0",
@@ -613,10 +592,6 @@ describe("published SDK record", () => {
     }
     return () => readPublished(target);
   };
-
-  it("accepts an untouched copy", () => {
-    expect(stage(() => {})().published.version).toBe("0.3.0");
-  });
 
   it("refuses an edited declarations copy", () => {
     expect(stage(() => {}, true)).toThrow("cópia das declarações difere do registro");

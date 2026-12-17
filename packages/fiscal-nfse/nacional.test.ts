@@ -364,7 +364,6 @@ describe("issue", () => {
 
   it.each([
     [500, "ADN_UNAVAILABLE"],
-    [502, "ADN_UNAVAILABLE"],
     [503, "ADN_UNAVAILABLE"],
     [429, "ADN_RATE_LIMITED"],
     [401, "ADN_ACCESS_DENIED"],

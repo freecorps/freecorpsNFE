@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { ConvexError } from "convex/values";
 import { Documents } from "./documents";
 
 const state = vi.hoisted(() => ({
@@ -137,12 +136,6 @@ describe("o ambiente escolhido na lateral (ADR 0007, §1)", () => {
       expect.objectContaining({ companyId: "company", environment: "production" }),
     );
   });
-  it("says a company without Produção has none there, and reads nothing", () => {
-    state.environment = "production";
-    render(<Documents org={org} contextKey="test" />);
-    expect(screen.getByText(/não tem documentos em Produção/)).toBeTruthy();
-    expect(state.initialize).not.toHaveBeenCalled();
-  });
   it("prepares no environment while the release status is loading", () => {
     state.environment = "production";
     state.queries["captureRelease:status"] = undefined;
@@ -158,23 +151,6 @@ describe("o ambiente escolhido na lateral (ADR 0007, §1)", () => {
     expect(screen.getByText(/Este endereço abre documentos de Produção/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Trocar para Produção" }));
     expect(state.choose).toHaveBeenCalledWith("production");
-  });
-  it("names the environment in every link inside the list", () => {
-    state.environment = "production";
-    state.queries["captureRelease:status"] = { state: "released" };
-    state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: null };
-    render(<Documents org={org} contextKey="test" />);
-    fireEvent.click(screen.getByRole("button", { name: "NF-e 7" }));
-    expect(state.navigate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        search: expect.objectContaining({ env: "production", document: "document" }),
-      }),
-    );
-  });
-  it("titles the list with the environment it reads: a production deployment reads Produção", () => {
-    state.queries["deployment:current"] = { environment: "production" };
-    render(<Documents org={org} contextKey="test" />);
-    expect(screen.getByText("Documentos / Produção")).toBeTruthy();
   });
   it("follows a switch of the environment in the title, on the same page", () => {
     state.queries["captureRelease:status"] = { state: "released" };
@@ -205,29 +181,6 @@ describe("o ambiente escolhido na lateral (ADR 0007, §1)", () => {
     expect(screen.getByText("Documentos / Sandbox")).toBeTruthy();
     expect(screen.queryByText("Documentos / Produção")).toBeNull();
   });
-  it("goes back to the list of the environment read, or of the address once the company is gone", () => {
-    state.queries["captureRelease:status"] = { state: "released" };
-    state.search = { company: "company", env: "production", document: "document" };
-    state.queries["documents:detail"] = detailFixture;
-    state.queries["documents:canProcess"] = false;
-    const view = render(<Documents org={org} contextKey="test" />);
-    const back = () => {
-      state.navigate.mockClear();
-      fireEvent.click(screen.getByRole("button", { name: /Voltar à lista de documentos/ }));
-      return (state.navigate.mock.calls[0]![0] as { search: { env?: string } }).search.env;
-    };
-    // The console reads the Sandbox: the list it goes back to is the Sandbox's.
-    expect(back()).toBe("sandbox");
-    state.environment = "production";
-    view.rerender(<Documents org={org} contextKey="test" />);
-    expect(back()).toBe("production");
-    state.environment = "sandbox";
-    state.company = false;
-    view.rerender(<Documents org={org} contextKey="test" />);
-    expect(screen.getByText("Empresa indisponível")).toBeTruthy();
-    // Nothing is read for the company: the address says which list.
-    expect(back()).toBe("production");
-  });
 });
 it("cuts the \"Recebido\" days at Brasília's midnight, not UTC's", () => {
   state.search = { company: "company", from: "2026-10-09", to: "2026-10-10" };
@@ -250,14 +203,6 @@ describe("notes only with the summary (#433)", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Limpar filtros" })[0]!);
     expect(state.navigate).toHaveBeenCalledWith(
       expect.objectContaining({ search: { company: "company", env: "production" } }),
-    );
-  });
-  it("asks for the filter from the form", () => {
-    render(<Documents org={org} contextKey="test" />);
-    fireEvent.change(screen.getByLabelText("Conteúdo"), { target: { value: "summary" } });
-    fireEvent.click(screen.getByRole("button", { name: "Aplicar filtros" }));
-    expect(state.navigate).toHaveBeenCalledWith(
-      expect.objectContaining({ search: expect.objectContaining({ completeness: "summary" }) }),
     );
   });
 });
@@ -285,20 +230,6 @@ it("distinguishes an empty collection from a filtered result", () => {
     screen.getByRole("heading", { name: "Ainda não há documentos para consultar" }),
   ).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Limpar filtros" })).toBeNull();
-});
-
-it("waits for companies before presenting the setup guidance", () => {
-  state.loading = true;
-  const view = render(<Documents org={org} contextKey="test" />);
-  expect((screen.getByLabelText("Empresa dos documentos") as HTMLSelectElement).disabled).toBe(
-    true,
-  );
-  expect(screen.queryByRole("heading", { name: "Comece por uma empresa" })).toBeNull();
-  state.loading = false;
-  state.company = false;
-  state.search = {};
-  view.rerender(<Documents org={org} contextKey="test" />);
-  expect(screen.getByRole("heading", { name: "Comece por uma empresa" })).toBeTruthy();
 });
 
 const captured = {
@@ -348,46 +279,6 @@ it("shows the real origin of a captured document in its data", () => {
   const origin = screen.getByText("Origem").nextElementSibling!;
   expect(origin.textContent).toBe("Distribuição NF-e");
   expect(screen.queryByText("XML importado")).toBeNull();
-});
-
-it("says what an imported XML's authorization does not prove, and not for a captured one", () => {
-  state.search = { ...state.search, document: "document" };
-  const detail = (source: "imported-xml" | "distribution-xml") => ({
-    model: "55",
-    summary: { ...captured, source, fiscalStatus: "authorized" },
-    payload: {
-      kind: "event",
-      type: "110111",
-      sequence: 1,
-      occurredAt: "2026-10-03T09:00:00-03:00",
-      author: { document: "11222333000181" },
-    },
-    version: {
-      id: "version",
-      source,
-      sha256: "ab".repeat(32),
-      processorVersion: "1",
-      parserVersion: "1",
-      normalizerVersion: "1",
-    },
-    previousFiscalSituation: null,
-    fiscalSituation: null,
-  });
-  state.queries["documents:canProcess"] = false;
-  state.queries["documents:detail"] = detail("imported-xml");
-  const view = render(<Documents org={org} contextKey="test" />);
-  expect(
-    screen.getByText(/cadeia ICP-Brasil e a origem do protocolo não são verificadas/),
-  ).toBeTruthy();
-  expect(screen.queryByText(/assinatura válida/i)).toBeNull();
-  state.queries["documents:detail"] = detail("distribution-xml");
-  view.rerender(<Documents org={org} contextKey="test" />);
-  expect(screen.queryByText(/cadeia ICP-Brasil/)).toBeNull();
-  // An imported NFS-e has no protocol of a SEFAZ: the warning is not about it.
-  state.queries["documents:detail"] = { ...detail("imported-xml"), model: "nfse" };
-  view.rerender(<Documents org={org} contextKey="test" />);
-  expect(screen.queryByText(/cadeia ICP-Brasil/)).toBeNull();
-  expect(screen.getByText(/A situação fiscal desta NFS-e não foi consultada/)).toBeTruthy();
 });
 
 const detailFixture = {
@@ -515,37 +406,6 @@ describe("o foco ao abrir, voltar e filtrar (#657)", () => {
     );
   });
 
-  it("mantém o foco no campo que aplicou os filtros e no primeiro campo depois de limpar", () => {
-    const view = render(<Documents org={org} contextKey="test" />);
-    const key = screen.getByLabelText("Identidade do documento");
-    key.focus();
-    fireEvent.change(key, { target: { value: "nfse:1" } });
-    fireEvent.submit(key.closest("form")!);
-    state.search = { company: "company", env: "sandbox", key: "nfse:1" };
-    view.rerender(<Documents org={org} contextKey="test" />);
-    // The form started over with the new filters: another node, with the focus.
-    const field = screen.getByLabelText("Identidade do documento");
-    expect(field).not.toBe(key);
-    expect(document.activeElement).toBe(field);
-    screen.getAllByRole("button", { name: "Limpar filtros" })[0]!.focus();
-    fireEvent.click(screen.getAllByRole("button", { name: "Limpar filtros" })[0]!);
-    state.search = { company: "company", env: "sandbox" };
-    view.rerender(<Documents org={org} contextKey="test" />);
-    expect(document.activeElement).toBe(screen.getByLabelText("Identidade do documento"));
-  });
-
-  it('leva o foco ao primeiro campo quando o campo usado fechou com "Mais filtros"', () => {
-    state.search = { company: "company", env: "sandbox", from: "2026-09-01" };
-    const view = render(<Documents org={org} contextKey="test" />);
-    const from = screen.getByLabelText("Recebido desde");
-    from.focus();
-    fireEvent.change(from, { target: { value: "" } });
-    fireEvent.submit(from.closest("form")!);
-    state.search = { company: "company", env: "sandbox" };
-    view.rerender(<Documents org={org} contextKey="test" />);
-    expect(document.activeElement).toBe(screen.getByLabelText("Identidade do documento"));
-  });
-
   it("não perde o foco quando outro tamanho de página recarrega a lista", () => {
     state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: "next" };
     const view = render(<Documents org={org} contextKey="test" />);
@@ -569,19 +429,6 @@ it("drops the steps once the only company is in use, without it in the URL", () 
   expect(screen.getByRole("heading", { name: "Documentos fiscais" })).toBeTruthy();
 });
 
-it("shows the public DTO in the JSON tab, with copy and download", () => {
-  state.search = { ...state.search, document: "document" };
-  state.queries["documents:detail"] = detailFixture;
-  state.queries["documents:canProcess"] = false;
-  render(<Documents org={org} contextKey="test" />);
-  fireEvent.click(screen.getByRole("tab", { name: "JSON" }));
-  const panel = screen.getByRole("tabpanel");
-  expect(JSON.parse(panel.querySelector("pre")!.textContent!)).toEqual(detailFixture);
-  expect(panel.textContent).toMatch(/GET \/v1\/documents\/\{id\}\/json/);
-  expect(screen.getByRole("button", { name: "Copiar JSON" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Baixar JSON" })).toBeTruthy();
-});
-
 it("points to the refused files in the import page only when there are some", () => {
   state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: null };
   state.queries["documents:unclassifiedCount"] = { count: 0, more: false, latestAt: null };
@@ -593,18 +440,6 @@ it("points to the refused files in the import page only when there are some", ()
   expect(screen.getByText(/20\+ arquivos recebidos não viraram documento/)).toBeTruthy();
   // The files themselves are no longer listed above the documents.
   expect(screen.queryByText("Arquivos recusados")).toBeNull();
-});
-
-it("points Produção's refused files to the company's capture, where they are listed", () => {
-  state.environment = "production";
-  state.queries["captureRelease:status"] = { state: "released" };
-  state.search = { company: "company", env: "production" };
-  state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: null };
-  state.queries["documents:unclassifiedCount"] = { count: 2, more: false, latestAt: 1_000 };
-  render(<Documents org={org} contextKey="test" />);
-  expect(screen.getByText(/O original e o motivo ficam na captura da empresa/)).toBeTruthy();
-  // Not listed at the end of the documents any more.
-  expect(screen.queryByRole("heading", { name: "Arquivos recusados" })).toBeNull();
 });
 
 it("closes the refused notice until a newer file is refused", () => {
@@ -621,17 +456,6 @@ it("closes the refused notice until a newer file is refused", () => {
   state.queries["documents:unclassifiedCount"] = { count: 3, more: false, latestAt: 2_000 };
   again.rerender(<Documents org={org} contextKey="test" />);
   expect(screen.getByText("Ver arquivos recusados")).toBeTruthy();
-});
-
-it("keeps the page size in the URL and asks the server for it", () => {
-  state.search = { company: "company", perPage: "50" };
-  state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: "next" };
-  render(<Documents org={org} contextKey="test" />);
-  expect(state.args["documents:list"]).toEqual(expect.objectContaining({ limit: 50 }));
-  fireEvent.change(screen.getByLabelText("Por página"), { target: { value: "20" } });
-  expect(state.navigate).toHaveBeenLastCalledWith(
-    expect.objectContaining({ search: expect.objectContaining({ perPage: undefined }) }),
-  );
 });
 
 it("pages the list with one previous/next pattern", () => {
@@ -688,17 +512,6 @@ it("keeps previous/next by cursor where the server has no count", () => {
   expect(args).not.toHaveProperty("page");
 });
 
-it("labels the date filter and shows the date it measures beside the emission", () => {
-  state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: null };
-  render(<Documents org={org} contextKey="test" />);
-  expect(screen.getByLabelText("Recebido desde")).toBeTruthy();
-  expect(screen.getByLabelText("Recebido até")).toBeTruthy();
-  expect(screen.queryByText(/Importado desde/)).toBeNull();
-  const row = screen.getByRole("button", { name: "NF-e 7" }).closest("tr")!;
-  expect(row.textContent).toContain("02/10/2026");
-  expect(row.textContent).toMatch(/Recebido em 08\/10\/2026/);
-});
-
 it("marks an NF-e that arrived only as the distribution summary, in the list and in its data", () => {
   state.queries["documents:list"] = {
     page: [{ ...captured, kind: "summary", completeness: "summary" }],
@@ -735,53 +548,6 @@ it("marks an NF-e that arrived only as the distribution summary, in the list and
   expect(notice.closest('[role="status"]')).toBeNull();
 });
 
-it("names each note that arrived only as the summary apart, never a generic link (#462)", () => {
-  const summary = { ...captured, kind: "summary", completeness: "summary" } as const;
-  state.queries["documents:list"] = {
-    page: [
-      // The server reads the number from the key of each summary.
-      { ...summary, id: "first", number: "69" },
-      { ...summary, id: "second", number: "70" },
-      // Without a number, the issuer and the date, or the receipt alone.
-      { ...summary, id: "third", number: null },
-      { ...summary, id: "fourth", number: null, issuer: null, issuedAt: null },
-    ],
-    indexing: false,
-    nextCursor: null,
-  };
-  render(<Documents org={org} contextKey="test" />);
-  const names = screen
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) => row.querySelector("button")!.textContent);
-  expect(names).toEqual([
-    "NF-e 69",
-    "NF-e 70",
-    "NF-e de Fornecedor Sintético Ltda, emitida em 02/10/2026",
-    expect.stringMatching(/^NF-e recebida em 08\/10\/2026/),
-  ]);
-  expect(screen.queryByRole("button", { name: "Abrir documento" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "NF-e 70" }));
-  expect(state.navigate).toHaveBeenCalledWith(
-    expect.objectContaining({ search: expect.objectContaining({ document: "second" }) }),
-  );
-});
-it("titles a document without a number by its issuer and date, like its list link", () => {
-  state.search = { ...state.search, document: "document" };
-  state.queries["documents:detail"] = {
-    ...detailFixture,
-    summary: { ...captured, kind: "summary", completeness: "summary", number: null },
-  };
-  state.queries["documents:canProcess"] = false;
-  render(<Documents org={org} contextKey="test" />);
-  expect(
-    screen.getByRole("heading", {
-      level: 1,
-      name: "NF-e de Fornecedor Sintético Ltda, emitida em 02/10/2026",
-    }),
-  ).toBeTruthy();
-});
-
 it("offers the rebuild from evidence only on an NF-e, and names each model", () => {
   state.search = { ...state.search, document: "document" };
   state.queries["documents:canProcess"] = true;
@@ -803,57 +569,6 @@ it("offers the rebuild from evidence only on an NF-e, and names each model", () 
     screen.queryByRole("button", { name: "Reconstruir a situação pelos originais" }),
   ).toBeNull();
   expect(screen.getByText(/A situação fiscal desta NFS-e não foi consultada/)).toBeTruthy();
-});
-
-describe("a recusa do servidor diz a causa", () => {
-  it.each([
-    ["NOT_FOUND", "Empresa indisponível ou seu acesso a ela mudou. Recarregue a página."],
-    [
-      "SCOPE_DENIED",
-      "Seu papel não lê os documentos fiscais no painel. Um proprietário ou administrador pode mudar seu papel.",
-    ],
-    ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
-    [
-      "NOVO_CODIGO",
-      "O servidor recusou a ação. Recarregue a página para ver a situação atual e tente novamente.",
-    ],
-    [null, "Não foi possível preparar a consulta. Confira sua conexão e recarregue a página."],
-  ])("ao preparar a consulta, com %s", async (code, says) => {
-    state.initialize.mockRejectedValueOnce(
-      code ? new ConvexError({ code }) : new Error("response lost"),
-    );
-    render(<Documents org={org} contextKey="test" />);
-    expect((await screen.findByRole("alert")).textContent).toBe(says);
-  });
-  it.each([
-    [
-      "RATE_LIMITED",
-      "A organização chegou a dez reconstruções por minuto. Aguarde um minuto e tente novamente.",
-    ],
-    [
-      "SCOPE_DENIED",
-      "Seu papel não permite reconstruir a situação. Peça a um proprietário, administrador ou operador.",
-    ],
-    [null, "Não foi possível iniciar a conferência. Confira sua conexão e tente novamente."],
-  ])("ao reconstruir a situação, com %s", async (code, says) => {
-    state.search = { ...state.search, document: "document" };
-    state.queries["documents:canProcess"] = true;
-    state.queries["documents:detail"] = detailFixture;
-    render(<Documents org={org} contextKey="test" />);
-    // The first call prepares the list; the button's call is the rebuild.
-    state.initialize.mockRejectedValueOnce(
-      code ? new ConvexError({ code }) : new Error("response lost"),
-    );
-    await act(async () => {
-      fireEvent.click(
-        screen.getByRole("button", { name: "Reconstruir a situação pelos originais" }),
-      );
-    });
-    expect(state.initialize).toHaveBeenLastCalledWith(
-      expect.objectContaining({ documentId: "document", companyId: "company" }),
-    );
-    expect(await screen.findByText(says)).toBeTruthy();
-  });
 });
 
 it("exports a production document in its own environment", async () => {

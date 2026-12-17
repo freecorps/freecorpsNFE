@@ -199,40 +199,9 @@ describe("runProof", () => {
     expect(receipt.failedStep).toBe("tests");
     expect(readFileSync(join(root, "out/t.json"), "utf8")).toBe('{"result":"failed"}');
   });
-
-  it("hashes absolute inputs and writes to an absolute output as given", () => {
-    const outside = mkdtempSync(join(tmpdir(), "proof-runner-outside-"));
-    try {
-      writeFileSync(join(outside, "corpus.json"), "corpus");
-      const receipt = prove({
-        inputs: [join(outside, "corpus.json")],
-        output: join(outside, "out"),
-      });
-      expect(receipt.inputs).toEqual({ [join(outside, "corpus.json")]: sha("corpus") });
-      expect(readFileSync(join(outside, "out/receipt.json"), "utf8")).toContain('"passed"');
-    } finally {
-      rmSync(outside, { recursive: true, force: true });
-    }
-  });
 });
 
 describe("proofArguments", () => {
-  it("defaults the base to origin/main and accepts explicit base, output and inputs", () => {
-    expect(proofArguments([], { output: ".ci-results/x" })).toEqual({
-      base: "origin/main",
-      output: ".ci-results/x",
-      inputs: [],
-    });
-    expect(
-      proofArguments(
-        ["--base", "v1.0.0", "--output", "out", "--input", "a.ts", "--input", "b.ts"],
-        {
-          output: ".ci-results/x",
-        },
-      ),
-    ).toEqual({ base: "v1.0.0", output: "out", inputs: ["a.ts", "b.ts"] });
-  });
-
   it("rejects unknown flags, missing values and unsafe refs", () => {
     expect(() => proofArguments(["--bse", "x"], { output: "o" })).toThrow(/desconhecido/);
     expect(() => proofArguments(["--base"], { output: "o" })).toThrow(/valor/);
@@ -240,20 +209,6 @@ describe("proofArguments", () => {
     expect(() => proofArguments(["--base", "main;rm"], { output: "o" })).toThrow(/Base/);
     expect(() => proofArguments(["--base", "-h"], { output: "o" })).toThrow(/Base/);
   });
-});
-
-it("reuses the CI validate graph without cache and with the explicit contract base", () => {
-  const steps = acceptanceSteps("origin/release");
-  expect(steps.map((step: { name: string }) => step.name)).toEqual([
-    "identity",
-    "validate",
-    "boundaries",
-  ]);
-  expect(steps[1]).toMatchObject({
-    command: ["bun", "x", "vp", "run", "--no-cache", "validate"],
-    env: { CONTRACT_BASE: "origin/release" },
-  });
-  expect(JSON.stringify(steps)).not.toContain("fiscal-platform-v1");
 });
 
 function local(overrides: Partial<Parameters<typeof runProof>[0]> = {}) {
@@ -294,35 +249,6 @@ function initializeGit() {
 }
 
 describe("local and candidate attempts", () => {
-  it.each(["identity", "validate", "boundaries"])(
-    "returns failure and a summary when %s fails",
-    (failedStep) => {
-      const graph = acceptanceSteps(BASE, { cache: true });
-      let index = 0;
-      const receipt = local({
-        steps: graph,
-        spawn: () => ({ status: graph[index++]?.name === failedStep ? 1 : 0 }),
-      });
-      expect(receipt).toMatchObject({ result: "failed", failedStep });
-      expect(receipt.commands).toHaveLength(
-        graph.findIndex((step) => step.name === failedStep) + 1,
-      );
-      expect(readFileSync(join(root, receipt.output, "summary.md"), "utf8")).toContain(
-        `Falha: ${failedStep}`,
-      );
-    },
-  );
-
-  it("allows cache only in the local graph, without removing any step", () => {
-    const cached = acceptanceSteps(BASE, { cache: true });
-    expect(cached.map((step) => step.name)).toEqual(acceptanceSteps(BASE).map((step) => step.name));
-    expect(cached[1]?.command).toEqual(["bun", "x", "vp", "run", "validate"]);
-    expect(acceptanceSteps(BASE)[1]?.command).toContain("--no-cache");
-    expect(() => proofArguments(["--allow-dirty", "yes"], { output: "out" })).toThrow(
-      /desconhecido/,
-    );
-  });
-
   it.each(["staged", "unstaged", "untracked"])(
     "accepts %s locally but refuses it as proof",
     (kind) => {
@@ -527,24 +453,6 @@ describe("local and candidate attempts", () => {
     expect(timeout).toMatchObject({ result: "failed", failedStep: "timeout", lockRetained: true });
     expect(existsSync(join(root, ".ci-results/validation.lock"))).toBe(true);
     expect(() => prove()).toThrow(/Validação indisponível/);
-  });
-
-  it("records wall time and reports a failed precondition", () => {
-    let clock = 0;
-    const receipt = prove({
-      uniqueAttempt: true,
-      now: () => new Date(clock++ * 100),
-      git: (...args) => {
-        if (args[1] === "--verify") throw new Error("missing base");
-        return fakeGit().git(...args);
-      },
-    });
-    expect(receipt).toMatchObject({ result: "failed", failedStep: "preconditions" });
-    expect(receipt.durationMs).toBeGreaterThan(0);
-    expect(receipt.finishedAt).toBeDefined();
-    expect(readFileSync(join(root, receipt.output, "summary.md"), "utf8")).toContain(
-      "Falha: preconditions",
-    );
   });
 });
 

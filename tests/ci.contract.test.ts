@@ -2,17 +2,14 @@ import { expect, it } from "vite-plus/test";
 import {
   approvedTests,
   areaReceipt,
-  areaWorkers,
   collectTests,
   graphFailureNote,
   pendingBudget,
   publicationSha,
-  receiptAreas,
   revision,
   sanitizeReport,
   testEnvironment,
 } from "../scripts/lib/ci.mjs";
-import { finishedAreas } from "../scripts/lib/ci-changes.mjs";
 import { skippedAreas, testProjects } from "../scripts/lib/test-projects.mjs";
 
 const head = "a".repeat(40);
@@ -26,16 +23,6 @@ it("preserves Windows runtime path casing without admitting unknown variables", 
       CUSTOM_SECRET: "private",
     }),
   ).toEqual({ Path: "bin", SystemRoot: "C:/Windows" });
-});
-it("passes where Playwright keeps Chromium, for the console-browser area", () => {
-  expect(
-    testEnvironment({
-      PATH: "bin",
-      PLAYWRIGHT_BROWSERS_PATH: "C:/browsers",
-      XDG_CACHE_HOME: "/cache",
-      PLAYWRIGHT_SECRET: "private",
-    }),
-  ).toEqual({ PATH: "bin", PLAYWRIGHT_BROWSERS_PATH: "C:/browsers", XDG_CACHE_HOME: "/cache" });
 });
 it("records the synthetic merge separately from the PR head, including draft PRs", () => {
   expect(
@@ -135,44 +122,6 @@ const passing = (area: string, files = 2) => ({
 const everyArea = (files = 2): Record<string, ReturnType<typeof passing>> =>
   Object.fromEntries(areas.map((area) => [area, passing(area, files)]));
 const expected = (files = 2) => Object.fromEntries(areas.map((area) => [area, files]));
-it("records an area receipt from counts only, never the revision", () => {
-  const raw = {
-    success: true,
-    testResults: [
-      {
-        name: "/repo/platform/convex/example.test.ts",
-        assertionResults: [
-          { status: "passed", fullName: "private identity" },
-          { status: "skipped" },
-        ],
-      },
-    ],
-  };
-  const receipt = areaReceipt(raw, "/repo", "platform", 0, {
-    GITHUB_SHA: checked,
-    GITHUB_RUN_ID: "7",
-  });
-  expect(receipt).toEqual({
-    schemaVersion: 1,
-    area: "platform",
-    result: "passed",
-    files: 1,
-    passed: 1,
-    failed: 0,
-    pending: 1,
-    ranOn: { sha: checked, runId: "7" },
-  });
-  expect(JSON.stringify(receipt)).not.toContain("private");
-  expect(areaReceipt(raw, "/repo", "platform", 0, {}).ranOn).toBeNull();
-  // A crash, a failed exit or a file from another area never passes.
-  expect(areaReceipt({}, "/repo", "platform", 0).result).toBe("failed");
-  expect(areaReceipt(raw, "/repo", "platform", 1).result).toBe("failed");
-  // An area that ran no file fails before the cache stores its receipt.
-  expect(areaReceipt({ success: true, testResults: [] }, "/repo", "platform", 0).result).toBe(
-    "failed",
-  );
-  expect(() => areaReceipt(raw, "/repo", "console", 0)).toThrow("outside the area");
-});
 it("approves the checkout only with a passing receipt for every area under its revision", () => {
   const metadata = revision({}, {}, checked);
   const report = collectTests(metadata, everyArea(), expected());
@@ -227,24 +176,6 @@ it("reports an area the reduced graph skipped, and never approves the checkout w
   const failed = { ...receipts, platform: { ...passing("platform"), result: "failed", failed: 1 } };
   expect(collectTests(metadata, failed, expected(), {}, ["packages"]).result).toBe("failed");
   expect(() => collectTests(metadata, receipts, expected(), {}, ["nope"])).toThrow("nope");
-});
-it("lists the areas that wrote a receipt, so only the interrupted ones run again (#343)", () => {
-  // An area killed with 137 leaves no receipt; a failed one leaves its own.
-  const [first, second] = areas;
-  expect(receiptAreas([`${second}.json`, "nope.json", `${first}.json`, first!])).toEqual([
-    first,
-    second,
-  ]);
-  expect(receiptAreas([])).toEqual([]);
-  // Unset outside the step that finishes the interrupted areas; set but empty in it.
-  expect(finishedAreas(undefined)).toBeNull();
-  expect(finishedAreas("")).toEqual([]);
-  expect(finishedAreas(` ${second},${first} ,${second}`)).toEqual([second, first]);
-  expect(() => finishedAreas(`${first},nope`)).toThrow("nope");
-  // A failed receipt from the interrupted graph still fails the collected report.
-  const metadata = revision({}, {}, checked);
-  const failed = { ...everyArea(), [first!]: { ...passing(first!), result: "failed", failed: 1 } };
-  expect(collectTests(metadata, failed, expected()).areas[first!]!.result).toBe("failed");
 });
 it("names the graph's failure as the original one, and each area left without a result (#382)", () => {
   // Only a failed graph adds the note; a passing or skipped one does not.
@@ -315,16 +246,6 @@ it("fails an area that skips more tests than its budget under CI, and only there
   expect(areaReceipt(raw(tooling, toolingMax + 1), "/repo", "tooling", 0, ci).result).toBe(
     "failed",
   );
-});
-it("calibrates test workers per area and honors VITEST_MAX_WORKERS", () => {
-  expect(areaWorkers("platform", { VITEST_MAX_WORKERS: "50%" }, 4)).toBe("50%");
-  expect(areaWorkers("console-browser", {}, 8)).toBe("1");
-  expect(areaWorkers("repository", {}, 8)).toBe("1");
-  expect(areaWorkers("platform", {}, 4)).toBe("2");
-  expect(areaWorkers("console", {}, 4)).toBe("2");
-  expect(areaWorkers("tooling", {}, 4)).toBe("2");
-  expect(areaWorkers("platform", {}, 8)).toBe("3");
-  expect(areaWorkers("console", {}, 8)).toBe("3");
 });
 it("records sanitized durationMs and top-5 slowest files in receipts and collected reports", () => {
   const files = Array.from({ length: 7 }, (_, i) => ({

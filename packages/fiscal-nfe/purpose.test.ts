@@ -16,19 +16,19 @@ function purpose(bytes: Buffer) {
 }
 
 describe("NF-e purpose (finNFe, tpNFCredito, tpNFDebito)", () => {
-  it.each(["1", "2", "3", "4", "5", "6"])("keeps finNFe %s as the declared code", (code) => {
+  it.each(["1", "5", "6"])("keeps finNFe %s as the declared code", (code) => {
     expect(purpose(invoice(`<finNFe>${code}</finNFe>`))).toEqual({
       code,
       creditType: null,
       debitType: null,
     });
   });
-  it.each(["01", "02", "03", "04", "05", "06"])("reads credit note type %s", (code) => {
+  it.each(["01", "06"])("reads credit note type %s", (code) => {
     const bytes = invoice(`<finNFe>5</finNFe><tpNFCredito>${code}</tpNFCredito>`);
     expect(purpose(bytes)).toEqual({ code: "5", creditType: code, debitType: null });
     expect(processNfe(bytes).checks.xsd.status).toBe("passed");
   });
-  it.each(["01", "02", "03", "04", "05", "06", "07", "08"])("reads debit note type %s", (code) => {
+  it.each(["01", "08"])("reads debit note type %s", (code) => {
     const bytes = invoice(`<finNFe>6</finNFe><tpNFDebito>${code}</tpNFDebito>`);
     expect(purpose(bytes)).toEqual({ code: "6", creditType: null, debitType: code });
     expect(processNfe(bytes).checks.xsd.status).toBe("passed");

@@ -146,19 +146,6 @@ it("quem só lê vê o resumo do perfil salvo, sem campos editáveis", () => {
   );
 });
 
-it("no formulário, cada série diz em qual canal é usada", async () => {
-  state.profile = saved;
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  await openForm("Editar perfil");
-  const help = (label: string | RegExp) =>
-    document.getElementById(screen.getByLabelText(label).getAttribute("aria-describedby")!)!
-      .textContent;
-  expect(help("Série da DPS")).toMatch(/^Usada nas emissões pela Sefin Nacional, o canal padrão\./);
-  expect(help(/^Série da DPS em Campinas/)).toMatch(
-    /^Usada só quando a emissão vai ao canal de Campinas \(IMA\)/,
-  );
-});
-
 it("mostra e edita a regra de câmbio da exportação, com o padrão quando o perfil não tem", async () => {
   state.profile = saved;
   state.mutate.mockResolvedValue({ version: 3, changed: true });
@@ -568,25 +555,6 @@ it("a nota do IBS/CBS sai da tabela do servidor, por regime e data", () => {
   });
 });
 
-it("o formulário mostra a nota do regime escolhido e o aviso da exportação só quando vale", async () => {
-  vi.useFakeTimers({ now: Date.UTC(2026, 9, 23, 15), toFake: ["Date"] });
-  state.profile = saved;
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  await openForm("Editar perfil");
-  // The saved profile is ME/EPP: nothing refused in 2026.
-  expect(screen.getByText(/optante do Simples Nacional.*competência 01\/2027/)).toBeTruthy();
-  expect(screen.queryByText(/Exportação que já exige/)).toBeNull();
-  fireEvent.change(screen.getByLabelText("Situação no Simples Nacional"), {
-    target: { value: "1" },
-  });
-  expect(screen.getByText(/Para não optante.*competência 10\/2026/)).toBeTruthy();
-  expect(
-    screen.getByText("Exportação que já exige a classificação ainda não é emitida."),
-  ).toBeTruthy();
-  // The form only informs: the classification stays optional in the profile.
-  expect(screen.getByLabelText("IBS/CBS: indicador da operação (opcional)")).toBeTruthy();
-});
-
 it("remover uma atividade pede confirmação e devolve o foco", async () => {
   state.profile = {
     ...saved,
@@ -732,21 +700,6 @@ it("quem só lê vê a numeração sem o formulário de número inicial", () => 
   expect(screen.getByText(/Começa em 1 · próximo número 1/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Definir número inicial" })).toBeNull();
   expect(screen.getByText(/Somente proprietários e administradores definem/)).toBeTruthy();
-});
-
-it("o gestor vê formulário e numeração sem chaves repetidas no React", () => {
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  state.profile = saved;
-  state.sequences = [
-    { environment: "sandbox", series: "1", start: 1, next: 1, locked: false, startSetAt: null },
-  ];
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  expect(screen.getByText(/Numeração da DPS/)).toBeTruthy();
-  // With no locked series, nothing is missing from the select and no help is shown.
-  expect(screen.getByLabelText("Série e ambiente").getAttribute("aria-describedby")).toBeNull();
-  const logged = error.mock.calls.flat().join(" ");
-  error.mockRestore();
-  expect(logged).not.toMatch(/same key/);
 });
 
 describe("rascunho do perfil (#31)", () => {

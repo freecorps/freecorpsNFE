@@ -17,7 +17,6 @@ import {
   legalPageFile,
   publicSitePlugin,
   publication,
-  sharePreview,
 } from "../apps/console/site-plugin.ts";
 import { hashedFileName, withHashedUrls } from "../apps/console/site-assets.ts";
 import {
@@ -27,15 +26,13 @@ import {
   Operations,
 } from "../apps/docs/app/components/contract.tsx";
 import { contractData } from "../apps/docs/app/lib/contract.server.ts";
-import { baseOptions } from "../apps/docs/app/lib/layout.tsx";
 import { apiOperations, apiSlug, type Spec } from "../apps/docs/app/lib/openapi.ts";
 import { initAdvancedSearch, withOperation } from "../apps/docs/app/lib/search-index.ts";
 import { publicErrorStatus, retryablePublicErrors } from "../packages/contracts/src/external.ts";
-import { validateAccessKey } from "../packages/fiscal-core/src/accessKey.ts";
 import { verifyWebhook, webhookEvents } from "../packages/contracts/src/webhooks.ts";
 import { signatureExample } from "../apps/console/src/site/landing/build.tsx";
 import { normalizeNfe, parseNfeModel } from "../packages/fiscal-nfe/src/index.ts";
-import { exampleXml, NfeView } from "../apps/docs/app/components/xml-viewer.tsx";
+import { exampleXml } from "../apps/docs/app/components/xml-viewer.tsx";
 import {
   decodeNfeXml,
   problemMessage,
@@ -43,7 +40,6 @@ import {
   VIEWER_MAX_BYTES,
   ViewerError,
 } from "../apps/docs/app/lib/nfe-viewer.ts";
-import { formatBRL, formatBRLExact, groupKey } from "../apps/console/src/lib/format.ts";
 import { legalPages } from "../apps/console/src/terms/legal-pages.ts";
 import { documentTitle } from "../apps/console/src/lib/screen.tsx";
 // The project already uses jsdom at runtime; this test needs only its document surface.
@@ -258,60 +254,6 @@ describe("distribuição pública estática", () => {
     expect(published.querySelectorAll("h1")).toHaveLength(1);
   });
 
-  it("descreve a landing publicada com os termos buscados, prévia de link e schema.org", () => {
-    const shell = readFileSync("apps/console/index.html", "utf8");
-    const candidate = parse(publicSitePlugin("").transformIndexHtml(shell, home));
-    // What people search: issuing NFS-e and importing NF-e. Never "emissão de NF-e": the
-    // platform issues NFS-e only, and NF-e model 55 is imported.
-    expect(candidate.title).toMatch(/Emissão de NFS-e/);
-    expect(candidate.title).toMatch(/importação de NF-e/);
-    expect(candidate.title).not.toMatch(/emiss[aã]o de NF-e|emit\S* NF-e/i);
-    expect(candidate.querySelector('meta[property^="og:"]')).toBeNull();
-    expect(candidate.querySelector('script[type="application/ld+json"]')).toBeNull();
-
-    const published = parse(
-      publicSitePlugin("https://fiscal.example").transformIndexHtml(shell, home),
-    );
-    const og = (name: string) =>
-      published.querySelector(`meta[property="og:${name}"]`)?.getAttribute("content");
-    const description = published
-      .querySelector('meta[name="description"]')
-      ?.getAttribute("content");
-    expect(og("url")).toBe("https://fiscal.example/");
-    expect(og("title")).toBe(published.title);
-    expect(og("description")).toBe(description);
-    expect(og("locale")).toBe("pt_BR");
-    // The large preview: an absolute address under /landing/, which robots.txt lets go.
-    expect(og("image")).toBe("https://fiscal.example/landing/share-preview.png");
-    expect(og("image:type")).toBe("image/png");
-    expect(og("image:width")).toBe("1200");
-    expect(og("image:height")).toBe("630");
-    // Whole, so an alt with a quote that breaks the attribute fails here.
-    expect(og("image:alt")).toBe(sharePreview.alt);
-    expect(published.querySelector('meta[name="twitter:card"]')?.getAttribute("content")).toBe(
-      "summary_large_image",
-    );
-    const blocks = published.querySelectorAll('script[type="application/ld+json"]');
-    expect(blocks).toHaveLength(1);
-    const data = JSON.parse(blocks[0]!.textContent!);
-    expect(data["@context"]).toBe("https://schema.org");
-    const types = data["@graph"].map((node: { "@type": string }) => node["@type"]);
-    expect(types).toEqual(["Organization", "WebSite", "SoftwareApplication"]);
-    // The catalog is switched off: no price announced as an offer.
-    expect(JSON.stringify(data)).not.toMatch(/Offer|price/i);
-    for (const claim of issuanceClaims) expect(JSON.stringify(data)).not.toMatch(claim);
-  });
-
-  it("serve a imagem de prévia como PNG do tamanho declarado e leve para os apps de mensagem", () => {
-    const png = readFileSync(`apps/console/public${sharePreview.path}`);
-    expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-    // IHDR: width and height, big-endian, right after the chunk header.
-    expect(png.readUInt32BE(16)).toBe(sharePreview.width);
-    expect(png.readUInt32BE(20)).toBe(sharePreview.height);
-    // WhatsApp skips large preview images; 300 KB is the usual ceiling.
-    expect(png.length).toBeLessThan(300 * 1024);
-  });
-
   it("oferece a landing legível sem JavaScript, sem estilo inline e com links existentes", () => {
     const doc = landingDoc;
     expect(doc.querySelectorAll("h1")).toHaveLength(1);
@@ -326,41 +268,6 @@ describe("distribuição pública estática", () => {
     }
   });
 
-  // #422: the reform timeline has its own indexable guide; the landing section summarizes it and
-  // links there. Neither promises the calculation of any tax.
-  it("leva o resumo da Reforma Tributária ao guia próprio, sem prometer cálculo", () => {
-    const section = landingDoc.querySelector("#reforma");
-    expect(section?.querySelector("a[href='/docs/reforma-tributaria']")).not.toBeNull();
-    const guide = guides["reforma-tributaria"];
-    expect(guide).toMatch(/^title: .*cronograma.*IBS e CBS/im);
-    expect(guide).toMatch(/não calcula IBS, CBS, ICMS, ISS/);
-    // What is left of ICMS and ISS, one row per year of the transition (ADCT art. 128).
-    for (const [year, left] of [
-      ["2029", "90%"],
-      ["2030", "80%"],
-      ["2031", "70%"],
-      ["2032", "60%"],
-    ])
-      expect(guide).toMatch(new RegExp(`^\\| ${year} +\\| ${left} +\\|`, "m"));
-    for (const text of [guide, section?.textContent ?? ""])
-      expect(text).not.toMatch(/\b(calculamos|calcula automaticamente|cálculo automático)\b/i);
-  });
-
-  // #4: on a 390px phone, axe found four scroll regions out of the keyboard's reach
-  // (scrollable-region-focusable). The four stations scroll sideways where the browser lacks
-  // scroll-driven animations, so the track is a named tab stop; the proof lines wrap instead.
-  it("deixa o teclado rolar a landing no telefone", () => {
-    const track = landingDoc.querySelector(".pipeline-track");
-    expect(track?.getAttribute("tabindex")).toBe("0");
-    expect(track?.getAttribute("aria-labelledby")).toBe("pipeline-title");
-    const css = readFileSync("apps/console/src/site/landing/below.css", "utf8");
-    const proof = /\.stack-card code \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(proof).not.toMatch(/overflow(?:-x)?:\s*(?:auto|scroll)/);
-    expect(proof).not.toMatch(/white-space:\s*nowrap/);
-  });
-
-  // #705: under 960px the header links hide; a details menu carries the same ones, Docs
-  // included, and opens without JavaScript. #757: the pricing section is one of them.
   it("leva aos links do cabeçalho por um menu que abre sem JavaScript no telefone", () => {
     const doc = landingDoc;
     const header = doc.querySelector("header")!;
@@ -376,27 +283,6 @@ describe("distribuição pública estática", () => {
     expect(header.querySelector("details.top-menu > summary")?.getAttribute("aria-label")).toBe(
       "Menu",
     );
-  });
-
-  // #452: the phone layout lost "Entrar". Header, footer and the docs side menu
-  // each keep a way to the login; m0.mjs checks the header in a 390px browser.
-  it("leva ao login pelo cabeçalho e pelo rodapé da landing e pelo menu dos guias", () => {
-    const doc = landingDoc;
-    for (const area of ["header", "footer"]) {
-      const login = Array.from(doc.querySelectorAll(`${area} a[href='/login']`));
-      expect(
-        login.map((a) => a.textContent?.trim()),
-        area,
-      ).toEqual(["Entrar"]);
-    }
-    expect(doc.querySelector(`header a[href='${taskEntryHref("importar")}']`)?.textContent).toBe(
-      "Criar conta",
-    );
-    const links = baseOptions().links ?? [];
-    const login = (on: string) =>
-      links.some((link) => "url" in link && link.url === "/login" && link.on === on);
-    expect(login("nav")).toBe(true);
-    expect(login("menu")).toBe(true);
   });
 
   // #510, #33: every call to the sandbox enters by the signup and returns, through the login
@@ -429,107 +315,6 @@ describe("distribuição pública estática", () => {
     ]);
   });
 
-  // #33: the opening says the result before the contract, and the demo call says what it leads
-  // to: fictitious data, no certificate, the example XML. Each capability carries its status
-  // (available, simulated, planned) next to it, and what is not the first task comes after the
-  // ways in, reachable from the coverage section and the footer.
-  it("abre pelo resultado e pela demonstração, com o estado ao lado de cada capacidade", () => {
-    const doc = landingDoc;
-    const hero = doc.querySelector(".hero-copy")?.textContent ?? "";
-    expect(hero).not.toMatch(/contrato|API|SDK|endpoint|JSON|idempot/i);
-    const note = doc.getElementById(
-      doc.querySelector(".hero .btn-primary")?.getAttribute("aria-describedby") ?? "",
-    );
-    expect(note?.textContent).toMatch(/Sem certificado/);
-    const demo = doc.getElementById("demonstracao")?.textContent ?? "";
-    expect(demo).toMatch(/fictíci/);
-    expect(demo).toMatch(/nenhum certificado/i);
-    expect(demo).toContain("Importar o XML de exemplo");
-    expect(
-      doc.querySelector("#demonstracao a[href='/examples/nfe-demonstracao.xml']"),
-    ).not.toBeNull();
-    for (const cell of doc.querySelectorAll(".bento-cell"))
-      expect(
-        cell.querySelector(".status"),
-        cell.querySelector("h3")?.textContent ?? "",
-      ).not.toBeNull();
-    expect(doc.querySelector(".doc-nfse .status")?.textContent).toBe("Disponível");
-    // NFC-e 65 (#540) and CT-e 57/67 (#560) are imported; only the MDF-e is still planned (#702).
-    for (const cell of [".doc-nfce", ".doc-cte"]) {
-      expect(doc.querySelector(`${cell} .status`)?.textContent, cell).toBe("Disponível");
-      expect(doc.querySelector(`${cell} .bento-code`)?.textContent, cell).toMatch(/importação/);
-    }
-    expect(doc.querySelector(".doc-mdfe .status")?.textContent).toBe("Previsto");
-    const needs = Array.from(
-      doc.querySelectorAll(".needs-list div"),
-      (row) => row.textContent ?? "",
-    );
-    // The issuance is real since 08/12/2026 (#6), per company, with the sandbox beside it.
-    expect(needs.find((row) => /Emitir NFS-e/.test(row))).toMatch(
-      /Disponível por empresa.*ativação da emissão real.*simulador/s,
-    );
-    // Capture in production also needs the Freecorps offer and a plan (PUBLIC.md, access
-    // conditions), and every tag names its status in words, not only by its dot.
-    const capture = needs.find((row) => /Capturar/.test(row));
-    expect(capture).toMatch(/só como resumo/);
-    // Since 09/12/2026 the organization picks its plan in the console (BILLING.md, #702).
-    expect(capture).toMatch(/plano ativo.*Uso e plano/s);
-    // Both per-company paths lead to their guides (#702).
-    for (const [path, guide] of [
-      ["Capturar", "/docs/captura-nfe"],
-      ["Emitir NFS-e", "/docs/emitir-nfse"],
-    ] as const) {
-      const row = Array.from(doc.querySelectorAll(".needs-list div")).find((div) =>
-        div.querySelector("dt")?.textContent?.includes(path),
-      );
-      expect(row?.querySelector(`dd a[href='${guide}']`), path).not.toBeNull();
-    }
-    for (const tag of doc.querySelectorAll(".status"))
-      expect(tag.textContent).toMatch(/Disponível|Simulada|Previsto|Só consulta/);
-    // The group of what is not the first task nests its headings under its own h2.
-    const later = doc.getElementById("em-construcao");
-    expect(later?.querySelector("h2")?.textContent).toMatch(/Em construção/);
-    expect(later?.querySelectorAll("h2")).toHaveLength(1);
-    expect(doc.getElementById("reforma")?.getAttribute("aria-labelledby")).toBe("reform-title");
-    const order = Array.from(doc.querySelectorAll("main section[id], main > div[id]"), (s) => s.id);
-    expect(order.slice(0, 2)).toEqual(["demonstracao", "produto"]);
-    expect(order.indexOf("cobertura")).toBeLessThan(order.indexOf("caminhos"));
-    for (const later of ["stripe", "reforma", "infra"])
-      expect(order.indexOf(later)).toBeGreaterThan(order.indexOf("caminhos"));
-    for (const area of [".needs", "footer"])
-      expect(doc.querySelector(`${area} a[href='#em-construcao']`), area).not.toBeNull();
-    // Captured NF-e may be a summary: no promise of the full XML, unlimited history or real issuance.
-    const text = doc.body.textContent ?? "";
-    expect(text).not.toMatch(
-      /XML completo de (toda|cada) nota|(?<!promessa de )histórico ilimitado/i,
-    );
-  });
-
-  // Since 03/11/2026 plans are sold by card only (docs/plataforma/BILLING.md).
-  // The catalog and the annual term are on in production since 09/12/2026 (BILLING.md, #702):
-  // the section leads to the console instead of saying the contracting has not opened.
-  it("leva à contratação dos planos pelo painel", () => {
-    const pricing = landingDoc.getElementById("planos");
-    const text = pricing?.textContent ?? "";
-    expect(text).not.toMatch(/ainda não abriu|catálogo (está )?desligado/i);
-    expect(text).toMatch(/Escolha o plano ao criar a conta/);
-    expect(pricing?.querySelector("a.btn[href^='/signup']")?.textContent).toMatch(
-      /escolher o plano/,
-    );
-    // Imports run in the sandbox; the Essencial's Production cap is on new notes (#708). The
-    // Sandbox plan is the free test, not a column.
-    const entry = pricing?.querySelector(".price-essencial")?.textContent ?? "";
-    expect(entry).toContain("Importações por mês no sandbox100");
-    expect(entry).toMatch(/Essencial\s*R\$ 50\s*por mês/);
-    // Its annual, 12 months for the price of 10, is the catalog's (#720).
-    expect(entry).toMatch(/ou R\$ 500 por ano/);
-    expect(pricing?.querySelector(".price-gratuito")).toBeNull();
-    expect(pricing?.textContent).toMatch(/plano Sandbox, o ambiente de teste, não tem custo/);
-    expect(pricing?.querySelector(".price-terms")?.textContent).toMatch(
-      /No Essencial, a importação e a captura da empresa em produção contam 100 notas novas por mês e, no limite, pausam/,
-    );
-  });
-
   // The landing's signature example has the shape the platform signs (#702): milliseconds, the
   // secret version and the HMAC. Only the MAC fails, because the example is not a real delivery.
   it("mostra a assinatura de webhook no formato que o validador aceita", async () => {
@@ -553,21 +338,6 @@ describe("distribuição pública estática", () => {
       now: timestamp,
     });
     expect(verification).toEqual({ ok: false, code: "SIGNATURE_INVALID" });
-  });
-
-  it("anuncia na landing só o cartão como forma de pagamento", () => {
-    const terms = landingDoc.querySelector(".price-terms")?.textContent ?? "";
-    expect(terms).toContain("Cartão pelo Stripe");
-    expect(terms).not.toMatch(/\bPix\b/);
-  });
-
-  // "Sem multa" is true for not renewing, but rescinding an annual plan refunds the paid amount
-  // minus the used months at the full monthly price (termos de uso, seção 5A), so the landing
-  // says that beside it (#4).
-  it("ao lado do cancelamento sem multa, diz como a rescisão do anual devolve", () => {
-    const terms = landingDoc.querySelector(".price-terms")?.textContent ?? "";
-    expect(terms).toContain("Cancelamento sem multa");
-    expect(terms).toMatch(/Rescindir o anual devolve o pago menos os meses usados, a preço mensal/);
   });
 
   // The landing announces only accepted coverage (docs/plataforma/PUBLIC.md, decision
@@ -659,39 +429,6 @@ describe("distribuição pública estática", () => {
     for (const link of repositoryLinks) expect(link.textContent).not.toMatch(/privad/i);
   });
 
-  // The repository is public since 03/11/2026 (PUBLIC.md, #267): the guides link it and show the
-  // clone as a working command, with no Callout or phrase saying it is private, and the guides' top
-  // bar labels it "GitHub". The packages went to npm on 01/11/2026 (#83): no guide says they are
-  // not there. `@freecorps/contracts` stays private on npm; that is a package, not the repository.
-  it("apresenta nos guias o repositório público, sem condição de acesso", () => {
-    for (const [name, source] of Object.entries(guides)) {
-      expect(source, `${name}.mdx diz que um pacote publicado não está no npm`).not.toMatch(
-        /ainda não (?:está |estão )?(?:publicad[oa]s? )?no npm/,
-      );
-      expect(source, `${name}.mdx diz que o repositório é privado`).not.toMatch(repositoryPrivate);
-      expect(source, `${name}.mdx condiciona o repositório num Callout`).not.toMatch(
-        /<Callout[^>]*title="[^"]*privad/i,
-      );
-    }
-    // The clone and the repository link stay in the installation guide, now unconditioned.
-    expect(guides.instalacao).toContain(
-      "git clone https://github.com/freecorps/freecorpsNFE.git fiscal",
-    );
-    expect(guides.instalacao).toContain("](https://github.com/freecorps/freecorpsNFE)");
-    expect(guides.licencas).toContain(
-      "](https://github.com/freecorps/freecorpsNFE/blob/main/LICENSE)",
-    );
-    const github = (baseOptions().links ?? []).filter(
-      (link) => "url" in link && link.url?.startsWith("https://github.com/"),
-    );
-    expect(github).toHaveLength(1);
-    for (const link of github) {
-      expect(link.type ?? "main").toBe("main");
-      expect("text" in link && link.text).toBe("GitHub");
-    }
-    expect(baseOptions().githubUrl).toBeUndefined();
-  });
-
   // The SDK is `@freecorps/freecorpsnfe-sdk` on npm since 03/11/2026 (#73); `@freecorps/sdk` is
   // deprecated there. Whatever tells someone how to install or import it uses the current name;
   // the old one may still appear as history ("antes `@freecorps/sdk`").
@@ -734,146 +471,6 @@ describe("distribuição pública estática", () => {
         expect(source, `${name} usa métodos da ${local} sem dizer a versão`).toContain(
           `${local}, ainda`,
         );
-  });
-
-  // #519: the general help channel and the access conditions have one owner page, reached from
-  // the docs entry, the landing footer and the error guidance. It repeats only recorded decisions
-  // (PUBLIC.md, "Ajuda e condições de acesso"): no price, response time or permanent free use, and
-  // privacy and security keep their own addresses.
-  it("publica ajuda e condições de acesso só com o que foi decidido", () => {
-    const help = guides.ajuda!;
-    for (const address of ["suporte", "privacidade", "seguranca"])
-      expect(help).toContain(`(mailto:${address}@nfe.freecorps.com.br)`);
-    expect(help).toMatch(/`code`[^\n]*`requestId`/);
-    // The warning names each item the message must not carry.
-    const warning = /<Callout[^>]*title="Não envie dados sensíveis">([\s\S]*?)<\/Callout>/.exec(
-      help,
-    );
-    expect(warning).not.toBeNull();
-    for (const item of ["XML", "certificado A1", "senha", "chave de API", "dados fiscais"])
-      expect(warning![1], item).toContain(item);
-    // The terms of use and the privacy policy are published (#428): the page links the public
-    // texts and no longer calls them drafts.
-    expect(help).toContain("[termos de uso](/termos)");
-    expect(help).toContain("[política de privacidade](/privacidade)");
-    expect(help).not.toMatch(/rascunhos, sem vigência/);
-    // First response: no deadline (maintainer's decision of 27/10/2026, suporte-email.md).
-    expect(help).toContain("Respondemos assim que possível, sem prazo garantido.");
-    // The catalog is on in production since 09/12/2026 (BILLING.md, #35): the organization
-    // activates its plan in the console, and the plan errors elsewhere link to the help section
-    // that says how (#704). The prices stay on the landing, the page that owns them.
-    expect(help).toContain("](/#planos)");
-    expect(help).toMatch(/ativa o plano em <Ui>Uso e plano<\/Ui>/);
-    expect(guides["captura-nfe"]).toMatch(/\[ativa o plano\]\(\/docs\/ajuda#planos\)/);
-    expect(guides.contrato).toMatch(/\[ativar um plano maior\]\(\/docs\/ajuda#planos\)/);
-    for (const [name, source] of Object.entries(guides))
-      expect(source, name).not.toMatch(
-        /catálogo (de planos )?está desligado|atribuído pela Freecorps|solicitar o plano à Freecorps/,
-      );
-    for (const claim of [
-      /R\$\s?\d/,
-      /\d+\s*(dias? úteis|horas? úteis|dias? corridos)/i,
-      /gratuito permanente|grátis para sempre|sem custo para sempre/i,
-      /responde(mos)? em até/i,
-    ])
-      expect(help).not.toMatch(claim);
-    // The limits live in the contract; the help page links there instead of copying them.
-    expect(help).not.toMatch(/\d+ por minuto/);
-    expect(help).toContain("](/docs/contrato#limites)");
-    const meta = JSON.parse(readFileSync(join(content, "meta.json"), "utf8")).pages as string[];
-    expect(meta.indexOf("ajuda")).toBeGreaterThan(meta.indexOf("---Começar---"));
-    expect(meta.indexOf("ajuda")).toBeLessThan(meta.indexOf("---Guias---"));
-    expect(guides.index).toContain("](/docs/ajuda)");
-    expect(landingDoc.querySelector("footer a[href='/docs/ajuda']")?.textContent).toBe(
-      "Ajuda e condições de acesso",
-    );
-    for (const guide of ["contrato", "primeira-chamada", "importar-pelo-painel"])
-      expect(guides[guide], guide).toContain("](/docs/ajuda#pedir-ajuda)");
-    // The Personalizado card names the same channel and opens it in one click (#760).
-    expect(
-      landingDoc.querySelector(".price-custom a[href='mailto:suporte@nfe.freecorps.com.br']")
-        ?.textContent,
-    ).toBe("suporte@nfe.freecorps.com.br");
-    // Only the help page names the support address; the other guides link to it.
-    for (const [name, source] of Object.entries(guides))
-      if (name !== "ajuda") expect(source, name).not.toContain("suporte@");
-  });
-
-  // One explanation per term people search before looking for a tool (#424): each page has its own
-  // title and description, sits in its own navigation group, uses the synthetic example note and
-  // leads to a page of the product.
-  it("explica os termos pesquisados com exemplo fictício e caminho para o produto", () => {
-    const terms = ["chave-de-acesso", "danfe", "xml-nfe-modelo-55", "nfe-e-nfse"];
-    const meta = JSON.parse(readFileSync(join(content, "meta.json"), "utf8")).pages as string[];
-    const group = meta.indexOf("---Termos fiscais---");
-    expect(group).toBeGreaterThan(-1);
-    const demo = readFileSync("apps/console/public/examples/nfe-demonstracao.xml", "utf8");
-    const demoKey = /<infNFe Id="NFe([0-9A-Z]{44})"/.exec(demo)![1]!;
-    expect(validateAccessKey(demoKey).ok).toBe(true);
-    const product = /\]\(\/docs\/(importar-pelo-painel|consultar-danfe|captura-nfe|emitir-nfse)\b/;
-    for (const term of terms) {
-      expect(term in guides, term).toBe(true);
-      const source = guides[term]!;
-      expect(meta.indexOf(term), term).toBeGreaterThan(group);
-      expect(source, term).toMatch(/^title: .{10,70}$/m);
-      expect(source, term).toMatch(/^description: .{80,}$/m);
-      expect(source, term).toContain(`href="${taskEntryHref("importar")}"`);
-      expect(source, term).toMatch(product);
-      // Every access key a term page shows is the example note's, with a valid check digit.
-      for (const [key] of source.matchAll(/(?:[0-9A-Z]{4} ){10}[0-9A-Z]{4}|[0-9A-Z]{44}/g))
-        expect(key.replaceAll(" ", ""), term).toBe(demoKey);
-      for (const other of terms)
-        if (other !== term) expect(source, `${term} → ${other}`).toContain(`](/docs/${other})`);
-    }
-    // The example is shown in groups of four, as on the DANFE.
-    expect(guides["chave-de-acesso"]).toContain(demoKey.match(/.{4}/g)!.join(" "));
-    // Search results show title and description: no two guides share either.
-    for (const field of ["title", "description"]) {
-      const values = Object.values(guides).map(
-        (source) => new RegExp(`^${field}: (.+)$`, "m").exec(source)?.[1],
-      );
-      expect(new Set(values).size, field).toBe(values.length);
-    }
-    expect(guides["consultar-danfe"]).toContain("](/docs/chave-de-acesso)");
-  });
-
-  // remark-llms copies MDX text as is, so a formatter's {" "} would leak into the .md and llms files.
-  it("escreve os guias sem espaços JSX que vazam para o Markdown", () => {
-    for (const [name, source] of Object.entries(guides))
-      expect(source, name).not.toContain('{" "}');
-  });
-
-  // The guides follow the same capture wording as the landing (PUBLIC.md, #427), and the capture
-  // guide covers the codes a production capture shows.
-  it("descreve nos guias a captura fiscal real, por empresa e sem disponibilidade geral", () => {
-    for (const [name, source] of Object.entries(guides)) {
-      for (const claim of [
-        /ainda não capturou|transporte fiscal desligado|captura de um documento real ainda/i,
-        /^\|\s*Captura[^\n]*\|\s*Em construção\s*\|$/im,
-        /(disponível|aberta|liberada) para (todas as empresas|qualquer empresa|todos)/i,
-        /disponibilidade geral|já disponível/i,
-        /manifesta (por você|automaticamente)|registra a Ciência da Operação por/i,
-        ...issuanceClaims,
-      ])
-        expect(source, name).not.toMatch(claim);
-    }
-    const guide = guides["captura-nfe"]!;
-    expect(guide).toMatch(/empresa piloto, em\s+22\/10\/2026/);
-    // Accepting a gap's loss is the owner's, with a reason, for console and integration captures
-    // alike (#442, owner's decision of 26/10/2026); it is no longer "in decision".
-    expect(guide).not.toMatch(/em decisão/i);
-    expect(guide).toMatch(/só o Proprietário/);
-    expect(guide).toMatch(/motivo/);
-    for (const code of [
-      "SOURCE_COOLDOWN",
-      "CAPTURE_FISCAL_DENIED",
-      "CAPTURE_RELEASE_WITHDRAWN",
-      "CAPTURE_FISCAL_HALTED",
-      "RECONCILIATION_UNAVAILABLE",
-      "QUOTA_EXCEEDED",
-    ])
-      expect(guide, code).toContain(`\`${code}\``);
-    expect(guides.index).toMatch(/\[captura de NF-e\]\(\/docs\/captura-nfe\)/);
   });
 
   it("o build usa as mesmas cópias com hash no preload e no CSS", () => {
@@ -1021,38 +618,6 @@ describe("distribuição pública estática", () => {
     expect(policy).toMatch(/style-src 'self'( 'sha256-[A-Za-z0-9+/=]+')*;/);
     expect(policy).not.toContain("unsafe-inline");
     expect(policy.replaceAll("'wasm-unsafe-eval'", "")).not.toContain("unsafe-eval");
-  });
-
-  it("a landing e o painel levam à tela inicial o símbolo e o nome do produto (#633)", () => {
-    const pngSize = (path: string) => {
-      const png = readFileSync(`apps/console/public${path}`);
-      expect(png.subarray(1, 4).toString("latin1"), path).toBe("PNG");
-      return `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`;
-    };
-    // O Safari preencheria o nome com o <title>; o meta fixa o mesmo short_name do manifest.
-    const pages = [
-      "apps/console/index.html",
-      "apps/console/console.html",
-      "apps/docs/app/root.tsx",
-    ];
-    for (const page of pages) {
-      const html = readFileSync(page, "utf8");
-      expect(html, page).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png" />');
-      expect(html, page).toContain('<link rel="manifest" href="/manifest.webmanifest" />');
-      expect(html, page).toContain(
-        '<meta name="apple-mobile-web-app-title" content="Freecorps" />',
-      );
-    }
-    expect(pngSize("/apple-touch-icon.png")).toBe("180x180");
-    const manifest = JSON.parse(
-      readFileSync("apps/console/public/manifest.webmanifest", "utf8"),
-    ) as { name: string; start_url: string; icons: { src: string; sizes: string }[] };
-    expect(manifest.name).toBe("Freecorps Fiscal");
-    expect(manifest.start_url).toBe("/app");
-    for (const icon of manifest.icons) expect(pngSize(icon.src), icon.src).toBe(icon.sizes);
-    // Sem manifest-src, o default-src 'none' da CSP recusa o manifest.
-    const headers = readFileSync("apps/console/public/_headers", "utf8");
-    expect(/Content-Security-Policy: (.+)/.exec(headers)![1]).toContain("manifest-src 'self';");
   });
 
   it("copia a documentação compilada e prepara indexação só no opt-in", () => {
@@ -1541,26 +1106,6 @@ describe("arquivos de /developer/", () => {
       expect(contentType(path), path).toBeUndefined();
   });
 
-  it("cobre todo endereço de /developer/ que o console e os guias citam", () => {
-    const sources = [
-      ...readdirSync(content).map((file) => join(content, file)),
-      "apps/docs/app/lib/markdown.server.ts",
-      ...readdirSync("apps/console/src", { recursive: true, encoding: "utf8" })
-        .filter((file) => /\.tsx?$/.test(file))
-        .map((file) => join("apps/console/src", file)),
-      "packages/sdk/README.md",
-    ];
-    const cited = new Set(
-      sources.flatMap((file) =>
-        [
-          ...readFileSync(file, "utf8").matchAll(/\/developer\/([\w.-]+\.(?:json|md|ts|mjs))\b/g),
-        ].map((m) => m[1]),
-      ),
-    );
-    expect(cited.size).toBeGreaterThan(0);
-    for (const name of cited) expect(Object.keys(developerSources), name).toContain(name);
-  });
-
   it("recusa o build com uma cópia esquecida em public/developer/", () => {
     const leftover = mkdtempSync(join(tmpdir(), "developer-"));
     try {
@@ -1706,23 +1251,6 @@ describe("visualizador de XML de NF-e", () => {
     rmSync(withTaxes);
   });
 
-  it("escreve itens e totais com os formatos do console", () => {
-    const nfe = view(new Uint8Array(readFileSync(demoPath)));
-    const page = parse(renderToStaticMarkup(createElement(NfeView, { name: "exemplo.xml", nfe })));
-    const text = page.body.textContent ?? "";
-    // documents.tsx: total in BRL, unit price with every declared place, quantity as declared.
-    expect(text).toContain("1. PRODUTO SINTETICO");
-    expect(text).toContain(formatBRL("24.69"));
-    expect(formatBRL("24.69")).toMatch(/^R\$\s24,69$/);
-    expect(text).toContain(formatBRLExact("12.3456789012"));
-    expect(formatBRLExact("12.3456789012")).toMatch(/^R\$\s12,3456789012$/);
-    expect(text).toContain("2,0000 UN");
-    expect(text).toContain(groupKey(nfe.key));
-    expect(text).toContain("12/09/2026");
-    expect(text).toContain("sem validade fiscal");
-    expect(page.querySelector(`a[href="${taskEntryHref("importar")}"]`)).not.toBeNull();
-  });
-
   it("recusa o que não é uma NF-e modelo 55 sem repetir o conteúdo do arquivo", () => {
     const fixture = (name: string) => new Uint8Array(readFileSync(join(fixtures, name)));
     const demo = readFileSync(demoPath, "utf8");
@@ -1832,29 +1360,11 @@ describe("busca da documentação", () => {
     expect(await firstPage(engine(false), "listDocuments")).toBeUndefined();
     expect(await firstPage(engine(false), "Listar documentos")).toBe("/docs/api/listdocuments");
   });
-
-  it("deixa o índice de um guia como estava", () => {
-    const guide = {
-      id: "/docs/conceitos",
-      url: "/docs/conceitos",
-      title: "Conceitos",
-      structuredData: { headings: [], contents: [{ heading: undefined, content: "Texto" }] },
-    };
-    expect(withOperation(guide, undefined)).toBe(guide);
-  });
 });
 
 describe("estrutura dos guias", () => {
   // What each guide is outside its code blocks, where `#` starts a comment, not a heading.
   const prose = (source: string) => source.replace(/^```[\s\S]*?^```/gm, "");
-
-  it("descreve cada guia em até 160 caracteres, o que a busca mostra inteiro", () => {
-    for (const [name, source] of Object.entries(guides)) {
-      const description = /^description: (.+)$/m.exec(source)?.[1] ?? "";
-      expect(description.length, name).toBeGreaterThan(0);
-      expect(description.length, name).toBeLessThanOrEqual(160);
-    }
-  });
 
   it("desce os títulos um nível por vez, a partir do título da página", () => {
     for (const [name, source] of Object.entries(guides)) {

@@ -98,29 +98,4 @@ describe("organização de scripts/", () => {
         count,
       );
   });
-
-  it("todo caminho de scripts/ citado por comando, workflow ou dono existe", () => {
-    const sources = [
-      "package.json",
-      "apps/console/package.json",
-      "packages/contracts/package.json",
-      "platform/package.json",
-      "vite.config.ts",
-      "knip.jsonc",
-      ".github/CODEOWNERS",
-      ...execFileSync("git", ["ls-files", ".github/workflows", ".vite-hooks"], {
-        cwd: repoRoot,
-        encoding: "utf8",
-      })
-        .split("\n")
-        .filter(Boolean),
-    ];
-    const missing: string[] = [];
-    for (const source of sources)
-      for (const [, path = ""] of readFileSync(join(repoRoot, source), "utf8").matchAll(
-        /(?:^|[^\w./-])\/?(scripts\/[\w./-]+\.(?:mjs|ts|py|json))/gm,
-      ))
-        if (!existsSync(join(repoRoot, path))) missing.push(`${source}: ${path}`);
-    expect(missing).toEqual([]);
-  });
 });

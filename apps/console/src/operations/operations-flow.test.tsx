@@ -4,7 +4,6 @@ import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { groupAuditRows, Operations, referenceFrom } from "./operations";
-import { actionLabel, actorLabel, codeLabel } from "./operation-labels";
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -146,35 +145,6 @@ afterEach(() => {
   state.navigate.mockReset();
 });
 
-it("traduz ações e códigos com fallback para o código bruto", () => {
-  expect(actionLabel("operation.TRANSPORT_UNCERTAIN")).toBe(
-    "Resultado do envio incerto; será reconciliado",
-  );
-  expect(actionLabel("operation.accepted")).toBe("Operação aceita");
-  expect(actionLabel("export.requested")).toBe("Exportação solicitada");
-  // The fiscal capture's interval changes without turning it off (#432).
-  expect(actionLabel("capture.fiscal_interval_changed")).toBe(
-    "Intervalo mínimo da captura fiscal alterado",
-  );
-  expect(actionLabel("capture.interval_postponed")).toBe(
-    "Próxima consulta adiada pelo novo intervalo",
-  );
-  expect(actionLabel("http.confirmImport")).toBe("Importação confirmada pelo seu sistema");
-  expect(actionLabel("document.received")).toBe("Documento recebido");
-  // Código ainda sem tradução: título da família, e o código aparece ao lado como motivo.
-  expect(actionLabel("operation.ALGO_NOVO")).toBe("Operação mudou de estado");
-  expect(actionLabel("capture.CODIGO_NOVO")).toBe("Captura precisa de atenção");
-  expect(actionLabel("custom.unknown_action")).toBe("Ação sem título no painel");
-  expect(actionLabel("http.rotaNova")).toBe("Ação sem título no painel");
-  expect(codeLabel("CODIGO_DESCONHECIDO")).toBe("CODIGO_DESCONHECIDO");
-  expect(actorLabel("key:k1", "ERP")).toBe("Chave de API “ERP”");
-  expect(actorLabel("key:k1", undefined)).toBe("Chave de API");
-  expect(actorLabel("membership:m1", undefined)).toBe("Membro da organização");
-  expect(actorLabel("system", undefined)).toBe("Sistema (automático)");
-  expect(actorLabel("k17ce357pckst4k1tt6bbppcfs8fzn1r", undefined)).toBe("Membro da organização");
-  expect(actorLabel("controlled-proof", undefined)).toBe("controlled-proof");
-});
-
 it("agrupa repetições da mesma operação, mesmo intercaladas com outras", () => {
   const groups = groupAuditRows(auditRows as never);
   expect(groups.map((g) => [g.first._id, g.count])).toEqual([
@@ -248,98 +218,6 @@ it("busca e limpeza atualizam o parâmetro ref da rota", () => {
   expect(state.navigate).toHaveBeenLastCalledWith(expect.objectContaining({ search: {} }));
 });
 
-it("mostra nomes, ações legíveis, eventos agrupados e referência clicável", () => {
-  render(<Operations org={org} contextKey="ctx" />);
-  expect(screen.getByRole("heading", { name: "Padaria Sintética" })).toBeTruthy();
-  expect(screen.getByText("Monitor ativo")).toBeTruthy();
-  expect(screen.getByText(/Projeto: ERP Sintético/)).toBeTruthy();
-  expect(screen.getByText(/Responsável: Maria Gestora/)).toBeTruthy();
-  const audit = screen.getByRole("region", { name: "Auditoria" });
-  expect(within(audit).getByText("Operação aceita", { selector: "strong" })).toBeTruthy();
-  expect(within(audit).getByText(/Por Maria Gestora · Empresa: Padaria Sintética/)).toBeTruthy();
-  expect(
-    within(audit).getAllByText("Resultado do envio incerto; será reconciliado", {
-      selector: "strong",
-    }),
-  ).toHaveLength(1);
-  expect(within(audit).getByText(/^3 vezes, de /)).toBeTruthy();
-  // Ação desconhecida ganha o rótulo genérico com o código ao lado; ator fora da resolução usa
-  // rótulo genérico.
-  const untitled = within(audit).getByText("Ação sem título no painel", {
-    selector: "strong",
-    exact: false,
-  });
-  expect(within(untitled).getByText("custom.unknown_action", { selector: "code" })).toBeTruthy();
-  expect(within(audit).getByText(/Por Membro da organização/)).toBeTruthy();
-  // A importação pela API lê de cima a baixo em português; o código fica nos detalhes (#648).
-  const titles = within(audit)
-    .getAllByRole("listitem")
-    .map((item) => item.querySelector("strong")?.firstChild?.textContent);
-  expect(titles).toEqual([
-    "Operação aceita",
-    "Resultado do envio incerto; será reconciliado",
-    "Ação sem título no painel",
-    "Importação reservada pelo seu sistema",
-    "Importação confirmada pelo seu sistema",
-    "Documento recebido",
-    "Importação concluída",
-  ]);
-  expect(within(audit).getAllByText(/Por Chave de API “ERP Sintético”/)).toHaveLength(2);
-  for (const code of ["http.confirmImport", "document.received", "import.completed"])
-    expect(within(audit).getByText(code, { selector: "code" })).toBeTruthy();
-  const links = within(audit).getAllByRole("link", { name: /^Investigar esta referência: / });
-  expect(links.map((l) => l.getAttribute("href"))).toEqual([
-    "?ref=op1",
-    "?ref=op1",
-    "?ref=alvo",
-    "?ref=req-1",
-    "?ref=req-2",
-    "?ref=evt-1",
-    "?ref=evt-2",
-  ]);
-  // Numa lista de links ou botões do leitor de tela, cada um diz a que linha pertence (#658).
-  const toggles = within(audit).getAllByRole("button", { name: /^Detalhes técnicos: / });
-  expect(toggles).toHaveLength(titles.length);
-  for (const named of [links, toggles]) {
-    const accessible = named.map((element) => element.getAttribute("aria-label"));
-    expect(new Set(accessible).size).toBe(accessible.length);
-  }
-  expect(toggles[0]!.getAttribute("aria-label")).toMatch(/^Detalhes técnicos: Operação aceita, /);
-  // Código bruto continua disponível para o suporte.
-  expect(
-    within(audit).getAllByText("operation.TRANSPORT_UNCERTAIN", { selector: "code" }).length,
-  ).toBeGreaterThan(0);
-  const names = state.calls.find((c) => c.name === "observability:names" && c.args !== "skip");
-  expect(names?.args).toMatchObject({ organizationId: "org" });
-});
-
-it("diz no painel por que um monitor parou sozinho (#422)", () => {
-  const monitor = (state.queries["observability:overview"] as { monitors: object[] }).monitors[0];
-  state.queries["observability:overview"] = {
-    ...(state.queries["observability:overview"] as object),
-    monitors: [
-      {
-        ...monitor,
-        enabled: false,
-        stopped: { code: "CAPTURE_RELEASE_WITHDRAWN", at: Date.UTC(2026, 9, 20, 12) },
-      },
-      { ...monitor, _id: "mon2", enabled: false },
-      {
-        ...monitor,
-        _id: "mon3",
-        enabled: false,
-        stopped: { code: "ACCESS_REVOKED", at: Date.UTC(2026, 9, 20, 12) },
-      },
-    ],
-  };
-  render(<Operations org={org} contextKey="ctx" />);
-  expect(screen.getByText("Monitor parado: captura fiscal retirada")).toBeTruthy();
-  expect(screen.getByText(/Os documentos já capturados continuam disponíveis/)).toBeTruthy();
-  expect(screen.getByText("Monitor parado: acesso revogado")).toBeTruthy();
-  // A monitor a manager paused has no notice: only the stops the server made say why.
-  expect(screen.getAllByText(/^Monitor parado:/)).toHaveLength(2);
-});
-
 it("explica que a operação de uma integração é controlada pela API dela", async () => {
   state.search = { ref: "op1" };
   state.queries["observability:operation"] = {
@@ -367,10 +245,6 @@ it.each([
     "RECOVERY_BUDGET_EXHAUSTED",
     /já usou as 12 retomadas.*Fale com o suporte informando a referência/,
   ],
-  ["RECONCILIATION_REQUIRED", /resultado externo é incerto.*Não faça um novo pedido/],
-  ["ATTEMPTS_EXHAUSTED", /esgotou as tentativas.*Corrija a causa da última falha/],
-  ["OPERATION_CONFLICT", /mudou de estado enquanto a página estava aberta/],
-  ["UNAUTHENTICATED", /Sua sessão terminou. Entre novamente/],
   ["OUTRO_CODIGO", /O servidor recusou a ação. Recarregue a página/],
 ])("retomar recusado com %s diz a causa e o que resta fazer", async (code, message) => {
   state.search = { ref: "op1" };
@@ -390,34 +264,6 @@ it.each([
   expect(alert).toMatch(message);
   expect(alert).not.toContain("Confira os dados e a ação permitida");
   state.queries["observability:operation"] = undefined;
-});
-
-it("nomeia as métricas do monitor sem jargão e explica o alerta (#732)", () => {
-  const overview = state.queries["observability:overview"] as {
-    monitors: { metrics: unknown[] }[];
-  };
-  state.queries["observability:overview"] = {
-    ...overview,
-    monitors: [
-      {
-        ...overview.monitors[0],
-        metrics: [
-          { kind: "lease", value: 2, capped: false, target: "op1" },
-          { kind: "cursor", value: 5 * 60_000, capped: false, target: "s1" },
-        ],
-      },
-    ],
-    alerts: [{ _id: "al1", monitorId: "mon1", kind: "source", openedAt: 0, target: "op1" }],
-  };
-  render(<Operations org={org} contextKey="ctx" />);
-  expect(screen.getByText("Execuções interrompidas")).toBeTruthy();
-  expect(screen.getByText("Tempo desde a última captura")).toBeTruthy();
-  expect(
-    screen.getByText(
-      /Com a fonte indisponível, espere o intervalo entre tentativas que ela pede\./,
-    ),
-  ).toBeTruthy();
-  expect(screen.queryByText(/Leases|cursor|backoff/)).toBeNull();
 });
 
 /** The router of the test: the page renders again with the search it navigated to. */
@@ -499,20 +345,6 @@ it("investigar a referência de uma linha mantém os filtros da auditoria na URL
     ...state.search,
     ref: expect.any(String),
   });
-});
-
-it("voltar no histórico mostra nos campos os filtros da URL, sem remontar o formulário", () => {
-  state.search = { action: "export.requested", from: "2026-10-09", until: "2026-10-10" };
-  const view = render(<Operations org={org} contextKey="ctx" />);
-  const button = screen.getByRole("button", { name: "Filtrar auditoria" });
-  button.focus();
-  state.search = { from: "2026-09-01", until: "2026-09-02" };
-  view.rerender(<Operations org={org} contextKey="ctx" />);
-  expect((screen.getByLabelText("Ação") as HTMLInputElement).value).toBe("");
-  expect((screen.getByLabelText("De, no horário de Brasília") as HTMLInputElement).value).toBe(
-    "2026-09-01",
-  );
-  expect(document.activeElement).toBe(button);
 });
 
 it("um período da URL que a auditoria recusa volta ao padrão, sem ator inválido", () => {

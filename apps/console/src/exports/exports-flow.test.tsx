@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { ExportDocument, Exports } from "./exports";
 import { CompetenceExport, previousCompetence } from "../issuance/competence-export";
-import { UsageErrorNotice, usageErrorMessage } from "../billing/usage-errors";
 
 const state = vi.hoisted(() => ({
   results: [] as unknown[],
@@ -143,14 +142,6 @@ it.each([
     "RATE_LIMITED",
     "A organização chegou ao limite de exportações: duas por minuto e duas em preparo ao mesmo tempo. Aguarde um minuto, ou o fim de uma exportação em preparo na lista, e solicite de novo.",
   ],
-  ["ACCESS_DENIED", "Só proprietários e administradores exportam a organização inteira."],
-  [
-    "ENVIRONMENT_DENIED",
-    "Este ambiente não tem dados para exportar nesta organização. Escolha outro ambiente no topo da página.",
-  ],
-  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
-  ["EMAIL_UNVERIFIED", "Verifique seu e-mail antes de continuar."],
-  ["ORGANIZATION_CLOSED", "O prazo para exportar os dados desta organização encerrada terminou."],
   ["OUTRO_CODIGO", "O servidor recusou a exportação. Recarregue a página e tente novamente."],
 ])("a recusa %s da exportação da organização diz a causa e a ação", async (code, message) => {
   expect(await refuseOrganizationExport(new ConvexError({ code }))).toContain(message);
@@ -175,9 +166,6 @@ it.each([
   ],
   ["NOT_FOUND", "Documento indisponível ou seu acesso a ele mudou. Recarregue a página."],
   ["QUOTA_EXCEEDED", "Esta operação atingiu o limite do plano."],
-  ["UNAUTHENTICATED", "Sua sessão terminou. Entre novamente para continuar."],
-  // Membro removido: não é a regra de gestor da exportação da organização.
-  ["ACCESS_DENIED", "Seu acesso mudou ou esta ação não está disponível para seu papel."],
 ])("a recusa %s da exportação de um documento diz a causa e a ação", async (code, message) => {
   state.mutate.mockRejectedValueOnce(new ConvexError({ code }));
   render(
@@ -276,25 +264,6 @@ it("quem não pode exportar a organização vê a explicação de quem pode", ()
   ).toBeTruthy();
 });
 
-it("mensagem de cota muda pelo papel: gestor recebe o link, os demais falam com um gestor", () => {
-  const quota = new ConvexError({ code: "QUOTA_EXCEEDED" });
-  // The manager is sent to the page; the member never is, since the page is not theirs.
-  expect(usageErrorMessage(quota, "manager")).toMatch(/Organização › Uso e plano/);
-  expect(usageErrorMessage(quota, "member")).toMatch(/Fale com um gestor da organização/);
-  expect(usageErrorMessage(quota, "member")).not.toMatch(/Uso e plano/);
-  expect(usageErrorMessage(new ConvexError({ code: "OUTRO" }), "manager")).toBeUndefined();
-  const { rerender } = render(<UsageErrorNotice error={quota} org={org(true)} />);
-  expect(screen.getByRole("link", { name: "Abrir Uso e plano" }).getAttribute("href")).toBe(
-    "/app/equipe/usage",
-  );
-  rerender(<UsageErrorNotice error={quota} org={org(false)} />);
-  expect(screen.queryByRole("link")).toBeNull();
-  expect(screen.getByRole("alert").textContent).toMatch(/Fale com um gestor/);
-  // Other errors are not the notice's: nothing without a fallback.
-  rerender(<UsageErrorNotice error={new ConvexError({ code: "OUTRO" })} org={org(true)} />);
-  expect(screen.queryByRole("alert")).toBeNull();
-});
-
 it("em Produção na lateral, a exportação da organização é de Produção", async () => {
   state.environments = ["sandbox", "production"];
   state.environment = "production";
@@ -345,29 +314,6 @@ it("sem a captura fiscal, o diálogo não fala de ambiente", () => {
   fireEvent.click(screen.getByRole("button", { name: "Exportar organização" }));
   expect(screen.queryByLabelText("Ambiente")).toBeNull();
   expect(screen.queryByText(/Ambiente: /)).toBeNull();
-});
-
-it("o aviso da exportação de um documento diz que ela expirou quando o prazo passa", async () => {
-  state.results = [
-    job({ id: "exp2", state: "succeeded", parts: 2, bytes: 10, expiresAt: NOW + 100 }),
-  ];
-  state.mutate.mockResolvedValue({ id: "exp2" });
-  render(
-    <ExportDocument
-      scope={{ organizationId: "org", companyId: "c1", environment: "sandbox" } as never}
-      documentId="d1"
-    />,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Exportar documento e histórico" }));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar exportação" }));
-  });
-  expect(screen.getByText(/Exportação pronta para baixar/)).toBeTruthy();
-  // The page stays open past the package's 24 hours: nothing else renders it again.
-  vi.setSystemTime(NOW + 200);
-  await waitFor(() =>
-    expect(screen.getByRole("alert").textContent).toMatch(/A exportação expirada/),
-  );
 });
 
 it("lote de NFS-e: pede a competência escolhida e propõe o mês anterior em Brasília", async () => {

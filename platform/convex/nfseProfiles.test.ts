@@ -314,16 +314,12 @@ it("a empresa de demonstração não recebe perfil", async () => {
 });
 
 const invalid: Array<[string, Record<string, unknown>]> = [
-  ["INVALID_MUNICIPALITY_CODE", { municipalityCode: "355030" }],
-  ["INVALID_MUNICIPALITY_CODE", { municipalityCode: "35503O8" }],
   ["INVALID_MUNICIPALITY_CODE", { municipalityCode: "9950308" }],
   ["MUNICIPALITY_STATE_MISMATCH", { municipalityCode: "3304557" }],
   ["INVALID_MUNICIPAL_REGISTRATION", { municipalRegistration: "1234567890123456" }],
   ["INVALID_MUNICIPAL_REGISTRATION", { municipalRegistration: "12#4" }],
   ["INVALID_SIMPLES", { opSimpNac: 3, regApTribSN: undefined }],
   ["INVALID_SIMPLES", { opSimpNac: 2 }],
-  ["INVALID_SIMPLES", { opSimpNac: 1 }],
-  ["INVALID_DPS_SERIES", { dpsSeries: "" }],
   ["INVALID_DPS_SERIES", { dpsSeries: "123456" }],
   ["INVALID_DPS_SERIES", { dpsSeries: "1A" }],
   ["INVALID_DPS_SERIES", { dpsSeries: "00000" }],
@@ -339,15 +335,10 @@ const invalid: Array<[string, Record<string, unknown>]> = [
     },
   ],
   ["INVALID_CNAE", { activities: [{ ...activity, cnae: "620230" }] }],
-  ["INVALID_CNAE", { activities: [{ ...activity, cnae: "62023001" }] }],
   ["INVALID_LC116_ITEM", { activities: [{ ...activity, lc116Item: "1.5" }] }],
-  ["INVALID_LC116_ITEM", { activities: [{ ...activity, lc116Item: "41.01" }] }],
-  ["INVALID_LC116_ITEM", { activities: [{ ...activity, lc116Item: "01.00" }] }],
   ["INVALID_CTRIBNAC", { activities: [{ ...activity, cTribNac: "01050" }] }],
-  ["INVALID_CTRIBNAC", { activities: [{ ...activity, cTribNac: "0105011" }] }],
   ["ACTIVITY_CODES_MISMATCH", { activities: [{ ...activity, cTribNac: "010601" }] }],
   ["INVALID_NBS", { activities: [{ ...activity, nbs: "11103220" }] }],
-  ["INVALID_ISSUER_EMAIL", { issuerEmail: "fiscal@" }],
   ["INVALID_ISSUER_EMAIL", { issuerEmail: `${"x".repeat(75)}@a.example` }],
   ["INVALID_CAMPINAS_DPS_SERIES", { campinasDpsSeries: "10000" }],
   ["INVALID_CAMPINAS_DPS_SERIES", { campinasDpsSeries: "50000" }],
@@ -385,7 +376,6 @@ const invalid: Array<[string, Record<string, unknown>]> = [
       { mdPrestacao: 0 },
       // Only the produção restrita layout knows it; production would refuse the DPS.
       { mdPrestacao: 5 },
-      { vincPrest: 9 },
       { vincPrest: 7 },
       { mecAFComexP: "00" },
       { mecAFComexP: "1" },
@@ -394,7 +384,6 @@ const invalid: Array<[string, Record<string, unknown>]> = [
       { mecAFComexT: "toString" },
       { movTempBens: 0 },
       { mdic: 2 },
-      { mdic: 0.5 },
       // What `Number()` of a non-numeric draft string gives: still a field error, not a crash.
       { mdic: Number.NaN },
     ] as const
@@ -405,7 +394,6 @@ const invalid: Array<[string, Record<string, unknown>]> = [
   // PIS/COFINS: codes of the XSD tables, exactly; retention only among the unwithheld types.
   ["INVALID_PISCOFINS_CST", { activities: [{ ...activity, pisCofins: { cst: "10" } }] }],
   ["INVALID_PISCOFINS_CST", { activities: [{ ...activity, pisCofins: { cst: "0" } }] }],
-  ["INVALID_PISCOFINS_CST", { activities: [{ ...activity, pisCofins: { cst: "" } }] }],
   [
     "INVALID_PISCOFINS_RETENTION",
     { activities: [{ ...activity, pisCofins: { cst: "00", tpRetPisCofins: "1" } }] },

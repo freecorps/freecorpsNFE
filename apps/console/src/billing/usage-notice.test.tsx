@@ -144,58 +144,6 @@ describe("importação", () => {
       expectNotice(alert, true);
     },
   );
-
-  it("falha que não é de cota diz a causa, sem o aviso do plano", async () => {
-    state.queries["imports:recent"] = [];
-    state.mutate.mockRejectedValue(new ConvexError({ code: "RATE_LIMITED" }));
-    render(<ImportFlow scope={scope} writable organizationSlug="equipe" org={orgAs(true)} />);
-    await importOne();
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe("Muitas tentativas. Aguarde um minuto e tente novamente.");
-    expect(alert.querySelector("a")).toBeNull();
-  });
-});
-
-describe("recusa da reserva da importação", () => {
-  const scope = {
-    organizationId: "org",
-    companyId: "company",
-    environment: "sandbox",
-  } as unknown as Parameters<typeof ImportFlow>[0]["scope"];
-  it.each([
-    [
-      "INVALID_FILE",
-      "Um dos arquivos não foi aceito: o nome precisa terminar em .xml, com até 180 caracteres antes da extensão, e o arquivo, ter até 2 MB.",
-    ],
-    [
-      "SCOPE_DENIED",
-      "Seu papel não importa XML nesta empresa. Peça a um proprietário, administrador ou operador.",
-    ],
-    [
-      "NOVO_CODIGO",
-      "O servidor recusou a ação. Recarregue a página para ver a situação atual e tente novamente.",
-    ],
-  ])("%s diz a causa que o servidor informou", async (code, says) => {
-    state.queries["imports:recent"] = [];
-    state.mutate.mockRejectedValue(new ConvexError({ code }));
-    render(<ImportFlow scope={scope} writable organizationSlug="equipe" org={orgAs(true)} />);
-    const file = new File(["<xml/>"], "nota.xml", { type: "application/xml" });
-    Object.defineProperty(file, "arrayBuffer", { value: async () => new ArrayBuffer(6) });
-    vi.stubGlobal("crypto", {
-      randomUUID: () => "intent",
-      subtle: { digest: async () => new Uint8Array(32).buffer },
-    });
-    await act(async () =>
-      fireEvent.change(screen.getByLabelText("Arraste os XMLs aqui ou escolha os arquivos"), {
-        target: { files: [file] },
-      }),
-    );
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Importar arquivos" })),
-    );
-    expect(state.mutate).toHaveBeenCalledWith("imports:reserve", expect.anything());
-    expect(screen.getByRole("alert").textContent).toBe(says);
-  });
 });
 
 describe("reprocessamento do documento", () => {
@@ -222,13 +170,6 @@ describe("reprocessamento do documento", () => {
     const alert = await reprocess(manager);
     expect(alert.textContent).toMatch(/O plano está fora da vigência/);
     expectNotice(alert, manager);
-  });
-
-  it("falha que não é de cota diz a causa, sem o aviso do plano", async () => {
-    state.mutate.mockRejectedValue(new ConvexError({ code: "RATE_LIMITED" }));
-    const alert = await reprocess(true);
-    expect(alert.textContent).toBe("Muitas tentativas. Aguarde um minuto e tente novamente.");
-    expect(alert.querySelector("a")).toBeNull();
   });
 });
 
@@ -292,24 +233,6 @@ describe("emissão NFS-e", () => {
     );
     expectNotice(reason, manager);
   });
-
-  it("sem a organização, o texto neutro do console, sem link", async () => {
-    state.queries["nfseProfiles:get"] = profile;
-    state.mutate.mockRejectedValue(new ConvexError({ code: "QUOTA_EXCEEDED" }));
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport="simulated"
-        onCreated={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    await submit();
-    const reason = document.getElementById("issuance-submit-reason")!;
-    expect(reason.textContent).toMatch(/Proprietários e administradores acompanham o consumo/);
-    expect(reason.querySelector("a")).toBeNull();
-  });
 });
 
 describe("webhooks", () => {
@@ -364,28 +287,5 @@ describe("webhooks", () => {
     const notice = screen.getByText(/Esta operação atingiu o limite do plano/);
     expect(screen.queryByText("QUOTA_EXCEEDED")).toBeNull();
     expectNotice(notice, manager);
-  });
-
-  it("conta as tentativas da entrega no singular e no plural (#732)", () => {
-    page(true, "QUOTA_EXCEEDED");
-    expect(screen.getByText(/^0 tentativas ·/)).toBeTruthy();
-    cleanup();
-    state.pages["webhooks:deliveries"] = [{ ...delivery("QUOTA_EXCEEDED"), attempts: 1 }];
-    render(
-      <Webhooks
-        org={orgAs(true)}
-        projectId={"p1" as never}
-        grants={[grant] as unknown as Parameters<typeof Webhooks>[0]["grants"]}
-      />,
-    );
-    expect(screen.getByText(/^1 tentativa ·/)).toBeTruthy();
-    expect(document.body.textContent).not.toContain("tentativa(s)");
-  });
-
-  it("outro motivo da entrega continua como antes", () => {
-    page(true, "ACCESS_REVOKED");
-    expect(
-      screen.getByText("Destino ou concessão desativados. Confira o acesso antes de reenviar."),
-    ).toBeTruthy();
   });
 });

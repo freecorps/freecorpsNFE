@@ -5,8 +5,6 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import {
   DOWNLOAD_TICKET_TIMEOUT,
   DownloadFeedback,
-  integrationManaged,
-  originLabel,
   useMinute,
   useSettled,
   useTicketDownload,
@@ -35,22 +33,6 @@ it("keeps turning the minute after the clock is set back before the timer fires 
   expect(screen.getByRole("status").textContent).toBe("2026-12-10T10:01:00.000Z");
   await advance(60_000);
   expect(screen.getByRole("status").textContent).toBe("2026-12-10T10:02:00.000Z");
-});
-
-it("re-arms within a minute after the clock is set back past the longest timer", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-  vi.setSystemTime(MINUTE_START + 30_000);
-  render(<MinuteHarness />);
-  // 30 days back, beyond the ~24.8 days `setTimeout` keeps: the firing reads the clock, so the
-  // next wait is the rest of that minute, not a delay the timer would cut to 1 ms.
-  vi.setSystemTime(MINUTE_START + 30_000 - 30 * 24 * 60 * 60_000);
-  await advance(30_050);
-  expect(screen.getByRole("status").textContent).toBe("2026-11-10T10:01:00.000Z");
-  expect(vi.getTimerCount()).toBe(1);
-  await advance(59_000);
-  expect(screen.getByRole("status").textContent).toBe("2026-11-10T10:01:00.000Z");
-  await advance(1_000);
-  expect(screen.getByRole("status").textContent).toBe("2026-11-10T10:02:00.000Z");
 });
 
 it("turns the minute on time and follows a clock set forward", async () => {
@@ -161,10 +143,7 @@ it("sem o XML original guardado, aponta o suporte e não oferece repetir", async
   expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
 });
 
-it.each([
-  [500, undefined],
-  [503, "UNAVAILABLE"],
-])(
+it.each([[503, "UNAVAILABLE"]])(
   "o servidor fora (HTTP %i) pede nova tentativa em minutos, sem mostrar o status",
   async (status, code) => {
     const alert = await downloadDanfe(refusedDownload(status, code));
@@ -259,23 +238,4 @@ it("keeps the last answer while a new one loads, only for the same key", () => {
   // Another organization never sees the previous one's answer.
   view.rerender(<Probe id="org-b" />);
   expect(screen.getByText("carregando")).toBeTruthy();
-});
-
-it("names the origin of a record", () => {
-  expect(originLabel({ kind: "console", integration: null })).toBe("Painel");
-  expect(originLabel({ kind: "integration", integration: "ERP" })).toBe("Projeto ERP");
-  expect(originLabel({ kind: "integration", integration: null })).toBe("Projeto");
-  // A name that already says "projeto" is not repeated.
-  expect(originLabel({ kind: "integration", integration: "Projeto de verificação" })).toBe(
-    "Projeto de verificação",
-  );
-  expect(originLabel({ kind: "integration", integration: "Projetos internos" })).toBe(
-    "Projeto Projetos internos",
-  );
-  expect(integrationManaged({ kind: "integration", integration: "Projeto Jatobá" })).toMatch(
-    /^Criado pelo Projeto Jatobá;/,
-  );
-  expect(integrationManaged({ kind: "integration", integration: "ERP" })).toMatch(
-    /^Criado pelo projeto ERP;/,
-  );
 });

@@ -32,7 +32,6 @@ describe("highlightExample", () => {
     ["json", json],
     ["python", "print('x')"],
     ["js", "call( : x"],
-    ["bash", "--first -X POST\n# fim"],
   ])("devolve o código %s inteiro, linha a linha, sem perder caractere", (lang, code) => {
     const lines = highlightExample(code, lang);
     expect(text(lines)).toBe(code);

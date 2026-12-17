@@ -136,11 +136,8 @@ uma ferramenta. Cada página é uma explicação, não um tutorial: definição,
 exemplo com a nota sintética de `/examples/nfe-demonstracao.xml` (a mesma
 chave, com dígito válido), onde o termo aparece na plataforma e o link de
 criar conta com a tarefa `importar`, além de um guia do produto. Elas entram
-no sitemap e na indexação como os demais guias. O teste `explica os termos
-pesquisados com exemplo fictício e caminho para o produto` de
-`tests/publicSite.test.ts` confere o grupo, título, descrição, os links e que
-toda chave mostrada é a do XML de exemplo; as regras de cópia dos guias
-(travessão, emissão de NF-e, captura) valem para elas.
+no sitemap e na indexação como os demais guias. As regras de texto dos guias
+sobre travessão, emissão de NF-e e captura também valem para essas páginas.
 
 Os guias também saem em Markdown para agentes de IA: `/docs/llms.txt`
 (índice), `/docs/llms-full.txt` (todos os guias) e `/docs/<página>.md`.
@@ -600,12 +597,7 @@ continuam com finalidade própria, listadas lado a lado com o suporte. As
 orientações de erro de `contrato`, `primeira-chamada` e
 `importar-pelo-painel` apontam para `/docs/ajuda#pedir-ajuda`; o texto do
 painel em `developer-quickstart.tsx` continua igual ao da tabela da primeira
-chamada, porque o teste de paridade compara o texto sem os links. O teste
-`publica ajuda e condições de acesso só com o que foi decidido` de
-`tests/publicSite.test.ts` exige os três endereços e os links de entrada e
-recusa preço, prazo de resposta e gratuidade permanente na página, além do
-texto de catálogo desligado ou de plano atribuído pela Freecorps em qualquer
-guia. A página
+chamada, porque o teste de paridade compara o texto sem os links. A página
 cita o endereço de suporte e entrou na `main` depois do ensaio da caixa em
 27/10/2026 (passo 4 de
 [suporte-email.md](../operacao/suporte-email.md#estado-em-27102026)).
@@ -887,13 +879,9 @@ repositório. Os `Callout` "Repositório ainda privado" de `instalacao.mdx` e
 `licencas.mdx` saíram, o `git clone` e os links para o GitHub aparecem como
 comandos e links que funcionam, e o link do GitHub no menu dos guias, no
 rodapé e na seção de infraestrutura da landing não leva mais a marca
-"(privado)". O teste passou a se chamar
-`apresenta nos guias o repositório público, sem condição de acesso`: recusa
-nos guias e na landing a frase de que o repositório é privado, um `Callout`
-de acesso privado e a de que um pacote publicado não está no npm, e confere
-que o guia de instalação mantém o clone e o link. `@freecorps/contracts`
-continua privado no npm; isso é um pacote, não o repositório, e continua fora
-dos guias.
+"(privado)". O guia de instalação mantém o comando de clone e o link do
+repositório público. O pacote `@freecorps/contracts` continua privado no npm
+e fora dos guias.
 
 ## Anúncios de pesquisa (#426)
 

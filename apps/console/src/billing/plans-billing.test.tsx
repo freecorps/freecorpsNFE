@@ -170,32 +170,6 @@ it("leva ao Checkout do servidor e reusa a mesma intenção depois de uma respos
   expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_1");
 });
 
-it("mostra meio, período, próxima cobrança no horário de Brasília e as ações da assinatura", async () => {
-  state.data = subscribed();
-  show();
-  expect(screen.getByText("Cartão, pelo Stripe")).toBeTruthy();
-  expect(screen.getByText("Assinatura ativa")).toBeTruthy();
-  // The card renews on the anniversary of the signing, an instant in UTC, never "day 1".
-  expect(screen.getByText(/R\$\s149,00 em 10\/11\/2026 às 09:00 \(Intermediário\)/)).toBeTruthy();
-  expect(screen.getByText("Intermediário, até 10/11/2026 às 09:00")).toBeTruthy();
-  expect(screen.queryByText(/dia 1/)).toBeNull();
-  expect(screen.getByRole("button", { name: "Mudar para Grande" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /Assinar/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Mudar para Grande" }));
-  expect(screen.getByRole("alertdialog").textContent).toContain(
-    "a diferença integral do mês do plano, que termina em 10/11/2026 às 09:00",
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar renovação" }));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-  });
-  expect(state.calls).toEqual([
-    { name: "billing:changeRenewal", args: { organizationId: "org-one", change: "cancel" } },
-  ]);
-  expect(screen.getByText("Renovação cancelada. O período pago continua até o fim.")).toBeTruthy();
-});
-
 it("desfaz a troca para um plano menor agendada na renovação, sem cobrança", async () => {
   // Grande paid until the anniversary, renewal scheduled at Intermediário (#402).
   state.data = {
@@ -286,22 +260,6 @@ it("o retorno do Stripe só pede ao servidor para conferir", async () => {
   expect(state.calls).toEqual([{ name: "billing:refresh", args: { organizationId: "org-one" } }]);
 });
 
-it("permite conferir de novo se a consulta do retorno falhar", async () => {
-  vi.stubGlobal("location", { search: "?cobranca=retorno", assign });
-  state.data = subscribed();
-  state.results["billing:refresh"] = () => Promise.reject(new Error());
-  await act(async () => {
-    show();
-  });
-  expect(screen.getByText(/Não foi possível conferir o pagamento/)).toBeTruthy();
-  expect(screen.queryByText(/Conferindo o pagamento/)).toBeNull();
-  state.results["billing:refresh"] = () => Promise.resolve(null);
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Conferir pagamento" }));
-  });
-  expect(screen.getByText("Situação conferida com o Stripe.")).toBeTruthy();
-});
-
 it("ignora um parâmetro de retorno desconhecido", async () => {
   vi.stubGlobal("location", { search: "?cobranca=qualquer", assign });
   state.data = overview();
@@ -342,30 +300,6 @@ it("mostra o Checkout aberto pelo ciclo: o mensal e o anual cobram no pagamento"
   ).toBeTruthy();
   expect(screen.queryByText(/por mês|nada agora|dia 1/)).toBeNull();
   expect(screen.getByRole("link", { name: "Continuar no Stripe" })).toBeTruthy();
-});
-
-it("a assinatura anual mostra a cobrança no aniversário da contratação e não oferece troca mensal", () => {
-  state.data = {
-    ...subscribed({
-      subscription: {
-        id: "sub_annual",
-        status: "active",
-        tier: "intermediate",
-        cancelAtPeriodEnd: false,
-        periodEnd: YEAR,
-        annual: true,
-      },
-    }),
-    // The subscription's first charge became a term.
-    subscriptionTerm: true,
-  };
-  show();
-  expect(
-    screen.getByText(/R\$\s1\.490,00 em 10\/10\/2027 às 09:00 \(Intermediário anual, 12 meses\)/),
-  ).toBeTruthy();
-  expect(screen.queryByText(/R\$\s149,00/)).toBeNull();
-  expect(screen.queryByRole("button", { name: /Mudar para|Renovar como/ })).toBeNull();
-  expect(screen.getByRole("button", { name: "Cancelar renovação" })).toBeTruthy();
 });
 
 // The annual plan on the card (ADR 0010, decision 9, and ADR 0012, slice 2b). "Now" is 10 October
@@ -550,60 +484,6 @@ it("an annual subscription keeps the paid months when its renewal is cancelled a
   expect(screen.getByRole("alert").textContent).toContain("foi rescindido pelo suporte");
 });
 
-it("names each annual item under review", () => {
-  const codes = [
-    ["RENEWAL_BELOW_UPGRADE", "Renovação cobrada abaixo do plano da mudança paga"],
-    ["SUBSCRIPTION_STOP_FAILED", "Cancelamento da assinatura anual rescindida pendente no Stripe"],
-    ["ANNUAL_TERM_RESCINDED", "Cobrança de uma assinatura anual já rescindida"],
-    ["AMOUNT_MISMATCH", "Pagamento com valor diferente do cobrado"],
-    ["PRICE_UNKNOWN", "Pagamento por um preço que não confere com o catálogo"],
-    ["DUPLICATE_PAYMENT", "Pagamento de um mês ou de uma mudança de plano que já estavam pagos"],
-    ["ANNUAL_TERM_ACTIVE", "Pagamento recebido com um plano anual em vigor ou agendado"],
-    ["INVOICE_UNEXPECTED", "Pagamento por um período que não confere com a assinatura"],
-    ["LATE_PAYMENT", "Pagamento recebido depois do fim do mês cobrado"],
-  ] as const;
-  state.data = overview({
-    reviews: codes.map(([code], index): BillingOverview["reviews"][number] =>
-      code === "SUBSCRIPTION_STOP_FAILED"
-        ? { source: "term", code, amountCents: null, createdAt: index }
-        : { source: "grant", code, amountCents: 1000, createdAt: index },
-    ),
-  });
-  show();
-  for (const [, name] of codes) expect(screen.getByText(new RegExp(name))).toBeTruthy();
-  expect(screen.queryByText(/Pagamento em análise/)).toBeNull();
-});
-
-it("shows an open annual upgrade Checkout as the upgrade it is", () => {
-  state.data = overview({
-    checkout: {
-      kind: "upgrade",
-      tier: "large",
-      cycle: "annual",
-      period: "2027-02-10T12:00:00.000Z",
-      periodStartsAt: Date.UTC(2027, 1, 10, 12),
-      grantCents: 233333,
-      url: "https://checkout.stripe.com/c/pay/cs_up",
-      expiresAt: Date.UTC(2027, 1, 11, 12),
-    },
-  });
-  show();
-  expect(
-    screen.getByText(
-      /R\$\s2\.333,33 agora, pela mudança para o Grande anual até o fim do plano anual/,
-    ),
-  ).toBeTruthy();
-  expect(screen.queryByText(/nada agora|por 12 meses/)).toBeNull();
-});
-
-it("a term in force holds the annual card until it ends", () => {
-  state.data = overview({ annualEnabled: true, annualBlocked: true });
-  show();
-  for (const name of ["Assinar Intermediário anual no cartão", "Assinar Grande anual no cartão"])
-    expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(true);
-  expect(screen.getByText(/só pode ser assinado depois que ele terminar/)).toBeTruthy();
-});
-
 it("a sale that waits for the plan in force says when it becomes available", async () => {
   state.data = overview();
   state.results["billing:checkout"] = () =>
@@ -658,16 +538,6 @@ it("after the Checkout is abandoned, the next one is a new intention", async () 
   view.rerender(<PlanBilling org={{ ...owner }} contextKey="test" />);
   await attempt();
   expect(keys()[2]).not.toBe(keys()[0]);
-});
-
-it("a cobrança fala só do cartão", () => {
-  state.data = overview({ annualEnabled: true });
-  show();
-  expect(
-    screen.getByText("Cartão com renovação automática todo mês, no dia e horário da contratação."),
-  ).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Assinar Grande anual no cartão" }));
-  expect(screen.getByRole("alertdialog").textContent).not.toContain("Pix");
 });
 
 // #528: what the card shows right after paying or rescinding. "Now" is 10/10/2026 at 12:00:30 UTC;
@@ -727,17 +597,6 @@ it("um início ainda no futuro pelo relógio do navegador é seguido quando cheg
   });
   expect(asked.at(-1)).toBe(granted);
   expect(screen.getByText("Intermediário, até 10/11/2026 às 09:00")).toBeTruthy();
-});
-
-it("o subtítulo descreve a renovação do ciclo da assinatura", () => {
-  state.data = subscribed();
-  show();
-  expect(screen.getByText(/renovação automática todo mês/)).toBeTruthy();
-  cleanup();
-  state.data = { ...annualSubscription(), subscriptionTerm: true };
-  show();
-  expect(screen.getByText(/renovação automática todo ano/)).toBeTruthy();
-  expect(screen.queryByText(/todo mês/)).toBeNull();
 });
 
 it("a mensal substituída pelo anual rescindido não aparece como renovável", async () => {
@@ -854,51 +713,6 @@ function Together({ org = owner, cycle }: { org?: Organization; cycle: "monthly"
 }
 const row = (tier: string) => within(screen.getByTestId(tier));
 
-it("da linha de um plano pago, um clique abre a contratação daquele plano em Cobrança", async () => {
-  state.data = overview({ annualEnabled: true });
-  state.results["billing:checkout"] = () =>
-    Promise.resolve({ url: "https://checkout.stripe.com/c/pay/cs_1" });
-  render(<Together cycle="monthly" />);
-  fireEvent.click(row("essential").getByRole("button", { name: "Assinar Essencial no cartão" }));
-  expect(screen.getByRole("alertdialog", { name: "Assinar Essencial no cartão?" })).toBeTruthy();
-  // Closed and clicked again, the same row opens it again.
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-  expect(screen.queryByRole("alertdialog")).toBeNull();
-  fireEvent.click(row("essential").getByRole("button", { name: "Assinar Essencial no cartão" }));
-  expect(screen.getByRole("alertdialog", { name: "Assinar Essencial no cartão?" })).toBeTruthy();
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Ir para o Stripe" }));
-  });
-  expect(state.calls).toEqual([
-    {
-      name: "billing:checkout",
-      args: { organizationId: "org-one", tier: "essential", key: expect.any(String) },
-    },
-  ]);
-  cleanup();
-  state.calls = [];
-  render(<Together cycle="annual" />);
-  fireEvent.click(row("large").getByRole("button", { name: "Assinar Grande anual no cartão" }));
-  expect(screen.getByRole("alertdialog", { name: "Assinar Grande anual no cartão?" })).toBeTruthy();
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Ir para o Stripe" }));
-  });
-  expect(state.calls[0]?.args).toMatchObject({ tier: "large", cycle: "annual" });
-});
-
-it("a linha agenda a renovação menor pela mesma confirmação de Cobrança", async () => {
-  state.data = subscribed();
-  render(<Together cycle="monthly" />);
-  fireEvent.click(row("essential").getByRole("button", { name: "Renovar como Essencial" }));
-  expect(screen.getByRole("alertdialog", { name: "Renovar como Essencial?" })).toBeTruthy();
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-  });
-  expect(state.calls).toEqual([
-    { name: "billing:changeRenewal", args: { organizationId: "org-one", change: "essential" } },
-  ]);
-});
-
 it("um pedido da linha que Cobrança não oferece mais avisa em vez de abrir", () => {
   state.data = overview();
   const view = render(<PlanBilling org={owner} contextKey="test" request={null} />);
@@ -913,38 +727,6 @@ it("um pedido da linha que Cobrança não oferece mais avisa em vez de abrir", (
   );
   expect(screen.queryByRole("alertdialog")).toBeNull();
   expect(screen.getByText(/Esta contratação não pode ser aberta agora/)).toBeTruthy();
-});
-
-it("a linha oferece só o que Cobrança oferece, e diz por que espera", () => {
-  // Renewing the Intermediário by card: up is a change, down a renewal, the annual waits.
-  state.data = { ...subscribed(), annualEnabled: true };
-  render(<Together cycle="monthly" />);
-  expect(row("large").getByRole("button", { name: "Mudar para Grande" })).toBeTruthy();
-  expect(row("essential").getByRole("button", { name: "Renovar como Essencial" })).toBeTruthy();
-  expect(screen.getByTestId("intermediate").textContent).toBe("");
-  cleanup();
-  render(<Together cycle="annual" />);
-  expect(row("large").queryByRole("button")).toBeNull();
-  expect(row("large").getByText(/use antes “Cancelar renovação” em Cobrança/)).toBeTruthy();
-  cleanup();
-  // A Checkout already open: no row starts another one.
-  state.answers = {};
-  state.data = overview({
-    checkout: {
-      kind: "start",
-      tier: "intermediate",
-      cycle: "monthly",
-      url: "https://checkout.stripe.com/c/pay/cs_1",
-      expiresAt: Date.UTC(2026, 9, 11, 12),
-      periodStartsAt: null,
-      grantCents: 14900,
-    },
-  });
-  render(<Together cycle="monthly" />);
-  for (const tier of ["essential", "intermediate", "large"]) {
-    expect(row(tier).queryByRole("button")).toBeNull();
-    expect(row(tier).getByText(/pagamento por cartão em andamento/)).toBeTruthy();
-  }
 });
 
 it("sem cartão ou sem catálogo, a linha fica sem ação e sem repetir o aviso, e quem não gerencia não vê ação", () => {

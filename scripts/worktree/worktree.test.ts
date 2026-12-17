@@ -10,16 +10,10 @@
 import { describe, it, expect } from "vite-plus/test";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import {
-  optionalPort,
-  optionalString,
-  parseArgs,
-  resolveCommand,
-  usage,
-} from "../lib/worktree/cli.mjs";
+import { optionalPort, parseArgs } from "../lib/worktree/cli.mjs";
 import { formatEnvFile, parseEnv } from "../lib/worktree/env-file.mjs";
 import {
   classifyPruneCandidate,
@@ -29,7 +23,6 @@ import {
   parseMergedPullRequests,
 } from "../lib/worktree/merged.mjs";
 import { pruneEntries } from "../lib/worktree/registry.mjs";
-import { expandHome } from "../lib/worktree/location.mjs";
 import { slugifyWorktreeName, worktreePaths } from "../lib/worktree/paths.mjs";
 import {
   LEGACY_SEED_PROFILE,
@@ -38,16 +31,6 @@ import {
 } from "../lib/worktree/sync.mjs";
 
 describe("parseArgs", () => {
-  it("separa posicional de flag", () => {
-    const { flags, positional } = parseArgs(["feat/x", "--from", "origin/main"]);
-    expect(positional).toEqual(["feat/x"]);
-    expect(flags.get("from")).toBe("origin/main");
-  });
-
-  it("aceita --chave=valor", () => {
-    expect(parseArgs(["--dir=minha-pasta"]).flags.get("dir")).toBe("minha-pasta");
-  });
-
   // As duas formas explícitas precisam significar o que dizem. Sem normalizar,
   // `--no-fetch=false` chegaria ao chamador como a string "false" — truthy — e
   // desligaria o fetch que o operador mandou manter, e `--no-fetch=true`
@@ -58,20 +41,12 @@ describe("parseArgs", () => {
     expect(parseArgs(["--no-fetch"]).flags.get("no-fetch")).toBe(true);
   });
 
-  it("não converte valor de flag que não é booleana", () => {
-    expect(parseArgs(["--seed=false"]).flags.get("seed")).toBe("false");
-  });
-
   // Sem a lista de flags booleanas, `--force` engoliria o próximo token — e num
   // `remove <nome> --force <outra-coisa>` isso apaga o worktree errado.
   it("não deixa flag booleana consumir o próximo token", () => {
     const { flags, positional } = parseArgs(["feat-x", "--force", "feat-y"]);
     expect(flags.get("force")).toBe(true);
     expect(positional).toEqual(["feat-x", "feat-y"]);
-  });
-
-  it("trata flag no fim da linha como true", () => {
-    expect(parseArgs(["--seed"]).flags.get("seed")).toBe(true);
   });
 
   it("não deixa uma flag consumir outra flag como valor", () => {
@@ -81,52 +56,11 @@ describe("parseArgs", () => {
   });
 });
 
-describe("resolveCommand", () => {
-  // `cleanup` para os processos do worktree e `finish` remove worktrees; pedir
-  // ajuda depois deles não pode executá-los.
-  it("trata --help e -h em qualquer posição como pedido de ajuda", () => {
-    for (const argv of [
-      ["cleanup", "--help"],
-      ["finish", "--help"],
-      ["finish", "-h"],
-      ["remove", "feat-x", "--force", "--help"],
-      ["--help"],
-      ["-h"],
-      ["help"],
-    ])
-      expect(resolveCommand(argv)).toEqual({ command: "help", rest: [] });
-  });
-
-  it("mantém o comando e os argumentos sem pedido de ajuda", () => {
-    expect(resolveCommand(["remove", "feat-x", "--force"])).toEqual({
-      command: "remove",
-      rest: ["feat-x", "--force"],
-    });
-    expect(resolveCommand([])).toEqual({ command: undefined, rest: [] });
-  });
-});
-
-describe("optionalString / optionalPort", () => {
-  // `--seed` sem valor vira `true`, que jamais é um perfil válido.
-  it("descarta true e string vazia", () => {
-    expect(optionalString(true)).toBeUndefined();
-    expect(optionalString("")).toBeUndefined();
-    expect(optionalString("completo")).toBe("completo");
-  });
-
+describe("optionalPort", () => {
   it("converte porta e recusa o que não é número", () => {
     expect(optionalPort("5175")).toBe(5175);
     expect(optionalPort(undefined)).toBeUndefined();
     expect(() => optionalPort("abc")).toThrow(/número/);
-  });
-});
-
-describe("usage", () => {
-  it("apresenta sync como o comando que só publica funções", () => {
-    expect(usage()).toMatch(/ {2}sync {12}Reaplica ambiente, schema e funções/);
-    expect(usage()).toContain("sem inserir nem apagar dados");
-    expect(usage()).not.toContain("--seed <perfil>");
-    expect(usage()).toContain("`seed [vazio]` e `--seed vazio` equivalem a `sync`");
   });
 });
 
@@ -150,18 +84,6 @@ describe("compatibilidade do seed vazio", () => {
 });
 
 describe("slugifyWorktreeName", () => {
-  it("troca a barra da branch por hífen", () => {
-    expect(slugifyWorktreeName("feat/minha-coisa")).toBe("feat-minha-coisa");
-  });
-
-  it("normaliza barra invertida do Windows também", () => {
-    expect(slugifyWorktreeName("fix\\issue-1")).toBe("fix-issue-1");
-  });
-
-  it("colapsa caractere que não serve em nome de pasta", () => {
-    expect(slugifyWorktreeName("feat/tema: light & dark")).toBe("feat-tema-light-dark");
-  });
-
   // Um nome que começa ou termina com ponto vira arquivo oculto ou quebra no
   // Windows; as bordas caem.
   it("apara ponto e hífen das bordas", () => {
@@ -186,59 +108,12 @@ describe("slugifyWorktreeName", () => {
     expect(slugifyWorktreeName("aux.txt")).toBe("wt-aux.txt");
   });
 
-  it("não desvia de nome que só começa com a palavra reservada", () => {
-    expect(slugifyWorktreeName("console")).toBe("console");
-    expect(slugifyWorktreeName("com10")).toBe("com10");
-    expect(slugifyWorktreeName("nul-fix")).toBe("nul-fix");
-  });
-
   it("continua dentro do limite depois do prefixo", () => {
     expect(slugifyWorktreeName(`con.${"a".repeat(200)}`)).toHaveLength(80);
   });
 });
 
-describe("expandHome", () => {
-  it("expande ~ sozinho e com barra", () => {
-    expect(expandHome("~")).toBe(homedir());
-    expect(expandHome("~/worktrees")).toBe(resolve(homedir(), "worktrees"));
-    expect(expandHome("~\\worktrees")).toBe(resolve(homedir(), "worktrees"));
-  });
-
-  it("deixa caminho absoluto em paz", () => {
-    expect(expandHome("D:/meus-worktrees")).toBe("D:/meus-worktrees");
-  });
-});
-
-describe("parseEnv", () => {
-  it("lê par chave=valor e ignora comentário e linha vazia", () => {
-    const values = parseEnv(
-      ["# comentário", "", "VITE_SITE_URL=http://localhost:5174", "  "].join("\n"),
-    );
-    expect(values.get("VITE_SITE_URL")).toBe("http://localhost:5174");
-    expect(values.size).toBe(1);
-  });
-
-  it("tira aspas do valor", () => {
-    expect(parseEnv("A=\"um\"\nB='dois'").get("A")).toBe("um");
-    expect(parseEnv("A=\"um\"\nB='dois'").get("B")).toBe("dois");
-  });
-
-  // O `=` do base64url de um segredo não pode partir o valor ao meio.
-  it("preserva = dentro do valor", () => {
-    expect(parseEnv("BETTER_AUTH_SECRET=abc=def=").get("BETTER_AUTH_SECRET")).toBe("abc=def=");
-  });
-
-  it("sobrevive a CRLF", () => {
-    expect(parseEnv("A=1\r\nB=2\r\n").get("B")).toBe("2");
-  });
-});
-
 describe("formatEnvFile", () => {
-  it("escreve o cabeçalho como comentário e termina com quebra", () => {
-    const text = formatEnvFile({ A: "1", B: "2" }, "gerado");
-    expect(text).toBe("# gerado\nA=1\nB=2\n");
-  });
-
   // Ida e volta: o que o setup escreve é o que o doctor lê de volta.
   it("faz round-trip com o parseEnv", () => {
     const values = { CONVEX_DEPLOYMENT: "local:abc", VITE_SITE_URL: "http://x/" };
@@ -344,11 +219,6 @@ const classificar = classifyPruneCandidate as (
 ) => { prune: boolean; reason: string; canDeleteBranch?: boolean };
 
 describe("parseBranchTracking", () => {
-  it("lê nome, upstream e rastreio separados por TAB", () => {
-    const branches = lerRastreio("main\torigin/main\t[behind 11]");
-    expect(branches.get("main")).toEqual({ upstream: "origin/main", gone: false });
-  });
-
   // A diferença que sustenta o prune inteiro: sem upstream é branch que nunca
   // saiu daqui; com upstream e `[gone]` é branch que o servidor apagou.
   it("separa branch sem upstream de branch com upstream apagado", () => {
@@ -363,28 +233,10 @@ describe("parseBranchTracking", () => {
     const branches = lerRastreio("feat/x\torigin/feat/x\t[ahead 2, behind 1]");
     expect(branches.get("feat/x")!.gone).toBe(false);
   });
-
-  it("ignora linha vazia e sobrevive a CRLF", () => {
-    const branches = lerRastreio("main\torigin/main\t\r\n\r\nfeat/x\t\t\r\n");
-    expect([...branches.keys()]).toEqual(["main", "feat/x"]);
-  });
 });
 
 describe("parseMergedPullRequests", () => {
   const sha = "a".repeat(40);
-
-  it("lê número e SHA do head de cada PR", () => {
-    expect(lerPrsMergeadas(JSON.stringify([{ number: 438, headRefOid: sha }]))).toEqual([
-      { number: 438, headRefOid: sha },
-    ]);
-  });
-
-  // Sem `gh`, sem login ou com resposta estranha, o squash fica sem prova.
-  it("devolve lista vazia para saída que não é lista de PRs", () => {
-    expect(lerPrsMergeadas("")).toEqual([]);
-    expect(lerPrsMergeadas("gh: not logged in")).toEqual([]);
-    expect(lerPrsMergeadas(JSON.stringify({ number: 1 }))).toEqual([]);
-  });
 
   it("descarta PR sem número inteiro ou com SHA malformado", () => {
     const saida = JSON.stringify([

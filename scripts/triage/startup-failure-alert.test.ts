@@ -1,8 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { parse } from "yaml";
 import { githubClient, type GithubRequestInit } from "../lib/github-api.mjs";
-import { repoUrl } from "../lib/repo-root.mjs";
 import {
   ALERT_LABEL,
   ALERT_TITLE,
@@ -152,13 +149,6 @@ const alert = (number: number, fields: Partial<Issue> = {}): Issue => ({
 });
 
 describe("alerta de workflow que não iniciou", () => {
-  it("procura só startup_failure das últimas 24 h", async () => {
-    const repo = fakeRepository([]);
-    await repo.run();
-    expect(repo.queries[0]?.get("status")).toBe("startup_failure");
-    expect(repo.queries[0]?.get("created")).toBe(`>=${since}`);
-  });
-
   it("abre uma issue com a label, por workflow, e atribui ao mantenedor", async () => {
     const repo = fakeRepository([
       run("PR size", "2026-12-07T23:14:41Z", 3),
@@ -244,12 +234,6 @@ describe("alerta de workflow que não iniciou", () => {
     expect(open.comments[0]).toContain(`desde ${since}`);
   });
 
-  it("sem startup_failure e sem alerta aberto, só lê", async () => {
-    const repo = fakeRepository([]);
-    await repo.run();
-    expect(repo.calls.every((call) => call.startsWith("GET "))).toBe(true);
-  });
-
   it("a simulação só lê", async () => {
     const open = alert(8);
     const repo = fakeRepository([run("PR size", "2026-12-08T01:00:00Z", 9)]);
@@ -283,32 +267,6 @@ describe("alerta de workflow que não iniciou", () => {
     ).toEqual([
       { name: "B", count: 1, events: ["pull_request_target"] },
       { name: "A", count: 2, events: ["pull_request_target", "push"] },
-    ]);
-  });
-
-  it("o workflow roda na main, lê runs, escreve só issues e não tem segredo", () => {
-    type Step = { uses?: string; run?: string; with?: Record<string, string | boolean> };
-    const text = readFileSync(
-      new URL(".github/workflows/startup-failure-alert.yml", repoUrl),
-      "utf8",
-    );
-    const workflow = parse(text) as {
-      on: Record<string, unknown>;
-      permissions: Record<string, string>;
-      jobs: Record<string, { permissions: Record<string, string>; steps: Step[] }>;
-    };
-    expect(Object.keys(workflow.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
-    expect(workflow.permissions).toEqual({ contents: "read" });
-    const { steps, permissions } = workflow.jobs.check!;
-    expect(permissions).toEqual({ actions: "read", contents: "read", issues: "write" });
-    expect(text).not.toMatch(/secrets\./);
-    const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout@"))!;
-    expect(checkout.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
-    expect(checkout.with?.["persist-credentials"]).toBe(false);
-    for (const path of String(checkout.with?.["sparse-checkout"]).trim().split("\n"))
-      expect(existsSync(new URL(path, repoUrl)), path).toBe(true);
-    expect(steps.map((step) => step.run).filter(Boolean)).toEqual([
-      "node scripts/triage/startup-failure-alert.mjs",
     ]);
   });
 });

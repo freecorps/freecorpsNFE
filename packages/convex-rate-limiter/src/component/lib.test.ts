@@ -1,9 +1,9 @@
 import { convexTest } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
-import schema from "./schema.js";
-import { modules } from "./setup.test.js";
+import component from "../test.js";
 import { api } from "./_generated/api.js";
 
+const { schema, modules } = component;
 const Second = 1_000;
 const Minute = 60 * Second;
 const Hour = 60 * Minute;

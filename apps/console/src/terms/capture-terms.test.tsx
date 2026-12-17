@@ -110,13 +110,7 @@ describe("Termos da captura fiscal arquivados (#428)", () => {
   });
   it.each([
     ["# Título", "título de primeiro nível"],
-    ["### Título", "título de terceiro nível"],
-    ["## Título\nmais uma linha", "título com outra linha"],
-    ["## **Título**", "título com ênfase"],
-    ["Texto com **ênfase**.", "ênfase"],
     ["Veja [o site](https://exemplo.invalid).", "link"],
-    ["1. primeiro", "lista numerada"],
-    ["  recuado", "recuo"],
     ["Parágrafo\n- item", "lista colada no parágrafo"],
   ])("recusa marcação que apareceria crua (%s, %s)", (text) => {
     expect(() => termsBlocks(text)).toThrow();

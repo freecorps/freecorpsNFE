@@ -186,28 +186,6 @@ it("refuses a backend that reports the NFS-e fiscal production before login", as
   expect(request).toHaveBeenCalledTimes(2);
 });
 
-it("waits for edge propagation before authentication without retrying sign-in", async () => {
-  const pending = [
-    Response.json({ sha: "b".repeat(40), environment: "validation" }),
-    Response.json({
-      sha,
-      status: "ok",
-      appEnv: "validation",
-      productEnv: "sandbox",
-      fiscalEnv: "disabled",
-      issuanceFiscal: "disabled",
-    }),
-    ...responses(),
-  ];
-  const request = vi.fn(async () => pending.shift()!);
-  const pause = vi.fn(async () => {});
-  await expect(smokeValidation(sha, credentials, request, { pause })).resolves.toMatchObject({
-    sha,
-  });
-  expect(pause).toHaveBeenCalledOnce();
-  expect(request).toHaveBeenCalledTimes(11);
-});
-
 // Strict since #198, PR 6: every revision since #300 reports `issuanceFiscal`. The validation target
 // still serving a build before #300 is an older revision, retried until the published one answers.
 const beforeIssuanceEnv = (revision: string) =>

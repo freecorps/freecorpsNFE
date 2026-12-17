@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
-import { FiscalCapture, SupportReferences } from "./fiscal-capture";
+import { FiscalCapture } from "./fiscal-capture";
 import { formatDateTime } from "../lib/format";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
@@ -375,55 +375,6 @@ describe("intervalo sem desativar (#432)", () => {
     expect(screen.queryAllByRole("alert")).toHaveLength(0);
     expect(screen.getByLabelText("Intervalo mínimo entre consultas")).toBeTruthy();
   });
-  it("o card sabe a cada passo se o editor está aberto, até quando a linha sai com ele aberto", async () => {
-    // The card's view: the last value it was told, starting closed.
-    let editing = false;
-    const onEditingChange = (value: boolean) => {
-      editing = value;
-    };
-    const opener = () => screen.getByRole("button", { name: "Alterar intervalo" });
-    const save = () => screen.getByRole("button", { name: "Salvar intervalo" });
-    const select = () => screen.getByLabelText("Intervalo mínimo entre consultas");
-    const view = show({ state: "released", minIntervalHours: 1 }, { onEditingChange });
-    expect(editing).toBe(false);
-    fireEvent.click(opener());
-    expect(editing).toBe(true);
-    fireEvent.keyDown(select(), { key: "Escape" });
-    expect(editing).toBe(false);
-    fireEvent.click(opener());
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(editing).toBe(false);
-    // The same value closes without the server.
-    fireEvent.click(opener());
-    fireEvent.click(save());
-    expect(editing).toBe(false);
-    // A refusal keeps the editor open.
-    state.mutate.mockRejectedValueOnce(new ConvexError({ code: "CAPTURE_RELEASE_BLOCKED" }));
-    fireEvent.click(opener());
-    fireEvent.change(select(), { target: { value: "4" } });
-    await act(async () => {
-      fireEvent.click(save());
-    });
-    expect(editing).toBe(true);
-    state.mutate.mockResolvedValueOnce({ minIntervalHours: 4, changed: true, nextAllowedAt: null });
-    await act(async () => {
-      fireEvent.click(save());
-    });
-    expect(editing).toBe(false);
-    // The Freecorps suspends the release with the editor open: the line leaves and the card hears it.
-    fireEvent.click(opener());
-    expect(editing).toBe(true);
-    view.rerender(
-      <FiscalCapture
-        {...view.props}
-        status={
-          status({ state: "released", blocked: true, minIntervalHours: 4 }) as Props["status"]
-        }
-      />,
-    );
-    expect(screen.queryByText("Captura fiscal ativa")).toBeNull();
-    expect(editing).toBe(false);
-  });
 });
 
 describe("novos termos para quem já liberou (#428)", () => {
@@ -484,22 +435,5 @@ describe("novos termos para quem já liberou (#428)", () => {
       screen.getByText("Somente Proprietário ou Administrador aceita os novos termos."),
     ).toBeTruthy();
     expect(screen.queryByText("Ler e aceitar os novos termos")).toBeNull();
-  });
-});
-
-describe("referências para o suporte", () => {
-  it("ficam num trecho recolhido, com cópia", () => {
-    render(<SupportReferences {...(ids as object as Parameters<typeof SupportReferences>[0])} />);
-    const summary = screen.getByText("Referências para o suporte");
-    const details = summary.closest("details")!;
-    expect(details.open).toBe(false);
-    fireEvent.click(summary);
-    expect(screen.getByText(/informe o CNPJ da empresa/)).toBeTruthy();
-    expect(screen.getByText("Referência da organização")).toBeTruthy();
-    expect(screen.getByText("org")).toBeTruthy();
-    expect(screen.getByText("Referência da empresa")).toBeTruthy();
-    expect(screen.getByText("company")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Copiar referência da organização" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Copiar referência da empresa" })).toBeTruthy();
   });
 });

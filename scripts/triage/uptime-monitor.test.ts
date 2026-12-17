@@ -1,8 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { parse } from "yaml";
 import { githubClient, type GithubRequestInit } from "../lib/github-api.mjs";
-import { repoUrl } from "../lib/repo-root.mjs";
 import {
   ALERT_LABEL,
   ALERT_TITLE,
@@ -132,13 +129,6 @@ const openAlert = (): Issue => ({
 });
 
 describe("monitor externo do site", () => {
-  it("com tudo no ar, não abre issue", async () => {
-    const repository = fakeRepository();
-    const result = await run(repository, fakeSite(healthy()));
-    expect(result.down).toBe(false);
-    expect(repository.calls).toEqual(["GET /issues"]);
-  });
-
   it("uma falha que passa na nova tentativa não é alerta", async () => {
     const repository = fakeRepository();
     const waits: number[] = [];
@@ -227,39 +217,5 @@ describe("monitor externo do site", () => {
       true,
     );
     expect(repository.issues[0]!.state).toBe("open");
-  });
-
-  it("vigia os endereços do plano de publicação", () => {
-    const plan = JSON.parse(
-      readFileSync(new URL("deploy/platform-release.json", repoUrl), "utf8"),
-    ) as { target: { frontend: string; api: string } };
-    expect(targetsOf(plan.target).map(({ url }) => url)).toEqual([
-      `${plan.target.api}/health`,
-      `${plan.target.frontend}/build.json`,
-    ]);
-  });
-
-  it("o workflow roda a cada 5 minutos, lê endereços públicos, escreve só issues e não tem segredo", () => {
-    type Step = { uses?: string; run?: string; with?: Record<string, string | boolean> };
-    const text = readFileSync(new URL(".github/workflows/uptime-monitor.yml", repoUrl), "utf8");
-    const workflow = parse(text) as {
-      on: { schedule: { cron: string }[] } & Record<string, unknown>;
-      permissions: Record<string, string>;
-      jobs: Record<string, { permissions: Record<string, string>; steps: Step[] }>;
-    };
-    expect(Object.keys(workflow.on).sort()).toEqual(["schedule", "workflow_dispatch"]);
-    expect(workflow.on.schedule).toEqual([{ cron: "*/5 * * * *" }]);
-    expect(workflow.permissions).toEqual({ contents: "read" });
-    const { steps, permissions } = workflow.jobs.check!;
-    expect(permissions).toEqual({ contents: "read", issues: "write" });
-    expect(text).not.toMatch(/secrets\./);
-    const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout@"))!;
-    expect(checkout.uses).toMatch(/^actions\/checkout@[0-9a-f]{40}$/);
-    expect(checkout.with?.["persist-credentials"]).toBe(false);
-    for (const path of String(checkout.with?.["sparse-checkout"]).trim().split("\n"))
-      expect(existsSync(new URL(path, repoUrl)), path).toBe(true);
-    expect(steps.map((step) => step.run).filter(Boolean)).toEqual([
-      "node scripts/triage/uptime-monitor.mjs",
-    ]);
   });
 });

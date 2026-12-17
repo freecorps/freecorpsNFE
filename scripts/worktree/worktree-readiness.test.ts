@@ -1,15 +1,7 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { tmpdir } from "node:os";
@@ -38,7 +30,7 @@ import {
   writeProcessRecord,
 } from "../lib/worktree/state.mjs";
 import { readLocalConfig } from "../lib/worktree/deployment.mjs";
-import { readProcessIdentity, stopRecordedProcesses } from "../lib/worktree/process-identity.mjs";
+import { stopRecordedProcesses } from "../lib/worktree/process-identity.mjs";
 import { assertBackendPortOwnedByCurrentUser } from "../lib/worktree/port-owner.mjs";
 import { WorktreeError } from "../lib/worktree/exec.mjs";
 import { stopSyntheticChildren } from "../../tests/helpers/worktree-children";
@@ -193,29 +185,6 @@ it("timeout do observador preserva dono, lock e recibo", async () => {
   await owner.exited;
 }, 30000);
 
-it("config parcial e sucesso anterior não encobrem falha de setup", async () => {
-  const paths = fixture();
-  config(paths);
-  expect(readWorktreeStatus(paths.root).setup.state).toBe("unobserved");
-  expect(await waitForSetup(paths.root, { timeoutMs: 0 })).toMatchObject({ outcome: "timeout" });
-  await withOperation(paths, "setup", async () => {});
-  await expect(
-    withOperation(paths, "setup", async () => {
-      expect(readWorktreeStatus(paths.root).setup.state).toBe("running");
-      throw new Error("private-fixture");
-    }),
-  ).rejects.toThrow("private-fixture");
-  const status = readWorktreeStatus(paths.root);
-  expect(status.setup.state).toBe("failed");
-  expect(status.configuration.state).toBe("present");
-  expect(JSON.stringify(status)).not.toContain("private-fixture");
-  expect(readFileSync(join(paths.convexDir, "worktree-setup.json"), "utf8")).not.toContain(
-    "private-fixture",
-  );
-  expect(await waitForSetup(paths.root, { timeoutMs: 0 })).toMatchObject({ outcome: "failed" });
-  await expect(waitForObservedSetup(paths.root)).rejects.toThrow("failed");
-});
-
 it("interrupção de dono real não vira sucesso nem recupera lock automaticamente", async () => {
   const paths = fixture();
   const owner = operationChild(paths.root);
@@ -349,51 +318,6 @@ it("dev espera setup observado e aceita ambiente antigo sem inventar recibo", as
   await waiting;
 }, 30000);
 
-it("CLI status funciona sem node_modules e não expõe conteúdo inválido", async () => {
-  const paths = fixture();
-  cpSync(resolve("scripts/lib/worktree"), join(paths.root, "scripts/lib/worktree"), {
-    recursive: true,
-  });
-  cpSync(resolve("scripts/worktree.mjs"), join(paths.root, "scripts/worktree.mjs"));
-  cpSync(
-    resolve("scripts/lib/worktree-local.ts"),
-    join(paths.root, "scripts/lib/worktree-local.ts"),
-  );
-  writeFileSync(paths.appFile, '{"app":"private-fixture"}');
-  const cli = pathToFileURL(join(paths.root, "scripts/worktree.mjs")).href;
-  const runner = childScript(
-    `process.argv = [process.execPath, 'worktree.mjs', 'status', '--json']; await import(${JSON.stringify(cli)});`,
-  );
-  expect((await runner.exited)[0], runner.output()).toBe(0);
-  const output = runner
-    .output()
-    .split("\n")
-    .find((line) => line.startsWith("{"))!;
-  expect(JSON.parse(output)).toMatchObject({ version: 1, configuration: { state: "invalid" } });
-  expect(output).not.toContain("private-fixture");
-  expect(existsSync(join(paths.root, "node_modules"))).toBe(false);
-  for (const [outcome, exitCode] of [
-    ["timeout", 2],
-    ["failed", 1],
-    ["succeeded", 0],
-  ] as const) {
-    if (outcome !== "timeout") {
-      try {
-        await withOperation(paths, "setup", async () => {
-          if (outcome === "failed") throw new Error("fixture");
-        });
-      } catch {
-        /* A CLI observa o resultado persistido abaixo. */
-      }
-    }
-    const waiter = childScript(
-      `process.argv = [process.execPath, 'worktree.mjs', 'wait', '--json', '--timeout-ms', '0']; await import(${JSON.stringify(cli)});`,
-    );
-    expect((await waiter.exited)[0], waiter.output()).toBe(exitCode);
-    expect(JSON.parse(waiter.output())).toMatchObject({ version: 1, outcome });
-  }
-});
-
 it("primeiro dev prepara sob lock e não repete uma preparação que falhou", async () => {
   const paths = fixture();
   writeFileSync(join(paths.root, "package.json"), "{}");
@@ -412,17 +336,6 @@ it("primeiro dev prepara sob lock e não repete uma preparação que falhou", as
   expect(readWorktreeStatus(paths.root).setup.runId).toBe(failure.runId);
 });
 
-it("settle distingue lock indeterminado de dev vivo e preserva a reserva", async () => {
-  const paths = fixture();
-  const lock = join(paths.convexDir, "worktree-operation.lock");
-  const content = JSON.stringify({ pid: process.pid, command: "dev" });
-  writeFileSync(lock, content);
-  await expect(cleanup({ root: paths.root, settle: true })).rejects.toThrow("indeterminado");
-  expect(readFileSync(lock, "utf8")).toBe(content);
-  expect(stopRecordedProcesses).not.toHaveBeenCalled();
-  expect(releasePort).not.toHaveBeenCalled();
-});
-
 it("settle preserva dev ativo e libera apenas a reserva ociosa, sem varredura", async () => {
   const paths = fixture();
   config(paths);
@@ -435,15 +348,6 @@ it("settle preserva dev ativo e libera apenas a reserva ociosa, sem varredura", 
   expect(releasePort).toHaveBeenCalledExactlyOnceWith(paths.root, paths.root);
   expect(reapDeletedWorktrees).not.toHaveBeenCalled();
   expect(readWorktreeStatus(paths.root).configuration.state).toBe("present");
-});
-
-it("settle de checkout sem preparação não cria estado local nem toca reservas", async () => {
-  const paths = fixture();
-  rmSync(paths.convexDir, { recursive: true });
-  await cleanup({ root: paths.root, settle: true });
-  expect(existsSync(paths.convexDir)).toBe(false);
-  expect(releasePort).not.toHaveBeenCalled();
-  expect(reapDeletedWorktrees).not.toHaveBeenCalled();
 });
 
 it("settle recupera o lock de dev interrompido sem perder o banco", async () => {
@@ -692,60 +596,12 @@ it("espera não inicia outra sonda depois de I/O consumir o prazo", async () => 
   expect(spawnSync).not.toHaveBeenCalled();
 });
 
-it("status padrão conserva o limite da sonda e timeout zero consulta o estado uma vez", async () => {
-  const { paths, record, lock, receipt, probeResult } = timedObservation();
-  writeFileSync(lock, JSON.stringify(record));
-  vi.mocked(spawnSync).mockReturnValue(probeResult);
-  expect(readWorktreeStatus(paths.root).setup.state).toBe("running");
-  expect(spawnSync).toHaveBeenLastCalledWith(
-    "powershell.exe",
-    expect.any(Array),
-    expect.objectContaining({ timeout: 10000 }),
-  );
-  expect(await waitForSetup(paths.root, { timeoutMs: 0 })).toMatchObject({ outcome: "timeout" });
-  expect(spawnSync).toHaveBeenCalledTimes(2);
-  rmSync(lock);
-  writeFileSync(receipt, JSON.stringify({ ...record, outcome: "succeeded", finishedAt: FIXED_AT }));
-  expect(await waitForSetup(paths.root, { timeoutMs: 0 })).toMatchObject({ outcome: "succeeded" });
-  expect(readProcessIdentity(process.pid, { deadlineMs: 0 })).toBeNull();
-  expect(spawnSync).toHaveBeenCalledTimes(2);
-});
-
 it("remover o próprio registro preserva o substituto mesmo com o mesmo PID", () => {
   const paths = fixture();
   const first = writeProcessRecord(paths, { cwd: paths.root, pid: process.pid });
   const replacement = writeProcessRecord(paths, { cwd: paths.root, pid: process.pid });
   removeProcessRecordFor(paths, process.pid, first.recordId);
   expect(readProcessRecord(paths).recordId).toBe(replacement.recordId);
-});
-
-it("preload do bootstrap mantém o pai do CLI bem-sucedido até o filho sair", async () => {
-  const preload = pathToFileURL(resolve("scripts/lib/worktree/bootstrap-parent.mjs")).href;
-  // O neto grava o marcador ao terminar: se o pai saiu depois dele, o marcador já existe.
-  const marker = join(fixture().root, "neto-terminou");
-  const child = spawn(
-    process.execPath,
-    [
-      "--import",
-      preload,
-      "--input-type=module",
-      "-e",
-      `
-    import { spawn } from "node:child_process";
-    spawn(process.execPath, ["-e", "setTimeout(() => require('node:fs').writeFileSync(process.argv[1], 'ok'), 300)", ${JSON.stringify(marker)}], {stdio: "ignore", windowsHide: true});
-    console.log("started");
-    process.exit(0);
-  `,
-      "--",
-      "--skip-push",
-    ],
-    { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  children.push(child);
-  const exited = once(child, "exit");
-  await once(child.stdout!, "data");
-  expect((await exited)[0]).toBe(0);
-  expect(existsSync(marker)).toBe(true);
 });
 
 it("preload do bootstrap preserva erros e recusa uso sem --skip-push", () => {

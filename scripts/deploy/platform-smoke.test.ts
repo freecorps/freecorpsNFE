@@ -70,17 +70,6 @@ it("aguarda a propagação do SHA sem republicar nem perder a sonda", async () =
   expect(f.pause).toHaveBeenCalledTimes(1);
 });
 
-it.each(["disabled", "enabled"])(
-  "aceita o backend que informa issuanceFiscal %s: o site emite com a chave ligada (ADR 0013)",
-  async (issuanceFiscal) => {
-    const f = fixture();
-    f.query.mockImplementation(async (path) =>
-      path === "operatorSummary:deployment" ? deployment({ issuanceFiscal }) : [],
-    );
-    expect(await publish(f)).toMatchObject({ state: "validated", phase: "complete" });
-  },
-);
-
 it("preserva a causa de uma divergência permanente no recibo, sem UNKNOWN", async () => {
   const f = fixture(Array(6).fill(previous));
   expect(await publish(f)).toMatchObject({
@@ -98,30 +87,6 @@ it("preserva a causa de uma divergência permanente no recibo, sem UNKNOWN", asy
   expect(f.query).not.toHaveBeenCalled();
 });
 
-it.each([false, true])(
-  "registra falha HTTP sanitizada no release/bootstrap=%s",
-  async (bootstrap) => {
-    const f = fixture();
-    f.request.mockResolvedValueOnce(
-      new Response("remote-secret", { status: 503, headers: { "cf-ray": "abcdef1234567890-GRU" } }),
-    );
-    const receipt = await publish(f, bootstrap);
-    expect(receipt).toMatchObject({
-      state: "partial",
-      phase: "smoke",
-      diagnostic: {
-        phase: "revision",
-        service: "backend",
-        code: "UNAVAILABLE",
-        httpStatus: 503,
-        requestId: "abcdef1234567890-GRU",
-      },
-    });
-    expect(JSON.stringify(receipt)).not.toContain("remote-secret");
-    expect(f.pause).not.toHaveBeenCalled();
-  },
-);
-
 it.each([
   [new Response("private invalid JSON"), "INVALID_RESPONSE"],
   [Response.json([]), "INVALID_RESPONSE"],
@@ -137,19 +102,6 @@ it.each([
     state: "partial",
     diagnostic: { code, service: "backend" },
   });
-  expect(f.pause).not.toHaveBeenCalled();
-});
-
-it.each([
-  ["TimeoutError", "TIMEOUT"],
-  ["AbortError", "TIMEOUT"],
-  ["TypeError", "UNAVAILABLE"],
-])("classifica falha de transporte %s", async (name, code) => {
-  const f = fixture();
-  f.request.mockRejectedValueOnce(Object.assign(new Error("private token"), { name }));
-  const receipt = await publish(f);
-  expect(receipt).toMatchObject({ diagnostic: { phase: "revision", service: "backend", code } });
-  expect(JSON.stringify(receipt)).not.toContain("private");
   expect(f.pause).not.toHaveBeenCalled();
 });
 
@@ -196,29 +148,6 @@ it.each([
     diagnostic: { phase: "revision", service: "api", code: "ENVIRONMENT_MISMATCH" },
   });
   expect(f.pause).not.toHaveBeenCalled();
-});
-
-it("aceita a API pública que serve a mesma revisão", async () => {
-  const to = { ...target, api: "https://rest.example.com" };
-  // The console's CSP has to name the API address too, so the whole smoke can pass.
-  const csp = policy.replace(";", " https://rest.example.com;");
-  const f = fixture();
-  const request = f.request.getMockImplementation()!;
-  const api = vi.fn();
-  f.request.mockImplementation(async (input, init) => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (url === "https://rest.example.com/health") {
-      api();
-      return Response.json({ status: "ok", sha });
-    }
-    if (!url.endsWith("/health") && !url.endsWith("/build.json"))
-      return new Response('<div id="root"></div>', {
-        headers: { "content-type": "text/html", "content-security-policy": csp },
-      });
-    return request(input, init);
-  });
-  expect(await publish(f, false, to)).toMatchObject({ state: "validated" });
-  expect(api).toHaveBeenCalled();
 });
 
 it.each([

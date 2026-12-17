@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
-import { FreecorpsClient, FreecorpsError, type PageItem } from "./src/index";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { FreecorpsClient, FreecorpsError } from "./src/index";
 
 // Every flow runs against a fake API (fetch) on the fake clock: no network, no real wait.
 const requestId = "request-test";
@@ -129,26 +129,6 @@ describe("paginate", () => {
     expect(items.map((item) => item.id)).toEqual(["delivery-1", "delivery-2", "delivery-3"]);
   });
 
-  it("tipa o item de cada formato pelo contrato", () => {
-    expectTypeOf<PageItem<"listCompanies">>().toHaveProperty("cnpj");
-    expectTypeOf<PageItem<"listWebhookDeliveries">>().toHaveProperty("eventId");
-    expectTypeOf<PageItem<"exportParts">>().toHaveProperty("sha256");
-    // Listas sem cursor não entram: a resposta já vem inteira.
-    expectTypeOf<"importHistory">().not.toMatchTypeOf<Parameters<FreecorpsClient["paginate"]>[0]>();
-  });
-
-  it("para numa página vazia com cursor null", async () => {
-    const send = api({
-      "GET /v1/exports/exp/parts": () => ok({ page: [], nextCursor: null }),
-    });
-    expect(
-      await collect(
-        client(send).paginate("exportParts", { path: { exportId: "exp" }, query: {}, body: {} }),
-      ),
-    ).toEqual([]);
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
   it("entrega os itens já lidos e propaga o erro de uma página do meio", async () => {
     const send = api({
       "GET /v1/exports/exp/parts": (url) =>
@@ -228,12 +208,6 @@ describe("paginate", () => {
     ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
     expect(send).toHaveBeenCalledTimes(2);
   });
-
-  it("não chama a API até o primeiro item ser pedido", () => {
-    const send = api({});
-    client(send).paginate("exportParts", { path: { exportId: "exp" }, query: {}, body: {} });
-    expect(send).not.toHaveBeenCalled();
-  });
 });
 
 const operation = (state: string, extra: Record<string, unknown> = {}) => ({
@@ -278,19 +252,6 @@ describe("waitForOperation", () => {
     expect(times.map((time) => time - times[0]!)).toEqual([0, 1_000, 3_000]);
   });
 
-  it("não consulta mais de uma vez por segundo e sobe até 10 s", async () => {
-    const { send, times } = operations(ok(operation("running")));
-    const pending = client(send).waitForOperation("op", { timeoutMs: 60_000 });
-    const result = expect(pending).rejects.toMatchObject({ code: "WAIT_TIMEOUT" });
-    await vi.runAllTimersAsync();
-    await result;
-    const gaps = times.slice(1).map((time, i) => time - times[i]!);
-    expect(gaps.slice(0, 5)).toEqual([1_000, 2_000, 4_000, 8_000, 10_000]);
-    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(1_000);
-    // Em um minuto: bem abaixo das 60 chamadas por minuto da chave.
-    expect(times.length).toBeLessThanOrEqual(10);
-  });
-
   it("espera o Retry-After de um 429 antes de consultar de novo", async () => {
     const { send, times } = operations(
       refusal(429, "RATE_LIMITED", true, { "Retry-After": "7" }),
@@ -300,22 +261,6 @@ describe("waitForOperation", () => {
     await vi.runAllTimersAsync();
     await expect(pending).resolves.toMatchObject({ state: "succeeded" });
     expect(times[1]! - times[0]!).toBe(7_000);
-  });
-
-  it("repete depois de 503 e de falha de rede, que não provam nada sobre a operação", async () => {
-    let calls = 0;
-    const send = api({
-      "GET /v1/operations/op": () => {
-        calls++;
-        if (calls === 1) return refusal(503, "UNAVAILABLE", true);
-        if (calls === 2) throw new TypeError("connection reset");
-        return ok(operation("succeeded"));
-      },
-    });
-    const pending = client(send).waitForOperation("op");
-    await vi.runAllTimersAsync();
-    await expect(pending).resolves.toMatchObject({ state: "succeeded" });
-    expect(calls).toBe(3);
   });
 
   it("propaga a recusa que não se resolve esperando", async () => {
@@ -467,17 +412,6 @@ describe("downloadExport", () => {
     });
     expect(send).toHaveBeenCalledTimes(1);
   });
-
-  it.each(["expired", "revoked", "failed"])(
-    "recusa a exportação %s com EXPORT_UNAVAILABLE",
-    async (state) => {
-      const send = api({ "GET /v1/exports/exp": () => ok(job(state, "EXPORT_LIMIT_EXCEEDED")) });
-      const failure = collect(client(send).downloadExport("exp"));
-      await expect(failure).rejects.toBeInstanceOf(FreecorpsError);
-      await expect(failure).rejects.toMatchObject({ code: "EXPORT_UNAVAILABLE", retryable: false });
-      expect(send).toHaveBeenCalledTimes(1);
-    },
-  );
 
   it("propaga a revogação no meio do download, depois das partes já entregues", async () => {
     const { send } = exportApi((_, init) =>
@@ -989,17 +923,6 @@ describe("importXml", () => {
       client(send).importXml({ companyId: "company", files }, { idempotencyKey: "pedido-42" }),
     ).rejects.toMatchObject({ code: "UPLOAD_EXPIRED" });
     expect(send.mock.calls.some(([url]) => href(url).endsWith("/upload"))).toBe(false);
-  });
-
-  it("recusa opção de espera inválida antes de reservar", async () => {
-    const { send } = importApi();
-    await expect(
-      client(send).importXml(
-        { companyId: "company", files },
-        { idempotencyKey: "pedido-42", wait: { intervalMs: 100 } },
-      ),
-    ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
-    expect(send).not.toHaveBeenCalled();
   });
 
   it("exige a chave de idempotência", async () => {

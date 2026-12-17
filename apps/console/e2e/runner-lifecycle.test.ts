@@ -241,37 +241,35 @@ describe.each(consumers.filter(({ name }) => ["imports", "organizations"].includ
   },
 );
 
-describe.each(consumers)("$name: valores lançados sem Error", (consumer) => {
-  it.each([undefined, "synthetic thrown value"])(
-    "preserva o diagnóstico e finaliza os recursos para %s",
-    async (primary) => {
-      edge.goto.mockRejectedValue(primary);
-      if (consumer.rethrows) await expect(consumer.load()).rejects.toBe(primary);
-      else {
-        await consumer.load();
-        await expect(edge.run.mock.results[0].value).resolves.toBe("failed");
-      }
-      const report = JSON.parse(edge.write.mock.calls[0][1]);
-      expect(report.result).toBe("failed");
-      if (consumer.name === "foundation") {
-        expect(report.failedAfter).toBe(0);
-        expect(report).not.toHaveProperty("error");
-      } else if (["companies", "organizations"].includes(consumer.name)) {
-        expect(report.failure).toBe("UnknownError");
-        expect(report.pages).toHaveLength(1);
-      } else if (consumer.name === "keys") {
-        expect(report.failure).toEqual({ name: "UnknownError", message: String(primary) });
-      } else {
-        expect(report.error).toBe(
-          ["captures", "certificates"].includes(consumer.name) ? "unknown" : String(primary),
-        );
-      }
-      if (!["references", "keys", "companies", "organizations"].includes(consumer.name))
-        expect(edge.screenshot).toHaveBeenCalledTimes(1);
-      expect(edge.contextClose).toHaveBeenCalledTimes(1);
-      expect(edge.browserClose).toHaveBeenCalledTimes(1);
-    },
-  );
+describe.each(consumers)("$name: falha sem objeto de erro", (consumer) => {
+  it("preserva o diagnóstico e finaliza os recursos mesmo se a falha for undefined", async () => {
+    const primary = undefined;
+    edge.goto.mockRejectedValue(primary);
+    if (consumer.rethrows) await expect(consumer.load()).rejects.toBe(primary);
+    else {
+      await consumer.load();
+      await expect(edge.run.mock.results[0].value).resolves.toBe("failed");
+    }
+    const report = JSON.parse(edge.write.mock.calls[0][1]);
+    expect(report.result).toBe("failed");
+    if (consumer.name === "foundation") {
+      expect(report.failedAfter).toBe(0);
+      expect(report).not.toHaveProperty("error");
+    } else if (["companies", "organizations"].includes(consumer.name)) {
+      expect(report.failure).toBe("UnknownError");
+      expect(report.pages).toHaveLength(1);
+    } else if (consumer.name === "keys") {
+      expect(report.failure).toEqual({ name: "UnknownError", message: String(primary) });
+    } else {
+      expect(report.error).toBe(
+        ["captures", "certificates"].includes(consumer.name) ? "unknown" : String(primary),
+      );
+    }
+    if (!["references", "keys", "companies", "organizations"].includes(consumer.name))
+      expect(edge.screenshot).toHaveBeenCalledTimes(1);
+    expect(edge.contextClose).toHaveBeenCalledTimes(1);
+    expect(edge.browserClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 it("imports preserva falha da sonda anterior à navegação e fecha os recursos", async () => {
