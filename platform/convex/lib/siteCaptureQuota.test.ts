@@ -84,6 +84,14 @@ describe("continuidade da captura em Produção", () => {
   }
 
   // ADR 0012: an anchored plan's quota resets on its anniversary, not on the civil 1st.
+  it("o plano Sandbox não admite a captura em Produção (#708)", async () => {
+    const f = await siteFixture({ plan: false });
+    await capturePlan(f.t, f.scope.organizationId, PLATFORM_PLANS.free.limits);
+    await expect(consoleStart(f)).rejects.toThrow("PLAN_REQUIRED");
+    await expect(f.command("production", "activate")).rejects.toThrow("PLAN_REQUIRED");
+    expect(await written(f)).toEqual({ streams: 0, operations: 0, usage: 0 });
+  });
+
   it("plano ancorado: cota esgotada retoma no aniversário da âncora", async () => {
     const anchor = Date.UTC(2025, 11, 15, 14, 30);
     const { f, streamId, paused } = await exhausted(undefined, anchor);

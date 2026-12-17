@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { landing } from "../apps/console/src/site/render.tsx";
-import { taskEntryHref } from "../apps/console/src/console-task.ts";
+import { destinationEntryHref, taskEntryHref } from "../apps/console/src/console-task.ts";
+import { safeRedirect } from "../apps/console/src/session/session-handoff.ts";
 import { developerPlugin, developerSources } from "../apps/console/developer-plugin.ts";
 import {
   indexableHeaders,
@@ -20,7 +21,11 @@ import { initAdvancedSearch, withOperation } from "../apps/docs/app/lib/search-i
 import { verifyWebhook } from "../packages/contracts/src/webhooks.ts";
 import { signatureExample } from "../apps/console/src/site/landing/build.tsx";
 import { normalizeNfe, parseNfeModel } from "../packages/fiscal-nfe/src/index.ts";
-import { exampleXml } from "../apps/docs/app/components/xml-viewer.tsx";
+import { exampleXml, NfeView } from "../apps/docs/app/components/xml-viewer.tsx";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { baseOptions } from "../apps/docs/app/lib/layout.tsx";
+import { formatBRL, formatBRLExact, groupKey } from "../apps/console/src/lib/format.ts";
 import {
   decodeNfeXml,
   problemMessage,
@@ -40,6 +45,14 @@ const { JSDOM }: { JSDOM: new (html: string) => { window: { document: Document }
 const parse = (html: string) => new JSDOM(html).window.document;
 
 const api = JSON.parse(readFileSync("docs/v1.0/openapi.json", "utf8"));
+const apiPages = new Set(
+  Object.values(api.paths).flatMap((methods) =>
+    Object.values(methods as Record<string, { operationId: string }>).map((op) =>
+      apiSlug(op.operationId),
+    ),
+  ),
+);
+
 const content = "apps/docs/content/docs";
 const guides = Object.fromEntries(
   readdirSync(content)
@@ -105,6 +118,140 @@ const home = { path: "/index.html" };
 describe("distribuição pública estática", () => {
   const landingHtml = landing();
   const landingDoc = parse(landingHtml);
+  it("leva cada chamada ao sandbox ao cadastro com a tarefa correspondente", () => {
+    const entry = taskEntryHref("importar");
+    const api = taskEntryHref("integrar");
+    const plan = destinationEntryHref("plano");
+    expect(entry).toBe("/signup?redirect=%2Fconsole%3Ftarefa%3Dimportar");
+    for (const [href, target] of [
+      [entry, "/console?tarefa=importar"],
+      [api, "/console?tarefa=integrar"],
+      [plan, "/console?destino=plano"],
+    ] as const) {
+      const redirect = new URL(href, "https://example.test").searchParams.get("redirect");
+      expect(safeRedirect(redirect)).toBe(target);
+    }
+    const doc = parse(landing());
+    const signup = Array.from(doc.querySelectorAll("a[href^='/signup']"));
+    expect(signup.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
+      ["Criar conta", entry],
+      ["Experimentar com dados fictícios", entry],
+      ["Experimentar com dados fictícios", entry],
+      ["Começar pelo painel", entry],
+      ["Começar pela API", api],
+      // #758: the pricing call ends the signup in Uso e plano, not in the Início.
+      ["Criar conta e escolher o plano", plan],
+      ["Experimentar com dados fictícios", entry],
+    ]);
+  });
+
+  it("oferece a landing legível sem JavaScript, sem estilo inline e com links existentes", () => {
+    const html = landing();
+    const doc = parse(html);
+    expect(doc.querySelectorAll("h1")).toHaveLength(1);
+    expect(doc.querySelector("main")?.textContent?.length).toBeGreaterThan(500);
+    expect(doc.querySelector("script")).toBeNull();
+    // style-src in public/_headers: inline styles would be blocked by the CSP.
+    expect(doc.querySelector("[style]")).toBeNull();
+    expect(html).not.toMatch(/[\u2013\u2014]/);
+    for (const anchor of doc.querySelectorAll("a[href^='/docs']")) {
+      const url = new URL(anchor.getAttribute("href")!, "https://example.test");
+      const slug = url.pathname.replace(/^\/docs\/?/, "").replace(/\.html$/, "") || "index";
+      expect(slug in guides, url.pathname).toBe(true);
+    }
+  });
+  it("escreve os guias sem travessões e com links internos existentes", () => {
+    for (const [name, source] of Object.entries(guides)) {
+      expect(source, name).not.toMatch(/[\u2013\u2014]/);
+      for (const [, path, hash] of source.matchAll(
+        /\]\(\/docs\/?([a-z0-9/-]*)(?:#([a-z0-9-]+))?\)/g,
+      )) {
+        if (path!.startsWith("api/")) {
+          expect(apiPages.has(path!.slice(4)), `${name}: /docs/${path}`).toBe(true);
+          continue;
+        }
+        const target = path || "index";
+        expect(target in guides, `${name}: /docs/${path}`).toBe(true);
+        if (hash) expect(guides[target], `${name}: #${hash}`).toContain(`[#${hash}]`);
+      }
+    }
+    // Navigation titles, interface strings and the generated API descriptions.
+    for (const file of [
+      "apps/docs/content/docs/meta.json",
+      "apps/docs/app/lib/translations.ts",
+      "apps/docs/app/lib/layout.tsx",
+      "apps/docs/app/lib/openapi.ts",
+      "apps/docs/app/lib/openapi.server.ts",
+      "apps/docs/app/lib/contract.server.ts",
+      "docs/v1.0/openapi.json",
+    ])
+      expect(readFileSync(file, "utf8"), file).not.toMatch(/[\u2013\u2014]/);
+  });
+  it("apresenta nos guias o repositório público, sem condição de acesso", () => {
+    for (const [name, source] of Object.entries(guides)) {
+      expect(source, `${name}.mdx diz que um pacote publicado não está no npm`).not.toMatch(
+        /ainda não (?:está |estão )?(?:publicad[oa]s? )?no npm/,
+      );
+      expect(source, `${name}.mdx diz que o repositório é privado`).not.toMatch(repositoryPrivate);
+      expect(source, `${name}.mdx condiciona o repositório num Callout`).not.toMatch(
+        /<Callout[^>]*title="[^"]*privad/i,
+      );
+    }
+    // The clone and the repository link stay in the installation guide, now unconditioned.
+    expect(guides.instalacao).toContain(
+      "git clone https://github.com/freecorps/freecorpsNFE.git fiscal",
+    );
+    expect(guides.instalacao).toContain("](https://github.com/freecorps/freecorpsNFE)");
+    expect(guides.licencas).toContain(
+      "](https://github.com/freecorps/freecorpsNFE/blob/main/LICENSE)",
+    );
+    const github = (baseOptions().links ?? []).filter(
+      (link) => "url" in link && link.url?.startsWith("https://github.com/"),
+    );
+    expect(github).toHaveLength(1);
+    for (const link of github) {
+      expect(link.type ?? "main").toBe("main");
+      expect("text" in link && link.text).toBe("GitHub");
+    }
+    expect(baseOptions().githubUrl).toBeUndefined();
+  });
+  it("anuncia na landing só o cartão como forma de pagamento", () => {
+    const terms = parse(landing()).querySelector(".price-terms")?.textContent ?? "";
+    expect(terms).toContain("Cartão pelo Stripe");
+    expect(terms).not.toMatch(/\bPix\b/);
+  });
+
+  it("descreve nos guias a captura fiscal real, por empresa e sem disponibilidade geral", () => {
+    for (const [name, source] of Object.entries(guides)) {
+      for (const claim of [
+        /ainda não capturou|transporte fiscal desligado|captura de um documento real ainda/i,
+        /^\|\s*Captura[^\n]*\|\s*Em construção\s*\|$/im,
+        /(disponível|aberta|liberada) para (todas as empresas|qualquer empresa|todos)/i,
+        /disponibilidade geral|já disponível/i,
+        /manifesta (por você|automaticamente)|registra a Ciência da Operação por/i,
+        ...issuanceClaims,
+      ])
+        expect(source, name).not.toMatch(claim);
+    }
+    const guide = guides["captura-nfe"]!;
+    expect(guide).toMatch(/empresa piloto, em\s+22\/10\/2026/);
+    // Accepting a gap's loss is the owner's, with a reason, for console and integration captures
+    // alike (#442, owner's decision of 26/10/2026); it is no longer "in decision".
+    expect(guide).not.toMatch(/em decisão/i);
+    expect(guide).toMatch(/só o Proprietário/);
+    expect(guide).toMatch(/motivo/);
+    for (const code of [
+      "SOURCE_COOLDOWN",
+      "CAPTURE_FISCAL_DENIED",
+      "CAPTURE_RELEASE_WITHDRAWN",
+      "CAPTURE_FISCAL_HALTED",
+      "RECONCILIATION_UNAVAILABLE",
+      "QUOTA_EXCEEDED",
+    ])
+      expect(guide, code).toContain(`\`${code}\``);
+    expect(guides.index).toMatch(/\[captura de NF-e\]\(\/docs\/captura-nfe\)/);
+  });
+
   it("serve o painel num HTML próprio, sem a landing, sua folha ou metadados públicos", () => {
     const shell = readFileSync("apps/console/console.html", "utf8");
     for (const origin of ["", "https://fiscal.example"]) {
@@ -729,6 +876,23 @@ describe("visualizador de XML de NF-e", () => {
     return null;
   };
   const bytesOf = (text: string) => new TextEncoder().encode(text);
+
+  it("escreve itens e totais com os formatos do console", () => {
+    const nfe = view(new Uint8Array(readFileSync(demoPath)));
+    const page = parse(renderToStaticMarkup(createElement(NfeView, { name: "exemplo.xml", nfe })));
+    const text = page.body.textContent ?? "";
+    // documents.tsx: total in BRL, unit price with every declared place, quantity as declared.
+    expect(text).toContain("1. PRODUTO SINTETICO");
+    expect(text).toContain(formatBRL("24.69"));
+    expect(formatBRL("24.69")).toMatch(/^R\$\s24,69$/);
+    expect(text).toContain(formatBRLExact("12.3456789012"));
+    expect(formatBRLExact("12.3456789012")).toMatch(/^R\$\s12,3456789012$/);
+    expect(text).toContain("2,0000 UN");
+    expect(text).toContain(groupKey(nfe.key));
+    expect(text).toContain("12/09/2026");
+    expect(text).toContain("sem validade fiscal");
+    expect(page.querySelector(`a[href="${taskEntryHref("importar")}"]`)).not.toBeNull();
+  });
 
   it("mostra os mesmos campos que o parser da plataforma entrega ao console", () => {
     expect(invoices.length).toBeGreaterThan(5);

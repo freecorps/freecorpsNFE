@@ -236,3 +236,51 @@ it("a monthly card that still renews holds the annual until “Cancelar renovaç
     "Disponível a partir de 10/11/2026 às 09:00.",
   );
 });
+it("mostra meio, período, próxima cobrança no horário de Brasília e as ações da assinatura", async () => {
+  state.data = subscribed();
+  show();
+  expect(screen.getByText("Cartão, pelo Stripe")).toBeTruthy();
+  expect(screen.getByText("Assinatura ativa")).toBeTruthy();
+  // The card renews on the anniversary of the signing, an instant in UTC, never "day 1".
+  expect(screen.getByText(/R\$\s149,00 em 10\/11\/2026 às 09:00 \(Intermediário\)/)).toBeTruthy();
+  expect(screen.getByText("Intermediário, até 10/11/2026 às 09:00")).toBeTruthy();
+  expect(screen.queryByText(/dia 1/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Mudar para Grande" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Assinar/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Mudar para Grande" }));
+  expect(screen.getByRole("alertdialog").textContent).toContain(
+    "a diferença integral do mês do plano, que termina em 10/11/2026 às 09:00",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar renovação" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+  });
+  expect(state.calls).toEqual([
+    { name: "billing:changeRenewal", args: { organizationId: "org-one", change: "cancel" } },
+  ]);
+  expect(screen.getByText("Renovação cancelada. O período pago continua até o fim.")).toBeTruthy();
+});
+it("uma recusa que espera o plano em vigor termina com a data no horário de Brasília", async () => {
+  state.data = subscribed();
+  state.results["billing:checkout"] = () =>
+    Promise.reject(new ConvexError({ code: "PERIOD_CLOSING", availableAt: NOV_10 }));
+  show();
+  fireEvent.click(screen.getByRole("button", { name: "Mudar para Grande" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Ir para o Stripe" }));
+  });
+  expect(
+    screen.getByText(
+      /a mudança de plano fecha 45 minutos antes da renovação.*Disponível a partir de 10\/11\/2026 às 09:00\./,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/dia 1/)).toBeNull();
+});
+it("a term in force holds the annual card until it ends", () => {
+  state.data = overview({ annualEnabled: true, annualBlocked: true });
+  show();
+  for (const name of ["Assinar Intermediário anual no cartão", "Assinar Grande anual no cartão"])
+    expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(true);
+  expect(screen.getByText(/só pode ser assinado depois que ele terminar/)).toBeTruthy();
+});

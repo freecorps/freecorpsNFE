@@ -48,6 +48,32 @@ afterEach(() => vi.useRealTimers());
 
 describe("paginate", () => {
   const part = (n: number) => ({ id: `part-${n}`, sequence: n, sha256: "a".repeat(64), size: n });
+  const company = (n: number) => ({
+    id: `company-${n}`,
+    name: `Empresa ${n}`,
+    cnpj: "11222333000181",
+    kind: "demonstration",
+    registryStatus: "not-consulted",
+    fiscalAccess: "not-configured",
+  });
+  const delivery = (n: number) => ({
+    id: `delivery-${n}`,
+    eventId: `event-${n}`,
+    type: "webhook.test",
+    resourceVersion: 1,
+    state: "delivered",
+    attempts: 1,
+    resends: 0,
+    generation: 1,
+    nextAttemptAt: null,
+    code: null,
+    httpStatus: 200,
+    durationMs: 10,
+    response: null,
+    createdAt: 1,
+    canRetry: false,
+  });
+
   /** Two pages, then the end: the cursor names the next page. */
   const pages = <T>(item: (n: number) => T, shape: (items: T[], next: string | null) => Response) =>
     ((url) => {
@@ -56,6 +82,33 @@ describe("paginate", () => {
       if (cursor === "c2") return shape([item(3)], null);
       throw new Error(`cursor inesperado ${cursor}`);
     }) satisfies Route;
+
+  it("segue data como lista com nextCursor na raiz (listCompanies)", async () => {
+    const send = api({
+      "GET /v1/companies": pages(company, (data, nextCursor) =>
+        Response.json({ data, nextCursor, requestId }),
+      ),
+    });
+    const items = await collect(
+      client(send).paginate("listCompanies", { path: {}, query: {}, body: {} }),
+    );
+    expect(items.map((item) => item.id)).toEqual(["company-1", "company-2", "company-3"]);
+  });
+  it("segue data.items e data.nextCursor (listWebhookDeliveries)", async () => {
+    const send = api({
+      "GET /v1/webhook-deliveries": pages(delivery, (items, nextCursor) =>
+        ok({ items, nextCursor }),
+      ),
+    });
+    const items = await collect(
+      client(send).paginate("listWebhookDeliveries", {
+        path: {},
+        query: { endpointId: "endpoint" },
+        body: {},
+      }),
+    );
+    expect(items.map((item) => item.id)).toEqual(["delivery-1", "delivery-2", "delivery-3"]);
+  });
 
   it("segue data.page e data.nextCursor até o cursor null", async () => {
     const send = api({
@@ -239,6 +292,15 @@ describe("downloadExport", () => {
     });
     return { send, tickets };
   };
+
+  it("recusa a exportação em andamento com EXPORT_NOT_READY, sem pedir ticket", async () => {
+    const send = api({ "GET /v1/exports/exp": () => ok(job("running")) });
+    await expect(collect(client(send).downloadExport("exp"))).rejects.toMatchObject({
+      code: "EXPORT_NOT_READY",
+      retryable: true,
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
 
   it("baixa cada parte pronta com ticket próprio, na sequência, e confere o SHA-256", async () => {
     const { send, tickets } = exportApi();

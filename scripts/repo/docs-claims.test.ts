@@ -300,3 +300,21 @@ it("cites an existing test or lint rule in every proof mark of the entry documen
   for (const file of documents)
     expect(claims(readFileSync(join(repoRoot, file), "utf8")).length, file).toBeGreaterThan(0);
 });
+
+// Outside the entry documents a proof mark is optional, but one that exists points at a
+// test that runs: deleting or renaming a cited test fails here, not in a later reading.
+it("cites an existing test or lint rule in every proof mark of any versioned document", () => {
+  const files = execFileSync("git", ["ls-files", "*.md", "*.mdx"], {
+    cwd: repoRoot,
+    encoding: "utf8",
+  })
+    .split("\n")
+    .filter((file) => file && !documents.includes(file));
+  const problems = files.flatMap((file) =>
+    claims(readFileSync(join(repoRoot, file), "utf8")).flatMap((claim) => {
+      const problem = claimProblem(repoRoot, claim);
+      return problem ? [`${file}:${claim.line}: ${problem}`] : [];
+    }),
+  );
+  expect(problems).toEqual([]);
+});

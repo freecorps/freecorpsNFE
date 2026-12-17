@@ -167,3 +167,17 @@ it("a faixa preferida só muda a ordem de leitura, nunca o saldo nem a recusa (#
   ).toBe(20);
   expect((await t.query(api.getValue, bucket("shared"))).value).toBeCloseTo(40, 6);
 });
+it("recusa orçamento duplicado e lote vazio sem consumir tokens", async () => {
+  const t = platformTest();
+  const budget = {
+    name: "same",
+    config: { kind: "fixed window" as const, rate: 1, period: 60_000, start: 0 },
+  };
+  await expect(
+    t.mutation(components.rateLimiter.lib.rateLimitMany, { limits: [budget, budget] }),
+  ).rejects.toThrow("distinct");
+  await expect(
+    t.mutation(components.rateLimiter.lib.rateLimitMany, { limits: [] }),
+  ).rejects.toThrow("distinct");
+  expect((await t.query(components.rateLimiter.lib.checkRateLimit, budget)).ok).toBe(true);
+});

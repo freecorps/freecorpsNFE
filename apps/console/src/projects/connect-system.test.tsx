@@ -257,6 +257,38 @@ describe("regras do percurso", () => {
 });
 
 describe("Conectar meu sistema no console", () => {
+  it("depois de criar, leva o foco ao passo seguinte e avisa uma vez que reabriu o projeto", async () => {
+    state.call.mockResolvedValue({ projectId: "p1", reused: true });
+    open();
+    fireEvent.change(screen.getByLabelText("Nome do projeto"), {
+      target: { value: "ERP Loja" },
+    });
+    fireEvent.click(button("Criar projeto e continuar"));
+    await waitFor(() => expect(state.navigate).toHaveBeenCalled());
+    cleanup();
+    resume();
+    expect(screen.getByText(/Ele foi reaberto, sem criar outro/)).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toBe("2. Empresas e permissões"),
+    );
+    cleanup();
+    resume();
+    expect(screen.queryByText(/Ele foi reaberto/)).toBeNull();
+    // A plain visit does not move the focus.
+    expect(document.activeElement).toBe(document.body);
+  });
+  it("anuncia, sem roubar o foco, um passo que muda por fora", async () => {
+    const view = resume({ grants: [grant("c1", importScopes)] });
+    const field = screen.getByLabelText("Nome da chave");
+    field.focus();
+    state.pages["keys:list"] = [key()];
+    view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
+    await waitFor(() =>
+      expect(screen.getByText("Etapa 4 de 4 agora: Primeira chamada.")).toBeTruthy(),
+    );
+    expect(document.activeElement?.textContent).not.toBe("4. Primeira chamada");
+  });
+
   it("concede uma empresa nova com a versão salva e mostra as permissões exatas", async () => {
     resume({ candidates: [candidate("c1", "Empresa Demonstração", { version: 3 })] });
     expect(button("Conceder acesso").disabled).toBe(true);

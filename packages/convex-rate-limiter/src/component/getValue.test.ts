@@ -48,7 +48,7 @@ describe.each(["token bucket", "fixed window"] as const)("getValue %s", (kind) =
 describe("getValue sampleShards", () => {
   const config = { kind: "token bucket" as const, rate: 10, period: Second, shards: 4 };
 
-  test.each([1.5])("refuses %s with a clear error", async (sampleShards) => {
+  test.each([0, -1, 1.5])("refuses %s with a clear error", async (sampleShards) => {
     const t = convexTest(schema, modules);
     await expect(
       t.query(api.lib.getValue, { name: "sampled", config, sampleShards }),

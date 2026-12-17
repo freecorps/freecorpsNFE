@@ -1253,7 +1253,9 @@ faturas e sessões abertas do Customer pela API (versão fixada
   registro de eventos, o Checkout e as retentativas não colidem com uma
   conferência que só confirmou o estado; conferências da mesma conta
   continuam serializadas pela linha de marcas, como a guarda acima exige
-  (#600; prova: `platform/convex/billingAccountContention.test.ts`). Contas
+  (#600; prova: `platform/convex/billingAccountContention.test.ts` ›
+  "eventos e conferências simultâneos sem mudança não escrevem na conta, sem
+  duplicar efeito"). Contas
   gravadas antes disso guardam as marcas em `billingAccounts.readAt` e
   `syncedAt`, lidas como piso até a próxima mudança da conta.
 - **Timeout ou falha do Stripe:** o evento fica `received` e tenta de novo com
@@ -1529,13 +1531,14 @@ na outra; as recusas por termo rescindido, terminado, sem upgrade ou fora
 dos 7 dias e por login, motivo ou chave inválidos; as funções só internas;
 e o encerramento pelo owner depois da rescisão. Da tela do anual, com dados
 simulados, em `apps/console/src/billing/plans.test.tsx` e
-`apps/console/src/billing/plans-billing.test.tsx`: o anual escondido com o
-interruptor desligado, o preço e a economia, os planos pagos apontando para
-Cobrança, o anual no cartão cobrado no pagamento, sem "dia 1", o Checkout
-anual aberto, a próxima cobrança anual e o fim do plano no horário de Brasília,
-o aviso de substituição do mensal e a recusa com a data, o termo em vigor,
-agendado, pendente e rescindido, o upgrade pelo Checkout, fechado nas
-últimas 72 horas, as pendências e as mensagens de cada código; a leitura do
+`apps/console/src/billing/plans-billing.test.tsx`: o anual no cartão vendido
+só com o interruptor ligado, cobrado no pagamento e renovado no aniversário,
+sem "dia 1", a próxima cobrança e o fim do plano no horário de Brasília, o
+mensal que ainda renova segurando o anual e a substituição depois de
+"Cancelar renovação", a recusa com a data, o termo em vigor que segura o
+anual e o upgrade pelo Checkout, fechado nas últimas 72 horas. O texto de
+cada código de recusa e os estados agendado, pendente e rescindido do termo
+não têm teste de tela; o servidor os prova. A leitura do
 servidor, em `platform/convex/planTerms.test.ts`,
 `platform/convex/billingAnnualCard.test.ts` e
 `platform/convex/billingAnnualCheckout.test.ts`. Do início agendado, em

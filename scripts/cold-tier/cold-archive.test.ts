@@ -13,29 +13,46 @@ import {
   buildRestoreDelta,
   canonical,
   catalogKeys,
+  coldGuardYear,
+  coldRehydrationPlan,
+  COLD_BATCH_NOTES,
   compactCatalog,
   createArchive,
   FILE_LIMIT,
   DATABASE_LIMIT,
   ISOLATED_RESTORE_STATES,
   loadCatalog,
+  manifestSchemaVersion,
+  measureAdmission,
+  PACKAGE_STORAGE_FIELDS,
   publishArchive,
+  publishCatalog,
   rehydrate,
   removeHot,
   restoreIsolated,
   serverRefusal,
   validateAssistedRequest,
   validateCatalogManifest,
+  validateManifest,
   verifyArchive,
 } from "../lib/cold-archive.mjs";
 import { extractZip, fileDigest, writeZip } from "../lib/offsite-backup-zip.mjs";
-import { coldArchiveReferences, verifyColdArchives } from "../lib/incremental-backup.mjs";
+import {
+  coldArchiveReferences,
+  diskSummary,
+  verifyColdArchives,
+} from "../lib/incremental-backup.mjs";
 import { sha256 } from "../lib/offsite-backup.mjs";
-import { assertRestoreDestination, validateTargets } from "./cold-archive.mjs";
+import { assertRestoreDestination, refusalOf, validateTargets } from "./cold-archive.mjs";
 import schema from "../../platform/convex/schema";
-import { ARCHIVE_STORAGE_FIELDS, ARCHIVE_TABLES } from "../../platform/convex/lib/coldArchiveCore";
+import {
+  ARCHIVE_SCHEMA_VERSION as CORE_SCHEMA_VERSION,
+  ARCHIVE_STORAGE_FIELDS,
+  ARCHIVE_TABLES,
+} from "../../platform/convex/lib/coldArchiveCore";
 import { archiveReferences } from "../../platform/convex/lib/coldArchiveReferences";
-import { retentionClass } from "../../platform/convex/lib/retentionClasses";
+import { fiscalGuardUntil, retentionClass } from "../../platform/convex/lib/retentionClasses";
+import { COLD_BATCH_NOTES as SERVER_COLD_BATCH_NOTES } from "../../platform/convex/lib/coldArchiveRehydration";
 
 const directories: string[] = [];
 const scratch = () => {
@@ -215,6 +232,40 @@ it("covers every fiscal storage reference and separates the Grande file and DB l
   expect(FILE_LIMIT).toBe(2 * 1024 ** 3);
   expect(DATABASE_LIMIT).toBe(256 * 1024 ** 2);
 });
+it("records the fiscal schema version and still accepts packages sealed before it existed", () => {
+  expect(ARCHIVE_SCHEMA_VERSION).toBe(CORE_SCHEMA_VERSION);
+  const old = {
+    format: "fnfe-cold-archive/1",
+    runId: "synthetic_run",
+    organizationId: "synthetic_org",
+    version: 1,
+    rows: 3,
+    files: 1,
+    databaseBytes: 300,
+    fileBytes: 28,
+    digest: "a".repeat(64),
+    retainUntil: 1,
+    prefix: "synthetic/cold/",
+    objectKey: "synthetic/cold/synthetic_run/archive.zip.age",
+    plaintextSha256: "b".repeat(64),
+    plaintextBytes: 10,
+    ciphertextSha256: "c".repeat(64),
+    ciphertextBytes: 20,
+    recipientSetSha256: "d".repeat(64),
+  };
+  // An older package: no field, version 1, and the object (so its hash) is left as it was.
+  const body = canonical(old);
+  expect(validateManifest(old)).toBe(old);
+  expect(canonical(old)).toBe(body);
+  expect(manifestSchemaVersion(old)).toBe(1);
+  expect(manifestSchemaVersion({ ...old, schemaVersion: ARCHIVE_SCHEMA_VERSION })).toBe(
+    ARCHIVE_SCHEMA_VERSION,
+  );
+  expect(validateManifest({ ...old, schemaVersion: ARCHIVE_SCHEMA_VERSION })).toBeTruthy();
+  // A package from a newer executor, or a malformed version, is refused before anything is read.
+  for (const schemaVersion of [ARCHIVE_SCHEMA_VERSION + 1, 0, 1.5, "1"])
+    expect(() => validateManifest({ ...old, schemaVersion })).toThrow(/schema fiscal/);
+});
 it("refuses a nonisolated rehearsal and any missing retention setup", () => {
   const plan = {
     sourceUrl: "http://127.0.0.1:3250",
@@ -299,7 +350,7 @@ it.runIf(hasAge)(
     await expect(verifyColdArchives(f.store, [reference])).rejects.toThrow("missing");
   },
 );
-it.runIf(hasAge).each(["missing"])(
+it.runIf(hasAge).each(["complete", "missing"])(
   "packs the numbering and capture fence and proves it in the isolated restore (%s)",
   async (restore) => {
     const f = fixture(true),
@@ -352,7 +403,7 @@ it.runIf(hasAge).each(["missing"])(
     }
   },
 );
-it.runIf(hasAge).each(["cipher"])(
+it.runIf(hasAge).each(["cipher", "row", "bytes", "metadata"])(
   "never acknowledges proof with corrupt %s",
   async (corruption) => {
     const f = fixture(),
@@ -449,29 +500,62 @@ it("resumes a partial append using only absent IDs and keeps storage metadata pa
   ).toBeNull();
 });
 
-it.each(["fiscalDisabled"])("refuses destructive rehearsal when %s is false", async (flag) => {
-  const config = {
-    sourceUrl: "http://127.0.0.1:3250",
-    destinationUrl: "http://127.0.0.1:3260",
-    destinationIsDisposable: true,
-    retentionConfigured: true,
-    prefix: "synthetic/cold/",
-    recipients: ["one", "two"],
-  };
-  const safety = { cronsOff: true, fiscalDisabled: true, captureDisabled: true, [flag]: false };
-  await expect(
-    assertRestoreDestination(config, { query: async () => JSON.stringify(safety) }),
-  ).rejects.toThrow("desativados");
-  await expect(
-    assertRestoreDestination(
-      { ...config, destinationUrl: config.sourceUrl },
-      {
-        query: async () =>
-          JSON.stringify({ cronsOff: true, fiscalDisabled: true, captureDisabled: true }),
-      },
-    ),
-  ).rejects.toThrow("distintos");
+it.each(["cronsOff", "fiscalDisabled", "captureDisabled"])(
+  "refuses destructive rehearsal when %s is false",
+  async (flag) => {
+    const config = {
+      sourceUrl: "http://127.0.0.1:3250",
+      destinationUrl: "http://127.0.0.1:3260",
+      destinationIsDisposable: true,
+      retentionConfigured: true,
+      prefix: "synthetic/cold/",
+      recipients: ["one", "two"],
+    };
+    const safety = { cronsOff: true, fiscalDisabled: true, captureDisabled: true, [flag]: false };
+    await expect(
+      assertRestoreDestination(config, { query: async () => JSON.stringify(safety) }),
+    ).rejects.toThrow("desativados");
+    await expect(
+      assertRestoreDestination(
+        { ...config, destinationUrl: config.sourceUrl },
+        {
+          query: async () =>
+            JSON.stringify({ cronsOff: true, fiscalDisabled: true, captureDisabled: true }),
+        },
+      ),
+    ).rejects.toThrow("distintos");
+  },
+);
+it("canonicalizes export order and internal blob locator while preserving original metadata checks", async () => {
+  const dir = scratch(),
+    f = fixture(),
+    tables = join(dir, "tables"),
+    storage = join(dir, "storage");
+  await writeFile(tables, '{"id":1,"name":"documentArtifacts"}\n');
+  await writeFile(storage, JSON.stringify(f.metadata) + "\n");
+  const entries = new Map([
+    ["_tables/documents.jsonl", tables],
+    ["_storage/documents.jsonl", storage],
+  ]);
+  const before = await diskSummary(entries, { verifyStorage: false });
+  await writeFile(
+    storage,
+    JSON.stringify({
+      internalId: "synthetic-locator",
+      ...Object.fromEntries(Object.entries(f.metadata).reverse()),
+    }) + "\n",
+  );
+  expect((await diskSummary(entries, { verifyStorage: false })).digests).toEqual(before.digests);
+  await writeFile(
+    storage,
+    JSON.stringify({ ...f.metadata, contentType: "text/plain", internalId: "synthetic-locator" }) +
+      "\n",
+  );
+  expect((await diskSummary(entries, { verifyStorage: false })).digests).not.toEqual(
+    before.digests,
+  );
 });
+
 it("refuses to rehydrate a closed run, or one outside archived and restoring, before reading R2", async () => {
   const f = fixture();
   const attempt = () =>
@@ -720,6 +804,132 @@ it.runIf(hasAge)(
     expect(a.calls.at(-1)).toBe("coldArchive:compactCatalogBatch");
   },
 );
+/**
+ * The server side of the rehydration as the executor sees it, in memory: offsets and stages kept
+ * on the run, `rows` and `check` fenced by offset, uploads through intents. Records what arrived.
+ */
+function rehydrationServer(a: Awaited<ReturnType<typeof archivedRun>>) {
+  type Progress = { stage: string; files: number; rows: number; checked: number };
+  const run = a.run as typeof a.run & { rehydration?: Progress };
+  const received = {
+    admission: null as null | Record<string, unknown>,
+    uploads: [] as { bytes: Buffer; contentType?: string }[],
+    rows: [] as { table: string; json: string }[],
+    checks: [] as Record<string, unknown>[],
+    lost: 0,
+  };
+  const control = { loseRows: false };
+  const uploaded = new Map<string, string>();
+  const original = a.source;
+  const source = {
+    query: (path: string, args: { cursor?: string | null }) =>
+      // The cold tier is off here: everything comes back hot, as before ADR 0010, C2.
+      path === "coldArchiveRehydration:coldPolicy"
+        ? Promise.resolve({ enabled: false, reason: "disabled" })
+        : original.query(path, args),
+    async mutation(path: string, args: Record<string, unknown>) {
+      const progress = run.rehydration;
+      switch (path) {
+        case "coldArchiveRehydration:begin":
+          received.admission = args;
+          run.state = "restoring";
+          run.rehydration = { stage: "files", files: 0, rows: 0, checked: 0 };
+          return null;
+        case "coldArchiveRehydration:beginUpload": {
+          const id = (args.metadata as { _id: string })._id;
+          return uploaded.has(id)
+            ? { storageId: uploaded.get(id) }
+            : { attempt: 1, uploadUrl: "https://synthetic.invalid/upload" };
+        }
+        case "coldArchiveRehydration:recordUpload":
+          uploaded.set(String(args.previousId), String(args.storageId));
+          progress!.files++;
+          if (progress!.files === run.files) progress!.stage = "rows";
+          return { ok: true };
+        case "coldArchiveRehydration:rows": {
+          const rows = args.rows as { table: string; json: string }[];
+          if (args.offset !== progress!.rows) throw new Error("ARCHIVE_REHYDRATE_FENCE");
+          received.rows.push(...rows);
+          progress!.rows += rows.length;
+          if (progress!.rows === run.rows) progress!.stage = "references";
+          if (control.loseRows) {
+            control.loseRows = false;
+            received.lost++;
+            throw new Error("SIMULATED_LOST_RESPONSE");
+          }
+          return { rows: progress!.rows };
+        }
+        case "coldArchiveRehydration:references":
+          progress!.stage = "check";
+          return { stage: "check", phase: 0 };
+        case "coldArchiveRehydration:check": {
+          if (args.offset !== progress!.checked) throw new Error("ARCHIVE_REHYDRATE_FENCE");
+          const entries = args.entries as Record<string, unknown>[];
+          received.checks.push(...entries);
+          progress!.checked += entries.length;
+          if (progress!.checked === run.rows + run.files) progress!.stage = "checked";
+          return { checked: progress!.checked };
+        }
+        case "coldArchiveRehydration:finish":
+          if (progress?.stage !== "checked") throw new Error("ARCHIVE_CHECK_INCOMPLETE");
+          run.state = "hot";
+          return null;
+        case "coldArchiveRehydration:collectUploadOrphans":
+          return { deleted: 0, pending: 0, isDone: true, continueCursor: "" };
+        default:
+          return original.mutation(path, args);
+      }
+    },
+  };
+  return { source, received, control, run };
+}
+it.runIf(hasAge)(
+  "rehydrates from the decrypted package and catalogue: files, rows in catalogue order, the check",
+  async () => {
+    const dir = scratch(),
+      keys = custody(dir),
+      a = await archivedRun(dir, keys);
+    a.run.reason = "free_inactive";
+    await a.compact(join(dir, "compact"));
+    const server = rehydrationServer(a);
+    server.control.loseRows = true;
+    const result = await rehydrate({
+      source: server.source,
+      store: a.f.store,
+      runId: a.run._id,
+      packageManifest: a.packageManifest,
+      directory: join(dir, "rehydrate"),
+      decrypt: keys.decrypt,
+      upload: async ({ path, contentType }: { path: string; contentType?: string }) => {
+        server.received.uploads.push({ bytes: await readFile(path), contentType });
+        return "synthetic_new_storage";
+      },
+    });
+    expect(result).toMatchObject({ rows: 3, files: 1, orphansDeleted: 0, orphansPending: 0 });
+    expect(server.run.state).toBe("hot");
+    // The admission measured the document rows with the origin pair, and the files by manifest.
+    expect(server.received.admission).toMatchObject({ fileBytes: a.packageManifest.fileBytes });
+    expect(server.received.admission!.databaseBytes).toBeGreaterThan(0);
+    // The original's bytes and content type, once.
+    expect(server.received.uploads).toEqual([{ bytes: original, contentType: "application/xml" }]);
+    // Every row once, fence included, in catalogue order, even after a lost response.
+    expect(server.received.lost).toBe(1);
+    const rows = a.f.items.filter((item) => item.kind === "row") as {
+      table: string;
+      json: string;
+    }[];
+    expect(server.received.rows).toEqual(rows.map(({ table, json }) => ({ table, json })));
+    // The check covers every catalogue entry, in order, with the catalogue's hashes.
+    expect(server.received.checks).toEqual(
+      a.f.items.map((item) => ({
+        kind: item.kind,
+        table: (item as { table?: string }).table ?? "_storage",
+        originalId: item.originalId,
+        sha256: item.sha256,
+      })),
+    );
+  },
+);
 it.runIf(hasAge)("never overwrites a catalogue object or manifest already in R2", async () => {
   const dir = scratch(),
     keys = custody(dir),
@@ -742,7 +952,35 @@ it.runIf(hasAge)("never overwrites a catalogue object or manifest already in R2"
   expect(a.calls).toEqual([]);
   expect(a.db).toHaveLength(a.hot);
 });
-it.runIf(hasAge).each(["tampered"])(
+it.runIf(hasAge)(
+  "resumes a catalogue whose cipher went up without its manifest only when it is the same catalogue",
+  async () => {
+    const dir = scratch(),
+      keys = custody(dir),
+      a = await archivedRun(dir, keys);
+    const objectKeys = catalogKeys("synthetic/cold/", a.run._id);
+    const first = await publishCatalog({
+      source: a.source,
+      store: a.f.store,
+      run: a.run,
+      packageManifest: a.packageManifest,
+      directory: join(dir, "lost"),
+      recipients: keys.recipients,
+      encrypt: keys.encrypt,
+      decrypt: keys.decrypt,
+    });
+    // The manifest write was lost; the cipher stays and is reused, never rewritten.
+    a.f.objects.delete(objectKeys.manifest);
+    const cipher = a.f.objects.get(objectKeys.object);
+    await a.compact(join(dir, "retry"));
+    expect(a.f.objects.get(objectKeys.object)).toBe(cipher);
+    expect(sha256((await a.f.store.get(objectKeys.manifest)).toString("utf8"))).toBe(
+      sha256(canonical(first)),
+    );
+    expect(a.run.catalog?.state).toBe("compacted");
+  },
+);
+it.runIf(hasAge).each(["cipher", "missing", "short", "tampered", "metadata"])(
   "never records nor deletes the hot catalogue when the comparison finds a %s catalogue",
   async (corruption) => {
     const dir = scratch(),
@@ -755,9 +993,11 @@ it.runIf(hasAge).each(["tampered"])(
       const written = await putImmutable(key, bytes);
       if (key !== objectKeys.manifest) return written;
       if (corruption === "cipher") a.f.objects.set(objectKeys.object, Buffer.from("corrupt"));
+      if (corruption === "missing") a.f.objects.delete(objectKeys.object);
       // The DB has an entry the object lacks: the object is short of the hot catalogue.
       if (corruption === "short") a.db.push({ ...a.db[0]!, _id: "late", originalId: "late" });
       if (corruption === "tampered") a.db[0]!.sha256 = "0".repeat(64);
+      if (corruption === "metadata") a.db.at(-1)!.metadata = "{}";
       return written;
     };
     await expect(a.compact(join(dir, "proof"))).rejects.toThrow();
@@ -766,7 +1006,7 @@ it.runIf(hasAge).each(["tampered"])(
     expect(a.db.length).toBeGreaterThanOrEqual(a.hot);
   },
 );
-it.runIf(hasAge).each(["foreign"])(
+it.runIf(hasAge).each(["compacted", "absent", "wrong", "foreign"])(
   "restores a compacted run in isolation from its decrypted catalogue (%s)",
   async (variant) => {
     const dir = scratch(),
@@ -820,6 +1060,81 @@ it.runIf(hasAge).each(["foreign"])(
     expect(a.f.calls).not.toContain("coldArchive:verified");
   },
 );
+it.runIf(hasAge).each(["archived", "restoring"])(
+  "restores an open organization's compacted run in isolation with real age, read-only (%s)",
+  async (state) => {
+    const dir = scratch(),
+      keys = custody(dir),
+      a = await archivedRun(dir, keys);
+    await a.compact(join(dir, "compact"));
+    a.run.reason = "free_inactive";
+    a.run.state = state;
+    const calls = [...a.f.calls, ...a.calls];
+    const objects = new Map(a.f.objects);
+    let imported = 0;
+    const restore = (custody?: (manifest: { recipientSetSha256: string }) => void) =>
+      restoreIsolated({
+        source: a.f.source,
+        store: a.f.store,
+        runId: a.run._id,
+        directory: join(dir, `restore-${imported}`),
+        decrypt: keys.decrypt,
+        restoreAndExport: async (zip: string) => {
+          imported++;
+          return zip;
+        },
+        custody,
+      });
+    const result = await restore();
+    expect(result).toMatchObject({
+      state: "restored_isolated",
+      reason: "free_inactive",
+      runState: state,
+      catalog: "compacted",
+      rows: 3,
+      files: 1,
+      rehydratedRows: 0,
+      manifestSha256: a.run.manifestSha256,
+    });
+    // Repeating gives the same result. Nothing was written to the origin nor to R2.
+    expect(await restore()).toEqual(result);
+    expect(imported).toBe(2);
+    expect([...a.f.calls, ...a.calls]).toEqual(calls);
+    expect(a.f.objects).toEqual(objects);
+    // Custodians other than the package's stop it before any import.
+    await expect(
+      restore(() => {
+        throw new Error("Custódia diverge do plano");
+      }),
+    ).rejects.toThrow("Custódia diverge do plano");
+    expect(imported).toBe(2);
+  },
+);
+it.runIf(hasAge)("keeps the compacted catalogue object as a backup dependency", async () => {
+  const dir = scratch(),
+    keys = custody(dir),
+    a = await archivedRun(dir, keys);
+  await a.compact(join(dir, "compact"));
+  const catalogue = join(dir, "runs");
+  await writeFile(catalogue, JSON.stringify(a.run) + "\n");
+  const references = await coldArchiveReferences(
+    new Map([["coldArchiveRuns/documents.jsonl", catalogue]]),
+  );
+  expect(references).toEqual([
+    {
+      body: a.run.manifest,
+      sha256: a.run.manifestSha256,
+      catalogSha256: a.run.catalog?.manifestSha256,
+    },
+  ]);
+  await verifyColdArchives(a.f.store, references);
+  a.f.objects.delete(catalogKeys("synthetic/cold/", a.run._id).object);
+  await expect(verifyColdArchives(a.f.store, references)).rejects.toThrow("missing");
+});
+/**
+ * The operator's side of the assisted export (ADR 0009, §7): origin and destination are fakes that
+ * keep the state the real functions keep (`platform/convex/assistedExport.test.ts` covers those).
+ */
 function assistedFakes({ refuse = "" } = {}) {
   const part = Buffer.from("parte gerada no destino");
   const calls: string[] = [];
@@ -941,6 +1256,186 @@ it("assisted export: generates in the destination, checks each part and publishe
   expect(f.calls.slice(before).filter((call) => call.startsWith("destination:"))).toEqual([]);
   expect(f.origin.attached).toEqual(["storage_0", "storage_1"]);
 });
+it("assisted export: a new destination after attached parts restarts the origin's export", async () => {
+  const f = assistedFakes();
+  // One part was attached by a destination that no longer exists.
+  Object.assign(f.origin, { sequence: 1, attached: ["lost"] });
+  const result = await assistedExport({
+    source: f.source,
+    destination: f.destination,
+    runId: "run_1",
+    request: assistedRequest,
+    restore: async () => ({}),
+    download: async () => f.part,
+    upload: async () => `storage_${f.origin.attached.length}`,
+  });
+  expect(result.exports[0]).toMatchObject({ exportId: "export_2", parts: 2 });
+  expect(f.origin.attached).toEqual(["storage_0", "storage_1"]);
+});
+
+it("prints only a bare refusal code when a run stops, never another message", () => {
+  expect(
+    refusalOf(Object.assign(new Error("x"), { refusal: { code: "ASSISTED_EXPORT_NOT_OWNER" } })),
+  ).toEqual({ code: "ASSISTED_EXPORT_NOT_OWNER" });
+  let hot;
+  try {
+    assertIsolatedRestore({ state: "hot" });
+  } catch (error) {
+    hot = refusalOf(error);
+  }
+  expect(hot).toEqual({ code: "ARCHIVE_ORGANIZATION_HOT" });
+  // The executor's own stops in the cold stage of a rehydration (ADR 0010, C2).
+  for (const code of [
+    "ARCHIVE_REHYDRATE_COLD_STALLED",
+    "ARCHIVE_REHYDRATE_COLD_TIMEOUT",
+    "ARCHIVE_REHYDRATE_COLD_PLAN_CHANGED",
+    "ARCHIVE_REHYDRATE_COLD_UNKNOWN_FILE",
+  ])
+    expect(refusalOf(new Error(code))).toEqual({ code });
+  for (const message of [
+    "Falha no envio do original",
+    "ARCHIVE_X: CNPJ 00000000000191",
+    "OTHER_CODE",
+  ])
+    expect(refusalOf(new Error(message))).toBeNull();
+});
+
+/**
+ * The executor's plan of the rehydration's cold stage (ADR 0010, C2), on package rows: it mirrors
+ * the server's rule (`coldTier.notePlan` under the window), so it never defers a file the server
+ * would keep hot. The end-to-end proof against the real functions is in
+ * `platform/convex/coldArchiveRehydrationHotWindow.test.ts`.
+ */
+it("plans the cold stage of a rehydration with the server's rule, in batches", async () => {
+  const dir = scratch();
+  const day = 86_400_000;
+  const now = Date.UTC(2026, 9, 30, 12);
+  const tables: Record<string, Record<string, unknown>[]> = {
+    fiscalDocuments: [],
+    documentVersions: [],
+    documentArtifacts: [],
+    importFiles: [],
+    captureBatches: [],
+    _storage: [],
+  };
+  const note = (
+    id: string,
+    options: {
+      createdAt?: number;
+      environment?: string;
+      doc?: Record<string, unknown>;
+      version?: Record<string, unknown>;
+    } = {},
+  ) => {
+    const createdAt = options.createdAt ?? now - 200 * day;
+    tables.fiscalDocuments!.push({
+      _id: id,
+      organizationId: "org1",
+      environment: options.environment ?? "sandbox",
+      createdAt,
+      ...options.doc,
+    });
+    tables.documentArtifacts!.push({
+      _id: `${id}a`,
+      organizationId: "org1",
+      documentId: id,
+      fileId: `${id}f`,
+      storageId: `${id}x`,
+    });
+    tables.importFiles!.push({ _id: `${id}f`, storageId: `${id}x` });
+    tables.documentVersions!.push({
+      _id: `${id}v`,
+      documentId: id,
+      artifactId: `${id}a`,
+      state: "complete",
+      publishedAt: createdAt,
+      contentStorageId: `${id}b`,
+      contentSha256: "a".repeat(64),
+      contentSize: 10,
+      contentFormat: "document-content/1",
+      contentVerifiedAt: createdAt,
+      ...options.version,
+    });
+    tables._storage!.push({ _id: `${id}x`, size: 100 }, { _id: `${id}b`, size: 50 });
+  };
+  note("n1");
+  note("n2", { createdAt: now - 10 * day });
+  note("n3", { environment: "production" });
+  note("n4", { version: { contentVerifiedAt: undefined } });
+  note("n5");
+  tables.documentVersions!.push({
+    _id: "n5s",
+    documentId: "n5",
+    artifactId: "n5a",
+    state: "staging",
+  });
+  note("n6");
+  tables.captureBatches!.push({ _id: "batch", rawId: "n6x" });
+  note("n7", { doc: { direction: "emitted" } });
+  note("n8", { doc: { coldState: "cold" } });
+  note("n9", { version: { publishedAt: undefined } });
+  note("n10", { version: { contentStorageId: undefined, contentSha256: undefined } });
+  const entries = new Map<string, string>();
+  for (const [table, rows] of Object.entries(tables)) {
+    const path = join(dir, `${table}.jsonl`);
+    writeFileSync(path, rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
+    entries.set(`${table}/documents.jsonl`, path);
+  }
+  const policy = { enabled: true, cutoff: now - 90 * day, lockedThrough: null };
+  // No lock year: the Production note stays hot. The shared original stays hot too; its note
+  // still goes, with only its content.
+  const plan = await coldRehydrationPlan({ entries, policy });
+  expect(plan.notes).toEqual([
+    { id: "n1", files: ["n1b", "n1x"], bytes: 150 },
+    { id: "n6", files: ["n6b"], bytes: 50 },
+  ]);
+  expect(plan).toMatchObject({ files: 3, bytes: 200, batchBytes: 200, batches: [["n1", "n6"]] });
+  expect(plan.deferred).toEqual(new Set(["n1b", "n1x", "n6b"]));
+  // With its guard year locked, it goes as well; a budget of one byte makes one note a batch.
+  const year = coldGuardYear({ environment: "production", createdAt: now - 200 * day }, {});
+  const locked = await coldRehydrationPlan({
+    entries,
+    policy: { ...policy, lockedThrough: year },
+    batchBytes: 1,
+  });
+  expect(locked.notes.map((entry: { id: string }) => entry.id)).toEqual(["n1", "n3", "n6"]);
+  expect(locked).toMatchObject({ batchBytes: 150, batches: [["n1"], ["n3"], ["n6"]] });
+  // Policy off: nothing is deferred, and the admission counts every file.
+  const off = await coldRehydrationPlan({ entries, policy: { enabled: false } });
+  expect(off).toMatchObject({ files: 0, bytes: 0, batchBytes: 0, batches: [] });
+  const measured = await measureAdmission({
+    run: { _id: "run", organizationId: "org1" },
+    order: [],
+    entries: new Map(),
+    fileBytes: 1_000,
+    cold: plan,
+  });
+  // The deferred files leave the measure; the rows gain the cold reference of each.
+  expect(measured).toEqual({ fileBytes: 800, databaseBytes: 3 * 320 + 2 * 64 });
+});
+
+it("keeps the executor's cold plan rules equal to the server's", () => {
+  expect(COLD_BATCH_NOTES).toBe(SERVER_COLD_BATCH_NOTES);
+  expect(PACKAGE_STORAGE_FIELDS).toEqual(ARCHIVE_STORAGE_FIELDS);
+  // The guard year of D01 (`coldTier.guardYearOf`), at the edges of the year in Brasília.
+  for (const fact of [
+    Date.UTC(2026, 0, 1, 2, 59),
+    Date.UTC(2026, 0, 1, 3),
+    Date.UTC(2026, 11, 31, 23),
+    Date.UTC(2027, 0, 1, 2),
+  ]) {
+    const expected = new Date(fiscalGuardUntil(fact)).getUTCFullYear() - 1;
+    expect(coldGuardYear({ environment: "production", createdAt: fact }, {})).toBe(expected);
+    expect(
+      coldGuardYear(
+        { environment: "production", createdAt: 0 },
+        { card: { issuedAt: new Date(fact).toISOString() } },
+      ),
+    ).toBe(expected);
+  }
+  expect(coldGuardYear({ environment: "sandbox", createdAt: 0 }, {})).toBeNull();
+});
+
 it("repeats a cold-stage call only when its response may have been lost", () => {
   expect(serverRefusal(new Error("Uncaught Error: ARCHIVE_STALE_FENCE"))).toBe(true);
   expect(serverRefusal(new Error("COLD_TIER_ATTACH_REFUSED"))).toBe(true);

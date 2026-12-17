@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 // O pipeline confere o corpus completo contra o manifesto. Aqui interessa a passagem
-// de bytes e JSON pela action para cada formato, inclusive a rejeição de tamanho abaixo.
+// de bytes e JSON pela action para cada formato.
 it.each(["invoice-authorized", "event-110111"])(
   "adaptador Node preserva o resultado de %s",
   async (id) => {

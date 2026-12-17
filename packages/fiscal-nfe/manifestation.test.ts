@@ -5,6 +5,7 @@ import {
   AWARENESS_ENDPOINTS,
   awarenessEventProc,
   awarenessRequest,
+  brasiliaDateTime,
   buildAwarenessEvent,
   parseAwarenessResponse,
   signAwarenessEvent,
@@ -46,6 +47,10 @@ const signed = (environment: AwarenessEnvironment = "sandbox") =>
   );
 
 describe("montagem do evento", () => {
+  it("converte a virada do dia em UTC para a data de Brasília", () => {
+    expect(brasiliaDateTime(new Date("2027-01-01T02:00:00Z"))).toBe("2026-12-31T23:00:00-03:00");
+  });
+
   it("monta o evento 210210 com o Id da chave, AN, nSeqEvento 1 e o horário de Brasília", () => {
     const event = buildAwarenessEvent({
       accessKey: KEY,
@@ -272,6 +277,12 @@ describe("retorno do NFeRecepcaoEvento4", () => {
       expect(result.retEvento).toMatch(/^<retEvento [^>]*versao="1.00"[^>]*><infEvento>/);
     },
   );
+
+  it("resposta de outro ambiente é recusada", () => {
+    expect(code(() => parseAwarenessResponse(answer({ tpAmb: "1" }), expected))).toBe(
+      "MANIFESTATION_ENVIRONMENT_MISMATCH",
+    );
+  });
 
   it("573 conta como ciência já feita, sem erro", () => {
     const result = parseAwarenessResponse(answer({ cStat: "573", nProt: null }), expected);

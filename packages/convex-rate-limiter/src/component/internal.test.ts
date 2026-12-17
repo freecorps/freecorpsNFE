@@ -91,6 +91,22 @@ describe("throws with reserve", () => {
     vi.useRealTimers();
   });
 
+  test("a reservation succeeds instead of throwing", async () => {
+    const t = convexTest(schema, modules);
+    const config = { kind: "token bucket" as const, rate: 1, period: Minute };
+    const args = { name: "reserved", config, reserve: true, throws: true };
+    await t.run(async (ctx) => {
+      const first = await checkRateLimitOrThrow(ctx.db, args);
+      expect(first.status).toEqual({ ok: true, retryAfter: undefined });
+      for (const { value, ts, shard } of first.updates)
+        await ctx.db.insert("rateLimits", { name: "reserved", value, ts, shard });
+      // No token left: the call reserves the next one and says when to run.
+      const second = await checkRateLimitOrThrow(ctx.db, args);
+      expect(second.status.ok).toBe(true);
+      expect(second.status.retryAfter).toBe(Minute);
+    });
+  });
+
   test("a refusal beyond maxReserved still throws", async () => {
     const t = convexTest(schema, modules);
     const config = { kind: "token bucket" as const, rate: 1, period: Minute, maxReserved: 1 };

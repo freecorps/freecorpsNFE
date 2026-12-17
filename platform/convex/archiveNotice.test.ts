@@ -3,7 +3,7 @@ import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { ARCHIVE_DAY, archiveStatus } from "./lib/coldArchiveCore";
 import { guardOf } from "./fiscalGuard";
-import { FREE_IDLE_FROM } from "./sandboxClosure";
+import { FREE_IDLE_FROM, sandboxClosureMail } from "./sandboxClosure";
 import {
   person,
   platformTest,
@@ -224,6 +224,27 @@ describe("Aviso do Sandbox ou sem plano parado com Produção (ADR 0014, §3)", 
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await mailbox(t)).toEqual(expected);
     expect((await row(t, noticeId)).noticeMail).toMatchObject({ state: "sent", confirmed: 2 });
+  });
+
+  it("o texto diz os 12 meses, os 60 dias, o apagamento sem nova janela e a guarda do cliente", () => {
+    const mail = sandboxClosureMail({
+      organization: "Parada",
+      slug: "parada",
+      kind: "free_idle",
+      // 26/11/2026 at 23:30 in Brasília.
+      closeAt: Date.UTC(2026, 10, 27, 2, 30),
+      siteUrl: "https://console.example.invalid/app",
+    });
+    expect(mail.subject).toBe("A organização Parada será encerrada a partir de 26/11/2026");
+    expect(mail.text).toContain("sem plano pago, está há 12 meses sem atividade");
+    expect(mail.text).toContain(
+      "Você tem até 26/11/2026, 60 dias contados deste aviso, para exportar os XMLs",
+    );
+    expect(mail.text).toContain("inclusive os documentos fiscais, são apagados, sem novo prazo");
+    expect(mail.text).toContain("obrigação do emitente e do destinatário");
+    expect(mail.text).not.toContain("validade fiscal");
+    expect(mail.text).toContain('"Manter ativa"');
+    expect(mail.text).toContain("https://console.example.invalid/app/parada");
   });
 });
 

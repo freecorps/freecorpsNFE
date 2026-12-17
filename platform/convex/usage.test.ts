@@ -337,3 +337,18 @@ it("assigning a plan without an end validates the numbers, audits null and the o
   });
   expect(view.plan).toMatchObject({ name: "Plano gratuito", endsAt: null, version: 3 });
 });
+it("commit and release follow the event's environment, and a key cannot change environment", async () => {
+  const f = await fixture();
+  await f.t.run((ctx) =>
+    reserveUsage(ctx, f.scope.organizationId, "production", "bytes", "file", 30),
+  );
+  await f.t.run((ctx) => commitUsage(ctx, f.scope.organizationId, "bytes", "file", 12));
+  expect(await f.total("bytes", "2026-09", "production")).toMatchObject({
+    committed: 12,
+    reserved: 0,
+  });
+  expect(await f.total("bytes")).toBeNull();
+  await expect(
+    f.t.run((ctx) => reserveUsage(ctx, f.scope.organizationId, "sandbox", "bytes", "file", 30)),
+  ).rejects.toThrow("OPERATION_CONFLICT");
+});

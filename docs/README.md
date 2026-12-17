@@ -184,5 +184,7 @@ que ela cobre:
 `scripts/repo/docs-claims.test.ts` reprova marca para arquivo ou título de teste
 que não existe ou só roda com `.skip` ou `.todo`, regra que não está no plugin
 `freecorps` ou na configuração do lint e regra do plugin sem linha ou sem seção
-em `lint.md`, ou o contrário. Renomear um teste citado pede a mesma mudança no
+em `lint.md`, ou o contrário. Fora dos documentos de entrada a marca é
+opcional, mas a que existe passa pela mesma conferência, em todo Markdown
+versionado. Renomear ou apagar um teste citado pede a mesma mudança no
 documento; uma regra sem prova nem marca é achado de revisão.

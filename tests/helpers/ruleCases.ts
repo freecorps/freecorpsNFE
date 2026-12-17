@@ -1,7 +1,6 @@
 /**
- * Edge cases of the pure rules shared by the console and the server. The same table runs
- * against the rule itself, the server normalization and the console form, so a divergence on
- * either side fails the test of that side.
+ * Edge cases of the pure rules shared by the console and the server. The tables run against the
+ * rule itself and the server normalization (`platform/convex/lib/sharedRules.test.ts`).
  */
 export type RuleCase = readonly [value: string, valid: boolean];
 

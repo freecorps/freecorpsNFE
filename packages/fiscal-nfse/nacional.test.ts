@@ -756,6 +756,27 @@ describe("cancel", () => {
   };
   const eventXml = "<evento>sintético</evento>";
 
+  it("evento duplicado sinalizado só no código também é sucesso marcado", async () => {
+    const { transport } = recorder({
+      status: 400,
+      body: JSON.stringify({ erros: [{ Codigo: "EVENTO_DUPLICADO" }] }),
+    });
+    expect(await nacional.cancel({ event }, ctx(transport))).toMatchObject({
+      kind: "success",
+      alreadyRegistered: true,
+    });
+  });
+  it("rejeição de evento só com código é incerta", async () => {
+    const { transport } = recorder({
+      status: 400,
+      body: JSON.stringify({ erros: [{ codigo: "E0840" }] }),
+    });
+    expect(await nacional.cancel({ event }, ctx(transport))).toMatchObject({
+      kind: "uncertain",
+      code: "RESPONSE_UNREADABLE",
+    });
+  });
+
   it("registra o evento assinado e devolve o XML do evento", async () => {
     const { requests, transport } = recorder({
       status: 201,

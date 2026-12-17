@@ -21,12 +21,27 @@ usePlatformEnvironment(BILLING_ENVIRONMENT);
 useStripeKeys();
 
 describe("Essencial anual por cartão (#720)", () => {
-  const { YEAR, CUSTOMER, invoiceId, annualCard, annualStart, sync, terms, grants, DAY, rescind } =
-    annualCardSuite();
+  const {
+    YEAR,
+    CUSTOMER,
+    invoiceId,
+    annualCard,
+    annualStart,
+    annualRenewal,
+    sync,
+    terms,
+    grants,
+    runUntil,
+    DAY,
+    rescind,
+    undoUpgrade,
+    switches,
+  } = annualCardSuite();
   const END = YEAR;
   /** Mid-February: the 5th term month of a term of 10/10 at 12:00, 8 months left. */
   const FEB = Date.UTC(2027, 1, 15, 12);
   const FEB_10 = Date.UTC(2027, 1, 10, 12);
+  const MAR_10 = Date.UTC(2027, 2, 10, 12);
   /** Mid-April: the 7th term month, 6 months left. */
   const APR = Date.UTC(2027, 3, 15, 12);
   const APR_10 = Date.UTC(2027, 3, 10, 12);
@@ -107,6 +122,13 @@ describe("Essencial anual por cartão (#720)", () => {
         contextKey: "essential-annual",
       })
     ).terms[0]!.upgrades.map((item) => [item.tier, item.amountCents, item.months]);
+  const yearly = (price: string) => ({
+    "items[0][id]": "si_1",
+    "items[0][price]": price,
+    proration_behavior: "none",
+    billing_cycle_anchor: "unchanged",
+  });
+  const account = (f: Fixture) => f.t.run((ctx) => ctx.db.query("billingAccounts").first());
 
   it("a fatura de R$ 500 vira o termo do Essencial e o termo oferece o Intermediário e o Grande pela diferença", async () => {
     const { f, sub, first, term } = await essentialTerm();
@@ -131,6 +153,129 @@ describe("Essencial anual por cartão (#720)", () => {
       ["intermediate", 66000, 8],
       ["large", 299333, 8],
     ]);
+  });
+
+  it("sobe para o Intermediário e, num mês seguinte, para o Grande; cada mudança troca o preço da renovação, que vem no Grande na mesma data", async () => {
+    const { f, sub, first, term } = await essentialTerm();
+    vi.setSystemTime(FEB);
+    const toIntermediate = await upgrade(f, "intermediate", 66000, FEB_10, "essential-to-int");
+    expect((await terms(f))[0]).toMatchObject({
+      tier: "essential",
+      segments: [{ tier: "intermediate", fromPeriod: FEB_10 }],
+      paidCents: 50000 + 66000,
+      upgrades: [{ fromTier: "essential", tier: "intermediate", fromPeriod: FEB_10 }],
+    });
+    expect(await f.plan()).toMatchObject({ catalogTier: "intermediate", endsAt: END });
+    expect(switches(f, sub.id)).toEqual([yearly("price_int_year")]);
+    // Only the Grande is left, priced from the Intermediário.
+    expect(await offers(f)).toEqual([["large", 233333, 8]]);
+
+    vi.setSystemTime(APR);
+    const toLarge = await upgrade(f, "large", 175000, APR_10, "int-to-large");
+    expect((await terms(f))[0]).toMatchObject({
+      _id: term._id,
+      tier: "essential",
+      endsAt: END,
+      segments: [
+        { tier: "intermediate", fromPeriod: FEB_10 },
+        { tier: "large", fromPeriod: APR_10 },
+      ],
+      references: [first.id, toIntermediate.id, toLarge.id],
+      paidCents: 50000 + 66000 + 175000,
+      purchasedAt: OCT,
+      upgrades: [
+        { fromTier: "essential", tier: "intermediate", fromPeriod: FEB_10, paidCents: 66000 },
+        { fromTier: "intermediate", tier: "large", fromPeriod: APR_10, paidCents: 175000 },
+      ],
+    });
+    expect(await f.plan()).toMatchObject({ catalogTier: "large", endsAt: END });
+    expect(await offers(f)).toEqual([]);
+    expect(switches(f, sub.id)).toEqual([yearly("price_int_year"), yearly("price_large_year")]);
+    expect((await grants(f)).map((row) => row.state)).toEqual(["applied", "applied", "applied"]);
+
+    // The renewal at the anchor is a Grande term, from the same date.
+    vi.setSystemTime(END + 3600_000);
+    const renewal = f.fake.invoice(
+      annualRenewal(sub.id, END, { amount: 499000, price: "price_large_year" }),
+    );
+    await sync(f);
+    expect((await terms(f)).find((row) => row.references[0] === renewal.id)).toMatchObject({
+      tier: "large",
+      firstPeriod: END,
+      anchor: OCT,
+      state: "active",
+    });
+  });
+
+  it("duas mudanças no mesmo mês somam o preço do Grande direto, e desfeitas em 7 dias voltam uma a uma até o Essencial", async () => {
+    const { f, sub, term } = await essentialTerm();
+    vi.setSystemTime(FEB);
+    const toIntermediate = await upgrade(f, "intermediate", 66000, FEB_10, "essential-to-int");
+    vi.setSystemTime(FEB + DAY);
+    // R$ 660 + R$ 2.333,33 = R$ 2.993,33, the Essencial to Grande over the same 8 months.
+    const toLarge = await upgrade(f, "large", 233333, FEB_10, "int-to-large");
+    expect((await terms(f))[0]).toMatchObject({
+      tier: "essential",
+      segments: [{ tier: "large", fromPeriod: FEB_10 }],
+      paidCents: 50000 + 299333,
+      upgrades: [
+        { fromTier: "essential", tier: "intermediate", fromPeriod: FEB_10 },
+        { fromTier: "intermediate", tier: "large", fromPeriod: FEB_10 },
+      ],
+    });
+    expect(await f.plan()).toMatchObject({ catalogTier: "large" });
+
+    // "Desfazer upgrade" takes back the last one, then the one before, each in its own 7 days.
+    vi.setSystemTime(FEB + 3 * DAY);
+    expect(await undoUpgrade(f, term._id, "undo-large")).toEqual({
+      reference: toLarge.id,
+      refundCents: 233333,
+      tier: "intermediate",
+    });
+    expect((await terms(f))[0]).toMatchObject({
+      segments: [{ tier: "intermediate", fromPeriod: FEB_10 }],
+      paidCents: 50000 + 66000,
+    });
+    expect(await f.plan()).toMatchObject({ catalogTier: "intermediate" });
+    expect(await undoUpgrade(f, term._id, "undo-int")).toEqual({
+      reference: toIntermediate.id,
+      refundCents: 66000,
+      tier: "essential",
+    });
+    expect((await terms(f))[0]).toMatchObject({
+      tier: "essential",
+      segments: [],
+      upgrades: [],
+      paidCents: 50000,
+      undoneUpgrades: [
+        { reference: toLarge.id, refundCents: 233333, via: "undo" },
+        { reference: toIntermediate.id, refundCents: 66000, via: "undo" },
+      ],
+    });
+    expect(await f.plan()).toMatchObject({ catalogTier: "essential", endsAt: END });
+    expect(await account(f)).toMatchObject({ renewalTier: "essential" });
+    // Both withdrawn before the reconciliation ran: it still moves the subscription from the
+    // Grande straight down to the Essencial yearly price, once.
+    await runUntil(f, Date.now());
+    await sync(f);
+    expect(switches(f, sub.id)).toEqual([
+      yearly("price_int_year"),
+      yearly("price_large_year"),
+      yearly("price_essential_year"),
+    ]);
+    // The renewal is an Essencial again, and nothing is flagged for a person.
+    vi.setSystemTime(END + 3600_000);
+    const renewal = f.fake.invoice(
+      annualRenewal(sub.id, END, { amount: 50000, price: "price_essential_year" }),
+    );
+    await sync(f);
+    expect((await terms(f)).find((row) => row.references[0] === renewal.id)).toMatchObject({
+      tier: "essential",
+      state: "active",
+    });
+    expect((await grants(f)).find((row) => row.invoiceId === renewal.id)).toMatchObject({
+      state: "applied",
+    });
   });
 
   it("o mesmo upgrade não é vendido duas vezes, nem um abaixo do plano do mês", async () => {
@@ -175,5 +320,45 @@ describe("Essencial anual por cartão (#720)", () => {
       undoneUpgrades: [{ reference: toLarge.id, refundCents: 175000, via: "rescission" }],
     });
     expect(await f.plan()).toMatchObject({ catalogTier: "intermediate", endsAt: MAY_10 });
+  });
+
+  it("na rescisão, todos os upgrades ainda nos 7 dias voltam inteiros, do último ao primeiro", async () => {
+    const { f, term } = await essentialTerm();
+    vi.setSystemTime(FEB);
+    const toIntermediate = await upgrade(f, "intermediate", 66000, FEB_10, "essential-to-int");
+    vi.setSystemTime(FEB + DAY);
+    const toLarge = await upgrade(f, "large", 233333, FEB_10, "int-to-large");
+    vi.setSystemTime(FEB + 3 * DAY);
+    // 5 months used, all of Essencial: R$ 500 − 5 × R$ 50.
+    expect(await rescind(f, term._id)).toEqual([
+      {
+        termId: term._id,
+        withdrawal: false,
+        usedMonths: 5,
+        refundCents: 25000,
+        accessEndsAt: MAR_10,
+      },
+    ]);
+    expect((await terms(f))[0]).toMatchObject({
+      tier: "essential",
+      segments: [],
+      upgrades: [],
+      paidCents: 50000,
+      undoneUpgrades: [
+        { reference: toLarge.id, refundCents: 233333, via: "rescission" },
+        { reference: toIntermediate.id, refundCents: 66000, via: "rescission" },
+      ],
+    });
+    expect(await f.plan()).toMatchObject({ catalogTier: "essential", endsAt: MAR_10 });
+    // Each withdrawn upgrade is refunded on its own reference.
+    expect(
+      await f.t.mutation(internal.plans.recordTermRefund, {
+        termId: term._id,
+        upgradeReference: toIntermediate.id,
+        amountCents: 66000,
+        reference: "re_essential_int_refund",
+        actor: "operador-sintetico",
+      }),
+    ).toEqual({ refundCents: 66000, refundedCents: 66000 });
   });
 });

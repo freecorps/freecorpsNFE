@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 
@@ -97,7 +97,9 @@ import {
 } from "../session/session-handoff";
 import { OrganizationStart } from "./organization-home";
 import { AccountForm } from "../session/account-forms";
-import { taskEntryHref, taskOnTheWay, taskSearch } from "../console-task";
+import { destinationEntryHref, taskEntryHref, taskOnTheWay, taskSearch } from "../console-task";
+import { redirectWithPlan } from "../session/signup-plan";
+import { OrganizationHome } from "./organization-list";
 import type { Organization } from "./organizations";
 import { OrganizationFrame } from "./organization-layout";
 import { OrganizationSettingsRoute } from "./organization-settings";
@@ -354,11 +356,178 @@ describe("tarefa pelo cadastro (#510)", () => {
 });
 
 describe("plano pelo cadastro (#758)", () => {
+  it("o botão dos preços leva ao cadastro com o destino plano, e só nomes conhecidos seguem", () => {
+    const href = destinationEntryHref("plano");
+    expect(href).toBe("/signup?redirect=%2Fconsole%3Fdestino%3Dplano");
+    // O cadastro aceita o retorno como caminho interno do painel.
+    expect(safeRedirect(new URLSearchParams(href.split("?")[1]).get("redirect"))).toBe(
+      "/console?destino=plano",
+    );
+    expect(taskOnTheWay({ destino: "plano", redirect: "//x" })).toEqual({ destino: "plano" });
+    for (const destino of ["planos", "/app/x/usage", "https://evil.example", ["plano"], 1])
+      expect([destino, taskOnTheWay({ destino })]).toEqual([destino, {}]);
+  });
+
+  it("sem sessão, o cadastro entra no destino plano depois da verificação", async () => {
+    state.search = { redirect: "/console?destino=plano" };
+    state.auth.signUp.mockResolvedValue({ data: {}, error: null });
+    state.auth.verify.mockResolvedValue({ data: {}, error: null });
+    state.auth.signIn.mockResolvedValue({ data: {}, error: null });
+    render(<AccountForm mode="signup" />);
+    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("E-mail"), {
+      target: { value: "ana@development.invalid" },
+    });
+    fireEvent.change(screen.getByLabelText("Senha"), {
+      target: { value: "frase longa de teste 123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+    fireEvent.change(await screen.findByLabelText("Código de oito dígitos"), {
+      target: { value: "12345678" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith({
+        href: "/console?destino=plano",
+        replace: true,
+      }),
+    );
+  });
+
   it("um redirecionamento para fora do painel cai na casa", () => {
     state.convexAuth = { isAuthenticated: true, isLoading: false };
     state.search = { redirect: "https://evil.example/console?destino=plano" };
     render(<AccountForm mode="signup" />);
     expect(state.navigate).toHaveBeenCalledWith({ href: "/console", replace: true });
+  });
+
+  it("sem organização, cria a primeira e abre Uso e plano", async () => {
+    state.search = { destino: "plano", tarefa: "importar" };
+    const create = vi.fn().mockResolvedValue({ slug: "padaria" });
+    state.mutations["organizations:create"] = create;
+    state.queries["termsOfUse:current"] = null;
+    render(<OrganizationHome />);
+    fireEvent.change(screen.getByLabelText("Nome da organização"), {
+      target: { value: "Padaria" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar organização" }));
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith({
+        to: "/app/$organizationSlug/usage",
+        params: { organizationSlug: "padaria" },
+      }),
+    );
+  });
+
+  it("plano pago: só nomes conhecidos seguem, e o ciclo desconhecido vira mensal", () => {
+    expect(taskOnTheWay({ plano: "grande", ciclo: "anual" })).toEqual({
+      plano: "grande",
+      ciclo: "anual",
+    });
+    expect(taskOnTheWay({ plano: "grande", ciclo: "semanal" })).toEqual({
+      plano: "grande",
+      ciclo: "mensal",
+    });
+    // O Sandbox não é valor: é onde toda organização começa. Nome interno também não passa.
+    for (const plano of ["sandbox", "essential", "toString", "/app/x", ["grande"]])
+      expect([plano, taskOnTheWay({ plano, ciclo: "anual" })]).toEqual([plano, {}]);
+  });
+
+  it("o plano entra no retorno do cadastro, que guarda a tarefa e o destino", () => {
+    expect(redirectWithPlan(undefined, "intermediario", "mensal")).toBe(
+      "/console?plano=intermediario&ciclo=mensal",
+    );
+    expect(redirectWithPlan("/console?tarefa=importar&destino=plano", "grande", "anual")).toBe(
+      "/console?tarefa=importar&destino=plano&plano=grande&ciclo=anual",
+    );
+    // Voltar ao Sandbox tira o plano escolhido antes.
+    expect(redirectWithPlan("/console?plano=grande&ciclo=anual", undefined, "anual")).toBe(
+      "/console",
+    );
+    expect(redirectWithPlan(undefined, undefined, "mensal")).toBeUndefined();
+    // O convite entra numa organização que já existe: o retorno não muda.
+    expect(redirectWithPlan("/accept-invitation", "grande", "mensal")).toBe("/accept-invitation");
+  });
+
+  it("o cadastro oferece os planos e entra com o escolhido depois da verificação", async () => {
+    state.search = {};
+    state.auth.signUp.mockResolvedValue({ data: {}, error: null });
+    state.auth.verify.mockResolvedValue({ data: {}, error: null });
+    state.auth.signIn.mockResolvedValue({ data: {}, error: null });
+    render(<AccountForm mode="signup" />);
+    const plans = screen.getByRole("radiogroup", { name: "Plano" });
+    const checked = (name: RegExp) =>
+      (within(plans).getByRole("radio", { name }) as HTMLInputElement).checked;
+    expect(checked(/^Sandbox.*Grátis$/)).toBe(true);
+    // O ciclo muda os preços da lista: anual mostra o valor dos 12 meses.
+    expect(checked(/^Intermediário.*R\$\s149 por mês$/)).toBe(false);
+    fireEvent.click(within(plans).getByRole("radio", { name: /Intermediário/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Anual/ }));
+    expect(checked(/^Intermediário.*R\$\s1\.490 por ano$/)).toBe(true);
+    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
+    fireEvent.change(screen.getByLabelText("E-mail"), {
+      target: { value: "ana@development.invalid" },
+    });
+    fireEvent.change(screen.getByLabelText("Senha"), {
+      target: { value: "frase longa de teste 123" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+    fireEvent.change(await screen.findByLabelText("Código de oito dígitos"), {
+      target: { value: "12345678" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith({
+        href: "/console?plano=intermediario&ciclo=anual",
+        replace: true,
+      }),
+    );
+  });
+
+  it("o cadastro a caminho de um convite não oferece planos", () => {
+    state.search = { redirect: "/accept-invitation" };
+    render(<AccountForm mode="signup" />);
+    expect(screen.queryByRole("radiogroup", { name: "Plano" })).toBeNull();
+  });
+
+  it("cria a organização e abre a contratação do plano escolhido", async () => {
+    state.search = { plano: "essencial", ciclo: "anual" };
+    const create = vi.fn().mockResolvedValue({ slug: "padaria" });
+    state.mutations["organizations:create"] = create;
+    state.queries["termsOfUse:current"] = null;
+    render(<OrganizationHome />);
+    expect(screen.getByText("Plano escolhido: Essencial anual")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Nome da organização"), {
+      target: { value: "Padaria" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar organização e contratar" }));
+    await waitFor(() =>
+      expect(state.navigate).toHaveBeenCalledWith({
+        to: "/app/$organizationSlug/contratar",
+        params: { organizationSlug: "padaria" },
+        search: { plano: "essencial", ciclo: "anual" },
+      }),
+    );
+  });
+
+  it("na lista, quem gerencia abre Uso e plano; os outros papéis, o Início", () => {
+    state.paginated["organizations:listMine"] = [
+      { id: "o1", name: "Equipe Ipê", slug: "equipe", role: "owner" },
+      { id: "o2", name: "Filial", slug: "filial", role: "admin" },
+      { id: "o3", name: "Cliente", slug: "cliente", role: "viewer" },
+      { id: "o4", name: "Operação", slug: "operacao", role: "operator" },
+      { id: "o5", name: "Integração", slug: "integracao", role: "developer" },
+    ];
+    state.search = { destino: "plano", tarefa: "importar" };
+    render(<OrganizationHome />);
+    const list = screen.getByRole("list", { name: "Organizações disponíveis" });
+    expect(Array.from(list.querySelectorAll("a"), (a) => a.getAttribute("href"))).toEqual([
+      "/app/equipe/usage",
+      "/app/filial/usage",
+      "/app/cliente?tarefa=importar",
+      "/app/operacao?tarefa=importar",
+      "/app/integracao?tarefa=importar",
+    ]);
   });
 });
 
