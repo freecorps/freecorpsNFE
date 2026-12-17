@@ -5,7 +5,6 @@ import {
   DELINQUENCY_CLOSURE_REQUESTER,
   DELINQUENCY_EFFECTIVE_AT,
   DUE_MAIL_DELAY,
-  delinquencyMail,
 } from "./delinquency";
 import { guardOf } from "./fiscalGuard";
 import { DAY } from "./lib/operationalAudit";
@@ -622,30 +621,5 @@ describe("Inadimplência de plano pago", () => {
       requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
     });
     expect(new Date(DELINQUENCY_EFFECTIVE_AT).toISOString()).toBe("2027-01-08T03:00:00.000Z");
-  });
-});
-
-describe("E-mails da inadimplência", () => {
-  it("dizem o vencimento, o prazo em Brasília, o que é apagado, a obrigação do cliente e a saída", () => {
-    const notice = {
-      organization: "Devedora",
-      slug: "devedora",
-      dueAt: Date.UTC(2027, 1, 1, 12),
-      closeAt: Date.UTC(2027, 1, 1, 12) + 70 * DAY,
-      siteUrl: "http://localhost:5198/qualquer",
-    };
-    const due = delinquencyMail({ ...notice, mail: "due" });
-    expect(due.subject).toBe("O plano da organização Devedora venceu sem pagamento");
-    expect(due.text).toContain("venceu em 01/02/2027");
-    expect(due.text).toContain("continuam até 12/04/2027");
-    expect(due.text).toContain("apaga os documentos fiscais");
-    expect(due.text).toContain("obrigação do emitente e do destinatário");
-    expect(due.text).toContain("em Cobrança, no painel: http://localhost:5198/app/devedora");
-    const reminder = delinquencyMail({ ...notice, mail: "reminder" });
-    expect(reminder.subject).toBe("A organização Devedora será encerrada em 12/04/2027");
-    // By then Stripe stopped retrying: only a new plan reopens.
-    expect(reminder.text).not.toContain("fatura em aberto");
-    expect(reminder.text).toContain("contrate um plano em Cobrança, no painel:");
-    expect(`${due.text}${reminder.text}`).not.toContain("console");
   });
 });

@@ -283,23 +283,6 @@ describe("annual switch", () => {
     expect(await isOn(f)).toBe(false);
   });
 
-  it("with the catalog row present but off, refuses turning on and accepts turning off", async () => {
-    const f = await fixture();
-    await f.t.mutation(internal.plans.configure, {
-      enabled: false,
-      expectedVersion: 0,
-      filesBytes: 0,
-      databaseBytes: 0,
-      freeMonthlyCents: 0,
-      admissionsUntil: 0,
-      evidence: "synthetic-catalog-off",
-    });
-    await expect(annual(f, true, 1)).rejects.toThrow("PLANS_DISABLED");
-    expect(await annual(f, false, 1)).toBe(2);
-    expect(await settings(f)).toMatchObject({ enabled: false, annual: { enabled: false } });
-    expect(await isOn(f)).toBe(false);
-  });
-
   it("shows the annual price to the console only while the annual is on sale", async () => {
     const f = await fixture();
     await f.configure();

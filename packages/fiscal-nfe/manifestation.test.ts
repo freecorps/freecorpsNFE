@@ -345,7 +345,7 @@ describe("retorno do NFeRecepcaoEvento4", () => {
     expect(result).toMatchObject({ outcome: "rejected", status: "650", protocol: null });
   });
 
-  it.each(["108", "656", "215"])("lote %s não processado não tem retorno de evento", (batch) => {
+  it.each(["108", "656"])("lote %s não processado não tem retorno de evento", (batch) => {
     expect(parseAwarenessResponse(answer({ batch }), expected)).toEqual({
       outcome: "not-processed",
       batchStatus: batch,

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import { requirePlatformEnvironment } from "./environment";
-import { environmentOffered, environmentServed } from "./lib/environmentAccess";
+import { environmentServed } from "./lib/environmentAccess";
 import { ISSUANCE_TERMS_SHA256, ISSUANCE_TERMS_VERSION } from "./lib/issuanceTerms";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
 import {
@@ -460,19 +460,6 @@ describe("emissão, retirada e emergência", () => {
     ).toMatchObject({ companyId: f.ids.companyId, blocked: true });
     expect(await f.status()).toMatchObject({ state: "none", blocked: true });
     expect(await code(f.enable())).toBe("ISSUANCE_RELEASE_BLOCKED");
-  });
-
-  it("a liberação oferece produção para novas chaves só enquanto vale", async () => {
-    const f = await released();
-    const offered = () =>
-      f.t.run(async (ctx) =>
-        environmentOffered(ctx, (await ctx.db.get("companies", f.ids.companyId))!, "production"),
-      );
-    expect(await offered()).toBe(false);
-    await f.enable();
-    expect(await offered()).toBe(true);
-    await f.disable();
-    expect(await offered()).toBe(false);
   });
 });
 

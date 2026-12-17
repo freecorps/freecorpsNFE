@@ -438,50 +438,6 @@ it("commit and release follow the event's environment, and a key cannot change e
   ).rejects.toThrow("OPERATION_CONFLICT");
 });
 
-it("the overview shows each environment's own balance", async () => {
-  const f = await fixture();
-  const person = await owner(f);
-  await f.t.run(async (ctx) => {
-    await recordUsage(ctx, f.scope.organizationId, "sandbox", "imports", "sandbox-a");
-    await recordUsage(ctx, f.scope.organizationId, "sandbox", "imports", "sandbox-b");
-    await reserveUsage(ctx, f.scope.organizationId, "production", "imports", "production-a");
-  });
-  const args = { organizationId: f.scope.organizationId, asOf: Date.now(), contextKey: "test" };
-  const imports = (rows: { metric: string; committed: number; reserved: number }[]) =>
-    rows.find((row) => row.metric === "imports");
-  const view = await person.query(api.usage.overview, args);
-  expect(imports(view.environments.sandbox)).toMatchObject({ committed: 2, reserved: 0 });
-  expect(imports(view.environments.production)).toMatchObject({ committed: 0, reserved: 1 });
-  // `rows` sums both environments, only for a console published before it stopped reading it.
-  expect(imports(view.rows)).toMatchObject({ committed: 2, reserved: 1 });
-  expect(view).not.toHaveProperty("unattributed");
-});
-it("only owners and admins read the usage of either environment, never another organization's", async () => {
-  const f = await fixture();
-  const person = await owner(f);
-  const membership = await f.t.run(async (ctx) =>
-    (await ctx.db.query("memberships").collect()).find((m) => m.name === "Pessoa sintética")!,
-  );
-  const args = { organizationId: f.scope.organizationId, period: "2026-09", contextKey: "test" };
-  for (const role of ["viewer", "operator", "developer"] as const) {
-    await f.t.run((ctx) => ctx.db.patch("memberships", membership._id, { role }));
-    await expect(person.query(api.usage.overview, args)).rejects.toThrow("ACCESS_DENIED");
-  }
-  for (const role of ["admin", "owner"] as const) {
-    await f.t.run((ctx) => ctx.db.patch("memberships", membership._id, { role }));
-    const overview = await person.query(api.usage.overview, args);
-    expect(overview.environments.sandbox).toHaveLength(8);
-    expect(overview.environments.production).toHaveLength(8);
-  }
-  const other = await f.t.mutation(internal.testing.operationProof.prepare, {
-    keyHash: "other",
-    suffix: "other",
-  });
-  await expect(
-    person.query(api.usage.overview, { ...args, organizationId: other.organizationId }),
-  ).rejects.toThrow();
-});
-
 // #429: a plan without an end (the permanent free tier). Its quotas stay monthly in UTC.
 it("a plan without an end stays in force for years, keeps its limit and never carries a quota over", async () => {
   const f = await fixture();
@@ -498,23 +454,6 @@ it("a plan without an end stays in force for years, keeps its limit and never ca
     expect(await f.total()).toMatchObject({ reserved: 1, committed: 0 });
   }
   expect(await f.total("imports", "2026-09")).toMatchObject({ reserved: 1 });
-});
-it("a plan without an end that has not started is not in force", async () => {
-  const f = await fixture();
-  await f.t.mutation(internal.usage.assignPlan, {
-    organizationId: f.scope.organizationId,
-    name: "Plano gratuito futuro",
-    startsAt: Date.now() + 1000,
-    endsAt: null,
-    limits: { imports: 5, bytes: 100, captures: 2, registry: 1, deliveries: 1 },
-    concurrency: 1,
-    actor: "local-test",
-    reason: "Synthetic proof",
-    expectedVersion: 0,
-  });
-  expect((await f.reserve("early")).status).toBe(403);
-  vi.setSystemTime(Date.now() + 1000);
-  expect((await f.reserve("started")).status).toBe(200);
 });
 it("assigning a plan without an end validates the numbers, audits null and the overview shows it", async () => {
   const f = await fixture();

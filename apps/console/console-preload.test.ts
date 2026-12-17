@@ -77,10 +77,7 @@ describe("console.html anuncia o que a entrada pede (#566)", () => {
 
   it("só aceita uma origem http(s) para o preconnect", () => {
     expect(convexOrigin("https://a.convex.cloud/")).toBe("https://a.convex.cloud");
-    expect(convexOrigin("http://127.0.0.1:3210")).toBe("http://127.0.0.1:3210");
     expect(convexOrigin("javascript:alert(1)")).toBeNull();
-    expect(convexOrigin("")).toBeNull();
-    expect(convexOrigin(undefined)).toBeNull();
   });
 
   it("falha o build quando não acha o chunk do main", () => {

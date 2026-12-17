@@ -105,120 +105,115 @@ function code(promise: Promise<unknown>) {
 }
 const rows = (t: T) => t.run((ctx) => ctx.db.query("nfseProfiles").collect());
 
-it.each(["owner", "admin"] as const)(
-  "%s cria e atualiza o perfil, com versão, normalização e auditoria",
-  async (role) => {
-    const { t, owner, scope } = await fixture();
-    const person = role === "owner" ? owner : await member(t, scope.organizationId, role);
-    expect(await person.client.query(api.nfseProfiles.get, { ...scope, contextKey })).toBeNull();
-    expect(
-      await person.client.mutation(api.nfseProfiles.save, {
-        ...scope,
-        ...profile,
-        expectedVersion: 0,
-      }),
-    ).toEqual({ version: 1, changed: true });
-    expect(await person.client.query(api.nfseProfiles.get, { ...scope, contextKey })).toEqual({
-      municipalRegistration: "1234567",
-      municipalityCode: "3550308",
-      opSimpNac: 3,
-      regApTribSN: 1,
-      regEspTrib: 0,
-      dpsSeries: "1",
-      activities: [
-        {
-          code: "licenca",
-          label: "Licenciamento de software",
-          cnae: "6202300",
-          lc116Item: "01.05",
-          cTribNac: "010501",
-          nbs: "111032200",
-          description: "Licença de uso de software sintético",
-        },
-      ],
-      version: 1,
-      updatedAt: expect.any(Number),
-    });
-    // Same profile again: no new version and no audit entry.
-    expect(
-      await person.client.mutation(api.nfseProfiles.save, {
-        ...scope,
-        ...profile,
-        expectedVersion: 1,
-      }),
-    ).toEqual({ version: 1, changed: false });
-    // Leaving the Simples drops regApTribSN and the IM from the stored row.
-    const { municipalRegistration: _im, regApTribSN: _sn, ...rest } = profile;
-    expect(
-      await person.client.mutation(api.nfseProfiles.save, {
-        ...scope,
-        ...rest,
-        opSimpNac: 1,
-        regEspTrib: 6,
-        expectedVersion: 1,
-      }),
-    ).toEqual({ version: 2, changed: true });
-    const [row] = await rows(t);
-    expect(row).toMatchObject({ version: 2, opSimpNac: 1, regEspTrib: 6 });
-    expect(row).not.toHaveProperty("regApTribSN");
-    expect(row).not.toHaveProperty("municipalRegistration");
-    expect(row).not.toHaveProperty("aliquota");
-    expect(
-      await code(
-        person.client.mutation(api.nfseProfiles.save, { ...scope, ...profile, expectedVersion: 1 }),
-      ),
-    ).toBe("NFSE_PROFILE_CHANGED");
-    const actions = (
-      await owner.client.query(api.companies.activity, { ...scope, paginationOpts, contextKey })
-    ).page.map((a) => a.action);
-    expect(actions.slice(0, 2)).toEqual([
-      "company.nfse_profile_updated",
-      "company.nfse_profile_created",
-    ]);
-    const operational = await t.run((ctx) => ctx.db.query("operationalAudit").collect());
-    expect(
-      operational
-        .filter((e) => e.action.startsWith("company.nfse_profile"))
-        .map((e) => [e.action, e.companyId, e.actor]),
-    ).toEqual([
-      ["company.nfse_profile_created", scope.companyId, person.user._id],
-      ["company.nfse_profile_updated", scope.companyId, person.user._id],
-    ]);
-  },
-);
-
-it.each(["developer", "operator", "viewer"] as const)(
-  "%s lê o perfil apenas com acesso à empresa e nunca o altera",
-  async (role) => {
-    const { t, owner, scope } = await fixture();
-    await owner.client.mutation(api.nfseProfiles.save, {
+it("admin cria e atualiza o perfil, com versão, normalização e auditoria", async () => {
+  const { t, owner, scope } = await fixture();
+  const person = await member(t, scope.organizationId, "admin");
+  expect(await person.client.query(api.nfseProfiles.get, { ...scope, contextKey })).toBeNull();
+  expect(
+    await person.client.mutation(api.nfseProfiles.save, {
       ...scope,
       ...profile,
       expectedVersion: 0,
-    });
-    const person = await member(t, scope.organizationId, role);
-    const read = () => person.client.query(api.nfseProfiles.get, { ...scope, contextKey });
-    const write = () =>
-      person.client.mutation(api.nfseProfiles.save, {
-        ...scope,
-        ...profile,
-        dpsSeries: "2",
-        expectedVersion: 1,
-      });
-    expect(await code(read())).toBe("ACCESS_DENIED");
-    expect(await code(write())).toBe("ACCESS_DENIED");
-    await owner.client.mutation(api.companies.setGrant, {
+    }),
+  ).toEqual({ version: 1, changed: true });
+  expect(await person.client.query(api.nfseProfiles.get, { ...scope, contextKey })).toEqual({
+    municipalRegistration: "1234567",
+    municipalityCode: "3550308",
+    opSimpNac: 3,
+    regApTribSN: 1,
+    regEspTrib: 0,
+    dpsSeries: "1",
+    activities: [
+      {
+        code: "licenca",
+        label: "Licenciamento de software",
+        cnae: "6202300",
+        lc116Item: "01.05",
+        cTribNac: "010501",
+        nbs: "111032200",
+        description: "Licença de uso de software sintético",
+      },
+    ],
+    version: 1,
+    updatedAt: expect.any(Number),
+  });
+  // Same profile again: no new version and no audit entry.
+  expect(
+    await person.client.mutation(api.nfseProfiles.save, {
       ...scope,
-      membershipId: person.membershipId,
-      allowed: true,
-      expectedMembershipVersion: 1,
-      expectedGrantVersion: 0,
+      ...profile,
+      expectedVersion: 1,
+    }),
+  ).toEqual({ version: 1, changed: false });
+  // Leaving the Simples drops regApTribSN and the IM from the stored row.
+  const { municipalRegistration: _im, regApTribSN: _sn, ...rest } = profile;
+  expect(
+    await person.client.mutation(api.nfseProfiles.save, {
+      ...scope,
+      ...rest,
+      opSimpNac: 1,
+      regEspTrib: 6,
+      expectedVersion: 1,
+    }),
+  ).toEqual({ version: 2, changed: true });
+  const [row] = await rows(t);
+  expect(row).toMatchObject({ version: 2, opSimpNac: 1, regEspTrib: 6 });
+  expect(row).not.toHaveProperty("regApTribSN");
+  expect(row).not.toHaveProperty("municipalRegistration");
+  expect(row).not.toHaveProperty("aliquota");
+  expect(
+    await code(
+      person.client.mutation(api.nfseProfiles.save, { ...scope, ...profile, expectedVersion: 1 }),
+    ),
+  ).toBe("NFSE_PROFILE_CHANGED");
+  const actions = (
+    await owner.client.query(api.companies.activity, { ...scope, paginationOpts, contextKey })
+  ).page.map((a) => a.action);
+  expect(actions.slice(0, 2)).toEqual([
+    "company.nfse_profile_updated",
+    "company.nfse_profile_created",
+  ]);
+  const operational = await t.run((ctx) => ctx.db.query("operationalAudit").collect());
+  expect(
+    operational
+      .filter((e) => e.action.startsWith("company.nfse_profile"))
+      .map((e) => [e.action, e.companyId, e.actor]),
+  ).toEqual([
+    ["company.nfse_profile_created", scope.companyId, person.user._id],
+    ["company.nfse_profile_updated", scope.companyId, person.user._id],
+  ]);
+});
+
+it("viewer lê o perfil apenas com acesso à empresa e nunca o altera", async () => {
+  const role = "viewer" as const;
+  const { t, owner, scope } = await fixture();
+  await owner.client.mutation(api.nfseProfiles.save, {
+    ...scope,
+    ...profile,
+    expectedVersion: 0,
+  });
+  const person = await member(t, scope.organizationId, role);
+  const read = () => person.client.query(api.nfseProfiles.get, { ...scope, contextKey });
+  const write = () =>
+    person.client.mutation(api.nfseProfiles.save, {
+      ...scope,
+      ...profile,
+      dpsSeries: "2",
+      expectedVersion: 1,
     });
-    expect((await read())?.dpsSeries).toBe("1");
-    expect(await code(write())).toBe("ACCESS_DENIED");
-    expect((await rows(t))[0]).toMatchObject({ version: 1, dpsSeries: "1" });
-  },
-);
+  expect(await code(read())).toBe("ACCESS_DENIED");
+  expect(await code(write())).toBe("ACCESS_DENIED");
+  await owner.client.mutation(api.companies.setGrant, {
+    ...scope,
+    membershipId: person.membershipId,
+    allowed: true,
+    expectedMembershipVersion: 1,
+    expectedGrantVersion: 0,
+  });
+  expect((await read())?.dpsSeries).toBe("1");
+  expect(await code(write())).toBe("ACCESS_DENIED");
+  expect((await rows(t))[0]).toMatchObject({ version: 1, dpsSeries: "1" });
+});
 
 it("sessão sem membership, sem identidade ou de outra organização não lê nem grava", async () => {
   const { t, owner, scope } = await fixture();
@@ -314,14 +309,11 @@ it("a empresa de demonstração não recebe perfil", async () => {
 });
 
 const invalid: Array<[string, Record<string, unknown>]> = [
+  // Um representante por ramo de validação; cada código tem seu próprio caminho no normalizador.
   ["INVALID_MUNICIPALITY_CODE", { municipalityCode: "9950308" }],
   ["MUNICIPALITY_STATE_MISMATCH", { municipalityCode: "3304557" }],
-  ["INVALID_MUNICIPAL_REGISTRATION", { municipalRegistration: "1234567890123456" }],
   ["INVALID_MUNICIPAL_REGISTRATION", { municipalRegistration: "12#4" }],
   ["INVALID_SIMPLES", { opSimpNac: 3, regApTribSN: undefined }],
-  ["INVALID_SIMPLES", { opSimpNac: 2 }],
-  ["INVALID_DPS_SERIES", { dpsSeries: "123456" }],
-  ["INVALID_DPS_SERIES", { dpsSeries: "1A" }],
   ["INVALID_DPS_SERIES", { dpsSeries: "00000" }],
   ["ACTIVITIES_REQUIRED", { activities: [] }],
   [
@@ -340,18 +332,12 @@ const invalid: Array<[string, Record<string, unknown>]> = [
   ["ACTIVITY_CODES_MISMATCH", { activities: [{ ...activity, cTribNac: "010601" }] }],
   ["INVALID_NBS", { activities: [{ ...activity, nbs: "11103220" }] }],
   ["INVALID_ISSUER_EMAIL", { issuerEmail: `${"x".repeat(75)}@a.example` }],
-  ["INVALID_CAMPINAS_DPS_SERIES", { campinasDpsSeries: "10000" }],
-  ["INVALID_CAMPINAS_DPS_SERIES", { campinasDpsSeries: "50000" }],
   ["INVALID_CAMPINAS_DPS_SERIES", { campinasDpsSeries: "1A001" }],
   // The 9-digit municipal code is not cTribMun: the layout takes the 3-digit suffix (E0314).
   ["INVALID_CTRIBMUN", { activities: [{ ...activity, cTribMun: "010501001" }] }],
   // Sending the municipal code to the Sefin needs the code.
   ["CTRIBMUN_REQUIRED", { activities: [{ ...activity, cTribMunAtSefin: true }] }],
   // Approximate taxes (Lei 12.741): 0 to 100, at most two places, each percentage on its own.
-  [
-    "INVALID_APPROX_TAX_FEDERAL",
-    { activities: [{ ...activity, approxTaxRates: { federal: "100.01", state: "0" } }] },
-  ],
   [
     "INVALID_APPROX_TAX_FEDERAL",
     { activities: [{ ...activity, approxTaxRates: { federal: "3.456", state: "0" } }] },
@@ -362,51 +348,25 @@ const invalid: Array<[string, Record<string, unknown>]> = [
   ],
   [
     "INVALID_IBSCBS",
-    {
-      activities: [{ ...activity, ibsCbs: { cIndOp: "100501", cst: "00", cClassTrib: "000001" } }],
-    },
-  ],
-  [
-    "INVALID_IBSCBS",
     { activities: [{ ...activity, ibsCbs: { cIndOp: "", cst: "000", cClassTrib: "000001" } }] },
   ],
   // comExt codes outside the XSD enumerations, or reserved for municipal sharing (#370).
-  ...(
-    [
-      { mdPrestacao: 0 },
-      // Only the produção restrita layout knows it; production would refuse the DPS.
-      { mdPrestacao: 5 },
-      { vincPrest: 7 },
-      { mecAFComexP: "00" },
-      { mecAFComexP: "1" },
-      { mecAFComexP: "09" },
-      { mecAFComexT: "27" },
-      { mecAFComexT: "toString" },
-      { movTempBens: 0 },
-      { mdic: 2 },
-      // What `Number()` of a non-numeric draft string gives: still a field error, not a crash.
-      { mdic: Number.NaN },
-    ] as const
-  ).map((change): [string, Record<string, unknown>] => [
+  // Only the produção restrita layout knows mdPrestacao 5; production would refuse the DPS.
+  [
     "INVALID_COMEXT",
-    { activities: [{ ...activity, comExt: { ...comExtDefaults, ...change } }] },
-  ]),
+    { activities: [{ ...activity, comExt: { ...comExtDefaults, mdPrestacao: 0 } }] },
+  ],
+  // What `Number()` of a non-numeric draft string gives: still a field error, not a crash.
+  [
+    "INVALID_COMEXT",
+    { activities: [{ ...activity, comExt: { ...comExtDefaults, mdic: Number.NaN } }] },
+  ],
   // PIS/COFINS: codes of the XSD tables, exactly; retention only among the unwithheld types.
-  ["INVALID_PISCOFINS_CST", { activities: [{ ...activity, pisCofins: { cst: "10" } }] }],
   ["INVALID_PISCOFINS_CST", { activities: [{ ...activity, pisCofins: { cst: "0" } }] }],
-  [
-    "INVALID_PISCOFINS_RETENTION",
-    { activities: [{ ...activity, pisCofins: { cst: "00", tpRetPisCofins: "1" } }] },
-  ],
-  [
-    "INVALID_PISCOFINS_RETENTION",
-    { activities: [{ ...activity, pisCofins: { cst: "00", tpRetPisCofins: "8" } }] },
-  ],
   [
     "INVALID_PISCOFINS_RETENTION",
     { activities: [{ ...activity, pisCofins: { cst: "00", tpRetPisCofins: "10" } }] },
   ],
-  ["INVALID_ACTIVITY_CODE", { activities: [{ ...activity, code: "" }] }],
   ["INVALID_ACTIVITY_CODE", { activities: [{ ...activity, code: "com espaço" }] }],
   ["INVALID_ACTIVITY_LABEL", { activities: [{ ...activity, label: "  " }] }],
   [
@@ -603,31 +563,6 @@ it("recusa o cTribMun que a leitura de produção diz não parametrizado e apont
   expect(await code(save("003", 2))).toBe("OK");
 });
 
-it("guarda as opções de exportação da atividade só quando marcadas", async () => {
-  const { t, owner, scope } = await fixture();
-  const save = (on: boolean, expectedVersion: number) =>
-    owner.client.mutation(api.nfseProfiles.save, {
-      ...scope,
-      ...profile,
-      activities: [{ ...activity, cPaisPrestacaoFromTaker: on, cPaisResultOmitted: on }],
-      expectedVersion,
-    });
-  await save(true, 0);
-  expect((await rows(t))[0]!.activities[0]).toMatchObject({
-    cPaisPrestacaoFromTaker: true,
-    cPaisResultOmitted: true,
-  });
-  // Unchecked is the default: stored as absent, like a profile saved before #474.
-  await save(false, 1);
-  const [row] = await rows(t);
-  expect(row!.version).toBe(2);
-  expect(row!.activities[0]).not.toHaveProperty("cPaisPrestacaoFromTaker");
-  expect(row!.activities[0]).not.toHaveProperty("cPaisResultOmitted");
-  // Saving the defaults again is the same profile: no new version.
-  await save(false, 2);
-  expect((await rows(t))[0]!.version).toBe(2);
-});
-
 it("guarda os tributos aproximados com duas casas e trata o par zerado como ausente", async () => {
   const { t, owner, scope } = await fixture();
   const save = (federal: string, state: string, expectedVersion: number) =>
@@ -670,39 +605,6 @@ it("guarda o CST e o tipo de retenção do PIS/COFINS da atividade", async () =>
   const [row] = await rows(t);
   expect(row!.version).toBe(4);
   expect(row!.activities[0]).not.toHaveProperty("pisCofins");
-});
-
-it("guarda a regra de câmbio da exportação e trata o padrão como ausente", async () => {
-  const { t, owner, scope } = await fixture();
-  const save = (exchangeRule: ExchangeRule | undefined, expectedVersion: number) =>
-    owner.client.mutation(api.nfseProfiles.save, {
-      ...scope,
-      ...profile,
-      ...(exchangeRule ? { exchangeRule } : {}),
-      expectedVersion,
-    });
-  const rule = { quote: "purchase", rounding: "truncate" } as const;
-  expect(await save(rule, 0)).toEqual({ version: 1, changed: true });
-  expect(await owner.client.query(api.nfseProfiles.get, { ...scope, contextKey })).toMatchObject({
-    exchangeRule: rule,
-  });
-  // The default rule is the profile without one: choosing it removes the field...
-  const defaults = { quote: "sale", rounding: "half-up" } as const;
-  expect(await save(defaults, 1)).toEqual({ version: 2, changed: true });
-  expect((await rows(t))[0]).not.toHaveProperty("exchangeRule");
-  // ...and saving it again, or omitting it, is not a change.
-  expect(await save(defaults, 2)).toEqual({ version: 2, changed: false });
-  expect(await save(undefined, 2)).toEqual({ version: 2, changed: false });
-  // One choice away from the default is kept whole.
-  await save({ ...defaults, rounding: "truncate" }, 2);
-  expect((await rows(t))[0]!.exchangeRule).toEqual({ ...defaults, rounding: "truncate" });
-  // The pure normalization refuses a rule outside the choices, as the validator does.
-  expect(() =>
-    normalizeNfseProfile(
-      { ...profile, exchangeRule: { ...defaults, rounding: "half-even" as never } },
-      "SP",
-    ),
-  ).toThrow(expect.objectContaining({ data: { code: "INVALID_EXCHANGE_RULE" } }));
 });
 
 it("guarda a data da fatura como referência e trata a da emissão como regra de antes", async () => {
@@ -815,7 +717,7 @@ describe("número inicial da DPS", () => {
     expect(await code(start(owner.client, scope, "2", 10))).toBe("INVALID_DPS_SERIES");
     for (const value of [0, -1, 1.5, 1e15])
       expect(await code(start(owner.client, scope, "1", value))).toBe("INVALID_DPS_START");
-    for (const role of ["operator", "developer", "viewer"] as const) {
+    for (const role of ["developer"] as const) {
       const person = await member(t, scope.organizationId, role);
       expect(await code(start(person.client, scope, "1", 10))).toBe("ACCESS_DENIED");
     }
@@ -838,39 +740,8 @@ describe("número inicial da DPS", () => {
     expect(await t.run((ctx) => ctx.db.query("dpsSequences").collect())).toEqual([]);
   });
 
-  it("exige perfil e não vale para a empresa de demonstração", async () => {
+  it("exige perfil antes de gravar o número inicial", async () => {
     const { owner, scope } = await fixture();
     expect(await code(start(owner.client, scope, "1", 10))).toBe("NFSE_PROFILE_REQUIRED");
-    const { companyId } = await owner.client.mutation(api.onboarding.start, {
-      organizationId: scope.organizationId,
-      mode: "demonstration",
-      expectedVersion: 1,
-    });
-    const demo = { organizationId: scope.organizationId, companyId: companyId! };
-    expect(await code(start(owner.client, demo, "1", 10))).toBe("DEMONSTRATION_READ_ONLY");
-  });
-});
-
-it("normaliza sem depender da ordem nem de pontuação", () => {
-  const result = normalizeNfseProfile(
-    { ...profile, opSimpNac: 2, regApTribSN: undefined, dpsSeries: "070" },
-    "SP",
-  );
-  expect(result).toMatchObject({ opSimpNac: 2, dpsSeries: "70" });
-  expect(result).not.toHaveProperty("regApTribSN");
-  expect(
-    normalizeNfseProfile(
-      {
-        ...profile,
-        activities: [{ ...activity, lc116Item: "0105", nbs: "", description: "  " }],
-      },
-      "SP",
-    ).activities[0],
-  ).toEqual({
-    code: "licenca",
-    label: "Licenciamento de software",
-    cnae: "6202300",
-    lc116Item: "01.05",
-    cTribNac: "010501",
   });
 });

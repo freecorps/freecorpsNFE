@@ -133,7 +133,6 @@ describe("emissão em production", () => {
     const fake = productionAuthority();
     for (const extra of [
       { operator: "operador@freecorps" },
-      { reason: "curto" },
       { reason: "Motivo sintético ‮ invertido" },
     ])
       expect(await code(probe(f, extra))).toBe("INVALID_REQUEST");

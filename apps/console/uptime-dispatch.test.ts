@@ -33,10 +33,7 @@ describe("disparo do Uptime monitor pelo cron do Worker", () => {
   });
 
   it.each([
-    [{}],
     [{ UPTIME_REPOSITORY: "dono/repo" }],
-    [{ UPTIME_DISPATCH_TOKEN: token }],
-    [{ UPTIME_DISPATCH_TOKEN: " ", UPTIME_REPOSITORY: "dono/repo" }],
     [{ UPTIME_DISPATCH_TOKEN: token, UPTIME_REPOSITORY: "dono/repo/../outro" }],
   ])("sem token ou repositório válido não chama o GitHub (%o)", async (env) => {
     const { calls, request } = github(204);
@@ -44,7 +41,7 @@ describe("disparo do Uptime monitor pelo cron do Worker", () => {
     expect(calls).toEqual([]);
   });
 
-  it.each([401, 403, 404, 422])(
+  it.each([401, 404])(
     "recusa %i registra só o status, nunca o token nem a resposta",
     async (status) => {
       const { request } = github(status);

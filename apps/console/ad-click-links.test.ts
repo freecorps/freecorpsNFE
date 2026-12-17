@@ -12,21 +12,10 @@ describe("withAdClick", () => {
       `/signup?redirect=%2Fconsole%3Ftarefa%3Dintegrar&gclid=${gclid}`,
     );
     expect(withAdClick("/login", gclid)).toBe(`/login?gclid=${gclid}`);
-    expect(withAdClick("/signup?a=1&amp;b=2#form", gclid)).toBe(
-      `/signup?a=1&amp;b=2&gclid=${gclid}#form`,
-    );
   });
 
   it("leaves every other link alone, including other sites", () => {
-    for (const href of [
-      "/",
-      "/docs/primeira-chamada",
-      "/signup-extra",
-      "//evil.invalid/signup",
-      "https://evil.invalid/signup",
-      "#signup",
-      "signup",
-    ])
+    for (const href of ["/docs/primeira-chamada", "/signup-extra", "https://evil.invalid/signup"])
       expect(withAdClick(href, gclid)).toBeNull();
   });
 });

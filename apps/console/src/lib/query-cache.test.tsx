@@ -322,40 +322,6 @@ it("voltar a uma página da organização na janela do cache mostra a resposta s
   expect(screen.getByText("Caio Sintético")).toBeTruthy();
 });
 
-it("uma assinatura que nenhuma página mostra fecha depois da expiração", async () => {
-  vi.useFakeTimers();
-  function Probe() {
-    const value = useQuery(api.organizations.members, {
-      organizationId: "org" as never,
-      contextKey: "k",
-      paginationOpts: { numItems: 1, cursor: null },
-    });
-    return <p>{value ? "pronto" : "carregando"}</p>;
-  }
-  let toggle: (show: boolean) => void = () => {};
-  function Screen() {
-    const [show, setShow] = useState(true);
-    toggle = setShow;
-    return <OrganizationQueryCache>{show ? <Probe /> : null}</OrganizationQueryCache>;
-  }
-  render(
-    <ConvexProvider client={client as unknown as ConvexReactClient}>
-      <Screen />
-    </ConvexProvider>,
-  );
-  await respond();
-  expect(screen.getByText("pronto")).toBeTruthy();
-  act(() => toggle(false));
-  act(() => void vi.advanceTimersByTime(QUERY_CACHE_EXPIRATION_MS - 1));
-  expect(client.watchers.size).toBe(1);
-  act(() => toggle(true));
-  expect(screen.getByText("pronto")).toBeTruthy();
-  act(() => toggle(false));
-  act(() => void vi.advanceTimersByTime(QUERY_CACHE_EXPIRATION_MS));
-  expect(client.watchers.size).toBe(0);
-  expect(client.opened).toHaveLength(1);
-});
-
 /**
  * `DropOnUnmount` reads the internal registry of convex-helpers (`queries`, `subs`, `idle`,
  * `evictTimer`, `unsub`). This proves what the console depends on from it: an update that

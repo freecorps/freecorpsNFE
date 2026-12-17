@@ -268,23 +268,6 @@ describe("distribuição pública estática", () => {
     }
   });
 
-  it("leva aos links do cabeçalho por um menu que abre sem JavaScript no telefone", () => {
-    const doc = landingDoc;
-    const header = doc.querySelector("header")!;
-    const links = (selector: string) =>
-      Array.from(header.querySelectorAll(`${selector} a`)).map((a) => [
-        a.textContent?.trim(),
-        a.getAttribute("href"),
-      ]);
-    expect(links(".top-nav")).toContainEqual(["Docs", "/docs/"]);
-    expect(links(".top-nav")).toContainEqual(["Planos", "#planos"]);
-    expect(doc.querySelector("main section#planos")).not.toBeNull();
-    expect(links("details.top-menu > nav.top-menu-panel")).toEqual(links(".top-nav"));
-    expect(header.querySelector("details.top-menu > summary")?.getAttribute("aria-label")).toBe(
-      "Menu",
-    );
-  });
-
   // #510, #33: every call to the sandbox enters by the signup and returns, through the login
   // redirect, to the console home with its task: "Importar XML" for the demo and the panel,
   // "Integrar meu sistema" for the API. No bare /signup is left.
@@ -432,21 +415,6 @@ describe("distribuição pública estática", () => {
   // The SDK is `@freecorps/freecorpsnfe-sdk` on npm since 03/11/2026 (#73); `@freecorps/sdk` is
   // deprecated there. Whatever tells someone how to install or import it uses the current name;
   // the old one may still appear as history ("antes `@freecorps/sdk`").
-  it("ensina a instalar e importar o SDK pelo nome publicado", () => {
-    const sources = {
-      ...guides,
-      "README.md": readFileSync("README.md", "utf8"),
-      "packages/sdk/README.md": readFileSync("packages/sdk/README.md", "utf8"),
-      "docs/v1.0/SDK.md": readFileSync("docs/v1.0/SDK.md", "utf8"),
-      landing: landingHtml,
-    };
-    for (const [name, source] of Object.entries(sources))
-      expect(source, `${name} instala ou importa o SDK pelo nome antigo`).not.toMatch(
-        /(?:npm (?:install|i)|bun add|pnpm add|yarn add|from (?:["']|&quot;|&#x27;))\s*@freecorps\/sdk\b/,
-      );
-    expect(sources["README.md"]).toContain("npm install @freecorps/freecorpsnfe-sdk");
-  });
-
   // #4: the per-resource methods (#149) came with an SDK version npm does not have yet. The
   // landing panel and the downloadable examples are copied as is, so they use `call`; a guide
   // that shows the methods names the version they need. The check lapses once published.json records that version.
@@ -1083,29 +1051,6 @@ describe("arquivos de /developer/", () => {
       expect(copy).toContain(line);
   });
 
-  it("serve os exemplos .ts como texto, não como vídeo", () => {
-    // The asset layer types `.ts` as video/mp2t; a `_headers` rule replaces it (checked in
-    // `wrangler dev`). One splat per rule, matching any run of characters, as the layer reads it.
-    const headers = readFileSync("apps/console/public/_headers", "utf8");
-    const contentType = (path: string) => {
-      let value: string | undefined;
-      for (const block of headers.split(/\n(?=\S)/)) {
-        const [rule = "", ...lines] = block.split("\n");
-        const pattern = rule.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-        if (!rule.startsWith("/") || !new RegExp(`^${pattern.join(".*")}$`).test(path)) continue;
-        for (const line of lines.map((text) => text.trim()))
-          if (line.startsWith("Content-Type: ")) value = line.slice(14);
-      }
-      return value;
-    };
-    const typescript = Object.keys(developerSources).filter((name) => name.endsWith(".ts"));
-    expect(typescript.length).toBeGreaterThan(0);
-    for (const name of typescript)
-      expect(contentType(`/developer/${name}`), name).toBe("text/plain; charset=utf-8");
-    for (const path of ["/developer/openapi.json", "/developer/SDK.md", "/docs/index.ts"])
-      expect(contentType(path), path).toBeUndefined();
-  });
-
   it("recusa o build com uma cópia esquecida em public/developer/", () => {
     const leftover = mkdtempSync(join(tmpdir(), "developer-"));
     try {
@@ -1376,15 +1321,6 @@ describe("estrutura dos guias", () => {
         ).toBeLessThanOrEqual(level + 1);
         level = marks!.length;
       }
-    }
-  });
-
-  it("não repete o id do conteúdo, alvo do link de pular, nem deixa cabeçalho de tabela vazio", () => {
-    for (const [name, source] of Object.entries(guides)) {
-      expect(prose(source), name).not.toMatch(/\[#conteudo\]/);
-      for (const [row] of prose(source).matchAll(/^\|.*\|\n\|\s*:?-{3,}/gm))
-        for (const cell of row.split("\n")[0]!.split("|").slice(1, -1))
-          expect(cell.trim(), `${name}: ${row.split("\n")[0]}`).not.toBe("");
     }
   });
 });

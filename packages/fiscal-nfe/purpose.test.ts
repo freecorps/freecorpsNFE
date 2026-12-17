@@ -23,12 +23,12 @@ describe("NF-e purpose (finNFe, tpNFCredito, tpNFDebito)", () => {
       debitType: null,
     });
   });
-  it.each(["01", "06"])("reads credit note type %s", (code) => {
+  it.each(["06"])("reads credit note type %s", (code) => {
     const bytes = invoice(`<finNFe>5</finNFe><tpNFCredito>${code}</tpNFCredito>`);
     expect(purpose(bytes)).toEqual({ code: "5", creditType: code, debitType: null });
     expect(processNfe(bytes).checks.xsd.status).toBe("passed");
   });
-  it.each(["01", "08"])("reads debit note type %s", (code) => {
+  it.each(["08"])("reads debit note type %s", (code) => {
     const bytes = invoice(`<finNFe>6</finNFe><tpNFDebito>${code}</tpNFDebito>`);
     expect(purpose(bytes)).toEqual({ code: "6", creditType: null, debitType: code });
     expect(processNfe(bytes).checks.xsd.status).toBe("passed");

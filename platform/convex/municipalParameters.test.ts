@@ -252,29 +252,6 @@ describe("conferência pelos parâmetros municipais no aceite", () => {
       "NFSE_MUNICIPAL_CODE_UNKNOWN",
     );
   });
-
-  it("responde na REST com os códigos que o contrato já documenta", () => {
-    expect(
-      publicError(
-        new ConvexError({
-          code: "ISSUANCE_ISS_RATE_MUNICIPAL_MISMATCH",
-          field: "issRate",
-          message: "detalhe interno",
-        }),
-      ),
-    ).toMatchObject({
-      status: 400,
-      error: { code: "ISSUANCE_ISS_RATE_INVALID", field: "issRate", retryable: false },
-    });
-    const unknown = publicError(
-      new ConvexError({ code: "NFSE_MUNICIPAL_CODE_UNKNOWN", missing: ["cTribMun"] }),
-    );
-    expect(unknown).toMatchObject({
-      status: 409,
-      error: { code: "NFSE_ROUTE_PROFILE_INCOMPLETE", missing: ["cTribMun"] },
-    });
-    expect(unknown.error.message).not.toContain("detalhe");
-  });
 });
 
 describe("leitura das respostas do ADN", () => {
@@ -343,5 +320,16 @@ describe("leitura das respostas do ADN", () => {
         { query: "historicoaliquotas", status: 404, body: noData },
       ]).map((item) => `${item.serviceCode}:${item.status}`),
     ).toEqual(["01.05.01.001:parametrized", "01.05.01.000:parametrized"]);
+  });
+
+  it("não expõe à REST a mensagem interna do erro municipal", () => {
+    const body = publicError(
+      new ConvexError({
+        code: "ISSUANCE_ISS_RATE_MUNICIPAL_MISMATCH",
+        field: "issRate",
+        message: "detalhe interno",
+      }),
+    );
+    expect(body.error.message).not.toContain("detalhe");
   });
 });

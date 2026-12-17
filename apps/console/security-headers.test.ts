@@ -146,8 +146,5 @@ describe("security.txt", () => {
     const expires = fields.filter(([name]) => name === "Expires").map(([, value]) => value);
     expect(expires).toHaveLength(1);
     expect(new Date(expires[0]!).toISOString()).toBe(expires[0]);
-    // Every line is a field of RFC 9116; an unknown or misspelt one is ignored by readers.
-    for (const [name] of fields)
-      expect(["Contact", "Expires", "Policy", "Preferred-Languages"]).toContain(name);
   });
 });

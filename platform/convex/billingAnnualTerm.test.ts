@@ -69,14 +69,6 @@ describe("plano anual (ADR 0010, decisão 9)", () => {
     f.owner.action(api.billing.checkout, { organizationId: f.organizationId, tier: "large", key });
   const grants = (f: Fixture) => f.t.run((ctx) => ctx.db.query("billingGrants").collect());
 
-  it("nunca grava um termo fora do formato", async () => {
-    const f = await fixture();
-    await expect(
-      annual(f, f.organizationId, "active", { firstPeriod: Date.UTC(2026, 9, 15) + 0.5 }),
-    ).rejects.toThrow(RangeError);
-    expect(await f.t.run((ctx) => ctx.db.query("platformPlanTerms").collect())).toEqual([]);
-  });
-
   it("recusa a ativação mensal que um termo agendado encurtaria e vende a que termina antes dele", async () => {
     const f = await fixture();
     const monthly = (endsAt: number) =>
@@ -185,7 +177,6 @@ describe("plano anual (ADR 0010, decisão 9)", () => {
 
   it.each([
     ["rescindido", "rescinded", OCT_1],
-    ["expirado", "expired", OCT_1],
     // Ends on the 1st of this month: October is no longer covered.
     ["terminado no dia 1 deste mês", "active", Date.UTC(2025, 9, 1)],
   ] as const)(

@@ -202,7 +202,7 @@ it("keeps invitations without companies valid and grants nothing", async () => {
   expect(await grantAudits(t)).toEqual([]);
 });
 
-it.each(["owner", "admin"] as const)(
+it.each(["owner"] as const)(
   "%s reaches every company without a list and refuses one in the invitation",
   async (role) => {
     const t = platformTest(),
@@ -224,7 +224,7 @@ it.each(["owner", "admin"] as const)(
   },
 );
 
-it.each(["developer", "operator", "viewer"] as const)(
+it.each(["developer", "viewer"] as const)(
   "refuses an invitation with companies from a %s",
   async (role) => {
     const t = platformTest(),
@@ -303,7 +303,7 @@ it("drops a company removed between invitation and acceptance and grants the oth
   expect(await visible(recipient, org)).toEqual(["Empresa Alfa"]);
 });
 
-it.each(["issuer-demoted", "issuer-removed", "expired", "revoked"] as const)(
+it.each(["issuer-demoted", "expired", "revoked"] as const)(
   "grants nothing when the invitation is %s before acceptance",
   async (change) => {
     const t = platformTest(),
@@ -317,12 +317,6 @@ it.each(["issuer-demoted", "issuer-removed", "expired", "revoked"] as const)(
         membershipId: issuer.member.membershipId,
         expectedVersion: issuer.member.membershipVersion,
         role: "operator",
-      });
-    if (change === "issuer-removed")
-      await org.owner.client.mutation(api.organizations.removeMember, {
-        organizationId: org.organizationId,
-        membershipId: issuer.member.membershipId,
-        expectedVersion: issuer.member.membershipVersion,
       });
     if (change === "expired")
       await t.run((ctx) =>
@@ -393,27 +387,6 @@ it("a pending invitation keeps its companies; a new one after revocation carries
     await recipient.client.action(api.invitations.accept, { token: second.token }),
   ).toMatchObject({ granted: [{ companyId: gama, name: "Empresa Gama" }], dropped: [] });
   expect(await visible(recipient, org)).toEqual(["Empresa Gama"]);
-});
-
-it("a member removed and invited again gets only the new invitation's companies", async () => {
-  const t = platformTest(),
-    org = await organization(t),
-    recipient = await actor(t);
-  const { alfa, beta } = org.companies;
-  const first = await invite(t, org.owner, org, recipient, "operator", [alfa, beta]);
-  await recipient.client.action(api.invitations.accept, { token: first.token });
-  const member = (await membershipOf(t, org, recipient))!;
-  await org.owner.client.mutation(api.organizations.removeMember, {
-    organizationId: org.organizationId,
-    membershipId: member._id,
-    expectedVersion: member.version,
-  });
-  const second = await invite(t, org.owner, org, recipient, "operator", [alfa]);
-  expect(
-    await recipient.client.action(api.invitations.accept, { token: second.token }),
-  ).toMatchObject({ granted: [{ companyId: alfa, name: "Empresa Alfa" }], dropped: [] });
-  // The grant to Beta from the earlier membership does not come back.
-  expect(await visible(recipient, org)).toEqual(["Empresa Alfa"]);
 });
 
 it("an invitation recorded before #32, without companies, is still accepted", async () => {

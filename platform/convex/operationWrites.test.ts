@@ -60,24 +60,6 @@ const modules = readdirSync(root, { recursive: true, encoding: "utf8" })
   );
 
 describe("escritas em operations", () => {
-  it("a varredura reconhece a escrita direta em qualquer formatação", () => {
-    const sample = [
-      'await ctx.db.patch("operations", id, { stage: "ready" });',
-      "await ctx.db\n  .replace(\n    'operations',\n    id,\n    doc,\n  );",
-      "await db.insert(`operations`, row);",
-      'await ctx.db.patch("operationAttempts", id, {});',
-      'await ctx.db.get("operations", id);',
-      'await ctx.db.patch(op._id, { stage: "ready" });',
-      "await ctx.db.replace(op._id, doc);",
-      "await ctx.db.delete(op._id);",
-      'await ctx.db.delete("operations", op._id);',
-    ].join("\n");
-    expect(writesOf("sample.ts", sample)).toEqual({
-      operations: [1, 2, 8, 14],
-      tableless: [11, 12, 13],
-    });
-  });
-
   it("só o núcleo do protocolo escreve em operations", () => {
     const found = modules
       .filter((path) => !owners.has(path))

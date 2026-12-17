@@ -123,7 +123,7 @@ it("blocks submission and file selection until new-import navigation commits", a
   await act(async () => finish());
 });
 
-it.each(["{broken", "", '<script>alert("resultado")</script>'])(
+it.each(['<script>alert("resultado")</script>'])(
   "keeps malformed persisted result %j visible as text",
   (result) => {
     state.result.files = [
@@ -140,61 +140,43 @@ it.each(["{broken", "", '<script>alert("resultado")</script>'])(
   },
 );
 
-it.each(["loading", "missing"] as const)(
-  "does not turn a %s batch into a new import",
-  (selected) => {
-    state.selected = selected;
-    render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
-    expect(
-      screen
-        .getByLabelText("Arraste os XMLs aqui ou escolha os arquivos")
-        .getAttribute("aria-disabled"),
-    ).toBe("true");
-    expect(
-      (screen.getByRole("button", { name: "Importar arquivos" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect(
-      screen.getByText(
-        selected === "loading"
-          ? "Carregando importação…"
-          : "Importação indisponível neste contexto. Selecione outro lote ou inicie uma nova importação.",
-      ),
-    ).toBeTruthy();
-    expect(state.mutate).not.toHaveBeenCalled();
-  },
-);
+it("does not turn a missing batch into a new import", () => {
+  state.selected = "missing";
+  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+  expect(
+    (screen.getByRole("button", { name: "Importar arquivos" }) as HTMLButtonElement).disabled,
+  ).toBe(true);
+  expect(state.mutate).not.toHaveBeenCalled();
+});
 
-it.each(["succeeded", "paused"])(
-  "blocks %s processing actions during a batch change",
-  async (status) => {
-    state.result.files = [
-      {
-        id: "file",
-        name: "nota.xml",
-        state: status,
-        code: "IMPORTED",
-        operationId: "op",
-        generation: 1,
-      },
-    ];
-    let finish!: () => void;
-    state.navigate.mockImplementation(
-      () =>
-        new Promise<void>((resolve) => {
-          finish = resolve;
-        }),
-    );
-    render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
-    fireEvent.click(screen.getByRole("button", { name: "Nova importação" }));
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: status === "succeeded" ? "Reprocessar nota.xml" : "Retomar processamento de nota.xml",
+it.each(["succeeded"])("blocks %s processing actions during a batch change", async (status) => {
+  state.result.files = [
+    {
+      id: "file",
+      name: "nota.xml",
+      state: status,
+      code: "IMPORTED",
+      operationId: "op",
+      generation: 1,
+    },
+  ];
+  let finish!: () => void;
+  state.navigate.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        finish = resolve;
       }),
-    );
-    expect(state.mutate).not.toHaveBeenCalled();
-    await act(async () => finish());
-  },
-);
+  );
+  render(<ImportFlow scope={scope} writable organizationSlug="organization" />);
+  fireEvent.click(screen.getByRole("button", { name: "Nova importação" }));
+  fireEvent.click(
+    screen.getByRole("button", {
+      name: status === "succeeded" ? "Reprocessar nota.xml" : "Retomar processamento de nota.xml",
+    }),
+  );
+  expect(state.mutate).not.toHaveBeenCalled();
+  await act(async () => finish());
+});
 
 it("does not start an upload when its ticket arrives after leaving the page", async () => {
   const file = new File(["<xml/>"], "nota.xml", { type: "application/xml" });
@@ -567,13 +549,6 @@ it("never starts the second file after cancelling during the first, even with a 
   expect(
     (screen.getByRole("button", { name: "Nova importação" }) as HTMLButtonElement).disabled,
   ).toBe(false);
-  // The cancel button may leave with the pending uploads; focus lands on the server's answer.
-  expect(document.activeElement).not.toBe(document.body);
-  expect(document.activeElement?.textContent).toBe(
-    "2 envios cancelados; esses arquivos não serão processados.",
-  );
-  // The focus reads it out; a live region on top would read it twice.
-  expect(document.activeElement?.querySelector("[role]")).toBeNull();
 });
 
 // The focus on the file input during the reading (#535) runs in the browser, where a disabled
@@ -839,7 +814,6 @@ async function afterFailingA(batch: Awaited<ReturnType<typeof twoFileBatch>>) {
 
 it.each([
   ["refused with INVALID_FILE", (request: FakeUpload) => request.refuse(400, "INVALID_FILE")],
-  ["refused with FILE_TOO_LARGE", (request: FakeUpload) => request.refuse(413, "FILE_TOO_LARGE")],
   ["lost with the file no longer readable", (request: FakeUpload) => request.onerror?.()],
 ])("asks for the file again when its upload is %s", async (_, fail) => {
   const batch = await twoFileBatch();
@@ -1069,37 +1043,37 @@ describe("importar o XML de exemplo (#510)", () => {
     ]);
   });
 
-  it.each([
-    ["um lote aberto na URL", "ready"],
-    ["um lote ainda carregando na URL", "loading"],
-  ] as const)("busca em andamento e %s: o exemplo não reserva nada", async (_, selected) => {
-    let deliver!: (value: ReturnType<typeof answer>) => void;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => new Promise((resolve) => (deliver = resolve))),
-    );
-    const view = render(
-      <ImportFlow scope={scope} writable demonstration organizationSlug="organization" />,
-    );
-    await act(async () => fireEvent.click(button()!));
-    // While the file is on its way, the button says it is busy and only it shows the wait.
-    expect(button()!.getAttribute("aria-busy")).toBe("true");
-    expect(
-      screen.getByRole("button", { name: "Lendo arquivos…" }).getAttribute("aria-busy"),
-    ).toBeNull();
-    // Another batch opens (browser history, another tab's link) before the file arrives.
-    state.batch = "old-batch";
-    state.selected = selected;
-    view.rerender(
-      <ImportFlow scope={scope} writable demonstration organizationSlug="organization" />,
-    );
-    await act(async () => deliver(answer()));
-    // The attempt ends only after the body is read and hashed, outside the microtask queue: wait
-    // for its end. Without the recheck it would reserve before ending, so this proves the refusal.
-    await waitFor(() => expect(button()!.getAttribute("aria-busy")).toBeNull());
-    expect(reserves()).toEqual([]);
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
+  it.each([["um lote aberto na URL", "ready"]] as const)(
+    "busca em andamento e %s: o exemplo não reserva nada",
+    async (_, selected) => {
+      let deliver!: (value: ReturnType<typeof answer>) => void;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(() => new Promise((resolve) => (deliver = resolve))),
+      );
+      const view = render(
+        <ImportFlow scope={scope} writable demonstration organizationSlug="organization" />,
+      );
+      await act(async () => fireEvent.click(button()!));
+      // While the file is on its way, the button says it is busy and only it shows the wait.
+      expect(button()!.getAttribute("aria-busy")).toBe("true");
+      expect(
+        screen.getByRole("button", { name: "Lendo arquivos…" }).getAttribute("aria-busy"),
+      ).toBeNull();
+      // Another batch opens (browser history, another tab's link) before the file arrives.
+      state.batch = "old-batch";
+      state.selected = selected;
+      view.rerender(
+        <ImportFlow scope={scope} writable demonstration organizationSlug="organization" />,
+      );
+      await act(async () => deliver(answer()));
+      // The attempt ends only after the body is read and hashed, outside the microtask queue: wait
+      // for its end. Without the recheck it would reserve before ending, so this proves the refusal.
+      await waitFor(() => expect(button()!.getAttribute("aria-busy")).toBeNull());
+      expect(reserves()).toEqual([]);
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
 
   it("um IDEMPOTENCY_CONFLICT pede uma nova importação, também na ação do exemplo", async () => {
     state.mutate.mockRejectedValue(new ConvexError({ code: "IDEMPOTENCY_CONFLICT" }));

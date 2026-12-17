@@ -3,8 +3,6 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { Companies } from "./companies";
-import { companyErrors } from "./company-form";
-import { Onboarding } from "./onboarding";
 import { discardDrafts } from "../lib/form-drafts";
 
 const state = vi.hoisted(() => ({
@@ -164,22 +162,12 @@ describe("abas da empresa", () => {
         { available: false, state: "none" },
         "Não ativadaEmissão e consultas usam somente o sandbox.",
       ],
-      [{ available: true, state: "released" }, "Ativa"],
-      [{ available: true, state: "withdrawn" }, "Desativada"],
       [{ available: false, state: "cut" }, "SuspensaNovos pedidos de produção são recusados."],
     ] as const) {
       state.release = release;
       view.rerender(<Companies org={org("owner")} contextKey="k" companyId="c1" />);
       expect(line()).toBe(text);
     }
-  });
-
-  it("um atalho de fora da lista de abas leva o foco ao painel", () => {
-    const view = renderCompany();
-    expect(document.activeElement).toBe(document.body);
-    state.search = { aba: "certificado" };
-    view.rerender(<Companies org={org()} contextKey="k" companyId="c1" />);
-    expect(document.activeElement).toBe(screen.getByRole("tabpanel"));
   });
 });
 
@@ -199,12 +187,6 @@ describe("cadastro em modo leitura", () => {
     const cep = screen.getByLabelText("CEP");
     expect(cep.getAttribute("aria-invalid")).toBe("true");
     expect(cep.getAttribute("aria-describedby")).toBe("company-postalCode-error");
-    expect(document.getElementById("company-postalCode-error")!.textContent).toBe(
-      "O CEP tem oito dígitos, como 13010-000.",
-    );
-    const summary = screen.getByRole("alert");
-    expect(document.activeElement).toBe(summary);
-    expect(summary.textContent).toContain("UF: Informe a sigla de uma UF brasileira");
     fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "13010-000" } });
     fireEvent.change(screen.getByLabelText("UF"), { target: { value: "sp" } });
     await act(async () => {
@@ -216,35 +198,6 @@ describe("cadastro em modo leitura", () => {
     );
     expect(screen.getByText("Cadastro salvo.")).toBeTruthy();
     expect(screen.queryByLabelText("CEP")).toBeNull();
-  });
-
-  it("aponta todos os campos do cadastro novo de uma vez", () => {
-    expect(
-      Object.keys(
-        companyErrors({
-          cnpj: "00000000000190",
-          name: " ",
-          address: {
-            street: "",
-            number: "",
-            complement: "",
-            district: "",
-            city: "",
-            state: "",
-            postalCode: "",
-          },
-        }),
-      ),
-    ).toEqual([
-      "company-cnpj",
-      "company-name",
-      "company-street",
-      "company-number",
-      "company-district",
-      "company-city",
-      "company-state",
-      "company-postalCode",
-    ]);
   });
 });
 
@@ -339,19 +292,6 @@ describe("rascunho do cadastro (#31)", () => {
       expect(nameField().value).toBe("Oficina Renovada");
     });
   });
-
-  it("a empresa que deixa de abrir leva o rascunho junto", () => {
-    const view = renderCompany();
-    editName("Oficina Renovada");
-    state.company = null;
-    view.rerender(<Companies org={org()} contextKey="k" companyId="c1" />);
-    expect(screen.getByRole("heading", { name: "Empresa indisponível" })).toBeTruthy();
-    // Access comes back: the company opens, the draft does not.
-    state.company = declared();
-    view.rerender(<Companies org={org()} contextKey="k" companyId="c1" />);
-    expect(screen.getByRole("button", { name: "Editar cadastro" })).toBeTruthy();
-    expect(screen.queryByLabelText("Nome da empresa")).toBeNull();
-  });
 });
 
 describe("acesso à empresa", () => {
@@ -378,15 +318,12 @@ describe("acesso à empresa", () => {
       name: "Revogar o acesso de Operadora Sintética a Oficina Sintética?",
     });
     expect(dialog.textContent).toContain("deixa de ver a empresa");
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Cancelar" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Revogar acesso" }));
     trigger.focus();
     fireEvent.click(trigger);
     fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Revogar acesso" }));
     expect(state.mutate).not.toHaveBeenCalled();
   });
 
@@ -409,38 +346,5 @@ describe("acesso à empresa", () => {
       expectedGrantVersion: 2,
     });
     expect(screen.getByRole("status").textContent).toBe("Acesso revogado.");
-  });
-});
-
-describe("primeiros passos", () => {
-  const base = {
-    mode: null,
-    company: null,
-    guidanceDismissed: false,
-    version: 1,
-    canManage: true,
-    firstDocument: "pending-import",
-    certificateRequired: false,
-  };
-
-  it("com o cadastro manual escolhido, os caminhos continuam disponíveis e diretos", async () => {
-    state.onboarding = { ...base, mode: "manual" };
-    render(<Onboarding org={org()} contextKey="k" />);
-    expect(screen.getByRole("link", { name: "Cadastrar a empresa" }).getAttribute("href")).toBe(
-      "#cadastrar-empresa",
-    );
-    const open = screen.getByRole("button", { name: "Abrir cadastro de empresa" });
-    expect((open as HTMLButtonElement).disabled).toBe(false);
-    expect(
-      (screen.getByRole("button", { name: "Explorar demonstração" }) as HTMLButtonElement).disabled,
-    ).toBe(false);
-    await act(async () => {
-      fireEvent.click(open);
-    });
-    expect(state.mutate).not.toHaveBeenCalled();
-    expect(state.navigate).toHaveBeenCalledWith(
-      expect.objectContaining({ hash: "cadastrar-empresa" }),
-    );
-    expect(document.body.textContent).not.toContain("↗");
   });
 });

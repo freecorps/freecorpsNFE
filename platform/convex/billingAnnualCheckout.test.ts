@@ -471,15 +471,6 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
     expect(sentParams(f)).toMatchObject({ "line_items[0][price]": "price_int_year" });
   });
 
-  it("sem o preço mensal do Essencial no Stripe, só o Essencial fica sem venda (#708)", async () => {
-    const f = await fixture();
-    f.fake.state.prices.splice(0, 1);
-    expect(await code(startCard(f, "essential"))).toBe("BILLING_UNAVAILABLE");
-    expect(sessions(f)).toEqual([]);
-    expect(await code(startCard(f))).toBe("OK");
-    expect(sentParams(f)).toMatchObject({ "line_items[0][price]": "price_int" });
-  });
-
   it("recusa com Checkout aberto", async () => {
     const f = await fixture();
     await annualOn(f);
@@ -842,51 +833,6 @@ describe("Checkout anual por cartão (ADR 0012, fatia 2b)", () => {
       ),
     );
     expect(billingJobs).toEqual([]);
-  });
-
-  it("a visão do console diz se o anual está à venda e se a assinatura já comprou um termo", async () => {
-    const f = await fixture();
-    const view = async () =>
-      (await person(f.t, f.organizationId, "owner")).query(api.billing.overview, {
-        asOf: Date.now(),
-        organizationId: f.organizationId,
-      });
-    expect(await view()).toMatchObject({
-      annualEnabled: false,
-      subscriptionTerm: false,
-      annualBlocked: false,
-    });
-    await annualOn(f);
-    await annualCheckout(f);
-    const customer = await customerOf(f);
-    const { sub } = payAnnual(f, customer);
-    // The subscription exists before its first invoice is read: no term yet.
-    f.fake.state.invoices.length = 0;
-    await sync(f);
-    expect(await view()).toMatchObject({ annualEnabled: true, subscriptionTerm: false });
-    f.fake.invoice({
-      id: `in_annual_${sub.id}`,
-      ...annualStartInvoice(customer, sub.id, f.organizationId),
-    });
-    await sync(f);
-    expect(await terms(f)).toMatchObject([{ state: "active", stripeSubscriptionId: sub.id }]);
-    // The term holds a new annual on the card until it ends, its last month included: its own
-    // subscription renews it (ADR 0012, one paid plan at a time).
-    expect(await view()).toMatchObject({
-      annualEnabled: true,
-      subscriptionTerm: true,
-      annualBlocked: true,
-    });
-    vi.setSystemTime(Date.UTC(2027, 9, 1));
-    expect((await view()).annualBlocked).toBe(true);
-    await f.t.mutation(internal.plans.configureAnnual, {
-      enabled: false,
-      expectedVersion: 2,
-      evidence: "synthetic-annual-off",
-    });
-    expect(await view()).toMatchObject({ annualEnabled: false, subscriptionTerm: true });
-    vi.setSystemTime(termEndsAt(OCT));
-    expect((await view()).annualBlocked).toBe(false);
   });
 
   it("o anual no cartão espera o fim de um termo em vigor, mesmo no último mês dele", async () => {

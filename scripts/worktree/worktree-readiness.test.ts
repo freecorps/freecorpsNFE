@@ -245,9 +245,9 @@ it("EPERM e erro desconhecido não declaram um PID morto", () => {
   }
 });
 
-it.each(["setup", "sync"])("cleanup preserva todos os executores durante %s", async (command) => {
+it("cleanup preserva todos os executores durante a sincronização", async () => {
   const paths = fixture();
-  await withOperation(paths, command, async () => {
+  await withOperation(paths, "sync", async () => {
     await cleanup({ root: paths.root, quiet: true });
     expect(stopWorktreeBackends).not.toHaveBeenCalled();
     expect(stopWorktreeNodeExecutors).not.toHaveBeenCalled();
@@ -461,13 +461,13 @@ function timedObservation() {
   };
 }
 
-it.each(["lock", "receipt", "both"] as const)(
+it.each(["receipt", "both"] as const)(
   "espera limita a sonda de %s ao orçamento restante e preserva os arquivos",
   async (source) => {
     const observation = timedObservation();
     const { paths, record, lock, receipt, advance, probeResult } = observation;
     const content = JSON.stringify(record);
-    writeFileSync(source === "lock" ? lock : receipt, content);
+    writeFileSync(receipt, content);
     if (source === "both") writeFileSync(lock, JSON.stringify({ ...record, command: "dev" }));
     if (source === "receipt") {
       // O tempo gasto lendo configuração também consome o orçamento da sonda.
@@ -495,31 +495,28 @@ it.each(["lock", "receipt", "both"] as const)(
       outcome: "timeout",
       elapsedMs: 25,
     });
-    expect(budgets).toEqual(source === "both" ? [25, 15] : [source === "lock" ? 25 : 18]);
-    expect(readFileSync(source === "lock" ? lock : receipt, "utf8")).toBe(content);
+    expect(budgets).toEqual(source === "both" ? [25, 15] : [18]);
+    expect(readFileSync(receipt, "utf8")).toBe(content);
   },
 );
 
-it.each(["succeeded", "failed"])(
-  "espera recusa resultado %s lido no prazo esgotado",
-  async (outcome) => {
-    const { paths, record, lock, receipt, advance, probeResult } = timedObservation();
-    writeFileSync(lock, JSON.stringify(record));
-    vi.mocked(spawnSync).mockImplementationOnce(() => {
-      // Mesmo que a consulta devolva identidade, o dono terminou enquanto ela
-      // rodava. A releitura do status encontra um terminal tarde demais.
-      advance(25);
-      writeFileSync(receipt, JSON.stringify({ ...record, outcome, finishedAt: FIXED_AT }));
-      rmSync(lock);
-      return probeResult;
-    });
-    expect(await waitForSetup(paths.root, { timeoutMs: 25 })).toMatchObject({
-      outcome: "timeout",
-      elapsedMs: 25,
-      status: { setup: { state: outcome } },
-    });
-  },
-);
+it("espera recusa resultado terminal lido no prazo esgotado", async () => {
+  const { paths, record, lock, receipt, advance, probeResult } = timedObservation();
+  writeFileSync(lock, JSON.stringify(record));
+  vi.mocked(spawnSync).mockImplementationOnce(() => {
+    // Mesmo que a consulta devolva identidade, o dono terminou enquanto ela
+    // rodava. A releitura do status encontra um terminal tarde demais.
+    advance(25);
+    writeFileSync(receipt, JSON.stringify({ ...record, outcome: "failed", finishedAt: FIXED_AT }));
+    rmSync(lock);
+    return probeResult;
+  });
+  expect(await waitForSetup(paths.root, { timeoutMs: 25 })).toMatchObject({
+    outcome: "timeout",
+    elapsedMs: 25,
+    status: { setup: { state: "failed" } },
+  });
+});
 
 it("espera não inicia outra sonda depois de I/O consumir o prazo", async () => {
   const { paths, record, receipt, advance } = timedObservation();

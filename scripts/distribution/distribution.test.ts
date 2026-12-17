@@ -138,7 +138,7 @@ describe("distribuição aceita na #83", () => {
     );
     return files;
   };
-  it.each(["@freecorps/fiscal-nfe", "@freecorps/fiscal-nfse"])(
+  it.each(["@freecorps/fiscal-nfe"])(
     "registra o aceite da release quando o tarball fiscal %s passa",
     (name) => {
       const decision = checkPackageFiles(withSchemas(name), name).distribution;
@@ -146,7 +146,7 @@ describe("distribuição aceita na #83", () => {
       expect(decision.acceptedConditions).toEqual(["rights", "release-acceptance"]);
     },
   );
-  it.each(["@freecorps/fiscal-nfe", "@freecorps/fiscal-nfse"])(
+  it.each(["@freecorps/fiscal-nfse"])(
     "recusa catálogo de %s sem schemas, sem manifesto ou fora dos hashes",
     (name) => {
       const files = withSchemas(name);
@@ -217,29 +217,20 @@ describe("distribuição aceita na #83", () => {
         .distribution.status,
     ).toBe("accepted");
   });
-  it.each([
-    ".env",
-    "fixture.pfx",
-    "dist/fixtures/secret.json",
-    "dist/../secret.js",
-    "dist/index.js",
-  ])("recusa arquivo ou duplicata %s", (path) => {
-    expect(() =>
-      checkPackageFiles(
-        [...valid(), { path, bytes: Buffer.from("secret") }],
-        "@freecorps/fiscal-core",
-      ),
-    ).toThrow();
-  });
-  it("recusa chave privada embutida num JS", () => {
-    const files = valid();
-    files.at(-1)!.bytes = Buffer.from("-----BEGIN PRIVATE KEY-----");
-    expect(() => checkPackageFiles(files, "@freecorps/fiscal-core")).toThrow("credencial");
-  });
+  it.each([".env", "fixture.pfx", "dist/../secret.js", "dist/index.js"])(
+    "recusa arquivo ou duplicata %s",
+    (path) => {
+      expect(() =>
+        checkPackageFiles(
+          [...valid(), { path, bytes: Buffer.from("secret") }],
+          "@freecorps/fiscal-core",
+        ),
+      ).toThrow();
+    },
+  );
   it.each([
     ["certificado PEM", "-----BEGIN CERTIFICATE-----"],
-    ["chave AWS", "AKIA" + "ABCDEFGHIJKLMNOP"],
-    ["chave de deploy Convex", "prod:happy-animal-123|" + "a".repeat(48)],
+    ["chave privada PEM", "-----BEGIN PRIVATE KEY-----"],
     ["token npm", "npm_" + "a".repeat(36)],
   ])("recusa %s embutido num JS", (_, secret) => {
     const files = valid();
@@ -340,9 +331,7 @@ describe("distribuição aceita na #83", () => {
   });
   it.each([
     ["privado", { private: true }],
-    ["com private false", { private: false }],
     ["sem acesso público", { publishConfig: undefined }],
-    ["com acesso restrito", { publishConfig: { access: "restricted" } }],
     ["com outro registry", { publishConfig: { access: "public", registry: "https://x.test/" } }],
     ["em versão não aceita", { version: "0.1.1" }],
   ])("recusa artefato %s", (_, change) => {

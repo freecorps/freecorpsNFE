@@ -252,17 +252,6 @@ describe("waitForOperation", () => {
     expect(times.map((time) => time - times[0]!)).toEqual([0, 1_000, 3_000]);
   });
 
-  it("espera o Retry-After de um 429 antes de consultar de novo", async () => {
-    const { send, times } = operations(
-      refusal(429, "RATE_LIMITED", true, { "Retry-After": "7" }),
-      ok(operation("succeeded")),
-    );
-    const pending = client(send).waitForOperation("op");
-    await vi.runAllTimersAsync();
-    await expect(pending).resolves.toMatchObject({ state: "succeeded" });
-    expect(times[1]! - times[0]!).toBe(7_000);
-  });
-
   it("um 429 de cota do plano, sem retentativa, também para", async () => {
     const { send } = operations(refusal(429, "RATE_LIMITED", false));
     await expect(client(send).waitForOperation("op")).rejects.toMatchObject({

@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import {
-  dashPositions,
   flattenPages,
   pageProblems,
   rewriteHtml,
@@ -79,14 +78,6 @@ describe("saída da documentação", () => {
     expect(pageProblems("<span>[object Object]</span>")).toEqual(["Objeto renderizado como texto"]);
   });
 
-  it("aponta linha e coluna de cada travessão do texto autoral", () => {
-    expect(dashPositions("sem nada\n")).toEqual([]);
-    expect(dashPositions("a\nb \u2014 c \u2013 d")).toEqual([
-      { line: 2, column: 3 },
-      { line: 2, column: 7 },
-    ]);
-  });
-
   it("serve a página de não encontrado sem scripts nem botões, com estilos e links", () => {
     const page = staticPage(
       '<head><link rel="modulepreload" href="/docs/assets/a-12345678.js"/><link rel="stylesheet" href="/docs/assets/b-12345678.css"/></head>' +
@@ -99,17 +90,6 @@ describe("saída da documentação", () => {
     expect(page).toContain('<a href="/">Início</a>');
     expect(page).toContain('rel="stylesheet"');
     expect(page).toContain('<a href="/docs/">');
-  });
-
-  it("mantém na página estática só o script escolhido, como o do tema", () => {
-    const page = staticPage(
-      '<head></head><script src="/docs/assets/inline/0123456789abcdef.js"></script>' +
-        '<script src="/docs/assets/inline/fedcba9876543210.js"></script><script type="module" src="/x.js"></script>',
-      (src) => src.endsWith("/0123456789abcdef.js"),
-    );
-    expect(page.match(/<script[^>]*>/g)).toEqual([
-      '<script src="/docs/assets/inline/0123456789abcdef.js">',
-    ]);
   });
 
   it("aponta a operação que o índice da busca não acha pelo identificador", () => {

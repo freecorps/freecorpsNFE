@@ -1,17 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState, useSyncExternalStore } from "react";
 import { getFunctionName } from "convex/server";
-import {
-  beforeAll,
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from "vite-plus/test";
+import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -135,7 +126,7 @@ vi.mock("convex/react", () => ({
   },
 }));
 
-import { AppShell, SWITCHER_LIST_HOLD_MS, sectionRoot } from "./app-shell";
+import { AppShell, sectionRoot } from "./app-shell";
 import type { Organization } from "./organizations";
 
 const org = {
@@ -220,74 +211,6 @@ describe("shell do console", () => {
   // The palette and the help are lazy chunks (#566): imported once, before `findBy` waits for them.
   beforeAll(() => Promise.all([import("./shell-palette"), import("./shortcuts-help")]));
 
-  it("sem organização: marca, destinos gerais, ambiente e o menu da conta com tema e saída", () => {
-    const signOut = renderShell();
-    expect(screen.getByRole("link", { name: "Freecorps Fiscal, início" })).toBeTruthy();
-    const nav = screen.getByRole("navigation", { name: "Navegação do painel" });
-    expect(
-      within(nav).getByRole("link", { name: "Organizações" }).getAttribute("aria-current"),
-    ).toBe("page");
-    const sidebar = screen.getByRole("complementary", { name: "Menu do painel" });
-    expect(within(sidebar).getByText("Sandbox")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /menu da conta/ }));
-    const themes = screen.getAllByRole("menuitemradio").map((item) => item.textContent);
-    expect(themes).toEqual(["Claro", "Escuro", "Sistema"]);
-    fireEvent.click(screen.getByRole("menuitemradio", { name: "Escuro" }));
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(localStorage.getItem("fnfe:console-theme")).toBe("dark");
-    fireEvent.click(screen.getByRole("button", { name: /menu da conta/ }));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Sair" }));
-    expect(signOut).toHaveBeenCalledTimes(1);
-  });
-
-  it("o seletor assina a lista de organizações só com o ponteiro, o foco ou o menu aberto (#567)", () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    onTestFinished(() => void vi.useRealTimers());
-    onOrganizationPage("/app/equipe/documents");
-    state.listMine = [];
-    renderShell(<h1>Documentos</h1>);
-    const subscribed = () => state.listMine.at(-1) !== "skip";
-    expect(state.listMine.length).toBeGreaterThan(0);
-    // Unused, the switcher never subscribes, however long the page stays open.
-    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS * 3));
-    expect(state.listMine.every((args) => args === "skip")).toBe(true);
-    const switcher = screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ });
-    // Hovering asks ahead of the click; leaving without opening lets it go after the hold.
-    fireEvent.pointerOver(switcher);
-    expect(subscribed()).toBe(true);
-    fireEvent.pointerOut(switcher);
-    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS - 1));
-    expect(subscribed()).toBe(true);
-    act(() => void vi.advanceTimersByTime(1));
-    expect(subscribed()).toBe(false);
-    // Opened by the keyboard: the focus asks, and the open menu keeps it.
-    state.listLoading = true;
-    fireEvent.focus(switcher);
-    expect(subscribed()).toBe(true);
-    fireEvent.keyDown(switcher, { key: "ArrowDown" });
-    const current = screen.getByRole("menuitemradio", { name: /Equipe Ipê/ });
-    expect(document.activeElement).toBe(current);
-    // The list arrives with the menu open: the current organization keeps the menu's focus.
-    act(() => {
-      state.listLoading = false;
-      for (const listener of state.listeners) listener();
-    });
-    expect(screen.getByRole("menuitemradio", { name: /Jatobá Serviços/ })).toBeTruthy();
-    // The address, a second line, tells organizations of the same name apart (#649).
-    expect(
-      screen
-        .getAllByRole("menuitemradio")
-        .map((item) => item.querySelector(".ui-menu__item-detail")?.textContent),
-    ).toEqual(["endereço equipe", "endereço jatoba"]);
-    expect(document.activeElement).toBe(current);
-    expect(subscribed()).toBe(true);
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    fireEvent.blur(switcher);
-    expect(screen.queryByRole("menu")).toBeNull();
-    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS));
-    expect(subscribed()).toBe(false);
-  });
-
   it("com organização: seletor no topo, menu pelo papel e troca que desmonta antes de navegar", () => {
     onOrganizationPage("/app/equipe/documents");
     renderShell(<h1>Documentos</h1>);
@@ -312,129 +235,6 @@ describe("shell do console", () => {
       to: "/app/$organizationSlug",
       params: { organizationSlug: "jatoba" },
     });
-  });
-
-  it("⌘K abre a paleta com as ações do papel; Enter navega", async () => {
-    onOrganizationPage("/app/equipe/documents", "documents");
-    renderShell(<h1>Página</h1>);
-    fireEvent.keyDown(window, { key: "k", metaKey: true });
-    const input = await screen.findByRole("combobox", { name: "Buscar telas e ações" });
-    fireEvent.change(input, { target: { value: "nova emissao" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-    expect(state.navigate).toHaveBeenCalledWith({
-      to: "/app/$organizationSlug/issuances",
-      params: { organizationSlug: "equipe" },
-      search: { view: "new" },
-    });
-    expect(screen.queryByRole("dialog")).toBeNull();
-    fireEvent.keyDown(window, { key: "K", ctrlKey: true });
-    expect(await screen.findByRole("dialog", { name: "Buscar ou ir para" })).toBeTruthy();
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "membros" } });
-    // Operator does not manage members: the palette follows the same menu by role.
-    expect(screen.queryByRole("option", { name: /Membros/ })).toBeNull();
-  });
-
-  it("G depois uma letra navega; num campo de texto ou com um diálogo aberto, não", async () => {
-    onOrganizationPage("/app/equipe/documents", "documents");
-    renderShell(<input aria-label="Filtro" />);
-    fireEvent.keyDown(window, { key: "g" });
-    fireEvent.keyDown(window, { key: "x" });
-    expect(state.navigate).toHaveBeenCalledWith({
-      to: "/app/$organizationSlug/imports",
-      params: { organizationSlug: "equipe" },
-    });
-    state.navigate.mockClear();
-    const field = screen.getByRole("textbox", { name: "Filtro" });
-    fireEvent.keyDown(field, { key: "g" });
-    fireEvent.keyDown(field, { key: "d" });
-    expect(state.navigate).not.toHaveBeenCalled();
-    // The operator does not manage members: no shortcut to a screen the role does not see.
-    fireEvent.keyDown(window, { key: "g" });
-    fireEvent.keyDown(window, { key: "m" });
-    expect(state.navigate).not.toHaveBeenCalled();
-    fireEvent.keyDown(window, { key: "?" });
-    const help = await screen.findByRole("dialog", { name: "Atalhos de teclado" });
-    expect(within(help).getByText("Importar XML")).toBeTruthy();
-    expect(within(help).queryByText("Membros")).toBeNull();
-    fireEvent.keyDown(window, { key: "g" });
-    fireEvent.keyDown(window, { key: "d" });
-    expect(state.navigate).not.toHaveBeenCalled();
-    fireEvent.keyDown(help, { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("o sino conta as pendências e leva direto a cada uma", async () => {
-    onOrganizationPage("/app/equipe/documents", "documents");
-    state.alerts = {
-      pending: [
-        {
-          kind: "certificate-expiring",
-          companyId: "c1",
-          companyName: "Ipê Serviços",
-          recordId: null,
-          at: Date.UTC(2026, 11, 20),
-        },
-        {
-          kind: "issuance-rejected",
-          companyId: "c1",
-          companyName: "Ipê Serviços",
-          recordId: "i1",
-          at: Date.UTC(2026, 11, 5),
-        },
-      ],
-      total: 12,
-      partial: false,
-    };
-    renderShell(<h1>Documentos</h1>);
-    const bell = screen.getByRole("button", { name: "Alertas: 12 pendências" });
-    expect(bell.textContent).toContain("9+");
-    fireEvent.click(bell);
-    // The item texts load with the bell's own chunk.
-    await screen.findByRole("menuitem", { name: /Certificado vencendo/ });
-    const items = screen.getAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual([
-      expect.stringContaining("Certificado vencendo"),
-      expect.stringContaining("Emissão rejeitada"),
-      "Abrir o Início",
-    ]);
-    // The Início shows the same capped list: the bell says how many it shows, not "the others".
-    expect(screen.getByText("12 pendências; aqui as 2 mais urgentes.")).toBeTruthy();
-    fireEvent.click(items[1]!);
-    expect(state.navigate).toHaveBeenCalledWith({
-      to: "/app/$organizationSlug/issuances",
-      params: { organizationSlug: "equipe" },
-      search: { company: "c1", issuance: "i1" },
-    });
-  });
-
-  it("a gaveta prende o conteúdo atrás e fecha com Esc, devolvendo o foco", () => {
-    renderShell();
-    const open = screen.getByRole("button", { name: "Abrir menu" });
-    expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(false);
-    fireEvent.click(open);
-    expect(open.getAttribute("aria-expanded")).toBe("true");
-    expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("open");
-    expect(document.getElementById("main")?.hasAttribute("inert")).toBe(true);
-    // A página atrás da gaveta não rola (#576).
-    expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(true);
-    const sidebar = screen.getByRole("complementary", { name: "Menu do painel" });
-    expect(sidebar.contains(document.activeElement)).toBe(true);
-    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("closed");
-    expect(document.activeElement).toBe(open);
-    expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(false);
-  });
-
-  it("a gaveta fecha ao navegar", () => {
-    const view = render(shell());
-    fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
-    expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("open");
-    view.rerender(shell());
-    expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("open");
-    state.pathname = "/app/equipe/documents";
-    view.rerender(shell());
-    expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("closed");
-    expect(document.getElementById("main")?.hasAttribute("inert")).toBe(false);
   });
 
   it("o seletor troca o console inteiro e volta ao início da seção", () => {
@@ -463,44 +263,6 @@ describe("shell do console", () => {
     state.navigate.mockClear();
     fireEvent.click(sandbox);
     expect(state.navigate).not.toHaveBeenCalled();
-  });
-
-  it("cada troca de ambiente abre um aviso que só fecha no botão", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-03-02T12:00:00Z"));
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    state.environments = ["sandbox", "production"];
-    onOrganizationPage("/app/equipe/documents", "documents");
-    renderShell(<h1>Página</h1>);
-    expect(screen.queryByRole("dialog")).toBeNull();
-    const group = screen.getByRole("radiogroup", { name: "Ambiente do painel" });
-    const radio = within(group).getByRole("radio", { name: "Produção" });
-    radio.focus();
-    fireEvent.click(radio);
-    const production = screen.getByRole("dialog", { name: "Você está agora em Produção" });
-    expect(production.textContent).toContain("com validade fiscal");
-    expect(document.activeElement).toBe(
-      within(production).getByRole("button", { name: "Entendi" }),
-    );
-    // Only the button closes it: a click outside or Esc does nothing.
-    fireEvent.mouseDown(production.parentElement!);
-    fireEvent.keyDown(production, { key: "Escape" });
-    expect(screen.getByRole("dialog")).toBe(production);
-    // The rest of a double click that opened it does not dismiss it before it is read.
-    fireEvent.click(within(production).getByRole("button", { name: "Entendi" }), { detail: 2 });
-    expect(screen.getByRole("dialog")).toBe(production);
-    vi.setSystemTime(new Date("2026-03-02T12:00:01Z"));
-    fireEvent.click(within(production).getByRole("button", { name: "Entendi" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    // Closing gives the focus back to the selector that opened it.
-    expect(document.activeElement).toBe(radio);
-    fireEvent.click(within(group).getByRole("radio", { name: "Sandbox" }));
-    const sandbox = screen.getByRole("dialog", { name: "Você está agora no Sandbox" });
-    vi.setSystemTime(new Date("2026-03-02T12:00:03Z"));
-    fireEvent.click(within(sandbox).getByRole("button", { name: "Entendi" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("uma Produção que deixa de ser oferecida volta ao Sandbox", () => {

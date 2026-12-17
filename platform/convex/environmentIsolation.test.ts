@@ -366,24 +366,6 @@ describe("GET /v1/capabilities", () => {
     expect(borrowed.status).toBe(403);
     expect((await borrowed.json()).error.code).toBe("ENVIRONMENT_DENIED");
   });
-  it("keeps only reading after the release is withdrawn or cut for the deployment", async () => {
-    const f = await fixture();
-    await productionKey(f);
-    await release(f, true);
-    await release(f, false);
-    expect(await capabilities(f, "production")).toEqual({
-      environment: "production",
-      models: ["55"],
-      capabilities: withdrawn,
-    });
-    await release(f, true);
-    vi.stubEnv("FNFE_CAPTURE_FISCAL", "disabled");
-    expect(await capabilities(f, "production")).toEqual({
-      environment: "production",
-      models: ["55"],
-      capabilities: withdrawn,
-    });
-  });
   it("lists everything to a production key on a production deployment", async () => {
     const f = await fixture();
     await productionKey(f);

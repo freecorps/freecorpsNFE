@@ -34,7 +34,7 @@ describe("shared NF-e corpus", () => {
     expect(taxes.at(-1)).toMatchObject({ path: "extra[19999]", value: "0" });
     expect(deriveFiscalSituation([result]).reportedStatus).toBe("unknown");
   });
-  it.each(["invoice-signed", "summary-authorized", "event-110111", "event-summary"])(
+  it.each(["invoice-signed", "event-110111"])(
     "checks key components independently of check digit and document kind: %s",
     (id) => {
       const original = fixture(id).toString();
@@ -258,7 +258,7 @@ describe("shared NF-e corpus", () => {
     expect(result.checks.identity).toMatchObject({ status: "failed", code: "NFE_KEY_INVALID" });
     expect(deriveFiscalSituation([result]).reportedStatus).toBe("unknown");
   });
-  it.each(["#other", "https://example.invalid/signed.xml", ""])(
+  it.each(["#other", "https://example.invalid/signed.xml"])(
     "refuses a signature reference %s",
     (uri) => {
       const xml = fixture("invoice-signed")

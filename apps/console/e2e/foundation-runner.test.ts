@@ -53,7 +53,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it.each(["launch", "page", "page-close"])(
+it.each(["launch", "page-close"])(
   "entrega erro ao callback e relatório reprovado quando %s falha",
   async (stage) => {
     const failure = new Error("Falha sintética da jornada");

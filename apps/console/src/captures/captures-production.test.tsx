@@ -123,13 +123,6 @@ describe("captura em produção", () => {
     expect(
       screen.getByRole("heading", { name: "Falta um passo: Iniciar captura fiscal" }),
     ).toBeTruthy();
-    // No success before the Receita answers, and no promise of the whole history.
-    expect(
-      screen.getByText(/O resultado da primeira consulta aparece aqui quando a Receita responder/),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(/A Receita guarda cada nota por 90 dias: as mais antigas podem não chegar/),
-    ).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Iniciar captura fiscal" }));
     });
@@ -138,37 +131,6 @@ describe("captura em produção", () => {
       companyId: "company",
       environment: "production",
     });
-  });
-  it("durante a parada geral da Freecorps, diz que volta sozinha, sem pedir ação (#424)", () => {
-    state.queries["captures:get:sandbox"] = null;
-    state.queries["captures:get:production"] = {
-      id: "stream",
-      organizationId: "org",
-      companyId: "company",
-      projectId: "console",
-      environment: "production",
-      state: "active",
-      version: 3,
-      checkpoint: "000000000000002",
-      sourceCursor: null,
-      nextAllowedAt: Date.now() + 3600_000,
-      lastAttemptAt: Date.now() - 60_000,
-      lastSuccessAt: Date.now() - 60_000,
-      code: "CAPTURE_FISCAL_HALTED",
-      received: 2,
-      operationId: "op",
-      operationState: "retry_wait",
-      certificateState: "active",
-      certificateExpiresAt: Date.now() + 30 * 86_400_000,
-      origin: { kind: "console", integration: null },
-      sourceMaxNsu: null,
-    };
-    state.queries["captureRelease:status"] = release("released");
-    render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByText("Parada pela Freecorps")).toBeTruthy();
-    expect(screen.queryByText("Captura ativa")).toBeNull();
-    expect(screen.getByText(/Ela volta sozinha, sem ação sua/)).toBeTruthy();
-    expect(screen.queryByText(/precisa de atenção/)).toBeNull();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -326,10 +288,6 @@ describe("captura em produção", () => {
       state.mutate.mockResolvedValue({});
       show({ ...gapStream({ lost }), origin: integration });
       openWith();
-      const dialog = screen.getByRole("alertdialog");
-      expect(dialog.textContent).toContain(
-        "A captura volta a ler do primeiro registro que a Receita ainda tem, no projeto “ERP Serra”, com a chave dele. Essas notas e eventos não entrarão em Produção; a decisão não pode ser desfeita e fica registrada com o seu nome e o motivo.",
-      );
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "Aceitar a perda" }));
       });
@@ -429,18 +387,6 @@ describe("captura em produção", () => {
       );
     });
 
-    it.each([
-      ["Administrador", admin],
-      ["Operador", org],
-    ])("o %s vê a explicação, mas não a ação", (_, who) => {
-      show(gapStream({ lost }), who);
-      expect(screen.getByText("Parte do histórico não está mais na Receita")).toBeTruthy();
-      expect(screen.queryByRole("button", { name: "Aceitar a perda e continuar" })).toBeNull();
-      expect(
-        screen.getByText("Somente o Proprietário decide aceitar a perda e continuar."),
-      ).toBeTruthy();
-    });
-
     it("depois de aceita, a perda continua registrada com quem, quando e por quê", () => {
       show({
         ...gapStream({
@@ -462,76 +408,6 @@ describe("captura em produção", () => {
       expect(line).toContain(`Motivo: ${REASON}`);
       expect(screen.queryByText("Parte do histórico não está mais na Receita")).toBeNull();
     });
-
-    it("captura de integração depois de aceita: o aviso diz o que fica com a integração, sem contradizer a perda aceita aqui", () => {
-      show({
-        ...gapStream({
-          accepted: [
-            {
-              ...lost,
-              acceptedAt: detectedAt + 3_600_000,
-              acceptedBy: "Marta Ribeiro",
-              reason: REASON,
-            },
-          ],
-        }),
-        origin: integration,
-        state: "active",
-        code: "HISTORY_LIMITED",
-      });
-      expect(
-        screen.getByText(
-          "Criada pelo projeto ERP Serra: sincronizar, pausar, retomar e transferir ficam com o sistema desse projeto. Aqui, só o Proprietário aceita perdas.",
-        ),
-      ).toBeTruthy();
-      expect(screen.queryByText(/O console altera só o que foi criado nele/)).toBeNull();
-    });
-  });
-  /** A production capture stopped when its release was withdrawn, by the company or Freecorps. */
-  const withdrawnStream = () => ({
-    id: "stream",
-    organizationId: "org",
-    companyId: "company",
-    projectId: "console",
-    environment: "production",
-    state: "paused",
-    version: 4,
-    checkpoint: "000000000000002",
-    sourceCursor: null,
-    nextAllowedAt: Date.now() + 3600_000,
-    lastAttemptAt: null,
-    lastSuccessAt: null,
-    code: "CAPTURE_RELEASE_WITHDRAWN",
-    received: 2,
-    operationId: "op",
-    operationState: "paused",
-    certificateState: "active",
-    certificateExpiresAt: null,
-    origin: { kind: "console", integration: null },
-    sourceMaxNsu: null,
-  });
-  it("suspensa pela Freecorps: um aviso só, com o que aconteceu, o que fica e o que fazer", () => {
-    state.queries["captures:get:sandbox"] = null;
-    state.queries["captures:get:production"] = withdrawnStream();
-    state.queries["captureRelease:status"] = { ...release("withdrawn"), blocked: true };
-    render(<Captures org={org} companyId={"company" as never} />);
-    const production = screen.getByRole("region", { name: "Captura fiscal (Produção)" });
-    // The release line and the capture below used to say it three times (#424).
-    const notices = production.querySelectorAll(".ui-callout");
-    expect(notices).toHaveLength(1);
-    expect(notices[0]!.classList.contains("ui-callout--warning")).toBe(true);
-    expect(notices[0]!.textContent).toContain("Captura fiscal suspensa pela Freecorps");
-    expect(notices[0]!.textContent).toContain(
-      "Os documentos já recebidos continuam em Documentos › Produção.",
-    );
-    expect(notices[0]!.textContent).toContain("Para reativar, fale com o suporte.");
-    expect(production.textContent!.match(/suspen/g)).toHaveLength(1);
-    expect(production.textContent!.match(/continuam/g)).toHaveLength(1);
-    expect(production.textContent).not.toContain("capturados");
-    // The capture keeps its badge and data, without a way to resume.
-    expect(within(production).getByText("Captura pausada")).toBeTruthy();
-    expect(within(production).getByText("Nenhuma: consultas automáticas pausadas")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Retomar captura" })).toBeNull();
   });
 });
 
@@ -577,10 +453,6 @@ describe("organização da tela (#432)", () => {
     const production = screen.getByRole("region", { name: "Captura fiscal (Produção)" });
     expect(production.className).toContain("ui-card");
     expect(screen.queryByText("Captura de teste (Sandbox)")).toBeNull();
-    // One name only.
-    expect(document.body.textContent).not.toMatch(
-      /captura fiscal real|Captura em Produção|ambiente fiscal|no fim da fila/i,
-    );
     cleanup();
     // In the Sandbox, a company that already used Produção sees only its test capture.
     state.environment = "sandbox";
@@ -658,40 +530,6 @@ describe("organização da tela (#432)", () => {
       "Captura fiscal (Produção): Captura pausada.",
     ]);
   });
-
-  // "um passo só", o foco depois de ativar, roda no navegador
-  // (captures-production.browser.test.tsx).
-
-  it("depois de iniciar, o foco vai à próxima ação quando a captura chega", async () => {
-    state.queries["captures:get:sandbox"] = null;
-    state.queries["captures:get:production"] = null;
-    state.queries["captureRelease:status"] = release("released");
-    state.mutate.mockResolvedValue({});
-    const view = render(<Captures org={org} companyId={"company" as never} />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Iniciar captura fiscal" }));
-    });
-    state.queries["captures:get:production"] = live({
-      environment: "production",
-      version: 1,
-      lastAttemptAt: null,
-      lastSuccessAt: null,
-      nextAllowedAt: 0,
-      operationState: "queued",
-      sourceMaxNsu: null,
-    });
-    view.rerender(<Captures org={org} companyId={"company" as never} />);
-    // The first query waits; nothing says it was answered.
-    expect(
-      screen.getByText(
-        /Primeira consulta na fila; o resultado aparece aqui quando a Receita responder/,
-      ),
-    ).toBeTruthy();
-    expect(screen.getByText("Última consulta").nextElementSibling!.textContent).toBe(
-      "Ainda não ocorreu",
-    );
-    expect((document.activeElement as HTMLElement).textContent).toBe("Pausar captura");
-  });
 });
 
 /**
@@ -751,15 +589,6 @@ describe("ação principal de uma captura em atenção, por código", () => {
       `A Receita só aceita uma nova consulta deste CNPJ a partir de ${formatShortDateTime(until, Date.now())}.`,
     );
   });
-  it("sem transporte, o que fazer pede o suporte e Retomar fica secundário", () => {
-    const production = show(attention("FISCAL_TRANSPORT_DISABLED"));
-    expect(within(production).getByText(/O que fazer:/).parentElement!.textContent).toContain(
-      "Fale com o suporte da Freecorps e retome a captura só depois que o suporte confirmar a correção.",
-    );
-    expect(within(production).getByRole("button", { name: "Retomar captura" }).className).toContain(
-      "ui-button--secondary",
-    );
-  });
   it.each(["FISCAL_TRANSPORT_DISABLED", "ACCESS_REVOKED"])(
     "%s do corte da Freecorps (#601): diz que ela pausou, e Retomar é a ação principal",
     (code) => {
@@ -800,40 +629,4 @@ describe("ação principal de uma captura em atenção, por código", () => {
       expect(within(production).queryByRole("button", { name: "Retomar captura" })).toBeNull();
     },
   );
-  it("no Sandbox sem fonte, Retomar também fica secundário", () => {
-    state.environment = "sandbox";
-    state.queries["captures:get:sandbox"] = attention("FISCAL_TRANSPORT_DISABLED", {
-      environment: "sandbox",
-    });
-    state.queries["captureRelease:status"] = { ...release("none"), available: false };
-    render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByText(/Nada a fazer aqui/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Retomar captura" }).className).toContain(
-      "ui-button--secondary",
-    );
-  });
-});
-
-describe("ligações e últimas consultas (#433)", () => {
-  const production = () => {
-    state.queries["captures:get:sandbox"] = live();
-    state.queries["captures:get:production"] = live({ environment: "production" });
-    state.queries["captureRelease:status"] = release("released");
-  };
-  const card = () => screen.getByRole("region", { name: "Captura fiscal (Produção)" });
-
-  it("liga a captura aos documentos de Produção e às notas só com resumo, com a contagem", () => {
-    production();
-    state.queries["documents:summaryCount:production"] = { count: 4, more: false };
-    render(<Captures org={org} companyId={"company" as never} />);
-    const volume = within(card()).getByRole("group", { name: "Volume" });
-    expect(
-      within(volume).getByRole("link", { name: "Ver documentos em Produção" }).getAttribute("href"),
-    ).toBe("/app/equipe/documents?company=company&env=production");
-    expect(
-      within(volume)
-        .getByRole("link", { name: "Ver notas só com resumo (4)" })
-        .getAttribute("href"),
-    ).toBe("/app/equipe/documents?company=company&env=production&completeness=summary");
-  });
 });

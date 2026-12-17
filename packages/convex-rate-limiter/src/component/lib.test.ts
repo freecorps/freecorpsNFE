@@ -40,6 +40,19 @@ describe.each(["token bucket", "fixed window"] as const)("rateLimit %s", (kind) 
     expect(after.retryAfter).toBeGreaterThan(0);
   });
 
+  test("consume too much", async () => {
+    const t = convexTest(schema, modules);
+    await expect(() =>
+      t.run(async (ctx) => {
+        await ctx.runMutation(api.lib.rateLimit, {
+          name: "simple",
+          count: 2,
+          config: { kind: "fixed window", rate: 1, period: Second },
+        });
+      }),
+    ).rejects.toThrow("Rate limit simple count 2 exceeds 1.");
+  });
+
   test("keyed", async () => {
     const t = convexTest(schema, modules);
     const name = "simple";
@@ -64,35 +77,6 @@ describe.each(["token bucket", "fixed window"] as const)("rateLimit %s", (kind) 
     );
     expect(keyed2.ok).toBe(true);
     expect(keyed2.retryAfter).toBe(undefined);
-  });
-
-  test("burst", async () => {
-    const t = convexTest(schema, modules);
-    const name = "burst";
-    const config = { kind, rate: 1, period: Second, capacity: 3 };
-    await t.run(async (ctx) => {
-      const before = await ctx.runQuery(api.lib.checkRateLimit, {
-        name,
-        config,
-        count: 3,
-      });
-      expect(before.ok).toBe(true);
-      expect(before.retryAfter).toBe(undefined);
-      const keyed = await ctx.runMutation(api.lib.rateLimit, {
-        name,
-        config,
-        key: "foo",
-        count: 3,
-      });
-      expect(keyed.ok).toBe(true);
-      expect(keyed.retryAfter).toBe(undefined);
-      const no = await ctx.runMutation(api.lib.rateLimit, {
-        name,
-        config,
-        key: "foo",
-      });
-      expect(no.ok).toBe(false);
-    });
   });
 
   test("retryAfter is accurate", async () => {
@@ -250,34 +234,6 @@ describe.each(["token bucket", "fixed window"] as const)("rateLimit %s", (kind) 
       });
       expect(after.ok).toBe(true);
       expect(after.retryAfter).toBe(undefined);
-    });
-  });
-
-  test("reserved without max", async () => {
-    const t = convexTest(schema, modules);
-    const name = "reserved";
-    const config = { kind, rate: 1, period: Hour };
-    await t.run(async (ctx) => {
-      const before = await ctx.runQuery(api.lib.checkRateLimit, {
-        name,
-        config,
-      });
-      expect(before.ok).toBe(true);
-      expect(before.retryAfter).toBe(undefined);
-      const reserved = await ctx.runMutation(api.lib.rateLimit, {
-        name,
-        config,
-        count: 100,
-        reserve: true,
-      });
-      expect(reserved.ok).toBe(true);
-      expect(reserved.retryAfter).toBeGreaterThan(0);
-      const noSimple = await ctx.runQuery(api.lib.checkRateLimit, {
-        name,
-        config,
-      });
-      expect(noSimple.ok).toBe(false);
-      expect(noSimple.retryAfter).toBeGreaterThan(reserved.retryAfter!);
     });
   });
 

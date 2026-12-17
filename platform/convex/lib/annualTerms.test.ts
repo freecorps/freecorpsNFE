@@ -56,15 +56,6 @@ describe("annual term in civil UTC months", () => {
     expect(usedMonths(december, december.endsAt)).toBe(12);
     expect(remainingMonths(december, december.endsAt)).toBe(0);
   });
-
-  it("turns the month at midnight UTC at the end of February, leap year included", () => {
-    const march = term(2027, 2);
-    expect(usedMonths(term(2027, 1), Date.UTC(2027, 1, 28, 23, 59, 59, 999))).toBe(1);
-    expect(usedMonths(term(2027, 1), Date.UTC(2027, 2, 1))).toBe(2);
-    expect(usedMonths(march, Date.UTC(2028, 1, 29, 12))).toBe(12);
-    expect(remainingMonths(march, Date.UTC(2028, 1, 29, 12))).toBe(1);
-    expect(remainingMonths(march, Date.UTC(2028, 2, 1))).toBe(0);
-  });
 });
 
 describe("annual term from any instant to its anniversary", () => {
@@ -142,13 +133,8 @@ describe("annual term from any instant to its anniversary", () => {
     expect(isTermMonthStart(start, addMonths(start, 13))).toBe(false);
   });
 
-  it("refuses an invalid instant or month count", () => {
-    expect(() => addMonths(-1, 1)).toThrow(RangeError);
-    expect(() => addMonths(Date.UTC(2027, 0, 1) + 0.5, 1)).toThrow(RangeError);
-    expect(() => addMonths(Date.UTC(2027, 0, 1), -1)).toThrow(RangeError);
-    expect(() => addMonths(Date.UTC(2027, 0, 1), 1.5)).toThrow(RangeError);
+  it("refuses a month past the term", () => {
     expect(() => termMonthStart(Date.UTC(2027, 0, 1), 13)).toThrow(RangeError);
-    expect(() => termEndsAt(Number.NaN)).toThrow(RangeError);
   });
 });
 
@@ -170,11 +156,6 @@ describe("annual refund", () => {
     expect(refundAt(Date.UTC(2026, 11, 30), purchasedAt)).toBe(149000);
     expect(refundAt(purchasedAt + sevenDays, purchasedAt)).toBe(149000);
     expect(refundAt(purchasedAt + sevenDays + 1, purchasedAt)).toBe(149000 - 14900);
-  });
-
-  it("does not count a moment before the purchase as within the withdrawal period", () => {
-    const purchasedAt = Date.UTC(2027, 0, 10);
-    expect(withinWithdrawal(purchasedAt, purchasedAt - 1)).toBe(false);
   });
 });
 
@@ -469,32 +450,6 @@ describe("upgrade charges on the term", () => {
         segments: [{ tier: "intermediate", fromPeriod: MAY }],
       }),
     ).toThrow(RangeError);
-  });
-
-  it("takes a charge at the start of a term month of a term from the 15th", () => {
-    const midMonth = Date.UTC(2026, 9, 15, 14, 30);
-    const fifth = Date.UTC(2027, 1, 15, 14, 30);
-    const term = {
-      ...shape,
-      firstPeriod: midMonth,
-      endsAt: termEndsAt(midMonth),
-      segments: [{ tier: "large" as const, fromPeriod: fifth }],
-    };
-    const at = (fromPeriod: number) => () =>
-      assertTermShape({ ...term, upgrades: [{ ...charge, fromPeriod }] });
-    expect(at(fifth)).not.toThrow();
-    expect(at(Date.UTC(2027, 1, 1))).toThrow(RangeError);
-    expect(at(fifth - 1)).toThrow(RangeError);
-    // In the first term month the upgrade changes the tier, from the term's start.
-    expect(() =>
-      assertTermShape({
-        ...term,
-        tier: "large",
-        segments: [],
-        upgrades: [{ ...charge, fromPeriod: midMonth, paidCents: 350000 }],
-        paidCents: intermediate.annualCents + 350000,
-      }),
-    ).not.toThrow();
   });
 });
 

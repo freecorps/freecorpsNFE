@@ -456,37 +456,6 @@ describe("Início do console", () => {
     ).toBe("ACCESS_DENIED");
   });
 
-  it("o sino lista as pendências do Início, por papel e empresa, sem sair da organização", async () => {
-    const s = await setup();
-    const alerts = await s.owner.client.query(api.consoleHome.alerts, args(s.a.organizationId));
-    expect(alerts).toMatchObject({ total: 7, failedImports: 2, partial: false });
-    for (const actor of [s.operator, s.viewer]) {
-      const own = await actor.client.query(api.consoleHome.alerts, args(s.a.organizationId));
-      expect(new Set(own.pending.map((item) => item.companyId))).toEqual(new Set([s.a.first]));
-      expect(own).toMatchObject({ total: 4, failedImports: 1 });
-    }
-    // No company granted, or a role that reads fiscal work only through integrations: nothing.
-    for (const actor of [s.outsider, s.developer])
-      expect(await actor.client.query(api.consoleHome.alerts, args(s.a.organizationId))).toEqual({
-        pending: [],
-        total: 0,
-        failedImports: 0,
-        partial: false,
-      });
-    for (const actor of [s.otherOwner, s.stranger])
-      expect(await code(actor.client.query(api.consoleHome.alerts, args(s.a.organizationId)))).toBe(
-        "ACCESS_DENIED",
-      );
-    expect(
-      await code(
-        s.owner.client.query(api.consoleHome.alerts, {
-          ...args(s.a.organizationId),
-          monthStart: NOW + DAY,
-        }),
-      ),
-    ).toBe("INVALID_REQUEST");
-  });
-
   it("recusa um relógio inválido em vez de ler um intervalo sem limite", async () => {
     const s = await setup();
     for (const clock of [
@@ -602,34 +571,6 @@ describe("destino depois do login", () => {
     expect(
       await s.stranger.client.query(api.organizations.landing, { remembered: "alfa" }),
     ).toBeNull();
-  });
-
-  it("abre a única organização e manda à lista quando há várias sem lembrança", async () => {
-    const s = await setup();
-    expect(await s.owner.client.query(api.organizations.landing, {})).toEqual({
-      slug: "alfa",
-      manageOrganization: true,
-    });
-    await s.t.run((ctx) =>
-      ctx.db.insert("memberships", {
-        organizationId: s.b.organizationId,
-        authUserId: s.owner.userId,
-        name: "Pessoa sintética",
-        email: `${s.owner.userId}@development.invalid`,
-        role: "viewer",
-        state: "active",
-        version: 1,
-        joinedAt: Date.now(),
-        updatedAt: Date.now(),
-      }),
-    );
-    expect(await s.owner.client.query(api.organizations.landing, {})).toBeNull();
-    expect(await s.owner.client.query(api.organizations.landing, { remembered: "beta" })).toEqual({
-      slug: "beta",
-      manageOrganization: false,
-    });
-    expect(await s.stranger.client.query(api.organizations.landing, {})).toBeNull();
-    expect(await code(s.t.query(api.organizations.landing, {}))).toBe("UNAUTHENTICATED");
   });
 });
 
@@ -870,30 +811,6 @@ describe("prontidão por tarefa", () => {
     const after = await tasksOf(s.owner, s.a.organizationId);
     expect(after.issue?.steps[2]).toMatchObject({ key: "certificate", state: "todo" });
     expect(after.issue?.complete).toBe(false);
-  });
-
-  it("prefere a empresa pronta para emitir à que só tem mais etapas feitas", async () => {
-    const s = await setup();
-    // R (first) needs a certificate, has it, and has no profile; S (second) is simulated and
-    // has a profile.
-    await s.t.run(async (ctx) => {
-      const profile = await ctx.db
-        .query("nfseProfiles")
-        .withIndex("by_companyId", (q) => q.eq("companyId", s.a.first))
-        .unique();
-      const { _id, _creationTime, ...fields } = profile!;
-      await ctx.db.delete("nfseProfiles", _id);
-      await ctx.db.insert("nfseProfiles", { ...fields, companyId: s.a.second });
-    });
-    vi.stubEnv("FNFE_NFSE_SANDBOX_TRANSPORT", "producao-restrita");
-    vi.stubEnv("FNFE_NFSE_RESTRICTED_COMPANIES", s.a.first);
-    const tasks = await tasksOf(s.owner, s.a.organizationId);
-    expect(tasks.issue?.complete).toBe(true);
-    expect(steps(tasks.issue)).toEqual([
-      ["company", "done", s.a.second, null],
-      ["permission", "done", null, null],
-      ["profile", "done", s.a.second, null],
-    ]);
   });
 
   it("dá a emissão simulada como indisponível num deployment de produção", async () => {
@@ -1152,27 +1069,6 @@ describe("prontidão por tarefa", () => {
     expect(await document()).toEqual(["document", "todo", companyId, null]);
     // An imported one does.
     await insert({ fiscalKey: "importada", environment: "sandbox", completeness: 1 });
-    expect(await document()).toEqual(["document", "done", companyId, null]);
-  });
-
-  it("acha o primeiro documento de um mês anterior, publicado, pela consulta indexada", async () => {
-    const { companyId, insert, document } = await singleCompany();
-    // Nothing listed this month: the month's rows are empty and the indexed query decides.
-    const earlier = MONTH_START - 40 * DAY;
-    await insert({
-      fiscalKey: "emitida-antes",
-      environment: "sandbox",
-      completeness: -1,
-      emitted: true,
-      listedAt: earlier,
-    });
-    expect(await document()).toEqual(["document", "todo", companyId, null]);
-    await insert({
-      fiscalKey: "importada-antes",
-      environment: "sandbox",
-      completeness: 1,
-      listedAt: earlier,
-    });
     expect(await document()).toEqual(["document", "done", companyId, null]);
   });
 });

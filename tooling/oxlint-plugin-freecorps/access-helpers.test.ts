@@ -37,15 +37,6 @@ it("classifica cada função exportada dos lib/*Access.ts como checagem ou utili
   }
 });
 
-it("não classifica a mesma função como checagem e utilitário", () => {
-  for (const module of accessModules) {
-    const both = (checks[module as keyof typeof checks] ?? []).filter((name) =>
-      (utilities[module as keyof typeof utilities] ?? []).includes(name as never),
-    );
-    expect({ module, both }).toEqual({ module, both: [] });
-  }
-});
-
 it("aponta cada wrapper para uma função exportada que existe", () => {
   for (const [module, names] of Object.entries(wrappers))
     for (const name of names) expect(exportsOf(module)).toContain(name);

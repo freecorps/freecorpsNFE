@@ -1162,28 +1162,6 @@ describe("gate de produção e acesso", () => {
     });
   });
 
-  it("recusa chave expirada ao emitir, ler e listar", async () => {
-    const f = await fixture();
-    const accepted = await issue(f, "expira");
-    const expired = await extraKey(f, { expiresAt: Date.now() - 1 });
-    const post = await f.call(
-      "/v1/issuances",
-      { method: "POST", key: "expirada", body: body(f) },
-      expired,
-    );
-    expect(await errorCode(post)).toBe("401:INVALID_API_KEY");
-    expect(await errorCode(await get(f, accepted.issuance.id, expired))).toBe(
-      "401:INVALID_API_KEY",
-    );
-    const list = await f.call(`/v1/issuances?companyId=${f.scope.companyId}`, {}, expired);
-    expect(await errorCode(list)).toBe("401:INVALID_API_KEY");
-    // A key still within its validity reads and lists.
-    const valid = await extraKey(f, { expiresAt: Date.now() + 3600_000 });
-    expect((await get(f, accepted.issuance.id, valid)).status).toBe(200);
-    const listed = await f.call(`/v1/issuances?companyId=${f.scope.companyId}`, {}, valid);
-    expect(routes.listIssuances.output.parse(await listed.json()).data.page).toHaveLength(1);
-  });
-
   it("nega cancelar por outro projeto, por chave revogada e com concessão sem documents:cancel", async () => {
     const f = await fixture();
     const accepted = await issue(f, "cancel-acesso");

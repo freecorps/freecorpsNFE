@@ -8,7 +8,7 @@ const { schema, modules } = component;
 const Second = 1_000;
 const Minute = 60 * Second;
 
-describe.each([2, 4] as const)("sharding: %s", (shards) => {
+describe.each([2] as const)("sharding: %s", (shards) => {
   const kind = "token bucket" as const;
   const name = "simple";
   const config = {

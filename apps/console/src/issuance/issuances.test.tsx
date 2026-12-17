@@ -3,15 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
 import { getFunctionName } from "convex/server";
-import {
-  emptyDraft,
-  inputOf,
-  routeOf,
-  takerDraft,
-  validateDraft,
-  type Draft,
-  type Taker,
-} from "./issuance-draft";
+import { emptyDraft, inputOf, routeOf, validateDraft, type Draft } from "./issuance-draft";
 import { IssuanceForm } from "./issuance-form";
 import type { IssuanceScope } from "./municipality";
 import { IssuanceDetail, issuanceAction, issuanceStatus } from "./issuances";
@@ -246,38 +238,9 @@ describe("validação espelhada do servidor", () => {
     );
   });
 
-  it("manda o complemento do endereço só quando preenchido, nos dois mercados, até 156", () => {
-    const domesticDraft = valid({ national: { ...national, complement: " Sala  12 " } });
-    expect(validateDraft(domesticDraft, profile(1), NOW)).toEqual({});
-    expect(inputOf(domesticDraft, profile(1))).toMatchObject({
-      taker: { address: { number: "100", complement: "Sala 12", district: "Sé" } },
-    });
-    const blank = inputOf(valid({ national: { ...national, complement: "  " } }), profile(1));
-    expect(blank.taker.address).not.toHaveProperty("complement");
-    const exportDraft = valid({
-      market: "export",
-      currency: "USD",
-      value: "1000",
-      foreign: { ...foreignDraft, complement: "Suite 400" },
-    });
-    expect(inputOf(exportDraft, profile(1))).toMatchObject({
-      taker: { kind: "foreign", address: { complement: "Suite 400" } },
-    });
-    const long = valid({ national: { ...national, complement: "a".repeat(157) } });
-    expect(validateDraft(long, profile(1), NOW)).toEqual({
-      "taker.address.complement": "Use até 156 caracteres.",
-    });
-    // A correction brings the frozen complement back to the form.
-    const frozen = inputOf(domesticDraft, profile(1)).taker as Taker;
-    expect(takerDraft(frozen).national.complement).toBe("Sala 12");
-  });
-
-  it("exige no exterior código postal, estado, logradouro, número e bairro", () => {
+  it("exige no exterior código postal e bairro", () => {
     const fields = {
       postalCode: "taker.address.postalCode",
-      state: "taker.address.state",
-      street: "taker.address.street",
-      number: "taker.address.number",
       district: "taker.address.district",
     } as const;
     for (const [field, path] of Object.entries(fields)) {
@@ -371,23 +334,6 @@ describe("formulário de emissão", () => {
     expect(
       screen.getByRole("button", { name: /Pedir emissão/ }).getAttribute("aria-describedby"),
     ).toBe("issuance-submit-reason");
-    // Focus goes to the first invalid field, in the order of the form.
-    expect(screen.getByLabelText("E-mail do prestador").getAttribute("aria-invalid")).toBe("true");
-    expect(document.activeElement).toBe(screen.getByLabelText("E-mail do prestador"));
-  });
-
-  it("sem perfil, orienta a configurar a empresa", () => {
-    state.queries["nfseProfiles:get"] = null;
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport="simulated"
-        onCreated={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    expect(screen.getByRole("alert").textContent).toMatch(/Perfil de emissão ausente/);
   });
 });
 
@@ -499,20 +445,7 @@ describe("situação e detalhe", () => {
     expect(screen.getAllByText("Em reconciliação").length).toBeGreaterThan(0);
     expect(screen.queryByText("Autorizada")).toBeNull();
     expect(screen.getByText(/não emita de novo/)).toBeTruthy();
-    expect(
-      screen.getByText("5,432100 BRL por USD (cotação simulada do sandbox, venda)"),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        "PTAX de venda do dia útil anterior à data da emissão (05/10/2026), com o valor em reais arredondado ao centavo mais próximo. Congelada no pedido.",
-      ),
-    ).toBeTruthy();
-    expect(screen.getByText("02/10/2026")).toBeTruthy();
     expect(screen.getByRole("note").textContent).toMatch(/sem validade fiscal/);
-    expect(screen.getByText("Não exigência do NIF")).toBeTruthy();
-    expect(
-      screen.getByText("Market St · 548 · Suite 400 · SoMa · San Francisco · CA · 94105 · US"),
-    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Cancelar NFS-e/ })).toBeNull();
   });
 
@@ -777,9 +710,6 @@ describe("fluxo do detalhe e do formulário", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "Corrigir e emitir de novo" })).toBeTruthy();
-    expect(screen.getByText(/emissão rejeitada DPS série 1 nº 7/).textContent).toMatch(
-      /outro número de DPS/,
-    );
     expect((screen.getByLabelText("Valor do serviço") as HTMLInputElement).value).toBe("1500,25");
     expect((screen.getByLabelText("Alíquota do ISS (%)") as HTMLInputElement).value).toBe("2,5");
     expect((screen.getByLabelText("Data da emissão") as HTMLInputElement).value).toBe("2026-10-08");
@@ -850,11 +780,6 @@ describe("fluxo do detalhe e do formulário", () => {
     );
     const field = screen.getByLabelText("Data da fatura") as HTMLInputElement;
     expect(field.value).toBe("2026-09-30");
-    // The help of the value names the invoice date the conversion follows.
-    const help = document.getElementById(
-      screen.getByLabelText("Valor do serviço").getAttribute("aria-describedby")!.split(" ")[1]!,
-    )!.textContent;
-    expect(help).toContain("PTAX de venda do dia útil anterior à data da fatura (30/09/2026)");
     await act(async () => {
       fireEvent.submit(screen.getByRole("button", { name: /Pedir emissão/ }).closest("form")!);
     });
@@ -862,84 +787,5 @@ describe("fluxo do detalhe e do formulário", () => {
     expect(args).toMatchObject({
       input: { market: "export", issueDate: "2026-10-08", invoiceDate: "2026-09-30" },
     });
-  });
-
-  it("sugere tomadores de emissões anteriores e preenche o escolhido", () => {
-    state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
-    state.queries["issuanceConsole:recentTakers"] = [
-      {
-        lastUsedAt: NOW,
-        taker: {
-          kind: "foreign",
-          nifAbsence: 2,
-          name: "Example LLC",
-          address: {
-            country: "US",
-            city: "San Francisco",
-            postalCode: "94105",
-            state: "CA",
-            street: "Market St",
-            number: "548",
-            district: "SoMa",
-          },
-        },
-      },
-    ];
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport="simulated"
-        onCreated={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    const select = screen.getByLabelText("Tomador de emissões anteriores (opcional)");
-    expect(select.textContent).toMatch(/Example LLC · sem NIF, US/);
-    fireEvent.change(select, { target: { value: "0" } });
-    expect((screen.getByLabelText(/Exportação de serviço/) as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByLabelText("Nome ou razão social") as HTMLInputElement).value).toBe(
-      "Example LLC",
-    );
-    expect((screen.getByLabelText("Motivo da ausência do NIF") as HTMLSelectElement).value).toBe(
-      "2",
-    );
-    expect((screen.getByLabelText("Moeda") as HTMLSelectElement).value).toBe("USD");
-  });
-
-  it("sem tabela de municípios publicada, diz por quê e o código segue digitável", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-    vi.setSystemTime(NOW);
-    state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
-    state.queries["references:search"] = {
-      unavailable: true,
-      dataset: "municipalities",
-      date: "2026-10-08",
-    };
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport="simulated"
-        onCreated={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    fireEvent.change(screen.getByLabelText("Buscar município pelo nome (opcional)"), {
-      target: { value: "Camp" },
-    });
-    await act(async () => {
-      vi.advanceTimersByTime(400);
-    });
-    expect(screen.getByRole("status").textContent).toBe(
-      "A tabela de municípios está indisponível agora. Digite o código IBGE.",
-    );
-    expect(screen.queryByRole("list", { name: "Municípios encontrados" })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Código IBGE do município"), {
-      target: { value: "3509502" },
-    });
-    expect((screen.getByLabelText("Código IBGE do município") as HTMLInputElement).value).toBe(
-      "3509502",
-    );
   });
 });

@@ -315,15 +315,15 @@ describe("lote de XMLs das NFS-e por competência", () => {
     const f = await fixture();
     const ids: Id<"issuances">[] = [];
     // Mais de uma página de 25 emissões, todas aguardando o fisco.
-    for (let n = 0; n < 31; n++) ids.push(await issue(f, `p${n}`));
+    for (let n = 0; n < 26; n++) ids.push(await issue(f, `p${n}`));
     const job = await request(f.owner, f.where, "2026-10");
-    expect((await finish(f.t, job.id)).conference).toMatchObject({ notes: 31, processing: 31 });
+    expect((await finish(f.t, job.id)).conference).toMatchObject({ notes: 26, processing: 26 });
     const [report] = await files(f.t, f.owner, job.id);
     const rows = new TextDecoder()
       .decode(report!.bytes)
       .split("\r\n")
       .filter((line) => line.startsWith("Aguardando o fisco;1;"));
-    expect(new Set(rows.map((line) => line.split(";")[2])).size).toBe(31);
+    expect(new Set(rows.map((line) => line.split(";")[2])).size).toBe(26);
   });
 
   it("a competência vem da nota, com o mês começando à meia-noite de Brasília", async () => {

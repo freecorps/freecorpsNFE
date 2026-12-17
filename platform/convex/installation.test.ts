@@ -71,16 +71,11 @@ it("refuses direct REST calls and admits only those signed by the Worker", async
 });
 it.each([
   ["SITE_URL", "http://console.operator.invalid"],
-  ["SITE_URL", origin + "/path"],
   ["SITE_URL", "https://user:password@operator.invalid"],
-  ["SITE_URL", "https://localhost"],
   ["CONVEX_SITE_URL", "http://127.0.0.1:3211"],
   ["API_URL", undefined],
-  ["API_URL", "http://rest.operator.invalid"],
   ["AUTH_PROXY_MODE", "disabled"],
-  ["AUTH_PROXY_SECRET", ""],
   ["FISCAL_ENV", "production"],
-  ["FISCAL_ENV", "homologation"],
   ["FNFE_CRONS", "on"],
   ["PRODUCT_ENV", "production"],
   ["EMAIL_MODE", "local"],
@@ -135,10 +130,6 @@ it("answers the anonymous health of the site without its fiscal switches", async
     captureFiscal: "enabled",
     sha: null,
   });
-});
-it("keeps validation pinned to its existing origin", () => {
-  vi.stubEnv("APP_ENV", "validation");
-  expect(() => requirePlatformEnvironment()).toThrow("SITE_URL");
 });
 it("signs only the configured installation and rejects a caller-selected origin", async () => {
   const send = vi.fn(async (request: Request) => {

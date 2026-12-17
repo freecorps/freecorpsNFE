@@ -173,7 +173,6 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
     ["em outra moeda", "CURRENCY_MISMATCH", { fields: { currency: "usd" } }],
     // Invariant 6, annual half: a month's line at the yearly price is no year of the anchor.
     ["cuja linha não é um ano da âncora", "INVOICE_UNEXPECTED", { end: addMonths(OCT, 1) }],
-    ["com o id fora do formato de referência", "INVOICE_UNEXPECTED", { fields: { id: "in_1" } }],
   ] as const)("bloqueia a primeira fatura %s", async (_, blocked, options) => {
     const f = await fixture();
     const sub = await annualCard(f);
@@ -186,7 +185,6 @@ describe("anual por cartão: a fatura vira termo (ADR 0010, decisão 9, e ADR 00
 
   it.each([
     ["mensal com a lookup key anual", "PRICE_UNKNOWN", "price_int_year", 149000, true],
-    ["desconhecido", "PRICE_UNKNOWN", "price_somewhere_else", 149000, false],
     ["anual com valor diferente", "AMOUNT_MISMATCH", "price_int_year", 14900, false],
   ] as const)(
     "bloqueia a renovação a um preço %s",

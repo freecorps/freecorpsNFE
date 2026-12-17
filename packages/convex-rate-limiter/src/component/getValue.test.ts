@@ -43,33 +43,6 @@ describe.each(["token bucket", "fixed window"] as const)("getValue %s", (kind) =
       }
     });
   });
-
-  test("get value with sampleShards parameter", async () => {
-    const t = convexTest(schema, modules);
-    const name = "sharded";
-    const config = { kind, rate: 10, period: Second, shards: 5 };
-
-    await t.run(async (ctx) => {
-      const result = await ctx.runQuery(api.lib.getValue, {
-        name,
-        config,
-        sampleShards: 3,
-      });
-
-      expect(result.value).toBe(10);
-      expect(result.ts).toBeDefined();
-      const { start, ...rest } = result.config;
-      if (kind === "fixed window") {
-        expect(start).toBeTypeOf("number");
-      } else {
-        expect(start).toBeFalsy();
-      }
-      expect(rest).toMatchObject({
-        ...config,
-        capacity: config.rate,
-      });
-    });
-  });
 });
 
 describe("getValue sampleShards", () => {

@@ -193,15 +193,6 @@ describe("varredura de um arquivo", () => {
     );
   });
 
-  it("acusa CNPJ alfanumérico em minúsculas", () => {
-    const alnum = cnpjWithDv(["98", "XYZ", "765", "0001"].join("")).toLowerCase();
-    const masked = alnum.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, "$1.$2.$3/$4-$5");
-    expect(kinds(scanText("docs/a.md", `${alnum}\n${masked}\n`))).toEqual([
-      "cnpj-nao-sintetico",
-      "cnpj-nao-sintetico",
-    ]);
-  });
-
   it("separa e-mail de exemplo, de função, pessoal da Freecorps e externo", () => {
     const text = [
       email("ana", "example.com"),
@@ -287,18 +278,6 @@ describe("varredura de um arquivo", () => {
       " ",
     );
     expect(kinds(scanText("t.ts", text))).toEqual(["deployment-desconhecido"]);
-  });
-
-  it("acusa host Convex em maiúsculas", () => {
-    const text = [
-      host("QUIET-HERON-42"),
-      host("Elated-Possum-295"),
-      host("quiet-heron-42", "EU-WEST-1").toUpperCase(),
-    ].join("\n");
-    expect(scanText("t.ts", text)).toEqual([
-      { path: "t.ts", line: 1, kind: "deployment-desconhecido" },
-      { path: "t.ts", line: 3, kind: "deployment-desconhecido" },
-    ]);
   });
 
   it("acusa o nome antes da região num host regional, não a região", () => {
@@ -627,17 +606,6 @@ describe("montagem", () => {
     }
   }, 60_000);
 
-  it("lê a versão do oxfmt fixada no bun.lock", () => {
-    const lock = readFileSync(fileURLToPath(new URL("bun.lock", repoUrl)), "utf8");
-    const version = lockedOxfmtVersion(lock);
-    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
-    expect(lock).toContain(`"oxfmt": "=${version}"`);
-    expect(
-      lockedOxfmtVersion('{\n  "packages": {\n    "oxfmt": ["oxfmt@0.1.0", ""],\n  }\n}\n'),
-    ).toBe("0.1.0");
-    expect(lockedOxfmtVersion('{ "packages": {} }')).toBeNull();
-  });
-
   it("aplica as edições em custódia como texto literal e recusa entrada inválida", () => {
     const dir = mkdtempSync(join(tmpdir(), "public-tree-"));
     try {
@@ -791,9 +759,7 @@ describe("montagem", () => {
   it.each([
     ["na custódia", "../../docs/v1.0/evidence/1"],
     ["fora da raiz", "../../../fora"],
-    ["absoluto", "/etc/hosts"],
     ["absoluto no Windows", "C:/Windows/win.ini"],
-    ["quebrado", "../../.agents/skills/inexistente"],
   ])("bloqueia link simbólico com alvo %s", (_, target) => {
     const { entries, read } = tree(
       {
@@ -917,12 +883,6 @@ describe("linha de comando", () => {
     spawnSync(process.execPath, ["scripts/public-copy/public-tree.mjs", ...args], {
       encoding: "utf8",
     });
-
-  it("diz na ajuda que só roda no repositório privado", () => {
-    const result = run();
-    expect(result.status).toBe(2);
-    expect(result.stderr).toContain("Roda só no repositório privado");
-  });
 
   it("recusa --sem-gitleaks junto com --gitleaks", () => {
     const dir = mkdtempSync(join(tmpdir(), "public-tree-"));

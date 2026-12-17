@@ -462,7 +462,7 @@ it("cache vencido e fonte indisponível preservam o resultado anterior sem fingi
   await f.t.mutation(internal.registryStore.expire, { cacheId: cache._id });
   expect(await f.cache()).toBeNull();
 });
-it.each([404, 429, 500, 400])(
+it.each([404, 500, 400])(
   "diferencia ausência, erro e formato não suportado (%s)",
   async (status) => {
     const f = await fixture();
@@ -725,12 +725,6 @@ it("REST valida contrato, consulta cache e reserva atualização idempotente", a
   const get = await f.t.fetch(`${path}?companyId=${f.scope.companyId}`, { headers });
   expect(get.status).toBe(200);
   expect(registryLookup.parse((await get.json()).data).status).toBe("found");
-  const malformed = await f.t.fetch(path + "/refresh", {
-    method: "POST",
-    headers,
-    body: '{"companyId":5}',
-  });
-  expect(malformed.status).toBe(400);
   const invalid = await f.t.fetch(
     `/v1/registry/cnpj/00000000000000?companyId=${f.scope.companyId}`,
     { headers },

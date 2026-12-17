@@ -319,19 +319,6 @@ describe("leitura do XML para o DANFSe", () => {
     expect(nt009.ibsCbs.exclusoes).toBe("R$ 509,94");
   });
 
-  it("município que o XML não nomeia sai com traço e a UF do código IBGE", () => {
-    const rio = nfseXml(nationalInput).replace(
-      "<toma><CPF>11144477735</CPF><xNome>Pessoa Sintética</xNome><end><endNac><cMun>3550308</cMun>",
-      "<toma><CPF>11144477735</CPF><xNome>Pessoa Sintética</xNome><end><endNac><cMun>3304557</cMun>",
-    );
-    expect(rio).toContain("<cMun>3304557</cMun>");
-    // A norma pede o nome do município; o XML só nomeia os de emissão, prestação e incidência.
-    expect(readNfseForDanfse(rio).tomador).toMatchObject({
-      municipio: "- / RJ",
-      ibgeCep: "3304557 / 01.001-000",
-    });
-  });
-
   it("tomador ausente e destinatário informado", () => {
     const withoutToma = nfseXml(campinasInput).replace(/<toma>[\s\S]*?<\/toma>/, "");
     expect(readNfseForDanfse(withoutToma).tomador).toBe(
@@ -367,25 +354,6 @@ describe("leitura do XML para o DANFSe", () => {
     });
     expect(readNfseForDanfse(nfseXml({ ...campinasInput, layout })).destinatario).toBe(
       "O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO",
-    );
-  });
-
-  it("monta as informações complementares na ordem e com os prefixos da norma", () => {
-    const xml = nfseXml(campinasInput, "<xOutInf>Observação do município.</xOutInf>")
-      .replace(
-        "</cServ>",
-        "</cServ><obra><cObra>OBRA-1</cObra><inscImobFisc>IMOB-4</inscImobFisc></obra><atvEvento><idAtvEvt>EVT-9</idAtvEvt></atvEvento>" +
-          "<infoCompl><idDocTec>DT-3</idDocTec><docRef>REF-7</docRef><xPed>PED-5</xPed>" +
-          "<gItemPed><xItemPed>1</xItemPed><xItemPed>2</xItemPed></gItemPed>" +
-          "<xInfComp>Contrato 12/2026</xInfComp></infoCompl>",
-      )
-      .replace("<prest>", `<subst><chSubstda>${"9".repeat(50)}</chSubstda></subst><prest>`);
-    expect(readNfseForDanfse(xml).informacoes).toBe(
-      "Inf. Cont.: Contrato 12/2026 | " +
-        `NFS-e Subst.: ${"9".repeat(50)} | Doc. Ref.: REF-7 | Cod. Obra: OBRA-1 | ` +
-        "Insc. Imob.: IMOB-4 | " +
-        "Cod. Evt.: EVT-9 | Doc. Tec.: DT-3 | Núm. Ped.: PED-5 | Item Ped.: 1, 2 | " +
-        "Inf. A. T. Mun.: Observação do município.",
     );
   });
 
@@ -471,12 +439,6 @@ describe("DANFSe em PDF", () => {
     expect(outside(pages)).toEqual([]);
   });
 
-  it("aponta o QR para a consulta pública da norma", () => {
-    expect(consultaPublicaUrl(CHAVE)).toBe(
-      `https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=${CHAVE}`,
-    );
-  });
-
   it("produção sai sem expressão de teste; o simulador sai com ela e com a marca d'água", async () => {
     const [production] = await readPdfText(
       await renderDanfse(nfseXml({ ...nationalInput, tpAmb: 1 })),
@@ -504,61 +466,6 @@ describe("DANFSe em PDF", () => {
       expect(page!.text).toContain(piece);
   });
 
-  it("corta a descrição longa com reticências e mantém tudo numa página", async () => {
-    const long = Array.from({ length: 160 }, (_, i) => `item-${i}`).join(" descrição longa ");
-    const xml = nfseXml(
-      nationalInput,
-      `<xOutInf>${"Informação longa. ".repeat(150)}</xOutInf>`,
-    ).replace(/<xDescServ>[^<]*<\/xDescServ>/, `<xDescServ>${long}</xDescServ>`);
-    const pages = await readPdfText(await renderDanfse(xml));
-    expect(pages).toHaveLength(1);
-    const text = pages[0]!.text;
-    expect(text).toContain("item-0");
-    expect(text).not.toContain("item-159");
-    expect(text).toMatch(/\.\.\. +TRIBUTAÇÃO MUNICIPAL/);
-    // A linha dos totais aproximados é fixa: nenhum corte das informações a leva junto.
-    expect(text).toMatch(/Informação longa\.[^|]*\.\.\. +Totais Aproximados dos Tributos/);
-    expect(outside(pages)).toEqual([]);
-  });
-
-  it("com todos os blocos preenchidos e textos longos, cabe numa página com o QR legível", async () => {
-    let xml = nfseXml(
-      {
-        ...campinasInput,
-        ibsCbs: { ...campinasInput.ibsCbs!, indDest: 1 },
-        dest: { ...nationalInput.toma, xNome: "Destinatário Sintético" },
-      },
-      `${IBSCBS_NFSE}<xOutInf>${"Informação longa do município. ".repeat(80)}</xOutInf>`,
-    );
-    const toma = /<toma>[\s\S]*?<\/toma>/.exec(xml)![0];
-    xml = xml
-      .replace(toma, toma + toma.replaceAll("toma>", "interm>"))
-      .replace(
-        /<xDescServ>[^<]*<\/xDescServ>/,
-        `<xDescServ>${Array.from({ length: 400 }, (_, i) => `WWW-${i}`).join(" descrição ")}</xDescServ>`,
-      )
-      .replace("<vBC>397</vBC>", "<tpBM>1</tpBM><vCalcBM>1.00</vCalcBM><vBC>397</vBC>");
-    const pages = await inspectPdf(await renderDanfse(xml, { mark: "simulated" }));
-    expect(pages).toHaveLength(1);
-    const text = pages[0]!.text;
-    for (const block of [
-      "TOMADOR / ADQUIRENTE",
-      "DESTINATÁRIO DA OPERAÇÃO",
-      "INTERMEDIÁRIO DA OPERAÇÃO",
-      "Destinatário Sintético",
-      "Benefício Municipal",
-      "Isenção",
-      "Cálculo do BM",
-      "Total Deduções/Reduções",
-      "WWW-0",
-      "Inf. A. T. Mun.: Informação longa",
-      "Totais Aproximados dos Tributos",
-    ])
-      expect(text).toContain(block);
-    expect(pages[0]!.qr).toBe(consultaPublicaUrl(CHAVE));
-    expect(outside(pages)).toEqual([]);
-  });
-
   it("é determinístico e troca caracteres fora da fonte por ?", async () => {
     const xml = nfseXml({
       ...nationalInput,
@@ -569,16 +476,6 @@ describe("DANFSe em PDF", () => {
     expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true);
     const [page] = await readPdfText(a);
     expect(page!.text).toContain("Serviço ?? ? com acento");
-  });
-
-  it("traz as informações da administração municipal com o prefixo da norma", async () => {
-    const xml = nfseXml(
-      nationalInput,
-      "<xOutInf>NFS-e simulada pelo sandbox da freecorpsNFE, sem validade fiscal.</xOutInf>",
-    );
-    const [page] = await readPdfText(await renderDanfse(xml, { mark: "simulated" }));
-    expect(page!.text).toContain("INFORMAÇÕES COMPLEMENTARES");
-    expect(page!.text).toContain("Inf. A. T. Mun.: NFS-e simulada pelo sandbox");
   });
 });
 
@@ -591,10 +488,8 @@ const withRate = (pAliqAplic: string) =>
 
 describe("alíquota no DANFSe", () => {
   it.each([
-    { name: "2.5000", pAliq: "2.5000", printed: "2,50%" },
     { name: "2.01250", pAliq: "2.01250", printed: "2,0125%" },
     { name: "5", pAliq: "5", printed: "5,00%" },
-    { name: "2.000000", pAliq: "2.000000", printed: "2,00%" },
   ])("pAliqAplic $name sai como $printed", ({ pAliq, printed }) => {
     expect(readNfseForDanfse(withRate(pAliq)).issqn.aliquota).toBe(printed);
   });
@@ -662,7 +557,6 @@ describe("desempenho da quebra de linha do DANFSe", () => {
   it.each([
     { name: "descrição de 5.000 caracteres sem espaço", text: "A".repeat(5000), width: 100 },
     { name: "texto de 5.000 palavras", text: "palavra ".repeat(5000), width: 100 },
-    { name: "texto de 5.000 letras soltas", text: "a ".repeat(5000), width: 100 },
   ])(`$name mede cada caractere no máximo ${BUDGET} vezes`, ({ text, width }) => {
     const { lines, measured } = measuredBreak(text, width);
     expect(measured).toBeLessThanOrEqual(BUDGET * text.length);

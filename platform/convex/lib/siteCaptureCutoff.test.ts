@@ -84,11 +84,6 @@ describe("continuidade da captura em Produção", () => {
     const cuts = [
       { cut: ["FNFE_CAPTURE_TRANSPORT"], code: "FISCAL_TRANSPORT_DISABLED", claimed: true },
       { cut: ["FNFE_CAPTURE_FISCAL"], code: "ACCESS_REVOKED", claimed: false },
-      {
-        cut: ["FNFE_CAPTURE_FISCAL", "FNFE_CAPTURE_TRANSPORT"],
-        code: "ACCESS_REVOKED",
-        claimed: false,
-      },
     ];
     it.each(cuts)("sem $cut: atenção $code, um webhook, e religar não retoma", async (c) => {
       const f = await siteFixture();

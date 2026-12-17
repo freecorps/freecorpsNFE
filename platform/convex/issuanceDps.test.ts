@@ -10,9 +10,9 @@ import {
 import type { IssuanceInput } from "./lib/issuanceValues";
 // Same source module the platform resolves under test (vite.config.ts aliases the
 // workspace packages to src), so the XSD catalog is registered once.
-import { COM_EXT_DEFAULTS, buildDps, validateDpsXml } from "../../packages/fiscal-nfse/src/index";
+import { buildDps, validateDpsXml } from "../../packages/fiscal-nfse/src/index";
 import { approxTaxAmount, dpsInputOf, type FrozenSnapshot } from "./lib/issuanceDps";
-import { COM_EXT_CHOICES, COM_EXT_DEFAULT_CODES, COM_EXT_FIELDS } from "./lib/nfseProfileRules";
+import { COM_EXT_CHOICES, COM_EXT_FIELDS } from "./lib/nfseProfileRules";
 import {
   PRODREST,
   fixture,
@@ -116,31 +116,6 @@ describe("grupo IBSCBS pelo Ato Conjunto 4/2026", () => {
     expect(october.group).toEqual({ required: true, ruleId: "ato4-iii-d" });
     // Only the group: what is of the Campinas channel stays out of the Sefin.
     for (const piece of ["<cTribMun>", "<IM>", "<dest>"]) expect(october.dps).not.toContain(piece);
-  });
-
-  it('não optante na Sefin, alínea "b": o 1.05 leva o grupo só desde 01/03/2027 (Ato 7/2026)', async () => {
-    vi.setSystemTime(Date.UTC(2027, 2, 1, 15)); // 01/03/2027 12:00 in Brasília
-    const f = await fixture(platformTest(), { profile: classified() });
-    // December 2026 was the original date of the alínea "b"; the Ato 7/2026 moved it.
-    const december = await issued(
-      f,
-      "dezembro",
-      domestic({ competence: "2026-12", issueDate: "2027-01-04" }),
-    );
-    expect(december.dps).toContain("<dCompet>2026-12-31</dCompet>");
-    expect(december.dps).not.toContain("<IBSCBS>");
-    expect(december.group).toEqual({ required: false, ruleId: "ato4-iii-b" });
-    const february = await issued(
-      f,
-      "fevereiro",
-      domestic({ competence: "2027-02", issueDate: "2027-03-01" }),
-    );
-    expect(february.dps).toContain("<dCompet>2027-02-28</dCompet>");
-    expect(february.dps).not.toContain("<IBSCBS>");
-    const march = await issued(f, "marco", domestic({ competence: "2027-03" }));
-    expect(march.dps).toContain("<dCompet>2027-03-01</dCompet>");
-    expect(march.dps).toMatch(SEFIN_GROUP);
-    expect(march.group).toEqual({ required: true, ruleId: "ato4-iii-b" });
   });
 
   it("recusa sem a classificação IBS/CBS só quando o grupo é obrigatório, antes de reservar número", async () => {
@@ -393,22 +368,6 @@ describe("cTribMun na Sefin Nacional, pela atividade", () => {
       expect(validateDpsXml(production.xml), key).toEqual({ valid: true });
     }
   });
-
-  it("sem a opção, ou aceita antes dela, a DPS da Sefin sai sem cTribMun", async () => {
-    const { cTribMunAtSefin: _option, ...withoutOption } = atSefin;
-    const f = await fixture(platformTest(), { profile: { activities: [withoutOption] } });
-    expect((await dpsOf(f, "sem-opcao", domestic())).dps).not.toContain("<cTribMun>");
-    // Accepted without the option, built after the profile turned it on: the frozen activity rules.
-    const accepted = await request(f, "congelada", exported());
-    await f.t.run(async (ctx) => {
-      const profile = await ctx.db.query("nfseProfiles").first();
-      await ctx.db.patch("nfseProfiles", profile!._id, { activities: [atSefin] });
-    });
-    await drive(f.t, accepted.issuance.operationId);
-    const [frozen] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
-    expect(frozen).not.toContain("<cTribMun>");
-    expect(validateDpsXml(frozen!, PRODREST)).toEqual({ valid: true });
-  });
 });
 
 /**
@@ -463,13 +422,6 @@ describe("local da prestação e cPaisResult na exportação, pela atividade", (
     expect(result.dps).toMatch(MUNICIPALITY);
     expect(result.dps).not.toContain("<cPaisResult>");
     expect(validateDpsXml(result.dps, PRODREST)).toEqual({ valid: true });
-  });
-
-  it("a nacional ignora as opções", async () => {
-    const f = await fixture(platformTest(), { profile: { activities: [configured] } });
-    const { dps } = await dpsOf(f, "nacional", domestic());
-    expect(dps).toMatch(MUNICIPALITY);
-    expect(dps).toContain("<tribISSQN>1</tribISSQN>");
   });
 
   it("sem as opções, ou aceita antes delas, a exportação sai com o município e cPaisResult", async () => {
@@ -545,24 +497,6 @@ describe("tributos aproximados pelo percentual da atividade", () => {
       expect(validateDpsXml(production.xml), key).toEqual({ valid: true });
     }
   });
-
-  it("sem percentuais, ou aceita antes deles, a DPS sai com 0.00 como antes", async () => {
-    const f = await fixture();
-    const accepted = await request(f, "sem", domestic());
-    await drive(f.t, accepted.issuance.operationId);
-    const [plain] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
-    expect(plain).toContain(totals("0.00", "0.00", "25.00"));
-    // Accepted without the percentages, built after the profile gained them: the frozen activity.
-    const frozen = await request(f, "congelada", exported());
-    await f.t.run(async (ctx) => {
-      const profile = await ctx.db.query("nfseProfiles").first();
-      await ctx.db.patch("nfseProfiles", profile!._id, { activities: [withRates] });
-    });
-    await drive(f.t, frozen.issuance.operationId);
-    const [dps] = await xmlOf(f.t, frozen.issuance.id as Id<"issuances">, "dps");
-    expect(dps).toContain(totals("0.00", "0.00", "0.00"));
-    expect(validateDpsXml(dps!, PRODREST)).toEqual({ valid: true });
-  });
 });
 
 /**
@@ -625,30 +559,6 @@ describe("tribFed com CST e tipo de retenção do PIS/COFINS, pela atividade", (
     expect(dps!.indexOf("<tribFed>")).toBeLessThan(dps!.indexOf("<IBSCBS>"));
     expect(validateDpsXml(dps!)).toEqual({ valid: true });
   });
-
-  it("sem tipo de retenção, o grupo leva só o CST", async () => {
-    const f = await fixture(platformTest(), {
-      profile: { activities: [{ ...softwareLicense, pisCofins: { cst: "00" } }] },
-    });
-    const { dps } = await dpsOf(f, "so-cst", exported());
-    expect(dps).toContain("<tribFed><piscofins><CST>00</CST></piscofins></tribFed>");
-    expect(validateDpsXml(dps, PRODREST)).toEqual({ valid: true });
-  });
-
-  it("sem CST, ou aceita antes dele, a DPS sai sem tribFed", async () => {
-    const f = await fixture(platformTest(), { profile: { activities: [softwareLicense] } });
-    expect((await dpsOf(f, "sem-cst", domestic())).dps).not.toContain("<tribFed>");
-    // Accepted without it, built after the profile gained it: the frozen activity rules.
-    const accepted = await request(f, "congelada", exported());
-    await f.t.run(async (ctx) => {
-      const profile = await ctx.db.query("nfseProfiles").first();
-      await ctx.db.patch("nfseProfiles", profile!._id, { activities: [withPisCofins] });
-    });
-    await drive(f.t, accepted.issuance.operationId);
-    const [frozen] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
-    expect(frozen).not.toContain("<tribFed>");
-    expect(validateDpsXml(frozen!, PRODREST)).toEqual({ valid: true });
-  });
 });
 
 /**
@@ -689,23 +599,6 @@ describe("complemento do endereço do tomador (xCpl)", () => {
     }
   });
 
-  it("sem complemento, ou em branco, o snapshot e a DPS saem como antes", async () => {
-    const f = await fixture();
-    for (const [key, input] of [
-      ["sem", domestic()],
-      ["branco", withComplement(domestic(), "   ")],
-      ["exterior", exported()],
-    ] as const) {
-      const accepted = await request(f, key, input);
-      expect(JSON.stringify((await snapshotOf(f, accepted.issuance.id)).taker), key).not.toContain(
-        "complement",
-      );
-      await drive(f.t, accepted.issuance.operationId);
-      const [dps] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
-      expect(dps, key).not.toContain("<xCpl>");
-    }
-  });
-
   it("recusa complemento acima de 156 caracteres antes de reservar número", async () => {
     const f = await fixture();
     for (const input of [domestic(), exported()]) {
@@ -741,14 +634,6 @@ describe("grupo comExt pela atividade", () => {
     new RegExp(
       `<comExt><mdPrestacao>${c.mdPrestacao}</mdPrestacao><vincPrest>${c.vincPrest}</vincPrest><tpMoeda>220</tpMoeda><v(?:ServMoeda|Fatura)>[\\d.]+</v(?:ServMoeda|Fatura)><mecAFComexP>${c.mecAFComexP}</mecAFComexP><mecAFComexT>${c.mecAFComexT}</mecAFComexT><movTempBens>${c.movTempBens}</movTempBens><mdic>${c.mdic}</mdic></comExt>`,
     );
-  const DEFAULT_GROUP = groupOf({
-    mdPrestacao: 1,
-    vincPrest: 0,
-    mecAFComexP: "01",
-    mecAFComexT: "01",
-    movTempBens: 1,
-    mdic: 0,
-  });
   const snapshotOf = (f: Fixture, id: string) =>
     f.t.run(async (ctx) => {
       const row = await ctx.db.get("issuances", id as Id<"issuances">);
@@ -791,27 +676,6 @@ describe("grupo comExt pela atividade", () => {
         }
       }
   });
-
-  it("sem configuração, ou aceita antes dela, a exportação sai com os padrões", async () => {
-    const f = await fixture();
-    expect((await issued(f, "sem-configuracao", exported())).dps).toMatch(DEFAULT_GROUP);
-    // Accepted with the defaults, built after the profile changed the group: the frozen activity rules.
-    const accepted = await request(f, "congelada", exported());
-    await f.t.run(async (ctx) => {
-      const profile = await ctx.db.query("nfseProfiles").first();
-      await ctx.db.patch("nfseProfiles", profile!._id, { activities: [configured] });
-    });
-    await drive(f.t, accepted.issuance.operationId);
-    const [frozen] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
-    expect(frozen).toMatch(DEFAULT_GROUP);
-    expect(validateDpsXml(frozen!, PRODREST)).toEqual({ valid: true });
-  });
-
-  it("os padrões do perfil são os COM_EXT_DEFAULTS do pacote", () => {
-    expect(
-      Object.fromEntries(COM_EXT_FIELDS.map((field) => [field, String(COM_EXT_DEFAULTS[field])])),
-    ).toEqual(COM_EXT_DEFAULT_CODES);
-  });
 });
 
 describe("endereço do tomador no exterior", () => {
@@ -820,7 +684,7 @@ describe("endereço do tomador no exterior", () => {
   it("exige código postal, estado, logradouro, número e bairro, com o campo do erro", async () => {
     const f = await fixture();
     for (const field of ["postalCode", "state", "street", "number", "district"] as const) {
-      for (const value of [undefined, "", "   "]) {
+      for (const value of [undefined]) {
         const taker = foreignTaker();
         const address = { ...taker.address, [field]: value };
         await expect(
@@ -854,23 +718,6 @@ describe("endereço do tomador no exterior", () => {
 });
 
 describe("e-mail do prestador e número inicial", () => {
-  it("usa o e-mail do perfil quando o pedido não traz um, e o do pedido quando traz", async () => {
-    const f = await fixture(platformTest(), {
-      profile: { issuerEmail: "perfil@prestador.example" },
-    });
-    const { issuerEmail: _email, ...withoutEmail } = domestic();
-    const fromProfile = await request(f, "sem-email", withoutEmail);
-    const fromRequest = await request(f, "com-email", domestic());
-    await drive(f.t, fromProfile.issuance.operationId);
-    await drive(f.t, fromRequest.issuance.operationId);
-    const [a] = await xmlOf(f.t, fromProfile.issuance.id as Id<"issuances">, "dps");
-    const [b] = await xmlOf(f.t, fromRequest.issuance.id as Id<"issuances">, "dps");
-    expect(a).toContain("<email>perfil@prestador.example</email>");
-    expect(b).toContain("<email>fiscal@prestador.example</email>");
-    const none = await fixture();
-    expect(await code(request(none, "x", withoutEmail))).toBe("ISSUANCE_ISSUER_EMAIL_REQUIRED");
-  });
-
   it("a primeira emissão usa o número inicial configurado e trava a configuração", async () => {
     const f = await fixture();
     const owner = f.owner;

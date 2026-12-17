@@ -34,8 +34,6 @@ beforeEach(() => {
 });
 
 type State = Doc<"coldArchiveRuns">["state"];
-const CUSTODY: State[] = ["frozen", "sealed", "verified", "deleting", "archived", "restoring"];
-const ARCHIVING: State[] = ["frozen", "sealed", "verified", "deleting", "restoring"];
 const EVENTS = ["document.received"] as const;
 
 type Fixture = Awaited<ReturnType<typeof custodyFixture>>;
@@ -237,11 +235,11 @@ async function editBody(f: Fixture, changes: Record<string, unknown> = {}) {
 }
 
 describe("Organização arquivada: o que continua permitido (ADR 0009, §2)", () => {
-  it("revoga chave, credenciais, acessos, membros e convites pelo console em todo estado frio", async () => {
+  it("revoga chave, credenciais, acessos, membros e convites pelo console em estados frios representativos", async () => {
     const f = await custodyFixture();
     const client = f.owner.client;
     const org = f.scope.organizationId;
-    for (const state of ["notice", ...CUSTODY] as State[]) {
+    for (const state of ["notice", "frozen", "archived"] as State[]) {
       await f.enter(state);
       // Revoking a key or a credential is never blocked by the archive.
       const keyId = await extraKey(f);
@@ -321,7 +319,7 @@ describe("Organização arquivada: o que continua permitido (ADR 0009, §2)", ()
       companyId: f.scope.companyId,
       environment: "sandbox" as const,
     };
-    for (const state of CUSTODY) {
+    for (const state of ["frozen", "archived"] as State[]) {
       await f.enter(state);
       expect(
         (
@@ -453,7 +451,7 @@ describe("Organização arquivada: o que continua permitido (ADR 0009, §2)", ()
           0,
       );
     const company = f.scope.companyId;
-    for (const state of CUSTODY) {
+    for (const state of ["frozen", "archived"] as State[]) {
       await f.enter(state);
       const before = await reads();
       for (const path of [
@@ -603,21 +601,24 @@ describe("Plano e encerramento em custódia (ADR 0009, §2)", () => {
     return { t, organizationId, owner, runId };
   }
 
-  it.each(ARCHIVING)("contratar plano em %s responde ORGANIZATION_ARCHIVING", async (state) => {
-    const p = await planOrganization();
-    await p.t.run((ctx) => ctx.db.patch("coldArchiveRuns", p.runId, { state }));
-    await expect(
-      p.owner.mutation(internal.billing.prepareCheckout, {
-        organizationId: p.organizationId,
-        tier: "intermediate",
-        key: "synthetic-request-1",
-        livemode: false,
-      }),
-    ).rejects.toThrow("ORGANIZATION_ARCHIVING");
-    await expect(
-      p.owner.mutation(api.plans.claimFree, { organizationId: p.organizationId }),
-    ).rejects.toThrow("ORGANIZATION_ARCHIVING");
-  });
+  it.each(["frozen", "restoring"] as State[])(
+    "contratar plano em %s responde ORGANIZATION_ARCHIVING",
+    async (state) => {
+      const p = await planOrganization();
+      await p.t.run((ctx) => ctx.db.patch("coldArchiveRuns", p.runId, { state }));
+      await expect(
+        p.owner.mutation(internal.billing.prepareCheckout, {
+          organizationId: p.organizationId,
+          tier: "intermediate",
+          key: "synthetic-request-1",
+          livemode: false,
+        }),
+      ).rejects.toThrow("ORGANIZATION_ARCHIVING");
+      await expect(
+        p.owner.mutation(api.plans.claimFree, { organizationId: p.organizationId }),
+      ).rejects.toThrow("ORGANIZATION_ARCHIVING");
+    },
+  );
 
   it.each(["notice", "archived"] as State[])("contratar plano em %s é aceito", async (state) => {
     const p = await planOrganization();

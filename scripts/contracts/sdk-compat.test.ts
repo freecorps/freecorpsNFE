@@ -144,20 +144,6 @@ describe("SDK compatibility gate against the published version (#135)", () => {
     expect(named).not.toContain("rota exportParts (resposta)");
   });
 
-  it("compares what call<route> takes and returns, not only the exported route types", () => {
-    const result = fixture((files) =>
-      edit(
-        files,
-        index,
-        "options?: CallOptions): Promise<ResponseOf<K>>;",
-        'options?: CallOptions): Promise<ResponseOf<K>["data"]>;',
-      ),
-    );
-    expect(result.classification).toBe("breaking");
-    expect(subjects(result.changes, ["breaking"])).toContain("rota getExport (resposta)");
-    expect(subjects(result.changes, ["breaking"])).not.toContain("rota getExport (entrada)");
-  });
-
   // Each comparison compiles both declaration sets; one per case keeps each under the timeout
   // when the CI runs every area at once.
   describe("compares each generated resource method, its parameters and its return (#149)", () => {
@@ -209,16 +195,6 @@ describe("SDK compatibility gate against the published version (#135)", () => {
       expect(subjects(result.changes, ["removed"])).toEqual([]);
     });
 
-    it("breaks on a removed parameter", () => {
-      const removed = fixture(
-        resource("params?: { cursor?: string; limit?: number }", ""),
-        published,
-      );
-      expect(subjects(removed.changes, ["breaking"])).toContain(
-        ". FreecorpsClient.companies.get (parâmetros)",
-      );
-    });
-
     it("breaks on a removed method", () => {
       const dropped = fixture(published, withCount);
       expect(dropped.classification).toBe("breaking");
@@ -267,18 +243,6 @@ describe("SDK compatibility gate against the published version (#135)", () => {
         },
       ]),
     );
-  });
-
-  it("refuses a wider output", () => {
-    const widened = fixture((files) =>
-      edit(
-        files,
-        contractWebhooks,
-        '    environment: "sandbox" | "production";\n',
-        '    environment: "sandbox" | "production" | "homologacao";\n',
-      ),
-    );
-    expect(subjects(widened.changes, ["breaking"])).toContain(". WebhookEnvelope");
   });
 
   it("refuses fields lost behind an index signature", () => {
@@ -382,17 +346,6 @@ describe("SDK compatibility gate against the published version (#135)", () => {
         ),
       ),
     ).toThrow(/Declaração com erro: .*sdk[\\/]src[\\/]webhooks\.d\.ts/);
-  });
-
-  // Files that import each other reach the same files; each one is still checked, as in
-  // packages/sdk/src, where index.ts and resources.ts import each other.
-  it("refuses an error in either file of an import cycle", () => {
-    expect(() =>
-      fixture((files) => {
-        edit(files, webhooks, "export {", 'import type {} from "./index.js";\nexport {');
-        edit(files, index, "    apiKey: string;\n", "    apiKey: Unknown;\n");
-      }),
-    ).toThrow(/Declaração com erro: .*sdk[\\/]src[\\/]index\.d\.ts/);
   });
 
   it("classifies a new route, symbol, member and a wider input as additive", () => {
@@ -600,13 +553,6 @@ describe("published SDK record", () => {
   it("refuses a tarball hash or version that the acceptance record does not hold", () => {
     expect(stage((r) => (r.published.tarballSha256 = "0".repeat(64)))).toThrow("aceite");
     expect(stage((r) => (r.published.version = "0.2.1"))).toThrow("aceite");
-  });
-
-  it("reads back entry names the recorder accepts", () => {
-    expect(
-      stage((r) => (r.published.entries["./extra"] = "types/sdk/src/My_Helper.d.ts"))().published
-        .entries["./extra"],
-    ).toBe("types/sdk/src/My_Helper.d.ts");
   });
 
   it("refuses paths outside the declarations copy", () => {

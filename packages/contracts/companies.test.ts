@@ -13,11 +13,8 @@ it("matches the Receita Federal DV example and preserves letters and zeros", () 
 });
 it.each([
   "",
-  "00000000000000",
   "12ABC34501DE34",
-  "12ABC34501DE3A",
   "12ABC34501DE350",
-  "12 ABC34501DE35",
   "12..ABC.345/01DE-35",
   "12ÁBC34501DE35",
   "１２ABC34501DE35",

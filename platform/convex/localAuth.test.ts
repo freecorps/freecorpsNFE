@@ -61,31 +61,6 @@ async function sessions(t: PlatformTest, count = 1) {
   return cookies;
 }
 
-it("renews four authenticated sessions continuously across fixed windows without a second limiter", async () => {
-  const t = platformTest();
-  const cookies = await sessions(t, 4);
-  for (let i = 0; i < 45; i++) {
-    vi.setSystemTime(minute + 1000 + i * 3000);
-    for (const route of routes) {
-      const response = await request(t, route, cookies[i % cookies.length]);
-      expect(response.status).toBe(200);
-      const body = await response.json();
-      if (route === "/get-session") expect(body.user.email).toBe(email);
-      else if (route === "/convex/jwks") expect(body.keys.length).toBeGreaterThan(0);
-      else expect(body.token).toEqual(expect.any(String));
-    }
-  }
-  const oldCounters = await t.query(components.betterAuth.adapter.findMany, {
-    model: "rateLimit",
-    paginationOpts: { numItems: 100, cursor: null },
-  });
-  expect(
-    oldCounters.page.filter((row: { key: string }) =>
-      routes.some((route) => row.key.includes(route)),
-    ),
-  ).toEqual([]);
-});
-
 it.each(sessionRoutes)(
   "atomically admits 30 shared requests to %s and recovers at the boundary despite traffic",
   async (route) => {

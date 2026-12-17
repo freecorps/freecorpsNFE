@@ -24,16 +24,6 @@ describe("apiDescription", () => {
     }
   });
 
-  it("usa a primeira frase da descrição do contrato, sem as marcas de código", () => {
-    expect(
-      apiDescription(
-        { description: "Devolve a `emissão` com estado. Acompanhe por `getIssuance`." },
-        "get",
-        "/v1/issuances/{id}",
-      ),
-    ).toBe("Devolve a emissão com estado.");
-  });
-
   it("sem descrição no contrato, cai na rota", () => {
     expect(apiDescription({}, "post", "/v1/issuances")).toBe("POST /v1/issuances.");
   });

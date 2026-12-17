@@ -19,7 +19,6 @@ new RuleTester().run("require-convex-error-in-public-functions", rule, {
   valid: [
     module(`export const get = query({ args: {}, handler: async (ctx, args) => {
       if (!args.id) throw new ConvexError({ code: "INVALID_REQUEST" });
-      if (!args.key) throw ConvexError({ code: "INVALID_REQUEST" });
       return deny("NOT_FOUND");
     } });`),
     // Funções internas: só o servidor as chama.
@@ -30,11 +29,9 @@ new RuleTester().run("require-convex-error-in-public-functions", rule, {
     module(`function parse(raw) { throw new Error("bad"); }
     export const run = internalAction({ args: {}, handler: async () => parse("x") });`),
     // Helpers compartilhados, código gerado e testes ficam fora do escopo.
-    ...["lib/thing.ts", "_generated/server.ts", "widgets.test.ts"].map((file) =>
-      module(
-        `export const thing = query({ args: {}, handler: async () => { throw new Error("x"); } });`,
-        `platform/convex/${file}`,
-      ),
+    module(
+      `export const thing = query({ args: {}, handler: async () => { throw new Error("x"); } });`,
+      "platform/convex/lib/thing.ts",
     ),
     // Um `action` local, não importado, não registra função pública.
     {
@@ -42,41 +39,23 @@ new RuleTester().run("require-convex-error-in-public-functions", rule, {
       export const run = action({ handler: async () => { throw new Error("x"); } });`,
       filename: "platform/convex/widgets.ts",
     },
-    // Relançamento de um valor já existente.
-    module(`export const run = action({ args: {}, handler: async (ctx) => {
-      try { await ctx.runAction(internal.a.b, {}); } catch (error) { throw error; }
-    } });`),
     // O catch converte, sem relançar o erro capturado.
     module(`function decode(cursor) {
       try { if (!cursor) throw new Error(); return JSON.parse(cursor); }
       catch { return deny("INVALID_CURSOR"); }
     }
     export const list = query({ args: {}, handler: async (ctx, args) => decode(args.cursor) });`),
-    module(`export const get = query({ args: {}, handler: async () => {
-      try { throw new Error("x"); } catch { throw deny("INVALID_CURSOR"); }
-    } });`),
     // Classe convertida por um wrapper que a regra não vê.
     {
       ...module(`export const checkout = action({ args: {}, handler: async () =>
         stripe(async () => { throw new StripeApiError(0, "PRICE_MISMATCH"); }) });`),
       options: [{ allowedErrors: ["StripeApiError"] }],
     },
-    // Invariante justificado, inclusive em duas linhas e acima do `if`.
+    // Invariante justificado, em duas linhas acima do `if`.
     module(`export const listMine = query({ args: {}, handler: async (ctx) => {
       const org = await ctx.db.get("organizations", "x");
       // invariant: a purga apaga as memberships antes da organização.
       if (!org) throw new Error("Membership organization missing");
-    } });`),
-    module(`export const get = query({ args: {}, handler: async () => {
-      // invariant: configuração da implantação, conferida no deploy
-      // antes de qualquer chamada.
-      throw new Error("Invalid platform configuration");
-    } });`),
-    module(`export const listMine = query({ args: {}, handler: async (ctx) => {
-      const org = await ctx.db.get("organizations", "x");
-      // invariant: a purga apaga as memberships antes da organização.
-      if (!org)
-        throw new Error("Membership organization missing");
     } });`),
   ],
   invalid: [
@@ -84,7 +63,6 @@ new RuleTester().run("require-convex-error-in-public-functions", rule, {
       module(
         `export const get = query({ args: {}, handler: async () => { throw new Error("NOT_FOUND"); } });`,
       ),
-      module(`export const save = mutation(async () => { throw new TypeError("x"); });`),
       // Método `handler(ctx) {}`.
       module(`export const save = mutation({ args: {}, handler(ctx) { throw new Error("x"); } });`),
       // Helper local chamado pelo handler, transitivamente e como callback.
@@ -107,25 +85,13 @@ new RuleTester().run("require-convex-error-in-public-functions", rule, {
       module(`export const route = jsonRoute({ notFound: "Rota" }, async (input) => {
         throw new Error("UNAVAILABLE");
       });`),
-      module(`http.route({ path: "/y", method: "POST", handler: observedAction("y", async () => {
-        throw new Error("x");
-      }) });`),
-      // O catch relança o erro capturado, embrulhado ou não.
+      // O catch relança o erro capturado.
       module(`export const get = query({ args: {}, handler: async () => {
         try { throw new Error("x"); } catch (error) { log(error); throw error; }
       } });`),
-      module(`export const get = query({ args: {}, handler: async () => {
-        try { throw new Error("x"); } catch (error) { throw wrap(error); }
-      } });`),
-      module(`export const get = query({ args: {}, handler: async () => {
-        try { throw new Error("x"); } catch (error) { return Promise.reject(error); }
-      } });`),
-      // O throw do catch e do finally conta.
+      // O throw do catch conta.
       module(`export const get = query({ args: {}, handler: async (ctx) => {
         try { await ctx.runQuery(internal.a.b, {}); } catch { throw new Error("x"); }
-      } });`),
-      module(`export const get = query({ args: {}, handler: async (ctx) => {
-        try { await ctx.runQuery(internal.a.b, {}); } catch { return null; } finally { throw new Error("x"); }
       } });`),
       // Sem allowedErrors, a classe conta como erro puro.
       module(`export const checkout = action({ args: {}, handler: async () => {

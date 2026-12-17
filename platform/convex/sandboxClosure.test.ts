@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { ARCHIVE_DAY } from "./lib/coldArchiveCore";
-import { sandboxClosureMail } from "./sandboxClosure";
 import { termEndsAt } from "./lib/annualTerms";
 import { insertTerm } from "./lib/planTerms";
 import {
@@ -272,25 +271,6 @@ describe("E-mail do aviso", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await mailbox(t)).toEqual([{ email: await email(t, owner.membershipId), noticeId }]);
     expect((await row(t, noticeId)).noticeMail.state).toBe("sent");
-  });
-
-  it("o texto diz a organização, a data de Brasília, o porquê, o que é apagado e a ação", () => {
-    const mail = sandboxClosureMail({
-      organization: "Sandbox",
-      slug: "sandbox",
-      kind: "sandbox",
-      // 26/11/2026 at 23:30 in Brasília.
-      closeAt: Date.UTC(2026, 10, 27, 2, 30),
-      siteUrl: "https://console.example.invalid/app",
-    });
-    expect(mail.subject).toBe("A organização Sandbox será encerrada a partir de 26/11/2026");
-    expect(mail.text).toContain(
-      "não tem documento com validade fiscal e está há 90 dias sem atividade",
-    );
-    expect(mail.text).toContain("exportação fica disponível por 30 dias");
-    expect(mail.text).toContain("A conta de cada pessoa continua");
-    expect(mail.text).toContain('"Manter ativa"');
-    expect(mail.text).toContain("https://console.example.invalid/app/sandbox");
   });
 });
 

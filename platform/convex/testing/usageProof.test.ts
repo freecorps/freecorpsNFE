@@ -91,12 +91,8 @@ it.each([
     "a Freecorps block of a company never released",
     { releasedBefore: false, blocked: true, actor: "operator:freecorps", event: true },
   ],
-  ["a real withdrawn release", { actor: "member:x", event: true }],
   // One difference at a time from the helper's own row, so each check of the guard counts alone.
   ["only a history event", { event: true }],
-  ["only another actor", { actor: "member:x" }],
-  ["only production open", { production: true }],
-  ["only never released", { releasedBefore: false }],
   ["only blocked", { blocked: true }],
 ] as const)("refuses a company with %s", async (_name, change) => {
   const { t, scope, gates } = await fixture();

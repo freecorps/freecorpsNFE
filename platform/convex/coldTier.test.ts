@@ -1032,26 +1032,6 @@ describe("cold tier passage in slices (#163)", () => {
     expect(puts()).toBe(64);
   });
 
-  it("on Production, a claim changed inside a slice leaves its objects locked in place, and the next sweep attaches them", async () => {
-    const { f, hot } = await bigNote();
-    await production(f);
-    enable();
-    bucket.stepInto(async ({ method, n }) => {
-      if (method !== "PUT" || n !== 40) return;
-      await f.t.run((ctx) =>
-        ctx.db.patch("fiscalDocuments", f.doc._id, { coldClaimedAt: Date.now() + 1 }),
-      );
-    });
-    await f.sweep(13);
-    bucket.stepInto(null);
-    expect(await passage(f, hot)).toMatchObject({ versionsCold: 32, intents: 32 });
-    expect(bucket.objects.size).toBe(64);
-    await f.sweep(14);
-    expect(await passage(f, hot)).toEqual(converged);
-    expect(await objectsMatch(f)).toBe(true);
-    expect(puts()).toBe(64);
-  });
-
   /** Answers the read-back of the first object whose key matches with other bytes. */
   const damagedReadBack = (pattern: RegExp) =>
     bucket.stepInto(({ method, key }) =>

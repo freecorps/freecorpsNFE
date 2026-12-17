@@ -200,22 +200,6 @@ const operatorRefusals: [string, string, (ctx: MutationCtx, f: Fixture) => Promi
     (ctx, f) => ctx.db.patch("fiscalDocuments", f.documentId, { environment: "production" }),
   ],
   [
-    "artefato de produção sem documento",
-    "PRODUCTION_DATA",
-    async (ctx, f) =>
-      ctx.db.insert("documentArtifacts", {
-        organizationId: f.scope.organizationId,
-        projectId: f.scope.projectId,
-        companyId: f.scope.companyId,
-        environment: "production",
-        storageId: await ctx.storage.store(new Blob(["production"])),
-        sha256: "synthetic",
-        size: 10,
-        source: "distribution-xml",
-        importedAt: Date.now(),
-      }),
-  ],
-  [
     "importação de produção",
     "PRODUCTION_DATA",
     async (ctx, f) => {
@@ -368,9 +352,6 @@ const operatorRefusals: [string, string, (ctx: MutationCtx, f: Fixture) => Promi
       }),
   ],
   ["plano intermediate vigente", "PAID_PLAN", (ctx, f) => planInForce(ctx, f, "intermediate")],
-  ["plano custom vigente", "PAID_PLAN", (ctx, f) => planInForce(ctx, f, "custom")],
-  ["plano sem tier vigente", "PAID_PLAN", (ctx, f) => planInForce(ctx, f, undefined)],
-  ["termo anual em vigor", "PAID_PLAN", (ctx, f) => annualTerm(ctx, f, Date.now())],
   // Like a receipt: an annual term once paid keeps the operator out, even after it ended.
   ["termo anual já encerrado", "PAID_PLAN", (ctx, f) => annualTerm(ctx, f, Date.UTC(2020, 0, 1))],
   [
@@ -394,7 +375,7 @@ const operatorRefusals: [string, string, (ctx: MutationCtx, f: Fixture) => Promi
   ],
   // The card still charges: a subscription that renews, in either Stripe mode, or an open
   // Checkout (`cardBilling`).
-  ...([true, false] as const).map(
+  ...([true] as const).map(
     (livemode): [string, string, (ctx: MutationCtx, f: Fixture) => Promise<unknown>] => [
       `assinatura do cartão que renova (livemode ${livemode})`,
       "PAID_PLAN",

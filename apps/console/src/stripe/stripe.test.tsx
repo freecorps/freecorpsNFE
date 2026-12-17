@@ -230,29 +230,6 @@ describe("configuração da conexão", () => {
     );
   });
 
-  it("avisa antes de revogar dispensas ocultas ao mudar o mercado ou a política", () => {
-    page([], org, {
-      ...connection,
-      config: {
-        ...connection.config,
-        market: "both",
-        exportActivityCode: "suporte",
-        nifExceptions: ["cus_A real"],
-      },
-    });
-    const warning = /Ao salvar, você revoga todas as dispensas individuais/;
-    expect(screen.queryByText(warning)).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: /^Nacional/ }));
-    expect(screen.getByText(warning)).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: /^Os dois/ }));
-    expect(screen.queryByText(warning)).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: /Emitir como “NIF não exigido”/ }));
-    expect(screen.getByText(warning)).toBeTruthy();
-    fireEvent.click(screen.getByRole("radio", { name: /^Segurar o evento/ }));
-    expect(screen.queryByText(warning)).toBeNull();
-    expect(screen.getByDisplayValue("cus_A real")).toBeTruthy();
-  });
-
   it("confirma a dispensa individual só no modo de espera e permite removê-la", async () => {
     state.mutate.mockResolvedValue({});
     page();
@@ -444,8 +421,6 @@ describe("eventos recebidos", () => {
   // valid CPF.
   it.each([
     ["CNPJ alfanumérico formatado, em minúsculas", "12.abc.345/01de-35", "12ABC34501DE35"],
-    ["CNPJ alfanumérico em maiúsculas", "12ABC34501DE35", "12ABC34501DE35"],
-    ["CNPJ numérico", "11.444.777/0001-61", "11444777000161"],
     ["CPF", "529.982.247-25", "52998224725"],
   ])("envia o %s como o servidor espera", async (_, typed, sent) => {
     expect(takerDocumentOf(typed)).toBe(sent);

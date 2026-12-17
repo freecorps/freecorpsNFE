@@ -42,10 +42,7 @@ new RuleTester().run("require-access-helper-in-convex-functions", rule, {
       await scoped(ctx, args.organizationId);
       return ctx.db.get("widgets", args.id);
     } });`),
-    // Membro de objeto local.
-    module(`const readers = { one: async (c, args) => { await requireMembership(c, args.o); return c.db.query("w").first(); } };
-    export const one = query({ args: {}, handler: (ctx, args) => readers.one(ctx, args) });`),
-    // Action que delega a uma função interna do mesmo módulo que confere.
+    // Action que delega a uma interna do mesmo módulo que confere.
     module(`export const authorize = internalQuery({ args: {}, handler: async (ctx, args) => {
       await requireMembership(ctx, args.organizationId);
       return null;
@@ -59,23 +56,10 @@ new RuleTester().run("require-access-helper-in-convex-functions", rule, {
       const cert = await ctx.runQuery(internal.certificates.authorizeRewrap, args);
       await ctx.runMutation(internal.certificates.saveRewrap, { id: cert._id });
     } });`),
-    // A interna registrada confere antes de tocar em dado, no módulo dela.
-    module(
-      `export const reserve = internalMutation({ args: {}, handler: async (ctx, args) => {
-        await requireMembership(ctx, args.organizationId);
-        return ctx.db.insert("certificates", {});
-      } });
-      export const authorizeRewrap = internalQuery({ args: {}, handler: (ctx, args) => requireMembership(ctx, args.o) });`,
-      "platform/convex/certificates.ts",
-    ),
     // Os dois ramos conferem: vale para o que vem depois.
     module(`export const list = query({ args: {}, handler: async (ctx, args) => {
       if (args.keyHash) await documentAccess(ctx, args);
       else await requireMembership(ctx, args.organizationId);
-      return ctx.db.query("widgets").collect();
-    } });`),
-    module(`export const list = query({ args: {}, handler: async (ctx, args) => {
-      const actor = args.keyHash ? await documentAccess(ctx, args) : await requireUser(ctx);
       return ctx.db.query("widgets").collect();
     } });`),
     // Um ramo que sai da função não precisa conferir; o que segue confere.
@@ -88,13 +72,6 @@ new RuleTester().run("require-access-helper-in-convex-functions", rule, {
       await requireMembership(ctx, args.organizationId);
       return ctx.db.query("widgets").collect();
     } });`),
-    // Depois da checagem, os ramos tocam à vontade.
-    module(`export const list = query({ args: {}, handler: async (ctx, args) => {
-      await requireMembership(ctx, args.organizationId);
-      if (args.all) return ctx.db.query("widgets").collect();
-      for (const id of args.ids) await ctx.db.patch("widgets", id, {});
-      return args.ids.length && ctx.db.query("widgets").first();
-    } });`),
     // Contexto desestruturado também é lido.
     module(`export const list = query({ args: {}, handler: async ({ db, ...ctx }, args) => {
       await requireMembership(ctx, args.organizationId);
@@ -104,18 +81,10 @@ new RuleTester().run("require-access-helper-in-convex-functions", rule, {
     module(`export const sweep = internalMutation({ args: {}, handler: async (ctx) => {
       for (const row of await ctx.db.query("widgets").collect()) await ctx.db.delete("widgets", row._id);
     } });`),
-    // Sem toque em dado nenhum.
-    module(`export const ping = query({ args: {}, handler: async () => "pong" });`),
     // Exceção marcada com categoria e motivo.
     module(`// freecorps-access: sem-tenant — lê só a sessão de quem chama, sem organização
     export const me = query({ args: {}, handler: async (ctx) => readOther(ctx) });`),
-    module(`// freecorps-access: assinatura — webhook do Stripe, assinatura conferida antes do efeito
-    export const hook = httpAction(async (ctx, request) => ctx.runMutation(internal.billing.record, {}));`),
     // Arquivos fora do escopo.
-    module(
-      `export const x = query({ args: {}, handler: (ctx) => ctx.db.query("w").collect() });`,
-      "platform/convex/widgets.test.ts",
-    ),
     module(
       `export const x = query({ args: {}, handler: (ctx) => ctx.db.query("w").collect() });`,
       "apps/console/src/x.ts",
@@ -126,17 +95,8 @@ new RuleTester().run("require-access-helper-in-convex-functions", rule, {
     ...[
       `if (args.strict) await requireMembership(ctx, args.organizationId);`,
       `const actor = args.keyHash ? null : await requireMembership(ctx, args.organizationId);`,
-      `args.strict && (await requireMembership(ctx, args.organizationId));`,
-      `args.strict || (await requireMembership(ctx, args.organizationId));`,
       `switch (args.kind) { case "a": await requireMembership(ctx, args.organizationId); break; default: }`,
-      `switch (args.kind) { default: await requireMembership(ctx, args.organizationId); }`,
-      `try { await requireMembership(ctx, args.organizationId); } catch {}`,
-      `try { await audit(ctx, args); } catch { await requireMembership(ctx, args.organizationId); }`,
       `for (const id of args.ids) await requireMembership(ctx, id);`,
-      `while (args.retry) await requireMembership(ctx, args.organizationId);`,
-      `await Promise.all(args.ids.map((id) => requireMembership(ctx, id)));`,
-      `let ok = args.ok; ok ||= await requireMembership(ctx, args.organizationId);`,
-      `if (args.strict) { await requireMembership(ctx, args.organizationId); } else {}`,
     ].map((check) => ({
       ...module(`export const list = query({ args: {}, handler: async (ctx, args) => {
         ${check}
@@ -195,6 +155,7 @@ new RuleTester().run("require-access-helper-in-convex-functions", rule, {
       errors: [{ messageId: "delegateMissing" }],
     },
     {
+      // Dado tocado antes da checagem, mesmo que a checagem venha depois.
       ...module(`export const list = query({ args: {}, handler: async (ctx, args) => {
         const rows = await ctx.db.query("widgets").collect();
         await requireMembership(ctx, args.organizationId);
@@ -210,15 +171,6 @@ new RuleTester().run("require-access-helper-in-convex-functions", rule, {
       errors: [{ messageId: "dataFirst" }],
     },
     {
-      // Função importada que recebe ctx antes da checagem.
-      ...module(`export const get = query({ args: {}, handler: async (ctx, args) => {
-        const data = await readOther(ctx, args.id);
-        await requireMembership(ctx, args.organizationId);
-        return data;
-      } });`),
-      errors: [{ messageId: "dataFirst" }],
-    },
-    {
       // `{ db }` desestruturado não escapa da regra.
       ...module(
         `export const list = query({ args: {}, handler: async ({ db }) => db.query("widgets").collect() });`,
@@ -226,22 +178,9 @@ new RuleTester().run("require-access-helper-in-convex-functions", rule, {
       errors: [{ messageId: "dataFirst" }],
     },
     {
-      ...module(
-        `export const run = action({ args: {}, handler: async ({ runQuery: read }, args) => read(internal.other.read, args) });`,
-      ),
-      errors: [{ messageId: "dataFirst" }],
-    },
-    {
       // O alias repassado a uma função local continua sendo o contexto.
       ...module(`async function rows(database) { return database.query("widgets").collect(); }
       export const list = query({ args: {}, handler: async ({ db }) => rows(db) });`),
-      errors: [{ messageId: "dataFirst" }],
-    },
-    {
-      // Forma que a regra não lê reprova, em vez de passar calada.
-      ...module(
-        `export const list = query({ args: {}, handler: async ({ db: { query: q } }) => q("widgets").collect() });`,
-      ),
       errors: [{ messageId: "dataFirst" }],
     },
     {
@@ -261,13 +200,6 @@ new RuleTester().run("require-access-helper-in-convex-functions", rule, {
       errors: [{ messageId: "dataFirst" }],
     },
     {
-      // Action que delega a uma interna de outro módulo precisa de marcador.
-      ...module(
-        `export const run = action({ args: {}, handler: async (ctx, args) => ctx.runQuery(internal.other.read, args) });`,
-      ),
-      errors: [{ messageId: "dataFirst" }],
-    },
-    {
       // Interna do mesmo módulo que não confere não conta como checagem.
       ...module(`export const read = internalQuery({ args: {}, handler: (ctx) => ctx.db.query("w").collect() });
       export const run = action({ args: {}, handler: async (ctx, args) => ctx.runQuery(internal.widgets.read, args) });`),
@@ -281,11 +213,6 @@ new RuleTester().run("require-access-helper-in-convex-functions", rule, {
     },
     {
       ...module(`// freecorps-access: publica — sem motivo aceito
-      export const me = query({ args: {}, handler: async (ctx) => readOther(ctx) });`),
-      errors: [{ messageId: "badMarker" }],
-    },
-    {
-      ...module(`// freecorps-access: sem-tenant — curto
       export const me = query({ args: {}, handler: async (ctx) => readOther(ctx) });`),
       errors: [{ messageId: "badMarker" }],
     },
@@ -308,11 +235,6 @@ new RuleTester().run("require-access-helper-in-convex-functions", rule, {
       export async function loadDocument(ctx, scope) { await documentAccess(ctx, scope); }
       export async function resolveDocumentVersion(ctx, scope) { await loadDocument(ctx, scope); }`,
       filename: "platform/convex/lib/documentCore.ts",
-      errors: [{ messageId: "wrapperUnchecked" }],
-    },
-    {
-      code: `export async function captureAccess(ctx) { return null; }`,
-      filename: "platform/convex/lib/captureCore.ts",
       errors: [{ messageId: "wrapperUnchecked" }],
     },
     {

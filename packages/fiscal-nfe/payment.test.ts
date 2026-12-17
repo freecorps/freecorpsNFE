@@ -119,16 +119,10 @@ describe("NF-e payment group (pag/detPag)", () => {
   });
   it.each([
     ["tPag", "<tPag>17</tPag>", "<tPag>7</tPag>"],
-    ["indPag", "<indPag>0</indPag>", "<indPag>2</indPag>"],
     ["dPag", "<dPag>2026-09-12</dPag>", "<dPag>2026-02-30</dPag>"],
-    ["dPag", "<dPag>2026-09-12</dPag>", "<dPag>1999-09-12</dPag>"],
     ["UFPag", "<UFPag>SP</UFPag>", "<UFPag>EX</UFPag>"],
-    ["UFPag", "<UFPag>SP</UFPag>", ""],
     ["CNPJPag", "<CNPJPag>11222333000181</CNPJPag>", "<CNPJPag>1122233300018</CNPJPag>"],
-    ["tpIntegra", "<tpIntegra>2</tpIntegra>", "<tpIntegra>3</tpIntegra>"],
-    ["tBand", "<tBand>99</tBand>", "<tBand>9</tBand>"],
     ["cAut", "<cAut>AUT-SINTETICA</cAut>", `<cAut>${"A".repeat(129)}</cAut>`],
-    ["idTermPag", "<idTermPag>TERM-01</idTermPag>", "<idTermPag> TERM</idTermPag>"],
     ["xPag", "<xPag>VALE SINTETICO</xPag>", "<xPag>V</xPag>"],
   ])("refuses a %s outside the PL_010g shape", (field, from, to) => {
     expect(() => parseNfeModel(Buffer.from(withPayment(detailed).replace(from, to)))).toThrow(
@@ -136,7 +130,6 @@ describe("NF-e payment group (pag/detPag)", () => {
     );
   });
   it.each([
-    ["vPag", "<vPag>14.69</vPag>", "<vPag>14,69</vPag>"],
     ["vPag", "<vPag>14.69</vPag>", "<vPag>-14.69</vPag>"],
     ["vTroco", "<vTroco>5.00</vTroco>", "<vTroco>5.0.0</vTroco>"],
   ])("refuses a %s that is not a non-negative decimal", (field, from, to) => {

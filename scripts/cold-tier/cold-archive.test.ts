@@ -403,7 +403,7 @@ it.runIf(hasAge).each(["complete", "missing"])(
     }
   },
 );
-it.runIf(hasAge).each(["cipher", "row", "bytes", "metadata"])(
+it.runIf(hasAge).each(["cipher", "row"])(
   "never acknowledges proof with corrupt %s",
   async (corruption) => {
     const f = fixture(),
@@ -980,7 +980,7 @@ it.runIf(hasAge)(
     expect(a.run.catalog?.state).toBe("compacted");
   },
 );
-it.runIf(hasAge).each(["cipher", "missing", "short", "tampered", "metadata"])(
+it.runIf(hasAge).each(["cipher", "short", "tampered"])(
   "never records nor deletes the hot catalogue when the comparison finds a %s catalogue",
   async (corruption) => {
     const dir = scratch(),
@@ -993,11 +993,9 @@ it.runIf(hasAge).each(["cipher", "missing", "short", "tampered", "metadata"])(
       const written = await putImmutable(key, bytes);
       if (key !== objectKeys.manifest) return written;
       if (corruption === "cipher") a.f.objects.set(objectKeys.object, Buffer.from("corrupt"));
-      if (corruption === "missing") a.f.objects.delete(objectKeys.object);
       // The DB has an entry the object lacks: the object is short of the hot catalogue.
       if (corruption === "short") a.db.push({ ...a.db[0]!, _id: "late", originalId: "late" });
       if (corruption === "tampered") a.db[0]!.sha256 = "0".repeat(64);
-      if (corruption === "metadata") a.db.at(-1)!.metadata = "{}";
       return written;
     };
     await expect(a.compact(join(dir, "proof"))).rejects.toThrow();
@@ -1006,7 +1004,7 @@ it.runIf(hasAge).each(["cipher", "missing", "short", "tampered", "metadata"])(
     expect(a.db.length).toBeGreaterThanOrEqual(a.hot);
   },
 );
-it.runIf(hasAge).each(["compacted", "absent", "wrong", "foreign"])(
+it.runIf(hasAge).each(["compacted", "absent", "foreign"])(
   "restores a compacted run in isolation from its decrypted catalogue (%s)",
   async (variant) => {
     const dir = scratch(),

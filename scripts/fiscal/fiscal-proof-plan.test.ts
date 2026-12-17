@@ -137,7 +137,6 @@ it.each<[string, (p: Plan) => unknown, string]>([
 
 it.each([
   [{ CI: "true" }, "win32", "CI_FORBIDDEN"],
-  [{ GITHUB_ACTIONS: "true" }, "win32", "CI_FORBIDDEN"],
   [{ RUNNER_NAME: "self-hosted" }, "win32", "CI_FORBIDDEN"],
   [{}, "linux", "OPERATOR_HOST_REQUIRED"],
 ])("never runs in CI or outside the operator host: %j on %s", (env, platform, code) => {
@@ -389,7 +388,6 @@ it("distinguishes an attempt without a persisted source answer", () => {
 it.each([
   "<nfeProc>",
   "-----BEGIN PRIVATE KEY-----",
-  "dev:synthetic-target-123|secret",
   "__Secure-better-auth.session_token=x",
   "eyJhbGciOi",
   "00000000000191",

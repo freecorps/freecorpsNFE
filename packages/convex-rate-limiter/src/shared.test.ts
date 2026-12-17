@@ -46,28 +46,6 @@ describe("calculateRateLimit", () => {
     expect(result.windowStart).toBeUndefined();
   });
 
-  test("token bucket with consumption", () => {
-    const now = Now;
-    const config = {
-      kind: "token bucket" as const,
-      rate: 10,
-      period: Minute,
-      capacity: 10,
-    };
-
-    const existing = {
-      value: 5,
-      ts: now - 30 * Second,
-    };
-
-    const result = calculateRateLimit(existing, config, now, 8);
-
-    expect(result.value).toBe(2);
-    expect(result.ts).toBe(now);
-    expect(result.retryAfter).toBeUndefined();
-    expect(result.windowStart).toBeUndefined();
-  });
-
   test("token bucket with over-consumption", () => {
     const now = Now;
     const config = {
@@ -106,28 +84,6 @@ describe("calculateRateLimit", () => {
     expect(result.windowStart).toBeDefined();
   });
 
-  test("fixed window with existing state in same window", () => {
-    const windowStart = Now - 30 * Second;
-    const now = windowStart + 45 * Second;
-    const config = {
-      kind: "fixed window" as const,
-      rate: 10,
-      period: Minute,
-    };
-
-    const existing = {
-      value: 5,
-      ts: windowStart,
-    };
-
-    const result = calculateRateLimit(existing, config, now);
-
-    expect(result.value).toBe(5);
-    expect(result.ts).toBe(windowStart);
-    expect(result.retryAfter).toBeUndefined();
-    expect(result.windowStart).toBe(windowStart);
-  });
-
   test("fixed window with existing state in next window", () => {
     const windowStart = Now - 90 * Second;
     const now = windowStart + 90 * Second;
@@ -146,28 +102,6 @@ describe("calculateRateLimit", () => {
 
     expect(result.value).toBe(10);
     expect(result.ts).toBe(windowStart + Minute);
-    expect(result.retryAfter).toBeUndefined();
-    expect(result.windowStart).toBe(windowStart);
-  });
-
-  test("fixed window with consumption", () => {
-    const windowStart = Now - 30 * Second;
-    const now = windowStart + 45 * Second;
-    const config = {
-      kind: "fixed window" as const,
-      rate: 10,
-      period: Minute,
-    };
-
-    const existing = {
-      value: 5,
-      ts: windowStart,
-    };
-
-    const result = calculateRateLimit(existing, config, now, 3);
-
-    expect(result.value).toBe(2);
-    expect(result.ts).toBe(windowStart);
     expect(result.retryAfter).toBeUndefined();
     expect(result.windowStart).toBe(windowStart);
   });

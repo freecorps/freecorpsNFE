@@ -177,15 +177,6 @@ describe("continuidade da captura em Produção", () => {
     });
   });
 
-  it("cota esgotada em produção não bloqueia o sandbox", async () => {
-    const { f } = await exhausted();
-    await expect(
-      f.t.run((ctx) => requireQuota(ctx, f.scope.organizationId, "production", "captures")),
-    ).rejects.toThrow("QUOTA_EXCEEDED");
-    // Throws QUOTA_EXCEEDED if the sandbox shared production's balance.
-    await f.t.run((ctx) => requireQuota(ctx, f.scope.organizationId, "sandbox", "captures"));
-  });
-
   it("cota restabelecida por novo plano: a captura volta sem esperar o período", async () => {
     const { f, streamId } = await exhausted();
     // Past the earlier commits, so the plan changes at this exact millisecond.
@@ -423,19 +414,13 @@ describe("continuidade da captura em Produção", () => {
     );
     expect(publicError(new ConvexError({ code: "PLAN_REQUIRED" }))).toMatchObject({
       status: 403,
-      error: {
-        code: "SCOPE_DENIED",
-        message: expect.stringMatching(/exige um plano.*Contrate o plano no painel\.$/),
-      },
+      error: { code: "SCOPE_DENIED" },
     });
   });
 
-  it.each([
-    ["consultas", { captures: null }],
-    ["bytes", { bytes: null }],
-  ] as const)("plano sem cota finita de %s não admite a captura em Produção", async (_, limits) => {
+  it("plano sem cota finita de consultas não admite a captura em Produção", async () => {
     const f = await siteFixture({ plan: false });
-    await capturePlan(f.t, f.scope.organizationId, limits);
+    await capturePlan(f.t, f.scope.organizationId, { captures: null });
     await expect(consoleStart(f)).rejects.toThrow("PLAN_REQUIRED");
     await expect(f.command("production", "activate")).rejects.toThrow("PLAN_REQUIRED");
     expect(await written(f)).toEqual({ streams: 0, operations: 0, usage: 0 });

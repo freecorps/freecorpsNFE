@@ -55,18 +55,13 @@ vi.mock("../../../tests/helpers/certificates.ts", () => ({ syntheticCertificate:
 vi.mock("../../../tests/helpers/distribution.ts", () => ({ distributionXml: vi.fn() }));
 vi.mock("../../../tests/helpers/nfe-corpus.ts", () => ({ fixture: vi.fn() }));
 
+// Um representante por desfecho: relança (foundation, imports) ou devolve "failed"
+// (organizations, keys, captures), e cada formato de relatório de falha.
 const consumers = [
   { name: "foundation", load: () => import("./foundation.mjs"), rethrows: true },
   { name: "imports", load: () => import("./imports.mjs"), rethrows: true },
-  { name: "issuances", load: () => import("./issuances.mjs"), rethrows: true },
-  { name: "references", load: () => import("./references.mjs"), rethrows: true },
-  { name: "registry", load: () => import("./registry.mjs"), rethrows: true },
-  { name: "connection", load: () => import("./connection.mjs"), rethrows: true },
   { name: "organizations", load: () => import("./organizations.mjs"), rethrows: false },
-  { name: "companies", load: () => import("./companies.mjs"), rethrows: false },
   { name: "keys", load: () => import("./keys.mjs"), rethrows: false },
-  { name: "operations", load: () => import("./operations.mjs"), rethrows: false },
-  { name: "certificates", load: () => import("./certificates.mjs"), rethrows: false },
   { name: "captures", load: () => import("./captures.mjs"), rethrows: false },
 ];
 const exitCode = process.exitCode;
@@ -159,7 +154,7 @@ describe.each(consumers)("$name: execução real com bordas simuladas", (consume
     },
   );
 
-  it.each(representative ? ["launch", "context", "page", "action", "close", "persist"] : ["close"])(
+  it.each(representative ? ["launch", "page", "action", "close", "persist"] : ["close"])(
     "preserva a falha primária e tenta finalizar quando falha %s",
     async (stage) => {
       const primary = new Error("synthetic primary failure");

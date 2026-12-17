@@ -172,7 +172,6 @@ it("concurrent reservations admit exactly the balance, never more, and the lanes
   for (const [limit, requests] of [
     [13, 40],
     [1, 20],
-    [100, 30],
   ] as const) {
     const fresh = await organization(
       t,

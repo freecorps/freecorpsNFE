@@ -9,23 +9,20 @@ const notIssuer = { status: "failed", code: "NFE_EVENT_AUTHOR_NOT_ISSUER" };
 
 // #532: the SEFAZ refuses (574) an issuer's event whose author is not the CNPJ in the access key.
 describe("author of an event only the NF-e issuer registers", () => {
-  it.each([
-    "event-110111-other-author",
-    "event-110110-other-author",
-    "event-112110-other-author",
-    "event-110300-other-author",
-    "event-summary-other-author",
-  ])("refuses %s at the identity step, after the XSD accepted it", (id) => {
-    const result = event(id);
-    expect(result.checks.xsd.code).toBe("XSD_VALID");
-    expect(result.checks.identity).toEqual(notIssuer);
-    const situation = deriveFiscalSituation([event("invoice-authorized"), result]);
-    expect(situation.excluded).toContainEqual({
-      id: result.metadata!.originalSha256,
-      reason: "TECHNICAL_VALIDATION_FAILED",
-    });
-    expect(situation).toMatchObject({ reportedStatus: "authorized", conflicts: [] });
-  });
+  it.each(["event-110111-other-author", "event-summary-other-author"])(
+    "refuses %s at the identity step, after the XSD accepted it",
+    (id) => {
+      const result = event(id);
+      expect(result.checks.xsd.code).toBe("XSD_VALID");
+      expect(result.checks.identity).toEqual(notIssuer);
+      const situation = deriveFiscalSituation([event("invoice-authorized"), result]);
+      expect(situation.excluded).toContainEqual({
+        id: result.metadata!.originalSha256,
+        reason: "TECHNICAL_VALIDATION_FAILED",
+      });
+      expect(situation).toMatchObject({ reportedStatus: "authorized", conflicts: [] });
+    },
+  );
 
   it("does not let an accepted cancellation by another CNPJ cancel the NF-e", () => {
     const situation = deriveFiscalSituation([

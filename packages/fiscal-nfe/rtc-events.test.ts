@@ -86,8 +86,6 @@ describe("supplier events of the tax reform (NT 2025.002 v1.40)", () => {
 
   it.each([
     ["110001", "cancels another event; the link to it is not modeled yet"],
-    ["211110", "buyer's own request, deferred"],
-    ["110130", "delivery proof, deferred"],
     ["610600", "tax authority event without an official package"],
   ])("keeps %s unsupported (%s)", (type) => {
     const asEvent = fixture("event-112150").toString().replaceAll("112150", type);

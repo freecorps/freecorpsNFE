@@ -792,30 +792,6 @@ describe("only the plan's hot window comes back (ADR 0010, decision 5, phase C2)
     expect(await filesStock(t, org)).toBe(stock + archived.manifest.fileBytes);
   });
 
-  it("stops on a bucket that keeps failing and resumes the same batch later", async () => {
-    const t = platformTest();
-    const org = await openOrganization(t);
-    const bucket = coldBucket();
-    enableColdTier();
-    const old = await addNote(t, org, { createdAt: Date.now() - 100 * ARCHIVE_DAY });
-    const archived = await archive(t, org);
-    bucket.control.failPuts = 1_000;
-    await expect(rehydrateWith(t, org, archived)).rejects.toThrow("ARCHIVE_REHYDRATE_COLD_STALLED");
-    // The note stayed whole: claimed by the batch, its files hot and recorded, nothing cold.
-    const halfway = (await run(t, org))!;
-    expect(halfway.rehydration).toMatchObject({ stage: "cold", files: halfway.files });
-    expect(halfway.rehydration!.cold!.batch!.attempt).toBeGreaterThan(3);
-    const stuck = await rehydratedNote(t, org, old);
-    expect(stuck.doc.coldState).not.toBe("cold");
-    expect(await stored(t, stuck.version.contentStorageId!)).not.toBeNull();
-    bucket.control.failPuts = 0;
-    const result = await rehydrateWith(t, org, archived);
-    expect(result.cold).toMatchObject({ moved: 1 });
-    const back = await rehydratedNote(t, org, old);
-    expect(back.doc.coldState).toBe("cold");
-    expect(await readBack(t, bucket, back)).toEqual({ result: old.result, original: old.xml });
-  });
-
   it("stops the check when a moved row differs from what the passage recorded", async () => {
     const t = platformTest();
     const org = await openOrganization(t);

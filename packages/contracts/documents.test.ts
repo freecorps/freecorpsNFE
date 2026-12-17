@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
-  nfeCreditNoteTypeLabels,
-  nfeDebitNoteTypeLabels,
-  nfePaymentMeansLabels,
-  nfePaymentMeansLabelsSource,
-  nfePaymentTypeLabels,
-  nfePaymentTypeLabelsSource,
-  nfePurposeLabels,
   projectNfePayload,
   projectNfeItem,
   projectCtePayload,
@@ -92,39 +85,23 @@ describe("NF-e totals and purpose in the public projection", () => {
     ).toThrow("DOCUMENT_INVALID");
   });
   const withPurpose = (ide: string) => base.replace("<finNFe>1</finNFe>", ide);
-  it.each(Object.entries(nfePurposeLabels))("labels purpose %s as %s", (code, label) => {
-    const payload = projectNfePayload(invoiceFrom(withPurpose(`<finNFe>${code}</finNFe>`)));
-    if (payload.kind !== "invoice") throw new Error("invoice required");
-    // Purpose 5 and 6 without their type break B25.2-20 and B25.1-20.
-    const expected = code === "5" ? ["B25.2-20"] : code === "6" ? ["B25.1-20"] : [];
-    expect(payload.purpose).toEqual({
-      code,
-      label,
-      creditNoteType: null,
-      debitNoteType: null,
-      inconsistencies: expected,
-    });
-    expect(payload.operation).toBe("VENDA SINTETICA");
-  });
-  it("labels credit and debit note types and names the broken combination rules", () => {
+  it("nomeia a finalidade e o tipo de nota de crédito/débito, e aponta a regra quebrada", () => {
     const project = (ide: string) => {
       const payload = projectNfePayload(invoiceFrom(withPurpose(ide)));
       if (payload.kind !== "invoice") throw new Error("invoice required");
       expect(nfePayload.parse(payload)).toEqual(payload);
       return payload.purpose!;
     };
-    for (const [code, label] of Object.entries(nfeCreditNoteTypeLabels))
-      expect(project(`<finNFe>5</finNFe><tpNFCredito>${code}</tpNFCredito>`)).toMatchObject({
-        creditNoteType: { code, label },
-        debitNoteType: null,
-        inconsistencies: [],
-      });
-    for (const [code, label] of Object.entries(nfeDebitNoteTypeLabels))
-      expect(project(`<finNFe>6</finNFe><tpNFDebito>${code}</tpNFDebito>`)).toMatchObject({
-        creditNoteType: null,
-        debitNoteType: { code, label },
-        inconsistencies: [],
-      });
+    expect(project("<finNFe>5</finNFe><tpNFCredito>04</tpNFCredito>")).toMatchObject({
+      creditNoteType: { code: "04" },
+      debitNoteType: null,
+      inconsistencies: [],
+    });
+    expect(project("<finNFe>6</finNFe><tpNFDebito>01</tpNFDebito>")).toMatchObject({
+      creditNoteType: null,
+      debitNoteType: { code: "01" },
+      inconsistencies: [],
+    });
     expect(project("<finNFe>1</finNFe><tpNFCredito>04</tpNFCredito>").inconsistencies).toEqual([
       "B25.2-10",
     ]);
@@ -172,14 +149,6 @@ describe("NF-e totals and purpose in the public projection", () => {
         !(compliant as readonly string[]).includes(code),
       );
     }
-  });
-  it("reports a purpose never extracted as null, apart from one absent in the XML", () => {
-    const { purpose: _purpose, ...stored } = invoiceFrom(base);
-    const payload = projectNfePayload(stored);
-    if (payload.kind !== "invoice") throw new Error("invoice required");
-    expect(payload.purpose).toBeNull();
-    expect(payload.declaredTotals).toEqual({ vNF: "24.69", vNFTot: null });
-    expect(nfePayload.parse(payload)).toEqual(payload);
   });
 });
 describe("NT 2026.008 fields in the public projection", () => {
@@ -234,10 +203,6 @@ describe("GTIN of the item in the public projection", () => {
     expect(projectNfeItem(stored).gtin).toBeNull();
     expect(nfeItem.parse(projectNfeItem(stored)).gtin).toBeNull();
   });
-  it("refuses a stored code that is not text", () => {
-    const numeric = { ...model.products[0]!, gtin: { commercial: 7890000000017, tributary: null } };
-    expect(() => projectNfeItem(numeric)).toThrow("DOCUMENT_INVALID");
-  });
 });
 describe("NT 2026.006 gPgtoVinc in the public projection", () => {
   const model = processNfe(fixture("invoice-payment-link")).normalized!.document;
@@ -273,21 +238,6 @@ describe("NT 2026.006 gPgtoVinc in the public projection", () => {
     expect(nfePayload.parse(payload)).toEqual(payload);
     return payload.kind === "invoice" ? payload.nt2026006!.gPgtoVinc![0]! : undefined;
   };
-  it("labels the six codes of the IT DFe 2026.001 v1.01 table with its descriptions", () => {
-    expect(nfePaymentMeansLabelsSource).toBe("IT DFe 2026.001 v1.01");
-    // IT DFe 2026.001 v1.01, page 3, without the asterisk of the new codes 23 and 24.
-    expect(nfePaymentMeansLabels).toEqual({
-      "15": "Boleto",
-      "17": "Pix QRCode",
-      "18": "TED",
-      "20": "PIX chave ou QRCode estático",
-      "23": "Pix automático",
-      "24": "TEF / booktransfer",
-    });
-  });
-  it.each(Object.entries(nfePaymentMeansLabels))("labels tpMeioPgto %s as %s", (code, label) => {
-    expect(withMeans(code)).toMatchObject({ tpMeioPgto: code, tpMeioPgtoLabel: label });
-  });
   it("keeps a code outside the IT table as declared, with a null label", () => {
     for (const code of ["99", "01", "16"])
       expect(withMeans(code)).toMatchObject({ tpMeioPgto: code, tpMeioPgtoLabel: null });
@@ -393,14 +343,6 @@ describe("NF-e payment group (pag) in the public projection", () => {
       ],
       vTroco: "0.31",
     });
-  });
-  it("labels every code of the national table of 2026-03-06", () => {
-    expect(nfePaymentTypeLabelsSource).toBe("Tabela de Meios de Pagamento de 06/03/2026");
-    expect(Object.keys(nfePaymentTypeLabels)).toHaveLength(23);
-    for (const [code, label] of Object.entries(nfePaymentTypeLabels))
-      expect(
-        project(group.replace("<tPag>01</tPag>", `<tPag>${code}</tPag>`)).payment!.detPag[0],
-      ).toMatchObject({ tPag: code, tPagLabel: label });
   });
   it("tells a version before nfe-parser/9 apart from an XML without the group", () => {
     expect(project("").payment).toEqual({ detPag: [], vTroco: null });

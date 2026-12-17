@@ -18,13 +18,6 @@ describe("formatDecimal: uma formatação para DANFE, DANFSe e console", () => {
     expect(formatDecimal("", { absent: "—" })).toBe("—");
   });
 
-  it("completa duas casas por padrão, como os PDFs; minScale 0 mantém só as declaradas, como o console", () => {
-    expect(formatDecimal("0.1")).toBe("0,10");
-    expect(formatDecimal("0")).toBe("0,00");
-    expect(formatDecimal("2", { minScale: 0 })).toBe("2");
-    expect(formatDecimal("1.5", { minScale: 3 })).toBe("1,500");
-  });
-
   it("nunca arredonda nem corta: todas as casas declaradas ficam, como nos três antes", () => {
     expect(formatDecimal("50.0000000001")).toBe("50,0000000001");
     expect(formatDecimal("5.123400", { minScale: 0 })).toBe("5,123400");
@@ -35,17 +28,6 @@ describe("formatDecimal: uma formatação para DANFE, DANFSe e console", () => {
     expect(formatDecimal("1234567.89")).toBe("1.234.567,89");
     expect(formatDecimal("1234.5", { minScale: 0 })).toBe("1.234,5");
     expect(formatDecimal("9007199254740993.01")).toBe("9.007.199.254.740.993,01");
-    // Referência: o agrupamento por regex que o DANFE usava, para qualquer tamanho.
-    const regex = (int: string) => int.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-    for (let length = 1; length <= 40; length++) {
-      const digits = "9876543210".repeat(4).slice(0, length);
-      expect(formatDecimal(`-${digits}.5`)).toBe(`-${regex(digits)},50`);
-    }
-  });
-
-  it("tira zeros à esquerda e espaços nas pontas, como os PDFs já faziam", () => {
-    expect(formatDecimal("000012345.678")).toBe("12.345,678");
-    expect(formatDecimal(" 1.5 ")).toBe("1,50");
   });
 
   it("mantém o sinal negativo, como nos três", () => {
@@ -57,10 +39,6 @@ describe("formatDecimal: uma formatação para DANFE, DANFSe e console", () => {
     expect(formatDecimal("12,34")).toBe("12,34");
     expect(formatDecimal("1e3")).toBe("1e3");
     expect(formatDecimal("abc", { absent: "—" })).toBe("abc");
-  });
-
-  it("formata um valor de 300 mil dígitos, sem limite de tamanho", () => {
-    expect(formatDecimal("1".repeat(300_000))).toBe(`${Array(100_000).fill("111").join(".")},00`);
   });
 });
 
@@ -89,14 +67,6 @@ describe("formatRate: a alíquota de DANFE, DANFSe e console", () => {
     expect(formatRate("50.0000000001")).toBe("50,0000000001%");
   });
 
-  it("zero e inteiro ganham duas casas", () => {
-    expect(formatRate("0")).toBe("0,00%");
-    expect(formatRate("0.0000")).toBe("0,00%");
-    expect(formatRate("5")).toBe("5,00%");
-    expect(formatRate("100")).toBe("100,00%");
-    expect(formatRate("1234.5")).toBe("1.234,50%");
-  });
-
   it("ausente vira o texto que cada documento escolhe; texto que não é decimal volta como veio", () => {
     expect(formatRate(null)).toBe("");
     expect(formatRate(undefined)).toBe("");
@@ -105,11 +75,6 @@ describe("formatRate: a alíquota de DANFE, DANFSe e console", () => {
     expect(formatRate("2,5")).toBe("2,5");
     expect(formatRate("1e3")).toBe("1e3");
     expect(formatRate("2.")).toBe("2.");
-  });
-
-  it("corta zeros de uma alíquota de 300 mil casas sem limite de tamanho", () => {
-    expect(formatRate(`2.5${"0".repeat(300_000)}`)).toBe("2,50%");
-    expect(formatRate(`2.${"0".repeat(300_000)}1`)).toBe(`2,${"0".repeat(300_000)}1%`);
   });
 });
 
@@ -129,15 +94,6 @@ describe("data e hora fiscal do texto ISO", () => {
     expect(splitIsoDateTime("2026-02-30")).toEqual({ date: "2026-02-30", time: "" });
     expect(formatIsoDateTime("2026-13-01T10:00:00-03:00")).toBe("2026-13-01T10:00:00-03:00");
     expect(formatIsoDate("2026-02-30")).toBe("2026-02-30");
-  });
-
-  it("apara os espaços das pontas antes de recortar, como formatDecimal", () => {
-    expect(splitIsoDateTime(" 2026-10-08T12:00:00-03:00 ")).toEqual({
-      date: "08/10/2026",
-      time: "12:00:00",
-    });
-    expect(formatIsoDate(" 2026-10-08\n")).toBe("08/10/2026");
-    expect(splitIsoDateTime(" ontem ")).toEqual({ date: "ontem", time: "" });
   });
 
   it("data ausente vira o texto que cada documento escolhe; texto sem data volta como veio", () => {

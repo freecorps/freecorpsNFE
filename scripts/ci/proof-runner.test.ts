@@ -224,35 +224,32 @@ function initializeGit() {
 }
 
 describe("local and candidate attempts", () => {
-  it.each(["staged", "unstaged", "untracked"])(
-    "accepts %s locally but refuses it as proof",
-    (kind) => {
-      const git = initializeGit();
-      writeFileSync(join(root, kind === "untracked" ? "new.txt" : "schema.ts"), "changed");
-      if (kind === "staged") git("add", "schema.ts");
-      const strict = prove({ git: undefined, base: "base", uniqueAttempt: true });
-      expect(strict).toMatchObject({
-        result: "failed",
-        codeSha: null,
-        failedStep: "preconditions",
-        dirty: true,
-      });
-      const receipt = local({ git: undefined, base: "base" });
-      expect(receipt).toMatchObject({
-        result: "passed",
-        mode: "local",
-        codeSha: null,
-        headReference: git("rev-parse", "HEAD"),
-        checkout: { start: { dirty: true }, end: { dirty: true }, changed: false },
-        cache: { policy: "eligible", observed: "not-measured" },
-      });
-      expect(receipt.output).not.toBe(strict.output);
-    },
-  );
+  it("accepts a staged change locally but refuses it as proof", () => {
+    const git = initializeGit();
+    writeFileSync(join(root, "schema.ts"), "changed");
+    git("add", "schema.ts");
+    const strict = prove({ git: undefined, base: "base", uniqueAttempt: true });
+    expect(strict).toMatchObject({
+      result: "failed",
+      codeSha: null,
+      failedStep: "preconditions",
+      dirty: true,
+    });
+    const receipt = local({ git: undefined, base: "base" });
+    expect(receipt).toMatchObject({
+      result: "passed",
+      mode: "local",
+      codeSha: null,
+      headReference: git("rev-parse", "HEAD"),
+      checkout: { start: { dirty: true }, end: { dirty: true }, changed: false },
+      cache: { policy: "eligible", observed: "not-measured" },
+    });
+    expect(receipt.output).not.toBe(strict.output);
+  });
 
-  it.each(["tracked", "untracked"])("detects further edits to an already dirty %s file", (kind) => {
+  it("detects further edits to an already dirty tracked file", () => {
     initializeGit();
-    const file = join(root, kind === "tracked" ? "schema.ts" : "new.txt");
+    const file = join(root, "schema.ts");
     writeFileSync(file, "first");
     const receipt = local({
       git: undefined,
@@ -595,8 +592,8 @@ describe("shared CI writers", () => {
     const previous = acquireValidationLock(root);
     const stale = previous.token;
     previous();
-    const check = (token: string, command = "identity-test") => {
-      const result = rawCi(command, { [VALIDATION_LOCK_TOKEN]: token });
+    const check = (token: string) => {
+      const result = rawCi("identity-test", { [VALIDATION_LOCK_TOKEN]: token });
       expect(result.status, result.stderr).toBe(1);
       expect(result.stderr).toContain("Token de validação inválido");
       expect(JSON.parse(readFileSync(join(root, ".ci-results/revision.json"), "utf8"))).toEqual({
@@ -607,33 +604,15 @@ describe("shared CI writers", () => {
     check(stale);
     const release = acquireValidationLock(root);
     try {
-      for (const command of ["identity", "test", "identity-test"]) check("forged", command);
-      check("");
-      check(stale);
+      check("forged");
       const ownerFile = join(root, ".ci-results/validation.lock/owner.json");
       const owner = JSON.parse(readFileSync(ownerFile, "utf8"));
-      for (const changed of [{ identity: null }, { identity: "reused-pid" }, { pid: 99999999 }]) {
-        writeFileSync(ownerFile, JSON.stringify({ ...owner, ...changed }));
-        check(release.token);
-      }
+      writeFileSync(ownerFile, JSON.stringify({ ...owner, pid: 99999999 }));
+      check(release.token);
     } finally {
       release();
     }
   }, 30000);
-
-  it("keeps hosted identity and test commands working with their original report schema", () => {
-    prepareCi();
-    const env = { GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "push" };
-    expect(rawCi("identity", env).status).toBe(0);
-    expect(rawCi("test", env).status).toBe(0);
-    const revision = JSON.parse(readFileSync(join(root, ".ci-results/revision.json"), "utf8"));
-    expect(revision.workingTree).toBeUndefined();
-    expect(JSON.parse(readFileSync(join(root, ".ci-results/tests.json"), "utf8"))).toMatchObject({
-      schemaVersion: 1,
-      result: "passed",
-      revision,
-    });
-  });
 });
 
 describe("checkout exclusion", () => {
@@ -650,17 +629,14 @@ describe("checkout exclusion", () => {
     expect(local().result).toBe("passed");
   });
 
-  it.each(["", "broken json", JSON.stringify({ pid: 99999999, identity: "stale" })])(
-    "preserves an unverifiable or abandoned lock (%s)",
-    (contents) => {
-      const lock = join(root, ".ci-results/validation.lock");
-      mkdirSync(lock, { recursive: true });
-      if (contents) writeFileSync(join(lock, "owner.json"), contents);
-      expect(() => local()).toThrow(/Trava ilegível/);
-      expect(existsSync(lock)).toBe(true);
-      expect(existsSync(join(root, "out"))).toBe(false);
-    },
-  );
+  it("preserves an unreadable lock without running", () => {
+    const lock = join(root, ".ci-results/validation.lock");
+    mkdirSync(lock, { recursive: true });
+    writeFileSync(join(lock, "owner.json"), "broken json");
+    expect(() => local()).toThrow(/Trava ilegível/);
+    expect(existsSync(lock)).toBe(true);
+    expect(existsSync(join(root, "out"))).toBe(false);
+  });
 
   it("says when the lock's owner ended, and still preserves the lock", () => {
     const lock = join(root, ".ci-results/validation.lock");

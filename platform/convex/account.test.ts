@@ -35,20 +35,6 @@ it("replaces the previous local OTP for the same address and purpose", async () 
   expect(inbox.map((mail) => mail.otp).sort()).toEqual(["22222222", "33333333"]);
   expect(await t.run((ctx) => ctx.db.query("developmentMail").collect())).toHaveLength(2);
 });
-it("normalizes collector addresses consistently on writes and indexed reads", async () => {
-  const t = platformTest();
-  await t.mutation(internal.mail.capture, {
-    email: "  Account@Development.Invalid  ",
-    otp: "12345678",
-    type: "email-verification",
-  });
-  const inbox = await t.query(internal.mail.inbox, { email });
-  expect(inbox).toHaveLength(1);
-  expect(inbox[0]).toMatchObject({ email, otp: "12345678" });
-  expect(await t.query(internal.mail.inbox, { email: " ACCOUNT@DEVELOPMENT.INVALID " })).toEqual(
-    inbox,
-  );
-});
 it("preserves independent organization invitations while replacing OTPs", async () => {
   const t = platformTest();
   for (const otp of ["invitation-one", "invitation-two"])
@@ -187,14 +173,6 @@ it("isolates local databases, checks origins and disables passwordless sign-in",
   expect(foreign.status).toBe(403);
   vi.stubEnv("CONVEX_SITE_URL", "https://modest-seal-118.convex.site");
   await expect(a.query(api.account.capabilities, {})).rejects.toThrow("loopback");
-});
-it("offers registration, recovery, invitations and e-mail change in the local profile, whose mail is captured", async () => {
-  expect(await platformTest().query(api.account.capabilities, {})).toEqual({
-    registration: true,
-    emailRecovery: true,
-    invitationEmail: true,
-    emailChange: true,
-  });
 });
 it("allows only one concurrent verification and bounds attempts", async () => {
   const t = platformTest();

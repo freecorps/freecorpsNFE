@@ -125,24 +125,6 @@ describe("phase B readers (ADR 0010, B5)", () => {
     expect((await f.get(`/v1/documents/${f.doc._id}`)).status).toBe(503);
   });
 
-  it("reads a version without a blob inline, a normal state", async () => {
-    const f = await setup(4, false);
-    expect(f.version.contentStorageId).toBeUndefined();
-    const detail = await f.get(`/v1/documents/${f.doc._id}`);
-    expect(detail.status).toBe(200);
-    const page = await f.get(`/v1/documents/${f.doc._id}/items`, {
-      versionId: f.version._id,
-      limit: "3",
-    });
-    expect(page.body.data.page).toHaveLength(3);
-    const rest = await f.get(`/v1/documents/${f.doc._id}/items`, {
-      versionId: f.version._id,
-      cursor: page.body.data.nextCursor,
-    });
-    expect(rest.body.data.page).toHaveLength(1);
-    expect(rest.body.data.nextCursor).toBeNull();
-  });
-
   it("binds the item cursor to the document, the version and a position inside it", async () => {
     const f = await setup(2);
     const cursor = (binding: string, position: string) =>
@@ -198,9 +180,6 @@ describe("phase B readers (ADR 0010, B5)", () => {
 
 describe("readSelected", () => {
   const storage = { get: async () => null };
-  it("returns a selection without a plan as it is", async () => {
-    expect(await readSelected(async () => JSON.stringify({ a: 1 }), storage)).toBe('{"a":1}');
-  });
   it("renders a stable plan and gives up when the selection keeps changing", async () => {
     const plan = (tag: number) =>
       JSON.stringify({

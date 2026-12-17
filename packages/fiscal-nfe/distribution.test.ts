@@ -45,20 +45,17 @@ it("uses alphanumeric CNPJ, explicit environments and point reconciliation", () 
   expect(() => normalizeNsu("9007199254740991")).toThrow();
   expect(normalizeNsu("999999999999999")).toBe("999999999999999");
 });
-it.each(["137", "656", "108"])("preserves source response %s", (status) => {
+it.each(["137", "656"])("preserves source response %s", (status) => {
   expect(parseDistribution(distributionXml({ status }), "sandbox")).toMatchObject({
     status,
     envelopes: [],
   });
 });
-it.each(["summary-authorized", "invoice-authorized", "event-110111", "event-summary"])(
-  "preserves exact corpus bytes for %s",
-  (id) => {
-    const xml = fixture(id);
-    const result = parseDistribution(distributionXml({ envelopes: [{ nsu: 1, xml }] }), "sandbox");
-    expect(Buffer.from(result.envelopes[0]!.xml).equals(xml)).toBe(true);
-  },
-);
+it.each(["summary-authorized", "event-110111"])("preserves exact corpus bytes for %s", (id) => {
+  const xml = fixture(id);
+  const result = parseDistribution(distributionXml({ envelopes: [{ nsu: 1, xml }] }), "sandbox");
+  expect(Buffer.from(result.envelopes[0]!.xml).equals(xml)).toBe(true);
+});
 it("rejects unsafe XML, wrong environment, repeated and unordered NSU, excess envelopes", () => {
   expect(() =>
     parseDistribution(

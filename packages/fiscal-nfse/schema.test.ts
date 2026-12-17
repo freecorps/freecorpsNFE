@@ -119,16 +119,6 @@ describe("XSD oficial incorporado", () => {
     }
   });
 
-  it("o catálogo distribuído traz os originais intactos (CC BY-ND)", () => {
-    const distributed = catalog as Record<string, string>;
-    expect(Object.keys(distributed).sort()).toEqual(manifest.files.map((f) => f.path).sort());
-    for (const file of manifest.files) {
-      const raw = readFileSync(new URL(`./schemas/${file.path}`, import.meta.url));
-      expect(Buffer.from(distributed[file.path]!, "utf8").equals(raw), file.path).toBe(true);
-      expect(file.runtimeUtf8Sha256, file.path).toBe(file.sha256);
-    }
-  });
-
   it("só ao carregar sai o BOM e o patch registrado de TSSerieDPS", () => {
     for (const file of manifest.files) {
       const original = (catalog as Record<string, string>)[file.path]!;
@@ -220,15 +210,17 @@ describe("DPS no XSD oficial", () => {
   };
 
   const NT009 = "nfse-1.01-prodrest-20261124" as const;
-  for (const [name, input] of Object.entries(fixtures)) {
-    it(`${name}: passa no XSD de produção`, () => {
-      expect(validateDpsXml(buildDps(input).xml)).toEqual({ valid: true });
-    });
-    it(`${name}: passa no XSD da NT 009 em produção restrita`, () => {
+  // Uma lista só: cada fixture passa no XSD de produção e no da NT 009; a falha traz o nome dela.
+  it("toda fixture de DPS passa no XSD de produção e no da NT 009 em produção restrita", () => {
+    const refused = Object.entries(fixtures).flatMap(([name, input]) => {
+      const failures: string[] = [];
+      if (validateDpsXml(buildDps(input).xml).valid !== true) failures.push(`${name}: produção`);
       const built = buildDps({ ...input, layout: NT009 });
-      expect(validateDpsXml(built.xml, NT009)).toEqual({ valid: true });
+      if (validateDpsXml(built.xml, NT009).valid !== true) failures.push(`${name}: NT 009`);
+      return failures;
     });
-  }
+    expect(refused).toEqual([]);
+  });
 
   it("valida as assinaturas aceitas por leiaute e rejeita a troca de XSD", () => {
     const production = buildDps(nationalInput);

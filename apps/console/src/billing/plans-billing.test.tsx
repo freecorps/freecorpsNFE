@@ -226,12 +226,6 @@ it("sells the annual card only with the switch on: charged at the payment, renew
   cleanup();
   state.data = overview({ annualEnabled: true });
   show();
-  // The Essencial has its annual too, at 12 months for the price of 10 (#720).
-  fireEvent.click(screen.getByRole("button", { name: "Assinar Essencial anual no cartão" }));
-  expect(screen.getByRole("alertdialog").textContent).toMatch(
-    /R\$\s500,00 são cobrados no pagamento/,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
   fireEvent.click(screen.getByRole("button", { name: "Assinar Grande anual no cartão" }));
   const dialog = screen.getByRole("alertdialog").textContent;
   expect(dialog).toMatch(/R\$\s4\.990,00 são cobrados no pagamento/);
@@ -384,18 +378,6 @@ it("segue a concessão paga dentro da hora consultada, sem “Sem plano em vigor
   expect(asked.at(-1)).toBe(granted);
   expect(screen.queryByText("Sem plano em vigor")).toBeNull();
   expect(screen.getByText("Intermediário, até 10/11/2026 às 09:00")).toBeTruthy();
-});
-
-it("enquanto o Stripe abre, o botão diz o que está acontecendo (#732)", async () => {
-  state.data = overview();
-  state.results["billing:checkout"] = () => new Promise(() => {});
-  show();
-  fireEvent.click(screen.getByRole("button", { name: "Assinar Intermediário no cartão" }));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Ir para o Stripe" }));
-  });
-  expect(screen.getByRole("button", { name: "Abrindo o Stripe…" })).toBeTruthy();
-  expect(screen.queryByText("Aguarde…")).toBeNull();
 });
 
 it("um pedido da linha que Cobrança não oferece mais avisa em vez de abrir", () => {

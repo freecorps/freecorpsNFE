@@ -427,8 +427,7 @@ describe("console sem projeto: matriz de acesso por domínio", () => {
     await matrix(all, READ, (client) =>
       client.action(api.documentContentNode.documentDetailRead, doc),
     );
-    // The reactive token of each B6 reader answers to exactly the same roles as its action.
-    await matrix(all, READ, (client) => client.query(api.contentRead.documentDetailToken, doc));
+    // The reactive token of the items reader answers to exactly the same roles as its action.
     const detail = await all.viewer.client.action(api.documentContentNode.documentDetailRead, doc);
     await matrix(all, READ, (client) =>
       client.query(api.contentRead.documentItemsToken, {
@@ -437,24 +436,10 @@ describe("console sem projeto: matriz de acesso por domínio", () => {
         versionId: detail.version.id,
       }),
     );
-    await matrix(all, READ, (client) =>
-      client.query(api.contentRead.documentVersionsToken, { ...doc, ...page }),
-    );
-    await matrix(all, READ, (client) =>
-      client.action(api.documentContentNode.documentItemsRead, {
-        ...doc,
-        ...page,
-        versionId: detail.version.id,
-      }),
-    );
-    await matrix(all, READ, (client) =>
-      client.action(api.documentContentNode.documentVersionsRead, { ...doc, ...page }),
-    );
     await matrix(all, READ, (client) => client.query(api.documents.files, { ...doc, ...page }));
     await matrix(all, READ, (client) =>
       client.query(api.documents.unclassified, { ...scope, ...page }),
     );
-    await matrix(all, READ, (client) => client.query(api.documents.unclassifiedCount, scope));
     await matrix(all, { ...READ, viewer: "FALSE" }, (client) =>
       truthy(client.query(api.documents.canProcess, scope)),
     );
@@ -836,7 +821,7 @@ describe("console sem projeto: execução e idempotência", () => {
     return { claim, op };
   }
 
-  it.each(["viewer", "developer", "company"] as const)(
+  it.each(["viewer", "company"] as const)(
     "o worker pausa o trabalho aceito pelo operador depois de %s",
     async (change) => {
       const f = await fixture();

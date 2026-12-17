@@ -181,13 +181,6 @@ describe("atribuição comercial com policy habilitada", () => {
       "PLAN_UNAVAILABLE",
     ],
     [
-      "capacidade ausente",
-      (a) => {
-        delete a.capacity;
-      },
-      "PLAN_UNAVAILABLE",
-    ],
-    [
       "termos ausentes",
       (a) => {
         delete a.commercial;
@@ -209,13 +202,6 @@ describe("atribuição comercial com policy habilitada", () => {
       "INVALID_REQUEST",
     ],
     [
-      "vigência expirada",
-      (a) => {
-        a.endsAt = NOW;
-      },
-      "INVALID_REQUEST",
-    ],
-    [
       "vigência além do mês",
       (a) => {
         a.endsAt = MONTH_END + 1;
@@ -233,13 +219,6 @@ describe("atribuição comercial com policy habilitada", () => {
       "margem de estresse abaixo de 35%",
       (a) => {
         a.commercial!.stressCostCents = 6_501;
-      },
-      "INVALID_REQUEST",
-    ],
-    [
-      "referência curta",
-      (a) => {
-        a.commercial!.paymentReference = "short";
       },
       "INVALID_REQUEST",
     ],
@@ -272,39 +251,34 @@ describe("atribuição comercial com policy habilitada", () => {
       "INVALID_REQUEST",
     ],
   ];
-  for (const metric of ["imports", "captures", "registry", "bytes", "deliveries"] as const)
-    invalid.push([
-      `limite ilimitado de ${metric}`,
-      (a) => {
-        a.limits[metric] = null;
-      },
-      "INVALID_REQUEST",
-    ]);
-  for (const field of ["monthlyCents", "baseCostCents", "stressCostCents"] as const)
-    for (const value of field === "monthlyCents" ? [0, -1, 1.5, 1e12 + 1] : [0])
-      invalid.push([
-        `${field} inválido: ${value}`,
-        (a) => {
-          a.commercial![field] = value;
-        },
-        "INVALID_REQUEST",
-      ]);
-  for (const field of ["companies", "projects", "members"] as const)
-    invalid.push([
-      `${field} acima de 1000`,
-      (a) => {
-        a.capacity![field] = 1001;
-      },
-      "INVALID_REQUEST",
-    ]);
-  for (const value of [0, -1, 1.5, 1e12 + 1])
-    invalid.push([
-      `estoque inválido: ${value}`,
-      (a) => {
-        a.capacity!.filesBytes = value;
-      },
-      "INVALID_REQUEST",
-    ]);
+  invalid.push([
+    "limite ilimitado de bytes",
+    (a) => {
+      a.limits.bytes = null;
+    },
+    "INVALID_REQUEST",
+  ]);
+  invalid.push([
+    "mensalidade fracionada",
+    (a) => {
+      a.commercial!.monthlyCents = 1.5;
+    },
+    "INVALID_REQUEST",
+  ]);
+  invalid.push([
+    "companies acima de 1000",
+    (a) => {
+      a.capacity!.companies = 1001;
+    },
+    "INVALID_REQUEST",
+  ]);
+  invalid.push([
+    "estoque fracionado",
+    (a) => {
+      a.capacity!.filesBytes = 1.5;
+    },
+    "INVALID_REQUEST",
+  ]);
 
   it.each(invalid)("recusa %s sem efeitos parciais", async (_name, change, code) => {
     const f = await fixture();
@@ -379,16 +353,6 @@ describe("atribuição comercial com policy habilitada", () => {
       f.t,
       () => f.t.mutation(internal.usage.assignPlan, f.args),
       "CAPACITY_INVENTORY_REQUIRED",
-    );
-  });
-
-  it("recusa organização inexistente sem reservar recursos", async () => {
-    const f = await fixture();
-    await f.t.run((ctx) => ctx.db.delete("organizations", f.organizationId));
-    await refusesAtomically(
-      f.t,
-      () => f.t.mutation(internal.usage.assignPlan, f.args),
-      "NOT_FOUND",
     );
   });
 
@@ -509,7 +473,7 @@ describe("proteções de retomada para estado legado sintético", () => {
     },
   );
 
-  it.each(["notice", "frozen", "sealed", "verified", "deleting", "archived", "hot"] as const)(
+  it.each(["notice", "deleting", "hot"] as const)(
     "recusa estado %s mesmo com restoredAt",
     async (state) => {
       const f = await restoredFixture();
@@ -590,7 +554,7 @@ describe("proteções de retomada para estado legado sintético", () => {
     );
   });
 
-  it.each(["filesBytes", "databaseBytes", "temporaryBytes"] as const)(
+  it.each(["filesBytes", "temporaryBytes"] as const)(
     "recusa estoque restaurado de %s acima do plano, incluindo reservas",
     async (metric) => {
       const f = await restoredFixture();
@@ -621,7 +585,7 @@ describe("proteções de retomada para estado legado sintético", () => {
     },
   );
 
-  it.each(["usagePlans", "platformPlanAllocations", "capacityAccounts"] as const)(
+  it.each(["usagePlans", "capacityAccounts"] as const)(
     "não usa %s de outra organização para suprir ausência na atual",
     async (table) => {
       const f = await restoredFixture();

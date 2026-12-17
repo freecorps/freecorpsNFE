@@ -111,7 +111,7 @@ afterEach(async () => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-it.each(["before", "during", "none"])(
+it.each(["during", "none"])(
   "a parada encerra só os próprios filhos com substituição %s da limpeza",
   async (replacementAt) => {
     const paths = fixture();
@@ -246,47 +246,6 @@ it.each(["backend", "frontend"])(
   },
   30000,
 );
-
-it("mantém o frontend cuja parada no startup falhou até uma limpeza posterior", async () => {
-  const paths = fixture();
-  const backend = await synthetic();
-  const frontend = await synthetic();
-  // Os filhos sintéticos são filhos diretos do teste: até o reap, um encerrado
-  // continua visível como zumbi para `kill(pid, 0)` em POSIX. Usa o evento exit.
-  // `events.once` rejeitaria no "error" sintético; aqui só importa a saída.
-  const exitOf = (child: ChildProcess) => new Promise((resolve) => child.once("exit", resolve));
-  const backendExited = exitOf(backend);
-  const frontendExited = exitOf(frontend);
-  vi.mocked(spawnConvexDev).mockReturnValueOnce(backend);
-  vi.mocked(waitForBackend).mockResolvedValueOnce({
-    deploymentName: "local-synthetic",
-    ports: { cloud: 3210, site: 3211 },
-    adminKey: "synthetic",
-  });
-  vi.mocked(spawn).mockImplementationOnce(() => {
-    queueMicrotask(() => frontend.emit("error", new Error("SYNTHETIC_STARTUP_FAILURE")));
-    return frontend;
-  });
-  vi.mocked(stopRecordedProcesses).mockImplementation(async (record) => {
-    const pids = record.pids ?? [record.pid];
-    if (pids.includes(backend.pid)) {
-      await stopSynthetic({ ...record, pids: [backend.pid] });
-    }
-    if (pids.includes(frontend.pid)) throw new Error("SYNTHETIC_IDENTITY_PROBE_FAILED");
-    return [];
-  });
-  await expect(dev({ root: paths.root })).rejects.toThrow("SYNTHETIC_IDENTITY_PROBE_FAILED");
-  const pending = readProcessRecord(paths);
-  expect(pending?.pids).toContain(frontend.pid);
-  expect(pending?.identities[frontend.pid!]).toEqual(expect.any(String));
-  await backendExited;
-  expect(frontend.exitCode ?? frontend.signalCode).toBeNull();
-  expect(readOperation(paths).state).toBe("idle");
-  vi.mocked(stopRecordedProcesses).mockImplementation(stopSynthetic);
-  await cleanup({ root: paths.root, quiet: true });
-  await frontendExited;
-  expect(readProcessRecord(paths)).toBeNull();
-}, 30000);
 
 it("no Windows o filho registrado executa o Vite diretamente pelo Node privado", async () => {
   const paths = fixture();

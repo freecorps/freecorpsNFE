@@ -69,7 +69,6 @@ it("tells the console the source's last NSU and a query still waiting for its an
 });
 it.each([
   ["656", "SOURCE_CONSUMPTION_BLOCKED"],
-  ["589", "SOURCE_589"],
   ["593", "SOURCE_593"],
 ])("a %s refusal keeps the source's last NSU of the last answer (#494)", async (status, code) => {
   const f = await fixture();

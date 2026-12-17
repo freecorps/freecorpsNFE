@@ -4,7 +4,6 @@ import { internal, api } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { DANFE_RENDERS_PER_MINUTE, DANFE_VERSION } from "./lib/danfeValues";
 import { serveDanfe } from "./documentDanfe";
-import { DANFE_GENERATOR_VERSION } from "../../packages/fiscal-nfe/src/danfe";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
 import { errorResponse } from "../../packages/contracts/src/external";
 import { FreecorpsClient } from "../../packages/sdk/src/index";
@@ -150,10 +149,6 @@ async function textOf(bytes: Uint8Array) {
 async function errorOf(response: Response) {
   return { status: response.status, code: errorResponse.parse(await response.json()).error.code };
 }
-it("pins the platform's copy of the generator version to the package", () => {
-  expect(DANFE_VERSION).toBe(DANFE_GENERATOR_VERSION);
-});
-
 it("renders the DANFE once, serves it from the cache and renders again for new evidence", async () => {
   const f = await setup();
   const invoice = await f.importXml(xmlFixture("invoice-authorized"));

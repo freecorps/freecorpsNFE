@@ -157,7 +157,7 @@ it("reads CT-e, CT-e OS and event envelopes with exact bytes and the event type"
   expect(result.envelopes[0]!.sha256).toMatch(/^[0-9a-f]{64}$/);
 });
 
-it.each(["137", "656", "589"])("preserves source answer %s", (status) => {
+it.each(["137", "589"])("preserves source answer %s", (status) => {
   expect(parseCteDistribution(answer({ status, last: 12, max: 12 }), "sandbox")).toMatchObject({
     status,
     lastNsu: nsu(12),

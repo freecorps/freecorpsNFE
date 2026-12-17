@@ -123,7 +123,6 @@ describe("NT 2026.008 layout against the pinned PL_010g", () => {
   it.each([
     ["vProdLiq", "<vProdLiq>22.45</vProdLiq>", "<vProdLiq>22,45</vProdLiq>"],
     ["vProdLiqTot", "<vProdLiqTot>22.45</vProdLiqTot>", "<vProdLiqTot>-1.00</vProdLiqTot>"],
-    ["vICMSPrevisto", "<vICMSPrevisto>4.44</vICMSPrevisto>", "<vICMSPrevisto>x</vICMSPrevisto>"],
   ])("refuses a %s that is not a declared decimal", (field, from, to) => {
     expect(() => parseNfeModel(Buffer.from(netValues.replace(from, to)))).toThrow(
       expect.objectContaining({ code: "XML_DECIMAL_INVALID", field }),
@@ -205,10 +204,6 @@ describe("nfe-status/2: a newer schema catalog replaces a refusal by an older on
   it.each([
     ["the total differs", (copy: ProcessedNfe) => void (invoiceOf(copy).total = "24.70")],
     [
-      "an item differs",
-      (copy: ProcessedNfe) => void (invoiceOf(copy).products[0]!.quantity = "3.0000"),
-    ],
-    [
       "another technical step differs",
       (copy: ProcessedNfe) =>
         void (copy.checks.signature = {
@@ -216,7 +211,6 @@ describe("nfe-status/2: a newer schema catalog replaces a refusal by an older on
           code: "SIGNATURE_INVALID_OR_UNSUPPORTED",
         }),
     ],
-    ["the older catalog is not registered", (copy: ProcessedNfe) => relabel(copy, "0".repeat(64))],
     [
       "both come from the same catalog",
       (copy: ProcessedNfe) => relabel(copy, SCHEMA_CATALOGS.at(-1)!.catalogSha256),

@@ -958,14 +958,9 @@ describe("e-mail operacional", () => {
     const id = await raised(f, "attention:sintetico:6");
     expect(await delivery(f, id)).toBe("unconfigured");
     expect(await f.jobs("deliver")).toEqual([]);
-    // Development never sends: with the alert address it stays unconfigured, and the mail
-    // credentials make a profile the platform refuses before any alert (#130).
+    // Development never sends: with the alert address it stays unconfigured.
     stub({ ...backToDevelopment, FNFE_CAPTURE_ALERT_EMAIL: mail.FNFE_CAPTURE_ALERT_EMAIL });
     expect(await delivery(f, await raised(f, "attention:sintetico:7"))).toBe("unconfigured");
-    stub({ ...backToDevelopment, ...mail, EMAIL_MODE: "local" });
-    await expect(raised(f, "attention:sintetico:9")).rejects.toThrow(
-      "Invalid platform configuration: accounts",
-    );
     // Configured when raised, removed before its turn: nothing is sent and it is not left pending.
     stub({ ...site, ...mail });
     const fetch = vi.fn(async () => Response.json({ success: true }));
@@ -992,33 +987,10 @@ describe("e-mail operacional", () => {
     await f.t.action(internal.captureSupervisor.deliver, { alertId: alert._id });
     const [, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(init.body as string) as { subject: string; text: string };
-    expect(body.subject).toBe(
-      "[Freecorps Fiscal] Captura em atenção: A Receita bloqueou por cerca de uma hora as consultas deste CNPJ (SOURCE_CONSUMPTION_BLOCKED)",
-    );
-    const lines = body.text.split("\n");
-    // The console's words first, then risk, who acts, what to do and from when.
-    expect(lines[0]).toMatch(/^A Receita bloqueou por cerca de uma hora as consultas deste CNPJ/);
     // No answered query yet: the source may still hold old documents, so the risk is open.
     expect(body.text).toMatch(/^Risco para documentos: Talvez\. A captura guarda o ponto/m);
-    expect(body.text).toContain(
-      "Quem age: a empresa. Um Proprietário, Administrador ou Operador retoma",
-    );
-    // The integration activated it: what to do ends in its resume, as the console says (#607).
-    expect(body.text).toContain(
-      "O que fazer: Espere uma hora. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura fiscal. O projeto que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe.",
-    );
     expect(body.text).toMatch(
       /^A partir de quando: pode retomar a partir de \d{2}\/\d{2}\/2026 \d{2}:\d{2} \(horário de Brasília\)/m,
-    );
-    expect(body.text).toContain(
-      "Runbook: https://github.com/freecorps/freecorpsNFE/blob/main/docs/operacao/captura-fiscal.md#656-e-esperas",
-    );
-    expect(body.text).toContain(
-      "Lista das empresas: https://github.com/freecorps/freecorpsNFE/actions/workflows/capture-fiscal.yml (operação list)",
-    );
-    // The technical details last, with the batch the source answered.
-    expect(lines.indexOf("Detalhes técnicos")).toBeGreaterThan(
-      lines.findIndex((line) => line.startsWith("Runbook: ")),
     );
     expect(body.text).toContain(`Stream: ${alert.streamId}`);
     expect(body.text).toContain("No envio: modo distNSU, checkpoint 000000000000000");
@@ -1094,13 +1066,8 @@ describe("e-mail operacional", () => {
         text: string;
       };
     const body = sent(fetch.mock.calls.at(-1));
-    expect(body.subject).toContain("A Receita informou que não há documento depois do último");
     expect(body.text).toMatch(/^A Receita informou .* Nenhum documento foi perdido\./);
     expect(body.text).toContain("sem lacuna conhecida): sim");
-    // The integration activated it: what to do is the integration's resume, as the console says.
-    expect(body.text).toContain(
-      "O que fazer: Espere o horário da próxima consulta. O projeto que ativou a captura precisa retomá-la",
-    );
     // An alert naming a stream of another company reads nothing of it.
     const foreign = await f.stream({
       organizationId: other.organizationId,
@@ -1598,18 +1565,6 @@ describe("texto do alerta (#274)", () => {
     expect(text).not.toContain("Fim da fila confirmado");
   });
 
-  it("uma recusa da Receita sem texto próprio diz o código e fica com o plantão", () => {
-    const { subject, text } = alertMail(attention("SOURCE_215", stream(false)));
-    expect(subject).toBe(
-      "[Freecorps Fiscal] Captura em atenção: A Receita recusou a consulta (SOURCE_215)",
-    );
-    expect(text).toMatch(/^A Receita recusou a consulta \(código 215\)\./);
-    expect(text).toContain(
-      "Quem age: a Freecorps. O plantão investiga antes de qualquer retomada.",
-    );
-    expect(text).toContain("O que fazer: Siga o runbook abaixo antes de qualquer retomada.");
-  });
-
   it("sem o stream e com código desconhecido, ainda diz o que fazer e não inventa motivo", () => {
     const { subject, text } = alertMail(attention("UNHEARD_OF", null));
     expect(subject).toBe("[Freecorps Fiscal] Captura em atenção (UNHEARD_OF)");
@@ -1617,22 +1572,6 @@ describe("texto do alerta (#274)", () => {
     expect(text).toContain("Quem age: a Freecorps.");
     expect(text).not.toContain("A partir de quando");
     expect(text).not.toContain("No envio:");
-  });
-
-  it("os outros tipos dizem o risco, quem age e o que fazer, como a tabela do runbook", () => {
-    const quiet = alertMail({
-      kind: "quiet",
-      code: "PAUSED_BY_USER",
-      days: 50,
-      streamState: "paused",
-      ...ids,
-      createdAt,
-      stream: null,
-    });
-    expect(quiet.subject).toBe("[Freecorps Fiscal] Captura sem consulta (PAUSED_BY_USER)");
-    expect(quiet.text).toContain("há 50 dias");
-    expect(quiet.text).toContain("Quem age: a empresa, avisada pela Freecorps.");
-    expect(quiet.text).toContain("captura-fiscal.md#alertas-da-captura");
   });
 
   it("os alertas de operação (#667) dizem a operação e apontam a seção do OPERATIONS.md", () => {

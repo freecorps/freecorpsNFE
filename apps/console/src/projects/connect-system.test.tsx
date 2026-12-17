@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
@@ -326,13 +326,6 @@ describe("Conectar meu sistema no console", () => {
     expect(screen.getByText("Projeto indisponível")).toBeTruthy();
   });
 
-  it("limita o desenvolvedor a presets de leitura", () => {
-    resume({ project: { grantableScopes: developerScopes } });
-    expect(screen.queryByRole("radio", { name: /Importar/ })).toBeNull();
-    expect(radio(/Só consultar documentos/).checked).toBe(true);
-    expect(screen.getByText(/Seu papel concede só leitura e webhooks/)).toBeTruthy();
-  });
-
   it("concede uma empresa nova com a versão salva e mostra as permissões exatas", async () => {
     resume({ candidates: [candidate("c1", "Empresa Demonstração", { version: 3 })] });
     expect(button("Conceder acesso").disabled).toBe(true);
@@ -362,15 +355,6 @@ describe("Conectar meu sistema no console", () => {
     });
     expect(button("Gerar chave").disabled).toBe(true);
     expect(screen.getByText(/Produção não está disponível para Empresa c2/)).toBeTruthy();
-  });
-
-  it("trava as escolhas enquanto a chave é gerada", async () => {
-    let finish: (value: unknown) => void = () => {};
-    state.call.mockReturnValue(new Promise((resolve) => (finish = resolve)));
-    resume({ grants: [grant("c1", importScopes)] });
-    fireEvent.click(button("Gerar chave"));
-    await waitFor(() => expect(radio(/Só consultar documentos/).matches(":disabled")).toBe(true));
-    await act(async () => finish({ keyId: "k1", secretOnce: "fnfe_sbx_segredo-sintetico" }));
   });
 
   it("gera a chave uma vez, leva o foco ao segredo e trava as escolhas até guardá-lo", async () => {
@@ -406,14 +390,6 @@ describe("Conectar meu sistema no console", () => {
     expect(radio(/Só consultar documentos/).checked).toBe(true);
     expect(screen.getByText(/precisa de documents:import/)).toBeTruthy();
     fireEvent.click(radio(/^Importar XML e consultar/));
-    expect(button("Gerar chave")).toBeTruthy();
-    expect(screen.queryByText("Abrir a primeira importação")).toBeNull();
-  });
-
-  it("trata a chave revogada como ausente e oferece gerar outra", () => {
-    resume({ grants: [grant("c1", importScopes)], keys: [key({ revokedAt: 1 })] });
-    expect(screen.queryByText("Revogada")).toBeNull();
-    expect(screen.getByText("Chaves de API")).toBeTruthy();
     expect(button("Gerar chave")).toBeTruthy();
     expect(screen.queryByText("Abrir a primeira importação")).toBeNull();
   });

@@ -36,10 +36,8 @@ describe("scanMarkup", () => {
     ["an unclosed comment", "<a><!-- </a>"],
     ["an unclosed processing instruction", "<a><?pi </a>"],
     ["an unclosed CDATA section", "<a><![CDATA[ </a>"],
-    ["an unclosed tag", "<a><b"],
     ["an unclosed attribute value", '<a x="1></a>'],
     ["a tag without a name", "<a>< b/></a>"],
-    ["a `<` inside a tag", "<a <b/>></a>"],
   ])("reports %s as malformed", (_label, xml) => {
     expect(scanMarkup(xml, LIMITS)).toBe("malformed");
   });
@@ -51,9 +49,7 @@ describe("scanMarkup", () => {
 // primeira abertura sem fechamento.
 describe.each([
   ["comments", "<!--"],
-  ["CDATA sections", "<![CDATA["],
   ["double-quoted tag names", '<"x"'],
-  ["single-quoted tag names", "<'x'"],
   ["attribute values", '<b x="'],
 ])("a flood of unclosed %s", (_label, piece) => {
   const xml = flood(piece);

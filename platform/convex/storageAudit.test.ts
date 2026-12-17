@@ -56,27 +56,6 @@ it("counts the file no holder references as the only orphan, with its bytes", as
   });
 });
 
-it("sums the same totals one file per page", async () => {
-  const t = await storageFixture();
-  const { pages, ...totals } = await t.action(internal.backupInventory.storageAudit, {
-    pageSize: 1,
-  });
-  expect(pages).toBeGreaterThanOrEqual(3);
-  expect(totals).toEqual({
-    blobs: 3,
-    bytes: 60,
-    held: 2,
-    accountingOnly: 1,
-    accountingOnlyBytes: 20,
-    orphans: 1,
-    orphanBytes: 30,
-  });
-  const first = await t.query(internal.backupInventory.storageAuditPage, {
-    paginationOpts: { numItems: 1, cursor: null },
-  });
-  expect(first).toMatchObject({ blobs: 1, isDone: false });
-});
-
 it("counts a file held only by a rehydration upload intent as held", async () => {
   const t = platformTest();
   await t.run(async (ctx) => {

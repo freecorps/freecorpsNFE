@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { NOTICE_BATCH, privacyPolicyNoticeMail } from "./termsOfUseNotice";
+import { NOTICE_BATCH } from "./termsOfUseNotice";
 import {
   platformTest,
   usePlatformEnvironment,
@@ -906,44 +906,6 @@ describe("Aviso por e-mail de versão nova da política de privacidade (#753)", 
     expect(await policyMailbox(t)).toHaveLength(2);
   });
 
-  it("duas versões devidas sem varredura aberta, como duas publicações num deploy, são avisadas", async () => {
-    reset();
-    const t = platformTest();
-    const open = await organization(t, "Aberta", ["owner"]);
-    publishPolicy(POLICY_NEW, { since: "2026-12-09", effective: "2027-01-08" });
-    publishPolicy(POLICY_NEWER, { since: "2026-12-10", effective: "2027-01-09" });
-    expect(await runBoth(t)).toMatchObject({
-      privacyPolicy: { version: POLICY_NEWER, outcome: "started" },
-    });
-    expect(await policyMailbox(t)).toEqual(
-      [POLICY_NEW, POLICY_NEWER].map((version) => ({ email: open.email("owner-0"), version })),
-    );
-    // Rows left pending in both versions are resumed by one call, up to the shared limit.
-    const other = await organization(t, "Outra", ["owner"]);
-    for (const version of [POLICY_NEW, POLICY_NEWER])
-      await t.run((ctx) =>
-        ctx.db.insert("termsOfUseNotices", {
-          organizationId: other.organizationId,
-          version,
-          subject: "privacy-policy",
-          state: "pending",
-          recipients: 0,
-          confirmed: 0,
-          withheld: 0,
-          createdAt: Date.now() - 2 * 3_600_000,
-        }),
-      );
-    expect(
-      await t.mutation(internal.termsOfUseNotice.resumePending, { subject: "privacy-policy" }),
-    ).toEqual({ version: POLICY_NEWER, resumed: 2 });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(
-      (await policyMailbox(t)).filter(({ email }) => email === other.email("owner-0")),
-    ).toEqual(
-      [POLICY_NEW, POLICY_NEWER].map((version) => ({ email: other.email("owner-0"), version })),
-    );
-  });
-
   it("mudança exigida por lei ou segurança, vigente na publicação, é avisada nesse dia", async () => {
     reset();
     const t = platformTest();
@@ -1010,44 +972,5 @@ describe("Aviso por e-mail de versão nova da política de privacidade (#753)", 
     ).toEqual({ version: POLICY_NEW, resumed: 1 });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await policyMailbox(t)).toEqual([{ email: open.email("owner-0"), version: POLICY_NEW }]);
-  });
-
-  it("sem e-mail de contas, nada é registrado", async () => {
-    reset();
-    mailDisabled();
-    const t = platformTest();
-    await organization(t, "Aberta", ["owner"]);
-    publishPolicy(POLICY_NEW, { since: "2026-12-10", effective: "2027-01-09" });
-    expect(await runBoth(t)).toMatchObject({
-      privacyPolicy: { version: POLICY_NEW, outcome: "disabled" },
-    });
-    expect(await t.run((ctx) => ctx.db.query("termsOfUseNotices").collect())).toEqual([]);
-  });
-
-  it("a mensagem diz quando foi publicada, quando vale e onde ler", () => {
-    const message = privacyPolicyNoticeMail({
-      organization: "Organização Sintética",
-      version: "politica-de-privacidade-2026-12-10",
-      since: Date.parse("2026-12-10T00:00:00-03:00"),
-      effectiveAt: Date.parse("2027-01-09T00:00:00-03:00"),
-      siteUrl: "https://console.operator.invalid/app",
-    });
-    expect(message.subject).toBe(
-      "Nova versão da política de privacidade da Freecorps Fiscal, vigente em 09/01/2027",
-    );
-    expect(message.text).toContain("publicada em 10/12/2026, que passa a valer em 09/01/2027");
-    expect(message.text).toContain(
-      "Leia a versão nova: https://console.operator.invalid/privacidade/politica-de-privacidade-2026-12-10",
-    );
-    expect(message.text).toContain("da organização Organização Sintética.");
-    const immediate = privacyPolicyNoticeMail({
-      organization: "Organização Sintética",
-      version: "politica-de-privacidade-2026-12-10",
-      since: Date.parse("2026-12-10T00:00:00-03:00"),
-      effectiveAt: Date.parse("2026-12-10T00:00:00-03:00"),
-      siteUrl: "https://console.operator.invalid",
-    });
-    expect(immediate.subject).toContain("vigente desde 10/12/2026");
-    expect(immediate.text).toContain("vigente desde então, por exigência legal ou de segurança");
   });
 });

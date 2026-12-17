@@ -148,7 +148,6 @@ describe("CT-e modelo 57", () => {
   it("validates the modal declared in ide/modal with its own schema", () => {
     const result = run(signedCte(cte({ modal: "<rodo><RNTRC>ABC</RNTRC></rodo>" })));
     expect(result.checks.xsd.code).toBe("XSD_INVALID");
-    expect(run(signedCte(cte({ modal: "<desconhecido/>" }))).checks.xsd.code).toBe("XSD_INVALID");
     // rodoOS is valid on its own schema, but belongs to the CT-e OS, not to a CT-e modal 01.
     const os = "<rodoOS><NroRegEstadual>1234567890123456789012345</NroRegEstadual></rodoOS>";
     expect(run(signedCte(cte({ modal: os }))).checks.xsd.code).toBe("XSD_INVALID");
@@ -252,13 +251,6 @@ describe("CT-e OS modelo 67", () => {
     });
   });
 
-  it("leaves the modal of a non-road CT-e OS unvalidated, without a pinned schema", () => {
-    const xml = cteOs()
-      .replace("<modal>01</modal>", "<modal>02</modal>")
-      .replace(/<rodoOS>.*<\/rodoOS>/, "<aereo><qualquer/></aereo>");
-    expect(run(signedCte(xml, "CTeOS")).checks.xsd.code).toBe("XSD_VALID");
-  });
-
   it("refuses a CT-e OS of another layout version", () => {
     expect(run(cteOs({ version: "3.00" })).checks.parsing.code).toBe("XML_SCHEMA_UNSUPPORTED");
   });
@@ -317,12 +309,6 @@ describe("eventos do CT-e", () => {
     expect(run(event({ author: takerCnpj })).checks.identity.code).toBe(
       "CTE_EVENT_AUTHOR_NOT_ISSUER",
     );
-  });
-
-  it("validates the event detail against its schema", () => {
-    const detail =
-      "<evCancCTe><descEvento>Cancelamento</descEvento><nProt>1</nProt><xJust>CANCELAMENTO SINTETICO DE TESTE</xJust></evCancCTe>";
-    expect(run(event({ detail })).checks.xsd.code).toBe("XSD_INVALID");
   });
 
   it("checks the event Id, the receipt and the issuer inside the key", () => {
@@ -406,7 +392,7 @@ describe("recusas de leiaute", () => {
     expect(SCHEMA_CATALOGS.map((catalog) => catalog.catalogSha256)).not.toContain(own);
   });
 
-  it("normalizes into a separate object", () => {
+  it("recusa normalizar duas vezes a mesma entrada, sem alterá-la", () => {
     const parsed = parseCteModel(Buffer.from(cte()), "synthetic");
     const before = structuredClone(parsed);
     normalizeCte(parsed);

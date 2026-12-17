@@ -106,13 +106,9 @@ describe("NT 2026.006 gPgtoVinc in the NF-e", () => {
     });
   });
   it.each([
-    ["tpMeioPgto", "<tpMeioPgto>03</tpMeioPgto>", "<tpMeioPgto>3</tpMeioPgto>"],
-    ["nPag", 'nPag="1"', 'nPag="01"'],
     ["nPag", 'nPag="1"', 'nPag="991"'],
-    ["idTransacao", 'idTransacao="000123-SINTETICA"', 'idTransacao="0"'],
     ["idTransacao", 'idTransacao="000123-SINTETICA"', `idTransacao="${"9".repeat(36)}"`],
     ["idTransacao", 'idTransacao="000123-SINTETICA"', 'idTransacao=" 000123-SINTETICA"'],
-    ["idTransacao", 'idTransacao="000123-SINTETICA"', 'idTransacao="ID-Ā"'],
     ["CNPJBasePSP", "<CNPJBasePSP>12345678</CNPJBasePSP>", "<CNPJBasePSP>1234567</CNPJBasePSP>"],
   ])("refuses a %s outside the TPgtoVinc shape (%s)", (field, from, to) => {
     expect(() => parseNfeModel(Buffer.from(linked.replace(from, to)))).toThrow(

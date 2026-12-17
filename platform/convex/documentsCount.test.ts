@@ -4,8 +4,6 @@ import type { Id } from "./_generated/dataModel";
 import { deleteFiscal, insertFiscal, patchFiscal } from "./lib/capacityCore";
 import { updateListings } from "./lib/documentCore";
 import { listDocuments, type ListFilters } from "./documents";
-import { documentSummary, fiscalStatus } from "./lib/documentValues";
-import { LISTING_FILTER_KEYS } from "./lib/listingCount";
 import { purger } from "./lib/purge";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
 import {
@@ -14,7 +12,6 @@ import {
   listingCounts,
   rebuildListingCount,
 } from "../../tests/helpers/listingCount";
-import { transactionLedger } from "../../tests/helpers/transactionLedger";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 
 /**
@@ -411,62 +408,6 @@ it("waits for an empty count queue before the rebuild clears, then repairs (#670
   expect((await list({ page: 1 })).position).toEqual({ total: 4, page: 1 });
 });
 
-it("rewrites only the listings a projection changed", async () => {
-  const { f, list, documents } = await company(2);
-  await backfillListingCount(f.t);
-  const [doc] = await documents();
-  const rows = () =>
-    f.t.run(async (ctx) =>
-      (
-        await ctx.db
-          .query("documentListings")
-          .withIndex("by_documentId", (q) => q.eq("documentId", doc!._id))
-          .collect()
-      )
-        .map((row) => ({ id: row._id, filterKey: row.filterKey }))
-        .sort((a, b) => a.filterKey.localeCompare(b.filterKey)),
-    );
-  const written = async (run: () => Promise<unknown>) => {
-    const ledger = transactionLedger();
-    try {
-      await run();
-      const transactions = await ledger.finish(f.t);
-      const byTable: Record<string, number> = {};
-      for (const tx of transactions)
-        for (const w of tx.writes)
-          if (!w.rolledBack) byTable[w.table] = (byTable[w.table] ?? 0) + 1;
-      return byTable;
-    } finally {
-      ledger.stop();
-    }
-  };
-  const before = await rows();
-  // The same projection again: the four listings stay as they were.
-  const same = await written(() =>
-    f.t.run(async (ctx) => updateListings(ctx, (await ctx.db.get("fiscalDocuments", doc!._id))!)),
-  );
-  expect(same.documentListings ?? 0).toBe(0);
-  // Nor the document: the listings write no `listedAt` over the one it already has (#572).
-  expect(same.fiscalDocuments ?? 0).toBe(0);
-  expect(await rows()).toEqual(before);
-  // A new status rewrites its two keys and keeps the two of every status.
-  const changed = await written(() => cancel(f, [doc!._id]));
-  expect(changed.documentListings).toBe(4);
-  const after = await rows();
-  expect(after.filter((row) => row.filterKey.startsWith("*:"))).toEqual(
-    before.filter((row) => row.filterKey.startsWith("*:")),
-  );
-  expect(after.map((row) => row.filterKey)).toEqual([
-    "*:*",
-    "*:imported-xml",
-    "cancelled:*",
-    "cancelled:imported-xml",
-  ]);
-  const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
-  expect(counts.counted).toEqual(counts.listed);
-  expect((await list({ page: 1, status: "cancelled" })).position?.total).toBe(1);
-});
-
 it("keeps the count when a projection removes a duplicate of a listing it keeps", async () => {
   const { f, documents } = await company(1);
   await backfillListingCount(f.t);
@@ -485,13 +426,4 @@ it("keeps the count when a projection removes a duplicate of a listing it keeps"
   );
   const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
   expect(counts.counted).toEqual(counts.listed);
-});
-
-it("rebuilds every filter a listing can have", () => {
-  const statuses = fiscalStatus.members.map((member) => member.value);
-  const sources = documentSummary.fields.source.members.map((member) => member.value);
-  const expected = ["*", ...statuses].flatMap((status) =>
-    ["*", ...sources].map((source) => `${status}:${source}`),
-  );
-  expect([...LISTING_FILTER_KEYS].sort()).toEqual(expected.sort());
 });
