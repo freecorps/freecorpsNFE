@@ -1,10 +1,13 @@
-import { frame, plate, type Figure, type Point } from "./kit.ts";
+import { frame, plate, run, runScale, type Figure, type Point } from "./kit.ts";
 
 // Self-hosting: a server rack, front panel toward the viewer, cabled to the
 // certificate vault beside it. LEDs blink with disk and link activity; the
 // vault dial turns its combination, the handle throws the bolts and the lock
 // indicator lights; pulses run along the cable between the two. Clicking the
-// vault swings its door open on the hinges (rack.client.ts).
+// vault swings its door open on the hinges (rack.client.ts). Everything moves
+// by transform and opacity alone (#695): lit LEDs and the lit indicator are
+// copies that fade in over the dark ones, the pulses are runs (kit.ts) and the
+// dial and handle draw their hairlines with --hair (class moves).
 
 // Cabinet and vault, in plate units.
 const RX = 14;
@@ -26,8 +29,12 @@ const f = (v: number) => Number(v.toFixed(2));
 // Blink patterns for activity LEDs: four rhythms times three phase offsets.
 const blink = (i: number) => `rk-b${i % 4} rk-o${(i * 7) % 3}`;
 
+// An activity LED blinks as a lit copy over it that turns on and off by
+// opacity (rack.css), so its fill never animates (#695).
 function led(x: number, y: number, w: number, h: number, i: number, steady = false) {
-  return `<rect class="led hot${steady ? "" : ` ${blink(i)}`}" x="${f(x)}" y="${f(y)}" width="${w}" height="${h}" rx="0.3"/>`;
+  const at = `x="${f(x)}" y="${f(y)}" width="${w}" height="${h}" rx="0.3"`;
+  if (steady) return `<rect class="led hot" ${at}/>`;
+  return `<rect class="led hot rk-blink" ${at}/><rect class="led hot rk-on ${blink(i)}" ${at}/>`;
 }
 
 function vents(x0: number, x1: number, y0: number, y1: number, step = 1.8) {
@@ -308,20 +315,30 @@ export function rack(): Figure {
       `<rect class="face front" width="48" height="48" rx="0.6"/>` +
       `<rect class="detail" x="3" y="3" width="42" height="42" rx="1"/>` +
       `<g transform="translate(17 20)"><circle class="face rk-bezel" r="10.6"/><circle class="rk-ring" r="10.6"/>` +
-      `<g class="rk-dial">${ticks}<circle class="face" r="6"/>${grips}<circle class="face" r="2.4"/><line class="rk-tick" x1="0" y1="-2.4" x2="0" y2="-5.6"/></g>` +
+      `<g class="rk-dial moves">${ticks}<circle class="face" r="6"/>${grips}<circle class="face" r="2.4"/><line class="rk-tick" x1="0" y1="-2.4" x2="0" y2="-5.6"/></g>` +
       `<path class="rk-index" d="M-1.3 -13.4H1.3L0 -11.2Z"/></g>` +
-      `<g transform="translate(36 22)"><g class="rk-handle">${spokes}<circle class="face" r="2.8"/><circle class="detail" r="1.2"/></g></g>` +
+      `<g transform="translate(36 22)"><g class="rk-handle moves">${spokes}<circle class="face" r="2.8"/><circle class="detail" r="1.2"/></g></g>` +
       `<rect class="rk-lock lit" x="31" y="6" width="11" height="3.2" rx="1.6"/>` +
+      `<rect class="rk-lock-on lit" x="31" y="6" width="11" height="3.2" rx="1.6"/>` +
       `<rect class="detail" x="7" y="36" width="34" height="7" rx="0.6"/>` +
       `<text class="label rk-plaque" x="24" y="41" text-anchor="middle">AES-256-GCM</text>` +
       `</g>`,
   );
   s += `<g class="rk-vault">${vg.join("")}</g>`;
 
-  // The cable and the data pulses it carries.
+  // The cable and the data pulses it carries. Each pulse is a 10-hundredths
+  // dash that rides the cable by transform (see run()): the line holds three
+  // dashes a hundred apart, so as one leaves the far end the next enters, as
+  // the dash pattern of the stroke it replaces did. The glow filter sits on
+  // the group, outside the clips, so the clip at the ends keeps it.
   s += k.path(cable, "rk-cable-under");
   s += k.path(cable, "rk-cable");
-  s += k.path(cable, "rk-pulse rk-up");
-  s += k.path(cable.slice().reverse(), "rk-pulse rk-down");
+  const line = cable.map((p) => k.P(...p));
+  const unit = runScale(line);
+  const dash = `<line class="rk-dash" x1="-110" y1="0" x2="100" y2="0" stroke-width="${n(2.4 / unit)}" stroke-dasharray="10 90"/>`;
+  s += `<g class="rk-pulse rk-up">${run("rack-up", line, dash, 1.2, true)}</g>`;
+  s += `<g class="rk-pulse rk-down">${run("rack-down", line.slice().reverse(), dash, 1.2, true)}</g>`;
   return { name: "rack", svg: s, viewBox: k.viewBox };
 }
+
+const n = (v: number) => Number(v.toFixed(3));
