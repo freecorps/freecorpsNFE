@@ -1546,12 +1546,12 @@ export const operationTags: { name: string; description: string; segments: strin
   {
     name: "Documentos",
     description:
-      "Documentos fiscais normalizados, NF-e modelo 55 e NFS-e, com itens, eventos, versões, XML original e DANFE.",
+      "Documentos fiscais normalizados, com itens, eventos, versões, XML original e DANFE.",
     segments: ["documents", "document-artifacts"],
   },
   {
     name: "Importação",
-    description: "Envio de XML de NF-e modelo 55, do ticket de envio à nota importada.",
+    description: "Envio de XML de documentos fiscais, do ticket de envio ao documento importado.",
     segments: ["imports", "import-upload"],
   },
   {
@@ -1593,7 +1593,8 @@ export const operationTags: { name: string; description: string; segments: strin
   },
   {
     name: "Capacidades",
-    description: "Modelos e capacidades que o ambiente da chave atende.",
+    description:
+      "Modelos e capacidades que o ambiente da chave atende para ao menos uma das suas empresas.",
     segments: ["capabilities"],
   },
 ];
