@@ -121,7 +121,8 @@ do lock antes do commit.
 ## Coordenação no freecorpsNFE
 
 O [AGENTS.md](../AGENTS.md#coordenação-de-agentes) orienta a escolha
-automática. O Claude importa a mesma instrução em [CLAUDE.md](../CLAUDE.md).
+automática. O [CLAUDE.md](../CLAUDE.md) só importa o AGENTS.md, então o
+Claude lê a mesma instrução.
 Para escolher o modo, peça “faça sozinho”, “trabalhe em par”, “divida em
 equipe” ou “use revisão crítica”. [orchestrate](skills/orchestrate/SKILL.md)
 concentra essas opções. Os atalhos existentes de conselho e arena continuam
