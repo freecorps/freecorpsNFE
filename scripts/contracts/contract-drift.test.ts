@@ -31,10 +31,10 @@ it("accepts the committed derived artifacts of the current contract", async () =
   expect(staleContractArtifacts(await renderContractArtifacts(openApi()), root)).toEqual([]);
 });
 
-it("documents every parameter and the error statuses of every operation (#661)", () => {
+it("documents the group, every parameter and the error statuses of every operation (#661)", () => {
   const document = openApi();
   expect(documentationGaps(document)).toEqual([]);
-  // A document that lost them is reported: the description, the 401 and every error status.
+  // A document that lost them is reported: the description, the 401, every error status and the tag.
   const gapped = structuredClone(document);
   const getExport = gapped.paths["/v1/exports/{exportId}"]!.get as {
     parameters: { description?: string }[];
@@ -44,10 +44,12 @@ it("documents every parameter and the error statuses of every operation (#661)",
   delete getExport.responses["401"];
   const upload = gapped.paths["/v1/import-upload"]!.post as { responses: Record<string, unknown> };
   upload.responses = { 200: upload.responses["200"], default: upload.responses.default };
+  delete (gapped.paths["/v1/capabilities"]!.get as { tags?: string[] }).tags;
   expect(documentationGaps(gapped)).toEqual([
     "uploadImport: sem resposta de erro",
     "getExport: parâmetro exportId",
     "getExport: sem 401",
+    "getCapabilities: sem tag",
   ]);
 });
 

@@ -1536,3 +1536,64 @@ export const fieldDocsByOperation: Partial<
     artifactId: "ID do artefato, listado em `artifacts` da emissão.",
   },
 };
+
+/**
+ * Resource groups of the contract (#661), in the order the docs site and client generators show
+ * them. An operation joins the group of the first segment of its path after `/v1`; a segment no
+ * group lists leaves the operation without a tag, and the generation stops.
+ */
+export const operationTags: { name: string; description: string; segments: string[] }[] = [
+  {
+    name: "Documentos",
+    description:
+      "Documentos fiscais normalizados, NF-e modelo 55 e NFS-e, com itens, eventos, versões, XML original e DANFE.",
+    segments: ["documents", "document-artifacts"],
+  },
+  {
+    name: "Importação",
+    description: "Envio de XML de NF-e modelo 55, do ticket de envio à nota importada.",
+    segments: ["imports", "import-upload"],
+  },
+  {
+    name: "Operações",
+    description: "Trabalho assíncrono aceito pela API: estado, pausa e nova tentativa.",
+    segments: ["operations"],
+  },
+  {
+    name: "Emissão NFS-e",
+    description: "Emissão e cancelamento de NFS-e, a prontidão da empresa e os arquivos da nota.",
+    segments: ["issuances", "issuance-readiness"],
+  },
+  {
+    name: "Webhooks",
+    description: "Destinos que recebem os eventos e o histórico de entregas.",
+    segments: ["webhook-endpoints", "webhook-deliveries"],
+  },
+  {
+    name: "Exportação",
+    description: "Exportação de documentos em lote, em partes baixadas por ticket.",
+    segments: ["exports", "export-parts", "export-download"],
+  },
+  {
+    name: "Captura",
+    description:
+      "Captura de NF-e da distribuição DF-e, por empresa: controle, estado e recuperação pela chave.",
+    segments: ["connections"],
+  },
+  {
+    name: "Empresas",
+    description: "Empresas que a chave alcança pela concessão do projeto.",
+    segments: ["companies"],
+  },
+  {
+    name: "Consultas",
+    description:
+      "Cadastro de CNPJ e tabelas de referência fiscal: municípios, NCM, CFOP e IBS/CBS.",
+    segments: ["registry", "references"],
+  },
+  {
+    name: "Capacidades",
+    description: "Modelos e capacidades que o ambiente da chave atende.",
+    segments: ["capabilities"],
+  },
+];

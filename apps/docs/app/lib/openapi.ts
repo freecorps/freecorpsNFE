@@ -2,7 +2,8 @@
 // API reference pages (openapi.server.ts): one page per operation of the
 // versioned contract, at /docs/api/<operationId in lower case>.
 export type Spec = {
-  paths: Record<string, Record<string, { operationId: string }>>;
+  tags?: { name: string }[];
+  paths: Record<string, Record<string, { operationId: string; tags?: string[] }>>;
 };
 
 export const apiSlug = (operationId: string) => operationId.toLowerCase();
@@ -24,24 +25,18 @@ export function apiOperations(spec: Spec) {
   );
 }
 
-// Sidebar groups by the first path segment. A segment missing here still
-// gets its pages, under its own name, so a new resource never disappears.
-const groups: [string, string[]][] = [
-  ["Documentos", ["documents", "document-artifacts"]],
-  ["Importação", ["imports", "import-upload"]],
-  ["Operações", ["operations"]],
-  ["Emissão NFS-e", ["issuances"]],
-  ["Webhooks", ["webhook-endpoints", "webhook-deliveries"]],
-  ["Exportação", ["exports", "export-parts", "export-download"]],
-  ["Captura", ["connections"]],
-  ["Empresas", ["companies"]],
-  ["Consultas", ["registry", "references"]],
-  ["Capacidades", ["capabilities"]],
-];
-
-export function apiGroup(path: string) {
-  const segment = path.split("/")[2] ?? path;
-  return groups.find(([, segments]) => segments.includes(segment))?.[0] ?? segment;
+// Sidebar of the reference: one separator per tag of the contract, in the
+// order of its root `tags`, operations in contract order. contracts:generate
+// refuses an operation without a tag; the build stops here too instead of
+// hiding a page from the sidebar.
+export function apiSidebar(spec: Spec) {
+  const order = (spec.tags ?? []).map(({ name }) => name);
+  const byTag = new Map<string, string[]>(order.map((name) => [name, []]));
+  for (const [path, methods] of Object.entries(spec.paths))
+    for (const [method, op] of Object.entries(methods)) {
+      const pages = byTag.get(op.tags?.[0] ?? "");
+      if (!pages) throw new Error(`Operação sem tag do contrato: ${method.toUpperCase()} ${path}`);
+      pages.push(apiSlug(op.operationId));
+    }
+  return [...byTag].flatMap(([name, pages]) => (pages.length ? [`---${name}---`, ...pages] : []));
 }
-
-export const apiGroupOrder = groups.map(([name]) => name);

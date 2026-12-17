@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
-import { apiDescription } from "./openapi.ts";
+import { apiDescription, apiSidebar, type Spec } from "./openapi.ts";
 
-type Operation = { operationId: string; description?: string };
+type Operation = { operationId: string; description?: string; tags?: string[] };
 const spec = JSON.parse(
   readFileSync(new URL("../../../../docs/v1.0/openapi.json", import.meta.url), "utf8"),
-) as { paths: Record<string, Record<string, Operation>> };
+) as Spec & { paths: Record<string, Record<string, Operation>> };
 const operations = Object.entries(spec.paths).flatMap(([path, methods]) =>
   Object.entries(methods).map(([method, operation]) => ({ path, method, operation })),
 );
@@ -26,5 +26,31 @@ describe("apiDescription", () => {
 
   it("sem descrição no contrato, cai na rota", () => {
     expect(apiDescription({}, "post", "/v1/issuances")).toBe("POST /v1/issuances.");
+  });
+});
+
+describe("apiSidebar", () => {
+  it("agrupa cada operação uma vez, pela tag do contrato e na ordem das tags", () => {
+    const pages = apiSidebar(spec);
+    const separators = pages.filter((page) => page.startsWith("---"));
+    expect(separators).toEqual(spec.tags!.map(({ name }) => `---${name}---`));
+    expect(pages.filter((page) => !page.startsWith("---")).sort()).toEqual(
+      operations.map(({ operation }) => operation.operationId.toLowerCase()).sort(),
+    );
+    // A prontidão da emissão fica com a emissão, não num grupo do segmento da rota.
+    const issuance = pages.indexOf("---Emissão NFS-e---");
+    expect(pages.slice(issuance, pages.indexOf("---Webhooks---"))).toContain(
+      "getissuancereadiness",
+    );
+  });
+
+  it("para o build quando uma operação não tem tag do contrato", () => {
+    const untagged: Spec = {
+      tags: [{ name: "Capacidades" }],
+      paths: { "/v1/capabilities": { get: { operationId: "getCapabilities" } } },
+    };
+    expect(() => apiSidebar(untagged)).toThrow(
+      "Operação sem tag do contrato: GET /v1/capabilities",
+    );
   });
 });
