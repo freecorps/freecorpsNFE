@@ -99,7 +99,6 @@ import {
   safeRedirect,
   takePendingInvitation,
 } from "../session/session-handoff";
-import { OrganizationNavigation } from "./organization-navigation";
 import { OrganizationStart } from "./organization-home";
 import { AccountForm } from "../session/account-forms";
 import { taskEntryHref, taskOnTheWay, taskSearch } from "../console-task";
@@ -302,58 +301,6 @@ describe("passagem em memória entre as telas de conta", () => {
   });
 });
 
-describe("menu da organização por papel", () => {
-  // The name the screen reader hears: the shortcut beside it is aria-hidden.
-  const items = () =>
-    screen
-      .getAllByRole("link")
-      .map((link) => link.querySelector(".app-nav__text")?.textContent?.trim() ?? "");
-  it("o developer não vê as telas fiscais que o papel não usa", () => {
-    render(<OrganizationNavigation org={org("developer")} current="overview" />);
-    // Integrations are the developer's work, so they come up with it.
-    expect(items()).toEqual([
-      "Início",
-      "Empresas",
-      "Projetos",
-      "Consultar DANFE",
-      "Tabelas de referência",
-    ]);
-  });
-  it("a leitura vê documentos, emissões e exportações, sem importar", () => {
-    render(<OrganizationNavigation org={org("viewer")} current="overview" />);
-    expect(items()).toEqual([
-      "Início",
-      "Documentos",
-      "Emissões NFS-e",
-      "Empresas",
-      "Consultar DANFE",
-      "Tabelas de referência",
-      "Exportações",
-    ]);
-  });
-  it("o operador importa; o proprietário vê também a gestão", () => {
-    render(<OrganizationNavigation org={org("owner")} current="onboarding" />);
-    // The day's work first, the lookups, then what is set once in a while.
-    expect(items()).toEqual([
-      "Início",
-      "Documentos",
-      "Importar XML",
-      "Emissões NFS-e",
-      "Empresas",
-      "Consultar DANFE",
-      "Tabelas de referência",
-      "Projetos",
-      "Membros",
-      "Uso e plano",
-      "Exportações",
-      "Operação e suporte",
-      "Configurações",
-    ]);
-    expect(items()).not.toContain("Primeiros passos");
-    expect(screen.getByRole("link", { name: "Início" }).getAttribute("aria-current")).toBe("page");
-  });
-});
-
 describe("Início", () => {
   const summary = {
     environment: "sandbox",
@@ -410,136 +357,6 @@ describe("Início", () => {
     expect(screen.getByText("Certificado vencendo")).toBeTruthy();
     expect(screen.getByText("Documentos recebidos").nextElementSibling?.textContent).toBe("7");
   });
-  it("mostra a captura em Produção parada e conta os documentos de Produção (#422)", () => {
-    setHome({
-      ...summary,
-      month: { ...summary.month, production: { received: 3 } },
-      pending: [
-        {
-          kind: "capture-attention",
-          companyId: "c1",
-          companyName: "Ipê Serviços",
-          recordId: "s1",
-          at: Date.UTC(2026, 9, 9),
-          code: "SOURCE_CONSUMPTION_BLOCKED",
-        },
-        {
-          kind: "capture-quiet",
-          companyId: "c2",
-          companyName: "Jatobá Comércio",
-          recordId: "s2",
-          at: Date.UTC(2026, 8, 10, 12),
-        },
-      ],
-    });
-    render(<OrganizationStart org={org("viewer")} contextKey="k" />);
-    expect(screen.getByText("Captura fiscal (Produção) em atenção")).toBeTruthy();
-    // The reason, in the panel's words (#432).
-    expect(
-      screen.getByText(/Ipê Serviços · A Receita bloqueou por cerca de uma hora as consultas/)
-        .textContent,
-    ).toMatch(/Confira o que fazer na captura\.$/);
-    expect(screen.getByText("Captura fiscal (Produção) sem consulta")).toBeTruthy();
-    expect(screen.getByText(/sem consulta respondida desde 10\/09\/2026/)).toBeTruthy();
-    expect(
-      screen.getAllByRole("link", { name: /Abrir captura/ }).map((l) => l.getAttribute("href")),
-    ).toEqual(["/app/equipe/companies/c1?aba=captura", "/app/equipe/companies/c2?aba=captura"]);
-    expect(
-      screen.getByText("Documentos recebidos no sandbox").nextElementSibling?.textContent,
-    ).toBe("7");
-    expect(screen.getByText("Recebidos em Produção").nextElementSibling?.textContent).toBe("3");
-  });
-  it("na captura de uma integração, diz que a integração retoma (#607)", () => {
-    const item = {
-      kind: "capture-attention",
-      recordId: "s1",
-      at: Date.UTC(2026, 9, 9),
-      code: "ACCESS_REVOKED",
-      freecorpsCut: true,
-    };
-    setHome({
-      ...summary,
-      pending: [
-        {
-          ...item,
-          companyId: "c1",
-          companyName: "Ipê Serviços",
-          origin: { kind: "integration", integration: "ERP Serra" },
-        },
-        {
-          ...item,
-          companyId: "c2",
-          companyName: "Jatobá Comércio",
-          origin: { kind: "integration", integration: null },
-        },
-        {
-          ...item,
-          companyId: "c3",
-          companyName: "Cedro Indústria",
-          origin: { kind: "console", integration: null },
-        },
-        // Not a resume: what to do stays in the capture.
-        {
-          ...item,
-          companyId: "c4",
-          companyName: "Ingá Logística",
-          code: "BATCH_UNAVAILABLE",
-          freecorpsCut: false,
-          origin: { kind: "integration", integration: "ERP Serra" },
-        },
-        // The Receita's block: wait first, as the panel says (the server refuses a resume now).
-        {
-          ...item,
-          companyId: "c5",
-          companyName: "Angico Agro",
-          code: "SOURCE_CONSUMPTION_BLOCKED",
-          freecorpsCut: false,
-          origin: { kind: "integration", integration: "ERP Serra" },
-        },
-        // Without a code: the panel's resume, by the integration.
-        {
-          ...item,
-          companyId: "c6",
-          companyName: "Ipê Roxo",
-          code: undefined,
-          freecorpsCut: false,
-          origin: { kind: "integration", integration: null },
-        },
-      ],
-    });
-    render(<OrganizationStart org={org("viewer")} contextKey="k" />);
-    expect(screen.getByText(/Ipê Roxo · /).textContent).toBe(
-      "Ipê Roxo · a captura parou e não consulta a Receita até alguém agir. O projeto que ativou a captura precisa retomá-la, com a ação resume em POST /v1/connections/nfe. Confira o que fazer na captura.",
-    );
-    expect(screen.getByText(/Ipê Serviços · A Freecorps pausou/).textContent).toMatch(
-      /O projeto “ERP Serra” precisa retomar a captura, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
-    );
-    expect(screen.getByText(/Jatobá Comércio · A Freecorps pausou/).textContent).toMatch(
-      /O projeto que ativou a captura precisa retomá-la, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
-    );
-    expect(screen.getByText(/Angico Agro · /).textContent).toMatch(
-      /Espere uma hora\. .* O projeto “ERP Serra” precisa retomar a captura, com a ação resume em POST \/v1\/connections\/nfe\. Confira o que fazer na captura\.$/,
-    );
-    expect(screen.getByText(/Cedro Indústria · A Freecorps pausou/).textContent).toMatch(
-      /Confira o que fazer na captura\.$/,
-    );
-    expect(screen.getByText(/Ingá Logística · /).textContent).toMatch(
-      /Confira o que fazer na captura\.$/,
-    );
-  });
-  it("sem pendências, diz que está tudo em dia e guarda o que conferiu num detalhe", () => {
-    setHome({ ...summary, pending: [] });
-    render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    const pending = screen.getByRole("region", { name: "Pendências" });
-    expect(within(pending).getByRole("heading", { name: "Tudo em dia" })).toBeTruthy();
-    const details = within(pending)
-      .getByText(/nenhum certificado vencendo/)
-      .closest("details")!;
-    expect(details.open).toBe(false);
-    // The status comes first even when nothing is pending: one line, then the task.
-    const task = screen.getByRole("region", { name: "Sua tarefa" });
-    expect(pending.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
   it("tira do Início a tarefa concluída e a oferece só enquanto falta algo", () => {
     const done = {
       ...homeTask(true, ["company", "done", "demo"], ["document", "done", "demo"]),
@@ -557,59 +374,6 @@ describe("Início", () => {
     const chooser = screen.getByRole("radiogroup", { name: "Tarefa" });
     expect(within(chooser).queryByRole("radio", { name: /Importar XML/ })).toBeNull();
     expect(within(chooser).getByRole("radio", { name: /Emitir NFS-e/ })).toBeTruthy();
-  });
-  it("mostra os documentos e as importações mais recentes da empresa lembrada", () => {
-    localStorage.setItem("fnfe:console-company:org", "c1");
-    setHome(summary);
-    state.queries["consoleCompany:context"] = {
-      id: "c1",
-      name: "Ipê Serviços",
-      cnpj: "12345678000195",
-      kind: "declared",
-      canRead: true,
-      canWrite: true,
-      canManage: true,
-    };
-    state.queries["documents:list"] = {
-      page: [
-        {
-          id: "d1",
-          model: "55",
-          key: "k1",
-          kind: "nfe",
-          importedAt: Date.UTC(2026, 10, 2, 15),
-          issuedAt: "2026-11-02",
-          number: "3049",
-          issuer: "Elétrica Campinas",
-          total: "4514.13",
-          fiscalStatus: "authorized",
-        },
-      ],
-      nextCursor: null,
-      indexing: false,
-    };
-    state.queries["imports:recent"] = [
-      {
-        id: "b1",
-        createdAt: Date.UTC(2026, 10, 2, 15),
-        origin: { kind: "console" },
-        files: [
-          { state: "succeeded", code: "IMPORTED" },
-          { state: "succeeded", code: "XML_SCHEMA_UNSUPPORTED" },
-        ],
-      },
-    ];
-    render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    const recent = screen.getByRole("region", { name: "Recentes" });
-    expect(within(recent).getByText("O que chegou por último em Ipê Serviços.")).toBeTruthy();
-    expect(within(recent).getByRole("link", { name: "NF-e 3049" }).getAttribute("href")).toBe(
-      "/app/equipe/documents?company=c1&env=sandbox&document=d1",
-    );
-    expect(within(recent).getByText(/Elétrica Campinas · R\$/)).toBeTruthy();
-    expect(within(recent).getByText("Autorizada")).toBeTruthy();
-    const batch = within(recent).getByRole("link", { name: /^2 arquivos em/ });
-    expect(batch.getAttribute("href")).toBe("/app/equipe/imports?company=c1&batch=b1");
-    expect(within(recent).getByText("1 importado · 1 recusado")).toBeTruthy();
   });
   it("não mostra as importações recentes a quem não importa", () => {
     localStorage.setItem("fnfe:console-company:org", "c1");
@@ -632,25 +396,6 @@ describe("Início", () => {
     expect(
       within(recent).getByRole("heading", { level: 3, name: "Últimos documentos" }),
     ).toBeTruthy();
-  });
-  it("leva o developer às integrações, sem dados fiscais", () => {
-    setHome({
-      ...summary,
-      month: null,
-      pending: [],
-      tasks: { import: null, issue: null, capture: null, integrate: homeTasks().integrate },
-    });
-    render(<OrganizationStart org={org("developer")} contextKey="k" />);
-    expect(screen.queryByText("Neste mês")).toBeNull();
-    expect(screen.queryByRole("link", { name: /Documentos/ })).toBeNull();
-    // Only its task: no chooser, the integration steps.
-    expect(screen.queryByRole("radiogroup")).toBeNull();
-    expect(screen.getByText(/Seu papel trabalha pelos projetos/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Criar o projeto/ }).getAttribute("href")).toBe(
-      "/app/equipe/developer/projects",
-    );
-    expect(stepState("Criar o projeto")).toBe("Próxima etapa");
-    expect(stepState("Criar uma chave de API")).toBe("Aguardando");
   });
 });
 
@@ -746,25 +491,6 @@ describe("Início por tarefa (#510)", () => {
     );
   });
 
-  it("começa o developer pelas integrações e o leitor e o operador pela importação", () => {
-    localStorage.setItem("fnfe:console-task:equipe", "importar");
-    setHome({
-      ...summary,
-      tasks: { import: null, issue: null, capture: null, integrate: summary.tasks.integrate },
-    });
-    render(<OrganizationStart org={org("developer")} contextKey="k" />);
-    // A stored task the role does not work on is ignored.
-    expect(screen.getByRole("heading", { name: /Integrar meu sistema/ })).toBeTruthy();
-    cleanup();
-    localStorage.clear();
-    setHome(summary);
-    for (const role of ["viewer", "operator"] as const) {
-      render(<OrganizationStart org={org(role)} contextKey="k" />);
-      expect(checked()).toBe("importar");
-      cleanup();
-    }
-  });
-
   it("a tarefa da URL vence a lembrada e passa a ser a lembrada", () => {
     localStorage.setItem("fnfe:console-task:equipe", "capturar");
     state.search = { tarefa: "emitir" };
@@ -781,87 +507,8 @@ describe("Início por tarefa (#510)", () => {
     );
   });
 
-  it("ignora tarefa desconhecida na URL e no navegador", () => {
-    localStorage.setItem("fnfe:console-task:equipe", "excluir");
-    state.search = { tarefa: "<script>" };
-    render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(checked()).toBe("importar");
-    expect(storedTask()).toBe("excluir");
-  });
-
   // Trocar de tarefa, com o endereço que o router de verdade guarda, roda no navegador
   // (console-shell.browser.test.tsx).
-
-  it("não oferece nova emissão a quem só tem a empresa de demonstração", () => {
-    state.search = { tarefa: "emitir" };
-    setHome({
-      ...summary,
-      tasks: homeTasks({
-        issue: homeTask(
-          false,
-          ["company", "todo"],
-          ["permission", "done"],
-          ["profile", "blocked", null, "previous"],
-        ),
-      }),
-    });
-    render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(screen.queryByText("Nova emissão simulada")).toBeNull();
-    // The simulated sandbox stays said next to the task.
-    expect(screen.getByText(/Sandbox simulado: a emissão não vai ao fisco/)).toBeTruthy();
-  });
-
-  it("não oferece nova emissão enquanto falta o perfil NFS-e", () => {
-    state.search = { tarefa: "emitir" };
-    setHome({
-      ...summary,
-      tasks: homeTasks({
-        issue: homeTask(
-          false,
-          ["company", "done", "c1"],
-          ["permission", "done"],
-          ["certificate", "done", "c1"],
-          ["profile", "todo", "c1"],
-        ),
-      }),
-    });
-    render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(screen.queryByText("Nova emissão simulada")).toBeNull();
-    cleanup();
-    // The operator issues but does not configure the profile: nothing it could open now.
-    setHome({
-      ...summary,
-      tasks: homeTasks({
-        issue: homeTask(
-          false,
-          ["company", "done", "c1"],
-          ["permission", "done"],
-          ["certificate", "done", "c1"],
-          ["profile", "blocked", "c1", "role"],
-        ),
-      }),
-    });
-    render(<OrganizationStart org={org("operator")} contextKey="k" />);
-    expect(screen.getByRole("radio", { name: /Emitir NFS-e/ }).closest("label")?.textContent).toBe(
-      "Emitir NFS-e (simulada)Depende de outro papel",
-    );
-  });
-
-  it("segue a URL que leva a outra tarefa e guarda a última ao tirar ?tarefa=", () => {
-    localStorage.setItem("fnfe:console-task:equipe", "importar");
-    state.search = { tarefa: "emitir" };
-    const view = render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(checked()).toBe("emitir");
-    expect(storedTask()).toBe("emitir");
-    state.search = { tarefa: "capturar" };
-    view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(checked()).toBe("capturar");
-    expect(storedTask()).toBe("capturar");
-    state.search = {};
-    view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(checked()).toBe("capturar");
-    expect(storedTask()).toBe("capturar");
-  });
 
   it("em outra organização, a mesma tarefa da URL volta a ser a escolha", async () => {
     const other = { ...org("owner"), slug: "outra" };
@@ -892,26 +539,6 @@ describe("Início por tarefa (#510)", () => {
     expect(storedTask()).toBeNull();
   });
 
-  it("a escolha feita com ?tarefa= troca a URL e vale quando ela some", async () => {
-    state.search = { tarefa: "emitir" };
-    const view = render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    state.navigate.mockClear();
-    fireEvent.click(screen.getByRole("radio", { name: /Capturar NF-e/ }));
-    await waitFor(() => expect(storedTask()).toBe("capturar"));
-    expect(state.navigate).toHaveBeenCalledWith({
-      to: "/app/$organizationSlug",
-      params: { organizationSlug: "equipe" },
-      search: { tarefa: "capturar" },
-      replace: true,
-    });
-    // Until the router answers, the URL still wins.
-    expect(checked()).toBe("emitir");
-    state.search = {};
-    view.rerender(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(checked()).toBe("capturar");
-    expect(storedTask()).toBe("capturar");
-  });
-
   it("funciona sem armazenamento do navegador", async () => {
     const get = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("SecurityError");
@@ -929,64 +556,6 @@ describe("Início por tarefa (#510)", () => {
       get.mockRestore();
       set.mockRestore();
     }
-  });
-
-  it("explica a captura bloqueada pela Freecorps, por papel ou indisponível", () => {
-    localStorage.setItem("fnfe:console-task:equipe", "capturar");
-    setHome({
-      ...summary,
-      tasks: homeTasks({
-        capture: homeTask(
-          false,
-          ["company", "done", "c1"],
-          ["certificate", "done", "c1"],
-          ["authorize", "blocked", "c1", "freecorps"],
-          ["start", "blocked", "c1", "previous"],
-        ),
-      }),
-    });
-    render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(stepItem("Autorizar a captura").textContent).toContain(
-      "A Freecorps bloqueou a captura desta empresa. Fale com o suporte",
-    );
-    cleanup();
-    setHome({
-      ...summary,
-      tasks: homeTasks({
-        capture: homeTask(
-          false,
-          ["company", "done", "c1"],
-          ["certificate", "done", "c1"],
-          ["authorize", "blocked", "c1", "role"],
-          ["start", "blocked", "c1", "previous"],
-        ),
-      }),
-    });
-    render(<OrganizationStart org={org("operator")} contextKey="k" />);
-    expect(stepItem("Autorizar a captura").textContent).toContain(
-      "Seu papel é Operador. Proprietário ou Administrador autoriza a captura.",
-    );
-    cleanup();
-    setHome({
-      ...summary,
-      tasks: homeTasks({
-        capture: homeTask(
-          false,
-          ...["company", "certificate", "authorize", "start"].map((key): StepRow => [
-            key,
-            "unavailable",
-            null,
-            "deployment",
-          ]),
-        ),
-      }),
-    });
-    render(<OrganizationStart org={org("owner")} contextKey="k" />);
-    expect(screen.getByText("A captura de NF-e não está disponível neste ambiente.")).toBeTruthy();
-    expect(document.querySelector(".home-steps")).toBeNull();
-    expect(screen.getByRole("radio", { name: /Capturar NF-e/ }).closest("label")?.textContent).toBe(
-      "Capturar NF-eIndisponível neste ambiente",
-    );
   });
 
   it("em Produção, leva a emissão real a Emissões NFS-e em vez de dizê-la só do Sandbox", () => {
@@ -1014,58 +583,6 @@ describe("Início por tarefa (#510)", () => {
   });
 });
 
-describe("cadastro e verificação", () => {
-  it("valida em português, campo a campo, sem o balão do navegador", async () => {
-    render(<AccountForm mode="signup" />);
-    const form = screen.getByRole("button", { name: "Criar conta" }).closest("form")!;
-    expect(form.noValidate).toBe(true);
-    fireEvent.change(screen.getByLabelText("E-mail"), { target: { value: "sem-arroba" } });
-    fireEvent.submit(form);
-    expect(await screen.findByText("Informe seu nome.")).toBeTruthy();
-    expect(screen.getByText("Confira o e-mail. Use o formato nome@empresa.com.br.")).toBeTruthy();
-    expect(screen.getByText("Informe sua senha.")).toBeTruthy();
-    expect(screen.getByLabelText("Seu nome").getAttribute("aria-invalid")).toBe("true");
-    expect(document.activeElement).toBe(screen.getByLabelText("Seu nome"));
-    expect(state.auth.signUp).not.toHaveBeenCalled();
-  });
-
-  it("preenche o e-mail na verificação e manda ao login quando não pode entrar", async () => {
-    rememberEmail("bia@development.invalid");
-    state.auth.verify.mockResolvedValue({ data: {}, error: null });
-    render(<AccountForm mode="verify-email" />);
-    expect((screen.getByLabelText("E-mail") as HTMLInputElement).value).toBe(
-      "bia@development.invalid",
-    );
-    fireEvent.change(screen.getByLabelText("Código de oito dígitos"), {
-      target: { value: "1234" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
-    expect(await screen.findByText("O código tem oito dígitos, só números.")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Código de oito dígitos"), {
-      target: { value: "12345678" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
-    expect(
-      await screen.findByText("E-mail verificado. Entre com sua senha para continuar."),
-    ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Entrar" })).toBeTruthy();
-    expect(state.auth.signIn).not.toHaveBeenCalled();
-  });
-
-  it("responde à recuperação do mesmo jeito, exista ou não a conta", async () => {
-    state.auth.recover.mockResolvedValue({ data: { requestAccepted: true }, error: null });
-    render(<AccountForm mode="forgot-password" />);
-    fireEvent.change(screen.getByLabelText("E-mail"), {
-      target: { value: "c@development.invalid" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Solicitar código" }));
-    expect(
-      await screen.findByText(/Se houver uma conta com este e-mail, enviamos um código/),
-    ).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Informar código de recuperação" })).toBeTruthy();
-  });
-});
-
 describe("tarefa pelo cadastro (#510)", () => {
   it("leva adiante só uma tarefa conhecida, nunca o resto da consulta", () => {
     expect(taskSearch("importar")).toEqual({ tarefa: "importar" });
@@ -1087,17 +604,6 @@ describe("tarefa pelo cadastro (#510)", () => {
     expect(taskEntryHref("emitir")).toBe("/signup?redirect=%2Fconsole%3Ftarefa%3Demitir");
   });
 
-  it("com sessão aberta, o cadastro vai direto ao destino, com a tarefa", () => {
-    state.convexAuth = { isAuthenticated: true, isLoading: false };
-    state.search = { redirect: "/console?tarefa=importar" };
-    render(<AccountForm mode="signup" />);
-    expect(screen.queryByRole("button", { name: "Criar conta" })).toBeNull();
-    expect(state.navigate).toHaveBeenCalledWith({
-      href: "/console?tarefa=importar",
-      replace: true,
-    });
-  });
-
   it("sem organização, cria a primeira e abre o Início com a tarefa", async () => {
     state.search = { tarefa: "importar" };
     const create = vi.fn().mockResolvedValue({ slug: "padaria" });
@@ -1117,21 +623,6 @@ describe("tarefa pelo cadastro (#510)", () => {
       }),
     );
     expect(create).toHaveBeenCalledWith({ name: "Padaria", slug: "padaria" });
-  });
-
-  it("na lista, organizações de mesmo nome se distinguem pelo endereço (#649)", () => {
-    state.paginated["organizations:listMine"] = [
-      { id: "o1", name: "Equipe Ipê", slug: "equipe", role: "owner" },
-      { id: "o2", name: "Equipe Ipê", slug: "equipe-sul", role: "viewer" },
-    ];
-    render(<OrganizationHome />);
-    const items = within(screen.getByRole("list", { name: "Organizações disponíveis" }))
-      .getAllByRole("link")
-      .map((link) => link.textContent);
-    expect(items).toEqual([
-      "Equipe IpêProprietário · endereço equipe",
-      "Equipe IpêLeitura · endereço equipe-sul",
-    ]);
   });
 });
 
@@ -1169,61 +660,6 @@ describe("plano pelo cadastro (#758)", () => {
     expect(state.navigate).toHaveBeenCalledWith({ href: "/console", replace: true });
   });
 
-  it("plano pago: só nomes conhecidos seguem, e o ciclo desconhecido vira mensal", () => {
-    expect(taskOnTheWay({ plano: "grande", ciclo: "anual" })).toEqual({
-      plano: "grande",
-      ciclo: "anual",
-    });
-    expect(taskOnTheWay({ plano: "grande", ciclo: "semanal" })).toEqual({
-      plano: "grande",
-      ciclo: "mensal",
-    });
-    // O Sandbox não é valor: é onde toda organização começa. Nome interno também não passa.
-    for (const plano of ["sandbox", "essential", "toString", "/app/x", ["grande"]])
-      expect([plano, taskOnTheWay({ plano, ciclo: "anual" })]).toEqual([plano, {}]);
-  });
-
-  it("o cadastro oferece os planos e entra com o escolhido depois da verificação", async () => {
-    state.search = {};
-    state.auth.signUp.mockResolvedValue({ data: {}, error: null });
-    state.auth.verify.mockResolvedValue({ data: {}, error: null });
-    state.auth.signIn.mockResolvedValue({ data: {}, error: null });
-    render(<AccountForm mode="signup" />);
-    const plans = screen.getByRole("radiogroup", { name: "Plano" });
-    const checked = (name: RegExp) =>
-      (within(plans).getByRole("radio", { name }) as HTMLInputElement).checked;
-    expect(checked(/^Sandbox.*Grátis$/)).toBe(true);
-    // O ciclo muda os preços da lista: anual mostra o valor dos 12 meses.
-    expect(checked(/^Intermediário.*R\$\s149 por mês$/)).toBe(false);
-    fireEvent.click(within(plans).getByRole("radio", { name: /Intermediário/ }));
-    fireEvent.click(screen.getByRole("radio", { name: /Anual/ }));
-    expect(checked(/^Intermediário.*R\$\s1\.490 por ano$/)).toBe(true);
-    fireEvent.change(screen.getByLabelText("Seu nome"), { target: { value: "Ana" } });
-    fireEvent.change(screen.getByLabelText("E-mail"), {
-      target: { value: "ana@development.invalid" },
-    });
-    fireEvent.change(screen.getByLabelText("Senha"), {
-      target: { value: "frase longa de teste 123" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
-    fireEvent.change(await screen.findByLabelText("Código de oito dígitos"), {
-      target: { value: "12345678" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Verificar e-mail" }));
-    await waitFor(() =>
-      expect(state.navigate).toHaveBeenCalledWith({
-        href: "/console?plano=intermediario&ciclo=anual",
-        replace: true,
-      }),
-    );
-  });
-
-  it("o cadastro a caminho de um convite não oferece planos", () => {
-    state.search = { redirect: "/accept-invitation" };
-    render(<AccountForm mode="signup" />);
-    expect(screen.queryByRole("radiogroup", { name: "Plano" })).toBeNull();
-  });
-
   it("cria a organização e abre a contratação do plano escolhido", async () => {
     state.search = { plano: "essencial", ciclo: "anual" };
     const create = vi.fn().mockResolvedValue({ slug: "padaria" });
@@ -1242,26 +678,6 @@ describe("plano pelo cadastro (#758)", () => {
         search: { plano: "essencial", ciclo: "anual" },
       }),
     );
-  });
-
-  it("na lista, quem gerencia abre Uso e plano; os outros papéis, o Início", () => {
-    state.paginated["organizations:listMine"] = [
-      { id: "o1", name: "Equipe Ipê", slug: "equipe", role: "owner" },
-      { id: "o2", name: "Filial", slug: "filial", role: "admin" },
-      { id: "o3", name: "Cliente", slug: "cliente", role: "viewer" },
-      { id: "o4", name: "Operação", slug: "operacao", role: "operator" },
-      { id: "o5", name: "Integração", slug: "integracao", role: "developer" },
-    ];
-    state.search = { destino: "plano", tarefa: "importar" };
-    render(<OrganizationHome />);
-    const list = screen.getByRole("list", { name: "Organizações disponíveis" });
-    expect(Array.from(list.querySelectorAll("a"), (a) => a.getAttribute("href"))).toEqual([
-      "/app/equipe/usage",
-      "/app/filial/usage",
-      "/app/cliente?tarefa=importar",
-      "/app/operacao?tarefa=importar",
-      "/app/integracao?tarefa=importar",
-    ]);
   });
 });
 

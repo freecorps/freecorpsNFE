@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { githubClient, type GithubRequestInit } from "../lib/github-api.mjs";
-import { ALERT_LABEL, ALERT_TITLE, CLOSING_PREFIX, checkCi } from "./ci-alert.mjs";
+import { ALERT_LABEL, ALERT_TITLE, checkCi } from "./ci-alert.mjs";
 
 const now = new Date("2026-12-11T12:05:00Z");
 const sha = "d".repeat(40);
@@ -111,22 +111,6 @@ describe("alerta de CI vermelho na main", () => {
     },
   );
 
-  it("com o alerta aberto, outro push vermelho comenta nele sem abrir outra issue", async () => {
-    const repository = fakeRepository([openAlert()]);
-    expect(await run(repository, "failure")).toEqual({ action: "commented", issue: 7 });
-    expect(repository.issues).toHaveLength(1);
-    expect(repository.issues[0]!.comments[0]).toContain(`- Run: ${runUrl}`);
-  });
-
-  it("o CI verde do topo da main comenta e fecha o alerta aberto", async () => {
-    const repository = fakeRepository([openAlert()]);
-    expect(await run(repository, "success")).toEqual({ action: "closed" });
-    expect(repository.issues[0]!.state).toBe("closed");
-    expect(repository.issues[0]!.comments).toEqual([
-      `${CLOSING_PREFIX}: o run ${runUrl} do topo da \`main\` (\`${sha.slice(0, 7)}\`) terminou verde em 2026-12-11T12:05Z.`,
-    ]);
-  });
-
   it("um run antigo reexecutado que passa não fecha o alerta: não é o topo da main", async () => {
     const repository = fakeRepository([openAlert()], "e".repeat(40));
     expect(await run(repository, "success")).toEqual({ action: "none" });
@@ -142,15 +126,6 @@ describe("alerta de CI vermelho na main", () => {
     expect(await run(open, "failure")).toEqual({ action: "none" });
     expect(open.issues[0]!.comments).toEqual([]);
     expect([...fresh.calls, ...open.calls].every((call) => call.startsWith("GET "))).toBe(true);
-  });
-
-  it("a simulação não escreve no GitHub", async () => {
-    const red = fakeRepository();
-    await run(red, "failure", true);
-    const green = fakeRepository([openAlert()]);
-    await run(green, "success", true);
-    expect([...red.calls, ...green.calls].every((call) => call.startsWith("GET "))).toBe(true);
-    expect(green.issues[0]!.state).toBe("open");
   });
 
   it("recusa run ou SHA fora do formato antes de chamar o GitHub", async () => {

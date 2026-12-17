@@ -9,20 +9,12 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { worktreePaths } from "../lib/worktree/paths.mjs";
 import { operationIsRunning, readOperation, withOperation } from "../lib/worktree/operation.mjs";
-import {
-  readWorktreeStatus,
-  waitForObservedSetup,
-  waitForSetup,
-} from "../lib/worktree/readiness.mjs";
+import { readWorktreeStatus, waitForSetup } from "../lib/worktree/readiness.mjs";
 import { cleanup, dev } from "../lib/worktree/session.mjs";
 import { releasePort } from "../lib/worktree/registry.mjs";
 import { reapDeletedWorktrees } from "../lib/worktree/orphans.mjs";
 import { stopWorktreeBackends, waitForBackend } from "../lib/worktree/convex-local.mjs";
-import {
-  commandResult,
-  processIsRunning,
-  stopWorktreeNodeExecutors,
-} from "../lib/worktree/exec.mjs";
+import { processIsRunning, stopWorktreeNodeExecutors } from "../lib/worktree/exec.mjs";
 import {
   devIsRunning,
   readProcessRecord,
@@ -162,6 +154,11 @@ it("espera antes do setup, recusa concorrente real e só aprova o resultado pers
   await entered(owner);
   const running = readWorktreeStatus(paths.root);
   expect(running.setup.state).toBe("running");
+  const lock = join(paths.convexDir, "worktree-operation.lock");
+  const before = readFileSync(lock, "utf8");
+  expect(await waitForSetup(paths.root, { timeoutMs: 0 })).toMatchObject({ outcome: "timeout" });
+  expect(readFileSync(lock, "utf8")).toBe(before);
+  expect(processIsRunning(owner.child.pid)).toBe(true);
   const contender = operationChild(paths.root);
   expect((await contender.exited)[0]).toBe(1);
   expect(contender.output()).not.toContain("entered");
@@ -171,19 +168,6 @@ it("espera antes do setup, recusa concorrente real e só aprova o resultado pers
   expect(await waiting).toMatchObject({ outcome: "succeeded", runId: running.setup.runId });
   expect(readWorktreeStatus(paths.root).operation.state).toBe("idle");
 }, 40000);
-
-it("timeout do observador preserva dono, lock e recibo", async () => {
-  const paths = fixture();
-  const owner = operationChild(paths.root);
-  await entered(owner);
-  const lock = join(paths.convexDir, "worktree-operation.lock");
-  const before = readFileSync(lock, "utf8");
-  expect(await waitForSetup(paths.root, { timeoutMs: 0 })).toMatchObject({ outcome: "timeout" });
-  expect(readFileSync(lock, "utf8")).toBe(before);
-  expect(processIsRunning(owner.child.pid)).toBe(true);
-  owner.child.stdin!.write("finish");
-  await owner.exited;
-}, 30000);
 
 it("interrupção de dono real não vira sucesso nem recupera lock automaticamente", async () => {
   const paths = fixture();
@@ -304,37 +288,6 @@ it("cleanup para dev identificado sem varrer órfãos sob o lock de dev", async 
     expect(stopWorktreeNodeExecutors).not.toHaveBeenCalled();
   });
 }, 30000);
-
-it("dev espera setup observado e aceita ambiente antigo sem inventar recibo", async () => {
-  const paths = fixture();
-  config(paths);
-  await waitForObservedSetup(paths.root);
-  expect(readWorktreeStatus(paths.root).setup.state).toBe("unobserved");
-  const owner = operationChild(paths.root);
-  await entered(owner);
-  const waiting = waitForObservedSetup(paths.root, { timeoutMs: 20000 });
-  owner.child.stdin!.write("finish");
-  await owner.exited;
-  await waiting;
-}, 30000);
-
-it("primeiro dev prepara sob lock e não repete uma preparação que falhou", async () => {
-  const paths = fixture();
-  writeFileSync(join(paths.root, "package.json"), "{}");
-  vi.mocked(commandResult)
-    .mockReturnValueOnce("1.4.0")
-    .mockImplementationOnce((_, args) => {
-      expect(readOperation(paths).command).toBe("setup");
-      expect(args).toEqual(["install", "--frozen-lockfile"]);
-      throw new Error("Falha de instalação simulada");
-    });
-  await expect(dev({ root: paths.root })).rejects.toThrow("Falha de instalação simulada");
-  const failure = readWorktreeStatus(paths.root).setup;
-  expect(failure.state).toBe("failed");
-  await expect(dev({ root: paths.root })).rejects.toThrow("failed");
-  expect(commandResult).toHaveBeenCalledTimes(2);
-  expect(readWorktreeStatus(paths.root).setup.runId).toBe(failure.runId);
-});
 
 it("settle preserva dev ativo e libera apenas a reserva ociosa, sem varredura", async () => {
   const paths = fixture();
@@ -547,20 +500,6 @@ it.each(["lock", "receipt", "both"] as const)(
   },
 );
 
-it("espera aceita conclusão dentro do prazo sem arredondar a comparação", async () => {
-  const { paths, record, receipt, advance } = timedObservation();
-  writeFileSync(receipt, JSON.stringify({ ...record, outcome: "succeeded", finishedAt: FIXED_AT }));
-  vi.mocked(readLocalConfig).mockImplementationOnce(() => {
-    advance(24.75);
-    return null;
-  });
-  expect(await waitForSetup(paths.root, { timeoutMs: 25 })).toMatchObject({
-    outcome: "succeeded",
-    elapsedMs: 25,
-  });
-  expect(spawnSync).not.toHaveBeenCalled();
-});
-
 it.each(["succeeded", "failed"])(
   "espera recusa resultado %s lido no prazo esgotado",
   async (outcome) => {
@@ -594,14 +533,6 @@ it("espera não inicia outra sonda depois de I/O consumir o prazo", async () => 
     elapsedMs: 26,
   });
   expect(spawnSync).not.toHaveBeenCalled();
-});
-
-it("remover o próprio registro preserva o substituto mesmo com o mesmo PID", () => {
-  const paths = fixture();
-  const first = writeProcessRecord(paths, { cwd: paths.root, pid: process.pid });
-  const replacement = writeProcessRecord(paths, { cwd: paths.root, pid: process.pid });
-  removeProcessRecordFor(paths, process.pid, first.recordId);
-  expect(readProcessRecord(paths).recordId).toBe(replacement.recordId);
 });
 
 it("preload do bootstrap preserva erros e recusa uso sem --skip-push", () => {

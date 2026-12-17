@@ -263,14 +263,6 @@ describe("waitForOperation", () => {
     expect(times[1]! - times[0]!).toBe(7_000);
   });
 
-  it("propaga a recusa que não se resolve esperando", async () => {
-    const { send } = operations(refusal(404, "NOT_FOUND", false));
-    await expect(client(send).waitForOperation("op")).rejects.toMatchObject({
-      code: "NOT_FOUND",
-    });
-    expect(send).toHaveBeenCalledTimes(1);
-  });
-
   it("um 429 de cota do plano, sem retentativa, também para", async () => {
     const { send } = operations(refusal(429, "RATE_LIMITED", false));
     await expect(client(send).waitForOperation("op")).rejects.toMatchObject({

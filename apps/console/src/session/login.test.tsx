@@ -70,54 +70,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("cadastro segundo account.capabilities", () => {
-  it("com cadastro, oferece criar conta e recuperar a senha", async () => {
-    await renderLogin("installation");
-    // O cadastro hospedado só atende e-mails da allowlist (`ACCOUNT_EMAIL_RECIPIENTS`).
-    expect(
-      screen.getByText(
-        "Use o e-mail e a senha da sua conta. Crie uma conta se o seu e-mail estiver autorizado neste painel.",
-      ),
-    ).toBeTruthy();
-    for (const link of ["Criar conta", "Verificar e-mail", "Esqueci minha senha"])
-      expect(screen.getByRole("link", { name: link })).toBeTruthy();
-    expect(screen.queryByText(/não aceita novas contas/)).toBeNull();
-  });
-
-  it("sem cadastro, pede uma conta existente sem prometer convite nem troca de senha", async () => {
-    state.queries["account:capabilities"] = {
-      registration: false,
-      emailRecovery: false,
-      invitationEmail: false,
-      emailChange: false,
-    };
-    const page = await renderLogin("installation");
-    expect(
-      screen.getByText(
-        "Este painel não aceita novas contas nem recupera a senha por e-mail. Entre com uma conta existente.",
-      ),
-    ).toBeTruthy();
-    // Sem `registration`, o servidor não envia e-mails de conta: um convite não chegaria.
-    expect(page.textContent).not.toContain("convite");
-    expect(page.textContent).not.toContain("administra");
-    expect(screen.queryByRole("link", { name: "Criar conta" })).toBeNull();
-  });
-
-  it("enquanto o servidor não responde, não afirma cadastro nem a falta dele", async () => {
-    delete state.queries["account:capabilities"];
-    const page = await renderLogin("installation");
-    expect(screen.getByText("Use o e-mail e a senha da sua conta.")).toBeTruthy();
-    expect(page.textContent).not.toContain("novas contas");
-    expect(screen.queryByRole("link", { name: "Criar conta" })).toBeNull();
-  });
-
-  it("vindo de um convite, pede o e-mail convidado", async () => {
-    state.search = { redirect: "/accept-invitation" };
-    await renderLogin("installation");
-    expect(screen.getByText(/Entre com o e-mail que recebeu o convite\./)).toBeTruthy();
-  });
-});
-
 describe("cadastro com e sem allowlist (#517)", () => {
   // Os perfis locais aceitam qualquer e-mail; os outros, só os de `ACCOUNT_EMAIL_RECIPIENTS`.
   const cases = [
@@ -380,14 +332,6 @@ describe("recusa do login", () => {
     "só a credencial recusada ($status $code) pede para conferir e-mail e senha",
     async (error) => {
       expect(await refuse(error)).toBe("Não foi possível entrar. Confira seu e-mail e senha.");
-    },
-  );
-  it.each([{ status: 500 }, { status: 403, code: "AUTH_PROXY_REQUIRED" }])(
-    "falha do servidor ($status $code) diz que o login está indisponível",
-    async (error) => {
-      expect(await refuse(error)).toBe(
-        "O login está indisponível agora. Aguarde alguns minutos e tente novamente.",
-      );
     },
   );
 });

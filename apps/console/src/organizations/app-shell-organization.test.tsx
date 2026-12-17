@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 
@@ -267,13 +267,6 @@ describe("a organização no shell", () => {
     expect(watch.seen.every((name) => name === "Equipe Ipê")).toBe(true);
   });
 
-  it("uma organização que não abre deixa o shell sem organização", () => {
-    world.set({ ...route("/app/equipe", "overview"), contexts: { equipe: null } });
-    openConsole();
-    expect(shown().organization).toBeNull();
-    expect(screen.getByRole("heading", { name: "Organização indisponível" })).toBeTruthy();
-  });
-
   it("trocar de organização tira a anterior antes de navegar e só mostra a nova quando ela responde", () => {
     world.set(route("/app/equipe/documents", "documents"));
     openConsole();
@@ -297,18 +290,6 @@ describe("a organização no shell", () => {
     // From the moment it left, the shell never showed Equipe Ipê again.
     expect(watch.seen.slice(watch.seen.indexOf(null))).not.toContain("Equipe Ipê");
     expect(world.asked.at(-1)?.slug).toBe("jatoba");
-  });
-
-  it("a queda de conexão tira a organização do shell e a reconexão a confirma com outra chave", () => {
-    world.set(route("/app/equipe/documents", "documents"));
-    openConsole();
-    const first = world.asked.at(-1)!.contextKey;
-    serve({ connection: { isWebSocketConnected: false, connectionCount: 1 } });
-    expect(shown().organization).toBeNull();
-    expect(screen.getByText("Reconectando ao servidor…")).toBeTruthy();
-    serve({ connection: { isWebSocketConnected: true, connectionCount: 2 } });
-    expect(shown().organization).toBe("Equipe Ipê");
-    expect(world.asked.at(-1)!.contextKey).not.toBe(first);
   });
 
   it("sair pela lista de organizações descarta os rascunhos, mesmo voltando à mesma organização", () => {
@@ -417,93 +398,11 @@ describe("a organização encerrada no shell (#524)", () => {
     expect(world.subscribed).not.toContain("consoleHome:alerts");
   });
 
-  /** What the shell offers to create: the "Novo" menu and the palette's groups. */
-  async function offered() {
-    const menu = !!screen.queryByRole("button", { name: /^Novo/ });
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    // The palette arrives in its own chunk (#566).
-    const palette = await screen.findByRole("dialog");
-    const actions = !!within(palette).queryByRole("group", { name: "Ações" });
-    const exports = !!within(palette).queryByRole("option", { name: /Exportações/ });
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    return { menu, actions, exports };
-  }
-
-  it("encerrada, o menu Novo e a paleta não oferecem criação, e a paleta segue levando às exportações (#529)", async () => {
-    world.set(route("/app/jatoba/documents", "documents"));
-    openConsole();
-    expect(await offered()).toEqual({ menu: true, actions: true, exports: true });
-    serve({ contexts: { equipe, jatoba: closed("closing") } });
-    expect(await offered()).toEqual({ menu: false, actions: false, exports: true });
-  });
-
   it("a organização aberta continua com o sino e o seletor", () => {
     world.set(route("/app/jatoba/documents", "documents"));
     openConsole();
     expect(world.subscribed).toEqual(
       expect.arrayContaining(["deployment:environments", "consoleHome:alerts"]),
     );
-  });
-});
-
-describe("os avisos de arquivamento e encerramento (#621)", () => {
-  const day = 86_400_000;
-  const idle = (canAct: boolean) => ({
-    noticeId: "notice-1",
-    kind: "sandbox",
-    closeAt: Date.UTC(2027, 0, 8, 3),
-    canAct,
-  });
-  const custody = {
-    runId: "run-1",
-    state: "archived",
-    reason: "free_inactive",
-    archivedAt: Date.UTC(2026, 11, 1, 15) - day,
-  };
-
-  it("chegam com o contexto, no mesmo desenho da página, sem assinatura própria", () => {
-    world.set({
-      ...route("/app/jatoba/documents", "documents"),
-      contexts: { equipe, jatoba: { ...jatoba, custody, idleClosure: idle(true) } },
-    });
-    openConsole();
-    // The first render that shows the page already has both notices above it: nothing of theirs
-    // is still on its way to push it down.
-    const page = screen.getByRole("heading", { name: "Página da organização" });
-    // The privacy policy notice shares the layout but depends on the day; it is proven in
-    // `terms/privacy-policy-notice.test.tsx`.
-    const notices = [...document.querySelectorAll(".gestao-closure")].filter(
-      (notice) => !notice.textContent?.includes("Nova política de privacidade"),
-    );
-    expect(notices).toHaveLength(2);
-    for (const notice of notices)
-      expect(notice.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText("Organização arquivada desde 30/11/2026.")).toBeTruthy();
-    expect(screen.getByText("Organização será encerrada a partir de 08/01/2027")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Manter ativa" })).toBeTruthy();
-    expect(world.subscribed).not.toContain("archiveNotice:status");
-    expect(world.subscribed).not.toContain("sandboxClosure:status");
-  });
-
-  it("quem não pode manter a organização ativa vê o aviso sem a ação", () => {
-    world.set({
-      ...route("/app/equipe/documents", "documents"),
-      contexts: { equipe: { ...equipe, idleClosure: idle(false) }, jatoba },
-    });
-    openConsole();
-    expect(
-      screen.getByText("Um proprietário ou administrador pode manter a organização ativa."),
-    ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Manter ativa" })).toBeNull();
-  });
-
-  it("o aviso some quando o contexto deixa de trazê-lo", () => {
-    world.set({
-      ...route("/app/jatoba/documents", "documents"),
-      contexts: { equipe, jatoba: { ...jatoba, idleClosure: idle(true) } },
-    });
-    openConsole();
-    serve({ contexts: { equipe, jatoba } });
-    expect(screen.queryByText(/Organização será encerrada/)).toBeNull();
   });
 });

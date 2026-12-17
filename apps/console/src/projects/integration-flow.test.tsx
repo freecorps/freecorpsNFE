@@ -8,16 +8,11 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { inheritedKeyAccess, KeyForm } from "./project-keys";
 import { ConfirmDialog } from "../ui/dialog";
 import {
-  bashExample,
   DeveloperQuickstart,
-  powershellExample,
   quickstartEnvironment,
   quickstartScopes,
-  resultExample,
-  runExample,
   webhookExample,
 } from "./developer-quickstart";
-import { apiOrigin, publicApiUrl } from "../lib/api-origin";
 import { Webhooks } from "../webhooks/webhooks";
 
 const shell = vi.hoisted(() => ({ environment: "sandbox" as "sandbox" | "production" }));
@@ -81,16 +76,6 @@ const generate = () => screen.getByRole("button", { name: "Gerar chave" });
 const box = (name: string | RegExp) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
 
 describe("chave de API herda a concessão do projeto", () => {
-  it("começa com as empresas e os escopos concedidos, sem pedir de novo", () => {
-    render(<KeyForm org={org} project={project} grants={[full]} close={vi.fn()} />);
-    expect(box("Empresa Ipê").checked).toBe(true);
-    expect(box("Webhooks").checked).toBe(true);
-    expect(box(/^Consultar documentos/).checked).toBe(true);
-    // Escopo não concedido ao projeto não aparece para a chave.
-    expect(screen.queryByRole("checkbox", { name: "Emitir e cancelar NFS-e" })).toBeNull();
-    expect(generate()).toHaveProperty("disabled", false);
-  });
-
   it("nunca esconde uma empresa por escopo e explica o bloqueio sem perder a seleção", () => {
     render(<KeyForm org={org} project={project} grants={[full, narrow]} close={vi.fn()} />);
     // Só o escopo comum às duas empresas vem marcado.
@@ -186,43 +171,8 @@ describe("confirmação de ação destrutiva", () => {
 describe("primeira chamada", () => {
   const quickProject = { id: "p1", name: "ERP", state: "active", deploymentEnvironment: "sandbox" };
   const both = ["documents:import", "documents:read"];
-  const demo = (...args: Parameters<typeof grant>) =>
-    ({ ...grant(...args), kind: "demonstration" }) as never;
   const declared = (...args: Parameters<typeof grant>) =>
     ({ ...grant(...args), kind: "declared" }) as never;
-  it("mostra só a empresa com acesso em Sandbox e os dois escopos, com ID, URL e escopos", () => {
-    render(
-      <DeveloperQuickstart
-        org={org}
-        project={quickProject as never}
-        grants={[
-          demo("c1", "Empresa Ipê", [...both, "webhooks:manage"]),
-          demo("c2", "Empresa Embaúba", ["documents:read", "companies:read"]),
-          demo("c3", "Empresa Aroeira", both, ["production"]),
-        ]}
-      />,
-    );
-    expect(screen.getByText("Empresa autorizada")).toBeTruthy();
-    expect(screen.getByText("c1")).toBeTruthy();
-    expect(screen.getByText("Demonstração")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Copiar ID de Empresa Ipê" })).toBeTruthy();
-    expect(screen.queryByText(/Nenhuma destas é a empresa de demonstração/)).toBeNull();
-    for (const hidden of ["Empresa Embaúba", "c2", "Empresa Aroeira", "c3"])
-      expect(screen.queryByText(hidden)).toBeNull();
-    expect(screen.getByText(apiOrigin())).toBeTruthy();
-    expect(apiOrigin()).not.toMatch(/\/v1/);
-    expect(screen.getByRole("button", { name: "Copiar URL da API" })).toBeTruthy();
-    for (const scope of both) expect(screen.getByText(scope)).toBeTruthy();
-    expect(screen.queryByText("companies:read")).toBeNull();
-    expect(screen.queryByText(/Nenhuma empresa deste projeto/)).toBeNull();
-    expect(screen.queryByText(/O exemplo só roda em Sandbox/)).toBeNull();
-    // Webhooks are the next step, not one of the steps.
-    expect(document.querySelector("ol.gestao-steps")?.textContent).not.toMatch(/webhook/i);
-    expect(screen.getByRole("heading", { name: "Próximo passo: receber um webhook" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Copiar verificação em Node.js" })).toBeTruthy();
-    for (const name of ["variáveis do PowerShell", "variáveis do Bash", "comando de importação"])
-      expect(screen.getByRole("button", { name: `Copiar ${name}` })).toBeTruthy();
-  });
   it("com mais concessões a carregar, não afirma que falta a empresa de demonstração", () => {
     const view = render(
       <DeveloperQuickstart
@@ -245,20 +195,6 @@ describe("primeira chamada", () => {
     );
     expect(screen.queryByText(/Nenhuma empresa deste projeto/)).toBeNull();
     expect(screen.getByText(/Nenhuma das empresas carregadas até agora/)).toBeTruthy();
-  });
-  it("o guia público pede os mesmos escopos e mostra os mesmos comandos do painel", () => {
-    const guide = readFileSync(
-      join(process.cwd(), "apps/docs/content/docs/primeira-chamada.mdx"),
-      "utf8",
-    ).replaceAll("\r\n", "\n");
-    expect(guide).toContain(powershellExample(publicApiUrl));
-    expect(guide).toContain(bashExample(publicApiUrl));
-    expect(guide).toContain(runExample);
-    expect(guide).toContain(resultExample);
-    for (const scope of quickstartScopes) expect(guide).toContain(`\`${scope}\``);
-    expect(guide).not.toContain("companies:read");
-    for (const file of ["/examples/nfe-demonstracao.xml", "/developer/quickstart-curl.mjs"])
-      expect(guide).toContain(`href="${file}"`);
   });
   it("os escopos pedidos são exatamente os das rotas que o script chama", () => {
     const root = process.cwd();

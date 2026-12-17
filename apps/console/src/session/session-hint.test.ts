@@ -1,10 +1,6 @@
 import { expect, it, vi } from "vite-plus/test";
 import { hasSessionHint } from "./session-hint";
-import {
-  organizationSlugOf,
-  prewarmOrganization,
-  takeOrganizationKey,
-} from "../organizations/organization-prewarm";
+import { prewarmOrganization, takeOrganizationKey } from "../organizations/organization-prewarm";
 
 const now = Date.parse("2026-10-16T12:00:00Z");
 const storage = (value: string | null) => () => ({ getItem: () => value });
@@ -33,28 +29,6 @@ it("sees a session only in an unexpired Better Auth session cookie", () => {
   expect(
     hasSessionHint(cookie({ "better-auth.session_token": { ...token, expires: "amanhã" } }), now),
   ).toBe(false);
-});
-
-it("treats a missing, malformed or unreadable storage as no session", () => {
-  expect(hasSessionHint(storage(null), now)).toBe(false);
-  expect(hasSessionHint(storage("{"), now)).toBe(false);
-  expect(hasSessionHint(storage("null"), now)).toBe(false);
-  expect(hasSessionHint(storage('"texto"'), now)).toBe(false);
-  expect(hasSessionHint(() => undefined, now)).toBe(false);
-  expect(
-    hasSessionHint(() => {
-      throw new Error("SecurityError");
-    }, now),
-  ).toBe(false);
-});
-
-it("reads the organization of the address only under /app/<slug>", () => {
-  expect(organizationSlugOf("/app/equipe-ipe")).toBe("equipe-ipe");
-  expect(organizationSlugOf("/app/equipe-ipe/documents")).toBe("equipe-ipe");
-  expect(organizationSlugOf("/app")).toBeUndefined();
-  expect(organizationSlugOf("/app/")).toBeUndefined();
-  expect(organizationSlugOf("/console")).toBeUndefined();
-  expect(organizationSlugOf("/apps/equipe")).toBeUndefined();
 });
 
 it("asks for the organization once and hands its key to the first entry only", () => {

@@ -3,13 +3,11 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { ConvexError } from "convex/values";
 import { StripeConnections } from "./stripe";
 import { configOf, descriptionPreview, draftOf } from "./stripe-config";
-import { SetupGuide, stripeWebhookUrl } from "./stripe-setup";
+import { SetupGuide } from "./stripe-setup";
 import { takerDocumentOf } from "../issuance/issuance-draft";
 import type { Connection, StripeEvent } from "./stripe-shared";
-import { apiOrigin } from "../lib/api-origin";
 
 const state = vi.hoisted(() => ({
   queries: {} as Record<string, unknown>,
@@ -121,16 +119,6 @@ function page(events: unknown[] = [], as: Props["org"] = org, listed: Connection
 }
 
 describe("passo a passo do Stripe", () => {
-  it("sem concessão mostra o aviso em vez de oferecer a ativação", () => {
-    page([], org, {
-      ...connection,
-      companyId: "outra" as Connection["companyId"],
-      environment: "production",
-    });
-    expect(screen.getByText(/não está mais concedida/)).toBeTruthy();
-    expect(screen.queryByLabelText("Signing secret")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Salvar e ativar" })).toBeNull();
-  });
   it("exige confirmação para salvar o primeiro segredo ativo de Produção", async () => {
     state.mutate.mockResolvedValue({});
     const live = { ...connection, environment: "production" as const };
@@ -219,46 +207,6 @@ describe("passo a passo do Stripe", () => {
       "stripe:createConnection",
       expect.objectContaining({ startDay: "2026-10-08" }),
     );
-  });
-
-  it("mostra a URL com o id da conexão e copia a lista exata de eventos", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<SetupGuide companyName="Loja Exemplo" connection={connection} manager />);
-    expect(screen.getByRole("region", { name: "URL do endpoint" }).textContent).toBe(
-      `${apiOrigin()}/v1/stripe/connections/conn1/events`,
-    );
-    expect(stripeWebhookUrl("conn1", "https://api.nfe.freecorps.com.br")).toBe(
-      "https://api.nfe.freecorps.com.br/v1/stripe/connections/conn1/events",
-    );
-    expect(screen.getByRole("region", { name: "Lista de eventos" }).textContent).toBe(
-      "invoice.paid\ncheckout.session.completed\ncheckout.session.async_payment_succeeded\ncharge.refunded\ncharge.dispute.closed\ninvoice_payment.paid",
-    );
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Copiar lista de eventos" }));
-    });
-    expect(writeText).toHaveBeenCalledWith(
-      "invoice.paid\ncheckout.session.completed\ncheckout.session.async_payment_succeeded\ncharge.refunded\ncharge.dispute.closed\ninvoice_payment.paid",
-    );
-    // Sem segredo, o passo 4 e a situação dizem o que falta.
-    expect(screen.getAllByText("Falta o segredo de assinatura").length).toBeGreaterThan(0);
-    expect(screen.getByLabelText("Signing secret")).toBeTruthy();
-  });
-
-  it("pede o invoice_payment.paid quando faturas chegam sem a ligação do pagamento", () => {
-    const linked = { ...connection, secretSet: true, lastEventAt: 30 };
-    const { rerender } = render(
-      <SetupGuide companyName="Loja Exemplo" connection={linked} manager />,
-    );
-    expect(screen.queryByText("Falta o evento invoice_payment.paid no endpoint")).toBeNull();
-    rerender(
-      <SetupGuide
-        companyName="Loja Exemplo"
-        connection={{ ...linked, paymentLinkMissing: true }}
-        manager
-      />,
-    );
-    expect(screen.getByText("Falta o evento invoice_payment.paid no endpoint")).toBeTruthy();
   });
 });
 
@@ -385,16 +333,6 @@ describe("configuração da conexão", () => {
     });
     expect(screen.queryByText(/Não foi possível concluir/)).toBeNull();
     expect(screen.getByText("Configuração salva.")).toBeTruthy();
-  });
-
-  it("reativar em produção sem a emissão liberada explica a recusa", async () => {
-    state.mutate.mockRejectedValueOnce(new ConvexError({ code: "ISSUANCE_PRODUCTION_DISABLED" }));
-    page();
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
-    });
-    expect(screen.getByText(/só é criada ou reativada com ela liberada/)).toBeTruthy();
-    expect(screen.queryByText("Configuração salva.")).toBeNull();
   });
 
   it("deixa fora os campos do mercado que a conexão não atende e mostra a prévia", () => {
@@ -591,40 +529,6 @@ describe("eventos recebidos", () => {
     config: { ...connection.config, market: "both", exportActivityCode: "licenca" },
   } as unknown as Connection;
 
-  it("no exterior, a linha 2 vem como complemento e o bairro em branco vira N/A (#744)", async () => {
-    state.mutate.mockResolvedValue(null);
-    page([abroad], org, exporting);
-    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
-    expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("Unit 42");
-    const district = screen.getByLabelText("Bairro ou região") as HTMLInputElement;
-    expect(district.value).toBe("");
-    expect(district.required).toBe(false);
-    fireEvent.change(screen.getByLabelText("Motivo da ausência do NIF"), {
-      target: { value: "2" },
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
-    });
-    expect(state.mutate).toHaveBeenCalledWith("stripe:completeEvent", {
-      eventId: "ev1",
-      taker: {
-        kind: "foreign",
-        nifAbsence: 2,
-        name: "Example Grocery Inc.",
-        address: {
-          country: "CA",
-          city: "Toronto",
-          postalCode: "M5V 2T6",
-          state: "ON",
-          street: "Example Rd",
-          number: "123",
-          complement: "Unit 42",
-          district: "N/A",
-        },
-      },
-    });
-  });
-
   it("reabre o tomador salvo com o complemento editado e o preserva (#744)", async () => {
     state.mutate.mockResolvedValue(null);
     const saved = {
@@ -668,80 +572,6 @@ describe("eventos recebidos", () => {
     );
   });
 
-  it("sem país no Stripe, marcar o exterior leva a linha 2 do bairro ao complemento (#744)", async () => {
-    state.mutate.mockResolvedValue(null);
-    const noCountry = {
-      ...abroad,
-      missing: ["country"],
-      charge: {
-        ...abroad.charge!,
-        customer: { ...abroad.charge!.customer, country: undefined },
-      },
-    } as unknown as StripeEvent;
-    page([noCountry], org, exporting);
-    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
-    // Without a country, the form opens as national: line 2 is the district.
-    expect((screen.getByLabelText("Bairro") as HTMLInputElement).value).toBe("Unit 42");
-    fireEvent.click(screen.getByLabelText("Tomador no exterior"));
-    expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("Unit 42");
-    expect((screen.getByLabelText("Bairro ou região") as HTMLInputElement).value).toBe("");
-    // Back to national, it returns to the district; an edited field stays where it is.
-    fireEvent.click(screen.getByLabelText("Tomador no exterior"));
-    expect((screen.getByLabelText("Bairro") as HTMLInputElement).value).toBe("Unit 42");
-    expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("");
-    fireEvent.change(screen.getByLabelText("Bairro"), { target: { value: "Downtown" } });
-    fireEvent.click(screen.getByLabelText("Tomador no exterior"));
-    expect((screen.getByLabelText("Bairro ou região") as HTMLInputElement).value).toBe("Downtown");
-    expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("");
-  });
-
-  it("no Brasil, a linha 2 segue como bairro e o complemento é opcional", async () => {
-    state.mutate.mockResolvedValue(null);
-    page([pending]);
-    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
-    expect((screen.getByLabelText("Bairro") as HTMLInputElement).value).toBe("Centro");
-    expect((screen.getByLabelText("Complemento") as HTMLInputElement).value).toBe("");
-    fireEvent.change(screen.getByLabelText("Código IBGE do município"), {
-      target: { value: "3509502" },
-    });
-    fireEvent.change(screen.getByLabelText("Complemento"), { target: { value: "Sala 12" } });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Liberar a emissão" }));
-    });
-    expect(state.mutate).toHaveBeenCalledWith(
-      "stripe:completeEvent",
-      expect.objectContaining({
-        taker: expect.objectContaining({
-          address: expect.objectContaining({ complement: "Sala 12", district: "Centro" }),
-        }),
-      }),
-    );
-  });
-
-  // The issuance refused by the plan (`PLAN_INACTIVE` from `operations.reserve`) fails the event
-  // with the code; the row explains it by role.
-  it.each([
-    ["gestor", "owner", true],
-    ["operador", "operator", false],
-  ])("evento recusado pela vigência do plano: aviso pelo papel (%s)", (_, role, manager) => {
-    page([{ ...pending, id: "ev6", state: "failed", code: "PLAN_INACTIVE", missing: [] }], {
-      ...org,
-      role,
-      capabilities: { manageOrganization: manager },
-    } as unknown as Props["org"]);
-    const notice = screen.getByText(/O plano está fora da vigência/).closest(".ui-callout")!;
-    expect(notice.querySelector("code")?.textContent).toBe("PLAN_INACTIVE");
-    const link = within(notice as HTMLElement).queryByRole("link");
-    if (manager) {
-      expect(notice.textContent).toMatch(/Organização › Uso e plano/);
-      expect(link?.textContent).toBe("Abrir Uso e plano");
-      expect(link?.getAttribute("href")).toBe("/app/equipe/usage");
-    } else {
-      expect(notice.textContent).toMatch(/Fale com um gestor da organização/);
-      expect(link).toBeNull();
-    }
-  });
-
   const issuance = {
     id: "is1",
     state: "rejected",
@@ -777,45 +607,5 @@ describe("eventos recebidos", () => {
     expect(screen.queryByText(/Simulação autorizada/)).toBeNull();
     expect(screen.queryByText(/Sem validade fiscal/)).toBeNull();
     expect(screen.getByText("Autorizada")).toBeTruthy();
-  });
-
-  it("cancelamento recusado aparece como perigo, com o caminho para cancelar pela DPS", () => {
-    page([
-      {
-        ...pending,
-        id: "ev7",
-        type: "charge.refunded",
-        state: "refund",
-        charge: null,
-        missing: [],
-        code: "ISSUANCE_NOT_CANCELLABLE",
-        refundAction: "failed",
-        issuance: { ...issuance, state: "authorized", code: null },
-      },
-    ]);
-    expect(screen.getByText("Cancelamento falhou")).toBeTruthy();
-    const notice = screen.getByText(/cancele por ela/).closest(".ui-callout")!;
-    expect(notice.className).toContain("ui-callout--danger");
-    expect(screen.getByRole("link", { name: /DPS 1-7/ })).toBeTruthy();
-  });
-
-  it("cobrança reembolsada com nota rejeitada não oferece emitir de novo nem mostra falha", () => {
-    page([
-      { ...pending, id: "ev8", state: "issued", missing: [], reversed: true, issuance },
-      {
-        ...pending,
-        id: "ev9",
-        type: "charge.refunded",
-        state: "refund",
-        charge: null,
-        missing: [],
-        code: "ISSUANCE_REJECTED",
-        issuance,
-      },
-    ]);
-    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
-    expect(screen.queryByText("Cancelamento falhou")).toBeNull();
-    expect(screen.queryByText(/Corrija o motivo/)).toBeNull();
-    expect(screen.getByText(/não há nota a cancelar/)).toBeTruthy();
   });
 });

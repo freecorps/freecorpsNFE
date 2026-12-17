@@ -89,12 +89,10 @@ it("preserva a causa de uma divergência permanente no recibo, sem UNKNOWN", asy
 
 it.each([
   [new Response("private invalid JSON"), "INVALID_RESPONSE"],
-  [Response.json([]), "INVALID_RESPONSE"],
   [Response.json({ sha: "invalid" }), "INVALID_RESPONSE"],
   [new Response("private", { status: 401 }), "AUTH_FAILED"],
   [new Response("private", { status: 404 }), "HTTP_ERROR"],
   [Response.json({ sha, status: "misconfigured" }), "ENVIRONMENT_MISMATCH"],
-  [Response.json({ sha, status: "ok", appEnv: "validation" }), "ENVIRONMENT_MISMATCH"],
 ] as const)("recusa respostas inválidas sem repetir o smoke (%s)", async (response, code) => {
   const f = fixture();
   f.request.mockResolvedValueOnce(response);

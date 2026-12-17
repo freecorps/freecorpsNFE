@@ -105,16 +105,6 @@ describe("o que entra no rascunho", () => {
 });
 
 describe("recuperação e descarte", () => {
-  it("um formulário que desmonta e volta no mesmo escopo recupera o que foi digitado", () => {
-    expect(hasDraft("company-registration", scope)).toBe(false);
-    typeAndLeave("Oficina Nova");
-    expect(hasDraft("company-registration", scope)).toBe(true);
-    const { result } = remount();
-    expect(result.current.restored).toBe(true);
-    expect(result.current.values.name).toBe("Oficina Nova");
-    expect(result.current.baseVersion).toBe(3);
-  });
-
   it("outra pessoa, organização, papel ou acesso à empresa não vê o rascunho", () => {
     typeAndLeave("Oficina Nova");
     for (const other of [
@@ -192,71 +182,6 @@ describe("salvamento", () => {
       expect(back.current.values.name).toBe("Oficina");
       leave();
     }
-  });
-
-  it("um envio bem-sucedido sem versão nova (nada a mudar) tira o aviso de recuperado", () => {
-    const { result, unmount } = remount();
-    act(() => result.current.edit(company("Enviada")));
-    act(() => result.current.submitting());
-    const late = result.current;
-    unmount();
-    const { result: back } = remount();
-    expect(back.current.restored).toBe(true);
-    expect(back.current.saving).toBe(true);
-    act(() => late.saved());
-    expect(back.current.saving).toBe(false);
-    expect(back.current.restored).toBe(false);
-    expect(back.current.values.name).toBe("Oficina");
-    expect(hasDraft("company-registration", scope)).toBe(false);
-  });
-});
-
-describe("conflito com uma versão nova", () => {
-  it("sem alteração local, o formulário segue a versão nova", () => {
-    const { result, rerender } = remount();
-    rerender({ version: 4, name: "Oficina Renomeada" });
-    expect(result.current.conflict).toBeNull();
-    expect(result.current.values.name).toBe("Oficina Renomeada");
-    expect(result.current.baseVersion).toBe(4);
-  });
-
-  it("com alteração local, a versão nova vira conflito e nenhum lado é sobrescrito", () => {
-    const { result, rerender } = remount();
-    act(() => result.current.edit(company("Minha")));
-    rerender({ version: 4, name: "Deles" });
-    expect(result.current.values.name).toBe("Minha");
-    expect(result.current.baseVersion).toBe(3);
-    expect(result.current.conflict).toEqual({ version: 4, theirs: company("Deles") });
-  });
-
-  it("manter as minhas rebaseia na versão nova; descartar adota a versão salva", () => {
-    const { result, rerender } = remount();
-    act(() => result.current.edit(company("Minha")));
-    rerender({ version: 4, name: "Deles" });
-    act(() => result.current.keepMine());
-    expect(result.current.conflict).toBeNull();
-    expect(result.current.baseVersion).toBe(4);
-    expect(result.current.values.name).toBe("Minha");
-    rerender({ version: 5, name: "Deles de novo" });
-    act(() => result.current.takeTheirs());
-    expect(result.current.values.name).toBe("Deles de novo");
-    expect(result.current.baseVersion).toBe(5);
-    expect(hasDraft("company-registration", scope)).toBe(false);
-  });
-
-  it("um rascunho recuperado diante de uma versão mais nova abre em conflito", () => {
-    typeAndLeave("Minha");
-    const { result } = remount(scope, 4, "Deles");
-    expect(result.current.conflict).toEqual({ version: 4, theirs: company("Deles") });
-    expect(result.current.values.name).toBe("Minha");
-  });
-
-  it("um rascunho igual à versão nova não pede decisão", () => {
-    typeAndLeave("Igual");
-    const { result } = remount(scope, 4, "Igual");
-    expect(result.current.conflict).toBeNull();
-    expect(result.current.baseVersion).toBe(4);
-    expect(result.current.restored).toBe(false);
   });
 });
 

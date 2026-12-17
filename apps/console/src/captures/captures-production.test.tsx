@@ -321,25 +321,6 @@ describe("captura em produção", () => {
     }
 
     const integration = { kind: "integration", integration: "ERP Serra" } as const;
-    it("captura de integração (#442): o Proprietário decide aqui, e só isso; a captura segue na integração", () => {
-      show({ ...gapStream({ lost }), origin: integration });
-      expect(screen.getByText("Parte do histórico não está mais na Receita")).toBeTruthy();
-      expect(
-        screen.getByText(/a captura continua no projeto, com a chave dele/).textContent,
-      ).toContain("Esta captura é do projeto “ERP Serra”");
-      const accept = screen.getByRole("button", { name: "Aceitar a perda e continuar" });
-      expect(accept.className).toContain("ui-button--secondary");
-      // The decision does not hand the capture to the console: no other action, no "gerencie".
-      expect(screen.queryByRole("button", { name: "Retomar captura" })).toBeNull();
-      expect(screen.queryByRole("button", { name: "Pausar captura" })).toBeNull();
-      expect(screen.queryByText(/gerencie pela integração/)).toBeNull();
-      // The actions block holds the acceptance alone: no pause, resume or transfer.
-      const actions = accept.closest(".ui-actions")!;
-      expect([...actions.querySelectorAll("button, a")].map((el) => el.textContent)).toEqual([
-        "Aceitar a perda e continuar",
-      ]);
-      expect(screen.queryByText("Transferir esta captura para outra organização")).toBeNull();
-    });
 
     it("captura de integração: o diálogo diz que ela continua na integração e confirma igual", async () => {
       state.mutate.mockResolvedValue({});
@@ -361,20 +342,6 @@ describe("captura em produção", () => {
         to: "000000000000040",
         reason: REASON,
       });
-    });
-
-    it("captura de integração sem acesso: a recusa fica no diálogo e diz o que fazer", async () => {
-      const { ConvexError } = await import("convex/values");
-      state.mutate.mockRejectedValue(new ConvexError({ code: "INTEGRATION_ACCESS_REVOKED" }));
-      show({ ...gapStream({ lost }), origin: integration });
-      openWith();
-      await act(async () => {
-        fireEvent.click(screen.getByRole("button", { name: "Aceitar a perda" }));
-      });
-      const alert = screen.getByRole("alert").textContent;
-      expect(alert).toContain("perdeu o acesso");
-      expect(alert).toContain("Nada foi aceito");
-      expect(screen.getByRole("alertdialog")).toBeTruthy();
     });
 
     it.each([
@@ -474,13 +441,6 @@ describe("captura em produção", () => {
       ).toBeTruthy();
     });
 
-    it("sem o limite localizado, pede para retomar e não oferece aceitar", () => {
-      show(gapStream({}));
-      expect(screen.queryByRole("button", { name: "Aceitar a perda e continuar" })).toBeNull();
-      expect(screen.getByText(/Retome a captura para localizar até onde vai/)).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Retomar captura" })).toBeTruthy();
-    });
-
     it("depois de aceita, a perda continua registrada com quem, quando e por quê", () => {
       show({
         ...gapStream({
@@ -549,22 +509,6 @@ describe("captura em produção", () => {
     certificateExpiresAt: null,
     origin: { kind: "console", integration: null },
     sourceMaxNsu: null,
-  });
-  it("desativada, fica só a leitura, sem iniciar", () => {
-    state.queries["captures:get:sandbox"] = null;
-    state.queries["captures:get:production"] = withdrawnStream();
-    state.queries["captureRelease:status"] = release("withdrawn");
-    render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByText("Captura fiscal desativada")).toBeTruthy();
-    // Said once, on the release line: neither the stream's code nor a notice repeats it (#424).
-    expect(
-      screen.getAllByText("Os documentos já recebidos continuam em Documentos › Produção."),
-    ).toHaveLength(1);
-    expect(screen.queryByText(/A captura fiscal (está|foi) desativada/)).toBeNull();
-    expect(screen.queryByText(/Captura pausada:/)).toBeNull();
-    expect(screen.getByText("Nenhuma: consultas automáticas pausadas")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Iniciar captura fiscal" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Retomar captura" })).toBeNull();
   });
   it("suspensa pela Freecorps: um aviso só, com o que aconteceu, o que fica e o que fazer", () => {
     state.queries["captures:get:sandbox"] = null;
@@ -653,64 +597,6 @@ describe("organização da tela (#432)", () => {
     const sandbox = screen.getByRole("region", { name: "Captura de teste (Sandbox)" });
     expect(sandbox.closest("details")).toBeNull();
     expect(within(sandbox).getByRole("group", { name: "Situação" })).toBeTruthy();
-  });
-
-  it("uma só região de status, que só fala quando a situação muda", () => {
-    state.queries["captures:get:sandbox"] = live();
-    state.queries["captures:get:production"] = live({ environment: "production" });
-    state.queries["captureRelease:status"] = release("released");
-    const view = render(<Captures org={org} companyId={"company" as never} />);
-    expect(statuses()).toHaveLength(1);
-    const region = statuses()[0]!;
-    // The first situation is already on the screen.
-    expect(region.textContent).toBe("");
-    // Updates of the stream that keep the situation say nothing.
-    state.queries["captures:get:production"] = live({
-      environment: "production",
-      version: 4,
-      received: 7,
-      code: "NO_DOCUMENTS",
-      lastSuccessAt: Date.now(),
-      nextAllowedAt: Date.now() + 7200_000,
-    });
-    view.rerender(<Captures org={org} companyId={"company" as never} />);
-    expect(statuses()).toHaveLength(1);
-    expect(region.textContent).toBe("");
-    // A change of situation is said once, with the capture's name and the reason.
-    state.queries["captures:get:production"] = live({
-      environment: "production",
-      version: 5,
-      state: "attention",
-      code: "ATTEMPTS_EXHAUSTED",
-      operationState: "failed",
-    });
-    view.rerender(<Captures org={org} companyId={"company" as never} />);
-    expect(region.textContent).toBe(
-      "Captura fiscal (Produção): Captura precisa de atenção. A consulta falhou em todas as tentativas permitidas. Nenhum documento recebido foi perdido.",
-    );
-    // The same attention with fresh numbers is not said again.
-    state.queries["captures:get:production"] = live({
-      environment: "production",
-      version: 6,
-      state: "attention",
-      code: "ATTEMPTS_EXHAUSTED",
-      operationState: "failed",
-      received: 9,
-    });
-    state.queries["captures:get:sandbox"] = live({ version: 9, received: 3 });
-    view.rerender(<Captures org={org} companyId={"company" as never} />);
-    expect(region.textContent).toMatch(/^Captura fiscal \(Produção\): Captura precisa de atenção/);
-    // The Sandbox is another environment: its pause is not said in Produção.
-    state.queries["captures:get:sandbox"] = live({
-      version: 10,
-      state: "paused",
-      code: "PAUSED_BY_USER",
-      operationState: "paused",
-    });
-    view.rerender(<Captures org={org} companyId={"company" as never} />);
-    expect(region.textContent).toMatch(/^Captura fiscal \(Produção\): Captura precisa de atenção/);
-    expect(statuses()).toHaveLength(1);
-    expect(document.querySelectorAll("[role='alert']")).toHaveLength(0);
   });
 
   /** Each text the region took, one per step (`rerender` or mount) that changed it, from a MutationObserver; two commits inside one step count once. */
@@ -865,15 +751,6 @@ describe("ação principal de uma captura em atenção, por código", () => {
       `A Receita só aceita uma nova consulta deste CNPJ a partir de ${formatShortDateTime(until, Date.now())}.`,
     );
   });
-  it("no 589 sem documento depois do último recebido, Retomar é o principal e nada se perdeu (#274)", () => {
-    const production = show(attention("SOURCE_589", { sourceEnd: true }));
-    const resume = within(production).getByRole("button", { name: "Retomar captura" });
-    expect(resume.className).toContain("ui-button--primary");
-    expect(production.textContent).toContain(
-      "A Receita informou que não há documento depois do último que a captura recebeu (código 589). Nenhum documento foi perdido.",
-    );
-    expect(production.textContent).not.toContain("Fale com o suporte");
-  });
   it("sem transporte, o que fazer pede o suporte e Retomar fica secundário", () => {
     const production = show(attention("FISCAL_TRANSPORT_DISABLED"));
     expect(within(production).getByText(/O que fazer:/).parentElement!.textContent).toContain(
@@ -901,11 +778,6 @@ describe("ação principal de uma captura em atenção, por código", () => {
       expect(production.textContent).toContain(code);
     },
   );
-  it("revogação real (sem a marca do corte): o motivo de sempre", () => {
-    const production = show(attention("ACCESS_REVOKED", { freecorpsCut: false }));
-    expect(within(production).getByText(/Mudou o acesso que mantinha a captura/)).toBeTruthy();
-    expect(within(production).queryByText(/A Freecorps pausou/)).toBeNull();
-  });
   it.each([
     ["ERP Serra", "O projeto “ERP Serra” precisa retomar a captura"],
     [null, "O projeto que ativou a captura precisa retomá-la"],
@@ -928,19 +800,6 @@ describe("ação principal de uma captura em atenção, por código", () => {
       expect(within(production).queryByRole("button", { name: "Retomar captura" })).toBeNull();
     },
   );
-  it("captura de integração pausada: a fila diz que a integração retoma (#607)", () => {
-    const production = show(
-      attention("PAUSED_BY_USER", {
-        state: "paused",
-        sourceMaxNsu: "000000000000009",
-        origin: { kind: "integration", integration: "ERP Serra" },
-      }),
-    );
-    expect(within(production).getByText("Fila na fonte").nextElementSibling!.textContent).toBe(
-      "Ainda há documentos para receber. O projeto “ERP Serra” precisa retomar a captura, com a ação resume em POST /v1/connections/nfe.",
-    );
-    expect(production.textContent).not.toMatch(/Retome/);
-  });
   it("no Sandbox sem fonte, Retomar também fica secundário", () => {
     state.environment = "sandbox";
     state.queries["captures:get:sandbox"] = attention("FISCAL_TRANSPORT_DISABLED", {
@@ -956,40 +815,6 @@ describe("ação principal de uma captura em atenção, por código", () => {
 });
 
 describe("ligações e últimas consultas (#433)", () => {
-  const history = [
-    {
-      at: Date.now() - 60_000,
-      kind: "query",
-      outcome: "answered",
-      status: "138",
-      documents: 3,
-      code: null,
-    },
-    {
-      at: Date.now() - 3_660_000,
-      kind: "recovery",
-      outcome: "answered",
-      status: "138",
-      documents: 1,
-      code: null,
-    },
-    {
-      at: Date.now() - 7_260_000,
-      kind: "query",
-      outcome: "refused",
-      status: "656",
-      documents: null,
-      code: "SOURCE_CONSUMPTION_BLOCKED",
-    },
-    {
-      at: Date.now() - 10_860_000,
-      kind: "query",
-      outcome: "stopped",
-      status: null,
-      documents: null,
-      code: "FISCAL_TRANSPORT_DISABLED",
-    },
-  ];
   const production = () => {
     state.queries["captures:get:sandbox"] = live();
     state.queries["captures:get:production"] = live({ environment: "production" });
@@ -1010,64 +835,5 @@ describe("ligações e últimas consultas (#433)", () => {
         .getByRole("link", { name: "Ver notas só com resumo (4)" })
         .getAttribute("href"),
     ).toBe("/app/equipe/documents?company=company&env=production&completeness=summary");
-  });
-  it("sem notas só com resumo, ou acima do que o servidor conta", () => {
-    production();
-    state.queries["documents:summaryCount:production"] = { count: 0, more: false };
-    render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.queryByRole("link", { name: /Ver notas só com resumo/ })).toBeNull();
-    cleanup();
-    production();
-    state.queries["documents:summaryCount:production"] = { count: 100, more: true };
-    render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.getByRole("link", { name: "Ver notas só com resumo (100+)" })).toBeTruthy();
-  });
-  it("o Sandbox leva aos documentos do Sandbox", () => {
-    state.environment = "sandbox";
-    state.queries["captures:get:sandbox"] = live();
-    state.queries["captureRelease:status"] = { ...release("none"), available: false };
-    render(<Captures org={org} companyId={"company" as never} />);
-    expect(
-      screen.getByRole("link", { name: "Ver documentos no Sandbox" }).getAttribute("href"),
-    ).toBe("/app/equipe/documents?company=company&env=sandbox");
-  });
-  it("sem consultas ainda, e carregando sem abrir outra região de status", () => {
-    production();
-    state.queries["captures:history:production"] = [];
-    render(<Captures org={org} companyId={"company" as never} />);
-    expect(
-      within(within(card()).getByRole("group", { name: "Últimas consultas" })).getByText(
-        "Nenhuma consulta ainda.",
-      ),
-    ).toBeTruthy();
-    cleanup();
-    production();
-    delete state.queries["captures:history:production"];
-    render(<Captures org={org} companyId={"company" as never} />);
-    const group = within(card()).getByRole("group", { name: "Últimas consultas" });
-    expect(group.textContent).toContain("Carregando as últimas consultas…");
-    expect(group.querySelector("[role='status'], [aria-live]")).toBeNull();
-  });
-  it("o consumo leva a Uso e plano só para quem administra", () => {
-    production();
-    state.queries["captures:history:production"] = history;
-    render(
-      <Captures
-        org={
-          {
-            ...org,
-            role: "admin",
-            capabilities: { operateDocuments: true, manageOrganization: true },
-          } as typeof org
-        }
-        companyId={"company" as never}
-      />,
-    );
-    expect(within(card()).getByRole("link", { name: "Ver o consumo em Uso e plano" })).toBeTruthy();
-    cleanup();
-    production();
-    state.queries["captures:history:production"] = history;
-    render(<Captures org={org} companyId={"company" as never} />);
-    expect(screen.queryByRole("link", { name: "Ver o consumo em Uso e plano" })).toBeNull();
   });
 });

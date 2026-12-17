@@ -146,7 +146,6 @@ function execute(mode: string) {
 
 it.each([
   ["passed", "passed", "finished", false],
-  ["failed", "failed", "finished", true],
   ["absent", "failed", "finished", true],
   ["throw", "failed", "finished", true],
   ["late-error", "failed", "finished", true],

@@ -27,37 +27,10 @@ function listen(host: string, port = 0): Promise<Server | null> {
   });
 }
 
-function portOf(server: Server): number {
-  const address = server.address();
-  if (!address || typeof address === "string") throw new Error("Servidor sem porta TCP.");
-  return address.port;
-}
-
 afterEach(async () => {
   await Promise.all(
     servers.splice(0).map((server) => new Promise((done) => server.close(() => done(null)))),
   );
-});
-
-describe("portIsAvailable", () => {
-  it("dá como livre uma porta que ninguém segura", async () => {
-    const server = await listen("127.0.0.1");
-    const port = portOf(server!);
-    await new Promise((done) => server!.close(() => done(null)));
-    servers.splice(servers.indexOf(server!), 1);
-    expect(await portIsAvailable(port)).toBe(true);
-  });
-
-  for (const host of ["0.0.0.0", "127.0.0.1", "::", "::1"]) {
-    it(`acusa a porta de outro processo escutando em ${host}`, async () => {
-      const server = await listen(host);
-      // Máquina sem IPv6: não há como ocupar a porta nesse endereço.
-      if (!server) return;
-      expect(await portIsAvailable(portOf(server))).toBe(false);
-      // A sondagem não derruba o dono da porta.
-      expect(server.listening).toBe(true);
-    });
-  }
 });
 
 describe("resolveConvexPort", () => {

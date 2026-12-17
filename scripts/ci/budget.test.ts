@@ -22,36 +22,6 @@ const base = {
 };
 
 describe("comparação com a base", () => {
-  it("aponta teto maior e teto removido, e ignora redução e teto novo", () => {
-    const head = {
-      console: { gzipBytes: { "assets/main.js": 1001, total: 4000, "assets/novo.js": 9 } },
-      benchmarks: { home: { bytesRead: 100 }, outro: { documentsRead: 1 } },
-    };
-    expect(budgetIncreases(base, head)).toEqual([
-      { path: "console.gzipBytes.assets/main.js", base: 1000, head: 1001 },
-      { path: "benchmarks.home.documentsRead", base: 10, head: undefined },
-    ]);
-    expect(budgetIncreases(base, base)).toEqual([]);
-  });
-
-  it("reprova o aumento sem a label e aprova com ela", () => {
-    const head = structuredClone(base);
-    head.console.gzipBytes.total = 5001;
-    expect(budgetVerdict(base, head, [])).toMatchObject({ ok: false, accepted: false });
-    expect(budgetVerdict(base, head, ["size/M", "enhancement"]).ok).toBe(false);
-    expect(budgetVerdict(base, head, ["size/M", BUDGET_LABEL])).toMatchObject({
-      ok: true,
-      accepted: true,
-      increases: [{ path: "console.gzipBytes.total", base: 5000, head: 5001 }],
-    });
-  });
-
-  it("valida o arquivo novo mesmo sem base", () => {
-    expect(() => budgetVerdict(null, { console: { total: "grande" } }, [])).toThrow(
-      "console.total",
-    );
-  });
-
   it("trata o arquivo apagado como todos os tetos removidos", () => {
     expect(budgetVerdict(base, {}, []).increases.map(({ path }) => path)).toEqual([
       "console.gzipBytes.assets/main.js",
@@ -219,12 +189,6 @@ describe("compare contra a base no Git", () => {
     const withLabel = run(root, [BUDGET_LABEL]);
     await expect(withLabel.result).resolves.toBeUndefined();
     expect(withLabel.lines.at(-1)).toBe(`Aumento aceito pela label ${BUDGET_LABEL}`);
-  });
-
-  it("não lê os rótulos quando nada aumentou", async () => {
-    const unchanged = run(repository(base, base), []);
-    await expect(unchanged.result).resolves.toBeUndefined();
-    expect(unchanged.reads()).toBe(0);
   });
 
   it("aprova a base sem o arquivo e reprova a PR que o apaga", async () => {

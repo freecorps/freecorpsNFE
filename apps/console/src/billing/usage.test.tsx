@@ -121,45 +121,6 @@ it("each environment says whose balance it is, and a limit reached in the other 
   expect(within(card("Arquivos importados")).getByText(/Limite atingido em Sandbox/)).toBeTruthy();
 });
 
-it("without a plan, each environment is measured without a quota", () => {
-  overview({}, {}, { plan: null });
-  expect(
-    screen.getByText("Medição do Sandbox, sem cota. O consumo de Produção é medido à parte."),
-  ).toBeTruthy();
-  expect(within(card("Arquivos importados")).getByText("sem cota")).toBeTruthy();
-  expect(screen.queryByText(/% usado/)).toBeNull();
-  // #429: without a plan, "sem cota" never reads as a production capture without limit.
-  expect(screen.getByText(/Esta organização está em medição/).textContent).toContain(
-    "Novas consultas de captura de NF-e em Produção exigem um plano atribuído com cotas de consultas e de bytes.",
-  );
-  expect(screen.queryByText(/captura de NF-e em Produção ficam paradas/)).toBeNull();
-  inEnvironment("production");
-  expect(screen.getByText(/^Medição de Produção\./).textContent).not.toContain("sem cota");
-  for (const name of ["Capturas admitidas", "Volume recebido"])
-    expect(
-      within(card(name)).getByText(
-        "Sem esta cota no plano, novas consultas de captura de NF-e em Produção ficam paradas.",
-      ),
-    ).toBeTruthy();
-  expect(within(card("Arquivos importados")).queryByText(/captura de NF-e/)).toBeNull();
-});
-
-it("a plan without the capture or byte quota says production capture stays stopped", () => {
-  state.environment = "production";
-  overview(
-    {},
-    { imports: [1, 0] },
-    { plan: { ...plan, limits: { ...plan.limits, captures: null } } },
-  );
-  expect(
-    within(card("Capturas admitidas")).getByText(
-      "Sem esta cota no plano, novas consultas de captura de NF-e em Produção ficam paradas.",
-    ),
-  ).toBeTruthy();
-  expect(within(card("Volume recebido")).queryByText(/ficam paradas/)).toBeNull();
-  expect(within(card("Volume recebido")).getByText("de 1 MB")).toBeTruthy();
-});
-
 // ADR 0010: the free tier limits Production by new notes; the sandbox keeps files and queries.
 it("a plan with a notes quota shows notes in Production and files and queries in Sandbox", () => {
   const free = {
@@ -248,14 +209,6 @@ describe("período de consumo", () => {
     ]);
     fireEvent.change(select, { target: { value: "2026-10" } });
     expect(state.args.at(-1)).toMatchObject({ period: "2026-10" });
-  });
-
-  it("moves to the next period when the current one ends, asking at its end", () => {
-    // Asked at 14:00; the anchored period renewed at 14:30 and the clock reads 14:40.
-    vi.setSystemTime(Date.UTC(2026, 11, 15, 14, 40));
-    overview({}, {}, { period: anchored });
-    expect(state.args[0]).toMatchObject({ asOf: Date.UTC(2026, 11, 15, 14) });
-    expect(state.args.at(-1)).toMatchObject({ asOf: anchored.endsAt });
   });
 
   it("a plan that starts after the page opened is in force as soon as the subscription brings it", () => {

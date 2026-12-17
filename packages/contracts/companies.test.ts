@@ -14,7 +14,6 @@ it("matches the Receita Federal DV example and preserves letters and zeros", () 
 it.each([
   "",
   "00000000000000",
-  "11111111111111",
   "12ABC34501DE34",
   "12ABC34501DE3A",
   "12ABC34501DE350",

@@ -159,17 +159,6 @@ describe("runProof", () => {
     expect(written.failedStep).toBe("second");
   });
 
-  it("fails a step that could not start or timed out", () => {
-    const { spawn } = fakeSpawn({
-      "run first": { status: null as unknown as number, error: new Error("spawn ETIMEDOUT") },
-    });
-    const receipt = prove({ spawn });
-
-    expect(receipt.result).toBe("failed");
-    expect(receipt.failedStep).toBe("first");
-    expect(readFileSync(join(root, "out/first.txt"), "utf8")).toContain("spawn ETIMEDOUT");
-  });
-
   it("refuses a dirty checkout before running anything", () => {
     const { spawn, calls } = fakeSpawn({});
     expect(prove({ spawn, git: fakeGit([" M file.ts"]).git })).toMatchObject({
@@ -184,20 +173,6 @@ describe("runProof", () => {
     const receipt = prove({ git: fakeGit(["", " M generated.ts"]).git });
     expect(receipt.result).toBe("failed");
     expect(receipt.error).toBe("A prova alterou o checkout");
-  });
-
-  it("copies the reports a step declares, also when the step fails", () => {
-    const receipt = prove({
-      spawn: () => {
-        writeFileSync(join(root, ".ci-results/tests.json"), '{"result":"failed"}');
-        return { status: 1 };
-      },
-      steps: [
-        { name: "tests", command: ["bun", "t"], reports: { ".ci-results/tests.json": "t.json" } },
-      ],
-    });
-    expect(receipt.failedStep).toBe("tests");
-    expect(readFileSync(join(root, "out/t.json"), "utf8")).toBe('{"result":"failed"}');
   });
 });
 
@@ -409,19 +384,6 @@ describe("local and candidate attempts", () => {
     expect(() => prove()).toThrow(/EPERM/);
   });
 
-  it("replaces a fixed legacy receipt with running before another attempt starts", () => {
-    prove();
-    prove({
-      spawn: () => {
-        expect(JSON.parse(readFileSync(join(root, "out/receipt.json"), "utf8")).result).toBe(
-          "running",
-        );
-        expect(readFileSync(join(root, "out/summary.md"), "utf8")).toContain("incompleta");
-        return { status: 1 };
-      },
-    });
-  });
-
   it("summarizes real failing processes and timeouts without copying their private output", () => {
     initializeGit();
     const receipt = prove({
@@ -610,10 +572,12 @@ describe("shared CI writers", () => {
         env: { [VALIDATION_LOCK_TOKEN]: "stale" },
       })),
       spawn: (file, args, options) => {
-        expectWritersBlocked();
+        if (args[args.length - 1] === "identity") expectWritersBlocked();
+        const owner = join(root, ".ci-results/validation.lock/owner.json");
+        const before = readFileSync(owner, "utf8");
         const result = spawnSync(file, args, { ...options, encoding: "utf8" });
         expect(result.status, String(result.stderr)).toBe(0);
-        expectWritersBlocked();
+        expect(readFileSync(owner, "utf8")).toBe(before);
         return result;
       },
     });

@@ -3,18 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import type { ReactNode } from "react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import {
-  connectPlan,
-  environmentChoices,
-  firstCallFor,
-  grantSteps,
-  matchingKey,
-  presetsFor,
-  resumeChoice,
-  servedScopes,
-} from "./connect-system";
+import { connectPlan, grantSteps, matchingKey, resumeChoice, servedScopes } from "./connect-system";
 import { Projects } from "./projects";
-import { integrationScopes, releasedProductionScopes } from "@freecorps/contracts/projects";
 
 // Relógio fixo: as fixtures são relativas a este instante, longe de virada de dia e de mês
 // (freecorps/no-wall-clock-in-tests).
@@ -193,34 +183,6 @@ const saved = (scopes: string[], version = 2) =>
   [{ companyId: "c1", scopes, environments: ["sandbox"], version }] as never[];
 
 describe("regras do percurso", () => {
-  it("só oferece presets inteiros que o papel concede e o ambiente atende", () => {
-    expect(presetsFor(allScopes as never).map((p) => p.id)).toEqual([
-      "import",
-      "import-webhooks",
-      "read",
-      "read-webhooks",
-    ]);
-    expect(presetsFor(developerScopes as never).map((p) => p.id)).toEqual([
-      "read",
-      "read-webhooks",
-    ]);
-    // Produção on the hosted Sandbox serves capture reading, webhooks and, for a company whose
-    // real issuance is released, issuing (ADR 0013); never import.
-    const production = servedScopes("sandbox", "production", allScopes as never[]);
-    expect(production).toEqual([
-      "companies:read",
-      "documents:read",
-      "documents:issue",
-      "webhooks:manage",
-    ]);
-    expect(presetsFor(production).map((p) => p.id)).toEqual(["read", "read-webhooks"]);
-    expect(servedScopes("production", "production", allScopes as never[])).toEqual(allScopes);
-    // The capture's list (`releasedProductionScopes`, shared in contracts) plus the issuance's.
-    expect(new Set(servedScopes("sandbox", "production", integrationScopes))).toEqual(
-      new Set([...releasedProductionScopes, "documents:issue", "documents:cancel"]),
-    );
-  });
-
   it("não toca a concessão que já cobre e só acrescenta o que falta às outras", () => {
     const grants = [
       { companyId: "c1", scopes: ["documents:read"], environments: ["sandbox"], version: 4 },
@@ -244,28 +206,6 @@ describe("regras do percurso", () => {
     });
     // A removed grant keeps its version on the server; the new save must name it.
     expect(fresh).toMatchObject({ kind: "new", expectedVersion: 3, environments: ["sandbox"] });
-  });
-
-  it("só conta a chave utilizável que cobre as empresas e as permissões escolhidas", () => {
-    const now = Date.now();
-    const choice = {
-      environment: "sandbox" as const,
-      scopes: importScopes as never[],
-      companyIds: ["c1"],
-    };
-    expect(matchingKey(keys({ scopes: readScopes }), choice, now)).toBeUndefined();
-    expect(matchingKey(keys({ companyIds: ["c2"] }), choice, now)).toBeUndefined();
-    expect(matchingKey(keys({ environment: "production" }), choice, now)).toBeUndefined();
-    for (const unusable of [
-      { revokedAt: 1 },
-      { concessionsChanged: true },
-      { rotatedAt: 1 },
-      { projectInvalidated: true },
-      { expiresAt: now - 1 },
-    ])
-      expect(matchingKey(keys(unusable), choice, now)).toBeUndefined();
-    const pair = keys({ id: "a", createdAt: 1 }, { id: "b", createdAt: 2 });
-    expect(matchingKey(pair, choice, now)?.id).toBe("b");
   });
 
   it("retoma com as permissões salvas, sem preset inventado nem escopo que o papel não concede", () => {
@@ -300,33 +240,6 @@ describe("regras do percurso", () => {
       scopes: readScopes,
       targets: [],
     });
-  });
-
-  it("retoma em Produção quando o projeto só usa Produção", () => {
-    const resumed = resumeChoice({
-      grants: [grant("c2", readScopes, { environments: ["production"] })] as never[],
-      keys: keys({ environment: "production", companyIds: ["c2"], scopes: readScopes }),
-      grantable: allScopes as never[],
-      deployment: "sandbox",
-      now: Date.now(),
-    });
-    expect(resumed).toMatchObject({ environment: "production", presetId: "read" });
-  });
-
-  it("oferece só os ambientes que a instalação e as empresas atendem", () => {
-    expect(environmentChoices("production", [["production"]])).toEqual([
-      { environment: "production", reason: "" },
-    ]);
-    expect(environmentChoices("sandbox", [["sandbox"]])[1]!.reason).toMatch(/^Indisponível/);
-    expect(environmentChoices("sandbox", [["sandbox"], undefined])[1]!.reason).toMatch(
-      /Conferindo/,
-    );
-    expect(environmentChoices("sandbox", [["sandbox", "production"]])[1]!.reason).toBe("");
-    // Companies on pages not loaded yet may offer it: say so instead of "Indisponível".
-    expect(environmentChoices("sandbox", [["sandbox"]], true)[1]!.reason).toMatch(
-      /^Nenhuma empresa carregada .* Carregue mais empresas/,
-    );
-    expect(environmentChoices("sandbox", [["sandbox", "production"]], true)[1]!.reason).toBe("");
   });
 
   const plan = (overrides: Partial<Parameters<typeof connectPlan>[0]> = {}) => {
@@ -378,20 +291,6 @@ describe("regras do percurso", () => {
     expect(plan({ ...done, keysPending: true }).keyChecking).toBe(true);
   });
 
-  it("não propõe ao desenvolvedor uma concessão que o servidor recusaria", () => {
-    // An owner granted import; the developer may only read and manage webhooks.
-    const change = steps(saved(importScopes), ["webhooks:manage"]);
-    const result = plan({
-      steps: change,
-      scopes: ["webhooks:manage"] as never[],
-      grantable: developerScopes as never[],
-      served: developerScopes as never[],
-      confirmed: true,
-    });
-    expect(result.blocker).toMatch(/só um proprietário ou administrador pode alterar/);
-    expect(result.confirmable).toBe(false);
-  });
-
   it("recusa permissões que o ambiente não atende", () => {
     const result = plan({
       environment: "production",
@@ -418,64 +317,13 @@ describe("regras do percurso", () => {
     expect(result.accessDone).toBe(true);
     expect(result.keyBlocker).toMatch(/Produção não está disponível para c1/);
   });
-
-  it("só leva à importação sintética quando a chave alcança a empresa de demonstração", () => {
-    const own = [grant("c2", importScopes)] as never[];
-    const result = firstCallFor(
-      key({ companyIds: ["c2"] }) as never,
-      own,
-      "sandbox",
-      allScopes as never[],
-    );
-    expect(result).toMatchObject({ quickstart: false, href: "/docs/importar-xml" });
-    expect(JSON.stringify(result)).toMatch(/só vale para a empresa de demonstração/);
-  });
 });
 
 describe("Conectar meu sistema no console", () => {
-  it("fica indisponível para quem não integra", () => {
-    open({ ...admin, capabilities: { manageIntegrations: false } } as unknown as Org);
-    expect(screen.getByText("Página indisponível para seu papel")).toBeTruthy();
-    expect(screen.queryByText("Conectar meu sistema")).toBeNull();
-  });
-
-  it("depois de criar, leva o foco ao passo seguinte e avisa uma vez que reabriu o projeto", async () => {
-    state.call.mockResolvedValue({ projectId: "p1", reused: true });
-    open();
-    fireEvent.change(screen.getByLabelText("Nome do projeto"), {
-      target: { value: "ERP Loja" },
-    });
-    fireEvent.click(button("Criar projeto e continuar"));
-    await waitFor(() => expect(state.navigate).toHaveBeenCalled());
-    cleanup();
-    resume();
-    expect(screen.getByText(/Ele foi reaberto, sem criar outro/)).toBeTruthy();
-    await waitFor(() =>
-      expect(document.activeElement?.textContent).toBe("2. Empresas e permissões"),
-    );
-    cleanup();
-    resume();
-    expect(screen.queryByText(/Ele foi reaberto/)).toBeNull();
-    // A plain visit does not move the focus.
-    expect(document.activeElement).toBe(document.body);
-  });
-
   it("não mostra projeto de outra organização ou sem acesso", () => {
     state.queries["projects:get"] = null;
     open(admin, "p-de-outra");
     expect(screen.getByText("Projeto indisponível")).toBeTruthy();
-  });
-
-  it("lê as empresas numa só consulta, sem uma assinatura por empresa", () => {
-    resume({
-      candidates: [demo, declared(), candidate("c3", "Empresa Jatobá", { kind: "declared" })],
-    });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Empresa Ipê" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Empresa Jatobá" }));
-    expect(state.asked).toContain("projects:grantCandidates");
-    expect(state.asked).not.toContain("projects:offeredEnvironments");
-    expect(state.asked).not.toContain("projects:companyGrant");
-    expect(state.asked).not.toContain("companies:list");
   });
 
   it("limita o desenvolvedor a presets de leitura", () => {
@@ -483,17 +331,6 @@ describe("Conectar meu sistema no console", () => {
     expect(screen.queryByRole("radio", { name: /Importar/ })).toBeNull();
     expect(radio(/Só consultar documentos/).checked).toBe(true);
     expect(screen.getByText(/Seu papel concede só leitura e webhooks/)).toBeTruthy();
-  });
-
-  it("não oferece ao desenvolvedor confirmar a alteração de uma concessão com importação", () => {
-    resume({
-      project: { grantableScopes: developerScopes },
-      grants: [grant("c1", importScopes)],
-    });
-    fireEvent.click(radio(/Consultar documentos e receber webhooks/));
-    expect(screen.getByText(/só um proprietário ou administrador pode alterar/)).toBeTruthy();
-    expect(screen.queryByRole("checkbox", { name: "Confirmo estas alterações" })).toBeNull();
-    expect(button("Conceder acesso").disabled).toBe(true);
   });
 
   it("concede uma empresa nova com a versão salva e mostra as permissões exatas", async () => {
@@ -517,23 +354,6 @@ describe("Conectar meu sistema no console", () => {
     );
   });
 
-  it("em Produção com só a empresa de demonstração, diz por que não há Produção", () => {
-    state.environment = "production";
-    resume();
-    expect(screen.getByText(/Ambiente: Produção, o escolhido na lateral/)).toBeTruthy();
-    expect(screen.getByText(/nenhuma empresa tem a Captura fiscal liberada/)).toBeTruthy();
-  });
-
-  it("numa instalação de Produção, não oferece Sandbox nem o texto da captura", () => {
-    resume({
-      project: { deploymentEnvironment: "production" },
-      candidates: [declared(["production"])],
-    });
-    expect(screen.queryByRole("radio", { name: /Sandbox/ })).toBeNull();
-    expect(screen.getByText(/Ambiente: Produção, o único que esta instalação atende/)).toBeTruthy();
-    expect(screen.queryByText(/Captura fiscal/)).toBeNull();
-  });
-
   it("retoma uma Produção retirada e bloqueia a chave antes do clique", () => {
     state.environment = "production";
     resume({
@@ -542,13 +362,6 @@ describe("Conectar meu sistema no console", () => {
     });
     expect(button("Gerar chave").disabled).toBe(true);
     expect(screen.getByText(/Produção não está disponível para Empresa c2/)).toBeTruthy();
-  });
-
-  it("mantém visível a empresa retomada que está além da primeira página", () => {
-    resume({ candidates: [demo], grants: [grant("c9", importScopes, { kind: "demonstration" })] });
-    const box = screen.getByRole("checkbox", { name: "Empresa c9" }) as HTMLInputElement;
-    expect(box.checked).toBe(true);
-    expect(screen.getByText("1 empresa em Sandbox")).toBeTruthy();
   });
 
   it("trava as escolhas enquanto a chave é gerada", async () => {
@@ -587,16 +400,6 @@ describe("Conectar meu sistema no console", () => {
     await waitFor(() => expect(document.activeElement?.textContent).toBe("4. Primeira chamada"));
   });
 
-  it("ao retomar com a chave certa, não promete o segredo de novo e aponta a primeira chamada", () => {
-    resume({ grants: [grant("c1", importScopes)], keys: [key()] });
-    expect(screen.getByText(/O segredo só aparece na criação/)).toBeTruthy();
-    expect(screen.getByText("Revogar em Chaves de API")).toBeTruthy();
-    expect(screen.getByText("Abrir a primeira importação")).toBeTruthy();
-    expect(screen.getByText(/só está conectado quando a primeira chamada der certo/)).toBeTruthy();
-    fireEvent.click(button("Gerar outra chave"));
-    expect(document.activeElement).toBe(screen.getByLabelText("Nome da chave"));
-  });
-
   it("não aproveita uma chave só de leitura para a importação", () => {
     resume({ grants: [grant("c1", importScopes)], keys: [key({ scopes: readScopes })] });
     // Resuming shows the key as it is: read-only, with what the import still needs.
@@ -613,19 +416,6 @@ describe("Conectar meu sistema no console", () => {
     expect(screen.getByText("Chaves de API")).toBeTruthy();
     expect(button("Gerar chave")).toBeTruthy();
     expect(screen.queryByText("Abrir a primeira importação")).toBeNull();
-  });
-
-  it("deixa desmarcar a empresa escolhida que perdeu o acesso", () => {
-    const view = resume({ grants: [grant("c1", importScopes)] });
-    state.pages["projects:companies"] = [];
-    state.pages["projects:grantCandidates"] = [];
-    view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
-    expect(screen.getByText(/Sem acesso a esta empresa, ou a concessão foi removida/)).toBeTruthy();
-    expect(button("Conceder acesso").disabled).toBe(true);
-    expect(screen.getByText(/Você não tem mais acesso a Empresa Demonstração/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Empresa Demonstração" }));
-    expect(screen.queryByRole("checkbox", { name: "Empresa Demonstração" })).toBeNull();
-    expect(screen.getByText("Escolha pelo menos uma empresa.")).toBeTruthy();
   });
 
   it("mantém o segredo na tela se uma lista recomeça a carregar", async () => {

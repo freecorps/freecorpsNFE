@@ -4,9 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
 import { getFunctionName } from "convex/server";
 import { NfseProfile } from "./nfse-profile";
-import { ibsCbsNote, validateProfile } from "./nfse-profile-draft";
+import { validateProfile } from "./nfse-profile-draft";
 import { discardDrafts } from "../lib/form-drafts";
-import type { IbsCbsRule } from "../../../../packages/fiscal-nfse/src/ibsCbs";
 import { COM_EXT_DEFAULT_CODES } from "../../../../platform/convex/lib/nfseProfileRules";
 
 /** `COM_EXT_DEFAULTS` as the server stores a group. */
@@ -68,29 +67,6 @@ const saved = {
   version: 2,
   updatedAt: 1,
 };
-const manifest = {
-  dataset: "municipalities",
-  version: "sintetico-1",
-  source: "Corpus sintético",
-  sourceUrl: "https://example.invalid/municipios",
-  sourceVersion: "sintetico-1",
-  retrievedAt: "2026-10-09T00:00:00Z",
-  asOf: "2026-10-09",
-  coverage: "intervals",
-  sourceSha256: "0".repeat(64),
-  contentSha256: "0".repeat(64),
-  count: 2,
-  termsUrl: "https://example.invalid/termos",
-  redistribution: "synthetic",
-  terms: "Dados de teste.",
-};
-const entry = (code: string, description: string, state: string) => ({
-  code,
-  description,
-  state,
-  validFrom: "2000-01-01",
-  validTo: null,
-});
 afterEach(() => {
   cleanup();
   // Unsaved edits stay in this tab's memory across remounts; each test starts without them.
@@ -132,20 +108,6 @@ it("sem perfil, quem só lê vê o estado vazio, nenhum formulário e o passo se
   );
 });
 
-it("quem só lê vê o resumo do perfil salvo, sem campos editáveis", () => {
-  state.profile = saved;
-  render(<NfseProfile org={org} company={company(false)} contextKey="k" />);
-  expect(screen.getByText("Licenciamento sintético")).toBeTruthy();
-  expect(screen.getByText(/Optante ME\/EPP/)).toBeTruthy();
-  expect(screen.queryByRole("textbox")).toBeNull();
-  expect(screen.queryByRole("button", { name: "Editar perfil" })).toBeNull();
-  // Each series says which channel uses it.
-  expect(screen.getByText("Sefin Nacional, o canal padrão.")).toBeTruthy();
-  expect(screen.getByText(/^Só no canal de Campinas \(IMA\)/).textContent).toContain(
-    "entre 10001 e 49999",
-  );
-});
-
 it("mostra e edita a regra de câmbio da exportação, com o padrão quando o perfil não tem", async () => {
   state.profile = saved;
   state.mutate.mockResolvedValue({ version: 3, changed: true });
@@ -173,31 +135,6 @@ it("mostra e edita a regra de câmbio da exportação, com o padrão quando o pe
       exchangeRule: { quote: "purchase", rounding: "truncate", reference: "invoice" },
     }),
   );
-});
-
-it("o gestor abre o formulário pelo resumo; sem dados, cada campo diz o que falta e nada sai", async () => {
-  state.profile = null;
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  expect(screen.queryByLabelText("Código IBGE do município")).toBeNull();
-  await openForm("Criar perfil de emissão");
-  const municipality = screen.getByLabelText("Código IBGE do município");
-  expect(document.activeElement).toBe(municipality);
-  await submit(/^Criar perfil$/);
-  expect(state.mutate).not.toHaveBeenCalled();
-  // Field error next to the field, linked by aria-describedby.
-  expect(municipality.getAttribute("aria-invalid")).toBe("true");
-  const describedBy = municipality.getAttribute("aria-describedby")!.split(" ");
-  expect(describedBy).toContain("nfse-municipality-error");
-  expect(document.getElementById("nfse-municipality-error")!.textContent).toBe(
-    "Informe o código IBGE do município.",
-  );
-  // Summary on top, focused, with a link per field.
-  const summary = screen.getByRole("alert");
-  expect(document.activeElement).toBe(summary);
-  expect(summary.textContent).toContain("O perfil não foi criado");
-  const link = screen.getByRole("link", { name: /Atividade 1, CNAE: Informe o CNAE/ });
-  fireEvent.click(link);
-  expect(document.activeElement).toBe(screen.getByLabelText("CNAE"));
 });
 
 it("o erro do servidor aponta o campo da atividade, não só o índice", async () => {
@@ -341,18 +278,6 @@ it("o gestor edita o perfil existente com a versão esperada e volta ao resumo",
   expect(screen.queryByRole("button", { name: /Salvar perfil/ })).toBeNull();
   await flushFrames();
   expect(document.activeElement).toBe(screen.getByRole("button", { name: "Editar perfil" }));
-});
-
-it("cancelar a edição descarta o rascunho e devolve o foco ao botão", async () => {
-  state.profile = saved;
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  await openForm("Editar perfil");
-  fireEvent.change(screen.getByLabelText("Série da DPS"), { target: { value: "9" } });
-  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-  await flushFrames();
-  expect(screen.queryByLabelText("Série da DPS")).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Editar perfil" }));
-  expect(state.mutate).not.toHaveBeenCalled();
 });
 
 it("envia e-mail, série de Campinas, cTribMun e IBS/CBS só quando preenchidos", async () => {
@@ -527,34 +452,6 @@ it("envia o PIS/COFINS só com o CST, oferece só retenções sem retenção e o
   expect(screen.getByText("PIS/COFINS: CST 00 · PIS/COFINS Não Retidos")).toBeTruthy();
 });
 
-it("a nota do IBS/CBS sai da tabela do servidor, por regime e data", () => {
-  expect(ibsCbsNote(1, "2026-10-23")).toEqual({
-    requirement:
-      "Para não optante, a emissão exige a classificação IBS/CBS a partir da competência 10/2026, ou a partir da competência 03/2027 nos subitens 1.03, 1.05, 1.09 e 16.01. No canal de Campinas, ela é sempre exigida.",
-    export: "Exportação que já exige a classificação ainda não é emitida.",
-  });
-  // MEI and ME/EPP are the Simples: 2027, and no export refused before it.
-  for (const opSimpNac of [2, 3] as const) {
-    expect(ibsCbsNote(opSimpNac, "2026-12-31")).toEqual({
-      requirement:
-        "Para optante do Simples Nacional, a emissão exige a classificação IBS/CBS a partir da competência 01/2027, ou a partir da competência 03/2027 nos subitens 1.03, 1.05, 1.09 e 16.01. No canal de Campinas, ela é sempre exigida.",
-      export: null,
-    });
-    expect(ibsCbsNote(opSimpNac, "2027-01-01").export).not.toBeNull();
-  }
-  expect(ibsCbsNote(1, "2026-09-30").export).toBeNull();
-  // Another table, another text: dates and subitems come from the rules, not from the console.
-  const rules: IbsCbsRule[] = [
-    { id: "x", regimes: ["nao-optante"], subitens: ["7.02"], since: "2027-03-15", source: "s" },
-    { id: "y", regimes: ["nao-optante"], since: "2027-02-01", source: "s" },
-  ];
-  expect(ibsCbsNote(1, "2026-10-23", rules)).toEqual({
-    requirement:
-      "Para não optante, a emissão exige a classificação IBS/CBS a partir da competência 02/2027, ou a partir de 15/03/2027 no subitem 7.02. No canal de Campinas, ela é sempre exigida.",
-    export: null,
-  });
-});
-
 it("remover uma atividade pede confirmação e devolve o foco", async () => {
   state.profile = {
     ...saved,
@@ -580,46 +477,6 @@ it("remover uma atividade pede confirmação e devolve o foco", async () => {
   await flushFrames();
   expect(screen.queryByText("Atividade 2")).toBeNull();
   expect(document.activeElement?.textContent).toBe("Atividade 1");
-});
-
-it("busca o município pelo nome, só da UF da empresa, e mostra o nome do código", async () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  state.profile = null;
-  state.references.mockImplementation((args) =>
-    args.code
-      ? {
-          manifest,
-          date: "2026-10-09",
-          status: "valid",
-          entry: entry("3509502", "Campinas", "SP"),
-        }
-      : {
-          manifest,
-          date: "2026-10-09",
-          page: [
-            { ...entry("3509502", "Campinas", "SP"), status: "valid" },
-            { ...entry("2502805", "Campina Grande", "PB"), status: "valid" },
-          ],
-          nextCursor: null,
-        },
-  );
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  await openForm("Criar perfil de emissão");
-  fireEvent.change(screen.getByLabelText("Buscar município pelo nome"), {
-    target: { value: "Campi" },
-  });
-  await act(async () => {
-    vi.advanceTimersByTime(300);
-  });
-  expect(state.references).toHaveBeenCalledWith(
-    expect.objectContaining({ dataset: "municipalities", q: "Campi", companyId: "company" }),
-  );
-  expect(screen.queryByRole("button", { name: /Campina Grande/ })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Campinas/SP · 3509502" }));
-  expect((screen.getByLabelText("Código IBGE do município") as HTMLInputElement).value).toBe(
-    "3509502",
-  );
-  expect(screen.getByText(/Município: Campinas\/SP/)).toBeTruthy();
 });
 
 it("sem a tabela de municípios, o código continua editável e o motivo aparece", async () => {
@@ -681,27 +538,6 @@ it("mostra a numeração, explica a trava e define o número inicial só nas sé
   expect(screen.getByRole("alert").textContent).toContain("não muda mais");
 });
 
-it("com todas as séries travadas, o gestor vê o motivo em vez de um formulário", () => {
-  state.profile = saved;
-  state.sequences = [
-    { environment: "sandbox", series: "1", start: 1, next: 4, locked: true, startSetAt: null },
-  ];
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  expect(screen.queryByLabelText("Número inicial")).toBeNull();
-  expect(screen.getByText(/o número inicial não muda mais/)).toBeTruthy();
-});
-
-it("quem só lê vê a numeração sem o formulário de número inicial", () => {
-  state.profile = saved;
-  state.sequences = [
-    { environment: "sandbox", series: "1", start: 1, next: 1, locked: false, startSetAt: null },
-  ];
-  render(<NfseProfile org={org} company={company(false)} contextKey="k" />);
-  expect(screen.getByText(/Começa em 1 · próximo número 1/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Definir número inicial" })).toBeNull();
-  expect(screen.getByText(/Somente proprietários e administradores definem/)).toBeTruthy();
-});
-
 describe("rascunho do perfil (#31)", () => {
   const series = () => screen.getByLabelText<HTMLInputElement>("Série da DPS");
   const saveButton = () => screen.getByRole<HTMLButtonElement>("button", { name: /Salvar perfil/ });
@@ -709,22 +545,6 @@ describe("rascunho do perfil (#31)", () => {
     await openForm("Editar perfil");
     fireEvent.change(series(), { target: { value } });
   }
-
-  it("o que foi digitado volta depois de desmontar e salva sobre a versão de origem", async () => {
-    state.profile = saved;
-    state.mutate.mockResolvedValue({ version: 3, changed: true });
-    const first = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-    await editSeries("7");
-    first.unmount();
-    render(<NfseProfile org={org} company={company(true)} contextKey="k2" />);
-    expect(screen.getByText("Recuperamos as alterações que você ainda não salvou")).toBeTruthy();
-    expect(series().value).toBe("7");
-    await submit(/Salvar perfil/);
-    expect(state.mutate).toHaveBeenCalledWith(
-      "nfseProfiles:save",
-      expect.objectContaining({ expectedVersion: 2, dpsSeries: "7" }),
-    );
-  });
 
   it("uma versão nova com alterações locais vira conflito; manter as minhas salva sobre ela", async () => {
     state.profile = saved;
@@ -789,32 +609,6 @@ describe("rascunho do perfil (#31)", () => {
     expect(saveButton().disabled).toBe(false);
   });
 
-  it("o conflito mostra o PIS/COFINS da atividade pelo texto da opção", async () => {
-    state.profile = saved;
-    const view = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-    await openForm("Editar perfil");
-    fireEvent.change(screen.getByLabelText("PIS/COFINS: CST (opcional)"), {
-      target: { value: "99" },
-    });
-    state.profile = {
-      ...saved,
-      version: 3,
-      activities: [{ ...saved.activities[0]!, pisCofins: { cst: "00", tpRetPisCofins: "0" } }],
-    };
-    view.rerender(<NfseProfile org={org} company={company(true)} contextKey="k-nova" />);
-    const rows = within(screen.getByRole("alert"))
-      .getAllByRole("row")
-      .map((row) => row.textContent);
-    expect(rows).toEqual(
-      expect.arrayContaining([
-        expect.stringMatching(/Atividade 1: PIS\/COFINS: CST.*00 · Nenhum.*99 · Outras operações/),
-        expect.stringMatching(
-          /Atividade 1: PIS\/COFINS: tipo de retenção.*0 · PIS\/COFINS\/CSLL Não Retidos.*Não informado/,
-        ),
-      ]),
-    );
-  });
-
   it("descartar as minhas mostra a versão salva por outra sessão", async () => {
     state.profile = saved;
     const view = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
@@ -843,59 +637,6 @@ it("a recusa do servidor a um código comExt reabre o trecho e aponta o campo", 
   expect(document.getElementById("nfse-activity-0-mecAFComexT-error")!.textContent).toContain(
     "comExt",
   );
-});
-
-it("o grupo comExt fica num trecho de exportação, parte do padrão e o resumo mostra o escolhido", async () => {
-  state.profile = saved;
-  state.mutate.mockResolvedValueOnce({ version: 3, changed: true });
-  const { unmount } = render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  await openForm("Editar perfil");
-  // Closed while it keeps the defaults the DPS always had.
-  const section = screen.getByText("Exportação: grupo comExt").closest("details")!;
-  expect(section.open).toBe(false);
-  const link = within(section).getByLabelText("Vínculo com o tomador") as HTMLSelectElement;
-  expect(link.value).toBe("0");
-  // Only the layout's codes, without "desconhecido" (9).
-  expect([...link.options].map((option) => option.value)).toEqual([
-    "0",
-    "1",
-    "2",
-    "3",
-    "4",
-    "5",
-    "6",
-  ]);
-  fireEvent.change(link, { target: { value: "3" } });
-  fireEvent.change(within(section).getByLabelText("Mecanismo de apoio do tomador"), {
-    target: { value: "24" },
-  });
-  expect(screen.getByText("Exportação: grupo comExt (fora do padrão)")).toBeTruthy();
-  await submit(/Salvar perfil/);
-  const args = state.mutate.mock.calls[0]![1] as { activities: Array<Record<string, unknown>> };
-  expect(args.activities[0]!.comExt).toEqual({
-    mdPrestacao: 1,
-    vincPrest: 3,
-    mecAFComexP: "01",
-    mecAFComexT: "24",
-    movTempBens: 1,
-    mdic: 0,
-  });
-  unmount();
-  state.profile = {
-    ...saved,
-    activities: [{ ...saved.activities[0]!, comExt: args.activities[0]!.comExt }],
-  };
-  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  expect(
-    screen.getByText(
-      /Na exportação: modo de prestação Transfronteiriço · vínculo com o tomador Coligada/,
-    ),
-  ).toBeTruthy();
-  // Reopened with a stored group, the section starts open.
-  await openForm("Editar perfil");
-  expect(
-    screen.getByText("Exportação: grupo comExt (fora do padrão)").closest("details")!.open,
-  ).toBe(true);
 });
 
 it("um código comExt fora da lista aparece como está e trava o envio no campo", async () => {

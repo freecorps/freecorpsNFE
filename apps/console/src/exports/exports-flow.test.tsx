@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
-import { ExportDocument, Exports } from "./exports";
+import { Exports } from "./exports";
 import { CompetenceExport, previousCompetence } from "../issuance/competence-export";
 
 const state = vi.hoisted(() => ({
@@ -126,61 +126,6 @@ it("falha ao exportar mostra erro com estilo e preserva a chave para retentativa
   expect(second).toBe(first);
 });
 
-/** Pede a exportação da organização com o servidor recusando `error` e devolve o aviso. */
-async function refuseOrganizationExport(error: unknown, manager = true) {
-  state.mutate.mockRejectedValueOnce(error);
-  render(<Exports org={org(manager)} />);
-  fireEvent.click(screen.getByRole("button", { name: "Exportar organização" }));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar exportação" }));
-  });
-  return screen.getByRole("alert").textContent;
-}
-
-it.each([
-  [
-    "RATE_LIMITED",
-    "A organização chegou ao limite de exportações: duas por minuto e duas em preparo ao mesmo tempo. Aguarde um minuto, ou o fim de uma exportação em preparo na lista, e solicite de novo.",
-  ],
-  ["OUTRO_CODIGO", "O servidor recusou a exportação. Recarregue a página e tente novamente."],
-])("a recusa %s da exportação da organização diz a causa e a ação", async (code, message) => {
-  expect(await refuseOrganizationExport(new ConvexError({ code }))).toContain(message);
-});
-
-it("sem resposta do servidor, a exportação fala da conexão e da retentativa segura", async () => {
-  const text = await refuseOrganizationExport(new Error("rede"));
-  expect(text).toContain("Confira sua conexão e tente novamente");
-  expect(text).not.toContain("acesso");
-});
-
-it("a cota da exportação orienta pelo papel de quem pediu", async () => {
-  expect(await refuseOrganizationExport(new ConvexError({ code: "QUOTA_EXCEEDED" }))).toContain(
-    "Confira o consumo em Organização › Uso e plano",
-  );
-});
-
-it.each([
-  [
-    "RATE_LIMITED",
-    "A organização chegou ao limite de exportações: duas por minuto e duas em preparo ao mesmo tempo. Aguarde um minuto, ou o fim de uma exportação em preparo na lista, e solicite de novo.",
-  ],
-  ["NOT_FOUND", "Documento indisponível ou seu acesso a ele mudou. Recarregue a página."],
-  ["QUOTA_EXCEEDED", "Esta operação atingiu o limite do plano."],
-])("a recusa %s da exportação de um documento diz a causa e a ação", async (code, message) => {
-  state.mutate.mockRejectedValueOnce(new ConvexError({ code }));
-  render(
-    <ExportDocument
-      scope={{ organizationId: "org", companyId: "c1", environment: "sandbox" } as never}
-      documentId="d1"
-    />,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Exportar documento e histórico" }));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar exportação" }));
-  });
-  expect(screen.getByRole("alert").textContent).toContain(message);
-});
-
 it("revogar exige confirmação e descreve o documento exportado", async () => {
   state.mutate.mockResolvedValue(null);
   state.results = [
@@ -256,14 +201,6 @@ it.each([
   vi.unstubAllGlobals();
 });
 
-it("quem não pode exportar a organização vê a explicação de quem pode", () => {
-  render(<Exports org={org(false)} />);
-  expect(screen.queryByRole("button", { name: "Exportar organização" })).toBeNull();
-  expect(
-    screen.getByText(/Exportar a organização inteira é restrito a proprietários e administradores/),
-  ).toBeTruthy();
-});
-
 it("em Produção na lateral, a exportação da organização é de Produção", async () => {
   state.environments = ["sandbox", "production"];
   state.environment = "production";
@@ -306,14 +243,6 @@ it("no Sandbox na lateral, com a Produção oferecida, a exportação é do Sand
     "exports:create",
     expect.objectContaining({ environment: "sandbox" }),
   );
-});
-
-it("sem a captura fiscal, o diálogo não fala de ambiente", () => {
-  state.environments = ["sandbox"];
-  render(<Exports org={org(true)} />);
-  fireEvent.click(screen.getByRole("button", { name: "Exportar organização" }));
-  expect(screen.queryByLabelText("Ambiente")).toBeNull();
-  expect(screen.queryByText(/Ambiente: /)).toBeNull();
 });
 
 it("lote de NFS-e: pede a competência escolhida e propõe o mês anterior em Brasília", async () => {

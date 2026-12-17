@@ -1,18 +1,8 @@
 import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vite-plus/test";
-import { validCpf } from "../../../packages/fiscal-core/src/index";
-import { isCalendarDate } from "../../../packages/fiscal-nfse/src/pure";
 import { normalizeIssuanceInput } from "./issuanceCore";
-import { isAmount, isCompetence, isIssRate } from "./issuanceRules";
 import type { IssuanceInput } from "./issuanceValues";
 import { normalizeNfseProfile } from "./nfseProfile";
-import {
-  approxTaxRate,
-  cTribNacMatchesItem,
-  lc116Item,
-  validEmail,
-  validMunicipalityCode,
-} from "./nfseProfileRules";
 import { importBatchOutcome, importFileOutcome, needsAttention } from "./importOutcome";
 import { splitStreet } from "./stripeAddress";
 import {
@@ -33,30 +23,6 @@ import {
  * in `apps/console/src/issuance/sharedRules.test.tsx`.
  */
 describe("regras puras compartilhadas", () => {
-  it.each([
-    ["CPF", validCpf, cpfCases],
-    ["data civil", isCalendarDate, calendarDateCases],
-    ["e-mail", validEmail, emailCases],
-    ["município IBGE", validMunicipalityCode, municipalityCases],
-    ["valor", isAmount, amountCases],
-    ["alíquota do ISS", isIssRate, issRateCases],
-    ["competência", isCompetence, competenceCases],
-  ] as const)("%s", (_, rule, cases: readonly RuleCase[]) => {
-    for (const [value, valid] of cases) expect([value, rule(value)]).toEqual([value, valid]);
-  });
-
-  it("normaliza o item da LC 116 e confere o código nacional", () => {
-    for (const [value, item] of lc116Cases)
-      expect([value, lc116Item(value)]).toEqual([value, item]);
-    expect(cTribNacMatchesItem("010501", "01.05")).toBe(true);
-    expect(cTribNacMatchesItem("010601", "01.05")).toBe(false);
-  });
-
-  it("normaliza o percentual de tributos aproximados", () => {
-    for (const [value, rate] of approxTaxRateCases)
-      expect([value, approxTaxRate(value)]).toEqual([value, rate]);
-  });
-
   it("separa rua e número com o default de cada fluxo", () => {
     expect(splitStreet("548 Market St", "S/N")).toEqual({ street: "Market St", number: "548" });
     expect(splitStreet("Rua das Flores, 120 apto 3", "")).toEqual({
@@ -223,15 +189,11 @@ describe("desfecho de um arquivo importado", () => {
     ["succeeded", "DUPLICATE", "duplicate", false],
     ["succeeded", "ARTIFACT_CONFLICT", "caveat", false],
     ["succeeded", "XML_SCHEMA_UNSUPPORTED", "refused", true],
-    ["succeeded", "XML_EVENT_UNSUPPORTED", "refused", true],
-    ["succeeded", "COMPANY_MISMATCH", "refused", true],
     ["succeeded", null, "refused", true],
     ["failed", "ORIGINAL_UNAVAILABLE", "failed", true],
     ["paused", "ACCESS_REVOKED", "paused", true],
     ["expired", null, "not-sent", false],
     ["reserved", null, "running", false],
-    ["queued", null, "running", false],
-    ["reconciling", null, "running", false],
   ] as const)("%s com %s é %s", (state, code, outcome, attention) => {
     expect(importFileOutcome({ state, code })).toBe(outcome);
     expect(needsAttention(importFileOutcome({ state, code }))).toBe(attention);

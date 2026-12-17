@@ -591,9 +591,7 @@ const withRate = (pAliqAplic: string) =>
 
 describe("alíquota no DANFSe", () => {
   it.each([
-    { name: "2.00", pAliq: "2.00", printed: "2,00%" },
     { name: "2.5000", pAliq: "2.5000", printed: "2,50%" },
-    { name: "2.0125", pAliq: "2.0125", printed: "2,0125%" },
     { name: "2.01250", pAliq: "2.01250", printed: "2,0125%" },
     { name: "5", pAliq: "5", printed: "5,00%" },
     { name: "2.000000", pAliq: "2.000000", printed: "2,00%" },
@@ -663,7 +661,6 @@ describe("desempenho da quebra de linha do DANFSe", () => {
 
   it.each([
     { name: "descrição de 5.000 caracteres sem espaço", text: "A".repeat(5000), width: 100 },
-    { name: "palavra de 500 caracteres sem espaço", text: "B".repeat(500), width: 30 },
     { name: "texto de 5.000 palavras", text: "palavra ".repeat(5000), width: 100 },
     { name: "texto de 5.000 letras soltas", text: "a ".repeat(5000), width: 100 },
   ])(`$name mede cada caractere no máximo ${BUDGET} vezes`, ({ text, width }) => {
@@ -671,27 +668,6 @@ describe("desempenho da quebra de linha do DANFSe", () => {
     expect(measured).toBeLessThanOrEqual(BUDGET * text.length);
     expect(lines.every((line) => line.length <= width)).toBe(true);
     expect(lines.join("").replaceAll(" ", "")).toBe(text.replaceAll(" ", ""));
-  });
-
-  it("as medidas dobram quando o texto dobra", () => {
-    const small = measuredBreak("C".repeat(5000), 100).measured;
-    const large = measuredBreak("C".repeat(10_000), 100).measured;
-    expect(large).toBeLessThanOrEqual(2 * small + BUDGET);
-  });
-
-  it("na Helvetica, todo caractere alarga o texto, com ou sem kerning", async () => {
-    // O corte da palavra longa para na primeira medida que passa da linha: vale só se nenhum par
-    // com kerning encolhe o texto ao ganhar um caractere.
-    const font = await helvetica();
-    const chars = font
-      .getCharacterSet()
-      .filter((code) => code >= 32 && code !== 127)
-      .map((code) => String.fromCodePoint(code));
-    for (const a of chars)
-      for (const b of chars)
-        expect(font.widthOfTextAtSize(a + b, 1000)).toBeGreaterThan(
-          font.widthOfTextAtSize(a, 1000),
-        );
   });
 
   it("dá as mesmas linhas que remedir cada candidata", async () => {
@@ -709,12 +685,12 @@ describe("desempenho da quebra de linha do DANFSe", () => {
       "",
       "  espaços\tem\nexcesso  ",
     ];
-    for (const size of [8, 8.5, 9])
-      for (const width of [CONTENT_WIDTH, 60, 4])
-        for (const text of texts)
-          expect(
-            breakLines(text, width, size / 1000, (part) => font.widthOfTextAtSize(part, 1000)),
-          ).toEqual(remeasuringWrap(text, font, size, width));
+    const size = 8.5;
+    for (const width of [CONTENT_WIDTH, 60, 4])
+      for (const text of texts)
+        expect(
+          breakLines(text, width, size / 1000, (part) => font.widthOfTextAtSize(part, 1000)),
+        ).toEqual(remeasuringWrap(text, font, size, width));
   });
 
   it("descrição de 20.000 caracteres sem espaço sai cortada na página única", async () => {

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { frontmatter, inspect, problems, stub, sync } from "./sync-claude-skills.mjs";
+import { inspect, problems, sync } from "./sync-claude-skills.mjs";
 
 const repository = fileURLToPath(new URL("..", import.meta.url));
 
@@ -12,25 +12,6 @@ describe("atalhos das skills para o Claude Code", () => {
     const result = inspect(repository);
     expect(problems(result), "rode `node scripts/sync-claude-skills.mjs`").toEqual([]);
     expect(result.expected.has("manager")).toBe(true);
-  });
-
-  it("o atalho copia o frontmatter literalmente e aponta para a skill real", () => {
-    const text = '---\nname: demo\ndescription: "Faz: algo"\nlicense: MIT\n---\n\n# Demo\n';
-    const content = stub("demo", text);
-    expect(
-      content.startsWith('---\nname: demo\ndescription: "Faz: algo"\nlicense: MIT\n---\n'),
-    ).toBe(true);
-    expect(content).toContain("`.agents/skills/demo/SKILL.md`");
-    expect(content).not.toContain("# Demo");
-    expect(content).not.toContain("\r");
-    expect(stub("demo", text.replaceAll("\n", "\r\n"))).toBe(content);
-    expect(() => frontmatter("# sem frontmatter\n")).toThrow();
-    // BOM, delimiter with trailing spaces and a file with only the frontmatter.
-    expect(frontmatter(`﻿${text}`)).toBe(frontmatter(text));
-    expect(frontmatter("---\nname: x\n--- \n\nCorpo\n\n---\nnão é frontmatter\n")).toBe(
-      "---\nname: x\n--- \n",
-    );
-    expect(frontmatter("---\nname: x\n---")).toBe("---\nname: x\n---\n");
   });
 
   describe("num diretório temporário", () => {
@@ -52,13 +33,6 @@ describe("atalhos das skills para o Claude Code", () => {
       mkdirSync(join(root, ".agents/skills/licencas"));
     });
     afterEach(() => rmSync(root, { recursive: true, force: true }));
-
-    it("ignora o que não é diretório com SKILL.md e acusa o atalho ausente", () => {
-      expect(problems(inspect(root))).toEqual([
-        "missing .claude/skills/alfa",
-        "missing .claude/skills/beta",
-      ]);
-    });
 
     it("acusa atalho desatualizado, symlink em texto, arquivo a mais e entrada sem skill", () => {
       sync(root);

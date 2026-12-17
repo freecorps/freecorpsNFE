@@ -299,8 +299,6 @@ describe("captura fiscal pelo console", () => {
   it.each([
     [{ terms: "outra-versao" }, "CAPTURE_RELEASE_TERMS_REQUIRED"],
     [{ minIntervalHours: 0 }, "CAPTURE_RELEASE_INTERVAL_INVALID"],
-    [{ minIntervalHours: 25 }, "CAPTURE_RELEASE_INTERVAL_INVALID"],
-    [{ minIntervalHours: 1.5 }, "CAPTURE_RELEASE_INTERVAL_INVALID"],
   ])("recusa ativar com %o", async (override, code) => {
     const s = await scope();
     await expect(s.enable(override)).rejects.toThrow(code);

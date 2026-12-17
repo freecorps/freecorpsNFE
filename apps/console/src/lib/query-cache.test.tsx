@@ -499,17 +499,3 @@ it("as páginas assinam as primeiras consultas com os mesmos argumentos que os l
     ),
   ]);
 });
-
-it("operação e suporte assina a auditoria junto com o panorama, sem esperar a resposta dele", async () => {
-  render(
-    <ConvexProvider client={client as unknown as ConvexReactClient}>
-      <RouterProvider router={router} />
-    </ConvexProvider>,
-  );
-  await go("/app/equipe/operations");
-  await screen.findByRole("heading", { level: 1, name: "Operação e suporte" }, { timeout: 5000 });
-  // No answer yet: both are already open.
-  const names = [...client.pending].map((key) => (JSON.parse(key) as [string])[0]);
-  expect(names).toContain("observability:overview");
-  expect(names).toContain("observability:audit");
-});

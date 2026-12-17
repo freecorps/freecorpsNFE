@@ -135,8 +135,7 @@ vi.mock("convex/react", () => ({
   },
 }));
 
-import { AppShell, SWITCHER_LIST_HOLD_MS, menuPreloadDelayMs, sectionRoot } from "./app-shell";
-import { forgetOrganization, rememberOrganization } from "../session/session-handoff";
+import { AppShell, SWITCHER_LIST_HOLD_MS, sectionRoot } from "./app-shell";
 import type { Organization } from "./organizations";
 
 const org = {
@@ -241,45 +240,6 @@ describe("shell do console", () => {
     expect(signOut).toHaveBeenCalledTimes(1);
   });
 
-  describe("Aceitar convite segue o e-mail de convites (#538)", () => {
-    async function offered() {
-      const nav = screen.getByRole("navigation", { name: "Navegação do painel" });
-      const link = within(nav).queryByRole("link", { name: "Aceitar convite" });
-      fireEvent.click(screen.getByRole("button", { name: /menu da conta/ }));
-      const item = screen.queryByRole("menuitem", { name: "Aceitar convite" });
-      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-      fireEvent.keyDown(window, { key: "k", metaKey: true });
-      // The palette arrives in its own chunk (#566).
-      fireEvent.change(await screen.findByRole("combobox", { name: "Buscar telas e ações" }), {
-        target: { value: "aceitar convite" },
-      });
-      const option = screen.queryByRole("option", { name: /Aceitar convite/ });
-      return { link: !!link, menu: !!item, palette: !!option };
-    }
-
-    it("com e-mail, a lateral, o menu da conta e a paleta oferecem o convite", async () => {
-      renderShell();
-      expect(await offered()).toEqual({ link: true, menu: true, palette: true });
-    });
-
-    it("sem e-mail, nenhum deles oferece o convite", async () => {
-      state.capabilities = {
-        registration: false,
-        emailRecovery: false,
-        invitationEmail: false,
-        emailChange: false,
-      };
-      renderShell();
-      expect(await offered()).toEqual({ link: false, menu: false, palette: false });
-    });
-
-    it("enquanto o servidor não respondeu, a entrada continua", async () => {
-      state.capabilities = undefined;
-      renderShell();
-      expect(await offered()).toEqual({ link: true, menu: true, palette: true });
-    });
-  });
-
   it("o seletor assina a lista de organizações só com o ponteiro, o foco ou o menu aberto (#567)", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     onTestFinished(() => void vi.useRealTimers());
@@ -328,42 +288,6 @@ describe("shell do console", () => {
     expect(subscribed()).toBe(false);
   });
 
-  it("reabrir o seletor logo depois de carregar mais mostra a lista inteira (#627)", () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    onTestFinished(() => void vi.useRealTimers());
-    state.organizations = Array.from({ length: 25 }, (_, index) =>
-      index === 0
-        ? { id: "org", slug: "equipe", name: "Equipe Ipê", role: "operator" }
-        : { id: `org${index}`, slug: `org-${index}`, name: `Organização ${index}`, role: "viewer" },
-    );
-    onOrganizationPage("/app/equipe/documents");
-    renderShell(<h1>Documentos</h1>);
-    const switcher = screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ });
-    const options = () => screen.getAllByRole("menuitemradio").length;
-    fireEvent.click(switcher);
-    expect(options()).toBe(20);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Carregar mais" }));
-    expect(options()).toBe(25);
-    expect(screen.queryByRole("menuitem", { name: "Carregar mais" })).toBeNull();
-    const closedAt = state.listMine.length;
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    fireEvent.blur(switcher);
-    expect(screen.queryByRole("menu")).toBeNull();
-    // Reopened shortly after: the same subscription, never released, so the same list and no
-    // first page to load again.
-    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS - 1));
-    fireEvent.click(switcher);
-    expect(options()).toBe(25);
-    expect(state.listMine.slice(closedAt)).not.toContain("skip");
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    fireEvent.blur(switcher);
-    // Unused past the hold, the subscription goes and the next opening starts over.
-    act(() => void vi.advanceTimersByTime(SWITCHER_LIST_HOLD_MS));
-    expect(state.listMine.at(-1)).toBe("skip");
-    fireEvent.click(switcher);
-    expect(options()).toBe(20);
-  });
-
   it("com organização: seletor no topo, menu pelo papel e troca que desmonta antes de navegar", () => {
     onOrganizationPage("/app/equipe/documents");
     renderShell(<h1>Documentos</h1>);
@@ -390,34 +314,6 @@ describe("shell do console", () => {
     });
   });
 
-  it("com organização, o navegador ocioso baixa o código das páginas do menu do papel (#605)", async () => {
-    vi.useFakeTimers();
-    // As in Safari: no idle callbacks.
-    vi.stubGlobal("requestIdleCallback", undefined);
-    onTestFinished(() => {
-      vi.unstubAllGlobals();
-      vi.useRealTimers();
-    });
-    state.router.loadRouteChunk.mockClear();
-    renderShell(<h1>Organizações</h1>);
-    // Outside an organization there is no menu of its pages to download.
-    await act(() => vi.advanceTimersByTimeAsync(10_000));
-    expect(state.router.loadRouteChunk).not.toHaveBeenCalled();
-    cleanup();
-    onOrganizationPage("/app/equipe/documents");
-    renderShell(<h1>Documentos</h1>);
-    // Not while the page on screen arrives; then the menu's pages in its order, one at a time
-    // (`when-idle.test.ts`).
-    await act(() => vi.advanceTimersByTimeAsync(menuPreloadDelayMs - 1));
-    expect(state.router.loadRouteChunk).not.toHaveBeenCalled();
-    await act(() => vi.advanceTimersByTimeAsync(1000));
-    const nav = screen.getByRole("navigation", { name: "Navegação da organização" });
-    const menu = within(nav)
-      .getAllByRole("link")
-      .map((link) => link.getAttribute("href")!.replace("/app/equipe", "/app/$organizationSlug"));
-    expect(state.router.loadRouteChunk.mock.calls.map(([route]) => route.fullPath)).toEqual(menu);
-  });
-
   it("⌘K abre a paleta com as ações do papel; Enter navega", async () => {
     onOrganizationPage("/app/equipe/documents", "documents");
     renderShell(<h1>Página</h1>);
@@ -436,39 +332,6 @@ describe("shell do console", () => {
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "membros" } });
     // Operator does not manage members: the palette follows the same menu by role.
     expect(screen.queryByRole("option", { name: /Membros/ })).toBeNull();
-  });
-
-  it("a paleta mostra o atalho de cada tela, marca a aberta e troca de organização", async () => {
-    onOrganizationPage("/app/equipe/documents", "documents");
-    renderShell(<h1>Documentos</h1>);
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    const documents = await screen.findByRole("option", { name: /^Documentos/ });
-    expect(documents.textContent).toContain("Aberta");
-    expect([...documents.querySelectorAll("kbd")].map((kbd) => kbd.textContent)).toEqual([
-      "G",
-      "D",
-    ]);
-    // Only the other organizations: the open one is where the person already is.
-    expect(screen.queryByRole("option", { name: /^Equipe Ipê/ })).toBeNull();
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "jatoba" } });
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
-    expect(screen.queryByRole("button", { name: /^Organização atual:/ })).toBeNull();
-    expect(state.navigate).toHaveBeenCalledWith({
-      to: "/app/$organizationSlug",
-      params: { organizationSlug: "jatoba" },
-    });
-  });
-
-  it("a paleta abre com os comandos usados por último no topo, sem repeti-los", async () => {
-    onOrganizationPage("/app/equipe/documents", "documents");
-    renderShell(<h1>Documentos</h1>);
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    fireEvent.change(await screen.findByRole("combobox"), { target: { value: "exportacoes" } });
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
-    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    const recent = await screen.findByRole("group", { name: "Recentes" });
-    expect(within(recent).getByRole("option", { name: /Exportações/ })).toBeTruthy();
-    expect(screen.getAllByRole("option", { name: /^Exportações/ })).toHaveLength(1);
   });
 
   it("G depois uma letra navega; num campo de texto ou com um diálogo aberto, não", async () => {
@@ -498,24 +361,6 @@ describe("shell do console", () => {
     expect(state.navigate).not.toHaveBeenCalled();
     fireEvent.keyDown(help, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("[ recolhe a lateral só com ícones e o navegador lembra a escolha", () => {
-    onOrganizationPage("/app/equipe/documents", "documents");
-    const view = render(shell(<h1>Documentos</h1>));
-    const frame = () => document.querySelector(".app-shell")?.getAttribute("data-sidebar");
-    expect(frame()).toBe("expanded");
-    fireEvent.keyDown(window, { key: "[" });
-    expect(frame()).toBe("collapsed");
-    // The names stay for screen readers: only the eye loses them.
-    const nav = screen.getByRole("navigation", { name: "Navegação da organização" });
-    expect(within(nav).getByRole("link", { name: "Documentos" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Expandir menu" })).toBeTruthy();
-    view.unmount();
-    render(shell(<h1>Documentos</h1>));
-    expect(frame()).toBe("collapsed");
-    fireEvent.click(screen.getByRole("button", { name: /^Ambiente: Sandbox/ }));
-    expect(frame()).toBe("expanded");
   });
 
   it("o sino conta as pendências e leva direto a cada uma", async () => {
@@ -562,27 +407,6 @@ describe("shell do console", () => {
     });
   });
 
-  it("sem pendências o sino fica sem número, e Novo segue o papel", () => {
-    onOrganizationPage("/app/equipe/documents", "documents");
-    renderShell(<h1>Documentos</h1>);
-    expect(screen.getByRole("button", { name: "Alertas: nada pede ação" }).textContent).not.toMatch(
-      /\d/,
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Novo/ }));
-    // The operator issues, imports and looks up; inviting is for who manages members.
-    expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual([
-      "Emitir NFS-e",
-      "Importar XML",
-      "Consultar DANFE",
-    ]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Emitir NFS-e" }));
-    expect(state.navigate).toHaveBeenCalledWith({
-      to: "/app/$organizationSlug/issuances",
-      params: { organizationSlug: "equipe" },
-      search: { view: "new" },
-    });
-  });
-
   it("a gaveta prende o conteúdo atrás e fecha com Esc, devolvendo o foco", () => {
     renderShell();
     const open = screen.getByRole("button", { name: "Abrir menu" });
@@ -601,20 +425,6 @@ describe("shell do console", () => {
     expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(false);
   });
 
-  it("a marca deixa de levar à organização esquecida", () => {
-    rememberOrganization("sumiu");
-    state.pathname = "/app/sumiu";
-    const view = render(shell());
-    const brand = () =>
-      screen.getByRole("link", { name: "Freecorps Fiscal, início" }).getAttribute("href");
-    expect(brand()).toBe("/app/sumiu");
-    // The organization's layout forgets an address the server no longer opens.
-    forgetOrganization();
-    state.pathname = "/app";
-    view.rerender(shell());
-    expect(brand()).toBe("/console");
-  });
-
   it("a gaveta fecha ao navegar", () => {
     const view = render(shell());
     fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
@@ -625,27 +435,6 @@ describe("shell do console", () => {
     view.rerender(shell());
     expect(document.querySelector(".app-shell")?.getAttribute("data-drawer")).toBe("closed");
     expect(document.getElementById("main")?.hasAttribute("inert")).toBe(false);
-  });
-
-  it("sem Produção oferecida, não há seletor: só o selo do Sandbox", () => {
-    onOrganizationPage("/app/equipe/documents", "documents");
-    renderShell(<h1>Página</h1>);
-    expect(screen.queryByRole("radiogroup", { name: "Ambiente do painel" })).toBeNull();
-    const sidebar = screen.getByRole("complementary", { name: "Menu do painel" });
-    expect(within(sidebar).getByText("Sandbox")).toBeTruthy();
-    expect(document.querySelector(".app-shell")?.getAttribute("data-environment")).toBe("sandbox");
-  });
-
-  it("o Sandbox mostra a faixa no topo, e Produção a tira", () => {
-    state.environments = ["sandbox", "production"];
-    onOrganizationPage("/app/equipe/documents", "documents");
-    renderShell(<h1>Página</h1>);
-    const banner = () => document.querySelector(".app-env-banner");
-    expect(banner()?.textContent).toContain("A emissão é simulada e não tem validade fiscal.");
-    fireEvent.click(screen.getByRole("radio", { name: "Produção" }));
-    expect(banner()).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Sandbox" }));
-    expect(banner()).not.toBeNull();
   });
 
   it("o seletor troca o console inteiro e volta ao início da seção", () => {

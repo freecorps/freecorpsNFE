@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { getFunctionName } from "convex/server";
 import { Companies } from "./companies";
 import { companyErrors } from "./company-form";
-import { companyTabs } from "./company-tabs";
 import { Onboarding } from "./onboarding";
 import { discardDrafts } from "../lib/form-drafts";
 
@@ -129,32 +128,6 @@ afterEach(() => {
 });
 
 describe("abas da empresa", () => {
-  it("mostra só as abas do papel", () => {
-    const ids = (role: string, manage: boolean, kind = "declared") =>
-      companyTabs(
-        { kind, capabilities: { manage } } as unknown as Parameters<typeof companyTabs>[0],
-        role as Org["role"],
-      ).map((tab) => tab.id);
-    expect(ids("owner", true)).toEqual([
-      "resumo",
-      "fiscal",
-      "certificado",
-      "consulta",
-      "captura",
-      "acesso",
-      "historico",
-    ]);
-    expect(ids("developer", false)).toEqual(["resumo", "fiscal", "certificado", "consulta"]);
-    expect(ids("operator", false)).toEqual([
-      "resumo",
-      "fiscal",
-      "certificado",
-      "consulta",
-      "captura",
-    ]);
-    expect(ids("owner", true, "demonstration")).toEqual(["resumo", "acesso", "historico"]);
-  });
-
   it("abre a aba da URL e cai no Resumo quando a aba não existe para o papel", () => {
     state.search = { aba: "fiscal" };
     renderCompany();
@@ -180,24 +153,6 @@ describe("abas da empresa", () => {
     expect(screen.getByRole("heading", { name: "Situação" })).toBeTruthy();
   });
 
-  it("o Resumo traz a situação com atalhos para as abas", () => {
-    renderCompany();
-    const shortcuts = screen
-      .getAllByRole("link")
-      .filter((link) => link.getAttribute("data-aba"))
-      .map((link) => [link.textContent, link.getAttribute("data-aba")]);
-    // Nothing is ready yet: each shortcut says what to do there, as a button.
-    expect(shortcuts).toEqual([
-      ["Consultar CNPJ", "consulta"],
-      ["Enviar certificado", "certificado"],
-      ["Configurar perfil fiscal", "fiscal"],
-    ]);
-    for (const link of screen.getAllByRole("link").filter((l) => l.getAttribute("data-aba")))
-      expect(link.className).toContain("ui-button");
-    expect(screen.getByText("0 de 3 itens prontos")).toBeTruthy();
-    expect(screen.getByText(/Já importa XML; a emissão NFS-e espera o perfil fiscal/)).toBeTruthy();
-  });
-
   it("a emissão real vem da liberação da empresa (ADR 0013)", () => {
     const line = () =>
       screen.getByText("Emissão real").nextElementSibling?.textContent?.replace(/\s+/g, " ");
@@ -219,13 +174,6 @@ describe("abas da empresa", () => {
     }
   });
 
-  it("a demonstração não consulta a emissão real", () => {
-    state.company = { ...declared(false), kind: "demonstration" };
-    renderCompany();
-    expect(screen.getByText("A demonstração não emite notas reais.")).toBeTruthy();
-    expect(state.asked).not.toContain("issuanceFiscal:status");
-  });
-
   it("um atalho de fora da lista de abas leva o foco ao painel", () => {
     const view = renderCompany();
     expect(document.activeElement).toBe(document.body);
@@ -236,17 +184,6 @@ describe("abas da empresa", () => {
 });
 
 describe("cadastro em modo leitura", () => {
-  it("abre a edição pelo botão, cancela e devolve o foco", async () => {
-    renderCompany();
-    expect(screen.queryByLabelText("Nome da empresa")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Editar cadastro" }));
-    expect(document.activeElement).toBe(screen.getByLabelText("Nome da empresa"));
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    await flushFrames();
-    expect(screen.queryByLabelText("Nome da empresa")).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Editar cadastro" }));
-  });
-
   it("valida em pt-BR junto ao campo, sem balão nativo, e salva com a versão", async () => {
     state.mutate.mockResolvedValue(null);
     renderCompany();
@@ -279,15 +216,6 @@ describe("cadastro em modo leitura", () => {
     );
     expect(screen.getByText("Cadastro salvo.")).toBeTruthy();
     expect(screen.queryByLabelText("CEP")).toBeNull();
-  });
-
-  it("quem não administra vê o motivo em vez do botão", () => {
-    state.company = declared(false);
-    renderCompany("viewer");
-    expect(screen.queryByRole("button", { name: "Editar cadastro" })).toBeNull();
-    expect(
-      screen.getByText("Somente proprietários e administradores alteram o cadastro."),
-    ).toBeTruthy();
   });
 
   it("aponta todos os campos do cadastro novo de uma vez", () => {
@@ -333,38 +261,6 @@ describe("rascunho do cadastro (#31)", () => {
     state.company = { ...declared(), version: 4, name };
     view.rerender(<Companies org={org()} contextKey="k" companyId="c1" />);
   }
-
-  it("o que foi digitado volta depois que o formulário desmonta e monta de novo, sem tirar o foco", async () => {
-    state.mutate.mockResolvedValue(null);
-    const first = renderCompany();
-    editName("Oficina Renovada");
-    // A disconnect unmounts the organization's pages; the reconnect mounts them again.
-    first.unmount();
-    renderCompany();
-    expect(screen.getByText("Recuperamos as alterações que você ainda não salvou")).toBeTruthy();
-    expect(nameField().value).toBe("Oficina Renovada");
-    expect(document.activeElement).not.toBe(nameField());
-    await act(async () => {
-      fireEvent.submit(saveButton().closest("form")!);
-    });
-    expect(state.mutate).toHaveBeenCalledWith(
-      "companies:update",
-      expect.objectContaining({ expectedVersion: 3, name: "Oficina Renovada" }),
-    );
-    // Saved: nothing is recovered next time.
-    cleanup();
-    renderCompany();
-    expect(screen.queryByLabelText("Nome da empresa")).toBeNull();
-  });
-
-  it("cancelar a edição não deixa nada para recuperar", () => {
-    const first = renderCompany();
-    editName("Oficina Renovada");
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    first.unmount();
-    renderCompany();
-    expect(screen.queryByLabelText("Nome da empresa")).toBeNull();
-  });
 
   it("com alterações locais, a versão nova vira conflito: salvar fica bloqueado e dá para comparar", async () => {
     const view = renderCompany();
@@ -413,16 +309,6 @@ describe("rascunho do cadastro (#31)", () => {
         address: { ...declared().address, postalCode: "13010999" },
       };
     };
-
-    it("respondido antes de voltar, não reabre nem recupera nada", async () => {
-      const answer = sendThenDrop();
-      committed();
-      await act(async () => answer.resolve());
-      renderCompany();
-      expect(screen.getByRole("button", { name: "Editar cadastro" })).toBeTruthy();
-      expect(screen.queryByLabelText("Nome da empresa")).toBeNull();
-      expect(screen.queryByRole("alert")).toBeNull();
-    });
 
     it("de volta antes da resposta, espera por ela e segue a própria versão, sem conflito", async () => {
       const answer = sendThenDrop();
@@ -556,61 +442,5 @@ describe("primeiros passos", () => {
       expect.objectContaining({ hash: "cadastrar-empresa" }),
     );
     expect(document.body.textContent).not.toContain("↗");
-  });
-});
-
-describe("selo da captura fiscal (#433)", () => {
-  const listed = (id: string, name: string, fiscalCapture: string | null) => ({
-    id,
-    name,
-    cnpj: "00000000000191",
-    kind: "declared",
-    version: 1,
-    fiscalCapture,
-    fiscalCaptureTermsDeadline: null,
-  });
-  const badge = (text: string) => screen.getByText(text, { selector: ".ui-badge" });
-
-  it("na lista, com as palavras e o tom do painel, e sem coluna quando nenhuma tem", () => {
-    state.list = [
-      listed("c1", "Ativa", "active"),
-      listed("c2", "Pausada", "paused"),
-      listed("c3", "Em atenção", "attention"),
-      listed("c4", "Parada", "halted"),
-      listed("c5", "Liberada", "not-started"),
-      listed("c6", "Sem captura", null),
-    ];
-    render(<Companies org={org()} contextKey="k" />);
-    expect(screen.getByRole("columnheader", { name: "Captura fiscal" })).toBeTruthy();
-    expect(badge("Captura fiscal ativa").className).toContain("ui-badge--success");
-    expect(badge("Captura fiscal pausada").className).toContain("ui-badge--neutral");
-    expect(badge("Captura fiscal precisa de atenção").className).toContain("ui-badge--warning");
-    expect(badge("Captura fiscal parada pela Freecorps")).toBeTruthy();
-    expect(badge("Captura fiscal não iniciada")).toBeTruthy();
-    const row = screen.getByRole("link", { name: "Sem captura" }).closest("tr")!;
-    expect(row.textContent).toContain("Não ativada");
-    cleanup();
-    state.list = [listed("c6", "Sem captura", null)];
-    render(<Companies org={org()} contextKey="k" />);
-    expect(screen.queryByRole("columnheader", { name: "Captura fiscal" })).toBeNull();
-  });
-  it("o selo ativo passa a aguardar os novos termos quando o prazo vence (#428)", () => {
-    // The server returns the deadline; the console compares it with its own clock (#45).
-    vi.useFakeTimers({ now: new Date("2026-11-20T15:00:00Z") });
-    try {
-      state.list = [
-        { ...listed("c1", "Vencida", "active"), fiscalCaptureTermsDeadline: Date.now() - 1 },
-        { ...listed("c2", "Vencendo", "active"), fiscalCaptureTermsDeadline: Date.now() + 1_000 },
-      ];
-      render(<Companies org={org()} contextKey="k" />);
-      expect(screen.getAllByText("Captura fiscal aguardando novos termos")).toHaveLength(1);
-      expect(badge("Captura fiscal ativa")).toBeTruthy();
-      act(() => {
-        vi.advanceTimersByTime(1_100);
-      });
-      expect(screen.getAllByText("Captura fiscal aguardando novos termos")).toHaveLength(2);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 });

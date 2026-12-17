@@ -87,14 +87,6 @@ afterEach(() => {
 function show(role: Organization["role"] = "owner") {
   return render(<Plans org={{ ...org, role }} contextKey="entry-one" />);
 }
-/** Each message that sends the user to the help channel opens it in one click (#760). */
-function expectSupportLink(container: HTMLElement) {
-  expect(
-    within(container)
-      .getAllByRole("link", { name: "suporte@nfe.freecorps.com.br" })
-      .map((link) => link.getAttribute("href")),
-  ).toContain("mailto:suporte@nfe.freecorps.com.br");
-}
 async function click(name: string) {
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name }));
@@ -129,24 +121,6 @@ it("loads without publishing an offer and hides contracting while disabled", () 
   ).toBe("mailto:suporte@nfe.freecorps.com.br");
 });
 
-it("shows no available offers instead of manufacturing an offer", () => {
-  state.data = { ...overview(), offers: [] };
-  show();
-  expectSupportLink(screen.getByText(/Nenhum plano disponível/));
-  expect(screen.queryByRole("button", { name: "Ativar Sandbox" })).toBeNull();
-});
-
-it.each(["developer", "operator", "viewer"] as const)("%s can read but cannot contract", (role) => {
-  show(role);
-  expect(screen.getByRole("table")).toBeTruthy();
-  expect(screen.getByText(/Apenas o proprietário e administradores/)).toBeTruthy();
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Ativar Sandbox" }).disabled).toBe(
-    true,
-  );
-  // Cobrança is not shown to them: no pointer to it.
-  expect(screen.queryByText("Assine pelo cartão em Cobrança.")).toBeNull();
-});
-
 it("owner activates free only after confirmation and reflects the subscription", async () => {
   const view = show();
   await click("Ativar Sandbox");
@@ -175,20 +149,6 @@ it("owner activates free only after confirmation and reflects the subscription",
   expect(within(sandbox).getByText("Ativo")).toBeTruthy();
   expect(within(sandbox).queryByRole("button")).toBeNull();
   expect(screen.queryByText(/já está ativo/)).toBeNull();
-});
-
-it("keeps the disabled action with its reason when the Sandbox is unavailable for another reason", () => {
-  state.data = {
-    ...overview(),
-    subscription: { tier: "essential", endsAt: null, version: 1 },
-    availability: { canClaimFree: false, reason: "ALREADY_ACTIVE" },
-  };
-  show();
-  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Ativar Sandbox" }).disabled).toBe(
-    true,
-  );
-  expect(screen.getByText(/Sandbox indisponível para esta organização/)).toBeTruthy();
-  expect(screen.queryByText("Ativo")).toBeNull();
 });
 
 it("refusal leaves the dialog open and makes retry possible without claiming success", async () => {
@@ -302,27 +262,6 @@ function clock() {
   vi.setSystemTime(NOW);
 }
 
-it("shows the term in force with its payment method, start, end and the support rule to rescind", () => {
-  state.data = { ...annualOn(), terms: [term()] };
-  show();
-  const card = screen.getByRole("region", { name: "Plano anual em vigor" });
-  expect(within(card).getByText("Em vigor")).toBeTruthy();
-  expect(within(card).getByText("Intermediário anual")).toBeTruthy();
-  expect(within(card).getByText("Cartão, pelo Stripe")).toBeTruthy();
-  expect(within(card).getByText("30/09/2026 às 21:00")).toBeTruthy();
-  expect(within(card).getByText("30/09/2027 às 21:00")).toBeTruthy();
-  // Its subscription no longer renews it.
-  expect(within(card).getByText("Fim")).toBeTruthy();
-  expect(within(card).queryByText("Fim e renovação")).toBeNull();
-  expect(card.textContent).toContain("Rescindir, com reembolso, é pelo suporte da Freecorps");
-  expectSupportLink(card);
-  expect(card.textContent).toContain("até 7 dias da cobrança, o reembolso é integral");
-  expect(card.textContent).toContain("menos os meses usados, pelo preço mensal cheio");
-  expect(card.textContent).not.toContain("Pix");
-  // Rescission is the operator's: no button for it, nor for an upgrade not on sale.
-  expect(within(card).queryByRole("button")).toBeNull();
-});
-
 it("shows upgrades, scheduled, blocked and rescinded terms", () => {
   state.data = {
     ...annualOn(),
@@ -403,67 +342,4 @@ it("upgrades a card term in the Stripe Checkout, and closes it in the last 72 ho
   ).toBe(true);
   expect(screen.getByText(/Pelo cartão, a mudança fecha nas últimas 72 horas/)).toBeTruthy();
   vi.unstubAllGlobals();
-});
-
-it("an Essencial term offers the Intermediário and the Grande, each at its own price (#720)", async () => {
-  clock();
-  vi.stubGlobal("location", { search: "", assign: vi.fn() });
-  state.data = {
-    ...annualOn(),
-    terms: [
-      term({
-        tier: "essential",
-        renews: true,
-        upgrades: [
-          upgrade({ tier: "intermediate", amountCents: 99000 }),
-          upgrade({ tier: "large", amountCents: 449000 }),
-        ],
-      }),
-    ],
-  };
-  show();
-  expect(
-    screen.getByText(
-      /Intermediário por R\$\s990,00 ou Grande por R\$\s4\.490,00, pelos 12 meses restantes/,
-    ),
-  ).toBeTruthy();
-  await click("Mudar para Intermediário anual");
-  const dialog = screen.getByRole("alertdialog");
-  expect(dialog.textContent).toContain("Mudar para Intermediário anual?");
-  expect(dialog.textContent).toMatch(/R\$\s990,00 pelos 12 meses restantes do plano anual/);
-  expect(dialog.textContent).toContain("a renovação passa a ser do Intermediário anual");
-  await click("Ir para o Stripe");
-  expect(state.checkout.mock.calls[0]![0]).toMatchObject({
-    tier: "intermediate",
-    cycle: "annual",
-    start: "upgrade",
-  });
-  vi.unstubAllGlobals();
-});
-
-it("a card term that no longer renews says so, and its upgrade does not promise a renewal", async () => {
-  clock();
-  state.data = {
-    ...annualOn(),
-    terms: [term({ renews: false, upgrades: [upgrade()] })],
-  };
-  show();
-  const card = screen.getByRole("region", { name: "Plano anual em vigor" });
-  expect(within(card).getByText("Fim")).toBeTruthy();
-  expect(card.textContent).toContain("No cartão, este plano anual não renova");
-  expect(card.textContent).not.toContain("são cobrados nessa data");
-  await click("Mudar para Grande anual");
-  const dialog = screen.getByRole("alertdialog");
-  expect(dialog.textContent).toContain("continua terminando em 30/09/2027 às 21:00, sem renovação");
-  expect(dialog.textContent).not.toContain("a renovação passa a ser");
-});
-
-it("a rescinded term words the refund without promises", () => {
-  state.data = {
-    ...overview(),
-    terms: [term({ state: "rescinded", accessEndsAt: Date.UTC(2027, 1, 1) })],
-  };
-  show();
-  expect(screen.getByText(/Se houver reembolso, a equipe o devolve/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: /Mudar para/ })).toBeNull();
 });

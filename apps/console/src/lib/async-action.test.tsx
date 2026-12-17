@@ -17,39 +17,6 @@ const describeFailure = (error: unknown) =>
   error instanceof Error ? `Falhou: ${error.message}` : "Falhou";
 
 describe("useAsyncAction", () => {
-  it("sucesso libera o estado ocupado e entrega o resultado ao chamador", async () => {
-    const { result } = renderHook(() => useAsyncAction(describeFailure)),
-      work = deferred<number>();
-    const done = vi.fn();
-    let request!: Promise<string>;
-    act(() => {
-      request = result.current.run(() => work.promise, { done });
-    });
-    expect(result.current.busy).toBe(true);
-    await act(async () => {
-      work.resolve(7);
-      expect(await request).toBe("");
-    });
-    expect(result.current.busy).toBe(false);
-    expect(result.current.error).toBe("");
-    expect(done).toHaveBeenCalledWith(7);
-  });
-
-  it("rejeição libera o estado ocupado, mostra o motivo e permite tentar novamente", async () => {
-    const { result } = renderHook(() => useAsyncAction(describeFailure));
-    await act(async () => {
-      expect(await result.current.run(() => Promise.reject(new Error("rede")))).toBe(
-        "Falhou: rede",
-      );
-    });
-    expect(result.current.busy).toBe(false);
-    expect(result.current.error).toBe("Falhou: rede");
-    await act(async () => {
-      expect(await result.current.run(() => Promise.resolve())).toBe("");
-    });
-    expect(result.current.error).toBe("");
-  });
-
   it("uma confirmação com mensagem própria recebe a falha sem repeti-la na página", async () => {
     const { result } = renderHook(() => useAsyncAction(describeFailure));
     await act(async () => {

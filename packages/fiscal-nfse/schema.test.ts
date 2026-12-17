@@ -219,26 +219,28 @@ describe("DPS no XSD oficial", () => {
     },
   };
 
-  for (const [name, input] of Object.entries(fixtures))
-    it(`${name}: passa sem assinatura e assinada (RSA-SHA256 e RSA-SHA1)`, () => {
-      const built = buildDps(input);
-      expect(validateDpsXml(built.xml)).toEqual({ valid: true });
-      for (const policy of ["rsa-sha256", "rsa-sha1"] as const)
-        expect(validateDpsXml(signDps(built, signerKeys(), policy))).toEqual({ valid: true });
-    });
-
   const NT009 = "nfse-1.01-prodrest-20261124" as const;
-  for (const [name, input] of Object.entries(fixtures))
-    it(`${name}, leiaute da NT 009 (produção restrita): passa sem assinatura e assinada`, () => {
+  for (const [name, input] of Object.entries(fixtures)) {
+    it(`${name}: passa no XSD de produção`, () => {
+      expect(validateDpsXml(buildDps(input).xml)).toEqual({ valid: true });
+    });
+    it(`${name}: passa no XSD da NT 009 em produção restrita`, () => {
       const built = buildDps({ ...input, layout: NT009 });
       expect(validateDpsXml(built.xml, NT009)).toEqual({ valid: true });
-      expect(validateDpsXml(signDps(built, signerKeys(), "rsa-sha256"), NT009)).toEqual({
-        valid: true,
-      });
-      // Cada leiaute é recusado pelo XSD do outro: não há DPS que sirva aos dois.
-      expect(validateDpsXml(built.xml).valid).toBe(false);
-      expect(validateDpsXml(buildDps(input).xml, NT009).valid).toBe(false);
     });
+  }
+
+  it("valida as assinaturas aceitas por leiaute e rejeita a troca de XSD", () => {
+    const production = buildDps(nationalInput);
+    const restricted = buildDps({ ...nationalInput, layout: NT009 });
+    for (const policy of ["rsa-sha256", "rsa-sha1"] as const)
+      expect(validateDpsXml(signDps(production, signerKeys(), policy))).toEqual({ valid: true });
+    expect(validateDpsXml(signDps(restricted, signerKeys(), "rsa-sha256"), NT009)).toEqual({
+      valid: true,
+    });
+    expect(validateDpsXml(restricted.xml).valid).toBe(false);
+    expect(validateDpsXml(production.xml, NT009).valid).toBe(false);
+  });
 
   it("as tabelas de CST e de retenção do PIS/COFINS são as enumerações dos dois XSD", () => {
     const enumeration = (layout: string, type: string) => {

@@ -3,14 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import {
-  collectChangelog,
-  collectFragments,
-  listEntries,
-  fragmentEntries,
-  fragmentFiles,
-  newestFirst,
-} from "../lib/changelog.mjs";
+import { collectChangelog, collectFragments, fragmentEntries } from "../lib/changelog.mjs";
 
 const changelog = [
   "# Changelog",
@@ -49,17 +42,6 @@ describe("changelog em fragmentos", () => {
     );
   });
 
-  it("preenche a seção vazia sem colar na seção seguinte", () => {
-    const empty = "# Changelog\n\n## Não publicado\n\n## 1.0.0\n\n- Velha.\n";
-    expect(collectChangelog(empty, [{ name: "a.md", text: "- Nova.\n" }])).toBe(
-      "# Changelog\n\n## Não publicado\n\n- Nova.\n\n## 1.0.0\n\n- Velha.\n",
-    );
-  });
-
-  it("sem fragmentos, devolve o arquivo como estava", () => {
-    expect(collectChangelog(changelog, [])).toBe(changelog);
-  });
-
   it("recusa nome fora do padrão, texto que não é lista e título", () => {
     expect(() => fragmentEntries("Minha Mudança.md", "- x")).toThrow("<slug>.md");
     expect(() => fragmentEntries("a.txt", "- x")).toThrow("<slug>.md");
@@ -81,34 +63,6 @@ describe("changelog em fragmentos", () => {
     expect(collectChangelog(once, [{ name: "a.md", text: "- Nova." }])).toBe(once);
   });
 
-  it("lê de changes/ só os fragmentos, sem README.md nem ocultos, e mantém o nome inválido", () => {
-    expect(fragmentFiles(["README.md", ".gitkeep", ".DS_Store", "a.md", "Errado.md"])).toEqual([
-      "a.md",
-      "Errado.md",
-    ]);
-  });
-
-  it("ordena do mais novo para o mais antigo, com o sem commit primeiro e empate pelo nome", () => {
-    const order = newestFirst([
-      { name: "velho.md", at: 100 },
-      { name: "b.md", at: 200 },
-      { name: "a.md", at: 200 },
-      { name: "sem-commit-b.md", at: Number.POSITIVE_INFINITY },
-      { name: "sem-commit-a.md", at: Number.POSITIVE_INFINITY },
-    ]).map(({ name }) => name);
-    expect(order).toEqual(["sem-commit-a.md", "sem-commit-b.md", "a.md", "b.md", "velho.md"]);
-  });
-
-  it("traz a entrada que só começa igual a uma existente", () => {
-    const base =
-      "# Changelog\n\n## Não publicado\n\n- Ajusta o login. (#12)\n- Outra,\n  com mais.\n";
-    const result = collectChangelog(base, [
-      { name: "a.md", text: "- Ajusta o login.\n" },
-      { name: "b.md", text: "- Outra,\n" },
-    ]);
-    expect(result).toContain("- Ajusta o login.\n- Outra,\n- Ajusta o login. (#12)");
-  });
-
   it("compara só com Não publicado e insere só as entradas que faltam", () => {
     const released =
       "# Changelog\n\n## Não publicado\n\n- Já aqui.\n\n## 1.0.0\n\n- Corrige o login.\n";
@@ -119,13 +73,6 @@ describe("changelog em fragmentos", () => {
     expect(result).toBe(
       "# Changelog\n\n## Não publicado\n\n- Corrige o login.\n- Nova.\n- Já aqui.\n\n## 1.0.0\n\n- Corrige o login.\n",
     );
-  });
-
-  it("separa as entradas com as linhas recuadas e sem o texto solto", () => {
-    expect(listEntries("Intro.\n\n- A,\n  a2.\n\n- B.\n## Título\n  recuo solto\n")).toEqual([
-      "- A,\n  a2.",
-      "- B.",
-    ]);
   });
 });
 

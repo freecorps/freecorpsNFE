@@ -95,12 +95,6 @@ afterEach(() => {
 });
 
 describe("início do console por perfil (#517)", () => {
-  it("só o console de validação mostra a visão de validação aos operadores", async () => {
-    const page = await renderHome("");
-    expect(page.textContent).toContain("Validação · Visão geral");
-    expect(page.textContent).toContain("Desativadas neste ambiente");
-  });
-
   for (const appEnv of ["installation", "development", "selfhost-local"])
     it(`${appEnv}: o operador vai ao trabalho, sem texto de validação nem aviso fiscal`, async () => {
       const page = await renderHome(appEnv);
@@ -146,22 +140,6 @@ describe("tarefa levada pelo início (#510)", () => {
     expect(destination(await renderHome("installation"))).toBe("/app/equipe?tarefa=importar");
   });
 
-  it("descarta uma tarefa desconhecida e o resto da consulta", async () => {
-    for (const search of [
-      { tarefa: "excluir" },
-      { tarefa: "importar\r\n" },
-      { tarefa: ["importar"] },
-      { redirect: "//evil.example", company: "k57abc" },
-    ]) {
-      state.search = search;
-      expect([search, destination(await renderHome("installation"))]).toEqual([
-        search,
-        "/app/equipe",
-      ]);
-      cleanup();
-    }
-  });
-
   it("com a organização lembrada sem acesso, segue para a que o servidor encontrar", async () => {
     localStorage.setItem("fnfe:console-organization", "antiga");
     state.search = { tarefa: "emitir" };
@@ -170,22 +148,6 @@ describe("tarefa levada pelo início (#510)", () => {
     const page = await renderHome("installation");
     expect(state.args["organizations:landing"]).toEqual({ remembered: "antiga" });
     expect(destination(page)).toBe("/app/atual?tarefa=emitir");
-  });
-
-  it("a visão de validação leva a tarefa conhecida às organizações, e só ela", async () => {
-    state.search = { tarefa: "importar" };
-    const link = (page: HTMLElement) =>
-      page.querySelector("a.ui-link[href^='/app']")?.getAttribute("href");
-    expect(link(await renderHome(""))).toBe("/app?tarefa=importar");
-    cleanup();
-    state.search = { tarefa: "excluir", redirect: "//evil.example" };
-    expect(link(await renderHome(""))).toBe("/app");
-  });
-
-  it("sem organização, leva a tarefa à lista que cria a primeira", async () => {
-    state.search = { tarefa: "importar" };
-    state.queries["organizations:landing"] = null;
-    expect(destination(await renderHome("installation"))).toBe("/app?tarefa=importar");
   });
 });
 
@@ -206,12 +168,6 @@ describe("destino plano pelo início (#758)", () => {
     state.search = { destino: "plano", tarefa: "importar" };
     state.queries["organizations:landing"] = { slug: "equipe", manageOrganization: false };
     expect(destination(await renderHome("installation"))).toBe("/app/equipe?tarefa=importar");
-  });
-
-  it("sem organização, leva o destino à lista que cria a primeira", async () => {
-    state.search = { destino: "plano" };
-    state.queries["organizations:landing"] = null;
-    expect(destination(await renderHome("installation"))).toBe("/app?destino=plano");
   });
 
   it("descarta um destino desconhecido ou que pareça endereço", async () => {

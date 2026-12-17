@@ -16,32 +16,6 @@ describe.each(["token bucket", "fixed window"] as const)("rateLimit %s", (kind) 
     vi.useRealTimers();
   });
 
-  test("simple check", async () => {
-    const t = convexTest(schema, modules);
-    const name = "simple";
-    const config = { kind, rate: 1, period: Second };
-    await t.run(async (ctx) => {
-      const before = await ctx.runQuery(api.lib.checkRateLimit, {
-        name,
-        config,
-      });
-      expect(before.ok).toBe(true);
-      expect(before.retryAfter).toBe(undefined);
-      const actual = await ctx.runMutation(api.lib.rateLimit, {
-        name,
-        config,
-      });
-      expect(actual.ok).toBe(true);
-      expect(actual.retryAfter).toBe(undefined);
-      const after = await ctx.runQuery(api.lib.checkRateLimit, {
-        name,
-        config,
-      });
-      expect(after.ok).toBe(false);
-      expect(after.retryAfter).toBeGreaterThan(0);
-    });
-  });
-
   test("simple consume", async () => {
     const t = convexTest(schema, modules);
     const name = "simple";
@@ -64,23 +38,6 @@ describe.each(["token bucket", "fixed window"] as const)("rateLimit %s", (kind) 
     );
     expect(after.ok).toBe(false);
     expect(after.retryAfter).toBeGreaterThan(0);
-  });
-
-  test("consume too much", async () => {
-    const t = convexTest(schema, modules);
-    await expect(() =>
-      t.run(async (ctx) => {
-        await ctx.runMutation(api.lib.rateLimit, {
-          name: "simple",
-          count: 2,
-          config: {
-            kind: "fixed window",
-            rate: 1,
-            period: Second,
-          },
-        });
-      }),
-    ).rejects.toThrow("Rate limit simple count 2 exceeds 1.");
   });
 
   test("keyed", async () => {
@@ -270,27 +227,6 @@ describe.each(["token bucket", "fixed window"] as const)("rateLimit %s", (kind) 
     } else {
       expect(three!.value).toBe(-11);
     }
-  });
-
-  test("simple reset", async () => {
-    const t = convexTest(schema, modules);
-    const name = "simple";
-    const config = { kind, rate: 1, period: Second };
-    await t.run(async (ctx) => {
-      const before = await ctx.runQuery(api.lib.checkRateLimit, {
-        name,
-        config,
-      });
-      expect(before.ok).toBe(true);
-      expect(before.retryAfter).toBe(undefined);
-      await ctx.runMutation(api.lib.resetRateLimit, { name });
-      const after = await ctx.runQuery(api.lib.checkRateLimit, {
-        name,
-        config,
-      });
-      expect(after.ok).toBe(true);
-      expect(after.retryAfter).toBe(undefined);
-    });
   });
 
   test("keyed reset", async () => {

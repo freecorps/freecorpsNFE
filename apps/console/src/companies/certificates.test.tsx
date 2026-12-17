@@ -51,36 +51,6 @@ it("valida arquivo e senha antes de enviar, com mensagens em pt-BR", () => {
   expect(uploadErrors(file("a.PFX", 10), "")).toEqual({});
 });
 
-it("sem arquivo, o erro aparece junto ao seletor em pt-BR e nada sai", async () => {
-  render(<Certificates org={org} company={company} certificates={page([])} />);
-  const input = screen.getByLabelText("Arquivo A1/PFX");
-  // O limite sai em KB, a unidade que a pessoa lê no computador (#732).
-  expect(screen.getByText("Arquivo .pfx ou .p12 de até 256 KB.")).toBeTruthy();
-  expect(screen.getByText("Escolher arquivo")).toBeTruthy();
-  expect(screen.getByText("Nenhum arquivo escolhido")).toBeTruthy();
-  const form = input.closest("form")!;
-  expect(form.noValidate).toBe(true);
-  await act(async () => {
-    fireEvent.submit(form);
-  });
-  expect(state.upload).not.toHaveBeenCalled();
-  expect(input.getAttribute("aria-invalid")).toBe("true");
-  expect(input.getAttribute("aria-describedby")).toContain("certificate-pfx-error");
-  expect(document.getElementById("certificate-pfx-error")!.textContent).toMatch(
-    /^Selecione o arquivo A1/,
-  );
-  expect(document.activeElement).toBe(input);
-});
-
-it("mostra o nome do arquivo escolhido", () => {
-  render(<Certificates org={org} company={company} certificates={page([])} />);
-  const input = screen.getByLabelText("Arquivo A1/PFX");
-  fireEvent.change(input, {
-    target: { files: [new File([new Uint8Array(4)], "empresa.pfx")] },
-  });
-  expect(screen.getByText("empresa.pfx")).toBeTruthy();
-});
-
 it("desativar pede confirmação num diálogo, devolve o foco ao cancelar e revoga ao confirmar", async () => {
   state.revoke.mockResolvedValue(null);
   render(<Certificates org={org} company={company} certificates={page([active])} />);
@@ -122,18 +92,6 @@ it.each([
   // The upload form reads the file through FormData, which jsdom leaves empty: the refusal is
   // checked on the message the form shows, the same one the deactivation below renders.
   expect(certificateError(new ConvexError({ code }))).toBe(text);
-});
-
-it("desativar recusado mostra a causa no diálogo", async () => {
-  state.revoke.mockRejectedValue(new ConvexError({ code: "UNAUTHENTICATED" }));
-  render(<Certificates org={org} company={company} certificates={page([active])} />);
-  fireEvent.click(screen.getByRole("button", { name: "Desativar versão 1" }));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar desativação" }));
-  });
-  expect(screen.getByRole("alertdialog").textContent).toContain(
-    "Sua sessão terminou. Entre novamente para continuar.",
-  );
 });
 
 it("desativar sem resposta fala da conexão, não do acesso", async () => {

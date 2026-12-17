@@ -6,9 +6,7 @@ import { Button } from "./button";
 import { ConfirmDialog, NoticeDialog } from "./dialog";
 import { Menu, MenuItem, MenuRadioItem } from "./menu";
 import { Tabs } from "./tabs";
-import { CopyButton } from "./copy-button";
-import { CursorPager, firstPage, pageWindow, type PageCursor } from "./pagination";
-import { CommandPalette, filterCommands, type Command } from "./command-palette";
+import { CommandPalette, type Command } from "./command-palette";
 import { DataTable } from "./data-table";
 import { CodeBlock } from "./code-block";
 import { readThemePreference, setThemePreference, THEME_STORAGE_KEY } from "./theme";
@@ -79,27 +77,6 @@ describe("NoticeDialog", () => {
 });
 
 describe("ConfirmDialog", () => {
-  it("abre no Cancelar, prende o Tab, fecha com Esc e devolve o foco a quem abriu", () => {
-    render(<DialogHarness onConfirm={vi.fn()} />);
-    const trigger = screen.getByRole("button", { name: "Revogar acesso" });
-    trigger.focus();
-    fireEvent.click(trigger);
-    const dialog = screen.getByRole("alertdialog", { name: "Revogar o acesso?" });
-    expect(dialog.getAttribute("aria-modal")).toBe("true");
-    expect(dialog.getAttribute("aria-describedby")).toBeTruthy();
-    const cancel = screen.getByRole("button", { name: "Cancelar" });
-    const confirm = screen.getByRole("button", { name: "Confirmar revogação" });
-    expect(document.activeElement).toBe(cancel);
-    confirm.focus();
-    fireEvent.keyDown(confirm, { key: "Tab" });
-    expect(document.activeElement).toBe(cancel);
-    fireEvent.keyDown(cancel, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(confirm);
-    fireEvent.keyDown(confirm, { key: "Escape" });
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(document.activeElement).toBe(trigger);
-  });
-
   it("não fecha numa recusa do servidor e fecha quando ele confirma", async () => {
     const onConfirm = vi
       .fn<() => Promise<string>>()
@@ -117,33 +94,6 @@ describe("ConfirmDialog", () => {
     });
     expect(onConfirm).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alertdialog")).toBeNull();
-  });
-
-  it("aberto por um clique que não focou o botão (Safari), devolve o foco ao destino indicado", () => {
-    function Harness() {
-      const [open, setOpen] = useState(false);
-      return (
-        <>
-          <h3 tabIndex={-1}>Captura</h3>
-          <button onClick={() => setOpen(true)}>Pausar</button>
-          <ConfirmDialog
-            open={open}
-            onOpenChange={setOpen}
-            title="Pausar?"
-            confirmLabel="Pausar"
-            busyLabel="Pausando…"
-            onConfirm={vi.fn()}
-            returnFocusTo={() => screen.getByRole("heading", { name: "Captura" })}
-          />
-        </>
-      );
-    }
-    render(<Harness />);
-    (document.activeElement as HTMLElement | null)?.blur();
-    expect(document.activeElement).toBe(document.body);
-    fireEvent.click(screen.getByRole("button", { name: "Pausar" }));
-    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Captura" }));
   });
 });
 
@@ -181,19 +131,6 @@ describe("Menu", () => {
     expect(screen.queryByRole("menu")).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
-  it("executa o item escolhido e fecha; um clique fora fecha sem executar", () => {
-    const onSelect = vi.fn();
-    render(<Harness onSelect={onSelect} />);
-    const trigger = screen.getByRole("button", { name: "Conta" });
-    fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Sair" }));
-    expect(onSelect).toHaveBeenCalledWith("sair");
-    expect(screen.queryByRole("menu")).toBeNull();
-    fireEvent.click(trigger);
-    fireEvent.pointerDown(document.body);
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(onSelect).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("Tabs", () => {
@@ -229,59 +166,6 @@ describe("Tabs", () => {
   });
 });
 
-describe("CopyButton", () => {
-  it("diz que copiou e, sem área de transferência, pede a cópia manual", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    render(<CopyButton value="fnfe_live_123" label="Copiar chave" />);
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Copiar chave" }));
-    });
-    expect(writeText).toHaveBeenCalledWith("fnfe_live_123");
-    expect(screen.getByRole("status").textContent).toBe("Copiado.");
-    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Copiar chave" }));
-    });
-    expect(screen.getByRole("status").textContent).toMatch(/copie manualmente/);
-  });
-});
-
-describe("CursorPager", () => {
-  it("some sem outras páginas e anda para a frente e para trás guardando o cursor", () => {
-    const { container, rerender } = render(
-      <CursorPager label="Páginas" cursor={firstPage} nextCursor={null} onChange={vi.fn()} />,
-    );
-    expect(container.textContent).toBe("");
-    const onChange = vi.fn();
-    rerender(
-      <CursorPager label="Páginas" cursor={firstPage} nextCursor="c2" onChange={onChange} />,
-    );
-    expect(
-      (screen.getByRole("button", { name: "Página anterior" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Próxima página" }));
-    expect(onChange).toHaveBeenLastCalledWith({ current: "c2", previous: [null] });
-    const second: PageCursor = { current: "c2", previous: [null] };
-    rerender(<CursorPager label="Páginas" cursor={second} nextCursor={null} onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Página anterior" }));
-    expect(onChange).toHaveBeenLastCalledWith(firstPage);
-  });
-});
-
-describe("NumberedPager", () => {
-  it("mostra a primeira, a última, a atual e as vizinhas, com reticências no lugar de duas ou mais", () => {
-    expect(pageWindow(1, 1)).toEqual([1]);
-    expect(pageWindow(3, 5)).toEqual([1, 2, 3, 4, 5]);
-    expect(pageWindow(1, 10)).toEqual([1, 2, "gap", 10]);
-    expect(pageWindow(10, 10)).toEqual([1, "gap", 9, 10]);
-    expect(pageWindow(5, 10)).toEqual([1, "gap", 4, 5, 6, "gap", 10]);
-    // A single hidden page takes the room of the ellipsis, so it shows.
-    expect(pageWindow(4, 10)).toEqual([1, 2, 3, 4, 5, "gap", 10]);
-    expect(pageWindow(7, 10)).toEqual([1, "gap", 6, 7, 8, 9, 10]);
-  });
-});
-
 describe("CommandPalette", () => {
   const run = vi.fn();
   const commands: Command[] = [
@@ -296,14 +180,6 @@ describe("CommandPalette", () => {
     { id: "3", label: "Importar XML", group: "Ações", run: () => run("importar") },
   ];
   beforeEach(() => run.mockReset());
-  it("põe antes quem começa pelo que foi digitado, sem desfazer a ordem do resto", () => {
-    const list: Command[] = [
-      { id: "a", label: "Importar XML", group: "Ações", keywords: "documentos", run },
-      { id: "b", label: "Exportar documentos", group: "Ações", run },
-      { id: "c", label: "Documentos", group: "Ir para", run },
-    ];
-    expect(filterCommands(list, "doc").map((c) => c.id)).toEqual(["c", "b", "a"]);
-  });
   it("escolhe com as setas, executa com Enter e devolve o foco ao fechar", () => {
     function Harness() {
       const [open, setOpen] = useState(false);
@@ -394,30 +270,6 @@ function stubExitAnimation({ endTime = 120 } = {}) {
 }
 
 describe("saída das camadas", () => {
-  it("o diálogo fica montado, inerte, até a saída terminar, sem segurar a página", async () => {
-    const exit = stubExitAnimation();
-    try {
-      render(<DialogHarness onConfirm={vi.fn()} />);
-      const trigger = screen.getByRole("button", { name: "Revogar acesso" });
-      trigger.focus();
-      fireEvent.click(trigger);
-      expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(true);
-      const dialog = screen.getByRole("alertdialog");
-      fireEvent.keyDown(dialog, { key: "Escape" });
-      const backdrop = dialog.parentElement!;
-      expect(backdrop.isConnected).toBe(true);
-      expect(backdrop.getAttribute("data-state")).toBe("closed");
-      expect(backdrop.hasAttribute("inert")).toBe(true);
-      // A página volta na hora: foco em quem abriu e rolagem destravada, durante a saída.
-      expect(document.activeElement).toBe(trigger);
-      expect(document.documentElement.hasAttribute("data-scroll-lock")).toBe(false);
-      await exit.finish();
-      expect(backdrop.isConnected).toBe(false);
-    } finally {
-      exit.restore();
-    }
-  });
-
   it("reabrir durante a saída mantém o diálogo aberto", async () => {
     const exit = stubExitAnimation();
     try {

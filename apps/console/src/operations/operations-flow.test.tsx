@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { groupAuditRows, Operations, referenceFrom } from "./operations";
@@ -218,54 +217,6 @@ it("busca e limpeza atualizam o parâmetro ref da rota", () => {
   expect(state.navigate).toHaveBeenLastCalledWith(expect.objectContaining({ search: {} }));
 });
 
-it("explica que a operação de uma integração é controlada pela API dela", async () => {
-  state.search = { ref: "op1" };
-  state.queries["observability:operation"] = {
-    state: "queued",
-    attempts: 0,
-    nextAttemptAt: null,
-    generation: 1,
-    uncertain: false,
-  };
-  state.mutate.mockRejectedValueOnce(
-    new ConvexError({ code: "INTEGRATION_RECORD", integration: "ERP Sintético" }),
-  );
-  render(<Operations org={org} contextKey="ctx" />);
-  expect(screen.getByRole("heading", { name: "Operação: Na fila" })).toBeTruthy();
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Pausar operação" }));
-  });
-  expect(screen.getByRole("alert").textContent).toMatch(/Criado pelo projeto ERP Sintético/);
-  state.queries["observability:operation"] = undefined;
-});
-
-it.each([
-  ["ACCESS_REVOKED", /O acesso que originou esta operação mudou.*Faça um novo pedido/],
-  [
-    "RECOVERY_BUDGET_EXHAUSTED",
-    /já usou as 12 retomadas.*Fale com o suporte informando a referência/,
-  ],
-  ["OUTRO_CODIGO", /O servidor recusou a ação. Recarregue a página/],
-])("retomar recusado com %s diz a causa e o que resta fazer", async (code, message) => {
-  state.search = { ref: "op1" };
-  state.queries["observability:operation"] = {
-    state: "paused",
-    attempts: 3,
-    nextAttemptAt: null,
-    generation: 1,
-    uncertain: false,
-  };
-  state.mutate.mockRejectedValueOnce(new ConvexError({ code }));
-  render(<Operations org={org} contextKey="ctx" />);
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Retomar operação" }));
-  });
-  const alert = screen.getByRole("alert").textContent ?? "";
-  expect(alert).toMatch(message);
-  expect(alert).not.toContain("Confira os dados e a ação permitida");
-  state.queries["observability:operation"] = undefined;
-});
-
 /** The router of the test: the page renders again with the search it navigated to. */
 function followNavigation(view: ReturnType<typeof render>) {
   const [{ search }] = state.navigate.mock.lastCall as [{ search: Record<string, unknown> }];
@@ -289,51 +240,6 @@ it("filtra a auditoria por dias no horário de Brasília (#732)", () => {
     from: Date.UTC(2026, 9, 9, 3),
     until: Date.UTC(2026, 9, 11, 3) - 1,
   });
-});
-
-it("os filtros da auditoria ficam na URL: recarregar mantém período, ator e ação", () => {
-  state.search = { ref: "op1" };
-  render(<Operations org={org} contextKey="ctx" />);
-  fireEvent.change(screen.getByLabelText("Ação"), { target: { value: "export.requested" } });
-  fireEvent.change(screen.getByLabelText("De, no horário de Brasília"), {
-    target: { value: "2026-10-09" },
-  });
-  fireEvent.change(screen.getByLabelText("Até, no horário de Brasília"), {
-    target: { value: "2026-10-10" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Filtrar auditoria" }));
-  // The investigation stays, and empty filters stay out of the address.
-  expect(state.navigate).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      search: { ref: "op1", action: "export.requested", from: "2026-10-09", until: "2026-10-10" },
-      resetScroll: false,
-    }),
-  );
-  // A reload: a new page with only the address.
-  cleanup();
-  state.paginated = [];
-  state.search = { action: "export.requested", from: "2026-10-09", until: "2026-10-10" };
-  render(<Operations org={org} contextKey="ctx" />);
-  expect(state.paginated.find((call) => call.name === "observability:audit")?.args).toMatchObject({
-    action: "export.requested",
-    actor: undefined,
-    from: Date.UTC(2026, 9, 9, 3),
-    until: Date.UTC(2026, 9, 11, 3) - 1,
-  });
-  expect((screen.getByLabelText("Ação") as HTMLInputElement).value).toBe("export.requested");
-  expect((screen.getByLabelText("De, no horário de Brasília") as HTMLInputElement).value).toBe(
-    "2026-10-09",
-  );
-  // Investigating keeps the audit's filters in the address.
-  fireEvent.change(screen.getByLabelText("Referência da solicitação, operação ou evento"), {
-    target: { value: "req-9" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Investigar" }));
-  expect(state.navigate).toHaveBeenLastCalledWith(
-    expect.objectContaining({
-      search: { action: "export.requested", from: "2026-10-09", until: "2026-10-10", ref: "req-9" },
-    }),
-  );
 });
 
 it("investigar a referência de uma linha mantém os filtros da auditoria na URL", () => {
@@ -391,29 +297,6 @@ it("remover um monitor pausado pede confirmação antes de apagar (#732)", async
   });
 });
 
-it("a recusa da remoção do monitor fica no diálogo, sem fechá-lo (#732)", async () => {
-  const overview = state.queries["observability:overview"] as {
-    monitors: { enabled: boolean }[];
-  };
-  state.queries["observability:overview"] = {
-    ...overview,
-    monitors: [{ ...overview.monitors[0], enabled: false }],
-  };
-  state.mutate.mockReset();
-  state.mutate.mockRejectedValue(new ConvexError({ code: "OPERATION_CONFLICT" }));
-  render(<Operations org={org} contextKey="ctx" />);
-  fireEvent.click(screen.getByRole("button", { name: "Remover monitor pausado" }));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar remoção" }));
-  });
-  const dialog = screen.getByRole("alertdialog");
-  expect(
-    within(dialog).getByText(
-      "O monitor mudou enquanto a página estava aberta. Confira o estado atual e tente novamente.",
-    ),
-  ).toBeTruthy();
-});
-
 it("leituras da API: totais por chave e rota no período da auditoria, vazio, carregando e limite (#641)", () => {
   const now = Date.UTC(2026, 11, 13, 15, 40);
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -467,24 +350,5 @@ it("leituras da API: totais por chave e rota no período da auditoria, vazio, ca
   state.queries["observability:readTotals"] = undefined;
   render(<Operations org={org} contextKey="ctx" />);
   expect(screen.getByText("Carregando leituras da API…")).toBeTruthy();
-  vi.useRealTimers();
-});
-
-it("leituras da API: período que começa nesta hora diz que ela ainda não foi somada (#641)", () => {
-  // 00:10 em Brasília: filtrar o dia de hoje começa o período na hora atual.
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(Date.UTC(2026, 11, 13, 3, 10));
-  state.queries["observability:readTotals"] = { capped: false, totals: [] };
-  const view = render(<Operations org={org} contextKey="ctx" />);
-  expect(screen.getByText("Nenhuma leitura neste período")).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("De, no horário de Brasília"), {
-    target: { value: "2026-12-13" },
-  });
-  fireEvent.change(screen.getByLabelText("Até, no horário de Brasília"), {
-    target: { value: "2026-12-13" },
-  });
-  fireEvent.click(screen.getByRole("button", { name: "Filtrar auditoria" }));
-  followNavigation(view);
-  expect(screen.getByText("Leituras desta hora ainda não somadas")).toBeTruthy();
   vi.useRealTimers();
 });

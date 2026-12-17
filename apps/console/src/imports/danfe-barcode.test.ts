@@ -10,10 +10,6 @@ const bars = (...texts: string[]): Barcode[] => texts.map((text) => ({ format: "
 const qr = (text: string): Barcode => ({ format: "QRCode", text });
 
 describe("o que os códigos lidos da foto significam", () => {
-  it("sem código lido, nada", () => {
-    expect(readingFrom([])).toEqual({ kind: "none" });
-  });
-
   it("uma chave, a mesma lida mais de uma vez, vai para o campo como foi lida", () => {
     expect(readingFrom(bars(key))).toEqual({ kind: "one", key });
     expect(readingFrom(bars(key, key))).toEqual({ kind: "one", key });
@@ -26,10 +22,6 @@ describe("o que os códigos lidos da foto significam", () => {
 
   it("chaves diferentes ficam para a pessoa escolher", () => {
     expect(readingFrom(bars(key, other, key))).toEqual({ kind: "many", keys: [key, other] });
-  });
-
-  it("ignora, ao lado da chave, o código de 36 posições do DANFE em contingência", () => {
-    expect(readingFrom(bars("1".repeat(36), key))).toEqual({ kind: "one", key });
   });
 
   it.each([

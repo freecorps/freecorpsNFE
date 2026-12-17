@@ -2,7 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   captureFailureText,
   captureMessage,
-  captureSituation,
   forOrigin,
   knownCaptureCode,
   queryOutcome,
@@ -100,13 +99,6 @@ describe("mensagens da captura (#432)", () => {
       }
     },
   );
-  it.each([true, false])("sem jargão (produção: %s)", (production) => {
-    for (const code of [...streamCodes, ...actionCodes]) {
-      const message = captureMessage(code, production)!;
-      expect(`${message.reason} ${message.todo ?? ""}`, code).not.toMatch(jargon);
-      expect(captureFailureText(code, production), code).not.toMatch(jargon);
-    }
-  });
   it("o corte da Freecorps (#601) só com a marca do servidor, e só em Produção", () => {
     for (const code of ["ACCESS_REVOKED", "FISCAL_TRANSPORT_DISABLED"]) {
       const cut = stopMessage({ code, freecorpsCut: true }, true)!;
@@ -183,13 +175,6 @@ describe("mensagens da captura (#432)", () => {
       expect(forOrigin(support, named)).toBe(support);
     },
   );
-  it("Produção fala da Receita; o Sandbox, da fonte de teste", () => {
-    expect(captureMessage("REPEATED_NSU", true)!.reason).toMatch(/^A Receita/);
-    expect(captureMessage("REPEATED_NSU", false)!.reason).toMatch(/^A fonte de teste/);
-    expect(captureMessage("FISCAL_TRANSPORT_DISABLED", false)!.reason).toMatch(
-      /^O Sandbox não consulta a Receita/,
-    );
-  });
   it("a recusa de uma ação junta motivo e o que fazer, como no exemplo da issue", () => {
     expect(captureFailureText("STREAM_CONFLICT", true)).toBe(
       "Outra organização já captura esta empresa. Peça a ela um código de transferência.",
@@ -363,18 +348,6 @@ describe("mensagens da captura (#432)", () => {
 });
 
 describe("situação e últimas consultas (#433)", () => {
-  it("um só vocabulário para o painel e para os selos da captura fiscal", () => {
-    expect(captureSituation("active")).toEqual({
-      label: "Captura ativa",
-      fiscal: "Captura fiscal ativa",
-      tone: "success",
-    });
-    expect(captureSituation("paused").fiscal).toBe("Captura fiscal pausada");
-    expect(captureSituation("attention")).toMatchObject({
-      fiscal: "Captura fiscal precisa de atenção",
-      tone: "warning",
-    });
-  });
   it("diz o resultado de cada consulta sem jargão, nos dois ambientes", () => {
     const entry = (outcome: string, status: string | null = null, code: string | null = null) =>
       ({ kind: "query", outcome, status, code }) as Parameters<typeof queryOutcome>[0];

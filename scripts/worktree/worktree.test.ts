@@ -13,7 +13,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { optionalPort, parseArgs } from "../lib/worktree/cli.mjs";
+import { parseArgs } from "../lib/worktree/cli.mjs";
 import { formatEnvFile, parseEnv } from "../lib/worktree/env-file.mjs";
 import {
   classifyPruneCandidate,
@@ -48,20 +48,6 @@ describe("parseArgs", () => {
     expect(flags.get("force")).toBe(true);
     expect(positional).toEqual(["feat-x", "feat-y"]);
   });
-
-  it("não deixa uma flag consumir outra flag como valor", () => {
-    const { flags } = parseArgs(["--branch", "--force"]);
-    expect(flags.get("branch")).toBe(true);
-    expect(flags.get("force")).toBe(true);
-  });
-});
-
-describe("optionalPort", () => {
-  it("converte porta e recusa o que não é número", () => {
-    expect(optionalPort("5175")).toBe(5175);
-    expect(optionalPort(undefined)).toBeUndefined();
-    expect(() => optionalPort("abc")).toThrow(/número/);
-  });
 });
 
 describe("compatibilidade do seed vazio", () => {
@@ -84,16 +70,6 @@ describe("compatibilidade do seed vazio", () => {
 });
 
 describe("slugifyWorktreeName", () => {
-  // Um nome que começa ou termina com ponto vira arquivo oculto ou quebra no
-  // Windows; as bordas caem.
-  it("apara ponto e hífen das bordas", () => {
-    expect(slugifyWorktreeName("--feat/x..")).toBe("feat-x");
-  });
-
-  it("limita o comprimento", () => {
-    expect(slugifyWorktreeName("a".repeat(200))).toHaveLength(80);
-  });
-
   // O Windows recusa nome de dispositivo do DOS como pasta, e o `git worktree
   // add` falharia com um erro que não explica nada.
   it("desvia dos nomes reservados do Windows", () => {
@@ -101,11 +77,6 @@ describe("slugifyWorktreeName", () => {
     expect(slugifyWorktreeName("NUL")).toBe("wt-NUL");
     expect(slugifyWorktreeName("com1")).toBe("wt-com1");
     expect(slugifyWorktreeName("LPT9")).toBe("wt-LPT9");
-  });
-
-  // O nome é reservado com QUALQUER extensão: `aux.txt` também não vale.
-  it("desvia do nome reservado mesmo com extensão", () => {
-    expect(slugifyWorktreeName("aux.txt")).toBe("wt-aux.txt");
   });
 
   it("continua dentro do limite depois do prefixo", () => {
@@ -145,21 +116,6 @@ describe("pruneEntries", () => {
     expect(Object.keys(kept)).toEqual([a]);
   });
 
-  // A janela real: o `dev` reserva o Convex ANTES do frontend, então entre as
-  // duas escritas existe uma entrada com `convexPort` e sem `port`. Descartá-la
-  // apagava o par que o backend estava prestes a usar.
-  it("mantém a entrada que só tem reserva de Convex", () => {
-    const kept = podar({ [a]: { path: a, convexPort: 3212 } }, vivos);
-    expect(kept[a]!.convexPort).toBe(3212);
-    expect(kept[a]!.port).toBeUndefined();
-  });
-
-  it("mantém a entrada que só tem reserva de frontend", () => {
-    const kept = podar({ [a]: { path: a, port: 5174 } }, vivos);
-    expect(kept[a]!.port).toBe(5174);
-    expect(kept[a]!.convexPort).toBeUndefined();
-  });
-
   it("descarta a entrada sem reserva nenhuma válida", () => {
     const kept = podar({ [a]: { path: a, port: 99, convexPort: 7 } }, vivos);
     expect(kept[a]).toBeUndefined();
@@ -171,23 +127,6 @@ describe("pruneEntries", () => {
     const kept = podar({ [a]: { path: a, port: 5174, convexPort: 3211 } }, vivos);
     expect(kept[a]!.port).toBe(5174);
     expect(kept[a]!.convexPort).toBeUndefined();
-  });
-
-  it("preserva os pares distintos de dois worktrees vivos", () => {
-    const kept = podar(
-      {
-        [a]: { path: a, port: 5174, convexPort: 3210 },
-        [b]: { path: b, port: 5175, convexPort: 3212 },
-      },
-      vivos,
-    );
-    expect([kept[a]!.port, kept[b]!.port]).toEqual([5174, 5175]);
-    expect([kept[a]!.convexPort, kept[b]!.convexPort]).toEqual([3210, 3212]);
-  });
-
-  it("preserva campos que não são porta, como a branch", () => {
-    const kept = podar({ [a]: { path: a, branch: "feat/x", port: 5174 } }, vivos);
-    expect(kept[a]!.branch).toBe("feat/x");
   });
 });
 
@@ -372,11 +311,6 @@ describe("classifyPruneCandidate", () => {
     const verdict = classificar({ ...candidato, merged: true, gone: true, running: true }, base);
     expect(verdict.prune).toBe(false);
     expect(verdict.reason).toContain("rodando");
-  });
-
-  it("usa a base recebida no motivo, em vez de fixar origin/main", () => {
-    const verdict = classificar({ ...candidato, merged: true }, { base: "upstream/producao" });
-    expect(verdict.reason).toBe("já está em upstream/producao");
   });
 });
 

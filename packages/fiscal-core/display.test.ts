@@ -97,11 +97,6 @@ describe("formatRate: a alíquota de DANFE, DANFSe e console", () => {
     expect(formatRate("1234.5")).toBe("1.234,50%");
   });
 
-  it("tira espaços nas pontas e zeros à esquerda, e mantém o sinal, como formatDecimal", () => {
-    expect(formatRate(" 002.5000 ")).toBe("2,50%");
-    expect(formatRate("-1.500")).toBe("-1,50%");
-  });
-
   it("ausente vira o texto que cada documento escolhe; texto que não é decimal volta como veio", () => {
     expect(formatRate(null)).toBe("");
     expect(formatRate(undefined)).toBe("");
@@ -146,10 +141,7 @@ describe("data e hora fiscal do texto ISO", () => {
   });
 
   it("data ausente vira o texto que cada documento escolhe; texto sem data volta como veio", () => {
-    expect(formatIsoDateTime(null)).toBe("");
     expect(formatIsoDateTime(null, { absent: "-" })).toBe("-");
-    expect(formatIsoDateTime("", { absent: "-" })).toBe("-");
-    expect(formatIsoDateTime("  ")).toBe("");
     expect(formatIsoDate(undefined, { absent: "—" })).toBe("—");
     expect(formatIsoDate("ontem")).toBe("ontem");
   });

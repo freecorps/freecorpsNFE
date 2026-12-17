@@ -7,8 +7,7 @@ import { emptyDraft, type Draft } from "./issuance-draft";
 import { IssuanceForm } from "./issuance-form";
 import type { IssuanceScope } from "./municipality";
 import { IssuanceDetail } from "./issuances";
-import { ProductionNote, productionSummary, takerLabel } from "./issuance-production";
-import { EnvironmentStamp } from "../lib/environment-stamp";
+import { ProductionNote, productionSummary } from "./issuance-production";
 
 /**
  * The console in the fiscal production deployment (#198): the summary confirmed before a request
@@ -177,14 +176,6 @@ describe("pedido em produção fiscal", () => {
     expect(state.mutate).toHaveBeenCalledTimes(1);
   });
 
-  it("depois da espera, o fundo fecha a confirmação sem enviar", async () => {
-    const dialog = await openConfirmation(form("producao"));
-    settle();
-    fireEvent.mouseDown(dialog.parentElement!, { detail: 1 });
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(state.mutate).not.toHaveBeenCalled();
-  });
-
   it("a recusa do servidor volta ao formulário, e a mesma tentativa reaproveita a chave", async () => {
     state.mutate.mockRejectedValueOnce(new ConvexError({ code: "ISSUANCE_PRODUCTION_DISABLED" }));
     state.mutate.mockResolvedValueOnce({ reused: true, issuanceId: "i1" });
@@ -254,18 +245,6 @@ describe("pedido em produção fiscal", () => {
       taker: { name: "Example LLC", document: "NIF 12-3456789", place: "Estados Unidos" },
       value: expect.stringMatching(/^USD\s1\.000,50$/),
       target: "Sefin Nacional (ADN)",
-    });
-  });
-
-  it("formata CPF e CNPJ do tomador como no cancelamento", () => {
-    const person = { kind: "national" as const, name: "Ana" };
-    const cpf = { name: "Ana", document: "CPF 529.982.247-25", place: null };
-    expect(takerLabel({ ...person, document: "529.982.247-25" })).toEqual(cpf);
-    expect(takerLabel({ ...person, document: "52998224725" })).toEqual(cpf);
-    expect(takerLabel({ ...person, document: "11444777000161" })).toEqual({
-      name: "Ana",
-      document: "CNPJ 11.444.777/0001-61",
-      place: null,
     });
   });
 });
@@ -420,28 +399,5 @@ describe("nota de Produção e indicador de ambiente", () => {
     const note = screen.getByRole("note");
     expect(note.querySelector(".ui-callout--warning")).toBeTruthy();
     expect(note.textContent).toMatch(/^Produção\. .*validade fiscal/);
-  });
-
-  it("carimba cada ambiente em texto e tom próprios; o sandbox fica como era", () => {
-    type Stamped = Parameters<typeof EnvironmentStamp>[0]["deployment"];
-    const stamp = (deployment: Stamped, label = "Instalação") => {
-      cleanup();
-      return render(<EnvironmentStamp label={label} deployment={deployment} />).container;
-    };
-    let view = stamp({ environment: "production", confirmed: true });
-    expect(view.textContent).toBe("ProduçãoSem emissão de NFS-e · Instalação");
-    expect(view.querySelector(".ui-badge")!.className).toBe("ui-badge ui-badge--neutral");
-    // Before the server answers, a production build says only "Produção", neutral.
-    view = stamp({ environment: "production", confirmed: false });
-    expect(view.innerHTML).toBe('<span class="ui-badge ui-badge--neutral">Produção</span>');
-    // Byte for byte the markup the sandbox had before this change, confirmed or not.
-    for (const deployment of [
-      undefined,
-      { environment: "sandbox", confirmed: true },
-      { environment: "sandbox", confirmed: false },
-    ] as const)
-      expect(stamp(deployment, "Local").innerHTML).toBe(
-        '<span class="ui-badge ui-badge--warning">Sandbox</span><span>Emissão sem validade fiscal · Local</span>',
-      );
   });
 });

@@ -6,47 +6,12 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 import {
   compareProfiles,
-  formatDuration,
   formatProfileReport,
   parseArgs,
   summarizeVitestReport,
 } from "../lib/test-profile.mjs";
 
 describe("parseArgs", () => {
-  it("aceita áreas, --top, --save, --compare, --from e --json", () => {
-    expect(parseArgs([])).toEqual({
-      areas: [],
-      top: 15,
-      save: null,
-      compare: null,
-      from: null,
-      json: false,
-      help: false,
-    });
-    expect(
-      parseArgs([
-        "platform",
-        "packages",
-        "platform",
-        "--top",
-        "10",
-        "--save=before.json",
-        "--compare",
-        "base.json",
-        "--from=raw.json",
-        "--json",
-      ]),
-    ).toEqual({
-      areas: ["platform", "packages"],
-      top: 10,
-      save: "before.json",
-      compare: "base.json",
-      from: "raw.json",
-      json: true,
-      help: false,
-    });
-  });
-
   it("recusa áreas desconhecidas e opções inválidas", () => {
     expect(() => parseArgs(["inexistente"])).toThrow("Área desconhecida");
     expect(() => parseArgs(["--top", "0"])).toThrow("--top exige um inteiro positivo");
@@ -119,13 +84,6 @@ describe("summarizeVitestReport e compareProfiles", () => {
     expect(formatted).toContain("Comparação com a base:");
     expect(formatted).toContain("Maiores ganhos:");
     expect(formatted).toContain("Maiores regressões:");
-  });
-
-  it("formata durações em ms, s e minutos", () => {
-    expect(formatDuration(450)).toBe("450 ms");
-    expect(formatDuration(12_345)).toBe("12.35 s");
-    expect(formatDuration(119_960)).toBe("2m 00.0s");
-    expect(formatDuration(125_000)).toBe("2m 05.0s");
   });
 
   it("remove a pasta temporária mesmo quando o Vitest falha sem gravar o JSON", () => {

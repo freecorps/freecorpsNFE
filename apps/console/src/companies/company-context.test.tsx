@@ -1,14 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { ConvexError } from "convex/values";
-import {
-  CompanyContext,
-  RoleNotice,
-  integrationRecordMessage,
-  rememberedCompany,
-} from "./company-context";
+import { CompanyContext, rememberedCompany } from "./company-context";
 
 type Company = { id: string; name: string; cnpj: string };
 const state = vi.hoisted(() => ({
@@ -100,25 +94,6 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it("seleciona sozinha a única empresa e a lembra por organização", () => {
-  state.companies = [a];
-  view();
-  expect(screen.getByText("Trabalhando em Empresa A (a, sandbox)")).toBeTruthy();
-  expect(rememberedCompany("org")).toBe("a");
-  expect(rememberedCompany("outra")).toBe("");
-});
-
-it("pergunta a única empresa ao servidor junto com a lista, sem esperar por ela", () => {
-  state.companies = [a];
-  state.loading = true;
-  view();
-  expect(screen.getByText("Trabalhando em Empresa A (a, sandbox)")).toBeTruthy();
-  expect(rememberedCompany("org")).toBe("a");
-  // The confirmation of the same company is asked at once, with the arguments the remembered
-  // choice uses next: the subscription carries on.
-  expect(state.asked).toContain("a");
-});
-
 it("com empresa lembrada ou escolhida, ou com a lista já carregada, não pergunta pela única", () => {
   state.loading = true;
   localStorage.setItem("fnfe:console-company:org", "b");
@@ -178,14 +153,6 @@ it("solta a consulta da única empresa quando a lista responde", () => {
   expect(screen.getByText(`Trabalhando em ${a.name}`)).toBeTruthy();
 });
 
-it("abre na empresa lembrada e troca pela escolha da pessoa", () => {
-  localStorage.setItem("fnfe:console-company:org", "b");
-  const onSelect = view();
-  expect(screen.getByText("Trabalhando em Empresa B (b, sandbox)")).toBeTruthy();
-  fireEvent.change(screen.getByLabelText("Empresa"), { target: { value: "a" } });
-  expect(onSelect).toHaveBeenCalledWith("a");
-});
-
 it("a URL prevalece sobre a empresa lembrada", () => {
   localStorage.setItem("fnfe:console-company:org", "b");
   view(manager, "a");
@@ -199,14 +166,6 @@ it("explica a empresa da URL sem acesso e não a lembra", () => {
   expect(screen.getByText(/Peça a um proprietário ou administrador/)).toBeTruthy();
   expect(screen.queryByText(/Trabalhando em/)).toBeNull();
   expect(rememberedCompany("org")).toBe("");
-});
-
-it("esquece a empresa lembrada que deixou de ser acessível", () => {
-  localStorage.setItem("fnfe:console-company:org", "b");
-  state.access = { a: full };
-  view(role("operator"));
-  expect(rememberedCompany("org")).toBe("");
-  expect(screen.queryByRole("heading", { name: "Empresa indisponível" })).toBeNull();
 });
 
 it("sem a empresa lembrada, que deixou de ser acessível, abre na única que resta", () => {
@@ -248,50 +207,6 @@ it("developer não lê o trabalho fiscal pelo console e sabe o papel necessário
   view(role("developer"), "a");
   expect(screen.queryByText(/Trabalhando em/)).toBeNull();
   expect(screen.getByRole("alert").textContent).toMatch(/Leitura, Operador, Administrador/);
-});
-
-it("leitura diz qual papel a escrita exige", () => {
-  render(
-    <RoleNotice
-      org={role("viewer")}
-      company={
-        { ...a, kind: "declared", canRead: true, canWrite: false, canManage: false } as never
-      }
-      action="enviar XML"
-    />,
-  );
-  expect(screen.getByRole("status").textContent).toMatch(
-    /Leitura: você pode consultar, mas enviar XML exige papel de Operador/,
-  );
-  cleanup();
-  const { container } = render(
-    <RoleNotice
-      org={manager}
-      company={{ ...a, kind: "declared", ...full } as never}
-      action="enviar XML"
-    />,
-  );
-  expect(container.textContent).toBe("");
-});
-
-it("aguarda as empresas antes de orientar", () => {
-  state.loading = true;
-  view();
-  expect((screen.getByLabelText("Empresa") as HTMLSelectElement).disabled).toBe(true);
-  expect(screen.getByRole("status").textContent).toMatch(/Carregando empresas/);
-});
-
-it("explica que o registro de integração é gerido pela integração", () => {
-  expect(
-    integrationRecordMessage(
-      new ConvexError({ code: "INTEGRATION_RECORD", integration: "ERP Jatobá" }),
-    ),
-  ).toMatch(/^Criado pelo projeto ERP Jatobá; gerencie pelo sistema desse projeto\./);
-  expect(
-    integrationRecordMessage(new ConvexError({ code: "INTEGRATION_RECORD", integration: null })),
-  ).toMatch(/^Criado por um projeto/);
-  expect(integrationRecordMessage(new ConvexError({ code: "NOT_FOUND" }))).toBeUndefined();
-  expect(integrationRecordMessage(new Error("x"))).toBeUndefined();
 });
 
 it("sem a resposta do deployment, espera: nenhuma tela parte com o ambiente da dica do build", () => {

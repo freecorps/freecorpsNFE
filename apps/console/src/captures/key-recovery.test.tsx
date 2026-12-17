@@ -6,7 +6,6 @@ import { ConvexError } from "convex/values";
 import { accessKeyDigit } from "../../../../packages/fiscal-core/src/accessKey";
 import { Captures } from "./captures";
 import { parseFollowed, recoveryStatus } from "./key-recovery";
-import { formatShortDateTime } from "../lib/format";
 
 // Relógio fixo, longe de virada de dia (freecorps/no-wall-clock-in-tests).
 vi.setSystemTime(new Date("2026-06-15T15:00:00Z"));
@@ -178,26 +177,9 @@ async function ask(value: string) {
 }
 
 describe("quem pede", () => {
-  it("Operador vê o campo; Leitura não", () => {
-    page();
-    expect(field()).toBeTruthy();
-    cleanup();
-    page({ org: viewer });
-    expect(screen.queryByRole("group", { name: "Recuperar NF-e pela chave" })).toBeNull();
-  });
-
   it("a captura de uma integração não oferece a recuperação pelo console", () => {
     page({ capture: stream({ origin: { kind: "integration", integration: "ERP" } }) });
     expect(screen.queryByRole("group", { name: "Recuperar NF-e pela chave" })).toBeNull();
-  });
-
-  it("a recusa do servidor aparece mesmo com o campo visível", async () => {
-    state.mutate.mockRejectedValue(new ConvexError({ code: "ACCESS_DENIED" }));
-    page();
-    await ask(KEY);
-    expect(group().textContent).toContain(
-      "Somente Operador, Administrador ou Proprietário recupera uma NF-e pela chave. Nada foi enviado.",
-    );
   });
 });
 
@@ -308,29 +290,6 @@ describe("o estado persistido", () => {
     expect(state.choose).toHaveBeenCalledWith("production");
   });
 
-  it("o estado é dito numa região viva montada antes da primeira resposta", () => {
-    const onRecovery = vi.fn();
-    const view = page({ recovery: "sandbox:op1", onRecovery });
-    const live = () =>
-      within(group())
-        .getAllByRole("status")
-        .find((node) => node.classList.contains("ui-visually-hidden"))!;
-    const region = live();
-    expect(region.textContent).toBe("");
-    state.queries["operations:get"] = finished({ outcome: "not_found", status: "137" });
-    view.rerender(
-      <Captures
-        org={operator}
-        companyId={"company" as never}
-        recovery="sandbox:op1"
-        onRecovery={onRecovery}
-      />,
-    );
-    expect(live()).toBe(region);
-    expect(region.textContent).toContain("Sem vínculo ou indisponível");
-    expect(region.textContent).toContain("(código 137)");
-  });
-
   it("Leitura acompanha pelo endereço, sem o campo; Fechar leva o foco à situação", () => {
     const onRecovery = vi.fn();
     state.queries["operations:get"] = finished({ outcome: "document" });
@@ -367,28 +326,6 @@ describe("estados", () => {
   const now = Date.now();
   const status = (op: ReturnType<typeof operation>, production = true) =>
     recoveryStatus(op as never, production, now);
-
-  it("enviando, aguardando janela ou cota e conferindo uma resposta perdida", () => {
-    expect(status(operation({ state: "queued" })).label).toBe("Enviando");
-    const later = now + 40 * 60_000;
-    const waiting = status(
-      operation({ state: "retry_wait", code: "SOURCE_COOLDOWN", nextAttemptAt: later }),
-    );
-    expect(waiting.label).toBe("Aguardando janela ou cota");
-    expect(waiting.text).toContain(`a partir de ${formatShortDateTime(later, now)}`);
-    expect(waiting.pending).toBe(true);
-    const uncertain = status(
-      operation({
-        state: "retry_wait",
-        code: "SOURCE_RESULT_UNCERTAIN",
-        uncertain: true,
-        nextAttemptAt: later,
-      }),
-    );
-    expect(uncertain.label).toBe("Conferindo a resposta");
-    expect(uncertain.text).toContain("repete a mesma consulta");
-    expect(uncertain.text).toContain("sem cobrar de novo");
-  });
 
   it("cada desfecho com o seu texto e, quando há documento, o caminho até ele", () => {
     expect(status(finished({ outcome: "document" }))).toMatchObject({

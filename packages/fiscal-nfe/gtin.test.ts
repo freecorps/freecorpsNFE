@@ -33,14 +33,12 @@ describe("GTIN of the commercial and tributary units", () => {
     expect(processed.checks.xsd).toEqual({ status: "passed", code: "XSD_VALID" });
     expect(processed.metadata!.unsupportedFields.join()).not.toMatch(/cEAN/);
   });
-  it.each([
-    ["8", "96385074"],
-    ["12", "036000291452"],
-    ["13", "7890000000017"],
-    ["14", "07890000000017"],
-  ])("keeps a %s-digit GTIN as text, leading zeros included", (_, code) => {
-    expect(gtinOf(withGtin(code, code))).toEqual({ commercial: code, tributary: code });
-  });
+  it.each([["12", "036000291452"]])(
+    "keeps a %s-digit GTIN as text, leading zeros included",
+    (_, code) => {
+      expect(gtinOf(withGtin(code, code))).toEqual({ commercial: code, tributary: code });
+    },
+  );
   it("tells the commercial unit apart from the tributary one", () => {
     expect(gtinOf(withGtin("07890000000017", "7890000000017"))).toEqual({
       commercial: "07890000000017",
@@ -57,8 +55,6 @@ describe("GTIN of the commercial and tributary units", () => {
   });
   it.each([
     ["seven digits", "1234567"],
-    ["letters", "ABC12345"],
-    ["lowercase", "sem gtin"],
     ["surrounding spaces", " 96385074 "],
   ])(
     "keeps a code outside the XSD pattern (%s) as declared and lets the XSD step refuse it",

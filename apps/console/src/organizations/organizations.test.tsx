@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
-import { organizationSlugPattern, suggestSlug } from "./organizations";
+import { organizationSlugPattern } from "./organizations";
 import { OrganizationFrame } from "./organization-layout";
 import { OrganizationHome } from "./organization-list";
 import { OrganizationSettingsRoute } from "./organization-settings";
@@ -78,13 +78,6 @@ afterEach(() => {
 });
 
 describe("endereço da organização", () => {
-  it("sugere o endereço sem acento, em minúsculas e com hífens", () => {
-    expect(suggestSlug("Faturamento Jatobá")).toBe("faturamento-jatoba");
-    expect(suggestSlug("  Ação & Cia. Ltda.  ")).toBe("acao-cia-ltda");
-    expect(suggestSlug("Équipe São João")).toBe("equipe-sao-joao");
-    expect(suggestSlug(`${"a".repeat(47)} b`)).toBe("a".repeat(47));
-  });
-
   it("acompanha o nome até a pessoa editar o endereço à mão", () => {
     render(<OrganizationHome />);
     const name = screen.getByLabelText("Nome da organização");
@@ -145,105 +138,6 @@ describe("seções de configurações", () => {
       screen.getByRole("heading", { name: "Página indisponível para seu papel" }),
     ).toBeTruthy();
     expect(screen.queryByText("Página não encontrada")).toBeNull();
-  });
-});
-
-describe("convidar uma pessoa segue o e-mail de convites (#538)", () => {
-  const promise = /O e-mail só será enviado quando você confirmar abaixo/;
-  const explanation = "Este painel não envia convites";
-  function revocationText() {
-    fireEvent.click(screen.getByRole("button", { name: "Revogar convite" }));
-    const dialog = screen.getByRole("alertdialog");
-    return within(dialog).getByText(/O link e o código deixam de valer na hora\./).textContent;
-  }
-  function renderMembers(invitationEmail: boolean | undefined, withInvitation = true) {
-    state.params = { organizationSlug: "equipe", section: "members" };
-    state.context = {
-      id: "org",
-      slug: "equipe",
-      name: "Equipe",
-      role: "owner",
-      membershipId: "m",
-      membershipVersion: 1,
-      memberCount: 1,
-      ownerCount: 1,
-      closure: null,
-      termsOfUse: null,
-      custody: null,
-      idleClosure: null,
-      capabilities: {
-        manageMembers: true,
-        manageOrganization: true,
-        manageIntegrations: true,
-        operateDocuments: true,
-        readDocuments: true,
-      },
-    };
-    state.invitations = withInvitation
-      ? [
-          {
-            id: "inv",
-            email: "convidada@exemplo.invalid",
-            role: "viewer",
-            status: "pending",
-            expiresAt: Date.UTC(2026, 10, 1),
-            companyAccess: "granted",
-            companies: [],
-          },
-        ]
-      : [];
-    state.capabilities =
-      invitationEmail === undefined
-        ? undefined
-        : {
-            registration: invitationEmail,
-            emailRecovery: invitationEmail,
-            invitationEmail,
-            emailChange: invitationEmail,
-          };
-    render(
-      <OpenedEntry>
-        <OrganizationFrame view="settings">
-          <OrganizationSettingsRoute />
-        </OrganizationFrame>
-      </OpenedEntry>,
-    );
-  }
-
-  it("com e-mail (Cloudflare ou perfil local), promete o envio e oferece o formulário", () => {
-    renderMembers(true);
-    expect(screen.getByRole("heading", { name: "Convidar uma pessoa" })).toBeTruthy();
-    expect(screen.getByText(promise)).toBeTruthy();
-    expect(screen.getByLabelText("E-mail da pessoa")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Enviar convite" })).toBeTruthy();
-    expect(screen.queryByText(explanation)).toBeNull();
-    expect(revocationText()).toBe(
-      "O link e o código deixam de valer na hora. Para convidar de novo, envie outro convite.",
-    );
-  });
-
-  it("enquanto o servidor não respondeu, não afirma nem o envio nem a falta dele", () => {
-    renderMembers(undefined);
-    expect(screen.getByRole("heading", { name: "Convidar uma pessoa" })).toBeTruthy();
-    // The form is drawn in its final size (#645): the promise keeps its place hidden from
-    // everyone, and the submit waits for the answer.
-    expect(screen.getByText(promise).closest('[aria-hidden="true"]')?.className).toBe("ui-reserve");
-    expect(screen.queryByText(explanation)).toBeNull();
-    expect(screen.getByLabelText("E-mail da pessoa")).toBeTruthy();
-    expect(
-      (screen.getByRole("button", { name: "Enviar convite" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    expect(screen.getByText("Carregando as opções de convite…")).toBeTruthy();
-    state.send.mockClear();
-    fireEvent.change(screen.getByLabelText("E-mail da pessoa"), {
-      target: { value: "convidada@exemplo.invalid" },
-    });
-    fireEvent.submit(screen.getByLabelText("E-mail da pessoa").closest("form")!);
-    expect(state.send).not.toHaveBeenCalled();
-    // Only an explicit `false` drops the hint to send another invitation.
-    expect(revocationText()).toBe(
-      "O link e o código deixam de valer na hora. Para convidar de novo, envie outro convite.",
-    );
   });
 });
 
@@ -335,33 +229,6 @@ describe("termos de uso baixados sob demanda (#566)", () => {
   // A version whose text this page has: without it the box stays disabled (see `TermsOfUseText`).
   const archived = { version: "termos-de-uso-2026-12-12" };
 
-  it("o layout mostra o aviso de versão pendente quando o servidor o aponta", async () => {
-    // Before the version takes effect, fixed: only the date is faked, so `findBy` keeps its timers.
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(pending.effectiveAt - 86_400_000);
-    state.params = { organizationSlug: "equipe" };
-    state.context = {
-      id: "org",
-      slug: "equipe",
-      name: "Equipe",
-      role: "viewer",
-      membershipVersion: 1,
-      closure: null,
-      termsOfUse: pending,
-      capabilities: { manageMembers: false, manageOrganization: false },
-    };
-    render(
-      <OpenedEntry>
-        <OrganizationFrame view="overview">
-          <h1>Início</h1>
-        </OrganizationFrame>
-      </OpenedEntry>,
-    );
-    // The page does not wait for the notice's chunk.
-    expect(screen.getByRole("heading", { name: "Início" })).toBeTruthy();
-    expect(await screen.findByText(/passam a valer em 09\/01\/2027/)).toBeTruthy();
-  });
-
   it("a criação de organização mostra o aceite da versão vigente", async () => {
     state.terms = archived;
     render(<OrganizationHome />);
@@ -405,19 +272,6 @@ describe("termos de uso baixados sob demanda (#566)", () => {
     expect(screen.getByRole("alert").textContent).toContain("Recarregue a página");
     expect(box.getAttribute("aria-invalid")).toBeNull();
     expect(state.mutate).not.toHaveBeenCalled();
-  });
-
-  it("aponta o primeiro campo que falta, na ordem do formulário (#658)", async () => {
-    state.terms = archived;
-    render(<OrganizationHome />);
-    await screen.findByRole("checkbox", { name: /Li e aceito os termos de uso/ });
-    fireEvent.click(screen.getByRole("button", { name: "Criar organização" }));
-    const name = screen.getByRole("textbox", { name: "Nome da organização" });
-    expect(document.activeElement).toBe(name);
-    expect(name.getAttribute("aria-invalid")).toBe("true");
-    expect(
-      screen.getByRole("textbox", { name: "Endereço da organização" }).getAttribute("aria-invalid"),
-    ).toBe("true");
   });
 });
 

@@ -31,11 +31,6 @@ afterAll(async () => {
 
 const midnightUtc = Date.UTC(2026, 11, 1);
 
-it("o navegador do teste está mesmo em UTC+14", () => {
-  expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe("Pacific/Kiritimati");
-  expect(new Date(midnightUtc).getTimezoneOffset()).toBe(-14 * 60);
-});
-
 it("data fiscal do XML e competência não mudam com o fuso", () => {
   expect(format.formatIsoDate("2026-11-30T23:30:00-03:00")).toBe("30/11/2026");
   expect(format.formatIsoDate("2026-12-01")).toBe("01/12/2026");

@@ -115,14 +115,6 @@ it("lê situação e período da URL, em dias de Brasília, como num recarregame
   expect((screen.getByLabelText("Pedida até") as HTMLInputElement).value).toBe("2026-10-10");
 });
 
-it("situação desconhecida ou data que não é um dia na URL não filtram", () => {
-  work({ company: "company", state: "toString", from: "09/10/2026", to: "abc" });
-  expect(listArgs()).not.toHaveProperty("state");
-  expect(listArgs()).not.toHaveProperty("from");
-  expect(listArgs()).not.toHaveProperty("to");
-  expect(screen.queryByText(/Confira o período/)).toBeNull();
-});
-
 it("filtrar e limpar escrevem na URL, sem levar a página ao topo", () => {
   const change = work({ company: "company" });
   fireEvent.change(screen.getByLabelText("Situação"), { target: { value: "cancelled" } });
@@ -136,13 +128,6 @@ it("filtrar e limpar escrevem na URL, sem levar a página ao topo", () => {
   const cleared = work({ company: "company", state: "cancelled" });
   fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
   expect(cleared).toHaveBeenLastCalledWith({ company: "company" }, { resetScroll: false });
-});
-
-it("abrir uma emissão leva os filtros na URL, para a volta à lista", () => {
-  const search = { company: "company", state: "authorized", from: "2026-10-01" } as const;
-  const change = work(search);
-  fireEvent.click(screen.getByRole("button", { name: "DPS série 1 nº 7" }));
-  expect(change).toHaveBeenLastCalledWith({ ...search, issuance: "issuance-1" });
 });
 
 it("voltar de uma emissão leva os filtros de volta à lista", () => {

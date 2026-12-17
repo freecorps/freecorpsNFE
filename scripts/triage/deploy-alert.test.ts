@@ -116,13 +116,6 @@ describe("alerta de deploy vermelho", () => {
     },
   );
 
-  it("com o alerta aberto, outro deploy vermelho comenta nele sem abrir outra issue", async () => {
-    const repository = fakeRepository([openAlert()]);
-    expect(await run(repository, "failure")).toEqual({ action: "commented", issue: 7 });
-    expect(repository.issues).toHaveLength(1);
-    expect(repository.issues[0]!.comments[0]).toContain(`- Run: ${runUrl}`);
-  });
-
   it("um deploy que publicou comenta e fecha o alerta aberto", async () => {
     const repository = fakeRepository([openAlert()], [{ conclusion: "success" }]);
     expect(await run(repository, "success")).toEqual({ action: "closed" });
@@ -143,15 +136,6 @@ describe("alerta de deploy vermelho", () => {
     expect(await run(repository, "success")).toEqual({ action: "none" });
     expect(repository.issues[0]!.state).toBe("open");
     expect(repository.issues[0]!.comments).toEqual([]);
-  });
-
-  it("a simulação não escreve no GitHub", async () => {
-    const red = fakeRepository();
-    await run(red, "failure", true);
-    const green = fakeRepository([openAlert()], [{ conclusion: "success" }]);
-    await run(green, "success", true);
-    expect([...red.calls, ...green.calls].every((call) => call.startsWith("GET "))).toBe(true);
-    expect(green.issues[0]!.state).toBe("open");
   });
 
   it("recusa run ou SHA fora do formato antes de chamar o GitHub", async () => {

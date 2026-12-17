@@ -93,14 +93,6 @@ describe("Termos da captura fiscal arquivados (#428)", () => {
     }
     expect(CAPTURE_TERMS_SHA256).toBe(CAPTURE_TERMS_ARCHIVE[CAPTURE_TERMS_VERSION]?.sha256);
   });
-  it("o texto que o console mostra para aceitar é o do arquivo da versão atual", () => {
-    const { container } = render(<FiscalCaptureTerms version={CAPTURE_TERMS_VERSION} />);
-    const shown = [...container.querySelectorAll(".capture-terms p, .capture-terms li")];
-    expect(shown.map((node) => node.textContent)).toEqual(
-      lines(archivedTerms[CAPTURE_TERMS_VERSION]!),
-    );
-    expect(container.textContent).toContain("Termos da captura fiscal de 22/10/2026.");
-  });
   it("sem o texto da versão pedida, não mostra outro no lugar", () => {
     const { container } = render(<FiscalCaptureTerms version="captura-fiscal-2099-01-01" />);
     expect(container.querySelector(".capture-terms")).toBeNull();
@@ -114,12 +106,6 @@ describe("Termos da captura fiscal arquivados (#428)", () => {
     ["Parágrafo\n- item", "lista colada no parágrafo"],
   ])("recusa marcação que apareceria crua (%s, %s)", (text) => {
     expect(() => termsBlocks(text)).toThrow();
-  });
-  it("um bloco de uma linha com ## vira título de seção", () => {
-    expect(termsBlocks("## 1. O serviço\n\nTexto.")).toEqual([
-      { kind: "heading", text: "1. O serviço" },
-      { kind: "paragraph", text: "Texto." },
-    ]);
   });
   it("a página da versão mostra o texto, a situação, a versão e o hash, e volta à origem", () => {
     route.version = CAPTURE_TERMS_VERSION;

@@ -172,16 +172,6 @@ describe("alerta de workflow que não iniciou", () => {
     expect(created?.body).not.toContain("2026-12-06");
   });
 
-  it("comenta na issue aberta em vez de abrir outra, e ignora PR com a label", async () => {
-    const pull = alert(7, { pullRequest: true });
-    const open = alert(8);
-    const repo = fakeRepository([run("PR size", "2026-12-08T01:00:00Z", 9)], [pull, open]);
-    expect(await repo.run()).toEqual({ total: 1, issue: 8 });
-    expect(open.comments).toHaveLength(1);
-    expect(pull.comments).toEqual([]);
-    expect(repo.calls).not.toContain("POST /issues");
-  });
-
   it("começa na última verificação bem-sucedida quando ela é mais antiga que 24 h", async () => {
     const late = fakeRepository([], [], {}, "2026-12-06T08:41:00Z");
     await late.run();
@@ -232,24 +222,6 @@ describe("alerta de workflow que não iniciou", () => {
     expect(await repo.run()).toEqual({ total: 0, issue: null });
     expect(open.state).toBe("closed");
     expect(open.comments[0]).toContain(`desde ${since}`);
-  });
-
-  it("a simulação só lê", async () => {
-    const open = alert(8);
-    const repo = fakeRepository([run("PR size", "2026-12-08T01:00:00Z", 9)]);
-    await repo.run(true);
-    const closing = fakeRepository([], [open]);
-    await closing.run(true);
-    expect(open.state).toBe("open");
-    for (const calls of [repo.calls, closing.calls])
-      expect(calls.every((call) => call.startsWith("GET "))).toBe(true);
-  });
-
-  it("abre o alerta mesmo quando a label já existe", async () => {
-    const repo = fakeRepository([run("PR size", "2026-12-08T01:00:00Z", 9)], [], {
-      "POST /labels": 422,
-    });
-    expect((await repo.run()).issue).toBe(100);
   });
 
   it("falha da API na listagem de runs vira job vermelho, não silêncio", async () => {

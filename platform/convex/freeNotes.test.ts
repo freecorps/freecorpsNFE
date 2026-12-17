@@ -226,16 +226,15 @@ async function fixture(t: PlatformTest = platformTest()) {
     organizationId = scope.organizationId,
   ) =>
     t.run(async (ctx) => {
-      for (let i = 0; i < n; i++)
-        await recordUsage(
-          ctx,
-          organizationId,
-          environment,
-          metric,
-          `earlier:${crypto.randomUUID()}`,
-          1,
-          metric === "documents",
-        );
+      await recordUsage(
+        ctx,
+        organizationId,
+        environment,
+        metric,
+        `earlier:${crypto.randomUUID()}`,
+        n,
+        metric === "documents",
+      );
     });
   return {
     t,

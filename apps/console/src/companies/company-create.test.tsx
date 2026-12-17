@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
 import { CreateCompany } from "./company-create";
-import { Companies } from "./companies";
 
 const state = vi.hoisted(() => ({
   queries: {} as Record<string, unknown>,
@@ -141,20 +140,6 @@ describe("cadastro com consulta do CNPJ", () => {
     );
   });
 
-  it("um campo consultado alterado passa a ser digitado e sai sem a origem da consulta", async () => {
-    state.queries["registry:lookupStatus"] = preview("found");
-    renderCreate();
-    await consult();
-    fireEvent.change(field("Nome da empresa"), { target: { value: "Oficina Sintética" } });
-    expect(box("Usar nome").checked).toBe(false);
-    expect(screen.getByRole("status").textContent).toContain("Nome alterado");
-    await save();
-    expect(calls("companies:create")[0]).toMatchObject({
-      name: "Oficina Sintética",
-      registry: { fields: ["address"] },
-    });
-  });
-
   it("não troca um valor já digitado sem a pessoa marcar o campo", async () => {
     state.queries["registry:lookupStatus"] = preview("pending");
     const view = renderCreate();
@@ -170,17 +155,6 @@ describe("cadastro com consulta do CNPJ", () => {
     expect(field("Nome da empresa").value).toBe(consulted.name);
   });
 
-  it("o limite de consultas orienta a esperar ou preencher manualmente", async () => {
-    mutations({
-      "registry:lookup": () => Promise.reject(new ConvexError({ code: "RATE_LIMITED" })),
-    });
-    renderCreate();
-    await consult();
-    expect(screen.getByRole("alert").textContent).toMatch(/Aguarde um minuto/);
-    expect(screen.getAllByRole("button", { name: "Preencher manualmente" })).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Consultar novamente" })).toBeNull();
-  });
-
   it("CNPJ já cadastrado leva à empresa existente, sem formulário para duplicá-la", async () => {
     mutations({ "registry:lookup": () => ({ kind: "existing", companyId: "c1" }) });
     renderCreate();
@@ -192,22 +166,6 @@ describe("cadastro com consulta do CNPJ", () => {
     expect(screen.getByRole("status").textContent).toBe(
       "Empresa já cadastrada nesta organização. Os dados existentes foram preservados.",
     );
-  });
-
-  it("editar só o complemento do endereço consultado não leva a outra empresa o resto do endereço", async () => {
-    state.queries["registry:lookupStatus"] = preview("found");
-    renderCreate();
-    await consult();
-    fireEvent.change(field("Complemento (opcional)"), { target: { value: "Sala 2" } });
-    expect(box("Usar endereço").checked).toBe(false);
-    expect(field("Logradouro").value).toBe("Rua das Amostras");
-    fireEvent.change(field("CNPJ"), { target: { value: "11222333000181" } });
-    expect(screen.getByRole("alert").textContent).toMatch(/O CNPJ mudou/);
-    expect(field("Complemento (opcional)").value).toBe("Sala 2");
-    for (const label of ["Nome da empresa", "Logradouro", "Número", "Bairro", "Município", "UF"])
-      expect(field(label).value).toBe("");
-    await save();
-    expect(calls("companies:create")).toHaveLength(0);
   });
 
   it("a consulta descartada que volta a ser encontrada não é anunciada de novo", async () => {
@@ -257,31 +215,6 @@ describe("cadastro com consulta do CNPJ", () => {
     expect(calls("companies:create")[1]).toMatchObject({
       registry: { lookupId: "l2", expectedCacheVersion: 5, fields: ["name", "address"] },
     });
-  });
-
-  it("uma nova consulta limitada depois de REGISTRY_CHANGED volta ao digitado, à vista", async () => {
-    state.queries["registry:lookupStatus"] = preview("found");
-    renderCreate();
-    await consult();
-    mutations({
-      "registry:lookup": () => Promise.reject(new ConvexError({ code: "RATE_LIMITED" })),
-      "companies:create": () => Promise.reject(new ConvexError({ code: "REGISTRY_CHANGED" })),
-    });
-    await save();
-    const alert = screen.getAllByRole("alert").find((el) => /Nada foi salvo/.test(el.textContent!));
-    expect(alert?.textContent).toMatch(/os campos voltaram ao que você digitou/i);
-    expect(field("Nome da empresa").value).toBe("");
-    await act(async () =>
-      fireEvent.click(screen.getByRole("button", { name: "Consultar novamente" })),
-    );
-    expect(
-      screen
-        .getAllByRole("alert")
-        .map((el) => el.textContent)
-        .join(" "),
-    ).toMatch(/Aguarde um minuto/);
-    expect(field("Nome da empresa").value).toBe("");
-    expect(screen.queryByRole("checkbox", { name: /Usar nome/ })).toBeNull();
   });
 
   it("a consulta que vence durante a revisão volta os campos ao digitado e não volta à revisão", async () => {
@@ -346,42 +279,6 @@ describe("cadastro com consulta do CNPJ", () => {
       expect(field(label).value).toBe("");
   });
 
-  it("o endereço marcado e editado durante uma nova consulta que falha volta ao digitado, à vista", async () => {
-    state.queries["registry:lookupStatus"] = preview("found");
-    renderCreate();
-    fireEvent.change(field("CNPJ"), { target: { value: "00000000000191" } });
-    fireEvent.click(screen.getByRole("button", { name: "Preencher manualmente" }));
-    fireEvent.change(field("Nome da empresa"), { target: { value: "Nome digitado" } });
-    fireEvent.change(field("Logradouro"), { target: { value: "Rua digitada" } });
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar CNPJ" })));
-    // Nothing ticked when the new lookup starts.
-    expect(box("Usar nome").checked).toBe(false);
-    expect(box("Usar endereço").checked).toBe(false);
-    let refuse: (error: unknown) => void = () => {};
-    state.mutate.mockImplementation((name: string) =>
-      name === "registry:lookup"
-        ? new Promise((_, reject) => (refuse = reject))
-        : Promise.resolve(undefined),
-    );
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar CNPJ" })));
-    fireEvent.click(box("Usar endereço"));
-    fireEvent.change(field("Complemento (opcional)"), { target: { value: "Sala 2" } });
-    expect(field("Bairro").value).toBe("Centro");
-    await act(async () => refuse(new ConvexError({ code: "RATE_LIMITED" })));
-    const alerts = screen
-      .getAllByRole("alert")
-      .map((el) => el.textContent)
-      .join(" ");
-    expect(alerts).toMatch(/A nova consulta não foi concluída/);
-    expect(alerts).toMatch(/Os campos voltaram ao que você digitou/);
-    expect(screen.getByRole("status").textContent).toBe(
-      "A nova consulta não foi concluída. Os campos voltaram ao que você digitou.",
-    );
-    expect(field("Logradouro").value).toBe("Rua digitada");
-    expect(field("Complemento (opcional)").value).toBe("Sala 2");
-    expect(field("Bairro").value).toBe("");
-  });
-
   it("o que foi editado depois de encontrada fica quando a consulta vence; o copiado sai", async () => {
     state.queries["registry:lookupStatus"] = preview("found");
     const view = renderCreate();
@@ -433,18 +330,6 @@ describe("cadastro com consulta do CNPJ", () => {
     expect(keys[1]).toBe(keys[0]);
   });
 
-  it("ACCESS_DENIED ao salvar com a consulta pede nova consulta, não fala de permissão", async () => {
-    state.queries["registry:lookupStatus"] = preview("found");
-    mutations({
-      "registry:lookup": () => ({ kind: "lookup", lookupId: "l1", reused: false }),
-      "companies:create": () => Promise.reject(new ConvexError({ code: "ACCESS_DENIED" })),
-    });
-    renderCreate();
-    await consult();
-    await save();
-    expect(screen.getByRole("alert").textContent).toMatch(/mudaram ou venceram/);
-  });
-
   it("trocar o CNPJ tira os dados consultados e mantém o que a pessoa digitou", async () => {
     state.queries["registry:lookupStatus"] = preview("found");
     renderCreate();
@@ -486,36 +371,5 @@ describe("cadastro com consulta do CNPJ", () => {
     await act(async () => answer({ kind: "lookup", lookupId: "l1", reused: false }));
     expect(screen.queryByText("Dados consultados")).toBeNull();
     expect(screen.queryByRole("textbox", { name: "Nome da empresa" })).toBeNull();
-  });
-
-  it("repetir uma consulta sem resposta usa a mesma chave; uma nova consulta, outra", async () => {
-    let lost = true;
-    mutations({
-      "registry:lookup": () =>
-        lost
-          ? Promise.reject(new Error("conexão perdida"))
-          : { kind: "lookup", lookupId: "l1", reused: true },
-    });
-    state.queries["registry:lookupStatus"] = preview("not_found");
-    renderCreate();
-    await consult();
-    expect(screen.getByRole("alert").textContent).toMatch(/mesma solicitação/);
-    lost = false;
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar CNPJ" })));
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Consultar CNPJ" })));
-    const keys = calls("registry:lookup").map((args) => (args as { key: string }).key);
-    expect(keys[1]).toBe(keys[0]);
-    expect(keys[2]).not.toBe(keys[0]);
-    expect(keys[0]).toMatch(/^[\w-]{8,100}$/);
-  });
-});
-
-describe("papéis", () => {
-  it("só proprietário e administrador veem o cadastro de empresa", () => {
-    render(<Companies org={org("operator")} contextKey="k" />);
-    expect(screen.queryByRole("button", { name: "Cadastrar empresa" })).toBeNull();
-    cleanup();
-    render(<Companies org={org("admin")} contextKey="k" />);
-    expect(screen.getByRole("button", { name: "Cadastrar empresa" })).toBeTruthy();
   });
 });

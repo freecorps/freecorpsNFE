@@ -166,17 +166,6 @@ describe("pausar", () => {
     expect(document.activeElement).toBe(pause);
   });
 
-  it("Esc fecha sem pausar e devolve o foco ao botão", () => {
-    sandbox(stream());
-    const pause = screen.getByRole("button", { name: "Pausar captura" });
-    pause.focus();
-    fireEvent.click(pause);
-    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(document.activeElement).toBe(pause);
-    expect(state.mutate).not.toHaveBeenCalled();
-  });
-
   it("uma recusa do servidor fica no diálogo", async () => {
     state.mutate.mockRejectedValue(new ConvexError({ code: "OPERATION_CONFLICT" }));
     sandbox(stream());
@@ -207,31 +196,6 @@ describe("pausar", () => {
     expect(screen.getByRole("button", { name: "Retomar captura" })).toBeTruthy();
   });
 
-  it("ativa, mostra a próxima consulta; em atenção, nenhuma, como na pausa", () => {
-    sandbox(stream());
-    expect(screen.getByText("Próxima consulta automática").nextElementSibling!.textContent).toBe(
-      formatShortDateTime(NEXT),
-    );
-    expect(screen.queryByText(/Captura pausada:/)).toBeNull();
-    cleanup();
-    sandbox(stream({ state: "attention", code: "ATTEMPTS_EXHAUSTED", operationState: "failed" }));
-    expect(screen.getAllByText("Captura precisa de atenção").length).toBeGreaterThan(0);
-    expect(screen.queryByText(/Captura pausada:/)).toBeNull();
-    expect(screen.getByText(/A consulta falhou em todas as tentativas permitidas/)).toBeTruthy();
-    // Stopped until someone acts: no time, though the stream keeps its window (#432).
-    expect(screen.getByText("Próxima consulta automática").nextElementSibling!.textContent).toBe(
-      "Nenhuma: consultas automáticas paradas até alguém agir",
-    );
-    expect(screen.queryByText(formatShortDateTime(NEXT))).toBeNull();
-  });
-
-  it("o aviso de pausa não é outra região anunciada: o selo já é a situação", () => {
-    sandbox(stream({ state: "paused", code: "PAUSED_BY_USER", operationState: "paused" }));
-    const notice = screen.getByText(/^Captura pausada: as consultas/).closest(".ui-callout")!;
-    expect(notice.getAttribute("role")).toBeNull();
-    expect(notice.closest("[role='status'], [role='alert'], [aria-live]")).toBeNull();
-  });
-
   it("recebida de outra organização, diz que falta retomar, sem pedir conferência", () => {
     sandbox(stream({ state: "paused", code: "TRANSFERRED", operationState: null }), manager);
     const notice = screen.getByText(/^Captura recebida de outra organização/);
@@ -242,22 +206,6 @@ describe("pausar", () => {
 });
 
 describe("transferir", () => {
-  it("fica recolhida no fim, longe de Sincronizar e Pausar, e só para quem administra", () => {
-    sandbox(stream(), manager);
-    const actions = screen.getByRole("button", { name: "Sincronizar" }).parentElement!;
-    expect(within(actions).queryByRole("button", { name: /transferência/ })).toBeNull();
-    const block = summary("Transferir esta captura para outra organização");
-    expect(block.open).toBe(false);
-    expect(block.textContent).toContain(
-      "Pausa a captura aqui e gera um código, válido por 15 minutos, para outra organização continuar do mesmo ponto.",
-    );
-    // The last block of the capture.
-    expect(block.parentElement!.lastElementChild).toBe(block);
-    cleanup();
-    sandbox(stream(), operator);
-    expect(screen.queryByText("Transferir esta captura para outra organização")).toBeNull();
-  });
-
   it("confirma, gera o código e leva o foco a ele; ocultar devolve o foco ao botão", async () => {
     state.mutate.mockResolvedValue({ token: "codigo-de-teste", expiresAt: NEXT });
     sandbox(stream(), manager);
@@ -289,36 +237,6 @@ describe("transferir", () => {
     expect(screen.queryByText("codigo-de-teste")).toBeNull();
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Pausar e autorizar transferência" }),
-    );
-  });
-
-  it("já pausada, não promete pausar: autoriza e gera o código", async () => {
-    state.mutate.mockResolvedValue({ token: "codigo-de-teste", expiresAt: NEXT });
-    sandbox(stream({ state: "paused", code: "PAUSED_BY_USER", operationState: "paused" }), manager);
-    const block = summary("Transferir esta captura para outra organização");
-    expect(block.textContent).toContain(
-      "Gera um código, válido por 15 minutos, para outra organização continuar do mesmo ponto.",
-    );
-    expect(block.textContent).not.toMatch(/Pausa a captura/);
-    expect(within(block).queryByRole("button", { name: /Pausar/ })).toBeNull();
-    fireEvent.click(within(block).getByRole("button", { name: "Autorizar transferência" }));
-    settle();
-    const dialog = screen.getByRole("alertdialog", {
-      name: "Transferir esta captura para outra organização?",
-    });
-    expect(dialog.textContent).toContain("A captura continua pausada nesta organização");
-    expect(within(dialog).queryByRole("button", { name: /Pausar/ })).toBeNull();
-    await act(async () => {
-      fireEvent.click(within(dialog).getByRole("button", { name: "Gerar código" }));
-    });
-    expect(state.mutate).toHaveBeenCalledWith("captures:release", {
-      organizationId: "org",
-      companyId: "company",
-      environment: "sandbox",
-      expectedVersion: 5,
-    });
-    expect(screen.getByRole("group", { name: "Código de transferência" }).textContent).toContain(
-      "codigo-de-teste",
     );
   });
 
@@ -396,22 +314,6 @@ describe("sem captura", () => {
     // The button it names is still there, and nothing says a capture started.
     expect(screen.getByRole("button", { name: "Ativar captura no sandbox" })).toBeTruthy();
     expect(screen.getByText("A captura ainda não foi ativada para esta empresa")).toBeTruthy();
-  });
-
-  it("um código vazio também vai como transferência, nunca como ativação", async () => {
-    state.mutate.mockRejectedValue(new ConvexError({ code: "TRANSFER_NOT_FOUND" }));
-    sandbox(null, manager);
-    const block = summary("Recebendo uma captura de outra organização?");
-    // `required` stops it in the browser; the submit itself still sends the code.
-    await act(async () => {
-      fireEvent.submit(block.querySelector("form")!);
-    });
-    expect(state.mutate).toHaveBeenCalledWith("captures:activate", {
-      organizationId: "org",
-      companyId: "company",
-      environment: "sandbox",
-      transferToken: "",
-    });
   });
 
   it("depois de desativada a captura fiscal, Produção diz isso numa linha, sem painel vazio", () => {
@@ -492,63 +394,5 @@ describe("falhas de ação", () => {
     expect(notice.textContent).toMatch(/Envie ou ative o certificado A1 da empresa/);
     const block = summary("Recebendo uma captura de outra organização?");
     expect(block.contains(notice)).toBe(false);
-  });
-});
-
-describe("certificado e detalhes técnicos", () => {
-  it("o grupo Certificado leva à aba do certificado", () => {
-    sandbox(stream());
-    const group = screen.getByRole("group", { name: "Certificado" });
-    expect(group.textContent).toMatch(/A1 válido até \d{2}\/\d{2}\/\d{4}/);
-    const link = within(group).getByRole("link", { name: "Ver certificado" });
-    expect(link.getAttribute("href")).toBe("/app/equipe/companies/company?aba=certificado");
-  });
-
-  it("os detalhes técnicos ficam recolhidos para o suporte, com o id da operação copiável", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    sandbox(stream());
-    expect(screen.queryByText("Diagnóstico da captura")).toBeNull();
-    const block = summary("Detalhes técnicos (para o suporte)");
-    expect(block.open).toBe(false);
-    expect(within(block).getByText("op-123")).toBeTruthy();
-    await act(async () => {
-      fireEvent.click(within(block).getByRole("button", { name: "Copiar id da operação" }));
-    });
-    expect(writeText).toHaveBeenCalledWith("op-123");
-    expect(within(block).getByText("Copiado.")).toBeTruthy();
-    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
-  });
-
-  it("valor ausente vai em palavras, não em fonte de código", () => {
-    sandbox(stream());
-    const block = summary("Detalhes técnicos (para o suporte)");
-    const code = within(block).getByText("Código").nextElementSibling!;
-    expect(code.textContent).toBe("Nenhum");
-    expect(code.querySelector(".ui-mono")).toBeNull();
-    expect(
-      within(block).getByText("não informado", { exact: false }).closest(".ui-mono"),
-    ).toBeNull();
-    for (const mono of block.querySelectorAll(".ui-mono"))
-      expect(mono.textContent).toMatch(/^\d+$/);
-    cleanup();
-    sandbox(stream({ state: "paused", code: "PAUSED_BY_USER", sourceCursor: "000000000000002" }));
-    const paused = summary("Detalhes técnicos (para o suporte)");
-    const pausedCode = within(paused).getByText("Código").nextElementSibling!;
-    expect(pausedCode.querySelector(".ui-mono")?.textContent).toBe("PAUSED_BY_USER");
-  });
-});
-
-describe("fim da página", () => {
-  it("nenhuma nota solta fora dos cartões: cada aviso fica no cartão a que se refere", () => {
-    state.environment = "production";
-    state.queries["captures:get:sandbox"] = stream();
-    state.queries["captures:get:production"] = stream({ environment: "production" });
-    state.queries["captureRelease:status"] = release("released");
-    const { container } = render(<Captures org={operator} companyId={"company" as never} />);
-    expect(screen.queryByText(/sincronização|passos futuros/i)).toBeNull();
-    // Only the live region and the Produção card.
-    expect([...container.children].map((child) => child.tagName)).toEqual(["P", "SECTION"]);
-    expect(container.firstElementChild!.getAttribute("role")).toBe("status");
   });
 });

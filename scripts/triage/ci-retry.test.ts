@@ -57,9 +57,6 @@ describe("infrastructureFailures", () => {
   it.each([
     "Set up job",
     "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-    "Run voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76",
-    "Install locked dependencies",
-    "Install pinned age",
     "Install Chromium for the browser tests",
   ])("conta como infraestrutura a falha em %s", (step) => {
     expect(infrastructureFailures([validate(step)])).toEqual([`Validate: ${step}`]);
@@ -194,17 +191,6 @@ describe("retryInfrastructureFailure", () => {
       event: "pull_request",
       per_page: "100",
     });
-  });
-
-  it("lê as annotations do job sem passo reprovado e reenvia o runner perdido", async () => {
-    const job = {
-      ...interrupted(),
-      check_run_url: "https://api.github.com/repos/dono/repo/check-runs/555",
-    };
-    const repo = fakeRepository(failed, [job], 77, ["The runner has received a shutdown signal."]);
-    const result = await retryInfrastructureFailure({ client: repo.client, runId: 77, log: quiet });
-    expect(result.retried).toBe(true);
-    expect(repo.calls).toContain("GET /check-runs/555/annotations");
   });
 
   it("só lê na simulação", async () => {

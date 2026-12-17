@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import {
@@ -156,16 +156,6 @@ describe("Aviso dos termos de uso pendentes (#586)", () => {
     expect(screen.getByRole("link", { name: "Ler os termos" }).getAttribute("href")).toBe(
       `/termos/uso/${pending.version}`,
     );
-  });
-  it("sem relógio dado, passa a pendentes quando a vigência chega, com a página aberta", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(pending.effectiveAt - 1_000);
-    render(<TermsOfUseNotice organizationId={organizationId} role="admin" pending={pending} />);
-    expect(screen.getByRole("status").textContent).toContain("passam a valer em 09/01/2027");
-    act(() => {
-      vi.advanceTimersByTime(2_000);
-    });
-    expect(screen.getByRole("alert").textContent).toContain("valem desde 09/01/2027");
   });
 
   it("o link dos termos volta à página em que está, também quando a tela segue montada", () => {

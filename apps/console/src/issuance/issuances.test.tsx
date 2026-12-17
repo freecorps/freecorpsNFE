@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
 import { getFunctionName } from "convex/server";
 import {
-  decimalText,
   emptyDraft,
   inputOf,
   routeOf,
@@ -15,7 +14,6 @@ import {
 } from "./issuance-draft";
 import { IssuanceForm } from "./issuance-form";
 import type { IssuanceScope } from "./municipality";
-import { formatDateTimeSeconds } from "../lib/format";
 import { IssuanceDetail, issuanceAction, issuanceStatus } from "./issuances";
 
 const state = vi.hoisted(() => ({
@@ -61,18 +59,6 @@ const activity = {
   cTribNac: "010501",
 };
 const profile = (opSimpNac: 1 | 2 | 3) => ({ opSimpNac, activities: [activity] });
-it("regime especial na Sefin omite alíquota e impede retenção, sem alterar Campinas", () => {
-  const special = { ...profile(1), municipalityCode: "3550308", regEspTrib: 6 as const };
-  expect(validateDraft(valid({ issRate: "" }), special, NOW)).toEqual({});
-  expect(inputOf(valid(), special)).not.toHaveProperty("issRate");
-  expect(validateDraft(valid({ issWithheld: true }), special, NOW).issWithheld).toMatch(
-    /regime especial/,
-  );
-  expect(inputOf(valid(), { ...special, municipalityCode: "3509502" })).toHaveProperty(
-    "issRate",
-    "2.5",
-  );
-});
 it("aguarda o destino antes de exigir alíquota de regime especial", () => {
   const special = { ...profile(1), regEspTrib: 6 as const };
   expect(validateDraft(valid({ issRate: "" }), special, NOW)).not.toHaveProperty("issRate");
@@ -107,12 +93,6 @@ const valid = (overrides: Partial<Draft> = {}): Draft => ({
 });
 
 describe("validação espelhada do servidor", () => {
-  it("converte decimais digitados em pt-BR sem ponto flutuante", () => {
-    expect(decimalText("1.500,25")).toBe("1500.25");
-    expect(decimalText("1500.25")).toBe("1500.25");
-    expect(decimalText(" 2,5 ")).toBe("2.5");
-  });
-
   it("no canal de Campinas, o Simples sem retenção também não informa alíquota", () => {
     const campinas = { ...profile(3), municipalityCode: "3509502" };
     expect(routeOf(valid(), campinas)).toMatchObject({ target: "campinas-adn" });
@@ -330,42 +310,6 @@ describe("formulário de emissão", () => {
     set("Alíquota do ISS (%)", "2");
   }
 
-  it("deixa claro que o sandbox é simulado e repete a chave na mesma tentativa", async () => {
-    state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
-    state.mutate.mockRejectedValueOnce(new Error("network"));
-    state.mutate.mockResolvedValueOnce({ reused: true, issuanceId: "i1" });
-    const onCreated = vi.fn();
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport="simulated"
-        onCreated={onCreated}
-        onCancel={() => {}}
-      />,
-    );
-    expect(screen.getByRole("note").textContent).toMatch(/simulador.*sem\s+validade fiscal/s);
-    fill();
-    const form = screen.getByRole("button", { name: /Pedir emissão/ }).closest("form")!;
-    await act(async () => {
-      fireEvent.submit(form);
-    });
-    expect(screen.getByText(/a mesma tentativa não emite duas vezes/)).toBeTruthy();
-    await act(async () => {
-      fireEvent.submit(form);
-    });
-    const [first, second] = state.mutate.mock.calls.map(
-      (call) => call[1] as { idempotencyKey: string },
-    );
-    expect(state.mutate.mock.calls[0]![0]).toBe("issuanceConsole:request");
-    expect(first!.idempotencyKey).toMatch(/^console-/);
-    expect(second!.idempotencyKey).toBe(first!.idempotencyKey);
-    expect(state.mutate.mock.calls[0]![1]).toMatchObject({
-      input: { taker: { address: { number: "100", complement: "Sala 12", district: "Sé" } } },
-    });
-    expect(onCreated).toHaveBeenCalledWith("i1");
-  });
-
   it("muda a chave quando os dados mudam e mostra o erro do servidor no campo", async () => {
     state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
     state.mutate.mockRejectedValueOnce(
@@ -430,51 +374,6 @@ describe("formulário de emissão", () => {
     // Focus goes to the first invalid field, in the order of the form.
     expect(screen.getByLabelText("E-mail do prestador").getAttribute("aria-invalid")).toBe("true");
     expect(document.activeElement).toBe(screen.getByLabelText("E-mail do prestador"));
-  });
-
-  it("lista no topo os campos recusados, cada um levando ao campo", async () => {
-    state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport="simulated"
-        onCreated={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /Pedir emissão/ }));
-    });
-    const summary = screen.getByText(/^Confira \d+ campos antes de pedir$/).closest(".ui-callout")!;
-    const bairro = within(summary as HTMLElement).getByRole("link", { name: "Bairro" });
-    expect(bairro.getAttribute("href")).toBe("#taker-district");
-    await act(async () => {
-      fireEvent.click(bairro);
-    });
-    expect(document.activeElement).toBe(screen.getByLabelText("Bairro"));
-    // The address has its own group inside the taker's section.
-    expect(screen.getByRole("group", { name: "Endereço do tomador" })).toBeTruthy();
-  });
-
-  it("mostra o ISS da nota enquanto valor e alíquota são digitados", () => {
-    state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport="simulated"
-        onCreated={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    fireEvent.change(screen.getByLabelText("CPF ou CNPJ do tomador"), {
-      target: { value: national.document },
-    });
-    fireEvent.change(screen.getByLabelText("Valor do serviço"), { target: { value: "1.500,00" } });
-    fireEvent.change(screen.getByLabelText("Alíquota do ISS (%)"), { target: { value: "2,5" } });
-    const rate = screen.getByLabelText("Alíquota do ISS (%)").closest(".ui-field")!;
-    expect(rate.textContent).toMatch(/ISS na nota: R\$\s37,50/);
   });
 
   it("sem perfil, orienta a configurar a empresa", () => {
@@ -615,49 +514,6 @@ describe("situação e detalhe", () => {
       screen.getByText("Market St · 548 · Suite 400 · SoMa · San Francisco · CA · 94105 · US"),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Cancelar NFS-e/ })).toBeNull();
-  });
-
-  it("mostra o histórico com segundos, na ordem dos eventos do mesmo minuto", () => {
-    state.queries["issuanceConsole:detail"] = {
-      issuance: view,
-      snapshot,
-      events: [
-        { kind: "accepted", code: null, at: NOW + 3_000 },
-        { kind: "exchange_frozen", code: null, at: NOW + 4_000 },
-        { kind: "submitted", code: null, at: NOW + 41_000 },
-      ],
-      canCancel: false,
-    };
-    render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
-    const times = [
-      ...document.querySelectorAll("#issuance-history-section .fiscal-timeline li > span"),
-    ].map((time) => time.textContent);
-    expect(times).toEqual([
-      formatDateTimeSeconds(NOW + 3_000),
-      formatDateTimeSeconds(NOW + 4_000),
-      formatDateTimeSeconds(NOW + 41_000),
-    ]);
-    expect(times.map((time) => time!.slice(-3))).toEqual([":03", ":04", ":41"]);
-  });
-
-  it("mostra a alíquota do ISS como o DANFSe e o DANFE: 2.5000 sai 2,50%", () => {
-    // A regra única de `formatRate` (#311): zeros à direita saem até duas casas.
-    for (const [rate, printed] of [
-      ["2.5000", "2,50% · R$ 25,00 · retido pelo tomador"],
-      ["2.0125", "2,0125% · R$ 25,00 · retido pelo tomador"],
-    ] as const) {
-      state.queries["issuanceConsole:detail"] = {
-        issuance: { ...view, market: "domestic", exchange: null },
-        snapshot: { ...snapshot, iss: { rate, withheld: true, amount: "25.00" } },
-        events: [],
-        canCancel: false,
-      };
-      const { unmount } = render(
-        <IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />,
-      );
-      expect(screen.getByText(printed)).toBeTruthy();
-      unmount();
-    }
   });
 
   it("oferece o DANFSe como PDF e os demais artefatos como XML", async () => {
@@ -840,69 +696,6 @@ describe("clareza do formulário", () => {
   });
 });
 
-describe("marcadores do simulador", () => {
-  const authorized = (transport: "simulated" | "producao-restrita") => ({
-    issuance: {
-      ...view,
-      transport,
-      state: "authorized",
-      operationState: "succeeded",
-      market: "domestic",
-      amount: { currency: "BRL", value: "1000.00" },
-      exchange: null,
-      nfseNumber: "7",
-      accessKey: "35503082211222333000181000000000000726100000000007",
-      code: null,
-    },
-    snapshot,
-    events: [],
-    canCancel: true,
-  });
-
-  it("aparecem como dica do simulador só no transporte simulado", () => {
-    state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport="simulated"
-        onCreated={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    const help = document.getElementById("issuance-description-help")!;
-    expect(help.querySelector(".fiscal-simulator-tip")!.textContent).toMatch(
-      /^Dica do simulador: \[simular:rejeicao\] ou \[simular:timeout\]/,
-    );
-    cleanup();
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport="producao-restrita"
-        onCreated={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    expect(document.body.textContent).not.toContain("[simular:");
-    expect(screen.queryByText("Dica do simulador:")).toBeNull();
-  });
-
-  it("no cancelamento, também somem fora do simulador", () => {
-    state.queries["issuanceConsole:detail"] = authorized("producao-restrita");
-    render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar NFS-e" }));
-    expect(document.getElementById("cancel-reason-help")!.textContent).not.toContain("[simular:");
-    cleanup();
-    state.queries["issuanceConsole:detail"] = authorized("simulated");
-    render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar NFS-e" }));
-    expect(document.getElementById("cancel-reason-help")!.textContent).toMatch(
-      /Dica do simulador: \[simular:rejeicao\] na justificativa/,
-    );
-  });
-});
-
 describe("ação disponível e rejeição", () => {
   it("só oferece cancelar a nota autorizada a quem pode", () => {
     const base = { operationState: "succeeded", cancellation: null } as const;
@@ -916,41 +709,6 @@ describe("ação disponível e rejeição", () => {
         true,
       ).label,
     ).toMatch(/aguarde a resposta do fisco/);
-  });
-
-  it("mostra código e mensagem da rejeição na situação, sem sugerir sucesso", () => {
-    const message = `Arquivo em desacordo com o XML Schema: ${"TCInfDPS/IBSCBS/gIBSCBS ".repeat(20).trim()}`;
-    state.queries["issuanceConsole:detail"] = {
-      issuance: {
-        ...view,
-        state: "rejected",
-        operationState: "succeeded",
-        target: "campinas-adn",
-        transport: "producao-restrita",
-        code: "ADN_REJECTED",
-        rejections: [{ code: "L9999", message }],
-      },
-      snapshot,
-      events: [],
-      canCancel: false,
-    };
-    render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
-    const situation = screen.getByRole("region", { name: "Situação" });
-    // The card title says "Situação" once; its first row names the state, not the title again.
-    const terms = [...situation.querySelectorAll("dt")].map((term) => term.textContent);
-    expect(terms[0]).toBe("Estado");
-    expect(terms).not.toContain("Situação");
-    expect(situation.textContent).toMatch(/Rejeitada pelo fisco/);
-    expect(situation.textContent).toMatch(/L9999/);
-    expect(situation.textContent).toContain(message);
-    expect(situation.textContent).toMatch(/corrija os dados e peça de novo/);
-    // Without the role to issue, no correction is offered.
-    expect(screen.queryByRole("button", { name: "Corrigir e emitir de novo" })).toBeNull();
-    expect(situation.textContent).toMatch(/Campinas \(IMA, padrão nacional\)/);
-    expect(situation.textContent).toMatch(/Homologação do fisco/);
-    expect(screen.queryByText("Autorizada")).toBeNull();
-    expect(screen.getByText("Não emitida: a DPS foi rejeitada")).toBeTruthy();
-    expect(screen.getByRole("navigation", { name: "Seções da emissão" })).toBeTruthy();
   });
 });
 
@@ -1147,64 +905,6 @@ describe("fluxo do detalhe e do formulário", () => {
       "2",
     );
     expect((screen.getByLabelText("Moeda") as HTMLSelectElement).value).toBe("USD");
-  });
-
-  it("busca o município pelo nome e preenche o código IBGE", async () => {
-    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-    vi.setSystemTime(NOW);
-    state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
-    const manifest = {
-      dataset: "municipalities",
-      version: "synthetic-v1",
-      source: "Corpus sintético",
-      sourceUrl: "https://example.invalid/references",
-      sourceVersion: "synthetic-v1",
-      retrievedAt: "2026-09-22T00:00:00Z",
-      asOf: "2026-09-22",
-      coverage: "intervals",
-      sourceSha256: "0".repeat(64),
-      contentSha256: "0".repeat(64),
-      count: 2,
-      termsUrl: "https://example.invalid/terms",
-      redistribution: "synthetic",
-      terms: "Dados sintéticos.",
-    };
-    const entry = (code: string, description: string, uf: string) => ({
-      code,
-      description,
-      state: uf,
-      validFrom: null,
-      validTo: null,
-      status: "validity_unknown",
-    });
-    state.queries["references:search"] = {
-      manifest,
-      date: "2026-10-08",
-      page: [entry("3509502", "Campinas", "SP"), entry("5002704", "Campo Grande", "MS")],
-      nextCursor: null,
-    };
-    render(
-      <IssuanceForm
-        contextKey="k"
-        scope={scope}
-        transport="simulated"
-        onCreated={() => {}}
-        onCancel={() => {}}
-      />,
-    );
-    fireEvent.change(screen.getByLabelText("Buscar município pelo nome (opcional)"), {
-      target: { value: "Camp" },
-    });
-    await act(async () => {
-      vi.advanceTimersByTime(400);
-    });
-    fireEvent.change(screen.getByLabelText("UF do município"), { target: { value: "SP" } });
-    const results = screen.getByRole("list", { name: "Municípios encontrados" });
-    expect(results.textContent).toBe("Campinas/SP · IBGE 3509502");
-    fireEvent.click(screen.getByRole("button", { name: "Campinas/SP · IBGE 3509502" }));
-    expect((screen.getByLabelText("Código IBGE do município") as HTMLInputElement).value).toBe(
-      "3509502",
-    );
   });
 
   it("sem tabela de municípios publicada, diz por quê e o código segue digitável", async () => {

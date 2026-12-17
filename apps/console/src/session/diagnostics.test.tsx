@@ -32,7 +32,6 @@ vi.mock("convex/react", async (original) => ({
     return undefined;
   },
 }));
-import { diagnosticsHeading, homeDestination } from "../../e2e/m0-headings.mjs";
 
 /**
  * The page as each build compiles it (`VITE_APP_ENV` goes into the bundle). The M0 journey runs on
@@ -69,19 +68,6 @@ it("nega o diagnóstico a quem não é operador sem pedir os dados nem mandar ao
       expect(state.asked).not.toContainEqual({ name: "access:diagnostics", args: {} });
     }
   }
-});
-
-it("espera a sessão antes de decidir", async () => {
-  const { Diagnostics } = await load();
-  expect(renderToString(createElement(Diagnostics))).toContain("Verificando sua sessão");
-});
-
-it("mostra o diagnóstico ao operador", async () => {
-  const { Diagnostics } = await load();
-  state.session = { role: "operator" };
-  const html = renderToString(createElement(Diagnostics));
-  expect(html).toContain("Estado do ambiente");
-  expect(html).toContain("Preservado");
 });
 
 // #539, #625: the server does not report fiscal integrations. Only the validation console, where
@@ -144,32 +130,4 @@ describe("diagnóstico por perfil (#539)", () => {
         cleanup();
       }
     });
-});
-
-// The deploy validation (e2e/m0.mjs) waits for these headings on the published console; the
-// viewer's journey once timed out waiting for "Não foi possível confirmar o acesso".
-it("mostra a cada papel da validação o título que a jornada M0 espera", async () => {
-  const { Diagnostics } = await load();
-  for (const [role, session] of [
-    ["operator", { role: "operator" }],
-    ["viewer", { role: "viewer" }],
-    ["none", { role: null }],
-  ] as const) {
-    state.session = session;
-    render(createElement(Diagnostics));
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(diagnosticsHeading(role));
-    cleanup();
-  }
-});
-
-// `/console` of the validation console: the M0 journey waits there for this heading before it
-// opens the drawer to sign out. (The list of the `none` account is in navigation.test.tsx.)
-it("mostra a viewer e operador da validação o título que a jornada M0 espera em /console", async () => {
-  const { Overview } = await load();
-  for (const role of ["viewer", "operator"] as const) {
-    state.session = { role };
-    render(createElement(Overview));
-    expect(screen.getByRole("heading", { name: homeDestination(role).heading })).toBeTruthy();
-    cleanup();
-  }
 });

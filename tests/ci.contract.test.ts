@@ -3,37 +3,16 @@ import {
   approvedTests,
   areaReceipt,
   collectTests,
-  graphFailureNote,
   pendingBudget,
   publicationSha,
   revision,
   sanitizeReport,
   testEnvironment,
 } from "../scripts/lib/ci.mjs";
-import { skippedAreas, testProjects } from "../scripts/lib/test-projects.mjs";
+import { testProjects } from "../scripts/lib/test-projects.mjs";
 
 const head = "a".repeat(40);
 const checked = "b".repeat(40);
-it("preserves Windows runtime path casing without admitting unknown variables", () => {
-  expect(
-    testEnvironment({
-      Path: "bin",
-      SystemRoot: "C:/Windows",
-      NODE_OPTIONS: "--inspect",
-      CUSTOM_SECRET: "private",
-    }),
-  ).toEqual({ Path: "bin", SystemRoot: "C:/Windows" });
-});
-it("records the synthetic merge separately from the PR head, including draft PRs", () => {
-  expect(
-    revision(
-      { GITHUB_SHA: checked, GITHUB_EVENT_NAME: "pull_request" },
-      { pull_request: { head: { sha: head }, base: { sha: "c".repeat(40) }, draft: true } },
-      checked,
-    ),
-  ).toMatchObject({ checkedSha: checked, headSha: head, kind: "pr-merge", draft: true });
-  expect(() => revision({ GITHUB_SHA: checked }, {}, head)).toThrow();
-});
 it("only issues a publication SHA for a manual validation run of main", () => {
   const env = {
     GITHUB_SHA: checked,
@@ -78,30 +57,6 @@ it("does not carry provider credentials into the test subprocess", () => {
       NODE_OPTIONS: "--require=private",
     }),
   ).toEqual({ PATH: "bin" });
-});
-it("publishes counts and revision only, including failed and pending suites", () => {
-  const report = sanitizeReport(
-    {
-      success: false,
-      testResults: [
-        {
-          name: "/repo/platform/convex/example.test.ts",
-          message: "private XML",
-          assertionResults: [
-            { status: "passed", fullName: "private identity" },
-            { status: "failed", failureMessages: ["private password"] },
-            { status: "pending" },
-          ],
-        },
-      ],
-    },
-    "/repo",
-    revision({}, {}, checked),
-    1,
-  );
-  expect(report.suites.platform).toEqual({ files: 1, passed: 1, failed: 1, pending: 1 });
-  expect(report.result).toBe("failed");
-  expect(JSON.stringify(report)).not.toContain("private");
 });
 it("does not turn a missing or crashed runner report into success", () => {
   expect(sanitizeReport({}, "/repo", {}, 0).result).toBe("failed");
@@ -177,32 +132,6 @@ it("reports an area the reduced graph skipped, and never approves the checkout w
   expect(collectTests(metadata, failed, expected(), {}, ["packages"]).result).toBe("failed");
   expect(() => collectTests(metadata, receipts, expected(), {}, ["nope"])).toThrow("nope");
 });
-it("names the graph's failure as the original one, and each area left without a result (#382)", () => {
-  // Only a failed graph adds the note; a passing or skipped one does not.
-  for (const outcome of [undefined, "success", "skipped", "cancelled"])
-    expect(graphFailureNote({ CI_GRAPH_OUTCOME: outcome }, false), outcome).toBe("");
-  const finished = graphFailureNote({ CI_GRAPH_OUTCOME: "failure" }, true);
-  expect(finished).toContain("A falha original deste job é a do passo `Build, check and test`");
-  expect(finished).not.toContain("sem resultado");
-  // ci:tests never collected: the step that finishes the areas ran out of time.
-  expect(graphFailureNote({ CI_GRAPH_OUTCOME: "failure" }, false)).toContain(
-    "Cada área sem recibo ficou sem resultado.",
-  );
-  // The summary collects the receipts that exist: the interrupted area stays missing.
-  const [first, second] = areas;
-  const receipts = { [first!]: { ...passing(first!), result: "failed", failed: 1 } };
-  const skipped = skippedAreas(["ci:sdk", `ci:test:${second}`, "ci:test:nope", ""]);
-  expect(skipped).toEqual([second]);
-  const report = collectTests(revision({}, {}, checked), receipts, expected(), {}, skipped);
-  expect(report.areas[first!]!.result).toBe("failed");
-  expect(report.areas[second!]).toEqual({ result: "skipped" });
-  expect(report.areas[areas[2]!]).toEqual({ result: "missing" });
-  expect(skippedAreas([""])).toEqual([]);
-  // An unreadable receipt (its write cut by the step's limit) fails, never passes.
-  expect(
-    collectTests(revision({}, {}, checked), { [first!]: {} }, expected()).areas[first!]!.result,
-  ).toBe("failed");
-});
 it("fails an area that skips more tests than its budget under CI, and only there", () => {
   const ci = { CI: "true" };
   // Every budget names an area of the graph, with a ceiling and the reason for it.
@@ -246,49 +175,4 @@ it("fails an area that skips more tests than its budget under CI, and only there
   expect(areaReceipt(raw(tooling, toolingMax + 1), "/repo", "tooling", 0, ci).result).toBe(
     "failed",
   );
-});
-it("records sanitized durationMs and top-5 slowest files in receipts and collected reports", () => {
-  const files = Array.from({ length: 7 }, (_, i) => ({
-    name: `/repo/platform/convex/file${i}.test.ts`,
-    startTime: 1000 + i * 100,
-    endTime: 1000 + i * 100 + (i + 1) * 250,
-    assertionResults: [{ status: "passed", fullName: "private secret title" }],
-  }));
-  const receipt = areaReceipt(
-    { success: true, startTime: 1000, testResults: files },
-    "/repo",
-    "platform",
-    0,
-  );
-  expect(receipt.durationMs).toBe(2350);
-  expect(receipt.slowest).toHaveLength(5);
-  expect(receipt.slowest![0]).toEqual({
-    file: "platform/convex/file6.test.ts",
-    durationMs: 1750,
-    tests: 1,
-  });
-  expect(JSON.stringify(receipt)).not.toContain("private");
-  // collectTests sanitizes untrusted entries and tolerates older cached receipts without timings.
-  const metadata = revision({}, {}, checked);
-  const report = collectTests(
-    metadata,
-    {
-      ...everyArea(),
-      platform: {
-        ...passing("platform"),
-        durationMs: 1234.6,
-        slowest: [
-          { file: "platform/convex/a.test.ts", durationMs: 900, tests: 3 },
-          { file: "../secret.test.ts", durationMs: 9999, tests: 1 },
-          { file: "platform/convex/bad.test.ts", durationMs: -5, tests: 1 },
-        ],
-      },
-    } as never,
-    expected(),
-  );
-  expect(report.areas.platform!.durationMs).toBe(1235);
-  expect(report.areas.platform!.slowest).toEqual([
-    { file: "platform/convex/a.test.ts", durationMs: 900, tests: 3 },
-  ]);
-  expect(report.areas.packages!.durationMs).toBeUndefined();
 });

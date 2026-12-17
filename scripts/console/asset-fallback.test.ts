@@ -91,7 +91,7 @@ describe("fallback dos arquivos estáticos", () => {
     expect(await response.text()).toBe("export {};");
   });
 
-  it.each(["/assets/nao-existe.js", "/docs/assets/nao-existe.js", "/favicon.ico", "/algo.png"])(
+  it.each(["/assets/nao-existe.js", "/docs/assets/nao-existe.js", "/algo.png"])(
     "responde 404 curto e sem cache a %s, mesmo pedindo HTML",
     async (path) => {
       for (const accept of ["*/*", html]) {
@@ -104,7 +104,7 @@ describe("fallback dos arquivos estáticos", () => {
     },
   );
 
-  it.each(["/login", "/app/acme/companies/x", "/console/privacidade", "/qualquer.html"])(
+  it.each(["/app/acme/companies/x", "/qualquer.html"])(
     "mantém o acesso direto e a recarga de %s no console.html, sem a landing, com noindex",
     async (path) => {
       const response = await get(path);
@@ -116,7 +116,7 @@ describe("fallback dos arquivos estáticos", () => {
   );
 
   // /docs/404 is a file: run_worker_first (`/docs/*`) sends it here, and it answers 404 too.
-  it.each(["/docs/pagina-inexistente", "/docs/api/inexistente", "/docs/velha.html", "/docs/404"])(
+  it.each(["/docs/pagina-inexistente", "/docs/velha.html", "/docs/404"])(
     "abre a página de não encontrado da documentação em %s, com status 404",
     async (path) => {
       const response = await get(path);

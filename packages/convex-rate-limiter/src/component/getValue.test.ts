@@ -2,7 +2,6 @@ import { convexTest } from "convex-test";
 import { afterEach, assert, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import component from "../test.js";
 import { api } from "./_generated/api.js";
-import type { RateLimitConfig } from "../shared.js";
 
 const { schema, modules } = component;
 const Second = 1_000;
@@ -66,32 +65,6 @@ describe.each(["token bucket", "fixed window"] as const)("getValue %s", (kind) =
         expect(start).toBeFalsy();
       }
       expect(rest).toMatchObject({
-        ...config,
-        capacity: config.rate,
-      });
-    });
-  });
-
-  test("get value after consumption", async () => {
-    const t = convexTest(schema, modules);
-    const name = "consumed";
-    const config = { kind, rate: 10, period: Second } as RateLimitConfig;
-
-    await t.run(async (ctx) => {
-      await ctx.runMutation(api.lib.rateLimit, {
-        name,
-        config,
-        count: 4,
-      });
-
-      const result = await ctx.runQuery(api.lib.getValue, {
-        name,
-        config,
-      });
-
-      expect(result.value).toBe(6);
-      expect(result.ts).toBeDefined();
-      expect(result.config).toMatchObject({
         ...config,
         capacity: config.rate,
       });

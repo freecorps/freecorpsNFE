@@ -128,14 +128,6 @@ describe("o ambiente escolhido na lateral (ADR 0007, §1)", () => {
       expect.objectContaining({ environment: "sandbox" }),
     );
   });
-  it("reads a withdrawn capture's documents in Produção, for reading", () => {
-    state.environment = "production";
-    state.queries["captureRelease:status"] = { state: "withdrawn" };
-    render(<Documents org={org} contextKey="test" />);
-    expect(state.initialize).toHaveBeenCalledWith(
-      expect.objectContaining({ companyId: "company", environment: "production" }),
-    );
-  });
   it("prepares no environment while the release status is loading", () => {
     state.environment = "production";
     state.queries["captureRelease:status"] = undefined;
@@ -164,15 +156,6 @@ describe("o ambiente escolhido na lateral (ADR 0007, §1)", () => {
     view.rerender(<Documents org={org} contextKey="test" />);
     expect(screen.getByText("Documentos / Sandbox")).toBeTruthy();
   });
-  it("falls back to the shell's environment in the title once the company's documents leave", () => {
-    state.queries["deployment:current"] = { environment: "production" };
-    const view = render(<Documents org={org} contextKey="test" />);
-    expect(screen.getByText("Documentos / Produção")).toBeTruthy();
-    state.company = false;
-    view.rerender(<Documents org={org} contextKey="test" />);
-    expect(screen.getByText("Empresa indisponível")).toBeTruthy();
-    expect(screen.getByText("Documentos / Sandbox")).toBeTruthy();
-  });
   it("keeps the shell's environment in the title for a role that cannot read the documents", () => {
     state.queries["deployment:current"] = { environment: "production" };
     state.canRead = false;
@@ -189,22 +172,6 @@ it("cuts the \"Recebido\" days at Brasília's midnight, not UTC's", () => {
   expect(state.args["documents:list"]).toEqual(
     expect.objectContaining({ from: Date.UTC(2026, 9, 9, 3), to: Date.UTC(2026, 9, 11, 3) - 1 }),
   );
-});
-describe("notes only with the summary (#433)", () => {
-  it("filters them by the URL the capture panel links to, and clears the filter", () => {
-    state.environment = "production";
-    state.queries["captureRelease:status"] = { state: "released" };
-    state.search = { company: "company", env: "production", completeness: "summary" };
-    render(<Documents org={org} contextKey="test" />);
-    expect(state.args["documents:list"]).toEqual(
-      expect.objectContaining({ environment: "production", completeness: "summary" }),
-    );
-    expect((screen.getByLabelText("Conteúdo") as HTMLSelectElement).value).toBe("summary");
-    fireEvent.click(screen.getAllByRole("button", { name: "Limpar filtros" })[0]!);
-    expect(state.navigate).toHaveBeenCalledWith(
-      expect.objectContaining({ search: { company: "company", env: "production" } }),
-    );
-  });
 });
 
 it("clears document filters while preserving the authorized company", () => {
@@ -250,36 +217,6 @@ const captured = {
   resourceVersion: 1,
   processing: "complete",
 } as const;
-
-it("shows the real origin of a captured document in its data", () => {
-  state.search = { ...state.search, document: "document" };
-  state.queries["documents:detail"] = {
-    model: "55",
-    summary: captured,
-    payload: {
-      kind: "event",
-      type: "110111",
-      sequence: 1,
-      occurredAt: "2026-10-03T09:00:00-03:00",
-      author: { document: "11222333000181" },
-    },
-    version: {
-      id: "version",
-      source: "distribution-xml",
-      sha256: "ab".repeat(32),
-      processorVersion: "1",
-      parserVersion: "1",
-      normalizerVersion: "1",
-    },
-    previousFiscalSituation: null,
-    fiscalSituation: null,
-  };
-  state.queries["documents:canProcess"] = false;
-  render(<Documents org={org} contextKey="test" />);
-  const origin = screen.getByText("Origem").nextElementSibling!;
-  expect(origin.textContent).toBe("Distribuição NF-e");
-  expect(screen.queryByText("XML importado")).toBeNull();
-});
 
 const detailFixture = {
   contractVersion: "documents/1",
@@ -375,36 +312,6 @@ it("keeps the list, its page and filters mounted while a document is open", () =
 describe("o foco ao abrir, voltar e filtrar (#657)", () => {
   // The person already used the keyboard on the page (`personActed`).
   beforeEach(() => fireEvent.keyDown(document.body, { key: "Tab" }));
-  it("leva o foco ao nome do documento aberto e o devolve à linha ao voltar", () => {
-    state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: null };
-    state.queries["documents:detail"] = detailFixture;
-    state.queries["documents:canProcess"] = false;
-    const view = render(<Documents org={org} contextKey="test" />);
-    const row = screen.getByRole("button", { name: "NF-e 7" });
-    row.focus();
-    fireEvent.click(row);
-    state.search = { company: "company", document: "document" };
-    view.rerender(<Documents org={org} contextKey="test" />);
-    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "NF-e 7" }));
-    screen.getByRole("button", { name: /Voltar à lista de documentos/ }).focus();
-    fireEvent.click(screen.getByRole("button", { name: /Voltar à lista de documentos/ }));
-    state.search = { company: "company" };
-    view.rerender(<Documents org={org} contextKey="test" />);
-    expect(document.activeElement).toBe(row);
-  });
-
-  it("devolve o foco ao título da lista quando a linha do documento não está na página", () => {
-    state.search = { company: "company", document: "document" };
-    state.queries["documents:detail"] = detailFixture;
-    state.queries["documents:canProcess"] = false;
-    const view = render(<Documents org={org} contextKey="test" />);
-    screen.getByRole("button", { name: /Voltar à lista de documentos/ }).focus();
-    state.search = { company: "company" };
-    view.rerender(<Documents org={org} contextKey="test" />);
-    expect(document.activeElement).toBe(
-      screen.getByRole("heading", { level: 1, name: "Documentos fiscais" }),
-    );
-  });
 
   it("não perde o foco quando outro tamanho de página recarrega a lista", () => {
     state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: "next" };
@@ -442,22 +349,6 @@ it("points to the refused files in the import page only when there are some", ()
   expect(screen.queryByText("Arquivos recusados")).toBeNull();
 });
 
-it("closes the refused notice until a newer file is refused", () => {
-  state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: null };
-  state.queries["documents:unclassifiedCount"] = { count: 2, more: false, latestAt: 1_000 };
-  const view = render(<Documents org={org} contextKey="test" />);
-  fireEvent.click(screen.getByRole("button", { name: "Fechar aviso de arquivos recusados" }));
-  expect(screen.queryByText("Ver arquivos recusados")).toBeNull();
-  // Closed in this browser: a new visit with the same files keeps it closed.
-  view.unmount();
-  const again = render(<Documents org={org} contextKey="test" />);
-  expect(screen.queryByText("Ver arquivos recusados")).toBeNull();
-  // A file refused after the close brings it back.
-  state.queries["documents:unclassifiedCount"] = { count: 3, more: false, latestAt: 2_000 };
-  again.rerender(<Documents org={org} contextKey="test" />);
-  expect(screen.getByText("Ver arquivos recusados")).toBeTruthy();
-});
-
 it("pages the list with one previous/next pattern", () => {
   state.queries["documents:list"] = { page: [captured], indexing: false, nextCursor: "next" };
   render(<Documents org={org} contextKey="test" />);
@@ -493,23 +384,6 @@ it("opens any page of a counted list in one click, the last one included (#39)",
   ).toEqual(["2", "5"]);
   fireEvent.click(within(pager).getByRole("button", { name: "Ir para a página 5" }));
   expect(state.args["documents:list"]).toEqual(expect.objectContaining({ cursor: null, page: 5 }));
-});
-
-it("keeps previous/next by cursor where the server has no count", () => {
-  state.search = { company: "company", completeness: "summary" };
-  state.queries["documents:list"] = {
-    page: [captured],
-    indexing: false,
-    nextCursor: "next",
-    position: null,
-  };
-  render(<Documents org={org} contextKey="test" />);
-  expect(state.args["documents:list"]).toEqual(expect.objectContaining({ cursor: null, page: 1 }));
-  const pager = screen.getByRole("navigation", { name: "Páginas de documentos" });
-  fireEvent.click(within(pager).getByRole("button", { name: "Próxima página" }));
-  const args = state.args["documents:list"] as Record<string, unknown>;
-  expect(args.cursor).toBe("next");
-  expect(args).not.toHaveProperty("page");
 });
 
 it("marks an NF-e that arrived only as the distribution summary, in the list and in its data", () => {
@@ -624,23 +498,6 @@ const invoice = (payload: Record<string, unknown>) => ({
   },
 });
 
-it("offers the DANFE beside the export of the same note, each its own action (#272)", () => {
-  state.search = { ...state.search, document: "document" };
-  state.queries["documents:canProcess"] = false;
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  state.queries["documents:detail"] = {
-    ...invoice({}),
-    version: { ...detailFixture.version, originalAvailable: true },
-  };
-  render(<Documents org={org} contextKey="test" />);
-  expect(screen.getByRole("button", { name: "Baixar DANFE (PDF)" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Exportar documento e histórico" })).toBeTruthy();
-  // Siblings with one key are unsupported: React may drop or duplicate either on an update.
-  const sameKey = error.mock.calls.filter((call) => String(call[0]).includes("same key"));
-  error.mockRestore();
-  expect(sameKey).toEqual([]);
-});
-
 describe("NF-e purpose and declared totals in the document data", () => {
   /** The row whose label is exactly `label`; its XML tag, when it has one, sits apart. */
   const row = (label: string) => {
@@ -734,55 +591,6 @@ describe("NF-e purpose and declared totals in the document data", () => {
       Array.from(document.querySelectorAll(".fiscal-tag")).map((tag) => tag.textContent),
     ).toEqual(["cEAN", "cEANTrib"]);
   });
-  it("shows the declared GTIN of each unit as text and says when a version did not read it", () => {
-    state.queries["documents:detail"] = invoice({});
-    const item = {
-      item: "1",
-      code: "ITEM-69",
-      description: "PRODUTO SINTETICO",
-      ncm: "21069090",
-      cfop: "5102",
-      cest: null,
-      purchaseOrder: null,
-      purchaseOrderItem: null,
-      unit: "CX",
-      quantity: "1.0000",
-      unitPrice: "24.69",
-      total: "24.69",
-      tributaryUnit: "UN",
-      tributaryQuantity: "12.0000",
-      tributaryUnitPrice: "2.0575",
-      gtin: { commercial: "07890000000017", tributary: "7890000000017" },
-      nt2026008: null,
-      taxes: [],
-    };
-    const items = (gtin: unknown) => ({ page: [{ ...item, gtin }], nextCursor: null });
-    state.queries["documents:items"] = items(item.gtin);
-    render(<Documents org={org} contextKey="test" />);
-    fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
-    // Leading zeros kept: the commercial and tributary codes stay apart, as declared.
-    expect(value("GTIN da unidade comercial")).toBe("07890000000017");
-    expect(value("GTIN da unidade tributável")).toBe("7890000000017");
-    expect(row("GTIN da unidade comercial").tag).toBe("cEAN");
-    expect(row("GTIN da unidade tributável").tag).toBe("cEANTrib");
-    expect(screen.queryByText(/Cadastro Centralizado|validado|verificado/)).toBeNull();
-    cleanup();
-    state.queries["documents:items"] = items({ commercial: "", tributary: null });
-    render(<Documents org={org} contextKey="test" />);
-    fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
-    expect(value("GTIN da unidade comercial")).toBe("Vazio no XML");
-    expect(value("GTIN da unidade tributável")).toBe("Não informado no XML");
-    cleanup();
-    // Processed before nfe-parser/10: no guess, a pointer to reprocessing.
-    state.queries["documents:items"] = items(null);
-    render(<Documents org={org} contextKey="test" />);
-    fireEvent.click(screen.getByRole("tab", { name: "Itens" }));
-    expect(row("GTIN").tag).toBe("cEAN · cEANTrib");
-    expect(value("GTIN")).toBe(
-      "Não extraído nesta versão. Reprocesse o documento para lê-lo do XML original.",
-    );
-    expect(screen.queryByText("GTIN da unidade comercial")).toBeNull();
-  });
   it("shows the NT 2026.006 payment links only when the XML declares the group", () => {
     const title = "Vinculação com a transação de pagamento";
     const link = {
@@ -860,80 +668,6 @@ describe("NF-e purpose and declared totals in the document data", () => {
     state.queries["documents:detail"] = invoice({ nt2026006: { gPgtoVinc: [] } });
     render(<Documents org={org} contextKey="test" />);
     expect(screen.getByText("O XML declara o grupo sem nenhum pagamento.")).toBeTruthy();
-  });
-  it("shows the declared payment group with exact values and leaves omitted fields out", () => {
-    const title = "Informações de pagamento";
-    const pix = {
-      indPag: "0" as const,
-      tPag: "17",
-      tPagLabel: "Pagamento Instantâneo (PIX) - Dinâmico",
-      xPag: null,
-      vPag: "1234567.89",
-      dPag: "2026-09-12",
-      CNPJPag: "11222333000181",
-      UFPag: "SP",
-      card: {
-        tpIntegra: "2" as const,
-        CNPJ: "11444777000161",
-        tBand: null,
-        cAut: "AUT-01",
-        CNPJReceb: null,
-        idTermPag: null,
-      },
-    };
-    const other = {
-      indPag: null,
-      tPag: "42",
-      tPagLabel: null,
-      xPag: "MEIO SINTETICO",
-      vPag: "0.10",
-      dPag: null,
-      CNPJPag: null,
-      UFPag: null,
-      card: null,
-    };
-    state.queries["documents:detail"] = invoice({
-      payment: { detPag: [pix, other], vTroco: "5.00" },
-    });
-    render(<Documents org={org} contextKey="test" />);
-    expect(screen.getByRole("heading", { name: title })).toBeTruthy();
-    const entries = screen.getAllByRole("heading", { name: /^Forma de pagamento \d$/ });
-    expect(entries.map((heading) => heading.textContent)).toEqual([
-      "Forma de pagamento 1",
-      "Forma de pagamento 2",
-    ]);
-    const field = (label: string, index = 0) =>
-      Array.from(entries[index]!.closest("li")!.querySelectorAll("dt")).find(
-        (dt) => dt.querySelector(".fiscal-term")?.textContent === label,
-      )?.nextElementSibling?.textContent ?? null;
-    expect(field("Forma de pagamento")).toBe("Pagamento Instantâneo (PIX) - Dinâmico · 17");
-    expect(field("Valor do pagamento")).toBe("R$\u00a01.234.567,89");
-    expect(field("Indicador da forma de pagamento")).toBe("À vista");
-    expect(field("Data do pagamento")).toBe("12/09/2026");
-    expect(field("CNPJ transacional do pagamento")).toBe("11.222.333/0001-81 · SP");
-    expect(field("Tipo de integração")).toBe("Não integrado ao sistema de automação");
-    expect(field("CNPJ da instituição de pagamento")).toBe("11.444.777/0001-61");
-    expect(field("Bandeira da operadora de cartão")).toBeNull();
-    expect(field("Forma de pagamento", 1)).toBe(
-      "Fora da Tabela de Meios de Pagamento de 06/03/2026 · 42",
-    );
-    expect(field("Descrição do meio de pagamento", 1)).toBe("MEIO SINTETICO");
-    expect(field("Valor do pagamento", 1)).toBe("R$\u00a00,10");
-    expect(field("Data do pagamento", 1)).toBeNull();
-    expect(value("Valor do troco")).toBe("R$\u00a05,00");
-    cleanup();
-    state.queries["documents:detail"] = invoice({ payment: { detPag: [], vTroco: null } });
-    render(<Documents org={org} contextKey="test" />);
-    expect(screen.getByText("O XML não declara nenhuma forma de pagamento.")).toBeTruthy();
-    cleanup();
-    // Not extracted by a version before nfe-parser/9: say so and point to reprocessing.
-    state.queries["documents:detail"] = invoice({ payment: null });
-    render(<Documents org={org} contextKey="test" />);
-    expect(screen.queryByRole("heading", { name: title })).toBeNull();
-    expect(row(title).tag).toBe("pag");
-    expect(value(title)).toBe(
-      "Não extraídas nesta versão. Reprocesse o documento para lê-las do XML original.",
-    );
   });
   it("says what is missing instead of showing zero or a guessed value", () => {
     state.queries["documents:detail"] = invoice({

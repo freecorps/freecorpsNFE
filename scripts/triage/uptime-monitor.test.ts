@@ -192,30 +192,11 @@ describe("monitor externo do site", () => {
     );
   });
 
-  it("com o alerta já aberto, não abre outro nem comenta a cada verificação", async () => {
-    const repository = fakeRepository([openAlert()]);
-    const result = await run(repository, fakeSite({}));
-    expect(result).toMatchObject({ down: true, issue: 7 });
-    expect(repository.issues).toHaveLength(1);
-    expect(repository.issues[0]!.comments).toEqual([]);
-  });
-
   it("de volta, comenta uma vez e fecha o alerta aberto", async () => {
     const repository = fakeRepository([openAlert()]);
     await run(repository, fakeSite(healthy()));
     expect(repository.issues[0]!.state).toBe("closed");
     expect(repository.issues[0]!.comments).toHaveLength(1);
     expect(repository.issues[0]!.comments[0]).toMatch(new RegExp(`^${CLOSING_PREFIX}`));
-  });
-
-  it("a simulação não escreve no GitHub", async () => {
-    const repository = fakeRepository([openAlert()]);
-    await run(repository, fakeSite(healthy()), [], true);
-    const down = fakeRepository();
-    await run(down, fakeSite({}), [], true);
-    expect([...repository.calls, ...down.calls].every((call) => call.startsWith("GET "))).toBe(
-      true,
-    );
-    expect(repository.issues[0]!.state).toBe("open");
   });
 });

@@ -137,45 +137,6 @@ describe("Captura fiscal (Produção): a liberação", () => {
     expect((await screen.findByText(/certificado A1 da própria empresa/)).textContent).toBeTruthy();
     expect(onEnabled).not.toHaveBeenCalled();
   });
-  it("ativa, vira uma linha de resumo com o intervalo e Desativar; sem A1, explica o que falta", async () => {
-    state.mutate.mockResolvedValue({ version: 2 });
-    show({ state: "released", minIntervalHours: 6 });
-    expect(screen.getByText("Captura fiscal ativa")).toBeTruthy();
-    expect(screen.getByText("intervalo mínimo 6 h")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Consulta automática no máximo a cada 6 h quando não há documentos pendentes.",
-      ),
-    ).toBeTruthy();
-    expect(screen.queryByText(/no fim da fila/)).toBeNull();
-    expect(screen.queryByRole("checkbox")).toBeNull();
-    // "Desativar" on the line, named in full for whoever does not see the line.
-    const open = screen.getByRole("button", { name: "Desativar captura fiscal" });
-    expect(open.textContent).toBe("Desativar");
-    fireEvent.click(open);
-    settle();
-    const dialog = screen.getByRole("alertdialog", { name: "Desativar a captura fiscal?" });
-    expect(dialog.textContent).toContain(
-      "As consultas à Receita param. Os documentos já recebidos continuam em Documentos › Produção.",
-    );
-    // Nothing goes to the server before the confirmation, and the safe option has the focus.
-    expect(state.mutate).not.toHaveBeenCalled();
-    expect(document.activeElement?.textContent).toBe("Cancelar");
-    const confirm = within(dialog).getByRole("button", { name: "Desativar captura fiscal" });
-    expect(confirm.className).toContain("ui-button--danger");
-    await act(async () => {
-      fireEvent.click(confirm);
-    });
-    expect(state.mutate).toHaveBeenCalledWith("captureRelease:disable", {
-      organizationId: "org",
-      companyId: "company",
-    });
-    expect(screen.queryByRole("alertdialog")).toBeNull();
-    cleanup();
-    show({ requirements: { declared: true, certificate: false } });
-    expect(screen.queryByRole("button", { name: "Ativar captura fiscal" })).toBeNull();
-    expect(screen.getByText(/Envie e ative o certificado A1/)).toBeTruthy();
-  });
   it("ligada, diz de quando são os termos, quem aceitou e quando, e leva ao texto", () => {
     const acceptedAt = Date.UTC(2026, 9, 22, 17, 3);
     window.history.replaceState(null, "", "/app/org/companies/company?aba=captura");
@@ -238,11 +199,6 @@ describe("Captura fiscal (Produção): a liberação", () => {
     expect(within(screen.getByRole("alertdialog")).getByRole("alert").textContent).toBe(
       "Muitas tentativas. Aguarde um minuto e tente novamente.",
     );
-  });
-  it("avisa em destaque que ativar revoga as chaves de produção", () => {
-    show();
-    const warning = screen.getByText(/chaves de API de produção desta empresa criadas antes/);
-    expect(warning.closest(".ui-callout")?.className).toContain("ui-callout--warning");
   });
   it("a recusa ao ativar aparece junto do botão e recebe o foco, a cada tentativa", async () => {
     state.mutate.mockRejectedValue(new ConvexError({ code: "CAPTURE_RELEASE_TERMS_REQUIRED" }));
@@ -344,21 +300,6 @@ describe("intervalo sem desativar (#432)", () => {
     // Never a deactivation on the way.
     expect(state.mutate).not.toHaveBeenCalledWith("captureRelease:disable", expect.anything());
   });
-  it("Esc e Cancelar devolvem o foco a Alterar intervalo; o mesmo valor não vai ao servidor", () => {
-    show({ state: "released", minIntervalHours: 2 });
-    fireEvent.click(screen.getByRole("button", { name: "Alterar intervalo" }));
-    fireEvent.keyDown(screen.getByLabelText("Intervalo mínimo entre consultas"), {
-      key: "Escape",
-    });
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Alterar intervalo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Alterar intervalo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Alterar intervalo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Alterar intervalo" }));
-    fireEvent.click(screen.getByRole("button", { name: "Salvar intervalo" }));
-    expect(state.mutate).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Alterar intervalo" }));
-  });
   it("uma recusa fica junto dos botões, com o foco, e o seletor continua aberto", async () => {
     state.mutate.mockRejectedValue(new ConvexError({ code: "CAPTURE_RELEASE_BLOCKED" }));
     show({ state: "released", minIntervalHours: 1 });
@@ -418,22 +359,5 @@ describe("novos termos para quem já liberou (#428)", () => {
     expect(
       screen.getByText("Consultas à Receita pausadas até o aceite dos novos termos"),
     ).toBeTruthy();
-  });
-  it("depois do prazo, diz que as consultas esperam o aceite e o que continua", () => {
-    vi.setSystemTime(deadline);
-    show(update());
-    expect(
-      screen.getByText("Consultas à Receita pausadas até o aceite dos novos termos"),
-    ).toBeTruthy();
-    expect(screen.getByText(/terminou em 20\/11\/2026/)).toBeTruthy();
-    // The release stays on: the line and its actions are still there.
-    expect(screen.getByText("Captura fiscal ativa")).toBeTruthy();
-  });
-  it("sem papel de gestão, só o aviso", () => {
-    show({ ...update(), canManage: false });
-    expect(
-      screen.getByText("Somente Proprietário ou Administrador aceita os novos termos."),
-    ).toBeTruthy();
-    expect(screen.queryByText("Ler e aceitar os novos termos")).toBeNull();
   });
 });

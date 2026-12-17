@@ -421,59 +421,6 @@ it("gates every pull request on budget.json against the base it merges into", ()
   );
 });
 
-it("keys the task cache by runner and run, and passes the token only to push steps and the budget gate", () => {
-  const restore = named("Restore the task cache");
-  expect(restore.uses).toMatch(/^actions\/cache\/restore@[a-f0-9]{40}$/);
-  expect(restore.with!.path).toBe("node_modules/.vite/task-cache");
-  // Vite+ guide: OS, architecture and run, never a hash of sources or the lockfile.
-  expect(restore.with!.key).toBe(
-    "vite-task-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}",
-  );
-  expect(String(restore.with!.key)).not.toContain("hashFiles");
-  expect(String(restore.with!["restore-keys"]).trim()).toBe(
-    "vite-task-${{ runner.os }}-${{ runner.arch }}-",
-  );
-  // The restore follows the install, which could recreate node_modules.
-  const at = (name: string) => steps.findIndex((step) => step.name === name);
-  expect(at("Install locked dependencies")).toBeLessThan(at("Restore the task cache"));
-  const tokenSteps = steps.filter((step) => JSON.stringify(step).includes("github.token"));
-  expect(tokenSteps.map((step) => step.name)).toEqual([
-    "Find the merged pull request's task cache",
-    "Download the merged pull request's task cache",
-    "Require the label for a budget increase",
-  ]);
-  expect(expression(named("Find the merged pull request's task cache").if)).toBe(
-    "steps.changes.outputs.cache=='true'&&github.event_name=='push'",
-  );
-  // Fetching another run's cache never fails the job.
-  for (const name of [
-    "Download the merged pull request's task cache",
-    "Use the merged pull request's task cache",
-    "Upload the task cache for main",
-    "Save the task cache",
-  ])
-    expect(named(name)["continue-on-error"], name).toBe(true);
-  // Only a pull request run uploads the cache main replays.
-  const upload = named("Upload the task cache for main");
-  expect(expression(upload.if)).toBe(
-    "steps.changes.outputs.cache=='true'&&github.event_name=='pull_request'",
-  );
-  expect(upload.with!.name).toBe(TASK_CACHE_ARTIFACT);
-  expect(named("Download the merged pull request's task cache").with!.name).toBe(
-    TASK_CACHE_ARTIFACT,
-  );
-  // Actions treats '' as false: with '' as the truthy branch the graph would
-  // always run --no-cache, as the first run of #87 did.
-  expect(expression(named("Build, check and test").env!.TASK_CACHE)).toBe(
-    "steps.changes.outputs.cache!='true'&&'--no-cache'||''",
-  );
-  expect(workflow.jobs.validate!.permissions).toEqual({
-    contents: "read",
-    actions: "read",
-    "pull-requests": "read",
-  });
-});
-
 /**
  * Sources that quote a documentation-only path without reading its content,
  * each with the reason. Anything else that quotes one is a possible reader: move

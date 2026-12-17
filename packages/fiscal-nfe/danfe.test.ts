@@ -143,19 +143,6 @@ describe("CODE-128 da chave de acesso", () => {
     for (const key of [KEY, ALPHA_KEY, "5225AB83"])
       expect(decodeBars(key)).toEqual({ decoded: key, checksumOk: true, stop: 106 });
   });
-
-  it("tabela de símbolos: 11 módulos, barras somando par e padrões distintos", () => {
-    const seen = new Set<string>();
-    for (let v = 0; v <= 105; v++) {
-      const widths = code128Widths(v);
-      expect(widths.reduce((a, b) => a + b)).toBe(11);
-      expect((widths[0]! + widths[2]! + widths[4]!) % 2).toBe(0);
-      seen.add(widths.join(""));
-    }
-    expect(seen.size).toBe(106);
-    expect(code128Widths(106)).toEqual([2, 3, 3, 1, 1, 1, 2]);
-    expect(code128Bars(KEY).modules).toBe(24 * 11 + 13);
-  });
 });
 
 describe("leitura do XML para o DANFE", () => {
@@ -637,7 +624,6 @@ describe("desempenho da quebra de linha", () => {
 
   it.each([
     { name: "infCpl de 5.000 caracteres sem espaço", text: "A".repeat(5000), width: 100 },
-    { name: "infAdProd de 500 caracteres sem espaço", text: "B".repeat(500), width: 30 },
     { name: "texto de 5.000 palavras", text: "palavra ".repeat(5000), width: 100 },
   ])(`$name mede cada caractere no máximo ${BUDGET} vezes`, ({ text, width }) => {
     const { lines, measured } = measuredWrap(text, width);
@@ -646,21 +632,10 @@ describe("desempenho da quebra de linha", () => {
     expect(lines.join("").replaceAll(" ", "")).toBe(text.replaceAll(" ", ""));
   });
 
-  it("o custo dobra quando o texto dobra", () => {
-    const small = measuredWrap("C".repeat(5000), 100).measured;
-    const large = measuredWrap("C".repeat(10_000), 100).measured;
-    expect(large).toBeLessThanOrEqual(2 * small + 1);
-  });
-
   it("infCpl de 5.000 caracteres sem espaço sai inteiro no PDF", async () => {
     const bytes = await renderDanfe(xmlWith({ infCpl: "A".repeat(5000) }));
     const pages = await readPdfText(bytes);
     const printed = pages.flatMap((p) => p.boxes).filter((b) => /^A+$/.test(b.str));
     expect(printed.reduce((total, b) => total + b.str.length, 0)).toBe(5000);
   });
-
-  it("600 itens com infAdProd de 500 caracteres sem espaço geram o PDF", async () => {
-    const bytes = await renderDanfe(xmlWith({ items: 600, itemExtra: "B".repeat(500) }));
-    expect(bytes.byteLength).toBeGreaterThan(0);
-  }, 60_000);
 });

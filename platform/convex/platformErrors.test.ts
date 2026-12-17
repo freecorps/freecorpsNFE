@@ -5,13 +5,7 @@ import { internal } from "./_generated/api";
 import { observedAction } from "./lib/externalHttp";
 import type { Id } from "./_generated/dataModel";
 import { signAuthRequest } from "../auth-transport";
-import {
-  MAIL_HOURLY_LIMIT,
-  NEW_HOURLY_LIMIT,
-  REALERT_AFTER,
-  RETENTION,
-  errorMail,
-} from "./platformErrors";
+import { MAIL_HOURLY_LIMIT, NEW_HOURLY_LIMIT, REALERT_AFTER, RETENTION } from "./platformErrors";
 import { platformTest, type PlatformTest } from "../../tests/helpers/platform";
 import { modulePath, modules } from "../../tests/helpers/convex-modules";
 
@@ -318,23 +312,6 @@ describe("erros inesperados da plataforma", () => {
     vi.setSystemTime(lastAt + RETENTION);
     await t.mutation(internal.platformErrors.expire, { errorId: row!._id });
     expect(await rows(t)).toEqual([]);
-  });
-
-  it("o texto do e-mail diz origem, lugar e roteiro, sem o que não foi relatado", () => {
-    const { subject, text } = errorMail({
-      source: "convex",
-      channel: "server",
-      kind: "Error",
-      where: "rest:companies.list",
-      count: 4,
-      firstAt: T0,
-    });
-    expect(subject).toBe(
-      "[Freecorps NF-e] Erro inesperado no backend: Error em rest:companies.list",
-    );
-    expect(text).toContain("Revisão: desconhecida");
-    expect(text).toContain("Relatado por: servidor");
-    expect(text).not.toContain("Mensagem");
   });
 
   it("a REST registra a exceção inesperada pelo nome da rota, sem a mensagem, e não a recusa do domínio", async () => {

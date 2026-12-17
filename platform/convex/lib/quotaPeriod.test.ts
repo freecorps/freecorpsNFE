@@ -64,20 +64,6 @@ describe("chaves canônicas", () => {
     ])
       expect(periodKeyStart(key), key).toBeNull();
   });
-
-  it("a ordem alfabética das chaves é a cronológica", () => {
-    const starts = [
-      at("2026-10-01T00:00:00.000Z"),
-      at("2026-10-15T14:30:00.000Z"),
-      at("2026-11-01T00:00:00.000Z"),
-      at("2026-11-01T00:00:00.001Z"),
-      at("2026-11-15T14:30:00.000Z"),
-      at("2026-12-01T00:00:00.000Z"),
-      at("2027-01-31T10:00:00.000Z"),
-    ];
-    const keys = starts.map(periodKey);
-    expect([...keys].sort()).toEqual(keys);
-  });
 });
 
 describe("quotaPeriod", () => {

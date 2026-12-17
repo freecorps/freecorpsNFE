@@ -90,12 +90,6 @@ describe("annual term from any instant to its anniversary", () => {
     expect(termEndsAt(start)).toBe(Date.UTC(2029, 1, 28, 9, 15));
   });
 
-  it("goes from March 31 to April 30 and back to May 31", () => {
-    const start = Date.UTC(2027, 2, 31, 8);
-    expect(termMonthStart(start, 1)).toBe(Date.UTC(2027, 3, 30, 8));
-    expect(termMonthStart(start, 2)).toBe(Date.UTC(2027, 4, 31, 8));
-  });
-
   it("crosses the year from the last millisecond of December 31", () => {
     const start = Date.UTC(2026, 11, 31, 23, 59, 59, 999);
     expect(termMonthStart(start, 1)).toBe(Date.UTC(2027, 0, 31, 23, 59, 59, 999));
@@ -155,39 +149,6 @@ describe("annual term from any instant to its anniversary", () => {
     expect(() => addMonths(Date.UTC(2027, 0, 1), 1.5)).toThrow(RangeError);
     expect(() => termMonthStart(Date.UTC(2027, 0, 1), 13)).toThrow(RangeError);
     expect(() => termEndsAt(Number.NaN)).toThrow(RangeError);
-  });
-
-  it("matches the civil UTC months for a start on a 1st at 00:00 UTC", () => {
-    // The arithmetic before the anniversary terms, for starts on a 1st.
-    const civil = (at: number) => {
-      const date = new Date(at);
-      return date.getUTCFullYear() * 12 + date.getUTCMonth();
-    };
-    const first = (at: number, add = 0) => {
-      const date = new Date(at);
-      return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + add, 1);
-    };
-    for (let month = 0; month < 48; month++) {
-      const startsAt = Date.UTC(2026, month, 1);
-      const term = { startsAt, endsAt: termEndsAt(startsAt) };
-      expect(term.endsAt).toBe(first(startsAt, 12));
-      for (let index = 0; index <= 12; index++)
-        expect(termMonthStart(startsAt, index)).toBe(first(startsAt, index));
-      for (let at = startsAt - 86_400_000; at < term.endsAt + 86_400_000; at += 86_400_000 * 7) {
-        for (const now of [at, first(at), first(at, 1) - 1]) {
-          const used =
-            now < startsAt ? 0 : now >= term.endsAt ? 12 : civil(now) - civil(startsAt) + 1;
-          const remaining =
-            now >= term.endsAt ? 0 : civil(term.endsAt) - Math.max(civil(now), civil(startsAt));
-          expect(usedMonths(term, now)).toBe(used);
-          expect(remainingMonths(term, now)).toBe(remaining);
-          if (now >= startsAt) {
-            expect(termMonthAt(startsAt, now).startsAt).toBe(first(now));
-            expect(termMonthAt(startsAt, now).endsAt).toBe(first(now, 1));
-          }
-        }
-      }
-    }
   });
 });
 

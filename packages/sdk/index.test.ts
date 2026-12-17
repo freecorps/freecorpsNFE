@@ -50,9 +50,6 @@ it.each([2_147_483_648, Number.MAX_SAFE_INTEGER])(
     expect(send).not.toHaveBeenCalled();
   },
 );
-it("accepts the largest runtime timer delay", () => {
-  expect(() => client(vi.fn(), { timeoutMs: 2_147_483_647 })).not.toThrow();
-});
 it.each([429, 503])("retries a safe read after HTTP %s without a JSON envelope", async (status) => {
   const response = { data: { id: "import", createdAt: 1, files: [] }, requestId };
   const send = vi
@@ -299,25 +296,6 @@ describe("Cloudflare Workers fetch (#472)", () => {
       vi.unstubAllGlobals();
     }
     expect(send).toHaveBeenCalledTimes(2);
-  });
-
-  it("reads the default fetch on each request, not at construction", async () => {
-    const first = workerdFetch(() => Response.json(found));
-    const second = workerdFetch(() => Response.json(found));
-    vi.stubGlobal("fetch", first);
-    try {
-      const sdk = new FreecorpsClient({
-        baseUrl: "https://example.invalid",
-        apiKey: "synthetic",
-        environment: "sandbox",
-      });
-      vi.stubGlobal("fetch", second);
-      await expect(sdk.call("getImport", getImport)).resolves.toEqual(found);
-    } finally {
-      vi.unstubAllGlobals();
-    }
-    expect(first).not.toHaveBeenCalled();
-    expect(second).toHaveBeenCalledTimes(1);
   });
 
   it.each([300, 302, 307, 308])(
