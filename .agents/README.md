@@ -77,6 +77,11 @@ invocação do dev, vai até o deploy. Consulte
 Em 15/12/2026, a inclusão de [orchestrate](skills/orchestrate/SKILL.md)
 levou o catálogo a 110 skills.
 
+Em 17/12/2026, [verify-operations-formal](skills/verify-operations-formal/SKILL.md)
+levou o catálogo a 111. É o roteiro gerado por `create-formal-verification-skill`
+para o ciclo da operação: um modelo TLA+ verificado com TLC, as configurações
+de quebra e o vínculo com as funções do protocolo (#840).
+
 Os diretórios vindos do projeto de origem preservam seu conteúdo e arquivos de apoio,
 salvo as adaptações documentadas; as importações seguintes seguem o fluxo local.
 Consulte [origem e adaptações](skills/EXTERNAS.md) antes de aplicar as convenções
@@ -243,7 +248,7 @@ quando quiser explorar essa direção. Para a direção inferida do pedido, use
 - [ui-review](skills/ui-review/SKILL.md)
 - [write-swift](skills/write-swift/SKILL.md)
 
-## Diagnóstico, planejamento, escrita e PRs — 47 skills
+## Diagnóstico, planejamento, escrita e PRs — 48 skills
 
 - [arena](skills/arena/SKILL.md)
 - [babysit-pr](skills/babysit-pr/SKILL.md)
@@ -288,6 +293,7 @@ quando quiser explorar essa direção. Para a direção inferida do pedido, use
 - [typescript-best-practices](skills/typescript-best-practices/SKILL.md)
 - [unslop](skills/unslop/SKILL.md)
 - [verify-console](skills/verify-console/SKILL.md)
+- [verify-operations-formal](skills/verify-operations-formal/SKILL.md)
 - [wait-what](skills/wait-what/SKILL.md)
 - [why](skills/why/SKILL.md)
 - [wizard](skills/wizard/SKILL.md)
