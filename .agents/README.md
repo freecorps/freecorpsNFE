@@ -248,7 +248,7 @@ quando quiser explorar essa direção. Para a direção inferida do pedido, use
 - [ui-review](skills/ui-review/SKILL.md)
 - [write-swift](skills/write-swift/SKILL.md)
 
-## Diagnóstico, planejamento, escrita e PRs — 47 skills
+## Diagnóstico, planejamento, escrita e PRs — 48 skills
 
 - [arena](skills/arena/SKILL.md)
 - [babysit-pr](skills/babysit-pr/SKILL.md)

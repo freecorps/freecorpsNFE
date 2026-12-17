@@ -70,7 +70,10 @@ Dentro dos limites e das hipóteses:
   resposta que a resolva (timeout, queda do worker, lease vencida, pausa),
   nenhum claim roda o executor; só a reconciliação. A obrigação é registrada
   num histórico próprio do modelo, independente do `uncertain` do código, e a
-  ausência observada pelo reconciliador não a encerra.
+  ausência observada pelo reconciliador não a encerra. Um `transient`
+  registrado não cria a obrigação: no genérico ele prova a ausência; na
+  emissão (429, 5xx), que não prova, o executor volta e a proteção é
+  `NoResendWithoutConsult`.
 - **`NoResendWithoutConsult`** (emissão): com uma submissão já registrada, a
   tentativa só marca e envia de novo depois de a consulta da DPS, na mesma
   tentativa, responder "não encontrada".
@@ -129,7 +132,7 @@ consulta mantendo a deduplicação e confere a regra da consulta em si.
 | --- | --- |
 | `Claim` | `operations.claim`, `operations.dispatch`, `schedule` e o início de `operationWorker.run` |
 | `BeginEffect` | `operations.beginEffect` |
-| `Act`, `Send`, `Respond` | a action do executor ou do reconciliador chamada por `operationWorker.run`; na emissão, `issuanceWorker.runIssue` e `reconcileIssue` |
+| `Act`, `Send`, `Respond` | a action do executor ou do reconciliador chamada por `operationWorker.run`; na emissão, `issuanceWorker.runIssue` e `reconcileIssue`, com `issuanceProcessing.prepareIssue` (submissões) e `consultByDps`/`fiscalAbsence` de `packages/fiscal-nfse` (consulta) |
 | `MarkSubmitted` | `issuanceProcessing.markSubmitted` |
 | `MarkEffect` | `markEffectSent`, chamado por `certificateUse.complete` |
 | `Land` | a fonte externa aplicando a requisição |

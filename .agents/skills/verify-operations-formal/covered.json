@@ -129,6 +129,24 @@
     },
     {
       "file": "platform/convex/issuanceProcessing.ts",
+      "name": "prepareIssue",
+      "actions": ["Act"],
+      "sha256": "cf7075bbfb8709a3dbeaab197213029bef693e9764c96c7cfceafb36decfd736"
+    },
+    {
+      "file": "packages/fiscal-nfse/src/nacional.ts",
+      "name": "consultByDps",
+      "actions": ["Act"],
+      "sha256": "23aaaa4cc22b019eb5c1c91387cf183ca1773558636856e3f383155848bddfd1"
+    },
+    {
+      "file": "packages/fiscal-nfse/src/nacional.ts",
+      "name": "fiscalAbsence",
+      "actions": ["Act"],
+      "sha256": "fa110511f3166b5267531c9387a2ef7dc3c9bb9cc07832193c455a36d4aa3e77"
+    },
+    {
+      "file": "platform/convex/issuanceProcessing.ts",
       "name": "markSubmitted",
       "actions": ["MarkSubmitted"],
       "sha256": "5b2ba88b750ba5c05d32441e2b9d4a2a75a722bc266140f504cbf7a4eef8ddb3"

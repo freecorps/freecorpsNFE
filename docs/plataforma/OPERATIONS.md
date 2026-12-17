@@ -90,7 +90,7 @@ stateDiagram-v2
     queued --> retry_wait: recuperação de job perdido
     running --> succeeded: resposta, checkpoint e publicação
     running --> failed: recusa definitiva
-    running --> retry_wait: falha transitória ou lease perdida antes de calling
+    running --> retry_wait: falha transitória ou lease perdida antes de calling, sem incerteza anterior
     running --> reconciling: efeito incerto, ausência observada ou lease perdida em calling
     running --> paused: orçamento esgotado, sem reconciliador, abandono ou pausa
     paused --> retry_wait: retomada sem incerteza
@@ -490,9 +490,12 @@ percorre com o TLC todas as ordens de claim, envio, chegada tardia da
 requisição, resposta, lease vencida, recuperação, pausa e retomada, com dois
 workers, uma operação, 2 tentativas (4 numa configuração) e 3 recuperações.
 Nesses limites, a fonte recebe no máximo um efeito por operação, o executor
-nunca volta depois que uma tentativa saiu de `calling` sem resposta que a
-resolva, `succeeded` só existe com o efeito aplicado e `succeeded` e `failed`
-são finais. Sem a regra de que lease perdida em `calling` vai a
+nunca volta depois que uma tentativa saiu de `calling` sem resposta
+registrada (timeout, queda do worker, lease vencida, pausa, `uncertain` ou
+ausência observada), `succeeded` só existe com o efeito aplicado e
+`succeeded` e `failed` são finais. Uma falha transitória registrada volta ao
+executor; na emissão, onde ela não prova ausência, a proteção é a consulta
+antes do reenvio. Sem a regra de que lease perdida em `calling` vai a
 reconciliação, o TLC acha a duplicação: a requisição chega depois da lease
 vencida, a recuperação volta a `retry_wait` e outro worker reenvia. A mesma
 quebra no código reprova `operations.test.ts` e `operationInterleaving.test.ts`.
