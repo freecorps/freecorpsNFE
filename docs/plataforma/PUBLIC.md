@@ -520,6 +520,15 @@ corre ou se desenha desliza sob um recorte fixo (`run` em
 `vector-effect: non-scaling-stroke`, que recalcula o layout a cada quadro,
 pela variável `--hair`, um pixel de tela em unidades da figura, que o script
 da landing mede ao redimensionar.
+A troca de estação só mexe na estação que sai, na que entra e no trilho: a
+contagem de estações alcançadas (`--reached`) fica no trilho, porque gravada
+na seção, como propriedade herdada, recalculava o estilo de todas as peças das
+figuras (#751). Com o pipeline fixado, a grade de documentos, logo depois da
+caminhada, é desenhada por um quadro no ocioso depois do carregamento
+(`.documents.is-drawing`) e volta a ser pulada: o navegador guarda o estilo e
+o layout dela, e a página não a pinta a cada quadro da caminhada. Sem isso, o
+fim da caminhada estilizava e diagramava a grade inteira pela primeira vez
+num quadro só da rolagem.
 Antes do shader, o hero mostra `public/landing/hero-field.png`, o
 primeiro quadro do mesmo shader. A figura do hero roda três ciclos de 7 s
 (um no celular e em tela de toque) e para no último quadro. Animações de figura pausam fora da tela e as

@@ -214,6 +214,7 @@ function pipeline() {
   if (!section) return;
   const stations = [...section.querySelectorAll<HTMLElement>(".station")];
   const stops = [...section.querySelectorAll<HTMLButtonElement>("[data-station]")];
+  const railList = section.querySelector<HTMLElement>(".pipeline-rail");
   const rail = [...section.querySelectorAll<HTMLElement>(".pipeline-rail li")];
   // Mirrors the condition that pins the section in below.css.
   const pinned = window.matchMedia(
@@ -248,20 +249,33 @@ function pipeline() {
     return end ? stations.length - 1 : nearest;
   };
   let current = -1;
+  // The station that just lit up, whose figure restarts on the next update.
+  let restart = -1;
   const update = () => {
     let next: number;
     if (walks()) {
       const at = progress();
       next = moves.filter((move) => at >= move).length;
     } else next = swiped();
+    // A frame after the change and after this frame's geometry read (#751).
+    // Read at the change, the animations would restyle the figure that just
+    // left inside this callback; restarted before the read, they would make
+    // the read restyle. A station already leaving is not restarted.
+    if (restart >= 0) {
+      const figure = restart === next ? stations[restart]?.querySelector("svg.iso") : null;
+      if (figure) restartLoops(figure);
+      restart = -1;
+    }
     if (next === current) return;
     current = next;
-    section.style.setProperty("--reached", String(current));
+    // On the rail, the only reader. A custom property inherits, so set on the
+    // section it would restyle every part of every figure (#751).
+    railList?.style.setProperty("--reached", String(current));
     stations.forEach((station, i) => {
       const on = i === current;
       if (on && !station.classList.contains("is-current")) {
-        const figure = station.querySelector("svg.iso");
-        if (figure) restartLoops(figure);
+        restart = i;
+        schedule();
       }
       station.classList.toggle("is-current", on);
     });
@@ -292,8 +306,33 @@ function pipeline() {
   window.addEventListener("scroll", () => near && schedule(), { passive: true });
   track?.addEventListener("scroll", schedule, { passive: true });
   window.addEventListener("resize", schedule);
-  pinned.addEventListener("change", schedule);
+  pinned.addEventListener("change", () => {
+    schedule();
+    drawAhead();
+  });
   update();
+  // The walk ends right on the documents grid. Skipped until then
+  // (content-visibility in below.css), the grid would style and lay out all
+  // its figures for the first time in one frame of the scroll, 130 to 220 ms
+  // with CPU 4x (#751). Pinned, it is drawn for one frame while the page is
+  // idle and then skipped again: the browser keeps its style and layout, and
+  // the page does not paint it on every frame of the walk.
+  const documents = root!.querySelector<HTMLElement>(".documents");
+  let drawn = false;
+  function drawAhead() {
+    if (!documents || drawn || !walks()) return;
+    drawn = true;
+    const draw = () => {
+      documents.classList.add("is-drawing");
+      // The first frame draws it, the next one lets it be skipped again.
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => documents.classList.remove("is-drawing")),
+      );
+    };
+    if ("requestIdleCallback" in window) window.requestIdleCallback(draw, { timeout: 2500 });
+    else setTimeout(draw, 1200);
+  }
+  drawAhead();
   for (const stop of stops)
     stop.addEventListener("click", () => {
       if (!walks()) {
