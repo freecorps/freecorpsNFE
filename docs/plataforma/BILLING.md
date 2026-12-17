@@ -1301,7 +1301,7 @@ Eventos assinados: `checkout.session.completed`, `checkout.session.expired`,
   códigos, valores e datas. Não devolve id de Customer, assinatura, fatura,
   cobrança, sessão ou evento nem URL de pagamento, então a saída pode ir para
   um comentário de issue. É a leitura da produção por consulta, não por
-  tabela, usada na compra real da
+  tabela, disponível para acompanhar a primeira contratação real após a
   [#653](https://github.com/freecorps/freecorpsNFE/issues/653).
 - `billing:failedEvents` lista os 100 eventos `failed` mais recentes, com
   tipo, organização, motivo (`error`) e tentativas. Os de uma organização
@@ -1447,6 +1447,11 @@ mesmo expurgo de `purgePlanRecords`.
 
 ## O que está provado e o que não está
 
+Para a [#653](https://github.com/freecorps/freecorpsNFE/issues/653), o
+mantenedor aceitou os [fluxos no sandbox e a conferência das configurações](#recuperação-da-renovação-mensal-no-sandbox-653)
+em 16/12/2026. Esse critério substitui a compra de teste em produção.
+A primeira contratação legítima ainda precisa ser observada em operação.
+
 Provado nos testes de cobrança de `platform/convex/` e em
 `apps/console/src/billing/plans-billing.test.tsx`, com API do Stripe simulada por
 `fetch` e eventos sintéticos assinados. Em `platform/convex/billing.test.ts`
@@ -1564,7 +1569,11 @@ cobrança e o fim do plano no horário de Brasília, sem "dia 1".
 ### Recuperação da renovação mensal no sandbox (#653)
 
 Em 16/12/2026, o Checkout do Essencial mensal na validação passou pelo
-desafio 3DS de teste. O portal trocou o cartão padrão do cliente e da
+desafio 3DS de teste. O Convex processou `checkout.session.completed`,
+`customer.subscription.created` e `invoice.paid`. A concessão ficou
+`applied` e o painel mostrou o Essencial vigente. O aviso de conferência
+que persistia depois do retorno foi corrigido na #871.
+O portal trocou o cartão padrão do cliente e da
 assinatura. O estorno integral dos R$ 50 simulados gerou `charge.refunded`
 com `REFUND_FULL` para revisão e manteve o plano em vigor.
 
@@ -1602,9 +1611,45 @@ segredos temporários. Na produção, a chave do deployment recebeu
 `404 resource_missing` ao consultar e pedir o cancelamento de um identificador
 fictício. Nenhuma assinatura real foi alterada.
 
-O Stripe gerou links de recibo. O cliente do Checkout usou um endereço
-sintético sem entrega e o do relógio não tinha e-mail. A prova não comprova
-recebimento, idioma ou conteúdo das mensagens nem a operação em produção.
+#### E-mails e recuperação pelo link
+
+Em outro cliente do sandbox, criado diretamente pela API com
+`preferred_locales[0]=pt-BR`, o mantenedor recebeu o aviso automático
+do Stripe em português após a segunda recusa. A mensagem informou o
+valor de R$ 50,00 e ofereceu a atualização do cartão.
+Pelo link, a troca pagou a mesma fatura, zerou o saldo e deixou a assinatura
+ativa, sem nova tentativa agendada. Esse ensaio foi separado da prova de
+concessão no Convex.
+
+Os primeiros recibos chegaram em inglês. Com a preferência que a #872
+passou a enviar para novos clientes, o mantenedor confirmou em português
+os e-mails de pagamento e reembolso enviados **manualmente** pelo painel.
+As páginas e os PDFs também mostraram português e valores em reais,
+inclusive com o navegador em inglês. O [envio automático dos recibos](https://docs.stripe.com/receipts#test-receipts)
+e o e-mail de confirmação de 3DS ficaram fora da prova. Ao fim, removemos
+o relógio de teste e os recursos vinculados.
+
+#### Configuração conferida e limites
+
+- Em 16/12, os seis preços e o portal padrão passaram nas mesmas verificações
+  nos dois ambientes. O portal permite cartão e faturas, sem cancelar nem
+  trocar de plano. Os endpoints foram conferidos com os mesmos 11 eventos
+  durante a preparação de cada ambiente. A chave da aplicação em produção
+  não lê endpoints, por isso a conferência final reutilizou o resultado
+  anterior para esse item.
+- No painel de produção, o mantenedor conferiu oito novas tentativas em
+  três semanas e cancelamento ao esgotá-las. No sandbox observamos as
+  oito novas tentativas e o cancelamento. A política de e-mails prevê
+  recibo, reembolso, falha com link para atualizar o cartão e confirmação
+  quando exigida, sem lembrete mensal. Domínio, contatos de suporte e
+  entrega em produção não foram validados pelo teste de idioma.
+- A validação usou `32b5ff21` e a produção chegou a `2dd4913d`.
+  As regras de `billingCore.ts` e `billingStripe.ts` coincidem nessas revisões.
+  A única diferença em `billing.ts` é o idioma dos novos clientes.
+  Não houve compra real, disputa real ou teste anual novo na #653. A política
+  de disputa foi exercitada com eventos simulados. Na primeira venda
+  legítima, conferir a fatura no Stripe, a concessão e os eventos por
+  `operatorSummary:billingOrganization`, o plano no console e o recibo.
 
 ### Prova do mensal no Stripe de teste (#668)
 
