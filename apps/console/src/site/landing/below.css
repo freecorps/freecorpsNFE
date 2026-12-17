@@ -933,6 +933,11 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 900px;
 }
+/* Under the pinned pipeline, client.ts draws the documents for one frame while
+   the page is idle, ahead of the walk's end (#751). */
+.documents.is-drawing {
+  content-visibility: visible;
+}
 /* On a phone every section is two to three times taller than 900px, so the
    page grew by thousands of pixels while it was drawn and the footer anchors
    stopped short of their titles (#705). These are the content heights at

@@ -1085,6 +1085,19 @@ describe("distribuição pública estática", () => {
     );
   });
 
+  it("só o trilho lê --reached", () => {
+    // client.ts sets --reached on the rail alone: set on the section, the inherited property
+    // restyled every part of every figure at each station change (#751). A reader outside the
+    // rail would silently get the default.
+    const css = readFileSync("apps/console/src/site/landing/below.css", "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    const readers = [...css.matchAll(/([^{}]+)\{[^}]*var\(--reached/g)].map((m) => m[1]!.trim());
+    expect(readers.length).toBeGreaterThan(0);
+    for (const selector of readers) expect(selector).toMatch(/^\.pipeline-rail\b/);
+  });
+
   it("mantém no trilho o nome de cada estação e acende a estação pela rolagem lateral no celular", () => {
     const doc = parse(landing());
     const stations = Array.from(doc.querySelectorAll(".station .station-name"), (name) =>
