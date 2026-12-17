@@ -7,6 +7,7 @@ import { once } from "node:events";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fail } from "./exec.mjs";
+import { readOperation } from "./operation.mjs";
 import { spawnOwnedProcess } from "./owned-process.mjs";
 import { bunExecutable } from "./paths.mjs";
 import { readProcessIdentity, stopRecordedProcesses } from "./process-identity.mjs";
@@ -17,12 +18,27 @@ export const OWNED_INSTALL_ENV = "FNFE_WORKTREE_OWNED_INSTALL";
 const recordPath = (paths) => join(paths.convexDir, "worktree-install.json");
 
 /**
+ * A operação que instala neste worktree e com que uma instalação de fora
+ * correria junto; `null` quando ela pode seguir. Dono morto deixa o lock para
+ * o cleanup; identidade ilegível conta como viva.
+ */
+export function competingInstall(paths, env = process.env) {
+  if (env[OWNED_INSTALL_ENV]) return null;
+  const operation = readOperation(paths);
+  if (!["install", "setup"].includes(operation.command)) return null;
+  return operation.state === "interrupted" ? null : operation.command;
+}
+
+/**
  * Roda `bun install --frozen-lockfile` e registra o filho. Se o T3 matar este
  * processo no meio, o filho pode sobreviver (no Windows, matar o pai não mata
  * a árvore); o registro deixa `worktree:cleanup` pará-lo antes de liberar o lock.
  */
-export async function installDependencies(paths, { args = ["install", "--frozen-lockfile"] } = {}) {
-  const child = spawnOwnedProcess(bunExecutable, args, {
+export async function installDependencies(
+  paths,
+  { command = bunExecutable, args = ["install", "--frozen-lockfile"] } = {},
+) {
+  const child = spawnOwnedProcess(command, args, {
     cwd: paths.root,
     env: { ...process.env, [OWNED_INSTALL_ENV]: "1" },
     stdio: "inherit",

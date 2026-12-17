@@ -48,9 +48,10 @@ embaixo):
 ![Termos de uso, Claro, 320 px](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/647/termos-light-320.png)
 ![Termos de uso, Escuro, 320 px](https://raw.githubusercontent.com/freecorps/freecorpsNFE/dca2026b9079af7e5a6692bb8714d02279fc55f2/docs/v1.0/evidence/647/termos-dark-320.png)
 
-Os nove pares acima estão versionados nesta pasta, montados a partir dos
-recortes. Os 52 recortes individuais (26 por rodada) ficaram fora do Git, em
-`.ci-results/647/`; [media.sha256](media.sha256) tem o hash de cada um. O
+Os nove pares acima, montados a partir dos recortes, estão no commit
+`dca2026b`. Os 52 recortes individuais (26 por rodada) ficaram fora do Git, em
+`.ci-results/647/`; [media.sha256](media.sha256) tem o hash de cada recorte e
+de cada par. O
 [result.json](result.json) desta pasta junta os `report.json` das duas rodadas.
 
 ## Não comprovado

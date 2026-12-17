@@ -174,7 +174,9 @@ existem"). Regras para agentes:
 - **Dependências.** O T3 roda `bun run worktree install` ao criar o worktree
   (prova: `scripts/repo/commands.test.ts` › "T3 só instala ao criar o worktree
   e encerra a thread sem concluir nem excluir worktrees"). Enquanto ela ou um
-  setup instalam, o `preinstall` recusa `bun install` e `vp install` manuais;
+  setup instalam, o `preinstall` recusa `bun install` e `vp install` manuais
+  (prova: `scripts/worktree/worktree-readiness.test.ts` › "preinstall recusa
+  instalação de fora durante install ou setup e deixa passar a marcada");
   aguarde. Para reinstalar num worktree, rode o mesmo comando.
 - **Dev local.** `bun run dev` roda só em worktree, aguarda a instalação e
   prepara o Convex local na primeira vez. Código, testes e build não precisam

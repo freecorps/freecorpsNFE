@@ -65,7 +65,7 @@ mudança de código para este item.
 
 ## Arquivos
 
-- Capturas versionadas: `chaves-cores-forcadas-antes.png`,
+- Capturas no commit `dca2026b`: `chaves-cores-forcadas-antes.png`,
   `chaves-cores-forcadas-depois.png` e `criar-organizacao-sem-aceite.png`.
 - `media.sha256`: hash das dez capturas do conjunto (`antes/` e `depois/`),
   incluindo as de esquema claro, sem cores forçadas e da reforma.

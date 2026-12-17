@@ -25,6 +25,11 @@ import {
 } from "../lib/worktree/readiness.mjs";
 import { cleanup, dev } from "../lib/worktree/session.mjs";
 import { spawnOwnedProcess } from "../lib/worktree/owned-process.mjs";
+import {
+  competingInstall,
+  installDependencies,
+  OWNED_INSTALL_ENV,
+} from "../lib/worktree/install.mjs";
 import { releasePort } from "../lib/worktree/registry.mjs";
 import { reapDeletedWorktrees } from "../lib/worktree/orphans.mjs";
 import { stopWorktreeBackends, waitForBackend } from "../lib/worktree/convex-local.mjs";
@@ -239,6 +244,47 @@ it("cleanup para o bun install que sobreviveu à instalação interrompida", asy
   expect(processIsRunning(pid)).toBe(false);
   expect(readOperation(paths).state).toBe("idle");
   expect(existsSync(join(paths.convexDir, "worktree-install.json"))).toBe(false);
+}, 30000);
+
+it("preinstall recusa instalação de fora durante install ou setup e deixa passar a marcada", async () => {
+  const paths = fixture();
+  expect(competingInstall(paths)).toBeNull();
+  const marked = { [OWNED_INSTALL_ENV]: "1" };
+  for (const command of ["install", "setup"]) {
+    const owner = operationChild(paths.root, command);
+    await entered(owner);
+    expect(competingInstall(paths, {})).toBe(command);
+    expect(competingInstall(paths, marked)).toBeNull();
+    owner.child.stdin!.write("finish");
+    await owner.exited;
+  }
+  // Dev rodando não instala; dono morto fica para o cleanup.
+  const dev = operationChild(paths.root, "dev");
+  await entered(dev);
+  expect(competingInstall(paths, {})).toBeNull();
+  dev.child.stdin!.write("finish");
+  await dev.exited;
+  const dead = operationChild(paths.root, "install");
+  await entered(dead);
+  dead.child.kill("SIGKILL");
+  await dead.exited;
+  expect(competingInstall(paths, {})).toBeNull();
+}, 60000);
+
+it("installDependencies marca o filho, registra-o enquanto roda e apaga o registro na falha", async () => {
+  const paths = fixture();
+  const record = join(paths.convexDir, "worktree-install.json");
+  // Sai com 3 só se recebeu a marca e viu o próprio registro gravado.
+  const script = `const fs = require("fs");
+    const timer = setInterval(() => {
+      if (!fs.existsSync(process.argv[1])) return;
+      clearInterval(timer);
+      process.exit(process.env.${OWNED_INSTALL_ENV} === "1" ? 3 : 2);
+    }, 10);`;
+  await expect(
+    installDependencies(paths, { command: process.execPath, args: ["-e", script, record] }),
+  ).rejects.toThrow("código 3");
+  expect(existsSync(record)).toBe(false);
 }, 30000);
 
 it("timeout do observador preserva dono, lock e recibo", async () => {

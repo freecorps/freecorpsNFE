@@ -158,12 +158,14 @@ revisão (cerca de 10 MiB) que o repositório público tinha acumulado desde
 03/11. Nenhum recibo exigido, teste ou `deploy/platform-release.json` os
 citava. O histórico público é a guarda deles: o README de cada diretório
 aponta para o commit `dca2026b`, que ainda os contém, e `media.sha256`
-confere qualquer cópia. Fora do repositório público, a mídia do inventário
-de 20/10 continua no arquivo privado.
+confere qualquer cópia. A única sem README,
+`764/sandbox-ativo-1440.png`, tem SHA-256
+`13aa881b789aef8b534290e7b25c911360bccf25ea12ea6d5ce10eee2f50a3d4`.
 
 A remoção da árvore reduz o checkout; o histórico continua com os blobs e
-os commits antigos continuam íntegros. O repositório público começa
-sem esse histórico, que fica no arquivo privado (decisão 6 do
+os commits antigos continuam íntegros. A mídia do inventário de 20/10,
+anterior à publicação, nunca entrou no histórico público: fica no arquivo
+privado (decisão 6 do
 [registro de 26–29/10](EVIDENCE.md#decisões-do-mantenedor-de-2629102026)). Enquanto isso, quem precisa de um clone
 menor pode usar `git clone --filter=blob:limit=512k` e baixar os blobs sob
 demanda.
