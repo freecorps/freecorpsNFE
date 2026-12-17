@@ -247,9 +247,20 @@
   height: 8px;
   border-radius: 999px;
   background: var(--glow-hi);
-  box-shadow:
-    0 0 0 3px rgba(212, 243, 110, 0.18),
-    0 0 12px var(--glow);
+  box-shadow: 0 0 12px var(--glow);
+}
+/* The 3px halo around the dot, a layer of its own so the pulse grows and fades
+   it by transform and opacity. A pulsing box-shadow ran on the main thread on
+   every frame of the page, on screen or not (#884). */
+.reform-now::before {
+  content: "";
+  position: absolute;
+  left: -6.5px;
+  bottom: -7px;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: rgba(212, 243, 110, 0.18);
 }
 .reform-now-label {
   position: absolute;
@@ -421,7 +432,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .reform-now::after {
+  .reform-now::before {
     animation: reform-pulse 2.4s var(--ease-out) infinite;
   }
 }
@@ -440,17 +451,11 @@
     opacity: 0;
   }
 }
+/* From the 3px halo to a 7px one, fading out: 22px across instead of 14px. */
 @keyframes reform-pulse {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 3px rgba(212, 243, 110, 0.18),
-      0 0 12px var(--glow);
-  }
   50% {
-    box-shadow:
-      0 0 0 7px rgba(212, 243, 110, 0),
-      0 0 18px var(--glow);
+    transform: scale(1.5714);
+    opacity: 0;
   }
 }
 
