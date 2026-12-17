@@ -6,7 +6,7 @@ import { repoRoot } from "../lib/repo-root.mjs";
 
 /**
  * Os scripts ficam em scripts/<domínio>/, com o teste ao lado; os helpers
- * compartilhados, em scripts/lib/. Seis arquivos ficam na raiz de scripts/
+ * compartilhados, em scripts/lib/. Quatro arquivos ficam na raiz de scripts/
  * porque outro checkout ou um texto público os chama pelo caminho.
  */
 const rootFiles: Record<string, string> = {
@@ -17,9 +17,6 @@ const rootFiles: Record<string, string> = {
   "contribution-terms.mjs":
     "o workflow pull_request_target faz checkout da base da PR e roda o script pelo caminho",
   "contribution-terms.test.ts": "par de contribution-terms.mjs",
-  "sync-claude-skills.mjs":
-    "o caminho está gravado nos atalhos gerados de .claude/skills e marca quais são dele",
-  "sync-claude-skills.test.ts": "par de sync-claude-skills.mjs",
 };
 
 /**

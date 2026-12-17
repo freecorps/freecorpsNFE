@@ -565,8 +565,8 @@ export default defineConfig({
     ],
   },
   fmt: {
-    // Código gerado e skills importadas preservam a formatação de origem; os atalhos de
-    // .claude/skills copiam o frontmatter delas byte a byte (scripts/sync-claude-skills.mjs).
+    // Código gerado e skills importadas preservam a formatação de origem; .claude/skills é
+    // um symlink para .agents/skills.
     // Os termos arquivados são os bytes que alguém aceitou, identificados por SHA-256: o
     // formatador não os toca.
     ignorePatterns: [

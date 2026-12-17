@@ -114,19 +114,14 @@ pergunta apenas por decisões ainda abertas. Consulte a
 [adaptação local do workflow](skills/EXTERNAS.md#adaptação-local-do-workflow-em-21102026).
 
 O Claude Code só encontra skills em `.claude/skills/<nome>/SKILL.md`. Por isso,
-cada skill tem ali um atalho gerado, com o frontmatter original copiado e a
-instrução de ler `.agents/skills/<nome>/SKILL.md`. São arquivos comuns, e não
-symlinks, porque um checkout com `core.symlinks=false` no Windows transforma
-symlinks em arquivos de uma linha. Depois de criar, remover ou renomear uma
-skill, mudar o frontmatter de uma existente ou rodar `skills add`, execute
-`node scripts/sync-claude-skills.mjs`. Ele apaga só os atalhos que gerou e os
-symlinks antigos; outra pasta em `.claude/skills` aparece como sobra. O teste
-`scripts/sync-claude-skills.test.ts` reprova atalho ausente, desatualizado ou
-sem skill correspondente.
-
-No Windows, `skills add` e `skills update` criam junctions em
-`.claude/skills` no lugar dos atalhos; o `sync-claude-skills` as troca pelos
-atalhos gerados. As versões atuais do instalador também regravam o
+`.claude/skills` é um symlink versionado para `../.agents/skills`, como no
+T3 Code, e as skills existem num lugar só. No Windows o checkout precisa de
+`core.symlinks=true` e do Modo de desenvolvedor (ou de um terminal de
+administrador); sem isso o Git grava `.claude/skills` como um arquivo de uma
+linha e o Claude Code deixa de ver as skills. Depois de `skills add`
+ou `skills update`, confira no `git status` que `.claude/skills` continua
+sendo o symlink, e não uma pasta com junctions; o teste
+`scripts/repo/claude-skills.test.ts` reprova a troca. As versões atuais do instalador também regravam o
 `skills-lock.json` inteiro, com hashes recalculados para todas as entradas.
 Mantenha só as entradas das skills instaladas ou atualizadas e confira o diff
 do lock antes do commit.
