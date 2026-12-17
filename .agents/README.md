@@ -82,10 +82,23 @@ levou o catálogo a 111. É o roteiro gerado por `create-formal-verification-ski
 para o ciclo da operação: um modelo TLA+ verificado com TLC, as configurações
 de quebra e o vínculo com as funções do protocolo (#840).
 
+Em 17/12/2026, as skills de entrega foram redefinidas a partir do
+[tstack](https://github.com/t3dotgg/tstack), de Theo Browne: `full-send`,
+`full-stop`, `council`, `file-pr` e `babysit-pr` seguem a estrutura de lá,
+adaptadas ao projeto, e cinco novas levaram o catálogo a 116: `sol-loop`,
+`takeover`, `modernize`, `catch-up` e `leaving-pr-comments`. O `full-send`
+deixou de perguntar o modo de revisão: a régua do `full-stop` escolhe entre a
+leitura própria e o `sol-loop`. Consulte
+[essa redefinição](skills/EXTERNAS.md#redefinição-pelo-tstack-em-17122026).
+
+Na mesma data saíram 17 skills que quase não foram usadas nas sessões do
+projeto, levando o catálogo a 99. Consulte
+[essa remoção](skills/EXTERNAS.md#remoção-por-pouco-uso-em-17122026).
+
 Os diretórios vindos do projeto de origem preservam seu conteúdo e arquivos de apoio,
 salvo as adaptações documentadas; as importações seguintes seguem o fluxo local.
 Consulte [origem e adaptações](skills/EXTERNAS.md) antes de aplicar as convenções
-importadas. O `skills-lock.json` na raiz registra as 62 skills instaladas
+importadas. O `skills-lock.json` na raiz registra as 51 skills instaladas
 pelo instalador `skills`; a procedência das demais está documentada.
 
 Para revisão, use `code-review`; para discutir interfaces, `codebase-design`.
@@ -128,13 +141,10 @@ equipe” ou “use revisão crítica”. [orchestrate](skills/orchestrate/SKILL
 concentra essas opções. Os atalhos existentes de conselho e arena continuam
 disponíveis por invocação explícita.
 
-Com `/full-send #123`, o agente lê a issue e, se recomendar par ou
-conselho, pergunta na conversa antes de implementar. Para antecipar a
-escolha, use `/full-send #123 em par`, `/full-send #123 solo`,
-`/full-send #123 em equipe` ou `/full-send #123 crítico`. O
-[conselho](skills/council/SKILL.md) apresenta alternativas para o
-mantenedor decidir. Sem escolha prévia, uma mudança de comportamento pede
-ao menos revisão do plano em par. Uma correção de grafia segue direto.
+Com `/full-send #123` ou `/full-stop #123`, o agente lê a issue e segue sem
+perguntar o modo: a [régua do full-stop](skills/full-stop/SKILL.md#régua-de-revisão)
+decide entre a leitura própria e o [sol-loop](skills/sol-loop/SKILL.md). O
+[conselho](skills/council/SKILL.md) fica para quando o dev o chama.
 
 Para conferir em um checkout que já contém a mudança, abra uma conversa
 nova por provedor e peça apenas a classificação dos casos abaixo. Compare
@@ -169,7 +179,7 @@ A seleção não exige instalar novos serviços ou alterar a arquitetura atual.
 As skills são carregadas conforme a tarefa; o catálogo inteiro não é uma
 sequência obrigatória de trabalho.
 
-## Convex: desenvolvimento e operação — 34 skills
+## Convex: desenvolvimento e operação — 32 skills
 
 - [convex](skills/convex/SKILL.md)
 - [convex-add](skills/convex-add/SKILL.md)
@@ -182,13 +192,11 @@ sequência obrigatória de trabalho.
 - [convex-create-component](skills/convex-create-component/SKILL.md)
 - [convex-crons](skills/convex-crons/SKILL.md)
 - [convex-deploy-guard](skills/convex-deploy-guard/SKILL.md)
-- [convex-design](skills/convex-design/SKILL.md)
 - [convex-docs](skills/convex-docs/SKILL.md)
 - [convex-domains](skills/convex-domains/SKILL.md)
 - [convex-env](skills/convex-env/SKILL.md)
 - [convex-expert](skills/convex-expert/SKILL.md)
 - [convex-explain-app](skills/convex-explain-app/SKILL.md)
-- [convex-insights](skills/convex-insights/SKILL.md)
 - [convex-launch-readiness](skills/convex-launch-readiness/SKILL.md)
 - [convex-migrate](skills/convex-migrate/SKILL.md)
 - [convex-migrate-rehearse](skills/convex-migrate-rehearse/SKILL.md)
@@ -206,42 +214,33 @@ sequência obrigatória de trabalho.
 - [convex-test](skills/convex-test/SKILL.md)
 - [convex-verify](skills/convex-verify/SKILL.md)
 
-## Frontend e design web — 5 skills
+## Frontend e design web — 4 skills
 
 - [brandkit](skills/brandkit/SKILL.md)
 - [design-taste-frontend](skills/design-taste-frontend/SKILL.md)
 - [imagegen-frontend-web](skills/imagegen-frontend-web/SKILL.md)
-- [image-to-code](skills/image-to-code/SKILL.md)
 - [vercel-react-best-practices](skills/vercel-react-best-practices/SKILL.md)
 
-## Estilos clássicos do taste-skill, só por invocação — 3 skills
+## Estilos clássicos do taste-skill, só por invocação — 1 skill
 
-Cada uma impõe uma estética própria, que pode brigar com o
-[DESIGN.md](../DESIGN.md). O agente não as escolhe sozinho; chame pelo nome
+Impõe uma estética própria, que pode brigar com o
+[DESIGN.md](../DESIGN.md). O agente não a escolhe sozinho; chame pelo nome
 quando quiser explorar essa direção. Para a direção inferida do pedido, use
 `design-taste-frontend`.
 
-- [high-end-visual-design](skills/high-end-visual-design/SKILL.md)
 - [industrial-brutalist-ui](skills/industrial-brutalist-ui/SKILL.md)
-- [minimalist-ui](skills/minimalist-ui/SKILL.md)
 
-## Adições de interface, movimento e clientes — 21 skills
+## Adições de interface, movimento e clientes — 15 skills
 
-- [animate](skills/animate/SKILL.md)
 - [animate-expo](skills/animate-expo/SKILL.md)
-- [animation-performance](skills/animation-performance/SKILL.md)
 - [animation-vocabulary](skills/animation-vocabulary/SKILL.md)
-- [apple-design](skills/apple-design/SKILL.md)
 - [ask-sonner](skills/ask-sonner/SKILL.md)
-- [break-ui](skills/break-ui/SKILL.md)
 - [choreograph](skills/choreograph/SKILL.md)
 - [emil-design-eng](skills/emil-design-eng/SKILL.md)
 - [find-animation-opportunities](skills/find-animation-opportunities/SKILL.md)
-- [fix-layout-shift](skills/fix-layout-shift/SKILL.md)
 - [imagegen-frontend-mobile](skills/imagegen-frontend-mobile/SKILL.md)
 - [improve-animations](skills/improve-animations/SKILL.md)
 - [learn-taste](skills/learn-taste/SKILL.md)
-- [mobile-native](skills/mobile-native/SKILL.md)
 - [pick-ui-library](skills/pick-ui-library/SKILL.md)
 - [prototype](skills/prototype/SKILL.md)
 - [remove-animations](skills/remove-animations/SKILL.md)
@@ -249,18 +248,18 @@ quando quiser explorar essa direção. Para a direção inferida do pedido, use
 - [ui-review](skills/ui-review/SKILL.md)
 - [write-swift](skills/write-swift/SKILL.md)
 
-## Diagnóstico, planejamento, escrita e PRs — 48 skills
+## Diagnóstico, planejamento, escrita e PRs — 47 skills
 
 - [arena](skills/arena/SKILL.md)
 - [babysit-pr](skills/babysit-pr/SKILL.md)
 - [blast-radius](skills/blast-radius/SKILL.md)
+- [catch-up](skills/catch-up/SKILL.md)
 - [ci-maintenance](skills/ci-maintenance/SKILL.md)
 - [cli-for-agents](skills/cli-for-agents/SKILL.md)
 - [code-review](skills/code-review/SKILL.md)
 - [codebase-design](skills/codebase-design/SKILL.md)
 - [council](skills/council/SKILL.md)
 - [create-formal-verification-skill](skills/create-formal-verification-skill/SKILL.md)
-- [create-verification-skill](skills/create-verification-skill/SKILL.md)
 - [dependency-maintenance](skills/dependency-maintenance/SKILL.md)
 - [diagnosing-bugs](skills/diagnosing-bugs/SKILL.md)
 - [domain-modeling](skills/domain-modeling/SKILL.md)
@@ -269,15 +268,14 @@ quando quiser explorar essa direção. Para a direção inferida do pedido, use
 - [fiscal-review](skills/fiscal-review/SKILL.md)
 - [full-send](skills/full-send/SKILL.md)
 - [full-stop](skills/full-stop/SKILL.md)
-- [grilling](skills/grilling/SKILL.md)
 - [how](skills/how/SKILL.md)
-- [manager](skills/manager/SKILL.md)
+- [leaving-pr-comments](skills/leaving-pr-comments/SKILL.md)
 - [maintain-verification-skill](skills/maintain-verification-skill/SKILL.md)
+- [manager](skills/manager/SKILL.md)
+- [modernize](skills/modernize/SKILL.md)
 - [orchestrate](skills/orchestrate/SKILL.md)
 - [performance-analysis](skills/performance-analysis/SKILL.md)
 - [principle-encode-lessons-in-structure](skills/principle-encode-lessons-in-structure/SKILL.md)
-- [principle-exhaust-the-design-space](skills/principle-exhaust-the-design-space/SKILL.md)
-- [principle-experience-first](skills/principle-experience-first/SKILL.md)
 - [principle-make-operations-idempotent](skills/principle-make-operations-idempotent/SKILL.md)
 - [principle-prove-it-works](skills/principle-prove-it-works/SKILL.md)
 - [principle-redesign-from-first-principles](skills/principle-redesign-from-first-principles/SKILL.md)
@@ -285,17 +283,17 @@ quando quiser explorar essa direção. Para a direção inferida do pedido, use
 - [principle-test-behavior-not-implementation](skills/principle-test-behavior-not-implementation/SKILL.md)
 - [retro](skills/retro/SKILL.md)
 - [show-me-your-work](skills/show-me-your-work/SKILL.md)
+- [sol-loop](skills/sol-loop/SKILL.md)
 - [statechart](skills/statechart/SKILL.md)
+- [takeover](skills/takeover/SKILL.md)
 - [technical-writing](skills/technical-writing/SKILL.md)
 - [test-and-verify](skills/test-and-verify/SKILL.md)
-- [to-spec](skills/to-spec/SKILL.md)
 - [to-tickets](skills/to-tickets/SKILL.md)
 - [triage](skills/triage/SKILL.md)
 - [typescript-best-practices](skills/typescript-best-practices/SKILL.md)
 - [unslop](skills/unslop/SKILL.md)
 - [verify-console](skills/verify-console/SKILL.md)
 - [verify-operations-formal](skills/verify-operations-formal/SKILL.md)
-- [wait-what](skills/wait-what/SKILL.md)
 - [why](skills/why/SKILL.md)
 - [wizard](skills/wizard/SKILL.md)
 - [writing-for-agents](skills/writing-for-agents/SKILL.md)

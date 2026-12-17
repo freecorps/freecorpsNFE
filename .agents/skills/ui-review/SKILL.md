@@ -15,7 +15,6 @@ revisão visual.
 | Trabalho | Carregue também |
 | --- | --- |
 | Qualquer tela | `design-taste-frontend` e `emil-design-eng` |
-| Dados extremos | `break-ui` |
 | Movimento | `review-animations` |
 | Dependência nova de UI | `pick-ui-library` |
 | Toasts | `ask-sonner` |

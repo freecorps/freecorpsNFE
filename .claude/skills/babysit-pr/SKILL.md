@@ -1,6 +1,6 @@
 ---
 name: babysit-pr
-description: "Monitor a pull request through review and CI. Use when the user asks to monitor, watch, or babysit a PR."
+description: "Acompanhar uma PR pela revisão e pelo CI até ficar pronta, corrigindo os achados reais. Use quando o dev pedir para acompanhar, vigiar ou fazer babysit de uma PR."
 ---
 
 The full instructions of this skill live in `.agents/skills/babysit-pr/SKILL.md`.

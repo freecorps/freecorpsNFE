@@ -1,6 +1,6 @@
 ---
 name: full-stop
-description: "Levar uma mudança até uma PR verificada e pronta para merge, acompanhar revisão e CI e parar antes do merge. Use para /full-stop, em briefs de subagente que pedem PR pronta, ou quando o dev quer mergear ele mesmo. Para seguir até o merge e o deploy, o dev invoca full-send."
+description: "Levar uma mudança até uma PR provada, revisada e pronta para merge, e parar antes do merge. Use quando o dev disser 'full stop' (mesmo como um 'Full stop.' de ênfase), em briefs de subagente que pedem PR pronta, ou quando o dev quer mergear ele mesmo."
 ---
 
 The full instructions of this skill live in `.agents/skills/full-stop/SKILL.md`.

@@ -1,6 +1,6 @@
 ---
 name: file-pr
-description: "Prepare or update a concise PR description, or file a pull request when the user asks."
+description: "Abrir uma PR concisa, que começa pelo problema e não por um inventário de mudanças, ou redigir a descrição dela. Use quando o dev pedir para abrir, criar ou descrever uma PR."
 ---
 
 The full instructions of this skill live in `.agents/skills/file-pr/SKILL.md`.

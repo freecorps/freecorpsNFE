@@ -1,6 +1,6 @@
 ---
 name: full-send
-description: "Só por invocação do dev: levar uma mudança até a PR mergeada e publicada, conferindo o deploy. Para parar antes do merge, use full-stop."
+description: "Só por invocação do dev: levar a tarefa sem supervisão até a PR mergeada e publicada, conferindo o deploy. Para parar antes do merge, use full-stop."
 disable-model-invocation: true
 ---
 

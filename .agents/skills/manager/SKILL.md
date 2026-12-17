@@ -76,11 +76,11 @@ opened, finding answered, merged, blocked) before moving on.
    Independent tasks can run in parallel in separate worktrees (see `docs/worktrees.md`); dependent ones run in
    order. With several agents on the machine, have them set `VITEST_MAX_WORKERS=2`.
 
-3. **Spawn an independent reviewer subagent when the review scale calls for one.** The scale in
-   [full-stop step 3](../full-stop/SKILL.md#régua-de-revisão) sets how many rounds a diff gets and which model
-   each role uses: no reviewer subagent for a docs-only diff or one of about 50 lines that touches no fiscal,
-   access, `platform/convex/` or Worker code and nothing the user sees; up to two rounds in the common case; up to
-   three only for fiscal, production Convex or production Worker changes. Give it the diff (`git diff origin/main...HEAD`), the acceptance
+3. **Review the diff as the review scale says.** The scale in
+   [full-stop step 4](../full-stop/SKILL.md#régua-de-revisão) decides: no reviewer for a docs-only diff or one of
+   about 50 lines that touches no fiscal, access, `platform/convex/` or Worker code and nothing the user sees;
+   otherwise [sol-loop](../sol-loop/SKILL.md), up to three rounds, or five for fiscal, access, idempotency,
+   concurrency or production Convex or Worker changes. Give the reviewer the diff (`git diff origin/main...HEAD`), the acceptance
    criteria and the documents that apply. Do **not** give it the implementer's reasoning or your opinion; you want
    a read that is not anchored on them. It loads `code-review`, reports and does not fix. It looks for:
    - correctness bugs and missing or weak tests;
