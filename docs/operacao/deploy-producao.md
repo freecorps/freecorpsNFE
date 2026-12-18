@@ -87,7 +87,8 @@ O Worker de produção também tem o Cron Trigger de 5 minutos que dispara o
 `Uptime monitor`, com a variável `UPTIME_REPOSITORY` e o segredo opcional
 `UPTIME_DISPATCH_TOKEN`, que o deploy não exige nem apaga
 ([monitoramento.md](monitoramento.md#disparo-pelo-worker)); os dois também
-alimentam o `/status.json` da página pública de status
+alimentam o `/status.json` da página pública de status, que lê ainda os
+autorizadores fiscais do Convex por `BACKEND_SITE_URL`
 ([monitoramento.md](monitoramento.md#página-de-status)). Os "crons
 desligados" abaixo são os do Convex.
 O workflow não cria contas humanas nem configura secrets. A operação

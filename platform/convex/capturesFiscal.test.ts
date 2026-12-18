@@ -186,6 +186,47 @@ it("fiscal production proof reads the production distribution under its own poli
       "https://www1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx",
     );
     expect(request.body).toContain("<tpAmb>1</tpAmb>");
+    // The status page counts the production call (#900).
+    expect(await authorityCalls(f.t)).toEqual([["nfe-distribuicao", 1, 0]]);
+  } finally {
+    transport.mockRestore();
+  }
+});
+
+const authorityCalls = (t: Awaited<ReturnType<typeof fixture>>["t"]) =>
+  t.run(async (ctx) =>
+    (await ctx.db.query("authorityCalls").collect()).map((row) => [
+      row.authority,
+      row.answered,
+      row.failed,
+    ]),
+  );
+
+it.each([
+  ["a SEFAZ parada (cStat 108)", { status: 200, body: "108" }, [["nfe-distribuicao", 0, 1]]],
+  ["um erro HTTP do servidor", { status: 503, body: "" }, [["nfe-distribuicao", 0, 1]]],
+  ["um timeout", new Error("CERTIFICATE_TIMEOUT"), [["nfe-distribuicao", 0, 1]]],
+  ["uma recusa da própria plataforma", new Error("CERTIFICATE_HOST_DENIED"), []],
+  // Uma resposta que o parser não lê pode ser defeito nosso: não conta.
+  ["uma resposta ilegível", { status: 200, body: "<ilegivel/>" }, []],
+  ["uma recusa antes do envio", new certificateRuntime.RefusedBeforeSend("CERTIFICATE_LOCKED"), []],
+] as const)("a captura de produção conta %s para a página de status", async (_, answer, rows) => {
+  const f = await productionFiscalFixture();
+  const transport = vi.spyOn(certificateRuntime, "transportWithCertificate");
+  if (answer instanceof Error) transport.mockRejectedValue(answer);
+  else
+    transport.mockResolvedValue({
+      status: answer.status,
+      body:
+        answer.body === ""
+          ? Buffer.alloc(0)
+          : answer.body.startsWith("<")
+            ? Buffer.from(answer.body)
+            : distributionXml({ status: answer.body, last: 0, max: 0, environment: "1" }),
+    });
+  try {
+    await f.t.action(internal.captureWorker.execute, { ...f.token, request: "{}" });
+    expect(await authorityCalls(f.t)).toEqual(rows);
   } finally {
     transport.mockRestore();
   }
@@ -260,6 +301,8 @@ it("the capture action reads the current Node environment after its object is re
     expect(result.kind).toBe("success");
     expect(transport).toHaveBeenCalledTimes(1);
     expect(await f.t.run((ctx) => ctx.db.query("captureBatches").collect())).toHaveLength(1);
+    // Homologação nunca entra na página de status (#900).
+    expect(await authorityCalls(f.t)).toEqual([]);
   } finally {
     process.env = previousEnv;
     transport.mockRestore();

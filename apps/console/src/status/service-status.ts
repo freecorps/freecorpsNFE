@@ -1,7 +1,8 @@
-// The public status page (#821, docs/operacao/monitoramento.md#página-de-status). Its only source
-// is the `Uptime monitor`: the issues it opens and closes are the incidents, and its last green run
-// is the last check. The Worker reads both from GitHub (apps/console/status-feed.ts) and answers
-// `/status.json` in the shape below; the page (status-page.tsx) derives what it shows from it.
+// The public status page (#821, docs/operacao/monitoramento.md#página-de-status). Its source for
+// the site is the `Uptime monitor`: the issues it opens and closes are the incidents, and its last
+// green run is the last check. The Worker reads both from GitHub, and the fiscal authorities from
+// the backend (#900), in apps/console/status-feed.ts, and answers `/status.json` in the shape
+// below; the page (status-page.tsx) derives what it shows from it.
 // Shared by both, so this module uses neither the Workers types nor the DOM.
 
 /** The parts the monitor probes, by the ids it writes in the alert (scripts/triage/uptime-monitor.mjs). */
@@ -39,12 +40,42 @@ export type Incident = {
   url: string;
 };
 
+/**
+ * The fiscal authorities the page names (#900), as `GET /status/authorities` of the backend
+ * answers them (platform/convex/lib/authorityHealth.ts): the state comes from the platform's own
+ * production calls of the last hour, not from the monitor.
+ */
+export const AUTHORITIES = ["sefin-nacional", "nfe-distribuicao"] as const;
+export type AuthorityId = (typeof AUTHORITIES)[number];
+const AUTHORITY_STATES = ["operando", "instavel", "sem-dados"] as const;
+export type AuthorityState = (typeof AUTHORITY_STATES)[number];
+export type Authorities = Record<AuthorityId, AuthorityState>;
+
 export type ServiceStatus = {
   /** End of the last green run of the monitor, or `null` when there is none. */
   checkedAt: string | null;
   /** Newest first: the open ones and those resolved in the last `HISTORY_DAYS` days. */
   incidents: Incident[];
+  /** `null` when the backend did not answer: the page says it could not read them. */
+  authorities: Authorities | null;
 };
+
+/**
+ * The authorities of the backend's answer, or `null` when any is missing or unknown: the page
+ * shows only the ids and states it knows, never text that came from the answer.
+ */
+export function authoritiesOf(body: unknown): Authorities | null {
+  const listed = (body as { authorities?: unknown } | null)?.authorities;
+  if (typeof listed !== "object" || listed === null) return null;
+  const states = listed as Record<string, unknown>;
+  const result = {} as Authorities;
+  for (const id of AUTHORITIES) {
+    const state = states[id];
+    if (!AUTHORITY_STATES.includes(state as AuthorityState)) return null;
+    result[id] = state as AuthorityState;
+  }
+  return result;
+}
 
 /** The fields of an issue in GitHub's REST answer that the page uses. */
 export type GithubIssue = {

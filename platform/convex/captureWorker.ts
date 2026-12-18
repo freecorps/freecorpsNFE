@@ -7,6 +7,8 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { claimFields, outcome } from "./lib/operationValues";
 import { RefusedBeforeSend, transportWithCertificate } from "./lib/certificateRuntime";
+import { distributionResult, httpResult, transportFailure } from "./lib/authorityHealth";
+import { recordAuthorityCall } from "./lib/authorityRecord";
 import { requirePlatformEnvironment } from "./environment";
 import { productEnvironmentOf } from "./lib/fiscalProof";
 import { siteCaptureProfile } from "./lib/siteCapture";
@@ -58,6 +60,8 @@ export const execute = internalAction({
     if (input.waitUntil > Date.now())
       return { kind: "wait", code: "SOURCE_COOLDOWN", notBefore: input.waitUntil };
     let batchId: Id<"captureBatches">, raw: Uint8Array;
+    // Whether this attempt asked the SEFAZ: a stored batch or a synthetic answer did not.
+    let sent = false;
     if (input.batch) {
       const blob = await ctx.storage.get(input.batch.rawId);
       if (!blob) {
@@ -117,14 +121,31 @@ export const execute = internalAction({
             allowedOrigins: [new URL(request.url).origin],
             maxBytes: 2 * 1024 * 1024,
           });
-          if (response.status !== 200)
+          if (response.status !== 200) {
+            await recordAuthorityCall(
+              ctx,
+              claim.operationId,
+              "nfe-distribuicao",
+              httpResult(response.status),
+            );
             return {
               kind: "uncertain",
               code: "SOURCE_HTTP_ERROR",
               notBefore: Date.now() + 3_600_000,
             };
+          }
           raw = response.body;
+          // The answer itself is counted once read, below: its cStat says whether the SEFAZ
+          // served it.
+          sent = true;
         } catch (error) {
+          if (!(error instanceof RefusedBeforeSend))
+            await recordAuthorityCall(
+              ctx,
+              claim.operationId,
+              "nfe-distribuicao",
+              transportFailure(error),
+            );
           // The vault refused before the request (`RefusedBeforeSend` is thrown only before the
           // A1 is decrypted and the request made): nothing reached the source, so there is
           // nothing to reconcile. `prepare`'s reservation is undone, then the operation waits
@@ -166,12 +187,20 @@ export const execute = internalAction({
     try {
       result = parseDistribution(raw, input.stream.environment);
     } catch {
+      // An answer we cannot read may be our parser's fault, not the SEFAZ's: not counted.
       await ctx.runMutation(internal.captureProcessing.failed, {
         ...claim,
         code: "SOURCE_RESPONSE_INVALID",
       });
       return { kind: "definitive", code: "SOURCE_RESPONSE_INVALID" };
     }
+    if (sent)
+      await recordAuthorityCall(
+        ctx,
+        claim.operationId,
+        "nfe-distribuicao",
+        distributionResult(result.status),
+      );
     if (
       !(await ctx.runMutation(internal.captureProcessing.describe, {
         ...claim,

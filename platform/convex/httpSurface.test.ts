@@ -193,6 +193,12 @@ const routes: Record<string, Expected> = {
       sha: null,
     },
   },
+  // Situação agregada dos autorizadores para a página de status (#900); sem chamadas, sem dados.
+  "GET /status/authorities": {
+    credential: "público",
+    status: 200,
+    body: { authorities: { "sefin-nacional": "sem-dados", "nfe-distribuicao": "sem-dados" } },
+  },
 
   "GET /api/auth/*": {
     credential: "sessão",

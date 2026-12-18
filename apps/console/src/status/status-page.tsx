@@ -11,10 +11,14 @@ import {
 } from "../ui/layout";
 import type { Tone } from "../ui/layout";
 import {
+  AUTHORITIES,
   COMPONENTS,
   HISTORY_DAYS,
   componentStateOf,
   overviewOf,
+  type Authorities,
+  type AuthorityId,
+  type AuthorityState,
   type ComponentId,
   type ComponentState,
   type Incident,
@@ -136,6 +140,52 @@ function Summary({ status, now }: { status: ServiceStatus; now: number }) {
   );
 }
 
+const authorityNames: Record<AuthorityId, { name: string; use: string }> = {
+  "sefin-nacional": { name: "Sefin Nacional", use: "emissão de NFS-e" },
+  "nfe-distribuicao": { name: "Distribuição DF-e", use: "captura de NF-e" },
+};
+
+const authorityBadge: Record<AuthorityState, { tone: Tone; label: string }> = {
+  operando: { tone: "success", label: "Operando" },
+  instavel: { tone: "warning", label: "Instável" },
+  "sem-dados": { tone: "neutral", label: "Sem dados" },
+};
+
+/**
+ * The authorities, from the platform's own production calls of the last hour (#900). `null`: the
+ * backend did not answer the Worker, or an older copy of `/status.json` has no such field.
+ */
+function AuthorityCard({ authorities }: { authorities: Authorities | null }) {
+  return (
+    <Card
+      title="Autorizadores fiscais"
+      description="Calculado pelas chamadas de produção da plataforma na última hora."
+      headingLevel={2}
+    >
+      {authorities === null ? (
+        <p className="ui-help">Não foi possível ler a situação dos autorizadores agora.</p>
+      ) : (
+        <DescriptionList
+          items={AUTHORITIES.map((id) => {
+            const state = authorityBadge[authorities[id]];
+            return {
+              key: id,
+              term: `${authorityNames[id].name} (${authorityNames[id].use})`,
+              value: <StatusBadge tone={state.tone}>{state.label}</StatusBadge>,
+            };
+          })}
+        />
+      )}
+      <p className="ui-help">
+        Instável quando ao menos duas empresas, e metade das que chamaram, tiveram a maioria das
+        chamadas dos 15 minutos até a última delas sem resposta ou com o serviço parado. Sem dados
+        quando menos de duas empresas chamaram o autorizador na última hora, o que não indica falha.
+        Não cobre a SEFAZ de cada estado nem rejeições de notas.
+      </p>
+    </Card>
+  );
+}
+
 function Incidents({ incidents, now }: { incidents: Incident[]; now: number }) {
   return (
     <Card
@@ -193,7 +243,10 @@ function Incidents({ incidents, now }: { incidents: Incident[]; now: number }) {
   );
 }
 
-/** `/status`: whether the API, the panel and the login answer, and the incidents (#821). Public. */
+/**
+ * `/status`: whether the API, the panel and the login answer, the fiscal authorities (#900) and
+ * the incidents (#821). Public.
+ */
 export function StatusPage() {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [now, setNow] = useState(() => Date.now());
@@ -249,6 +302,7 @@ export function StatusPage() {
         {load.state === "ready" && (
           <>
             <Summary status={load.status} now={now} />
+            <AuthorityCard authorities={load.status.authorities ?? null} />
             <Incidents incidents={load.status.incidents} now={now} />
           </>
         )}

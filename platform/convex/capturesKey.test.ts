@@ -83,6 +83,14 @@ const positions = (stream: Doc<"captureStreams">) => ({
   state: stream.state,
   code: stream.code,
 });
+const authorityCalls = (f: Pick<F, "t">) =>
+  f.t.run(async (ctx) =>
+    (await ctx.db.query("authorityCalls").collect()).map((row) => [
+      row.authority,
+      row.answered,
+      row.failed,
+    ]),
+  );
 const streamOf = (f: Pick<F, "t">, id: Id<"captureStreams">) =>
   f.t.run(async (ctx) => (await ctx.db.get("captureStreams", id))!);
 /** Runs every processing (`documents.capture`) the recoveries admitted. */
@@ -630,6 +638,8 @@ describe("recuperação por chave no site", () => {
       audited.filter((row) => row.action === SITE_CAPTURE_ACTION && row.result === "authorized"),
     ).toHaveLength(1);
     expect(positions(await streamOf(f, stream.id))).toEqual(before);
+    // The status page counts the answered production call (#900).
+    expect(await authorityCalls(f)).toEqual([["nfe-distribuicao", 1, 0]]);
     // The same Idempotency-Key answers the same operation.
     const repeated = await post(f, "site-1", { companyId: f.scope.companyId, accessKey: KEY });
     expect(repeated.body.data).toEqual({ operationId, reused: true });
@@ -709,6 +719,8 @@ describe("recuperação por chave no site", () => {
       const done = await run(f, operationId);
       expect(done.state).toBe("paused");
       expect(done.usageCaptureKey).toBeUndefined();
+      // Nothing reached the SEFAZ: the status page counts nothing (#900).
+      expect(await authorityCalls(f)).toEqual([]);
     } finally {
       transport.mockRestore();
     }
