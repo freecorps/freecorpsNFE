@@ -127,7 +127,10 @@ async function measure(): Promise<BenchRun> {
 
   for (const { items, warmup, samples } of STAGES) {
     const sizes = quick ? ([5, 10] as const) : ([warmup, samples] as const);
-    run.stages[items] = JSON.parse(stage("warm", items, ...sizes)) as StageRun;
+    run.stages[items] = {
+      ...(JSON.parse(stage("warm", items, ...sizes)) as Omit<StageRun, "spans">),
+      spans: JSON.parse(stage("stages", items, ...sizes)) as StageRun["spans"],
+    };
     console.log(`processNfe isolado: ${items} itens`);
   }
   for (let i = 0; i < (quick ? 2 : COLD_PROCESSES); i++)

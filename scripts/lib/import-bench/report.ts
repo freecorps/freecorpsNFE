@@ -126,6 +126,8 @@ export function compare(base: readonly BenchRun[], candidate: readonly BenchRun[
   const differ = (side: readonly BenchRun[], read: (run: BenchRun) => unknown) =>
     new Set(side.map((run) => JSON.stringify(read(run)))).size > 1;
   const order = [...runs].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  if (order.some((run, i) => i > 0 && run.startedAt <= order[i - 1]!.finishedAt))
+    problems.push("Há execução repetida ou sobreposta a outra.");
   if (
     base.length !== 2 ||
     candidate.length !== 2 ||

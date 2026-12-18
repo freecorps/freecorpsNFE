@@ -65,7 +65,7 @@ describe("compare", () => {
     environment: { os: "teste" },
     protocol: {},
     startedAt: `2026-01-01T0${turn}:00:00Z`,
-    finishedAt: "",
+    finishedAt: `2026-01-01T0${turn}:30:00Z`,
     stages: {
       990: { bytes: 1, importMs: 1, total: [1], spans: {}, cpuMsPerDocument: 1, peakRssMiB: 100 },
     },
@@ -122,6 +122,7 @@ describe("compare", () => {
     );
     const candidate = [run("b", 2, { batchMs: 500 }), run("b", 3, { batchMs: 500 })];
     expect(compare([run("a", 0), run("a", 1)], candidate).verdict).toBe("invalid");
+    expect(compare(base, [candidate[0]!, candidate[0]!]).verdict).toBe("invalid");
     const short = run("a", 4);
     expect(
       compare([run("a", 1), { ...short, loads: short.loads.slice(1) }], candidate).verdict,

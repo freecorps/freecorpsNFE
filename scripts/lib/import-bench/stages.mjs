@@ -1,7 +1,7 @@
 // Processo filho de `bench:import` (#924), no Node das actions: mede as etapas de `processNfe`
 // sobre um XML já gerado, sem Convex. Um processo por medição, para que memória e partida a frio
 // não herdem a anterior.
-// Uso: node stages.mjs <warm|cold|profile> <xml> <evaluatedAt> <aquecimento> <amostras>
+// Uso: node stages.mjs <warm|stages|cold|profile> <xml> <evaluatedAt> <aquecimento> <amostras>
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
@@ -26,6 +26,21 @@ if (mode === "cold") {
   console.log(JSON.stringify({ importMs, firstMs, secondMs }));
 } else if (mode === "profile") {
   for (let i = 0; i < Number(warmup) + Number(samples); i++) whole();
+} else if (mode === "warm") {
+  // Só `processNfe` neste processo: o pico de memória julga a candidata.
+  for (let i = 0; i < Number(warmup); i++) whole();
+  const cpu = process.cpuUsage();
+  const total = Array.from({ length: Number(samples) }, () => timed(whole).ms);
+  const { user, system } = process.cpuUsage(cpu);
+  console.log(
+    JSON.stringify({
+      bytes: bytes.length,
+      importMs,
+      total,
+      cpuMsPerDocument: (user + system) / 1000 / Number(samples),
+      peakRssMiB: process.resourceUsage().maxRSS / 1024,
+    }),
+  );
 } else {
   const [parser, schema, identity, signature, normalizer] = await Promise.all(
     ["parser", "schema", "identity", "signature", "normalize"].map((name) => import(dist(name))),
@@ -66,25 +81,9 @@ if (mode === "cold") {
   assert.deepEqual(parts.checks, [xsd, id, integrity]);
   for (const check of parts.checks) assert.equal(check.status, "passed");
 
-  for (let i = 0; i < Number(warmup); i++) {
-    staged();
-    whole();
-  }
-  const spans = {},
-    total = [];
+  for (let i = 0; i < Number(warmup); i++) staged();
+  const spans = {};
   for (let i = 0; i < Number(samples); i++)
     for (const [name, ms] of Object.entries(staged().took)) (spans[name] ??= []).push(ms);
-  const cpu = process.cpuUsage();
-  for (let i = 0; i < Number(samples); i++) total.push(timed(whole).ms);
-  const { user, system } = process.cpuUsage(cpu);
-  console.log(
-    JSON.stringify({
-      bytes: bytes.length,
-      importMs,
-      total,
-      spans,
-      cpuMsPerDocument: (user + system) / 1000 / Number(samples),
-      peakRssMiB: process.resourceUsage().maxRSS / 1024,
-    }),
-  );
+  console.log(JSON.stringify(spans));
 }

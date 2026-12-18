@@ -137,30 +137,30 @@ export async function startConvex(
       { keyHash: hash(secret), suffix: `import652-${randomUUID()}` },
     );
     await call("mutation", "testing/importProof:issuer", { companyId, cnpj });
-    async function api<T>(path: string, body: object = {}): Promise<T> {
+    async function api<T>(path: string, body?: object, method = "POST"): Promise<T> {
       const response = await fetch(`${urls.site}${path}`, {
-        method: "POST",
+        method,
         headers: {
           Authorization: `Bearer ${secret}`,
           "X-Environment": "sandbox",
           "Idempotency-Key": randomUUID(),
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(body),
+        ...(method === "POST" && { body: JSON.stringify(body ?? {}) }),
       });
       const result = (await response.json()) as { data: T; error?: { code: string } };
-      assert.ok(response.ok, `POST ${path}: ${result.error?.code ?? response.status}`);
+      assert.ok(response.ok, `${method} ${path}: ${result.error?.code ?? response.status}`);
       return result.data;
     }
     // WEBHOOK_MODE fica em `disabled`: o evento entra na fila e a entrega para antes da rede.
-    await api("/v1/webhook-endpoints", {
+    const { endpoint } = await api<{ endpoint: { id: string } }>("/v1/webhook-endpoints", {
       companyId,
       name: "Destino da medição",
       url: "https://bench.invalid/hook",
       // Os eventos de documento pedem `documents:read`, que a chave da prova não tem.
       events: ["import.completed"],
     });
-    return { companyId, api };
+    return { companyId, endpointId: endpoint.id, api };
   }
 
   /** Espera `done` e depois o silêncio do app; devolve as execuções desde `from`. */
@@ -247,6 +247,18 @@ export async function startConvex(
     const { lastEnd, ...spans } = trace(window);
     const completed = committed(window, "imports:complete", "import.completed", batch.importId);
     assert.ok(completed, "O lote não foi concluído.");
+    // A entrega tem de ser a do evento deste lote, não a de outra rodada.
+    const { items: deliveries } = await target.api<{
+      items: { eventId: string; code: string | null }[];
+    }>(`/v1/webhook-deliveries?endpointId=${target.endpointId}`, undefined, "GET");
+    assert.ok(
+      deliveries.some(
+        ({ eventId, code }) =>
+          code === "DELIVERY_DISABLED" &&
+          completed.logLines.some((line) => line.includes(`"eventId":"${eventId}"`)),
+      ),
+      "O webhook do lote não chegou à entrega.",
+    );
     const files: FileResult[] = [],
       documents: Document[] = [];
     for (const [i, fileId] of batch.fileIds.entries()) {
