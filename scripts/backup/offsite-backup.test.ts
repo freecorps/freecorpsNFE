@@ -650,11 +650,19 @@ describe("monitor", () => {
         attempts.push(hour);
         lastAttempt = tick;
       }
-      // Every tick from 11 h to 13 h, then one every 3 h, still before 24 h.
-      expect(attempts).toEqual([11, 12, 13, 16, 19, 22]);
+      // Every tick from 11 h to 14 h, then one every 3 h after the one that opened the alert.
+      expect(attempts).toEqual([11, 12, 13, 14, 17, 20, 23]);
       expect(
         snapshotDue(plan, listed, at("2026-12-10T16:23:00Z"), at("2026-12-10T14:00:00Z")),
       ).toMatchObject({ due: false, backoff: true });
+    });
+    it("does not skip the attempt whose check opens the alert", () => {
+      // The 13:25 attempt failed while the copy was 12.4 h old, so its check stayed green. The
+      // 15:23 tick, with the copy at 14.4 h, must attempt again and run the check.
+      const listed: [string, Record<string, boolean>][] = [["2026-12-10T01-00-00Z", complete]];
+      expect(
+        snapshotDue(plan, listed, at("2026-12-10T15:23:00Z"), at("2026-12-10T13:25:00Z")),
+      ).toMatchObject({ due: true, backoff: false });
     });
     it("snapshots a stale copy on every sparse tick that follows no recent attempt", () => {
       // The scheduled ticks GitHub fired from 12/12 to 16/12 (#666), hours apart. The copy of

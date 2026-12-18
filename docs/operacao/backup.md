@@ -82,9 +82,10 @@ da meia hora, quando o agendador fica mais carregado. A cada disparo:
    nada, e mede a idade da cópia completa mais nova, a que tem manifesto e
    cifra. O resumo do run mostra essa idade.
 2. Se ela tem 11 horas ou mais (`cadenceHours` menos um disparo), ou se não
-   há cópia, o job `snapshot` roda. Senão, o disparo termina ali. A partir de
-   14 horas, com o alerta já aberto, o disparo que chega menos de 3 horas
-   depois da tentativa anterior não tenta de novo. Assim uma falha que não se
+   há cópia, o job `snapshot` roda. Senão, o disparo termina ali. Depois de
+   uma tentativa que começou com a cópia em 14 horas ou mais, cujo `check`
+   abriu o alerta, o disparo que chega menos de 3 horas depois dela não tenta
+   de novo. Assim uma falha que não se
    resolve sozinha não exporta a produção nem comenta no alerta a cada hora:
    são cerca de oito tentativas por dia até a correção. O `due` acha a
    tentativa anterior no histórico de runs do workflow, com o token do GitHub

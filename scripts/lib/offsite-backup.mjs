@@ -444,8 +444,8 @@ export function evaluateBackups(plan, ids, latest, now) {
  * tick. A copy counts once both objects are listed; the check verifies its hashes.
  *
  * A failure that does not clear by itself (credential, export) would otherwise export
- * production and comment on the alert every hour. Past `cadenceHours + 2` the alert is already
- * open, so a tick within 3 h of the previous attempt skips: about eight a day until fixed. The
+ * production and comment on the alert every hour. Once an attempt past `cadenceHours + 2` has
+ * opened the alert, a tick within 3 h of it skips: about eight a day until fixed. The
  * spacing counts from the previous attempt, never from the tick's clock hour: GitHub fired
  * these ticks hours apart in December 2026, and a filter on the hour skipped every one of them
  * for six days (#666). Unknown previous attempt (`null`) means no spacing.
@@ -482,10 +482,13 @@ export function snapshotDue(plan, snapshots, now, lastAttemptAt = null) {
       .sort(byCodeUnit)
       .at(-1) ?? null;
   const latestAgeHours = latest === null ? null : (now - snapshotTime(latest)) / HOUR;
+  // Only an attempt that began with the copy already past `cadenceHours + 2` spaces out the
+  // next: its check found the copy above the alert and opened it. An earlier one may have
+  // checked a copy still under the alert, and skipping would hold the alert back.
   const backoff =
-    latestAgeHours !== null &&
-    latestAgeHours >= plan.cadenceHours + 2 &&
+    latest !== null &&
     lastAttemptAt !== null &&
+    (lastAttemptAt - snapshotTime(latest)) / HOUR >= plan.cadenceHours + 2 &&
     now - lastAttemptAt < RETRY_SPACING_HOURS * HOUR;
   return {
     due: (latestAgeHours === null || latestAgeHours >= plan.cadenceHours - 1) && !backoff,
