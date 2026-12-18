@@ -3,6 +3,7 @@ import { createHash, randomBytes, webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { crc32, deflateRawSync } from "node:zlib";
 import { spawnSync } from "node:child_process";
+import { parse } from "yaml";
 import {
   authenticateManifest,
   backupPlan,
@@ -11,10 +12,12 @@ import {
   certificateEnvelopes,
   custodyFingerprints,
   evaluateBackups,
+  lastSnapshotAttempt,
   objectKeys,
   r2Client,
   readZip,
   signRequest,
+  SNAPSHOT_JOB_NAME,
   snapshotDue,
   snapshotId,
   snapshotReserve,
@@ -639,18 +642,83 @@ describe("monitor", () => {
       // The copy of 00:00 keeps failing to be replaced; hourly ticks until 24 h later.
       const first = at("2026-12-10T00:00:00Z");
       const listed: [string, Record<string, boolean>][] = [["2026-12-10T00-00-00Z", complete]];
-      const attempts = Array.from(
-        { length: 25 },
-        (_, hour) => first + hour * 3_600_000 + 23 * 60_000,
-      )
-        .filter((tick) => snapshotDue(plan, listed, tick).due)
-        .map((tick) => new Date(tick).getUTCHours());
-      // Every tick from 11 h to 13 h, then the hours divisible by 3, still before 24 h.
-      expect(attempts).toEqual([11, 12, 13, 15, 18, 21, 0]);
-      expect(snapshotDue(plan, listed, at("2026-12-10T16:23:00Z"))).toMatchObject({
-        due: false,
-        backoff: true,
+      let lastAttempt: number | null = null;
+      const attempts: number[] = [];
+      for (let hour = 0; hour <= 24; hour++) {
+        const tick = first + hour * 3_600_000 + 23 * 60_000;
+        if (!snapshotDue(plan, listed, tick, lastAttempt).due) continue;
+        attempts.push(hour);
+        lastAttempt = tick;
+      }
+      // Every tick from 11 h to 13 h, then one every 3 h, still before 24 h.
+      expect(attempts).toEqual([11, 12, 13, 16, 19, 22]);
+      expect(
+        snapshotDue(plan, listed, at("2026-12-10T16:23:00Z"), at("2026-12-10T14:00:00Z")),
+      ).toMatchObject({ due: false, backoff: true });
+    });
+    it("snapshots a stale copy on every sparse tick that follows no recent attempt", () => {
+      // The scheduled ticks GitHub fired from 12/12 to 16/12 (#666), hours apart. The copy of
+      // 10/12 18:00 went 144 h without a replacement because none of them fell on an hour
+      // divisible by 3; each one must attempt, since none followed another attempt.
+      const listed: [string, Record<string, boolean>][] = [["2026-12-10T18-00-00Z", complete]];
+      for (const tick of [
+        "2026-12-12T05:58:13Z",
+        "2026-12-12T22:29:34Z",
+        "2026-12-13T10:04:25Z",
+        "2026-12-14T02:00:51Z",
+        "2026-12-14T17:42:53Z",
+      ])
+        expect(snapshotDue(plan, listed, at(tick), null), tick).toMatchObject({
+          due: true,
+          backoff: false,
+        });
+    });
+    it("finds the previous attempt in other runs of the workflow, skipped jobs aside", async () => {
+      const now = at("2026-12-10T16:23:00Z");
+      const snapshot = (started_at: string, conclusion: string) => ({
+        name: SNAPSHOT_JOB_NAME,
+        started_at,
+        conclusion,
       });
+      const responses: Record<string, unknown> = {
+        "actions/workflows/offsite-backup.yml/runs?per_page=10": {
+          workflow_runs: [
+            { id: 9, updated_at: "2026-12-10T16:23:05Z" },
+            { id: 8, updated_at: "2026-12-10T15:24:00Z" },
+            { id: 7, updated_at: "2026-12-10T14:45:00Z" },
+            { id: 6, updated_at: "2026-12-10T12:50:00Z" },
+          ],
+        },
+        "actions/runs/8/jobs?filter=all&per_page=50": {
+          jobs: [snapshot("2026-12-10T15:23:30Z", "skipped")],
+        },
+        "actions/runs/7/jobs?filter=all&per_page=50": {
+          jobs: [{ name: "Decide the tick" }, snapshot("2026-12-10T14:24:00Z", "failure")],
+        },
+      };
+      const get = async (path: string) => {
+        if (!(path in responses)) throw new Error(`unexpected ${path}`);
+        return responses[path];
+      };
+      // Run 9 is this one; run 6 ended before the spacing window and is not read.
+      const lastAttemptAt = await lastSnapshotAttempt({
+        get,
+        workflow: "offsite-backup.yml",
+        runId: "9",
+        now,
+      });
+      expect(lastAttemptAt).toBe(at("2026-12-10T14:24:00Z"));
+      const listed: [string, Record<string, boolean>][] = [["2026-12-10T00-00-00Z", complete]];
+      expect(snapshotDue(plan, listed, now, lastAttemptAt)).toMatchObject({ backoff: true });
+      expect(snapshotDue(plan, listed, at("2026-12-10T17:24:00Z"), lastAttemptAt)).toMatchObject({
+        due: true,
+      });
+    });
+    it("names the snapshot job as the workflow does", () => {
+      const workflow = parse(
+        readFileSync(`${repoRoot}/.github/workflows/offsite-backup.yml`, "utf8"),
+      ) as { jobs: Record<string, { name: string }> };
+      expect(workflow.jobs.snapshot!.name).toBe(SNAPSHOT_JOB_NAME);
     });
   });
   describe("capacity", () => {

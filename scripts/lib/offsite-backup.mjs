@@ -445,10 +445,36 @@ export function evaluateBackups(plan, ids, latest, now) {
  *
  * A failure that does not clear by itself (credential, export) would otherwise export
  * production and comment on the alert every hour. Past `cadenceHours + 2` the alert is already
- * open, so attempts space out to the UTC hours divisible by 3: about eight a day until fixed.
+ * open, so a tick within 3 h of the previous attempt skips: about eight a day until fixed. The
+ * spacing counts from the previous attempt, never from the tick's clock hour: GitHub fired
+ * these ticks hours apart in December 2026, and a filter on the hour skipped every one of them
+ * for six days (#666). Unknown previous attempt (`null`) means no spacing.
  */
 export const RETRY_SPACING_HOURS = 3;
-export function snapshotDue(plan, snapshots, now) {
+/** The `name:` of the snapshot job in `.github/workflows/offsite-backup.yml`. */
+export const SNAPSHOT_JOB_NAME = "Encrypted snapshot";
+
+/**
+ * Start of the newest snapshot attempt by another run of the workflow, from its run history,
+ * or null. Only runs touched within the spacing window can hold one. `get` returns the parsed
+ * JSON of a GitHub REST path relative to the repository.
+ */
+export async function lastSnapshotAttempt({ get, workflow, runId, now }) {
+  const since = now - RETRY_SPACING_HOURS * HOUR;
+  const { workflow_runs: runs } = await get(`actions/workflows/${workflow}/runs?per_page=10`);
+  let latest = null;
+  for (const run of runs) {
+    if (String(run.id) === String(runId) || Date.parse(run.updated_at) < since) continue;
+    const { jobs } = await get(`actions/runs/${run.id}/jobs?filter=all&per_page=50`);
+    for (const job of jobs)
+      if (job.name === SNAPSHOT_JOB_NAME && job.started_at && job.conclusion !== "skipped")
+        latest = Math.max(latest ?? 0, Date.parse(job.started_at));
+  }
+  return latest;
+}
+
+/** @param {number | null} [lastAttemptAt] epoch ms of the previous snapshot attempt */
+export function snapshotDue(plan, snapshots, now, lastAttemptAt = null) {
   const latest =
     snapshots
       .filter(([, parts]) => parts["manifest.json"] && parts["snapshot.zip.age"])
@@ -459,7 +485,8 @@ export function snapshotDue(plan, snapshots, now) {
   const backoff =
     latestAgeHours !== null &&
     latestAgeHours >= plan.cadenceHours + 2 &&
-    new Date(now).getUTCHours() % RETRY_SPACING_HOURS !== 0;
+    lastAttemptAt !== null &&
+    now - lastAttemptAt < RETRY_SPACING_HOURS * HOUR;
   return {
     due: (latestAgeHours === null || latestAgeHours >= plan.cadenceHours - 1) && !backoff,
     backoff,

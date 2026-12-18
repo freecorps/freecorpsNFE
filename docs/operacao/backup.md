@@ -83,10 +83,21 @@ da meia hora, quando o agendador fica mais carregado. A cada disparo:
    cifra. O resumo do run mostra essa idade.
 2. Se ela tem 11 horas ou mais (`cadenceHours` menos um disparo), ou se não
    há cópia, o job `snapshot` roda. Senão, o disparo termina ali. A partir de
-   14 horas, com o alerta já aberto, as tentativas se espaçam para as horas
-   UTC divisíveis por 3. Assim uma falha que não se resolve sozinha não
-   exporta a produção nem comenta no alerta a cada hora: são cerca de oito
-   tentativas por dia até a correção.
+   14 horas, com o alerta já aberto, o disparo que chega menos de 3 horas
+   depois da tentativa anterior não tenta de novo. Assim uma falha que não se
+   resolve sozinha não exporta a produção nem comenta no alerta a cada hora:
+   são cerca de oito tentativas por dia até a correção. O `due` acha a
+   tentativa anterior no histórico de runs do workflow, com o token do GitHub
+   só de leitura (`actions: read`); se o histórico não responde, o disparo
+   tenta sem espaçar, e o resumo do run mostra isso.
+
+   O espaçamento conta da tentativa anterior, não da hora do relógio. Até
+   18/12/2026 ele valia só nas horas UTC divisíveis por 3, e os disparos
+   reais, de 4 a 20 horas um do outro, quase nunca caíam nelas: de 10/12 às
+   18:00 a 16/12 às 18:07 UTC nenhum dos oito disparos tentou, a cópia
+   chegou a 144,5 horas e o alerta só abriu na primeira tentativa, porque o
+   `check` só roda depois de uma ([#666](https://github.com/freecorps/freecorpsNFE/issues/666)).
+
 3. O job `check` roda depois de toda tentativa de `snapshot`, qualquer que
    seja o resultado, inclusive timeout, e também quando o `due` não termina
    com sucesso.

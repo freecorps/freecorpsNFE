@@ -34,6 +34,7 @@ import {
   coldReadCredentials,
   readZip,
   sha256,
+  lastSnapshotAttempt,
   snapshotDue,
   snapshotId,
   snapshotSummary,
@@ -567,7 +568,35 @@ async function incrementalSnapshot(receipt) {
 
 /** Read-only and cheap: one listing decides whether this tick snapshots (#666). */
 async function due(receipt) {
-  Object.assign(receipt, snapshotDue(plan, await listSnapshots(storage()), Date.now()));
+  const now = Date.now();
+  let lastAttemptAt = null;
+  try {
+    lastAttemptAt = await lastSnapshotAttempt({
+      get: githubGet,
+      workflow: "offsite-backup.yml",
+      runId: process.env.GITHUB_RUN_ID,
+      now,
+    });
+  } catch {
+    // Without the history the tick does not space out: an extra attempt beats a missed copy.
+    receipt.lastAttemptLookup = "failed";
+  }
+  receipt.lastAttemptAt = lastAttemptAt === null ? null : new Date(lastAttemptAt).toISOString();
+  Object.assign(receipt, snapshotDue(plan, await listSnapshots(storage()), now, lastAttemptAt));
+}
+async function githubGet(path) {
+  const { GITHUB_TOKEN: token, GITHUB_API_URL: api, GITHUB_REPOSITORY: repo } = process.env;
+  assert.ok(token && api && repo, "Histórico do workflow exige GITHUB_TOKEN no runner");
+  const response = await fetch(`${api}/repos/${repo}/${path}`, {
+    headers: {
+      accept: "application/vnd.github+json",
+      authorization: `Bearer ${token}`,
+      "x-github-api-version": "2022-11-28",
+    },
+    signal: AbortSignal.timeout(15_000),
+  });
+  assert.ok(response.ok, "Histórico do workflow indisponível");
+  return response.json();
 }
 
 async function check(receipt) {
