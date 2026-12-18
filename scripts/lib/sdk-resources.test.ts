@@ -38,12 +38,18 @@ it("refuses a cursor on a route whose response has no page format, except getCom
 it("accepts a new list only in data.page and keeps the four earlier lists in their format (#887)", () => {
   expect(listFormatFailures(openApi())).toEqual([]);
   const document = openApi();
-  const schemas = document.components.schemas as Record<string, { properties: object }>;
+  const schemas = document.components.schemas as Record<string, object>;
   // A new list answering `data` as an array, the format of listCompanies.
   schemas.listIssuancesResponse = structuredClone(schemas.listCompaniesResponse!);
+  // A new list in a shape listFormat does not know, without cursor.
+  schemas.listMunicipalitiesResponse = {
+    type: "object",
+    properties: { data: { type: "object", properties: { results: { type: "array" } } } },
+  };
   // An earlier list moved to data.page without updating its record.
   schemas.listWebhookDeliveriesResponse = structuredClone(schemas.listDocumentsResponse!);
   expect(listFormatFailures(document)).toEqual([
+    "listMunicipalities: lista sem formato reconhecido",
     "listIssuances: lista em top-level, esperado page",
     "listWebhookDeliveries: lista em page, esperado items",
   ]);
