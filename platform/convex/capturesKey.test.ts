@@ -265,7 +265,10 @@ describe("recuperação por chave com a fonte sintética", () => {
     expect(report).toMatchObject({
       hashMatches: true,
       parser: { code: "DISTRIBUTION_SCHEMA_INVALID" },
-      answer: { header: { cStat: "137" }, schemaProblem: expect.stringContaining("maxNSU") },
+      answer: {
+        header: { cStat: "137" },
+        schemaProblems: [{ element: "retDistDFeInt", rule: "missing", expected: ["maxNSU"] }],
+      },
     });
     expect(await calls(f, stream.id)).toBe(before);
     // Only a key recovery's kept answer: another operation has none to read.

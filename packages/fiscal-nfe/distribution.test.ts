@@ -134,7 +134,7 @@ it("diagnostica uma resposta recusada pela forma e pelo XSD sem devolver texto d
   expect(diagnoseDistribution(answer).answer).toMatchObject({
     header: { tpAmb: "2", cStat: "138", ultNSU: nsu(1), maxNSU: nsu(1) },
     docZip: { count: 1, schemas: ["resNFe_v1.01.xsd"], withoutNsu: 0 },
-    schemaProblem: null,
+    schemaProblems: null,
   });
   // Inside the SOAP envelope, without `maxNSU`: the XSD names what is missing.
   const soap = (body: string) =>
@@ -157,7 +157,9 @@ it("diagnostica uma resposta recusada pela forma e pelo XSD sem devolver texto d
     "dhResp",
     "ultNSU",
   ]);
-  expect(read.answer!.schemaProblem).toContain("maxNSU");
+  expect(read.answer!.schemaProblems).toEqual([
+    { element: "retDistDFeInt", rule: "missing", expected: ["maxNSU"] },
+  ]);
   // Text the answer carries never comes back: an envelope broken across lines that the XSD quotes,
   // a key and an envelope inside `xMotivo`, a field out of its format, a SOAP fault's detail.
   const broken = `${envelope.replace(/=+$/, "")}AB=`.replace(/(.{40})/g, "$1\n");
@@ -169,7 +171,7 @@ it("diagnostica uma resposta recusada pela forma e pelo XSD sem devolver texto d
       `<xMotivo>Chave 35260911222333000181550010000000691123456787 ${envelope.slice(0, 60)}</xMotivo>`,
     )
     .replace(/<verAplic>[^<]*<\/verAplic>/, "<verAplic>11222333000181</verAplic>")
-    .replace(/<tpAmb>[^<]*<\/tpAmb>/, "<tpAmb>EmpresaFicticia</tpAmb>")
+    .replace(/<tpAmb>[^<]*<\/tpAmb>/, "<tpAmb>Empresa'Ficticia</tpAmb>")
     .replace('schema="resNFe_v1.01.xsd"', 'schema="EmpresaFicticia_v1.01.xsd"')
     .replace(
       "</maxNSU>",
@@ -179,20 +181,22 @@ it("diagnostica uma resposta recusada pela forma e pelo XSD sem devolver texto d
   for (const piece of [...broken.split("\n").slice(0, 3), "11222333", "EmpresaFicticia", "Chave"])
     expect(leaked).not.toContain(piece);
   expect(JSON.parse(leaked).answer).toMatchObject({
-    header: { verAplic: { unexpected: 14 }, tpAmb: { unexpected: 15 } },
+    header: { verAplic: { unexpected: 14 }, tpAmb: { unexpected: 16 } },
     children: expect.arrayContaining(["<outro>"]),
     docZip: { schemas: [{ unexpected: 25 }] },
     xMotivo: { length: expect.any(Number) },
   });
-  expect(JSON.parse(leaked).answer.schemaProblem).toContain("Element '<outro>'");
+  expect(JSON.parse(leaked).answer.schemaProblems).toEqual([
+    { element: "tpAmb", rule: "facet", facet: "enumeration" },
+    { element: "<outro>", rule: "not_expected", expected: ["loteDistDFeInt"] },
+  ]);
   // Alone, the broken envelope is what the XSD quotes.
   const quoted = diagnoseDistribution(
     Buffer.from(
       answer.toString().replace(/<docZip([^>]*)>[^<]+<\/docZip>/, `<docZip$1>${broken}</docZip>`),
     ),
-  ).answer!.schemaProblem!;
-  expect(quoted).toContain("Element 'docZip'");
-  for (const piece of broken.split("\n").slice(0, 3)) expect(quoted).not.toContain(piece);
+  ).answer!.schemaProblems;
+  expect(quoted).toEqual([{ element: "docZip", rule: "atomic_type" }]);
   const fault = diagnoseDistribution(
     soap(
       `<soap:Fault><soap:Reason><soap:Text>Falha</soap:Text></soap:Reason><soap:Detail>${envelope}</soap:Detail></soap:Fault>`,

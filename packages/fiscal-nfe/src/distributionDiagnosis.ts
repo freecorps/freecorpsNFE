@@ -3,8 +3,8 @@
  * records `SOURCE_RESPONSE_INVALID`. This reads the same bytes and says what shape they have. The
  * result is printed outside production, so nothing the answer wrote leaves as it came: element
  * names and schemas only from closed lists, a field only in its known format (otherwise only its
- * size), `xMotivo` only as its size (`cStat` says the reason), the XSD's reason with element and
- * facet names from the same lists and every quoted value dropped, and never an envelope.
+ * size), `xMotivo` only as its size (`cStat` says the reason), the XSD's reasons as rules of a
+ * closed list (its free text quotes values), and never an envelope.
  */
 import { NfeError } from "./errors.js";
 import { distributionSchemaProblem } from "./schema.js";
@@ -12,7 +12,7 @@ import { decodeXml, dom, NFE_NS, serialize } from "./xml.js";
 
 const FORMATS = {
   tpAmb: /^[12]$/,
-  verAplic: /^[A-Za-z_]{0,8}\d{1,2}(?:\.\d{1,2}){1,3}$/,
+  verAplic: /^\d{1,2}(?:\.\d{1,2}){1,3}$/,
   cStat: /^\d{3}$/,
   dhResp: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/,
   ultNSU: /^\d{15}$/,
@@ -53,23 +53,44 @@ const name = (ns: string | null, local: string | null) =>
     : ns && SOAP_NS.includes(ns) && local && SOAP_ELEMENTS.has(local)
       ? `soap:${local}`
       : "<outro>";
+const RULES = [
+  ["missing", "Missing child element"],
+  ["not_expected", "This element is not expected"],
+  ["facet", "[facet '"],
+  ["atomic_type", "is not a valid value of the atomic type"],
+  ["not_in_set", "is not an element of the set"],
+  ["text_not_allowed", "Character content other than whitespace is not allowed"],
+  ["attribute", "attribute '"],
+] as const;
+type Rule = (typeof RULES)[number][0] | "other";
+type SchemaProblem = { element: string; rule: Rule; facet?: string; expected?: string[] };
+const KNOWN = [...ELEMENTS].map((local) => `{${NFE_NS}}${local}`);
 /**
- * The validator names elements and facets and quotes values: only the names from the lists stay,
- * every other quoted text becomes '…', and so does a `{ns}name` it writes without quotes.
+ * The validator's message quotes values, and libxml does not escape an apostrophe inside them, so
+ * no part of its free text is returned: each error becomes the element, rule and facet from the
+ * lists above, and the expected elements only when they are names we know.
  */
-const schemaReason = (text: string) =>
-  text
-    .replace(/'([^']*)'/g, (_, quoted: string) => {
-      const element = /^\{([^}]*)\}(.*)$/.exec(quoted);
-      if (element) return `'${name(element[1]!, element[2]!)}'`;
-      return FACETS.has(quoted) ? `'${quoted}'` : "'…'";
-    })
-    .replace(/\{([^}\s]*)\}([\w.-]+)/g, (_, ns: string, local: string) => name(ns, local))
-    .replace(/\d{6,}/g, "<dígitos>")
-    .replace(/[A-Za-z0-9+/=]{24,}/g, "<token>")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 400);
+function schemaProblems(text: string): SchemaProblem[] {
+  return text
+    .split(/(?=Element ')/)
+    .filter((part) => part.startsWith("Element '"))
+    .slice(0, 5)
+    .map((part) => {
+      const element = KNOWN.find((full) => part.startsWith(`Element '${full}'`));
+      const rule = RULES.find(([, phrase]) => part.includes(phrase))?.[0] ?? "other";
+      const facet = [...FACETS].find((f) => part.includes(`[facet '${f}']`));
+      const after = part.split("Expected is")[1] ?? "";
+      const expected = KNOWN.filter((full) => after.includes(full));
+      return {
+        element: element ? element.slice(NFE_NS.length + 2) : "<outro>",
+        rule,
+        ...(facet ? { facet } : {}),
+        ...(expected.length
+          ? { expected: expected.map((full) => full.slice(NFE_NS.length + 2)) }
+          : {}),
+      };
+    });
+}
 
 export type DistributionDiagnosis = {
   bytes: number;
@@ -83,7 +104,7 @@ export type DistributionDiagnosis = {
     header: Partial<Record<keyof typeof FORMATS, Field>>;
     xMotivo: { length: number } | null;
     docZip: { count: number; schemas: Field[]; withoutNsu: number };
-    schemaProblem: string | null;
+    schemaProblems: SchemaProblem[] | null;
   } | null;
 };
 
@@ -146,7 +167,7 @@ export function diagnoseDistribution(bytes: Uint8Array): DistributionDiagnosis {
         ),
         withoutNsu: docs.filter((d) => !d.getAttribute("NSU")).length,
       },
-      schemaProblem: problem === null ? null : schemaReason(problem),
+      schemaProblems: problem === null ? null : schemaProblems(problem),
     },
   };
 }
