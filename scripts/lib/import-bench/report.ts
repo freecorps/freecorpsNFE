@@ -11,7 +11,10 @@ export type StageRun = {
   cpuMsPerDocument: number;
   peakRssMiB: number;
 };
-/** O resultado bruto de uma execução, que `--compare` lê. */
+/**
+ * O resultado bruto de uma execução, que `--compare` lê. Mudou como uma medida é colhida: suba
+ * `version`, e a comparação recusa a mistura.
+ */
 export type BenchRun = {
   version: 1;
   quick: boolean;
@@ -139,7 +142,7 @@ export function compare(base: readonly BenchRun[], candidate: readonly BenchRun[
   if ([base, candidate].some((side) => differ(side, (run) => run.revision.sha)))
     problems.push("As execuções de um mesmo lado têm revisões diferentes.");
   if (differ(runs, (run) => run.environment)) problems.push("Os ambientes diferem.");
-  if (differ(runs, (run) => run.protocol)) problems.push("Os protocolos diferem.");
+  if (differ(runs, (run) => [run.version, run.protocol])) problems.push("Os protocolos diferem.");
 
   const check = (metric: string, from: number, to: number, limitPct: number) => {
     const changePct = round((to / from - 1) * 100);
