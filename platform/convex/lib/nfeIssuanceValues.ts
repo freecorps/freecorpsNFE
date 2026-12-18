@@ -57,13 +57,18 @@ export const NFE_HOMOLOGATION_TRANSPORT = "sefaz-homologacao" as const;
  * receipt and the key, check the status and submit, and all of it must end inside the
  * operation's lease (`LEASE_MS`, 60 s, never renewed): past it, the decision of a call that
  * answered could no longer be written, and another claim could consult while it is in flight.
+ * The worker also cuts each call at the lease minus `margin`, and only submits when the whole
+ * `submit` ceiling still fits.
  */
 export const NFE_SEFAZ_TIMEOUTS = {
   receipt: 10_000,
   consult: 10_000,
   status: 5_000,
   submit: 25_000,
+  margin: 5_000,
 } as const;
+/** How long an issuance waits, with nothing sent, while the authority's service is down. */
+export const NFE_AUTHORITY_WAIT_MS = 5 * 60_000;
 export const nfeTransport = v.union(v.literal("simulated"), v.literal(NFE_HOMOLOGATION_TRANSPORT));
 export type NfeTransport = Infer<typeof nfeTransport>;
 

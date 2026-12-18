@@ -168,8 +168,9 @@ produção entra nela. Decisões que o código não mostra:
   por API key (ADR 0016, §7). Roteiro: [emissao-nfe-homologacao.md](../operacao/emissao-nfe-homologacao.md).
 - **Três leituras do mesmo gate.** O aceite congela o transporte; o envio
   (`markSubmitted`) e o cofre (`nfeCertificateAllowed`) leem a lista de novo.
-  Empresa retirada: nada sai, nem a consulta, e o que já foi enviado fica
-  reconciliando até a lista voltar. O simulado é sempre servido no sandbox,
+  Empresa retirada: nada sai, nem a consulta. O que nunca foi enviado é
+  rejeitado; o que já foi enviado fica incerto e, esgotadas as tentativas,
+  pausa até alguém retomar a reconciliação com a empresa de volta na lista. O simulado é sempre servido no sandbox,
   porque não sai da plataforma: incluir a empresa na lista não trava as
   emissões simuladas em andamento.
 - **Recusa antes do número.** Com a homologação, UF sem autorizador responde
@@ -178,16 +179,20 @@ produção entra nela. Decisões que o código não mostra:
   audita sob `nfe-transport`, separado da NFS-e e da captura.
 - **Raiz TLS fixada.** O servidor da SEFAZ-SP apresenta cadeia ICP-Brasil
   (Raiz Brasileira v10), que o Node não traz. A raiz vai no `ca` da chamada; se
-  o fisco trocar a cadeia, o status falha antes do envio e a tentativa espera.
+  o fisco trocar a cadeia, o status falha antes do envio e a emissão espera.
 - **Ordem da tentativa e o lease.** Com algo já enviado: recibo guardado
-  primeiro (enquanto o lote processa, a chave responde 217), depois a chave.
-  Antes de marcar um envio, o status precisa responder 107. Os limites de cada
-  chamada (`NFE_SEFAZ_TIMEOUTS`) somam menos que o lease de 60 s da operação,
-  que não se renova: passado ele, a decisão de uma resposta recebida não seria
-  gravada e outro claim poderia consultar com o envio ainda no ar.
+  primeiro (enquanto o lote processa, a chave responde 217), depois a chave;
+  recibo sem resposta ainda consulta a chave, mas só a nota achada decide, e a
+  217 não libera reenvio com o lote em aberto. Antes de marcar um envio, o
+  status precisa responder 107; fora disso, sem nada enviado, a emissão espera
+  sem gastar tentativa, para uma manutenção longa da SEFAZ não esgotar a
+  operação. Cada chamada termina antes do fim do lease de 60 s da operação,
+  que não se renova, e o envio só sai se o seu limite inteiro ainda cabe nele:
+  passado o lease, a decisão de uma resposta recebida não seria gravada e
+  outro claim poderia consultar com o envio ainda no ar.
 - **O que cada resposta decide.** Envio: `protNFe` 100/150 e denegação viram
   protocolo; 204 (duplicidade) vai à consulta; 539 (outra chave no mesmo
-  número) e as demais rejeições são definitivas; 108, 109, 656 e 999 esperam
+  número) e as demais rejeições são definitivas; 108, 109, 286, 656 e 999 esperam
   sem gastar a nota; 103 guarda o recibo. Consulta: só a 217 com o `chNFe`
   ecoado igual libera o reenvio dos mesmos bytes; nota cancelada (101, 151,
   155), 562, 613 e qualquer outra coisa ficam incertas, porque nada aqui

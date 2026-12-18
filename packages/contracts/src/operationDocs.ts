@@ -1744,7 +1744,7 @@ export const operationTags: { name: string; description: string; segments: strin
   {
     name: "Emissão NF-e",
     description:
-      "Emissão de NF-e modelo 55 no sandbox simulado e os XML da nota (NFe assinado e nfeProc).",
+      "Emissão de NF-e modelo 55 no sandbox, simulada ou na homologação da SEFAZ, e os XML da nota (NFe assinado e nfeProc).",
     segments: ["nfe-issuances"],
   },
   {

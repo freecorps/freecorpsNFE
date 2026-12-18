@@ -115,6 +115,7 @@ export const prepareIssue = internalMutation({
       number: v.number(),
       outcome: v.union(v.literal("authorized"), v.literal("denied"), v.null()),
       nfe: v.union(v.null(), stored),
+      leaseUntil: v.number(),
     }),
   ),
   handler: async (ctx, claim) => {
@@ -122,6 +123,8 @@ export const prepareIssue = internalMutation({
     if (!found) return null;
     const { issuance } = found;
     return {
+      // The claim's end: no call to the authority may outlive it.
+      leaseUntil: found.op.leaseUntil,
       snapshot: issuance.snapshot,
       transport: issuance.transport,
       allowed: transportAllowed(issuance),

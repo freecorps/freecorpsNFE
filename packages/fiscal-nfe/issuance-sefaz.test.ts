@@ -103,7 +103,7 @@ describe("respostas do envio", () => {
     expect(readAuthorization(retEnvi("104", prot("302")), KEY).kind).toBe("protocol");
   });
 
-  it("204 é duplicidade; 539 e outra rejeição são definitivas; 999 e 656 esperam", () => {
+  it("204 é duplicidade; 539 e outra rejeição são definitivas; 999, 656 e 286 esperam", () => {
     expect(readAuthorization(retEnvi("104", prot("204")), KEY)).toEqual({
       kind: "duplicate",
       code: "NFE_DUPLICATE",
@@ -120,6 +120,8 @@ describe("respostas do envio", () => {
     expect(readAuthorization(retEnvi("104", prot("999")), KEY).kind).toBe("transient");
     expect(readAuthorization(retEnvi("656"), KEY).kind).toBe("transient");
     expect(readAuthorization(retEnvi("108"), KEY).kind).toBe("transient");
+    // LCR do certificado indisponível é falha do fisco: o número não se queima.
+    expect(readAuthorization(retEnvi("286"), KEY).kind).toBe("transient");
     expect(readAuthorization(retEnvi("225"), KEY)).toMatchObject({ kind: "rejected", code: "225" });
   });
 

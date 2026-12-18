@@ -72,5 +72,7 @@ bunx convex env remove FNFE_NFE_HOMOLOGATION_COMPANIES
 bunx convex env get FNFE_NFE_SANDBOX_TRANSPORT   # ausente
 ```
 
-Sem a lista, nada sai: nem envio, nem consulta. Uma emissão que ficou
-reconciliando volta a consultar quando a empresa entra de novo na lista.
+Sem a lista, nada sai: nem envio, nem consulta. Uma emissão que nunca foi
+enviada é rejeitada; uma já enviada fica incerta e pausa depois das
+tentativas. Para resolvê-la, ponha a empresa de novo na lista e retome a
+operação no painel: a retomada consulta antes de qualquer reenvio.

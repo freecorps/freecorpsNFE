@@ -1234,7 +1234,7 @@ export const nfeIssuanceRequest = object({
   additionalInfo: field(5000)
     .optional()
     .describe(
-      "infCpl. No sandbox, os marcadores `[simular:rejeicao]`, `[simular:denegacao]`, `[simular:indisponivel]`, `[simular:timeout]`, `[simular:perda]` e `[simular:duplicidade]` escolhem a resposta do autorizador simulado.",
+      'infCpl. No sandbox, os marcadores `[simular:rejeicao]`, `[simular:denegacao]`, `[simular:indisponivel]`, `[simular:timeout]`, `[simular:perda]` e `[simular:duplicidade]` escolhem a resposta do autorizador simulado. Na homologação da SEFAZ (`transport: "sefaz-homologacao"`) eles não escolhem nada e vão ao fisco como texto do infCpl.',
     ),
 });
 export const nfeIssuanceState = z.enum([

@@ -97,8 +97,11 @@ function protocolSlice(raw: string): string {
     : slice.replace(/^<protNFe\b/, `<protNFe xmlns="${NFE_NS}"`);
 }
 
-/** Não analisou a nota: serviço paralisado (108, 109), consumo indevido (656), erro não catalogado (999). */
-const NOT_PROCESSED = new Set(["108", "109", "656", "999"]);
+/**
+ * Não analisou a nota por motivo do lado do fisco: serviço paralisado (108, 109), LCR do
+ * certificado indisponível (286), consumo indevido (656), erro não catalogado (999).
+ */
+const NOT_PROCESSED = new Set(["108", "109", "286", "656", "999"]);
 const DUPLICATE = "204";
 
 /** O desfecho de um `protNFe` desta chave. Outra chave ou outro ambiente: incerto. */

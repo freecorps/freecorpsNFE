@@ -184,9 +184,20 @@ describe("gate da homologação da SEFAZ", () => {
     expect(network.sent).toEqual([]);
   });
 
-  it("os limites de cada chamada cabem no lease da operação", () => {
+  it("os limites de cada chamada, com a margem, cabem no lease da operação", () => {
     const total = Object.values(NFE_SEFAZ_TIMEOUTS).reduce((a, b) => a + b, 0);
-    expect(total).toBeLessThanOrEqual(LEASE_MS - 10_000);
+    expect(total).toBeLessThanOrEqual(LEASE_MS);
+  });
+
+  it("repetir o pedido devolve a mesma emissão sem reservar outro número", async () => {
+    const f = await homologationFixture();
+    sefaz(() => new Error("nenhuma chamada"));
+    const first = await nfeRequest(f, "repetido");
+    const reserved = await sequences(f);
+    const again = await nfeRequest(f, "repetido");
+    expect(again.issuance.id).toBe(first.issuance.id);
+    expect(again.issuance.transport).toBe("sefaz-homologacao");
+    expect(await sequences(f)).toEqual(reserved);
   });
 });
 
@@ -332,18 +343,148 @@ describe("transporte de homologação", () => {
     ]);
   });
 
-  it("serviço fora de operação: nada é enviado nem marcado", async () => {
+  it("serviço fora de operação: nada é enviado e a espera não esgota a operação", async () => {
     const f = await homologationFixture();
-    const network = sefaz((sent) =>
-      sent.service === "nfestatusservico4" ? ret("retConsStatServ", "109") : new Error("não"),
-    );
+    let open = false;
+    const network = sefaz((sent, state) => {
+      if (sent.service === "nfestatusservico4") return ret("retConsStatServ", open ? "107" : "109");
+      return authorized(sent.key!, state.digest!);
+    });
     const accepted = await nfeRequest(f, "paralisado");
-    await drive(f.t, accepted.issuance.operationId as Id<"operations">, 2);
+    const operationId = accepted.issuance.operationId as Id<"operations">;
+    // More attempts than the operation's budget: a maintenance window only waits.
+    const waiting = await drive(f.t, operationId, 10);
+    expect(waiting).toMatchObject({
+      state: "retry_wait",
+      attempts: 0,
+      code: "NFE_AUTHORITY_UNAVAILABLE",
+    });
     const row = await f.t.run((ctx) =>
       ctx.db.get("nfeIssuances", accepted.issuance.id as Id<"nfeIssuances">),
     );
     expect(row).toMatchObject({ state: "processing", submissions: 0 });
     expect(new Set(services(network.sent))).toEqual(new Set(["statusservico"]));
+    open = true;
+    expect((await settle(f, accepted.issuance.id)).state).toBe("authorized");
+  });
+
+  it("recibo sem resposta: a consulta pela chave ainda reconhece a nota autorizada", async () => {
+    const f = await homologationFixture();
+    const network = sefaz((sent, state) => {
+      if (sent.service === "nfeautorizacao4")
+        return ret(
+          "retEnviNFe",
+          "103",
+          "<infRec><nRec>351000000000001</nRec><tMed>1</tMed></infRec>",
+        );
+      if (sent.service === "nferetautorizacao4") return new Error("CERTIFICATE_TIMEOUT");
+      if (sent.service === "nfeconsultaprotocolo4") return found(sent.key!, state.digest!);
+      return operating(sent)!;
+    });
+    const done = await settle(f, (await nfeRequest(f, "recibo-mudo")).issuance.id);
+    expect(done).toMatchObject({ state: "authorized", recoveredByConsult: true });
+    expect(services(network.sent)).toEqual([
+      "statusservico",
+      "autorizacao",
+      "retautorizacao",
+      "consultaprotocolo",
+    ]);
+  });
+
+  it("recibo sem resposta e chave ausente: nada sai de novo enquanto o lote não se resolve", async () => {
+    const f = await homologationFixture();
+    const network = sefaz((sent) => {
+      if (sent.service === "nfeautorizacao4")
+        return ret(
+          "retEnviNFe",
+          "103",
+          "<infRec><nRec>351000000000001</nRec><tMed>1</tMed></infRec>",
+        );
+      if (sent.service === "nferetautorizacao4") return new Error("CERTIFICATE_TIMEOUT");
+      if (sent.service === "nfeconsultaprotocolo4") return absent(sent.key!);
+      return operating(sent)!;
+    });
+    const done = await settle(f, (await nfeRequest(f, "recibo-aberto")).issuance.id, 4);
+    expect(done.state).toBe("processing");
+    expect(services(network.sent).filter((s) => s === "autorizacao")).toHaveLength(1);
+  });
+
+  it("recibo 106 (lote não localizado): a 217 da chave libera o reenvio", async () => {
+    const f = await homologationFixture();
+    let submits = 0;
+    const network = sefaz((sent, state) => {
+      if (sent.service === "nfeautorizacao4")
+        return ++submits === 1
+          ? ret("retEnviNFe", "103", "<infRec><nRec>351000000000001</nRec><tMed>1</tMed></infRec>")
+          : authorized(sent.key!, state.digest!);
+      if (sent.service === "nferetautorizacao4")
+        return ret("retConsReciNFe", "106", "<nRec>351000000000001</nRec>");
+      if (sent.service === "nfeconsultaprotocolo4") return absent(sent.key!);
+      return operating(sent)!;
+    });
+    const done = await settle(f, (await nfeRequest(f, "recibo-106")).issuance.id);
+    expect(done.state).toBe("authorized");
+    expect(services(network.sent).filter((s) => s === "autorizacao")).toHaveLength(2);
+  });
+
+  it("denegação 302 publica a nota denegada com o protocolo", async () => {
+    const f = await homologationFixture();
+    sefaz((sent, state) =>
+      sent.service === "nfeautorizacao4"
+        ? ret("retEnviNFe", "104", protocol(sent.key!, state.digest!, "302"))
+        : operating(sent)!,
+    );
+    const done = await settle(f, (await nfeRequest(f, "denegada")).issuance.id);
+    expect(done).toMatchObject({ state: "denied" });
+    expect(done.protocol).toMatchObject({ status: "302" });
+  });
+
+  it("999 depois do envio: a chave é consultada antes de qualquer reenvio", async () => {
+    const f = await homologationFixture();
+    let submits = 0;
+    const network = sefaz((sent, state) => {
+      if (sent.service === "nfeautorizacao4")
+        return ++submits === 1 ? ret("retEnviNFe", "999") : authorized(sent.key!, state.digest!);
+      if (sent.service === "nfeconsultaprotocolo4") return absent(sent.key!);
+      return operating(sent)!;
+    });
+    const done = await settle(f, (await nfeRequest(f, "999")).issuance.id);
+    expect(done.state).toBe("authorized");
+    expect(services(network.sent)).toEqual([
+      "statusservico",
+      "autorizacao",
+      "consultaprotocolo",
+      "statusservico",
+      "autorizacao",
+    ]);
+  });
+
+  it("sem lease para um envio inteiro, a tentativa não reenvia", async () => {
+    const f = await homologationFixture();
+    let submits = 0;
+    let consults = 0;
+    const network = sefaz((sent, state) => {
+      if (sent.service === "nfeautorizacao4")
+        return ++submits === 1
+          ? new Error("CERTIFICATE_TIMEOUT")
+          : authorized(sent.key!, state.digest!);
+      if (sent.service === "nfeconsultaprotocolo4") {
+        // The first consultation eats the lease: what is left no longer fits a submission.
+        if (++consults === 1) vi.setSystemTime(Date.now() + 30_000);
+        return absent(sent.key!);
+      }
+      return operating(sent)!;
+    });
+    const done = await settle(f, (await nfeRequest(f, "lease-curto")).issuance.id);
+    expect(done.state).toBe("authorized");
+    expect(services(network.sent)).toEqual([
+      "statusservico",
+      "autorizacao",
+      "consultaprotocolo",
+      "consultaprotocolo",
+      "statusservico",
+      "autorizacao",
+    ]);
   });
 
   it("empresa retirada da lista: o cofre recusa o A1 e nada sai, nem a consulta", async () => {

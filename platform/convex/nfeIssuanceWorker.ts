@@ -32,7 +32,11 @@ import { withCertificate } from "./lib/certificateRuntime";
 import { certificateRequest } from "./lib/certificateTransport";
 import { certificateTlsPem } from "./lib/certificateValidation";
 import type { NfeSnapshot } from "./lib/nfeIssuanceCore";
-import { NFE_HOMOLOGATION_TRANSPORT, NFE_SEFAZ_TIMEOUTS } from "./lib/nfeIssuanceValues";
+import {
+  NFE_AUTHORITY_WAIT_MS,
+  NFE_HOMOLOGATION_TRANSPORT,
+  NFE_SEFAZ_TIMEOUTS,
+} from "./lib/nfeIssuanceValues";
 import type { Claim } from "./lib/operationCore";
 import { claimFields, outcome } from "./lib/operationValues";
 
@@ -143,7 +147,11 @@ function simulatedAuthorizer(ctx: ActionCtx, claim: Claim): NfeAuthorizer {
   };
 }
 
-type Io = { authorizer: NfeAuthorizer; signer: () => NfeSignerKeys };
+/**
+ * `deadline`: when the claim's lease ends minus a margin. A transport that talks to the authority
+ * gives it; nothing is submitted unless the whole submission ceiling fits before it.
+ */
+type Io = { authorizer: NfeAuthorizer; signer: () => NfeSignerKeys; deadline?: number };
 type Material = { pfx: Buffer; password: Buffer };
 
 function leafPem(chain: string) {
@@ -163,8 +171,12 @@ function sefazAuthorizer(
   material: Material,
   authority: NfeAuthority,
   lotId: string,
+  deadline: number,
 ): NfeAuthorizer {
-  const call = async (request: NfeSoapRequest, timeoutMs: number) => {
+  const call = async (request: NfeSoapRequest, ceilingMs: number) => {
+    // Cut at the lease: an answer that arrives after it could not be recorded.
+    const timeoutMs = Math.min(ceilingMs, deadline - Date.now());
+    if (timeoutMs < 1_000) return null;
     const reply = await certificateRequest(
       {
         url: request.url,
@@ -228,6 +240,7 @@ type Prep = {
   accessKey: string | null;
   digest: string | null;
   receipt: string | null;
+  leaseUntil: number;
   nfe: { storageId: Id<"_storage">; sha256: string; size: number } | null;
 };
 
@@ -267,15 +280,21 @@ async function withAuthorizer(
       } finally {
         tls.dispose();
       }
-      return use({ authorizer: sefazAuthorizer(material, authority, lotId), signer: () => keys });
+      const deadline = prep.leaseUntil - NFE_SEFAZ_TIMEOUTS.margin;
+      return use({
+        authorizer: sefazAuthorizer(material, authority, lotId, deadline),
+        signer: () => keys,
+        deadline,
+      });
     });
   } catch (error) {
     if (!(error instanceof Error)) throw error;
-    // The vault refused before anything left: wait, or keep reconciling what was sent before.
+    // The vault refused before anything left: with nothing ever sent the issuance is rejected
+    // (its number goes to the inutilização), otherwise it keeps reconciling what was sent.
     if (!opened && error.message === "CERTIFICATE_UNAVAILABLE")
       return prep.submissions > 0
         ? { kind: "uncertain", code: "CERTIFICATE_UNAVAILABLE" }
-        : { kind: "transient", code: "CERTIFICATE_UNAVAILABLE" };
+        : reject(ctx, claim, "CERTIFICATE_UNAVAILABLE", []);
     // The certificate changed during the attempt: what was persisted stays, the next reads it.
     if (error.message === "CERTIFICATE_CHANGED")
       return { kind: "uncertain", code: "NFE_ISSUANCE_CHANGED" };
@@ -434,6 +453,9 @@ async function attempt(ctx: ActionCtx, claim: Claim, prep: Prep, io: Io): Promis
   // Anything that may have reached the authority is consulted before it is sent again: the
   // receipt of a batch first (while it processes, the key reads "não consta"), then the key.
   if (prep.submissions > 0) {
+    // A receipt that could not be read: the key may still show the decision, but its absence
+    // proves nothing while the batch is unresolved.
+    let openReceipt: string | null = null;
     if (prep.receipt && io.authorizer.receipt) {
       const batch = await io.authorizer.receipt(prep.receipt, expected.accessKey);
       if (batch.kind === "protocol")
@@ -444,17 +466,29 @@ async function attempt(ctx: ActionCtx, claim: Claim, prep: Prep, io: Io): Promis
         ]);
       if (batch.kind === "pending") return { kind: "uncertain", code: "NFE_RECEIPT_PENDING" };
       // `missing` and a duplicate: only the key says whether the NF-e exists.
-      if (batch.kind !== "missing" && batch.kind !== "duplicate")
-        return { kind: "uncertain", code: batch.code };
+      if (batch.kind !== "missing" && batch.kind !== "duplicate") openReceipt = batch.code;
     }
     const found = await io.authorizer.consult(expected.accessKey);
     if (found.kind === "found") return decide(ctx, claim, xml, expected, found.protocolXml, true);
+    if (openReceipt) return { kind: "uncertain", code: openReceipt };
     if (found.kind !== "absent") return { kind: "uncertain", code: found.code };
   }
-  // The service must be operating before anything is marked as sent.
+  // Not enough of the lease left for a whole submission: nothing leaves in this attempt.
+  if (
+    io.deadline !== undefined &&
+    io.deadline - Date.now() < NFE_SEFAZ_TIMEOUTS.status + NFE_SEFAZ_TIMEOUTS.submit
+  )
+    return prep.submissions > 0
+      ? { kind: "uncertain", code: "NFE_LEASE_SHORT" }
+      : { kind: "wait", code: "NFE_LEASE_SHORT", notBefore: Date.now() };
+  // The service must be operating before anything is marked as sent. With nothing ever sent,
+  // a service down only waits: it spends no attempt, so a long maintenance never exhausts it.
   if (io.authorizer.status) {
     const status = await io.authorizer.status();
-    if (status.kind !== "ready") return { kind: "transient", code: status.code };
+    if (status.kind !== "ready")
+      return prep.submissions > 0
+        ? { kind: "uncertain", code: status.code }
+        : { kind: "wait", code: status.code, notBefore: Date.now() + NFE_AUTHORITY_WAIT_MS };
   }
   const mark = await ctx.runMutation(internal.nfeIssuanceProcessing.markSubmitted, claim);
   if (mark === "lost") return CHANGED;
