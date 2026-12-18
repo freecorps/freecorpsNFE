@@ -58,10 +58,11 @@ type XY = [number, number];
 // layerization every frame. The pulse is a single dash that rides the
 // cable by keyframes (terminal-pulse in terminal.css, sampled from these
 // points), shortening by scale at the cable's ends, with its glow inside
-// what moves (a filter over moving content repaints every frame). It is an
-// HTML pill in a foreignObject: an SVG element moved by transform still
-// lays the figure out every frame in Chrome; an HTML one only composites.
-function trail(pts: XY[], w: number, h: number) {
+// what moves (a filter over moving content repaints every frame) and a box
+// that gives the filter's region height (the dash alone has none). It stays
+// SVG: an HTML pill in a foreignObject would only composite in Chrome, but
+// HTML under a transform in a foreignObject misplaces and misdraws in Safari.
+function trail(pts: XY[]) {
   const arc = [0];
   for (let i = 1; i < pts.length; i++)
     arc.push(arc[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]));
@@ -84,9 +85,12 @@ function trail(pts: XY[], w: number, h: number) {
       `<polyline class="t-trail-ink t-tr${k}" points="${run.map((p) => `${n3(p[0])},${n3(p[1])}`).join(" ")}"/>`,
     );
   }
+  const len = n3(total / 10);
   return (
     `<g class="t-trail">${pieces.join("")}</g>` +
-    `<foreignObject class="t-pulse" width="${n3(w)}" height="${n3(h)}"><div xmlns="http://www.w3.org/1999/xhtml" class="t-pulse-ride"><div class="t-pulse-ink"></div></div></foreignObject>`
+    `<g class="t-pulse"><g class="t-pulse-ride"><g class="t-pulse-glow">` +
+    `<rect class="t-span" x="-4" y="-4" width="${len + 8}" height="8"/>` +
+    `<line class="t-pulse-ink" x1="0" y1="0" x2="${len}" y2="0"/></g></g></g>`
   );
 }
 
@@ -218,11 +222,7 @@ export function terminal(): Figure {
     [133.5, 71, 14.2],
   ]);
   s += k.path(cable, "wire t-cable");
-  s += trail(
-    cable.map((p) => k.P(...p)),
-    k.w,
-    k.h,
-  );
+  s += trail(cable.map((p) => k.P(...p)));
   // The printed note: it slides out of the slot onto the tray (clipped so
   // it never shows inside the machine). Its hairlines are in user units
   // (class moves, see landing.css).

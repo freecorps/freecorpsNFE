@@ -2,8 +2,8 @@
    state (no JS, reduced motion). With JS the scene waits idle inside
    [data-stripe] until it gets `.paid`, then plays the payment in order:
    card in, approved, pulse along the cable, issuer lit, note printed.
-   Only transform and opacity animate (#695): lit copies fade in, trail,
-   pulse and check are runs (kit.ts); --hair as at 1440 px (client.ts). */
+   Only transform and opacity animate (#695): lit copies, the trail's pieces
+   and the check fade in, the pulse rides keyframes; --hair as at 1440 px. */
 .fig-terminal {
   --hair: 0.74;
 }
@@ -99,21 +99,17 @@
 .fig-terminal .t-pulse {
   opacity: 0;
 }
-.fig-terminal .t-pulse-ride {
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
+.fig-terminal .t-pulse-glow {
+  filter: url(#iso-glow);
+}
+.fig-terminal .t-span {
+  fill: none;
 }
 .fig-terminal .t-pulse-ink {
-  position: absolute;
-  top: -1.3px;
-  left: -1.3px;
-  width: 12.02px;
-  height: 2.6px;
-  border-radius: 1.3px;
-  background: var(--glow-hi);
-  filter: url(#iso-glow);
+  fill: none;
+  stroke: var(--glow-hi);
+  stroke-width: 2.6;
+  stroke-linecap: round;
 }
 .fig-terminal .t-idle {
   opacity: 0;
@@ -263,11 +259,13 @@
     opacity: 1;
   }
 }
-/* The pulse: a dash 1/10 of the cable long, its tail placed and turned at
-   every 5 hundredths of the head's ride (-10..0 to 100..110), at the times
-   the old ease-in-out reached them, linear in between; past the cable's ends
-   it shortens by scale. Sampled from the cable's points in terminal.ts:
-   change the cable, sample again. Parked at scale 0 until it starts. */
+/* The pulse: a dash 1/10 of the cable long, linear between frames; past the
+   cable's ends it shortens by scale; parked at scale 0 until it starts.
+   Sampled from the cable in terminal.ts; if it changes, build and regenerate
+   from the built `wire t-cable` path (length L): for the head h = 0, 5 .. 110
+   hundredths of L, the frame at inverse-ease(h / 110) * 100 %, with ease =
+   cubic-bezier(.42, 0, .58, 1), puts the tail at max(h - 10, 0), turns along
+   the cable toward the head and scales by (min(h, 100) - max(h - 10, 0)) / 10. */
 @keyframes terminal-pulse {
   0% {
     transform: translate(168.87px, 44.72px) rotate(67.4deg) scale(0, 0);
