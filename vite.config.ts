@@ -644,7 +644,10 @@ export default defineConfig({
       },
       {
         files: ["**/*.test.{ts,tsx,mts,mjs,js}"],
-        rules: { "freecorps/no-wall-clock-in-tests": "error" },
+        rules: {
+          "freecorps/no-wall-clock-in-tests": "error",
+          "freecorps/no-find-by-timeout": "error",
+        },
       },
       // Efeito que só grava estado diz com o que sincroniza (#166, docs/desenvolvimento/frontend.md).
       {

@@ -227,6 +227,9 @@ evento, não pelo tempo:
 | A tela, num teste de navegador                 | `await expect.element(<locator>)...` e `await expect.poll(() => <valor>)...`, que tentam de novo até o limite ([jsdom ou navegador](#jsdom-ou-navegador))                                                                                                      |
 | A fila de macrotasks                           | `setImmediate` de `node:timers/promises`                                                                                                                                                                                                                       |
 
+Num teste jsdom, `findBy*` espera a tela com o prazo padrão; a carga da rota
+se aguarda antes, sem aumentar o prazo (prova: `freecorps/no-find-by-timeout`).
+
 `platform/test-setup.ts` liga timers falsos para o `setTimeout` que o
 `convex-test` usa nos agendamentos. Com eles:
 
