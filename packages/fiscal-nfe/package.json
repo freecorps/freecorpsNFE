@@ -24,6 +24,10 @@
       "types": "./dist/danfe.d.ts",
       "default": "./dist/danfe.js"
     },
+    "./issuance": {
+      "types": "./dist/issuance.d.ts",
+      "default": "./dist/issuance.js"
+    },
     "./distribution": {
       "types": "./dist/distribution.d.ts",
       "default": "./dist/distribution.js"
