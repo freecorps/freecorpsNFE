@@ -67,6 +67,18 @@ it("rejects unsafe XML, wrong environment, repeated and unordered NSU, excess en
       ),
     ).toThrow();
 });
+it("reads a production 656 whose maxNSU is zero, and still refuses an answer past its maxNSU", () => {
+  // The shape of a real 656 of the national environment: ultNSU is the CNPJ's last query, maxNSU zero.
+  const blocked = parseDistribution(
+    distributionXml({ status: "656", environment: "1", last: 2628, max: 0 }),
+    "production",
+  );
+  expect(blocked).toMatchObject({ status: "656", lastNsu: nsu(2628), maxNsu: nsu(0) });
+  expect(blocked.envelopes).toHaveLength(0);
+  expect(() =>
+    parseDistribution(distributionXml({ status: "137", last: 10, max: 9 }), "sandbox"),
+  ).toThrow("DISTRIBUTION_RESPONSE_INVALID");
+});
 it("bounds gzip expansion and refuses entities within docZip", () => {
   expect(() =>
     parseDistribution(

@@ -197,6 +197,27 @@ describe("656, recusa antes do envio e esperas", () => {
     });
   });
 
+  it("656 com ultNSU abaixo do checkpoint e maxNSU zero, como na produção, não é regressão do cursor", async () => {
+    const f = await siteFixture();
+    const stream = await f.command("production", "activate");
+    await f.t.run((ctx) =>
+      ctx.db.patch("captureStreams", stream.id, { mode: "distNSU", checkpoint: nsu(3000) }),
+    );
+    const token = await f.claim(stream.operationId);
+    // ultNSU is another system's last query of the CNPJ, not a bound of this stream.
+    await respond(
+      f,
+      token,
+      distributionXml({ status: "656", last: 2628, max: 0, environment: "1" }),
+    );
+    expect(await streamOf(f, stream.id)).toMatchObject({
+      state: "attention",
+      code: "SOURCE_CONSUMPTION_BLOCKED",
+      checkpoint: nsu(3000),
+      mode: "distNSU",
+    });
+  });
+
   it("teto por hora atingido entre prepare e authorize: espera o deferUntil, sem reconciliar nem gastar cota", async () => {
     const f = await siteFixture();
     const stream = await f.command("production", "activate");

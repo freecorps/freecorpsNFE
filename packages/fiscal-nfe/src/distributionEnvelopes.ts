@@ -62,7 +62,10 @@ export function readDistributionAnswer(
     return fail("DISTRIBUTION_RESPONSE_INVALID");
   const lastNsu = last ? normalizeNsu(last) : null,
     maxNsu = max ? normalizeNsu(max) : null;
-  if (lastNsu && maxNsu && lastNsu > maxNsu) return fail("DISTRIBUTION_RESPONSE_INVALID");
+  // Only an answer (137/138) bounds the queue. In a 656, `ultNSU` is the CNPJ's last query
+  // (NT 2014.002 §3.11.4.1), and production sends `maxNSU` zeroed with it.
+  if ((status === "137" || status === "138") && lastNsu && maxNsu && lastNsu > maxNsu)
+    return fail("DISTRIBUTION_RESPONSE_INVALID");
   let expanded = 0;
   const seen = new Set<string>();
   const envelopes = docs.map((node): DistributionEnvelope => {

@@ -376,7 +376,12 @@ describe("agenda, 656 e retirada", () => {
     const f = await siteFixture();
     const stream = await f.command("production", "activate");
     const token = await f.claim(stream.operationId);
-    await respond(f, token, distributionXml({ status: "656", environment: "1" }));
+    // As production answers it: ultNSU is the CNPJ's last query and maxNSU zero.
+    await respond(
+      f,
+      token,
+      distributionXml({ status: "656", environment: "1", last: 2628, max: 0 }),
+    );
     const blocked = await streamOf(f, stream.id);
     expect(blocked).toMatchObject({ state: "attention", code: "SOURCE_CONSUMPTION_BLOCKED" });
     const failures = await f.t.run((ctx) => ctx.db.query("operationalFailures").collect());
