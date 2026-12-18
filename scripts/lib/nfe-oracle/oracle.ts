@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
+import { repoUrl } from "../repo-root.mjs";
 import type { OracleCase } from "./cases";
+
+/** As expectativas revisadas, que `--update` regrava. */
+export const EXPECTATIONS = new URL("tests/fixtures/nfe/oracle/expectations.json", repoUrl);
 
 /**
  * Oráculo fiscal determinístico (#923): compara, caso a caso, o que um processador de NF-e

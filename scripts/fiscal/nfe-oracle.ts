@@ -15,20 +15,16 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { processNfe } from "../../packages/fiscal-nfe/dist/index.js";
-import { ORACLE_OPTIONS, oracleCases } from "./nfe-oracle/cases";
-import { MUTANTS } from "./nfe-oracle/mutants";
+import { ORACLE_OPTIONS, oracleCases } from "../lib/nfe-oracle/cases";
+import { MUTANTS } from "../lib/nfe-oracle/mutants";
 import {
   buildExpectations,
+  EXPECTATIONS,
   formatReport,
   runOracle,
   type Expectations,
   type Processor,
-} from "./nfe-oracle/oracle";
-
-export const EXPECTATIONS = new URL(
-  "../../tests/fixtures/nfe/oracle/expectations.json",
-  import.meta.url,
-);
+} from "../lib/nfe-oracle/oracle";
 
 const args = process.argv.slice(2);
 const usage = (message: string): never => {

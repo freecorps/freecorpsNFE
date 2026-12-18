@@ -3,23 +3,18 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
 import { corpus } from "../../tests/helpers/nfe-corpus";
-import { ORACLE_OPTIONS, oracleCases } from "./nfe-oracle/cases";
-import { MUTANTS } from "./nfe-oracle/mutants";
+import { ORACLE_OPTIONS, oracleCases } from "../lib/nfe-oracle/cases";
+import { MUTANTS } from "../lib/nfe-oracle/mutants";
 import {
+  EXPECTATIONS,
   formatReport,
   runOracle,
   type Expectations,
   type OracleReport,
   type Processor,
-} from "./nfe-oracle/oracle";
+} from "../lib/nfe-oracle/oracle";
 
-const expectations = (): Expectations =>
-  JSON.parse(
-    readFileSync(
-      new URL("../../tests/fixtures/nfe/oracle/expectations.json", import.meta.url),
-      "utf8",
-    ),
-  );
+const expectations = (): Expectations => JSON.parse(readFileSync(EXPECTATIONS, "utf8"));
 const cases = oracleCases();
 // A referência roda uma vez por caso; cada chamada devolve uma cópia, que o mutante pode alterar.
 const memo = new Map<string, unknown>();
