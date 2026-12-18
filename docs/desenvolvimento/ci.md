@@ -128,7 +128,9 @@ As tarefas sem cache têm um motivo cada uma. `ci:sdk`, `ci:xml-prove` e
 `ci:distribution` instalam os tarballs num consumidor limpo com dependências do
 registro npm, que o Vite Task não registra como entrada, e as provas do SDK e da
 distribuição carimbam no recibo o commit e o estado do checkout, lidos do Git;
-`ci:auth-worker` também carimba. `ci:secrets` varre a lista do índice do Git: um
+`ci:auth-worker` também carimba. Essas instalações ficam sem cache do
+gerenciador de pacotes: rodam ao lado das áreas de teste e terminam antes da
+mais longa, então um cache não encurta o job (#582). `ci:secrets` varre a lista do índice do Git: um
 arquivo novo não estaria entre as entradas da execução anterior, e o mesmo vale
 para `ci:first-party-licenses`, a parte de `licenses:check` que lê todo
 workspace; `ci:knip`
@@ -679,7 +681,9 @@ espera. Não usa `--with-deps`: a imagem `ubuntu-24.04` já traz as bibliotecas
 que o Chromium carrega, e o apt baixava fontes CJK e de bitmap que nenhum
 teste de navegador desenha, num espelho que às vezes estourava o prazo do
 passo (#342). Uma biblioteca que falte derruba o `console-browser` ao abrir o
-navegador. Quando escrever um teste de navegador está em
+navegador. O passo não usa cache do Actions: em 20 execuções de dezembro de
+2026, o download levou 4 s na mediana e até 17 s; restaurar um cache também
+custa segundos, e a chave teria de seguir a versão do `playwright` (#582). Quando escrever um teste de navegador está em
 [testes.md](testes.md#jsdom-ou-navegador).
 
 Todas as áreas em Node/jsdom (`platform`, `packages`, `console`, `tooling`,

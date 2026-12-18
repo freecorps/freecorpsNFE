@@ -177,7 +177,8 @@ jobs:
       # against, as deploy-validation.yml found. --with-deps went through apt
       # for CJK and bitmap fonts no browser test renders, and a slow mirror
       # ran this step past its timeout before any test (#342). A missing
-      # library fails the launch in console-browser, not silently.
+      # library fails the launch in console-browser, not silently. No Actions
+      # cache: the download takes seconds, and so would a restore (#582).
       - name: Install Chromium for the browser tests
         if: steps.changes.outputs.mode != 'docs'
         timeout-minutes: 5
