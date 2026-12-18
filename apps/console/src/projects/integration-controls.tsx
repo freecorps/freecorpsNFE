@@ -49,7 +49,7 @@ export const scopeGroups: readonly ScopeGroup[] = [
     id: "nfe-issuance",
     title: "Emitir NF-e",
     description:
-      "Pedir emissões de NF-e modelo 55 no sandbox simulado, sem validade fiscal, e acompanhar o resultado.",
+      "Pedir emissões de NF-e modelo 55 no sandbox, sem validade fiscal (simuladas ou na homologação da SEFAZ), e acompanhar o resultado.",
     scopes: ["nfe:issue", "nfe:cancel"],
   },
   {

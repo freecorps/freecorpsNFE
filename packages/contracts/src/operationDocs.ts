@@ -1379,7 +1379,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   createNfeIssuance: {
     summary: "Emitir NF-e",
     description:
-      "Aceita a emissão de uma NF-e modelo 55 da empresa e responde 202 com a emissão em `processing` e `Location`. Só no sandbox, com autorizador simulado e sem validade fiscal; em produção responde `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`. O emitente vem da empresa e do perfil NF-e; série e número são reservados no aceite e nunca reutilizados. Exige `Idempotency-Key` e o escopo `nfe:issue`: repetir com a mesma chave e o mesmo corpo devolve a mesma emissão com `reused: true`; outro corpo responde `IDEMPOTENCY_CONFLICT`. Acompanhe por `getNfeIssuance` ou pelos webhooks `nfe_issuance.*`.",
+      "Aceita a emissão de uma NF-e modelo 55 da empresa e responde 202 com a emissão em `processing` e `Location`. Só no sandbox e sem validade fiscal: com o autorizador simulado ou, para empresas habilitadas no deployment, na homologação da SEFAZ (tpAmb 2) com o A1 ativo da empresa, que sem ele responde `CERTIFICATE_UNAVAILABLE`; em produção responde `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`. O emitente vem da empresa e do perfil NF-e; série e número são reservados no aceite e nunca reutilizados. Exige `Idempotency-Key` e o escopo `nfe:issue`: repetir com a mesma chave e o mesmo corpo devolve a mesma emissão com `reused: true`; outro corpo responde `IDEMPOTENCY_CONFLICT`. Acompanhe por `getNfeIssuance` ou pelos webhooks `nfe_issuance.*`.",
     example: {
       request: { path: none, query: none, body: nfeIssuanceRequest },
       response: ok({ reused: false, issuance: processingNfeIssuance }),
@@ -1744,7 +1744,7 @@ export const operationTags: { name: string; description: string; segments: strin
   {
     name: "Emissão NF-e",
     description:
-      "Emissão de NF-e modelo 55 no sandbox simulado e os XML da nota (NFe assinado e nfeProc).",
+      "Emissão de NF-e modelo 55 no sandbox, simulada ou na homologação da SEFAZ, e os XML da nota (NFe assinado e nfeProc).",
     segments: ["nfe-issuances"],
   },
   {

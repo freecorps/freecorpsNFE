@@ -34,7 +34,7 @@
     },
     {
       "name": "Emissão NF-e",
-      "description": "Emissão de NF-e modelo 55 no sandbox simulado e os XML da nota (NFe assinado e nfeProc)."
+      "description": "Emissão de NF-e modelo 55 no sandbox, simulada ou na homologação da SEFAZ, e os XML da nota (NFe assinado e nfeProc)."
     },
     {
       "name": "Webhooks",
@@ -17190,7 +17190,7 @@
       "post": {
         "operationId": "createNfeIssuance",
         "summary": "Emitir NF-e",
-        "description": "Aceita a emissão de uma NF-e modelo 55 da empresa e responde 202 com a emissão em `processing` e `Location`. Só no sandbox, com autorizador simulado e sem validade fiscal; em produção responde `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`. O emitente vem da empresa e do perfil NF-e; série e número são reservados no aceite e nunca reutilizados. Exige `Idempotency-Key` e o escopo `nfe:issue`: repetir com a mesma chave e o mesmo corpo devolve a mesma emissão com `reused: true`; outro corpo responde `IDEMPOTENCY_CONFLICT`. Acompanhe por `getNfeIssuance` ou pelos webhooks `nfe_issuance.*`.",
+        "description": "Aceita a emissão de uma NF-e modelo 55 da empresa e responde 202 com a emissão em `processing` e `Location`. Só no sandbox e sem validade fiscal: com o autorizador simulado ou, para empresas habilitadas no deployment, na homologação da SEFAZ (tpAmb 2) com o A1 ativo da empresa, que sem ele responde `CERTIFICATE_UNAVAILABLE`; em produção responde `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`. O emitente vem da empresa e do perfil NF-e; série e número são reservados no aceite e nunca reutilizados. Exige `Idempotency-Key` e o escopo `nfe:issue`: repetir com a mesma chave e o mesmo corpo devolve a mesma emissão com `reused: true`; outro corpo responde `IDEMPOTENCY_CONFLICT`. Acompanhe por `getNfeIssuance` ou pelos webhooks `nfe_issuance.*`.",
         "tags": ["Emissão NF-e"],
         "parameters": [
           {
@@ -17685,7 +17685,7 @@
                     "description": "Formas de pagamento; somam o valor da nota."
                   },
                   "additionalInfo": {
-                    "description": "infCpl. No sandbox, os marcadores `[simular:rejeicao]`, `[simular:denegacao]`, `[simular:indisponivel]`, `[simular:timeout]`, `[simular:perda]` e `[simular:duplicidade]` escolhem a resposta do autorizador simulado.",
+                    "description": "infCpl. No sandbox, os marcadores `[simular:rejeicao]`, `[simular:denegacao]`, `[simular:indisponivel]`, `[simular:timeout]`, `[simular:perda]` e `[simular:duplicidade]` escolhem a resposta do autorizador simulado. Na homologação da SEFAZ (`transport: \"sefaz-homologacao\"`) eles não escolhem nada e vão ao fisco como texto do infCpl.",
                     "type": "string",
                     "maxLength": 5000
                   }
@@ -17944,7 +17944,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `NFE_PROFILE_REQUIRED`, `NFE_PROFILE_INVALID`, `NFE_NUMBER_EXHAUSTED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `CERTIFICATE_UNAVAILABLE`, `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `NFE_PROFILE_REQUIRED`, `NFE_PROFILE_INVALID`, `NFE_AUTHORIZER_UF_UNSUPPORTED`, `NFE_NUMBER_EXHAUSTED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -21872,6 +21872,7 @@
                   "NFE_ISSUANCE_PRODUCTION_UNAVAILABLE",
                   "NFE_PROFILE_REQUIRED",
                   "NFE_PROFILE_INVALID",
+                  "NFE_AUTHORIZER_UF_UNSUPPORTED",
                   "NFE_NUMBER_EXHAUSTED",
                   "NFE_ISSUE_FIELD_INVALID",
                   "NFE_ISSUE_TEXT_INVALID",
@@ -41430,7 +41431,7 @@
                 "description": "Formas de pagamento; somam o valor da nota."
               },
               "additionalInfo": {
-                "description": "infCpl. No sandbox, os marcadores `[simular:rejeicao]`, `[simular:denegacao]`, `[simular:indisponivel]`, `[simular:timeout]`, `[simular:perda]` e `[simular:duplicidade]` escolhem a resposta do autorizador simulado.",
+                "description": "infCpl. No sandbox, os marcadores `[simular:rejeicao]`, `[simular:denegacao]`, `[simular:indisponivel]`, `[simular:timeout]`, `[simular:perda]` e `[simular:duplicidade]` escolhem a resposta do autorizador simulado. Na homologação da SEFAZ (`transport: \"sefaz-homologacao\"`) eles não escolhem nada e vão ao fisco como texto do infCpl.",
                 "type": "string",
                 "maxLength": 5000
               }
@@ -41518,8 +41519,8 @@
                   },
                   "transport": {
                     "type": "string",
-                    "enum": ["simulated"],
-                    "description": "simulated: autorizador sintético do sandbox, sem validade fiscal."
+                    "enum": ["simulated", "sefaz-homologacao"],
+                    "description": "simulated: autorizador sintético do sandbox. sefaz-homologacao: homologação da SEFAZ da UF do emitente (tpAmb 2), só para empresas habilitadas no deployment. Nenhum dos dois tem validade fiscal."
                   },
                   "series": {
                     "type": "string"
@@ -41829,8 +41830,8 @@
                     },
                     "transport": {
                       "type": "string",
-                      "enum": ["simulated"],
-                      "description": "simulated: autorizador sintético do sandbox, sem validade fiscal."
+                      "enum": ["simulated", "sefaz-homologacao"],
+                      "description": "simulated: autorizador sintético do sandbox. sefaz-homologacao: homologação da SEFAZ da UF do emitente (tpAmb 2), só para empresas habilitadas no deployment. Nenhum dos dois tem validade fiscal."
                     },
                     "series": {
                       "type": "string"
@@ -42126,8 +42127,8 @@
               },
               "transport": {
                 "type": "string",
-                "enum": ["simulated"],
-                "description": "simulated: autorizador sintético do sandbox, sem validade fiscal."
+                "enum": ["simulated", "sefaz-homologacao"],
+                "description": "simulated: autorizador sintético do sandbox. sefaz-homologacao: homologação da SEFAZ da UF do emitente (tpAmb 2), só para empresas habilitadas no deployment. Nenhum dos dois tem validade fiscal."
               },
               "series": {
                 "type": "string"

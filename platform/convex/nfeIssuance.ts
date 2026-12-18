@@ -1,4 +1,8 @@
-import { checkNfeRequest, NfeError } from "@freecorps/fiscal-nfe/issuance-request";
+import {
+  checkNfeRequest,
+  NfeError,
+  nfeHomologationAuthority,
+} from "@freecorps/fiscal-nfe/issuance-request";
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -10,7 +14,7 @@ import {
 } from "./_generated/server";
 import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
 import { checkCapacity, reserveCapacity } from "./lib/capacityCore";
-import type { CompanyIssuanceScope } from "./lib/issuanceCore";
+import { issuanceCertificate, type CompanyIssuanceScope } from "./lib/issuanceCore";
 import {
   canonicalJson,
   nfeIssuanceAccess,
@@ -29,6 +33,7 @@ import {
 } from "./lib/nfeIssuanceCore";
 import {
   MAX_NFE_REQUEST_BYTES,
+  NFE_HOMOLOGATION_TRANSPORT,
   NFE_VER_PROC,
   SNAPSHOT_VERSION,
   nfeIssuanceInput,
@@ -85,14 +90,15 @@ export async function requestNfeIssuance(
   if (new TextEncoder().encode(canonical).length > MAX_NFE_REQUEST_BYTES)
     return deny("INVALID_REQUEST", { reason: "BODY_TOO_LARGE" });
   const request = JSON.stringify({ requestSha256: await sha256Hex(canonical) });
-  // The simulated transport opens no certificate: the operation pins none.
-  const reserve = () =>
+  // Only the SEFAZ homologation pins the company's A1; the simulated transport opens none.
+  const reserve = (certificate?: { id: Id<"certificates">; version: number }) =>
     ctx.runMutation(internal.operations.reserve, {
       ...scope,
       ...(keyHash !== undefined ? { keyHash } : {}),
       key: idempotencyKey,
       request,
       task: nfeIssueTask,
+      ...(certificate ? { certificate } : {}),
     }) as Promise<{ operationId: Id<"operations">; reused: boolean }>;
   const existing = await ctx.db
     .query("idempotencyRecords")
@@ -127,7 +133,17 @@ export async function requestNfeIssuance(
     refuseRequest(error);
   }
   const transport = nfeTransportFor(scope);
-  const reserved = await reserve();
+  // The SEFAZ homologation needs the authority of the company's UF and the company's own A1;
+  // both are refused here, before any number (ADR 0016, §1). The simulator pins no certificate.
+  let certificate: { id: Id<"certificates">; version: number } | undefined;
+  if (transport === NFE_HOMOLOGATION_TRANSPORT) {
+    if (!nfeHomologationAuthority(company.address.state))
+      return deny("NFE_AUTHORIZER_UF_UNSUPPORTED");
+    const found = await issuanceCertificate(ctx, scope, Date.now());
+    if (!("pin" in found)) return deny("CERTIFICATE_UNAVAILABLE");
+    certificate = found.pin;
+  }
+  const reserved = await reserve(certificate);
   if (reserved.reused) {
     const issuance = await issuanceOfOperation(ctx, reserved.operationId);
     return { reused: true, issuance: await nfeIssuanceView(ctx, issuance) };

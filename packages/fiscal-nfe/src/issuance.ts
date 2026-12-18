@@ -38,8 +38,23 @@ export type {
   NfeAuthorizer,
   NfeConsultOutcome,
   NfeProtocol,
+  NfeReceiptOutcome,
   NfeSubmitOutcome,
 } from "./issuance/authorization.js";
+export { nfeHomologationAuthority, nfeSoapRequest } from "./issuance/authorities.js";
+export type { NfeAuthority, NfeService, NfeSoapRequest } from "./issuance/authorities.js";
+export {
+  authorizeRequest,
+  consultRequest,
+  readAuthorization,
+  readConsult,
+  readReceipt,
+  readStatus,
+  receiptRequest,
+  soapResult,
+  statusRequest,
+} from "./issuance/sefaz.js";
+export type { NfeAuthorizationReply } from "./issuance/sefaz.js";
 export type { NfeSignerKeys } from "./issuance/sign.js";
 
 export interface PreparedNfe {

@@ -17,3 +17,6 @@ export type {
   NfeRecipient,
   NfeTotals,
 } from "./issuance/request.js";
+// A tabela dos autorizadores não usa parser: o aceite recusa a UF sem autorizador antes do número.
+export { nfeHomologationAuthority } from "./issuance/authorities.js";
+export type { NfeAuthority } from "./issuance/authorities.js";

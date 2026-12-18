@@ -17,6 +17,8 @@ const app = defineApp({
     FNFE_NFSE_SANDBOX_TRANSPORT: v.optional(v.string()),
     FNFE_NFSE_RESTRICTED_COMPANIES: v.optional(v.string()),
     FNFE_ISSUANCE_FISCAL: v.optional(v.string()),
+    FNFE_NFE_SANDBOX_TRANSPORT: v.optional(v.string()),
+    FNFE_NFE_HOMOLOGATION_COMPANIES: v.optional(v.string()),
   },
 });
 app.use(betterAuth);

@@ -1,12 +1,14 @@
 # Emissão de NF-e 55
 
-A plataforma emite NF-e modelo 55 só no `sandbox`, com o autorizador simulado
-e sem validade fiscal (#593, fatia 3 da
-[ADR 0016](../adr/0016-primeira-emissao-nfe-55.md)). O núcleo puro da fatia 2
-(#592) fica em `@freecorps/fiscal-nfe/issuance`: pedido conferido, `NFe` 4.00
-montado, chave de acesso, assinatura e a mesma validação da importação antes
-de qualquer envio. Nenhuma nota montada aqui foi enviada ao fisco: a
-homologação da SEFAZ é a #594, e o cancelamento e a inutilização, a #595.
+A plataforma emite NF-e modelo 55 só no `sandbox`, sem validade fiscal: com o
+autorizador simulado (#593, fatia 3 da
+[ADR 0016](../adr/0016-primeira-emissao-nfe-55.md)) ou, para as empresas que o
+deployment lista, na homologação da SEFAZ da UF do emitente, `tpAmb` 2 (#594,
+fatia 4; [Homologação da SEFAZ](#homologação-da-sefaz)). O núcleo puro da
+fatia 2 (#592) fica em `@freecorps/fiscal-nfe/issuance`: pedido conferido,
+`NFe` 4.00 montado, chave de acesso, assinatura e a mesma validação da
+importação antes de qualquer envio. O cancelamento e a inutilização são da
+#595.
 
 ## Versões conferidas em 18/12/2026
 
@@ -134,9 +136,9 @@ numeração e as emissões, mas não emite. Decisões que o código não mostra:
   artefatos da emissão. `cancelled` e `voided` existem no schema e no
   contrato, sem transição até a #595.
 - **Ponto de troca do provedor.** `nfeTransportFor` escolhe o transporte no
-  aceite, e o worker (`authorizerFor`) escolhe o assinador e o autorizador pelo
-  valor congelado. A #594 acrescenta ali a homologação da SEFAZ, com o A1 do
-  cofre; um transporte desconhecido nunca sai para a rede.
+  aceite, e o worker (`withAuthorizer`) escolhe o assinador e o autorizador
+  pelo valor congelado: o simulado ou a homologação da SEFAZ, com o A1 do
+  cofre. Um transporte desconhecido nunca sai para a rede.
 - **Assinatura sintética.** No simulado, o `NFe` é assinado por uma chave
   autoassinada do processo, para que a importação confira a assinatura de
   verdade. Ela não identifica a empresa e nunca assina fora do simulado.
@@ -149,3 +151,63 @@ de novo) e `[simular:duplicidade]` (a consulta atrasa, o reenvio recebe
 duplicidade e a consulta seguinte acha a nota). Prova:
 `platform/convex/nfeIssuance.test.ts`, com transporte simulado; nada disso
 prova autorização no fisco.
+
+## Homologação da SEFAZ
+
+Só a homologação (`tpAmb` 2) de uma UF existe nesta entrega: a da SEFAZ-SP,
+a do primeiro emitente. Endpoints, a única origem e a raiz TLS ficam na tabela
+fixa de `packages/fiscal-nfe/src/issuance/authorities.ts`; nenhuma URL de
+produção entra nela. Decisões que o código não mostra:
+
+- **Gate próprio, só no deployment.** A empresa vai à homologação com
+  `FNFE_NFE_SANDBOX_TRANSPORT=sefaz-homologacao` **e** o id dela em
+  `FNFE_NFE_HOMOLOGATION_COMPANIES`, no perfil `PRODUCT_ENV=sandbox`. Uma das
+  duas sozinha, outro valor ou lista malformada não lista ninguém, e toda
+  empresa fica no simulado. As variáveis da NFS-e, da captura e
+  `FNFE_ISSUANCE_FISCAL` não abrem a NF-e. Não há liberação pelo console nem
+  por API key (ADR 0016, §7). Roteiro: [emissao-nfe-homologacao.md](../operacao/emissao-nfe-homologacao.md).
+- **Três leituras do mesmo gate.** O aceite congela o transporte; o envio
+  (`markSubmitted`) e o cofre (`nfeCertificateAllowed`) leem a lista de novo.
+  Empresa retirada: nada sai, nem a consulta. O que nunca foi enviado é
+  rejeitado; o que já foi enviado fica incerto e, esgotadas as tentativas,
+  pausa até alguém retomar a reconciliação com a empresa de volta na lista. O simulado é sempre servido no sandbox,
+  porque não sai da plataforma: incluir a empresa na lista não trava as
+  emissões simuladas em andamento.
+- **Recusa antes do número.** Com a homologação, UF sem autorizador responde
+  `NFE_AUTHORIZER_UF_UNSUPPORTED` e empresa sem A1 ativo próprio,
+  `CERTIFICATE_UNAVAILABLE`. O A1 é fixado na operação no aceite; o cofre o
+  audita sob `nfe-transport`, separado da NFS-e e da captura.
+- **Raiz TLS fixada.** O servidor da SEFAZ-SP apresenta cadeia ICP-Brasil
+  (Raiz Brasileira v10), que o Node não traz. A raiz vai no `ca` da chamada; se
+  o fisco trocar a cadeia, o status falha antes do envio e a emissão espera. O
+  PEM fica em `platform/convex/lib/nfeIssuanceTrust.ts`, e a tabela do pacote
+  só o nomeia: o pacote publicado recusa certificado embutido.
+- **Ordem da tentativa e o lease.** Com algo já enviado: recibo guardado
+  primeiro (enquanto o lote processa, a chave responde 217), depois a chave;
+  recibo sem resposta ainda consulta a chave, mas só a nota achada decide, e a
+  217 não libera reenvio com o lote em aberto. Antes de marcar um envio, o
+  status precisa responder 107; fora disso, sem nada enviado, a emissão espera
+  sem gastar tentativa, para uma manutenção longa da SEFAZ não esgotar a
+  operação. Cada chamada termina antes do fim do lease de 60 s da operação,
+  que não se renova, e o envio só sai se o seu limite inteiro ainda cabe nele:
+  passado o lease, a decisão de uma resposta recebida não seria gravada e
+  outro claim poderia consultar com o envio ainda no ar.
+- **O que cada resposta decide.** Envio: `protNFe` 100/150 e denegação viram
+  protocolo; 204 (duplicidade) vai à consulta; 539 (outra chave no mesmo
+  número) e as demais rejeições são definitivas; 108, 109, 286, 656 e 999 esperam
+  sem gastar a nota; 103 guarda o recibo. Consulta: só a 217 com o `chNFe`
+  ecoado igual libera o reenvio dos mesmos bytes; nota cancelada (101, 151,
+  155), 562, 613 e qualquer outra coisa ficam incertas, porque nada aqui
+  cancela. Todo `protNFe` precisa ter a chave e o `tpAmb` 2 da emissão, e o
+  aceito precisa repetir o `digVal` do XML guardado; o `nfeProc` leva os bytes
+  do `protNFe` como o fisco os mandou.
+- **Reuso pela #595.** `nfeSoapRequest`, `soapResult` e as URLs de
+  `NFeRecepcaoEvento4` e `NFeInutilizacao4` já estão na tabela; o evento e a
+  inutilização montam e leem os seus sobre eles, com o mesmo cofre.
+
+Prova: `packages/fiscal-nfe/issuance-sefaz.test.ts` (pedidos e leitura de cada
+cStat) e `platform/convex/nfeIssuanceHomologation.test.ts` (gate, recusas
+antes do número, autorização, resposta perdida, duplicidade, 539, reenvio só
+depois da 217, recibo, serviço parado, empresa retirada e o cofre), com
+transporte controlado e A1 sintético. Autorização real em homologação é outra
+prova (ADR 0016, §9).

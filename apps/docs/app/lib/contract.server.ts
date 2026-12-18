@@ -170,6 +170,10 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   ],
   NFE_PROFILE_REQUIRED: [409, "A empresa ainda não tem perfil NF-e no painel."],
   NFE_PROFILE_INVALID: [409, "O perfil NF-e da empresa não confere com o cadastro."],
+  NFE_AUTHORIZER_UF_UNSUPPORTED: [
+    409,
+    "A empresa habilitada para a homologação da SEFAZ é de uma UF sem autorizador na plataforma.",
+  ],
   NFE_NUMBER_EXHAUSTED: [409, "A série NF-e chegou ao último número."],
   NFE_ISSUE_FIELD_INVALID: [400, "Campo do pedido de NF-e inválido."],
   NFE_ISSUE_TEXT_INVALID: [400, "Texto do pedido de NF-e com caractere ou tamanho não aceito."],

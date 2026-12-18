@@ -53,7 +53,9 @@ type Tone = "success" | "warning" | "danger" | "neutral";
  * The state shown to the person. "Autorizada" only once the simulated authority's answer was
  * persisted; while the operation runs, the label says what is pending, never success.
  */
-export function nfeIssuanceStatus(view: Pick<View, "state" | "operationState">): {
+export function nfeIssuanceStatus(
+  view: Pick<View, "state" | "operationState"> & Partial<Pick<View, "transport">>,
+): {
   label: string;
   tone: Tone;
   note: string;
@@ -63,7 +65,10 @@ export function nfeIssuanceStatus(view: Pick<View, "state" | "operationState">):
       return {
         label: "Autorizada",
         tone: "success",
-        note: "Autorizada pelo autorizador simulado do sandbox. Sem validade fiscal.",
+        note:
+          view.transport === "sefaz-homologacao"
+            ? "Autorizada pela homologação da SEFAZ (tpAmb 2). Sem validade fiscal."
+            : "Autorizada pelo autorizador simulado do sandbox. Sem validade fiscal.",
       };
     case "rejected":
       return {
@@ -210,8 +215,9 @@ export function SandboxNotice() {
     <div role="note">
       <Callout tone="warning" title="Só sandbox, sem validade fiscal">
         <p>
-          A NF-e desta versão é emitida apenas no sandbox, por um autorizador simulado: nada vai à
-          SEFAZ e as notas não têm validade fiscal. Produção não emite NF-e nesta versão.
+          A NF-e desta versão é emitida apenas no sandbox, por um autorizador simulado. Só uma
+          empresa habilitada pela Freecorps vai à homologação da SEFAZ (tpAmb 2). Nos dois casos as
+          notas não têm validade fiscal. Produção não emite NF-e nesta versão.
         </p>
         <p>
           Seu sistema emite pela API ou pelo SDK, com{" "}
@@ -531,7 +537,10 @@ export function NfeIssuanceDetail({
       : []),
     {
       term: "Autorizador",
-      value: "Simulado do sandbox, sem validade fiscal",
+      value:
+        view.transport === "sefaz-homologacao"
+          ? "Homologação da SEFAZ (tpAmb 2), sem validade fiscal"
+          : "Simulado do sandbox, sem validade fiscal",
     },
     {
       term: "Operação",

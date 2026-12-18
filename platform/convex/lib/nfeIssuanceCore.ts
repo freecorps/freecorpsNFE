@@ -3,6 +3,7 @@ import type { NfeIssueRequest, NfeIssuer } from "@freecorps/fiscal-nfe/issuance-
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { requirePlatformEnvironment } from "../environment";
 import { currentRow } from "./coldArchiveCurrent";
 import { originalId } from "./coldArchiveOrigin";
 import type { CompanyIssuanceScope, IssuanceScope } from "./issuanceCore";
@@ -13,7 +14,9 @@ import {
   MAX_NFE_NUMBER,
   MAX_NFE_SERIES,
   NFE_CANCEL_SCOPE,
+  NFE_HOMOLOGATION_TRANSPORT,
   NFE_ISSUE_SCOPE,
+  nfeIssueTask,
   type NfeIssuanceInput,
   type NfeIssuanceView,
   type NfeTransport,
@@ -85,13 +88,54 @@ export async function nfeIssuanceAccess(
 }
 
 /**
- * The transport of a new issuance: the synthetic authority in the sandbox. The SEFAZ
- * homologation of #594 chooses here, by the deployment's list of companies, and the worker picks
- * the matching signer and authorizer from the frozen value.
+ * The transport of a new issuance (ADR 0016, §7): the SEFAZ homologation for the companies the
+ * deployment lists (`nfeHomologationCompanies`: both variables, sandbox only), the synthetic
+ * authority for every other company. A partial or malformed gate lists nobody, so it closes.
  */
 export function nfeTransportFor(scope: Pick<NfeScope, "environment" | "companyId">): NfeTransport {
   refuseProduction(scope.environment);
-  return "simulated";
+  return requirePlatformEnvironment().nfeHomologationCompanies.has(scope.companyId)
+    ? NFE_HOMOLOGATION_TRANSPORT
+    : "simulated";
+}
+
+/**
+ * Whether the deployment still serves the transport frozen at acceptance. The simulator never
+ * leaves the platform, so it is always served in the sandbox: adding the company to the list
+ * does not strand its simulated issuances. The homologation is read again, so removing the
+ * company (or either variable) stops any new submission, consultation and certificate use.
+ */
+export function nfeTransportServed(
+  issuance: Pick<Doc<"nfeIssuances">, "environment" | "companyId" | "transport">,
+) {
+  if (issuance.environment !== "sandbox") return false;
+  if (issuance.transport === "simulated") return true;
+  try {
+    return nfeTransportFor(issuance) === issuance.transport;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Vault policy of `nfe.issue`: the company's A1 opens only for an issuance of this operation's
+ * organization, company and environment, frozen with the SEFAZ homologation, while the deployment
+ * still lists the company. Never throws, so the vault always audits its answer.
+ */
+export async function nfeCertificateAllowed(ctx: QueryCtx, op: Doc<"operations">) {
+  if (op.task.name !== nfeIssueTask.name || op.environment !== "sandbox") return false;
+  const issuance = await ctx.db
+    .query("nfeIssuances")
+    .withIndex("by_operationId", (q) => q.eq("operationId", op._id))
+    .unique();
+  return (
+    !!issuance &&
+    issuance.organizationId === op.organizationId &&
+    issuance.companyId === op.companyId &&
+    issuance.environment === op.environment &&
+    issuance.transport === NFE_HOMOLOGATION_TRANSPORT &&
+    nfeTransportServed(issuance)
+  );
 }
 
 /** Canonical JSON: object keys sorted, arrays and values as they are. */

@@ -130,6 +130,13 @@ variáveis: publicações durante a janela as preservam. Passos, evidência e
 reversão no [runbook](emissao-nfse.md).
 Até a janela ser aberta e registrada, as duas ficam ausentes.
 
+A homologação da SEFAZ para a emissão NF-e 55 (#594) segue o mesmo molde, com
+variáveis próprias: `FNFE_NFE_SANDBOX_TRANSPORT=sefaz-homologacao` e
+`FNFE_NFE_HOMOLOGATION_COMPANIES` só com a empresa autorizada pelo mantenedor.
+Só `tpAmb` 2, sem tocar `FISCAL_ENV`, `PRODUCT_ENV`, crons nem
+`FNFE_ISSUANCE_FISCAL`. O preflight também não as confere; passos e reversão
+em [emissao-nfe-homologacao.md](emissao-nfe-homologacao.md).
+
 O preflight também recusa `FNFE_ISSUANCE_ENV` e
 `FNFE_NFSE_PRODUCTION_COMPANIES`, marcas do deployment de produção fiscal que
 saiu (ADR 0013), e `FNFE_FISCAL_PROOF`, com qualquer valor, e
