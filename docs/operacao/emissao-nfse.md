@@ -473,7 +473,12 @@ publicado à parte nem cadastrado de novo. O contrato está em
     ou retirada depois de liberada. O resumo do run traz também os eventos
     da nota na Sefin (tipo, sequência e data de processamento) e se o
     cancelamento confere com o do site; uma divergência vira aviso
-    `Cancelamento diverge` no run.
+    `Cancelamento diverge` no run;
+  - `distribution` lê a distribuição do ADN de produção da empresa liberada
+    (`internal.issuanceProbe.distribution`, #16), com orçamento fixo de
+    leituras; o recibo público traz NSU, tipos, hashes e os 6 últimos dígitos
+    da chave, nunca o XML
+    ([Distribuição do ADN](../plataforma/ISSUANCE.md#distribuição-do-adn)).
 
   As verificações estão em `scripts/lib/nfse-fiscal.mjs`, e as do run em
   `scripts/lib/issuance-gate.mjs`. Um resumo do deployment

@@ -1704,6 +1704,50 @@ oficial de APIs (gov.br, "APIs de produção restrita e produção") só lista o
 índices da documentação (`adn.nfse.gov.br/contribuintes/docs/index.html`), que
 abrem só com certificado de cliente, e o caminho não foi confirmado.
 
+### Distribuição do ADN
+
+`internal.issuanceProbe.distribution` (operação `distribution` do
+`nfse-fiscal.yml`) é a prova da
+[#16](https://github.com/freecorps/freecorpsNFE/issues/16): lê, com o A1 da
+empresa, o OpenAPI da API de contribuintes e a fila de DF-e por NSU
+(`GET adn.nfse.gov.br/contribuintes/DFe/{NSU}`), em que a empresa figura como
+emitente, tomadora ou intermediária. Usa a política do probe de produção
+(empresa com a emissão liberada ou retirada no site), o mesmo histórico e a
+mesma auditoria `nfse-probe-production`. Não há sincronização: nada é
+gravado além do histórico. A consulta parte do NSU informado e a API não tem
+confirmação de recebimento (FAQ nacional 6.7), então repetir não deveria
+consumir a fila; a releitura da primeira página confere isso.
+
+O que a prova precisa saber e o código não mostra:
+
+- **O envelope não está no manual.** Os nomes (`LoteDFe`, `NSU`,
+  `ArquivoXml` em gzip+base64, `StatusProcessamento`) vêm de quem já consome
+  a API; `readDistribution` em `packages/fiscal-nfse` os lê sem diferenciar
+  maiúsculas e devolve `uncertain` com as chaves do corpo quando a resposta
+  tem outra forma. Se o caminho simples não tiver essa forma, a execução
+  tenta uma vez `?tipoNSU=DISTRIBUICAO&lote=true`, os parâmetros relatados no
+  fórum NFS-e Brasil. As fixtures `fixtures/adn/distribuicao-*.json` são
+  sintéticas, nessa forma, até a resposta real confirmá-la.
+- **Fila vazia só pelo código do corpo** (`E2220`/`E2230` ou
+  `NENHUM_DOCUMENTO_LOCALIZADO`); um 404 sem ele pode ser rota ou proxy. Fila
+  vazia também não prova que a nota não existe: nota de sistema municipal só
+  chega se a prefeitura a compartilhou com o ADN.
+- **Orçamento fixo:** um GET do OpenAPI e no máximo seis da fila (as páginas
+  seguindo o cursor, a primeira página de novo, para ver a repetição, e o
+  começo em 1, porque 0 e 1 não são presumidos equivalentes). A página
+  seguinte é pedida no último NSU lido, não depois dele: se a consulta o
+  incluir, ele volta repetido (`inclusive`); pedir o seguinte pularia um
+  registro caso ela o exclua. Cursor e
+  páginas não são entradas do workflow, para que um run público não amplie
+  as leituras.
+- **Nota emitida fora do Freecorps** é a que não casa com uma emissão de
+  `production` da empresa pelo Id da DPS e pela chave (`issuedHere: false`).
+  `roles` diz em que grupo do XML o CNPJ da empresa aparece.
+- **O XML real nunca sai da action.** O resultado traz NSU, tipos, SHA-256 e
+  tamanho do XML; a chave inteira fica só no recibo selado, e o público
+  mostra os 6 últimos dígitos. `Retry-After` não é observável: o transporte
+  do probe não devolve cabeçalhos.
+
 ### Histórico do probe
 
 `issuanceProbeEvents` registra cada execução do probe e da verificação, desde
@@ -1727,8 +1771,9 @@ auditoria visível ao cliente, só de acréscimo e classe `commercial`
 ([RETENTION.md](RETENTION.md#histórico-do-probe)).
 
 O login só é confiável quando vem do workflow do GitHub. O
-`nfse-fiscal.yml` (operações `probe` e `verify_issued`) chama `verify`, com
-`environment: "producao"`, e `verifyIssued` com o
+`nfse-fiscal.yml` (operações `probe`, `distribution` e `verify_issued`)
+chama `verify`, com `environment: "producao"`, `distribution` e
+`verifyIssued` com o
 `triggering_actor` lido da API do GitHub, e só para quem está em
 `authorizedActors` de `deploy/issuance-gate.json`. Chamado pelo painel ou pela
 CLI do Convex, o operador é o que quem chamou digitou; por isso o acesso ao

@@ -8,6 +8,10 @@ run-name: "NFS-e fiscal: ${{ inputs.operation }}"
 #   municipality's adhesion), only GET requests to the hosts fixed in the code
 #   (`issuanceProbe:verify`, environment producao). Only for a company whose issuance is released
 #   or withdrawn. organization_id, company and reason.
+# - distribution: reads the ADN distribution of the company (#16): the contribuintes OpenAPI and a
+#   few pages of the DF-e queue by NSU (`issuanceProbe:distribution`), only GET requests to the ADN
+#   of production, with a fixed budget. The public receipt has NSUs, types and hashes, never the
+#   XML nor the whole access key. Same policy as probe. organization_id, company and reason.
 # - verify_issued: reads one authorized note by its DPS id (`issuanceProbe:verifyIssued`).
 #   organization_id, company, issuance_id and reason.
 # - emergency_withdraw: withdraws the real issuance of one company and blocks it from releasing it
@@ -27,13 +31,14 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: "probe or verify_issued: read-only. emergency_withdraw or unblock: change one company's release."
+        description: "probe, distribution or verify_issued: read-only. emergency_withdraw or unblock: change one company's release."
         required: true
         type: choice
         # The read-only probe first, as the default: a dispatch without a choice changes nothing.
         default: probe
         options:
           - probe
+          - distribution
           - verify_issued
           - emergency_withdraw
           - unblock

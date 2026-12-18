@@ -1,6 +1,6 @@
 // Runner of the Freecorps workflow over the real NFS-e issuance of the hosted site (ADR 0013):
-// `emergency_withdraw` and `unblock` for one company, and the read-only `probe` and
-// `verify_issued` of a released company's production. The checks are in
+// `emergency_withdraw` and `unblock` for one company, and the read-only `probe`, `distribution`
+// and `verify_issued` of a released company's production. The checks are in
 // `scripts/lib/nfse-fiscal.mjs` and, for the run, `scripts/lib/issuance-gate.mjs`. Order, each
 // step closed before the next: the versioned plan of the site, the dispatch inputs, the run read
 // from the GitHub API, the deploy key of the site, its summary (`operatorSummary:deployment`) as
@@ -82,7 +82,7 @@ try {
   if (!Object.hasOwn(NFSE_WORKFLOWS, action))
     throw new GateRefusal(
       "ACTION_INVALID",
-      "Use: nfse-fiscal.mjs probe|verify_issued|emergency_withdraw|unblock",
+      "Use: nfse-fiscal.mjs probe|distribution|verify_issued|emergency_withdraw|unblock",
     );
   const target = siteTarget(read("deploy/platform-release.json"));
   const config = gateConfig(read("deploy/issuance-gate.json"));

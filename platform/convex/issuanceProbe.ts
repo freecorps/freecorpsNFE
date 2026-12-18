@@ -4,8 +4,12 @@ import {
   NFSE_TARGET_IDS,
   SEFIN_HOSTS,
   buildDpsId,
+  distributionPath,
+  dpsIdOf,
   nacional,
+  readDistribution,
   resolveEndpoint,
+  rolesOf,
   type NfseTransport,
 } from "@freecorps/fiscal-nfse";
 import { ConvexError, v, type Infer } from "convex/values";
@@ -122,7 +126,7 @@ type Granted = {
 type Material = { pfx: Buffer; password: Buffer };
 
 /** GET-only transport pinned to one origin; remembers the sanitized error of the last call. */
-function probeTransport(origin: string, material: Material) {
+function probeTransport(origin: string, material: Material, maxBytes = 256 * 1024) {
   const state: { error: string | null } = { error: null };
   const transport: NfseTransport = async (request) => {
     if (request.method !== "GET" || request.body !== undefined) throw new Error("PROBE_GET_ONLY");
@@ -133,7 +137,7 @@ function probeTransport(origin: string, material: Material) {
           headers: request.headers,
           allowedOrigins: [origin],
           timeoutMs: 15_000,
-          maxBytes: 256 * 1024,
+          maxBytes,
         },
         material,
       );
@@ -748,6 +752,327 @@ export const verifyIssued = internalAction({
         reads,
         // Recorded only for a run that got answers; a failed one proves nothing either way.
         ...(result === "success" ? { single } : {}),
+      });
+    }
+  },
+});
+
+// ---------------------------------------------------------------------------------------------
+// Distribution of the ADN (#16): read only, in production, for the released company.
+
+/** The whole budget of GETs to the distribution in one run: pages, repetition and cursor 1. */
+export const DISTRIBUTION_READS = 6;
+export const DISTRIBUTION_PAGES = 3;
+const DISTRIBUTION_BYTES = 2 * 1024 * 1024;
+/** Where the contribuintes API keeps its OpenAPI, as the parameters API does (`/parametrizacao/...`). */
+export const CONTRIBUINTES_OPENAPI_PATH = "/contribuintes/swagger/v1/swagger.json";
+const MAX_OPENAPI_PATHS = 200;
+
+const distributedDocument = v.object({
+  nsu: v.number(),
+  /** 50 digits; in the sealed receipt only, the public one keeps the last 6. */
+  accessKey: v.union(v.string(), v.null()),
+  documentType: v.union(v.string(), v.null()),
+  eventType: v.union(v.string(), v.null()),
+  generatedAt: v.union(v.string(), v.null()),
+  /** SHA-256 and size of the XML as decompressed; never the XML. */
+  xmlSha256: v.union(v.string(), v.null()),
+  xmlBytes: v.union(v.number(), v.null()),
+  xmlError: v.union(v.string(), v.null()),
+  /** Groups of the XML that carry the company's CNPJ: `emit`, `prest`, `toma`, `interm`. */
+  roles: v.array(v.string()),
+  /** An issuance of this site in production with the same DPS Id and key; null for no DPS Id. */
+  issuedHere: v.union(v.boolean(), v.null()),
+});
+const distributionRead = v.object({
+  /** `page` follows the cursor; `repeat` reads the first page again; `cursor-one` starts at 1. */
+  purpose: v.string(),
+  nsu: v.number(),
+  /** With `?tipoNSU=DISTRIBUICAO&lote=true`. */
+  lote: v.boolean(),
+  outcome: v.string(),
+  code: v.union(v.string(), v.null()),
+  httpStatus: v.union(v.number(), v.null()),
+  transportError: v.union(v.string(), v.null()),
+  diagnostic: v.union(responseDiagnostic, v.null()),
+  status: v.union(v.string(), v.null()),
+  codes: v.array(v.string()),
+  alerts: v.array(v.string()),
+  documents: v.array(distributedDocument),
+});
+const distributionResult = v.object({
+  certificate: v.object({ id: v.id("certificates"), version: v.number() }),
+  openapi: v.object({
+    path: v.string(),
+    httpStatus: v.union(v.number(), v.null()),
+    bytes: v.union(v.number(), v.null()),
+    sha256: v.union(v.string(), v.null()),
+    title: v.union(v.string(), v.null()),
+    version: v.union(v.string(), v.null()),
+    /** Paths and methods of the contract, bounded; the full body stays out of the result. */
+    paths: v.array(v.object({ path: v.string(), methods: v.array(v.string()) })),
+    transportError: v.union(v.string(), v.null()),
+  }),
+  reads: v.array(distributionRead),
+  /** The query includes the NSU asked, seen on a follow-up page; null when none answered. */
+  inclusive: v.union(v.boolean(), v.null()),
+  /** Reading the first page again gave the same NSUs and XMLs. */
+  repeatMatches: v.union(v.boolean(), v.null()),
+  /** Starting at 0 and at 1 gave the same first NSU. */
+  zeroEqualsOne: v.union(v.boolean(), v.null()),
+  /** The last NSU read and whether the queue answered empty after it. */
+  lastNsu: v.union(v.number(), v.null()),
+  ended: v.boolean(),
+});
+type DistributionRead = Infer<typeof distributionRead>;
+
+const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
+
+/** Title, version and the paths of an OpenAPI document; nothing when it is not one. */
+export function openapiOutline(body: string) {
+  try {
+    const doc = JSON.parse(body) as {
+      info?: { title?: unknown; version?: unknown };
+      paths?: Record<string, unknown>;
+    };
+    const textOf = (value: unknown) => (typeof value === "string" ? value.slice(0, 200) : null);
+    const paths = Object.entries(doc.paths ?? {})
+      .slice(0, MAX_OPENAPI_PATHS)
+      .map(([path, item]) => ({
+        path: path.slice(0, 300),
+        methods: Object.keys(item && typeof item === "object" ? item : {})
+          .filter((method) => /^(get|post|put|patch|delete|head|options)$/i.test(method))
+          .map((method) => method.toUpperCase()),
+      }));
+    return { title: textOf(doc.info?.title), version: textOf(doc.info?.version), paths };
+  } catch {
+    return { title: null, version: null, paths: [] };
+  }
+}
+
+/**
+ * Read-only proof of the ADN distribution for one company (#16): the OpenAPI of the contribuintes
+ * API and the queue by NSU (`GET /contribuintes/DFe/{NSU}`), with the company's A1, in the ADN of
+ * production only, under the policy of the production probe (the company with the issuance
+ * released or withdrawn on the site). At most `DISTRIBUTION_READS` GETs to the queue: up to
+ * `pages` pages following the cursor, the first page again (repetition), and the start at 1 when
+ * the run started at 0. Nothing is acknowledged, stored or sent; the result has hashes, types and
+ * NSUs, never the XML. Every run goes to the probe history and the certificate audit.
+ */
+export const distribution = internalAction({
+  args: {
+    organizationId: v.id("organizations"),
+    companyId: v.id("companies"),
+    operator: v.string(),
+    reason: v.string(),
+    /** First NSU asked; 0 by default. */
+    nsu: v.optional(v.number()),
+    /** Pages to follow, 1 to `DISTRIBUTION_PAGES`; all by default. */
+    pages: v.optional(v.number()),
+  },
+  returns: distributionResult,
+  handler: async (ctx, args): Promise<Infer<typeof distributionResult>> => {
+    const start = args.nsu ?? 0;
+    const pages = args.pages ?? DISTRIBUTION_PAGES;
+    if (
+      !Number.isSafeInteger(start) ||
+      start < 0 ||
+      !Number.isInteger(pages) ||
+      pages < 1 ||
+      pages > DISTRIBUTION_PAGES
+    )
+      throw new ConvexError({ code: "INVALID_REQUEST" });
+    const answer: Granted | { denied: string } = await ctx.runMutation(
+      internal.certificateUse.authorizeProbe,
+      { ...scopeOf(args), kind: "probe", environment: "producao" },
+    );
+    if ("denied" in answer) throw new ConvexError({ code: answer.denied });
+    const granted = answer;
+    const cert = granted.certificate;
+    if (!cert.envelope || !cert.metadata || granted.environment !== "producao")
+      throw new ConvexError({ code: "CERTIFICATE_UNAVAILABLE" });
+    const cnpj = cert.metadata.cnpj;
+    const host = productionHost(ADN_HOSTS.producao);
+    let material: ReturnType<typeof decryptCertificate> | undefined;
+    let result: "success" | "failed" = "failed";
+    const history: Read[] = [];
+    try {
+      material = decryptCertificate(
+        currentCertificateKeyring(),
+        { ...cert, id: cert._id },
+        cert.envelope,
+      );
+      // A page brings up to 50 documents in gzip+base64; 256 KiB could cut a page of NFS-e.
+      const { transport, state } = probeTransport(`https://${host}`, material, DISTRIBUTION_BYTES);
+
+      const openapi = {
+        path: CONTRIBUINTES_OPENAPI_PATH,
+        httpStatus: null as number | null,
+        bytes: null as number | null,
+        sha256: null as string | null,
+        title: null as string | null,
+        version: null as string | null,
+        paths: [] as { path: string; methods: string[] }[],
+        transportError: null as string | null,
+      };
+      try {
+        const response = await transport({
+          method: "GET",
+          url: `https://${host}${CONTRIBUINTES_OPENAPI_PATH}`,
+          headers: { Accept: "application/json" },
+        });
+        openapi.httpStatus = response.status;
+        openapi.bytes = Buffer.byteLength(response.body, "utf8");
+        openapi.sha256 = sha256(response.body);
+        if (response.status >= 200 && response.status < 300)
+          Object.assign(openapi, openapiOutline(response.body));
+      } catch {
+        openapi.transportError = state.error;
+      }
+      history.push({
+        target: "adn-openapi",
+        host,
+        outcome: openapi.httpStatus === null ? (state.error ?? "failed") : "read",
+        httpStatus: openapi.httpStatus,
+      });
+
+      const reads: DistributionRead[] = [];
+      let lote = false;
+      const read = async (nsu: number, purpose: string): Promise<DistributionRead> => {
+        state.error = null;
+        const entry: DistributionRead = {
+          purpose,
+          nsu,
+          lote,
+          outcome: "failed",
+          code: null,
+          httpStatus: null,
+          transportError: null,
+          diagnostic: null,
+          status: null,
+          codes: [],
+          alerts: [],
+          documents: [],
+        };
+        try {
+          const response = await transport({
+            method: "GET",
+            url: `https://${host}${distributionPath(nsu, lote)}`,
+            headers: { Accept: "application/json" },
+          });
+          const outcome = readDistribution(response);
+          entry.outcome = outcome.kind;
+          entry.httpStatus = outcome.httpStatus;
+          if ("code" in outcome) entry.code = outcome.code;
+          if (outcome.kind === "uncertain") entry.diagnostic = outcome.diagnostic;
+          if (outcome.kind === "documents" || outcome.kind === "empty")
+            entry.status = outcome.status;
+          if ("codes" in outcome) entry.codes = outcome.codes;
+          if (outcome.kind === "documents") {
+            entry.alerts = outcome.alerts;
+            const notes = outcome.documents.map((doc) => ({
+              doc,
+              dpsId: doc.xml ? dpsIdOf(doc.xml) : null,
+            }));
+            const lookups = notes.flatMap(({ doc, dpsId }) =>
+              dpsId && doc.accessKey ? [{ dpsId, accessKey: doc.accessKey }] : [],
+            );
+            const here = lookups.length
+              ? await ctx.runQuery(internal.certificateUse.probeIssuedHere, {
+                  companyId: args.companyId,
+                  notes: lookups,
+                })
+              : [];
+            let next = 0;
+            entry.documents = notes.map(({ doc, dpsId }) => ({
+              nsu: doc.nsu,
+              accessKey: doc.accessKey,
+              documentType: doc.documentType,
+              eventType: doc.eventType,
+              generatedAt: doc.generatedAt,
+              xmlSha256: doc.xml === null ? null : sha256(doc.xml),
+              xmlBytes: doc.xml === null ? null : Buffer.byteLength(doc.xml, "utf8"),
+              xmlError: doc.xmlError,
+              roles: doc.xml ? rolesOf(doc.xml, cnpj) : [],
+              issuedHere: dpsId && doc.accessKey ? here[next++]! : null,
+            }));
+          }
+        } catch {
+          entry.transportError = state.error;
+        }
+        reads.push(entry);
+        history.push({
+          target: `adn-dfe:${purpose}`,
+          host,
+          outcome: entry.transportError ?? entry.outcome,
+          httpStatus: entry.httpStatus,
+        });
+        return entry;
+      };
+
+      let first = await read(start, "page");
+      // The manual gives no parameters; the ones a consumer reported working, once, if the plain
+      // path did not answer the queue's shape.
+      if (first.outcome === "uncertain") {
+        lote = true;
+        first = await read(start, "page");
+        if (first.outcome === "uncertain") lote = false;
+      }
+      let last = first;
+      let lastNsu: number | null = null;
+      // Whether `/DFe/{NSU}` includes the NSU asked. The next page is asked at the last NSU read,
+      // not after it: an inclusive query repeats that one record (seen, and then the cursor moves
+      // past it), an exclusive one gives the next; asking `last + 1` would skip a record if the
+      // query were exclusive. Unknown until a follow-up page answers.
+      let inclusive: boolean | null = null;
+      for (let page = 1; ; page++) {
+        if (last.outcome !== "documents") break;
+        lastNsu = Math.max(...last.documents.map((doc) => doc.nsu));
+        if (page >= pages || reads.length >= DISTRIBUTION_READS - 2) break;
+        const asked: number = inclusive ? lastNsu + 1 : lastNsu;
+        last = await read(asked, "page");
+        if (inclusive === null && asked === lastNsu) {
+          // The record at `lastNsu` exists, so an empty answer means the query excludes it.
+          if (last.outcome === "documents") inclusive = last.documents[0]!.nsu === lastNsu;
+          else if (last.outcome === "empty") inclusive = false;
+        }
+      }
+      const ended = last.outcome === "empty";
+      const fingerprint = (entry: DistributionRead) =>
+        entry.documents.map((doc) => `${doc.nsu}:${doc.xmlSha256}`).join(",");
+      let repeatMatches: boolean | null = null;
+      let zeroEqualsOne: boolean | null = null;
+      if (first.outcome === "documents") {
+        const again = await read(start, "repeat");
+        if (again.outcome === "documents")
+          repeatMatches = fingerprint(again) === fingerprint(first);
+        if (start === 0 && reads.length < DISTRIBUTION_READS) {
+          const one = await read(1, "cursor-one");
+          if (one.outcome === "documents")
+            zeroEqualsOne = one.documents[0]!.nsu === first.documents[0]!.nsu;
+        }
+      }
+      result = reads.some((entry) => entry.transportError === null) ? "success" : "failed";
+      return {
+        certificate: { id: cert._id, version: cert.version },
+        openapi,
+        reads,
+        inclusive,
+        repeatMatches,
+        zeroEqualsOne,
+        lastNsu,
+        ended,
+      };
+    } finally {
+      material?.dispose();
+      await ctx.runMutation(internal.certificateUse.completeProbe, {
+        organizationId: args.organizationId,
+        companyId: args.companyId,
+        eventId: granted.eventId,
+        certificateId: cert._id,
+        version: cert.version,
+        result,
+        reads: history,
       });
     }
   },
