@@ -103,8 +103,11 @@ distribuição sem conta SaaS.
 Limites: resposta 2 MiB, até 50 envelopes, 2 MiB por envelope expandido,
 16 MiB expandidos por resposta e razão de expansão 200. Base64, gzip,
 namespace, ambiente, ordem e NSU são conferidos; DTD/entidades são recusadas.
-O XSD fixado exige `ultNSU`/`maxNSU`, inclusive em rejeições: resposta que
-omita esses campos fica em atenção sem inferir cursor.
+O XSD fixado exige `ultNSU`/`maxNSU`, mas o Ambiente Nacional omite os dois
+numa recusa: um `consChNFe` real em Produção recebeu um 217 sem nenhum deles
+(#550). Sem os dois, o XSD confere o resto da resposta, que segue pelo `cStat`
+sem cursor. Um 137 ou 138 sem eles, ou uma resposta com só um, continua
+recusado e fica em atenção sem inferir cursor.
 
 **Distribuição do CT-e** (#688). O subcaminho
 `@freecorps/fiscal-nfe/cte-distribution` é o conector do serviço

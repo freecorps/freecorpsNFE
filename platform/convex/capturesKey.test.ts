@@ -280,20 +280,25 @@ describe("recuperação por chave com a fonte sintética", () => {
     ).toBeNull();
   });
 
+  // A 217 of production came without `ultNSU` and `maxNSU` (#550), which the XSD requires.
   it.each([
-    ["137", "not_found"],
-    ["640", "unavailable"],
-  ] as const)("a resposta %s da Receita termina em %s, sem documento", async (status, outcome) => {
-    const f = await fixture();
-    const stream = await activeStream(f);
-    const before = positions(await streamOf(f, stream.id));
-    await answer(f, stream.id, distributionXml({ status, last: 0, max: 0 }));
-    const done = await run(f, (await recover(f)).operationId);
-    expect(done.state).toBe("succeeded");
-    expect(resultOf(done)).toMatchObject({ outcome, status, envelopes: 0 });
-    expect(positions(await streamOf(f, stream.id))).toEqual(before);
-    expect(await f.t.run((ctx) => ctx.db.query("documentArtifacts").collect())).toHaveLength(0);
-  });
+    ["137", "not_found", false],
+    ["640", "unavailable", false],
+    ["217", "unavailable", true],
+  ] as const)(
+    "a resposta %s da Receita termina em %s, sem documento",
+    async (status, outcome, withoutNsu) => {
+      const f = await fixture();
+      const stream = await activeStream(f);
+      const before = positions(await streamOf(f, stream.id));
+      await answer(f, stream.id, distributionXml({ status, last: 0, max: 0, withoutNsu }));
+      const done = await run(f, (await recover(f)).operationId);
+      expect(done.state).toBe("succeeded");
+      expect(resultOf(done)).toMatchObject({ outcome, status, envelopes: 0 });
+      expect(positions(await streamOf(f, stream.id))).toEqual(before);
+      expect(await f.t.run((ctx) => ctx.db.query("documentArtifacts").collect())).toHaveLength(0);
+    },
+  );
 
   it("um 656 segura a janela da captura por uma hora, corta o orçamento à metade e faz a próxima esperar", async () => {
     const f = await fixture();

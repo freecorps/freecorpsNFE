@@ -129,13 +129,17 @@ it("um 999 da fonte repete a consulta, e só o terceiro seguido para a captura (
     sourceErrors: 1,
   });
 });
-it("outro código recusado da fonte continua parando na primeira vez (#195)", async () => {
-  const f = await fixture();
-  await f.command("activate");
-  const stream = await answer(f, distributionXml({ status: "593", last: 0, max: 0 }));
-  expect(stream).toMatchObject({ state: "attention", code: "SOURCE_593" });
-  expect(stream.sourceErrors).toBeUndefined();
-});
+// The Ambiente Nacional may leave `ultNSU` and `maxNSU` out of a rejection (#550).
+it.each([false, true])(
+  "outro código recusado da fonte continua parando na primeira vez (#195), sem NSU: %s",
+  async (withoutNsu) => {
+    const f = await fixture();
+    await f.command("activate");
+    const stream = await answer(f, distributionXml({ status: "593", last: 0, max: 0, withoutNsu }));
+    expect(stream).toMatchObject({ state: "attention", code: "SOURCE_593" });
+    expect(stream.sourceErrors).toBeUndefined();
+  },
+);
 /** Audit rows without an answer, as the general stop (#424) writes once an hour. */
 async function deferredRows(
   t: ReturnType<typeof setup>,

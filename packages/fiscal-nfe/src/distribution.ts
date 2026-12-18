@@ -5,7 +5,7 @@
  * nem a normalização de `processNfe`. A entrada principal continua reexportando tudo.
  */
 import { normalizeCnpj, validateAccessKey } from "@freecorps/fiscal-core";
-import { child, decodeXml, dom, fail, NFE_NS, serialize, text, value } from "./xml.js";
+import { child, children, decodeXml, dom, fail, NFE_NS, serialize, text, value } from "./xml.js";
 import { validateDistributionSchema } from "./schema.js";
 import {
   DISTRIBUTION_LIMITS,
@@ -69,6 +69,24 @@ export function distributionRequest(input: DistributionRequest) {
   };
 }
 /**
+ * The Ambiente Nacional leaves `ultNSU` and `maxNSU` out of a rejection: a `consChNFe` 217 of
+ * production came with neither (#550), and the XSD requires both. Without the two, the copy that
+ * the XSD reads gets zeroed ones, so every other field is still checked; the answer itself is not
+ * changed, and `readDistributionAnswer` still refuses a 137 or 138 that lacks them.
+ */
+function withNsuForSchema(root: Element): string {
+  const has = (local: string) => children(root, local).length > 0;
+  if (has("ultNSU") || has("maxNSU")) return serialize(root);
+  const copy = root.cloneNode(true) as Element;
+  const before = children(copy, "loteDistDFeInt")[0] ?? null;
+  for (const local of ["ultNSU", "maxNSU"]) {
+    const field = copy.ownerDocument!.createElementNS(NFE_NS, local);
+    field.appendChild(copy.ownerDocument!.createTextNode("0".repeat(15)));
+    copy.insertBefore(field, before);
+  }
+  return serialize(copy);
+}
+/**
  * Interpretation has no cursor, clock, retry policy or implicit network access. In the queue modes
  * every envelope sits at or below the answer's `ultNSU`; a `consChNFe` answer is outside the queue,
  * so that bound does not apply and its `ultNSU`/`maxNSU` are no cursor for the caller.
@@ -83,7 +101,7 @@ export function parseDistribution(
   const nodes = document.getElementsByTagNameNS(NFE_NS, "retDistDFeInt");
   if (nodes.length !== 1) return fail("DISTRIBUTION_RESPONSE_INVALID");
   const root = nodes[0]!;
-  validateDistributionSchema(serialize(root), "retDistDFeInt");
+  validateDistributionSchema(withNsuForSchema(root), "retDistDFeInt");
   if (text(root, "tpAmb") !== (environment === "production" ? "1" : "2"))
     return fail("DISTRIBUTION_ENVIRONMENT_MISMATCH");
   return readDistributionAnswer(root, NFE_NS, envelopeEventType, mode !== "consChNFe");
