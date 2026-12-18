@@ -1,0 +1,1 @@
+- A espera de uma hora depois de um bloqueio da Receita (656) e o dia de recuperação mais lenta que vem com ele contam da resposta da Receita. Antes, quando a captura retomada lia uma resposta guardada horas antes, as duas esperas recomeçavam na retomada.

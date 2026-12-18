@@ -271,7 +271,7 @@ describe("recuperação por chave com a fonte sintética", () => {
       },
     });
     expect(await calls(f, stream.id)).toBe(before);
-    // Only a key recovery's kept answer: another operation has none to read.
+    // An operation without a kept answer has nothing to read.
     const activation = await f.t.run(async (ctx) =>
       (await ctx.db.query("operations").collect()).find((op) => op._id !== operationId),
     );

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { internal } from "../_generated/api";
 import type { Id } from "../_generated/dataModel";
@@ -478,15 +479,12 @@ describe("agenda, 656 e retirada", () => {
       await respond(f, token, distributionXml({ status: "656", environment: "1" }));
       const blocked = await streamOf(f, stream.id);
       expect(blocked).toMatchObject({ state: "attention", code: "SOURCE_CONSUMPTION_BLOCKED" });
-      // An hour from the transaction that committed the answer.
+      // An hour from the answer: the batch saved when it arrived.
       const answeredAt = (await f.t.run((ctx) =>
         ctx.db
-          .query("captureAudit")
-          .withIndex("by_streamId_and_action_and_createdAt", (q) =>
-            q.eq("streamId", stream.id).eq("action", "checkpoint_committed"),
-          )
-          .order("desc")
-          .first(),
+          .query("captureBatches")
+          .withIndex("by_operationId", (q) => q.eq("operationId", operationId))
+          .unique(),
       ))!.createdAt;
       expect(answeredAt).toBeGreaterThanOrEqual(Date.now());
       expect(blocked.nextAllowedAt).toBe(answeredAt + 3_600_000);
@@ -512,6 +510,86 @@ describe("agenda, 656 e retirada", () => {
       ),
     );
     expect(events).toHaveLength(2);
+  });
+  it("um 656 guardado e só confirmado numa retomada horas depois conta a hora da resposta, sem nova consulta", async () => {
+    const f = await siteFixture();
+    const stream = await f.command("production", "activate");
+    const bytes = distributionXml({ status: "656", environment: "1", last: 2628, max: 0 });
+    // As in production before #901: the answer arrived and was kept, the worker could not read
+    // it, and the stream stopped with SOURCE_RESPONSE_INVALID.
+    const first = await f.claim(stream.operationId);
+    const input = (await f.t.mutation(internal.captureProcessing.prepare, first))!;
+    const rawId = await f.t.run((ctx) => ctx.storage.store(new Blob([Uint8Array.from(bytes)])));
+    const batchId = (await f.t.mutation(internal.captureProcessing.raw, {
+      ...first,
+      rawId,
+      rawHash: createHash("sha256").update(bytes).digest("hex"),
+      nsu: input.nsu,
+      mode: input.mode,
+    }))!;
+    await f.t.mutation(internal.captureProcessing.failed, {
+      ...first,
+      code: "SOURCE_RESPONSE_INVALID",
+    });
+    const answeredAt = (await f.t.run((ctx) => ctx.db.get("captureBatches", batchId)))!.createdAt;
+    const stopped = await streamOf(f, stream.id);
+    expect(stopped).toMatchObject({ state: "attention", code: "SOURCE_RESPONSE_INVALID" });
+    const queries = () =>
+      f.t.run(async (ctx) =>
+        (await ctx.db.query("captureAudit").collect()).filter((a) => a.action === "query_started"),
+      );
+    const asked = (await queries()).length;
+    // A person resumes 17 h later; the resume adopts the kept answer and reads it again.
+    vi.setSystemTime(answeredAt + 17 * 3_600_000);
+    const resume = (expectedVersion: number) =>
+      f.t.mutation(internal.captureRest.dispatch, {
+        keyHash: f.keyHash,
+        environment: "production",
+        companyId: f.scope.companyId,
+        action: "resume",
+        expectedVersion,
+      });
+    await resume(stopped.version);
+    const second = await f.claim((await streamOf(f, stream.id)).operationId!);
+    // The worker reads the kept answer again; nothing goes to the Receita.
+    const transport = transportOk();
+    try {
+      const result = await f.t.action(internal.captureWorker.execute, { ...second, request: "{}" });
+      expect(result).toMatchObject({ kind: "success" });
+      expect(transport).not.toHaveBeenCalled();
+      await f.t.mutation(internal.operations.recordOutcome, { ...second, outcome: result });
+    } finally {
+      transport.mockRestore();
+    }
+    expect((await f.t.run((ctx) => ctx.db.get("captureBatches", batchId)))!.operationId).toBe(
+      second.operationId,
+    );
+    await f.t.mutation(internal.operations.checkpoint, second);
+    const blocked = await streamOf(f, stream.id);
+    expect(blocked).toMatchObject({ state: "attention", code: "SOURCE_CONSUMPTION_BLOCKED" });
+    // The source's hour ran from the answer and is over; the resume did not start another.
+    expect(blocked.nextAllowedAt).toBe(answeredAt + 3_600_000);
+    expect((await queries()).length).toBe(asked);
+    const backoff = await f.t.run(async (ctx) =>
+      (await ctx.db.query("captureAudit").collect()).filter((a) => a.action === "recovery_backoff"),
+    );
+    expect(backoff.map((a) => a.createdAt)).toEqual([answeredAt]);
+    // The operator reads the kept answer through the resume's operation, which adopted it.
+    const report = JSON.parse(
+      (await f.t.action(internal.captureKeyWorker.diagnose, {
+        operationId: second.operationId,
+      }))!,
+    );
+    expect(report).toMatchObject({
+      mode: "distNSU",
+      hashMatches: true,
+      parser: null,
+      answer: { header: { cStat: "656", maxNSU: nsu(0) }, xMotivo: { class: null } },
+    });
+    expect(
+      await f.t.action(internal.captureKeyWorker.diagnose, { operationId: first.operationId }),
+    ).toBeNull();
+    await expect(resume(blocked.version)).resolves.toBeTruthy();
   });
   it("retirar a liberação pausa o stream e a operação", async () => {
     const f = await siteFixture();

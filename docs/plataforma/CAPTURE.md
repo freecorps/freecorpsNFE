@@ -242,7 +242,10 @@ Aplicadas ao 656, essas conferências deixavam a captura em atenção com
 NSU abaixo do checkpoint, em vez de esperar a hora. O valor fica no lote para
 diagnóstico; o stream só respeita a
 hora que a NT manda esperar ("Se retomar a consulta antes de completar 1
-(uma) hora, o tempo é zerado"). A retomada lê a fila com `distNSU` a partir
+(uma) hora, o tempo é zerado"). Essa hora e o recuo de 24 h contam da
+chegada da resposta (`createdAt` do lote): uma resposta guardada e só
+confirmada numa retomada horas depois não abre outra hora a partir da
+retomada. A retomada lê a fila com `distNSU` a partir
 do checkpoint. Se outro sistema consome o mesmo CNPJ, a NT pede que todos
 sigam a mesma sequência; um novo 656 depois da retomada aponta esse conflito,
 que a empresa precisa resolver.

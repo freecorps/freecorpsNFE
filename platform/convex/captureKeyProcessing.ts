@@ -35,6 +35,7 @@ import { insertOriginal } from "./lib/originalStore";
 import { recordAudit } from "./lib/operationalAudit";
 import { requirePlatformEnvironment } from "./environment";
 import { deny } from "./lib/organizationAccess";
+import { captureBatchMode } from "./lib/captureValues";
 
 /**
  * Recovery of one NF-e by its access key (#548): the mutations of `captureKeyTask`, around the
@@ -77,8 +78,10 @@ const batchOf = (ctx: QueryCtx, operationId: Id<"operations">) =>
     .unique();
 
 /**
- * The answer a key recovery kept, for `captureKeyWorker.diagnose`: operator-only, it returns the
- * file id and hash, never the file.
+ * The answer an operation kept, a stream query's (`distNSU`, `consNSU`) or a key recovery's, for
+ * `captureKeyWorker.diagnose`: operator-only, it returns the file id and hash, never the file. A
+ * resume adopts the unconfirmed batch of the operation before it: the batch then answers to the
+ * resume's operation id.
  */
 export const keptAnswer = internalQuery({
   args: { operationId: v.id("operations") },
@@ -88,13 +91,19 @@ export const keptAnswer = internalQuery({
       rawId: v.id("_storage"),
       rawHash: v.string(),
       environment: v.union(v.literal("sandbox"), v.literal("production")),
+      mode: captureBatchMode,
     }),
   ),
   handler: async (ctx, { operationId }) => {
     const op = await ctx.db.get("operations", operationId);
     const batch = await batchOf(ctx, operationId);
-    if (!op || batch?.mode !== "consChNFe") return null;
-    return { rawId: batch.rawId, rawHash: batch.rawHash, environment: op.environment };
+    if (!op || !batch) return null;
+    return {
+      rawId: batch.rawId,
+      rawHash: batch.rawHash,
+      environment: op.environment,
+      mode: batch.mode,
+    };
   },
 });
 

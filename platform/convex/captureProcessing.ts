@@ -798,8 +798,18 @@ export const checkpoint = internalMutation({
       code = "SOURCE_CONSUMPTION_BLOCKED";
       // The operation succeeds (the response is durable), so the monitors count it here.
       await recordSourceFailure(ctx, op, code);
-      // Someone spends the CNPJ's quota: a day of halved recovery budget (#419).
-      await captureAudit(ctx, stream, RECOVERY_BACKOFF, "system", batch._id);
+      // Someone spends the CNPJ's quota: a day of halved recovery budget (#419). Dated by the
+      // answer, like the hour below: a 656 kept and committed only on a later resume (an
+      // unreadable answer, adopted by the resume's operation) must not block from that resume.
+      await captureAudit(
+        ctx,
+        stream,
+        RECOVERY_BACKOFF,
+        "system",
+        batch._id,
+        undefined,
+        batch.createdAt,
+      );
       // Mode and cursor stay as they were (#421). In a 656, NT 2014.002 v1.40 (§3.11.4.1,
       // "Observação") returns in `ultNSU` the NSU of the last query made for the CNPJ, by any
       // application of the actor, not a bound of what this stream received nor of a gap in it.
@@ -833,11 +843,16 @@ export const checkpoint = internalMutation({
           await recoverySlot(ctx, stream._id, Date.now()),
         );
     }
+    // The NT's hour after a 656 runs from the answer (`batch.createdAt`, saved right after it
+    // arrived), not from this commit, which may be a resume hours later.
     let window =
       decided ??
       (batch.status === "138" && batch.mode === "distNSU"
         ? nextAllowedAt
-        : Math.max(nextAllowedAt, Date.now() + CAPTURE_HOUR));
+        : Math.max(
+            nextAllowedAt,
+            (batch.status === "656" ? batch.createdAt : Date.now()) + CAPTURE_HOUR,
+          ));
     // At the end of the queue the site waits the company's interval; pending queues,
     // reconciliation and rejections keep the source windows.
     if (

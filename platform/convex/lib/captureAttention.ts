@@ -19,6 +19,8 @@ export async function captureAudit(
   actor = "system",
   batchId?: Id<"captureBatches">,
   lost?: Doc<"captureAudit">["lost"],
+  /** When the fact happened, if before this transaction: a 656 counts from its answer. */
+  at?: number,
 ) {
   await recordAudit(ctx, {
     organizationId: stream.organizationId,
@@ -39,7 +41,7 @@ export async function captureAudit(
     checkpoint: stream.checkpoint,
     ...(batchId ? { batchId } : {}),
     ...(lost ? { lost } : {}),
-    createdAt: Date.now(),
+    createdAt: at ?? Date.now(),
   });
   // Every audited transition of a site production stream rearms the company's check when its
   // chain is gone (#422): one read while a run is scheduled, which is nearly always.
