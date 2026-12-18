@@ -153,7 +153,10 @@ function probeTransport(origin: string, material: Material) {
   return { transport, state };
 }
 
-export const PARAMETER_BODY_LIMIT = 8 * 1024;
+// 8 KiB cut the `retencoes` of a large municipality (45.487 bytes in the ADN of production, #830), and a
+// truncated read concludes nothing. 128 KiB stays under the transport cap (256 KiB) and keeps the
+// result of ten reads (five queries, two ADNs) far from the function return limit.
+export const PARAMETER_BODY_LIMIT = 128 * 1024;
 /** Codes one probe run keeps of the rate answers: the asked one and its neighbours, bounded. */
 const MAX_KEPT_READINGS = 20;
 
@@ -191,11 +194,21 @@ function convexValue(value: unknown, depth = 0): boolean {
   if (depth > 16) return false;
   if (value === null || typeof value === "string" || typeof value === "boolean") return true;
   if (typeof value === "number") return Number.isFinite(value);
-  if (Array.isArray(value)) return value.every((item) => convexValue(item, depth + 1));
+  // Convex refuses arrays over 8192 values, objects over 1024 entries and field names over 1024
+  // characters; such a body goes back as text instead of failing the whole probe result.
+  if (Array.isArray(value))
+    return value.length <= 8192 && value.every((item) => convexValue(item, depth + 1));
   if (typeof value !== "object") return false;
-  return Object.entries(value).every(
-    ([key, item]) =>
-      /^[\x20-\x7e]+$/.test(key) && !/^[$_]/.test(key) && convexValue(item, depth + 1),
+  const entries = Object.entries(value);
+  return (
+    entries.length <= 1024 &&
+    entries.every(
+      ([key, item]) =>
+        key.length <= 1024 &&
+        /^[\x20-\x7e]+$/.test(key) &&
+        !/^[$_]/.test(key) &&
+        convexValue(item, depth + 1),
+    )
   );
 }
 

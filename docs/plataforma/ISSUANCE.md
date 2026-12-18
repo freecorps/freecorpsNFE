@@ -1775,10 +1775,12 @@ por CPF/CNPJ; nenhum dos dois Swaggers as tem, e o probe não as faz.
 
 Cada leitura volta em `parameters` com `source`, `query`, `host`, `path`,
 `httpStatus`, `bytes`, `code` (erro de transporte saneado) e o corpo: `json`
-quando cabe em 8 KB e é um valor válido no Convex, senão `text` com até 8 KB e
-`truncated`. O corpo não entra em log. Recusas do serviço também vêm com corpo,
-com o motivo em `mensagem` (400 para formato, 404 sem dados). `Aliq` vem em
-percentual, numa lista por código completo com `DtIni`/`DtFim` de vigência.
+quando cabe em 128 KiB e é um valor válido no Convex, senão `text` com até
+128 KiB e `truncated`. Com 8 KiB, as retenções de Londrina (45.487 bytes no
+ADN de produção, #830) voltavam cortadas, e leitura cortada não conclui nada;
+acima de 256 KiB o transporte recusa a resposta. O corpo não entra em log.
+Recusas do serviço também vêm com corpo, com o motivo em `mensagem` (400 para
+formato, 404 sem dados). `Aliq` vem em percentual, numa lista por código completo com `DtIni`/`DtFim` de vigência.
 
 ### Conferência pelos parâmetros municipais
 
@@ -1837,13 +1839,34 @@ leitura, com a política e a auditoria acima.
     `ISSUANCE_ISS_RATE_NOT_ALLOWED`. As regras E0588 e E0604 constam na
     aba RN DPS_NFS-e do [Anexo I da documentação de produção](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual)
     nas versões 1.01 e 1.02. O canal próprio da IMA mantém sua regra.
-  - **Limite da leitura.** O [Guia do Painel Municipal](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/guia-painel-administrativo-municipal-snnfse-v1.4-20261208.pdf),
-    seções 3.7 e 3.8, permite vínculos por contribuinte e serviço.
-    A plataforma não deduz admissão de regime de um 404 nem proibição de
-    retenção de uma lista vazia. Os códigos de `situacao` e
-    `tiposRetencao` do ADN não têm correspondência comprovada com
-    `regEspTrib` e `tpRetISSQN` da DPS. O probe não guarda essas listas
-    nem inscrições de beneficiários. A emissão não envia `nBM`.
+  - **As leituras de regime, retenção e benefício não recusam (#874).** As leituras de
+    produção de Campinas e Londrina (#830) e o
+    [Guia do Painel Municipal](https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/guia-painel-administrativo-municipal-snnfse-v1.4-20261208.pdf)
+    v1.4, seções 3.7 e 3.8, não sustentam uma recusa antes do fisco:
+    - Em `regimesEspeciais`, na leitura de Londrina, a chave sob o serviço
+      não era o código de `regEspTrib` (`"6"`); o guia dá a cada regra um
+      identificador próprio, de 14 dígitos. Nenhuma das fontes consultadas
+      descreve `situacao` 1, 2 e 3. O guia lista
+      três configurações por regime (não admite, informado na DPS sem
+      verificação, só para contribuintes ou serviços vinculados), mas sem
+      os códigos; deduzi-los pela ordem da tela é palpite.
+    - As retenções municipais dizem quando o tomador ou o intermediário
+      devem reter, com serviços e responsáveis vinculados. A consulta
+      por competência não traz esses responsáveis, e o guia não prevê
+      regra que vede a retenção. `tiposRetencao` 2 (Campinas) coincide
+      com o `tpRetISSQN` "retido pelo tomador", mas a regra depende do
+      tomador, que a leitura não identifica.
+    - A emissão não envia `nBM`.
+
+    O guia (3.7) dá a entender que o próprio Sistema Nacional valida o
+    regime declarado, salvo na configuração "informado na DPS sem
+    verificação". Uma recusa
+    local por palpite bloquearia uma nota que o fisco aceitaria. Por isso a
+    plataforma não deduz admissão de um 404, proibição de uma lista vazia
+    nem código de uma posição, e o probe não guarda essas listas nem
+    inscrições de beneficiários. Uma recusa nova só entra com fonte que dê
+    os códigos e casos positivos e negativos de cada correspondência.
+
   - Sem leitura, ou sem período que cubra `dCompet`, o aceite segue como
     antes. Uma leitura de ano anterior ao de `dCompet` só confere pelo
     período fechado que cobre `dCompet`; o período aberto e o código
@@ -1854,9 +1877,6 @@ leitura, com a política e a auditoria acima.
   mensagem própria. O console mostra o detalhe com as alíquotas, o código e a
   data da leitura.
 - **Snapshot.** A emissão congela a leitura usada em `municipalParameters`.
-
-Regimes especiais, retenções e benefícios continuam lidos só pelo probe, sem
-conferência: o formato das respostas não está confirmado.
 
 ## Runbook
 
