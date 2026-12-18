@@ -5,7 +5,7 @@ import { frame, plate, runScale, type Figure, type Point } from "./kit.ts";
 // vault dial turns its combination, the handle throws the bolts and the lock
 // indicator lights; pulses run along the cable between the two. Clicking the
 // vault swings its door open on the hinges (rack.client.ts). Everything moves
-// by transform and opacity alone (#695): lit LEDs and the lit indicator are
+// by transform and opacity alone (#695, #884): lit LEDs and the lit indicator are
 // copies that fade in over the dark ones, the pulses are runs (kit.ts) and the
 // dial and handle draw their hairlines with --hair (class moves).
 
@@ -30,7 +30,7 @@ const f = (v: number) => Number(v.toFixed(2));
 const blink = (i: number) => `rk-b${i % 4} rk-o${(i * 7) % 3}`;
 
 // An activity LED blinks as a lit copy over it that turns on and off by
-// opacity, so its fill never animates (#695). The copies of the LEDs that
+// opacity, so its fill never animates (#695, #884). The copies of the LEDs that
 // blink alike share one group, `lit` (keyed by pattern), and only the group
 // animates: every animated element costs Chrome a layer and a style pass.
 function led(
@@ -342,7 +342,7 @@ export function rack(): Figure {
   s += `<g class="rk-vault">${vg.join("")}</g>`;
 
   // The cable and the data pulses it carries. Each pulse is one dash, 10
-  // hundredths of the cable long, that rides it by transform alone (#695):
+  // hundredths of the cable long, that rides it by transform alone (#695, #884):
   // rack.css moves it through the cable's corners (pulseAt). No clip: the dash
   // shortens against the glands by scaleX instead, since a clip around a
   // moving part costs Chrome a full relayerize every frame. Its glow filter

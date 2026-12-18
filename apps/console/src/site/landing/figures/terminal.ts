@@ -4,7 +4,7 @@ import { frame, plate, type Figure, type K, type Point } from "./kit.ts";
 // the sequence run: the card goes into the chip slot, the machine approves,
 // a pulse rides the cable, the issuer reports invoice.paid and prints the
 // note onto its tray. Without JS or with reduced motion the end state shows.
-// Everything moves by transform and opacity alone (#695): the screens, the OK
+// Everything moves by transform and opacity alone (#695, #884): the screens, the OK
 // key and the LED light as copies that fade in over them, the trail and the
 // pulse ride the cable (trail()), and the check's strokes fade in.
 
@@ -50,7 +50,7 @@ function frontOf(k: K, id: string, y0: number, z: number) {
 
 type XY = [number, number];
 
-// The lit trail and the pulse (#695: transform and opacity only). The trail
+// The lit trail and the pulse (#695, #884: transform and opacity only). The trail
 // is the cable cut in five lit pieces, a fifth of its length each, that fade
 // in one after the other as the pulse passes (terminal.css times each one).
 // Opacity, not a moving stroke under a clip: in an SVG a transform

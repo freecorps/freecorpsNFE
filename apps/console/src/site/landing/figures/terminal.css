@@ -2,7 +2,7 @@
    state (no JS, reduced motion). With JS the scene waits idle inside
    [data-stripe] until it gets `.paid`, then plays the payment in order:
    card in, approved, pulse along the cable, issuer lit, note printed.
-   Only transform and opacity animate (#695): lit copies, the trail's pieces
+   Only transform and opacity animate (#695, #884): lit copies, the trail's pieces
    and the check fade in, the pulse rides keyframes; --hair as at 1440 px. */
 .fig-terminal {
   --hair: 0.74;
@@ -73,8 +73,6 @@
 .fig-terminal .t-check-ink {
   fill: none;
   stroke-linecap: round;
-}
-.fig-terminal .t-check-ink {
   stroke: var(--glow-ink);
   stroke-width: 1.2;
   filter: url(#iso-soft);

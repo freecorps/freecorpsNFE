@@ -2,7 +2,7 @@
    locked with its indicator lit. Motion: LEDs blink with activity, the dial
    turns a combination, the handle throws the bolts and the indicator lights,
    then a request and its signed answer travel the cable. Only transform and
-   opacity animate (#695); --hair is a CSS pixel at 1440 px. */
+   opacity animate (#695, #884); --hair is a CSS pixel at 1440 px. */
 .fig-rack {
   --hair: 0.52;
 }

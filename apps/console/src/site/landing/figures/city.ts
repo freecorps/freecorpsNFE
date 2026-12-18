@@ -4,7 +4,7 @@ import { frame, plate, runScale, type Figure, type K, type Point } from "./kit.t
 // light from the lobby up, its mast beacon flashes, and a dot of light flies
 // to each rooftop; that tower then lights from the roof down. Hovering (or
 // tapping) a tower lights it whole (city.client.ts). Everything moves by
-// transform and opacity alone (#695): a window is unlit with a lit copy and a
+// transform and opacity alone (#695, #884): a window is unlit with a lit copy and a
 // bright copy over it that fade in and out, the beacon is three discs, and
 // each flight's dot rides its curve by transform.
 

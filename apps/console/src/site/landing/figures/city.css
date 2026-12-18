@@ -2,7 +2,7 @@
    Motion (9 s): the central tower lights from its lobby up, its beacon
    flashes, dots of light fly to every roof and each tower lights from the
    roof down. Hover or tap a tower to light it whole. Everything moves by
-   transform and opacity alone (#695): a window lights as a lit copy and a
+   transform and opacity alone (#695, #884): a window lights as a lit copy and a
    bright copy that fade in over it (one path per phase of each tower), the
    beacon flashes as a bright disc over a dim one, and each flight's dot rides
    its arc by translate. */

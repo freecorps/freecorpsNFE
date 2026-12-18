@@ -512,12 +512,14 @@ recalcular o estilo da página a cada quadro; o brilho, a borda acesa e os
 números apagados são camadas que aparecem por opacidade. Todas as figuras da
 landing também só animam `transform` e `opacity` (#695, #884): a cor acesa é
 uma cópia que aparece por opacidade, e o traço que se desenha desliza sob um
-recorte fixo (`run` em `landing/figures/kit.ts`). Um pulso que só percorre um
-caminho anda inteiro por `translate` e `rotate` nos vértices, sem recorte, e
-as cópias que mudam juntas ficam num grupo só. Filtro ou recorte num
-ancestral de uma parte animada devolve a animação à main thread a cada
-quadro, então o brilho fica num grupo parado dentro do que se move. O pulso
-do marcador da reforma também cresce e some por `transform` e `opacity`. Partes que se movem trocam o
+recorte fixo (`run` em `landing/figures/kit.ts`). Um filtro num ancestral de
+uma parte animada devolve a animação à main thread a cada quadro, então o
+brilho fica num grupo parado dentro do que se move. No rack, no terminal e no
+city, cujos pulsos percorrem caminhos longos, o recorte de cada trecho também
+pesava: ali o pulso anda inteiro por `translate` e `rotate` nos vértices, sem
+recorte, e as cópias que mudam juntas ficam num grupo só. Os pulsos e o feixe
+do hero seguem como `run`. O pulso do marcador da reforma cresce e some por
+`transform` e `opacity`. Partes que se movem trocam o
 `vector-effect: non-scaling-stroke`, que recalcula o layout a cada quadro,
 pela variável `--hair`, um pixel de tela em unidades da figura, que o script
 da landing mede ao redimensionar.

@@ -35,10 +35,9 @@
   stroke: #1d2b24;
   --px: 0.866;
 }
-/* A seal and a lit seal mark draw a 1-unit stroke, not a hairline: under
-   .moves they keep that width. */
-.fig-plant .moves .seal,
-.fig-plant .moves .seal-mark {
+/* A seal draws a 1-unit stroke, not a hairline: under .moves it keeps that
+   width. */
+.fig-plant .moves .seal {
   --px: calc(1 / (var(--hair) * 1.155));
 }
 .fig-plant .strut,
