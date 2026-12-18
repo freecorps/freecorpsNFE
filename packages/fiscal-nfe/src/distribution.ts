@@ -16,6 +16,8 @@ import {
 } from "./distributionEnvelopes.js";
 
 export { DISTRIBUTION_LIMITS, normalizeNsu, type DistributionEnvelope, type DistributionResponse };
+export { diagnoseDistribution, type DistributionDiagnosis } from "./distributionDiagnosis.js";
+export { NfeError } from "./errors.js";
 export const DISTRIBUTION_VERSION = "nfe-distribution/1";
 export const DISTRIBUTION_ENDPOINTS = {
   sandbox: "https://hom1.nfe.fazenda.gov.br/NFeDistribuicaoDFe/NFeDistribuicaoDFe.asmx",

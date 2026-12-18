@@ -2,8 +2,10 @@
 import { createHash } from "node:crypto";
 import { ConvexError, v, type Infer } from "convex/values";
 import {
+  diagnoseDistribution,
   distributionRequest,
   envelopeAccessKey,
+  NfeError,
   parseDistribution,
 } from "@freecorps/fiscal-nfe/distribution";
 import { internalAction, type ActionCtx } from "./_generated/server";
@@ -219,5 +221,37 @@ export const execute = internalAction({
         reused,
       }),
     };
+  },
+});
+
+/**
+ * Why a key recovery's kept answer failed to parse (`SOURCE_RESPONSE_INVALID`), for an operator
+ * with the deploy key: `bunx convex run captureKeyWorker:diagnose '{"operationId":"…"}'`. It sends
+ * no query and changes nothing. The result carries the answer's header fields, its shape and the
+ * parser's and the XSD's reasons (`diagnoseDistribution`), never an envelope's content.
+ */
+export const diagnose = internalAction({
+  args: { operationId: v.id("operations") },
+  returns: v.union(v.null(), v.string()),
+  handler: async (ctx, { operationId }): Promise<string | null> => {
+    const kept = await ctx.runQuery(internal.captureKeyProcessing.keptAnswer, { operationId });
+    if (!kept) return null;
+    const blob = await ctx.storage.get(kept.rawId);
+    if (!blob) return JSON.stringify({ file: "missing" });
+    const raw = new Uint8Array(await blob.arrayBuffer());
+    let parser: { code: string; field: string | null } | null = null;
+    try {
+      parseDistribution(raw, kept.environment, "consChNFe");
+    } catch (error) {
+      parser =
+        error instanceof NfeError
+          ? { code: error.code, field: error.field }
+          : { code: error instanceof Error ? error.message : "UNKNOWN", field: null };
+    }
+    return JSON.stringify({
+      hashMatches: createHash("sha256").update(raw).digest("hex") === kept.rawHash,
+      parser,
+      ...diagnoseDistribution(raw),
+    });
   },
 });
