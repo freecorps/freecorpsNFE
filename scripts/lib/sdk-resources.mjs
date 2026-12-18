@@ -37,6 +37,41 @@ export function listFormat(schema) {
 }
 
 /**
+ * The lists of `/v1` published before the rule, with the format each answers. Every other list
+ * answers `data.page` and `data.nextCursor`: changing these four breaks REST clients and the
+ * published SDK, so they stay until a major version breaks for another reason (maintainer
+ * decision of 17/12/2026, #887).
+ * @type {Record<string, ListFormat>}
+ */
+const legacyListFormats = {
+  listCompanies: "top-level",
+  listWebhookDeliveries: "items",
+  importHistory: "unpaged",
+  listWebhookEndpoints: "unpaged",
+};
+/**
+ * Lists whose format breaks the rule above: a new list outside `data.page`, or one of the four
+ * that no longer answers its recorded format (then the record must change with it).
+ * @param {{ paths: Record<string, Record<string, any>>, components: { schemas: Record<string, unknown> } }} document
+ */
+export function listFormatFailures(document) {
+  const failures = [];
+  const seen = new Set();
+  for (const methods of Object.values(document.paths))
+    for (const operation of Object.values(methods)) {
+      const id = operation.operationId;
+      const format = listFormat(document.components.schemas[`${id}Response`]);
+      if (!format) continue;
+      const expected = legacyListFormats[id] ?? "page";
+      if (id in legacyListFormats) seen.add(id);
+      if (format !== expected) failures.push(`${id}: lista em ${format}, esperado ${expected}`);
+    }
+  for (const id of Object.keys(legacyListFormats))
+    if (!seen.has(id)) failures.push(`${id}: lista registrada sem esse formato no contrato`);
+  return failures;
+}
+
+/**
  * Routes that take `cursor` without returning a list. `getCompany` shares the query of
  * `listCompanies` (`companyPagination`) and answers one company; the cursor changes nothing.
  */

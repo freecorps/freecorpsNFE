@@ -1,11 +1,17 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { format } from "vite-plus/fmt";
-import { listFormat, renderSdkResources, sdkResources } from "./sdk-resources.mjs";
+import {
+  listFormat,
+  listFormatFailures,
+  renderSdkResources,
+  sdkResources,
+} from "./sdk-resources.mjs";
 
 /**
- * The list formats of the contract as they are (#661), detected from each response schema by
- * `listFormat`. The unification in `data.page` changes the contract and waits for a major version.
+ * The list formats of the contract (#661), detected from each response schema by `listFormat`.
+ * Only `data.page` is accepted for a new list; the other formats belong to the four lists that
+ * `listFormatFailures` records (#887).
  * @typedef {import("./sdk-resources.mjs").ListFormat} ListFormat
  */
 const listFormats = /** @type {const} */ ({
@@ -41,7 +47,7 @@ function paginationSection(document) {
       if (format) groups[format].push(id);
     }
   return (
-    "\n\n## Paginação\n\nAs listas usam hoje três formatos de página, mais as listas sem cursor. As paginadas recebem `cursor` e `limit` (de 1 a 50, ou o máximo menor da rota) e devolvem o cursor `null` na última página. Unificar tudo em `data.page` muda o contrato e fica para uma versão major (#661).\n" +
+    "\n\n## Paginação\n\nToda lista responde `data.page` com `data.nextCursor`, exceto quatro anteriores à regra, que mantêm o formato com que foram publicadas: mudá-las quebraria quem já integra, e elas só mudam numa versão major que precise quebrar por outro motivo (#887). As paginadas recebem `cursor` e `limit` (de 1 a 50, ou o máximo menor da rota) e devolvem o cursor `null` na última página.\n" +
     Object.entries(listFormats)
       .map(
         ([format, { title, text, shape }]) =>
@@ -59,6 +65,8 @@ function paginationSection(document) {
  * @returns {Promise<Record<string, string>>}
  */
 export async function renderContractArtifacts(document) {
+  const failures = listFormatFailures(document);
+  if (failures.length) throw new Error(`Formato de lista fora da regra: ${failures.join(", ")}`);
   /** @type {Map<string, string>} */
   const sdkMethods = new Map(
     [...sdkResources(document).values()].flatMap((group) =>
