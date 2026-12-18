@@ -78,7 +78,7 @@ jobs:
       - run: vp install --frozen-lockfile
       # Read-only R2 token: one listing, no download. A failure here still runs the check. The
       # GitHub token reads the run history for the previous attempt of the job named in
-      # SNAPSHOT_JOB_NAME (scripts/lib/offsite-backup.mjs).
+      # SNAPSHOT_JOB_NAME and CHECK_JOB_NAME (scripts/lib/offsite-backup.mjs).
       - name: Age of the newest complete copy
         id: due
         env:

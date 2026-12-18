@@ -451,8 +451,9 @@ export function evaluateBackups(plan, ids, latest, now) {
  * for six days (#666). Unknown previous attempt (`null`) means no spacing.
  */
 export const RETRY_SPACING_HOURS = 3;
-/** The `name:` of the snapshot job in `.github/workflows/offsite-backup.yml`. */
+/** The `name:` of the snapshot and check jobs in `.github/workflows/offsite-backup.yml`. */
 export const SNAPSHOT_JOB_NAME = "Encrypted snapshot";
+export const CHECK_JOB_NAME = "Check latest copy";
 
 /**
  * Start of the newest snapshot attempt by another run of the workflow, from its run history,
@@ -466,6 +467,11 @@ export async function lastSnapshotAttempt({ get, workflow, runId, now }) {
   for (const run of runs) {
     if (String(run.id) === String(runId) || Date.parse(run.updated_at) < since) continue;
     const { jobs } = await get(`actions/runs/${run.id}/jobs?filter=all&per_page=50`);
+    // An attempt whose check did not finish (run cancelled) never got to open the alert.
+    const checked = jobs.some(
+      (job) => job.name === CHECK_JOB_NAME && ["success", "failure"].includes(job.conclusion),
+    );
+    if (!checked) continue;
     for (const job of jobs)
       if (job.name === SNAPSHOT_JOB_NAME && job.started_at && job.conclusion !== "skipped")
         latest = Math.max(latest ?? 0, Date.parse(job.started_at));

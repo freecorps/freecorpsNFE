@@ -9,6 +9,7 @@ import {
   backupPlan,
   backupFailure,
   backupMetrics,
+  CHECK_JOB_NAME,
   certificateEnvelopes,
   custodyFingerprints,
   evaluateBackups,
@@ -681,7 +682,7 @@ describe("monitor", () => {
           backoff: false,
         });
     });
-    it("finds the previous attempt in other runs of the workflow, skipped jobs aside", async () => {
+    it("finds the previous attempt that reached its check in other runs of the workflow", async () => {
       const now = at("2026-12-10T16:23:00Z");
       const snapshot = (started_at: string, conclusion: string) => ({
         name: SNAPSHOT_JOB_NAME,
@@ -697,11 +698,19 @@ describe("monitor", () => {
             { id: 6, updated_at: "2026-12-10T12:50:00Z" },
           ],
         },
+        // Run 8 was cancelled before its check could open the alert: it does not count.
         "actions/runs/8/jobs?filter=all&per_page=50": {
-          jobs: [snapshot("2026-12-10T15:23:30Z", "skipped")],
+          jobs: [
+            snapshot("2026-12-10T15:23:30Z", "cancelled"),
+            { name: CHECK_JOB_NAME, conclusion: "cancelled" },
+          ],
         },
         "actions/runs/7/jobs?filter=all&per_page=50": {
-          jobs: [{ name: "Decide the tick" }, snapshot("2026-12-10T14:24:00Z", "failure")],
+          jobs: [
+            { name: "Decide the tick" },
+            snapshot("2026-12-10T14:24:00Z", "failure"),
+            { name: CHECK_JOB_NAME, conclusion: "failure" },
+          ],
         },
       };
       const get = async (path: string) => {
@@ -722,11 +731,12 @@ describe("monitor", () => {
         due: true,
       });
     });
-    it("names the snapshot job as the workflow does", () => {
+    it("names the snapshot and check jobs as the workflow does", () => {
       const workflow = parse(
         readFileSync(`${repoRoot}/.github/workflows/offsite-backup.yml`, "utf8"),
       ) as { jobs: Record<string, { name: string }> };
       expect(workflow.jobs.snapshot!.name).toBe(SNAPSHOT_JOB_NAME);
+      expect(workflow.jobs.check!.name).toBe(CHECK_JOB_NAME);
     });
   });
   describe("capacity", () => {
