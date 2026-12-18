@@ -170,7 +170,7 @@ it("diagnostica uma resposta recusada pela forma e pelo XSD sem devolver texto d
       /<xMotivo>[^<]*<\/xMotivo>/,
       `<xMotivo>Chave 35260911222333000181550010000000691123456787 ${envelope.slice(0, 60)}</xMotivo>`,
     )
-    .replace(/<verAplic>[^<]*<\/verAplic>/, "<verAplic>11222333000181</verAplic>")
+    .replace(/<verAplic>[^<]*<\/verAplic>/, "<verAplic>Empresa1.2.3</verAplic>")
     .replace(/<tpAmb>[^<]*<\/tpAmb>/, "<tpAmb>Empresa'Ficticia</tpAmb>")
     .replace('schema="resNFe_v1.01.xsd"', 'schema="EmpresaFicticia_v1.01.xsd"')
     .replace(
@@ -181,7 +181,7 @@ it("diagnostica uma resposta recusada pela forma e pelo XSD sem devolver texto d
   for (const piece of [...broken.split("\n").slice(0, 3), "11222333", "EmpresaFicticia", "Chave"])
     expect(leaked).not.toContain(piece);
   expect(JSON.parse(leaked).answer).toMatchObject({
-    header: { verAplic: { unexpected: 14 }, tpAmb: { unexpected: 16 } },
+    header: { verAplic: { unexpected: 12 }, tpAmb: { unexpected: 16 } },
     children: expect.arrayContaining(["<outro>"]),
     docZip: { schemas: [{ unexpected: 25 }] },
     xMotivo: { length: expect.any(Number) },
