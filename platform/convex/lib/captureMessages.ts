@@ -188,11 +188,12 @@ function messages(
       action: "resume",
       reason: `${s.Of} bloqueou por cerca de uma hora as consultas deste CNPJ, por excesso de consultas de todos os sistemas que consultam a empresa.`,
       todo: production
-        ? "Retome a captura depois de uma hora. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura fiscal."
-        : "Retome a captura depois de uma hora.",
+        ? "Retome a captura quando terminar a hora de espera, contada da resposta da Receita. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura fiscal."
+        : "Retome a captura quando terminar a hora de espera, contada da resposta da Receita.",
+      // The hour runs from the answer, which may be long gone when a resume commits it.
       beforeResume: production
-        ? "Espere uma hora. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura fiscal."
-        : "Espere uma hora.",
+        ? "Espere terminar a hora de espera, contada da resposta da Receita. Se outro sistema, como o ERP ou o contador, também consulta a Receita por este CNPJ, aumente o intervalo mínimo da captura fiscal."
+        : "Espere terminar a hora de espera, contada da resposta da Receita.",
       actionTodo: "Tente novamente depois do horário da próxima consulta.",
     },
     REPEATED_NSU: {

@@ -3,8 +3,9 @@
  * records `SOURCE_RESPONSE_INVALID`. This reads the same bytes and says what shape they have. The
  * result is printed outside production, so nothing the answer wrote leaves as it came: element
  * names and schemas only from closed lists, a field only in its known format (otherwise only its
- * size), `xMotivo` only as its size (`cStat` says the reason), the XSD's reasons as rules of a
- * closed list (its free text quotes values), and never an envelope.
+ * size), `xMotivo` only as its size and a class from a closed list (the 656 has several causes
+ * that `cStat` does not tell apart), the XSD's reasons as rules of a closed list (its free text
+ * quotes values), and never an envelope.
  */
 import { NfeError } from "./errors.js";
 import { distributionSchemaProblem } from "./schema.js";
@@ -14,7 +15,8 @@ const FORMATS = {
   tpAmb: /^[12]$/,
   verAplic: /^\d{1,2}(?:\.\d{1,2}){1,3}$/,
   cStat: /^\d{3}$/,
-  dhResp: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/,
+  // At most milliseconds: longer digit runs could carry a key or a CNPJ out.
+  dhResp: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/,
   ultNSU: /^\d{15}$/,
   maxNSU: /^\d{15}$/,
 } as const;
@@ -43,6 +45,28 @@ const FACETS = new Set([
   "whiteSpace",
 ]);
 const SCHEMA = /^(?:resNFe|procNFe|resEvento|procEventoNFe)_v\d\.\d{2}\.xsd$/;
+
+/**
+ * Causes of an `xMotivo` the operator needs, first match wins. Only the class name leaves, never
+ * the text: a phrase found inside an otherwise unknown text still names the class, and anything
+ * else the text carries stays behind. The 656 phrases are those of NT 2014.002 §3.11.4.
+ */
+const MOTIVES = [
+  ["consumo_indevido_ultnsu", ["consumo indevido", "ultnsu"]],
+  ["consumo_indevido_limite", ["consumo indevido", "limite"]],
+  ["consumo_indevido", ["consumo indevido"]],
+  ["nenhum_documento", ["nenhum documento localizado"]],
+  ["documento_localizado", ["documento localizado"]],
+] as const;
+type MotiveClass = (typeof MOTIVES)[number][0];
+const motiveClass = (text: string): MotiveClass | null => {
+  const plain = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  return MOTIVES.find(([, phrases]) => phrases.every((p) => plain.includes(p)))?.[0] ?? null;
+};
 
 type Field = string | { unexpected: number };
 const known = (text: string, format: RegExp): Field =>
@@ -102,7 +126,7 @@ export type DistributionDiagnosis = {
     version: Field | null;
     children: string[];
     header: Partial<Record<keyof typeof FORMATS, Field>>;
-    xMotivo: { length: number } | null;
+    xMotivo: { length: number; class: MotiveClass | null } | null;
     docZip: { count: number; schemas: Field[]; withoutNsu: number };
     schemaProblems: SchemaProblem[] | null;
   } | null;
@@ -159,7 +183,7 @@ export function diagnoseDistribution(bytes: Uint8Array): DistributionDiagnosis {
       version: version === null ? null : known(version, /^\d\.\d{2}$/),
       children: elements.map(qualified),
       header,
-      xMotivo: motive === null ? null : { length: motive.length },
+      xMotivo: motive === null ? null : { length: motive.length, class: motiveClass(motive) },
       docZip: {
         count: docs.length,
         schemas: [...new Set(docs.map((d) => d.getAttribute("schema") ?? ""))].map((schema) =>

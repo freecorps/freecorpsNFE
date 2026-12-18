@@ -225,10 +225,12 @@ export const execute = internalAction({
 });
 
 /**
- * Why a key recovery's kept answer failed to parse (`SOURCE_RESPONSE_INVALID`), for an operator
- * with the deploy key: `bunx convex run captureKeyWorker:diagnose '{"operationId":"…"}'`. It sends
- * no query and changes nothing. The result carries the answer's header fields, its shape and the
- * parser's and the XSD's reasons (`diagnoseDistribution`), never an envelope's content.
+ * What an operation's kept answer says and why it failed to parse (`SOURCE_RESPONSE_INVALID`):
+ * a key recovery's or a stream query's, for an operator with the deploy key:
+ * `bunx convex run captureKeyWorker:diagnose '{"operationId":"…"}'`. It sends no query and
+ * changes nothing. The result carries the batch mode, the answer's header fields, the class of
+ * its `xMotivo`, its shape and the parser's and the XSD's reasons (`diagnoseDistribution`), never
+ * an envelope's content nor the `xMotivo` text.
  */
 export const diagnose = internalAction({
   args: { operationId: v.id("operations") },
@@ -241,14 +243,25 @@ export const diagnose = internalAction({
     const raw = new Uint8Array(await blob.arrayBuffer());
     let parser: { code: string; field: string | null } | null = null;
     try {
-      parseDistribution(raw, kept.environment, "consChNFe");
+      parseDistribution(raw, kept.environment, kept.mode);
     } catch (error) {
       parser =
         error instanceof NfeError
           ? { code: error.code, field: error.field }
-          : { code: error instanceof Error ? error.message : "UNKNOWN", field: null };
+          : {
+              // A message may quote the answer: it leaves only when it is a code, as the schema
+              // check throws (`DISTRIBUTION_SCHEMA_INVALID`); otherwise only the error's class.
+              code:
+                error instanceof Error
+                  ? /^[A-Z][A-Z0-9_]{0,79}$/.test(error.message)
+                    ? error.message
+                    : error.name
+                  : "UNKNOWN",
+              field: null,
+            };
     }
     return JSON.stringify({
+      mode: kept.mode,
       hashMatches: createHash("sha256").update(raw).digest("hex") === kept.rawHash,
       parser,
       ...diagnoseDistribution(raw),

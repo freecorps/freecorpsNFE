@@ -128,6 +128,40 @@ it("refuses a bad access key before sending, and asks one NF-e by a valid key", 
       }),
     ).toThrow("DISTRIBUTION_ACCESS_KEY_INVALID");
 });
+it("o diagnóstico separa as causas do 656 pelo xMotivo e devolve só a classe", () => {
+  const motive = (text: string) =>
+    diagnoseDistribution(
+      Buffer.from(
+        distributionXml({ status: "656", environment: "1", last: 2628, max: 0 })
+          .toString()
+          .replace(/<xMotivo>[^<]*<\/xMotivo>/, `<xMotivo>${text}</xMotivo>`),
+      ),
+    ).answer!.xMotivo;
+  expect(
+    motive(
+      "Rejeição: Consumo Indevido (Deve ser utilizado o ultNSU nas solicitações subsequentes. Tente após 1 hora)",
+    ),
+  ).toMatchObject({ class: "consumo_indevido_ultnsu" });
+  expect(
+    motive("Rejeicao: Consumo indevido - ultrapassou o limite de 20 consultas por hora"),
+  ).toMatchObject({ class: "consumo_indevido_limite" });
+  expect(motive("Rejeição: Consumo Indevido")).toMatchObject({ class: "consumo_indevido" });
+  // The phrase inside other text still classifies it; the rest of the text never leaves.
+  const mixed = motive("Consumo Indevido EmpresaFicticia 11.222.333/0001-81");
+  expect(mixed).toEqual({ length: 51, class: "consumo_indevido" });
+  expect(motive("Rejeição: outra coisa")).toEqual({ length: 21, class: null });
+  // A field in its format but with a long digit run would carry a key out: only its size leaves.
+  const key = "35260911222333000181550010000000691123456787";
+  const stamped = diagnoseDistribution(
+    Buffer.from(
+      distributionXml({ status: "656" })
+        .toString()
+        .replace(/<dhResp>[^<]*<\/dhResp>/, `<dhResp>2026-12-17T23:48:36.${key}-03:00</dhResp>`),
+    ),
+  );
+  expect(JSON.stringify(stamped)).not.toContain(key);
+  expect(stamped.answer!.header.dhResp).toEqual({ unexpected: 70 });
+});
 it("diagnostica uma resposta recusada pela forma e pelo XSD sem devolver texto da resposta", () => {
   const answer = distributionXml({ envelopes: [{ nsu: 1, xml: fixture("summary-authorized") }] });
   const envelope = answer.toString().match(/<docZip[^>]*>([^<]+)</)![1]!;
@@ -184,7 +218,7 @@ it("diagnostica uma resposta recusada pela forma e pelo XSD sem devolver texto d
     header: { verAplic: { unexpected: 12 }, tpAmb: { unexpected: 16 } },
     children: expect.arrayContaining(["<outro>"]),
     docZip: { schemas: [{ unexpected: 25 }] },
-    xMotivo: { length: expect.any(Number) },
+    xMotivo: { length: expect.any(Number), class: null },
   });
   expect(JSON.parse(leaked).answer.schemaProblems).toEqual([
     { element: "tpAmb", rule: "facet", facet: "enumeration" },
