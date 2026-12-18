@@ -263,7 +263,7 @@ describe("parâmetros municipais (issuanceProbe.verify com parameters)", () => {
     },
     mensagem: "Alíquotas recuperadas com sucesso.",
   };
-  const bigBody = JSON.stringify({ retencoes: "é".repeat(6000) });
+  const bigBody = JSON.stringify({ retencoes: "é".repeat(70_000) });
   const answers = () =>
     fakeAuthority().mockImplementation(async (target) => {
       const url = target.url;
@@ -302,6 +302,19 @@ describe("parâmetros municipais (issuanceProbe.verify com parameters)", () => {
       text: '{"$id":1}',
       truncated: false,
     });
+    // At the Convex value limits (8192 values, 1024 entries, 1024-character field names) the body
+    // is parsed; one past them comes back as text instead of failing the probe result.
+    const list = (n: number) => JSON.stringify({ itens: Array.from({ length: n }, () => 0) });
+    const keys = (n: number) =>
+      JSON.stringify(Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, i])));
+    const named = (n: number) => JSON.stringify({ ["k".repeat(n)]: 1 });
+    for (const fits of [list(8192), keys(1024), named(1024)])
+      expect(boundedBody(fits)).toMatchObject({ json: JSON.parse(fits), text: null });
+    for (const over of [list(8193), keys(1025), named(1025)])
+      expect(boundedBody(over)).toMatchObject({ json: null, text: over, truncated: false });
+    // The 45.487-byte `retencoes` the ADN of production answered (#830) now fits whole.
+    const retencoes = JSON.stringify({ retencoes: "a".repeat(45 * 1024) });
+    expect(boundedBody(retencoes)).toMatchObject({ truncated: false, text: null });
     const cut = boundedBody(bigBody);
     expect(cut.truncated).toBe(true);
     expect(cut.json).toBeNull();
