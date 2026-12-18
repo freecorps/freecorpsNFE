@@ -18,6 +18,7 @@ código, não pelo tipo TypeScript.
 | [`require-convex-error-in-public-functions`](#require-convex-error-in-public-functions)   | Recusa pública com código (#148)                           | `platform/convex/`, exceto `lib/`            |
 | [`no-process-env`](#no-process-env)                                                       | AGENTS.md §5, o ambiente passa pelo perfil                 | `platform/convex/`, exceto `environment.ts`  |
 | [`no-wall-clock-in-tests`](#no-wall-clock-in-tests)                                       | [ci.md](ci.md#isolamento), relógio nos testes              | `*.test.*`, exceto benchmarks                |
+| [`no-find-by-timeout`](#no-find-by-timeout)                                               | [testes.md](testes.md#esperar-trabalho-assíncrono), a tela | `*.test.*`                                   |
 | [`require-suppression-reason`](#require-suppression-reason)                               | Toda supressão diz por quê                                 | Todo arquivo                                 |
 | [`require-disposable-render`](#require-disposable-render)                                 | [testes.md](testes.md#jsdom-ou-navegador), tela desmontada | `*.browser.test.*`                           |
 | [`no-unreasoned-state-sync`](#no-unreasoned-state-sync)                                   | [frontend.md](frontend.md#efeitos), efeito com motivo      | `apps/console/src/`                          |
@@ -267,6 +268,18 @@ Toda supressão diz por quê:
 `skipIf` e `runIf` ficam de fora: a condição já diz quando o teste não roda.
 `worker-configuration.d.ts`, gerado pelo wrangler com `/* eslint-disable */`,
 tem a regra desligada em `vite.config.ts`.
+
+## no-find-by-timeout
+
+Nos testes, `findBy*` e `findAllBy*` usam o prazo padrão. A regra reprova a
+chamada com `timeout` num argumento objeto. Um prazo maior costuma esconder a
+espera por outra coisa: duas vezes (b7fa8399 e #889) foi o código da rota,
+compilado sob demanda, que sob a suíte inteira no CI passou dos 5 s e derrubou
+o `Validate`. Aguarde essa carga antes de procurar a tela: `await
+router.navigate(...)` ou `await router.load()` dentro de `act`, ou
+`router.loadRouteChunk` de cada rota no nível do módulo, cuja coleta não tem
+prazo. Efeito de outro processo espera com `vi.waitFor` e prazo próprio, fora
+da regra.
 
 ## require-disposable-render
 

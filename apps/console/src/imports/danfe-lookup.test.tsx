@@ -121,7 +121,7 @@ async function open(
   await act(async () => {
     await router.navigate({ href: path, replace: true });
   });
-  if (heading) await screen.findByRole("heading", { level: 1, name: heading }, { timeout: 5000 });
+  if (heading) await screen.findByRole("heading", { level: 1, name: heading });
 }
 const field = () => screen.getByLabelText("Chave de acesso da NF-e") as HTMLTextAreaElement;
 function check(text: string) {

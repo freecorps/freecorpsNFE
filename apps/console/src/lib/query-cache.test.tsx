@@ -247,6 +247,12 @@ const { router } = await import("../routes");
 const { OrganizationQueryCache, QUERY_CACHE_EXPIRATION_MS, useQuery } =
   await import("./convex-query");
 const { api } = await import("../../../../platform/convex/_generated/api");
+// Every route's code, compiled before the first render. On demand, under the full suite, the
+// first page stayed on "Carregando a página…" past what a `findBy` waits (#889); collecting the
+// file has no time limit, a test does.
+await Promise.all(
+  Object.values(router.routesById).map(async (route) => router.loadRouteChunk(route)),
+);
 let client: FakeClient;
 
 beforeEach(() => {
@@ -277,8 +283,7 @@ it("voltar a uma página da organização na janela do cache mostra a resposta s
       <RouterProvider router={router} />
     </ConvexProvider>,
   );
-  // The first render compiles the route chunks on demand: under the full suite, more than 1 s.
-  await screen.findByRole("heading", { level: 1, name: "Membros" }, { timeout: 5000 });
+  await screen.findByRole("heading", { level: 1, name: "Membros" });
   expect(screen.getByText("Carregando os membros…")).toBeTruthy();
   await respond();
   expect(screen.getByText("Bia Sintética")).toBeTruthy();
@@ -382,7 +387,7 @@ it("mudança de membership, revogação e saída fecham na hora as assinaturas d
     </ConvexProvider>,
   );
   await go("/app/equipe/settings/members");
-  await screen.findByRole("heading", { level: 1, name: "Membros" }, { timeout: 5000 });
+  await screen.findByRole("heading", { level: 1, name: "Membros" });
   await respond();
   expect(screen.getByText("Bia Sintética")).toBeTruthy();
   // The member list stays idle in the cache while another page is open.
@@ -427,7 +432,7 @@ it("as páginas assinam as primeiras consultas com os mesmos argumentos que os l
     </ConvexProvider>,
   );
   await go("/app/equipe/companies");
-  await screen.findByRole("heading", { level: 1, name: "Empresas" }, { timeout: 5000 });
+  await screen.findByRole("heading", { level: 1, name: "Empresas" });
   await go("/app/equipe/companies/c1");
   await go("/app/equipe/usage");
   await screen.findByRole("heading", { level: 1, name: "Uso e plano" });
