@@ -50,9 +50,9 @@ const legacyListFormats = {
   listWebhookEndpoints: "unpaged",
 };
 /**
- * Lists whose format breaks the rule above: a new list outside `data.page` (or a `list…`
- * operation in no known format), or one of the four
- * that no longer answers its recorded format (then the record must change with it).
+ * Lists whose format breaks the rule above: a new list outside `data.page`, a `list…` or
+ * `…History` operation in no known format, or one of the four that no longer answers its
+ * recorded format (then the record must change with it).
  * @param {{ paths: Record<string, Record<string, any>>, components: { schemas: Record<string, unknown> } }} document
  */
 export function listFormatFailures(document) {
@@ -62,10 +62,10 @@ export function listFormatFailures(document) {
     for (const operation of Object.values(methods)) {
       const id = operation.operationId;
       const format = listFormat(document.components.schemas[`${id}Response`]);
-      // A `list…` operation is a list by name, even in a shape `listFormat` does not know; a list
-      // with a cursor in an unknown shape is refused by `paginatedRoutes`.
+      // A `list…` or `…History` operation is a list by name, even in a shape `listFormat` does
+      // not know; a list with a cursor in an unknown shape is refused by `paginatedRoutes`.
       if (!format) {
-        if (/^list[A-Z]/.test(id)) failures.push(`${id}: lista sem formato reconhecido`);
+        if (/^list[A-Z]|History$/.test(id)) failures.push(`${id}: lista sem formato reconhecido`);
         continue;
       }
       const expected = legacyListFormats[id] ?? "page";
