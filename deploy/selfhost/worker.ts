@@ -7,6 +7,7 @@ import { proxyAuthentication } from "../../apps/console/auth-proxy";
 import { proxyApi } from "../../apps/console/api-proxy";
 import { ERROR_PATH, relayClientError, reportWorkerError } from "../../apps/console/error-relay";
 import { withSecurityHeaders } from "../../apps/console/security-headers";
+import { STATUS_PATH, serveStatus, type EdgeCache } from "../../apps/console/status-feed";
 import { dispatchUptimeMonitor, type UptimeDispatchEnv } from "../../apps/console/uptime-dispatch";
 
 export default {
@@ -41,7 +42,11 @@ function part(request: Request, env: InstallationWorkerEnv) {
   return url.pathname.startsWith("/api/auth/") ? "auth" : "asset";
 }
 
-async function answer(request: Request, env: InstallationWorkerEnv, ctx: ExecutionContext) {
+async function answer(
+  request: Request,
+  env: InstallationWorkerEnv & UptimeDispatchEnv,
+  ctx: ExecutionContext,
+) {
   const url = new URL(request.url);
   // The REST address is a separate host; the Worker never serves console routes on it.
   // The asset layer still answers real files before the Worker runs, so `/console`
@@ -58,6 +63,12 @@ async function answer(request: Request, env: InstallationWorkerEnv, ctx: Executi
       return serveAsset(request, env.ASSETS);
     return Response.redirect(`${env.CONSOLE_ORIGIN}${url.pathname}${url.search}`, 301);
   }
+  if (url.pathname === STATUS_PATH)
+    return serveStatus(request, env, {
+      // The DOM lib of this tsconfig types `caches` without the Workers' `default`.
+      cache: (caches as unknown as { default: EdgeCache }).default,
+      waitUntil: (promise) => ctx.waitUntil(promise),
+    });
   if (url.pathname === ERROR_PATH)
     return relayClientError(request, relayTarget(env), (promise) => ctx.waitUntil(promise));
   if (!url.pathname.startsWith("/api/auth/"))

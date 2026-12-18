@@ -33,6 +33,9 @@ O token de resposta só reabre a conversa na caixa de origem.
 Em 27/10/2026 o mantenedor decidiu as duas linhas: a primeira resposta não
 tem prazo, e o texto público diz "respondemos assim que possível, sem prazo
 garantido"; a guarda de cinco anos após encerrar o chamado fica confirmada.
+Em 18/12/2026 ele manteve a primeira resposta sem prazo também na página
+pública de status
+([monitoramento.md](monitoramento.md#meta-de-disponibilidade-e-prazo-do-suporte)).
 Ela vem do código comum às caixas, e não de uma regra própria do
 suporte; nenhuma regra de [RETENTION.md](../plataforma/RETENTION.md) trata de
 chamados de suporte. Um prazo diferente exigiria mudança no expurgo.

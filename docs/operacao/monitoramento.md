@@ -15,7 +15,8 @@ chega a quem usa o console:
 
 Todos usam só o que já existe: o e-mail de operação dos alertas da captura
 ([operacao-email.md](operacao-email.md)), o Convex, o Worker e o GitHub
-Actions. Nenhuma conta ou serviço novo.
+Actions. Nenhuma conta ou serviço novo. O cliente vê o mesmo monitor na
+[página de status](#página-de-status).
 
 ## Erro inesperado
 
@@ -111,14 +112,20 @@ produção, e pelo próprio `schedule` de 5 minutos, que fica de reserva. O
 agendador do GitHub descarta disparos: em dezembro de 2026, o `schedule`
 sozinho rodou 2 vezes em cerca de 34 horas. O `workflow_dispatch` não passa
 por esse agendador. Ele lê
-`https://api.nfe.freecorps.com.br/health` (espera `status: "ok"` e um SHA) e
-`https://nfe.freecorps.com.br/build.json` (espera um SHA), os endereços de
-`deploy/platform-release.json`, com três tentativas de 15 segundos, 20
-segundos uma da outra (`scripts/triage/uptime-monitor.mjs`).
+`https://api.nfe.freecorps.com.br/health` (espera `status: "ok"` e um SHA),
+`https://nfe.freecorps.com.br/build.json` (espera um SHA) e
+`https://nfe.freecorps.com.br/api/auth/ok` (espera `ok: true`), os endereços
+de `deploy/platform-release.json`, com três tentativas de 15 segundos, 20
+segundos uma da outra (`scripts/triage/uptime-monitor.mjs`). O último passa
+pelo proxy assinado do Worker e pelo limitador do Convex até o Better Auth,
+sem a lógica de sessão: falha só nele, com o `/health` de pé, aponta o proxy
+ou a autenticação.
 
 - Algum endereço fora nas três tentativas: abre a issue
   `Alerta: site fora do ar` com a label `uptime-alert`, atribuída ao dono, com
-  o status de cada endereço. Com a issue já aberta, não comenta de novo.
+  o status de cada endereço e um comentário HTML com as partes fora, que a
+  [página de status](#página-de-status) lê. Com a issue já aberta, não comenta
+  de novo.
 - Tudo de volta: comenta uma vez e fecha a issue.
 - O run termina verde nos dois casos: o aviso é a issue.
 - `--dry-run` só lê e imprime, com `GITHUB_TOKEN` e `GITHUB_REPOSITORY` no
@@ -161,12 +168,61 @@ GitHub, de fora da Cloudflare e do Convex; o Worker só agenda.
 
 ### Ao receber a issue
 
-1. Abra os dois endereços da tabela. `HTTP 5xx` no `/health` com o console de
+1. Abra os endereços da tabela. `HTTP 5xx` no `/health` com o console de
    pé aponta o Convex (`unavailable`: o banco; `misconfigured`: as variáveis
-   do deployment); os dois fora apontam a Cloudflare ou o DNS.
+   do deployment); API e console fora juntos apontam a Cloudflare ou o DNS.
 2. Confira o último run de `Deploy production` e o status da Cloudflare e do
    Convex.
-3. A issue fecha sozinha na primeira verificação com tudo de volta.
+3. A issue fecha sozinha na primeira verificação com tudo de volta. Ela é
+   pública e aparece na página de status: o diagnóstico vai num comentário
+   sem dado de cliente.
+
+## Página de status
+
+`https://nfe.freecorps.com.br/status` mostra a quem avalia ou usa a plataforma
+se a API REST, o painel e o login respondem, e os incidentes dos últimos 90
+dias (#821). A fonte é só o `Uptime monitor`: cada issue `uptime-alert` é um
+incidente, aberto e encerrado pela sonda, sem passo manual; o último run verde
+do workflow na `main` é a "última verificação".
+
+- **Caminho.** A página lê `/status.json` do Worker de produção
+  (`apps/console/status-feed.ts`), que lê as issues e o run na API do GitHub,
+  com o `UPTIME_DISPATCH_TOKEN` quando o Worker o tem, e guarda a resposta por
+  5 minutos no cache da borda; a falha do GitHub, por 1 minuto. O navegador
+  não guarda cópia. Uma queda chega à página até 5 minutos depois de o alerta
+  abrir. O cache é por
+  local da Cloudflare e o token é o mesmo do disparo: um TTL menor deixaria a
+  página gastar o limite de 5.000 leituras por hora de que o disparo precisa.
+  Se o limite apertar, dê à página um token próprio, só de leitura. O Convex
+  fica fora do caminho: com o backend fora, a página continua dizendo isso.
+  Sem o token, a página depende do `schedule` do GitHub, que roda de horas em
+  horas, e quase sempre diz que não há verificação recente; as leituras vão
+  sem autenticação e podem esbarrar no limite do GitHub, e então a página diz
+  que não conseguiu ler o status.
+  Sem `UPTIME_REPOSITORY` (validação, instalação de outro operador), o
+  `/status.json` responde `404` e a página diz que a instalação não publica
+  status.
+- **O que ela afirma.** Alerta aberto é "fora do ar" nas partes que ele lista.
+  Sem alerta e com verificação nos últimos 20 minutos, "operando". Sem
+  verificação nesse prazo, ela diz que não há verificação recente, em vez de
+  afirmar que está tudo no ar. O prazo cobre o ciclo de 5 minutos, a fila do
+  runner e a cópia de 5 minutos da borda.
+- **Incidente publicado à mão.** Para o que a sonda não vê (lentidão, janela
+  planejada, autorizador fora), abra uma issue com a label `status-incident`:
+  o título aparece na página, com início na abertura e fim no fechamento. Só
+  quem tem acesso de triagem aplica label, então issue aberta por outra pessoa
+  não chega à página. Não use `uptime-alert` à mão: a sonda fecharia a issue
+  na verificação seguinte.
+- **Cloudflare fora.** A página é servida pelo mesmo Worker e cai junto; o
+  aviso ao dono continua pela issue.
+
+### Meta de disponibilidade e prazo do suporte
+
+Em 18/12/2026 o mantenedor decidiu que a página não publica meta de
+disponibilidade nem prazo de primeira resposta do suporte: o monitor tem
+poucas semanas de histórico, e o suporte segue "sem prazo garantido"
+([suporte-email.md](suporte-email.md)). A decisão volta quando houver 90 dias
+de verificações para medir a disponibilidade real.
 
 ## Deploy vermelho
 

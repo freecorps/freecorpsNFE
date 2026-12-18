@@ -10,7 +10,8 @@ const walk = (dir) =>
     entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)],
   );
 
-// Console screens the SPA serves, including the public legal texts (#428).
+// Console screens the SPA serves, including the public legal texts (#428) and the status page
+// (#821).
 const appRoutes = new Set([
   "/login",
   "/signup",
@@ -18,6 +19,7 @@ const appRoutes = new Set([
   "/console",
   "/termos",
   "/privacidade",
+  "/status",
 ]);
 // The only console links with a query the public pages may carry: the task entry
 // (`taskEntryHref` in apps/console/src/console-task.ts, #510) and the destination

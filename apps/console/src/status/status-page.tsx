@@ -1,0 +1,266 @@
+import { useEffect, useState } from "react";
+import { AuthLayout } from "../session/auth-layout";
+import { formatBrasiliaInstant } from "../lib/format";
+import {
+  Callout,
+  Card,
+  DescriptionList,
+  EmptyState,
+  SkeletonBlock,
+  StatusBadge,
+} from "../ui/layout";
+import type { Tone } from "../ui/layout";
+import {
+  COMPONENTS,
+  HISTORY_DAYS,
+  componentStateOf,
+  overviewOf,
+  type ComponentId,
+  type ComponentState,
+  type Incident,
+  type Overview,
+  type ServiceStatus,
+} from "./service-status";
+
+const componentNames: Record<ComponentId, string> = {
+  api: "API REST",
+  console: "Painel",
+  auth: "Login",
+};
+
+const STATUS_URL = "/status.json";
+// Back to the tab reads again at most once a minute; the Worker may still answer its edge copy.
+const MIN_RELOAD_MS = 60_000;
+
+type Load =
+  | { state: "loading" }
+  | { state: "unavailable" }
+  | { state: "unconfigured" }
+  | { state: "ready"; status: ServiceStatus; readAt: number };
+
+async function readStatus(): Promise<Load> {
+  try {
+    const response = await fetch(STATUS_URL, { headers: { accept: "application/json" } });
+    if (response.status === 404) return { state: "unconfigured" };
+    if (!response.ok) return { state: "unavailable" };
+    return { state: "ready", status: (await response.json()) as ServiceStatus, readAt: Date.now() };
+  } catch {
+    return { state: "unavailable" };
+  }
+}
+
+/** "12 min", "2 h 5 min", "3 dias e 4 h". */
+export function formatDuration(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`;
+  const days = Math.floor(hours / 24);
+  const rest = hours % 24;
+  const dayText = `${days} ${days === 1 ? "dia" : "dias"}`;
+  return rest ? `${dayText} e ${rest} h` : dayText;
+}
+
+/** The parts by name, in the page's order: "API REST e Painel". */
+function namesOf(components: ComponentId[]) {
+  const names = components.map((id) => componentNames[id]);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} e ${names.at(-1)}` : names[0]!;
+}
+
+export function incidentTitle(incident: Incident) {
+  if (incident.title) return incident.title;
+  if (incident.components.length === 0) return "Parte do serviço fora do ar";
+  return `${namesOf(incident.components)} fora do ar`;
+}
+
+function headlineOf(overview: Overview): { tone: Exclude<Tone, "neutral">; title: string } {
+  switch (overview.state) {
+    case "operational":
+      return { tone: "success", title: "Todos os sistemas operando" };
+    case "down":
+      return {
+        tone: "danger",
+        title:
+          overview.down.length === COMPONENTS.length
+            ? "O serviço está fora do ar"
+            : "Parte do serviço está fora do ar",
+      };
+    case "incident":
+      return { tone: "warning", title: "Incidente em andamento" };
+    case "stale":
+      return { tone: "warning", title: "Sem verificação recente" };
+  }
+}
+
+const componentBadge: Record<ComponentState, { tone: Tone; label: string }> = {
+  down: { tone: "danger", label: "Fora do ar" },
+  unknown: { tone: "neutral", label: "Sem verificação recente" },
+  up: { tone: "success", label: "Operando" },
+};
+
+const STALE_TEXT =
+  "O monitor externo não confirmou o serviço nos últimos 20 minutos. Isso não indica queda, mas também não confirma que está tudo no ar.";
+
+function Summary({ status, now }: { status: ServiceStatus; now: number }) {
+  const overview = overviewOf(status, now);
+  const { tone, title } = headlineOf(overview);
+  const checked = status.checkedAt
+    ? `Última verificação em ${formatBrasiliaInstant(Date.parse(status.checkedAt))}, horário de Brasília.`
+    : "O monitor ainda não registrou uma verificação.";
+  const detail = {
+    operational: "O monitor externo confirmou a API, o painel e o login na última verificação.",
+    down: `O monitor externo não confirmou o funcionamento de: ${namesOf(overview.down.length ? overview.down : [...COMPONENTS])}. O incidente se encerra quando ele confirmar a volta.`,
+    incident: "Há um incidente publicado pela equipe, descrito abaixo.",
+    stale: STALE_TEXT,
+  }[overview.state];
+  return (
+    <>
+      <Callout tone={tone} title={title} headingLevel={2}>
+        <p>{detail}</p>
+        {!overview.fresh && overview.state !== "stale" && <p>{STALE_TEXT}</p>}
+        <p>{checked}</p>
+      </Callout>
+      <Card title="Componentes" headingLevel={2}>
+        <DescriptionList
+          items={COMPONENTS.map((id) => {
+            const state = componentBadge[componentStateOf(overview, id)];
+            return {
+              key: id,
+              term: componentNames[id],
+              value: <StatusBadge tone={state.tone}>{state.label}</StatusBadge>,
+            };
+          })}
+        />
+      </Card>
+    </>
+  );
+}
+
+function Incidents({ incidents, now }: { incidents: Incident[]; now: number }) {
+  return (
+    <Card
+      title="Incidentes"
+      description={`Os últimos ${HISTORY_DAYS} dias, em horário de Brasília.`}
+      headingLevel={2}
+    >
+      {incidents.length === 0 ? (
+        <EmptyState
+          icon="success"
+          headingLevel={3}
+          title={`Nenhum incidente nos últimos ${HISTORY_DAYS} dias`}
+          description="Quedas detectadas pelo monitor e incidentes publicados pela equipe aparecem aqui."
+        />
+      ) : (
+        <ol className="status-page__incidents">
+          {incidents.map((incident) => {
+            const started = Date.parse(incident.startedAt);
+            const ended = incident.resolvedAt ? Date.parse(incident.resolvedAt) : null;
+            return (
+              <li key={incident.number} className="status-page__incident">
+                <div className="status-page__incident-head">
+                  <h3>{incidentTitle(incident)}</h3>
+                  {ended === null ? (
+                    // A queda vista pelo monitor é perigo; o aviso da equipe pode ser uma janela
+                    // planejada.
+                    <StatusBadge tone={incident.kind === "monitor" ? "danger" : "warning"}>
+                      Em andamento
+                    </StatusBadge>
+                  ) : (
+                    <StatusBadge tone="success">Resolvido</StatusBadge>
+                  )}
+                </div>
+                <p className="ui-help">
+                  {ended === null
+                    ? `Desde ${formatBrasiliaInstant(started)}, há ${formatDuration(now - started)}.`
+                    : `De ${formatBrasiliaInstant(started)} a ${formatBrasiliaInstant(ended)}, ${formatDuration(ended - started)}.`}{" "}
+                  {incident.kind === "monitor"
+                    ? "Detectado pelo monitor externo."
+                    : "Publicado pela equipe."}{" "}
+                  <a
+                    className="ui-link"
+                    href={incident.url}
+                    aria-label={`Registro no GitHub: ${incidentTitle(incident)}, issue ${incident.number}`}
+                  >
+                    Registro no GitHub
+                  </a>
+                </p>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </Card>
+  );
+}
+
+/** `/status`: whether the API, the panel and the login answer, and the incidents (#821). Public. */
+export function StatusPage() {
+  const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    let active = true;
+    let readAt = 0;
+    const refresh = () => {
+      if (Date.now() - readAt < MIN_RELOAD_MS) return;
+      readAt = Date.now();
+      void readStatus().then((next) => {
+        if (!active) return;
+        setLoad(next);
+        setNow(Date.now());
+      });
+    };
+    refresh();
+    // Back to the tab: read again, at most once a minute. No timer: an open tab in the background
+    // does not need it, and the visitor who keeps it in front can reload.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, []);
+
+  return (
+    <AuthLayout>
+      <article className="public-text status-page ui-stack" aria-labelledby="status-title">
+        <header className="public-text__header">
+          <h1 id="status-title" className="auth-card__title">
+            Status do serviço
+          </h1>
+          <p className="ui-help">
+            A API REST, o painel e o login, verificados a cada 5 minutos por um monitor fora da
+            nossa infraestrutura. Uma queda abre um incidente aqui sem ninguém precisar publicá-lo.
+          </p>
+        </header>
+        {load.state === "loading" && <SkeletonBlock label="Carregando o status" />}
+        {load.state === "unavailable" && (
+          <Callout tone="warning" title="Não conseguimos ler o status agora" headingLevel={2}>
+            <p>O histórico do monitor não respondeu. Tente de novo em um minuto.</p>
+          </Callout>
+        )}
+        {load.state === "unconfigured" && (
+          <Callout tone="info" title="Esta instalação não publica status" headingLevel={2}>
+            <p>O monitor externo só acompanha o serviço hospedado da Freecorps.</p>
+          </Callout>
+        )}
+        {load.state === "ready" && (
+          <>
+            <Summary status={load.status} now={now} />
+            <Incidents incidents={load.status.incidents} now={now} />
+          </>
+        )}
+        <p className="ui-help">
+          Não publicamos meta de disponibilidade nem prazo de resposta do suporte. Dúvidas e
+          problemas:{" "}
+          <a className="ui-link" href="/docs/ajuda">
+            Ajuda e condições de acesso
+          </a>
+          .
+        </p>
+      </article>
+    </AuthLayout>
+  );
+}

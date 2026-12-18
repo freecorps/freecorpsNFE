@@ -391,6 +391,13 @@ const privacyPolicyRoute = createRoute({
   ),
   component: routeComponent(() => import("./terms/public-texts"), "PrivacyPolicyPage"),
 });
+/** Whether the API, the panel and the login answer, and the incidents (#821): public. */
+const statusRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/status",
+  ...titled("Status do serviço"),
+  component: routeComponent(() => import("./status/status-page"), "StatusPage"),
+});
 const appRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
   path: "/app",
@@ -759,6 +766,7 @@ export const router = createRouter({
     currentTermsOfUseRoute,
     currentPrivacyPolicyRoute,
     privacyPolicyRoute,
+    statusRoute,
     authenticatedRoute.addChildren([
       consoleRoute.addChildren([overviewRoute, diagnosticsRoute, prototypeRoute, componentsRoute]),
       invitationRoute,
