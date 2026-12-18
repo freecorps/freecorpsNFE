@@ -1,8 +1,10 @@
 // `/status.json` of the production Worker (#821): what the public status page (`/status`) shows,
 // read from the `Uptime monitor` on GitHub. The probe stays where it is, outside Cloudflare and
 // Convex; this only reads the issues it opens and closes and its last green run
-// (src/status/service-status.ts). Nothing here touches Convex: with the backend down the page still
-// says so. A copy stays in the edge cache, so visitors do not spend GitHub's rate limit.
+// (src/status/service-status.ts). The fiscal authorities (#900) are the one part read from the
+// backend, and only as an aside: with the backend down the rest of the page still answers and says
+// so. A copy stays in the edge cache, so visitors do not spend GitHub's rate limit nor reach the
+// backend more than once per location every five minutes.
 //
 // The cache is per Cloudflare location, and the reads share the token of the uptime dispatch:
 // every location that misses spends three calls of its 5,000 an hour. Five minutes, the probe's
@@ -12,7 +14,9 @@ import {
   ALERT_LABEL,
   HISTORY_DAYS,
   MANUAL_LABEL,
+  authoritiesOf,
   incidentsOf,
+  type Authorities,
   type GithubIssue,
   type ServiceStatus,
 } from "./src/status/service-status";
@@ -23,6 +27,11 @@ const FRESH_SECONDS = 300;
 // A failed read is kept for less time, so the page comes back soon after GitHub does.
 const FAILED_SECONDS = 60;
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+
+export type StatusFeedEnv = UptimeDispatchEnv & {
+  /** The backend's HTTP actions origin, where `/status/authorities` answers. */
+  BACKEND_SITE_URL?: string;
+};
 
 /** The edge cache, as far as this module uses it; `caches.default` in the Worker. */
 export type EdgeCache = {
@@ -54,7 +63,7 @@ function answer(body: unknown, status: number, seconds: number) {
  */
 export async function serveStatus(
   request: Request,
-  env: UptimeDispatchEnv,
+  env: StatusFeedEnv,
   { cache, request: fetcher = fetch, now = Date.now, waitUntil = () => {} }: Io,
 ): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD")
@@ -66,7 +75,9 @@ export async function serveStatus(
   // One key per origin, whatever the query: a visitor cannot bypass the copy.
   const key = new Request(new URL(STATUS_PATH, request.url).href, { method: "GET" });
   const cached = await cache.match(key);
-  const response = cached ?? (await read(repository, env.UPTIME_DISPATCH_TOKEN, fetcher, now()));
+  const response =
+    cached ??
+    (await read(repository, env.UPTIME_DISPATCH_TOKEN, env.BACKEND_SITE_URL, fetcher, now()));
   if (!cached) waitUntil(cache.put(key, response.clone()));
   // The edge copy is the only one: a copy kept by the browser too would add its age to the
   // edge's and could make a healthy check look late (`STALE_AFTER_MS`).
@@ -81,6 +92,7 @@ export async function serveStatus(
 async function read(
   repository: string,
   token: string | undefined,
+  backend: string | undefined,
   fetcher: typeof fetch,
   now: number,
 ): Promise<Response> {
@@ -108,6 +120,7 @@ async function read(
     get<GithubIssue[]>(
       `/issues?labels=${encodeURIComponent(label)}&state=all${window ? `&since=${since}` : ""}&per_page=100`,
     );
+  const authorities = readAuthorities(backend, fetcher);
   try {
     const [alerts, manual, runs] = await Promise.all([
       issues(ALERT_LABEL, true),
@@ -119,6 +132,7 @@ async function read(
     const status: ServiceStatus = {
       checkedAt: runs.workflow_runs[0]?.updated_at ?? null,
       incidents: incidentsOf({ alerts, manual }, now),
+      authorities: await authorities,
     };
     return answer(status, 200, FRESH_SECONDS);
   } catch (error) {
@@ -127,5 +141,32 @@ async function read(
       `status_feed unavailable ${error instanceof Error && error.message.startsWith("github") ? error.message : "unreachable"}`,
     );
     return answer({ code: "STATUS_UNAVAILABLE" }, 503, FAILED_SECONDS);
+  }
+}
+
+/**
+ * The authorities' states from the backend, or `null` when it is not configured, does not answer
+ * in time or answers something else: the page then says it could not read them.
+ */
+async function readAuthorities(
+  backend: string | undefined,
+  fetcher: typeof fetch,
+): Promise<Authorities | null> {
+  if (!backend?.trim()) return null;
+  try {
+    const response = await fetcher(new URL("/status/authorities", backend.trim()).href, {
+      headers: { Accept: "application/json" },
+      redirect: "error",
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) throw new Error(`backend status=${response.status}`);
+    const authorities = authoritiesOf(await response.json());
+    if (!authorities) throw new Error("backend shape");
+    return authorities;
+  } catch (error) {
+    console.error(
+      `status_feed authorities_unavailable ${error instanceof Error && error.message.startsWith("backend") ? error.message : "unreachable"}`,
+    );
+    return null;
   }
 }

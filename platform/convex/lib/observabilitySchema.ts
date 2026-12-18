@@ -2,6 +2,7 @@ import { defineTable } from "convex/server";
 import { v } from "convex/values";
 import { scopeFields } from "./operationValues";
 import { OPERATION_SOURCES } from "./operationSources";
+import { authorityValue } from "./authorityHealth";
 
 export const metricKind = v.union(
   v.literal("queue"),
@@ -56,6 +57,18 @@ export const metric = v.object({
   anchor: v.optional(v.number()),
 });
 export const observabilityTables = {
+  /**
+   * Production calls to each fiscal authority, summed per five minutes and per company (#900,
+   * `authorityHealth.ts`), for the public status page. `source` is a hash of the company id, so a
+   * row names no organization or company; rows leave 24 hours after their bucket.
+   */
+  authorityCalls: defineTable({
+    authority: authorityValue,
+    bucket: v.number(),
+    source: v.string(),
+    answered: v.number(),
+    failed: v.number(),
+  }).index("by_authority_and_bucket_and_source", ["authority", "bucket", "source"]),
   operationalRetention: defineTable({
     organizationId: v.id("organizations"),
     nextAt: v.number(),

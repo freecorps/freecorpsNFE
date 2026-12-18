@@ -26,6 +26,7 @@ const incident = (fields: Partial<Incident>): Incident => ({
 const status = (fields: Partial<ServiceStatus>): ServiceStatus => ({
   checkedAt: iso(now - 60_000),
   incidents: [],
+  authorities: null,
   ...fields,
 });
 

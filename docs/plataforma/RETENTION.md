@@ -866,6 +866,12 @@ logins GitHub, motivo, run e tentativa de cada parada e retomada. Não tem
 organização nem dado de cliente e fica na classe `control`, com ciclo
 próprio; nenhum job a apaga.
 
+`authorityCalls` soma as chamadas de produção aos autorizadores fiscais para a
+página de status (#900): autorizador, faixa de 5 minutos, um resumo SHA-256
+truncado do id da empresa e as contagens. Não tem organização, CNPJ nem nota e
+fica na classe `control`. As somas de mais de 24 horas saem quando uma nova é
+gravada, porque o perfil hospedado roda sem crons.
+
 ### Histórico do gate de produção
 
 `issuanceGateEvents` registra cada troca da

@@ -5,7 +5,12 @@ import type { GithubIssue, ServiceStatus } from "./src/status/service-status";
 const now = Date.parse("2026-12-18T12:00:00Z");
 const day = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString();
-const env = { UPTIME_REPOSITORY: "dono/repo", UPTIME_DISPATCH_TOKEN: "token-de-teste" };
+const env = {
+  UPTIME_REPOSITORY: "dono/repo",
+  UPTIME_DISPATCH_TOKEN: "token-de-teste",
+  BACKEND_SITE_URL: "https://backend.example.invalid",
+};
+const noData = { "sefin-nacional": "sem-dados", "nfe-distribuicao": "sem-dados" };
 
 function issue(number: number, fields: Partial<GithubIssue>): GithubIssue {
   return {
@@ -19,16 +24,26 @@ function issue(number: number, fields: Partial<GithubIssue>): GithubIssue {
   };
 }
 
-/** GitHub: as issues por label e o último run verde; `down` derruba tudo. */
+/**
+ * GitHub: as issues por label e o último run verde; `down` derruba tudo. O backend responde
+ * `authorities` em `/status/authorities`, ou 503 com `"down"`.
+ */
 function github({
   alerts = [] as GithubIssue[],
   manual = [] as GithubIssue[],
   lastRun = iso(now - 60_000) as string | null,
   down = false,
+  authorities = noData as unknown,
 } = {}) {
   const calls: { url: URL; headers: Headers }[] = [];
+  const backend: URL[] = [];
   const request = (async (input: string, init: RequestInit) => {
     const url = new URL(input);
+    if (url.host === "backend.example.invalid") {
+      backend.push(url);
+      if (authorities === "down") return new Response("upstream", { status: 503 });
+      return Response.json({ authorities });
+    }
     calls.push({ url, headers: new Headers(init.headers) });
     if (down)
       return Response.json({ message: "API rate limit exceeded token-de-teste" }, { status: 403 });
@@ -38,7 +53,7 @@ function github({
       return Response.json({ workflow_runs: lastRun ? [{ updated_at: lastRun }] : [] });
     return new Response(null, { status: 404 });
   }) as unknown as typeof fetch;
-  return { calls, request };
+  return { calls, backend, request };
 }
 
 function memoryCache() {
@@ -120,6 +135,31 @@ describe("/status.json do Worker", () => {
     expect(site.calls[1]!.url.searchParams.has("since")).toBe(false);
     expect(site.calls[2]!.url.searchParams.get("status")).toBe("success");
     expect(site.calls[2]!.url.searchParams.get("branch")).toBe("main");
+    // Os autorizadores vêm do backend, sem o token do GitHub.
+    expect(status.authorities).toEqual(noData);
+    expect(site.backend.map((url) => url.pathname)).toEqual(["/status/authorities"]);
+  });
+
+  it("mostra o estado de cada autorizador e trata resposta estranha ou backend fora como ilegível", async () => {
+    const read = async (authorities: unknown) =>
+      ((await (await get(github({ authorities }))).json()) as ServiceStatus).authorities;
+    const live = { "sefin-nacional": "instavel", "nfe-distribuicao": "operando" };
+    expect(await read(live)).toEqual(live);
+    expect(await read("down")).toBeNull();
+    // Estado ou id desconhecido, ou campo faltando: nada do backend chega à página como texto.
+    expect(await read({ ...live, "nfe-distribuicao": "<b>fora</b>" })).toBeNull();
+    expect(await read({ "sefin-nacional": "operando" })).toBeNull();
+    expect(await read(null)).toBeNull();
+    // Um campo a mais não passa adiante.
+    expect(await read({ ...live, extra: "operando" })).toEqual(live);
+  });
+
+  it("backend fora não derruba a página: o resto continua vindo do GitHub", async () => {
+    const response = await get(github({ authorities: "down" }));
+    expect(response.status).toBe(200);
+    const status = (await response.json()) as ServiceStatus;
+    expect(status.authorities).toBeNull();
+    expect(status.checkedAt).toBe(iso(now - 60_000));
   });
 
   it("guarda a resposta no cache da borda: a segunda leitura, com outra query, não chega ao GitHub", async () => {
@@ -134,6 +174,8 @@ describe("/status.json do Worker", () => {
       stored.get(`https://console.example.invalid${STATUS_PATH}`)!.headers.get("cache-control"),
     ).toBe("public, max-age=300");
     expect(site.calls).toHaveLength(3);
+    // O backend também só recebe uma leitura por cópia da borda.
+    expect(site.backend).toHaveLength(1);
   });
 
   it("GitHub fora responde 503 sem o corpo do GitHub, por pouco tempo", async () => {
@@ -156,6 +198,7 @@ describe("/status.json do Worker", () => {
     );
     expect(response.status).toBe(404);
     expect(site.calls).toHaveLength(0);
+    expect(site.backend).toHaveLength(0);
   });
 
   it("só aceita leitura", async () => {

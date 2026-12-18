@@ -181,9 +181,10 @@ GitHub, de fora da Cloudflare e do Convex; o Worker só agenda.
 
 `https://nfe.freecorps.com.br/status` mostra a quem avalia ou usa a plataforma
 se a API REST, o painel e o login respondem, e os incidentes dos últimos 90
-dias (#821). A fonte é só o `Uptime monitor`: cada issue `uptime-alert` é um
-incidente, aberto e encerrado pela sonda, sem passo manual; o último run verde
-do workflow na `main` é a "última verificação".
+dias (#821). A fonte dessas partes é o `Uptime monitor`: cada issue
+`uptime-alert` é um incidente, aberto e encerrado pela sonda, sem passo manual;
+o último run verde do workflow na `main` é a "última verificação". Os
+autorizadores fiscais têm fonte própria, descrita abaixo (#900).
 
 - **Caminho.** A página lê `/status.json` do Worker de produção
   (`apps/console/status-feed.ts`), que lê as issues e o run na API do GitHub,
@@ -194,7 +195,8 @@ do workflow na `main` é a "última verificação".
   local da Cloudflare e o token é o mesmo do disparo: um TTL menor deixaria a
   página gastar o limite de 5.000 leituras por hora de que o disparo precisa.
   Se o limite apertar, dê à página um token próprio, só de leitura. O Convex
-  fica fora do caminho: com o backend fora, a página continua dizendo isso.
+  só entra no cartão dos autorizadores: com o backend fora, o cartão diz que
+  não conseguiu ler, e o resto da página continua dizendo o que o monitor viu.
   Sem o token, a página depende do `schedule` do GitHub, que roda de horas em
   horas, e quase sempre diz que não há verificação recente; as leituras vão
   sem autenticação e podem esbarrar no limite do GitHub, e então a página diz
@@ -207,6 +209,20 @@ do workflow na `main` é a "última verificação".
   verificação nesse prazo, ela diz que não há verificação recente, em vez de
   afirmar que está tudo no ar. O prazo cobre o ciclo de 5 minutos, a fila do
   runner e a cópia de 5 minutos da borda.
+- **Autorizadores fiscais.** O Worker lê `GET /status/authorities` do Convex
+  (`BACKEND_SITE_URL`) junto com o GitHub e guarda os dois na mesma cópia da
+  borda. A Sefin Nacional (emissão de NFS-e) e a Distribuição DF-e (captura de
+  NF-e) se medem pelas chamadas que a própria plataforma faz em produção, nunca
+  as de homologação ou do simulador
+  (`platform/convex/lib/authorityHealth.ts`). Conta como falha só o que mostra
+  o autorizador sem responder: timeout, falha de conexão, HTTP 5xx e, na
+  distribuição, cStat 108 ou 109. Recusa da própria plataforma (host, cofre,
+  certificado) e rejeição de nota não contam. A contagem é por empresa, para
+  que um A1 recusado ou as retentativas de uma empresa não falem pelo
+  autorizador: com menos de duas empresas na última hora, a página diz "sem
+  dados"; com duas ou mais falhando e pelo menos metade das que chamaram,
+  "instável". A rota devolve só o estado, nunca contagens. Um autorizador
+  instável que pede aviso público continua sendo incidente manual.
 - **Incidente publicado à mão.** Para o que a sonda não vê (lentidão, janela
   planejada, autorizador fora), abra uma issue com a label `status-incident`:
   o título aparece na página, com início na abertura e fim no fechamento. Só

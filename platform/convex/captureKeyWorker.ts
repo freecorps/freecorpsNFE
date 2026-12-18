@@ -11,6 +11,8 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { claimFields, outcome } from "./lib/operationValues";
 import { RefusedBeforeSend, transportWithCertificate } from "./lib/certificateRuntime";
+import { distributionResult, httpResult, transportFailure } from "./lib/authorityHealth";
+import { recordAuthorityCall } from "./lib/authorityRecord";
 import { requirePlatformEnvironment } from "./environment";
 import { siteCaptureProfile } from "./lib/siteCapture";
 import { CAPTURE_HOUR, CAPTURE_STORE_PARALLELISM } from "./lib/captureValues";
@@ -69,6 +71,8 @@ export const execute = internalAction({
       return { kind: "definitive", code } as const;
     };
     let batchId: Id<"captureBatches">, raw: Uint8Array;
+    // Whether this attempt asked the SEFAZ: a stored batch or a synthetic answer did not.
+    let sent = false;
     if (input.batch) {
       const blob = await ctx.storage.get(input.batch.rawId);
       if (!blob) return fail("BATCH_UNAVAILABLE");
@@ -99,14 +103,30 @@ export const execute = internalAction({
             allowedOrigins: [new URL(request.url).origin],
             maxBytes: 2 * 1024 * 1024,
           });
-          if (response.status !== 200)
+          if (response.status !== 200) {
+            await recordAuthorityCall(
+              ctx,
+              claim.operationId,
+              "nfe-distribuicao",
+              httpResult(response.status),
+            );
             return {
               kind: "uncertain",
               code: "SOURCE_HTTP_ERROR",
               notBefore: Date.now() + CAPTURE_HOUR,
             };
+          }
           raw = response.body;
+          // Counted once read, below: the cStat says whether the SEFAZ served it.
+          sent = true;
         } catch (error) {
+          if (!(error instanceof RefusedBeforeSend))
+            await recordAuthorityCall(
+              ctx,
+              claim.operationId,
+              "nfe-distribuicao",
+              transportFailure(error),
+            );
           if (error instanceof RefusedBeforeSend) {
             const waitUntil: number | null = await ctx.runMutation(
               internal.captureKeyProcessing.refusedBeforeSend,
@@ -140,8 +160,16 @@ export const execute = internalAction({
     try {
       result = parseDistribution(raw, input.environment, "consChNFe");
     } catch {
+      if (sent) await recordAuthorityCall(ctx, claim.operationId, "nfe-distribuicao", "failed");
       return fail("SOURCE_RESPONSE_INVALID");
     }
+    if (sent)
+      await recordAuthorityCall(
+        ctx,
+        claim.operationId,
+        "nfe-distribuicao",
+        distributionResult(result.status),
+      );
     // The connector does not check the key of a key answer's envelopes: every one must be about
     // the NF-e asked, or none is kept (#548).
     if (result.envelopes.some((envelope) => envelopeAccessKey(envelope.xml) !== input.accessKey))

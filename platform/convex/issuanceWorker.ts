@@ -31,6 +31,7 @@ import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
+import { countedCall } from "./lib/authorityRecord";
 import { withCertificate } from "./lib/certificateRuntime";
 import { certificateRequest } from "./lib/certificateTransport";
 import { certificateTlsPem } from "./lib/certificateValidation";
@@ -150,17 +151,24 @@ async function withIo<T>(
       pem.dispose();
     }
     const transport: NfseTransport = async (request) => {
-      const response = await certificateRequest(
-        {
-          url: request.url,
-          headers: request.headers,
-          ...(request.body !== undefined ? { body: request.body } : {}),
-          allowedOrigins: [origin],
-          timeoutMs: 30_000,
-          maxBytes: 2 * 1024 * 1024,
-        },
-        material,
-      );
+      const send = () =>
+        certificateRequest(
+          {
+            url: request.url,
+            headers: request.headers,
+            ...(request.body !== undefined ? { body: request.body } : {}),
+            allowedOrigins: [origin],
+            timeoutMs: 30_000,
+            maxBytes: 2 * 1024 * 1024,
+          },
+          material,
+        );
+      // Only the production Sefin counts for the status page (#900); `record` checks the
+      // operation's environment once more.
+      const response =
+        mode === "producao"
+          ? await countedCall(ctx, claim.operationId, "sefin-nacional", send)
+          : await send();
       return {
         status: response.status,
         body: response.body.toString("utf8"),
