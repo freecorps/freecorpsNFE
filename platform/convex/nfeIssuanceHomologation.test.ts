@@ -1,6 +1,5 @@
 /// <reference types="vite/client" />
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { protocolXml } from "@freecorps/fiscal-nfe/issuance";
 import type { Id } from "./_generated/dataModel";
 import { usePlatformEnvironment } from "../../tests/helpers/platform";
 import { internal } from "./_generated/api";
@@ -12,16 +11,29 @@ import {
   nfeView,
   type NfeFixture,
 } from "../../tests/helpers/nfeIssuance";
-import * as certificateTransport from "./lib/certificateTransport";
+import {
+  ORIGIN,
+  absent,
+  audits,
+  authorized,
+  found,
+  homologationFixture,
+  openList,
+  operating,
+  protocol,
+  ret,
+  sefaz,
+  services,
+} from "../../tests/helpers/nfeSefaz";
 import { LEASE_MS } from "./lib/operationValues";
 import { NFE_SEFAZ_TIMEOUTS } from "./lib/nfeIssuanceValues";
 import { NFE_AUTHORITY_ROOTS } from "./lib/nfeIssuanceTrust";
 import { X509Certificate } from "node:crypto";
 
 /**
- * NF-e 55 in the SEFAZ homologation (#594, ADR 0016 §7), with a controlled transport: every mTLS
- * call is replaced by `certificateRequest` answers written here, the A1 is synthetic and every
- * CNPJ is fictitious. Nothing here reaches a tax authority, so nothing here proves an
+ * NF-e 55 in the SEFAZ homologation (#594, ADR 0016 §7), with a controlled transport
+ * (`tests/helpers/nfeSefaz.ts`): every mTLS call is answered by the test, the A1 is synthetic and
+ * every CNPJ is fictitious. Nothing here reaches a tax authority, so nothing here proves an
  * authorization in the fiscal world.
  */
 const NOW = Date.UTC(2026, 11, 10, 12);
@@ -33,72 +45,6 @@ usePlatformEnvironment({
 });
 afterEach(() => vi.restoreAllMocks());
 
-const NS = "http://www.portalfiscal.inf.br/nfe";
-const ORIGIN = "https://homologacao.nfe.fazenda.sp.gov.br";
-
-function openList(...companies: string[]) {
-  vi.stubEnv("FNFE_NFE_HOMOLOGATION_COMPANIES", companies.join(","));
-  vi.stubEnv("FNFE_NFE_SANDBOX_TRANSPORT", "sefaz-homologacao");
-}
-
-const soap = (inner: string) =>
-  `<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><nfeResultMsg>${inner}</nfeResultMsg></soap:Body></soap:Envelope>`;
-const ret = (root: string, status: string, rest = "") =>
-  soap(
-    `<${root} xmlns="${NS}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SP</verAplic><cStat>${status}</cStat><xMotivo>m</xMotivo><cUF>35</cUF>${rest}</${root}>`,
-  );
-type Sent = { service: string; body: string; key: string | null };
-/** A protocol of the authority for the NF-e it received, unless `digest` says otherwise. */
-const protocol = (key: string, digest: string, status = "100") =>
-  protocolXml({
-    environment: "2",
-    appVersion: "SP_NFE_PL009_V4",
-    accessKey: key,
-    receivedAt: "2026-12-10T09:00:01-03:00",
-    number: "135260000000001",
-    digest,
-    status,
-    reason: status === "100" ? "Autorizado o uso da NF-e" : `Motivo ${status}`,
-  });
-
-/**
- * The SEFAZ-SP homologation, answered by `answer` per service. It records each request and the
- * digest of the NF-e it received, so a protocol can repeat it.
- */
-function sefaz(answer: (sent: Sent, state: { digest: string | null }) => string | Error) {
-  const state = { digest: null as string | null };
-  const sent: Sent[] = [];
-  const spy = vi
-    .spyOn(certificateTransport, "certificateRequest")
-    .mockImplementation(async (target) => {
-      const service = /\/ws\/(\w+)\.asmx$/.exec(target.url)![1]!;
-      const body = target.body ?? "";
-      const key =
-        /Id="NFe(\w{44})"/.exec(body)?.[1] ?? /<chNFe>(\w{44})<\/chNFe>/.exec(body)?.[1] ?? null;
-      if (service === "nfeautorizacao4")
-        state.digest = /<DigestValue>([^<]+)<\/DigestValue>/.exec(body)![1]!;
-      const entry = { service, body, key };
-      sent.push(entry);
-      const reply = answer(entry, state);
-      if (reply instanceof Error) throw reply;
-      return { status: 200, body: Buffer.from(reply, "utf8") };
-    });
-  return { spy, sent, state };
-}
-const operating = (sent: Sent) =>
-  sent.service === "nfestatusservico4" ? ret("retConsStatServ", "107") : null;
-const authorized = (key: string, digest: string) =>
-  ret("retEnviNFe", "104", protocol(key, digest).replace(/ xmlns="[^"]+"/, ""));
-const found = (key: string, digest: string) =>
-  ret("retConsSitNFe", "100", `<chNFe>${key}</chNFe>${protocol(key, digest)}`);
-const absent = (key: string) => ret("retConsSitNFe", "217", `<chNFe>${key}</chNFe>`);
-
-async function homologationFixture(options: { certificate?: boolean } = {}) {
-  const f = await nfeFixture();
-  if (options.certificate !== false) await installCertificate(f as never);
-  openList(f.scope.companyId);
-  return f;
-}
 async function settle(f: NfeFixture, issuanceId: string, steps = 6) {
   const first = await nfeView(f, issuanceId);
   await drive(f.t, first.operationId as Id<"operations">, steps);
@@ -112,11 +58,6 @@ async function settle(f: NfeFixture, issuanceId: string, steps = 6) {
   return nfeView(f, issuanceId);
 }
 const sequences = (f: NfeFixture) => f.t.run((ctx) => ctx.db.query("nfeSequences").collect());
-async function audits(f: NfeFixture) {
-  const rows = await f.t.run((ctx) => ctx.db.query("certificateAudit").collect());
-  return rows.filter((r) => r.action === "nfe-transport").map((r) => r.result);
-}
-const services = (sent: Sent[]) => sent.map((s) => s.service.replace(/^nfe|4$/g, ""));
 
 describe("gate da homologação da SEFAZ", () => {
   it("só as duas variáveis com a empresa na lista abrem; qualquer combinação parcial fica no simulado", async () => {

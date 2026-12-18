@@ -46,13 +46,18 @@ export type { NfeAuthority, NfeService, NfeSoapRequest } from "./issuance/author
 export {
   authorizeRequest,
   consultRequest,
+  eventRequest,
   readAuthorization,
   readConsult,
+  readEventConsult,
+  readEventSubmission,
   readReceipt,
   readStatus,
+  readVoidingSubmission,
   receiptRequest,
   soapResult,
   statusRequest,
+  voidingRequest,
 } from "./issuance/sefaz.js";
 export type { NfeAuthorizationReply } from "./issuance/sefaz.js";
 export type { NfeSignerKeys } from "./issuance/sign.js";

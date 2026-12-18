@@ -139,6 +139,9 @@ export const prepareCancel = internalMutation({
       transport: v.string(),
       allowed: v.boolean(),
       submissions: v.number(),
+      leaseUntil: v.number(),
+      issuerState: v.string(),
+      number: v.number(),
       accessKey: v.string(),
       cnpj: v.string(),
       requestedAt: v.string(),
@@ -160,6 +163,9 @@ export const prepareCancel = internalMutation({
       transport: issuance.transport,
       allowed: transportAllowed(issuance, issuance.transport),
       submissions: cancellation.submissions,
+      leaseUntil: found.op.leaseUntil,
+      issuerState: request.issuer.address.state,
+      number: issuance.number,
       accessKey: issuance.accessKey ?? "",
       cnpj: request.issuer.cnpj,
       requestedAt: cancellation.requestedAt,
@@ -419,6 +425,8 @@ export const prepareVoid = internalMutation({
       transport: v.string(),
       allowed: v.boolean(),
       submissions: v.number(),
+      leaseUntil: v.number(),
+      issuerState: v.string(),
       request: v.object({
         state: v.string(),
         year: v.string(),
@@ -445,8 +453,13 @@ export const prepareVoid = internalMutation({
       code: voiding.code ?? null,
       decided: voiding.protocol !== undefined,
       transport,
-      allowed: first !== null && transportAllowed(voiding, transport),
+      allowed:
+        first !== null &&
+        covered.length === voiding.last - voiding.first + 1 &&
+        transportAllowed(voiding, transport),
       submissions: voiding.submissions,
+      leaseUntil: found.op.leaseUntil,
+      issuerState: request?.issuer.address.state ?? "",
       request: {
         state: request?.issuer.address.cityCode.slice(0, 2) ?? "",
         year: voiding.year,

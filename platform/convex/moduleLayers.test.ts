@@ -164,6 +164,7 @@ const domains: [name: string, modules: string[]][] = [
       "lib/municipalParameter*",
       "lib/nfeEventCore",
       "lib/nfeIssuance*",
+      "lib/nfeSefazRuntime",
       "lib/nfeSyntheticSigner",
       "lib/nfseProfile*",
     ],

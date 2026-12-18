@@ -51,7 +51,11 @@ const eventMessages: Record<string, string> = {
   NFE_CANCEL_DEADLINE_EXPIRED:
     "O prazo de cancelamento acabou: ele é de 24 horas a partir da autorização.",
   NFE_EVENT_TRANSPORT_UNAVAILABLE:
-    "Nesta versão o cancelamento e a inutilização saem só pelo autorizador simulado. A emissão feita na homologação da SEFAZ ainda não se cancela nem inutiliza.",
+    "O autorizador que decidiu esta emissão não atende mais a empresa: ela saiu da homologação da SEFAZ. Fale com a Freecorps para voltar a enviar eventos.",
+  NFE_AUTHORIZER_UF_UNSUPPORTED:
+    "A homologação da SEFAZ desta versão não atende a UF do emitente. Nada foi enviado.",
+  CERTIFICATE_UNAVAILABLE:
+    "A empresa não tem certificado A1 ativo e válido para assinar este pedido na homologação da SEFAZ. Nada foi enviado.",
   NFE_VOIDING_INVALID: "Informe uma série e uma faixa de números válidas.",
   NFE_VOIDING_RANGE_TOO_LARGE: `A faixa tem mais de ${MAX_RANGE} números. Divida o pedido.`,
   NFE_VOIDING_NUMBER_UNKNOWN:
@@ -159,7 +163,8 @@ function JustificationForm({
               {/* The same tip as the NFS-e form, inline: importing it would pull that form in. */}
               <small className="fiscal-simulator-tip">
                 <strong>Dica do simulador:</strong> <code>[simular:rejeicao]</code> na justificativa
-                ensaia uma recusa do autorizador simulado.
+                ensaia uma recusa do autorizador simulado. Na homologação da SEFAZ a justificativa
+                vai como está.
               </small>
             </>
           }
@@ -208,19 +213,6 @@ function protocolText(protocol: Cancellation["protocol"]) {
     .join(" · ");
 }
 
-/** Only the simulator sends events in this delivery; the server refuses the others too. */
-function HomologationNotice({ title }: { title: string }) {
-  return (
-    <Card title={title}>
-      <p className="ui-help">
-        O cancelamento e a inutilização de uma emissão feita na homologação da SEFAZ ainda não saem
-        por esta plataforma. Nesta versão, só as emissões do autorizador simulado são canceladas ou
-        inutilizadas.
-      </p>
-    </Card>
-  );
-}
-
 /** The cancellation requests of an issuance and, while allowed, the form of a new one. */
 export function NfeCancellationCard({
   org,
@@ -242,7 +234,6 @@ export function NfeCancellationCard({
   const inTime = Number.isFinite(deadline) && now <= deadline;
   const allowed = view.state === "authorized" && !pending && canRequestNfeEvents(org);
   if (!view.cancellations.length && view.state !== "authorized") return null;
-  if (view.transport !== "simulated") return <HomologationNotice title="Cancelamento" />;
   return (
     <Card title="Cancelamento" titleRef={focus.title}>
       <div className="fiscal-stack">
@@ -348,7 +339,6 @@ export function NfeVoidingCard({
   const focus = useReturnFocus();
   const allowed = view.state === "rejected" && !view.voiding && canRequestNfeEvents(org);
   if (!view.voiding && view.state !== "rejected") return null;
-  if (view.transport !== "simulated") return <HomologationNotice title="Inutilização do número" />;
   return (
     <Card title="Inutilização do número" titleRef={focus.title}>
       <div className="fiscal-stack">

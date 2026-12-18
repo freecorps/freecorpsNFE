@@ -21,22 +21,18 @@ import {
   type NfeAuthorizer,
   type NfeProtocol,
   type NfeSignerKeys,
-  type NfeSoapRequest,
 } from "@freecorps/fiscal-nfe/issuance";
 import { v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
-import { withCertificate } from "./lib/certificateRuntime";
-import { certificateRequest } from "./lib/certificateTransport";
-import { certificateTlsPem } from "./lib/certificateValidation";
-import { NFE_AUTHORITY_ROOTS } from "./lib/nfeIssuanceTrust";
 import type { NfeSnapshot } from "./lib/nfeIssuanceCore";
 import {
   NFE_AUTHORITY_WAIT_MS,
   NFE_HOMOLOGATION_TRANSPORT,
   NFE_SEFAZ_TIMEOUTS,
 } from "./lib/nfeIssuanceValues";
+import { sefazCaller, withHomologationA1, type SefazCall } from "./lib/nfeSefazRuntime";
 import { syntheticSigner } from "./lib/nfeSyntheticSigner";
 import type { Claim } from "./lib/operationCore";
 import { claimFields, outcome } from "./lib/operationValues";
@@ -125,14 +121,6 @@ function simulatedAuthorizer(ctx: ActionCtx, claim: Claim): NfeAuthorizer {
  * gives it; nothing is submitted unless the whole submission ceiling fits before it.
  */
 type Io = { authorizer: NfeAuthorizer; signer: () => NfeSignerKeys; deadline?: number };
-type Material = { pfx: Buffer; password: Buffer };
-
-function leafPem(chain: string) {
-  const match = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/.exec(chain);
-  if (!match) throw new Error("CERTIFICATE_UNAVAILABLE");
-  return `${match[0]}\n`;
-}
-
 /**
  * The SEFAZ homologation web services (`tpAmb` 2) of one authority, over mTLS with the opened A1.
  * The URL, the only allowed origin and the TLS root come from the fixed table, never from the
@@ -140,30 +128,7 @@ function leafPem(chain: string) {
  * consultation become `uncertain` (reconciled before any resend); only the status check, which
  * runs before anything is marked as sent, is `transient`.
  */
-function sefazAuthorizer(
-  material: Material,
-  authority: NfeAuthority,
-  lotId: string,
-  deadline: number,
-): NfeAuthorizer {
-  const call = async (request: NfeSoapRequest, ceilingMs: number) => {
-    // Cut at the lease: an answer that arrives after it could not be recorded.
-    const timeoutMs = Math.min(ceilingMs, deadline - Date.now());
-    if (timeoutMs < 1_000) return null;
-    const reply = await certificateRequest(
-      {
-        url: request.url,
-        headers: request.headers,
-        body: request.body,
-        allowedOrigins: [authority.origin],
-        ca: NFE_AUTHORITY_ROOTS[authority.trust],
-        timeoutMs,
-        maxBytes: 2 * 1024 * 1024,
-      },
-      material,
-    );
-    return reply.status === 200 ? reply.body : null;
-  };
+function sefazAuthorizer(call: SefazCall, authority: NfeAuthority, lotId: string): NfeAuthorizer {
   return {
     async status() {
       try {
@@ -239,40 +204,23 @@ async function withAuthorizer(
   // `idLote` only labels the batch: the number and the submission, 15 digits.
   const lotId =
     String(prep.number).padStart(9, "0") + String((prep.submissions + 1) % 1e6).padStart(6, "0");
-  let opened = false;
-  try {
-    return await withCertificate(ctx, claim, async (material) => {
-      opened = true;
-      const tls = certificateTlsPem(material.pfx, material.password);
-      let keys: NfeSignerKeys;
-      try {
-        keys = {
-          privateKeyPem: tls.key.toString("utf8"),
-          certificatePem: leafPem(tls.cert.toString("utf8")),
-        };
-      } finally {
-        tls.dispose();
-      }
-      const deadline = prep.leaseUntil - NFE_SEFAZ_TIMEOUTS.margin;
-      return use({
-        authorizer: sefazAuthorizer(material, authority, lotId, deadline),
-        signer: () => keys,
-        deadline,
-      });
-    });
-  } catch (error) {
-    if (!(error instanceof Error)) throw error;
-    // The vault refused before anything left: with nothing ever sent the issuance is rejected
-    // (its number goes to the inutilização), otherwise it keeps reconciling what was sent.
-    if (!opened && error.message === "CERTIFICATE_UNAVAILABLE")
-      return prep.submissions > 0
-        ? { kind: "uncertain", code: "CERTIFICATE_UNAVAILABLE" }
-        : reject(ctx, claim, "CERTIFICATE_UNAVAILABLE", []);
-    // The certificate changed during the attempt: what was persisted stays, the next reads it.
-    if (error.message === "CERTIFICATE_CHANGED")
-      return { kind: "uncertain", code: "NFE_ISSUANCE_CHANGED" };
-    throw error;
-  }
+  const deadline = prep.leaseUntil - NFE_SEFAZ_TIMEOUTS.margin;
+  const done = await withHomologationA1(ctx, claim, (material, keys) =>
+    use({
+      authorizer: sefazAuthorizer(sefazCaller(material, authority, deadline), authority, lotId),
+      signer: () => keys,
+      deadline,
+    }),
+  );
+  // The vault refused before anything left: with nothing ever sent the issuance is rejected (its
+  // number goes to the inutilização), otherwise it keeps reconciling what was sent.
+  if (done === "CERTIFICATE_UNAVAILABLE")
+    return prep.submissions > 0
+      ? { kind: "uncertain", code: "CERTIFICATE_UNAVAILABLE" }
+      : reject(ctx, claim, "CERTIFICATE_UNAVAILABLE", []);
+  // The certificate changed during the attempt: what was persisted stays, the next reads it.
+  if (done === "CERTIFICATE_CHANGED") return { kind: "uncertain", code: "NFE_ISSUANCE_CHANGED" };
+  return done;
 }
 
 async function storeXml(ctx: ActionCtx, xml: string) {

@@ -1404,7 +1404,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   cancelNfeIssuance: {
     summary: "Cancelar NF-e",
     description:
-      "Pede o cancelamento (evento 110111) de uma NF-e autorizada, com a justificativa de 15 a 255 caracteres, até 24 horas depois da autorização. Exige `Idempotency-Key` e o escopo `nfe:cancel`, e responde 202 com a emissão e o pedido em `cancellations`, em `processing`. A emissão só vira `cancelled` com o protocolo do evento; uma rejeição deixa a nota `authorized` e um novo pedido pode seguir. O desfecho chega por `getNfeIssuance` ou pelos webhooks `nfe_issuance.cancelled` e `nfe_issuance.cancellation_rejected`. No sandbox, a justificativa aceita os marcadores do autorizador simulado.",
+      "Pede o cancelamento (evento 110111) de uma NF-e autorizada, com a justificativa de 15 a 255 caracteres, até 24 horas depois da autorização. Exige `Idempotency-Key` e o escopo `nfe:cancel`, e responde 202 com a emissão e o pedido em `cancellations`, em `processing`. A emissão só vira `cancelled` com o protocolo do evento; uma rejeição deixa a nota `authorized` e um novo pedido pode seguir. O evento sai pelo autorizador que decidiu a emissão: o simulado, cuja justificativa aceita os marcadores, ou a homologação da SEFAZ (tpAmb 2), assinado com o A1 ativo da empresa, que sem ele responde `CERTIFICATE_UNAVAILABLE`; empresa que deixou a homologação responde `NFE_EVENT_TRANSPORT_UNAVAILABLE`. Nos dois, sem validade fiscal. O desfecho chega por `getNfeIssuance` ou pelos webhooks `nfe_issuance.cancelled` e `nfe_issuance.cancellation_rejected`.",
     example: {
       request: {
         path: { issuanceId: ids.nfeIssuance },
@@ -1417,7 +1417,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   voidNfeIssuance: {
     summary: "Inutilizar número de NF-e rejeitada",
     description:
-      "Pede a inutilização do número de uma emissão `rejected`, com a justificativa de 15 a 255 caracteres. Só números que a plataforma sabe não autorizados: denegada, autorizada, em processamento ou já em outra inutilização responde erro. Exige `Idempotency-Key` e o escopo `nfe:cancel`, e responde 202 com a emissão e `voiding` em `processing`. A emissão só vira `voided` com o protocolo da inutilização; uma rejeição libera o número para outro pedido. O desfecho chega por `getNfeIssuance` ou pelos webhooks `nfe_issuance.voided` e `nfe_issuance.voiding_rejected`. Faixas de vários números são pedidas no painel, por Proprietário ou Administrador.",
+      "Pede a inutilização do número de uma emissão `rejected`, com a justificativa de 15 a 255 caracteres. Só números que a plataforma sabe não autorizados: denegada, autorizada, em processamento, ocupada por outra NF-e (rejeição 539) ou já em outra inutilização responde erro. O pedido sai pelo autorizador que decidiu a emissão, como o cancelamento, com as mesmas recusas de A1 e de homologação. Exige `Idempotency-Key` e o escopo `nfe:cancel`, e responde 202 com a emissão e `voiding` em `processing`. A emissão só vira `voided` com o protocolo da inutilização; uma rejeição libera o número para outro pedido. O desfecho chega por `getNfeIssuance` ou pelos webhooks `nfe_issuance.voided` e `nfe_issuance.voiding_rejected`. Faixas de vários números são pedidas no painel, por Proprietário ou Administrador.",
     example: {
       request: {
         path: { issuanceId: ids.nfeIssuance },

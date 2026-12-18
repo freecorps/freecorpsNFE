@@ -152,15 +152,19 @@ export function prepareCancellation(
 /**
  * Resposta do autorizador a um evento. `registered`: 135 (registrado e vinculado) ou 155
  * (cancelamento homologado fora de prazo), com protocolo. `duplicate`: 573, o evento desta
- * sequência já existe, resolvido pela consulta. `rejected`: qualquer outro `cStat`.
+ * sequência já existe, resolvido pela consulta. `inconclusive`: 136 (registrado sem vínculo à
+ * NF-e) ou o serviço que não processou (108, 109, 286, 656, 999): nada prova registro nem recusa.
+ * `rejected`: qualquer outro `cStat`.
  */
 export interface NfeEventReply {
-  kind: "registered" | "duplicate" | "rejected";
+  kind: "registered" | "duplicate" | "inconclusive" | "rejected";
   status: string;
   reason: string | null;
   protocol: string | null;
   registeredAt: string | null;
 }
+
+const INCONCLUSIVE_EVENT = new Set(["136", "108", "109", "286", "656", "999"]);
 
 /**
  * Lê um `retEvento` e confere que é deste evento: mesma chave, ambiente, tipo e sequência. Um
@@ -186,11 +190,17 @@ export function readEventReply(
       (type !== null && type !== expected.type) ||
       (sequence !== null && Number(sequence) !== expected.sequence) ||
       ((registered || status === "573") && (key === null || type === null || sequence === null)) ||
-      (registered && protocol === null)
+      (registered && (protocol === null || !/^\d{15}$/.test(protocol)))
     )
       throw new Error();
     return {
-      kind: registered ? "registered" : status === "573" ? "duplicate" : "rejected",
+      kind: registered
+        ? "registered"
+        : status === "573"
+          ? "duplicate"
+          : INCONCLUSIVE_EVENT.has(status)
+            ? "inconclusive"
+            : "rejected",
       status,
       reason: value(info, "xMotivo", true),
       protocol,
@@ -338,7 +348,7 @@ export function readVoidingReply(
         Number(text(info, "serie")) === Number(expected.series) &&
         Number(text(info, "nNFIni")) === expected.first &&
         Number(text(info, "nNFFin")) === expected.last;
-      if (!same || protocol === null) throw new Error();
+      if (!same || protocol === null || !/^\d{15}$/.test(protocol)) throw new Error();
     }
     return {
       kind:
@@ -411,11 +421,13 @@ export function voidingReplyXml(fields: {
 
 /**
  * Resposta do autorizador a um envio de evento ou de inutilização. `reply`: o `retEvento` ou o
- * `retInutNFe`, lido por `readEventReply` ou `readVoidingReply`. `transient`: o fisco não
- * processou (serviço paralisado, lote não processado). `uncertain`: não se sabe se chegou.
+ * `retInutNFe`, lido por `readEventReply` ou `readVoidingReply`. `rejected`: o lote de eventos
+ * inteiro foi recusado, sem `retEvento` (nada registrado). `transient`: o fisco não processou
+ * (serviço paralisado, lote não processado). `uncertain`: não se sabe se chegou.
  */
 export type NfeEventOutcome =
   | { kind: "reply"; replyXml: string }
+  | { kind: "rejected"; code: string; message: string }
   | { kind: "transient"; code: string }
   | { kind: "uncertain"; code: string };
 
@@ -430,7 +442,7 @@ export type NfeEventConsultOutcome =
 
 /**
  * O provedor dos eventos da NF-e emitida, escolhido pelo mesmo transporte da autorização: o
- * simulado do sandbox hoje, o web service da SEFAZ de homologação depois (#594). `found` traz o
+ * simulado do sandbox ou o web service da SEFAZ de homologação (`sefaz.ts`). `found` traz o
  * `retEvento` registrado e o `DigestValue` do evento que ele registrou, para a plataforma
  * conferir que é o evento guardado. A SEFAZ não tem consulta de inutilização: a reconciliação
  * reenvia a mesma faixa assinada, que não cria outro efeito, e a duplicidade (563) devolve o

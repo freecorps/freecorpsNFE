@@ -87,13 +87,19 @@ export function nfeIssuanceStatus(
       return {
         label: "Cancelada",
         tone: "danger",
-        note: "Evento de cancelamento registrado pelo autorizador simulado. Sem validade fiscal.",
+        note:
+          view.transport === "sefaz-homologacao"
+            ? "Evento de cancelamento registrado pela homologação da SEFAZ (tpAmb 2). Sem validade fiscal."
+            : "Evento de cancelamento registrado pelo autorizador simulado. Sem validade fiscal.",
       };
     case "voided":
       return {
         label: "Inutilizada",
         tone: "neutral",
-        note: "A emissão foi rejeitada e o número foi inutilizado pelo autorizador simulado.",
+        note:
+          view.transport === "sefaz-homologacao"
+            ? "A emissão foi rejeitada e o número foi inutilizado pela homologação da SEFAZ (tpAmb 2)."
+            : "A emissão foi rejeitada e o número foi inutilizado pelo autorizador simulado.",
       };
     case "processing":
       break;

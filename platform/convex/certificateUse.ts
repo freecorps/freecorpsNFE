@@ -16,7 +16,7 @@ import { cancelTask, issueTask } from "./lib/issuanceValues";
 import { issuanceCertificateAllowed, restrictedTransportAllowed } from "./lib/issuanceCore";
 import { FREECORPS_OPERATOR, operatorAndReason } from "./lib/issuanceGate";
 import { nfeCertificateAllowed } from "./lib/nfeIssuanceCore";
-import { nfeIssueTask } from "./lib/nfeIssuanceValues";
+import { nfeCancelTask, nfeIssueTask, nfeVoidTask } from "./lib/nfeIssuanceValues";
 import { cutByVariable } from "./lib/captureAttention";
 import {
   SITE_CAPTURE_ACTION,
@@ -52,12 +52,18 @@ const isNfseTask = (op: Doc<"operations">) =>
       op.task.executor === task.executor &&
       op.task.reconciler === task.reconciler,
   );
-/** The NF-e 55 issuance in the SEFAZ homologation (#594), audited apart from the NFS-e. */
+/**
+ * The NF-e 55 issuance (#594) and its cancellation and voiding (#595) in the SEFAZ homologation,
+ * audited apart from the NFS-e.
+ */
 const NFE_TRANSPORT = "nfe-transport";
 const isNfeTask = (op: Doc<"operations">) =>
-  op.task.name === nfeIssueTask.name &&
-  op.task.executor === nfeIssueTask.executor &&
-  op.task.reconciler === nfeIssueTask.reconciler;
+  [nfeIssueTask, nfeCancelTask, nfeVoidTask].some(
+    (task) =>
+      op.task.name === task.name &&
+      op.task.executor === task.executor &&
+      op.task.reconciler === task.reconciler,
+  );
 const actorOf = (op: Doc<"operations">) =>
   op.sourceKeyId
     ? `key:${op.sourceKeyId}`

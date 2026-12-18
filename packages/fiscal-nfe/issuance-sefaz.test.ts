@@ -1,16 +1,27 @@
 import { accessKeyDigit } from "@freecorps/fiscal-core";
 import { describe, expect, it } from "vite-plus/test";
+import { syntheticCertificate } from "../../tests/helpers/certificates";
 import {
   authorizeRequest,
   consultRequest,
+  eventReplyXml,
+  eventRequest,
   nfeHomologationAuthority,
+  prepareCancellation,
+  prepareVoiding,
   readAuthorization,
   readConsult,
+  readEventConsult,
+  readEventReply,
+  readEventSubmission,
   readReceipt,
   readStatus,
+  readVoidingSubmission,
   receiptRequest,
   statusRequest,
+  voidingRequest,
 } from "./src/issuance";
+import { NfeError } from "./src/xml";
 import { nfeHomologationAuthority as fromRequestPath } from "./src/issuance-request";
 
 /**
@@ -170,5 +181,162 @@ describe("status do serviço", () => {
     expect(readStatus(ret("107"))).toEqual({ kind: "ready" });
     expect(readStatus(ret("109")).kind).toBe("transient");
     expect(readStatus("").kind).toBe("transient");
+  });
+});
+
+describe("cancelamento e inutilização (#595)", () => {
+  const certificate = syntheticCertificate({ now: Date.parse("2026-12-01T00:00:00Z") });
+  const keys = { privateKeyPem: certificate.key, certificatePem: certificate.cert };
+  const event = prepareCancellation(
+    {
+      accessKey: KEY,
+      cnpj: "11222333000181",
+      environment: "2",
+      at: "2026-12-18T10:00:00-03:00",
+      protocolNumber: "135260000000001",
+      justification: "Pedido cancelado pelo comprador",
+    },
+    keys,
+  );
+  const retEvento = (status: string, key = KEY) =>
+    eventReplyXml({
+      environment: "2",
+      appVersion: "SP",
+      accessKey: key,
+      type: "110111",
+      sequence: 1,
+      status,
+      reason: `Motivo ${status}`,
+      registeredAt: "2026-12-18T10:00:01-03:00",
+      protocol: status === "135" ? "135260000000002" : null,
+    }).replace(/ xmlns="[^"]+"/, "");
+  const retEnvEvento = (status: string, inner = "") =>
+    soap(
+      `<retEnvEvento xmlns="${NS}" versao="1.00"><idLote>1</idLote><tpAmb>2</tpAmb><verAplic>SP</verAplic><cOrgao>35</cOrgao><cStat>${status}</cStat><xMotivo>m</xMotivo>${inner}</retEnvEvento>`,
+    );
+  const procEvento = (status = "135", signed = event.xml) =>
+    `<procEventoNFe versao="1.00">${signed.replace(/ xmlns="[^"]+"/, "")}${retEvento(status)}</procEventoNFe>`;
+
+  it("monta o envEvento e o inutNFe com os bytes guardados, só para as URLs da tabela", () => {
+    const sent = eventRequest(sp, event.xml, "1");
+    expect(sent.url).toBe(sp.urls.event);
+    expect(sent.headers["Content-Type"]).toContain("NFeRecepcaoEvento4/nfeRecepcaoEvento");
+    expect(sent.body).toContain(`<idLote>1</idLote>${event.xml}</envEvento>`);
+    const voiding = prepareVoiding(
+      {
+        environment: "2",
+        state: "35",
+        year: "26",
+        cnpj: "11222333000181",
+        series: "1",
+        first: 7,
+        last: 7,
+        justification: "Numero rejeitado pelo autorizador",
+      },
+      keys,
+    );
+    const inut = voidingRequest(sp, voiding.xml);
+    expect(inut.url).toBe(sp.urls.voiding);
+    expect(inut.body).toContain(
+      `<nfeDadosMsg xmlns="http://www.portalfiscal.inf.br/nfe/wsdl/NFeInutilizacao4">${voiding.xml}</nfeDadosMsg>`,
+    );
+    expect(() => eventRequest(sp, voiding.xml, "1")).toThrow(NfeError);
+    expect(() => eventRequest(sp, event.xml, "x")).toThrow(NfeError);
+    expect(() => voidingRequest(sp, event.xml)).toThrow(NfeError);
+  });
+
+  it("retEnvEvento: 128 devolve o retEvento; lote recusado, paralisado e ilegível", () => {
+    const reply = readEventSubmission(retEnvEvento("128", retEvento("135")));
+    expect(reply.kind).toBe("reply");
+    const replyXml = (reply as { replyXml: string }).replyXml;
+    expect(replyXml.startsWith(`<retEvento xmlns="${NS}"`)).toBe(true);
+    expect(
+      readEventReply(replyXml, { accessKey: KEY, environment: "2", type: "110111", sequence: 1 })
+        .kind,
+    ).toBe("registered");
+    expect(readEventSubmission(retEnvEvento("128"))).toMatchObject({ kind: "uncertain" });
+    expect(readEventSubmission(retEnvEvento("215"))).toEqual({
+      kind: "rejected",
+      code: "215",
+      message: "m",
+    });
+    expect(readEventSubmission(retEnvEvento("108")).kind).toBe("transient");
+    expect(readEventSubmission(retEnvEvento("999")).kind).toBe("transient");
+    expect(readEventSubmission("<html/>").kind).toBe("uncertain");
+    expect(
+      readEventSubmission(
+        retEnvEvento("128", retEvento("135")).replace(
+          "<tpAmb>2</tpAmb><verAplic>SP</verAplic><cOrgao>",
+          "<tpAmb>1</tpAmb><verAplic>SP</verAplic><cOrgao>",
+        ),
+      ).kind,
+    ).toBe("uncertain");
+  });
+
+  it("retInutNFe: devolve a fatia; paralisado espera; dois ou ilegível ficam incertos", () => {
+    const ret = (status: string) =>
+      `<retInutNFe versao="4.00"><infInut><tpAmb>2</tpAmb><verAplic>SP</verAplic><cStat>${status}</cStat><xMotivo>m</xMotivo><cUF>35</cUF></infInut></retInutNFe>`;
+    const wrapped = (inner: string) => soap(`<x xmlns="${NS}">${inner}</x>`);
+    const reply = readVoidingSubmission(wrapped(ret("102")));
+    expect(reply).toEqual({
+      kind: "reply",
+      replyXml: ret("102").replace("<retInutNFe ", `<retInutNFe xmlns="${NS}" `),
+    });
+    expect(readVoidingSubmission(wrapped(ret("109"))).kind).toBe("transient");
+    expect(readVoidingSubmission(wrapped(ret("241"))).kind).toBe("reply");
+    expect(readVoidingSubmission(wrapped(ret("102") + ret("102"))).kind).toBe("uncertain");
+    expect(readVoidingSubmission("não é xml").kind).toBe("uncertain");
+  });
+
+  it("consulta do evento: achado com o digest do evento; 100 sem evento é ausência; o resto, incerto", () => {
+    const found = readEventConsult(retSit("101", prot("100") + procEvento()), KEY, "110111");
+    expect(found).toMatchObject({ kind: "found", eventDigest: event.digest });
+    expect((found as { replyXml: string }).replyXml).toContain("<cStat>135</cStat>");
+    expect(readEventConsult(retSit("100", prot("100")), KEY, "110111")).toEqual({ kind: "absent" });
+    expect(readEventConsult(retSit("150", prot("100")), KEY, "110111")).toEqual({ kind: "absent" });
+    // Outro tipo de evento não conta como este.
+    expect(
+      readEventConsult(
+        retSit("100", prot("100") + procEvento().replace(/110111/g, "110110")),
+        KEY,
+        "110111",
+      ).kind,
+    ).toBe("absent");
+    for (const status of ["101", "151", "155", "217", "656"])
+      expect(readEventConsult(retSit(status, prot("100")), KEY, "110111").kind).toBe("uncertain");
+    expect(readEventConsult(retSit("101", procEvento(), OTHER), KEY, "110111").kind).toBe(
+      "uncertain",
+    );
+    expect(readEventConsult(retSit("101", procEvento() + procEvento()), KEY, "110111").kind).toBe(
+      "uncertain",
+    );
+    expect(readEventConsult("", KEY, "110111").kind).toBe("uncertain");
+    // Um procEventoNFe com prefixo que a fatia não vê, ou o cancelamento antigo, nunca é ausência.
+    const prefixed = `<n:procEventoNFe xmlns:n="${NS}" versao="1.00"/>`;
+    expect(readEventConsult(retSit("100", prot("100") + prefixed), KEY, "110111").kind).toBe(
+      "uncertain",
+    );
+    expect(
+      readEventConsult(retSit("100", prot("100") + '<retCancNFe versao="2.00"/>'), KEY, "110111")
+        .kind,
+    ).toBe("uncertain");
+  });
+
+  it("retEvento 136 e serviço que não processou são inconclusivos; protocolo fora da forma é inválido", () => {
+    const expected = { accessKey: KEY, environment: "2" as const, type: "110111", sequence: 1 };
+    const own = (status: string) =>
+      retEvento(status).replace("<retEvento ", `<retEvento xmlns="${NS}" `);
+    for (const status of ["136", "108", "999"])
+      expect(readEventReply(own(status), expected).kind).toBe("inconclusive");
+    expect(readEventReply(own("501"), expected).kind).toBe("rejected");
+    expect(readEventReply(own("135"), expected).kind).toBe("registered");
+    expect(() => readEventReply(own("135").replace("135260000000002", "1"), expected)).toThrow(
+      NfeError,
+    );
+    // retEvento com prefixo dentro do lote processado: incerto, nunca outro desfecho.
+    const hidden = `<n:retEvento xmlns:n="${NS}" versao="1.00"/>`;
+    expect(readEventSubmission(retEnvEvento("128", retEvento("135") + hidden)).kind).toBe(
+      "uncertain",
+    );
   });
 });

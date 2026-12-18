@@ -206,7 +206,7 @@ const EVENT_REASONS: Record<string, string> = {
 };
 /** Deterministic 15-digit protocol number of an event or a range. */
 const eventProtocol = (id: string) =>
-  protocolNumber(id.slice(-44).padStart(44, "0")).replace(/^9/, "8");
+  protocolNumber(id.replace(/\D/g, "").slice(-44).padStart(44, "0")).replace(/^9/, "8");
 
 export const exchangeEvent = internalMutation({
   args: {

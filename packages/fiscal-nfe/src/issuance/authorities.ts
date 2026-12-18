@@ -5,7 +5,7 @@
  * (`tpAmb` 2) existe aqui: nenhuma URL de produção entra na tabela nesta entrega. O envelope é
  * genérico para que a recepção de eventos e a inutilização da #595 usem o mesmo.
  */
-/** Os serviços NF-e 4.00 do autorizador. `event` e `voiding` ficam para a #595. */
+/** Os serviços NF-e 4.00 do autorizador; `event` e `voiding` servem ao cancelamento e à inutilização. */
 export type NfeService = "status" | "authorize" | "receipt" | "consult" | "event" | "voiding";
 
 /** WSDL e operação SOAP de cada serviço (MOC 7.0, web services 4.00). */
