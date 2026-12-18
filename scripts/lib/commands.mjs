@@ -145,6 +145,11 @@ export const commands = {
     "worktree ou hospedado",
     "Prova o runtime NF-e: local (worktree) ou hosted",
   ],
+  "xml:oracle": [
+    "pacotes",
+    "local",
+    "Compara processNfe (ou --candidate <módulo>) com as expectativas revisadas do corpus NF-e, sem imprimir XML (packages/fiscal-nfe/README.md)",
+  ],
   "sdk:build": ["pacotes", "nenhum", "Compila e empacota o SDK"],
   "sdk:prove": ["pacotes", "local", "Instala o tarball do SDK num consumidor limpo"],
   "sdk:compat": [
