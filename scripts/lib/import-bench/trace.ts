@@ -15,6 +15,7 @@ export type LogEntry = {
   executionTime: number;
   error: string | null;
   occInfo: unknown;
+  logLines: string[];
 };
 export type Trace = {
   /** Duração de cada etapa, em ms. */
@@ -40,6 +41,25 @@ export const end = (entry: LogEntry) => start(entry) + entry.executionTime * 100
 
 export const completions = (entries: readonly LogEntry[], from: number) =>
   entries.filter((entry) => entry.kind === "Completion" && start(entry) >= from);
+
+/** A transação confirmada de `identifier` que registrou `action` sobre `target` no log do app. */
+export const committed = (
+  window: readonly LogEntry[],
+  identifier: string,
+  action: string,
+  target?: string,
+) =>
+  window.find(
+    (entry) =>
+      entry.identifier === identifier &&
+      !entry.occInfo &&
+      !entry.error &&
+      entry.logLines.some(
+        (line) =>
+          line.includes(`"action":"${action}"`) &&
+          (target === undefined || line.includes(`"target":"${target}"`)),
+      ),
+  );
 
 export function trace(window: readonly LogEntry[]): Trace {
   const children = new Map<string, LogEntry[]>();
@@ -92,7 +112,14 @@ export function trace(window: readonly LogEntry[]): Trace {
       call(entry, "importProcessing:stage", "worker.stage");
       call(entry, "importProcessing:items", "worker.items");
     },
-    "imports:complete": (entry) => add("batch.complete", entry.executionTime * 1000),
+    // Cada arquivo agenda uma verificação do lote; só uma o conclui.
+    "imports:complete": (entry) =>
+      add(
+        committed([entry], "imports:complete", "import.completed")
+          ? "batch.complete"
+          : "batch.check",
+        entry.executionTime * 1000,
+      ),
     "documentProjectionWorker:rebuild": (entry) => {
       add("projection.total", entry.executionTime * 1000);
       call(entry, "documentProjection:evidencePage", "projection.evidencePage");

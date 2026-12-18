@@ -8,7 +8,15 @@ import { stopWorktreeNodeExecutors } from "../worktree/exec.mjs";
 import { stopRecordedProcesses } from "../worktree/process-identity.mjs";
 import type { worktreePaths } from "../worktree/paths.mjs";
 import type { LoadId, Variant } from "./protocol";
-import { completions, end, isBackground, trace, type LogEntry, type Trace } from "./trace";
+import {
+  committed,
+  completions,
+  end,
+  isBackground,
+  trace,
+  type LogEntry,
+  type Trace,
+} from "./trace";
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
@@ -22,7 +30,7 @@ type FileResult = {
   confirmMs: number;
   /** Da operação aceita ao começo da primeira tentativa. */
   queueMs: number;
-  /** Da confirmação enviada à versão publicada. */
+  /** Da confirmação enviada ao fim da transação que publica a nota. */
   availableMs: number;
   attempts: number;
   state: string;
@@ -173,6 +181,13 @@ export async function startConvex(
     }
   }
 
+  async function assertProjected(documentId: string) {
+    const { state } = await call<{ state: string }>("query", "testing/documentProof:projection", {
+      documentId,
+    });
+    assert.equal(state, "ready", "Projeção não concluída");
+  }
+
   async function importLoad(
     target: Awaited<ReturnType<typeof scope>>,
     load: LoadId,
@@ -215,25 +230,23 @@ export async function startConvex(
         confirmedAt,
       });
     }
-    const window = await settle(from, (counts) =>
-      [
-        "operationWorker:run",
-        "documentProjectionWorker:rebuild",
-        "importProcessing:storeContent",
-      ].every((id) => (counts[id] ?? 0) >= notes.length),
+    const window = await settle(
+      from,
+      (counts) =>
+        [
+          "operationWorker:run",
+          "documentProjectionWorker:rebuild",
+          "importProcessing:storeContent",
+        ].every((id) => (counts[id] ?? 0) >= notes.length) &&
+        (counts["webhookDelivery:claim"] ?? 0) >= 1,
     );
     const after = sampleProcesses(ports.cloud),
       machineAfter = machineCpu();
 
     // Daqui em diante, fora da janela medida.
     const { lastEnd, ...spans } = trace(window);
-    const { completed } = await call<{ completed: boolean }>("query", "testing/importProof:batch", {
-      importId: batch.importId,
-    });
+    const completed = committed(window, "imports:complete", "import.completed", batch.importId);
     assert.ok(completed, "O lote não foi concluído.");
-    const finished = window
-      .filter((entry) => entry.identifier === "imports:complete" && !entry.occInfo)
-      .map(end);
     const files: FileResult[] = [],
       documents: Document[] = [];
     for (const [i, fileId] of batch.fileIds.entries()) {
@@ -241,10 +254,20 @@ export async function startConvex(
         await call<string>("query", "testing/importProof:inspect", { fileId }),
       ) as {
         document: Document | null;
-        versions: { operationId: string; publishedAt?: number; code: string }[];
+        versions: { operationId: string; contentVerifiedAt?: number; code: string }[];
       };
       const version = versions[0];
-      assert.ok(document && version?.publishedAt, "O arquivo não publicou documento.");
+      assert.ok(document && version, "O arquivo não publicou documento.");
+      // Worker que termina não prova efeito: a projeção pode ficar indisponível e o conteúdo, inline.
+      assert.ok(version.contentVerifiedAt, "O conteúdo não foi gravado e relido.");
+      await assertProjected(document._id);
+      const published = committed(
+        window,
+        "operations:publish",
+        "operation.succeeded",
+        version.operationId,
+      );
+      assert.ok(published, "A publicação não aparece no log.");
       const { operation, attempts } = await call<{
         operation: { state: string; createdAt: number };
         attempts: { startedAt: number }[];
@@ -254,7 +277,7 @@ export async function startConvex(
       files.push({
         ...http,
         queueMs: attempts[0]!.startedAt - operation.createdAt,
-        availableMs: version.publishedAt - confirmedAt,
+        availableMs: end(published) - confirmedAt,
         attempts: attempts.length,
         state: operation.state,
         code: version.code,
@@ -281,7 +304,7 @@ export async function startConvex(
         variant,
         startedAt: new Date(from).toISOString(),
         reserveMs,
-        batchMs: Math.max(...finished) - from,
+        batchMs: end(completed) - from,
         settledMs: lastEnd - from,
         files,
         trace: spans,
@@ -309,12 +332,7 @@ export async function startConvex(
       from,
       (counts) => (counts["documentProjectionWorker:rebuild"] ?? 0) >= documents.length,
     );
-    for (const { _id: documentId } of documents) {
-      const { state } = await call<{ state: string }>("query", "testing/documentProof:projection", {
-        documentId,
-      });
-      assert.equal(state, "ready", "Reprojeção não concluída");
-    }
+    for (const { _id } of documents) await assertProjected(_id);
     return { load, ms, spans: trace(window).spans };
   }
 

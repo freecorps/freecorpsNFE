@@ -4,8 +4,8 @@ export type Summary = {
   min: number;
   p50: number;
   p95: number;
-  /** `null` abaixo de 100 amostras, em que seria o máximo com outro nome. */
-  p99: number | null;
+  /** Com menos de 100 amostras é o próprio máximo: leia com `n`. */
+  p99: number;
   max: number;
   mean: number;
   /** Metade da distância entre p25 e p75, em % do p50. */
@@ -29,7 +29,7 @@ export function summarize(samples: readonly number[]): Summary {
     min: round(percentile(samples, 0)),
     p50: round(p50),
     p95: round(percentile(samples, 95)),
-    p99: samples.length >= 100 ? round(percentile(samples, 99)) : null,
+    p99: round(percentile(samples, 99)),
     max: round(percentile(samples, 100)),
     mean: round(samples.reduce((sum, value) => sum + value, 0) / samples.length),
     spreadPct: p50 ? round((quartiles / 2 / p50) * 100) : 0,

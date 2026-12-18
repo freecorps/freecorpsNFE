@@ -27,7 +27,8 @@ export type BenchRun = {
   coldStarts: LoadResult[];
   /** Pico desde a partida do backend até o fim das cargas aquecidas. */
   peakMiB: { backend: number; executor: number } | null;
-  failures: string[];
+  /** A mensagem pode citar caminho da máquina: fica no bruto, e o agregado leva só a rodada. */
+  failures: { round: string; message: string }[];
 };
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
@@ -80,7 +81,7 @@ function loadSummary(rounds: readonly LoadResult[]) {
 
 /** O agregado publicável: sem XML, IDs nem caminhos da máquina. */
 export function aggregate(run: BenchRun) {
-  const { stages, coldProcesses, loads, reprojections, coldStarts, ...head } = run;
+  const { stages, coldProcesses, loads, reprojections, coldStarts, failures, ...head } = run;
   const byLoad = LOADS.flatMap(({ id }) =>
     VARIANTS.map((variant) => ({
       name: `${id}/${variant}`,
@@ -89,6 +90,8 @@ export function aggregate(run: BenchRun) {
   );
   return {
     ...head,
+    failures: failures.map((failure) => failure.round),
+    /** `total` é `processNfe`; as etapas são chamadas de referência, medidas fora dele. */
     processNfe: Object.fromEntries(
       Object.entries(stages).map(([items, { total, spans, ...rest }]) => [
         items,
@@ -119,11 +122,16 @@ export function aggregate(run: BenchRun) {
  */
 export function compare(base: readonly BenchRun[], candidate: readonly BenchRun[]) {
   const runs = [...base, ...candidate];
-  const problems = runs.flatMap((run) => run.failures);
+  const problems = runs.flatMap((run) => run.failures.map(({ round }) => `Falhou: ${round}.`));
   const differ = (side: readonly BenchRun[], read: (run: BenchRun) => unknown) =>
     new Set(side.map((run) => JSON.stringify(read(run)))).size > 1;
-  if (base.length < 2 || candidate.length < 2)
-    problems.push("São necessárias duas execuções da base e duas da candidata.");
+  const order = [...runs].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  if (
+    base.length !== 2 ||
+    candidate.length !== 2 ||
+    order.map((run) => base.includes(run)).join() !== "true,false,false,true"
+  )
+    problems.push("São quatro execuções, na ordem base, candidata, candidata, base.");
   if (runs.some((run) => run.quick)) problems.push("Execução --quick não serve de comparação.");
   if (runs.some((run) => run.revision.dirty)) problems.push("Há execução com alterações locais.");
   if ([base, candidate].some((side) => differ(side, (run) => run.revision.sha)))
@@ -156,10 +164,14 @@ export function compare(base: readonly BenchRun[], candidate: readonly BenchRun[
     );
   const gains: ReturnType<typeof check>[] = [],
     guards: ReturnType<typeof check>[] = [];
-  for (const { id } of LOADS)
+  for (const { id, files, rounds } of LOADS)
     for (const variant of VARIANTS) {
-      if (runs.some((run) => !select(run, id, variant).length)) {
-        problems.push(`Falta a carga ${id}/${variant} numa execução.`);
+      const complete = (run: BenchRun) => {
+        const done = select(run, id, variant);
+        return done.length === rounds && done.every((r) => r.files.length === files);
+      };
+      if (!runs.every(complete)) {
+        problems.push(`A carga ${id}/${variant} está incompleta numa execução.`);
         continue;
       }
       const before = base.flatMap((run) => select(run, id, variant)),

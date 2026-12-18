@@ -30,7 +30,8 @@ if (mode === "cold") {
   const [parser, schema, identity, signature, normalizer] = await Promise.all(
     ["parser", "schema", "identity", "signature", "normalize"].map((name) => import(dist(name))),
   );
-  // As mesmas chamadas de `processNfe` (packages/fiscal-nfe/src/process.ts), na mesma ordem.
+  // As chamadas de `processNfe` da referência (packages/fiscal-nfe/src/process.ts), na mesma ordem.
+  // Uma candidata que funda duas etapas não muda estes tempos: o dela é `total` e `--profile`.
   const staged = () => {
     const took = {};
     const step = (name, run) => {

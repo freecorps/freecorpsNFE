@@ -147,8 +147,9 @@ async function measure(): Promise<BenchRun> {
       await work();
       console.log(name);
     } catch (error) {
-      run.failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
-      console.error(run.failures.at(-1));
+      const message = error instanceof Error ? error.message : String(error);
+      run.failures.push({ round: name, message });
+      console.error(`${name}: ${message}`);
     }
   };
   let convex = await startConvex(paths, config.ports);
@@ -191,6 +192,7 @@ async function measure(): Promise<BenchRun> {
 
 try {
   if (flags.has("--profile")) {
+    execFileSync(process.execPath, ["run", "packages:build"], { cwd: repoRoot, stdio: "ignore" });
     const profiles: Record<string, Record<string, number>> = {};
     for (const { items, warmup, samples } of STAGES.filter(
       (s) => s.items === 20 || s.items === 990,
