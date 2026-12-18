@@ -152,15 +152,22 @@ export function prepareCancellation(
 /**
  * Resposta do autorizador a um evento. `registered`: 135 (registrado e vinculado) ou 155
  * (cancelamento homologado fora de prazo), com protocolo. `duplicate`: 573, o evento desta
- * sequência já existe, resolvido pela consulta. `rejected`: qualquer outro `cStat`.
+ * sequência já existe, resolvido pela consulta. `inconclusive`: 136 (registrado sem vínculo à
+ * NF-e) ou o serviço que não processou (108, 109, 286, 656, 999): nada prova registro nem recusa.
+ * `rejected`: qualquer outro `cStat`.
  */
 export interface NfeEventReply {
-  kind: "registered" | "duplicate" | "rejected";
+  kind: "registered" | "duplicate" | "inconclusive" | "rejected";
   status: string;
   reason: string | null;
   protocol: string | null;
   registeredAt: string | null;
 }
+
+/** `cStat` do leiaute: três dígitos. Fora disso não é resposta, nem rejeição. */
+const statusPattern = (simulated = false) => (simulated ? /^(?:SIM)?\d{3}$/ : /^\d{3}$/);
+
+const INCONCLUSIVE_EVENT = new Set(["136", "108", "109", "286", "656", "999"]);
 
 /**
  * Lê um `retEvento` e confere que é deste evento: mesma chave, ambiente, tipo e sequência. Um
@@ -168,7 +175,14 @@ export interface NfeEventReply {
  */
 export function readEventReply(
   retEventoXml: string,
-  expected: { accessKey: string; environment: "1" | "2"; type: string; sequence: number },
+  expected: {
+    accessKey: string;
+    environment: "1" | "2";
+    type: string;
+    sequence: number;
+    /** O autorizador simulado do sandbox rejeita com `SIM` e três dígitos; o fisco, nunca. */
+    simulated?: boolean;
+  },
 ): NfeEventReply {
   try {
     const root = dom(checkXml(withoutProlog(retEventoXml))).documentElement!;
@@ -180,17 +194,26 @@ export function readEventReply(
     const sequence = value(info, "nSeqEvento", true);
     const protocol = value(info, "nProt", true);
     const registered = status === "135" || status === "155";
+    // A malformed field is no answer from the authority: never a definitive rejection.
     if (
+      !statusPattern(expected.simulated).test(status) ||
+      (sequence !== null && !/^[1-9]\d?$/.test(sequence)) ||
       text(info, "tpAmb") !== expected.environment ||
       (key !== null && key !== expected.accessKey) ||
       (type !== null && type !== expected.type) ||
       (sequence !== null && Number(sequence) !== expected.sequence) ||
       ((registered || status === "573") && (key === null || type === null || sequence === null)) ||
-      (registered && protocol === null)
+      (registered && (protocol === null || !/^\d{15}$/.test(protocol)))
     )
       throw new Error();
     return {
-      kind: registered ? "registered" : status === "573" ? "duplicate" : "rejected",
+      kind: registered
+        ? "registered"
+        : status === "573"
+          ? "duplicate"
+          : INCONCLUSIVE_EVENT.has(status)
+            ? "inconclusive"
+            : "rejected",
       status,
       reason: value(info, "xMotivo", true),
       protocol,
@@ -319,26 +342,32 @@ export interface NfeVoidingReply {
  */
 export function readVoidingReply(
   retInutXml: string,
-  expected: Omit<NfeVoidingInput, "justification">,
+  expected: Omit<NfeVoidingInput, "justification"> & { simulated?: boolean },
 ): NfeVoidingReply {
   try {
     const root = dom(checkXml(withoutProlog(retInutXml))).documentElement!;
     if (root.namespaceURI !== NFE_NS || root.localName !== "retInutNFe") throw new Error();
     const info = child(root, "infInut")!;
     const status = text(info, "cStat");
-    if (text(info, "tpAmb") !== expected.environment) throw new Error();
+    // Malformed `cStat`: no answer, so never a rejection that frees the range.
+    if (
+      !statusPattern(expected.simulated).test(status) ||
+      text(info, "tpAmb") !== expected.environment
+    )
+      throw new Error();
     const protocol = value(info, "nProt", true);
     if (status === "102" || status === "563") {
-      // A duplicidade é da faixa (CNPJ, modelo, série e números), não do ano do pedido.
+      // A duplicidade é da faixa (CNPJ, modelo, série e números), não do ano do pedido. Os números
+      // se comparam no formato do leiaute (TSerie, TNF): `1e2` ou `0100` não são 100.
       const same =
         text(info, "cUF") === expected.state &&
         (status === "563" || text(info, "ano") === expected.year) &&
         text(info, "CNPJ") === expected.cnpj &&
         text(info, "mod") === "55" &&
-        Number(text(info, "serie")) === Number(expected.series) &&
-        Number(text(info, "nNFIni")) === expected.first &&
-        Number(text(info, "nNFFin")) === expected.last;
-      if (!same || protocol === null) throw new Error();
+        text(info, "serie") === String(Number(expected.series)) &&
+        text(info, "nNFIni") === String(expected.first) &&
+        text(info, "nNFFin") === String(expected.last);
+      if (!same || protocol === null || !/^\d{15}$/.test(protocol)) throw new Error();
     }
     return {
       kind:
@@ -411,11 +440,13 @@ export function voidingReplyXml(fields: {
 
 /**
  * Resposta do autorizador a um envio de evento ou de inutilização. `reply`: o `retEvento` ou o
- * `retInutNFe`, lido por `readEventReply` ou `readVoidingReply`. `transient`: o fisco não
- * processou (serviço paralisado, lote não processado). `uncertain`: não se sabe se chegou.
+ * `retInutNFe`, lido por `readEventReply` ou `readVoidingReply`. `rejected`: o lote de eventos
+ * inteiro foi recusado, sem `retEvento` (nada registrado). `transient`: o fisco não processou
+ * (serviço paralisado, lote não processado). `uncertain`: não se sabe se chegou.
  */
 export type NfeEventOutcome =
   | { kind: "reply"; replyXml: string }
+  | { kind: "rejected"; code: string; message: string }
   | { kind: "transient"; code: string }
   | { kind: "uncertain"; code: string };
 
@@ -430,7 +461,7 @@ export type NfeEventConsultOutcome =
 
 /**
  * O provedor dos eventos da NF-e emitida, escolhido pelo mesmo transporte da autorização: o
- * simulado do sandbox hoje, o web service da SEFAZ de homologação depois (#594). `found` traz o
+ * simulado do sandbox ou o web service da SEFAZ de homologação (`sefaz.ts`). `found` traz o
  * `retEvento` registrado e o `DigestValue` do evento que ele registrou, para a plataforma
  * conferir que é o evento guardado. A SEFAZ não tem consulta de inutilização: a reconciliação
  * reenvia a mesma faixa assinada, que não cria outro efeito, e a duplicidade (563) devolve o

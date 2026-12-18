@@ -585,7 +585,7 @@ describe("permissões e isolamento", () => {
 });
 
 describe("homologação da SEFAZ (#594)", () => {
-  it("a emissão simulada segue cancelável com a empresa na lista; a da homologação ainda não sai", async () => {
+  it("a emissão simulada segue cancelável com a empresa na lista; a da homologação exige o A1 e a lista", async () => {
     const f = await nfeFixture();
     const done = await authorized(f);
     const refused = await rejected(f, "nfe-rej");
@@ -596,21 +596,22 @@ describe("homologação da SEFAZ (#594)", () => {
     try {
       // O simulado nunca sai da plataforma: entrar na lista não trava os pedidos simulados.
       expect((await cancelled(f, done.id, "c-lista")).state).toBe("cancelled");
-      // Uma emissão decidida na homologação não tem transporte de eventos nesta entrega.
-      await f.t.run((ctx) =>
-        ctx.db.patch("nfeIssuances", refused.id as Id<"nfeIssuances">, {
-          transport: "sefaz-homologacao",
-        }),
-      );
-      expect(await code(voidAsKey(f, refused.id, "v-homolog"))).toBe(
+      // Uma emissão decidida na homologação sai pela homologação, com o A1 da empresa: sem ele,
+      // nada é aceito. O envio está em nfeEventsHomologation.test.ts.
+      for (const id of [refused.id, other.id])
+        await f.t.run((ctx) =>
+          ctx.db.patch("nfeIssuances", id as Id<"nfeIssuances">, {
+            transport: "sefaz-homologacao",
+          }),
+        );
+      expect(await code(voidAsKey(f, refused.id, "v-homolog"))).toBe("CERTIFICATE_UNAVAILABLE");
+      expect(await code(cancelAsKey(f, other.id, "c-homolog"))).toBe("CERTIFICATE_UNAVAILABLE");
+      // Fora da lista, o transporte da emissão não é mais servido.
+      vi.stubEnv("FNFE_NFE_HOMOLOGATION_COMPANIES", "");
+      expect(await code(voidAsKey(f, refused.id, "v-fora"))).toBe(
         "NFE_EVENT_TRANSPORT_UNAVAILABLE",
       );
-      await f.t.run((ctx) =>
-        ctx.db.patch("nfeIssuances", other.id as Id<"nfeIssuances">, {
-          transport: "sefaz-homologacao",
-        }),
-      );
-      expect(await code(cancelAsKey(f, other.id, "c-homolog"))).toBe(
+      expect(await code(cancelAsKey(f, other.id, "c-fora"))).toBe(
         "NFE_EVENT_TRANSPORT_UNAVAILABLE",
       );
     } finally {

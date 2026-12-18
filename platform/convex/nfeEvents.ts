@@ -1,9 +1,14 @@
-import { checkJustification, NfeError } from "@freecorps/fiscal-nfe/issuance-request";
+import {
+  checkJustification,
+  NfeError,
+  nfeHomologationAuthority,
+} from "@freecorps/fiscal-nfe/issuance-request";
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { checkCapacity, reserveCapacity } from "./lib/capacityCore";
+import { issuanceCertificate } from "./lib/issuanceCore";
 import {
   canonicalJson,
   nfeIssuanceAccess,
@@ -17,6 +22,7 @@ import {
 import {
   MAX_NFE_VOIDING_RANGE,
   NFE_CANCEL_DEADLINE_MS,
+  NFE_HOMOLOGATION_TRANSPORT,
   nfeCancelTask,
   nfeIssuanceView as nfeIssuanceViewValidator,
   nfeVoidTask,
@@ -29,8 +35,8 @@ import { scopeFields } from "./lib/operationValues";
 import { deny } from "./lib/organizationAccess";
 
 /**
- * Cancellation (event 110111) and voiding (inutilização) of the NF-e 55 issued in the simulated
- * sandbox (ADR 0016, §6; #595). The REST (`nfeIssuanceRest.ts`) and the console
+ * Cancellation (event 110111) and voiding (inutilização) of the NF-e 55 issued in the sandbox,
+ * by the simulator or the SEFAZ homologation that decided it (ADR 0016, §6; #595). The REST (`nfeIssuanceRest.ts`) and the console
  * (`nfeIssuanceConsole.ts`) call these helpers; each checks access itself (`nfe:cancel` for a key;
  * owner, admin or operator for a member) and `organizationId`, `projectId` and `companyId` are
  * selectors only. Each accepted request is an operation (`nfe.cancel` or `nfe.void`) whose worker
@@ -38,6 +44,8 @@ import { deny } from "./lib/organizationAccess";
  */
 
 const BRASILIA_MS = 3 * 60 * 60 * 1000;
+/** "Duplicidade de NF-e com diferença na Chave de Acesso": the number is used by another NF-e. */
+const OCCUPIED_NUMBER = "539";
 const brasiliaNow = (now: number) =>
   new Date(now - BRASILIA_MS).toISOString().slice(0, 19) + "-03:00";
 
@@ -54,12 +62,29 @@ function justificationOf(raw: string) {
 }
 
 type Reserved = { operationId: Id<"operations">; reused: boolean };
+type Pin = { id: Id<"certificates">; version: number };
+
 /**
  * Events leave by the issuance's frozen transport, while the deployment still serves it to the
- * company. Only the simulator sends cancellations and voidings in this delivery.
+ * company (`NFE_EVENT_TRANSPORT_UNAVAILABLE` otherwise). The SEFAZ homologation also needs the
+ * authority of the UF that authorized (the issuer's, frozen in the snapshot) and the company's own
+ * active A1, pinned on the operation as the issuance's is; both are refused before any operation.
+ * The simulator pins nothing.
  */
-const eventTransportServed = (issuance: Doc<"nfeIssuances">) =>
-  issuance.transport === "simulated" && nfeTransportServed(issuance);
+async function eventTransport(
+  ctx: MutationCtx,
+  scope: NfeScope,
+  issuance: Doc<"nfeIssuances">,
+): Promise<Pin | undefined> {
+  if (!nfeTransportServed(issuance)) return deny("NFE_EVENT_TRANSPORT_UNAVAILABLE");
+  if (issuance.transport !== NFE_HOMOLOGATION_TRANSPORT) return undefined;
+  const request = (JSON.parse(issuance.snapshot) as NfeSnapshot).request;
+  if (!nfeHomologationAuthority(request.issuer.address.state))
+    return deny("NFE_AUTHORIZER_UF_UNSUPPORTED");
+  const found = await issuanceCertificate(ctx, scope, Date.now());
+  if (!("pin" in found)) return deny("CERTIFICATE_UNAVAILABLE");
+  return found.pin;
+}
 
 async function idempotencyRecord(ctx: MutationCtx, scope: NfeScope, name: string, key: string) {
   return ctx.db
@@ -95,13 +120,14 @@ export async function requestNfeCancellation(
   const { actor } = await nfeIssuanceAccess(ctx, scope, "cancel", keyHash);
   const justification = justificationOf(args.justification);
   const request = canonicalJson({ issuanceId: args.issuanceId, justification });
-  const reserve = (): Promise<Reserved> =>
+  const reserve = (certificate?: Pin): Promise<Reserved> =>
     ctx.runMutation(internal.operations.reserve, {
       ...scope,
       ...(keyHash !== undefined ? { keyHash } : {}),
       key: idempotencyKey,
       request,
       task: nfeCancelTask,
+      ...(certificate ? { certificate } : {}),
     }) as Promise<Reserved>;
   // A replay is answered before the deadline and the state are read again: `reserve` checks the
   // access to the original operation and compares the request.
@@ -140,10 +166,9 @@ export async function requestNfeCancellation(
   if (!Number.isFinite(authorizedAt) || now - authorizedAt > NFE_CANCEL_DEADLINE_MS)
     return deny("NFE_CANCEL_DEADLINE_EXPIRED");
   // The event goes to the authority that authorized the invoice, still served for the company.
-  // Only the simulator sends events today; the SEFAZ homologation of #594 plugs in later.
-  if (!eventTransportServed(issuance)) return deny("NFE_EVENT_TRANSPORT_UNAVAILABLE");
+  const certificate = await eventTransport(ctx, scope, issuance);
   await checkCapacity(ctx, scope.organizationId, "filesBytes", 1);
-  const reserved = await reserve();
+  const reserved = await reserve(certificate);
   if (reserved.reused) return { reused: true, issuance: await nfeIssuanceView(ctx, issuance) };
   // The signed event plus the registered `procEventoNFe`, far below this.
   await reserveCapacity(
@@ -226,6 +251,9 @@ async function voidableRange(
     if (row.state !== "rejected")
       return deny("NFE_VOIDING_NUMBER_NOT_VOIDABLE", { field: `number:${number}` });
     if (row.voidingId) return deny("NFE_VOIDING_NUMBER_PENDING", { field: `number:${number}` });
+    // 539: another NF-e (another key) holds this number at the authority, which would answer 241.
+    if (row.rejections?.some((item) => item.code === OCCUPIED_NUMBER))
+      return deny("NFE_VOIDING_NUMBER_NOT_VOIDABLE", { field: `number:${number}` });
     const request = (JSON.parse(row.snapshot) as NfeSnapshot).request;
     const own = {
       cnpj: request.issuer.cnpj,
@@ -293,13 +321,14 @@ export async function requestNfeVoiding(
       return deny("SCOPE_DENIED");
   }
   const request = canonicalJson({ ...range, justification });
-  const reserve = (): Promise<Reserved> =>
+  const reserve = (certificate?: Pin): Promise<Reserved> =>
     ctx.runMutation(internal.operations.reserve, {
       ...scope,
       ...(keyHash !== undefined ? { keyHash } : {}),
       key: idempotencyKey,
       request,
       task: nfeVoidTask,
+      ...(certificate ? { certificate } : {}),
     }) as Promise<Reserved>;
   const replayOf = async (operationId: Id<"operations">) => {
     const voiding = await ctx.db
@@ -321,10 +350,10 @@ export async function requestNfeVoiding(
     range,
     keyHash !== undefined ? scope.projectId : undefined,
   );
-  if (rows.some((row) => !eventTransportServed(row)))
-    return deny("NFE_EVENT_TRANSPORT_UNAVAILABLE");
+  // Every row shares the transport and the issuer (`voidableRange`): the first one decides.
+  const certificate = await eventTransport(ctx, scope, rows[0]!);
   await checkCapacity(ctx, scope.organizationId, "filesBytes", 1);
-  const reserved = await reserve();
+  const reserved = await reserve(certificate);
   if (reserved.reused) return replayOf(reserved.operationId);
   await reserveCapacity(
     ctx,

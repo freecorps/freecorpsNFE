@@ -8,9 +8,8 @@ fatia 4; [Homologação da SEFAZ](#homologação-da-sefaz)). O núcleo puro da
 fatia 2 (#592) fica em `@freecorps/fiscal-nfe/issuance`: pedido conferido,
 `NFe` 4.00 montado, chave de acesso, assinatura e a mesma validação da
 importação antes de qualquer envio. O cancelamento e a inutilização (#595)
-existem só no autorizador simulado; na homologação da SEFAZ eles ainda não
-saem, e os protocolos de cancelamento e de inutilização em homologação ficam
-para uma entrega seguinte.
+saem pelo autorizador que decidiu a emissão, o simulado ou a homologação da
+SEFAZ ([Cancelamento e inutilização](#cancelamento-e-inutilização)).
 
 ## Versões conferidas em 18/12/2026
 
@@ -202,9 +201,10 @@ produção entra nela. Decisões que o código não mostra:
   cancela. Todo `protNFe` precisa ter a chave e o `tpAmb` 2 da emissão, e o
   aceito precisa repetir o `digVal` do XML guardado; o `nfeProc` leva os bytes
   do `protNFe` como o fisco os mandou.
-- **Reuso pela #595.** `nfeSoapRequest`, `soapResult` e as URLs de
-  `NFeRecepcaoEvento4` e `NFeInutilizacao4` já estão na tabela; o evento e a
-  inutilização montam e leem os seus sobre eles, com o mesmo cofre.
+- **Um runtime para os três.** A abertura do A1 e a chamada cortada no lease
+  ficam em `platform/convex/lib/nfeSefazRuntime.ts`; a autorização, o
+  cancelamento e a inutilização passam por ali, e uma correção nele vale
+  para os três.
 
 Prova: `packages/fiscal-nfe/issuance-sefaz.test.ts` (pedidos e leitura de cada
 cStat) e `platform/convex/nfeIssuanceHomologation.test.ts` (gate, recusas
@@ -213,17 +213,16 @@ depois da 217, recibo, serviço parado, empresa retirada e o cofre), com
 transporte controlado e A1 sintético. Autorização real em homologação é outra
 prova (ADR 0016, §9).
 
-## Cancelamento e inutilização no sandbox
+## Cancelamento e inutilização
 
 Entradas: `POST /v1/nfe-issuances/{issuanceId}/cancellation` e
 `.../voiding` (REST e `client.nfes.cancelIssuance` e `voidIssuance` no SDK,
 escopo `nfe:cancel`), e no painel o detalhe da emissão e a lista de
 inutilizações. Os dois pedidos criam uma operação, como a emissão, e passam
-pelo mesmo ponto de troca: `eventAuthorizerFor` escolhe o autorizador pelo
-transporte congelado da emissão, e um pedido cujo transporte mudou desde a
-emissão é recusado (`NFE_EVENT_TRANSPORT_UNAVAILABLE`). Por enquanto só o
-simulado envia eventos: a emissão autorizada na homologação da SEFAZ não se
-cancela nem inutiliza ainda, e o transporte da #594 entra ali depois. Decisões que o código não mostra:
+pelo mesmo ponto de troca: `withEventIo` escolhe o autorizador pelo
+transporte congelado da emissão, o simulado ou a homologação da SEFAZ. Um
+pedido cujo transporte o deployment não serve mais à empresa é recusado
+(`NFE_EVENT_TRANSPORT_UNAVAILABLE`). Decisões que o código não mostra:
 
 - **`nSeqEvento` é sempre 1.** A ADR 0016 (§6) diz que um novo pedido de
   cancelamento depois de uma rejeição "sai com a sequência seguinte do
@@ -262,10 +261,48 @@ cancela nem inutiliza ainda, e o transporte da #594 entra ali depois. Decisões 
   emissão, como os da autorização. O `procEventoNFe` vira original do acervo
   (`issued-xml`), como o `nfeProc`.
 
+### Na homologação da SEFAZ
+
+A emissão decidida na homologação cancela e inutiliza pela mesma
+homologação, com o mesmo gate de três leituras da autorização. O que muda:
+
+- **A1 fixado no aceite, cofre próprio.** O pedido exige o autorizador da UF
+  do emitente (`NFE_AUTHORIZER_UF_UNSUPPORTED`) e o A1 ativo da empresa
+  (`CERTIFICATE_UNAVAILABLE`) antes de criar a operação, e fixa o A1 nela. O
+  cofre abre o A1 de `nfe.cancel` e `nfe.void` sob `nfe-transport` só para o
+  pedido da própria operação, com todas as emissões cobertas na homologação
+  e a faixa inteira ainda retida; sem esse ramo, a operação cairia na
+  política da captura.
+- **A consulta do cancelamento.** O `NFeConsultaProtocolo4` traz os
+  `procEventoNFe` da chave. Um 110111 com o digest do evento guardado
+  registra; o de outro digest fica `NFE_EVENT_MISMATCH`, sem reenvio. Só a
+  nota ainda autorizada (100 ou 150) sem o evento é ausência; cancelada sem o
+  evento, `retCancNFe` ou um elemento que a leitura não reconhece ficam
+  incertos.
+- **Rejeição depois de um envio incerto.** Rejeição do evento (ou do lote)
+  num reenvio não prova que o primeiro envio falhou: a tentativa consulta a
+  chave na hora e só rejeita se o evento não consta. Na inutilização, que não
+  tem consulta, a rejeição de um reenvio deixa a faixa retida
+  (`NFE_VOIDING_REJECTED_AFTER_RESEND`), como 241 e 256. 136 e serviço que não
+  processou (108, 109, 286, 656, 999) não decidem nada.
+- **Número ocupado.** A emissão rejeitada com 539 tem o número usado por
+  outra NF-e no fisco: a inutilização é recusada no aceite.
+- **Lease.** Antes de marcar o envio, a tentativa precisa de lease para o
+  status, o envio e, num reenvio de cancelamento, a consulta que pode
+  seguir; senão espera, como na autorização.
+
+A operação incerta pausa depois das tentativas, com o número ou a nota
+retidos; retomar reconsulta antes de qualquer reenvio. Uma ação para liberar
+241, 256, `NFE_VOIDING_REJECTED_AFTER_RESEND` e `NFE_EVENT_MISMATCH` por
+decisão do operador ainda não existe.
+
 O autorizador simulado lê os marcadores na justificativa:
 `[simular:rejeicao]`, `[simular:indisponivel]`, `[simular:timeout]` (resposta
 perdida; no cancelamento a consulta acha o evento, na inutilização o reenvio
 recebe 563) e `[simular:perda]` (envio perdido; os mesmos bytes saem de
 novo). Prova: `platform/convex/nfeEvents.test.ts` e
-`packages/fiscal-nfe/events.test.ts`, com transporte simulado; nada disso
-prova cancelamento ou inutilização no fisco.
+`packages/fiscal-nfe/events.test.ts`, com transporte simulado, e
+`platform/convex/nfeEventsHomologation.test.ts` e
+`packages/fiscal-nfe/issuance-sefaz.test.ts`, com transporte controlado e A1
+sintético; nada disso prova cancelamento ou inutilização no fisco
+(ADR 0016, §9).

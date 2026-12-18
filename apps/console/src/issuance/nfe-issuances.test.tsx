@@ -7,6 +7,7 @@ import type { Organization } from "../organizations/organizations";
 import {
   NfeIssuanceDetail,
   NfeIssuanceWork,
+  nfeIssuanceStatus,
   stateFrom,
   type NfeIssuanceSearch,
 } from "./nfe-issuances";
@@ -428,6 +429,17 @@ it("inutilizar: o número rejeitado tem a ação; denegada não; o estado vem do
   );
   expect(screen.queryByRole("button", { name: "Inutilizar este número" })).toBeNull();
   denied.unmount();
+  // 539: outra NF-e ocupa o número no autorizador; o servidor recusa, o painel explica.
+  state.queries["nfeIssuanceConsole:detail"] = {
+    ...rejected,
+    rejections: [{ code: "539", message: "Duplicidade de NF-e com diferença na chave" }],
+  };
+  const occupied = render(
+    <NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />,
+  );
+  expect(screen.queryByRole("button", { name: "Inutilizar este número" })).toBeNull();
+  expect(screen.getByText(/não pode ser inutilizado/)).toBeTruthy();
+  occupied.unmount();
   state.queries["nfeIssuanceConsole:detail"] = rejected;
   const open = render(
     <NfeIssuanceDetail org={withRole("operator")} scope={scope} issuanceId="nfe-1" />,
@@ -503,11 +515,17 @@ it("a faixa é de proprietário e administrador; a lista mostra protocolo e XML 
   expect(screen.getByRole("alert").textContent).toContain("denegado");
 });
 
-it("a emissão da homologação explica que ainda não cancela nem inutiliza, sem oferecer a ação", () => {
+it("a emissão da homologação oferece o cancelamento e diz quem registrou", () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(Date.parse("2026-12-10T11:00:00-03:00"));
   state.queries["nfeIssuanceConsole:detail"] = { ...authorized, transport: "sefaz-homologacao" };
   render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
-  expect(screen.getByText(/feita na homologação da SEFAZ ainda não/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Cancelar esta NF-e" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Cancelar esta NF-e" })).toBeTruthy();
+  expect(
+    nfeIssuanceStatus({
+      state: "cancelled",
+      operationState: "succeeded",
+      transport: "sefaz-homologacao",
+    }).note,
+  ).toContain("homologação da SEFAZ");
 });

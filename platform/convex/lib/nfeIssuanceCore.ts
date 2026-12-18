@@ -17,7 +17,9 @@ import {
   NFE_CANCEL_SCOPE,
   NFE_HOMOLOGATION_TRANSPORT,
   NFE_ISSUE_SCOPE,
+  nfeCancelTask,
   nfeIssueTask,
+  nfeVoidTask,
   type NfeIssuanceInput,
   type NfeIssuanceView,
   type NfeTransport,
@@ -120,25 +122,60 @@ export function nfeTransportServed(
 }
 
 /**
- * Vault policy of `nfe.issue`: the company's A1 opens only for an issuance of this operation's
- * organization, company and environment, frozen with the SEFAZ homologation, while the deployment
- * still lists the company. Never throws, so the vault always audits its answer.
+ * Vault policy of `nfe.issue`, `nfe.cancel` and `nfe.void`: the company's A1 opens only for the
+ * request of this operation (the issuance, the cancellation or the voiding it created), and only
+ * when every issuance it touches is of the operation's organization, company and environment,
+ * frozen with the SEFAZ homologation, while the deployment still lists the company. Never throws,
+ * so the vault always audits its answer.
  */
 export async function nfeCertificateAllowed(ctx: QueryCtx, op: Doc<"operations">) {
-  if (op.task.name !== nfeIssueTask.name || op.environment !== "sandbox") return false;
-  const issuance = await ctx.db
-    .query("nfeIssuances")
-    .withIndex("by_operationId", (q) => q.eq("operationId", op._id))
-    .unique();
+  if (op.environment !== "sandbox") return false;
+  let issuances: Array<Doc<"nfeIssuances"> | null>;
+  if (op.task.name === nfeIssueTask.name)
+    issuances = [
+      await ctx.db
+        .query("nfeIssuances")
+        .withIndex("by_operationId", (q) => q.eq("operationId", op._id))
+        .unique(),
+    ];
+  else if (op.task.name === nfeCancelTask.name) {
+    const cancellation = await ctx.db
+      .query("nfeCancellations")
+      .withIndex("by_operationId", (q) => q.eq("operationId", op._id))
+      .unique();
+    issuances =
+      cancellation && sameScope(cancellation, op)
+        ? [await ctx.db.get("nfeIssuances", cancellation.nfeIssuanceId)]
+        : [];
+  } else if (op.task.name === nfeVoidTask.name) {
+    const voiding = await ctx.db
+      .query("nfeVoidings")
+      .withIndex("by_operationId", (q) => q.eq("operationId", op._id))
+      .unique();
+    issuances = [];
+    const covered = voiding && sameScope(voiding, op) ? await coveredIssuances(ctx, voiding) : [];
+    // Every number of the range still held by this voiding, or none: a partial range never signs.
+    if (voiding && covered.length === voiding.last - voiding.first + 1)
+      for (const id of covered) issuances.push(await ctx.db.get("nfeIssuances", id));
+  } else return false;
   return (
-    !!issuance &&
-    issuance.organizationId === op.organizationId &&
-    issuance.companyId === op.companyId &&
-    issuance.environment === op.environment &&
-    issuance.transport === NFE_HOMOLOGATION_TRANSPORT &&
-    nfeTransportServed(issuance)
+    issuances.length > 0 &&
+    issuances.every(
+      (issuance) =>
+        !!issuance &&
+        sameScope(issuance, op) &&
+        issuance.transport === NFE_HOMOLOGATION_TRANSPORT &&
+        nfeTransportServed(issuance),
+    )
   );
 }
+const sameScope = (
+  row: Pick<Doc<"nfeIssuances">, "organizationId" | "companyId" | "environment">,
+  op: Doc<"operations">,
+) =>
+  row.organizationId === op.organizationId &&
+  row.companyId === op.companyId &&
+  row.environment === op.environment;
 
 /** Canonical JSON: object keys sorted, arrays and values as they are. */
 export function canonicalJson(value: unknown): string {
