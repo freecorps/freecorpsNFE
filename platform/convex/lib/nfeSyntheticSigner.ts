@@ -1,3 +1,4 @@
+"use node";
 import { generateKeyPairSync, randomBytes } from "node:crypto";
 import type { NfeSignerKeys } from "@freecorps/fiscal-nfe/issuance";
 import forge from "node-forge";

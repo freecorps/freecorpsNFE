@@ -246,9 +246,11 @@ cancela nem inutiliza ainda, e o transporte da #594 entra ali depois. Decisões 
   a rejeição local depois da reserva, que não tem chave. A chave de API
   inutiliza só o número de uma emissão rejeitada do próprio projeto; a faixa
   (até 20 números) é do painel, com Proprietário ou Administrador, e pode
-  cobrir emissões de vários projetos da empresa. Por isso a emissão mostra à
-  chave só o estado e o protocolo da inutilização; a faixa, a justificativa e
-  os XML ficam na lista do painel. Cada projeto recebe o webhook da sua
+  cobrir emissões de vários projetos da empresa. Por isso a emissão lista e
+  baixa os XML da inutilização só quando todos os números dela são do mesmo
+  projeto; numa faixa entre projetos, cada emissão mostra só o estado e o
+  protocolo, e a faixa, a justificativa e os hashes dos XML ficam na lista do
+  painel, que ainda não baixa XML. Cada projeto recebe o webhook da sua
   emissão.
 - **Reenvio da inutilização.** O `inutNFe` não tem consulta. O reenvio leva os
   mesmos bytes, e 563 com a faixa e o protocolo da primeira homologação

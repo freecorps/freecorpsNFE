@@ -1260,9 +1260,9 @@ export const nfeIssuanceArtifact = object({
   id,
   originalId,
   kind: z
-    .enum(["nfe", "nfe-proc", "cancel-event", "cancel-proc"])
+    .enum(["nfe", "nfe-proc", "cancel-event", "cancel-proc", "void-request", "void-proc"])
     .describe(
-      "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado.",
+      "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado; void-request e void-proc: o pedido de inutilização assinado e o ProcInutNFe, listados quando a inutilização cobre só números do mesmo projeto.",
     ),
   cancellationId: id
     .nullable()

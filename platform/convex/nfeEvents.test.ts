@@ -296,8 +296,8 @@ describe("inutilização no sandbox simulado", () => {
     const view = await nfeView(f, refused.id);
     expect(view.state).toBe("voided");
     expect(view.voiding).toMatchObject({ state: "registered", protocol: { status: "102" } });
-    // O XML da inutilização é do painel; a emissão da chave não o lista.
-    expect(view.artifacts.map((a) => a.kind)).toEqual(["nfe"]);
+    // A inutilização cobre só o número deste projeto: os XML dela são da emissão.
+    expect(view.artifacts.map((a) => a.kind).sort()).toEqual(["nfe", "void-proc", "void-request"]);
     const [request] = await storedXml(f, "void-request");
     expect(request).toContain("<nNFIni>1</nNFIni><nNFFin>1</nNFFin>");
     expect(await storedXml(f, "void-proc")).toHaveLength(1);
@@ -431,7 +431,22 @@ describe("inutilização no sandbox simulado", () => {
     const [registered] = await f.owner.query(api.nfeIssuanceConsole.voidings, mine);
     expect(registered).toMatchObject({ state: "registered", protocol: { status: "102" } });
     expect(registered!.artifacts.map((a) => a.kind).sort()).toEqual(["void-proc", "void-request"]);
-    expect((await nfeView(f, byKey.id)).state).toBe("voided");
+    // A faixa cobre outro projeto: a emissão da chave não lista nem baixa os XML dela.
+    const keyView = await nfeView(f, byKey.id);
+    expect(keyView.state).toBe("voided");
+    expect(keyView.artifacts.map((a) => a.kind)).toEqual(["nfe"]);
+    for (const artifact of registered!.artifacts)
+      expect(
+        await code(
+          f.t.mutation(internal.nfeIssuanceRest.artifact, {
+            keyHash: f.keyHash,
+            environment: "sandbox",
+            company: f.scope.companyId,
+            issuanceId: byKey.id,
+            artifactId: artifact.id,
+          }),
+        ),
+      ).toBe("NOT_FOUND");
     expect(
       (
         await f.owner.query(api.nfeIssuanceConsole.detail, {
@@ -594,6 +609,21 @@ describe("REST", () => {
       data: { reused: boolean; issuance: { cancellations: Array<{ state: string }> } };
     };
     expect(body.data.issuance.cancellations[0]?.state).toBe("processing");
+    const view = await settle(
+      f,
+      done.id,
+      (await nfeView(f, done.id)).cancellations[0]!.operationId,
+    );
+    // Cada XML listado baixa pela mesma rota, inclusive o procEventoNFe do acervo.
+    for (const artifact of view.artifacts) {
+      const download = await f.t.fetch(
+        `/v1/nfe-issuances/${done.id}/artifacts/${artifact.id}?companyId=${f.scope.companyId}`,
+        { headers: { Authorization: `Bearer ${f.secret}`, "X-Environment": "sandbox" } },
+      );
+      expect(download.status, artifact.kind).toBe(200);
+      const xml = await download.text();
+      if (artifact.kind === "cancel-proc") expect(xml).toContain("<procEventoNFe");
+    }
     const refused = await rejected(f, "nfe-rej");
     const voiding = await call(f, `/v1/nfe-issuances/${refused.id}/voiding`, "rest-v", {
       companyId: f.scope.companyId,

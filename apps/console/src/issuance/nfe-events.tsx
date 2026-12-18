@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -75,6 +75,21 @@ export function nfeEventError(error: unknown, what: string) {
 
 const collapse = (text: string) => text.trim().replace(/\s+/g, " ");
 
+/** The authority's own rejection reasons follow; the internal code is not for the user. */
+export const rejectionLabel = (code: string) =>
+  code === "NFE_AUTHORITY_REJECTED" ? "Recusado pelo autorizador:" : codeLabel(code);
+
+/**
+ * Opening a form unmounts its button, and closing it unmounts the form: without this the focus
+ * falls to the page body. Back to the button, or to the card's title when the button is gone.
+ */
+function useReturnFocus() {
+  const opener = useRef<HTMLButtonElement>(null),
+    title = useRef<HTMLHeadingElement>(null);
+  const restore = () => requestAnimationFrame(() => (opener.current ?? title.current)?.focus());
+  return { opener, title, restore };
+}
+
 /**
  * The justification asked by both events. The key of the attempt stays while the payload is the
  * same, so a resend after a lost answer replays the same request instead of a second one.
@@ -102,6 +117,9 @@ function JustificationForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const attempt = useRef<{ key: string; payload: string } | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  // Opened by its button: the first field takes the focus the button had.
+  useEffect(() => form.current?.querySelector<HTMLElement>("input, textarea")?.focus(), []);
   const length = collapse(justification).length;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -122,7 +140,13 @@ function JustificationForm({
     else onClose();
   }
   return (
-    <form onSubmit={submit} aria-busy={busy} className="ui-form fiscal-cancel-form" noValidate>
+    <form
+      ref={form}
+      onSubmit={submit}
+      aria-busy={busy}
+      className="ui-form fiscal-cancel-form"
+      noValidate
+    >
       <fieldset className="fiscal-fieldset" disabled={busy}>
         <legend className="fiscal-legend">{legend}</legend>
         {fields}
@@ -198,6 +222,7 @@ export function NfeCancellationCard({
 }) {
   const cancel = useMutation(api.nfeIssuanceConsole.cancel);
   const [open, setOpen] = useState(false);
+  const focus = useReturnFocus();
   const pending = view.cancellations.some((c) => c.state === "processing");
   const authorizedAt = view.protocol?.receivedAt ? Date.parse(view.protocol.receivedAt) : NaN;
   const deadline = authorizedAt + CANCEL_WINDOW_MS;
@@ -205,7 +230,7 @@ export function NfeCancellationCard({
   const allowed = view.state === "authorized" && !pending && canRequestNfeEvents(org);
   if (!view.cancellations.length && view.state !== "authorized") return null;
   return (
-    <Card title="Cancelamento">
+    <Card title="Cancelamento" titleRef={focus.title}>
       <div className="fiscal-stack">
         {view.cancellations.length ? (
           <ul className="company-rows company-rows--inset" aria-label="Pedidos de cancelamento">
@@ -217,7 +242,9 @@ export function NfeCancellationCard({
                 <p className="company-row__meta">
                   {formatDateTime(item.createdAt)} · {item.justification}
                 </p>
-                <p className="company-row__meta ui-mono">{protocolText(item.protocol)}</p>
+                {item.protocol ? (
+                  <p className="company-row__meta ui-mono">{protocolText(item.protocol)}</p>
+                ) : null}
                 {item.recoveredByConsult ? (
                   <p className="company-row__meta">
                     A resposta do envio não chegou; a consulta ao autorizador encontrou o evento,
@@ -226,7 +253,7 @@ export function NfeCancellationCard({
                 ) : null}
                 {item.state === "rejected" ? (
                   <p className="company-row__meta">
-                    {item.code ? codeLabel(item.code) : null}{" "}
+                    {item.code ? rejectionLabel(item.code) : null}{" "}
                     {item.rejections.map((r) => `${r.code ?? ""} ${r.message}`.trim()).join("; ")}
                   </p>
                 ) : null}
@@ -268,11 +295,14 @@ export function NfeCancellationCard({
                   return nfeEventError(failure, "cancelamento");
                 }
               }}
-              onClose={() => setOpen(false)}
+              onClose={() => {
+                setOpen(false);
+                focus.restore();
+              }}
             />
           ) : (
             <div className="ui-actions">
-              <Button variant="danger" onClick={() => setOpen(true)}>
+              <Button ref={focus.opener} variant="danger" onClick={() => setOpen(true)}>
                 Cancelar esta NF-e
               </Button>
             </div>
@@ -301,10 +331,11 @@ export function NfeVoidingCard({
 }) {
   const voidNumbers = useMutation(api.nfeIssuanceConsole.voidNumbers);
   const [open, setOpen] = useState(false);
+  const focus = useReturnFocus();
   const allowed = view.state === "rejected" && !view.voiding && canRequestNfeEvents(org);
   if (!view.voiding && view.state !== "rejected") return null;
   return (
-    <Card title="Inutilização do número">
+    <Card title="Inutilização do número" titleRef={focus.title}>
       <div className="fiscal-stack">
         {view.voiding ? (
           <DescriptionList
@@ -351,11 +382,14 @@ export function NfeVoidingCard({
                   return nfeEventError(failure, "inutilização");
                 }
               }}
-              onClose={() => setOpen(false)}
+              onClose={() => {
+                setOpen(false);
+                focus.restore();
+              }}
             />
           ) : (
             <div className="ui-actions">
-              <Button variant="danger" onClick={() => setOpen(true)}>
+              <Button ref={focus.opener} variant="danger" onClick={() => setOpen(true)}>
                 Inutilizar este número
               </Button>
             </div>
@@ -384,12 +418,13 @@ export function NfeVoidings({
   const rows = useQuery(api.nfeIssuanceConsole.voidings, scope);
   const voidNumbers = useMutation(api.nfeIssuanceConsole.voidNumbers);
   const [open, setOpen] = useState(false);
+  const focus = useReturnFocus();
   const [series, setSeries] = useState("1");
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const range = canVoidNfeRange(org) && !demonstration;
   return (
-    <Card title="Inutilizações">
+    <Card title="Inutilizações" titleRef={focus.title}>
       <div className="fiscal-stack">
         {rows === undefined ? (
           <SkeletonBlock label="Carregando inutilizações…" />
@@ -403,22 +438,24 @@ export function NfeVoidings({
                 <p className="company-row__meta">
                   {formatDateTime(row.createdAt)} · {row.justification}
                 </p>
-                <p className="company-row__meta ui-mono">
-                  {protocolText(row.protocol)}
-                  {row.duplicate ? " · o autorizador já tinha a faixa" : ""}
-                </p>
+                {row.protocol ? (
+                  <p className="company-row__meta">
+                    <span className="ui-mono">{protocolText(row.protocol)}</span>
+                    {row.duplicate ? " · o autorizador já tinha a faixa" : ""}
+                  </p>
+                ) : null}
                 {row.state === "rejected" ? (
                   <p className="company-row__meta">
-                    {row.code ? codeLabel(row.code) : null}{" "}
+                    {row.code ? rejectionLabel(row.code) : null}{" "}
                     {row.rejections.map((r) => `${r.code ?? ""} ${r.message}`.trim()).join("; ")}
                   </p>
                 ) : null}
                 {row.artifacts.map((artifact) => (
-                  <p key={artifact.id} className="company-row__meta ui-mono">
+                  <p key={artifact.id} className="company-row__meta">
                     {artifact.kind === "void-request"
                       ? "Pedido de inutilização assinado"
-                      : "ProcInutNFe (pedido com a homologação)"}{" "}
-                    · SHA-256 {artifact.sha256}
+                      : "ProcInutNFe (inutilização com a homologação do autorizador)"}{" "}
+                    · <span className="ui-mono">SHA-256 {artifact.sha256}</span>
                   </p>
                 ))}
               </li>
@@ -483,11 +520,16 @@ export function NfeVoidings({
                   return nfeEventError(failure, "inutilização");
                 }
               }}
-              onClose={() => setOpen(false)}
+              onClose={() => {
+                setOpen(false);
+                focus.restore();
+              }}
             />
           ) : (
             <div className="ui-actions">
-              <Button onClick={() => setOpen(true)}>Inutilizar uma faixa</Button>
+              <Button ref={focus.opener} onClick={() => setOpen(true)}>
+                Inutilizar uma faixa
+              </Button>
             </div>
           )
         ) : null}

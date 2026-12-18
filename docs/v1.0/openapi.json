@@ -977,7 +977,7 @@
       "get": {
         "operationId": "downloadNfeIssuanceArtifact",
         "summary": "Baixar XML da emissão de NF-e",
-        "description": "Devolve um XML preservado da emissão de NF-e: o NFe assinado enviado ao autorizador ou o nfeProc com o protocolo. A autorização é revalidada a cada download.",
+        "description": "Devolve um XML preservado da emissão de NF-e listado em artifacts: NFe, nfeProc, evento e procEventoNFe do cancelamento ou XML da inutilização. Autorização revalidada a cada download.",
         "tags": ["Emissão NF-e"],
         "x-scope": "nfe:issue ou nfe:cancel",
         "x-retry-policy": "never",
@@ -41649,8 +41649,15 @@
                         },
                         "kind": {
                           "type": "string",
-                          "enum": ["nfe", "nfe-proc", "cancel-event", "cancel-proc"],
-                          "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado."
+                          "enum": [
+                            "nfe",
+                            "nfe-proc",
+                            "cancel-event",
+                            "cancel-proc",
+                            "void-request",
+                            "void-proc"
+                          ],
+                          "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado; void-request e void-proc: o pedido de inutilização assinado e o ProcInutNFe, listados quando a inutilização cobre só números do mesmo projeto."
                         },
                         "cancellationId": {
                           "anyOf": [
@@ -42143,8 +42150,15 @@
                         },
                         "kind": {
                           "type": "string",
-                          "enum": ["nfe", "nfe-proc", "cancel-event", "cancel-proc"],
-                          "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado."
+                          "enum": [
+                            "nfe",
+                            "nfe-proc",
+                            "cancel-event",
+                            "cancel-proc",
+                            "void-request",
+                            "void-proc"
+                          ],
+                          "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado; void-request e void-proc: o pedido de inutilização assinado e o ProcInutNFe, listados quando a inutilização cobre só números do mesmo projeto."
                         },
                         "cancellationId": {
                           "anyOf": [
@@ -43547,8 +43561,15 @@
                         },
                         "kind": {
                           "type": "string",
-                          "enum": ["nfe", "nfe-proc", "cancel-event", "cancel-proc"],
-                          "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado."
+                          "enum": [
+                            "nfe",
+                            "nfe-proc",
+                            "cancel-event",
+                            "cancel-proc",
+                            "void-request",
+                            "void-proc"
+                          ],
+                          "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado; void-request e void-proc: o pedido de inutilização assinado e o ProcInutNFe, listados quando a inutilização cobre só números do mesmo projeto."
                         },
                         "cancellationId": {
                           "anyOf": [
@@ -44040,8 +44061,15 @@
                           },
                           "kind": {
                             "type": "string",
-                            "enum": ["nfe", "nfe-proc", "cancel-event", "cancel-proc"],
-                            "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado."
+                            "enum": [
+                              "nfe",
+                              "nfe-proc",
+                              "cancel-event",
+                              "cancel-proc",
+                              "void-request",
+                              "void-proc"
+                            ],
+                            "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado; void-request e void-proc: o pedido de inutilização assinado e o ProcInutNFe, listados quando a inutilização cobre só números do mesmo projeto."
                           },
                           "cancellationId": {
                             "anyOf": [
@@ -44519,8 +44547,15 @@
                     },
                     "kind": {
                       "type": "string",
-                      "enum": ["nfe", "nfe-proc", "cancel-event", "cancel-proc"],
-                      "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado."
+                      "enum": [
+                        "nfe",
+                        "nfe-proc",
+                        "cancel-event",
+                        "cancel-proc",
+                        "void-request",
+                        "void-proc"
+                      ],
+                      "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado; void-request e void-proc: o pedido de inutilização assinado e o ProcInutNFe, listados quando a inutilização cobre só números do mesmo projeto."
                     },
                     "cancellationId": {
                       "anyOf": [

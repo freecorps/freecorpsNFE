@@ -380,6 +380,8 @@ export const nfeArtifactView = v.object({
     v.literal("nfe-proc"),
     v.literal("cancel-event"),
     v.literal("cancel-proc"),
+    v.literal("void-request"),
+    v.literal("void-proc"),
   ),
   /** The cancellation request a `cancel-event` or `cancel-proc` belongs to. */
   cancellationId: v.union(v.id("nfeCancellations"), v.null()),

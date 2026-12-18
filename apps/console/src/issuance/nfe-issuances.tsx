@@ -30,7 +30,7 @@ import {
   StatusBadge,
 } from "../ui/layout";
 import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
-import { NfeCancellationCard, NfeVoidingCard, NfeVoidings } from "./nfe-events";
+import { NfeCancellationCard, NfeVoidingCard, NfeVoidings, rejectionLabel } from "./nfe-events";
 import { NfeNumbering, NfeProfileCard, type NfeScope } from "./nfe-profile";
 
 export type NfeIssuanceSearch = { company?: string; issuance?: string; state?: string };
@@ -163,6 +163,8 @@ const artifactLabels: Record<View["artifacts"][number]["kind"], string> = {
   "nfe-proc": "nfeProc (NF-e com o protocolo do autorizador)",
   "cancel-event": "Evento de cancelamento assinado (enviado ao autorizador)",
   "cancel-proc": "procEventoNFe (cancelamento com o registro do autorizador)",
+  "void-request": "Pedido de inutilização assinado (enviado ao autorizador)",
+  "void-proc": "ProcInutNFe (inutilização com a homologação do autorizador)",
 };
 const nfeLabel = (row: Pick<View, "series" | "number">) =>
   `NF-e série ${row.series} nº ${row.number}`;
@@ -538,7 +540,9 @@ export function NfeIssuanceDetail({
             term: view.state === "denied" ? "Motivo da denegação" : "Motivo",
             value: (
               <>
-                {view.code ? <span className="fiscal-note">{codeLabel(view.code)}</span> : null}
+                {view.code ? (
+                  <span className="fiscal-note">{rejectionLabel(view.code)}</span>
+                ) : null}
                 <Rejections items={view.rejections} />
               </>
             ),

@@ -6,6 +6,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requirePlatformEnvironment } from "../environment";
 import { currentRow } from "./coldArchiveCurrent";
 import { originalId } from "./coldArchiveOrigin";
+import { coveredIssuances } from "./nfeEventCore";
 import type { CompanyIssuanceScope, IssuanceScope } from "./issuanceCore";
 import { authenticateKey, keyAccess, memberAccess } from "./operationAccess";
 import { deny, requireMembership } from "./organizationAccess";
@@ -347,25 +348,30 @@ export async function authorizedOriginal(ctx: QueryCtx, issuance: Doc<"nfeIssuan
     : null;
 }
 
-export async function nfeIssuanceView(
-  ctx: QueryCtx,
-  issuance: Doc<"nfeIssuances">,
-): Promise<NfeIssuanceView> {
-  const op = await ctx.db.get("operations", issuance.operationId);
-  // The voiding's XML may cover other projects' numbers: only the console shows it.
-  const artifacts = (
-    await ctx.db
-      .query("nfeIssuanceArtifacts")
-      .withIndex("by_nfeIssuanceId_and_kind", (q) => q.eq("nfeIssuanceId", issuance._id))
-      .take(100)
-  ).filter((row) => row.kind !== "void-request" && row.kind !== "void-proc");
-  const authorized = await authorizedOriginal(ctx, issuance);
+/**
+ * The voiding holding the issuance's number, when every number it covers is of the issuance's
+ * project: only then its XML (`void-request`, `void-proc`) is the issuance's, in the view and in
+ * the download. A console range across projects keeps it in the console's list.
+ */
+export async function ownVoiding(ctx: QueryCtx, issuance: Doc<"nfeIssuances">) {
+  if (!issuance.voidingId) return null;
+  const voiding = await ctx.db.get("nfeVoidings", issuance.voidingId);
+  if (!voiding || voiding.organizationId !== issuance.organizationId) return null;
+  for (const id of await coveredIssuances(ctx, voiding)) {
+    const row = await ctx.db.get("nfeIssuances", id);
+    if (!row || row.projectId !== issuance.projectId) return null;
+  }
+  return voiding;
+}
+
+/** The registered `procEventoNFe` of each cancellation of this issuance, among the originals. */
+export async function cancellationOriginals(ctx: QueryCtx, issuance: Doc<"nfeIssuances">) {
   const cancellations = await ctx.db
     .query("nfeCancellations")
     .withIndex("by_nfeIssuanceId", (q) => q.eq("nfeIssuanceId", issuance._id))
     .order("desc")
     .take(50);
-  const cancelProcs = [];
+  const found = [];
   for (const row of cancellations) {
     const original = row.documentArtifactId
       ? await ctx.db.get("documentArtifacts", row.documentArtifactId)
@@ -375,16 +381,46 @@ export async function nfeIssuanceView(
       original.organizationId === issuance.organizationId &&
       original.source === "issued-xml"
     )
-      cancelProcs.push({
-        id: original._id as string,
-        ...originalId(original),
-        kind: "cancel-proc" as const,
-        cancellationId: row._id,
-        sha256: original.sha256,
-        size: original.size,
-        createdAt: original.importedAt,
-      });
+      found.push({ cancellation: row, original });
   }
+  return { cancellations, found };
+}
+
+export async function nfeIssuanceView(
+  ctx: QueryCtx,
+  issuance: Doc<"nfeIssuances">,
+): Promise<NfeIssuanceView> {
+  const op = await ctx.db.get("operations", issuance.operationId);
+  // The voiding's XML may cover other projects' numbers: it is the issuance's only when the
+  // voiding is its project's alone (`ownVoiding`); otherwise only the console lists it.
+  const own = await ownVoiding(ctx, issuance);
+  const artifacts = [
+    ...(
+      await ctx.db
+        .query("nfeIssuanceArtifacts")
+        .withIndex("by_nfeIssuanceId_and_kind", (q) => q.eq("nfeIssuanceId", issuance._id))
+        .take(100)
+    ).filter((row) => row.kind !== "void-request" && row.kind !== "void-proc"),
+    ...(own
+      ? (
+          await ctx.db
+            .query("nfeIssuanceArtifacts")
+            .withIndex("by_voidingId", (q) => q.eq("voidingId", own._id))
+            .take(10)
+        ).filter((row) => row.organizationId === issuance.organizationId)
+      : []),
+  ];
+  const authorized = await authorizedOriginal(ctx, issuance);
+  const { cancellations, found } = await cancellationOriginals(ctx, issuance);
+  const cancelProcs = found.map(({ cancellation, original }) => ({
+    id: original._id as string,
+    ...originalId(original),
+    kind: "cancel-proc" as const,
+    cancellationId: cancellation._id,
+    sha256: original.sha256,
+    size: original.size,
+    createdAt: original.importedAt,
+  }));
   const voiding = issuance.voidingId ? await ctx.db.get("nfeVoidings", issuance.voidingId) : null;
   return {
     id: issuance._id,
@@ -430,7 +466,7 @@ export async function nfeIssuanceView(
       ...artifacts.map((row) => ({
         id: row._id as string,
         ...originalId(row),
-        kind: row.kind as "nfe" | "nfe-proc" | "cancel-event",
+        kind: row.kind,
         cancellationId: row.cancellationId ?? null,
         sha256: row.sha256,
         size: row.size,

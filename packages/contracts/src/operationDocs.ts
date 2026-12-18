@@ -1647,7 +1647,7 @@ export const transferDocs: Record<TransferOperationId, TransferDoc> = {
   downloadNfeIssuanceArtifact: {
     summary: "Baixar XML da emissão de NF-e",
     description:
-      "Devolve um XML preservado da emissão de NF-e: o NFe assinado enviado ao autorizador ou o nfeProc com o protocolo. A autorização é revalidada a cada download.",
+      "Devolve um XML preservado da emissão de NF-e listado em artifacts: NFe, nfeProc, evento e procEventoNFe do cancelamento ou XML da inutilização. Autorização revalidada a cada download.",
     example: {
       parameters: {
         issuanceId: ids.nfeIssuance,

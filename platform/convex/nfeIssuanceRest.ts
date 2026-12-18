@@ -9,6 +9,8 @@ import { originalSource } from "./lib/documentValues";
 import { jsonRoute } from "./lib/externalHttp";
 import {
   authorizedOriginal,
+  cancellationOriginals,
+  ownVoiding,
   nfeIssuanceAccess,
   nfeIssuanceView,
   scopedNfeIssuance,
@@ -175,13 +177,25 @@ export const artifact = internalMutation({
         await chargeOriginal(ctx, scope.organizationId, source, args.transferKey);
       return { source, kind: "nfe-proc" };
     }
+    const { found } = await cancellationOriginals(ctx, issuance);
+    const cancelProc = found.find(({ original }) => original._id === args.artifactId)?.original;
+    if (cancelProc) {
+      const source = await servedOriginal(ctx, cancelProc);
+      if (args.transferKey)
+        await chargeOriginal(ctx, scope.organizationId, source, args.transferKey);
+      return { source, kind: "cancel-proc" };
+    }
     const row = await currentRow(
       ctx,
       scope.organizationId,
       "nfeIssuanceArtifacts",
       args.artifactId,
     );
-    if (!row || row.nfeIssuanceId !== issuance._id || row.organizationId !== scope.organizationId)
+    if (!row || row.organizationId !== scope.organizationId) return deny("NOT_FOUND");
+    // The voiding's XML may name other projects' numbers: only the issuance's own voiding serves it.
+    const voidXml = row.kind === "void-request" || row.kind === "void-proc";
+    const own = voidXml ? await ownVoiding(ctx, issuance) : null;
+    if (voidXml ? !own || row.voidingId !== own._id : row.nfeIssuanceId !== issuance._id)
       return deny("NOT_FOUND");
     const source = { storageId: row.storageId, sha256: row.sha256, size: row.size };
     if (args.transferKey) await chargeOriginal(ctx, scope.organizationId, source, args.transferKey);
