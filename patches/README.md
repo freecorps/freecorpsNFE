@@ -100,7 +100,8 @@ de:
 
 `convex-helpers` fica fixado em versão exata (`0.1.139`) em `apps/console`,
 `platform` e no override da raiz
-([DEPENDENCIAS.md](../docs/DEPENDENCIAS.md#correções-de-segurança)). Ao atualizar, `bun run platform:check` confere os nomes e tipos, e
+([DEPENDENCIAS.md](../docs/DEPENDENCIAS.md#correções-de-segurança)). Ao
+atualizar, `bun run platform:check` confere os nomes e tipos, e
 `apps/console/src/lib/query-cache.test.tsx` confere o comportamento: desmontar o
 cache fecha as assinaturas ociosas e as mostradas sem timer pendente, e a
 mudança de membership, a revogação, a saída, a reconexão e a troca de

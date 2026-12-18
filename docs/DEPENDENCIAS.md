@@ -146,8 +146,10 @@ cópia, 0.1.128, que `@convex-dev/aggregate` fixa até a 0.4.1 e que fica na
 faixa do aviso de RLS corrigido na 0.1.132. O componente declara a dependência
 sem importá-la em `src` nem em `dist`, e o `@convex-dev/batch-worker` dele já
 resolvia a 0.1.139. Retire o override quando o `aggregate` declarar 0.1.139 ou
-mais novo; ao atualizar `convex-helpers`, troque a versão aqui junto da dos
-manifests ([patches/README.md](../patches/README.md)).
+mais novo. Ao atualizar `convex-helpers`, o override sobe junto com os
+manifests: ele vence o manifest e deixaria o lock na versão antiga sem erro
+(prova: `scripts/build/workspace-manifests.test.ts` › "override de pacote
+declarado num workspace usa a mesma versão do manifest").
 
 Fica um aviso conhecido: o Miniflare do Wrangler 4.152.0 fixa `undici`
 7.29.1, abaixo da 7.30.1 corrigida. Ele só atende ao simulador local do

@@ -18,7 +18,16 @@ const root = repoRoot;
 type Manifest = {
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
+  overrides?: Record<string, string>;
 };
+
+const workspaceFolders = [
+  ".",
+  "platform",
+  "apps/console",
+  "apps/docs",
+  ...readdirSync(join(root, "packages")).map((name) => `packages/${name}`),
+];
 
 const readManifest = (path: string): Manifest =>
   JSON.parse(readFileSync(join(root, path, "package.json"), "utf8")) as Manifest;
@@ -69,6 +78,20 @@ const platformRuntime = sourceFiles("platform").filter(
 describe("manifests dos workspaces", () => {
   it("a raiz não declara dependências de execução", () => {
     expect(readManifest(".").dependencies).toBeUndefined();
+  });
+
+  // O override vence o manifest: subir só o manifest deixaria o lock na versão
+  // antiga sem erro de instalação.
+  it("override de pacote declarado num workspace usa a mesma versão do manifest", () => {
+    const overrides = readManifest(".").overrides ?? {};
+    const divergent = workspaceFolders.flatMap((folder) => {
+      const manifest = readManifest(folder);
+      const declared = { ...manifest.dependencies, ...manifest.devDependencies };
+      return Object.entries(overrides)
+        .filter(([name, version]) => name in declared && declared[name] !== version)
+        .map(([name, version]) => `${folder}: ${name} ${declared[name]} ≠ override ${version}`);
+    });
+    expect(divergent).toEqual([]);
   });
 
   it("encontra o código de execução da plataforma", () => {
