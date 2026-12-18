@@ -81,6 +81,8 @@ export const retentionClass = {
   certificates: "closure",
   certificateHeads: "closure",
   nfseProfiles: "closure",
+  // Like the NFS-e profile: the issuer goes frozen into every NF-e snapshot.
+  nfeProfiles: "closure",
   issuanceGates: "closure",
   captureReleases: "closure",
   captureSupervision: "closure",
@@ -134,6 +136,11 @@ export const retentionClass = {
   issuanceArtifacts: "fiscal",
   issuanceEvents: "fiscal",
   issuanceSimulations: "fiscal",
+  nfeSequences: "fiscal",
+  nfeIssuances: "fiscal",
+  nfeIssuanceArtifacts: "fiscal",
+  nfeIssuanceEvents: "fiscal",
+  nfeIssuanceSimulations: "fiscal",
   // The ID map of a rehydrated organization (ADR 0009, §6) lives as long as its fiscal rows.
   coldArchiveIdMap: "fiscal",
 

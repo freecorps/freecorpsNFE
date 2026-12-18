@@ -261,6 +261,12 @@ export async function ensureCapacityReady(ctx: MutationCtx, organizationId: Id<"
       )
       .first(),
     ctx.db
+      .query("nfeIssuances")
+      .withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
+        q.eq("organizationId", organizationId),
+      )
+      .first(),
+    ctx.db
       .query("documentExports")
       .withIndex("by_organizationId_and_state", (q) => q.eq("organizationId", organizationId))
       .first(),

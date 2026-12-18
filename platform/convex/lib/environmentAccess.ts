@@ -62,6 +62,11 @@ const issuancePurposes: ReadonlySet<EnvironmentPurpose> = new Set<EnvironmentPur
   "observability",
 ]);
 
+const NFE_SCOPES: ReadonlySet<EnvironmentPurpose> = new Set<EnvironmentPurpose>([
+  "nfe:issue",
+  "nfe:cancel",
+]);
+
 /**
  * Whether this deployment serves `environment` for the company and purpose. The base environment
  * is always served (a demonstration company only in sandbox). A production deployment serves
@@ -82,6 +87,9 @@ export async function environmentServed(
   captureReleaseRow?: Doc<"captureReleases"> | null,
 ): Promise<boolean> {
   if (company.kind === "demonstration" && environment !== "sandbox") return false;
+  // The NF-e issuance has no production in any deployment yet (ADR 0016, §7): its own gate comes
+  // with its own ADR, never from the base environment or the NFS-e and capture releases.
+  if (NFE_SCOPES.has(purpose) && environment !== "sandbox") return false;
   const base = baseEnvironment();
   if (environment === base) return true;
   if (base === "production") return false;

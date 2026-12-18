@@ -482,6 +482,24 @@ export class FreecorpsClient {
     return this.binary(url, signal);
   }
   /**
+   * Preserved XML of an NF-e issuance (the signed NFe or the `nfeProc` with the protocol), by the
+   * artifact id listed in `nfeIssuance.artifacts`. Same rules as `downloadOriginal`: no automatic
+   * retry, access checked again before the bytes leave.
+   */
+  async downloadNfeIssuanceArtifact(
+    input: { issuanceId: string; artifactId: string; companyId: string },
+    signal?: AbortSignal,
+  ): Promise<Uint8Array> {
+    if (!input.issuanceId || !input.artifactId || !input.companyId)
+      throw new FreecorpsError(0, "INVALID_REQUEST", null);
+    const url = new URL(
+      `/v1/nfe-issuances/${encodeURIComponent(input.issuanceId)}/artifacts/${encodeURIComponent(input.artifactId)}`,
+      this.origin,
+    );
+    url.searchParams.set("companyId", input.companyId);
+    return this.binary(url, signal);
+  }
+  /**
    * Every item of a paginated list, following `nextCursor` page by page until the last one. The
    * input is the one of `call`; `query.cursor`, when given, is where it starts. Each page is one
    * `call`, with its validation, retries, timeout and `signal`. Works on every list of

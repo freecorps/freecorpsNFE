@@ -199,7 +199,7 @@ function sourceOf(version: Doc<"documentVersions">) {
   return (
     (
       JSON.parse(version.result!) as {
-        metadata?: { source?: "imported-xml" | "distribution-xml" };
+        metadata?: { source?: "imported-xml" | "distribution-xml" | "issued-xml" };
       }
     ).metadata?.source ?? "imported-xml"
   );

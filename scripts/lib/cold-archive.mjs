@@ -1156,7 +1156,7 @@ export async function compareCatalogWithPackage(entries, catalog) {
  * recovered in isolation and never reopens. The fence tables keep their IDs; the six document
  * tables count as database stock (`capacityCore`).
  */
-const FENCE_TABLES = new Set(["captureStreams", "dpsSequences"]);
+const FENCE_TABLES = new Set(["captureStreams", "dpsSequences", "nfeSequences"]);
 const TRACKED_TABLES = new Set([
   "fiscalDocuments",
   "documentArtifacts",
@@ -1228,6 +1228,7 @@ export const PACKAGE_STORAGE_FIELDS = {
   documentVersions: ["contentStorageId"],
   captureBatches: ["rawId"],
   issuanceArtifacts: ["storageId"],
+  nfeIssuanceArtifacts: ["storageId"],
 };
 async function packageRows(entries, table) {
   const path = entries.get(`${table}/documents.jsonl`);

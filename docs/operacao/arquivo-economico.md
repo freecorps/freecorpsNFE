@@ -55,12 +55,13 @@ vem desse executor; uma conta do console, mesmo owner, não a concede.
 
 ## O que sai do quente
 
-O pacote inclui as 25 tabelas da classe `fiscal`, com seus IDs e
+O pacote inclui as 30 tabelas da classe `fiscal`, com seus IDs e
 `_creationTime`, e os arquivos referenciados por `importFiles`,
-`documentArtifacts`, `captureBatches` e `issuanceArtifacts`. Inclui NF-e 55,
+`documentArtifacts`, `captureBatches`, `issuanceArtifacts` e
+`nfeIssuanceArtifacts`. Inclui NF-e 55,
 NFS-e ABRASF, emissão, cancelamento, operações, versões, itens, eventos e
 originais de lotes. Um teste compara a lista com a classificação de retenção.
-Duas dessas tabelas entram no pacote mas não saem do quente: a
+Três dessas tabelas entram no pacote mas não saem do quente: a
 [cerca de numeração e captura](#a-cerca-de-numeração-e-captura).
 
 O catálogo `coldArchiveEntries` mantém uma entrada por registro ou arquivo,
@@ -119,10 +120,10 @@ demonstra economia de banco, mesmo no caso de recuperação isolada.
 
 ### A cerca de numeração e captura
 
-As linhas de `dpsSequences` e `captureStreams` da organização são a cerca
+As linhas de `dpsSequences`, `nfeSequences` e `captureStreams` da organização são a cerca
 mínima da [ADR 0009, §3](../adr/0009-custodia-fria-de-organizacoes-abertas.md#3-estado-arquivado-e-recusa-de-admissões)
 (`ARCHIVE_FENCE_TABLES`, em `lib/coldArchiveCore.ts`). Elas impedem reusar
-um número de DPS ou recomeçar a captura do zero enquanto a organização está
+um número de DPS ou de NF-e ou recomeçar a captura do zero enquanto a organização está
 arquivada. São poucas: até mil streams, pelo limite do congelamento.
 
 - **No pacote.** Cada linha da cerca tem entrada no catálogo com hash, conta
@@ -209,7 +210,7 @@ usa estas peças:
   (`lib/coldArchiveReferences.ts`) percorre os validators do schema e lista
   todo campo `v.id` que aponta para uma tabela de `ARCHIVE_TABLES` ou para
   `_storage`, em qualquer tabela e profundidade (objetos, arrays, records,
-  uniões e opcionais). `ARCHIVE_ID_REFERENCES` classifica cada um: 51
+  uniões e opcionais). `ARCHIVE_ID_REFERENCES` classifica cada um: 58
   reescritos para o ID novo, 11 mantidos (as referências à cerca, os arquivos
   que nunca entram no pacote: partes de exportação, referência pública e
   e-mail de privacidade; e `registryCache.pendingOperationId`, que só vale
@@ -879,7 +880,7 @@ originais daquela organização:
   (`originId`, `originCreationTime`). O recibo conta essas linhas em
   `rehydratedRows`. O mapa de IDs não vai ao destino: os IDs intermediários
   resolvem na origem, pelo mapa quente e pelas rotas REST.
-- **Cerca** (`dpsSequences`, `captureStreams`): vai como a varredura a leu,
+- **Cerca** (`dpsSequences`, `nfeSequences`, `captureStreams`): vai como a varredura a leu,
   não como está agora na origem.
 - **Linha fiscal gravada em custódia depois da varredura**, como a
   `captureAudit` da retirada da liberação: não está no pacote e continua

@@ -190,6 +190,18 @@ export async function seed(f: Fixture, membershipId: Id<"memberships">) {
       createdAt: now,
       updatedAt: now,
     });
+    await ctx.db.insert("nfeProfiles", {
+      organizationId,
+      companyId,
+      stateRegistration: "ISENTO",
+      taxRegime: "3",
+      series: "1",
+      cityCode: "3550308",
+      version: 1,
+      updatedBy: "synthetic-closure",
+      createdAt: now,
+      updatedAt: now,
+    });
     await ctx.db.insert("issuanceGates", {
       organizationId,
       companyId,
@@ -437,6 +449,62 @@ export async function seedGuarded(f: Fixture, environment: "sandbox" | "producti
       lag: 0,
       cancelled: true,
       eventPosts: 1,
+    });
+    // NF-e 55 issuance (ADR 0016): a fictitious access key with a valid check digit.
+    const accessKey = "35261211222333000181550010000000011000000018";
+    await ctx.db.insert("nfeSequences", {
+      organizationId,
+      companyId,
+      environment,
+      series: "1",
+      last: 1,
+      updatedAt: now,
+    });
+    const nfeIssuanceId = await ctx.db.insert("nfeIssuances", {
+      ...scope,
+      operationId: operation._id,
+      state: "authorized",
+      transport: "simulated",
+      series: "1",
+      number: 1,
+      snapshot: "{}",
+      snapshotSha256: "synthetic",
+      summary: {
+        issuedAt: "2026-12-10T09:00:00-03:00",
+        recipientCnpj: "11222333000181",
+        recipientName: "DESTINATARIO SINTETICO",
+        invoiceAmount: "100.00",
+      },
+      submissions: 1,
+      accessKey,
+      documentArtifactId: artifactId,
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await ctx.db.insert("nfeIssuanceArtifacts", {
+      organizationId,
+      nfeIssuanceId,
+      kind: "nfe",
+      storageId: await blob(),
+      sha256: "synthetic",
+      size: 36,
+      createdAt: now,
+    });
+    await ctx.db.insert("nfeIssuanceEvents", {
+      organizationId,
+      nfeIssuanceId,
+      kind: "accepted",
+      operationId: operation._id,
+      createdAt: now,
+    });
+    await ctx.db.insert("nfeIssuanceSimulations", {
+      organizationId,
+      companyId,
+      environment,
+      accessKey,
+      posts: 1,
+      lag: 0,
     });
     // An ID map entry of a past rehydration (ADR 0009, §6). Its run is gone, so the closure still
     // reads as never archived: the map follows the fiscal class, not the run.

@@ -54,6 +54,9 @@ const labels: Record<WebhookEventType, string> = {
   "issuance.rejected": "NFS-e rejeitada",
   "issuance.cancelled": "NFS-e cancelada",
   "issuance.cancellation_rejected": "Cancelamento de NFS-e rejeitado",
+  "nfe_issuance.authorized": "NF-e autorizada",
+  "nfe_issuance.rejected": "NF-e rejeitada",
+  "nfe_issuance.denied": "NF-e denegada",
 };
 const states: Record<Delivery["state"], [Tone, string]> = {
   queued: ["info", "Na fila"],

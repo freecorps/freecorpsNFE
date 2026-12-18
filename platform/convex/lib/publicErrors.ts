@@ -83,6 +83,25 @@ const messages: Record<string, string> = {
   ISSUANCE_NOT_CANCELLABLE: "Só uma NFS-e autorizada pode ser cancelada.",
   ISSUANCE_TRANSPORT_CHANGED:
     "O cancelamento precisa sair pelo mesmo transporte que autorizou a nota.",
+  NFE_ISSUANCE_PRODUCTION_UNAVAILABLE:
+    "A emissão de NF-e só existe no sandbox, com autorizador simulado e sem validade fiscal.",
+  NFE_PROFILE_REQUIRED: "Cadastre o perfil NF-e da empresa antes de emitir.",
+  NFE_PROFILE_INVALID: "O perfil NF-e da empresa não confere com o cadastro; revise-o.",
+  NFE_NUMBER_EXHAUSTED: "A numeração da série NF-e se esgotou.",
+  NFE_ISSUE_FIELD_INVALID: "Campo do pedido de NF-e inválido.",
+  NFE_ISSUE_TEXT_INVALID: "Texto do pedido de NF-e com caractere ou tamanho não aceito.",
+  NFE_ISSUE_VALUE_INVALID: "Valor decimal do pedido de NF-e inválido.",
+  NFE_ISSUE_CNPJ_INVALID: "CNPJ inválido no pedido de NF-e.",
+  NFE_ISSUE_STATE_INVALID: "UF inválida no pedido de NF-e.",
+  NFE_ISSUE_CITY_STATE_MISMATCH: "O município não pertence à UF informada.",
+  NFE_ISSUE_GTIN_INVALID: "GTIN inválido.",
+  NFE_ISSUE_OPERATION_UNSUPPORTED: "Operação de NF-e fora do recorte aceito nesta versão.",
+  NFE_ISSUE_GROUP_UNSUPPORTED: "Grupo tributário fora do recorte aceito nesta versão.",
+  NFE_ISSUE_ITEM_TOTAL_MISMATCH:
+    "O valor bruto do item não confere com quantidade × valor unitário.",
+  NFE_ISSUE_TAX_AMOUNT_MISMATCH: "O valor do tributo não confere com base × alíquota.",
+  NFE_ISSUE_TOTAL_MISMATCH: "Os totais não conferem com a soma dos itens.",
+  NFE_ISSUE_PAYMENT_MISMATCH: "Os pagamentos não somam o valor da nota.",
   METHOD_NOT_ALLOWED: "Método HTTP não suportado pela API.",
 };
 
@@ -94,7 +113,8 @@ const reasonMessages: Record<PublicErrorReason, (field: string | undefined) => s
   MALFORMED_JSON: () => "O corpo não é JSON válido em UTF-8.",
   UNSUPPORTED_MEDIA_TYPE: () => "Envie o corpo como JSON, com Content-Type: application/json.",
   BODY_REQUIRED: () => "O corpo do pedido é obrigatório nesta rota.",
-  BODY_TOO_LARGE: () => "O corpo JSON passa do limite de 16 KiB.",
+  BODY_TOO_LARGE: () =>
+    "O corpo JSON passa do limite da rota: 16 KiB, ou 256 KiB na emissão de NF-e.",
   URL_TOO_LONG: () => "O endereço do pedido passa do limite de 8.192 caracteres.",
   IDEMPOTENCY_KEY_REQUIRED: () => "Informe o cabeçalho Idempotency-Key nesta escrita.",
   IDEMPOTENCY_KEY_INVALID: () =>

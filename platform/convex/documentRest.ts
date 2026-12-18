@@ -125,7 +125,10 @@ async function readDocument(
       source = params.get("source");
     if (
       (status !== null && !fiscalStatuses.includes(status as FiscalStatus)) ||
-      (source !== null && source !== "imported-xml" && source !== "distribution-xml")
+      (source !== null &&
+        source !== "imported-xml" &&
+        source !== "distribution-xml" &&
+        source !== "issued-xml")
     )
       return deny("INVALID_REQUEST");
     return JSON.stringify(

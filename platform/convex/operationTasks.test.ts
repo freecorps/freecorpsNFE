@@ -73,6 +73,8 @@ const storedNames: Record<string, Role> = {
   "issuanceWorker:issue": "effect",
   "issuanceWorker:reconcileCancel": "effect",
   "issuanceWorker:reconcileIssue": "effect",
+  "nfeIssuanceProcessing:checkpointIssue": "checkpoint",
+  "nfeIssuanceWorker:issue": "effect",
   "refusalReprocess:execute": "effect",
   "registryWorker:execute": "effect",
   "registryWorker:reconcile": "effect",
@@ -92,6 +94,7 @@ const knownTasks = [
   "documents.issue",
   "documents.reprocess",
   "documents.reprocess_refusals",
+  "nfe.issue",
   "registry.lookup",
 ];
 

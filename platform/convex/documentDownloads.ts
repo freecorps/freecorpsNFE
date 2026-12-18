@@ -61,7 +61,11 @@ export async function artifactAccess(
     )
       return deny("NOT_FOUND");
     await loadScopedDocument(ctx, scope, artifact.documentId);
-  } else if (artifact.source !== "distribution-xml" || !artifact.processingOperationId)
+  } else if (
+    (artifact.source !== "distribution-xml" && artifact.source !== "issued-xml") ||
+    !artifact.processingOperationId
+  )
+    // A captured or issued original exists once its processing was admitted.
     return deny("NOT_FOUND");
   return artifact;
 }

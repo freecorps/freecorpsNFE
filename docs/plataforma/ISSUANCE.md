@@ -355,7 +355,7 @@ cancelamento compara a chave de idempotência pelo ID como foi enviado.
 No SDK, as operações são `client.issuances.create`, `list`, `get`,
 `getReadiness` e `cancel` (ou `createIssuance`, `listIssuances`, `getIssuance`,
 `getIssuanceReadiness` e `cancelIssuance` por `client.call`; `getReadiness`
-está no SDK 0.3.1, ainda não publicado), e
+está no SDK 0.4.0, ainda não publicado), e
 `client.issuances.downloadArtifact` para o XML e o PDF do DANFSe (`danfse`, `filename="danfse.pdf"`) ([SDK.md](../v1.0/SDK.md#emissão-nfs-e-em-sandbox),
 [exemplo](../../examples/nfse-issuance.ts)).
 

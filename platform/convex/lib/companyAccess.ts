@@ -247,6 +247,20 @@ export async function companyHistory(ctx: QueryCtx, company: Doc<"companies">) {
       .withIndex("by_companyId_and_environment_and_dpsId", (q) => q.eq("companyId", companyId))
       .first(),
     ctx.db
+      .query("nfeIssuances")
+      .withIndex("by_companyId_and_environment_and_series_and_number", (q) =>
+        q.eq("companyId", companyId),
+      )
+      .first(),
+    ctx.db
+      .query("nfeSequences")
+      .withIndex("by_companyId_and_environment_and_series", (q) => q.eq("companyId", companyId))
+      .first(),
+    ctx.db
+      .query("nfeIssuanceSimulations")
+      .withIndex("by_companyId_and_environment_and_accessKey", (q) => q.eq("companyId", companyId))
+      .first(),
+    ctx.db
       .query("issuanceGateEvents")
       .withIndex("by_companyId_and_version", (q) => q.eq("companyId", companyId))
       .first(),

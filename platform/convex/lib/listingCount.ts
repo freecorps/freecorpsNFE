@@ -53,7 +53,7 @@ export const LISTING_FILTER_KEYS = [
   "denied",
   "conflict",
 ].flatMap((status) =>
-  ["*", "imported-xml", "distribution-xml"].map((source) => `${status}:${source}`),
+  ["*", "imported-xml", "distribution-xml", "issued-xml"].map((source) => `${status}:${source}`),
 );
 
 export function listingNamespace(

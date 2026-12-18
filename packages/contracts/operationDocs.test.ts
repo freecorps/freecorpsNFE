@@ -20,7 +20,7 @@ describe("exemplos das operações (#661)", () => {
   it("documenta exatamente as operações do contrato", () => {
     expect(sorted(Object.keys(operationDocs))).toEqual(sorted(routeNames));
     expect(sorted(Object.keys(transferDocs))).toEqual(sorted(transferIds));
-    expect(routeNames.length + transferIds.length).toBe(63);
+    expect(routeNames.length + transferIds.length).toBe(67);
   });
 
   it("cada exemplo de rota é aceito pelo validator do pedido e da resposta", () => {

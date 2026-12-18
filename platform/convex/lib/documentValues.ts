@@ -327,7 +327,11 @@ export const documentSummary = v.object({
   issuer: textOrNull,
   total: textOrNull,
   completeness: v.union(v.literal("full-xml"), v.literal("summary"), v.literal("event-only")),
-  source: v.union(v.literal("imported-xml"), v.literal("distribution-xml")),
+  source: v.union(
+    v.literal("imported-xml"),
+    v.literal("distribution-xml"),
+    v.literal("issued-xml"),
+  ),
   fiscalStatus,
   projectionState,
   versionId: v.string(),
@@ -358,7 +362,11 @@ export const versionInfo = v.object({
   operationId: v.string(),
   artifactId: v.string(),
   sha256: v.string(),
-  source: v.union(v.literal("imported-xml"), v.literal("distribution-xml")),
+  source: v.union(
+    v.literal("imported-xml"),
+    v.literal("distribution-xml"),
+    v.literal("issued-xml"),
+  ),
   importedAt: v.number(),
   publishedAt: v.number(),
   parserVersion: v.string(),
@@ -381,7 +389,9 @@ export const documentDetail = v.object({
 });
 export const filters = {
   status: v.optional(fiscalStatus),
-  source: v.optional(v.union(v.literal("imported-xml"), v.literal("distribution-xml"))),
+  source: v.optional(
+    v.union(v.literal("imported-xml"), v.literal("distribution-xml"), v.literal("issued-xml")),
+  ),
   from: v.optional(v.number()),
   to: v.optional(v.number()),
   key: v.optional(v.string()),

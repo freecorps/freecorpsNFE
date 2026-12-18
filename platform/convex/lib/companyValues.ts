@@ -37,5 +37,8 @@ export const companyAuditAction = v.union(
   v.literal("company.nfse_profile_created"),
   v.literal("company.nfse_profile_updated"),
   v.literal("company.nfse_dps_start_set"),
+  v.literal("company.nfe_profile_created"),
+  v.literal("company.nfe_profile_updated"),
+  v.literal("company.nfe_start_set"),
 );
 export const onboardingMode = v.union(v.literal("manual"), v.literal("demonstration"));

@@ -15,7 +15,7 @@
 // - Um nome de campo que exista na query e no body da mesma rota, um método vazio ou repetido
 //   no recurso param a geração: a saída é mudar o contrato, não escolher um lado em silêncio.
 // - Transferências binárias entram só onde o cliente já tem o método (`downloadOriginal`,
-//   `downloadDanfe`, `downloadIssuanceArtifact`); as de ticket ficam fora (`skippedTransfers`).
+//   `downloadDanfe`, `downloadIssuanceArtifact`, `downloadNfeIssuanceArtifact`); as de ticket ficam fora (`skippedTransfers`).
 // - Paginação: cada lista com cursor entra em `paginatedRoutes` com o formato que a resposta tem
 //   (`listFormat`), e `client.paginate` segue o cursor por ele. Uma lista paginada sem `cursor` na
 //   query também para a geração.
@@ -107,7 +107,12 @@ export function paginatedRoutes(document) {
 }
 
 /** Transfers the client implements by hand; the resource method delegates to it. */
-const binaryDownloads = new Set(["downloadOriginal", "downloadDanfe", "downloadIssuanceArtifact"]);
+const binaryDownloads = new Set([
+  "downloadOriginal",
+  "downloadDanfe",
+  "downloadIssuanceArtifact",
+  "downloadNfeIssuanceArtifact",
+]);
 /** Ticket transfers keep their own client method (`upload`) or have none: no resource method. */
 export const skippedTransfers = new Set(["uploadImport", "downloadExportPart"]);
 

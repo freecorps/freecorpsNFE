@@ -247,6 +247,12 @@ async function operatorClosureRefusal(ctx: MutationCtx, organizationId: Id<"orga
         )
         .first(),
       ctx.db
+        .query("nfeIssuances")
+        .withIndex("by_companyId_and_environment_and_series_and_number", (q) =>
+          q.eq("companyId", companyId).eq("environment", "production"),
+        )
+        .first(),
+      ctx.db
         .query("captureStreams")
         .withIndex("by_companyId_environment", (q) =>
           q.eq("companyId", companyId).eq("environment", "production"),
@@ -600,6 +606,15 @@ async function purgeBatch(ctx: MutationCtx, organizationId: Id<"organizations">,
                   .withIndex("by_companyId", (q) => q.eq("companyId", company._id))
                   .take(n),
               del("nfseProfiles"),
+            ),
+          () =>
+            drain<"nfeProfiles">(
+              (n) =>
+                ctx.db
+                  .query("nfeProfiles")
+                  .withIndex("by_companyId", (q) => q.eq("companyId", company._id))
+                  .take(n),
+              del("nfeProfiles"),
             ),
           () =>
             drain<"issuanceGates">(

@@ -102,7 +102,7 @@ snapshot; uma coleta de órfãos repetida (`cold-archive.mjs orphans`) não apag
 arquivo que alguma tabela guarda.
 
 O deployment restaurado traz o run, o mapa de IDs (`coldArchiveIdMap`) e a
-cerca (`dpsSequences`, `captureStreams`) como estavam no snapshot. O pacote e
+cerca (`dpsSequences`, `nfeSequences`, `captureStreams`) como estavam no snapshot. O pacote e
 o catálogo no R2 não fazem parte do snapshot; o lock os conserva. Conforme o
 estado do run no snapshot:
 

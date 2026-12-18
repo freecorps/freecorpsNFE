@@ -48,7 +48,7 @@ const companies = await client.companies.list({ limit: 20 });
 
 Cada recurso da API é uma propriedade do cliente, com um método por operação,
 desde a 0.2.0. A 0.3.0, publicada no npm em 12/12/2026, traz o contrato 9.0.0
-e lê respostas com campos que ela ainda não conhece. A 0.3.1, ainda não publicada,
+e lê respostas com campos que ela ainda não conhece. A 0.4.0, ainda não publicada,
 acrescenta `client.webhooks.deleteEndpoint` e `client.issuances.getReadiness`. `client.call("listCompanies", …)`
 continua como a forma de baixo nível. O SDK requer Node 22 ou 24. O [guia do SDK](docs/v1.0/SDK.md) cobre retentativas,
 idempotência e verificação de webhooks; o contrato completo está no

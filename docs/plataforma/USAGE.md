@@ -23,7 +23,7 @@ e cobrada no ambiente em que aconteceu, `sandbox` ou `production`
 | Bytes      | Bytes de originais confirmados e lotes brutos/envelopes persistidos na captura. Não inclui índices, itens, PFX ou todo o estoque histórico. | Bytes recebidos por mês      |
 | Webhook    | Uma entrega admitida por evento e destino. Retry e reenvio da mesma entrega não somam. Admissão não significa recebimento confirmado.       | Entregas por mês             |
 | Tentativa  | Claim de operação, retomada ou tentativa de webhook.                                                                                        | Informativo                  |
-| Emissão    | Uma NFS-e autorizada pela plataforma (`issuances`), contada no checkpoint da autorização; reconciliação e repetição não somam.              | Informativo, só medida       |
+| Emissão    | Uma NFS-e ou NF-e autorizada pela plataforma, contada no checkpoint da autorização; reconciliação e repetição não somam.                    | Informativo, só medida       |
 
 O período é o período de cota do plano no instante da reserva. Uma reserva
 de setembro concluída em outubro continua em setembro. Os inteiros
@@ -177,7 +177,11 @@ atribuí-lo a um Personalizado, que passa a seguir a mesma regra.
   uma NF-e. Um documento
   emitido pela plataforma (`issuances`) não conta na emissão; conta só se o
   mesmo XML for importado depois e o documento for publicado ali pela
-  primeira vez, coerente com "somando importação e captura".
+  primeira vez, coerente com "somando importação e captura". A NF-e 55
+  emitida no sandbox (#593) é diferente: o `nfeProc` autorizado passa pelo
+  processamento da importação e publica o documento, que conta 1 nota pela
+  chave, além da unidade de emissão; importar o mesmo `nfeProc` depois volta
+  ao mesmo documento e não soma.
 - **Quando conta.** Na publicação da primeira versão do documento, no mês UTC
   dessa publicação. A contagem é só medida: nunca recusa, então uma consulta ou
   importação já admitida entra inteira, mesmo que passe de 100.

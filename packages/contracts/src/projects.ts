@@ -7,6 +7,8 @@ export const integrationScopes = [
   "documents:import",
   "documents:issue",
   "documents:cancel",
+  "nfe:issue",
+  "nfe:cancel",
   "connections:read",
   "connections:write",
   "certificates:read",

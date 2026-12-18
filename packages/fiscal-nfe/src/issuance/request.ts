@@ -16,7 +16,7 @@ import {
   quantize,
   type ExactDecimal,
 } from "@freecorps/fiscal-core";
-import { fail, LIMITS } from "../xml.js";
+import { fail, LIMITS } from "../errors.js";
 
 export interface NfeAddress {
   street: string;

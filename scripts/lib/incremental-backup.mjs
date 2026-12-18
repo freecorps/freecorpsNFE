@@ -20,6 +20,7 @@ export const STORAGE_FIELDS = {
   documentVersions: "contentStorageId",
   captureBatches: "rawId",
   issuanceArtifacts: "storageId",
+  nfeIssuanceArtifacts: "storageId",
   referenceVersions: "storageId",
   exportParts: "storageId",
   documentDanfes: "storageId",

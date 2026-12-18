@@ -409,7 +409,7 @@ projeto. Depois de uma rejeição do fisco, "Tentar novamente" usa
 
 Se o sistema envia `POST /v1/issuances` para uma cobrança do Stripe, use desde
 a primeira tentativa o mesmo projeto, empresa, ambiente e `Idempotency-Key`
-da conexão. O SDK 0.3.1, ainda não publicado, oferece `stripeIssuanceKey(id)`.
+da conexão. O SDK 0.4.0, ainda não publicado, oferece `stripeIssuanceKey(id)`.
 Na REST, monte a chave diretamente.
 
 Use o ID do objeto que dispara a emissão na modalidade escolhida. A função

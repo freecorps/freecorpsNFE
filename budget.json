@@ -10,7 +10,7 @@
       "assets/rolldown-runtime.js": 685,
       "assets/landing.css": 9300,
       "assets/landing-below.css": 28591,
-      "total": 942357
+      "total": 953271
     }
   },
   "benchmarks": {
@@ -70,7 +70,7 @@
       "transactionsTouchingTotals": 6,
       "totalsWrites": 130,
       "noteBookkeepingTransactions": 2,
-      "sliceRanges": 483,
+      "sliceRanges": 515,
       "sliceReads": 355
     },
     "consoleSubscriptions": {

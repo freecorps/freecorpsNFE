@@ -63,8 +63,8 @@ O cliente também tem `upload`, para enviar os bytes de uma importação. Os dow
 
 ## Fluxos prontos [#fluxos]
 
-<Callout title="A partir da 0.3.1, ainda não publicada">
-  Estes quatro métodos chegam na 0.3.1. Com a 0.3.0, faça o mesmo chamada a chamada, como no
+<Callout title="A partir da 0.4.0, ainda não publicada">
+  Estes quatro métodos chegam na 0.4.0. Com a 0.3.0, faça o mesmo chamada a chamada, como no
   `quickstart.ts` dos [exemplos](#exemplos).
 </Callout>
 
@@ -109,7 +109,7 @@ for await (const { part, bytes } of client.downloadExport(exportId)) {
 
 ## Erros, timeout e retentativas [#erros]
 
-Falhas da API viram `FreecorpsError`, com `status`, `code`, `requestId` e `retryable`, a mensagem da API em `detail` (repetida em `message`) e, quando a API diz qual verificação recusou o pedido, a causa em `reason`, com o campo em `field` ([causas](/docs/contrato#erros)). Erros de validação da emissão trazem também `field` e, quando falta algo no perfil, `missing`. `nextAllowedAt` traz, em epoch ms, o instante a partir do qual a chamada recusada pode ser feita de novo, quando a API informa; nos outros casos, é `null`. Desde a 0.3.1, `retryAfterMs` traz em milissegundos o `Retry-After` da resposta, como o de um `RATE_LIMITED`, ou `null`.
+Falhas da API viram `FreecorpsError`, com `status`, `code`, `requestId` e `retryable`, a mensagem da API em `detail` (repetida em `message`) e, quando a API diz qual verificação recusou o pedido, a causa em `reason`, com o campo em `field` ([causas](/docs/contrato#erros)). Erros de validação da emissão trazem também `field` e, quando falta algo no perfil, `missing`. `nextAllowedAt` traz, em epoch ms, o instante a partir do qual a chamada recusada pode ser feita de novo, quando a API informa; nos outros casos, é `null`. Desde a 0.4.0, `retryAfterMs` traz em milissegundos o `Retry-After` da resposta, como o de um `RATE_LIMITED`, ou `null`.
 
 `retryable` indica se o SDK pode repetir a chamada sozinho com segurança, e não copia o campo da resposta. Por isso, `SOURCE_COOLDOWN` (409), recebido ao retomar uma [captura NF-e](/docs/captura-nfe#codigos) bloqueada pela Receita antes da hora, chega com `retryable` falso, embora a API mande `retryable: true`. Nesse caso, espere até `nextAllowedAt` e repita a retomada.
 
@@ -150,7 +150,7 @@ O SDK confere cada resposta contra os schemas da versão do contrato com que foi
 
 A 0.2.0 não tem essa tolerância: qualquer campo novo faz a resposta falhar.
 
-A versão atual é a <ContractVersion />, embutida na 0.3.0. A 0.3.1, ainda não publicada, acrescenta `client.webhooks.deleteEndpoint`, da [exclusão de destino](/docs/webhooks#api), e `client.issuances.getReadiness`, da [prontidão da emissão](/docs/emitir-nfse#prontidao), e os [fluxos prontos](#fluxos); com a 0.3.0, essas duas rotas se chamam pela API REST. Atualize se o seu sistema ainda usa a 0.2.0, que embute a 8.0.0 e, contra a API atual, recusa com `INVALID_RESPONSE`:
+A versão atual é a <ContractVersion />, embutida na 0.3.0. A 0.4.0, ainda não publicada, acrescenta `client.webhooks.deleteEndpoint`, da [exclusão de destino](/docs/webhooks#api), e `client.issuances.getReadiness`, da [prontidão da emissão](/docs/emitir-nfse#prontidao), e os [fluxos prontos](#fluxos); com a 0.3.0, essas duas rotas se chamam pela API REST. Atualize se o seu sistema ainda usa a 0.2.0, que embute a 8.0.0 e, contra a API atual, recusa com `INVALID_RESPONSE`:
 
 - `capabilities.get`, sempre, porque a resposta traz a versão do contrato;
 - `documents.get`, `documents.json` e as versões de toda NF-e, que ganharam as informações de pagamento (`payment`, `null` nas versões processadas antes delas);

@@ -8,7 +8,7 @@ export const NORMALIZER_VERSION = "nfe-normalizer/1";
 export const RULE_VERSION = "nfe-status/2";
 export const RULE_VERSIONS = ["nfe-status/1", "nfe-status/2"] as const;
 export type FiscalRuleVersion = (typeof RULE_VERSIONS)[number];
-export type Source = "imported-xml" | "distribution-xml" | "synthetic";
+export type Source = "imported-xml" | "distribution-xml" | "issued-xml" | "synthetic";
 export interface Metadata {
   model: "55" | "65" | null;
   source: Source;

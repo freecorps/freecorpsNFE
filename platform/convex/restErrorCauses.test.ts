@@ -79,7 +79,7 @@ const cases: Case[] = [
     status: 400,
     code: "INVALID_REQUEST",
     reason: "BODY_TOO_LARGE",
-    message: "O corpo JSON passa do limite de 16 KiB.",
+    message: "O corpo JSON passa do limite da rota: 16 KiB, ou 256 KiB na emissão de NF-e.",
   },
   {
     name: "Idempotency-Key ausente",

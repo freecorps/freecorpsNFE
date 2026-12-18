@@ -58,6 +58,16 @@ projeto responsável. Assinatura exige `connections:read`, além de
 `webhooks:manage`. Está disponível no painel e no contrato/SDK; não contém
 CNPJ, XML, motivo fiscal livre ou informações de outro titular.
 
+Eventos da [emissão NF-e](NFE-ISSUANCE.md#emissão-no-sandbox), com recurso
+`nfe_issuance` (consulte `GET /v1/nfe-issuances/{id}`), restritos ao projeto
+que pediu a emissão e com chave lógica por emissão e tipo:
+
+| Evento                    | Momento de criação                                                               | Assinatura exige |
+| ------------------------- | -------------------------------------------------------------------------------- | ---------------- |
+| `nfe_issuance.authorized` | Checkpoint que grava a emissão como `authorized`, com o `nfeProc` preservado     | `nfe:issue`      |
+| `nfe_issuance.rejected`   | Rejeição definitiva gravada (`rejected`), do autorizador ou local após a reserva | `nfe:issue`      |
+| `nfe_issuance.denied`     | Checkpoint que grava a denegação (`denied`), com o `nfeProc` denegado            | `nfe:issue`      |
+
 `connection.release_withdrawn` (contrato 6.0.0, #422) é o último evento de
 uma captura em `production` no site: sai quando a liberação fiscal da empresa
 que estava valendo é retirada, no console ou pela emergência da Freecorps,

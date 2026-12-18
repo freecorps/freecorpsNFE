@@ -17,17 +17,18 @@ A URL do destino é HTTPS, na porta 443, sem query, sem credenciais e com um nom
 
 Cada destino assina os eventos que escolher. Cada evento exige um escopo na concessão do projeto.
 
-| Evento                                                  | Quando                                              | Escopo             |
-| ------------------------------------------------------- | --------------------------------------------------- | ------------------ |
-| `document.received`                                     | Primeira versão publicada de um documento           | `documents:read`   |
-| `document.updated`                                      | Mudança no resultado público ou na situação fiscal  | `documents:read`   |
-| `document.event_received`                               | Primeiro evento fiscal recebido para o documento    | `documents:read`   |
-| `import.completed`                                      | Todos os arquivos de uma reserva terminaram         | `documents:import` |
-| `issuance.authorized` e `issuance.rejected`             | A emissão NFS-e foi autorizada ou rejeitada         | `documents:issue`  |
-| `issuance.cancelled` e `issuance.cancellation_rejected` | O cancelamento foi registrado ou rejeitado          | `documents:cancel` |
-| `connection.attention_required`                         | A captura de NF-e precisa de atenção                | `connections:read` |
-| `connection.release_withdrawn`                          | A captura fiscal da empresa foi retirada            | `connections:read` |
-| `connection.history_limited`                            | O Proprietário aceitou a perda de um trecho da fila | `connections:read` |
+| Evento                                                                     | Quando                                                                               | Escopo             |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------ |
+| `document.received`                                                        | Primeira versão publicada de um documento                                            | `documents:read`   |
+| `document.updated`                                                         | Mudança no resultado público ou na situação fiscal                                   | `documents:read`   |
+| `document.event_received`                                                  | Primeiro evento fiscal recebido para o documento                                     | `documents:read`   |
+| `import.completed`                                                         | Todos os arquivos de uma reserva terminaram                                          | `documents:import` |
+| `issuance.authorized` e `issuance.rejected`                                | A emissão NFS-e foi autorizada ou rejeitada                                          | `documents:issue`  |
+| `issuance.cancelled` e `issuance.cancellation_rejected`                    | O cancelamento foi registrado ou rejeitado                                           | `documents:cancel` |
+| `nfe_issuance.authorized`, `nfe_issuance.rejected` e `nfe_issuance.denied` | O pedido de nota modelo 55 do sandbox simulado foi autorizado, rejeitado ou denegado | `nfe:issue`        |
+| `connection.attention_required`                                            | A captura de NF-e precisa de atenção                                                 | `connections:read` |
+| `connection.release_withdrawn`                                             | A captura fiscal da empresa foi retirada                                             | `connections:read` |
+| `connection.history_limited`                                               | O Proprietário aceitou a perda de um trecho da fila                                  | `connections:read` |
 
 `connection.release_withdrawn` é o último evento de uma captura em Produção: sai quando a liberação fiscal da empresa é retirada, por ela no painel ou pela Freecorps, e chega mesmo depois da retirada, que encerra os outros eventos de Produção. A captura fica pausada; os documentos já capturados continuam disponíveis para leitura.
 
@@ -246,7 +247,7 @@ As outras operações:
 
 - <Op id="retryWebhookDelivery" /> reenvia uma entrega com `canRetry: true`, num destino ativo. O corpo leva o `generation` lido na lista, como `{"expectedGeneration": 2}`, e a `Idempotency-Key` segue o mesmo formato do teste. Cada entrega aceita até três reenvios.
 - <Op id="editWebhookEndpoint" /> altera nome, URL, eventos e `active`, com o `version` lido em `expectedVersion`. Envie todos os campos: `{"name": …, "url": …, "events": […], "active": false, "expectedVersion": 1}` desativa o destino.
-- <Op id="deleteWebhookEndpoint" /> exclui o destino, com `{"expectedVersion": 1}`. Ele para de receber eventos, nenhuma entrega pendente sai depois da exclusão e o segredo é apagado. O destino some da lista e a leitura dele responde `NOT_FOUND`, mas as entregas continuam em <Op id="listWebhookDeliveries" />. Repetir a exclusão devolve o mesmo destino excluído, sem erro. No SDK, o método `client.webhooks.deleteEndpoint` chega na 0.3.1, ainda não publicada; com a 0.3.0, chame a rota.
+- <Op id="deleteWebhookEndpoint" /> exclui o destino, com `{"expectedVersion": 1}`. Ele para de receber eventos, nenhuma entrega pendente sai depois da exclusão e o segredo é apagado. O destino some da lista e a leitura dele responde `NOT_FOUND`, mas as entregas continuam em <Op id="listWebhookDeliveries" />. Repetir a exclusão devolve o mesmo destino excluído, sem erro. No SDK, o método `client.webhooks.deleteEndpoint` chega na 0.4.0, ainda não publicada; com a 0.3.0, chame a rota.
 - <Op id="rotateWebhookSecret" /> gera um segredo novo, com `{"expectedVersion": 1, "overlapMs": 3600000}`. Durante `overlapMs`, até 24 horas, as entregas trazem as duas assinaturas, e `previousUntil` diz quando o segredo anterior deixa de valer. A rota não usa `Idempotency-Key`, e o segredo novo só aparece na resposta. Se ela se perder, leia o destino com <Op id="getWebhookEndpoint" />: se `secretVersion` subiu, o segredo anterior vale até `previousUntil`, e uma nova rotação só é aceita depois disso (antes, `ROTATION_IN_PROGRESS`).
 
 Um `version` ou `generation` desatualizado responde `ENDPOINT_CHANGED` ou `OPERATION_CONFLICT`: leia de novo e repita com o valor atual.

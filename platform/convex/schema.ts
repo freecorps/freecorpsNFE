@@ -22,6 +22,7 @@ import { sandboxClosureTables } from "./lib/sandboxClosureSchema";
 import { delinquencyTables } from "./lib/delinquencySchema";
 import { nfseProfileTables } from "./lib/nfseProfileSchema";
 import { issuanceTables } from "./lib/issuanceSchema";
+import { nfeIssuanceTables } from "./lib/nfeIssuanceSchema";
 import { stripeTables } from "./lib/stripeSchema";
 import { certificatePin } from "./lib/certificateValues";
 import {
@@ -58,6 +59,7 @@ export default defineSchema({
   ...certificateTables,
   ...nfseProfileTables,
   ...issuanceTables,
+  ...nfeIssuanceTables,
   ...stripeTables,
   ...registryTables,
   ...referenceTables,

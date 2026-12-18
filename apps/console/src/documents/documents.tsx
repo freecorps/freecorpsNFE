@@ -97,11 +97,16 @@ type Search = {
 };
 type Detail = FunctionReturnType<typeof api.documentContentNode.documentDetailRead>;
 type Listed = FunctionReturnType<typeof api.documents.list>["page"][number];
-const sourceLabels = { "imported-xml": "Importação", "distribution-xml": "Distribuição" } as const;
+const sourceLabels = {
+  "imported-xml": "Importação",
+  "distribution-xml": "Distribuição",
+  "issued-xml": "Emissão",
+} as const;
 /** Long form of the origin, shared by the filter and the document data. */
 const sourceDescriptions = {
   "imported-xml": "XML importado",
   "distribution-xml": "Distribuição NF-e",
+  "issued-xml": "NF-e emitida",
 } as const;
 /**
  * An NF-e that arrived only as the distribution summary (`resNFe`): no items, taxes per item,
@@ -374,7 +379,7 @@ function DocumentScope({
     </>
   );
 }
-const listSources = ["imported-xml", "distribution-xml"] as const;
+const listSources = ["imported-xml", "distribution-xml", "issued-xml"] as const;
 /** The list's filters and page size, as one value: another value is another list. */
 const filterKey = (search: Search) =>
   JSON.stringify([
@@ -602,6 +607,7 @@ function DocumentList({
                   <option value="">Todas</option>
                   <option value="imported-xml">{sourceDescriptions["imported-xml"]}</option>
                   <option value="distribution-xml">{sourceDescriptions["distribution-xml"]}</option>
+                  <option value="issued-xml">{sourceDescriptions["issued-xml"]}</option>
                 </Select>
               </FormField>
               <FormField id="documents-filter-completeness" label="Conteúdo">

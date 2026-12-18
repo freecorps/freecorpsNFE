@@ -741,6 +741,25 @@ const issuancesRoute = createRoute({
     to: typeof search.to === "string" ? search.to : undefined,
   }),
 });
+const nfeIssuancesRoute = createRoute({
+  getParentRoute: () => organizationRoute,
+  path: "nfe-issuances",
+  ...view("nfe-issuances", "Emissões NF-e"),
+  component: organizationPage(
+    () => import("./issuance/nfe-issuances"),
+    // Sandbox only, with a simulated authority; the API and the SDK issue (ADR 0016).
+    (m, { org, contextKey }) => <m.NfeIssuances org={org} contextKey={contextKey} />,
+  ),
+  loader: companyChoiceLoader,
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { company?: string; issuance?: string; state?: string } => ({
+    company: typeof search.company === "string" ? search.company : undefined,
+    issuance: typeof search.issuance === "string" ? search.issuance : undefined,
+    // `stateFrom` drops a state the list does not know.
+    state: typeof search.state === "string" ? search.state : undefined,
+  }),
+});
 export const router = createRouter({
   // A failure stays in the place of the route that failed: inside the shell for a page.
   defaultErrorComponent: RouteError,
@@ -791,6 +810,7 @@ export const router = createRouter({
           danfeLookupRoute,
           documentsRoute,
           issuancesRoute,
+          nfeIssuancesRoute,
         ]),
       ]),
     ]),

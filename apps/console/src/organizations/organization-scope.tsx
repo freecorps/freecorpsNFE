@@ -13,6 +13,7 @@ export type OrganizationView =
   | "danfe"
   | "documents"
   | "issuances"
+  | "nfe-issuances"
   | "references"
   | "usage"
   | "exports"

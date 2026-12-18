@@ -12,6 +12,7 @@ import { closureOf } from "./organizationClosure";
 import { clockOf } from "./clock";
 import { assertOrganizationHot } from "./coldArchiveCore";
 import { CANCEL_SCOPE, ISSUE_SCOPE, cancelTask, issueTask } from "./issuanceValues";
+import { NFE_ISSUE_SCOPE, nfeIssueTask } from "./nfeIssuanceValues";
 
 type Task = Doc<"operations">["task"];
 type TaskScope = {
@@ -32,6 +33,7 @@ export function requiredScope(task: Scope["task"]): Task["scope"] {
   if (task.workload !== "issuance") return task.scope;
   if (task.name === issueTask.name) return ISSUE_SCOPE;
   if (task.name === cancelTask.name) return CANCEL_SCOPE;
+  if (task.name === nfeIssueTask.name) return NFE_ISSUE_SCOPE;
   return deny("NOT_FOUND");
 }
 /**

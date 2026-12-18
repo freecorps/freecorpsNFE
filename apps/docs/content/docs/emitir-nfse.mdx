@@ -157,7 +157,7 @@ Para o fechamento contábil, o painel exporta de uma vez os XMLs das notas de um
   </li>
 </ul>
 
-O exemplo usa o [SDK](/docs/sdk#instalar) para conferir a prontidão, escolher a atividade, emitir, acompanhar o estado e baixar o XML autorizado. Ele lê `FREECORPS_BASE_URL`, `FREECORPS_API_KEY`, `FREECORPS_COMPANY_ID` e `FREECORPS_IDEMPOTENCY_KEY`; `FREECORPS_ACTIVITY_CODE` é opcional e, sem ela, vale a primeira atividade do perfil. A consulta de prontidão é do SDK 0.3.1, ainda não publicado; com a 0.3.0, chame <Op id="getIssuanceReadiness" /> pela API REST. Com `FREECORPS_MARKET=export`, emite uma exportação para um tomador fictício no exterior.
+O exemplo usa o [SDK](/docs/sdk#instalar) para conferir a prontidão, escolher a atividade, emitir, acompanhar o estado e baixar o XML autorizado. Ele lê `FREECORPS_BASE_URL`, `FREECORPS_API_KEY`, `FREECORPS_COMPANY_ID` e `FREECORPS_IDEMPOTENCY_KEY`; `FREECORPS_ACTIVITY_CODE` é opcional e, sem ela, vale a primeira atividade do perfil. A consulta de prontidão é do SDK 0.4.0, ainda não publicado; com a 0.3.0, chame <Op id="getIssuanceReadiness" /> pela API REST. Com `FREECORPS_MARKET=export`, emite uma exportação para um tomador fictício no exterior.
 
 ```bash title="Emitir com o SDK"
 node --experimental-strip-types nfse-issuance.ts
