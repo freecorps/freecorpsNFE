@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { SignedXml } from "xml-crypto";
+import { accessKeyDigit } from "../../../packages/fiscal-core/src/accessKey";
 import { corpus, corpusRoot, fixture } from "../../../tests/helpers/nfe-corpus";
 
 /**
@@ -62,6 +63,20 @@ function signedProc(nfe: string, { status = "100" }: { status?: string } = {}) {
 
 const text = (xml: string) => Buffer.from(xml, "utf8");
 const key = "35260911222333000181550010000000691123456787";
+
+/**
+ * A nota assinada de `items` itens com outro número e, portanto, outra chave: notas distintas do
+ * mesmo emitente, para as cargas de `bench:import` (#924).
+ */
+export function signedNote(number: number, items: number): Buffer {
+  const base = `${key.slice(0, 25)}${String(number).padStart(9, "0")}${key.slice(34, 43)}`;
+  const own = base + accessKeyDigit(base);
+  const nfe = withItems(unsignedNfe(), items)
+    .replaceAll(key, own)
+    .replace("<nNF>69</nNF>", `<nNF>${number}</nNF>`)
+    .replace(`<cDV>${key.at(-1)}</cDV>`, `<cDV>${own.at(-1)}</cDV>`);
+  return text(signedProc(nfe).replaceAll(key, own));
+}
 
 /** Casos gerados: tamanho até o limite, rejeição, BOM, texto misto, namespaces e IDs. */
 const generated: ReadonlyArray<readonly [string, () => Buffer]> = [
