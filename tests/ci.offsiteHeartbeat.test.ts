@@ -22,7 +22,7 @@ it("todo disparo do backup avisa o monitor do agendador antes de qualquer passo 
   expect(ping!.run).toContain("https://*) ;;");
   expect(ping!.run).toMatch(/curl -fsS [^\n]*--retry 3[^\n]*"\$HEARTBEAT_URL"/);
   expect(ping!.run).not.toMatch(/GH_TOKEN|GITHUB_TOKEN|github\.token/);
-  // O job não ganha permissão além da do workflow.
-  expect(due.permissions).toBeUndefined();
+  // O job só ganha leitura do histórico de runs, para espaçar as tentativas (#666).
+  expect(due.permissions).toEqual({ contents: "read", actions: "read" });
   expect(backup.permissions).toEqual({ contents: "read" });
 });
