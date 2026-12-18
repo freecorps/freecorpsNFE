@@ -70,7 +70,7 @@ Gerada por `bun run contracts:generate`. Edite `packages/contracts/src/external.
 
 ## Paginação
 
-As listas usam hoje três formatos de página, mais as listas sem cursor. As paginadas recebem `cursor` e `limit` (de 1 a 50, ou o máximo menor da rota) e devolvem o cursor `null` na última página. Unificar tudo em `data.page` muda o contrato e fica para uma versão major (#661).
+Toda lista responde `data.page` com `data.nextCursor`, exceto quatro anteriores à regra, que mantêm o formato com que foram publicadas: mudá-las quebraria quem já integra, e elas só mudam numa versão major que precise quebrar por outro motivo (#887). As paginadas recebem `cursor` e `limit` (de 1 a 50, ou o máximo menor da rota) e devolvem o cursor `null` na última página.
 
 ### `data.page` e `data.nextCursor`
 
