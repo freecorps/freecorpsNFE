@@ -607,7 +607,7 @@ describe("emissão em production", () => {
         const docs = queue.filter((doc) => doc.nsu >= Math.max(nsu, 1));
         return docs.length ? lot(docs) : empty;
       });
-      const result = await distribution(f);
+      const result = await distribution(f, { nsu: 0 });
       expect(fake.mock.calls.map(([target]) => new URL(target.url).pathname)).toEqual([
         "/contribuintes/swagger/v1/swagger.json",
         "/contribuintes/DFe/0",
@@ -668,7 +668,7 @@ describe("emissão em production", () => {
             ])
           : json(200, { mensagem: "parâmetros ausentes" }),
       );
-      const result = await distribution(f);
+      const result = await distribution(f, { nsu: 0 });
       const reads = fake.mock.calls.filter(([target]) => dfe(target.url));
       expect(reads.length).toBeLessThanOrEqual(6);
       expect(result.reads.map((r) => `${r.purpose}:${r.nsu}:${r.lote}:${r.outcome}`)).toEqual([
@@ -688,6 +688,38 @@ describe("emissão em production", () => {
         lastNsu: 6,
         ended: false,
       });
+    });
+
+    it("começa no NSU 1 e mostra os códigos e campos da recusa, nunca os textos", async () => {
+      const f = await fixture();
+      f.onProduction();
+      await f.gate(true);
+      const fake = adn((nsu, lote) =>
+        lote
+          ? lot([{ nsu, xml: "<NFSe/>" }])
+          : json(400, {
+              StatusProcessamento: "REJEICAO",
+              LoteDFe: null,
+              Erros: [{ Codigo: "E2225", Descricao: "Parâmetro sintético inválido" }],
+            }),
+      );
+      const result = await distribution(f, { pages: 1 });
+      expect(fake.mock.calls.map(([target]) => target.url.split("/DFe/")[1])).toEqual([
+        undefined,
+        "1",
+        "1?tipoNSU=DISTRIBUICAO&lote=true",
+        "1?tipoNSU=DISTRIBUICAO&lote=true",
+      ]);
+      expect(result.reads[0]).toMatchObject({
+        nsu: 1,
+        outcome: "rejected",
+        httpStatus: 400,
+        status: "REJEICAO",
+        codes: ["E2225"],
+        itemKeys: ["Codigo", "Descricao"],
+      });
+      expect(JSON.stringify(result)).not.toContain("sintético inválido");
+      expect(result.reads.map((r) => r.purpose)).toEqual(["page", "page", "repeat"]);
     });
 
     it("recusa empresa sem liberação e pedido inválido sem tocar o ADN", async () => {

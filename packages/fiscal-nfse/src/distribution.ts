@@ -50,6 +50,20 @@ export type DistributionOutcome =
       codes: string[];
     }
   | {
+      /**
+       * 4xx com o envelope da distribuição: o ADN recusou a consulta (em
+       * 18/12/2026, o NSU 0 deu 400). `itemKeys` são os nomes dos campos dos
+       * itens de `Erros`/`Alertas`, nunca os valores, para achar o código
+       * quando ele vier num campo que a leitura não conhece.
+       */
+      kind: "rejected";
+      httpStatus: number;
+      status: string | null;
+      codes: string[];
+      alerts: string[];
+      itemKeys: string[];
+    }
+  | {
       kind: "uncertain";
       code: "RESPONSE_UNREADABLE";
       httpStatus: number;
@@ -61,7 +75,12 @@ export const EMPTY_QUEUE_CODES: readonly string[] = ["E2220", "E2230"];
 const EMPTY_STATUS = /^NENHUM_DOCUMENTO/;
 /** Só identificador em maiúsculas: nada de texto livre do fisco no resultado. */
 const STATUS_CODE = /^[A-Z][A-Z0-9_]{0,59}$/;
-const FISCAL_CODE = /^[A-Z]{0,2}\d{1,5}$/;
+/**
+ * Código do fisco (`E2220`, `RNG6110`) ou identificador em maiúsculas; no
+ * máximo 6 dígitos seguidos, para que CNPJ, CPF ou chave nunca passem.
+ */
+const FISCAL_CODE = /^(?:[A-Z]{0,4}\d{1,6}|[A-Z][A-Z0-9_]{1,39})$/;
+const KEY_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,39}$/;
 const MAX_CODES = 10;
 
 function parseObject(body: string): Record<string, unknown> | null {
@@ -100,6 +119,18 @@ function codesOf(object: Record<string, unknown> | null, list: string): string[]
     if (code && FISCAL_CODE.test(code)) codes.push(code);
   }
   return [...new Set(codes)].slice(0, MAX_CODES);
+}
+
+/** Nomes dos campos dos itens de `Erros` e `Alertas`; nunca valores. */
+function itemKeysOf(object: Record<string, unknown>): string[] {
+  const keys: string[] = [];
+  for (const list of ["Erros", "Alertas"]) {
+    const value = field(object, list);
+    for (const item of Array.isArray(value) ? value : [value])
+      if (item && typeof item === "object" && !Array.isArray(item))
+        keys.push(...Object.keys(item).filter((key) => KEY_NAME.test(key)));
+  }
+  return [...new Set(keys)].slice(0, 20);
 }
 
 function documentOf(entry: unknown): DistributedDocument | null {
@@ -165,6 +196,16 @@ export function readDistribution(response: NfseHttpResponse): DistributionOutcom
     (status !== null && EMPTY_STATUS.test(status));
   if (entries.length === 0 && emptyByCode && (httpStatus === 200 || httpStatus === 404))
     return { kind: "empty", httpStatus, status, codes };
+  const envelope = lot !== undefined || rawStatus !== null || field(body, "Erros") !== undefined;
+  if (httpStatus >= 400 && httpStatus < 500 && envelope)
+    return {
+      kind: "rejected",
+      httpStatus,
+      status,
+      codes,
+      alerts: codesOf(body, "Alertas"),
+      itemKeys: itemKeysOf(body),
+    };
   if (httpStatus < 200 || httpStatus >= 300 || !Array.isArray(lot) || entries.length === 0)
     return unreadable();
   const documents = entries.map(documentOf);

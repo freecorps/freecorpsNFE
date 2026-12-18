@@ -1720,21 +1720,33 @@ consumir a fila; a releitura da primeira página confere isso.
 
 O que a prova precisa saber e o código não mostra:
 
-- **O envelope não está no manual.** Os nomes (`LoteDFe`, `NSU`,
-  `ArquivoXml` em gzip+base64, `StatusProcessamento`) vêm de quem já consome
-  a API; `readDistribution` em `packages/fiscal-nfse` os lê sem diferenciar
-  maiúsculas e devolve `uncertain` com as chaves do corpo quando a resposta
-  tem outra forma. Se o caminho simples não tiver essa forma, a execução
+- **O envelope não está no manual.** Os nomes vêm de quem já consome a API.
+  A primeira leitura real (18/12/2026) confirmou as chaves de topo
+  (`TipoConsulta`, `StatusProcessamento`, `LoteDFe`, `Alertas`, `Erros`,
+  `TipoAmbiente`, `VersaoAplicativo`, `DataHoraProcessamento`); os campos de
+  cada documento ainda não foram vistos. `readDistribution` em
+  `packages/fiscal-nfse` os lê sem diferenciar maiúsculas; resposta de outra
+  forma é `uncertain`, com as chaves do corpo, e 4xx com esse envelope é
+  `rejected`, com os códigos e os nomes dos campos dos erros, nunca os
+  textos. Se o caminho simples for recusado ou tiver outra forma, a execução
   tenta uma vez `?tipoNSU=DISTRIBUICAO&lote=true`, os parâmetros relatados no
   fórum NFS-e Brasil. As fixtures `fixtures/adn/distribuicao-*.json` são
-  sintéticas, nessa forma, até a resposta real confirmá-la.
+  sintéticas.
+- **O OpenAPI fica em `/contribuintes/swagger/v1/swagger.json`** e só abre
+  com certificado de cliente. Em 18/12/2026 eram 145.073 bytes (SHA-256
+  `32c9dc2bf849fd800ff96c394cc9b52aa2fb165f57b090df8acd3968c8e8be43`), "API
+  NFS-e - ADN Contribuinte" v1, com três rotas: `GET /DFe/{NSU}`,
+  `GET /NFSe/{ChaveAcesso}/Eventos` e `GET /DFe/PrimeiroNSU/{data}`. A
+  última não é usada aqui.
+- **A fila começa no NSU 1.** O NSU 0 respondeu 400 com o envelope na
+  produção, em 18/12/2026.
 - **Fila vazia só pelo código do corpo** (`E2220`/`E2230` ou
   `NENHUM_DOCUMENTO_LOCALIZADO`); um 404 sem ele pode ser rota ou proxy. Fila
   vazia também não prova que a nota não existe: nota de sistema municipal só
   chega se a prefeitura a compartilhou com o ADN.
 - **Orçamento fixo:** um GET do OpenAPI e no máximo seis da fila (as páginas
-  seguindo o cursor, a primeira página de novo, para ver a repetição, e o
-  começo em 1, porque 0 e 1 não são presumidos equivalentes). A página
+  seguindo o cursor e a primeira página de novo, para ver a repetição; um
+  começo em 0 lê também o 1, para comparar). A página
   seguinte é pedida no último NSU lido, não depois dele: se a consulta o
   incluir, ele volta repetido (`inclusive`); pedir o seguinte pularia um
   registro caso ela o exclua. Cursor e

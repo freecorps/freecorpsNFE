@@ -798,6 +798,8 @@ const distributionRead = v.object({
   status: v.union(v.string(), v.null()),
   codes: v.array(v.string()),
   alerts: v.array(v.string()),
+  /** Field names of the `Erros`/`Alertas` items of a refusal (`rejected`); never values. */
+  itemKeys: v.array(v.string()),
   documents: v.array(distributedDocument),
 });
 const distributionResult = v.object({
@@ -865,14 +867,14 @@ export const distribution = internalAction({
     companyId: v.id("companies"),
     operator: v.string(),
     reason: v.string(),
-    /** First NSU asked; 0 by default. */
+    /** First NSU asked; 1 by default: the ADN of production answered 400 to 0 (18/12/2026). */
     nsu: v.optional(v.number()),
     /** Pages to follow, 1 to `DISTRIBUTION_PAGES`; all by default. */
     pages: v.optional(v.number()),
   },
   returns: distributionResult,
   handler: async (ctx, args): Promise<Infer<typeof distributionResult>> => {
-    const start = args.nsu ?? 0;
+    const start = args.nsu ?? 1;
     const pages = args.pages ?? DISTRIBUTION_PAGES;
     if (
       !Number.isSafeInteger(start) ||
@@ -952,6 +954,7 @@ export const distribution = internalAction({
           status: null,
           codes: [],
           alerts: [],
+          itemKeys: [],
           documents: [],
         };
         try {
@@ -965,8 +968,16 @@ export const distribution = internalAction({
           entry.httpStatus = outcome.httpStatus;
           if ("code" in outcome) entry.code = outcome.code;
           if (outcome.kind === "uncertain") entry.diagnostic = outcome.diagnostic;
-          if (outcome.kind === "documents" || outcome.kind === "empty")
+          if (
+            outcome.kind === "documents" ||
+            outcome.kind === "empty" ||
+            outcome.kind === "rejected"
+          )
             entry.status = outcome.status;
+          if (outcome.kind === "rejected") {
+            entry.alerts = outcome.alerts;
+            entry.itemKeys = outcome.itemKeys;
+          }
           if ("codes" in outcome) entry.codes = outcome.codes;
           if (outcome.kind === "documents") {
             entry.alerts = outcome.alerts;
@@ -1012,11 +1023,13 @@ export const distribution = internalAction({
 
       let first = await read(start, "page");
       // The manual gives no parameters; the ones a consumer reported working, once, if the plain
-      // path did not answer the queue's shape.
-      if (first.outcome === "uncertain") {
+      // path did not answer the queue's shape or was refused.
+      const unanswered = (entry: DistributionRead) =>
+        entry.outcome === "uncertain" || entry.outcome === "rejected";
+      if (unanswered(first)) {
         lote = true;
         first = await read(start, "page");
-        if (first.outcome === "uncertain") lote = false;
+        if (unanswered(first)) lote = false;
       }
       let last = first;
       let lastNsu: number | null = null;
