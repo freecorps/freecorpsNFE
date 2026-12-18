@@ -213,3 +213,22 @@ it("diagnostica uma resposta recusada pela forma e pelo XSD sem devolver texto d
     answer: null,
   });
 });
+it("lê uma recusa sem ultNSU e maxNSU, e ainda recusa um 137 sem eles (#550)", () => {
+  const answer = (status: string) => distributionXml({ status, withoutNsu: true });
+  expect(parseDistribution(answer("217"), "sandbox", "consChNFe")).toEqual({
+    status: "217",
+    lastNsu: null,
+    maxNsu: null,
+    envelopes: [],
+  });
+  expect(() => parseDistribution(answer("137"), "sandbox", "consChNFe")).toThrow(
+    "DISTRIBUTION_RESPONSE_INVALID",
+  );
+  // Only one of the two is still a broken answer for the XSD.
+  const half = distributionXml({ status: "217" })
+    .toString()
+    .replace(/<maxNSU>[^<]*<\/maxNSU>/, "");
+  expect(() => parseDistribution(Buffer.from(half), "sandbox", "consChNFe")).toThrow(
+    "DISTRIBUTION_SCHEMA_INVALID",
+  );
+});

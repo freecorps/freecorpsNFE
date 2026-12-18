@@ -136,6 +136,12 @@ it("outro código recusado da fonte continua parando na primeira vez (#195)", as
   expect(stream).toMatchObject({ state: "attention", code: "SOURCE_593" });
   expect(stream.sourceErrors).toBeUndefined();
 });
+it("uma recusa sem ultNSU e maxNSU para pelo código dela, não como resposta ilegível (#550)", async () => {
+  const f = await fixture();
+  await f.command("activate");
+  const stream = await answer(f, distributionXml({ status: "593", withoutNsu: true }));
+  expect(stream).toMatchObject({ state: "attention", code: "SOURCE_593" });
+});
 /** Audit rows without an answer, as the general stop (#424) writes once an hour. */
 async function deferredRows(
   t: ReturnType<typeof setup>,
