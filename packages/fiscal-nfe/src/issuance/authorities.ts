@@ -38,7 +38,7 @@ export interface NfeAuthority {
   /** A única origem para onde o A1 pode ir. */
   origin: string;
   /**
-   * Nome da raiz TLS do servidor. O PEM fica na plataforma (`platform/convex/lib/nfeAuthorityTrust.ts`):
+   * Nome da raiz TLS do servidor. O PEM fica na plataforma (`platform/convex/lib/nfeIssuanceTrust.ts`):
    * o pacote publicado não leva certificado embutido.
    */
   trust: "icp-brasil-v10";

@@ -171,6 +171,7 @@ import type * as lib_municipalParameterValues from "../lib/municipalParameterVal
 import type * as lib_municipalParameters from "../lib/municipalParameters.js";
 import type * as lib_nfeIssuanceCore from "../lib/nfeIssuanceCore.js";
 import type * as lib_nfeIssuanceSchema from "../lib/nfeIssuanceSchema.js";
+import type * as lib_nfeIssuanceTrust from "../lib/nfeIssuanceTrust.js";
 import type * as lib_nfeIssuanceValues from "../lib/nfeIssuanceValues.js";
 import type * as lib_nfseExport from "../lib/nfseExport.js";
 import type * as lib_nfseProfile from "../lib/nfseProfile.js";
@@ -487,6 +488,7 @@ declare const fullApi: ApiFromModules<{
   "lib/municipalParameters": typeof lib_municipalParameters;
   "lib/nfeIssuanceCore": typeof lib_nfeIssuanceCore;
   "lib/nfeIssuanceSchema": typeof lib_nfeIssuanceSchema;
+  "lib/nfeIssuanceTrust": typeof lib_nfeIssuanceTrust;
   "lib/nfeIssuanceValues": typeof lib_nfeIssuanceValues;
   "lib/nfseExport": typeof lib_nfseExport;
   "lib/nfseProfile": typeof lib_nfseProfile;

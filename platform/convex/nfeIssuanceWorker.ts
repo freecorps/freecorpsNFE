@@ -31,7 +31,7 @@ import { internalAction, type ActionCtx } from "./_generated/server";
 import { withCertificate } from "./lib/certificateRuntime";
 import { certificateRequest } from "./lib/certificateTransport";
 import { certificateTlsPem } from "./lib/certificateValidation";
-import { NFE_AUTHORITY_ROOTS } from "./lib/nfeAuthorityTrust";
+import { NFE_AUTHORITY_ROOTS } from "./lib/nfeIssuanceTrust";
 import type { NfeSnapshot } from "./lib/nfeIssuanceCore";
 import {
   NFE_AUTHORITY_WAIT_MS,

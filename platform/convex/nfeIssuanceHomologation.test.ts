@@ -15,7 +15,7 @@ import {
 import * as certificateTransport from "./lib/certificateTransport";
 import { LEASE_MS } from "./lib/operationValues";
 import { NFE_SEFAZ_TIMEOUTS } from "./lib/nfeIssuanceValues";
-import { NFE_AUTHORITY_ROOTS } from "./lib/nfeAuthorityTrust";
+import { NFE_AUTHORITY_ROOTS } from "./lib/nfeIssuanceTrust";
 import { X509Certificate } from "node:crypto";
 
 /**
