@@ -161,7 +161,7 @@
       "file": "platform/convex/certificateUse.ts",
       "name": "complete",
       "actions": ["MarkEffect"],
-      "sha256": "a958ceadde8593a865f4e571a3b08af48d2940e006b9702964944981a9e3b512"
+      "sha256": "c43396d845d5f4efdb3cdb2d6b94f2acba8c74b45da548fd3602ca784c083f1e"
     }
   ]
 }
