@@ -1268,7 +1268,9 @@ export const nfeIssuance = object({
     .describe("simulated: autorizador sintético do sandbox, sem validade fiscal."),
   series: text,
   number: positive,
-  issuedAt: text.describe("Instante da emissão congelado no aceite, ISO 8601."),
+  issuedAt: text.describe(
+    "Data e hora da emissão (`dhEmi`), congeladas no aceite em hora de Brasília: `AAAA-MM-DDThh:mm:ss-03:00`.",
+  ),
   recipient: object({ cnpj: text, name: text }),
   invoiceAmount: exactDecimal,
   accessKey: z

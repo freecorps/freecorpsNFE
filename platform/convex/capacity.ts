@@ -29,9 +29,25 @@ const tables = [
   "operations",
   // The ID map of a rehydrated organization counts as database stock (ADR 0009, §6).
   "coldArchiveIdMap",
-  // Appended, not next to `issuanceArtifacts`: an inventory under way keeps its phase and cursor.
-  "nfeIssuanceArtifacts",
 ] as const;
+/**
+ * Phases are persisted in `capacityAccounts`, so their numbers never move: the twelve tables
+ * above are phases 0 to 11 and the reconciliation starts at phase 12. A table added later gets a
+ * phase of its own from 100 on, inventoried between the last original table and the
+ * reconciliation. An account already reconciling when the table appeared skips it, and loses
+ * nothing: the table was empty until then.
+ */
+const RECONCILE = 12;
+const laterTables = { 100: "nfeIssuanceArtifacts" } as const;
+type InventoryTable = (typeof tables)[number] | (typeof laterTables)[keyof typeof laterTables];
+function tableAt(phase: number): InventoryTable | undefined {
+  return phase < RECONCILE ? tables[phase] : (laterTables as Record<number, InventoryTable>)[phase];
+}
+function phaseAfter(phase: number) {
+  if (phase === RECONCILE - 1) return 100;
+  if (phase === 100) return RECONCILE;
+  return phase + 1;
+}
 /** Inventory tables whose rows count as database stock; the others only hold stored files. */
 const databaseTables = new Set<string>([
   "documentArtifacts",
@@ -42,7 +58,7 @@ const databaseTables = new Set<string>([
   "documentFiscalEvidence",
   "coldArchiveIdMap",
 ]);
-type InventoryRow = Doc<(typeof tables)[number]>;
+type InventoryRow = Doc<InventoryTable>;
 /**
  * The organization whose stock holds `row`. A capture batch belongs to the organization of the
  * operation that wrote it, not to the current owner of its stream: `captureProcessing.raw` tracks
@@ -83,8 +99,8 @@ export const inventory = internalMutation({
     await ensureCapacityReady(ctx, organizationId);
     const account = (await capacityAccount(ctx, organizationId))!;
     if (account.ready) return { ready: true, phase: account.phase };
-    if (account.phase >= tables.length) return reconcile(ctx, account);
-    const table = tables[account.phase];
+    if (account.phase >= RECONCILE && account.phase < 100) return reconcile(ctx, account);
+    const table = tableAt(account.phase);
     if (!table) throw new Error("Invalid capacity inventory phase");
     const page = await ctx.db
       .query(table)
@@ -146,7 +162,7 @@ export const inventory = internalMutation({
           restoringInventory,
         );
     }
-    const phase = account.phase + (page.isDone ? 1 : 0);
+    const phase = page.isDone ? phaseAfter(account.phase) : account.phase;
     await ctx.db.patch("capacityAccounts", account._id, {
       phase,
       cursor: page.isDone ? null : page.continueCursor,
@@ -164,7 +180,7 @@ async function reconcile(
   account: Doc<"capacityAccounts">,
 ): Promise<{ ready: boolean; phase: number }> {
   const { organizationId } = account;
-  const phase = account.phase - tables.length;
+  const phase = account.phase - RECONCILE;
   const pagination = { cursor: account.cursor, numItems: 50, maximumBytesRead: 1024 * 1024 };
   let done: boolean;
   let cursor: string;
@@ -241,7 +257,7 @@ async function reconcile(
   }
   const fresh = (await capacityAccount(ctx, organizationId))!;
   if (phase === 4 && done && account.recountRevision !== (fresh.revision ?? 0)) {
-    const restart = tables.length + 2;
+    const restart = RECONCILE + 2;
     await ctx.db.patch("capacityAccounts", account._id, {
       phase: restart,
       cursor: null,

@@ -469,6 +469,12 @@ export async function seedGuarded(f: Fixture, environment: "sandbox" | "producti
       number: 1,
       snapshot: "{}",
       snapshotSha256: "synthetic",
+      summary: {
+        issuedAt: "2026-12-10T09:00:00-03:00",
+        recipientCnpj: "11222333000181",
+        recipientName: "DESTINATARIO SINTETICO",
+        invoiceAmount: "100.00",
+      },
       submissions: 1,
       accessKey,
       documentArtifactId: artifactId,

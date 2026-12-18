@@ -76,6 +76,8 @@ describe("emissão de NF-e no sandbox simulado", () => {
     });
     const done = await settle(f, accepted.issuance.id);
     expect(done.state).toBe("authorized");
+    // 12h UTC is 09h in Brasília: the date shown is the one of the XML's `dhEmi`.
+    expect(done.issuedAt).toBe("2026-12-10T09:00:00-03:00");
     expect(done.accessKey).toMatch(/^35\d{4}11222333000181550010000000011\d{9}$/);
     expect(done.protocol).toMatchObject({ status: "100", reason: "Autorizado o uso da NF-e" });
     expect(done.recoveredByConsult).toBe(false);

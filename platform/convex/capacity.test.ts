@@ -313,6 +313,36 @@ it("inventário legado conta um arquivo de cada tabela, o blob de conteúdo pelo
       signed: false,
       createdAt: 0,
     });
+    // NF-e artifacts are inventoried in a phase added later (100), before the reconciliation.
+    const nfeIssuanceId = await ctx.db.insert("nfeIssuances", {
+      ...scope,
+      operationId,
+      state: "processing",
+      transport: "simulated",
+      series: "1",
+      number: 1,
+      snapshot: "{}",
+      snapshotSha256: "synthetic",
+      summary: {
+        issuedAt: "2026-12-10T09:00:00-03:00",
+        recipientCnpj: "11222333000181",
+        recipientName: "DESTINATARIO SINTETICO",
+        invoiceAmount: "100.00",
+      },
+      submissions: 0,
+      version: 1,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    await ctx.db.insert("nfeIssuanceArtifacts", {
+      organizationId: f.organizationId,
+      nfeIssuanceId,
+      kind: "nfe",
+      storageId: await store(100_000),
+      sha256: "synthetic",
+      size: 100_000,
+      createdAt: 0,
+    });
     const exportId = await ctx.db.insert("documentExports", {
       organizationId: f.organizationId,
       environment: "sandbox",
@@ -341,14 +371,14 @@ it("inventário legado conta um arquivo de cada tabela, o blob de conteúdo pelo
     });
     if (ready) break;
   }
-  // Originals, the capture answer, the issuance artifact and the content blob as stored, never
+  // Originals, the capture answer, the NFS-e and NF-e artifacts and the content blob as stored, never
   // its uncompressed size; the export part only as temporary.
   expect(await f.total("filesBytes")).toMatchObject({
-    committed: 1 + 10 + 100 + 1000 + content.storedSize,
+    committed: 1 + 10 + 100 + 1000 + 100_000 + content.storedSize,
   });
   expect(await f.total("temporaryBytes")).toMatchObject({ committed: 10_000 });
   expect(await f.t.run(async (ctx) => (await ctx.db.query("capacityFiles").collect()).length)).toBe(
-    6,
+    7,
   );
 });
 

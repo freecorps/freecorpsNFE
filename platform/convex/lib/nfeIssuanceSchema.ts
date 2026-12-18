@@ -66,6 +66,16 @@ export const nfeIssuanceTables = {
     /** Canonical JSON of the frozen request (issuer included) and assignment, never rewritten. */
     snapshot: v.string(),
     snapshotSha256: v.string(),
+    /**
+     * Copied from the snapshot at acceptance, so a list page never reads snapshots of up to
+     * 256 KiB each. `issuedAt` is the `dhEmi`, in Brasília.
+     */
+    summary: v.object({
+      issuedAt: v.string(),
+      recipientCnpj: v.string(),
+      recipientName: v.string(),
+      invoiceAmount: v.string(),
+    }),
     /** Times the stored NFe may have reached the authority. */
     submissions: v.number(),
     /** Fixed with the signed XML, before the first submission. */

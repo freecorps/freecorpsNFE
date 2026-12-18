@@ -17824,7 +17824,7 @@
                       "transport": "simulated",
                       "series": "1",
                       "number": 1234,
-                      "issuedAt": "2026-12-10T12:00:00.000Z",
+                      "issuedAt": "2026-12-10T09:00:00-03:00",
                       "recipient": {
                         "cnpj": "11444777000161",
                         "name": "DESTINATARIO EXEMPLO S/A"
@@ -18148,7 +18148,7 @@
                         "transport": "simulated",
                         "series": "1",
                         "number": 1234,
-                        "issuedAt": "2026-12-10T12:00:00.000Z",
+                        "issuedAt": "2026-12-10T09:00:00-03:00",
                         "recipient": {
                           "cnpj": "11444777000161",
                           "name": "DESTINATARIO EXEMPLO S/A"
@@ -18473,7 +18473,7 @@
                     "transport": "simulated",
                     "series": "1",
                     "number": 1234,
-                    "issuedAt": "2026-12-10T12:00:00.000Z",
+                    "issuedAt": "2026-12-10T09:00:00-03:00",
                     "recipient": {
                       "cnpj": "11444777000161",
                       "name": "DESTINATARIO EXEMPLO S/A"
@@ -41531,7 +41531,7 @@
                   },
                   "issuedAt": {
                     "type": "string",
-                    "description": "Instante da emissão congelado no aceite, ISO 8601."
+                    "description": "Data e hora da emissão (`dhEmi`), congeladas no aceite em hora de Brasília: `AAAA-MM-DDThh:mm:ss-03:00`."
                   },
                   "recipient": {
                     "type": "object",
@@ -41842,7 +41842,7 @@
                     },
                     "issuedAt": {
                       "type": "string",
-                      "description": "Instante da emissão congelado no aceite, ISO 8601."
+                      "description": "Data e hora da emissão (`dhEmi`), congeladas no aceite em hora de Brasília: `AAAA-MM-DDThh:mm:ss-03:00`."
                     },
                     "recipient": {
                       "type": "object",
@@ -42139,7 +42139,7 @@
               },
               "issuedAt": {
                 "type": "string",
-                "description": "Instante da emissão congelado no aceite, ISO 8601."
+                "description": "Data e hora da emissão (`dhEmi`), congeladas no aceite em hora de Brasília: `AAAA-MM-DDThh:mm:ss-03:00`."
               },
               "recipient": {
                 "type": "object",

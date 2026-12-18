@@ -306,7 +306,6 @@ export async function nfeIssuanceView(
   ctx: QueryCtx,
   issuance: Doc<"nfeIssuances">,
 ): Promise<NfeIssuanceView> {
-  const snapshot = JSON.parse(issuance.snapshot) as NfeSnapshot;
   const op = await ctx.db.get("operations", issuance.operationId);
   const artifacts = await ctx.db
     .query("nfeIssuanceArtifacts")
@@ -325,9 +324,9 @@ export async function nfeIssuanceView(
     transport: issuance.transport,
     series: issuance.series,
     number: issuance.number,
-    issuedAt: snapshot.assignment.issuedAt,
-    recipient: { cnpj: snapshot.request.recipient.cnpj, name: snapshot.request.recipient.name },
-    invoiceAmount: snapshot.request.totals.invoice,
+    issuedAt: issuance.summary.issuedAt,
+    recipient: { cnpj: issuance.summary.recipientCnpj, name: issuance.summary.recipientName },
+    invoiceAmount: issuance.summary.invoiceAmount,
     accessKey: issuance.accessKey ?? null,
     protocol: issuance.protocol ?? null,
     recoveredByConsult: issuance.recoveredByConsult ?? false,

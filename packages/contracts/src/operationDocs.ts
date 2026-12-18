@@ -667,7 +667,7 @@ const nfeIssuance = {
   transport: "simulated" as const,
   series: "1",
   number: 1234,
-  issuedAt: "2026-12-10T12:00:00.000Z",
+  issuedAt: "2026-12-10T09:00:00-03:00",
   recipient: { cnpj: v.recipientCnpj, name: "DESTINATARIO EXEMPLO S/A" },
   invoiceAmount: "100.00",
   accessKey: v.accessKey,
