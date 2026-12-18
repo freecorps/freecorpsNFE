@@ -86,7 +86,9 @@ O segredo `AUTH_PROXY_SECRET` precisa ser igual nos dois serviços.
 O Worker de produção também tem o Cron Trigger de 5 minutos que dispara o
 `Uptime monitor`, com a variável `UPTIME_REPOSITORY` e o segredo opcional
 `UPTIME_DISPATCH_TOKEN`, que o deploy não exige nem apaga
-([monitoramento.md](monitoramento.md#disparo-pelo-worker)). Os "crons
+([monitoramento.md](monitoramento.md#disparo-pelo-worker)); os dois também
+alimentam o `/status.json` da página pública de status
+([monitoramento.md](monitoramento.md#página-de-status)). Os "crons
 desligados" abaixo são os do Convex.
 O workflow não cria contas humanas nem configura secrets. A operação
 `bootstrap` cria somente a sonda sintética de persistência, de forma idempotente,

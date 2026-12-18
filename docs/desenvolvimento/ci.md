@@ -1331,8 +1331,9 @@ O workflow `Uptime monitor` (`.github/workflows/uptime-monitor.yml`) roda por
 `workflow_dispatch`, que o Cron Trigger do Worker de produção pede a cada 5
 minutos, e pelo `schedule` de 5 minutos, de reserva, com `issues: write` e sem
 segredo.
-Ele lê o `/health` da API e o `/build.json` do console e abre ou fecha a issue
-`uptime-alert`; o roteiro está em
+Ele lê o `/health` da API, o `/build.json` do console e o `/api/auth/ok` do
+login e abre ou fecha a issue `uptime-alert`, que a página pública `/status`
+mostra como incidente; o roteiro está em
 [monitoramento.md](../operacao/monitoramento.md#site-fora-do-ar).
 
 ### Deploy vermelho

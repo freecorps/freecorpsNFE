@@ -5,6 +5,7 @@ import {
   ALERT_TITLE,
   ATTEMPTS,
   CLOSING_PREFIX,
+  COMPONENTS_MARKER,
   RETRY_DELAY_MS,
   checkUptime,
   targetsOf,
@@ -44,6 +45,7 @@ const healthy = () => ({
   "https://console.example.invalid/build.json": [
     () => Response.json({ environment: "installation", sha }),
   ],
+  "https://console.example.invalid/api/auth/ok": [() => Response.json({ ok: true })],
 });
 
 /** As issues do repositório na API do GitHub. */
@@ -63,7 +65,7 @@ function fakeRepository(issues: Issue[] = []) {
               issue.state === url.searchParams.get("state") &&
               issue.labels.includes(url.searchParams.get("labels") ?? ""),
           )
-          .map((issue) => ({ number: issue.number })),
+          .map((issue) => ({ number: issue.number, body: issue.body })),
       );
     if (method === "POST" && path === "/labels") return Response.json({});
     if (method === "POST" && path === "/issues") {
@@ -89,7 +91,8 @@ function fakeRepository(issues: Issue[] = []) {
       return Response.json({});
     }
     if (method === "PATCH" && rest === "") {
-      issue.state = body.state as "closed";
+      if (body.state) issue.state = body.state as "closed";
+      if (body.body) issue.body = body.body as string;
       return Response.json({});
     }
     return new Response(null, { status: 500 });
@@ -149,8 +152,7 @@ describe("monitor externo do site", () => {
     const repository = fakeRepository();
     const waits: number[] = [];
     const site = fakeSite({
-      "https://console.example.invalid/build.json":
-        healthy()["https://console.example.invalid/build.json"],
+      ...healthy(),
       "https://api.example.invalid/health": Array.from(
         { length: ATTEMPTS },
         () => () => new Response("segredo-do-corpo 12.345.678/0001-90", { status: 503 }),
@@ -170,6 +172,10 @@ describe("monitor externo do site", () => {
     expect(created!.body).toContain(
       `| Console: \`https://console.example.invalid/build.json\` | ok (\`${sha.slice(0, 7)}\`) |`,
     );
+    expect(created!.body).toContain(
+      "| Autenticação: `https://console.example.invalid/api/auth/ok` | ok |",
+    );
+    expect(created!.body).toContain(`${COMPONENTS_MARKER} api -->`);
     expect(created!.body).toContain("docs/operacao/monitoramento.md#site-fora-do-ar");
     expect(created!.body).not.toContain("segredo");
     expect(created!.body).not.toContain("12.345");
@@ -190,6 +196,50 @@ describe("monitor externo do site", () => {
     expect(repository.issues[0]!.body).toContain(
       "| Console: `https://console.example.invalid/build.json` | sem resposta |",
     );
+    expect(repository.issues[0]!.body).toContain(
+      "| Autenticação: `https://console.example.invalid/api/auth/ok` | sem resposta |",
+    );
+    expect(repository.issues[0]!.body).toContain(`${COMPONENTS_MARKER} api,console,auth -->`);
+  });
+
+  it("só a autenticação fora também é alerta", async () => {
+    const repository = fakeRepository();
+    const site = fakeSite({
+      ...healthy(),
+      "https://console.example.invalid/api/auth/ok": Array.from(
+        { length: ATTEMPTS },
+        () => () => new Response(null, { status: 502 }),
+      ),
+    });
+    const result = await run(repository, site);
+    expect(result.down).toBe(true);
+    expect(repository.issues[0]!.body).toContain(
+      "| Autenticação: `https://console.example.invalid/api/auth/ok` | HTTP 502 |",
+    );
+    expect(repository.issues[0]!.body).toContain(`${COMPONENTS_MARKER} auth -->`);
+  });
+
+  it("com o alerta aberto, reescreve o corpo só quando as partes fora mudam, sem comentar", async () => {
+    const authDown = () =>
+      fakeSite({
+        ...healthy(),
+        "https://console.example.invalid/api/auth/ok": Array.from(
+          { length: ATTEMPTS },
+          () => () => new Response(null, { status: 502 }),
+        ),
+      });
+    const repository = fakeRepository([
+      { ...openAlert(), body: `alerta antigo\n${COMPONENTS_MARKER} api -->` },
+    ]);
+    await run(repository, authDown());
+    expect(repository.issues[0]!.body).toContain(`${COMPONENTS_MARKER} auth -->`);
+    const patches = () => repository.calls.filter((call) => call.startsWith("PATCH")).length;
+    expect(patches()).toBe(1);
+    // O mesmo conjunto na verificação seguinte não mexe na issue.
+    await run(repository, authDown());
+    expect(patches()).toBe(1);
+    expect(repository.issues[0]!.comments).toEqual([]);
+    expect(repository.issues).toHaveLength(1);
   });
 
   it("de volta, comenta uma vez e fecha o alerta aberto", async () => {

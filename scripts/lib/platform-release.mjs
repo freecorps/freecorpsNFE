@@ -257,6 +257,8 @@ export function releaseWorker(target, root) {
         "/api/errors",
         "/v1/*",
         "/health",
+        // A static file of the same name must never stand in for the status (#821).
+        "/status.json",
         "/",
         "/docs",
         "/docs/*",

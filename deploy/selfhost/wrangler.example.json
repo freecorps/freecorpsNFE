@@ -19,6 +19,7 @@
       "/api/errors",
       "/v1/*",
       "/health",
+      "/status.json",
       "/",
       "/docs",
       "/docs/*",
