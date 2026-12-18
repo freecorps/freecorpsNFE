@@ -712,7 +712,7 @@ describe("emissão em production", () => {
       });
     });
 
-    it("começa no NSU 1 e mostra os códigos e campos da recusa, nunca os textos", async () => {
+    it("começa no NSU 0 e mostra os códigos e campos da recusa, nunca os textos", async () => {
       const f = await fixture();
       f.onProduction();
       await f.gate(true);
@@ -730,12 +730,13 @@ describe("emissão em production", () => {
       // Every query carries the company's own CNPJ; `lote` only after a refusal.
       expect(fake.mock.calls.map(([target]) => target.url.split("/DFe/")[1])).toEqual([
         undefined,
-        `1?cnpjConsulta=${cnpj}`,
-        `1?cnpjConsulta=${cnpj}&lote=true`,
+        `0?cnpjConsulta=${cnpj}`,
+        `0?cnpjConsulta=${cnpj}&lote=true`,
+        `0?cnpjConsulta=${cnpj}&lote=true`,
         `1?cnpjConsulta=${cnpj}&lote=true`,
       ]);
       expect(result.reads[0]).toMatchObject({
-        nsu: 1,
+        nsu: 0,
         outcome: "rejected",
         httpStatus: 400,
         status: "REJEICAO",
@@ -743,7 +744,7 @@ describe("emissão em production", () => {
         itemKeys: ["Codigo", "Descricao"],
       });
       expect(JSON.stringify(result)).not.toContain("sintético inválido");
-      expect(result.reads.map((r) => r.purpose)).toEqual(["page", "page", "repeat"]);
+      expect(result.reads.map((r) => r.purpose)).toEqual(["page", "page", "repeat", "cursor-one"]);
     });
 
     it("recusa empresa sem liberação e pedido inválido sem tocar o ADN", async () => {
