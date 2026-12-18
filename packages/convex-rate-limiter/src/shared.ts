@@ -116,8 +116,6 @@ export const getValueArgs = v.object({
   config: v.optional(configValidator),
 });
 
-export type GetValueArgs = Infer<typeof getValueArgs>;
-
 export const getValueReturns = v.object({
   value: v.number(),
   ts: v.number(),

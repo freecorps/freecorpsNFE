@@ -249,7 +249,7 @@ export function runTasks(skipped: string[], finished: string[] | null = null) {
       command: "node scripts/licenses/check-first-party-licenses.mjs",
       cache: false,
     },
-    // Arquivos, dependências e exports de platform/convex/lib/ sem uso (knip.jsonc). Lê
+    // Arquivos, dependências e exports de platform/convex/lib/ e packages/ sem uso (knip.jsonc). Lê
     // manifests e node_modules, que o Vite Task não rastreia como entrada.
     "ci:knip": { command: "bun run knip:check", cache: false },
     "ci:typecheck": {

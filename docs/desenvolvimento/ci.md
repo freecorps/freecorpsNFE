@@ -1089,9 +1089,12 @@ projeto do Vitest uma vez, sem arquivo, `--changed` ou `--shard`, e que
 `ci:knip` (`bun run knip:check`) roda o knip sobre os workspaces do
 `package.json`, com a configuração de `knip.jsonc`. Reprova arquivo que nenhuma
 entrada alcança, dependência declarada num manifest sem import no workspace e,
-só em `platform/convex/lib/`, export que nenhum outro arquivo usa. Os outros
-workspaces ainda não passam na checagem de exports e ficam de fora por
-`ignoreIssues`.
+só em `platform/convex/lib/` e `packages/`, export que nenhum outro arquivo
+usa. Os outros workspaces ainda não passam na checagem de exports e ficam de
+fora por `ignoreIssues`, assim como o `_generated/` do componente de
+`packages/convex-rate-limiter`, que o codegen do Convex escreve inteiro. Os
+módulos de `src/component/` desse pacote são entradas pelo mesmo motivo dos de
+`platform/convex/`: o Convex os publica como funções chamadas pelo nome.
 
 O knip lê os comandos do `package.json` e dos workflows e as configurações das
 ferramentas que reconhece. O que ele não enxerga entra em `knip.jsonc` com o
