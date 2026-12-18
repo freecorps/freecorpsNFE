@@ -193,6 +193,8 @@ export function nfseSummary(action, value) {
         status: r.status ?? null,
         codes: r.codes ?? [],
         alerts: r.alerts ?? [],
+        // Field names of the refusal's items, never their values.
+        itemKeys: r.itemKeys ?? [],
         // The public receipt keeps the last 6 digits of the key; the sealed one has it whole.
         documents: (r.documents ?? []).map((d) => ({
           nsu: d.nsu,

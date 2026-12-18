@@ -80,6 +80,31 @@ describe("distribuição de DF-e do ADN", () => {
     );
   });
 
+  it("4xx com o envelope é recusa, com códigos e nomes de campo, sem texto nem documento", () => {
+    const outcome = readDistribution(
+      json(400, {
+        TipoConsulta: "DISTRIBUICAO",
+        StatusProcessamento: "REJEICAO",
+        LoteDFe: null,
+        Erros: [
+          { Codigo: "RNG6110", Descricao: "NSU 11222333000181 inválido" },
+          { Codigo: "11222333000181" },
+        ],
+        Alertas: [{ Codigo: "A001", Complemento: "livre" }],
+      }),
+    );
+    expect(outcome).toEqual({
+      kind: "rejected",
+      httpStatus: 400,
+      status: "REJEICAO",
+      codes: ["RNG6110"],
+      alerts: ["A001"],
+      itemKeys: ["Codigo", "Descricao", "Complemento"],
+    });
+    // Sem o envelope, 4xx continua incerto.
+    expect(readDistribution(json(400, { message: "bad request" })).kind).toBe("uncertain");
+  });
+
   it("acesso negado, limite e indisponibilidade são transitórios", () => {
     expect(readDistribution(json(403, {}))).toMatchObject({ code: "ADN_ACCESS_DENIED" });
     expect(readDistribution(json(401, {}))).toMatchObject({ code: "ADN_ACCESS_DENIED" });
