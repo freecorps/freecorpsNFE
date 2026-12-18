@@ -119,6 +119,16 @@ e o efeito protegido. Tipos internos não comprovam permissão nem estado atual.
 Preserve verificações de membership, concessão, ambiente, idempotência e
 histórico fiscal, além de comentários que explicam essas decisões.
 
+### Correção repetida
+
+Quando o diff corrige um defeito ou desvio, procure correções anteriores da
+mesma classe (`gh pr list --state merged --search "<termo>"`,
+`git log --grep`), pelo tipo de erro e não só pelo arquivo. A segunda correção
+de uma classe mostra que faltava uma proteção mecânica: a PR traz a regra de
+lint, a varredura, o teste de propriedade ou a mudança de API que impede a
+terceira, ou diz por que não cabe. Sem nenhum dos dois, relate como achado,
+citando a correção anterior.
+
 ### Gates e ambiente de desenvolvimento
 
 Quando o diff mudar gates, autorização ou transporte, siga também as entradas

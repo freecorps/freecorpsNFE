@@ -70,6 +70,12 @@ no hospedado (rota, tela, contrato), confira-o no ar sem escrever dados reais.
 Deploy vermelho é incidente: reporte ao dev no mesmo turno, com o run e o
 passo que falhou; revert ou reexecução dependem dele.
 
+PR de [issue de bug](../full-stop/SKILL.md#issue-de-bug): confira também que
+nenhuma issue aberta com label `deploy-alert`, `ci-alert` ou `uptime-alert`
+([monitoramento.md](../../../docs/operacao/monitoramento.md)) nasceu ou foi
+comentada depois do merge. Se houver, reabra a issue do bug com o link do
+alerta e relate.
+
 ## Issue e worktree
 
 Quando a PR resolve a issue inteira, confira que ela fechou
