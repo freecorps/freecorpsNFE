@@ -1,5 +1,10 @@
 import { v } from "convex/values";
-import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
+import {
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { claimFields } from "./lib/operationValues";
@@ -65,7 +70,7 @@ async function keyClaim(ctx: MutationCtx, claim: Claim) {
   return { op, stream, accessKey: request.accessKey };
 }
 
-const batchOf = (ctx: MutationCtx, operationId: Id<"operations">) =>
+const batchOf = (ctx: QueryCtx, operationId: Id<"operations">) =>
   ctx.db
     .query("captureBatches")
     .withIndex("by_operationId", (q) => q.eq("operationId", operationId))
@@ -87,11 +92,8 @@ export const keptAnswer = internalQuery({
   ),
   handler: async (ctx, { operationId }) => {
     const op = await ctx.db.get("operations", operationId);
-    const batch = await ctx.db
-      .query("captureBatches")
-      .withIndex("by_operationId", (q) => q.eq("operationId", operationId))
-      .unique();
-    if (!op || !batch || batch.mode !== "consChNFe" || !batch.rawId || !batch.rawHash) return null;
+    const batch = await batchOf(ctx, operationId);
+    if (!op || batch?.mode !== "consChNFe") return null;
     return { rawId: batch.rawId, rawHash: batch.rawHash, environment: op.environment };
   },
 });

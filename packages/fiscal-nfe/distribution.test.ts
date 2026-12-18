@@ -128,25 +128,28 @@ it("refuses a bad access key before sending, and asks one NF-e by a valid key", 
       }),
     ).toThrow("DISTRIBUTION_ACCESS_KEY_INVALID");
 });
-it("diagnostica uma resposta recusada pelo cabeçalho, pela forma e pelo XSD, sem o conteúdo dos envelopes", () => {
+it("diagnostica uma resposta recusada pela forma e pelo XSD sem devolver texto da resposta", () => {
   const answer = distributionXml({ envelopes: [{ nsu: 1, xml: fixture("summary-authorized") }] });
-  const ok = diagnoseDistribution(answer);
-  expect(ok.answer).toMatchObject({
+  const envelope = answer.toString().match(/<docZip[^>]*>([^<]+)</)![1]!;
+  expect(diagnoseDistribution(answer).answer).toMatchObject({
     header: { tpAmb: "2", cStat: "138", ultNSU: nsu(1), maxNSU: nsu(1) },
     docZip: { count: 1, schemas: ["resNFe_v1.01.xsd"], withoutNsu: 0 },
     schemaProblem: null,
   });
   // Inside the SOAP envelope, without `maxNSU`: the XSD names what is missing.
-  const body = distributionXml({ status: "137" })
-    .toString()
-    .replace(/<maxNSU>[^<]*<\/maxNSU>/, "");
-  const soap = Buffer.from(
-    `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>${body}</soap:Body></soap:Envelope>`,
+  const soap = (body: string) =>
+    Buffer.from(
+      `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>${body}</soap:Body></soap:Envelope>`,
+    );
+  const missing = soap(
+    distributionXml({ status: "137" })
+      .toString()
+      .replace(/<maxNSU>[^<]*<\/maxNSU>/, ""),
   );
-  expect(() => parseDistribution(soap, "sandbox", "consChNFe")).toThrow();
-  const missing = diagnoseDistribution(soap);
-  expect(missing.root).toBe("{http://www.w3.org/2003/05/soap-envelope}Envelope");
-  expect(missing.answer!.children).toEqual([
+  expect(() => parseDistribution(missing, "sandbox", "consChNFe")).toThrow();
+  const read = diagnoseDistribution(missing);
+  expect(read.root).toBe("{http://www.w3.org/2003/05/soap-envelope}Envelope");
+  expect(read.answer!.children).toEqual([
     "tpAmb",
     "verAplic",
     "cStat",
@@ -154,17 +157,36 @@ it("diagnostica uma resposta recusada pelo cabeçalho, pela forma e pelo XSD, se
     "dhResp",
     "ultNSU",
   ]);
-  expect(missing.answer!.schemaProblem).toMatch(/\S/);
-  const envelope = answer.toString().match(/<docZip[^>]*>([^<]+)</)![1]!;
-  expect(JSON.stringify(ok)).not.toContain(envelope.slice(0, 48));
+  expect(read.answer!.schemaProblem).toContain("maxNSU");
+  // Text the answer carries never comes back: an envelope broken across lines that the XSD quotes,
+  // a key and an envelope inside `xMotivo`, a field out of its format, a SOAP fault's detail.
+  const broken = `${envelope.replace(/=+$/, "")}AB=`.replace(/(.{40})/g, "$1\n");
+  const hostile = distributionXml({ envelopes: [{ nsu: 1, xml: fixture("summary-authorized") }] })
+    .toString()
+    .replace(/<docZip([^>]*)>[^<]+<\/docZip>/, `<docZip$1>${broken}</docZip>`)
+    .replace(
+      /<xMotivo>[^<]*<\/xMotivo>/,
+      `<xMotivo>Chave 35260911222333000181550010000000691123456787 ${envelope.slice(0, 60)}</xMotivo>`,
+    )
+    .replace(/<verAplic>[^<]*<\/verAplic>/, "<verAplic>nome de uma empresa</verAplic>");
+  const leaked = JSON.stringify(diagnoseDistribution(Buffer.from(hostile)));
+  for (const piece of [...broken.split("\n").slice(0, 3), "1122233300018155001", "empresa"])
+    expect(leaked).not.toContain(piece);
+  expect(JSON.parse(leaked).answer.header.verAplic).toEqual({ unexpected: 19 });
+  expect(JSON.parse(leaked).answer.schemaProblem).toContain("docZip");
   const fault = diagnoseDistribution(
-    Buffer.from(
-      `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><soap:Fault><soap:Reason><soap:Text>Servidor indisponivel</soap:Text></soap:Reason></soap:Fault></soap:Body></soap:Envelope>`,
+    soap(
+      `<soap:Fault><soap:Reason><soap:Text>Falha</soap:Text></soap:Reason><soap:Detail>${envelope}</soap:Detail></soap:Fault>`,
     ),
   );
-  expect(fault).toMatchObject({ answerCount: 0, answer: null, fault: "Servidor indisponivel" });
-  expect(diagnoseDistribution(Buffer.from("<html><body>Bad gateway"))).toMatchObject({
+  expect(fault).toMatchObject({ answerCount: 0, answer: null, soapFault: true });
+  expect(JSON.stringify(fault)).not.toContain(envelope.slice(0, 24));
+  expect(diagnoseDistribution(Buffer.from("<html><body>Bad gateway"))).toEqual({
+    bytes: 23,
     decodeError: "XML_MALFORMED",
-    head: "<html><body>Bad gateway",
+    root: null,
+    answerCount: 0,
+    soapFault: false,
+    answer: null,
   });
 });
