@@ -100,6 +100,15 @@ export {
   type NfseTargetId,
 } from "./targets.js";
 export {
+  EMPTY_QUEUE_CODES,
+  distributionPath,
+  dpsIdOf,
+  readDistribution,
+  rolesOf,
+  type DistributedDocument,
+  type DistributionOutcome,
+} from "./distribution.js";
+export {
   extractRejections,
   nacional,
   type CancelInput,

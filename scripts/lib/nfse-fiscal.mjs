@@ -2,7 +2,8 @@
 // 0013): the company releases it in the console; Freecorps withdraws it from one company in an
 // emergency, blocking a new release (`emergency_withdraw`), and unblocks it later (`unblock`);
 // and reads the production of the tax authority for a released company: the mTLS and adhesion
-// probe (`probe`) and the verification of an authorized note (`verify_issued`). All by an
+// probe (`probe`), the ADN distribution of the company (`distribution`, #16) and the verification
+// of an authorized note (`verify_issued`). All by an
 // authorized person, without approval. Pure functions: the runner in
 // `scripts/deploy/nfse-fiscal.mjs` reads the files, the environment and the GitHub API and hands
 // them here. The run checks are `verifiedRun`; the site is the capture's (`siteTarget`).
@@ -20,6 +21,7 @@ export const NFSE_WORKFLOW = ".github/workflows/nfse-fiscal.yml";
  */
 export const NFSE_WORKFLOWS = {
   probe: { file: NFSE_WORKFLOW, environment: "capture-fiscal-emergency", stops: false },
+  distribution: { file: NFSE_WORKFLOW, environment: "capture-fiscal-emergency", stops: false },
   verify_issued: {
     file: NFSE_WORKFLOW,
     environment: "capture-fiscal-emergency",
@@ -112,6 +114,13 @@ export function nfseCall(action, inputs, run) {
       // The released company's production; the restricted one is read in the local proofs.
       args: { ...scope, ...person, environment: "producao" },
     };
+  if (action === "distribution")
+    return {
+      type: "action",
+      path: "issuanceProbe:distribution",
+      // Cursor and pages stay at the code's defaults: a public input would only widen the reads.
+      args: { ...scope, ...person },
+    };
   if (action === "verify_issued")
     return {
       type: "action",
@@ -159,6 +168,50 @@ export function nfseSummary(action, value) {
         httpStatus: a.httpStatus ?? null,
         aderenteEmissorNacional: a.aderenteEmissorNacional ?? null,
       })),
+    };
+  if (action === "distribution")
+    return {
+      openapi: {
+        httpStatus: value?.openapi?.httpStatus ?? null,
+        bytes: value?.openapi?.bytes ?? null,
+        sha256: value?.openapi?.sha256 ?? null,
+        title: value?.openapi?.title ?? null,
+        version: value?.openapi?.version ?? null,
+        paths: (value?.openapi?.paths ?? []).map((p) => `${p.methods.join(",")} ${p.path}`),
+        transportError: value?.openapi?.transportError ?? null,
+      },
+      reads: (value?.reads ?? []).map((r) => ({
+        purpose: r.purpose,
+        nsu: r.nsu,
+        lote: r.lote,
+        outcome: r.outcome,
+        code: r.code ?? null,
+        httpStatus: r.httpStatus ?? null,
+        transportError: r.transportError ?? null,
+        // Names of the keys and codes only, never values (`ResponseDiagnostic`).
+        diagnostic: r.diagnostic ?? null,
+        status: r.status ?? null,
+        codes: r.codes ?? [],
+        alerts: r.alerts ?? [],
+        // The public receipt keeps the last 6 digits of the key; the sealed one has it whole.
+        documents: (r.documents ?? []).map((d) => ({
+          nsu: d.nsu,
+          keySuffix: typeof d.accessKey === "string" ? d.accessKey.slice(-6) : null,
+          documentType: d.documentType,
+          eventType: d.eventType,
+          generatedAt: d.generatedAt,
+          xmlSha256: d.xmlSha256,
+          xmlBytes: d.xmlBytes,
+          xmlError: d.xmlError,
+          roles: d.roles,
+          issuedHere: d.issuedHere,
+        })),
+      })),
+      inclusive: value?.inclusive ?? null,
+      repeatMatches: value?.repeatMatches ?? null,
+      zeroEqualsOne: value?.zeroEqualsOne ?? null,
+      lastNsu: value?.lastNsu ?? null,
+      ended: value?.ended ?? false,
     };
   if (action === "verify_issued")
     return {

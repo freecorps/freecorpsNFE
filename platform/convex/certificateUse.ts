@@ -1,6 +1,6 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { buildSha } from "./buildInfo";
 import schema from "./schema";
 import { claimFields } from "./lib/operationValues";
@@ -441,5 +441,40 @@ export const completeProbe = internalMutation({
       ...(args.single !== undefined ? { single: args.single } : {}),
     });
     return null;
+  },
+});
+
+/**
+ * Which NFS-e read from the ADN distribution came out of this site (#16): an issuance of the
+ * company in `production` with the same DPS Id and access key. Looked up by the series and number
+ * inside the DPS Id (`DPS` + municipality 7, kind 1, registration 14, series 5, number 15), the
+ * profile keeping the series without leading zeros. Bounded by the probe's reads.
+ */
+export const probeIssuedHere = internalQuery({
+  args: {
+    companyId: v.id("companies"),
+    notes: v.array(v.object({ dpsId: v.string(), accessKey: v.string() })),
+  },
+  returns: v.array(v.boolean()),
+  handler: async (ctx, args) => {
+    if (args.notes.length > 300) throw new Error("PROBE_NOTES_LIMIT");
+    const found: boolean[] = [];
+    for (const { dpsId, accessKey } of args.notes) {
+      const match = /^DPS\d{22}(\d{5})(\d{15})$/.exec(dpsId);
+      const issuance = match
+        ? await ctx.db
+            .query("issuances")
+            .withIndex("by_companyId_and_environment_and_series_and_number", (q) =>
+              q
+                .eq("companyId", args.companyId)
+                .eq("environment", "production")
+                .eq("series", String(Number(match[1])))
+                .eq("number", Number(match[2])),
+            )
+            .take(10)
+        : [];
+      found.push(issuance.some((row) => row.dpsId === dpsId && row.accessKey === accessKey));
+    }
+    return found;
   },
 });

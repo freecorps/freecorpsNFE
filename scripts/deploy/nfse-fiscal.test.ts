@@ -97,10 +97,65 @@ describe("chamada ao Convex", () => {
       path: "issuanceProbe:verify",
       args: { ...inputs, operator: "ana-freecorps", environment: "producao" },
     });
+    // The cursor and the pages stay at the code's defaults: no input widens the reads.
+    expect(nfseCall("distribution", inputs, run)).toEqual({
+      type: "action",
+      path: "issuanceProbe:distribution",
+      args: { ...inputs, operator: "ana-freecorps" },
+    });
     expect(nfseCall("verify_issued", { ...inputs, issuanceId: ISSUANCE }, run)).toEqual({
       type: "action",
       path: "issuanceProbe:verifyIssued",
       args: { ...inputs, issuanceId: ISSUANCE, operator: "ana-freecorps" },
+    });
+  });
+
+  it("a distribuição mostra NSU, tipos e hashes, só o fim da chave e nunca o XML", () => {
+    const key = "35503082211222333000181000000000000726100000000007";
+    const shown = nfseSummary("distribution", {
+      openapi: {
+        httpStatus: 200,
+        sha256: "a".repeat(64),
+        paths: [{ path: "/DFe/{NSU}", methods: ["GET"] }],
+      },
+      reads: [
+        {
+          purpose: "page",
+          nsu: 0,
+          lote: false,
+          outcome: "documents",
+          httpStatus: 200,
+          documents: [
+            {
+              nsu: 1,
+              accessKey: key,
+              documentType: "NFSE",
+              xmlSha256: "b".repeat(64),
+              xml: "<NFSe/>",
+              roles: ["toma"],
+              issuedHere: false,
+            },
+          ],
+        },
+      ],
+      inclusive: false,
+      lastNsu: 1,
+      ended: false,
+    });
+    const text = JSON.stringify(shown);
+    expect(text).not.toContain(key);
+    expect(text).not.toContain("<NFSe");
+    expect(shown).toMatchObject({
+      openapi: { paths: ["GET /DFe/{NSU}"] },
+      reads: [
+        {
+          documents: [{ nsu: 1, keySuffix: "000007", roles: ["toma"], issuedHere: false }],
+        },
+      ],
+      inclusive: false,
+      lastNsu: 1,
+      ended: false,
+      repeatMatches: null,
     });
   });
 
@@ -300,6 +355,9 @@ describe("workflow", () => {
       ["company", "issuance_id", "operation", "organization_id", "reason"].sort(),
     );
     expect(inputs.issuance_id).toMatchObject({ required: false, type: "string" });
+    // Every operation the runner knows is offered, the read-only probe first, and no other.
+    expect(inputs.operation!.options).toEqual(Object.keys(NFSE_WORKFLOWS));
+    expect(inputs.operation!.default).toBe("probe");
     expect(
       Object.fromEntries(
         Object.entries(runner.env!)

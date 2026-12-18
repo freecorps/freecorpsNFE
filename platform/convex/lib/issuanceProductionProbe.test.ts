@@ -542,4 +542,188 @@ describe("emissão em production", () => {
     await close(denied._id);
     expect((await history(f)).length).toBe(4);
   });
+  // -------------------------------------------------------------------------------------------
+  // Distribution of the ADN (#16): synthetic queue, the ADN of production replaced.
+
+  describe("distribuição do ADN (issuanceProbe.distribution)", () => {
+    const distribution = (f: Fixture, extra: Record<string, unknown> = {}) =>
+      f.t.action(
+        internal.issuanceProbe.distribution,
+        probeArgs(f, { reason: "Prova da distribuição do ADN (#16)", ...extra }),
+      );
+    const dfe = (path: string) => /\/contribuintes\/DFe\/(\d+)/.exec(path);
+    const lot = (docs: { nsu: number; xml: string; type?: string; key?: string }[]) =>
+      json(200, {
+        StatusProcessamento: "DOCUMENTOS_LOCALIZADOS",
+        LoteDFe: docs.map((doc) => ({
+          NSU: doc.nsu,
+          ChaveAcesso: doc.key ?? KEY,
+          TipoDocumento: doc.type ?? "NFSE",
+          ArquivoXml: gzipB64(doc.xml),
+          DataHoraGeracao: "2026-10-08T12:00:00-03:00",
+        })),
+      });
+    const empty = json(404, {
+      StatusProcessamento: "NENHUM_DOCUMENTO_LOCALIZADO",
+      LoteDFe: [],
+      Erros: [{ Codigo: "E2220", Descricao: "Nenhum documento localizado" }],
+    });
+    /** The ADN of production with a queue; `answer` maps an NSU asked to the response. */
+    function adn(answer: (nsu: number, lote: boolean) => ReturnType<typeof json>) {
+      return vi
+        .spyOn(certificateTransport, "certificateRequest")
+        .mockImplementation(async (target) => {
+          const url = new URL(target.url);
+          if (url.pathname === "/contribuintes/swagger/v1/swagger.json")
+            return json(200, {
+              openapi: "3.0.1",
+              info: { title: "API Contribuintes", version: "v1" },
+              paths: { "/contribuintes/DFe/{NSU}": { get: {} } },
+            });
+          const match = dfe(url.pathname);
+          if (match) return answer(Number(match[1]), url.searchParams.get("lote") === "true");
+          return json(404, {});
+        });
+    }
+
+    it("lê a fila só com GET no ADN de produção, sem XML no resultado, e diz o que saiu do site", async () => {
+      const f = await fixture();
+      const issuance = await authorized(f);
+      const here = nfseOf(await f.dpsOf(issuance.id));
+      const cnpj = (await f.t.run((ctx) => ctx.db.get("companies", f.scope.companyId)))!.cnpj;
+      const outsideKey = `3550308${"6".repeat(43)}`;
+      // Issued elsewhere (Emissor Nacional) to the company as the taker.
+      const outside =
+        `<NFSe><infNFSe Id="NFS${outsideKey}"><emit><CNPJ>11444777000161</CNPJ></emit>` +
+        `<DPS><infDPS Id="DPS355030821144477700016100001000000000000099">` +
+        `<prest><CNPJ>11444777000161</CNPJ></prest><toma><CNPJ>${cnpj}</CNPJ></toma>` +
+        `</infDPS></DPS></infNFSe></NFSe>`;
+      const queue = [
+        { nsu: 1, xml: here },
+        { nsu: 2, xml: outside, key: outsideKey },
+        { nsu: 3, xml: "<evento>sintético</evento>", type: "EVENTO" },
+      ];
+      const fake = adn((nsu) => {
+        const docs = queue.filter((doc) => doc.nsu >= Math.max(nsu, 1));
+        return docs.length ? lot(docs) : empty;
+      });
+      const result = await distribution(f);
+      expect(fake.mock.calls.map(([target]) => new URL(target.url).pathname)).toEqual([
+        "/contribuintes/swagger/v1/swagger.json",
+        "/contribuintes/DFe/0",
+        "/contribuintes/DFe/3",
+        "/contribuintes/DFe/4",
+        "/contribuintes/DFe/0",
+        "/contribuintes/DFe/1",
+      ]);
+      for (const [target] of fake.mock.calls) {
+        expect(target.body).toBeUndefined();
+        expect(target.allowedOrigins).toEqual(["https://adn.nfse.gov.br"]);
+      }
+      expect(result.openapi).toMatchObject({
+        httpStatus: 200,
+        title: "API Contribuintes",
+        paths: [{ path: "/contribuintes/DFe/{NSU}", methods: ["GET"] }],
+      });
+      expect(result.openapi.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(result.reads.map((r) => `${r.purpose}:${r.nsu}:${r.outcome}`)).toEqual([
+        "page:0:documents",
+        "page:3:documents",
+        "page:4:empty",
+        "repeat:0:documents",
+        "cursor-one:1:documents",
+      ]);
+      expect(result.reads[0]!.documents.map((d) => [d.nsu, d.roles, d.issuedHere])).toEqual([
+        [1, ["prest"], true],
+        [2, ["toma"], false],
+        [3, [], null],
+      ]);
+      // This queue includes the NSU asked: asking at the last one read shows it again.
+      expect(result).toMatchObject({
+        inclusive: true,
+        repeatMatches: true,
+        zeroEqualsOne: true,
+        lastNsu: 3,
+        ended: true,
+      });
+      expect(JSON.stringify(result)).not.toContain("<NFSe");
+      const rows = await history(f);
+      expect(rows.slice(-2).map((row) => `${row.kind}:${row.environment}:${row.result}`)).toEqual([
+        "probe:producao:authorized",
+        "probe:producao:success",
+      ]);
+      expect(rows.at(-1)!.reads!.length).toBe(fake.mock.calls.length);
+    });
+
+    it("fica dentro do orçamento numa fila longa e tenta os parâmetros de lote uma vez", async () => {
+      const f = await fixture();
+      f.onProduction();
+      await f.gate(true);
+      // The plain path answers another shape; with the lote parameters, an endless queue.
+      const fake = adn((nsu, lote) =>
+        lote
+          ? lot([
+              { nsu: nsu + 1, xml: "<NFSe/>" },
+              { nsu: nsu + 2, xml: "<NFSe/>" },
+            ])
+          : json(200, { mensagem: "parâmetros ausentes" }),
+      );
+      const result = await distribution(f);
+      const reads = fake.mock.calls.filter(([target]) => dfe(target.url));
+      expect(reads.length).toBeLessThanOrEqual(6);
+      expect(result.reads.map((r) => `${r.purpose}:${r.nsu}:${r.lote}:${r.outcome}`)).toEqual([
+        "page:0:false:uncertain",
+        "page:0:true:documents",
+        "page:2:true:documents",
+        "page:4:true:documents",
+        "repeat:0:true:documents",
+        "cursor-one:1:true:documents",
+      ]);
+      expect(result.reads[0]!.diagnostic).toMatchObject({ keys: ["mensagem"] });
+      // An exclusive queue: asking at the last NSU read gives the next one, none skipped.
+      expect(result.reads[2]!.documents[0]!.nsu).toBe(3);
+      expect(result).toMatchObject({
+        inclusive: false,
+        zeroEqualsOne: false,
+        lastNsu: 6,
+        ended: false,
+      });
+    });
+
+    it("recusa empresa sem liberação e pedido inválido sem tocar o ADN", async () => {
+      const f = await fixture();
+      const fake = adn(() => empty);
+      f.onProduction();
+      expect(await code(distribution(f))).toBe("ISSUANCE_PROBE_DISABLED");
+      await f.gate(true);
+      for (const extra of [{ pages: 4 }, { pages: 0 }, { nsu: -1 }, { nsu: 1.5 }])
+        expect(await code(distribution(f, extra))).toBe("INVALID_REQUEST");
+      expect(fake).not.toHaveBeenCalled();
+      expect((await history(f)).map((row) => `${row.result}:${row.code ?? ""}`)).toEqual([
+        "denied:ISSUANCE_PROBE_DISABLED",
+      ]);
+    });
+
+    it("acesso negado e falha de rede ficam no resultado e no histórico", async () => {
+      const f = await fixture();
+      f.onProduction();
+      await f.gate(true);
+      vi.spyOn(certificateTransport, "certificateRequest").mockImplementation(async (target) => {
+        if (target.url.includes("swagger")) throw new Error("CERTIFICATE_TIMEOUT");
+        return json(403, {});
+      });
+      const result = await distribution(f);
+      expect(result.openapi).toMatchObject({
+        httpStatus: null,
+        transportError: "CERTIFICATE_TIMEOUT",
+      });
+      expect(result.reads.map((r) => `${r.outcome}:${r.code}`)).toEqual([
+        "transient:ADN_ACCESS_DENIED",
+      ]);
+      expect((await history(f)).at(-1)!.reads!.map((r) => r.outcome)).toEqual([
+        "CERTIFICATE_TIMEOUT",
+        "transient",
+      ]);
+    });
+  });
 });
