@@ -144,7 +144,12 @@ export const importTables = {
     objectSize: v.optional(v.number()),
     sha256: v.string(),
     size: v.number(),
-    source: v.union(v.literal("imported-xml"), v.literal("distribution-xml")),
+    // `issued-xml`: the authorized `nfeProc` of an NF-e the platform issued (ADR 0016, §3).
+    source: v.union(
+      v.literal("imported-xml"),
+      v.literal("distribution-xml"),
+      v.literal("issued-xml"),
+    ),
     importedAt: v.number(),
     // An accepted ABRASF NFS-e batch: no document of its own, since each of its notes has an
     // entry artifact with one, and not a refusal. Absent on every other artifact, so the files

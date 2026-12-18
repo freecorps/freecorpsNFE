@@ -9,6 +9,10 @@ import {
   HOMOLOGATION_RECIPIENT_NAME,
   newNumericCode,
   prepareNfe,
+  buildNfeProc,
+  protocolMatches,
+  protocolXml,
+  readProtocol,
   type NfeAssignment,
   type NfeIssueRequest,
 } from "./src/issuance";
@@ -441,5 +445,54 @@ describe("numeração da emissão", () => {
   it("sorteia um cNF que a regra 897 aceita", () => {
     const draws = [11111111, 123, 12345678, 4_071_826];
     expect(newNumericCode("123", () => draws.shift()!)).toBe("04071826");
+  });
+});
+
+describe("autorização: protocolo e nfeProc", () => {
+  const prepared = () => prepareNfe(request(), assignment(), keys);
+  const protocol = (p: ReturnType<typeof prepareNfe>, status = "100", digest = p.digest) =>
+    protocolXml({
+      environment: "2",
+      appVersion: "SANDBOX",
+      accessKey: p.accessKey,
+      receivedAt: "2026-12-01T00:00:00-03:00",
+      number: "135260000000001",
+      digest,
+      status,
+      reason: status === "100" ? "Autorizado o uso da NF-e" : "Uso Denegado",
+    });
+
+  it("o nfeProc do XML guardado com o protocolo passa no parser e prova a autorização", () => {
+    const p = prepared();
+    const proc = buildNfeProc(p.xml, protocol(p));
+    expect(proc).toContain(p.xml.replace(/^<\?xml[^?]*\?>/, ""));
+    const result = processNfe(new TextEncoder().encode(proc));
+    expect(result.checks).toMatchObject({
+      xsd: { status: "passed" },
+      identity: { status: "passed" },
+      signature: { status: "passed", code: "SIGNATURE_INTEGRITY_VALID" },
+      normalization: { status: "passed" },
+    });
+    const document = result.parsing!.document;
+    if (document.kind !== "invoice") throw new Error("kind");
+    expect(document.protocol).toMatchObject({ status: "100", digest: p.digest, key: p.accessKey });
+  });
+
+  it("lê autorização e denegação e confere chave, ambiente e digest", () => {
+    const p = prepared();
+    const read = readProtocol(protocol(p));
+    expect(read).toMatchObject({ kind: "authorized", status: "100", environment: "2" });
+    const expected = { accessKey: p.accessKey, environment: "2" as const, digest: p.digest };
+    expect(protocolMatches(read, expected)).toBe(true);
+    expect(readProtocol(protocol(p, "302")).kind).toBe("denied");
+    expect(readProtocol(protocol(p, "204")).kind).toBe("other");
+    // Outro XML com a mesma chave nunca vale para a emissão guardada.
+    expect(protocolMatches(readProtocol(protocol(p, "100", "outro")), expected)).toBe(false);
+    expect(protocolMatches(read, { ...expected, environment: "1" })).toBe(false);
+  });
+
+  it("recusa protocolo ilegível ou de outra raiz", () => {
+    expect(refusal(() => readProtocol("<retConsSitNFe/>")).code).toBe("NFE_PROTOCOL_INVALID");
+    expect(refusal(() => buildNfeProc("<x/>", "<protNFe/>")).code).toBe("NFE_PROTOCOL_INVALID");
   });
 });

@@ -43,12 +43,17 @@ export const ARCHIVE_TABLES = [
   "issuanceArtifacts",
   "issuanceEvents",
   "issuanceSimulations",
+  "nfeSequences",
+  "nfeIssuances",
+  "nfeIssuanceArtifacts",
+  "nfeIssuanceEvents",
+  "nfeIssuanceSimulations",
 ] as const satisfies readonly TableNames[];
 export type ArchiveTable = (typeof ARCHIVE_TABLES)[number];
 /**
  * The minimal fence of ADR 0009, §3 ("Numeração e captura"): the whole rows of these fiscal tables
  * enter the package, with their catalogue entry and hash, but never leave the hot database. They
- * keep their original IDs, so no DPS number is reused and no capture restarts from zero while the
+ * keep their original IDs, so no DPS or NF-e number is reused and no capture restarts from zero while the
  * organization is archived. At most a thousand streams per organization (`assertQuiescent`).
  *
  * - `scan` stores each fence row's JSON in its entry (`snapshot`); the package carries that
@@ -63,6 +68,7 @@ export type ArchiveTable = (typeof ARCHIVE_TABLES)[number];
  */
 export const ARCHIVE_FENCE_TABLES = [
   "dpsSequences",
+  "nfeSequences",
   "captureStreams",
 ] as const satisfies readonly ArchiveTable[];
 export function isArchiveFence(table: string): boolean {
@@ -79,6 +85,7 @@ export const ARCHIVE_STORAGE_FIELDS: Partial<Record<TableNames, readonly string[
   documentVersions: ["contentStorageId"],
   captureBatches: ["rawId"],
   issuanceArtifacts: ["storageId"],
+  nfeIssuanceArtifacts: ["storageId"],
 };
 /** The stored-file IDs a row of `table` holds, in the order of `ARCHIVE_STORAGE_FIELDS`. */
 export function archiveStorageIds(table: string, row: Record<string, unknown>): string[] {
@@ -98,6 +105,7 @@ const parents: Record<string, TableNames> = {
   streamId: "captureStreams",
   batchId: "captureBatches",
   issuanceId: "issuances",
+  nfeIssuanceId: "nfeIssuances",
   endpointId: "webhookEndpoints",
   deliveryId: "webhookDeliveries",
 };

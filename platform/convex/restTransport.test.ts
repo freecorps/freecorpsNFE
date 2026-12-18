@@ -196,7 +196,7 @@ it("mapeia erros de domínio para o vocabulário público sem copiar texto livre
     publicError(new ConvexError({ code: "INVALID_REQUEST", reason: "BODY_TOO_LARGE" })).error,
   ).toEqual({
     code: "INVALID_REQUEST",
-    message: "O corpo JSON passa do limite de 16 KiB.",
+    message: "O corpo JSON passa do limite da rota: 16 KiB, ou 256 KiB na emissão de NF-e.",
     retryable: false,
     reason: "BODY_TOO_LARGE",
   });

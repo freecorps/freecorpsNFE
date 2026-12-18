@@ -476,6 +476,17 @@ export const remove = mutation({
               .take(n),
           del("nfseProfiles"),
         ),
+      // A profile without any NF-e issued or number reserved (`companyHistory`) holds no fiscal
+      // fact: the issuer goes frozen into each issuance's snapshot.
+      () =>
+        drain<"nfeProfiles">(
+          (n) =>
+            ctx.db
+              .query("nfeProfiles")
+              .withIndex("by_companyId", (q) => q.eq("companyId", id))
+              .take(n),
+          del("nfeProfiles"),
+        ),
       () =>
         drain<"registryApplications">(
           (n) =>

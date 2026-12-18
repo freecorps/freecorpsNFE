@@ -13,9 +13,18 @@ export const webhookEvents = [
   "issuance.rejected",
   "issuance.cancelled",
   "issuance.cancellation_rejected",
+  "nfe_issuance.authorized",
+  "nfe_issuance.rejected",
+  "nfe_issuance.denied",
 ] as const;
 export type WebhookEventType = (typeof webhookEvents)[number];
-export type WebhookResourceType = "document" | "import" | "endpoint" | "connection" | "issuance";
+export type WebhookResourceType =
+  | "document"
+  | "import"
+  | "endpoint"
+  | "connection"
+  | "issuance"
+  | "nfe_issuance";
 /**
  * Resource carried by each event type; the receiver reads it back through the API. A table, not
  * a prefix rule: an event added to `webhookEvents` fails to compile until it names its resource.
@@ -32,6 +41,9 @@ const resourceTypes: Record<WebhookEventType | "webhook.test", WebhookResourceTy
   "issuance.rejected": "issuance",
   "issuance.cancelled": "issuance",
   "issuance.cancellation_rejected": "issuance",
+  "nfe_issuance.authorized": "nfe_issuance",
+  "nfe_issuance.rejected": "nfe_issuance",
+  "nfe_issuance.denied": "nfe_issuance",
   "webhook.test": "endpoint",
 };
 export function webhookResourceType(type: WebhookEventType | "webhook.test"): WebhookResourceType {
@@ -50,6 +62,9 @@ const eventScopes = {
   "issuance.rejected": "documents:issue",
   "issuance.cancelled": "documents:cancel",
   "issuance.cancellation_rejected": "documents:cancel",
+  "nfe_issuance.authorized": "nfe:issue",
+  "nfe_issuance.rejected": "nfe:issue",
+  "nfe_issuance.denied": "nfe:issue",
 } as const satisfies Record<WebhookEventType, string>;
 export function webhookEventScope(type: WebhookEventType) {
   return eventScopes[type];

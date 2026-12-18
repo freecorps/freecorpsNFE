@@ -318,7 +318,7 @@ export function parseDerivedNfe(xml: string, source: Source, originalSha256: str
   return parseRoot(dom(checkXml(xml)).documentElement, source, originalSha256);
 }
 function checkSource(source: Source) {
-  if (!["imported-xml", "distribution-xml", "synthetic"].includes(source))
+  if (!["imported-xml", "distribution-xml", "issued-xml", "synthetic"].includes(source))
     fail("XML_SOURCE_INVALID");
 }
 function parseRoot(root: Element, source: Source, originalSha256: string): ParsedNfe {

@@ -165,6 +165,34 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
       "IDEMPOTENCY_CONFLICT",
     ],
   },
+  createNfeIssuance: {
+    add: [
+      "NFE_ISSUANCE_PRODUCTION_UNAVAILABLE",
+      "ISSUANCE_DEMONSTRATION_DENIED",
+      "NFE_PROFILE_REQUIRED",
+      "NFE_PROFILE_INVALID",
+      "NFE_NUMBER_EXHAUSTED",
+      "NFE_ISSUE_FIELD_INVALID",
+      "NFE_ISSUE_TEXT_INVALID",
+      "NFE_ISSUE_VALUE_INVALID",
+      "NFE_ISSUE_CNPJ_INVALID",
+      "NFE_ISSUE_STATE_INVALID",
+      "NFE_ISSUE_CITY_STATE_MISMATCH",
+      "NFE_ISSUE_GTIN_INVALID",
+      "NFE_ISSUE_OPERATION_UNSUPPORTED",
+      "NFE_ISSUE_GROUP_UNSUPPORTED",
+      "NFE_ISSUE_ITEM_TOTAL_MISMATCH",
+      "NFE_ISSUE_TAX_AMOUNT_MISMATCH",
+      "NFE_ISSUE_TOTAL_MISMATCH",
+      "NFE_ISSUE_PAYMENT_MISMATCH",
+      "IDEMPOTENCY_CONFLICT",
+    ],
+  },
+  // `nfeIssuanceRest.ts` checks `limit` with its own pattern after the contract.
+  listNfeIssuances: {
+    add: ["NFE_ISSUANCE_PRODUCTION_UNAVAILABLE", "INVALID_CURSOR", "INVALID_PAGINATION"],
+  },
+  getNfeIssuance: { add: ["NFE_ISSUANCE_PRODUCTION_UNAVAILABLE"] },
   listWebhookEndpoints: custody,
   getWebhookEndpoint: {},
   createWebhookEndpoint: webhookWrite("IDEMPOTENCY_CONFLICT", "ENDPOINT_CHANGED", "ENDPOINT_LIMIT"),
@@ -192,6 +220,9 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
   downloadOriginal: { add: ["ORIGINAL_UNAVAILABLE"] },
   downloadDanfe: { add: ["DANFE_UNAVAILABLE", "ORIGINAL_UNAVAILABLE"] },
   downloadIssuanceArtifact: { add: ["ORIGINAL_UNAVAILABLE"] },
+  downloadNfeIssuanceArtifact: {
+    add: ["NFE_ISSUANCE_PRODUCTION_UNAVAILABLE", "ORIGINAL_UNAVAILABLE"],
+  },
 };
 
 /**

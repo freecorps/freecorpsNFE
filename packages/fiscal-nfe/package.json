@@ -28,6 +28,10 @@
       "types": "./dist/issuance.d.ts",
       "default": "./dist/issuance.js"
     },
+    "./issuance-request": {
+      "types": "./dist/issuance-request.d.ts",
+      "default": "./dist/issuance-request.js"
+    },
     "./distribution": {
       "types": "./dist/distribution.d.ts",
       "default": "./dist/distribution.js"

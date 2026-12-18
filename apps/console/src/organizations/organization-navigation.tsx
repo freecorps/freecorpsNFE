@@ -91,6 +91,17 @@ export function organizationDestinations(org: Organization): Destination[] {
       keywords: "nfse emitir notas serviço dps",
       current: is("issuances"),
     });
+    work.push({
+      key: "nfe-issuances",
+      shortcut: "n",
+      label: "Emissões NF-e",
+      icon: "receipt",
+      group: null,
+      to: "/app/$organizationSlug/nfe-issuances",
+      params,
+      keywords: "nfe nf-e modelo 55 emitir sandbox produto mercadoria",
+      current: is("nfe-issuances"),
+    });
   }
   work.push({
     key: "companies",

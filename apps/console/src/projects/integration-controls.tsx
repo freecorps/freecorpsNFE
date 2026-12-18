@@ -14,6 +14,8 @@ export const scopeLabels: Record<IntegrationScope, string> = {
   "documents:import": "Importar XML",
   "documents:issue": "Emitir NFS-e",
   "documents:cancel": "Cancelar NFS-e",
+  "nfe:issue": "Emitir NF-e (sandbox)",
+  "nfe:cancel": "Cancelar e inutilizar NF-e (por enquanto, só consulta)",
   "connections:read": "Acompanhar a captura",
   "connections:write": "Controlar a captura",
   "certificates:read": "Consultar certificados",
@@ -42,6 +44,13 @@ export const scopeGroups: readonly ScopeGroup[] = [
     title: "Emitir e cancelar NFS-e",
     description: "Pedir emissões e cancelamentos de NFS-e e acompanhar o resultado.",
     scopes: ["documents:issue", "documents:cancel"],
+  },
+  {
+    id: "nfe-issuance",
+    title: "Emitir NF-e",
+    description:
+      "Pedir emissões de NF-e modelo 55 no sandbox simulado, sem validade fiscal, e acompanhar o resultado.",
+    scopes: ["nfe:issue", "nfe:cancel"],
   },
   {
     id: "webhooks",

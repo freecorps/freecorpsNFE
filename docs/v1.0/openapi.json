@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Freecorps API de documentos",
-    "version": "9.0.0",
+    "version": "10.0.0",
     "description": "IDs públicos são strings opacas. Capabilities não concedem acesso nem seguem os escopos da chave: devolvem o ambiente da chave e os modelos e capacidades que ele atende para ao menos uma das suas empresas; na Produção do site, só as da captura fiscal ou da emissão real liberadas. Sandbox: importação de NF-e modelo 55 e emissão NFS-e com transporte simulado, sem validade fiscal. Produção no site, por empresa: com a captura fiscal liberada, a NF-e modelo 55 capturada da distribuição DF-e, a consulta e a exportação desses documentos, webhooks e a conexão de captura; com a emissão real liberada, a emissão e o cancelamento de NFS-e na Sefin Nacional, com validade fiscal, a consulta dessas notas e webhooks. Importação, referências e CNPJ ficam no sandbox."
   },
   "servers": [
@@ -31,6 +31,10 @@
     {
       "name": "Emissão NFS-e",
       "description": "Emissão e cancelamento de NFS-e, a prontidão da empresa e os arquivos da nota."
+    },
+    {
+      "name": "Emissão NF-e",
+      "description": "Emissão de NF-e modelo 55 no sandbox simulado e os XML da nota (NFe assinado e nfeProc)."
     },
     {
       "name": "Webhooks",
@@ -950,6 +954,236 @@
           },
           "default": {
             "description": "Acesso negado, documento sem DANFE (DANFE_UNAVAILABLE: não é NF-e 55 com XML completo, ou o gerador recusou o XML) ou geração limitada. Outro status de erro, como 405 `METHOD_NOT_ALLOWED` de um método que a API não encaminha; o corpo segue o mesmo schema `Error`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfe-issuances/{issuanceId}/artifacts/{artifactId}": {
+      "get": {
+        "operationId": "downloadNfeIssuanceArtifact",
+        "summary": "Baixar XML da emissão de NF-e",
+        "description": "Devolve um XML preservado da emissão de NF-e: o NFe assinado enviado ao autorizador ou o nfeProc com o protocolo. A autorização é revalidada a cada download.",
+        "tags": ["Emissão NF-e"],
+        "x-scope": "nfe:issue ou nfe:cancel",
+        "x-retry-policy": "never",
+        "parameters": [
+          {
+            "name": "issuanceId",
+            "in": "path",
+            "description": "ID da emissão NFS-e, devolvido por `createIssuance`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "example": "jn92p4q8r1s5t9u3v7w0x4y8z2a6b0c3"
+          },
+          {
+            "name": "artifactId",
+            "in": "path",
+            "description": "ID do XML, listado em `artifacts` da emissão de NF-e.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "example": "jt93d5e9f2g6h0i4j8k1l5m9n3o7p0q4"
+          },
+          {
+            "name": "companyId",
+            "in": "query",
+            "description": "ID da empresa. Precisa estar entre as empresas concedidas à chave; fora delas, a resposta é `NOT_FOUND`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
+          },
+          {
+            "name": "X-Environment",
+            "in": "header",
+            "description": "Ambiente da chave: `sandbox` ou `production`. Ausente, desconhecido ou diferente do ambiente da chave, responde `ENVIRONMENT_DENIED`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["sandbox", "production"]
+            },
+            "example": "sandbox"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "XML preservado da emissão de NF-e: o NFe assinado ou o nfeProc com o protocolo; autorização revalidada no acesso",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              }
+            }
+          },
+          "400": {
+            "description": "Pedido inválido; `error.reason` e `error.field` dizem a causa e o campo. Códigos: `INVALID_REQUEST`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              }
+            }
+          },
+          "401": {
+            "description": "Chave ausente, inválida, revogada ou expirada. Códigos: `INVALID_API_KEY`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              }
+            }
+          },
+          "403": {
+            "description": "A chave, o plano ou o ambiente não permitem a operação. Códigos: `SCOPE_DENIED`, `ENVIRONMENT_DENIED`, `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`, `ORIGINAL_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `ORGANIZATION_ARCHIVED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições ou cota do plano atingidos; `error.retryable` diz se vale repetir. Códigos: `RATE_LIMITED`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Segundos até a próxima tentativa, nos limites de requisições por chave, por organização e de tickets. A cota do plano e os limites de uma ação não o enviam."
+              }
+            }
+          },
+          "503": {
+            "description": "Indisponibilidade temporária; repita com espera crescente. Códigos: `UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              }
+            }
+          },
+          "default": {
+            "description": "Acesso negado ou artefato indisponível. Outro status de erro, como 405 `METHOD_NOT_ALLOWED` de um método que a API não encaminha; o corpo segue o mesmo schema `Error`.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11921,11 +12155,11 @@
           {
             "name": "source",
             "in": "query",
-            "description": "Filtra pela origem do XML: `imported-xml` (importação) ou `distribution-xml` (captura da distribuição DF-e).",
+            "description": "Filtra pela origem do XML: `imported-xml` (importação), `distribution-xml` (captura da distribuição DF-e) ou `issued-xml` (NF-e emitida pela plataforma).",
             "required": false,
             "schema": {
               "type": "string",
-              "enum": ["imported-xml", "distribution-xml"]
+              "enum": ["imported-xml", "distribution-xml", "issued-xml"]
             }
           },
           {
@@ -16952,6 +17186,1536 @@
         }
       }
     },
+    "/v1/nfe-issuances": {
+      "post": {
+        "operationId": "createNfeIssuance",
+        "summary": "Emitir NF-e",
+        "description": "Aceita a emissão de uma NF-e modelo 55 da empresa e responde 202 com a emissão em `processing` e `Location`. Só no sandbox, com autorizador simulado e sem validade fiscal; em produção responde `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`. O emitente vem da empresa e do perfil NF-e; série e número são reservados no aceite e nunca reutilizados. Exige `Idempotency-Key` e o escopo `nfe:issue`: repetir com a mesma chave e o mesmo corpo devolve a mesma emissão com `reused: true`; outro corpo responde `IDEMPOTENCY_CONFLICT`. Acompanhe por `getNfeIssuance` ou pelos webhooks `nfe_issuance.*`.",
+        "tags": ["Emissão NF-e"],
+        "parameters": [
+          {
+            "name": "X-Environment",
+            "in": "header",
+            "description": "Ambiente da chave: `sandbox` ou `production`. Ausente, desconhecido ou diferente do ambiente da chave, responde `ENVIRONMENT_DENIED`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["sandbox", "production"]
+            },
+            "example": "sandbox"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave escolhida pelo seu sistema para esta escrita. Repetida com o mesmo pedido, devolve o resultado já aceito, sem novo efeito; guarde-a para repetir depois de um timeout.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,128}$"
+            },
+            "example": "pedido-2026-12-10-0001"
+          }
+        ],
+        "x-scope": "nfe:issue",
+        "x-retry-policy": "idempotent",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "companyId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "ID da empresa. Precisa estar entre as empresas concedidas à chave; fora delas, a resposta é `NOT_FOUND`."
+                  },
+                  "operationNature": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "description": "Natureza da operação (natOp)."
+                  },
+                  "presence": {
+                    "type": "string",
+                    "maxLength": 4,
+                    "description": "Indicador de presença do comprador (indPres)."
+                  },
+                  "recipient": {
+                    "type": "object",
+                    "properties": {
+                      "cnpj": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "CNPJ do destinatário; pontuação é removida."
+                      },
+                      "name": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "stateRegistration": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "Inscrição estadual; ISENTO não é aceito nesta versão."
+                      },
+                      "email": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "address": {
+                        "type": "object",
+                        "properties": {
+                          "street": {
+                            "type": "string",
+                            "maxLength": 120
+                          },
+                          "number": {
+                            "type": "string",
+                            "maxLength": 120
+                          },
+                          "complement": {
+                            "type": "string",
+                            "maxLength": 120
+                          },
+                          "district": {
+                            "type": "string",
+                            "maxLength": 120
+                          },
+                          "cityCode": {
+                            "type": "string",
+                            "maxLength": 16,
+                            "description": "Código IBGE do município, 7 dígitos."
+                          },
+                          "cityName": {
+                            "type": "string",
+                            "maxLength": 120
+                          },
+                          "state": {
+                            "type": "string",
+                            "maxLength": 4,
+                            "description": "UF, duas letras."
+                          },
+                          "postalCode": {
+                            "type": "string",
+                            "maxLength": 16
+                          },
+                          "phone": {
+                            "type": "string",
+                            "maxLength": 32
+                          }
+                        },
+                        "required": [
+                          "street",
+                          "number",
+                          "district",
+                          "cityCode",
+                          "cityName",
+                          "state",
+                          "postalCode"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": ["cnpj", "name", "stateRegistration", "address"],
+                    "additionalProperties": false,
+                    "description": "Destinatário com CNPJ, inscrição estadual e endereço."
+                  },
+                  "items": {
+                    "minItems": 1,
+                    "maxItems": 990,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string",
+                          "maxLength": 120
+                        },
+                        "gtin": {
+                          "type": "string",
+                          "maxLength": 32
+                        },
+                        "description": {
+                          "type": "string",
+                          "maxLength": 240
+                        },
+                        "ncm": {
+                          "type": "string",
+                          "maxLength": 16
+                        },
+                        "cfop": {
+                          "type": "string",
+                          "maxLength": 8
+                        },
+                        "unit": {
+                          "type": "string",
+                          "maxLength": 16
+                        },
+                        "quantity": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Quantidade comercial, texto decimal com até 4 casas."
+                        },
+                        "unitPrice": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Valor unitário, texto decimal com até 10 casas."
+                        },
+                        "total": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Valor bruto do item, texto decimal com 2 casas."
+                        },
+                        "freight": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Frete do item."
+                        },
+                        "insurance": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Seguro do item."
+                        },
+                        "discount": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Desconto do item."
+                        },
+                        "other": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Outras despesas do item."
+                        },
+                        "icms": {
+                          "type": "object",
+                          "properties": {
+                            "cst": {
+                              "type": "string",
+                              "maxLength": 8
+                            },
+                            "origin": {
+                              "type": "string",
+                              "maxLength": 4
+                            },
+                            "baseReduction": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Percentual de redução da base."
+                            },
+                            "base": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Base de cálculo em texto decimal."
+                            },
+                            "rate": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Alíquota em %, texto decimal."
+                            },
+                            "amount": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Valor em texto decimal."
+                            }
+                          },
+                          "required": ["cst", "origin"],
+                          "additionalProperties": false
+                        },
+                        "pis": {
+                          "type": "object",
+                          "properties": {
+                            "cst": {
+                              "type": "string",
+                              "maxLength": 8
+                            },
+                            "base": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Base de cálculo em texto decimal."
+                            },
+                            "rate": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Alíquota em %, texto decimal."
+                            },
+                            "amount": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Valor em texto decimal."
+                            }
+                          },
+                          "required": ["cst"],
+                          "additionalProperties": false
+                        },
+                        "cofins": {
+                          "type": "object",
+                          "properties": {
+                            "cst": {
+                              "type": "string",
+                              "maxLength": 8
+                            },
+                            "base": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Base de cálculo em texto decimal."
+                            },
+                            "rate": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Alíquota em %, texto decimal."
+                            },
+                            "amount": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Valor em texto decimal."
+                            }
+                          },
+                          "required": ["cst"],
+                          "additionalProperties": false
+                        },
+                        "ibsCbs": {
+                          "type": "object",
+                          "properties": {
+                            "cst": {
+                              "type": "string",
+                              "maxLength": 8
+                            },
+                            "classification": {
+                              "type": "string",
+                              "maxLength": 16
+                            },
+                            "base": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Base do IBS/CBS."
+                            },
+                            "stateRate": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Alíquota do IBS estadual."
+                            },
+                            "stateAmount": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "IBS estadual."
+                            },
+                            "municipalRate": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Alíquota do IBS municipal."
+                            },
+                            "municipalAmount": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "IBS municipal."
+                            },
+                            "ibsAmount": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "IBS total."
+                            },
+                            "cbsRate": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "Alíquota da CBS."
+                            },
+                            "cbsAmount": {
+                              "type": "string",
+                              "maxLength": 32,
+                              "description": "CBS."
+                            }
+                          },
+                          "required": [
+                            "cst",
+                            "classification",
+                            "base",
+                            "stateRate",
+                            "stateAmount",
+                            "municipalRate",
+                            "municipalAmount",
+                            "ibsAmount",
+                            "cbsRate",
+                            "cbsAmount"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "description",
+                        "ncm",
+                        "cfop",
+                        "unit",
+                        "quantity",
+                        "unitPrice",
+                        "total",
+                        "icms",
+                        "pis",
+                        "cofins",
+                        "ibsCbs"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Itens da nota, de 1 a 990, com ICMS, PIS, COFINS e IBS/CBS."
+                  },
+                  "totals": {
+                    "type": "object",
+                    "properties": {
+                      "icmsBase": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vBC."
+                      },
+                      "icms": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vICMS."
+                      },
+                      "products": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vProd."
+                      },
+                      "freight": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vFrete."
+                      },
+                      "insurance": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vSeg."
+                      },
+                      "discount": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vDesc."
+                      },
+                      "pis": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vPIS."
+                      },
+                      "cofins": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vCOFINS."
+                      },
+                      "other": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vOutro."
+                      },
+                      "invoice": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vNF, valor da nota."
+                      },
+                      "ibsCbsBase": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vBCIBSCBS."
+                      },
+                      "ibsState": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vIBSUF."
+                      },
+                      "ibsMunicipal": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vIBSMun."
+                      },
+                      "ibs": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vIBS."
+                      },
+                      "cbs": {
+                        "type": "string",
+                        "maxLength": 32,
+                        "description": "vCBS."
+                      }
+                    },
+                    "required": [
+                      "icmsBase",
+                      "icms",
+                      "products",
+                      "freight",
+                      "insurance",
+                      "discount",
+                      "pis",
+                      "cofins",
+                      "other",
+                      "invoice",
+                      "ibsCbsBase",
+                      "ibsState",
+                      "ibsMunicipal",
+                      "ibs",
+                      "cbs"
+                    ],
+                    "additionalProperties": false,
+                    "description": "Totais da nota; conferidos contra a soma dos itens."
+                  },
+                  "freightMode": {
+                    "type": "string",
+                    "maxLength": 4,
+                    "description": "Modalidade do frete (modFrete)."
+                  },
+                  "payments": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "method": {
+                          "type": "string",
+                          "maxLength": 4
+                        },
+                        "amount": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "vPag."
+                        }
+                      },
+                      "required": ["method", "amount"],
+                      "additionalProperties": false
+                    },
+                    "description": "Formas de pagamento; somam o valor da nota."
+                  },
+                  "additionalInfo": {
+                    "description": "infCpl. No sandbox, os marcadores `[simular:rejeicao]`, `[simular:denegacao]`, `[simular:indisponivel]`, `[simular:timeout]`, `[simular:perda]` e `[simular:duplicidade]` escolhem a resposta do autorizador simulado.",
+                    "type": "string",
+                    "maxLength": 5000
+                  }
+                },
+                "required": [
+                  "companyId",
+                  "operationNature",
+                  "presence",
+                  "recipient",
+                  "items",
+                  "totals",
+                  "freightMode",
+                  "payments"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                "operationNature": "VENDA DE MERCADORIA",
+                "presence": "9",
+                "recipient": {
+                  "cnpj": "11444777000161",
+                  "name": "DESTINATARIO EXEMPLO S/A",
+                  "stateRegistration": "244000000110",
+                  "address": {
+                    "street": "Rua dos Exemplos",
+                    "number": "100",
+                    "district": "Centro",
+                    "cityCode": "3509502",
+                    "cityName": "Campinas",
+                    "state": "SP",
+                    "postalCode": "01001000"
+                  }
+                },
+                "items": [
+                  {
+                    "code": "COD-1",
+                    "description": "PRODUTO EXEMPLO",
+                    "ncm": "21069090",
+                    "cfop": "5102",
+                    "unit": "UN",
+                    "quantity": "2.0000",
+                    "unitPrice": "50.00",
+                    "total": "100.00",
+                    "icms": {
+                      "cst": "40",
+                      "origin": "0"
+                    },
+                    "pis": {
+                      "cst": "07"
+                    },
+                    "cofins": {
+                      "cst": "07"
+                    },
+                    "ibsCbs": {
+                      "cst": "000",
+                      "classification": "000001",
+                      "base": "100.00",
+                      "stateRate": "0.10",
+                      "stateAmount": "0.10",
+                      "municipalRate": "0.00",
+                      "municipalAmount": "0.00",
+                      "ibsAmount": "0.10",
+                      "cbsRate": "0.90",
+                      "cbsAmount": "0.90"
+                    }
+                  }
+                ],
+                "totals": {
+                  "icmsBase": "0.00",
+                  "icms": "0.00",
+                  "products": "100.00",
+                  "freight": "0.00",
+                  "insurance": "0.00",
+                  "discount": "0.00",
+                  "pis": "0.00",
+                  "cofins": "0.00",
+                  "other": "0.00",
+                  "invoice": "100.00",
+                  "ibsCbsBase": "100.00",
+                  "ibsState": "0.10",
+                  "ibsMunicipal": "0.00",
+                  "ibs": "0.10",
+                  "cbs": "0.90"
+                },
+                "freightMode": "9",
+                "payments": [
+                  {
+                    "method": "15",
+                    "amount": "100.00"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Sucesso",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Recurso aceito, no formato /v1/nfe-issuances/{issuanceId}."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/createNfeIssuanceResponse"
+                },
+                "example": {
+                  "data": {
+                    "reused": false,
+                    "issuance": {
+                      "id": "jn92p4q8r1s5t9u3v7w0x4y8z2a6b0c3",
+                      "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1",
+                      "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                      "environment": "sandbox",
+                      "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                      "operationState": "queued",
+                      "state": "processing",
+                      "transport": "simulated",
+                      "series": "1",
+                      "number": 1234,
+                      "issuedAt": "2026-12-10T12:00:00.000Z",
+                      "recipient": {
+                        "cnpj": "11444777000161",
+                        "name": "DESTINATARIO EXEMPLO S/A"
+                      },
+                      "invoiceAmount": "100.00",
+                      "accessKey": null,
+                      "protocol": null,
+                      "recoveredByConsult": false,
+                      "documentId": null,
+                      "code": null,
+                      "rejections": [],
+                      "artifacts": [],
+                      "version": 1,
+                      "createdAt": 1796904000000,
+                      "updatedAt": 1796904000000
+                    }
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Pedido inválido; `error.reason` e `error.field` dizem a causa e o campo. Códigos: `INVALID_REQUEST`, `ISSUANCE_DEMONSTRATION_DENIED`, `NFE_ISSUE_FIELD_INVALID`, `NFE_ISSUE_TEXT_INVALID`, `NFE_ISSUE_VALUE_INVALID`, `NFE_ISSUE_CNPJ_INVALID`, `NFE_ISSUE_STATE_INVALID`, `NFE_ISSUE_CITY_STATE_MISMATCH`, `NFE_ISSUE_GTIN_INVALID`, `NFE_ISSUE_OPERATION_UNSUPPORTED`, `NFE_ISSUE_GROUP_UNSUPPORTED`, `NFE_ISSUE_ITEM_TOTAL_MISMATCH`, `NFE_ISSUE_TAX_AMOUNT_MISMATCH`, `NFE_ISSUE_TOTAL_MISMATCH`, `NFE_ISSUE_PAYMENT_MISMATCH`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chave ausente, inválida, revogada ou expirada. Códigos: `INVALID_API_KEY`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A chave, o plano ou o ambiente não permitem a operação. Códigos: `SCOPE_DENIED`, `ENVIRONMENT_DENIED`, `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `NFE_PROFILE_REQUIRED`, `NFE_PROFILE_INVALID`, `NFE_NUMBER_EXHAUSTED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições ou cota do plano atingidos; `error.retryable` diz se vale repetir. Códigos: `RATE_LIMITED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Segundos até a próxima tentativa, nos limites de requisições por chave, por organização e de tickets. A cota do plano e os limites de uma ação não o enviam."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Indisponibilidade temporária; repita com espera crescente. Códigos: `UNAVAILABLE`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Outro status de erro, como 405 `METHOD_NOT_ALLOWED` de um método que a API não encaminha; o corpo segue o mesmo schema `Error`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listNfeIssuances",
+        "summary": "Listar emissões de NF-e",
+        "description": "Lista as emissões de NF-e da empresa, mais novas primeiro, com filtro opcional por estado. Paginação em `data.page` e `data.nextCursor`, `limit` até 50.",
+        "tags": ["Emissão NF-e"],
+        "parameters": [
+          {
+            "name": "X-Environment",
+            "in": "header",
+            "description": "Ambiente da chave: `sandbox` ou `production`. Ausente, desconhecido ou diferente do ambiente da chave, responde `ENVIRONMENT_DENIED`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["sandbox", "production"]
+            },
+            "example": "sandbox"
+          },
+          {
+            "name": "companyId",
+            "in": "query",
+            "description": "ID da empresa. Precisa estar entre as empresas concedidas à chave; fora delas, a resposta é `NOT_FOUND`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Cursor opaco da próxima página, como veio em `nextCursor`. Omita na primeira página e repita os mesmos filtros nas seguintes.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 8192
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Quantidade máxima de itens na página; o máximo da rota está no schema.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "example": 20
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "Filtra pelo estado da emissão.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["processing", "authorized", "rejected", "denied", "cancelled", "voided"]
+            },
+            "example": "authorized"
+          }
+        ],
+        "x-scope": "nfe:issue ou nfe:cancel",
+        "x-retry-policy": "read",
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/listNfeIssuancesResponse"
+                },
+                "example": {
+                  "data": {
+                    "page": [
+                      {
+                        "id": "jn92p4q8r1s5t9u3v7w0x4y8z2a6b0c3",
+                        "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1",
+                        "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                        "environment": "sandbox",
+                        "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                        "operationState": "succeeded",
+                        "state": "authorized",
+                        "transport": "simulated",
+                        "series": "1",
+                        "number": 1234,
+                        "issuedAt": "2026-12-10T12:00:00.000Z",
+                        "recipient": {
+                          "cnpj": "11444777000161",
+                          "name": "DESTINATARIO EXEMPLO S/A"
+                        },
+                        "invoiceAmount": "100.00",
+                        "accessKey": "35261211222333000181550010000012341123456784",
+                        "protocol": {
+                          "status": "100",
+                          "number": "935261211222333",
+                          "receivedAt": "2026-12-10T09:00:03-03:00",
+                          "reason": "Autorizado o uso da NF-e"
+                        },
+                        "recoveredByConsult": false,
+                        "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
+                        "code": null,
+                        "rejections": [],
+                        "artifacts": [
+                          {
+                            "id": "jt93d5e9f2g6h0i4j8k1l5m9n3o7p0q4",
+                            "kind": "nfe",
+                            "sha256": "0dd1ea5c6d3474a8ec11b7e88f4ae61ae0efb253a3800e55ab920aea735cb83d",
+                            "size": 8704,
+                            "createdAt": 1796904001000
+                          },
+                          {
+                            "id": "ja77r4t8y1u5i9o3p6a0s4d7f1g5h8j2",
+                            "kind": "nfe-proc",
+                            "sha256": "500e9d8a5c2e8c1197b375520d942911af2fb62d70fdbe7683709ff7a77f5a49",
+                            "size": 9344,
+                            "createdAt": 1796904003000
+                          }
+                        ],
+                        "version": 4,
+                        "createdAt": 1796904000000,
+                        "updatedAt": 1796904003000
+                      }
+                    ],
+                    "nextCursor": null
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Pedido inválido; `error.reason` e `error.field` dizem a causa e o campo. Códigos: `INVALID_REQUEST`, `INVALID_CURSOR`, `INVALID_PAGINATION`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chave ausente, inválida, revogada ou expirada. Códigos: `INVALID_API_KEY`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A chave, o plano ou o ambiente não permitem a operação. Códigos: `SCOPE_DENIED`, `ENVIRONMENT_DENIED`, `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `ORGANIZATION_ARCHIVED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições ou cota do plano atingidos; `error.retryable` diz se vale repetir. Códigos: `RATE_LIMITED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Segundos até a próxima tentativa, nos limites de requisições por chave, por organização e de tickets. A cota do plano e os limites de uma ação não o enviam."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Indisponibilidade temporária; repita com espera crescente. Códigos: `UNAVAILABLE`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Outro status de erro, como 405 `METHOD_NOT_ALLOWED` de um método que a API não encaminha; o corpo segue o mesmo schema `Error`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfe-issuances/{issuanceId}": {
+      "get": {
+        "operationId": "getNfeIssuance",
+        "summary": "Consultar emissão de NF-e",
+        "description": "Devolve a emissão com estado, série e número, chave de acesso, protocolo, rejeições, XML preservados e o documento publicado. `processing` ainda aguarda o autorizador; `rejected` e `denied` mantêm o número, que não volta à sequência.",
+        "tags": ["Emissão NF-e"],
+        "parameters": [
+          {
+            "name": "X-Environment",
+            "in": "header",
+            "description": "Ambiente da chave: `sandbox` ou `production`. Ausente, desconhecido ou diferente do ambiente da chave, responde `ENVIRONMENT_DENIED`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["sandbox", "production"]
+            },
+            "example": "sandbox"
+          },
+          {
+            "name": "issuanceId",
+            "in": "path",
+            "description": "ID da emissão NFS-e, devolvido por `createIssuance`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "example": "jn92p4q8r1s5t9u3v7w0x4y8z2a6b0c3"
+          },
+          {
+            "name": "companyId",
+            "in": "query",
+            "description": "ID da empresa. Precisa estar entre as empresas concedidas à chave; fora delas, a resposta é `NOT_FOUND`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
+          }
+        ],
+        "x-scope": "nfe:issue ou nfe:cancel",
+        "x-retry-policy": "read",
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getNfeIssuanceResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "jn92p4q8r1s5t9u3v7w0x4y8z2a6b0c3",
+                    "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1",
+                    "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                    "environment": "sandbox",
+                    "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                    "operationState": "succeeded",
+                    "state": "authorized",
+                    "transport": "simulated",
+                    "series": "1",
+                    "number": 1234,
+                    "issuedAt": "2026-12-10T12:00:00.000Z",
+                    "recipient": {
+                      "cnpj": "11444777000161",
+                      "name": "DESTINATARIO EXEMPLO S/A"
+                    },
+                    "invoiceAmount": "100.00",
+                    "accessKey": "35261211222333000181550010000012341123456784",
+                    "protocol": {
+                      "status": "100",
+                      "number": "935261211222333",
+                      "receivedAt": "2026-12-10T09:00:03-03:00",
+                      "reason": "Autorizado o uso da NF-e"
+                    },
+                    "recoveredByConsult": false,
+                    "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
+                    "code": null,
+                    "rejections": [],
+                    "artifacts": [
+                      {
+                        "id": "jt93d5e9f2g6h0i4j8k1l5m9n3o7p0q4",
+                        "kind": "nfe",
+                        "sha256": "0dd1ea5c6d3474a8ec11b7e88f4ae61ae0efb253a3800e55ab920aea735cb83d",
+                        "size": 8704,
+                        "createdAt": 1796904001000
+                      },
+                      {
+                        "id": "ja77r4t8y1u5i9o3p6a0s4d7f1g5h8j2",
+                        "kind": "nfe-proc",
+                        "sha256": "500e9d8a5c2e8c1197b375520d942911af2fb62d70fdbe7683709ff7a77f5a49",
+                        "size": 9344,
+                        "createdAt": 1796904003000
+                      }
+                    ],
+                    "version": 4,
+                    "createdAt": 1796904000000,
+                    "updatedAt": 1796904003000
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Pedido inválido; `error.reason` e `error.field` dizem a causa e o campo. Códigos: `INVALID_REQUEST`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chave ausente, inválida, revogada ou expirada. Códigos: `INVALID_API_KEY`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A chave, o plano ou o ambiente não permitem a operação. Códigos: `SCOPE_DENIED`, `ENVIRONMENT_DENIED`, `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `ORGANIZATION_ARCHIVED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições ou cota do plano atingidos; `error.retryable` diz se vale repetir. Códigos: `RATE_LIMITED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Segundos até a próxima tentativa, nos limites de requisições por chave, por organização e de tickets. A cota do plano e os limites de uma ação não o enviam."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Indisponibilidade temporária; repita com espera crescente. Códigos: `UNAVAILABLE`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Outro status de erro, como 405 `METHOD_NOT_ALLOWED` de um método que a API não encaminha; o corpo segue o mesmo schema `Error`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/webhook-endpoints": {
       "get": {
         "operationId": "listWebhookEndpoints",
@@ -17258,7 +19022,10 @@
                         "issuance.authorized",
                         "issuance.rejected",
                         "issuance.cancelled",
-                        "issuance.cancellation_rejected"
+                        "issuance.cancellation_rejected",
+                        "nfe_issuance.authorized",
+                        "nfe_issuance.rejected",
+                        "nfe_issuance.denied"
                       ]
                     },
                     "description": "Eventos que o destino assina."
@@ -17877,7 +19644,10 @@
                         "issuance.authorized",
                         "issuance.rejected",
                         "issuance.cancelled",
-                        "issuance.cancellation_rejected"
+                        "issuance.cancellation_rejected",
+                        "nfe_issuance.authorized",
+                        "nfe_issuance.rejected",
+                        "nfe_issuance.denied"
                       ]
                     },
                     "description": "Eventos que o destino assina."
@@ -19821,7 +21591,7 @@
                 },
                 "example": {
                   "data": {
-                    "apiVersion": "9.0.0",
+                    "apiVersion": "10.0.0",
                     "environment": "sandbox",
                     "models": ["55", "57", "65", "67", "nfse"],
                     "capabilities": [
@@ -19845,7 +21615,10 @@
                       "issuance.authorized",
                       "issuance.rejected",
                       "issuance.cancelled",
-                      "issuance.cancellation_rejected"
+                      "issuance.cancellation_rejected",
+                      "nfe_issuance.authorized",
+                      "nfe_issuance.rejected",
+                      "nfe_issuance.denied"
                     ],
                     "limits": {
                       "importFiles": 20,
@@ -20096,6 +21869,23 @@
                   "CANCEL_REASON_INVALID",
                   "ISSUANCE_NOT_CANCELLABLE",
                   "ISSUANCE_TRANSPORT_CHANGED",
+                  "NFE_ISSUANCE_PRODUCTION_UNAVAILABLE",
+                  "NFE_PROFILE_REQUIRED",
+                  "NFE_PROFILE_INVALID",
+                  "NFE_NUMBER_EXHAUSTED",
+                  "NFE_ISSUE_FIELD_INVALID",
+                  "NFE_ISSUE_TEXT_INVALID",
+                  "NFE_ISSUE_VALUE_INVALID",
+                  "NFE_ISSUE_CNPJ_INVALID",
+                  "NFE_ISSUE_STATE_INVALID",
+                  "NFE_ISSUE_CITY_STATE_MISMATCH",
+                  "NFE_ISSUE_GTIN_INVALID",
+                  "NFE_ISSUE_OPERATION_UNSUPPORTED",
+                  "NFE_ISSUE_GROUP_UNSUPPORTED",
+                  "NFE_ISSUE_ITEM_TOTAL_MISMATCH",
+                  "NFE_ISSUE_TAX_AMOUNT_MISMATCH",
+                  "NFE_ISSUE_TOTAL_MISMATCH",
+                  "NFE_ISSUE_PAYMENT_MISMATCH",
                   "METHOD_NOT_ALLOWED",
                   "UNAVAILABLE"
                 ]
@@ -27764,7 +29554,7 @@
               },
               "source": {
                 "type": "string",
-                "enum": ["imported-xml", "distribution-xml"]
+                "enum": ["imported-xml", "distribution-xml", "issued-xml"]
               },
               "from": {
                 "type": "integer",
@@ -27886,7 +29676,7 @@
                     },
                     "source": {
                       "type": "string",
-                      "enum": ["imported-xml", "distribution-xml"]
+                      "enum": ["imported-xml", "distribution-xml", "issued-xml"]
                     },
                     "fiscalStatus": {
                       "type": "string",
@@ -28079,7 +29869,7 @@
                   },
                   "source": {
                     "type": "string",
-                    "enum": ["imported-xml", "distribution-xml"]
+                    "enum": ["imported-xml", "distribution-xml", "issued-xml"]
                   },
                   "fiscalStatus": {
                     "type": "string",
@@ -29969,7 +31759,7 @@
                   },
                   "source": {
                     "type": "string",
-                    "enum": ["imported-xml", "distribution-xml"]
+                    "enum": ["imported-xml", "distribution-xml", "issued-xml"]
                   },
                   "importedAt": {
                     "type": "integer",
@@ -30368,7 +32158,7 @@
                   },
                   "source": {
                     "type": "string",
-                    "enum": ["imported-xml", "distribution-xml"]
+                    "enum": ["imported-xml", "distribution-xml", "issued-xml"]
                   },
                   "fiscalStatus": {
                     "type": "string",
@@ -32258,7 +34048,7 @@
                   },
                   "source": {
                     "type": "string",
-                    "enum": ["imported-xml", "distribution-xml"]
+                    "enum": ["imported-xml", "distribution-xml", "issued-xml"]
                   },
                   "importedAt": {
                     "type": "integer",
@@ -32930,7 +34720,7 @@
                         },
                         "source": {
                           "type": "string",
-                          "enum": ["imported-xml", "distribution-xml"]
+                          "enum": ["imported-xml", "distribution-xml", "issued-xml"]
                         },
                         "importedAt": {
                           "type": "integer",
@@ -34790,7 +36580,7 @@
                         },
                         "source": {
                           "type": "string",
-                          "enum": ["imported-xml", "distribution-xml"]
+                          "enum": ["imported-xml", "distribution-xml", "issued-xml"]
                         },
                         "importedAt": {
                           "type": "integer",
@@ -36769,7 +38559,7 @@
                     },
                     "source": {
                       "type": "string",
-                      "enum": ["imported-xml", "distribution-xml"]
+                      "enum": ["imported-xml", "distribution-xml", "issued-xml"]
                     },
                     "importedAt": {
                       "type": "integer",
@@ -39164,6 +40954,1377 @@
         "required": ["data", "requestId"],
         "additionalProperties": false
       },
+      "createNfeIssuanceRequest": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "query": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "body": {
+            "type": "object",
+            "properties": {
+              "companyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "ID da empresa. Precisa estar entre as empresas concedidas à chave; fora delas, a resposta é `NOT_FOUND`."
+              },
+              "operationNature": {
+                "type": "string",
+                "maxLength": 120,
+                "description": "Natureza da operação (natOp)."
+              },
+              "presence": {
+                "type": "string",
+                "maxLength": 4,
+                "description": "Indicador de presença do comprador (indPres)."
+              },
+              "recipient": {
+                "type": "object",
+                "properties": {
+                  "cnpj": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "CNPJ do destinatário; pontuação é removida."
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "stateRegistration": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "Inscrição estadual; ISENTO não é aceito nesta versão."
+                  },
+                  "email": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "address": {
+                    "type": "object",
+                    "properties": {
+                      "street": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "number": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "complement": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "district": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "cityCode": {
+                        "type": "string",
+                        "maxLength": 16,
+                        "description": "Código IBGE do município, 7 dígitos."
+                      },
+                      "cityName": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "state": {
+                        "type": "string",
+                        "maxLength": 4,
+                        "description": "UF, duas letras."
+                      },
+                      "postalCode": {
+                        "type": "string",
+                        "maxLength": 16
+                      },
+                      "phone": {
+                        "type": "string",
+                        "maxLength": 32
+                      }
+                    },
+                    "required": [
+                      "street",
+                      "number",
+                      "district",
+                      "cityCode",
+                      "cityName",
+                      "state",
+                      "postalCode"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["cnpj", "name", "stateRegistration", "address"],
+                "additionalProperties": false,
+                "description": "Destinatário com CNPJ, inscrição estadual e endereço."
+              },
+              "items": {
+                "minItems": 1,
+                "maxItems": 990,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "gtin": {
+                      "type": "string",
+                      "maxLength": 32
+                    },
+                    "description": {
+                      "type": "string",
+                      "maxLength": 240
+                    },
+                    "ncm": {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    "cfop": {
+                      "type": "string",
+                      "maxLength": 8
+                    },
+                    "unit": {
+                      "type": "string",
+                      "maxLength": 16
+                    },
+                    "quantity": {
+                      "type": "string",
+                      "maxLength": 32,
+                      "description": "Quantidade comercial, texto decimal com até 4 casas."
+                    },
+                    "unitPrice": {
+                      "type": "string",
+                      "maxLength": 32,
+                      "description": "Valor unitário, texto decimal com até 10 casas."
+                    },
+                    "total": {
+                      "type": "string",
+                      "maxLength": 32,
+                      "description": "Valor bruto do item, texto decimal com 2 casas."
+                    },
+                    "freight": {
+                      "type": "string",
+                      "maxLength": 32,
+                      "description": "Frete do item."
+                    },
+                    "insurance": {
+                      "type": "string",
+                      "maxLength": 32,
+                      "description": "Seguro do item."
+                    },
+                    "discount": {
+                      "type": "string",
+                      "maxLength": 32,
+                      "description": "Desconto do item."
+                    },
+                    "other": {
+                      "type": "string",
+                      "maxLength": 32,
+                      "description": "Outras despesas do item."
+                    },
+                    "icms": {
+                      "type": "object",
+                      "properties": {
+                        "cst": {
+                          "type": "string",
+                          "maxLength": 8
+                        },
+                        "origin": {
+                          "type": "string",
+                          "maxLength": 4
+                        },
+                        "baseReduction": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Percentual de redução da base."
+                        },
+                        "base": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Base de cálculo em texto decimal."
+                        },
+                        "rate": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Alíquota em %, texto decimal."
+                        },
+                        "amount": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Valor em texto decimal."
+                        }
+                      },
+                      "required": ["cst", "origin"],
+                      "additionalProperties": false
+                    },
+                    "pis": {
+                      "type": "object",
+                      "properties": {
+                        "cst": {
+                          "type": "string",
+                          "maxLength": 8
+                        },
+                        "base": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Base de cálculo em texto decimal."
+                        },
+                        "rate": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Alíquota em %, texto decimal."
+                        },
+                        "amount": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Valor em texto decimal."
+                        }
+                      },
+                      "required": ["cst"],
+                      "additionalProperties": false
+                    },
+                    "cofins": {
+                      "type": "object",
+                      "properties": {
+                        "cst": {
+                          "type": "string",
+                          "maxLength": 8
+                        },
+                        "base": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Base de cálculo em texto decimal."
+                        },
+                        "rate": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Alíquota em %, texto decimal."
+                        },
+                        "amount": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Valor em texto decimal."
+                        }
+                      },
+                      "required": ["cst"],
+                      "additionalProperties": false
+                    },
+                    "ibsCbs": {
+                      "type": "object",
+                      "properties": {
+                        "cst": {
+                          "type": "string",
+                          "maxLength": 8
+                        },
+                        "classification": {
+                          "type": "string",
+                          "maxLength": 16
+                        },
+                        "base": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Base do IBS/CBS."
+                        },
+                        "stateRate": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Alíquota do IBS estadual."
+                        },
+                        "stateAmount": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "IBS estadual."
+                        },
+                        "municipalRate": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Alíquota do IBS municipal."
+                        },
+                        "municipalAmount": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "IBS municipal."
+                        },
+                        "ibsAmount": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "IBS total."
+                        },
+                        "cbsRate": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "Alíquota da CBS."
+                        },
+                        "cbsAmount": {
+                          "type": "string",
+                          "maxLength": 32,
+                          "description": "CBS."
+                        }
+                      },
+                      "required": [
+                        "cst",
+                        "classification",
+                        "base",
+                        "stateRate",
+                        "stateAmount",
+                        "municipalRate",
+                        "municipalAmount",
+                        "ibsAmount",
+                        "cbsRate",
+                        "cbsAmount"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "description",
+                    "ncm",
+                    "cfop",
+                    "unit",
+                    "quantity",
+                    "unitPrice",
+                    "total",
+                    "icms",
+                    "pis",
+                    "cofins",
+                    "ibsCbs"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Itens da nota, de 1 a 990, com ICMS, PIS, COFINS e IBS/CBS."
+              },
+              "totals": {
+                "type": "object",
+                "properties": {
+                  "icmsBase": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vBC."
+                  },
+                  "icms": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vICMS."
+                  },
+                  "products": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vProd."
+                  },
+                  "freight": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vFrete."
+                  },
+                  "insurance": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vSeg."
+                  },
+                  "discount": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vDesc."
+                  },
+                  "pis": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vPIS."
+                  },
+                  "cofins": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vCOFINS."
+                  },
+                  "other": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vOutro."
+                  },
+                  "invoice": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vNF, valor da nota."
+                  },
+                  "ibsCbsBase": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vBCIBSCBS."
+                  },
+                  "ibsState": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vIBSUF."
+                  },
+                  "ibsMunicipal": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vIBSMun."
+                  },
+                  "ibs": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vIBS."
+                  },
+                  "cbs": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "description": "vCBS."
+                  }
+                },
+                "required": [
+                  "icmsBase",
+                  "icms",
+                  "products",
+                  "freight",
+                  "insurance",
+                  "discount",
+                  "pis",
+                  "cofins",
+                  "other",
+                  "invoice",
+                  "ibsCbsBase",
+                  "ibsState",
+                  "ibsMunicipal",
+                  "ibs",
+                  "cbs"
+                ],
+                "additionalProperties": false,
+                "description": "Totais da nota; conferidos contra a soma dos itens."
+              },
+              "freightMode": {
+                "type": "string",
+                "maxLength": 4,
+                "description": "Modalidade do frete (modFrete)."
+              },
+              "payments": {
+                "minItems": 1,
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "method": {
+                      "type": "string",
+                      "maxLength": 4
+                    },
+                    "amount": {
+                      "type": "string",
+                      "maxLength": 32,
+                      "description": "vPag."
+                    }
+                  },
+                  "required": ["method", "amount"],
+                  "additionalProperties": false
+                },
+                "description": "Formas de pagamento; somam o valor da nota."
+              },
+              "additionalInfo": {
+                "description": "infCpl. No sandbox, os marcadores `[simular:rejeicao]`, `[simular:denegacao]`, `[simular:indisponivel]`, `[simular:timeout]`, `[simular:perda]` e `[simular:duplicidade]` escolhem a resposta do autorizador simulado.",
+                "type": "string",
+                "maxLength": 5000
+              }
+            },
+            "required": [
+              "companyId",
+              "operationNature",
+              "presence",
+              "recipient",
+              "items",
+              "totals",
+              "freightMode",
+              "payments"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": ["path", "query", "body"],
+        "additionalProperties": false
+      },
+      "createNfeIssuanceResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "reused": {
+                "type": "boolean"
+              },
+              "issuance": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "originalId": {
+                    "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "companyId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "environment": {
+                    "type": "string",
+                    "enum": ["sandbox", "production"]
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "operationState": {
+                    "type": "string",
+                    "enum": [
+                      "queued",
+                      "running",
+                      "retry_wait",
+                      "reconciling",
+                      "paused",
+                      "succeeded",
+                      "failed"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "processing",
+                      "authorized",
+                      "rejected",
+                      "denied",
+                      "cancelled",
+                      "voided"
+                    ]
+                  },
+                  "transport": {
+                    "type": "string",
+                    "enum": ["simulated"],
+                    "description": "simulated: autorizador sintético do sandbox, sem validade fiscal."
+                  },
+                  "series": {
+                    "type": "string"
+                  },
+                  "number": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "issuedAt": {
+                    "type": "string",
+                    "description": "Instante da emissão congelado no aceite, ISO 8601."
+                  },
+                  "recipient": {
+                    "type": "object",
+                    "properties": {
+                      "cnpj": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["cnpj", "name"],
+                    "additionalProperties": false
+                  },
+                  "invoiceAmount": {
+                    "type": "string",
+                    "pattern": "^-?\\d+(?:\\.\\d+)?$",
+                    "description": "Decimal exato, preservado como string; nunca converter para ponto flutuante."
+                  },
+                  "accessKey": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{6}[A-Z0-9]{12}\\d{26}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "protocol": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "status": {
+                            "type": "string",
+                            "description": "cStat do protocolo."
+                          },
+                          "number": {
+                            "type": ["string", "null"]
+                          },
+                          "receivedAt": {
+                            "type": ["string", "null"]
+                          },
+                          "reason": {
+                            "type": ["string", "null"]
+                          }
+                        },
+                        "required": ["status", "number", "receivedAt", "reason"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "recoveredByConsult": {
+                    "type": "boolean",
+                    "description": "true quando a decisão veio da consulta pela chave, depois de uma resposta perdida."
+                  },
+                  "documentId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Documento fiscal publicado do nfeProc autorizado; null até a publicação."
+                  },
+                  "code": {
+                    "type": ["string", "null"]
+                  },
+                  "rejections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": ["string", "null"]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["code", "message"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "artifacts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "originalId": {
+                          "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["nfe", "nfe-proc"],
+                          "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo."
+                        },
+                        "sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "size": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "createdAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": ["id", "kind", "sha256", "size", "createdAt"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "createdAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "updatedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "id",
+                  "projectId",
+                  "companyId",
+                  "environment",
+                  "operationId",
+                  "operationState",
+                  "state",
+                  "transport",
+                  "series",
+                  "number",
+                  "issuedAt",
+                  "recipient",
+                  "invoiceAmount",
+                  "accessKey",
+                  "protocol",
+                  "recoveredByConsult",
+                  "documentId",
+                  "code",
+                  "rejections",
+                  "artifacts",
+                  "version",
+                  "createdAt",
+                  "updatedAt"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": ["reused", "issuance"],
+            "additionalProperties": false
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["data", "requestId"],
+        "additionalProperties": false
+      },
+      "listNfeIssuancesRequest": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "query": {
+            "type": "object",
+            "properties": {
+              "companyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "cursor": {
+                "type": "string",
+                "maxLength": 8192
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 50
+              },
+              "state": {
+                "type": "string",
+                "enum": ["processing", "authorized", "rejected", "denied", "cancelled", "voided"]
+              }
+            },
+            "required": ["companyId"],
+            "additionalProperties": false
+          },
+          "body": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        },
+        "required": ["path", "query", "body"],
+        "additionalProperties": false
+      },
+      "listNfeIssuancesResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "page": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "originalId": {
+                      "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "projectId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "companyId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "environment": {
+                      "type": "string",
+                      "enum": ["sandbox", "production"]
+                    },
+                    "operationId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "operationState": {
+                      "type": "string",
+                      "enum": [
+                        "queued",
+                        "running",
+                        "retry_wait",
+                        "reconciling",
+                        "paused",
+                        "succeeded",
+                        "failed"
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "processing",
+                        "authorized",
+                        "rejected",
+                        "denied",
+                        "cancelled",
+                        "voided"
+                      ]
+                    },
+                    "transport": {
+                      "type": "string",
+                      "enum": ["simulated"],
+                      "description": "simulated: autorizador sintético do sandbox, sem validade fiscal."
+                    },
+                    "series": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "issuedAt": {
+                      "type": "string",
+                      "description": "Instante da emissão congelado no aceite, ISO 8601."
+                    },
+                    "recipient": {
+                      "type": "object",
+                      "properties": {
+                        "cnpj": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["cnpj", "name"],
+                      "additionalProperties": false
+                    },
+                    "invoiceAmount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+(?:\\.\\d+)?$",
+                      "description": "Decimal exato, preservado como string; nunca converter para ponto flutuante."
+                    },
+                    "accessKey": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^\\d{6}[A-Z0-9]{12}\\d{26}$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "protocol": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "description": "cStat do protocolo."
+                            },
+                            "number": {
+                              "type": ["string", "null"]
+                            },
+                            "receivedAt": {
+                              "type": ["string", "null"]
+                            },
+                            "reason": {
+                              "type": ["string", "null"]
+                            }
+                          },
+                          "required": ["status", "number", "receivedAt", "reason"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "recoveredByConsult": {
+                      "type": "boolean",
+                      "description": "true quando a decisão veio da consulta pela chave, depois de uma resposta perdida."
+                    },
+                    "documentId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Documento fiscal publicado do nfeProc autorizado; null até a publicação."
+                    },
+                    "code": {
+                      "type": ["string", "null"]
+                    },
+                    "rejections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": ["string", "null"]
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["code", "message"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "artifacts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "originalId": {
+                            "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": ["nfe", "nfe-proc"],
+                            "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo."
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[a-f0-9]{64}$"
+                          },
+                          "size": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "createdAt": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": ["id", "kind", "sha256", "size", "createdAt"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "version": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    "createdAt": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "updatedAt": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "projectId",
+                    "companyId",
+                    "environment",
+                    "operationId",
+                    "operationState",
+                    "state",
+                    "transport",
+                    "series",
+                    "number",
+                    "issuedAt",
+                    "recipient",
+                    "invoiceAmount",
+                    "accessKey",
+                    "protocol",
+                    "recoveredByConsult",
+                    "documentId",
+                    "code",
+                    "rejections",
+                    "artifacts",
+                    "version",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "nextCursor": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["page", "nextCursor"],
+            "additionalProperties": false
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["data", "requestId"],
+        "additionalProperties": false
+      },
+      "getNfeIssuanceRequest": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "object",
+            "properties": {
+              "issuanceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": ["issuanceId"],
+            "additionalProperties": false
+          },
+          "query": {
+            "type": "object",
+            "properties": {
+              "companyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": ["companyId"],
+            "additionalProperties": false
+          },
+          "body": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        },
+        "required": ["path", "query", "body"],
+        "additionalProperties": false
+      },
+      "getNfeIssuanceResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "originalId": {
+                "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "projectId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "companyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "environment": {
+                "type": "string",
+                "enum": ["sandbox", "production"]
+              },
+              "operationId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "operationState": {
+                "type": "string",
+                "enum": [
+                  "queued",
+                  "running",
+                  "retry_wait",
+                  "reconciling",
+                  "paused",
+                  "succeeded",
+                  "failed"
+                ]
+              },
+              "state": {
+                "type": "string",
+                "enum": ["processing", "authorized", "rejected", "denied", "cancelled", "voided"]
+              },
+              "transport": {
+                "type": "string",
+                "enum": ["simulated"],
+                "description": "simulated: autorizador sintético do sandbox, sem validade fiscal."
+              },
+              "series": {
+                "type": "string"
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "issuedAt": {
+                "type": "string",
+                "description": "Instante da emissão congelado no aceite, ISO 8601."
+              },
+              "recipient": {
+                "type": "object",
+                "properties": {
+                  "cnpj": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": ["cnpj", "name"],
+                "additionalProperties": false
+              },
+              "invoiceAmount": {
+                "type": "string",
+                "pattern": "^-?\\d+(?:\\.\\d+)?$",
+                "description": "Decimal exato, preservado como string; nunca converter para ponto flutuante."
+              },
+              "accessKey": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d{6}[A-Z0-9]{12}\\d{26}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "protocol": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "description": "cStat do protocolo."
+                      },
+                      "number": {
+                        "type": ["string", "null"]
+                      },
+                      "receivedAt": {
+                        "type": ["string", "null"]
+                      },
+                      "reason": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["status", "number", "receivedAt", "reason"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "recoveredByConsult": {
+                "type": "boolean",
+                "description": "true quando a decisão veio da consulta pela chave, depois de uma resposta perdida."
+              },
+              "documentId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Documento fiscal publicado do nfeProc autorizado; null até a publicação."
+              },
+              "code": {
+                "type": ["string", "null"]
+              },
+              "rejections": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": ["string", "null"]
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["code", "message"],
+                  "additionalProperties": false
+                }
+              },
+              "artifacts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "originalId": {
+                      "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": ["nfe", "nfe-proc"],
+                      "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo."
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "createdAt": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": ["id", "kind", "sha256", "size", "createdAt"],
+                  "additionalProperties": false
+                }
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "createdAt": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "updatedAt": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "id",
+              "projectId",
+              "companyId",
+              "environment",
+              "operationId",
+              "operationState",
+              "state",
+              "transport",
+              "series",
+              "number",
+              "issuedAt",
+              "recipient",
+              "invoiceAmount",
+              "accessKey",
+              "protocol",
+              "recoveredByConsult",
+              "documentId",
+              "code",
+              "rejections",
+              "artifacts",
+              "version",
+              "createdAt",
+              "updatedAt"
+            ],
+            "additionalProperties": false
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["data", "requestId"],
+        "additionalProperties": false
+      },
       "listWebhookEndpointsRequest": {
         "type": "object",
         "properties": {
@@ -39227,7 +42388,10 @@
                       "issuance.authorized",
                       "issuance.rejected",
                       "issuance.cancelled",
-                      "issuance.cancellation_rejected"
+                      "issuance.cancellation_rejected",
+                      "nfe_issuance.authorized",
+                      "nfe_issuance.rejected",
+                      "nfe_issuance.denied"
                     ]
                   }
                 },
@@ -39346,7 +42510,10 @@
                     "issuance.authorized",
                     "issuance.rejected",
                     "issuance.cancelled",
-                    "issuance.cancellation_rejected"
+                    "issuance.cancellation_rejected",
+                    "nfe_issuance.authorized",
+                    "nfe_issuance.rejected",
+                    "nfe_issuance.denied"
                   ]
                 }
               },
@@ -39448,7 +42615,10 @@
                     "issuance.authorized",
                     "issuance.rejected",
                     "issuance.cancelled",
-                    "issuance.cancellation_rejected"
+                    "issuance.cancellation_rejected",
+                    "nfe_issuance.authorized",
+                    "nfe_issuance.rejected",
+                    "nfe_issuance.denied"
                   ]
                 },
                 "description": "Eventos que o destino assina."
@@ -39496,7 +42666,10 @@
                         "issuance.authorized",
                         "issuance.rejected",
                         "issuance.cancelled",
-                        "issuance.cancellation_rejected"
+                        "issuance.cancellation_rejected",
+                        "nfe_issuance.authorized",
+                        "nfe_issuance.rejected",
+                        "nfe_issuance.denied"
                       ]
                     }
                   },
@@ -39606,7 +42779,10 @@
                     "issuance.authorized",
                     "issuance.rejected",
                     "issuance.cancelled",
-                    "issuance.cancellation_rejected"
+                    "issuance.cancellation_rejected",
+                    "nfe_issuance.authorized",
+                    "nfe_issuance.rejected",
+                    "nfe_issuance.denied"
                   ]
                 },
                 "description": "Eventos que o destino assina."
@@ -39661,7 +42837,10 @@
                     "issuance.authorized",
                     "issuance.rejected",
                     "issuance.cancelled",
-                    "issuance.cancellation_rejected"
+                    "issuance.cancellation_rejected",
+                    "nfe_issuance.authorized",
+                    "nfe_issuance.rejected",
+                    "nfe_issuance.denied"
                   ]
                 }
               },
@@ -39796,7 +42975,10 @@
                         "issuance.authorized",
                         "issuance.rejected",
                         "issuance.cancelled",
-                        "issuance.cancellation_rejected"
+                        "issuance.cancellation_rejected",
+                        "nfe_issuance.authorized",
+                        "nfe_issuance.rejected",
+                        "nfe_issuance.denied"
                       ]
                     }
                   },
@@ -39929,7 +43111,10 @@
                     "issuance.authorized",
                     "issuance.rejected",
                     "issuance.cancelled",
-                    "issuance.cancellation_rejected"
+                    "issuance.cancellation_rejected",
+                    "nfe_issuance.authorized",
+                    "nfe_issuance.rejected",
+                    "nfe_issuance.denied"
                   ]
                 }
               },
@@ -40112,6 +43297,9 @@
                         "issuance.rejected",
                         "issuance.cancelled",
                         "issuance.cancellation_rejected",
+                        "nfe_issuance.authorized",
+                        "nfe_issuance.rejected",
+                        "nfe_issuance.denied",
                         "webhook.test"
                       ]
                     },
@@ -40293,6 +43481,9 @@
                   "issuance.rejected",
                   "issuance.cancelled",
                   "issuance.cancellation_rejected",
+                  "nfe_issuance.authorized",
+                  "nfe_issuance.rejected",
+                  "nfe_issuance.denied",
                   "webhook.test"
                 ]
               },
@@ -40465,7 +43656,10 @@
                     "issuance.authorized",
                     "issuance.rejected",
                     "issuance.cancelled",
-                    "issuance.cancellation_rejected"
+                    "issuance.cancellation_rejected",
+                    "nfe_issuance.authorized",
+                    "nfe_issuance.rejected",
+                    "nfe_issuance.denied"
                   ]
                 }
               },

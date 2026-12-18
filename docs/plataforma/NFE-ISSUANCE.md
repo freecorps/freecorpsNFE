@@ -1,11 +1,12 @@
 # Emissão de NF-e 55
 
-A plataforma ainda não emite NF-e. Este documento acompanha as fatias da
-[ADR 0016](../adr/0016-primeira-emissao-nfe-55.md); por enquanto existe só o
-núcleo puro da fatia 2 (#592), em `@freecorps/fiscal-nfe/issuance`: pedido
-conferido, `NFe` 4.00 montado, chave de acesso, assinatura e a mesma validação
-da importação antes de qualquer envio. Nenhuma nota montada aqui foi enviada ao
-fisco; a emissão no sandbox simulado é a #593.
+A plataforma emite NF-e modelo 55 só no `sandbox`, com o autorizador simulado
+e sem validade fiscal (#593, fatia 3 da
+[ADR 0016](../adr/0016-primeira-emissao-nfe-55.md)). O núcleo puro da fatia 2
+(#592) fica em `@freecorps/fiscal-nfe/issuance`: pedido conferido, `NFe` 4.00
+montado, chave de acesso, assinatura e a mesma validação da importação antes
+de qualquer envio. Nenhuma nota montada aqui foi enviada ao fisco: a
+homologação da SEFAZ é a #594, e o cancelamento e a inutilização, a #595.
 
 ## Versões conferidas em 18/12/2026
 
@@ -91,3 +92,60 @@ ficam com a plataforma (#593).
 Assinatura válida, aceite local, autorização em homologação e autorização em
 produção são provas diferentes (ADR 0016, §9). Esta fatia prova só as duas
 primeiras, com corpus e certificado sintéticos (`packages/fiscal-nfe/issuance.test.ts`).
+
+## Emissão no sandbox
+
+Entradas: `POST /v1/nfe-issuances` (REST e `client.nfes` no SDK), leitura e
+lista pela REST e pelo painel, em Emissões NF-e. O painel mostra o perfil, a
+numeração e as emissões, mas não emite. Decisões que o código não mostra:
+
+- **Escopos próprios.** `nfe:issue` emite e lê; `nfe:cancel` por enquanto só
+  lê, até a #595. `documents:issue` e `documents:cancel` são da NFS-e e não
+  alcançam a NF-e: sem o escopo na concessão do projeto a empresa responde
+  `NOT_FOUND`; com ele na concessão e fora da chave, `SCOPE_DENIED`. Membros
+  seguem os papéis da NFS-e; perfil e número inicial, só Proprietário e
+  Administrador.
+- **Produção recusada antes de tudo.** `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`
+  sai logo depois de identificar o chamador, antes de olhar a empresa, e o
+  `environmentServed` não atende os escopos NF-e fora do sandbox. Nada aqui lê
+  `FNFE_ISSUANCE_FISCAL` nem as liberações da NFS-e e da captura.
+- **Idempotência pelo hash.** A operação guarda só o SHA-256 do pedido
+  canônico, porque o pedido inteiro (até 256 KiB, 990 itens) passaria do
+  limite de 32 KiB da operação; o pedido inteiro fica no snapshot da emissão.
+  Mesma chave e mesmo corpo devolvem a mesma emissão; outro corpo,
+  `IDEMPOTENCY_CONFLICT`.
+- **Número nunca volta.** Pedido, empresa e perfil são conferidos antes de
+  reservar; depois da reserva, rejeição e denegação mantêm o número, que a
+  inutilização da #595 vai fechar. `nfeSequences` fica na cerca do arquivo
+  econômico, como `dpsSequences`, e a empresa com emissão NF-e não pode ser
+  excluída.
+- **Bytes únicos.** O `NFe` assinado é guardado antes do primeiro envio e
+  nunca remontado. Cada tentativa relê os bytes e confere o SHA-256; arquivo
+  ausente ou alterado deixa a emissão reconciliando, sem envio. Com algo já
+  enviado, a tentativa consulta pela chave primeiro, e só "não consta" libera
+  o reenvio dos mesmos bytes. O protocolo só vale se a chave, o `tpAmb` e o
+  `digVal` forem os do XML guardado.
+- **Estado só depois da resposta persistida.** `authorized` e `denied` saem do
+  checkpoint da operação, depois de `recordProtocol` gravar o `nfeProc`;
+  `rejected`, da rejeição gravada sob o claim. A autorização vira original do
+  acervo (`source: "issued-xml"`) e passa pelo mesmo processamento da
+  importação: o documento tem a identidade de uma NF-e importada, e importar
+  o mesmo `nfeProc` depois converge para ele. A denegação fica só entre os
+  artefatos da emissão. `cancelled` e `voided` existem no schema e no
+  contrato, sem transição até a #595.
+- **Ponto de troca do provedor.** `nfeTransportFor` escolhe o transporte no
+  aceite, e o worker (`authorizerFor`) escolhe o assinador e o autorizador pelo
+  valor congelado. A #594 acrescenta ali a homologação da SEFAZ, com o A1 do
+  cofre; um transporte desconhecido nunca sai para a rede.
+- **Assinatura sintética.** No simulado, o `NFe` é assinado por uma chave
+  autoassinada do processo, para que a importação confira a assinatura de
+  verdade. Ela não identifica a empresa e nunca assina fora do simulado.
+
+O autorizador simulado responde pelos marcadores em `additionalInfo`:
+`[simular:rejeicao]`, `[simular:denegacao]`, `[simular:indisponivel]`,
+`[simular:timeout]` (resposta perdida, achada pela consulta),
+`[simular:perda]` (envio perdido, a consulta não acha e os mesmos bytes saem
+de novo) e `[simular:duplicidade]` (a consulta atrasa, o reenvio recebe
+duplicidade e a consulta seguinte acha a nota). Prova:
+`platform/convex/nfeIssuance.test.ts`, com transporte simulado; nada disso
+prova autorização no fisco.

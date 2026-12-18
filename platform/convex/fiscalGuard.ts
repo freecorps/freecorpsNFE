@@ -156,7 +156,13 @@ async function expireBatch(
       return (await ctx.db.get("documentExports", row.exportId as Id<"documentExports">))
         ?.organizationId;
     if (
-      ["documentArtifacts", "issuanceArtifacts", "capacityFiles", "documentDanfes"].includes(table)
+      [
+        "documentArtifacts",
+        "issuanceArtifacts",
+        "nfeIssuanceArtifacts",
+        "capacityFiles",
+        "documentDanfes",
+      ].includes(table)
     )
       return row.organizationId;
     return null;
@@ -417,6 +423,61 @@ async function expireBatch(
             .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
             .take(n),
         del("dpsSequences"),
+      ),
+    () =>
+      drain<"nfeIssuances">(
+        (n) =>
+          ctx.db
+            .query("nfeIssuances")
+            .withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
+              q.eq("organizationId", organizationId),
+            )
+            .take(n),
+        parent("nfeIssuances", (issuance) => [
+          () =>
+            drain<"nfeIssuanceArtifacts">(
+              (n) =>
+                ctx.db
+                  .query("nfeIssuanceArtifacts")
+                  .withIndex("by_nfeIssuanceId_and_kind", (q) =>
+                    q.eq("nfeIssuanceId", issuance._id),
+                  )
+                  .take(n),
+              async (row) => {
+                if (row.organizationId !== organizationId)
+                  throw new Error("Cross-organization artifact");
+                await release(row.storageId);
+                return del("nfeIssuanceArtifacts")(row);
+              },
+            ),
+          () =>
+            drain<"nfeIssuanceEvents">(
+              (n) =>
+                ctx.db
+                  .query("nfeIssuanceEvents")
+                  .withIndex("by_nfeIssuanceId", (q) => q.eq("nfeIssuanceId", issuance._id))
+                  .take(n),
+              del("nfeIssuanceEvents"),
+            ),
+        ]),
+      ),
+    () =>
+      drain<"nfeSequences">(
+        (n) =>
+          ctx.db
+            .query("nfeSequences")
+            .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+            .take(n),
+        del("nfeSequences"),
+      ),
+    () =>
+      drain<"nfeIssuanceSimulations">(
+        (n) =>
+          ctx.db
+            .query("nfeIssuanceSimulations")
+            .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+            .take(n),
+        del("nfeIssuanceSimulations"),
       ),
     async () =>
       keepCommercial ||
@@ -751,6 +812,9 @@ export const PRODUCTION_TABLES = [
   "issuances",
   "dpsSequences",
   "issuanceSimulations",
+  "nfeIssuances",
+  "nfeSequences",
+  "nfeIssuanceSimulations",
   "operations",
   "usageEvents",
   "usageTotals",

@@ -15,7 +15,7 @@ import {
 import { registryLookup } from "./registry.js";
 import { fiscalStatuses } from "./labels.js";
 
-export const apiVersion = "9.0.0";
+export const apiVersion = "10.0.0";
 export const toJsonSchema = z.toJSONSchema;
 export const id = z.string().min(1).max(128);
 const text = z.string();
@@ -504,7 +504,7 @@ export const documentSummary = object({
       "O mesmo total do payload; na NF-e 55 e na NFC-e 65 é vNF, nunca vNFTot; no CT-e e no CT-e OS é vTPrest. null em eventos.",
     ),
   completeness: z.enum(["full-xml", "summary", "event-only"]),
-  source: z.enum(["imported-xml", "distribution-xml"]),
+  source: z.enum(["imported-xml", "distribution-xml", "issued-xml"]),
   fiscalStatus,
   projectionState: z.enum(["pending", "ready", "unavailable", "limit-exceeded"]),
   versionId: id,
@@ -517,7 +517,7 @@ export const documentVersion = object({
   operationId: id,
   artifactId: id,
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
-  source: z.enum(["imported-xml", "distribution-xml"]),
+  source: z.enum(["imported-xml", "distribution-xml", "issued-xml"]),
   importedAt: integer,
   publishedAt: integer,
   parserVersion: text,
@@ -559,7 +559,7 @@ export const documentFile = object({
   name: text,
   sha256: text,
   size: integer,
-  source: z.enum(["imported-xml", "distribution-xml"]),
+  source: z.enum(["imported-xml", "distribution-xml", "issued-xml"]),
   importedAt: integer,
   originalAvailable: z.boolean(),
 });
@@ -719,6 +719,24 @@ export const publicErrorStatus = {
   CANCEL_REASON_INVALID: 400,
   ISSUANCE_NOT_CANCELLABLE: 409,
   ISSUANCE_TRANSPORT_CHANGED: 409,
+  // NF-e 55 issuance (docs/plataforma/NFE-ISSUANCE.md). Request: 400; company, profile, number: 409.
+  NFE_ISSUANCE_PRODUCTION_UNAVAILABLE: 403,
+  NFE_PROFILE_REQUIRED: 409,
+  NFE_PROFILE_INVALID: 409,
+  NFE_NUMBER_EXHAUSTED: 409,
+  NFE_ISSUE_FIELD_INVALID: 400,
+  NFE_ISSUE_TEXT_INVALID: 400,
+  NFE_ISSUE_VALUE_INVALID: 400,
+  NFE_ISSUE_CNPJ_INVALID: 400,
+  NFE_ISSUE_STATE_INVALID: 400,
+  NFE_ISSUE_CITY_STATE_MISMATCH: 400,
+  NFE_ISSUE_GTIN_INVALID: 400,
+  NFE_ISSUE_OPERATION_UNSUPPORTED: 400,
+  NFE_ISSUE_GROUP_UNSUPPORTED: 400,
+  NFE_ISSUE_ITEM_TOTAL_MISMATCH: 400,
+  NFE_ISSUE_TAX_AMOUNT_MISMATCH: 400,
+  NFE_ISSUE_TOTAL_MISMATCH: 400,
+  NFE_ISSUE_PAYMENT_MISMATCH: 400,
   // #660: a method the public address (the Worker) does not forward (`DELETE`, `PUT`). The backend
   // answers any other unrouted method as `NOT_FOUND` with `UNKNOWN_ROUTE`, as its 404 did before.
   METHOD_NOT_ALLOWED: 405,
@@ -1116,6 +1134,168 @@ export const issuanceReadiness = object({
     .describe("Perfil NFS-e em vigor; null quando a empresa não tem perfil."),
 });
 const issuanceRead = "documents:issue ou documents:cancel";
+// NF-e 55 issuance (ADR 0016, docs/plataforma/NFE-ISSUANCE.md). Only the simulated sandbox in this
+// version. As in the NFS-e, the wire schema fixes types and sizes; `checkNfeRequest` checks every
+// value, group and total and answers NFE_ISSUE_* with `error.field`.
+const nfeDecimal = (description: string) => text.max(32).describe(description);
+const nfeAddress = object({
+  street: field(120),
+  number: field(120),
+  complement: field(120).optional(),
+  district: field(120),
+  cityCode: field(16).describe("Código IBGE do município, 7 dígitos."),
+  cityName: field(120),
+  state: field(4).describe("UF, duas letras."),
+  postalCode: field(16),
+  phone: field(32).optional(),
+});
+const nfeTax = {
+  cst: field(8),
+  base: nfeDecimal("Base de cálculo em texto decimal.").optional(),
+  rate: nfeDecimal("Alíquota em %, texto decimal.").optional(),
+  amount: nfeDecimal("Valor em texto decimal.").optional(),
+};
+export const nfeIssuanceRequest = object({
+  companyId: id,
+  operationNature: field(120).describe("natOp, natureza da operação."),
+  presence: field(4).describe("indPres, indicador de presença."),
+  recipient: object({
+    cnpj: field(32).describe("CNPJ do destinatário; pontuação é removida."),
+    name: field(120),
+    stateRegistration: field(32).describe("Inscrição estadual; ISENTO não é aceito nesta versão."),
+    email: field(120).optional(),
+    address: nfeAddress,
+  }),
+  items: z
+    .array(
+      object({
+        code: field(120),
+        gtin: field(32).optional(),
+        description: field(240),
+        ncm: field(16),
+        cfop: field(8),
+        unit: field(16),
+        quantity: nfeDecimal("Quantidade comercial, texto decimal com até 4 casas."),
+        unitPrice: nfeDecimal("Valor unitário, texto decimal com até 10 casas."),
+        total: nfeDecimal("Valor bruto do item, texto decimal com 2 casas."),
+        freight: nfeDecimal("Frete do item.").optional(),
+        insurance: nfeDecimal("Seguro do item.").optional(),
+        discount: nfeDecimal("Desconto do item.").optional(),
+        other: nfeDecimal("Outras despesas do item.").optional(),
+        icms: object({
+          cst: field(8),
+          origin: field(4),
+          baseReduction: nfeDecimal("Percentual de redução da base.").optional(),
+          base: nfeTax.base,
+          rate: nfeTax.rate,
+          amount: nfeTax.amount,
+        }),
+        pis: object(nfeTax),
+        cofins: object(nfeTax),
+        ibsCbs: object({
+          cst: field(8),
+          classification: field(16),
+          base: nfeDecimal("Base do IBS/CBS."),
+          stateRate: nfeDecimal("Alíquota do IBS estadual."),
+          stateAmount: nfeDecimal("IBS estadual."),
+          municipalRate: nfeDecimal("Alíquota do IBS municipal."),
+          municipalAmount: nfeDecimal("IBS municipal."),
+          ibsAmount: nfeDecimal("IBS total."),
+          cbsRate: nfeDecimal("Alíquota da CBS."),
+          cbsAmount: nfeDecimal("CBS."),
+        }),
+      }),
+    )
+    .min(1)
+    .max(990),
+  totals: object({
+    icmsBase: nfeDecimal("vBC."),
+    icms: nfeDecimal("vICMS."),
+    products: nfeDecimal("vProd."),
+    freight: nfeDecimal("vFrete."),
+    insurance: nfeDecimal("vSeg."),
+    discount: nfeDecimal("vDesc."),
+    pis: nfeDecimal("vPIS."),
+    cofins: nfeDecimal("vCOFINS."),
+    other: nfeDecimal("vOutro."),
+    invoice: nfeDecimal("vNF, valor da nota."),
+    ibsCbsBase: nfeDecimal("vBCIBSCBS."),
+    ibsState: nfeDecimal("vIBSUF."),
+    ibsMunicipal: nfeDecimal("vIBSMun."),
+    ibs: nfeDecimal("vIBS."),
+    cbs: nfeDecimal("vCBS."),
+  }),
+  freightMode: field(4).describe("modFrete."),
+  payments: z
+    .array(object({ method: field(4), amount: nfeDecimal("vPag.") }))
+    .min(1)
+    .max(100),
+  additionalInfo: field(5000)
+    .optional()
+    .describe(
+      "infCpl. No sandbox, os marcadores `[simular:rejeicao]`, `[simular:denegacao]`, `[simular:indisponivel]`, `[simular:timeout]`, `[simular:perda]` e `[simular:duplicidade]` escolhem a resposta do autorizador simulado.",
+    ),
+});
+export const nfeIssuanceState = z.enum([
+  "processing",
+  "authorized",
+  "rejected",
+  "denied",
+  "cancelled",
+  "voided",
+]);
+export const nfeIssuanceArtifact = object({
+  id,
+  originalId,
+  kind: z
+    .enum(["nfe", "nfe-proc"])
+    .describe("nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo."),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  size: integer,
+  createdAt: integer,
+});
+export const nfeIssuance = object({
+  id,
+  originalId,
+  projectId: id,
+  companyId: id,
+  environment,
+  operationId: id,
+  operationState: operation.shape.state,
+  state: nfeIssuanceState,
+  transport: z
+    .enum(["simulated"])
+    .describe("simulated: autorizador sintético do sandbox, sem validade fiscal."),
+  series: text,
+  number: positive,
+  issuedAt: text.describe("Instante da emissão congelado no aceite, ISO 8601."),
+  recipient: object({ cnpj: text, name: text }),
+  invoiceAmount: exactDecimal,
+  accessKey: z
+    .string()
+    .regex(/^\d{6}[A-Z0-9]{12}\d{26}$/)
+    .nullable(),
+  protocol: object({
+    status: text.describe("cStat do protocolo."),
+    number: nullableText,
+    receivedAt: nullableText,
+    reason: nullableText,
+  }).nullable(),
+  recoveredByConsult: z
+    .boolean()
+    .describe("true quando a decisão veio da consulta pela chave, depois de uma resposta perdida."),
+  documentId: id
+    .nullable()
+    .describe("Documento fiscal publicado do nfeProc autorizado; null até a publicação."),
+  code: nullableText,
+  rejections: z.array(rejection),
+  artifacts: z.array(nfeIssuanceArtifact),
+  version: positive,
+  createdAt: integer,
+  updatedAt: integer,
+});
+const nfeIssuanceAccepted = object({ reused: z.boolean(), issuance: nfeIssuance });
+const nfeIssuanceRead = "nfe:issue ou nfe:cancel";
 export const routes = {
   createExport: w(
     "/v1/exports",
@@ -1430,7 +1610,7 @@ export const routes = {
       {
         ...companyPage,
         status: fiscalStatus.optional(),
-        source: z.enum(["imported-xml", "distribution-xml"]).optional(),
+        source: z.enum(["imported-xml", "distribution-xml", "issued-xml"]).optional(),
         from: integer.optional(),
         to: integer.optional(),
         key: documentKey.optional(),
@@ -1532,6 +1712,31 @@ export const routes = {
     "documents:cancel",
     "idempotent",
     202,
+  ),
+  createNfeIssuance: {
+    ...route(
+      "POST",
+      "/v1/nfe-issuances",
+      post({}, nfeIssuanceRequest),
+      dataResponse(nfeIssuanceAccepted),
+      "nfe:issue",
+      "idempotent",
+      202,
+    ),
+    /** Response header pointing to the accepted resource. */
+    location: "/v1/nfe-issuances/{issuanceId}",
+  },
+  listNfeIssuances: r(
+    "/v1/nfe-issuances",
+    get({}, { ...companyPage, state: nfeIssuanceState.optional() }),
+    page(nfeIssuance),
+    nfeIssuanceRead,
+  ),
+  getNfeIssuance: r(
+    "/v1/nfe-issuances/{issuanceId}",
+    get({ issuanceId: id }, companyQuery),
+    nfeIssuance,
+    nfeIssuanceRead,
   ),
   listWebhookEndpoints: r(
     "/v1/webhook-endpoints",
@@ -1735,6 +1940,35 @@ export const transferPaths = {
         default: {
           description:
             "Acesso negado, documento sem DANFE (DANFE_UNAVAILABLE: não é NF-e 55 com XML completo, ou o gerador recusou o XML) ou geração limitada",
+          content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
+        },
+      },
+    },
+  },
+  "/v1/nfe-issuances/{issuanceId}/artifacts/{artifactId}": {
+    get: {
+      operationId: "downloadNfeIssuanceArtifact",
+      "x-scope": nfeIssuanceRead,
+      "x-retry-policy": "never",
+      parameters: [
+        { name: "issuanceId", in: "path", required: true, schema: idSchema },
+        { name: "artifactId", in: "path", required: true, schema: idSchema },
+        { name: "companyId", in: "query", required: true, schema: idSchema },
+        {
+          name: "X-Environment",
+          in: "header",
+          required: true,
+          schema: { type: "string", enum: ["sandbox", "production"] },
+        },
+      ],
+      responses: {
+        200: {
+          description:
+            "XML preservado da emissão de NF-e: o NFe assinado ou o nfeProc com o protocolo; autorização revalidada no acesso",
+          content: { "application/octet-stream": { schema: { type: "string", format: "binary" } } },
+        },
+        default: {
+          description: "Acesso negado ou artefato indisponível",
           content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } },
         },
       },

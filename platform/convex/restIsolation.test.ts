@@ -84,6 +84,8 @@ const foreignExports =
   "exige exportação concluída pela chave; exports.test.ts, 'refuses another project and organization and read scope cannot be inferred from import'";
 const foreignIssuances =
   "exige o snapshot completo da emissão; issuanceRest.test.ts, 'isola outro projeto, outra empresa e outra organização, inclusive no download'";
+const foreignNfeIssuances =
+  "exige o snapshot completo da emissão de NF-e e o perfil NF-e; nfeIssuance.test.ts, 'outra organização e outro projeto não leem a emissão' e 'aceita, lista, consulta e baixa os XML'";
 const references =
   "as tabelas de referência geradas não formam um catálogo legível; references.test.ts, 'revalida chave, escopo, concessão, empresa e ambiente a cada página'";
 const unreachedFromA: Record<string, string> = {
@@ -98,6 +100,9 @@ const unreachedFromA: Record<string, string> = {
     "exige parte de exportação concluída e vigente; exports.test.ts, 'refuses download tickets for a part of another project, organization or member'",
   "GET /v1/issuances": foreignIssuances,
   "GET /v1/issuances/{issuanceId}": foreignIssuances,
+  "GET /v1/nfe-issuances": foreignNfeIssuances,
+  "GET /v1/nfe-issuances/{issuanceId}": foreignNfeIssuances,
+  "POST /v1/nfe-issuances": foreignNfeIssuances,
   "POST /v1/issuances/{issuanceId}/cancellation":
     "exige o snapshot completo da emissão; issuanceRest.test.ts, 'nega cancelar por outro projeto, por chave revogada e com concessão sem documents:cancel'",
   "POST /v1/connections/nfe/recover":

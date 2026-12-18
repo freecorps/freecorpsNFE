@@ -39,7 +39,7 @@ import {
 
 export type ListFilters = {
   status?: "unknown" | "authorized" | "cancelled" | "denied" | "conflict";
-  source?: "imported-xml" | "distribution-xml";
+  source?: "imported-xml" | "distribution-xml" | "issued-xml";
   from?: number;
   to?: number;
   key?: string;
@@ -535,7 +535,11 @@ export const fileValue = v.object({
   name: v.string(),
   sha256: v.string(),
   size: v.number(),
-  source: v.union(v.literal("imported-xml"), v.literal("distribution-xml")),
+  source: v.union(
+    v.literal("imported-xml"),
+    v.literal("distribution-xml"),
+    v.literal("issued-xml"),
+  ),
   importedAt: v.number(),
   originalAvailable: v.boolean(),
 });

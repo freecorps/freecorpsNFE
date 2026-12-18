@@ -29,7 +29,19 @@ const tables = [
   "operations",
   // The ID map of a rehydrated organization counts as database stock (ADR 0009, §6).
   "coldArchiveIdMap",
+  // Appended, not next to `issuanceArtifacts`: an inventory under way keeps its phase and cursor.
+  "nfeIssuanceArtifacts",
 ] as const;
+/** Inventory tables whose rows count as database stock; the others only hold stored files. */
+const databaseTables = new Set<string>([
+  "documentArtifacts",
+  "fiscalDocuments",
+  "documentVersions",
+  "documentItems",
+  "documentListings",
+  "documentFiscalEvidence",
+  "coldArchiveIdMap",
+]);
 type InventoryRow = Doc<(typeof tables)[number]>;
 /**
  * The organization whose stock holds `row`. A capture batch belongs to the organization of the
@@ -123,7 +135,7 @@ export const inventory = internalMutation({
         );
       }
       // Payloads materialized as fiscal records, not operational logs or monetary estimates.
-      if (table === "documentArtifacts" || (account.phase >= 5 && table !== "operations"))
+      if (databaseTables.has(table))
         await trackDatabaseRecord(
           ctx,
           organizationId,

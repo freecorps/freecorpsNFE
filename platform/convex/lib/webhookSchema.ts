@@ -59,6 +59,7 @@ export const webhookTables = {
       v.literal("endpoint"),
       v.literal("connection"),
       v.literal("issuance"),
+      v.literal("nfe_issuance"),
     ),
     resourceId: v.string(),
     resourceVersion: v.number(),

@@ -11,6 +11,7 @@ import { buildNfe, type NfeAssignment } from "./issuance/build.js";
 import type { NfeIssueRequest } from "./issuance/request.js";
 import { signNfe, type NfeSignerKeys } from "./issuance/sign.js";
 
+export { NfeError } from "./errors.js";
 export { ACCEPTED, checkNfeRequest } from "./issuance/request.js";
 export type {
   NfeAddress,
@@ -27,6 +28,18 @@ export type {
 export { buildNfe, HOMOLOGATION_RECIPIENT_NAME, newNumericCode } from "./issuance/build.js";
 export type { BuiltNfe, NfeAssignment } from "./issuance/build.js";
 export { signNfe } from "./issuance/sign.js";
+export {
+  buildNfeProc,
+  protocolMatches,
+  protocolXml,
+  readProtocol,
+} from "./issuance/authorization.js";
+export type {
+  NfeAuthorizer,
+  NfeConsultOutcome,
+  NfeProtocol,
+  NfeSubmitOutcome,
+} from "./issuance/authorization.js";
 export type { NfeSignerKeys } from "./issuance/sign.js";
 
 export interface PreparedNfe {

@@ -1,0 +1,519 @@
+/// <reference types="vite/client" />
+import { describe, expect, it } from "vite-plus/test";
+import { api, internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { createHash } from "node:crypto";
+import {
+  person,
+  platformTest,
+  signedIn,
+  usePlatformEnvironment,
+} from "../../tests/helpers/platform";
+import { code, drive } from "../../tests/helpers/issuance";
+import {
+  nfeFixture,
+  nfeInput,
+  nfeRequest,
+  nfeView,
+  type NfeFixture,
+} from "../../tests/helpers/nfeIssuance";
+
+/**
+ * NF-e 55 issuance in the sandbox with the simulated authorizer (ADR 0016, slice 3). Every
+ * company, CNPJ and key is synthetic; nothing here reaches a tax authority, so nothing here proves
+ * an authorization.
+ */
+const NOW = Date.UTC(2026, 11, 10, 12);
+
+usePlatformEnvironment({
+  siteUrl: "http://localhost:5199",
+  convexSiteUrl: "http://127.0.0.1:3259",
+  secret: "synthetic-nfe-issuance",
+  now: NOW,
+});
+
+/** Runs the issuance and, after an authorization, the processing of its `nfeProc`. */
+async function settle(f: NfeFixture, issuanceId: string, steps = 6) {
+  const first = await nfeView(f, issuanceId);
+  await drive(f.t, first.operationId as Id<"operations">, steps);
+  const issuance = await f.t.run((ctx) =>
+    ctx.db.get("nfeIssuances", issuanceId as Id<"nfeIssuances">),
+  );
+  if (issuance?.documentArtifactId) {
+    const artifact = await f.t.run((ctx) =>
+      ctx.db.get("documentArtifacts", issuance.documentArtifactId!),
+    );
+    if (artifact?.processingOperationId) await drive(f.t, artifact.processingOperationId, steps);
+  }
+  return nfeView(f, issuanceId);
+}
+const marker = (name: string) => nfeInput({ additionalInfo: `Pedido sintetico [simular:${name}]` });
+async function simulation(f: NfeFixture, accessKey: string) {
+  return f.t.run(async (ctx) =>
+    (await ctx.db.query("nfeIssuanceSimulations").collect()).find((r) => r.accessKey === accessKey),
+  );
+}
+async function webhookTypes(f: NfeFixture) {
+  return f.t.run(async (ctx) =>
+    (await ctx.db.query("outboxEvents").collect())
+      .filter((event) => event.type.startsWith("nfe_issuance."))
+      .map((event) => `${event.type}@${event.projectId}`),
+  );
+}
+
+describe("emissão de NF-e no sandbox simulado", () => {
+  it("autoriza, preserva o NFe e o nfeProc e publica o documento modelo 55", async () => {
+    const f = await nfeFixture();
+    const accepted = await nfeRequest(f, "nfe-1");
+    expect(accepted.reused).toBe(false);
+    expect(accepted.issuance).toMatchObject({
+      state: "processing",
+      transport: "simulated",
+      series: "1",
+      number: 1,
+      accessKey: null,
+      protocol: null,
+    });
+    const done = await settle(f, accepted.issuance.id);
+    expect(done.state).toBe("authorized");
+    expect(done.accessKey).toMatch(/^35\d{4}11222333000181550010000000011\d{9}$/);
+    expect(done.protocol).toMatchObject({ status: "100", reason: "Autorizado o uso da NF-e" });
+    expect(done.recoveredByConsult).toBe(false);
+    expect(done.artifacts.map((a) => a.kind).sort()).toEqual(["nfe", "nfe-proc"]);
+    expect(done.documentId).not.toBeNull();
+    const document = await f.t.run((ctx) =>
+      ctx.db.get("fiscalDocuments", done.documentId as Id<"fiscalDocuments">),
+    );
+    expect(document).toMatchObject({ fiscalKey: done.accessKey, model: "55", tpAmb: "2" });
+    expect(await webhookTypes(f)).toEqual([`nfe_issuance.authorized@${f.scope.projectId}`]);
+    const usage = await f.t.run((ctx) => ctx.db.query("usageEvents").collect());
+    expect(usage.filter((u) => u.key === `nfe-issuance:${done.id}`)).toHaveLength(1);
+  });
+
+  it("repete a mesma emissão com a mesma chave e recusa outro corpo", async () => {
+    const f = await nfeFixture();
+    const first = await nfeRequest(f, "nfe-idem");
+    const again = await nfeRequest(f, "nfe-idem");
+    expect(again.reused).toBe(true);
+    expect(again.issuance.id).toBe(first.issuance.id);
+    expect(again.issuance.number).toBe(1);
+    expect(
+      await code(nfeRequest(f, "nfe-idem", nfeInput({ additionalInfo: "Outro pedido" }))),
+    ).toBe("IDEMPOTENCY_CONFLICT");
+    const rows = await f.t.run((ctx) => ctx.db.query("nfeIssuances").collect());
+    expect(rows).toHaveLength(1);
+  });
+
+  it("reserva números distintos em pedidos simultâneos e não devolve o número rejeitado", async () => {
+    const f = await nfeFixture();
+    const [a, b] = await Promise.all([nfeRequest(f, "nfe-a"), nfeRequest(f, "nfe-b")]);
+    expect([a.issuance.number, b.issuance.number].sort((x, y) => x - y)).toEqual([1, 2]);
+    const rejected = await nfeRequest(f, "nfe-c", marker("rejeicao"));
+    expect(rejected.issuance.number).toBe(3);
+    const done = await settle(f, rejected.issuance.id);
+    expect(done).toMatchObject({ state: "rejected", code: "NFE_AUTHORITY_REJECTED", number: 3 });
+    expect(done.rejections).toEqual([{ code: "SIM100", message: expect.any(String) }]);
+    expect((await nfeRequest(f, "nfe-d")).issuance.number).toBe(4);
+    expect(await webhookTypes(f)).toEqual([`nfe_issuance.rejected@${f.scope.projectId}`]);
+  });
+
+  it("recusa no aceite o pedido que não confere, sem consumir número", async () => {
+    const f = await nfeFixture();
+    const input = nfeInput();
+    const wrong = nfeInput({ totals: { ...input.totals, invoice: "99.00" } });
+    expect(await code(nfeRequest(f, "nfe-errado", wrong))).toBe("NFE_ISSUE_TOTAL_MISMATCH");
+    expect((await nfeRequest(f, "nfe-certo")).issuance.number).toBe(1);
+  });
+
+  it("registra a denegação com o nfeProc e mantém o número", async () => {
+    const f = await nfeFixture();
+    const accepted = await nfeRequest(f, "nfe-denegada", marker("denegacao"));
+    const done = await settle(f, accepted.issuance.id);
+    expect(done).toMatchObject({ state: "denied", number: 1, documentId: null });
+    expect(done.protocol?.status).toBe("302");
+    expect(done.artifacts.map((a) => a.kind).sort()).toEqual(["nfe", "nfe-proc"]);
+    expect(await webhookTypes(f)).toEqual([`nfe_issuance.denied@${f.scope.projectId}`]);
+  });
+});
+
+describe("desfechos incertos do autorizador simulado", () => {
+  it("timeout: consulta pela chave e encontra a nota, sem reenviar", async () => {
+    const f = await nfeFixture();
+    const accepted = await nfeRequest(f, "nfe-timeout", marker("timeout"));
+    const done = await settle(f, accepted.issuance.id);
+    expect(done).toMatchObject({ state: "authorized", recoveredByConsult: true });
+    expect((await simulation(f, done.accessKey!))?.posts).toBe(1);
+    const issuance = await f.t.run((ctx) =>
+      ctx.db.get("nfeIssuances", done.id as Id<"nfeIssuances">),
+    );
+    expect(issuance?.submissions).toBe(1);
+  });
+
+  it("perda: a consulta não acha a nota e os mesmos bytes saem de novo", async () => {
+    const f = await nfeFixture();
+    const accepted = await nfeRequest(f, "nfe-perda", marker("perda"));
+    const before = await f.t.run(async (ctx) => ctx.db.query("nfeIssuanceArtifacts").collect());
+    const done = await settle(f, accepted.issuance.id);
+    expect(done).toMatchObject({ state: "authorized", recoveredByConsult: false });
+    expect((await simulation(f, done.accessKey!))?.posts).toBe(2);
+    // One signed NFe, built once: the resend reused it.
+    const after = await f.t.run(async (ctx) => ctx.db.query("nfeIssuanceArtifacts").collect());
+    expect(before).toHaveLength(0);
+    expect(after.filter((row) => row.kind === "nfe")).toHaveLength(1);
+  });
+
+  it("duplicidade: o reenvio vira consulta e acha a única nota", async () => {
+    const f = await nfeFixture();
+    const accepted = await nfeRequest(f, "nfe-dup", marker("duplicidade"));
+    const done = await settle(f, accepted.issuance.id, 8);
+    expect(done).toMatchObject({ state: "authorized", recoveredByConsult: true });
+    expect((await simulation(f, done.accessKey!))?.posts).toBe(2);
+    const documents = await f.t.run((ctx) => ctx.db.query("fiscalDocuments").collect());
+    expect(documents).toHaveLength(1);
+  });
+
+  it("indisponível: tenta de novo e autoriza", async () => {
+    const f = await nfeFixture();
+    const accepted = await nfeRequest(f, "nfe-indisp", marker("indisponivel"));
+    const done = await settle(f, accepted.issuance.id);
+    expect(done.state).toBe("authorized");
+  });
+
+  it("um XML guardado alterado nunca sai nem é refeito", async () => {
+    const f = await nfeFixture();
+    const accepted = await nfeRequest(f, "nfe-alterado", marker("perda"));
+    // First attempt: built, stored and lost on the way.
+    await drive(f.t, accepted.issuance.operationId as Id<"operations">, 1);
+    await f.t.run(async (ctx) => {
+      const row = (await ctx.db.query("nfeIssuanceArtifacts").first())!;
+      const other = await ctx.storage.store(new Blob(["<NFe/>"]));
+      await ctx.db.patch("nfeIssuanceArtifacts", row._id, { storageId: other });
+    });
+    const op = await drive(f.t, accepted.issuance.operationId as Id<"operations">, 3);
+    expect(op.state).toBe("reconciling");
+    const view = await nfeView(f, accepted.issuance.id);
+    expect(view.state).toBe("processing");
+    expect((await simulation(f, view.accessKey!))?.posts).toBe(1);
+  });
+});
+
+describe("permissões e isolamento", () => {
+  it("produção recusa com erro próprio, para chave e membro", async () => {
+    const f = await nfeFixture();
+    await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { environment: "production" }));
+    const input = nfeInput();
+    const asKey = f.t.mutation(internal.nfeIssuance.request, {
+      ...f.keyWhere,
+      environment: "production",
+      keyHash: f.keyHash,
+      idempotencyKey: "nfe-prod",
+      input,
+    });
+    expect(await code(asKey)).toBe("NFE_ISSUANCE_PRODUCTION_UNAVAILABLE");
+    const asMember = f.owner.mutation(internal.nfeIssuance.request, {
+      ...f.where,
+      environment: "production",
+      idempotencyKey: "nfe-prod",
+      input,
+    });
+    expect(await code(asMember)).toBe("NFE_ISSUANCE_PRODUCTION_UNAVAILABLE");
+    expect(await f.t.run((ctx) => ctx.db.query("nfeSequences").collect())).toEqual([]);
+  });
+
+  it("escopos da NFS-e não emitem NF-e; chave revogada não emite", async () => {
+    const nfse = await nfeFixture(platformTest(), {
+      scopes: ["documents:issue", "documents:cancel"],
+    });
+    // Without the grant of the scope the company is out of reach; with the grant but not in the
+    // key, the scope is denied (the same answers as the NFS-e).
+    expect(await code(nfeRequest(nfse, "nfe-escopo"))).toBe("NOT_FOUND");
+    const reader = await nfeFixture(platformTest(), { scopes: ["nfe:cancel"] });
+    expect(await code(nfeRequest(reader, "nfe-leitor"))).toBe("NOT_FOUND");
+    const f = await nfeFixture();
+    const scopes = (await f.t.run((ctx) => ctx.db.get("apiKeys", f.scope.keyId)))!.scopes;
+    await f.t.run((ctx) =>
+      ctx.db.patch("apiKeys", f.scope.keyId, { scopes: scopes.filter((s) => s !== "nfe:issue") }),
+    );
+    expect(await code(nfeRequest(f, "nfe-sem-escopo"))).toBe("SCOPE_DENIED");
+    const accepted = await f.t.run((ctx) => ctx.db.query("nfeIssuances").collect());
+    expect(accepted).toEqual([]);
+    await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes }));
+    await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { revokedAt: Date.now() }));
+    expect(await code(nfeRequest(f, "nfe-revogada"))).toBe("INVALID_API_KEY");
+  });
+
+  it("papel sem escrita, login sem membership e empresa demonstrativa ou sem perfil", async () => {
+    const f = await nfeFixture();
+    const input = nfeInput();
+    const viewer = await person(f.t, f.where.organizationId, "viewer", {
+      companyId: f.where.companyId,
+    });
+    expect(
+      await code(
+        viewer.mutation(internal.nfeIssuance.request, { ...f.where, idempotencyKey: "v", input }),
+      ),
+    ).toBe("SCOPE_DENIED");
+    const { client: stranger } = await signedIn(f.t);
+    expect(
+      await code(
+        stranger.mutation(internal.nfeIssuance.request, { ...f.where, idempotencyKey: "s", input }),
+      ),
+    ).toBe("ACCESS_DENIED");
+    expect(await f.t.run((ctx) => ctx.db.query("nfeIssuances").collect())).toEqual([]);
+    const owner = await f.owner.mutation(internal.nfeIssuance.request, {
+      ...f.where,
+      idempotencyKey: "o",
+      input,
+    });
+    expect(owner.issuance.state).toBe("processing");
+    const demo = await nfeFixture(platformTest(), { demonstration: true });
+    expect(await code(nfeRequest(demo, "nfe-demo"))).toBe("ISSUANCE_DEMONSTRATION_DENIED");
+    const noProfile = await nfeFixture(platformTest(), { profile: false });
+    expect(await code(nfeRequest(noProfile, "nfe-perfil"))).toBe("NFE_PROFILE_REQUIRED");
+  });
+
+  it("outra organização e outro projeto não leem a emissão", async () => {
+    const t = platformTest();
+    const f = await nfeFixture(t);
+    const other = await nfeFixture(t);
+    const accepted = await nfeRequest(f, "nfe-isolada");
+    expect(await code(nfeView(other, accepted.issuance.id))).toBe("NOT_FOUND");
+    const list = await other.t.query(internal.nfeIssuance.list, {
+      ...other.keyWhere,
+      keyHash: other.keyHash,
+      cursor: null,
+      limit: 20,
+    });
+    expect(list.page).toEqual([]);
+    // The console project of the same organization is another project: the key's issuance does
+    // not answer under it.
+    const asConsoleProject = f.owner.query(internal.nfeIssuance.get, {
+      ...f.where,
+      issuanceId: accepted.issuance.id,
+    });
+    expect(await code(asConsoleProject)).toBe("NOT_FOUND");
+  });
+});
+
+describe("painel", () => {
+  it("o painel isola organizações e empresas", async () => {
+    const t = platformTest();
+    const f = await nfeFixture(t);
+    const other = await nfeFixture(t);
+    const accepted = await nfeRequest(f, "nfe-painel");
+    const done = await settle(f, accepted.issuance.id);
+    const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
+    const list = await f.owner.query(api.nfeIssuanceConsole.list, {
+      ...mine,
+      cursor: null,
+      limit: 20,
+    });
+    expect(list.page.map((row) => row.id)).toEqual([done.id]);
+    expect(
+      await f.owner.query(api.nfeIssuanceConsole.detail, { ...mine, issuanceId: done.id }),
+    ).toMatchObject({ state: "authorized", documentId: done.documentId });
+    // Another organization's owner: neither the list of A nor the issuance of A, even under the
+    // ids of its own organization.
+    expect(
+      await code(
+        other.owner.query(api.nfeIssuanceConsole.list, { ...mine, cursor: null, limit: 20 }),
+      ),
+    ).not.toBe("OK");
+    const theirs = { organizationId: other.where.organizationId, companyId: other.where.companyId };
+    expect(
+      await code(
+        other.owner.query(api.nfeIssuanceConsole.detail, { ...theirs, issuanceId: done.id }),
+      ),
+    ).toBe("NOT_FOUND");
+    expect(
+      (await other.owner.query(api.nfeIssuanceConsole.list, { ...theirs, cursor: null, limit: 20 }))
+        .page,
+    ).toEqual([]);
+    // An operator without the company's grant reads nothing of it.
+    const operator = await person(t, f.where.organizationId, "operator");
+    expect(
+      await code(operator.query(api.nfeIssuanceConsole.list, { ...mine, cursor: null, limit: 20 })),
+    ).not.toBe("OK");
+  });
+
+  it("perfil e número inicial só por owner ou admin, e o número trava na primeira reserva", async () => {
+    const f = await nfeFixture(platformTest(), { profile: false });
+    const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
+    const profile = {
+      stateRegistration: "110.042.490.114",
+      taxRegime: "3",
+      series: "002",
+      cityCode: "3550308",
+    };
+    const operator = await person(f.t, f.where.organizationId, "operator", {
+      companyId: f.where.companyId,
+    });
+    expect(
+      await code(
+        operator.mutation(api.nfeIssuanceConsole.saveProfile, {
+          ...mine,
+          ...profile,
+          expectedVersion: 0,
+        }),
+      ),
+    ).not.toBe("OK");
+    expect(
+      await code(
+        f.owner.mutation(api.nfeIssuanceConsole.saveProfile, {
+          ...mine,
+          ...profile,
+          cityCode: "3304557",
+          expectedVersion: 0,
+        }),
+      ),
+    ).toBe("NFE_PROFILE_INVALID");
+    expect(
+      await f.owner.mutation(api.nfeIssuanceConsole.saveProfile, {
+        ...mine,
+        ...profile,
+        expectedVersion: 0,
+      }),
+    ).toEqual({ version: 1, changed: true });
+    expect(await f.owner.query(api.nfeIssuanceConsole.profile, mine)).toMatchObject({
+      stateRegistration: "110042490114",
+      series: "2",
+    });
+    expect(
+      await code(
+        operator.mutation(api.nfeIssuanceConsole.setStart, { ...mine, series: "2", start: 500 }),
+      ),
+    ).not.toBe("OK");
+    await f.owner.mutation(api.nfeIssuanceConsole.setStart, { ...mine, series: "2", start: 500 });
+    expect((await nfeRequest(f, "nfe-inicio")).issuance).toMatchObject({
+      series: "2",
+      number: 500,
+    });
+    expect(
+      await code(
+        f.owner.mutation(api.nfeIssuanceConsole.setStart, { ...mine, series: "2", start: 900 }),
+      ),
+    ).toBe("NFE_START_LOCKED");
+    expect(await f.owner.query(api.nfeIssuanceConsole.sequences, mine)).toEqual([
+      expect.objectContaining({ series: "2", start: 500, next: 501, locked: true }),
+    ]);
+  });
+});
+
+describe("REST /v1/nfe-issuances", () => {
+  const call = (
+    f: NfeFixture,
+    path: string,
+    init: { method?: string; body?: unknown; key?: string } = {},
+  ) =>
+    f.t.fetch(path, {
+      method: init.method ?? "GET",
+      headers: {
+        Authorization: `Bearer ${f.secret}`,
+        "X-Environment": "sandbox",
+        "Content-Type": "application/json",
+        ...(init.key ? { "Idempotency-Key": init.key } : {}),
+      },
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+    });
+
+  it("aceita, lista, consulta e baixa os XML; reimportar o nfeProc converge ao mesmo documento", async () => {
+    const f = await nfeFixture();
+    const body = { companyId: f.scope.companyId, ...nfeInput() };
+    const created = await call(f, "/v1/nfe-issuances", { method: "POST", body, key: "rest-1" });
+    expect(created.status).toBe(202);
+    const { data } = (await created.json()) as {
+      data: { reused: boolean; issuance: { id: string } };
+    };
+    expect(created.headers.get("Location")).toBe(`/v1/nfe-issuances/${data.issuance.id}`);
+    const replay = await call(f, "/v1/nfe-issuances", { method: "POST", body, key: "rest-1" });
+    expect(((await replay.json()) as { data: { reused: boolean } }).data.reused).toBe(true);
+    const done = await settle(f, data.issuance.id);
+    const read = await call(f, `/v1/nfe-issuances/${done.id}?companyId=${f.scope.companyId}`);
+    expect(read.status).toBe(200);
+    expect(((await read.json()) as { data: { state: string } }).data.state).toBe("authorized");
+    const list = await call(f, `/v1/nfe-issuances?companyId=${f.scope.companyId}&state=authorized`);
+    expect(((await list.json()) as { data: { page: unknown[] } }).data.page).toHaveLength(1);
+    const proc = done.artifacts.find((a) => a.kind === "nfe-proc")!;
+    const download = await call(
+      f,
+      `/v1/nfe-issuances/${done.id}/artifacts/${proc.id}?companyId=${f.scope.companyId}`,
+    );
+    expect(download.status).toBe(200);
+    const xml = await download.text();
+    expect(xml).toContain("<nfeProc");
+    expect(xml).toContain(`<chNFe>${done.accessKey}</chNFe>`);
+    // A foreign artifact id never resolves inside this issuance.
+    const foreign = await call(
+      f,
+      `/v1/nfe-issuances/${done.id}/artifacts/${done.id}?companyId=${f.scope.companyId}`,
+    );
+    expect(foreign.status).toBe(404);
+    // Importing the issued nfeProc converges to the same document.
+    const bytes = new TextEncoder().encode(xml);
+    const imported = await reimport(f, bytes);
+    expect(imported).toBe(done.documentId);
+  });
+
+  it("produção responde o erro próprio pela REST", async () => {
+    const f = await nfeFixture();
+    await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { environment: "production" }));
+    const response = await f.t.fetch("/v1/nfe-issuances", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${f.secret}`,
+        "X-Environment": "production",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "rest-prod",
+      },
+      body: JSON.stringify({ companyId: f.scope.companyId, ...nfeInput() }),
+    });
+    expect(response.status).toBe(403);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe(
+      "NFE_ISSUANCE_PRODUCTION_UNAVAILABLE",
+    );
+  });
+
+  async function reimport(f: NfeFixture, bytes: Uint8Array) {
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    await f.t.run(async (ctx) => {
+      const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+      await ctx.db.patch("apiKeys", key._id, { scopes: [...key.scopes, "documents:import"] });
+    });
+    const reserve = await call(f, "/v1/imports", {
+      method: "POST",
+      key: "reimport",
+      body: {
+        companyId: f.scope.companyId,
+        files: [{ name: "nota.xml", size: bytes.length, sha256 }],
+      },
+    });
+    expect(reserve.status).toBe(200);
+    const batch = ((await reserve.json()) as { data: { importId: string; fileIds: string[] } })
+      .data;
+    const upload = await call(f, `/v1/imports/${batch.importId}/files/${batch.fileIds[0]}/upload`, {
+      method: "POST",
+      key: "reimport-upload",
+      body: {},
+    });
+    const ticket = ((await upload.json()) as { data: { token: string } }).data;
+    await f.t.fetch("/v1/import-upload", {
+      method: "POST",
+      headers: { "X-Upload-Token": ticket.token },
+      body: new Blob([new Uint8Array(bytes)]),
+    });
+    const confirm = await call(
+      f,
+      `/v1/imports/${batch.importId}/files/${batch.fileIds[0]}/confirm`,
+      {
+        method: "POST",
+        key: "reimport-confirm",
+        body: {},
+      },
+    );
+    const op = ((await confirm.json()) as { data: { operationId: Id<"operations"> } }).data;
+    await drive(f.t, op.operationId, 6);
+    const result = await call(f, `/v1/imports/${batch.importId}`);
+    return ((await result.json()) as { data: { files: Array<{ documentId: string | null }> } }).data
+      .files[0]!.documentId;
+  }
+});

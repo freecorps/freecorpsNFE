@@ -50,18 +50,20 @@ O sandbox do produto, a homologação do fisco e a produção fiscal são coisas
 
 Os escopos da chave precisam caber na concessão do projeto para a empresa.
 
-| Escopo              | Libera                                                       |
-| ------------------- | ------------------------------------------------------------ |
-| `documents:import`  | Reservar, enviar, confirmar e reprocessar importações        |
-| `documents:read`    | Consultar documentos, itens, eventos, arquivos e exportações |
-| `documents:issue`   | Emitir NFS-e e consultar emissões                            |
-| `documents:cancel`  | Cancelar NFS-e e consultar emissões                          |
-| `webhooks:manage`   | Criar, editar, testar e rotacionar destinos de webhook       |
-| `connections:read`  | Consultar a captura de NF-e                                  |
-| `connections:write` | Ativar, sincronizar, pausar e retomar a captura de NF-e      |
-| `companies:read`    | Listar e consultar empresas                                  |
-| `references:read`   | Consultar municípios do IBGE, NCM, CFOP e tabelas do IBS/CBS |
-| `registry:read`     | Consultar o cadastro de um CNPJ                              |
+| Escopo              | Libera                                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------ |
+| `documents:import`  | Reservar, enviar, confirmar e reprocessar importações                                                  |
+| `documents:read`    | Consultar documentos, itens, eventos, arquivos e exportações                                           |
+| `documents:issue`   | Emitir NFS-e e consultar emissões                                                                      |
+| `documents:cancel`  | Cancelar NFS-e e consultar emissões                                                                    |
+| `nfe:issue`         | Pedir a nota modelo 55 ao autorizador simulado do sandbox, sem validade fiscal, e consultar os pedidos |
+| `nfe:cancel`        | Consultar os pedidos de nota modelo 55 do sandbox                                                      |
+| `webhooks:manage`   | Criar, editar, testar e rotacionar destinos de webhook                                                 |
+| `connections:read`  | Consultar a captura de NF-e                                                                            |
+| `connections:write` | Ativar, sincronizar, pausar e retomar a captura de NF-e                                                |
+| `companies:read`    | Listar e consultar empresas                                                                            |
+| `references:read`   | Consultar municípios do IBGE, NCM, CFOP e tabelas do IBS/CBS                                           |
+| `registry:read`     | Consultar o cadastro de um CNPJ                                                                        |
 
 `companies:write`, `certificates:read` e `certificates:write` existem para operações feitas pelo painel e ainda não têm rota REST. A tabela completa, rota por rota, está em [Operações da API](/docs/contrato#operacoes).
 

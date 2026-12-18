@@ -26,6 +26,12 @@ export function storageHolders(ctx: QueryCtx, storageId: Id<"_storage">) {
         .withIndex("by_storageId", (q) => q.eq("storageId", storageId)),
     },
     {
+      table: "nfeIssuanceArtifacts",
+      query: ctx.db
+        .query("nfeIssuanceArtifacts")
+        .withIndex("by_storageId", (q) => q.eq("storageId", storageId)),
+    },
+    {
       table: "documentVersions",
       query: ctx.db
         .query("documentVersions")

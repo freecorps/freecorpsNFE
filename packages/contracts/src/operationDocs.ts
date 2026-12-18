@@ -30,7 +30,8 @@ export type TransferOperationId =
   | "uploadImport"
   | "downloadOriginal"
   | "downloadDanfe"
-  | "downloadIssuanceArtifact";
+  | "downloadIssuanceArtifact"
+  | "downloadNfeIssuanceArtifact";
 export type TransferDoc = OperationText & {
   /** Example value of each parameter, by name. */
   example: { parameters: Record<string, string>; response?: unknown };
@@ -68,6 +69,8 @@ const ids = {
   capture: "jk83n4m8q1w5e9r2t6y0u3i7o1p4a8s2",
   issuance: "jn84h9j3k6l0z4x8c1v5b9n2m6q0w3e7",
   issuanceArtifact: "jt85g2h6j9k3l7z0x4c8v1b5n9m2q6w0",
+  nfeIssuance: "jn92p4q8r1s5t9u3v7w0x4y8z2a6b0c3",
+  nfeIssuanceArtifact: "jt93d5e9f2g6h0i4j8k1l5m9n3o7p0q4",
   endpoint: "jw86e3r7t0y4u8i1o5p9a2s6d0f3g7h1",
   delivery: "jy87t4y8u1i5o9p2a6s0d3f7g1h4j8k2",
   event: "jz88u5i9o2p6a0s3d7f1g4h8j2k5l9z3",
@@ -586,6 +589,128 @@ const cancellingIssuance = {
   },
   version: 3,
   updatedAt: v.now + 60 * minute,
+};
+const nfeAddress = (cityCode: string, cityName: string) => ({
+  street: "Rua dos Exemplos",
+  number: "100",
+  district: "Centro",
+  cityCode,
+  cityName,
+  state: "SP",
+  postalCode: "01001000",
+});
+const nfeIssuanceRequest = {
+  companyId: v.companyId,
+  operationNature: "VENDA DE MERCADORIA",
+  presence: "9",
+  recipient: {
+    cnpj: v.recipientCnpj,
+    name: "DESTINATARIO EXEMPLO S/A",
+    stateRegistration: "244000000110",
+    address: nfeAddress("3509502", "Campinas"),
+  },
+  items: [
+    {
+      code: "COD-1",
+      description: "PRODUTO EXEMPLO",
+      ncm: "21069090",
+      cfop: "5102",
+      unit: "UN",
+      quantity: "2.0000",
+      unitPrice: "50.00",
+      total: "100.00",
+      icms: { cst: "40", origin: "0" },
+      pis: { cst: "07" },
+      cofins: { cst: "07" },
+      ibsCbs: {
+        cst: "000",
+        classification: "000001",
+        base: "100.00",
+        stateRate: "0.10",
+        stateAmount: "0.10",
+        municipalRate: "0.00",
+        municipalAmount: "0.00",
+        ibsAmount: "0.10",
+        cbsRate: "0.90",
+        cbsAmount: "0.90",
+      },
+    },
+  ],
+  totals: {
+    icmsBase: "0.00",
+    icms: "0.00",
+    products: "100.00",
+    freight: "0.00",
+    insurance: "0.00",
+    discount: "0.00",
+    pis: "0.00",
+    cofins: "0.00",
+    other: "0.00",
+    invoice: "100.00",
+    ibsCbsBase: "100.00",
+    ibsState: "0.10",
+    ibsMunicipal: "0.00",
+    ibs: "0.10",
+    cbs: "0.90",
+  },
+  freightMode: "9",
+  payments: [{ method: "15", amount: "100.00" }],
+};
+const nfeIssuance = {
+  id: ids.nfeIssuance,
+  projectId: v.projectId,
+  companyId: v.companyId,
+  environment: "sandbox" as const,
+  operationId: ids.operation,
+  operationState: "succeeded" as const,
+  state: "authorized" as const,
+  transport: "simulated" as const,
+  series: "1",
+  number: 1234,
+  issuedAt: "2026-12-10T12:00:00.000Z",
+  recipient: { cnpj: v.recipientCnpj, name: "DESTINATARIO EXEMPLO S/A" },
+  invoiceAmount: "100.00",
+  accessKey: v.accessKey,
+  protocol: {
+    status: "100",
+    number: "935261211222333",
+    receivedAt: "2026-12-10T09:00:03-03:00",
+    reason: "Autorizado o uso da NF-e",
+  },
+  recoveredByConsult: false,
+  documentId: ids.document,
+  code: null,
+  rejections: [],
+  artifacts: [
+    {
+      id: ids.nfeIssuanceArtifact,
+      kind: "nfe" as const,
+      sha256: hash.xml,
+      size: 8704,
+      createdAt: v.now + 1000,
+    },
+    {
+      id: ids.artifact,
+      kind: "nfe-proc" as const,
+      sha256: hash.file,
+      size: 9344,
+      createdAt: v.now + 3000,
+    },
+  ],
+  version: 4,
+  createdAt: v.now,
+  updatedAt: v.now + 3000,
+};
+const processingNfeIssuance = {
+  ...nfeIssuance,
+  operationState: "queued" as const,
+  state: "processing" as const,
+  accessKey: null,
+  protocol: null,
+  documentId: null,
+  artifacts: [],
+  version: 1,
+  updatedAt: v.now,
 };
 const endpointFields = {
   name: "ERP Exemplo",
@@ -1251,6 +1376,33 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
       response: ok({ reused: false, issuance: cancellingIssuance }),
     },
   },
+  createNfeIssuance: {
+    summary: "Emitir NF-e",
+    description:
+      "Aceita a emissão de uma NF-e modelo 55 da empresa e responde 202 com a emissão em `processing` e `Location`. Só no sandbox, com autorizador simulado e sem validade fiscal; em produção responde `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`. O emitente vem da empresa e do perfil NF-e; série e número são reservados no aceite e nunca reutilizados. Exige `Idempotency-Key` e o escopo `nfe:issue`: repetir com a mesma chave e o mesmo corpo devolve a mesma emissão com `reused: true`; outro corpo responde `IDEMPOTENCY_CONFLICT`. Acompanhe por `getNfeIssuance` ou pelos webhooks `nfe_issuance.*`.",
+    example: {
+      request: { path: none, query: none, body: nfeIssuanceRequest },
+      response: ok({ reused: false, issuance: processingNfeIssuance }),
+    },
+  },
+  listNfeIssuances: {
+    summary: "Listar emissões de NF-e",
+    description:
+      "Lista as emissões de NF-e da empresa, mais novas primeiro, com filtro opcional por estado. Paginação em `data.page` e `data.nextCursor`, `limit` até 50.",
+    example: {
+      request: { path: none, query: { ...company, state: "authorized", limit: 20 }, body: none },
+      response: ok({ page: [nfeIssuance], nextCursor: null }),
+    },
+  },
+  getNfeIssuance: {
+    summary: "Consultar emissão de NF-e",
+    description:
+      "Devolve a emissão com estado, série e número, chave de acesso, protocolo, rejeições, XML preservados e o documento publicado. `processing` ainda aguarda o autorizador; `rejected` e `denied` mantêm o número, que não volta à sequência.",
+    example: {
+      request: { path: { issuanceId: ids.nfeIssuance }, query: company, body: none },
+      response: ok(nfeIssuance),
+    },
+  },
   listWebhookEndpoints: {
     summary: "Listar destinos",
     description:
@@ -1363,7 +1515,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
     example: {
       request: { path: none, query: none, body: none },
       response: ok({
-        apiVersion: "9.0.0",
+        apiVersion: "10.0.0",
         environment: "sandbox",
         models: ["55", "57", "65", "67", "nfse"],
         capabilities: [
@@ -1428,6 +1580,19 @@ export const transferDocs: Record<TransferOperationId, TransferDoc> = {
       },
     },
   },
+  downloadNfeIssuanceArtifact: {
+    summary: "Baixar XML da emissão de NF-e",
+    description:
+      "Devolve um XML preservado da emissão de NF-e: o NFe assinado enviado ao autorizador ou o nfeProc com o protocolo. A autorização é revalidada a cada download.",
+    example: {
+      parameters: {
+        issuanceId: ids.nfeIssuance,
+        artifactId: ids.nfeIssuanceArtifact,
+        companyId: v.companyId,
+        "X-Environment": "sandbox",
+      },
+    },
+  },
 };
 
 /**
@@ -1467,7 +1632,7 @@ export const fieldDocs: Record<string, string> = {
     "Versão publicada da tabela; sem ela, vale a versão ativa. Uma versão que não existe responde `NOT_FOUND`.",
   status: "Filtra pela situação fiscal do documento.",
   source:
-    "Filtra pela origem do XML: `imported-xml` (importação) ou `distribution-xml` (captura da distribuição DF-e).",
+    "Filtra pela origem do XML: `imported-xml` (importação), `distribution-xml` (captura da distribuição DF-e) ou `issued-xml` (NF-e emitida pela plataforma).",
   from: "Início do período, em milissegundos UTC, inclusivo. O período é o da primeira importação do documento, não o da emissão.",
   to: "Fim do período, em milissegundos UTC, inclusivo. O período é o da primeira importação do documento, não o da emissão.",
   key: "Chave de acesso de 44 posições da NF-e ou do CT-e, ou a identidade `nfse:...` da NFS-e.",
@@ -1535,6 +1700,18 @@ export const fieldDocsByOperation: Partial<
   downloadIssuanceArtifact: {
     artifactId: "ID do artefato, listado em `artifacts` da emissão.",
   },
+  createNfeIssuance: {
+    operationNature: "Natureza da operação (natOp).",
+    presence: "Indicador de presença do comprador (indPres).",
+    recipient: "Destinatário com CNPJ, inscrição estadual e endereço.",
+    items: "Itens da nota, de 1 a 990, com ICMS, PIS, COFINS e IBS/CBS.",
+    totals: "Totais da nota; conferidos contra a soma dos itens.",
+    freightMode: "Modalidade do frete (modFrete).",
+    payments: "Formas de pagamento; somam o valor da nota.",
+  },
+  downloadNfeIssuanceArtifact: {
+    artifactId: "ID do XML, listado em `artifacts` da emissão de NF-e.",
+  },
 };
 
 /**
@@ -1563,6 +1740,12 @@ export const operationTags: { name: string; description: string; segments: strin
     name: "Emissão NFS-e",
     description: "Emissão e cancelamento de NFS-e, a prontidão da empresa e os arquivos da nota.",
     segments: ["issuances", "issuance-readiness"],
+  },
+  {
+    name: "Emissão NF-e",
+    description:
+      "Emissão de NF-e modelo 55 no sandbox simulado e os XML da nota (NFe assinado e nfeProc).",
+    segments: ["nfe-issuances"],
   },
   {
     name: "Webhooks",

@@ -529,7 +529,7 @@ function archiveTable(table: string): ArchiveTable {
 }
 /** A fence row never left (ADR 0009, §3): it must still be hot and the organization's. */
 async function assertFence(ctx: MutationCtx, run: Run, table: string, previousId: string) {
-  const fence = table as "captureStreams" | "dpsSequences";
+  const fence = table as "captureStreams" | "dpsSequences" | "nfeSequences";
   const id = ctx.db.normalizeId(fence, previousId);
   const row = id && (await ctx.db.get(fence, id));
   if (!row || row.organizationId !== run.organizationId) throw new Error("ARCHIVE_FENCE_MISSING");

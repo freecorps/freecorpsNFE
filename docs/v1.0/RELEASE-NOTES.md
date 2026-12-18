@@ -65,6 +65,16 @@ O que fazer:
 A 6.0.0, da mesma janela, acrescentou o evento `connection.release_withdrawn`.
 Um destino que não assina um evento novo não recebe nada novo.
 
+**Contrato 10.0.0, no ar com o deploy da #593, SDK 0.4.0 ainda não publicado.**
+Acrescenta a emissão de NF-e modelo 55 no sandbox simulado (`/v1/nfe-issuances`), os
+escopos `nfe:issue` e `nfe:cancel`, os eventos `nfe_issuance.*` e o valor `issued-xml`
+no `source` dos documentos e originais. Nenhum campo existente mudou de significado.
+Os valores novos de enum fazem a 0.3.0 recusar com `INVALID_RESPONSE` a página de
+documentos ou de originais que traz uma NF-e emitida, a lista de destinos de webhook que
+assina um evento `nfe_issuance.*` e a chave ou o projeto com os escopos novos. Quem não
+emite NF-e não recebe nenhum desses valores. Um `switch` exaustivo sobre `source`,
+evento ou escopo precisa do caso novo ou de um ramo padrão.
+
 **Contrato 9.0.0, publicado com o SDK 0.3.0 em 12/12/2026.** A API no ar responde pelo 9.0.0,
 que acrescentou à emissão NFS-e os campos `exchangeRule` e `invoiceDate` e o
 complemento do endereço do tomador ([SDK.md](SDK.md)). O SDK 0.2.0 embute o
@@ -323,7 +333,7 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
   `@freecorps/sdk`, nome que mudou em 03/11/2026 (#73), com
   `@freecorps/fiscal-core`, `@freecorps/fiscal-nfe` e `@freecorps/fiscal-nfse`,
   que continuam na 0.1.0.
-- Fluxos prontos no SDK 0.3.1, ainda não publicado: `client.paginate` segue
+- Fluxos prontos no SDK 0.4.0, ainda não publicado: `client.paginate` segue
   o cursor de qualquer lista paginada, nos três formatos de página do
   contrato; `client.waitForOperation` espera a operação parar, começando em
   uma leitura por segundo e dobrando até dez, dentro do limite de 60 chamadas
@@ -356,7 +366,7 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
   referência (#388). Nota doméstica, com NIF ou de outro município ainda não
   tem prova em produção.
 - Prontidão da emissão NFS-e pela API: `GET /v1/issuance-readiness`
-  (`client.issuances.getReadiness` no SDK 0.3.1, ainda não publicado) diz,
+  (`client.issuances.getReadiness` no SDK 0.4.0, ainda não publicado) diz,
   para a empresa e o ambiente da chave, se o pedido de emissão passaria pelas
   verificações que não dependem dele (liberação de produção, chave geral,
   plano e sua vigência, inventário de capacidade, empresa de demonstração,

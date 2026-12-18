@@ -1,0 +1,281 @@
+import { checkNfeRequest, NfeError } from "@freecorps/fiscal-nfe/issuance-request";
+import { ConvexError, v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import {
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
+import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
+import { checkCapacity, reserveCapacity } from "./lib/capacityCore";
+import type { CompanyIssuanceScope } from "./lib/issuanceCore";
+import {
+  canonicalJson,
+  nfeIssuanceAccess,
+  nfeIssuanceEvent,
+  nfeIssuanceView,
+  nfeIssuerOf,
+  nfeIssuerRefusal,
+  nfeProfileOf,
+  nfeRequestOf,
+  nfeTransportFor,
+  scopedNfeIssuance,
+  sha256Hex,
+  type NfeScope,
+  type NfeSnapshot,
+  reserveNfeNumber,
+} from "./lib/nfeIssuanceCore";
+import {
+  MAX_NFE_REQUEST_BYTES,
+  NFE_VER_PROC,
+  SNAPSHOT_VERSION,
+  nfeIssuanceInput,
+  nfeIssuanceState,
+  nfeIssuanceView as nfeIssuanceViewValidator,
+  nfeIssueTask,
+  type NfeIssuanceInput,
+  type NfeIssuanceState,
+  type NfeIssuanceView,
+} from "./lib/nfeIssuanceValues";
+import { recordAudit } from "./lib/operationalAudit";
+import { scopeFields } from "./lib/operationValues";
+import { deny } from "./lib/organizationAccess";
+import { requireProductionPlan } from "./lib/usageCore";
+
+/**
+ * NF-e 55 issuance in the simulated sandbox (ADR 0016, slice 3). The REST routes
+ * (`nfeIssuanceRest.ts`) and the console (`nfeIssuanceConsole.ts`) call these helpers; every entry
+ * checks access itself, and `organizationId`, `projectId` and `companyId` are selectors only.
+ */
+
+/** The request a refusal names, as `{code, field}` (400 in the REST). */
+function refuseRequest(error: unknown): never {
+  if (error instanceof NfeError)
+    throw new ConvexError({ code: error.code, ...(error.field ? { field: error.field } : {}) });
+  throw error;
+}
+
+async function issuanceOfOperation(ctx: QueryCtx, operationId: Id<"operations">) {
+  const issuance = await ctx.db
+    .query("nfeIssuances")
+    .withIndex("by_operationId", (q) => q.eq("operationId", operationId))
+    .unique();
+  return issuance ?? deny("NOT_FOUND");
+}
+
+/**
+ * Accepts an NF-e request: access, production refused, the company and its NF-e profile, the
+ * whole request checked by the core (groups, totals, UF), and only then the operation, the number
+ * and the frozen snapshot, in one transaction. The idempotency key is the project's: the same
+ * request returns the original issuance (`reused`), even after the profile changed; a different
+ * request under the key is `IDEMPOTENCY_CONFLICT`. The operation keeps only the request's hash,
+ * since an NF-e may pass the 32 KiB of an operation request.
+ */
+export async function requestNfeIssuance(
+  ctx: MutationCtx,
+  scope: NfeScope,
+  idempotencyKey: string,
+  input: NfeIssuanceInput,
+  keyHash?: string,
+): Promise<{ reused: boolean; issuance: NfeIssuanceView }> {
+  const { actor } = await nfeIssuanceAccess(ctx, scope, "issue", keyHash);
+  const canonical = canonicalJson(input);
+  if (new TextEncoder().encode(canonical).length > MAX_NFE_REQUEST_BYTES)
+    return deny("INVALID_REQUEST", { reason: "BODY_TOO_LARGE" });
+  const request = JSON.stringify({ requestSha256: await sha256Hex(canonical) });
+  // The simulated transport opens no certificate: the operation pins none.
+  const reserve = () =>
+    ctx.runMutation(internal.operations.reserve, {
+      ...scope,
+      ...(keyHash !== undefined ? { keyHash } : {}),
+      key: idempotencyKey,
+      request,
+      task: nfeIssueTask,
+    }) as Promise<{ operationId: Id<"operations">; reused: boolean }>;
+  const existing = await ctx.db
+    .query("idempotencyRecords")
+    .withIndex("by_organizationId_and_projectId_and_name_and_key", (q) =>
+      q
+        .eq("organizationId", scope.organizationId)
+        .eq("projectId", scope.projectId)
+        .eq("name", nfeIssueTask.name)
+        .eq("key", idempotencyKey),
+    )
+    .unique();
+  // A replay is answered before the profile is read again: `reserve` checks the access to the
+  // original operation and compares the request's hash.
+  if (existing) {
+    const replay = await reserve();
+    const issuance = await issuanceOfOperation(ctx, replay.operationId);
+    return { reused: true, issuance: await nfeIssuanceView(ctx, issuance) };
+  }
+  const company = await ctx.db.get("companies", scope.companyId);
+  if (!company) return deny("NOT_FOUND");
+  await checkCapacity(ctx, scope.organizationId, "filesBytes", 1);
+  await checkCapacity(ctx, scope.organizationId, "databaseBytes", 1);
+  await requireProductionPlan(ctx, scope.organizationId, scope.environment);
+  const profile = await nfeProfileOf(ctx, scope.companyId);
+  const refusal = nfeIssuerRefusal(company, profile);
+  if (refusal) return deny(refusal);
+  const full = nfeRequestOf(input, nfeIssuerOf(company, profile!));
+  // Everything the request decides is refused here, before any number is reserved (ADR 0016, §1).
+  try {
+    checkNfeRequest(full);
+  } catch (error) {
+    refuseRequest(error);
+  }
+  const transport = nfeTransportFor(scope);
+  const reserved = await reserve();
+  if (reserved.reused) {
+    const issuance = await issuanceOfOperation(ctx, reserved.operationId);
+    return { reused: true, issuance: await nfeIssuanceView(ctx, issuance) };
+  }
+  // At most 2 MiB signed NFe + 2 MiB nfeProc (the parser's own limit).
+  await reserveCapacity(
+    ctx,
+    scope.organizationId,
+    "filesBytes",
+    `issuance:${reserved.operationId}`,
+    4 * 1024 * 1024,
+  );
+  const series = profile!.series;
+  const number = await reserveNfeNumber(ctx, scope, series);
+  const now = Date.now();
+  const snapshot: NfeSnapshot = {
+    version: SNAPSHOT_VERSION,
+    request: full,
+    assignment: {
+      environment: "homologation",
+      series,
+      number: String(number),
+      // `dhEmi` and the key's year and month come from this instant, in Brasília (ADR 0016, §4).
+      issuedAt: new Date(now).toISOString(),
+      software: NFE_VER_PROC,
+    },
+  };
+  const frozen = canonicalJson(snapshot);
+  const issuanceId = await ctx.db.insert("nfeIssuances", {
+    ...scope,
+    operationId: reserved.operationId,
+    state: "processing",
+    transport,
+    series,
+    number,
+    snapshot: frozen,
+    snapshotSha256: await sha256Hex(frozen),
+    submissions: 0,
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+  const issuance = (await ctx.db.get("nfeIssuances", issuanceId))!;
+  await nfeIssuanceEvent(ctx, issuance, "accepted", undefined, reserved.operationId);
+  await recordAudit(ctx, {
+    ...scope,
+    actor,
+    action: "nfe_issuance.accepted",
+    target: issuanceId,
+    operationId: reserved.operationId,
+  });
+  return { reused: false, issuance: await nfeIssuanceView(ctx, issuance) };
+}
+
+/**
+ * Page of the project's NF-e issuances (REST), newest first. The cursor is bound to the scope
+ * and the filter; the state filter runs inside the bounded read, so a page may hold fewer items
+ * than `limit` and still have a next cursor.
+ */
+export async function listNfeIssuancePage(
+  ctx: QueryCtx,
+  scope: CompanyIssuanceScope,
+  args: { cursor: string | null; limit: number; state?: NfeIssuanceState },
+  keyHash?: string,
+) {
+  await nfeIssuanceAccess(ctx, scope, "read", keyHash);
+  if (!Number.isSafeInteger(args.limit) || args.limit < 1 || args.limit > 50)
+    return deny("INVALID_PAGINATION");
+  const binding = JSON.stringify([
+    "nfe",
+    scope.organizationId,
+    scope.projectId ?? null,
+    scope.companyId,
+    scope.environment,
+    args.state ?? null,
+  ]);
+  const cursor = decodeBoundCursor(args.cursor, binding);
+  const state = args.state;
+  const projectId = scope.projectId;
+  // A key lists its project's issuances; the console (no project), every project's of the company.
+  const indexed = (
+    projectId
+      ? ctx.db
+          .query("nfeIssuances")
+          .withIndex("by_projectId_and_companyId_and_environment_and_createdAt", (q) =>
+            q
+              .eq("projectId", projectId)
+              .eq("companyId", scope.companyId)
+              .eq("environment", scope.environment),
+          )
+      : ctx.db
+          .query("nfeIssuances")
+          .withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
+            q
+              .eq("organizationId", scope.organizationId)
+              .eq("companyId", scope.companyId)
+              .eq("environment", scope.environment),
+          )
+  ).order("desc");
+  const batch = await (
+    state ? indexed.filter((q) => q.eq(q.field("state"), state)) : indexed
+  ).paginate({ cursor, numItems: args.limit, maximumRowsRead: 100 });
+  const page: NfeIssuanceView[] = [];
+  for (const row of batch.page)
+    if (row.organizationId === scope.organizationId) page.push(await nfeIssuanceView(ctx, row));
+  return { page, nextCursor: nextBoundCursor(binding, batch) };
+}
+
+/** One issuance of the scope; without a project (console), any project's of the company. */
+export async function getNfeIssuance(
+  ctx: QueryCtx,
+  scope: CompanyIssuanceScope,
+  issuanceId: string,
+  keyHash?: string,
+) {
+  await nfeIssuanceAccess(ctx, scope, "read", keyHash);
+  return nfeIssuanceView(ctx, await scopedNfeIssuance(ctx, scope, issuanceId));
+}
+
+const keyArgs = { ...scopeFields, keyHash: v.optional(v.string()) };
+const requestResult = v.object({ reused: v.boolean(), issuance: nfeIssuanceViewValidator });
+
+/** Internal entry of the same request, for the operation proofs and tests. */
+export const request = internalMutation({
+  args: { ...keyArgs, idempotencyKey: v.string(), input: nfeIssuanceInput },
+  returns: requestResult,
+  handler: (ctx, { keyHash, idempotencyKey, input, ...scope }) =>
+    requestNfeIssuance(ctx, scope, idempotencyKey, input, keyHash),
+});
+
+export const get = internalQuery({
+  args: { ...keyArgs, issuanceId: v.string() },
+  returns: nfeIssuanceViewValidator,
+  handler: (ctx, { keyHash, issuanceId, ...scope }) =>
+    getNfeIssuance(ctx, scope, issuanceId, keyHash),
+});
+
+export const list = internalQuery({
+  args: {
+    ...keyArgs,
+    cursor: v.union(v.string(), v.null()),
+    limit: v.number(),
+    state: v.optional(nfeIssuanceState),
+  },
+  returns: v.object({
+    page: v.array(nfeIssuanceViewValidator),
+    nextCursor: v.union(v.string(), v.null()),
+  }),
+  handler: (ctx, { keyHash, cursor, limit, state, ...scope }) =>
+    listNfeIssuancePage(ctx, scope, { cursor, limit, ...(state ? { state } : {}) }, keyHash),
+});

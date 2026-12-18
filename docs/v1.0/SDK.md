@@ -141,7 +141,7 @@ Depois da publicação, o 9.0.0 ganhou a operação `deleteWebhookEndpoint`
 (`POST /v1/webhook-endpoints/{endpointId}/delete`), que exclui um destino de
 webhook ([WEBHOOKS.md](../plataforma/WEBHOOKS.md#exclusão)). Operação nova
 cabe no major publicado; nenhuma operação existente mudou. O método
-`client.webhooks.deleteEndpoint` está no SDK 0.3.1, ainda não publicado, e o
+`client.webhooks.deleteEndpoint` está no SDK 0.4.0, ainda não publicado, e o
 `sdk:compat` classifica a mudança como aditiva; com a 0.3.0, chame a rota por
 `fetch`. O cadastro de destino passou a aceitar `Idempotency-Key` opcional,
 sem mudar o OpenAPI publicado: a 0.3.0 já a envia quando recebe
@@ -154,7 +154,7 @@ O 9.0.0 também ganhou a operação `getIssuanceReadiness`
 (`GET /v1/issuance-readiness`), que diz antes do pedido se a empresa pode
 emitir NFS-e no ambiente da chave e lista as atividades do perfil
 ([ISSUANCE.md](../plataforma/ISSUANCE.md#prontidão-da-emissão)). O método
-`client.issuances.getReadiness` está no mesmo SDK 0.3.1, ainda não publicado;
+`client.issuances.getReadiness` está no mesmo SDK 0.4.0, ainda não publicado;
 o `sdk:compat` a classifica como aditiva. Com a 0.3.0, chame a rota por
 `fetch`.
 
@@ -461,7 +461,7 @@ async function workersFetch(input, init) {
 
 ### Fluxos prontos
 
-A 0.3.1, ainda não publicada, acrescenta ao cliente quatro métodos para o que
+A 0.4.0, ainda não publicada, acrescenta ao cliente quatro métodos para o que
 todo integrador reescrevia sobre as rotas. Cada passo é um `call`, com a mesma
 validação, as mesmas retentativas, o mesmo prazo e a mesma chave de
 idempotência; os métodos só decidem o passo seguinte
@@ -746,7 +746,7 @@ pedido, a causa em `FreecorpsError.reason` (`MALFORMED_JSON`, `REQUIRED`,
 `UNKNOWN_FIELD`, lista no schema `Error` do [openapi.json](openapi.json)), com o campo em
 `field` (#660). Decida pelo `code`; `reason` explica e pode ganhar valores. O transporte do sandbox é simulado e a NFS-e sai com
 "sem validade fiscal". Antes de emitir, `client.issuances.getReadiness({
-companyId })` (SDK 0.3.1) devolve `ready`, os `blockers` com o código de erro
+companyId })` (SDK 0.4.0) devolve `ready`, os `blockers` com o código de erro
 que o pedido responderia e as atividades do perfil, cujo `code` vai em
 `activityCode`. O exemplo `examples/nfse-issuance.ts` consulta a prontidão,
 escolhe a atividade, emite, acompanha o estado e baixa o XML autorizado; o mesmo método baixa o PDF do DANFSe (artefato `danfse`).

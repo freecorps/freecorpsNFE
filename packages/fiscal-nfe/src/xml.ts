@@ -4,20 +4,8 @@ import { scanMarkup } from "./markup.js";
 
 export const NFE_NS = "http://www.portalfiscal.inf.br/nfe";
 export const DS_NS = "http://www.w3.org/2000/09/xmldsig#";
-export const LIMITS = { bytes: 2 * 1024 * 1024, depth: 64, nodes: 50_000, items: 990 } as const;
-export class NfeError extends Error {
-  readonly code: string;
-  readonly field: string | null;
-  constructor(code: string, field: string | null = null) {
-    super(code);
-    this.name = "NfeError";
-    this.code = code;
-    this.field = field;
-  }
-}
-export function fail(code: string, field: string | null = null): never {
-  throw new NfeError(code, field);
-}
+import { LIMITS, fail } from "./errors.js";
+export { LIMITS, NfeError, fail } from "./errors.js";
 export const parseOptions = {
   option:
     ParseOption.XML_PARSE_NO_XXE |

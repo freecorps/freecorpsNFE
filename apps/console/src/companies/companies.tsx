@@ -551,6 +551,9 @@ function Activity({ org, company, contextKey }: ScopeProps & { company: Company 
     "company.nfse_profile_created": "Perfil de emissão NFS-e criado",
     "company.nfse_profile_updated": "Perfil de emissão NFS-e atualizado",
     "company.nfse_dps_start_set": "Número inicial da DPS definido",
+    "company.nfe_profile_created": "Perfil NF-e cadastrado",
+    "company.nfe_profile_updated": "Perfil NF-e alterado",
+    "company.nfe_start_set": "Número inicial da NF-e definido",
   };
   return (
     <section className="ui-section" aria-labelledby="empresa-historico-titulo">

@@ -202,6 +202,31 @@ export interface IssuancesResource {
     options?: TransferOptions,
   ) => Promise<Uint8Array>;
 }
+export interface NfesResource {
+  /** `POST /v1/nfe-issuances` · `createNfeIssuance` · retry idempotent */
+  readonly createIssuance: (
+    params: Params<"createNfeIssuance">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"createNfeIssuance">>;
+  /** `GET /v1/nfe-issuances` · `listNfeIssuances` · retry read */
+  readonly listIssuances: (
+    params: Params<"listNfeIssuances">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"listNfeIssuances">>;
+  /** `GET /v1/nfe-issuances/{issuanceId}` · `getNfeIssuance` · retry read */
+  readonly getIssuance: (
+    issuanceId: string,
+    params: Params<"getNfeIssuance">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"getNfeIssuance">>;
+  /** `GET /v1/nfe-issuances/{issuanceId}/artifacts/{artifactId}` · `downloadNfeIssuanceArtifact` · retry never */
+  readonly downloadIssuanceArtifact: (
+    issuanceId: string,
+    artifactId: string,
+    params: { companyId: string },
+    options?: TransferOptions,
+  ) => Promise<Uint8Array>;
+}
 export interface OperationsResource {
   /** `GET /v1/operations/{operationId}` · `getOperation` · retry read */
   readonly get: (operationId: string, options?: CallOptions) => Promise<ResponseOf<"getOperation">>;
@@ -367,6 +392,7 @@ export interface Resources {
   readonly exports: ExportsResource;
   readonly imports: ImportsResource;
   readonly issuances: IssuancesResource;
+  readonly nfes: NfesResource;
   readonly operations: OperationsResource;
   readonly references: ReferencesResource;
   readonly registry: RegistryResource;
@@ -595,6 +621,36 @@ export const resourceOperations = {
       transfer: true,
     },
   },
+  nfes: {
+    createIssuance: {
+      operation: "createNfeIssuance",
+      path: [],
+      query: [],
+      params: true,
+      transfer: false,
+    },
+    listIssuances: {
+      operation: "listNfeIssuances",
+      path: [],
+      query: ["companyId", "cursor", "limit", "state"],
+      params: true,
+      transfer: false,
+    },
+    getIssuance: {
+      operation: "getNfeIssuance",
+      path: ["issuanceId"],
+      query: ["companyId"],
+      params: true,
+      transfer: false,
+    },
+    downloadIssuanceArtifact: {
+      operation: "downloadNfeIssuanceArtifact",
+      path: ["issuanceId", "artifactId"],
+      query: ["companyId"],
+      params: true,
+      transfer: true,
+    },
+  },
   operations: {
     get: {
       operation: "getOperation",
@@ -817,5 +873,6 @@ export const paginatedRoutes = {
   documentFiles: "page",
   listArtifacts: "page",
   listIssuances: "page",
+  listNfeIssuances: "page",
   listWebhookDeliveries: "items",
 } as const;
