@@ -1,15 +1,15 @@
-import { frame, plate, run, runScale, type Figure, type K, type Point } from "./kit.ts";
+import { frame, plate, type Figure, type K, type Point } from "./kit.ts";
 
 // Stripe: a card machine (maquininha) wired to the NFS-e issuer. Paying makes
 // the sequence run: the card goes into the chip slot, the machine approves,
 // a pulse rides the cable, the issuer reports invoice.paid and prints the
 // note onto its tray. Without JS or with reduced motion the end state shows.
 // Everything moves by transform and opacity alone (#695): the screens, the OK
-// key and the LED light as copies that fade in over them, and the trail, the
-// pulse and the check are runs (kit.ts).
+// key and the LED light as copies that fade in over them, the trail and the
+// pulse ride the cable (trail()), and the check's strokes fade in.
 
 const n = (v: number) => Number(v.toFixed(2));
-// Stroke widths inside a run, in hundredths of it: finer, so they hold.
+// Finer, for the cable's points.
 const n3 = (v: number) => Number(v.toFixed(3));
 
 // Smooth 3D curve through control points (Catmull-Rom), sampled for k.path.
@@ -46,6 +46,48 @@ function curve(pts: Point[], steps = 10): Point[] {
 function frontOf(k: K, id: string, y0: number, z: number) {
   const pts = [k.P(-400, y0, z), k.P(600, y0, z), k.P(600, y0 + 600, z), k.P(-400, y0 + 600, z)];
   return `<clipPath id="${id}"><path d="M${pts.map((p) => p.join(" ")).join("L")}Z"/></clipPath>`;
+}
+
+type XY = [number, number];
+
+// The lit trail and the pulse (#695: transform and opacity only). The trail
+// is the cable cut in five lit pieces, a fifth of its length each, that fade
+// in one after the other as the pulse passes (terminal.css times each one).
+// Opacity, not a moving stroke under a clip: in an SVG a transform
+// animation lays out every frame, and a clip around what moves costs a
+// layerization every frame. The pulse is a single dash that rides the
+// cable by keyframes (terminal-pulse in terminal.css, sampled from these
+// points), shortening by scale at the cable's ends, with its glow inside
+// what moves (a filter over moving content repaints every frame). It is an
+// HTML pill in a foreignObject: an SVG element moved by transform still
+// lays the figure out every frame in Chrome; an HTML one only composites.
+function trail(pts: XY[], w: number, h: number) {
+  const arc = [0];
+  for (let i = 1; i < pts.length; i++)
+    arc.push(arc[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]));
+  const total = arc[arc.length - 1]!;
+  // The point at distance d along the cable.
+  const at = (d: number): XY => {
+    const i = Math.max(
+      arc.findIndex((a) => a >= d),
+      1,
+    );
+    const f = (d - arc[i - 1]!) / (arc[i]! - arc[i - 1]!);
+    const [a, b] = [pts[i - 1]!, pts[i]!];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+  };
+  const pieces = [];
+  for (let k = 0; k < 5; k++) {
+    const [d0, d1] = [(total * k) / 5, (total * (k + 1)) / 5];
+    const run = [at(d0), ...pts.filter((_, i) => arc[i]! > d0 && arc[i]! < d1), at(d1)];
+    pieces.push(
+      `<polyline class="t-trail-ink t-tr${k}" points="${run.map((p) => `${n3(p[0])},${n3(p[1])}`).join(" ")}"/>`,
+    );
+  }
+  return (
+    `<g class="t-trail">${pieces.join("")}</g>` +
+    `<foreignObject class="t-pulse" width="${n3(w)}" height="${n3(h)}"><div xmlns="http://www.w3.org/1999/xhtml" class="t-pulse-ride"><div class="t-pulse-ink"></div></div></foreignObject>`
+  );
 }
 
 // The card machine: body, printer hump with a receipt stub, screen, keypad,
@@ -127,13 +169,15 @@ function issuer(k: K) {
     k.FRONT(128, 68, 56),
     `<rect class="recess" x="5" y="4" width="56" height="20" rx="2"/>` +
       `<rect class="glass" x="6.5" y="5.5" width="53" height="17" rx="1.4"/>` +
-      `<rect class="glass hot t-iglass" x="6.5" y="5.5" width="53" height="17" rx="1.4"/>` +
+      `<circle class="led hot" cx="9" cy="29" r="1.3"/><circle class="led" cx="14" cy="29" r="1.3"/>` +
+      // Screen and LED light together: one lit group over both.
+      `<g class="t-ilit"><rect class="glass hot" x="6.5" y="5.5" width="53" height="17" rx="1.4"/>` +
+      `<circle class="led hot t-led" cx="14" cy="29" r="1.3"/></g>` +
       `<g class="t-idle"><text class="scr t-dim t-itext" x="10" y="12">aguardando</text>` +
       `<rect class="t-caret" x="10" y="14.4" width="2.6" height="3.6"/></g>` +
       `<g class="t-on t-on-1"><text class="scr t-itext" x="10" y="12">invoice.paid</text></g>` +
       `<g class="t-on t-on-2"><text class="scr t-itext" x="10" y="19">NFS-e emitida</text>` +
       `<polyline class="t-tick" points="51,16.6 52.8,18.4 56,15"/></g>` +
-      `<circle class="led hot" cx="9" cy="29" r="1.3"/><circle class="led" cx="14" cy="29" r="1.3"/><circle class="led hot t-led" cx="14" cy="29" r="1.3"/>` +
       `<text class="label" x="19" y="30.5">NFS-e</text>` +
       `<rect class="recess" x="12" y="32.6" width="46" height="3" rx="1"/>` +
       `<line class="detail" x1="10" y1="37.6" x2="60" y2="37.6"/>` +
@@ -174,28 +218,14 @@ export function terminal(): Figure {
     [133.5, 71, 14.2],
   ]);
   s += k.path(cable, "wire t-cable");
-  // The lit trail draws itself and the pulse rides the cable by transform
-  // (see run()), in hundredths of the cable as pathLength="100" measured them.
-  // The cable has 70 short legs: their clips overlap by only 0.08 at the
-  // bends, since every overlap draws the stroke's soft edge twice and the
-  // trail would read brighter than the path it replaces. The round caps at
-  // the two ends still get the stroke's full half width.
-  const route = cable.map((p) => k.P(...p));
-  const unit = runScale(route);
-  const ride = (id: string, cls: string, x1: number, x2: number, width: number) =>
-    run(
-      id,
-      route,
-      `<line class="${cls}" x1="${x1}" y1="0" x2="${x2}" y2="0" stroke-width="${n3(width / unit)}"/>`,
-      0.08,
-      true,
-    ).replace(/(<circle cx="[^"]+" cy="0" r=")[^"]+"/g, `$1${n3(width / 2 / unit)}"`);
-  s +=
-    `<g class="t-trail">${ride("terminal-trail", "t-trail-ink", 0, 100, 1.1)}</g>` +
-    `<g class="t-pulse">${ride("terminal-pulse", "t-pulse-ink", -10, 0, 2.6)}</g>`;
+  s += trail(
+    cable.map((p) => k.P(...p)),
+    k.w,
+    k.h,
+  );
   // The printed note: it slides out of the slot onto the tray (clipped so
   // it never shows inside the machine). Its hairlines are in user units
-  // (class moves, see landing.css); the check is a run that writes itself.
+  // (class moves, see landing.css).
   const L = 24;
   const W = 40;
   const tick: [number, number][] = [
@@ -206,7 +236,10 @@ export function terminal(): Figure {
   s += k.on(
     k.TOP(142, 68, 20.2),
     `<clipPath id="terminal-paper-clip"><rect x="-2" y="0" width="46" height="40"/></clipPath>` +
-      `<g clip-path="url(#terminal-paper-clip)"><g class="t-paper"><g class="sheet lit"><g class="moves">` +
+      // The sheet's glow is on its still parts; the check's two strokes
+      // fade in one after the other, each with its own glow (a filter over
+      // changing content repaints every frame).
+      `<g clip-path="url(#terminal-paper-clip)"><g class="t-paper"><g class="sheet lit"><g class="moves t-sheet">` +
       `<rect class="paper" width="${W}" height="${L}" rx="0.6"/>` +
       `<text class="scr dark t-head" x="4" y="6.4">NFS-e</text>` +
       `<line class="ink" x1="4" y1="9.2" x2="36" y2="9.2"/>` +
@@ -215,13 +248,13 @@ export function terminal(): Figure {
       `<line class="ink" x1="4" y1="20.8" x2="22" y2="20.8"/>` +
       `<circle class="seal-ring t-ring" cx="33.5" cy="18.4" r="4.4"/>` +
       `</g>` +
-      run(
-        "terminal-check",
-        tick,
-        `<line class="t-check" x1="0" y1="0" x2="100" y2="0" stroke-width="${n3(1.2 / runScale(tick))}"/>`,
-        0.6,
-        true,
-      ) +
+      tick
+        .slice(1)
+        .map(
+          (p, i) =>
+            `<line class="t-check-ink t-ck${i}" x1="${tick[i]![0]}" y1="${tick[i]![1]}" x2="${p[0]}" y2="${p[1]}"/>`,
+        )
+        .join("") +
       `</g></g></g>`,
   );
   // The card, chip first into the slot (clipped at the machine's near end).
