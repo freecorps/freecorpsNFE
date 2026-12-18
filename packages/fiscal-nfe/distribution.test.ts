@@ -148,7 +148,7 @@ it("diagnostica uma resposta recusada pela forma e pelo XSD sem devolver texto d
   );
   expect(() => parseDistribution(missing, "sandbox", "consChNFe")).toThrow();
   const read = diagnoseDistribution(missing);
-  expect(read.root).toBe("{http://www.w3.org/2003/05/soap-envelope}Envelope");
+  expect(read.root).toBe("soap:Envelope");
   expect(read.answer!.children).toEqual([
     "tpAmb",
     "verAplic",
@@ -168,12 +168,31 @@ it("diagnostica uma resposta recusada pela forma e pelo XSD sem devolver texto d
       /<xMotivo>[^<]*<\/xMotivo>/,
       `<xMotivo>Chave 35260911222333000181550010000000691123456787 ${envelope.slice(0, 60)}</xMotivo>`,
     )
-    .replace(/<verAplic>[^<]*<\/verAplic>/, "<verAplic>nome de uma empresa</verAplic>");
+    .replace(/<verAplic>[^<]*<\/verAplic>/, "<verAplic>11222333000181</verAplic>")
+    .replace(/<tpAmb>[^<]*<\/tpAmb>/, "<tpAmb>EmpresaFicticia</tpAmb>")
+    .replace('schema="resNFe_v1.01.xsd"', 'schema="EmpresaFicticia_v1.01.xsd"')
+    .replace(
+      "</maxNSU>",
+      '</maxNSU><x:nota xmlns:x="urn:cnpj:11222333000181">EmpresaFicticia</x:nota>',
+    );
   const leaked = JSON.stringify(diagnoseDistribution(Buffer.from(hostile)));
-  for (const piece of [...broken.split("\n").slice(0, 3), "1122233300018155001", "empresa"])
+  for (const piece of [...broken.split("\n").slice(0, 3), "11222333", "EmpresaFicticia", "Chave"])
     expect(leaked).not.toContain(piece);
-  expect(JSON.parse(leaked).answer.header.verAplic).toEqual({ unexpected: 19 });
-  expect(JSON.parse(leaked).answer.schemaProblem).toContain("docZip");
+  expect(JSON.parse(leaked).answer).toMatchObject({
+    header: { verAplic: { unexpected: 14 }, tpAmb: { unexpected: 15 } },
+    children: expect.arrayContaining(["<outro>"]),
+    docZip: { schemas: [{ unexpected: 25 }] },
+    xMotivo: { length: expect.any(Number) },
+  });
+  expect(JSON.parse(leaked).answer.schemaProblem).toContain("Element '<outro>'");
+  // Alone, the broken envelope is what the XSD quotes.
+  const quoted = diagnoseDistribution(
+    Buffer.from(
+      answer.toString().replace(/<docZip([^>]*)>[^<]+<\/docZip>/, `<docZip$1>${broken}</docZip>`),
+    ),
+  ).answer!.schemaProblem!;
+  expect(quoted).toContain("Element 'docZip'");
+  for (const piece of broken.split("\n").slice(0, 3)) expect(quoted).not.toContain(piece);
   const fault = diagnoseDistribution(
     soap(
       `<soap:Fault><soap:Reason><soap:Text>Falha</soap:Text></soap:Reason><soap:Detail>${envelope}</soap:Detail></soap:Fault>`,

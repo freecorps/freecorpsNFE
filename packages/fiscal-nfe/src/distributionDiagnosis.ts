@@ -1,9 +1,10 @@
 /**
  * Why a distribution answer was refused, for an operator: the answer is kept, but the worker only
  * records `SOURCE_RESPONSE_INVALID`. This reads the same bytes and says what shape they have. The
- * result is printed outside production, so no text of the answer leaves as it came: a field is
- * returned only in its known format (otherwise only its size), `xMotivo` without digit runs or
- * long tokens, the XSD's reason without the values it quotes, and never an envelope.
+ * result is printed outside production, so nothing the answer wrote leaves as it came: element
+ * names and schemas only from closed lists, a field only in its known format (otherwise only its
+ * size), `xMotivo` only as its size (`cStat` says the reason), the XSD's reason with element and
+ * facet names from the same lists and every quoted value dropped, and never an envelope.
  */
 import { NfeError } from "./errors.js";
 import { distributionSchemaProblem } from "./schema.js";
@@ -11,7 +12,7 @@ import { decodeXml, dom, NFE_NS, serialize } from "./xml.js";
 
 const FORMATS = {
   tpAmb: /^[12]$/,
-  verAplic: /^[\w.-]{1,20}$/,
+  verAplic: /^[A-Za-z_]{0,8}\d{1,2}(?:\.\d{1,2}){1,3}$/,
   cStat: /^\d{3}$/,
   dhResp: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/,
   ultNSU: /^\d{15}$/,
@@ -21,27 +22,50 @@ const SOAP_NS = [
   "http://schemas.xmlsoap.org/soap/envelope/",
   "http://www.w3.org/2003/05/soap-envelope",
 ];
-const NAME = /^[A-Za-z][\w.-]{0,59}$/;
+const ELEMENTS = new Set([
+  "retDistDFeInt",
+  ...Object.keys(FORMATS),
+  "xMotivo",
+  "loteDistDFeInt",
+  "docZip",
+]);
+const SOAP_ELEMENTS = new Set(["Envelope", "Header", "Body", "Fault"]);
+const FACETS = new Set([
+  "pattern",
+  "length",
+  "minLength",
+  "maxLength",
+  "enumeration",
+  "minInclusive",
+  "maxInclusive",
+  "totalDigits",
+  "fractionDigits",
+  "whiteSpace",
+]);
+const SCHEMA = /^(?:resNFe|procNFe|resEvento|procEventoNFe)_v\d\.\d{2}\.xsd$/;
 
 type Field = string | { unexpected: number };
 const known = (text: string, format: RegExp): Field =>
   format.test(text) ? text : { unexpected: text.length };
-/** Words only: a key, CNPJ or base64 quoted in the reason becomes a marker. */
-const reason = (text: string) =>
-  text
-    .replace(/\d{6,}/g, "<dígitos>")
-    .replace(/[A-Za-z0-9+/=]{24,}/g, "<token>")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 160);
-/** The validator names the element and the rule; the values it quotes are dropped. */
+const name = (ns: string | null, local: string | null) =>
+  ns === NFE_NS && local && ELEMENTS.has(local)
+    ? local
+    : ns && SOAP_NS.includes(ns) && local && SOAP_ELEMENTS.has(local)
+      ? `soap:${local}`
+      : "<outro>";
+/**
+ * The validator names elements and facets and quotes values: only the names from the lists stay,
+ * every other quoted text becomes '…', and so does a `{ns}name` it writes without quotes.
+ */
 const schemaReason = (text: string) =>
   text
-    .replace(/'([^']*)'/g, (_, quoted: string) =>
-      /^\{[^}]*\}[A-Za-z]\w*$/.test(quoted) || /^[A-Za-z]{1,20}$/.test(quoted)
-        ? `'${quoted}'`
-        : "'…'",
-    )
+    .replace(/'([^']*)'/g, (_, quoted: string) => {
+      const element = /^\{([^}]*)\}(.*)$/.exec(quoted);
+      if (element) return `'${name(element[1]!, element[2]!)}'`;
+      return FACETS.has(quoted) ? `'${quoted}'` : "'…'";
+    })
+    .replace(/\{([^}\s]*)\}([\w.-]+)/g, (_, ns: string, local: string) => name(ns, local))
+    .replace(/\d{6,}/g, "<dígitos>")
     .replace(/[A-Za-z0-9+/=]{24,}/g, "<token>")
     .replace(/\s+/g, " ")
     .trim()
@@ -57,16 +81,13 @@ export type DistributionDiagnosis = {
     version: Field | null;
     children: string[];
     header: Partial<Record<keyof typeof FORMATS, Field>>;
-    xMotivo: string | null;
+    xMotivo: { length: number } | null;
     docZip: { count: number; schemas: Field[]; withoutNsu: number };
     schemaProblem: string | null;
   } | null;
 };
 
-const qualified = (node: Element) => {
-  const local = NAME.test(node.localName ?? "") ? node.localName! : "…";
-  return node.namespaceURI === NFE_NS ? local : `{${node.namespaceURI ?? ""}}${local}`;
-};
+const qualified = (node: Element) => name(node.namespaceURI, node.localName);
 
 export function diagnoseDistribution(bytes: Uint8Array): DistributionDiagnosis {
   const empty: DistributionDiagnosis = {
@@ -117,11 +138,11 @@ export function diagnoseDistribution(bytes: Uint8Array): DistributionDiagnosis {
       version: version === null ? null : known(version, /^\d\.\d{2}$/),
       children: elements.map(qualified),
       header,
-      xMotivo: motive === null ? null : reason(motive),
+      xMotivo: motive === null ? null : { length: motive.length },
       docZip: {
         count: docs.length,
         schemas: [...new Set(docs.map((d) => d.getAttribute("schema") ?? ""))].map((schema) =>
-          known(schema, /^[A-Za-z]\w{0,30}_v\d\.\d{2}\.xsd$/),
+          known(schema, SCHEMA),
         ),
         withoutNsu: docs.filter((d) => !d.getAttribute("NSU")).length,
       },
