@@ -726,11 +726,13 @@ describe("emissão em production", () => {
             }),
       );
       const result = await distribution(f, { pages: 1 });
+      const cnpj = (await f.t.run((ctx) => ctx.db.get("companies", f.scope.companyId)))!.cnpj;
+      // Every query carries the company's own CNPJ; `lote` only after a refusal.
       expect(fake.mock.calls.map(([target]) => target.url.split("/DFe/")[1])).toEqual([
         undefined,
-        "1",
-        "1?tipoNSU=DISTRIBUICAO&lote=true",
-        "1?tipoNSU=DISTRIBUICAO&lote=true",
+        `1?cnpjConsulta=${cnpj}`,
+        `1?cnpjConsulta=${cnpj}&lote=true`,
+        `1?cnpjConsulta=${cnpj}&lote=true`,
       ]);
       expect(result.reads[0]).toMatchObject({
         nsu: 1,

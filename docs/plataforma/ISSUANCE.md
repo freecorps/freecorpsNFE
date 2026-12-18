@@ -1728,10 +1728,9 @@ O que a prova precisa saber e o código não mostra:
   `packages/fiscal-nfse` os lê sem diferenciar maiúsculas; resposta de outra
   forma é `uncertain`, com as chaves do corpo, e 4xx com esse envelope é
   `rejected`, com os códigos e os nomes dos campos dos erros, nunca os
-  textos. Se o caminho simples for recusado ou tiver outra forma, a execução
-  tenta uma vez `?tipoNSU=DISTRIBUICAO&lote=true`, os parâmetros relatados no
-  fórum NFS-e Brasil. As fixtures `fixtures/adn/distribuicao-*.json` são
-  sintéticas.
+  textos. Toda consulta leva o CNPJ do certificado em `cnpjConsulta`; se for
+  recusada ou tiver outra forma, a execução tenta uma vez com `lote=true`.
+  As fixtures `fixtures/adn/distribuicao-*.json` são sintéticas.
 - **O OpenAPI fica em `/contribuintes/swagger/v1/swagger.json`** e só abre
   com certificado de cliente. Em 18/12/2026 eram 145.073 bytes (SHA-256
   `32c9dc2bf849fd800ff96c394cc9b52aa2fb165f57b090df8acd3968c8e8be43`), "API
@@ -1740,11 +1739,13 @@ O que a prova precisa saber e o código não mostra:
   última não é usada aqui. O hash mudou na leitura seguinte, no mesmo dia,
   então ele identifica uma leitura, não uma versão do contrato. O resultado
   traz os `servers` e os parâmetros de cada rota (`in:nome`, `*` quando
-  obrigatório), que dizem o que a fila exige.
+  obrigatório). Em 18/12/2026, `GET /DFe/{NSU}` aceitava `cnpjConsulta`,
+  `cpfConsulta` e `lote`, todos opcionais; o `tipoNSU` relatado no fórum
+  NFS-e Brasil não existe no contrato.
 - **A fila começa no NSU 1.** Em 18/12/2026, a produção respondeu 400 com o
   envelope ao NSU 0 e ao NSU 1 (`StatusProcessamento` `REJEICAO`, sem itens
-  em `Erros` nem `Alertas`), no caminho simples e com os parâmetros de lote.
-  Os parâmetros do OpenAPI são o próximo passo para saber por quê.
+  em `Erros` nem `Alertas`), sem `cnpjConsulta`, com e sem `lote`. Por isso
+  a consulta passou a mandar o CNPJ.
 - **Fila vazia só pelo código do corpo** (`E2220`/`E2230` ou
   `NENHUM_DOCUMENTO_LOCALIZADO`); um 404 sem ele pode ser rota ou proxy. Fila
   vazia também não prova que a nota não existe: nota de sistema municipal só

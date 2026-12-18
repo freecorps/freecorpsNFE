@@ -20,8 +20,14 @@ const TOMADOR = "11444777000161";
 describe("distribuição de DF-e do ADN", () => {
   it("monta o caminho da fila e recusa NSU inválido", () => {
     expect(distributionPath(0)).toBe("/contribuintes/DFe/0");
-    expect(distributionPath(17, true)).toBe("/contribuintes/DFe/17?tipoNSU=DISTRIBUICAO&lote=true");
+    expect(distributionPath(17, { cnpj: PRESTADOR, lote: true })).toBe(
+      `/contribuintes/DFe/17?cnpjConsulta=${PRESTADOR}&lote=true`,
+    );
+    expect(distributionPath(1, { cnpj: PRESTADOR })).toBe(
+      `/contribuintes/DFe/1?cnpjConsulta=${PRESTADOR}`,
+    );
     for (const nsu of [-1, 1.5, Number.NaN]) expect(() => distributionPath(nsu)).toThrow();
+    expect(() => distributionPath(1, { cnpj: "11.222.333/0001-81" })).toThrow();
   });
 
   it("lê o lote com NSU, chave, tipos e o XML descompactado", () => {
