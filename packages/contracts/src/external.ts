@@ -723,6 +723,7 @@ export const publicErrorStatus = {
   NFE_ISSUANCE_PRODUCTION_UNAVAILABLE: 403,
   NFE_PROFILE_REQUIRED: 409,
   NFE_PROFILE_INVALID: 409,
+  NFE_AUTHORIZER_UF_UNSUPPORTED: 409,
   NFE_NUMBER_EXHAUSTED: 409,
   NFE_ISSUE_FIELD_INVALID: 400,
   NFE_ISSUE_TEXT_INVALID: 400,
@@ -1264,8 +1265,10 @@ export const nfeIssuance = object({
   operationState: operation.shape.state,
   state: nfeIssuanceState,
   transport: z
-    .enum(["simulated"])
-    .describe("simulated: autorizador sintético do sandbox, sem validade fiscal."),
+    .enum(["simulated", "sefaz-homologacao"])
+    .describe(
+      "simulated: autorizador sintético do sandbox. sefaz-homologacao: homologação da SEFAZ da UF do emitente (tpAmb 2), só para empresas habilitadas no deployment. Nenhum dos dois tem validade fiscal.",
+    ),
   series: text,
   number: positive,
   issuedAt: text.describe(

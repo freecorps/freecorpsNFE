@@ -2,22 +2,37 @@
 import { createHash, generateKeyPairSync, randomBytes } from "node:crypto";
 import {
   NfeError,
+  authorizeRequest,
   buildNfeProc,
+  consultRequest,
   newNumericCode,
+  nfeHomologationAuthority,
   prepareNfe,
   protocolMatches,
   protocolXml,
+  readAuthorization,
+  readConsult,
   readProtocol,
+  readReceipt,
+  readStatus,
+  receiptRequest,
+  statusRequest,
+  type NfeAuthority,
   type NfeAuthorizer,
   type NfeProtocol,
   type NfeSignerKeys,
+  type NfeSoapRequest,
 } from "@freecorps/fiscal-nfe/issuance";
 import { v, type Infer } from "convex/values";
 import forge from "node-forge";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { internalAction, type ActionCtx } from "./_generated/server";
+import { withCertificate } from "./lib/certificateRuntime";
+import { certificateRequest } from "./lib/certificateTransport";
+import { certificateTlsPem } from "./lib/certificateValidation";
 import type { NfeSnapshot } from "./lib/nfeIssuanceCore";
+import { NFE_HOMOLOGATION_TRANSPORT, NFE_SEFAZ_TIMEOUTS } from "./lib/nfeIssuanceValues";
 import type { Claim } from "./lib/operationCore";
 import { claimFields, outcome } from "./lib/operationValues";
 
@@ -27,9 +42,9 @@ import { claimFields, outcome } from "./lib/operationValues";
  * else, and only a conclusive "não consta" lets the same stored bytes leave again. The NFe is
  * built, signed and stored before the first submission and never rebuilt afterwards.
  *
- * The authorizer is chosen by the transport frozen at acceptance (`authorizerFor`). Today only the
- * sandbox's `simulated` exists; the SEFAZ homologation web service of #594 plugs in there, with
- * the company certificate from the vault in place of the synthetic signer.
+ * The authorizer is chosen by the transport frozen at acceptance (`withAuthorizer`): the sandbox's
+ * `simulated`, or the SEFAZ homologation of the issuer's UF (#594), signed and called with the
+ * company's A1 from the vault, opened once per attempt, only towards the authority's fixed origin.
  */
 type Outcome = Infer<typeof outcome>;
 
@@ -128,18 +143,144 @@ function simulatedAuthorizer(ctx: ActionCtx, claim: Claim): NfeAuthorizer {
   };
 }
 
+type Io = { authorizer: NfeAuthorizer; signer: () => NfeSignerKeys };
+type Material = { pfx: Buffer; password: Buffer };
+
+function leafPem(chain: string) {
+  const match = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/.exec(chain);
+  if (!match) throw new Error("CERTIFICATE_UNAVAILABLE");
+  return `${match[0]}\n`;
+}
+
+/**
+ * The SEFAZ homologation web services (`tpAmb` 2) of one authority, over mTLS with the opened A1.
+ * The URL, the only allowed origin and the TLS root come from the fixed table, never from the
+ * request. A call that fails or answers out of HTTP 200 proves nothing: submission, receipt and
+ * consultation become `uncertain` (reconciled before any resend); only the status check, which
+ * runs before anything is marked as sent, is `transient`.
+ */
+function sefazAuthorizer(
+  material: Material,
+  authority: NfeAuthority,
+  lotId: string,
+): NfeAuthorizer {
+  const call = async (request: NfeSoapRequest, timeoutMs: number) => {
+    const reply = await certificateRequest(
+      {
+        url: request.url,
+        headers: request.headers,
+        body: request.body,
+        allowedOrigins: [authority.origin],
+        ca: authority.ca,
+        timeoutMs,
+        maxBytes: 2 * 1024 * 1024,
+      },
+      material,
+    );
+    return reply.status === 200 ? reply.body : null;
+  };
+  return {
+    async status() {
+      try {
+        const body = await call(statusRequest(authority), NFE_SEFAZ_TIMEOUTS.status);
+        if (body) return readStatus(body);
+      } catch {
+        // Nothing was submitted: wait.
+      }
+      return { kind: "transient", code: "NFE_AUTHORITY_UNAVAILABLE" };
+    },
+    async submit(signedNfeXml, accessKey) {
+      const request = authorizeRequest(authority, signedNfeXml, lotId);
+      try {
+        const body = await call(request, NFE_SEFAZ_TIMEOUTS.submit);
+        if (body) return readAuthorization(body, accessKey);
+      } catch {
+        // Timeout or lost connection after the request may have left.
+      }
+      return { kind: "uncertain", code: "NFE_SUBMIT_TIMEOUT" };
+    },
+    async receipt(receipt, accessKey) {
+      try {
+        const body = await call(receiptRequest(authority, receipt), NFE_SEFAZ_TIMEOUTS.receipt);
+        if (body) return readReceipt(body, accessKey);
+      } catch {
+        // Unknown: the next attempt asks again.
+      }
+      return { kind: "uncertain", code: "NFE_RECEIPT_TIMEOUT" };
+    },
+    async consult(accessKey) {
+      try {
+        const body = await call(consultRequest(authority, accessKey), NFE_SEFAZ_TIMEOUTS.consult);
+        if (body) return readConsult(body, accessKey);
+      } catch {
+        // Unknown: never a reason to resend.
+      }
+      return { kind: "uncertain", code: "NFE_CONSULT_TIMEOUT" };
+    },
+  };
+}
+
+type Prep = {
+  transport: string;
+  snapshot: string;
+  number: number;
+  submissions: number;
+  accessKey: string | null;
+  digest: string | null;
+  receipt: string | null;
+  nfe: { storageId: Id<"_storage">; sha256: string; size: number } | null;
+};
+
 /**
  * The provider switch point (#594): the transport frozen at acceptance picks the authorizer and
- * the signer. An unknown transport never reaches the network.
+ * the signer. The SEFAZ homologation opens the company's A1 through the vault, whose policy
+ * (`nfeCertificateAllowed`) reads the deployment's list again; a refusal there means nothing left
+ * in this attempt. An unknown transport, or an issuer UF without an authority, returns `null`
+ * and never reaches the network.
  */
-function authorizerFor(
+async function withAuthorizer(
   ctx: ActionCtx,
   claim: Claim,
-  transport: string,
-): { authorizer: NfeAuthorizer; signer: () => NfeSignerKeys } | null {
-  if (transport === "simulated")
-    return { authorizer: simulatedAuthorizer(ctx, claim), signer: syntheticSigner };
-  return null;
+  prep: Prep,
+  use: (io: Io) => Promise<Outcome>,
+): Promise<Outcome | null> {
+  if (prep.transport === "simulated")
+    return use({ authorizer: simulatedAuthorizer(ctx, claim), signer: syntheticSigner });
+  if (prep.transport !== NFE_HOMOLOGATION_TRANSPORT) return null;
+  const snapshot = JSON.parse(prep.snapshot) as NfeSnapshot;
+  const authority = nfeHomologationAuthority(snapshot.request.issuer.address.state);
+  if (!authority) return null;
+  // `idLote` only labels the batch: the number and the submission, 15 digits.
+  const lotId =
+    String(prep.number).padStart(9, "0") + String((prep.submissions + 1) % 1e6).padStart(6, "0");
+  let opened = false;
+  try {
+    return await withCertificate(ctx, claim, async (material) => {
+      opened = true;
+      const tls = certificateTlsPem(material.pfx, material.password);
+      let keys: NfeSignerKeys;
+      try {
+        keys = {
+          privateKeyPem: tls.key.toString("utf8"),
+          certificatePem: leafPem(tls.cert.toString("utf8")),
+        };
+      } finally {
+        tls.dispose();
+      }
+      return use({ authorizer: sefazAuthorizer(material, authority, lotId), signer: () => keys });
+    });
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    // The vault refused before anything left: wait, or keep reconciling what was sent before.
+    if (!opened && error.message === "CERTIFICATE_UNAVAILABLE")
+      return prep.submissions > 0
+        ? { kind: "uncertain", code: "CERTIFICATE_UNAVAILABLE" }
+        : { kind: "transient", code: "CERTIFICATE_UNAVAILABLE" };
+    // The certificate changed during the attempt: what was persisted stays, the next reads it.
+    if (error.message === "CERTIFICATE_CHANGED")
+      return { kind: "uncertain", code: "NFE_ISSUANCE_CHANGED" };
+    throw error;
+  }
 }
 
 async function storeXml(ctx: ActionCtx, xml: string) {
@@ -240,12 +381,14 @@ async function runIssue(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
     return prep.submissions > 0
       ? { kind: "uncertain", code: "NFE_TRANSPORT_DISABLED" }
       : reject(ctx, claim, "NFE_TRANSPORT_DISABLED", []);
-  const io = authorizerFor(ctx, claim, prep.transport);
-  if (!io)
-    return prep.submissions > 0
-      ? { kind: "uncertain", code: "NFE_TRANSPORT_DISABLED" }
-      : reject(ctx, claim, "NFE_TRANSPORT_DISABLED", []);
+  const done = await withAuthorizer(ctx, claim, prep, (io) => attempt(ctx, claim, prep, io));
+  if (done) return done;
+  return prep.submissions > 0
+    ? { kind: "uncertain", code: "NFE_TRANSPORT_DISABLED" }
+    : reject(ctx, claim, "NFE_TRANSPORT_DISABLED", []);
+}
 
+async function attempt(ctx: ActionCtx, claim: Claim, prep: Prep, io: Io): Promise<Outcome> {
   let xml: string;
   let expected: { accessKey: string; digest: string };
   if (prep.nfe && prep.accessKey && prep.digest) {
@@ -288,11 +431,30 @@ async function runIssue(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
     expected = { accessKey: prepared.accessKey, digest: prepared.digest };
   }
 
-  // Anything that may have reached the authority is consulted by key before it is sent again.
+  // Anything that may have reached the authority is consulted before it is sent again: the
+  // receipt of a batch first (while it processes, the key reads "não consta"), then the key.
   if (prep.submissions > 0) {
+    if (prep.receipt && io.authorizer.receipt) {
+      const batch = await io.authorizer.receipt(prep.receipt, expected.accessKey);
+      if (batch.kind === "protocol")
+        return decide(ctx, claim, xml, expected, batch.protocolXml, true);
+      if (batch.kind === "rejected")
+        return reject(ctx, claim, "NFE_AUTHORITY_REJECTED", [
+          { code: batch.code, message: batch.message },
+        ]);
+      if (batch.kind === "pending") return { kind: "uncertain", code: "NFE_RECEIPT_PENDING" };
+      // `missing` and a duplicate: only the key says whether the NF-e exists.
+      if (batch.kind !== "missing" && batch.kind !== "duplicate")
+        return { kind: "uncertain", code: batch.code };
+    }
     const found = await io.authorizer.consult(expected.accessKey);
     if (found.kind === "found") return decide(ctx, claim, xml, expected, found.protocolXml, true);
     if (found.kind !== "absent") return { kind: "uncertain", code: found.code };
+  }
+  // The service must be operating before anything is marked as sent.
+  if (io.authorizer.status) {
+    const status = await io.authorizer.status();
+    if (status.kind !== "ready") return { kind: "transient", code: status.code };
   }
   const mark = await ctx.runMutation(internal.nfeIssuanceProcessing.markSubmitted, claim);
   if (mark === "lost") return CHANGED;
@@ -308,6 +470,14 @@ async function runIssue(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
       ]);
     case "transient":
       return { kind: "transient", code: result.code };
+    case "receipt": {
+      // Processed later: the next attempt asks this receipt before the key.
+      const saved = await ctx.runMutation(internal.nfeIssuanceProcessing.saveReceipt, {
+        ...claim,
+        receipt: result.receipt,
+      });
+      return { kind: "uncertain", code: saved ? "NFE_RECEIPT_PENDING" : "NFE_ISSUANCE_CHANGED" };
+    }
     default:
       // Duplicate key or unknown fate: the next attempt consults before anything else.
       return { kind: "uncertain", code: result.code };

@@ -47,10 +47,24 @@ export const MAX_NFE_REQUEST_BYTES = 256 * 1024;
 /**
  * Where the NF-e goes. `simulated`: synthetic authority of the sandbox, no network, no
  * certificate of the company; the signature uses a synthetic certificate, without fiscal value.
- * The SEFAZ homologation of #594 adds its literal here, for the companies listed in the
- * deployment; production has no transport in this delivery (ADR 0016, §7).
+ * `sefaz-homologacao`: the SEFAZ homologation of the company's UF (`tpAmb` 2, no fiscal value),
+ * signed and sent with the company's A1 from the vault, only for the companies the deployment
+ * lists (`nfeTransportFor`). Production has no transport in this delivery (ADR 0016, §7).
  */
-export const nfeTransport = v.literal("simulated");
+export const NFE_HOMOLOGATION_TRANSPORT = "sefaz-homologacao" as const;
+/**
+ * Ceiling of each call to the SEFAZ in one attempt, in milliseconds. One attempt may ask the
+ * receipt and the key, check the status and submit, and all of it must end inside the
+ * operation's lease (`LEASE_MS`, 60 s, never renewed): past it, the decision of a call that
+ * answered could no longer be written, and another claim could consult while it is in flight.
+ */
+export const NFE_SEFAZ_TIMEOUTS = {
+  receipt: 10_000,
+  consult: 10_000,
+  status: 5_000,
+  submit: 25_000,
+} as const;
+export const nfeTransport = v.union(v.literal("simulated"), v.literal(NFE_HOMOLOGATION_TRANSPORT));
 export type NfeTransport = Infer<typeof nfeTransport>;
 
 /**

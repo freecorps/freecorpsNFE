@@ -82,6 +82,12 @@ export const nfeIssuanceTables = {
     accessKey: v.optional(v.string()),
     /** `DigestValue` of the stored signature, which the protocol's `digVal` must repeat. */
     digest: v.optional(v.string()),
+    /**
+     * `nRec` of the last batch the authority took with a receipt (cStat 103). The next attempt
+     * asks the receipt before the key: while the batch is processing the key reads "não consta",
+     * which would let the same bytes leave again.
+     */
+    receipt: v.optional(v.string()),
     protocol: v.optional(nfeProtocolFields),
     /** The protocol's decision, written with it; the checkpoint moves the state from it. */
     outcome: v.optional(v.union(v.literal("authorized"), v.literal("denied"))),

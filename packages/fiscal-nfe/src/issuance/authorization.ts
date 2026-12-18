@@ -29,10 +29,27 @@ export type NfeConsultOutcome =
   | { kind: "absent" }
   | { kind: "uncertain"; code: string };
 
-/** O ponto de troca do provedor: a plataforma escolhe um por transporte. */
+/**
+ * Resultado de um lote recebido com recibo (`NFeRetAutorizacao4`): o desfecho do envio, `pending`
+ * (ainda em processamento) ou `missing` (o fisco não acha o recibo; só a consulta pela chave diz
+ * se a nota existe).
+ */
+export type NfeReceiptOutcome = NfeSubmitOutcome | { kind: "pending" } | { kind: "missing" };
+
+/**
+ * O ponto de troca do provedor: a plataforma escolhe um por transporte. `submit` pode devolver
+ * `receipt` quando o autorizador processa depois (cStat 103). `status` e `receipt` só existem no
+ * autorizador real: o status roda antes de marcar o envio, e o recibo guardado é consultado antes
+ * da chave.
+ */
 export interface NfeAuthorizer {
-  submit(signedNfeXml: string, accessKey: string): Promise<NfeSubmitOutcome>;
+  submit(
+    signedNfeXml: string,
+    accessKey: string,
+  ): Promise<NfeSubmitOutcome | { kind: "receipt"; receipt: string }>;
   consult(accessKey: string): Promise<NfeConsultOutcome>;
+  status?(): Promise<{ kind: "ready" } | { kind: "transient"; code: string }>;
+  receipt?(receipt: string, accessKey: string): Promise<NfeReceiptOutcome>;
 }
 
 /** cStat de autorização (100 e 150, fora de prazo) e de denegação (110, 301, 302, 303). */

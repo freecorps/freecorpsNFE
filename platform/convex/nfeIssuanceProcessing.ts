@@ -5,7 +5,7 @@ import { trackStoredFile } from "./lib/capacityCore";
 import { firstId, originalId } from "./lib/coldArchiveOrigin";
 import { boundedRejections } from "./lib/issuanceCore";
 import { PROCESSOR_VERSION } from "./lib/importValues";
-import { nfeIssuanceEvent, nfeTransportFor } from "./lib/nfeIssuanceCore";
+import { nfeIssuanceEvent, nfeTransportServed } from "./lib/nfeIssuanceCore";
 import { nfeDocumentTask, nfeProtocolFields, rejectionItem } from "./lib/nfeIssuanceValues";
 import { recordAudit } from "./lib/operationalAudit";
 import {
@@ -61,13 +61,7 @@ async function bump(
   });
 }
 /** Whether the deployment still serves the transport frozen at acceptance. */
-function transportAllowed(issuance: Doc<"nfeIssuances">) {
-  try {
-    return nfeTransportFor(issuance) === issuance.transport;
-  } catch {
-    return false;
-  }
-}
+const transportAllowed = (issuance: Doc<"nfeIssuances">) => nfeTransportServed(issuance);
 /**
  * Webhook of a persisted transition, in the same transaction. The logical key makes a replayed
  * checkpoint reuse the first event; only the project that requested the issuance receives it.
@@ -117,6 +111,8 @@ export const prepareIssue = internalMutation({
       submissions: v.number(),
       accessKey: v.union(v.string(), v.null()),
       digest: v.union(v.string(), v.null()),
+      receipt: v.union(v.string(), v.null()),
+      number: v.number(),
       outcome: v.union(v.literal("authorized"), v.literal("denied"), v.null()),
       nfe: v.union(v.null(), stored),
     }),
@@ -134,6 +130,8 @@ export const prepareIssue = internalMutation({
       submissions: issuance.submissions,
       accessKey: issuance.accessKey ?? null,
       digest: issuance.digest ?? null,
+      receipt: issuance.receipt ?? null,
+      number: issuance.number,
       outcome: issuance.outcome ?? null,
       nfe: pick(await artifactOf(ctx, issuance._id, "nfe")),
     };
@@ -203,6 +201,28 @@ export const markSubmitted = internalMutation({
     await bump(ctx, issuance, { submissions: issuance.submissions + 1 });
     await nfeIssuanceEvent(ctx, issuance, "submitted", undefined, op._id);
     return "submit";
+  },
+});
+
+/**
+ * The `nRec` of a batch the authority took with a receipt (cStat 103), so the next attempt asks
+ * the receipt before the key. Only after a submission of this issuance, under the claim.
+ */
+export const saveReceipt = internalMutation({
+  args: { ...claimFields, receipt: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { receipt, ...claim }) => {
+    const found = await claimed(ctx, claim);
+    if (
+      !found ||
+      found.issuance.state !== "processing" ||
+      found.issuance.outcome ||
+      found.issuance.submissions < 1 ||
+      !/^\d{15}$/.test(receipt)
+    )
+      return false;
+    await bump(ctx, found.issuance, { receipt });
+    return true;
   },
 });
 

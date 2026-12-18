@@ -148,6 +148,17 @@ export function requirePlatformEnvironment() {
       process.env.FNFE_NFSE_SANDBOX_TRANSPORT === "producao-restrita"
         ? companyList(process.env.FNFE_NFSE_RESTRICTED_COMPANIES)
         : companyList(undefined),
+    /**
+     * Companies whose NF-e 55 leaves the simulator for the SEFAZ homologation (`tpAmb` 2, ADR
+     * 0016 §7): the sandbox, `FNFE_NFE_SANDBOX_TRANSPORT=sefaz-homologacao` **and** the company
+     * in `FNFE_NFE_HOMOLOGATION_COMPANIES`. Empty anywhere else, and with only one of the two.
+     * Its own variables: neither the NFS-e's nor `FNFE_ISSUANCE_FISCAL` reach the NF-e.
+     */
+    nfeHomologationCompanies:
+      expected.PRODUCT_ENV === "sandbox" &&
+      process.env.FNFE_NFE_SANDBOX_TRANSPORT === "sefaz-homologacao"
+        ? companyList(process.env.FNFE_NFE_HOMOLOGATION_COMPANIES)
+        : companyList(undefined),
     /** `WEBHOOK_MODE`: `https` delivers the outbox, `disabled` keeps it. */
     webhookMode,
     /**

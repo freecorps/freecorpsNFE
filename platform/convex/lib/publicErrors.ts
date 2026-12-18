@@ -87,6 +87,8 @@ const messages: Record<string, string> = {
     "A emissão de NF-e só existe no sandbox, com autorizador simulado e sem validade fiscal.",
   NFE_PROFILE_REQUIRED: "Cadastre o perfil NF-e da empresa antes de emitir.",
   NFE_PROFILE_INVALID: "O perfil NF-e da empresa não confere com o cadastro; revise-o.",
+  NFE_AUTHORIZER_UF_UNSUPPORTED:
+    "A UF da empresa ainda não tem autorizador NF-e na homologação da plataforma.",
   NFE_NUMBER_EXHAUSTED: "A numeração da série NF-e se esgotou.",
   NFE_ISSUE_FIELD_INVALID: "Campo do pedido de NF-e inválido.",
   NFE_ISSUE_TEXT_INVALID: "Texto do pedido de NF-e com caractere ou tamanho não aceito.",

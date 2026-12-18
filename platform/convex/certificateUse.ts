@@ -15,6 +15,8 @@ import { requireActivePlan, requireCapturePlan, usageError } from "./lib/usageCo
 import { cancelTask, issueTask } from "./lib/issuanceValues";
 import { issuanceCertificateAllowed, restrictedTransportAllowed } from "./lib/issuanceCore";
 import { FREECORPS_OPERATOR, operatorAndReason } from "./lib/issuanceGate";
+import { nfeCertificateAllowed } from "./lib/nfeIssuanceCore";
+import { nfeIssueTask } from "./lib/nfeIssuanceValues";
 import { cutByVariable } from "./lib/captureAttention";
 import {
   SITE_CAPTURE_ACTION,
@@ -50,6 +52,12 @@ const isNfseTask = (op: Doc<"operations">) =>
       op.task.executor === task.executor &&
       op.task.reconciler === task.reconciler,
   );
+/** The NF-e 55 issuance in the SEFAZ homologation (#594), audited apart from the NFS-e. */
+const NFE_TRANSPORT = "nfe-transport";
+const isNfeTask = (op: Doc<"operations">) =>
+  op.task.name === nfeIssueTask.name &&
+  op.task.executor === nfeIssueTask.executor &&
+  op.task.reconciler === nfeIssueTask.reconciler;
 const actorOf = (op: Doc<"operations">) =>
   op.sourceKeyId
     ? `key:${op.sourceKeyId}`
@@ -85,6 +93,20 @@ async function authorizeUse(
   if (!op) return { refused: "OPERATION_CHANGED" };
   const cert = op.certificate ? await ctx.db.get("certificates", op.certificate.id) : null;
   if (!cert) return { refused: "CERTIFICATE_UNAVAILABLE" };
+  if (isNfeTask(op)) {
+    // Its own policy (ADR 0016, §7): the SEFAZ homologation of a listed company, never the
+    // capture's nor the NFS-e's; without this branch the capture fallback would open the A1.
+    const allowed = (await executionAllowed(ctx, op)) && (await nfeCertificateAllowed(ctx, op));
+    await certificateAudit(
+      ctx,
+      cert,
+      NFE_TRANSPORT,
+      allowed ? "authorized" : "denied",
+      actorOf(op),
+      op._id,
+    );
+    return allowed ? { certificate: cert } : { refused: "ACCESS_REVOKED" };
+  }
   if (isNfseTask(op)) {
     // Independent of FISCAL_ENV, which belongs to the capture: the hosted installation keeps
     // it `disabled` and the NFS-e policy has its own variables (`restrictedTransportAllowed`).
@@ -201,7 +223,7 @@ export const complete = internalMutation({
       await certificateAudit(
         ctx,
         cert,
-        isNfseTask(op) ? nfseAction(op) : captureAction(op),
+        isNfeTask(op) ? NFE_TRANSPORT : isNfseTask(op) ? nfseAction(op) : captureAction(op),
         current ? args.result : "stale",
         actorOf(op),
         op._id,
