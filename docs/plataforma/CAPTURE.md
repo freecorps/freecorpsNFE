@@ -234,7 +234,13 @@ de outro sistema do mesmo ator, e não um limite do que este stream recebeu
 nem de uma lacuna nele. Por isso o 656 não muda `sourceCursor`, modo nem
 checkpoint: tomá-lo como cursor transformava o resto da fila numa recuperação
 `consNSU` de um NSU por hora, e pular o checkpoint até ele perderia
-documentos. O valor fica no lote para diagnóstico; o stream só respeita a
+documentos. Em produção esse 656 traz `maxNSU` zerado, abaixo do `ultNSU`:
+o pacote fiscal só exige `ultNSU` até `maxNSU`, e a captura só confere a
+regressão do cursor (`SOURCE_CURSOR_REGRESSION`), nas respostas 137 e 138.
+Aplicadas ao 656, essas conferências deixavam a captura em atenção com
+`SOURCE_RESPONSE_INVALID`, ou com regressão quando outro sistema consultou um
+NSU abaixo do checkpoint, em vez de esperar a hora. O valor fica no lote para
+diagnóstico; o stream só respeita a
 hora que a NT manda esperar ("Se retomar a consulta antes de completar 1
 (uma) hora, o tempo é zerado"). A retomada lê a fila com `distNSU` a partir
 do checkpoint. Se outro sistema consome o mesmo CNPJ, a NT pede que todos

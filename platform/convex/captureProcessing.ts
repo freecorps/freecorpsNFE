@@ -733,7 +733,14 @@ export const checkpoint = internalMutation({
         return null;
       }
     }
-    if (batch.lastNsu && batch.mode === "distNSU" && batch.lastNsu < stream.checkpoint) {
+    // Only an answer's `ultNSU` bounds this stream: a 656 carries another system's last query of
+    // the CNPJ, and a refusal may carry zero (#421).
+    if (
+      (batch.status === "137" || batch.status === "138") &&
+      batch.lastNsu &&
+      batch.mode === "distNSU" &&
+      batch.lastNsu < stream.checkpoint
+    ) {
       await captureAttention(ctx, stream, "SOURCE_CURSOR_REGRESSION");
       await ctx.db.patch("captureBatches", batch._id, { committed: true });
       return null;
