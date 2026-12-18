@@ -5,6 +5,8 @@ import {
   AUTHORITIES,
   BUCKET_MS,
   KEEP_MS,
+  WINDOW_MS,
+  bucketOf,
   authorityState,
   authorityValue,
   callResult,
@@ -25,17 +27,19 @@ async function sourceOf(companyId: Id<"companies">) {
 /**
  * One call of an operation to an authority (#900). The operation decides: only the `production`
  * environment counts, whatever the caller asked. One row per authority, five minutes and
- * company, so concurrent calls of different companies never write the same document. The first
- * write of a row also removes a few sums older than a day.
+ * company, so concurrent calls of different companies do not update the same document. The first
+ * write of a row also removes a few sums older than a day, of every authority: an authority no
+ * longer called still loses its old rows. Two first writes at once may conflict on that cleanup;
+ * Convex retries, and the count is best effort anyway.
  */
 export const record = internalMutation({
   args: { operationId: v.id("operations"), authority: authorityValue, result: callResult },
   returns: v.null(),
   handler: async (ctx, { operationId, authority, result }) => {
-    const operation = await ctx.db.get(operationId);
+    const operation = await ctx.db.get("operations", operationId);
     if (!operation || operation.environment !== "production") return null;
     const now = Date.now();
-    const bucket = now - (now % BUCKET_MS);
+    const bucket = bucketOf(now);
     const source = await sourceOf(operation.companyId);
     const row = await ctx.db
       .query("authorityCalls")
@@ -44,7 +48,9 @@ export const record = internalMutation({
       )
       .unique();
     if (row) {
-      await ctx.db.patch(row._id, { [result]: row[result] + 1 });
+      const sum =
+        result === "answered" ? { answered: row.answered + 1 } : { failed: row.failed + 1 };
+      await ctx.db.patch("authorityCalls", row._id, sum);
       return null;
     }
     await ctx.db.insert("authorityCalls", {
@@ -54,35 +60,44 @@ export const record = internalMutation({
       answered: result === "answered" ? 1 : 0,
       failed: result === "failed" ? 1 : 0,
     });
-    const old = await ctx.db
-      .query("authorityCalls")
-      .withIndex("by_authority_and_bucket_and_source", (q) =>
-        q.eq("authority", authority).lt("bucket", now - KEEP_MS),
-      )
-      .take(CLEANUP_BATCH);
-    for (const stale of old) await ctx.db.delete(stale._id);
+    for (const kept of AUTHORITIES) {
+      const old = await ctx.db
+        .query("authorityCalls")
+        .withIndex("by_authority_and_bucket_and_source", (q) =>
+          q.eq("authority", kept).lt("bucket", now - KEEP_MS),
+        )
+        .take(CLEANUP_BATCH);
+      for (const stale of old) await ctx.db.delete("authorityCalls", stale._id);
+    }
     return null;
   },
 });
 
 /**
- * The state of each authority since `since`, never the sums: the volume of calls is the
- * platform's, not the page's to publish. `since` comes from the HTTP action, which reads the
- * clock; a query does not.
+ * The state of each authority for the hour that ends with the five minutes starting at `bucket`,
+ * never the sums: the volume of calls is the platform's, not the page's to publish. `bucket`
+ * comes from the HTTP action, which reads the clock; a query does not, and the same argument for
+ * five minutes lets Convex answer from its cache until a new call is written.
  */
 export const current = internalQuery({
-  args: { since: v.number() },
+  args: { bucket: v.number() },
   returns: v.array(v.object({ authority: authorityValue, state: authorityState })),
-  handler: async (ctx, { since }) => {
+  handler: async (ctx, { bucket }) => {
+    const end = bucketOf(bucket) + BUCKET_MS;
     return await Promise.all(
       AUTHORITIES.map(async (authority) => {
         const rows = await ctx.db
           .query("authorityCalls")
           .withIndex("by_authority_and_bucket_and_source", (q) =>
-            q.eq("authority", authority).gte("bucket", since - (since % BUCKET_MS)),
+            q
+              .eq("authority", authority)
+              .gte("bucket", end - WINDOW_MS)
+              .lt("bucket", end),
           )
-          // Twelve sums per company with calls in the hour: enough for well over a hundred
-          // companies, and a bounded read for an anonymous route.
+          // Newest first: past the bound, the oldest sums are the ones left out, never the
+          // recent ones that decide a failure. Twelve sums per company with calls in the hour:
+          // a bounded read for an anonymous route, and far above the companies of today.
+          .order("desc")
           .take(2_000);
         return { authority, state: stateOf(rows) };
       }),

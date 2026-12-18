@@ -4,6 +4,7 @@ import type { Id } from "./_generated/dataModel";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import {
   KEEP_MS,
+  RECENT_MS,
   WINDOW_MS,
   distributionResult,
   httpResult,
@@ -97,7 +98,11 @@ describe("classificação de uma chamada", () => {
     expect(transportFailure(new Error("CERTIFICATE_TIMEOUT"))).toBe("failed");
     expect(transportFailure(new Error("CERTIFICATE_NETWORK_ERROR"))).toBe("failed");
     // Recusas da própria plataforma nada dizem do autorizador.
-    for (const code of ["HOST_DENIED", "REDIRECT_DENIED", "RESPONSE_LIMIT", "CERTIFICATE_CHANGED"])
+    for (const code of [
+      "CERTIFICATE_HOST_DENIED",
+      "CERTIFICATE_REDIRECT_DENIED",
+      "CERTIFICATE_RESPONSE_LIMIT",
+    ])
       expect(transportFailure(new Error(code))).toBeNull();
     expect(transportFailure("CERTIFICATE_TIMEOUT")).toBeNull();
     expect(httpResult(200)).toBe("answered");
@@ -110,19 +115,37 @@ describe("classificação de uma chamada", () => {
   });
 
   it("exige duas empresas e decide por empresa, não por chamada", () => {
-    const ok = (source: string, answered = 1) => ({ source, answered, failed: 0 });
-    const bad = (source: string, failed = 1) => ({ source, answered: 0, failed });
-    expect(stateOf([])).toBe("sem-dados");
+    const recent = 3_600_000;
+    const ok = (source: string, answered = 1, bucket = recent) => ({
+      source,
+      bucket,
+      answered,
+      failed: 0,
+    });
+    const bad = (source: string, failed = 1, bucket = recent) => ({
+      source,
+      bucket,
+      answered: 0,
+      failed,
+    });
+    const state = (rows: Parameters<typeof stateOf>[0]) => stateOf(rows);
+    expect(state([])).toBe("sem-dados");
     // Uma empresa só, com mil falhas, não fala pelo autorizador.
-    expect(stateOf([bad("a", 1_000)])).toBe("sem-dados");
-    expect(stateOf([ok("a"), ok("b")])).toBe("operando");
+    expect(state([bad("a", 1_000)])).toBe("sem-dados");
+    expect(state([ok("a"), ok("b")])).toBe("operando");
     // Uma empresa com A1 recusado entre várias que respondem não marca instabilidade.
-    expect(stateOf([bad("a", 50), ok("b"), ok("c")])).toBe("operando");
-    expect(stateOf([bad("a"), bad("b")])).toBe("instavel");
-    expect(stateOf([bad("a"), bad("b"), ok("c"), ok("d")])).toBe("instavel");
-    expect(stateOf([bad("a"), bad("b"), ok("c"), ok("d"), ok("e")])).toBe("operando");
-    // As somas de baldes diferentes da mesma empresa se juntam antes da decisão.
-    expect(stateOf([bad("a"), ok("a", 2), bad("b"), ok("b", 2)])).toBe("operando");
+    expect(state([bad("a", 50), ok("b"), ok("c")])).toBe("operando");
+    expect(state([bad("a"), bad("b")])).toBe("instavel");
+    expect(state([bad("a"), bad("b"), ok("c"), ok("d")])).toBe("instavel");
+    expect(state([bad("a"), bad("b"), ok("c"), ok("d"), ok("e")])).toBe("operando");
+    // As somas recentes da mesma empresa se juntam antes da decisão.
+    expect(state([bad("a"), ok("a", 2), bad("b"), ok("b", 2)])).toBe("operando");
+    // Quarenta respostas de antes não escondem a queda de agora...
+    expect(state([ok("a", 40, 0), bad("a"), ok("b", 40, 0), bad("b")])).toBe("instavel");
+    // ...uma empresa que parou de chamar depois de falhar segue falhando...
+    expect(state([bad("a", 5, 0), bad("b", 5, 0)])).toBe("instavel");
+    // ...e uma resposta nova limpa as falhas de mais de 15 minutos antes dela.
+    expect(state([bad("a", 5, 0), ok("a"), bad("b", 5, 0), ok("b")])).toBe("operando");
   });
 });
 
@@ -160,19 +183,24 @@ describe("registro e leitura", () => {
     }
   });
 
-  it("fica instável quando duas empresas falham e volta quando a janela passa", async () => {
+  it("fica instável quando duas empresas falham, segue assim sem chamada nova e volta com a resposta", async () => {
     const t = platformTest();
     const a = await operation(t, "production");
     const b = await operation(t, "production");
     await record(t, a, "failed", "nfe-distribuicao");
     await record(t, b, "failed", "nfe-distribuicao");
     expect(await page(t)).toMatchObject({ "nfe-distribuicao": "instavel" });
-
-    vi.setSystemTime(T0 + WINDOW_MS + 5 * 60_000);
-    expect(await page(t)).toMatchObject({ "nfe-distribuicao": "sem-dados" });
+    // Sem chamada nova, a última evidência de cada empresa continua valendo dentro da hora...
+    vi.setSystemTime(T0 + RECENT_MS + 5 * 60_000);
+    expect(await page(t)).toMatchObject({ "nfe-distribuicao": "instavel" });
+    // ...e uma resposta nova, 20 minutos depois da falha, devolve a empresa ao normal.
     await record(t, a, "answered", "nfe-distribuicao");
     await record(t, b, "answered", "nfe-distribuicao");
     expect(await page(t)).toMatchObject({ "nfe-distribuicao": "operando" });
+
+    // Uma hora sem nenhuma chamada: sem dados.
+    vi.setSystemTime(T0 + RECENT_MS + 5 * 60_000 + WINDOW_MS);
+    expect(await page(t)).toMatchObject({ "nfe-distribuicao": "sem-dados" });
   });
 
   it("apaga as somas de mais de um dia quando grava uma nova", async () => {
@@ -183,14 +211,8 @@ describe("registro e leitura", () => {
     vi.setSystemTime(T0 + KEEP_MS + 5 * 60_000);
     await record(t, a, "failed");
     const left = await rows(t);
-    // A soma antiga da Sefin saiu; a da distribuição espera uma gravação da distribuição.
-    expect(left.map((row) => [row.authority, row.failed])).toEqual(
-      expect.arrayContaining([
-        ["sefin-nacional", 1],
-        ["nfe-distribuicao", 0],
-      ]),
-    );
-    expect(left).toHaveLength(2);
+    // As somas antigas saem das duas: a distribuição, sem chamada nova, também perde a sua.
+    expect(left.map((row) => [row.authority, row.failed])).toEqual([["sefin-nacional", 1]]);
   });
 
   it("perder o registro não muda a operação", async () => {
@@ -220,7 +242,7 @@ describe("registro e leitura", () => {
       timeout,
     );
     await countedCall(ctx, a, "sefin-nacional", () =>
-      Promise.reject(new Error("HOST_DENIED")),
+      Promise.reject(new Error("CERTIFICATE_HOST_DENIED")),
     ).catch(() => null);
     await countedCall(ctx, a, "sefin-nacional", () => Promise.resolve({ status: 400 }));
     expect((await rows(t)).map((row) => [row.answered, row.failed])).toEqual([[1, 2]]);

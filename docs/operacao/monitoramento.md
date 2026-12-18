@@ -217,11 +217,17 @@ autorizadores fiscais têm fonte própria, descrita abaixo (#900).
   (`platform/convex/lib/authorityHealth.ts`). Conta como falha só o que mostra
   o autorizador sem responder: timeout, falha de conexão, HTTP 5xx e, na
   distribuição, cStat 108 ou 109. Recusa da própria plataforma (host, cofre,
-  certificado) e rejeição de nota não contam. A contagem é por empresa, para
-  que um A1 recusado ou as retentativas de uma empresa não falem pelo
-  autorizador: com menos de duas empresas na última hora, a página diz "sem
-  dados"; com duas ou mais falhando e pelo menos metade das que chamaram,
-  "instável". A rota devolve só o estado, nunca contagens. Um autorizador
+  certificado), resposta que o parser não lê e rejeição de nota não contam. A
+  contagem é por empresa, para que um A1 recusado ou as retentativas de uma
+  empresa não falem pelo autorizador: com menos de duas empresas na última
+  hora, a página diz "sem dados". Uma empresa falha quando a maioria das
+  chamadas dela nos 15 minutos que terminam na última chamada falhou: respostas
+  antigas não escondem a queda, uma resposta nova limpa a falha, e a empresa
+  que parou de chamar (a captura espera uma hora depois de um timeout) mantém o
+  último veredito em vez de passar por saudável; com duas ou mais falhando e pelo menos metade das que
+  chamaram na hora, "instável". A rota devolve só o estado, nunca contagens,
+  e o argumento da consulta muda a cada 5 minutos, então o Convex responde do
+  cache entre uma chamada gravada e outra. Um autorizador
   instável que pede aviso público continua sendo incidente manual.
 - **Incidente publicado à mão.** Para o que a sonda não vê (lentidão, janela
   planejada, autorizador fora), abra uma issue com a label `status-incident`:

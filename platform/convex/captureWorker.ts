@@ -187,7 +187,7 @@ export const execute = internalAction({
     try {
       result = parseDistribution(raw, input.stream.environment);
     } catch {
-      if (sent) await recordAuthorityCall(ctx, claim.operationId, "nfe-distribuicao", "failed");
+      // An answer we cannot read may be our parser's fault, not the SEFAZ's: not counted.
       await ctx.runMutation(internal.captureProcessing.failed, {
         ...claim,
         code: "SOURCE_RESPONSE_INVALID",

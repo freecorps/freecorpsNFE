@@ -869,8 +869,9 @@ próprio; nenhum job a apaga.
 `authorityCalls` soma as chamadas de produção aos autorizadores fiscais para a
 página de status (#900): autorizador, faixa de 5 minutos, um resumo SHA-256
 truncado do id da empresa e as contagens. Não tem organização, CNPJ nem nota e
-fica na classe `control`. As somas de mais de 24 horas saem quando uma nova é
-gravada, porque o perfil hospedado roda sem crons.
+fica na classe `control`. As somas de mais de 24 horas, de qualquer
+autorizador, saem quando uma nova é gravada, porque o perfil hospedado roda
+sem crons; sem nenhuma chamada de produção, as últimas ficam até a próxima.
 
 ### Histórico do gate de produção
 

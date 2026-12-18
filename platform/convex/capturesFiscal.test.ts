@@ -206,7 +206,9 @@ it.each([
   ["a SEFAZ parada (cStat 108)", { status: 200, body: "108" }, [["nfe-distribuicao", 0, 1]]],
   ["um erro HTTP do servidor", { status: 503, body: "" }, [["nfe-distribuicao", 0, 1]]],
   ["um timeout", new Error("CERTIFICATE_TIMEOUT"), [["nfe-distribuicao", 0, 1]]],
-  ["uma recusa da própria plataforma", new Error("HOST_DENIED"), []],
+  ["uma recusa da própria plataforma", new Error("CERTIFICATE_HOST_DENIED"), []],
+  // Uma resposta que o parser não lê pode ser defeito nosso: não conta.
+  ["uma resposta ilegível", { status: 200, body: "<ilegivel/>" }, []],
   ["uma recusa antes do envio", new certificateRuntime.RefusedBeforeSend("CERTIFICATE_LOCKED"), []],
 ] as const)("a captura de produção conta %s para a página de status", async (_, answer, rows) => {
   const f = await productionFiscalFixture();
@@ -218,7 +220,9 @@ it.each([
       body:
         answer.body === ""
           ? Buffer.alloc(0)
-          : distributionXml({ status: answer.body, last: 0, max: 0, environment: "1" }),
+          : answer.body.startsWith("<")
+            ? Buffer.from(answer.body)
+            : distributionXml({ status: answer.body, last: 0, max: 0, environment: "1" }),
     });
   try {
     await f.t.action(internal.captureWorker.execute, { ...f.token, request: "{}" });

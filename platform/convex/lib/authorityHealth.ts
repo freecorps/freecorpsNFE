@@ -19,11 +19,16 @@ export const authorityState = v.union(
   v.literal("instavel"),
   v.literal("sem-dados"),
 );
-export type AuthorityState = Infer<typeof authorityState>;
 
-/** The sums are kept per five minutes; the page reads the last hour. */
+/**
+ * The sums are kept per five minutes. The companies of the last hour say whether there is data;
+ * whether a company fails comes from its own last fifteen minutes with calls, so older answers
+ * do not hide an outage, a new answer clears it, and a company that stopped calling (a capture
+ * waits an hour after a timeout) keeps its last verdict instead of passing for healthy.
+ */
 export const BUCKET_MS = 5 * 60_000;
 export const WINDOW_MS = 60 * 60_000;
+export const RECENT_MS = 15 * 60_000;
 /** Older sums leave when a new one is written: the hosted profile runs no crons. */
 export const KEEP_MS = 24 * 60 * 60_000;
 /**
@@ -55,16 +60,23 @@ export const distributionResult = (cStat: string): CallResult =>
   cStat === "108" || cStat === "109" ? "failed" : "answered";
 
 /**
- * What the page says about one authority from the sums of the window, by company: a company
- * fails when most of its calls failed. Unstable needs two failing companies and at least half of
- * those with calls.
+ * What the page says about one authority from the sums of the hour, by company: a company fails
+ * when most of its calls in the fifteen minutes ending with its last call failed. Unstable needs
+ * two failing companies and at least half of those with calls in the hour.
  */
-export function stateOf(rows: { source: string; answered: number; failed: number }[]) {
+export function stateOf(
+  rows: { source: string; bucket: number; answered: number; failed: number }[],
+) {
+  const latest = new Map<string, number>();
+  for (const row of rows)
+    latest.set(row.source, Math.max(row.bucket, latest.get(row.source) ?? row.bucket));
   const bySource = new Map<string, { answered: number; failed: number }>();
   for (const row of rows) {
     const sum = bySource.get(row.source) ?? { answered: 0, failed: 0 };
-    sum.answered += row.answered;
-    sum.failed += row.failed;
+    if (row.bucket > latest.get(row.source)! - RECENT_MS) {
+      sum.answered += row.answered;
+      sum.failed += row.failed;
+    }
     bySource.set(row.source, sum);
   }
   const sources = bySource.size;
@@ -72,3 +84,6 @@ export function stateOf(rows: { source: string; answered: number; failed: number
   const failing = [...bySource.values()].filter((sum) => sum.failed > sum.answered).length;
   return failing >= 2 && failing * 2 >= sources ? ("instavel" as const) : ("operando" as const);
 }
+
+/** The start of the five minutes of `time`: the HTTP action passes it, so the query is cached. */
+export const bucketOf = (time: number) => time - (time % BUCKET_MS);

@@ -22,7 +22,7 @@ import { route as billingRoute } from "./billingRest";
 import { errorReportRoute } from "./platformErrors";
 import { healthResponse } from "./health";
 import { internal } from "./_generated/api";
-import { WINDOW_MS as AUTHORITY_WINDOW_MS } from "./lib/authorityHealth";
+import { bucketOf } from "./lib/authorityHealth";
 
 const http = httpRouter();
 http.route({ path: "/v1/exports", method: "POST", handler: exportRoute });
@@ -90,7 +90,7 @@ http.route({
   // returns the sums, only one state per authority.
   handler: httpAction(async (ctx) => {
     const states = await ctx.runQuery(internal.authorityHealth.current, {
-      since: Date.now() - AUTHORITY_WINDOW_MS,
+      bucket: bucketOf(Date.now()),
     });
     const authorities = Object.fromEntries(states.map((row) => [row.authority, row.state]));
     return Response.json({ authorities }, { headers: { "Cache-Control": "no-store" } });

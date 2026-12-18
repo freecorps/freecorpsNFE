@@ -177,10 +177,10 @@ function AuthorityCard({ authorities }: { authorities: Authorities | null }) {
         />
       )}
       <p className="ui-help">
-        Instável quando a maioria das chamadas de mais de uma empresa ficou sem resposta ou
-        encontrou o serviço parado. Sem dados quando poucas empresas chamaram o autorizador na
-        última hora, o que não indica falha. Não cobre a SEFAZ de cada estado nem rejeições de
-        notas.
+        Instável quando ao menos duas empresas, e metade das que chamaram, tiveram a maioria das
+        chamadas dos 15 minutos até a última delas sem resposta ou com o serviço parado. Sem dados
+        quando menos de duas empresas chamaram o autorizador na última hora, o que não indica falha.
+        Não cobre a SEFAZ de cada estado nem rejeições de notas.
       </p>
     </Card>
   );

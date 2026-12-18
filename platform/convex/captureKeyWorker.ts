@@ -160,7 +160,7 @@ export const execute = internalAction({
     try {
       result = parseDistribution(raw, input.environment, "consChNFe");
     } catch {
-      if (sent) await recordAuthorityCall(ctx, claim.operationId, "nfe-distribuicao", "failed");
+      // An answer we cannot read may be our parser's fault, not the SEFAZ's: not counted.
       return fail("SOURCE_RESPONSE_INVALID");
     }
     if (sent)
