@@ -67,7 +67,7 @@ no checkout de B sem o diff do agente. Os outros passos passaram.
 | C       | 0/2/9                      | 21.328.889 |        9,69 |                 55.781 |
 
 Todas as 15 execuções resolveram o pedido, segundo o revisor. Os achados de
-severidade média se repetem nos três arranjos:
+severidade média e baixa se repetem entre os arranjos:
 
 - documentação da área sem a mudança;
 - fragmento de `changes/` ausente;
