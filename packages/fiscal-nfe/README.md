@@ -13,12 +13,14 @@ envio. Passe o mesmo `mode` a `parseDistribution`: na resposta de
 envelope fica com o chamador: `envelopeAccessKey` a lê de resumos, NF-e
 processadas e eventos e devolve `null` quando não consegue confirmá-la.
 
-A entrada principal reexporta tudo da NF-e. Cinco subcaminhos carregam menos:
+A entrada principal reexporta tudo da NF-e. Seis subcaminhos carregam menos:
 `@freecorps/fiscal-nfe/distribution` traz só o conector de distribuição, com o
 XML protegido e o XSD, sem `xml-crypto`, `pdf-lib` nem a normalização;
 `@freecorps/fiscal-nfe/manifestation` traz a Ciência da Operação
 ([Ciência da Operação](#ciência-da-operação)); `@freecorps/fiscal-nfe/danfe`
-traz o gerador de DANFE ([DANFE](#danfe)); `@freecorps/fiscal-nfe/cte` traz a
+traz o gerador de DANFE ([DANFE](#danfe)); `@freecorps/fiscal-nfe/issuance`
+monta e assina a NF-e para emissão ([Emissão](#emissão));
+`@freecorps/fiscal-nfe/cte` traz a
 leitura do CT-e ([CT-e e CT-e OS](#ct-e-e-ct-e-os)); e
 `@freecorps/fiscal-nfe/cte-distribution` traz só o conector da distribuição
 DF-e do CT-e, com o seu XSD.
@@ -318,6 +320,40 @@ uma empresa de CNPJ alfanumérico falha com `MANIFESTATION_SCHEMA_INVALID`
 antes de qualquer envio. Os endereços em `AWARENESS_ENDPOINTS` e o SOAP 1.2 vêm
 da lista de web services do portal da NF-e; nenhum envio real foi feito com
 eles, o que fica para a prova da #591.
+
+## Emissão
+
+`@freecorps/fiscal-nfe/issuance` transforma um pedido de venda interna
+(CFOP 5102, destinatário contribuinte por CNPJ, emitente no CRT 3) no `NFe`
+4.00 assinado, no recorte da
+[ADR 0016](../../docs/adr/0016-primeira-emissao-nfe-55.md). São funções puras:
+a numeração, o instante e o certificado vêm do chamador, e nada vai à rede.
+
+```js
+import { checkNfeRequest, newNumericCode, prepareNfe } from "@freecorps/fiscal-nfe/issuance";
+
+checkNfeRequest(request); // antes de reservar número; lança NfeError com code e field
+const prepared = prepareNfe(
+  request,
+  {
+    environment: "homologation",
+    series: "1",
+    number: "123",
+    numericCode: newNumericCode("123"),
+    issuedAt: new Date().toISOString(),
+    software: "meu-emissor 1.0",
+  },
+  { privateKeyPem, certificatePem },
+);
+// prepared.xml, prepared.accessKey, prepared.digest
+```
+
+O pedido traz os valores e os totais; a conferência recusa o incoerente e não
+calcula nada. `prepareNfe` só devolve o XML que passou no XSD, na identidade
+da chave, na assinatura e na normalização da importação. Grupos aceitos,
+regras de coerência e versões conferidas do MOC e das NTs estão em
+[NFE-ISSUANCE.md](../../docs/plataforma/NFE-ISSUANCE.md). Nenhuma nota montada
+aqui foi enviada ao fisco.
 
 ## DANFE
 
