@@ -51,7 +51,7 @@ describe("distribuição de DF-e do ADN", () => {
     expect(dpsIdOf(nfse)).toBe("DPS355030821122233300018100002000000000000017");
     expect(rolesOf(nfse, PRESTADOR)).toEqual(["emit", "prest"]);
     expect(rolesOf(nfse, TOMADOR)).toEqual(["toma"]);
-    expect(rolesOf(nfse, "99999999000191")).toEqual([]);
+    expect(rolesOf(nfse, "11222333000100")).toEqual([]);
     expect(dpsIdOf(outcome.documents[1]!.xml!)).toBeNull();
   });
 
