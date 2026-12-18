@@ -15,10 +15,22 @@
 import { diagnose, type ResponseDiagnostic } from "./nacional.js";
 import { gunzipB64, type NfseHttpResponse } from "./transport.js";
 
-/** Caminho da fila a partir de um NSU; `lote` acrescenta os parâmetros vistos no fórum NFS-e Brasil. */
-export function distributionPath(nsu: number, lote = false) {
+/**
+ * Caminho da fila a partir de um NSU. Os parâmetros são os do OpenAPI da API
+ * de contribuintes lido em 18/12/2026 (`cnpjConsulta`, `cpfConsulta` e `lote`,
+ * todos opcionais); sem `cnpjConsulta`, o ADN de produção respondeu 400
+ * `REJEICAO` sem itens de erro. O `tipoNSU` do fórum NFS-e Brasil não existe
+ * no contrato.
+ */
+export function distributionPath(nsu: number, options: { cnpj?: string; lote?: boolean } = {}) {
   if (!Number.isSafeInteger(nsu) || nsu < 0) throw new RangeError("NSU inválido");
-  return `/contribuintes/DFe/${nsu}${lote ? "?tipoNSU=DISTRIBUICAO&lote=true" : ""}`;
+  if (options.cnpj !== undefined && !/^\d{14}$/.test(options.cnpj))
+    throw new RangeError("CNPJ inválido");
+  const query = new URLSearchParams();
+  if (options.cnpj) query.set("cnpjConsulta", options.cnpj);
+  if (options.lote) query.set("lote", "true");
+  const search = query.toString();
+  return `/contribuintes/DFe/${nsu}${search ? `?${search}` : ""}`;
 }
 
 export interface DistributedDocument {

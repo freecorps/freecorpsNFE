@@ -788,7 +788,7 @@ const distributionRead = v.object({
   /** `page` follows the cursor; `repeat` reads the first page again; `cursor-one` starts at 1. */
   purpose: v.string(),
   nsu: v.number(),
-  /** With `?tipoNSU=DISTRIBUICAO&lote=true`. */
+  /** With `lote=true`, besides `cnpjConsulta`. */
   lote: v.boolean(),
   outcome: v.string(),
   code: v.union(v.string(), v.null()),
@@ -997,7 +997,8 @@ export const distribution = internalAction({
         try {
           const response = await transport({
             method: "GET",
-            url: `https://${host}${distributionPath(nsu, lote)}`,
+            // The company's own CNPJ as `cnpjConsulta`: without it the ADN refused the queue.
+            url: `https://${host}${distributionPath(nsu, { cnpj, lote })}`,
             headers: { Accept: "application/json" },
           });
           const outcome = readDistribution(response);
@@ -1059,8 +1060,8 @@ export const distribution = internalAction({
       };
 
       let first = await read(start, "page");
-      // The manual gives no parameters; the ones a consumer reported working, once, if the plain
-      // path did not answer the queue's shape or was refused.
+      // `lote=true` (a parameter of the OpenAPI, undocumented), once, if the query without it did
+      // not answer the queue's shape or was refused.
       const unanswered = (entry: DistributionRead) =>
         entry.outcome === "uncertain" || entry.outcome === "rejected";
       if (unanswered(first)) {
