@@ -15,12 +15,55 @@
       "apiKey": []
     }
   ],
+  "tags": [
+    {
+      "name": "Documentos",
+      "description": "Documentos fiscais normalizados, com itens, eventos, versões, XML original e DANFE."
+    },
+    {
+      "name": "Importação",
+      "description": "Envio de XML de documentos fiscais, do ticket de envio ao documento importado."
+    },
+    {
+      "name": "Operações",
+      "description": "Trabalho assíncrono aceito pela API: estado, pausa e nova tentativa."
+    },
+    {
+      "name": "Emissão NFS-e",
+      "description": "Emissão e cancelamento de NFS-e, a prontidão da empresa e os arquivos da nota."
+    },
+    {
+      "name": "Webhooks",
+      "description": "Destinos que recebem os eventos e o histórico de entregas."
+    },
+    {
+      "name": "Exportação",
+      "description": "Exportação de documentos em lote, em partes baixadas por ticket."
+    },
+    {
+      "name": "Captura",
+      "description": "Captura de NF-e da distribuição DF-e, por empresa: controle, estado e recuperação pela chave."
+    },
+    {
+      "name": "Empresas",
+      "description": "Empresas que a chave alcança pela concessão do projeto."
+    },
+    {
+      "name": "Consultas",
+      "description": "Cadastro de CNPJ e tabelas de referência fiscal: municípios, NCM, CFOP e IBS/CBS."
+    },
+    {
+      "name": "Capacidades",
+      "description": "Modelos e capacidades que o ambiente da chave atende para ao menos uma das suas empresas."
+    }
+  ],
   "paths": {
     "/v1/export-download": {
       "get": {
         "operationId": "downloadExportPart",
         "summary": "Baixar parte da exportação",
         "description": "Devolve os bytes gzip JSONL da parte com o ticket de `exportTicket` no cabeçalho `X-Download-Token`, sem API key. O ticket vale por até 60 segundos e o acesso é revalidado; ticket expirado pede outro.",
+        "tags": ["Exportação"],
         "x-scope": "ticket privado com acesso revalidado",
         "x-retry-policy": "never",
         "security": [],
@@ -264,6 +307,7 @@
         "operationId": "uploadImport",
         "summary": "Enviar arquivo",
         "description": "Recebe o XML original com o token de `createUpload` no cabeçalho `X-Upload-Token`, sem API key. Confere tamanho e SHA-256 declarados na reserva antes de armazenar. Depois, chame `confirmImport`.",
+        "tags": ["Importação"],
         "x-scope": "ticket de upload",
         "x-retry-policy": "never",
         "security": [
@@ -498,6 +542,7 @@
         "operationId": "downloadOriginal",
         "summary": "Baixar XML original",
         "description": "Devolve os bytes originais do arquivo como foram importados ou capturados, como anexo. A autorização é revalidada a cada download.",
+        "tags": ["Documentos"],
         "x-scope": "documents:read",
         "x-retry-policy": "never",
         "parameters": [
@@ -711,6 +756,7 @@
         "operationId": "downloadDanfe",
         "summary": "Baixar DANFE",
         "description": "Devolve o PDF do DANFE de uma NF-e 55 com XML completo, gerado do XML preservado; a primeira chamada pode gerar o arquivo. Documento sem DANFE responde `DANFE_UNAVAILABLE`.",
+        "tags": ["Documentos"],
         "x-scope": "documents:read",
         "x-retry-policy": "never",
         "parameters": [
@@ -928,6 +974,7 @@
         "operationId": "downloadIssuanceArtifact",
         "summary": "Baixar arquivo da emissão",
         "description": "Devolve um artefato preservado da emissão: XML da DPS, da NFS-e, do pedido ou do retorno do evento, ou o PDF do DANFSe. A autorização é revalidada a cada download.",
+        "tags": ["Emissão NFS-e"],
         "x-scope": "documents:issue ou documents:cancel",
         "x-retry-policy": "never",
         "parameters": [
@@ -1157,6 +1204,7 @@
         "operationId": "createExport",
         "summary": "Criar exportação",
         "description": "Aceita a exportação de um documento da empresa em partes gzip JSONL e devolve o pedido em `running`. Exige `Idempotency-Key`: repetir o pedido com a mesma chave devolve a mesma exportação. Acompanhe com `getExport` até `succeeded` e baixe as partes por `exportTicket`.",
+        "tags": ["Exportação"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -1463,6 +1511,7 @@
         "operationId": "getExport",
         "summary": "Consultar exportação",
         "description": "Devolve escopo, estado, número de partes, bytes e prazo da exportação. Depois de `expiresAt` a exportação aparece como `expired` e as partes não são mais baixadas; `revoked` também encerra os downloads.",
+        "tags": ["Exportação"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -1740,6 +1789,7 @@
         "operationId": "exportParts",
         "summary": "Listar partes da exportação",
         "description": "Manifesto paginado das partes, com sequência, tamanho e SHA-256 de cada uma; confira o SHA-256 depois do download. Paginação em `data.page` e `data.nextCursor`, `limit` de 1 a 50.",
+        "tags": ["Exportação"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -2034,6 +2084,7 @@
         "operationId": "revokeExport",
         "summary": "Revogar exportação",
         "description": "Interrompe a geração e invalida os downloads da exportação, inclusive tickets já emitidos. Devolve a exportação em `revoked`.",
+        "tags": ["Exportação"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -2324,6 +2375,7 @@
         "operationId": "exportTicket",
         "summary": "Gerar ticket de download",
         "description": "Emite um ticket privado, válido por até 60 segundos, para baixar a parte em `GET /v1/export-download` com o cabeçalho `X-Download-Token`. Peça outro ticket se ele expirar; o acesso é revalidado no download.",
+        "tags": ["Exportação"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -2602,6 +2654,7 @@
         "operationId": "controlCapture",
         "summary": "Controlar captura de NF-e",
         "description": "Comanda a captura de NF-e 55 da distribuição DF-e da empresa: `activate` cria a conexão do projeto da chave; `sync`, `pause` e `resume` exigem `expectedVersion`, a versão lida em `getCapture`. Uma captura de outro projeto para o mesmo CNPJ responde `STREAM_CONFLICT`; em produção, só com a captura fiscal liberada para a empresa.",
+        "tags": ["Captura"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -2906,6 +2959,7 @@
         "operationId": "getCapture",
         "summary": "Consultar captura de NF-e",
         "description": "Devolve estado, versão, checkpoint, último NSU informado pela Receita, próxima consulta permitida e certificado da captura do projeto da chave. `data` é `null` quando o projeto não tem captura para a empresa, inclusive quando a captura dela pertence ao painel.",
+        "tags": ["Captura"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -3188,6 +3242,7 @@
         "operationId": "recoverCapture",
         "summary": "Recuperar NF-e pela chave",
         "description": "Pede à distribuição DF-e a NF-e da chave informada, quando a fila ainda não a trouxe ou trouxe só o resumo. Exige `Idempotency-Key` e devolve a operação `connections.recover`; o desfecho fica em `result` de `getOperation`.",
+        "tags": ["Captura"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -3481,6 +3536,7 @@
         "operationId": "getRegistry",
         "summary": "Consultar cadastro de CNPJ",
         "description": "Lê somente o cache do cadastro público do CNPJ da própria empresa, sem consultar a fonte; outro CNPJ responde `NOT_FOUND`. `status` distingue `not_consulted` (sem cache), `found`, `not_found`, `unavailable` e `unsupported_format`; `freshness` diz se o cache venceu. Para atualizar, use `refreshRegistry`.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -3779,6 +3835,7 @@
         "operationId": "refreshRegistry",
         "summary": "Atualizar cadastro de CNPJ",
         "description": "Reserva uma consulta à fonte cadastral do CNPJ da própria empresa e devolve a operação. Exige `Idempotency-Key`. Acompanhe a operação até `succeeded` e leia o resultado com `getRegistry`.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -4077,6 +4134,7 @@
         "operationId": "listMunicipalities",
         "summary": "Listar municípios",
         "description": "Busca municípios por prefixo do código ou da descrição, sem acentos e sem distinguir maiúsculas. `date` é a data de referência (padrão: data UTC do pedido); reenvie a data devolvida nas páginas seguintes. Paginação em `data.page` e `data.nextCursor`; mudar os parâmetros com o mesmo cursor responde `INVALID_CURSOR`.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -4423,6 +4481,7 @@
         "operationId": "getMunicipality",
         "summary": "Consultar município",
         "description": "Consulta o município de sete dígitos na data de referência. `status` `not_found` com `entry` nulo indica código ausente da versão.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -4744,6 +4803,7 @@
         "operationId": "listNcm",
         "summary": "Listar NCM",
         "description": "Busca itens NCM de oito dígitos por prefixo do código ou da descrição, com vigência e situação na data de referência. Paginação em `data.page` e `data.nextCursor`.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -5090,6 +5150,7 @@
         "operationId": "getNcm",
         "summary": "Consultar NCM",
         "description": "Consulta o NCM de oito dígitos na data de referência e informa se ele estava vigente (`valid`), fora da vigência ou com vigência desconhecida.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -5411,6 +5472,7 @@
         "operationId": "listCfop",
         "summary": "Listar CFOP",
         "description": "Busca CFOP por prefixo do código ou da descrição, com os indicadores da tabela oficial em `details`. Paginação em `data.page` e `data.nextCursor`.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -5770,6 +5832,7 @@
         "operationId": "getCfop",
         "summary": "Consultar CFOP",
         "description": "Consulta o CFOP de quatro dígitos na data de referência, com os indicadores da tabela oficial.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -6104,6 +6167,7 @@
         "operationId": "listCstIbsCbs",
         "summary": "Listar CST do IBS e da CBS",
         "description": "Busca os CST do IBS e da CBS por prefixo do código ou da descrição, com os grupos que cada situação exige ou proíbe. Paginação em `data.page` e `data.nextCursor`.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -6460,6 +6524,7 @@
         "operationId": "getCstIbsCbs",
         "summary": "Consultar CST do IBS e da CBS",
         "description": "Consulta o CST de três dígitos na data de referência.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -6792,6 +6857,7 @@
         "operationId": "listCstIbsCbsClassifications",
         "summary": "Listar classificações de um CST",
         "description": "Lista as classificações tributárias do CST informado, na versão ativa do cClassTrib ou na pedida em `version`. Não aceita `q`; um CST sem classificação responde página vazia. O manifesto traz a versão do CST a que a tabela pertence. Paginação em `data.page` e `data.nextCursor`.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -7180,6 +7246,7 @@
         "operationId": "listCClassTrib",
         "summary": "Listar cClassTrib",
         "description": "Busca classificações tributárias do IBS e da CBS por prefixo do código ou da descrição. Paginação em `data.page` e `data.nextCursor`.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -7568,6 +7635,7 @@
         "operationId": "getCClassTrib",
         "summary": "Consultar cClassTrib",
         "description": "Consulta a classificação de seis dígitos na data de referência, com o CST a que pertence, percentuais de redução e indicadores por documento fiscal.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -7931,6 +7999,7 @@
         "operationId": "listCCredPres",
         "summary": "Listar cCredPres",
         "description": "Busca códigos de crédito presumido do IBS e da CBS por prefixo do código ou da descrição. Paginação em `data.page` e `data.nextCursor`.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -8301,6 +8370,7 @@
         "operationId": "getCCredPres",
         "summary": "Consultar cCredPres",
         "description": "Consulta o código de crédito presumido de dois dígitos na data de referência, com vigência e alíquota da CBS e do IBS.",
+        "tags": ["Consultas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -8647,6 +8717,7 @@
         "operationId": "listCompanies",
         "summary": "Listar empresas",
         "description": "Lista as empresas que o projeto da chave alcança no ambiente pedido. Formato de paginação próprio desta rota: `data` é a lista e `nextCursor` fica ao lado de `data`, não dentro dele. `registryStatus` e `fiscalAccess` são marcadores fixos do contrato; o cadastro CNPJ vem de `getRegistry`.",
+        "tags": ["Empresas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -8881,6 +8952,7 @@
         "operationId": "getCompany",
         "summary": "Consultar empresa",
         "description": "Devolve a empresa se ela estiver concedida ao projeto da chave; caso contrário, `NOT_FOUND`, sem revelar se ela existe.",
+        "tags": ["Empresas"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -9147,6 +9219,7 @@
         "operationId": "reserveImport",
         "summary": "Reservar importação",
         "description": "Primeiro passo da importação: declara de 1 a 20 arquivos XML, cada um com nome, tamanho (até 2 MiB) e SHA-256, e devolve o lote com um `fileId` por arquivo. Exige `Idempotency-Key`; o mesmo pedido com a mesma chave devolve o lote anterior com `reused: true`. Depois, para cada arquivo: `createUpload`, `uploadImport` e `confirmImport`.",
+        "tags": ["Importação"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -9468,6 +9541,7 @@
         "operationId": "getImport",
         "summary": "Consultar importação",
         "description": "Devolve o estado e o resultado de cada arquivo do lote, com o documento e a versão criados, sem URL de download nem ID de armazenamento. Um XML com mais de um documento lista cada um em `documents`.",
+        "tags": ["Importação"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -9756,6 +9830,7 @@
         "operationId": "createUpload",
         "summary": "Criar ticket de envio",
         "description": "Emite a URL de envio e um token restrito ao arquivo, válido por até 15 minutos. Envie os bytes em `POST /v1/import-upload` com o cabeçalho `X-Upload-Token`.",
+        "tags": ["Importação"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -10047,6 +10122,7 @@
         "operationId": "confirmImport",
         "summary": "Confirmar arquivo",
         "description": "Confere os metadados do arquivo enviado, aceita a operação de processamento e invalida o token. Repetir a confirmação devolve a operação inicial com `reused: true`.",
+        "tags": ["Importação"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -10337,6 +10413,7 @@
         "operationId": "reprocessImport",
         "summary": "Reprocessar arquivo",
         "description": "Aceita o processamento do original já armazenado na versão atual do processador, sem novo envio. Exige `Idempotency-Key`; o resultado anterior é preservado no histórico.",
+        "tags": ["Importação"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -10638,6 +10715,7 @@
         "operationId": "importHistory",
         "summary": "Histórico do arquivo",
         "description": "Devolve até dez versões recentes do processamento, só as concluídas com operação bem-sucedida. `data` é a lista, sem paginação.",
+        "tags": ["Importação"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -10920,6 +10998,7 @@
         "operationId": "getOperation",
         "summary": "Consultar operação",
         "description": "Devolve estado, geração, tentativas e próxima tentativa da operação assíncrona. `result` só aparece em `succeeded`. `uncertain: true` indica efeito externo sem confirmação, que passa por reconciliação antes de nova tentativa. Exige o escopo da operação original.",
+        "tags": ["Operações"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -11191,6 +11270,7 @@
         "operationId": "pauseOperation",
         "summary": "Pausar operação",
         "description": "Pausa a operação na geração informada em `expectedGeneration` e avança a geração. Outra geração, ou operação já em `succeeded` ou `failed`, responde `OPERATION_CONFLICT`; pausar uma operação já pausada não muda nada.",
+        "tags": ["Operações"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -11485,6 +11565,7 @@
         "operationId": "retryOperation",
         "summary": "Repetir operação",
         "description": "Retoma uma operação pausada na geração informada; operação que não está pausada responde `OPERATION_CONFLICT`. Responde `ACCESS_REVOKED` quando a autorização original foi retirada, `RECONCILIATION_REQUIRED` quando um efeito incerto não tem como ser conferido, e `ATTEMPTS_EXHAUSTED` ou `RECOVERY_BUDGET_EXHAUSTED` sem orçamento. A retomada não zera o orçamento de tentativas.",
+        "tags": ["Operações"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -11779,6 +11860,7 @@
         "operationId": "listDocuments",
         "summary": "Listar documentos",
         "description": "Lista os documentos da empresa, com filtros por situação fiscal, origem, período de importação (`from` e `to` em epoch ms) e chave. `indexing: true` indica índice ainda em atualização. Paginação em `data.page` e `data.nextCursor`.",
+        "tags": ["Documentos"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -12152,6 +12234,7 @@
         "operationId": "getDocument",
         "summary": "Consultar documento",
         "description": "Devolve o envelope `documents/1`: modelo, resumo, payload normalizado, versão publicada e situação fiscal declarada no XML preservado, sem consulta ao fisco. `versionId` lê uma versão anterior. Itens e eventos têm rotas paginadas próprias.",
+        "tags": ["Documentos"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -12557,6 +12640,7 @@
         "operationId": "documentJson",
         "summary": "Documento em JSON",
         "description": "Devolve o mesmo envelope de `getDocument`, para guardar ou exportar; aceita `versionId` de uma versão anterior.",
+        "tags": ["Documentos"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -12963,6 +13047,7 @@
         "operationId": "documentItems",
         "summary": "Itens do documento",
         "description": "Lista os itens da NF-e na versão `versionId` (obrigatória), com valores decimais exatos em texto. `limit` de 1 a 25. Paginação em `data.page` e `data.nextCursor`.",
+        "tags": ["Documentos"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -13310,6 +13395,7 @@
         "operationId": "documentEvents",
         "summary": "Eventos do documento",
         "description": "Lista os eventos vinculados ao documento, como cancelamento e carta de correção. `kind=event` (padrão) traz os eventos completos; `event-summary`, os resumos de evento da distribuição DF-e, só na NF-e 55. `limit` de 1 a 20. Paginação em `data.page` e `data.nextCursor`.",
+        "tags": ["Documentos"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -13671,6 +13757,7 @@
         "operationId": "documentVersions",
         "summary": "Versões do documento",
         "description": "Lista as versões publicadas do documento, com origem, processador e payload, incluindo resultados anteriores: reprocessar nunca apaga uma versão. `limit` de 1 a 20. Paginação em `data.page` e `data.nextCursor`.",
+        "tags": ["Documentos"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -14060,6 +14147,7 @@
         "operationId": "documentFiles",
         "summary": "Arquivos do documento",
         "description": "Lista os XML originais distintos que formaram o documento, com nome, tamanho, SHA-256 e disponibilidade. Baixe cada um por `downloadOriginal`. `limit` de 1 a 20. Paginação em `data.page` e `data.nextCursor`.",
+        "tags": ["Documentos"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -14369,6 +14457,7 @@
         "operationId": "listArtifacts",
         "summary": "Listar artefatos",
         "description": "Lista os arquivos importados que não viraram documento, com o código do diagnóstico. O original continua preservado e pode ser baixado por `downloadOriginal`. `limit` de 1 a 20. Paginação em `data.page` e `data.nextCursor`.",
+        "tags": ["Documentos"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -14666,6 +14755,7 @@
         "operationId": "reprocessDocument",
         "summary": "Reprocessar documento",
         "description": "Aceita o reprocessamento do documento a partir do XML original preservado, com o processador atual; a versão anterior continua no histórico. Exige `Idempotency-Key` e responde 202 com a operação.",
+        "tags": ["Documentos"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -14991,6 +15081,7 @@
         "operationId": "createIssuance",
         "summary": "Emitir NFS-e",
         "description": "Aceita a emissão de uma NFS-e pela DPS da empresa e responde 202 com a emissão, em geral em `processing`, e `Location`. Exige `Idempotency-Key`: repetir com a mesma chave devolve a mesma emissão com `reused: true`, sem nova DPS. No sandbox o transporte é simulado e a nota não tem validade fiscal; em produção, só com a emissão real liberada para a empresa. Acompanhe por `getIssuance` ou pelos webhooks `issuance.*`.",
+        "tags": ["Emissão NFS-e"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -15559,6 +15650,7 @@
         "operationId": "listIssuances",
         "summary": "Listar emissões",
         "description": "Lista as emissões da empresa, mais novas primeiro, com filtro opcional por estado. Paginação em `data.page` e `data.nextCursor`, `limit` até 50.",
+        "tags": ["Emissão NFS-e"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -15899,6 +15991,7 @@
         "operationId": "getIssuance",
         "summary": "Consultar emissão",
         "description": "Devolve a emissão com estado, numeração da DPS, valores, câmbio congelado (na exportação), rejeições, artefatos preservados e cancelamento. `processing` ainda aguarda o fisco; não trate como autorizada.",
+        "tags": ["Emissão NFS-e"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -16213,6 +16306,7 @@
         "operationId": "getIssuanceReadiness",
         "summary": "Consultar prontidão da emissão",
         "description": "Diz se a empresa pode emitir NFS-e no ambiente da chave antes do pedido. `ready` é `false` quando alguma verificação que não depende do pedido o recusaria; `blockers` traz cada uma na ordem em que o `createIssuance` recusa, com o código de erro que ele responderia e uma causa estável: produção não liberada, bloqueada ou com a emissão fiscal desligada na instalação, plano ausente, fora da vigência ou sem produção, inventário de capacidade pendente, empresa de demonstração, perfil NFS-e ausente, município sem adesão ao Emissor Nacional na leitura do ADN das últimas 24 horas (não optante do Simples), certificado A1 ausente, vencido ou inutilizável, termos de uso pendentes. `transport` e `fiscalValidity` dizem se a nota teria validade fiscal: no sandbox ela é simulada. `profile` lista as atividades do perfil (até 50), cujo `code` vai em `activityCode`, e diz se o pedido precisa de `issuerEmail`, quando leva `issRate` e se a exportação exige `invoiceDate`. Atividade, rota, IBS/CBS, datas, valores, a alíquota e o `cTribMun` contra os parâmetros municipais e o volume contra estoque, cotas e taxa dependem do pedido e só ele confere. Sem plano sob a política de capacidade, ou com a organização arquivada, a própria leitura é recusada, como toda chamada REST da organização. Exige `documents:issue`.",
+        "tags": ["Emissão NFS-e"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -16499,6 +16593,7 @@
         "operationId": "cancelIssuance",
         "summary": "Cancelar NFS-e",
         "description": "Pede o cancelamento de uma NFS-e autorizada com o código de motivo (`1` erro na emissão, `2` serviço não prestado, `9` outros) e a justificativa. Exige `Idempotency-Key` e responde 202 com a emissão e o cancelamento em `processing`; o desfecho chega por `getIssuance` ou pelos webhooks `issuance.cancelled` e `issuance.cancellation_rejected`.",
+        "tags": ["Emissão NFS-e"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -16862,6 +16957,7 @@
         "operationId": "listWebhookEndpoints",
         "summary": "Listar destinos",
         "description": "Lista os destinos do projeto da chave para a empresa, sem segredos. `data` é a lista, sem paginação.",
+        "tags": ["Webhooks"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -17110,6 +17206,7 @@
         "operationId": "createWebhookEndpoint",
         "summary": "Criar destino",
         "description": "Cria o destino HTTPS que recebe os eventos escolhidos. O `secret` de assinatura aparece só nesta resposta: guarde-o no cofre do receptor. Endereço recusado responde `INVALID_REQUEST` com `field: url`.",
+        "tags": ["Webhooks"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -17451,6 +17548,7 @@
         "operationId": "getWebhookEndpoint",
         "summary": "Consultar destino",
         "description": "Devolve os metadados do destino, sem o segredo.",
+        "tags": ["Webhooks"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -17721,6 +17819,7 @@
         "operationId": "editWebhookEndpoint",
         "summary": "Editar destino",
         "description": "Troca nome, URL, eventos e `active` do destino. `expectedVersion` é a versão lida; outra versão responde `ENDPOINT_CHANGED`. O segredo não muda; para trocá-lo, use `rotateWebhookSecret`.",
+        "tags": ["Webhooks"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -18076,6 +18175,7 @@
         "operationId": "rotateWebhookSecret",
         "summary": "Rotacionar segredo",
         "description": "Gera um novo segredo de assinatura, devolvido só nesta resposta. Durante `overlapMs` (até 24 horas) as entregas levam as duas assinaturas, para o receptor trocar o segredo sem perder eventos; `previousUntil` marca o fim da sobreposição.",
+        "tags": ["Webhooks"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -18405,6 +18505,7 @@
         "operationId": "deleteWebhookEndpoint",
         "summary": "Excluir destino",
         "description": "Exclui o destino: ele para de receber eventos, nenhuma entrega pendente sai depois da exclusão, o segredo é apagado e o destino some da listagem e dos limites. `expectedVersion` é a versão lida; outra versão responde `ENDPOINT_CHANGED`. O histórico de entregas continua em `listWebhookDeliveries`, e a leitura do destino passa a responder `NOT_FOUND`. Repetir a exclusão devolve o mesmo destino excluído, sem erro.",
+        "tags": ["Webhooks"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -18724,6 +18825,7 @@
         "operationId": "testWebhookEndpoint",
         "summary": "Testar destino",
         "description": "Enfileira um evento `webhook.test` para o destino e devolve o `eventId`. Exige `Idempotency-Key` de 8 a 128 caracteres alfanuméricos, `_` ou `-`. Acompanhe a entrega em `listWebhookDeliveries`.",
+        "tags": ["Webhooks"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -19036,6 +19138,7 @@
         "operationId": "listWebhookDeliveries",
         "summary": "Listar entregas",
         "description": "Lista as entregas do destino com estado, tentativas, status HTTP, duração e próxima tentativa. Formato de paginação próprio desta rota: `data.items` e `data.nextCursor`.",
+        "tags": ["Webhooks"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -19341,6 +19444,7 @@
         "operationId": "retryWebhookDelivery",
         "summary": "Reenviar entrega",
         "description": "Reenvia uma entrega com `canRetry: true` em `retry_wait`, `failed`, `paused` ou `delivered` na geração informada. Exige destino ativo e `Idempotency-Key`. Cada reenvio inicia um novo ciclo imediato e conta no limite de três por entrega. Em `retry_wait`, substitui a tentativa agendada. O evento mantém os mesmos bytes e o receptor deduplica pelo `eventId`.",
+        "tags": ["Webhooks"],
         "parameters": [
           {
             "name": "X-Environment",
@@ -19677,6 +19781,7 @@
         "operationId": "getCapabilities",
         "summary": "Consultar capacidades",
         "description": "Devolve a versão do contrato, o ambiente da chave, os modelos e capacidades que ele atende para ao menos uma das empresas da chave, os eventos de webhook e os limites. Não concede acesso: cada chamada ainda confere empresa, escopo e concessão.",
+        "tags": ["Capacidades"],
         "parameters": [
           {
             "name": "X-Environment",

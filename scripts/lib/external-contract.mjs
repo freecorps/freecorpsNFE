@@ -12,6 +12,7 @@ import {
   exampleValues,
   fieldDocs,
   fieldDocsByOperation,
+  operationTags,
 } from "../../packages/contracts/src/operationDocs.ts";
 import {
   errorCodes,
@@ -56,6 +57,13 @@ function describeBody(operationId, body) {
     const text = fieldDocsByOperation[operationId]?.[name] ?? schema.description ?? fieldDocs[name];
     if (text) schema.description = text;
   }
+}
+/** The group of an operation (#661), by the first segment of its path after `/v1`; none leaves
+ * the operation without `tags`, which `documentationGaps` reports. */
+function tagged(path) {
+  const segment = path.split("/")[2];
+  const tag = operationTags.find(({ segments }) => segments.includes(segment ?? ""));
+  return tag ? { tags: [tag.name] } : {};
 }
 const requestIdHeader = {
   schema: { type: "string" },
@@ -145,6 +153,7 @@ export function openApi() {
             operationId: id,
             summary: doc.summary,
             description: doc.description,
+            ...tagged(path),
             ...rest,
             parameters: describedParameters(id, parameters).map((parameter) => ({
               ...parameter,
@@ -214,6 +223,7 @@ export function openApi() {
       operationId: name,
       summary: doc.summary,
       description: doc.description,
+      ...tagged(route.path),
       parameters: describedParameters(name, parameters),
       "x-scope": route.scope,
       "x-retry-policy": route.retry,
@@ -267,6 +277,7 @@ export function openApi() {
     // The hosted API; a self-hosted installation answers at its own address.
     servers: [{ url: "https://api.nfe.freecorps.com.br" }],
     security: [{ apiKey: [] }],
+    tags: operationTags.map(({ name, description }) => ({ name, description })),
     paths,
     components: {
       securitySchemes: {
@@ -282,9 +293,9 @@ export function openApi() {
 }
 
 /**
- * What a client generator needs and the document lacks (#661): a parameter without description,
- * an operation without an error status, or an operation authenticated by API key without its 401
- * and 429.
+ * What a client generator needs and the document lacks (#661): an operation without a tag, a
+ * parameter without description, an operation without an error status, or an operation
+ * authenticated by API key without its 401 and 429.
  * @param {any} document
  */
 export function documentationGaps(document) {
@@ -292,6 +303,7 @@ export function documentationGaps(document) {
   for (const methods of Object.values(document.paths))
     for (const operation of Object.values(methods)) {
       const id = operation.operationId;
+      if (!operation.tags?.length) gaps.push(`${id}: sem tag`);
       for (const parameter of operation.parameters ?? [])
         if (!parameter.description?.trim()) gaps.push(`${id}: parâmetro ${parameter.name}`);
       const statuses = Object.keys(operation.responses ?? {});

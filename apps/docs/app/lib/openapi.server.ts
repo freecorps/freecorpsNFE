@@ -1,13 +1,6 @@
 import { createOpenAPI } from "fumadocs-openapi/server";
 import openapi from "../../../../docs/v1.0/openapi.json";
-import {
-  apiDescription,
-  apiGroup,
-  apiGroupOrder,
-  apiOperations,
-  apiSlug,
-  type Spec,
-} from "./openapi.ts";
+import { apiDescription, apiOperations, apiSidebar, apiSlug, type Spec } from "./openapi.ts";
 import { operationMarkdown, type OperationInput } from "./api-markdown.ts";
 
 // API reference generated from docs/v1.0/openapi.json at build time. Each
@@ -19,13 +12,16 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type Document = {
   openapi: string;
   info: { title: string; version: string; description?: string };
-  servers?: { url: string }[];
+  servers: { url: string }[];
   security?: Json;
   paths: Record<string, Record<string, Record<string, Json>>>;
   components: { securitySchemes?: Record<string, Json>; schemas: Record<string, Json> };
 };
 
 const spec = openapi as unknown as Document;
+// Every page's base URL; without it the build stops instead of publishing a
+// reference that cannot be called.
+if (!spec.servers?.[0]?.url) throw new Error("Contrato sem servers: a referência não tem endereço");
 
 function references(value: Json, found = new Set<string>()): Set<string> {
   if (Array.isArray(value)) for (const item of value) references(item, found);
@@ -49,8 +45,8 @@ function operationDocument(path: string, method: string): Document {
   return {
     openapi: spec.openapi,
     info: { title: spec.info.title, version: spec.info.version },
-    // The hosted API, as in the quickstart; a self-hosted installation has its own.
-    servers: [{ url: "https://api.nfe.freecorps.com.br" }],
+    // The contract's server, the hosted API.
+    servers: spec.servers,
     security: spec.security,
     paths: {
       [path]: {
@@ -108,23 +104,8 @@ export const openapiServer = createOpenAPI({
   ) as never,
 });
 
-// Sidebar order of the reference: one separator per resource, in the order of
-// apiGroupOrder, operations in contract order.
 export function apiMeta() {
-  const byGroup = new Map<string, string[]>();
-  for (const op of operations) {
-    const group = apiGroup(op.path);
-    byGroup.set(group, [...(byGroup.get(group) ?? []), apiSlug(op.operationId)]);
-  }
-  const order = [...byGroup.keys()].sort(
-    (a, b) =>
-      (apiGroupOrder.indexOf(a) + 1 || 99) - (apiGroupOrder.indexOf(b) + 1 || 99) ||
-      a.localeCompare(b),
-  );
-  return {
-    title: "Referência da API",
-    pages: order.flatMap((group) => [`---${group}---`, ...byGroup.get(group)!]),
-  };
+  return { title: "Referência da API", pages: apiSidebar(spec as unknown as Spec) };
 }
 
 // /docs/api/<slug>.md for each operation, from the same document as its page
@@ -142,7 +123,7 @@ export function apiMarkdownFiles() {
           operationId: op.operationId,
           method: op.method,
           path: op.path,
-          server: document.servers![0]!.url,
+          server: document.servers[0]!.url,
           operation: operation as unknown as OperationInput["operation"],
           security: document.security as OperationInput["security"],
           securitySchemes: document.components.securitySchemes as OperationInput["securitySchemes"],
