@@ -118,6 +118,7 @@
     "yaml": "2.9.1"
   },
   "overrides": {
+    "convex-helpers": "0.1.139",
     "sharp": "0.35.5",
     "vite": "npm:@voidzero-dev/vite-plus-core@1.5.1",
     "ws": "8.23.2"
