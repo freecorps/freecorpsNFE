@@ -738,6 +738,17 @@ export const publicErrorStatus = {
   NFE_ISSUE_TAX_AMOUNT_MISMATCH: 400,
   NFE_ISSUE_TOTAL_MISMATCH: 400,
   NFE_ISSUE_PAYMENT_MISMATCH: 400,
+  // NF-e cancellation and voiding (#595). Justification and range: 400; state of the invoice: 409.
+  NFE_JUSTIFICATION_INVALID: 400,
+  NFE_ISSUANCE_NOT_CANCELLABLE: 409,
+  NFE_CANCEL_DEADLINE_EXPIRED: 409,
+  NFE_ISSUANCE_TRANSPORT_CHANGED: 409,
+  NFE_VOIDING_INVALID: 400,
+  NFE_VOIDING_RANGE_TOO_LARGE: 400,
+  NFE_VOIDING_NUMBER_UNKNOWN: 409,
+  NFE_VOIDING_NUMBER_NOT_VOIDABLE: 409,
+  NFE_VOIDING_NUMBER_PENDING: 409,
+  NFE_VOIDING_RANGE_MIXED: 409,
   // #660: a method the public address (the Worker) does not forward (`DELETE`, `PUT`). The backend
   // answers any other unrouted method as `NOT_FOUND` with `UNKNOWN_ROUTE`, as its 404 did before.
   METHOD_NOT_ALLOWED: 405,
@@ -1249,11 +1260,42 @@ export const nfeIssuanceArtifact = object({
   id,
   originalId,
   kind: z
-    .enum(["nfe", "nfe-proc"])
-    .describe("nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo."),
+    .enum(["nfe", "nfe-proc", "cancel-event", "cancel-proc"])
+    .describe(
+      "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado.",
+    ),
+  cancellationId: id
+    .nullable()
+    .describe("Pedido de cancelamento a que o cancel-event ou o cancel-proc pertence."),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   size: integer,
   createdAt: integer,
+});
+const nfeProtocol = object({
+  status: text.describe("cStat do protocolo."),
+  number: nullableText,
+  receivedAt: nullableText,
+  reason: nullableText,
+});
+const nfeEventState = z
+  .enum(["processing", "registered", "rejected"])
+  .describe(
+    "processing: aguardando o autorizador; registered: protocolo recebido; rejected: recusado, nada mudou.",
+  );
+const nfeCancellation = object({
+  id,
+  originalId,
+  operationId: id,
+  sequence: positive.describe("Ordem do pedido na nota; o evento sai sempre com nSeqEvento 1."),
+  state: nfeEventState,
+  justification: text,
+  requestedAt: text.describe("dhEvento, em hora de Brasília."),
+  protocol: nfeProtocol.nullable(),
+  recoveredByConsult: z.boolean(),
+  code: nullableText,
+  rejections: z.array(rejection),
+  createdAt: integer,
+  updatedAt: integer,
 });
 export const nfeIssuance = object({
   id,
@@ -1294,6 +1336,20 @@ export const nfeIssuance = object({
     .describe("Documento fiscal publicado do nfeProc autorizado; null até a publicação."),
   code: nullableText,
   rejections: z.array(rejection),
+  cancellations: z
+    .array(nfeCancellation)
+    .describe(
+      "Pedidos de cancelamento, do mais novo ao mais antigo; um rejeitado deixa a nota autorizada.",
+    ),
+  voiding: object({
+    state: nfeEventState,
+    protocol: nfeProtocol.nullable(),
+    code: nullableText,
+  })
+    .nullable()
+    .describe(
+      "Inutilização que guarda o número desta emissão rejeitada; `registered` com o protocolo leva a emissão a `voided`.",
+    ),
   artifacts: z.array(nfeIssuanceArtifact),
   version: positive,
   createdAt: integer,
@@ -1705,6 +1761,24 @@ export const routes = {
     get({}, companyQuery),
     issuanceReadiness,
     "documents:issue",
+  ),
+  cancelNfeIssuance: route(
+    "POST",
+    "/v1/nfe-issuances/{issuanceId}/cancellation",
+    post({ issuanceId: id }, object({ companyId: id, justification: field(1024) })),
+    dataResponse(nfeIssuanceAccepted),
+    "nfe:cancel",
+    "idempotent",
+    202,
+  ),
+  voidNfeIssuance: route(
+    "POST",
+    "/v1/nfe-issuances/{issuanceId}/voiding",
+    post({ issuanceId: id }, object({ companyId: id, justification: field(1024) })),
+    dataResponse(nfeIssuanceAccepted),
+    "nfe:cancel",
+    "idempotent",
+    202,
   ),
   cancelIssuance: route(
     "POST",

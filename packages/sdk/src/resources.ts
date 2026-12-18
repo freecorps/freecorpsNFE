@@ -203,6 +203,18 @@ export interface IssuancesResource {
   ) => Promise<Uint8Array>;
 }
 export interface NfesResource {
+  /** `POST /v1/nfe-issuances/{issuanceId}/cancellation` · `cancelNfeIssuance` · retry idempotent */
+  readonly cancelIssuance: (
+    issuanceId: string,
+    params: Params<"cancelNfeIssuance">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"cancelNfeIssuance">>;
+  /** `POST /v1/nfe-issuances/{issuanceId}/voiding` · `voidNfeIssuance` · retry idempotent */
+  readonly voidIssuance: (
+    issuanceId: string,
+    params: Params<"voidNfeIssuance">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"voidNfeIssuance">>;
   /** `POST /v1/nfe-issuances` · `createNfeIssuance` · retry idempotent */
   readonly createIssuance: (
     params: Params<"createNfeIssuance">,
@@ -622,6 +634,20 @@ export const resourceOperations = {
     },
   },
   nfes: {
+    cancelIssuance: {
+      operation: "cancelNfeIssuance",
+      path: ["issuanceId"],
+      query: [],
+      params: true,
+      transfer: false,
+    },
+    voidIssuance: {
+      operation: "voidNfeIssuance",
+      path: ["issuanceId"],
+      query: [],
+      params: true,
+      transfer: false,
+    },
     createIssuance: {
       operation: "createNfeIssuance",
       path: [],

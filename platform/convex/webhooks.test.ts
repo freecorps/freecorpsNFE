@@ -65,6 +65,7 @@ async function fixture(database?: ReturnType<typeof testDatabase>) {
         "documents:issue",
         "documents:cancel",
         "nfe:issue",
+        "nfe:cancel",
       ],
     });
     const grant = (await ctx.db
@@ -81,6 +82,7 @@ async function fixture(database?: ReturnType<typeof testDatabase>) {
         "documents:issue",
         "documents:cancel",
         "nfe:issue",
+        "nfe:cancel",
       ],
     });
   });

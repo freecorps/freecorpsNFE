@@ -195,6 +195,26 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
     add: ["NFE_ISSUANCE_PRODUCTION_UNAVAILABLE", "INVALID_CURSOR", "INVALID_PAGINATION"],
   },
   getNfeIssuance: { add: ["NFE_ISSUANCE_PRODUCTION_UNAVAILABLE"] },
+  cancelNfeIssuance: {
+    add: [
+      "NFE_ISSUANCE_PRODUCTION_UNAVAILABLE",
+      "NFE_JUSTIFICATION_INVALID",
+      "NFE_ISSUANCE_NOT_CANCELLABLE",
+      "NFE_CANCEL_DEADLINE_EXPIRED",
+      "NFE_ISSUANCE_TRANSPORT_CHANGED",
+      "IDEMPOTENCY_CONFLICT",
+    ],
+  },
+  voidNfeIssuance: {
+    add: [
+      "NFE_ISSUANCE_PRODUCTION_UNAVAILABLE",
+      "NFE_JUSTIFICATION_INVALID",
+      "NFE_VOIDING_NUMBER_NOT_VOIDABLE",
+      "NFE_VOIDING_NUMBER_PENDING",
+      "NFE_ISSUANCE_TRANSPORT_CHANGED",
+      "IDEMPOTENCY_CONFLICT",
+    ],
+  },
   listWebhookEndpoints: custody,
   getWebhookEndpoint: {},
   createWebhookEndpoint: webhookWrite("IDEMPOTENCY_CONFLICT", "ENDPOINT_CHANGED", "ENDPOINT_LIMIT"),
@@ -237,6 +257,12 @@ export const undeclaredErrors: Partial<Record<PublicErrorCode, string>> = {
   INVALID_QUERY:
     "A validação estrita do contrato recusa antes, com INVALID_REQUEST, a consulta que o domínio recusaria com INVALID_QUERY.",
   ALREADY_ACCEPTED: "Só o cancelamento de arquivo do painel responde esse código.",
+  NFE_VOIDING_INVALID: "Só a faixa de números da NF-e, pedida no painel, responde esse código.",
+  NFE_VOIDING_NUMBER_UNKNOWN:
+    "Só a faixa de números da NF-e, pedida no painel, responde esse código; a REST inutiliza o número de uma emissão que ela lê.",
+  NFE_VOIDING_RANGE_MIXED: "Só a faixa de números da NF-e, pedida no painel, responde esse código.",
+  NFE_VOIDING_RANGE_TOO_LARGE:
+    "Só a faixa de números da NF-e, pedida no painel, responde esse código.",
 };
 
 /**

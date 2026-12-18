@@ -456,6 +456,7 @@ export const plainText = new Set([
   "issRate",
   "issueDate",
   "issuerEmail",
+  "justification",
   "key",
   "kind",
   "label",

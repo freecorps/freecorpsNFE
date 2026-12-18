@@ -93,6 +93,10 @@ it("names the resource and the subscription scope of every published event", () 
     "nfe_issuance.authorized": ["nfe_issuance", "nfe:issue"],
     "nfe_issuance.rejected": ["nfe_issuance", "nfe:issue"],
     "nfe_issuance.denied": ["nfe_issuance", "nfe:issue"],
+    "nfe_issuance.cancelled": ["nfe_issuance", "nfe:cancel"],
+    "nfe_issuance.cancellation_rejected": ["nfe_issuance", "nfe:cancel"],
+    "nfe_issuance.voided": ["nfe_issuance", "nfe:cancel"],
+    "nfe_issuance.voiding_rejected": ["nfe_issuance", "nfe:cancel"],
   };
   expect(
     Object.fromEntries(

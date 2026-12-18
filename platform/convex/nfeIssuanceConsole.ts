@@ -1,6 +1,8 @@
 import { v } from "convex/values";
-import { mutation, query } from "./_generated/server";
+import type { Id } from "./_generated/dataModel";
+import { mutation, query, type MutationCtx } from "./_generated/server";
 import { companyAudit, requireCompany } from "./lib/companyAccess";
+import { nfeVoidingView } from "./lib/nfeEventCore";
 import { canonicalSeries, nfeProfileOf, normalizeNfeProfile } from "./lib/nfeIssuanceCore";
 import {
   MAX_NFE_NUMBER,
@@ -9,15 +11,20 @@ import {
   nfeProfileFields,
   nfeProfileView,
   nfeSequenceView,
+  nfeVoidingView as nfeVoidingViewValidator,
 } from "./lib/nfeIssuanceValues";
-import { deny } from "./lib/organizationAccess";
+import { deny, requireMembership } from "./lib/organizationAccess";
+import { ensureConsoleProject } from "./lib/projectAccess";
+import { requestNfeCancellation, requestNfeVoiding } from "./nfeEvents";
 import { getNfeIssuance, listNfeIssuancePage } from "./nfeIssuance";
 
 /**
  * Console of the NF-e 55 issuance (ADR 0016, slice 3): the company's NF-e profile, its sandbox
  * numbering and the issuances of every project. Reading needs access to the company; the profile
  * and the first number, owner or admin (ADR 0016, §8). Issuing stays with the REST and the SDK in
- * this delivery; production has no NF-e issuance and is refused by the helpers.
+ * this delivery; production has no NF-e issuance and is refused by the helpers. Cancelling and
+ * voiding one number (#595): owner, admin or operator; voiding a range, owner or admin. The
+ * console generates the idempotency key per submit attempt.
  */
 
 const scope = { organizationId: v.id("organizations"), companyId: v.id("companies") };
@@ -199,4 +206,76 @@ export const detail = query({
   returns: nfeIssuanceView,
   handler: (ctx, { organizationId, companyId, issuanceId }) =>
     getNfeIssuance(ctx, { organizationId, companyId, environment: "sandbox" }, issuanceId),
+});
+
+/** The console's requests run under the organization's console project, in the sandbox. */
+async function consoleScope(
+  ctx: MutationCtx,
+  scope: { organizationId: Id<"organizations">; companyId: Id<"companies"> },
+) {
+  const { membership } = await requireMembership(ctx, scope.organizationId);
+  return {
+    ...scope,
+    projectId: await ensureConsoleProject(ctx, membership),
+    environment: "sandbox" as const,
+  };
+}
+
+/** Cancellation (110111) of an authorized issuance of any project of the company. */
+export const cancel = mutation({
+  args: { ...scope, idempotencyKey: v.string(), issuanceId: v.string(), justification: v.string() },
+  returns: v.object({ reused: v.boolean(), issuanceId: v.id("nfeIssuances") }),
+  handler: async (ctx, { idempotencyKey, issuanceId, justification, ...where }) => {
+    const result = await requestNfeCancellation(
+      ctx,
+      await consoleScope(ctx, where),
+      idempotencyKey,
+      {
+        issuanceId,
+        justification,
+      },
+    );
+    return { reused: result.reused, issuanceId: result.issuance.id };
+  },
+});
+
+/** Voiding of one rejected issuance's number (`issuanceId`) or of a range of rejected numbers. */
+export const voidNumbers = mutation({
+  args: {
+    ...scope,
+    idempotencyKey: v.string(),
+    justification: v.string(),
+    target: v.union(
+      v.object({ issuanceId: v.string() }),
+      v.object({ series: v.string(), first: v.number(), last: v.number() }),
+    ),
+  },
+  returns: v.object({ reused: v.boolean(), voidingId: v.id("nfeVoidings") }),
+  handler: async (ctx, { idempotencyKey, justification, target, ...where }) => {
+    const result = await requestNfeVoiding(ctx, await consoleScope(ctx, where), idempotencyKey, {
+      ...target,
+      justification,
+    });
+    return { reused: result.reused, voidingId: result.voidingId };
+  },
+});
+
+/** The company's voidings in the sandbox, newest first, with their range and preserved XML. */
+export const voidings = query({
+  args: scope,
+  returns: v.array(nfeVoidingViewValidator),
+  handler: async (ctx, { organizationId, companyId }) => {
+    await requireCompany(ctx, organizationId, companyId);
+    const rows = await ctx.db
+      .query("nfeVoidings")
+      .withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
+        q
+          .eq("organizationId", organizationId)
+          .eq("companyId", companyId)
+          .eq("environment", "sandbox"),
+      )
+      .order("desc")
+      .take(50);
+    return Promise.all(rows.map((row) => nfeVoidingView(ctx, row)));
+  },
 });

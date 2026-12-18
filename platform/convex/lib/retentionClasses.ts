@@ -138,6 +138,8 @@ export const retentionClass = {
   issuanceSimulations: "fiscal",
   nfeSequences: "fiscal",
   nfeIssuances: "fiscal",
+  nfeCancellations: "fiscal",
+  nfeVoidings: "fiscal",
   nfeIssuanceArtifacts: "fiscal",
   nfeIssuanceEvents: "fiscal",
   nfeIssuanceSimulations: "fiscal",

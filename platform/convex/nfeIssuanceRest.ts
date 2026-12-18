@@ -26,6 +26,7 @@ import { deny } from "./lib/organizationAccess";
 import { servedOriginal } from "./lib/originalStore";
 import { denyIdempotencyKey } from "./lib/publicErrors";
 import { listNfeIssuancePage, requestNfeIssuance } from "./nfeIssuance";
+import { requestNfeCancellation, requestNfeVoiding } from "./nfeEvents";
 
 /**
  * Public REST of the NF-e 55 issuance (ADR 0016): `/v1/nfe-issuances`. The API key gives the
@@ -72,6 +73,47 @@ export const issue = internalMutation({
       args.keyHash,
     );
     return JSON.stringify({ reused: result.reused, issuance: publicIssuance(result.issuance) });
+  },
+});
+
+/** Cancellation (110111) of an authorized issuance of the key's project, under `nfe:cancel`. */
+export const cancel = internalMutation({
+  args: { ...keyFields, key: v.string(), issuanceId: v.string(), justification: v.string() },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const scope = await keyScope(ctx, args);
+    const result = await requestNfeCancellation(
+      ctx,
+      scope,
+      idempotencyKey(args.key),
+      { issuanceId: args.issuanceId, justification: args.justification },
+      args.keyHash,
+    );
+    return JSON.stringify({ reused: result.reused, issuance: publicIssuance(result.issuance) });
+  },
+});
+
+/**
+ * Voiding of the number of one rejected issuance of the key's project, under `nfe:cancel`. The
+ * answer is the issuance: the voiding's range and justification are the console's.
+ */
+export const voidNumber = internalMutation({
+  args: { ...keyFields, key: v.string(), issuanceId: v.string(), justification: v.string() },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const scope = await keyScope(ctx, args);
+    const result = await requestNfeVoiding(
+      ctx,
+      scope,
+      idempotencyKey(args.key),
+      { issuanceId: args.issuanceId, justification: args.justification },
+      args.keyHash,
+    );
+    const issuance = await scopedNfeIssuance(ctx, scope, result.issuanceIds[0] ?? args.issuanceId);
+    return JSON.stringify({
+      reused: result.reused,
+      issuance: publicIssuance(await nfeIssuanceView(ctx, issuance)),
+    });
   },
 });
 
@@ -166,6 +208,31 @@ export const route = jsonRoute(
   async ({ ctx, request, url, requestId, route, ...input }) => {
     if (request.url.length > 8192) return deny("INVALID_REQUEST", { reason: "URL_TOO_LONG" });
     const base = { keyHash: input.keyHash, environment: input.environment };
+
+    if (
+      request.method === "POST" &&
+      (route?.name === "cancelNfeIssuance" || route?.name === "voidNfeIssuance")
+    ) {
+      if (url.search) return deny("NOT_FOUND");
+      const { companyId, justification } = route.value.body as {
+        companyId: string;
+        justification: string;
+      };
+      const issuanceId = (route.value.path as { issuanceId: string }).issuanceId;
+      const args = {
+        ...base,
+        company: companyId,
+        key: input.idempotencyKey,
+        issuanceId,
+        justification,
+      };
+      const data = JSON.parse(
+        route.name === "cancelNfeIssuance"
+          ? await ctx.runMutation(internal.nfeIssuanceRest.cancel, args)
+          : await ctx.runMutation(internal.nfeIssuanceRest.voidNumber, args),
+      ) as unknown;
+      return { data, status: 202 };
+    }
 
     if (request.method === "POST") {
       if (route?.name !== "createNfeIssuance")

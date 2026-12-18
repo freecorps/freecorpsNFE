@@ -199,6 +199,10 @@ const unreachedFromA: Record<string, string> = {
     "exige o snapshot completo da emissão; issuanceConsole.test.ts, 'isola organizações e empresas'",
   "issuanceConsole:resubmission":
     "exige o snapshot completo da emissão; issuanceConsole.test.ts, 'isola organizações e empresas'",
+  "nfeIssuanceConsole:cancel":
+    "exige emissão de NF-e autorizada; nfeEvents.test.ts, 'escopo, papel, membership, chave revogada, outra organização e produção'",
+  "nfeIssuanceConsole:voidNumbers":
+    "exige emissão de NF-e rejeitada; nfeEvents.test.ts, 'escopo, papel, membership, chave revogada, outra organização e produção'",
 };
 
 // Funções cuja resposta ao owner de A, com os ids de A, não traz id nem texto de A. Flags,

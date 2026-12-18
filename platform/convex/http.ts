@@ -61,6 +61,7 @@ http.route({ path: "/v1/issuance-readiness", method: "GET", handler: issuanceRou
 http.route({ path: "/v1/nfe-issuances", method: "POST", handler: nfeIssuanceRoute });
 http.route({ path: "/v1/nfe-issuances", method: "GET", handler: nfeIssuanceRoute });
 http.route({ pathPrefix: "/v1/nfe-issuances/", method: "GET", handler: nfeIssuanceRoute });
+http.route({ pathPrefix: "/v1/nfe-issuances/", method: "POST", handler: nfeIssuanceRoute });
 http.route({ path: "/v1/imports", method: "POST", handler: importRoute });
 http.route({ pathPrefix: "/v1/imports/", method: "POST", handler: importRoute });
 http.route({ pathPrefix: "/v1/imports/", method: "GET", handler: importRoute });

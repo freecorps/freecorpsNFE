@@ -4,6 +4,7 @@ import { archiveOriginFields } from "./coldArchiveSchema";
 import { environment } from "./projectValues";
 import {
   nfeArtifactKind,
+  nfeEventState,
   nfeIssuanceEventKind,
   nfeIssuanceState,
   nfeProfileFields,
@@ -96,6 +97,10 @@ export const nfeIssuanceTables = {
     documentArtifactId: v.optional(v.id("documentArtifacts")),
     code: v.optional(v.string()),
     rejections: v.optional(v.array(rejectionItem)),
+    /** The latest cancellation request (#595); every attempt stays in `nfeCancellations`. */
+    cancellationId: v.optional(v.id("nfeCancellations")),
+    /** The voiding that holds this rejected number, pending or homologated (#595). */
+    voidingId: v.optional(v.id("nfeVoidings")),
     version: v.number(),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -120,11 +125,83 @@ export const nfeIssuanceTables = {
       "createdAt",
     ])
     .index("by_organizationId_and_environment", ["organizationId", "environment"]),
-  /** Preserved XML of the issuance: the signed NFe and, for a denial, the denied `nfeProc`. */
+  /**
+   * Cancellation (event 110111) of an authorized NF-e, one row per request (#595). `sequence` is
+   * the event's `nSeqEvento`: 1 for the first request, +1 after each rejection.
+   */
+  nfeCancellations: defineTable({
+    ...archiveOriginFields,
+    ...scope,
+    nfeIssuanceId: v.id("nfeIssuances"),
+    operationId: v.id("operations"),
+    sequence: v.number(),
+    justification: v.string(),
+    /** `dhEvento`, frozen at acceptance in Brasília. */
+    requestedAt: v.string(),
+    state: nfeEventState,
+    /** Times the stored event may have reached the authority. */
+    submissions: v.number(),
+    /** `DigestValue` of the stored signed event, which a consulted registration must repeat. */
+    digest: v.optional(v.string()),
+    protocol: v.optional(nfeProtocolFields),
+    /** The registered `procEventoNFe`, kept among the documents' originals (`issued-xml`). */
+    documentArtifactId: v.optional(v.id("documentArtifacts")),
+    recoveredByConsult: v.optional(v.boolean()),
+    code: v.optional(v.string()),
+    rejections: v.optional(v.array(rejectionItem)),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_operationId", ["operationId"])
+    .index("by_nfeIssuanceId", ["nfeIssuanceId"])
+    .index("by_organizationId", ["organizationId"])
+    .index("by_organizationId_and_environment", ["organizationId", "environment"]),
+  /**
+   * Voiding (inutilização) of a range of rejected numbers of one series (#595). Each covered
+   * issuance points here through `voidingId` while the request is pending or after it was
+   * homologated; a rejected voiding frees them.
+   */
+  nfeVoidings: defineTable({
+    ...archiveOriginFields,
+    ...scope,
+    operationId: v.id("operations"),
+    series: v.string(),
+    first: v.number(),
+    last: v.number(),
+    /** `ano` of the request, two digits of the year in Brasília at acceptance. */
+    year: v.string(),
+    justification: v.string(),
+    state: nfeEventState,
+    submissions: v.number(),
+    /** The stored request's `Id`, the same in every resend. */
+    rangeId: v.optional(v.string()),
+    protocol: v.optional(nfeProtocolFields),
+    /** The protocol came with 563: the same range was already voided by an earlier send. */
+    duplicate: v.optional(v.boolean()),
+    code: v.optional(v.string()),
+    rejections: v.optional(v.array(rejectionItem)),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_operationId", ["operationId"])
+    .index("by_organizationId_and_companyId_and_environment_and_createdAt", [
+      "organizationId",
+      "companyId",
+      "environment",
+      "createdAt",
+    ])
+    .index("by_organizationId", ["organizationId"])
+    .index("by_organizationId_and_environment", ["organizationId", "environment"]),
+  /**
+   * Preserved XML of the issuance: the signed NFe, the denied `nfeProc`, the signed cancellation
+   * events and the voiding's request and `ProcInutNFe` (on the lowest issuance of its range).
+   */
   nfeIssuanceArtifacts: defineTable({
     ...archiveOriginFields,
     organizationId: v.id("organizations"),
     nfeIssuanceId: v.id("nfeIssuances"),
+    cancellationId: v.optional(v.id("nfeCancellations")),
+    voidingId: v.optional(v.id("nfeVoidings")),
     kind: nfeArtifactKind,
     storageId: v.id("_storage"),
     sha256: v.string(),
@@ -132,6 +209,7 @@ export const nfeIssuanceTables = {
     createdAt: v.number(),
   })
     .index("by_nfeIssuanceId_and_kind", ["nfeIssuanceId", "kind"])
+    .index("by_voidingId", ["voidingId"])
     .index("by_storageId", ["storageId"])
     .index("by_organizationId", ["organizationId"]),
   /** Append-only history of the issuance. */
@@ -146,7 +224,10 @@ export const nfeIssuanceTables = {
   })
     .index("by_nfeIssuanceId", ["nfeIssuanceId"])
     .index("by_organizationId", ["organizationId"]),
-  /** State of the synthetic authority of the simulated sandbox, per access key. */
+  /**
+   * State of the synthetic authority of the simulated sandbox, per access key; for a cancellation
+   * event or a voiding, `accessKey` holds the event's or the range's `Id` instead.
+   */
   nfeIssuanceSimulations: defineTable({
     ...archiveOriginFields,
     organizationId: v.id("organizations"),

@@ -60,13 +60,19 @@ CNPJ, XML, motivo fiscal livre ou informações de outro titular.
 
 Eventos da [emissão NF-e](NFE-ISSUANCE.md#emissão-no-sandbox), com recurso
 `nfe_issuance` (consulte `GET /v1/nfe-issuances/{id}`), restritos ao projeto
-que pediu a emissão e com chave lógica por emissão e tipo:
+que pediu a emissão e com chave lógica por emissão e tipo; os de
+cancelamento e inutilização rejeitados, por pedido, porque cada pedido pode
+ser rejeitado uma vez:
 
-| Evento                    | Momento de criação                                                               | Assinatura exige |
-| ------------------------- | -------------------------------------------------------------------------------- | ---------------- |
-| `nfe_issuance.authorized` | Checkpoint que grava a emissão como `authorized`, com o `nfeProc` preservado     | `nfe:issue`      |
-| `nfe_issuance.rejected`   | Rejeição definitiva gravada (`rejected`), do autorizador ou local após a reserva | `nfe:issue`      |
-| `nfe_issuance.denied`     | Checkpoint que grava a denegação (`denied`), com o `nfeProc` denegado            | `nfe:issue`      |
+| Evento                               | Momento de criação                                                                                          | Assinatura exige |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ---------------- |
+| `nfe_issuance.authorized`            | Checkpoint que grava a emissão como `authorized`, com o `nfeProc` preservado                                | `nfe:issue`      |
+| `nfe_issuance.rejected`              | Rejeição definitiva gravada (`rejected`), do autorizador ou local após a reserva                            | `nfe:issue`      |
+| `nfe_issuance.denied`                | Checkpoint que grava a denegação (`denied`), com o `nfeProc` denegado                                       | `nfe:issue`      |
+| `nfe_issuance.cancelled`             | Checkpoint que grava a emissão como `cancelled`, com o `procEventoNFe` preservado                           | `nfe:cancel`     |
+| `nfe_issuance.cancellation_rejected` | Rejeição gravada de um pedido de cancelamento; a emissão continua `authorized`                              | `nfe:cancel`     |
+| `nfe_issuance.voided`                | Checkpoint que grava a emissão como `voided`, com o `ProcInutNFe` preservado                                | `nfe:cancel`     |
+| `nfe_issuance.voiding_rejected`      | Rejeição gravada de uma inutilização; a emissão continua `rejected` e o número fica livre para outro pedido | `nfe:cancel`     |
 
 `connection.release_withdrawn` (contrato 6.0.0, #422) é o último evento de
 uma captura em `production` no site: sai quando a liberação fiscal da empresa

@@ -16822,6 +16822,722 @@
         }
       }
     },
+    "/v1/nfe-issuances/{issuanceId}/cancellation": {
+      "post": {
+        "operationId": "cancelNfeIssuance",
+        "summary": "Cancelar NF-e",
+        "description": "Pede o cancelamento (evento 110111) de uma NF-e autorizada, com a justificativa de 15 a 255 caracteres, até 24 horas depois da autorização. Exige `Idempotency-Key` e o escopo `nfe:cancel`, e responde 202 com a emissão e o pedido em `cancellations`, em `processing`. A emissão só vira `cancelled` com o protocolo do evento; uma rejeição deixa a nota `authorized` e um novo pedido pode seguir. O desfecho chega por `getNfeIssuance` ou pelos webhooks `nfe_issuance.cancelled` e `nfe_issuance.cancellation_rejected`. No sandbox, a justificativa aceita os marcadores do autorizador simulado.",
+        "tags": ["Emissão NF-e"],
+        "parameters": [
+          {
+            "name": "X-Environment",
+            "in": "header",
+            "description": "Ambiente da chave: `sandbox` ou `production`. Ausente, desconhecido ou diferente do ambiente da chave, responde `ENVIRONMENT_DENIED`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["sandbox", "production"]
+            },
+            "example": "sandbox"
+          },
+          {
+            "name": "issuanceId",
+            "in": "path",
+            "description": "ID da emissão NFS-e, devolvido por `createIssuance`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "example": "jn92p4q8r1s5t9u3v7w0x4y8z2a6b0c3"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave escolhida pelo seu sistema para esta escrita. Repetida com o mesmo pedido, devolve o resultado já aceito, sem novo efeito; guarde-a para repetir depois de um timeout.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,128}$"
+            },
+            "example": "pedido-2026-12-10-0001"
+          }
+        ],
+        "x-scope": "nfe:cancel",
+        "x-retry-policy": "idempotent",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "companyId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "ID da empresa. Precisa estar entre as empresas concedidas à chave; fora delas, a resposta é `NOT_FOUND`."
+                  },
+                  "justification": {
+                    "type": "string",
+                    "maxLength": 1024,
+                    "description": "Justificativa do cancelamento (xJust), de 15 a 255 caracteres."
+                  }
+                },
+                "required": ["companyId", "justification"],
+                "additionalProperties": false
+              },
+              "example": {
+                "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                "justification": "Pedido cancelado pelo comprador."
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Sucesso",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/cancelNfeIssuanceResponse"
+                },
+                "example": {
+                  "data": {
+                    "reused": false,
+                    "issuance": {
+                      "id": "jn92p4q8r1s5t9u3v7w0x4y8z2a6b0c3",
+                      "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1",
+                      "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                      "environment": "sandbox",
+                      "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                      "operationState": "succeeded",
+                      "state": "authorized",
+                      "transport": "simulated",
+                      "series": "1",
+                      "number": 1234,
+                      "issuedAt": "2026-12-10T09:00:00-03:00",
+                      "recipient": {
+                        "cnpj": "11444777000161",
+                        "name": "DESTINATARIO EXEMPLO S/A"
+                      },
+                      "invoiceAmount": "100.00",
+                      "accessKey": "35261211222333000181550010000012341123456784",
+                      "protocol": {
+                        "status": "100",
+                        "number": "935261211222333",
+                        "receivedAt": "2026-12-10T09:00:03-03:00",
+                        "reason": "Autorizado o uso da NF-e"
+                      },
+                      "recoveredByConsult": false,
+                      "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
+                      "code": null,
+                      "rejections": [],
+                      "cancellations": [
+                        {
+                          "id": "jw17h9k3m5n7p1q4r6s8t0v2x4y6z8a1",
+                          "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                          "sequence": 1,
+                          "state": "processing",
+                          "justification": "Pedido cancelado pelo comprador.",
+                          "requestedAt": "2026-12-10T10:00:00-03:00",
+                          "protocol": null,
+                          "recoveredByConsult": false,
+                          "code": null,
+                          "rejections": [],
+                          "createdAt": 1796904060000,
+                          "updatedAt": 1796904060000
+                        }
+                      ],
+                      "voiding": null,
+                      "artifacts": [
+                        {
+                          "id": "jt93d5e9f2g6h0i4j8k1l5m9n3o7p0q4",
+                          "kind": "nfe",
+                          "cancellationId": null,
+                          "sha256": "0dd1ea5c6d3474a8ec11b7e88f4ae61ae0efb253a3800e55ab920aea735cb83d",
+                          "size": 8704,
+                          "createdAt": 1796904001000
+                        },
+                        {
+                          "id": "ja77r4t8y1u5i9o3p6a0s4d7f1g5h8j2",
+                          "kind": "nfe-proc",
+                          "cancellationId": null,
+                          "sha256": "500e9d8a5c2e8c1197b375520d942911af2fb62d70fdbe7683709ff7a77f5a49",
+                          "size": 9344,
+                          "createdAt": 1796904003000
+                        }
+                      ],
+                      "version": 5,
+                      "createdAt": 1796904000000,
+                      "updatedAt": 1796904060000
+                    }
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Pedido inválido; `error.reason` e `error.field` dizem a causa e o campo. Códigos: `INVALID_REQUEST`, `NFE_JUSTIFICATION_INVALID`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chave ausente, inválida, revogada ou expirada. Códigos: `INVALID_API_KEY`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A chave, o plano ou o ambiente não permitem a operação. Códigos: `SCOPE_DENIED`, `ENVIRONMENT_DENIED`, `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `NFE_ISSUANCE_NOT_CANCELLABLE`, `NFE_CANCEL_DEADLINE_EXPIRED`, `NFE_ISSUANCE_TRANSPORT_CHANGED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições ou cota do plano atingidos; `error.retryable` diz se vale repetir. Códigos: `RATE_LIMITED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Segundos até a próxima tentativa, nos limites de requisições por chave, por organização e de tickets. A cota do plano e os limites de uma ação não o enviam."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Indisponibilidade temporária; repita com espera crescente. Códigos: `UNAVAILABLE`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Outro status de erro, como 405 `METHOD_NOT_ALLOWED` de um método que a API não encaminha; o corpo segue o mesmo schema `Error`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/nfe-issuances/{issuanceId}/voiding": {
+      "post": {
+        "operationId": "voidNfeIssuance",
+        "summary": "Inutilizar número de NF-e rejeitada",
+        "description": "Pede a inutilização do número de uma emissão `rejected`, com a justificativa de 15 a 255 caracteres. Só números que a plataforma sabe não autorizados: denegada, autorizada, em processamento ou já em outra inutilização responde erro. Exige `Idempotency-Key` e o escopo `nfe:cancel`, e responde 202 com a emissão e `voiding` em `processing`. A emissão só vira `voided` com o protocolo da inutilização; uma rejeição libera o número para outro pedido. O desfecho chega por `getNfeIssuance` ou pelos webhooks `nfe_issuance.voided` e `nfe_issuance.voiding_rejected`. Faixas de vários números são pedidas no painel, por Proprietário ou Administrador.",
+        "tags": ["Emissão NF-e"],
+        "parameters": [
+          {
+            "name": "X-Environment",
+            "in": "header",
+            "description": "Ambiente da chave: `sandbox` ou `production`. Ausente, desconhecido ou diferente do ambiente da chave, responde `ENVIRONMENT_DENIED`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["sandbox", "production"]
+            },
+            "example": "sandbox"
+          },
+          {
+            "name": "issuanceId",
+            "in": "path",
+            "description": "ID da emissão NFS-e, devolvido por `createIssuance`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "example": "jn92p4q8r1s5t9u3v7w0x4y8z2a6b0c3"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Chave escolhida pelo seu sistema para esta escrita. Repetida com o mesmo pedido, devolve o resultado já aceito, sem novo efeito; guarde-a para repetir depois de um timeout.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[\\x21-\\x7e]{1,128}$"
+            },
+            "example": "pedido-2026-12-10-0001"
+          }
+        ],
+        "x-scope": "nfe:cancel",
+        "x-retry-policy": "idempotent",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "companyId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "ID da empresa. Precisa estar entre as empresas concedidas à chave; fora delas, a resposta é `NOT_FOUND`."
+                  },
+                  "justification": {
+                    "type": "string",
+                    "maxLength": 1024,
+                    "description": "Justificativa da inutilização (xJust), de 15 a 255 caracteres."
+                  }
+                },
+                "required": ["companyId", "justification"],
+                "additionalProperties": false
+              },
+              "example": {
+                "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                "justification": "Numero rejeitado pelo autorizador."
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Sucesso",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/voidNfeIssuanceResponse"
+                },
+                "example": {
+                  "data": {
+                    "reused": false,
+                    "issuance": {
+                      "id": "jn92p4q8r1s5t9u3v7w0x4y8z2a6b0c3",
+                      "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1",
+                      "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                      "environment": "sandbox",
+                      "operationId": "jo76k3l7z0x4c8v2b5n9m3q6w0e4r7t1",
+                      "operationState": "succeeded",
+                      "state": "rejected",
+                      "transport": "simulated",
+                      "series": "1",
+                      "number": 1234,
+                      "issuedAt": "2026-12-10T09:00:00-03:00",
+                      "recipient": {
+                        "cnpj": "11444777000161",
+                        "name": "DESTINATARIO EXEMPLO S/A"
+                      },
+                      "invoiceAmount": "100.00",
+                      "accessKey": null,
+                      "protocol": null,
+                      "recoveredByConsult": false,
+                      "documentId": null,
+                      "code": "NFE_AUTHORITY_REJECTED",
+                      "rejections": [
+                        {
+                          "code": "SIM100",
+                          "message": "Rejeição simulada pelo sandbox."
+                        }
+                      ],
+                      "cancellations": [],
+                      "voiding": {
+                        "state": "processing",
+                        "protocol": null,
+                        "code": null
+                      },
+                      "artifacts": [],
+                      "version": 4,
+                      "createdAt": 1796904000000,
+                      "updatedAt": 1796904003000
+                    }
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Pedido inválido; `error.reason` e `error.field` dizem a causa e o campo. Códigos: `INVALID_REQUEST`, `NFE_JUSTIFICATION_INVALID`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chave ausente, inválida, revogada ou expirada. Códigos: `INVALID_API_KEY`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A chave, o plano ou o ambiente não permitem a operação. Códigos: `SCOPE_DENIED`, `ENVIRONMENT_DENIED`, `NFE_ISSUANCE_PRODUCTION_UNAVAILABLE`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `NFE_ISSUANCE_TRANSPORT_CHANGED`, `NFE_VOIDING_NUMBER_NOT_VOIDABLE`, `NFE_VOIDING_NUMBER_PENDING`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições ou cota do plano atingidos; `error.retryable` diz se vale repetir. Códigos: `RATE_LIMITED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Segundos até a próxima tentativa, nos limites de requisições por chave, por organização e de tickets. A cota do plano e os limites de uma ação não o enviam."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Indisponibilidade temporária; repita com espera crescente. Códigos: `UNAVAILABLE`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Outro status de erro, como 405 `METHOD_NOT_ALLOWED` de um método que a API não encaminha; o corpo segue o mesmo schema `Error`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/issuances/{issuanceId}/cancellation": {
       "post": {
         "operationId": "cancelIssuance",
@@ -17836,6 +18552,8 @@
                       "documentId": null,
                       "code": null,
                       "rejections": [],
+                      "cancellations": [],
+                      "voiding": null,
                       "artifacts": [],
                       "version": 1,
                       "createdAt": 1796904000000,
@@ -18165,10 +18883,13 @@
                         "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
                         "code": null,
                         "rejections": [],
+                        "cancellations": [],
+                        "voiding": null,
                         "artifacts": [
                           {
                             "id": "jt93d5e9f2g6h0i4j8k1l5m9n3o7p0q4",
                             "kind": "nfe",
+                            "cancellationId": null,
                             "sha256": "0dd1ea5c6d3474a8ec11b7e88f4ae61ae0efb253a3800e55ab920aea735cb83d",
                             "size": 8704,
                             "createdAt": 1796904001000
@@ -18176,6 +18897,7 @@
                           {
                             "id": "ja77r4t8y1u5i9o3p6a0s4d7f1g5h8j2",
                             "kind": "nfe-proc",
+                            "cancellationId": null,
                             "sha256": "500e9d8a5c2e8c1197b375520d942911af2fb62d70fdbe7683709ff7a77f5a49",
                             "size": 9344,
                             "createdAt": 1796904003000
@@ -18490,10 +19212,13 @@
                     "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
                     "code": null,
                     "rejections": [],
+                    "cancellations": [],
+                    "voiding": null,
                     "artifacts": [
                       {
                         "id": "jt93d5e9f2g6h0i4j8k1l5m9n3o7p0q4",
                         "kind": "nfe",
+                        "cancellationId": null,
                         "sha256": "0dd1ea5c6d3474a8ec11b7e88f4ae61ae0efb253a3800e55ab920aea735cb83d",
                         "size": 8704,
                         "createdAt": 1796904001000
@@ -18501,6 +19226,7 @@
                       {
                         "id": "ja77r4t8y1u5i9o3p6a0s4d7f1g5h8j2",
                         "kind": "nfe-proc",
+                        "cancellationId": null,
                         "sha256": "500e9d8a5c2e8c1197b375520d942911af2fb62d70fdbe7683709ff7a77f5a49",
                         "size": 9344,
                         "createdAt": 1796904003000
@@ -19025,7 +19751,11 @@
                         "issuance.cancellation_rejected",
                         "nfe_issuance.authorized",
                         "nfe_issuance.rejected",
-                        "nfe_issuance.denied"
+                        "nfe_issuance.denied",
+                        "nfe_issuance.cancelled",
+                        "nfe_issuance.cancellation_rejected",
+                        "nfe_issuance.voided",
+                        "nfe_issuance.voiding_rejected"
                       ]
                     },
                     "description": "Eventos que o destino assina."
@@ -19647,7 +20377,11 @@
                         "issuance.cancellation_rejected",
                         "nfe_issuance.authorized",
                         "nfe_issuance.rejected",
-                        "nfe_issuance.denied"
+                        "nfe_issuance.denied",
+                        "nfe_issuance.cancelled",
+                        "nfe_issuance.cancellation_rejected",
+                        "nfe_issuance.voided",
+                        "nfe_issuance.voiding_rejected"
                       ]
                     },
                     "description": "Eventos que o destino assina."
@@ -21618,7 +22352,11 @@
                       "issuance.cancellation_rejected",
                       "nfe_issuance.authorized",
                       "nfe_issuance.rejected",
-                      "nfe_issuance.denied"
+                      "nfe_issuance.denied",
+                      "nfe_issuance.cancelled",
+                      "nfe_issuance.cancellation_rejected",
+                      "nfe_issuance.voided",
+                      "nfe_issuance.voiding_rejected"
                     ],
                     "limits": {
                       "importFiles": 20,
@@ -21887,6 +22625,16 @@
                   "NFE_ISSUE_TAX_AMOUNT_MISMATCH",
                   "NFE_ISSUE_TOTAL_MISMATCH",
                   "NFE_ISSUE_PAYMENT_MISMATCH",
+                  "NFE_JUSTIFICATION_INVALID",
+                  "NFE_ISSUANCE_NOT_CANCELLABLE",
+                  "NFE_CANCEL_DEADLINE_EXPIRED",
+                  "NFE_ISSUANCE_TRANSPORT_CHANGED",
+                  "NFE_VOIDING_INVALID",
+                  "NFE_VOIDING_RANGE_TOO_LARGE",
+                  "NFE_VOIDING_NUMBER_UNKNOWN",
+                  "NFE_VOIDING_NUMBER_NOT_VOIDABLE",
+                  "NFE_VOIDING_NUMBER_PENDING",
+                  "NFE_VOIDING_RANGE_MIXED",
                   "METHOD_NOT_ALLOWED",
                   "UNAVAILABLE"
                 ]
@@ -40500,6 +41248,994 @@
         "required": ["data", "requestId"],
         "additionalProperties": false
       },
+      "cancelNfeIssuanceRequest": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "object",
+            "properties": {
+              "issuanceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": ["issuanceId"],
+            "additionalProperties": false
+          },
+          "query": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "body": {
+            "type": "object",
+            "properties": {
+              "companyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "ID da empresa. Precisa estar entre as empresas concedidas à chave; fora delas, a resposta é `NOT_FOUND`."
+              },
+              "justification": {
+                "type": "string",
+                "maxLength": 1024,
+                "description": "Justificativa do cancelamento (xJust), de 15 a 255 caracteres."
+              }
+            },
+            "required": ["companyId", "justification"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["path", "query", "body"],
+        "additionalProperties": false
+      },
+      "cancelNfeIssuanceResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "reused": {
+                "type": "boolean"
+              },
+              "issuance": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "originalId": {
+                    "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "companyId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "environment": {
+                    "type": "string",
+                    "enum": ["sandbox", "production"]
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "operationState": {
+                    "type": "string",
+                    "enum": [
+                      "queued",
+                      "running",
+                      "retry_wait",
+                      "reconciling",
+                      "paused",
+                      "succeeded",
+                      "failed"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "processing",
+                      "authorized",
+                      "rejected",
+                      "denied",
+                      "cancelled",
+                      "voided"
+                    ]
+                  },
+                  "transport": {
+                    "type": "string",
+                    "enum": ["simulated"],
+                    "description": "simulated: autorizador sintético do sandbox, sem validade fiscal."
+                  },
+                  "series": {
+                    "type": "string"
+                  },
+                  "number": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "issuedAt": {
+                    "type": "string",
+                    "description": "Data e hora da emissão (`dhEmi`), congeladas no aceite em hora de Brasília: `AAAA-MM-DDThh:mm:ss-03:00`."
+                  },
+                  "recipient": {
+                    "type": "object",
+                    "properties": {
+                      "cnpj": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["cnpj", "name"],
+                    "additionalProperties": false
+                  },
+                  "invoiceAmount": {
+                    "type": "string",
+                    "pattern": "^-?\\d+(?:\\.\\d+)?$",
+                    "description": "Decimal exato, preservado como string; nunca converter para ponto flutuante."
+                  },
+                  "accessKey": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{6}[A-Z0-9]{12}\\d{26}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "protocol": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "status": {
+                            "type": "string",
+                            "description": "cStat do protocolo."
+                          },
+                          "number": {
+                            "type": ["string", "null"]
+                          },
+                          "receivedAt": {
+                            "type": ["string", "null"]
+                          },
+                          "reason": {
+                            "type": ["string", "null"]
+                          }
+                        },
+                        "required": ["status", "number", "receivedAt", "reason"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "recoveredByConsult": {
+                    "type": "boolean",
+                    "description": "true quando a decisão veio da consulta pela chave, depois de uma resposta perdida."
+                  },
+                  "documentId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Documento fiscal publicado do nfeProc autorizado; null até a publicação."
+                  },
+                  "code": {
+                    "type": ["string", "null"]
+                  },
+                  "rejections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": ["string", "null"]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["code", "message"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "cancellations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "originalId": {
+                          "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "operationId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "sequence": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991,
+                          "description": "Ordem do pedido na nota; o evento sai sempre com nSeqEvento 1."
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": ["processing", "registered", "rejected"],
+                          "description": "processing: aguardando o autorizador; registered: protocolo recebido; rejected: recusado, nada mudou."
+                        },
+                        "justification": {
+                          "type": "string"
+                        },
+                        "requestedAt": {
+                          "type": "string",
+                          "description": "dhEvento, em hora de Brasília."
+                        },
+                        "protocol": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "description": "cStat do protocolo."
+                                },
+                                "number": {
+                                  "type": ["string", "null"]
+                                },
+                                "receivedAt": {
+                                  "type": ["string", "null"]
+                                },
+                                "reason": {
+                                  "type": ["string", "null"]
+                                }
+                              },
+                              "required": ["status", "number", "receivedAt", "reason"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "recoveredByConsult": {
+                          "type": "boolean"
+                        },
+                        "code": {
+                          "type": ["string", "null"]
+                        },
+                        "rejections": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": ["string", "null"]
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["code", "message"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "createdAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "updatedAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "operationId",
+                        "sequence",
+                        "state",
+                        "justification",
+                        "requestedAt",
+                        "protocol",
+                        "recoveredByConsult",
+                        "code",
+                        "rejections",
+                        "createdAt",
+                        "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Pedidos de cancelamento, do mais novo ao mais antigo; um rejeitado deixa a nota autorizada."
+                  },
+                  "voiding": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "enum": ["processing", "registered", "rejected"],
+                            "description": "processing: aguardando o autorizador; registered: protocolo recebido; rejected: recusado, nada mudou."
+                          },
+                          "protocol": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "description": "cStat do protocolo."
+                                  },
+                                  "number": {
+                                    "type": ["string", "null"]
+                                  },
+                                  "receivedAt": {
+                                    "type": ["string", "null"]
+                                  },
+                                  "reason": {
+                                    "type": ["string", "null"]
+                                  }
+                                },
+                                "required": ["status", "number", "receivedAt", "reason"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "code": {
+                            "type": ["string", "null"]
+                          }
+                        },
+                        "required": ["state", "protocol", "code"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Inutilização que guarda o número desta emissão rejeitada; `registered` com o protocolo leva a emissão a `voided`."
+                  },
+                  "artifacts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "originalId": {
+                          "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["nfe", "nfe-proc", "cancel-event", "cancel-proc"],
+                          "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado."
+                        },
+                        "cancellationId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Pedido de cancelamento a que o cancel-event ou o cancel-proc pertence."
+                        },
+                        "sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "size": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "createdAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": ["id", "kind", "cancellationId", "sha256", "size", "createdAt"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "createdAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "updatedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "id",
+                  "projectId",
+                  "companyId",
+                  "environment",
+                  "operationId",
+                  "operationState",
+                  "state",
+                  "transport",
+                  "series",
+                  "number",
+                  "issuedAt",
+                  "recipient",
+                  "invoiceAmount",
+                  "accessKey",
+                  "protocol",
+                  "recoveredByConsult",
+                  "documentId",
+                  "code",
+                  "rejections",
+                  "cancellations",
+                  "voiding",
+                  "artifacts",
+                  "version",
+                  "createdAt",
+                  "updatedAt"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": ["reused", "issuance"],
+            "additionalProperties": false
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["data", "requestId"],
+        "additionalProperties": false
+      },
+      "voidNfeIssuanceRequest": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "object",
+            "properties": {
+              "issuanceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": ["issuanceId"],
+            "additionalProperties": false
+          },
+          "query": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "body": {
+            "type": "object",
+            "properties": {
+              "companyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "ID da empresa. Precisa estar entre as empresas concedidas à chave; fora delas, a resposta é `NOT_FOUND`."
+              },
+              "justification": {
+                "type": "string",
+                "maxLength": 1024,
+                "description": "Justificativa da inutilização (xJust), de 15 a 255 caracteres."
+              }
+            },
+            "required": ["companyId", "justification"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["path", "query", "body"],
+        "additionalProperties": false
+      },
+      "voidNfeIssuanceResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "reused": {
+                "type": "boolean"
+              },
+              "issuance": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "originalId": {
+                    "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "companyId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "environment": {
+                    "type": "string",
+                    "enum": ["sandbox", "production"]
+                  },
+                  "operationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "operationState": {
+                    "type": "string",
+                    "enum": [
+                      "queued",
+                      "running",
+                      "retry_wait",
+                      "reconciling",
+                      "paused",
+                      "succeeded",
+                      "failed"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "processing",
+                      "authorized",
+                      "rejected",
+                      "denied",
+                      "cancelled",
+                      "voided"
+                    ]
+                  },
+                  "transport": {
+                    "type": "string",
+                    "enum": ["simulated"],
+                    "description": "simulated: autorizador sintético do sandbox, sem validade fiscal."
+                  },
+                  "series": {
+                    "type": "string"
+                  },
+                  "number": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "issuedAt": {
+                    "type": "string",
+                    "description": "Data e hora da emissão (`dhEmi`), congeladas no aceite em hora de Brasília: `AAAA-MM-DDThh:mm:ss-03:00`."
+                  },
+                  "recipient": {
+                    "type": "object",
+                    "properties": {
+                      "cnpj": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["cnpj", "name"],
+                    "additionalProperties": false
+                  },
+                  "invoiceAmount": {
+                    "type": "string",
+                    "pattern": "^-?\\d+(?:\\.\\d+)?$",
+                    "description": "Decimal exato, preservado como string; nunca converter para ponto flutuante."
+                  },
+                  "accessKey": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^\\d{6}[A-Z0-9]{12}\\d{26}$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "protocol": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "status": {
+                            "type": "string",
+                            "description": "cStat do protocolo."
+                          },
+                          "number": {
+                            "type": ["string", "null"]
+                          },
+                          "receivedAt": {
+                            "type": ["string", "null"]
+                          },
+                          "reason": {
+                            "type": ["string", "null"]
+                          }
+                        },
+                        "required": ["status", "number", "receivedAt", "reason"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "recoveredByConsult": {
+                    "type": "boolean",
+                    "description": "true quando a decisão veio da consulta pela chave, depois de uma resposta perdida."
+                  },
+                  "documentId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Documento fiscal publicado do nfeProc autorizado; null até a publicação."
+                  },
+                  "code": {
+                    "type": ["string", "null"]
+                  },
+                  "rejections": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": ["string", "null"]
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["code", "message"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "cancellations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "originalId": {
+                          "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "operationId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "sequence": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991,
+                          "description": "Ordem do pedido na nota; o evento sai sempre com nSeqEvento 1."
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": ["processing", "registered", "rejected"],
+                          "description": "processing: aguardando o autorizador; registered: protocolo recebido; rejected: recusado, nada mudou."
+                        },
+                        "justification": {
+                          "type": "string"
+                        },
+                        "requestedAt": {
+                          "type": "string",
+                          "description": "dhEvento, em hora de Brasília."
+                        },
+                        "protocol": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "description": "cStat do protocolo."
+                                },
+                                "number": {
+                                  "type": ["string", "null"]
+                                },
+                                "receivedAt": {
+                                  "type": ["string", "null"]
+                                },
+                                "reason": {
+                                  "type": ["string", "null"]
+                                }
+                              },
+                              "required": ["status", "number", "receivedAt", "reason"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "recoveredByConsult": {
+                          "type": "boolean"
+                        },
+                        "code": {
+                          "type": ["string", "null"]
+                        },
+                        "rejections": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": ["string", "null"]
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["code", "message"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "createdAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "updatedAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "operationId",
+                        "sequence",
+                        "state",
+                        "justification",
+                        "requestedAt",
+                        "protocol",
+                        "recoveredByConsult",
+                        "code",
+                        "rejections",
+                        "createdAt",
+                        "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Pedidos de cancelamento, do mais novo ao mais antigo; um rejeitado deixa a nota autorizada."
+                  },
+                  "voiding": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "enum": ["processing", "registered", "rejected"],
+                            "description": "processing: aguardando o autorizador; registered: protocolo recebido; rejected: recusado, nada mudou."
+                          },
+                          "protocol": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "description": "cStat do protocolo."
+                                  },
+                                  "number": {
+                                    "type": ["string", "null"]
+                                  },
+                                  "receivedAt": {
+                                    "type": ["string", "null"]
+                                  },
+                                  "reason": {
+                                    "type": ["string", "null"]
+                                  }
+                                },
+                                "required": ["status", "number", "receivedAt", "reason"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "code": {
+                            "type": ["string", "null"]
+                          }
+                        },
+                        "required": ["state", "protocol", "code"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Inutilização que guarda o número desta emissão rejeitada; `registered` com o protocolo leva a emissão a `voided`."
+                  },
+                  "artifacts": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "originalId": {
+                          "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": ["nfe", "nfe-proc", "cancel-event", "cancel-proc"],
+                          "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado."
+                        },
+                        "cancellationId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Pedido de cancelamento a que o cancel-event ou o cancel-proc pertence."
+                        },
+                        "sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "size": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "createdAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": ["id", "kind", "cancellationId", "sha256", "size", "createdAt"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "createdAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "updatedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "id",
+                  "projectId",
+                  "companyId",
+                  "environment",
+                  "operationId",
+                  "operationState",
+                  "state",
+                  "transport",
+                  "series",
+                  "number",
+                  "issuedAt",
+                  "recipient",
+                  "invoiceAmount",
+                  "accessKey",
+                  "protocol",
+                  "recoveredByConsult",
+                  "documentId",
+                  "code",
+                  "rejections",
+                  "cancellations",
+                  "voiding",
+                  "artifacts",
+                  "version",
+                  "createdAt",
+                  "updatedAt"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": ["reused", "issuance"],
+            "additionalProperties": false
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["data", "requestId"],
+        "additionalProperties": false
+      },
       "cancelIssuanceRequest": {
         "type": "object",
         "properties": {
@@ -41626,6 +43362,173 @@
                       "additionalProperties": false
                     }
                   },
+                  "cancellations": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "originalId": {
+                          "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "operationId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "sequence": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991,
+                          "description": "Ordem do pedido na nota; o evento sai sempre com nSeqEvento 1."
+                        },
+                        "state": {
+                          "type": "string",
+                          "enum": ["processing", "registered", "rejected"],
+                          "description": "processing: aguardando o autorizador; registered: protocolo recebido; rejected: recusado, nada mudou."
+                        },
+                        "justification": {
+                          "type": "string"
+                        },
+                        "requestedAt": {
+                          "type": "string",
+                          "description": "dhEvento, em hora de Brasília."
+                        },
+                        "protocol": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "status": {
+                                  "type": "string",
+                                  "description": "cStat do protocolo."
+                                },
+                                "number": {
+                                  "type": ["string", "null"]
+                                },
+                                "receivedAt": {
+                                  "type": ["string", "null"]
+                                },
+                                "reason": {
+                                  "type": ["string", "null"]
+                                }
+                              },
+                              "required": ["status", "number", "receivedAt", "reason"],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "recoveredByConsult": {
+                          "type": "boolean"
+                        },
+                        "code": {
+                          "type": ["string", "null"]
+                        },
+                        "rejections": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": ["string", "null"]
+                              },
+                              "message": {
+                                "type": "string"
+                              }
+                            },
+                            "required": ["code", "message"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "createdAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "updatedAt": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "operationId",
+                        "sequence",
+                        "state",
+                        "justification",
+                        "requestedAt",
+                        "protocol",
+                        "recoveredByConsult",
+                        "code",
+                        "rejections",
+                        "createdAt",
+                        "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "description": "Pedidos de cancelamento, do mais novo ao mais antigo; um rejeitado deixa a nota autorizada."
+                  },
+                  "voiding": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "state": {
+                            "type": "string",
+                            "enum": ["processing", "registered", "rejected"],
+                            "description": "processing: aguardando o autorizador; registered: protocolo recebido; rejected: recusado, nada mudou."
+                          },
+                          "protocol": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "description": "cStat do protocolo."
+                                  },
+                                  "number": {
+                                    "type": ["string", "null"]
+                                  },
+                                  "receivedAt": {
+                                    "type": ["string", "null"]
+                                  },
+                                  "reason": {
+                                    "type": ["string", "null"]
+                                  }
+                                },
+                                "required": ["status", "number", "receivedAt", "reason"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "code": {
+                            "type": ["string", "null"]
+                          }
+                        },
+                        "required": ["state", "protocol", "code"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Inutilização que guarda o número desta emissão rejeitada; `registered` com o protocolo leva a emissão a `voided`."
+                  },
                   "artifacts": {
                     "type": "array",
                     "items": {
@@ -41644,8 +43547,21 @@
                         },
                         "kind": {
                           "type": "string",
-                          "enum": ["nfe", "nfe-proc"],
-                          "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo."
+                          "enum": ["nfe", "nfe-proc", "cancel-event", "cancel-proc"],
+                          "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado."
+                        },
+                        "cancellationId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 128
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "Pedido de cancelamento a que o cancel-event ou o cancel-proc pertence."
                         },
                         "sha256": {
                           "type": "string",
@@ -41662,7 +43578,7 @@
                           "maximum": 9007199254740991
                         }
                       },
-                      "required": ["id", "kind", "sha256", "size", "createdAt"],
+                      "required": ["id", "kind", "cancellationId", "sha256", "size", "createdAt"],
                       "additionalProperties": false
                     }
                   },
@@ -41702,6 +43618,8 @@
                   "documentId",
                   "code",
                   "rejections",
+                  "cancellations",
+                  "voiding",
                   "artifacts",
                   "version",
                   "createdAt",
@@ -41937,6 +43855,173 @@
                         "additionalProperties": false
                       }
                     },
+                    "cancellations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "originalId": {
+                            "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "operationId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "sequence": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991,
+                            "description": "Ordem do pedido na nota; o evento sai sempre com nSeqEvento 1."
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": ["processing", "registered", "rejected"],
+                            "description": "processing: aguardando o autorizador; registered: protocolo recebido; rejected: recusado, nada mudou."
+                          },
+                          "justification": {
+                            "type": "string"
+                          },
+                          "requestedAt": {
+                            "type": "string",
+                            "description": "dhEvento, em hora de Brasília."
+                          },
+                          "protocol": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "description": "cStat do protocolo."
+                                  },
+                                  "number": {
+                                    "type": ["string", "null"]
+                                  },
+                                  "receivedAt": {
+                                    "type": ["string", "null"]
+                                  },
+                                  "reason": {
+                                    "type": ["string", "null"]
+                                  }
+                                },
+                                "required": ["status", "number", "receivedAt", "reason"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "recoveredByConsult": {
+                            "type": "boolean"
+                          },
+                          "code": {
+                            "type": ["string", "null"]
+                          },
+                          "rejections": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "code": {
+                                  "type": ["string", "null"]
+                                },
+                                "message": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": ["code", "message"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "createdAt": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "updatedAt": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "operationId",
+                          "sequence",
+                          "state",
+                          "justification",
+                          "requestedAt",
+                          "protocol",
+                          "recoveredByConsult",
+                          "code",
+                          "rejections",
+                          "createdAt",
+                          "updatedAt"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Pedidos de cancelamento, do mais novo ao mais antigo; um rejeitado deixa a nota autorizada."
+                    },
+                    "voiding": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": ["processing", "registered", "rejected"],
+                              "description": "processing: aguardando o autorizador; registered: protocolo recebido; rejected: recusado, nada mudou."
+                            },
+                            "protocol": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "status": {
+                                      "type": "string",
+                                      "description": "cStat do protocolo."
+                                    },
+                                    "number": {
+                                      "type": ["string", "null"]
+                                    },
+                                    "receivedAt": {
+                                      "type": ["string", "null"]
+                                    },
+                                    "reason": {
+                                      "type": ["string", "null"]
+                                    }
+                                  },
+                                  "required": ["status", "number", "receivedAt", "reason"],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "code": {
+                              "type": ["string", "null"]
+                            }
+                          },
+                          "required": ["state", "protocol", "code"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Inutilização que guarda o número desta emissão rejeitada; `registered` com o protocolo leva a emissão a `voided`."
+                    },
                     "artifacts": {
                       "type": "array",
                       "items": {
@@ -41955,8 +44040,21 @@
                           },
                           "kind": {
                             "type": "string",
-                            "enum": ["nfe", "nfe-proc"],
-                            "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo."
+                            "enum": ["nfe", "nfe-proc", "cancel-event", "cancel-proc"],
+                            "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado."
+                          },
+                          "cancellationId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 128
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "description": "Pedido de cancelamento a que o cancel-event ou o cancel-proc pertence."
                           },
                           "sha256": {
                             "type": "string",
@@ -41973,7 +44071,7 @@
                             "maximum": 9007199254740991
                           }
                         },
-                        "required": ["id", "kind", "sha256", "size", "createdAt"],
+                        "required": ["id", "kind", "cancellationId", "sha256", "size", "createdAt"],
                         "additionalProperties": false
                       }
                     },
@@ -42013,6 +44111,8 @@
                     "documentId",
                     "code",
                     "rejections",
+                    "cancellations",
+                    "voiding",
                     "artifacts",
                     "version",
                     "createdAt",
@@ -42234,6 +44334,173 @@
                   "additionalProperties": false
                 }
               },
+              "cancellations": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "originalId": {
+                      "description": "Primeiro ID do recurso, presente só depois de ele voltar do arquivo frio com ID novo; ausente num recurso nunca arquivado. As rotas aceitam esse ID e respondem o recurso atual, com o id novo.",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "operationId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "sequence": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991,
+                      "description": "Ordem do pedido na nota; o evento sai sempre com nSeqEvento 1."
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": ["processing", "registered", "rejected"],
+                      "description": "processing: aguardando o autorizador; registered: protocolo recebido; rejected: recusado, nada mudou."
+                    },
+                    "justification": {
+                      "type": "string"
+                    },
+                    "requestedAt": {
+                      "type": "string",
+                      "description": "dhEvento, em hora de Brasília."
+                    },
+                    "protocol": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "description": "cStat do protocolo."
+                            },
+                            "number": {
+                              "type": ["string", "null"]
+                            },
+                            "receivedAt": {
+                              "type": ["string", "null"]
+                            },
+                            "reason": {
+                              "type": ["string", "null"]
+                            }
+                          },
+                          "required": ["status", "number", "receivedAt", "reason"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "recoveredByConsult": {
+                      "type": "boolean"
+                    },
+                    "code": {
+                      "type": ["string", "null"]
+                    },
+                    "rejections": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": ["string", "null"]
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["code", "message"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "createdAt": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "updatedAt": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "operationId",
+                    "sequence",
+                    "state",
+                    "justification",
+                    "requestedAt",
+                    "protocol",
+                    "recoveredByConsult",
+                    "code",
+                    "rejections",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "Pedidos de cancelamento, do mais novo ao mais antigo; um rejeitado deixa a nota autorizada."
+              },
+              "voiding": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "state": {
+                        "type": "string",
+                        "enum": ["processing", "registered", "rejected"],
+                        "description": "processing: aguardando o autorizador; registered: protocolo recebido; rejected: recusado, nada mudou."
+                      },
+                      "protocol": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "status": {
+                                "type": "string",
+                                "description": "cStat do protocolo."
+                              },
+                              "number": {
+                                "type": ["string", "null"]
+                              },
+                              "receivedAt": {
+                                "type": ["string", "null"]
+                              },
+                              "reason": {
+                                "type": ["string", "null"]
+                              }
+                            },
+                            "required": ["status", "number", "receivedAt", "reason"],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "code": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["state", "protocol", "code"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Inutilização que guarda o número desta emissão rejeitada; `registered` com o protocolo leva a emissão a `voided`."
+              },
               "artifacts": {
                 "type": "array",
                 "items": {
@@ -42252,8 +44519,21 @@
                     },
                     "kind": {
                       "type": "string",
-                      "enum": ["nfe", "nfe-proc"],
-                      "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo."
+                      "enum": ["nfe", "nfe-proc", "cancel-event", "cancel-proc"],
+                      "description": "nfe: o NFe assinado enviado ao autorizador; nfe-proc: o NFe com o protocolo; cancel-event: o evento de cancelamento assinado; cancel-proc: o procEventoNFe do cancelamento registrado."
+                    },
+                    "cancellationId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Pedido de cancelamento a que o cancel-event ou o cancel-proc pertence."
                     },
                     "sha256": {
                       "type": "string",
@@ -42270,7 +44550,7 @@
                       "maximum": 9007199254740991
                     }
                   },
-                  "required": ["id", "kind", "sha256", "size", "createdAt"],
+                  "required": ["id", "kind", "cancellationId", "sha256", "size", "createdAt"],
                   "additionalProperties": false
                 }
               },
@@ -42310,6 +44590,8 @@
               "documentId",
               "code",
               "rejections",
+              "cancellations",
+              "voiding",
               "artifacts",
               "version",
               "createdAt",
@@ -42392,7 +44674,11 @@
                       "issuance.cancellation_rejected",
                       "nfe_issuance.authorized",
                       "nfe_issuance.rejected",
-                      "nfe_issuance.denied"
+                      "nfe_issuance.denied",
+                      "nfe_issuance.cancelled",
+                      "nfe_issuance.cancellation_rejected",
+                      "nfe_issuance.voided",
+                      "nfe_issuance.voiding_rejected"
                     ]
                   }
                 },
@@ -42514,7 +44800,11 @@
                     "issuance.cancellation_rejected",
                     "nfe_issuance.authorized",
                     "nfe_issuance.rejected",
-                    "nfe_issuance.denied"
+                    "nfe_issuance.denied",
+                    "nfe_issuance.cancelled",
+                    "nfe_issuance.cancellation_rejected",
+                    "nfe_issuance.voided",
+                    "nfe_issuance.voiding_rejected"
                   ]
                 }
               },
@@ -42619,7 +44909,11 @@
                     "issuance.cancellation_rejected",
                     "nfe_issuance.authorized",
                     "nfe_issuance.rejected",
-                    "nfe_issuance.denied"
+                    "nfe_issuance.denied",
+                    "nfe_issuance.cancelled",
+                    "nfe_issuance.cancellation_rejected",
+                    "nfe_issuance.voided",
+                    "nfe_issuance.voiding_rejected"
                   ]
                 },
                 "description": "Eventos que o destino assina."
@@ -42670,7 +44964,11 @@
                         "issuance.cancellation_rejected",
                         "nfe_issuance.authorized",
                         "nfe_issuance.rejected",
-                        "nfe_issuance.denied"
+                        "nfe_issuance.denied",
+                        "nfe_issuance.cancelled",
+                        "nfe_issuance.cancellation_rejected",
+                        "nfe_issuance.voided",
+                        "nfe_issuance.voiding_rejected"
                       ]
                     }
                   },
@@ -42783,7 +45081,11 @@
                     "issuance.cancellation_rejected",
                     "nfe_issuance.authorized",
                     "nfe_issuance.rejected",
-                    "nfe_issuance.denied"
+                    "nfe_issuance.denied",
+                    "nfe_issuance.cancelled",
+                    "nfe_issuance.cancellation_rejected",
+                    "nfe_issuance.voided",
+                    "nfe_issuance.voiding_rejected"
                   ]
                 },
                 "description": "Eventos que o destino assina."
@@ -42841,7 +45143,11 @@
                     "issuance.cancellation_rejected",
                     "nfe_issuance.authorized",
                     "nfe_issuance.rejected",
-                    "nfe_issuance.denied"
+                    "nfe_issuance.denied",
+                    "nfe_issuance.cancelled",
+                    "nfe_issuance.cancellation_rejected",
+                    "nfe_issuance.voided",
+                    "nfe_issuance.voiding_rejected"
                   ]
                 }
               },
@@ -42979,7 +45285,11 @@
                         "issuance.cancellation_rejected",
                         "nfe_issuance.authorized",
                         "nfe_issuance.rejected",
-                        "nfe_issuance.denied"
+                        "nfe_issuance.denied",
+                        "nfe_issuance.cancelled",
+                        "nfe_issuance.cancellation_rejected",
+                        "nfe_issuance.voided",
+                        "nfe_issuance.voiding_rejected"
                       ]
                     }
                   },
@@ -43115,7 +45425,11 @@
                     "issuance.cancellation_rejected",
                     "nfe_issuance.authorized",
                     "nfe_issuance.rejected",
-                    "nfe_issuance.denied"
+                    "nfe_issuance.denied",
+                    "nfe_issuance.cancelled",
+                    "nfe_issuance.cancellation_rejected",
+                    "nfe_issuance.voided",
+                    "nfe_issuance.voiding_rejected"
                   ]
                 }
               },
@@ -43301,6 +45615,10 @@
                         "nfe_issuance.authorized",
                         "nfe_issuance.rejected",
                         "nfe_issuance.denied",
+                        "nfe_issuance.cancelled",
+                        "nfe_issuance.cancellation_rejected",
+                        "nfe_issuance.voided",
+                        "nfe_issuance.voiding_rejected",
                         "webhook.test"
                       ]
                     },
@@ -43485,6 +45803,10 @@
                   "nfe_issuance.authorized",
                   "nfe_issuance.rejected",
                   "nfe_issuance.denied",
+                  "nfe_issuance.cancelled",
+                  "nfe_issuance.cancellation_rejected",
+                  "nfe_issuance.voided",
+                  "nfe_issuance.voiding_rejected",
                   "webhook.test"
                 ]
               },
@@ -43660,7 +45982,11 @@
                     "issuance.cancellation_rejected",
                     "nfe_issuance.authorized",
                     "nfe_issuance.rejected",
-                    "nfe_issuance.denied"
+                    "nfe_issuance.denied",
+                    "nfe_issuance.cancelled",
+                    "nfe_issuance.cancellation_rejected",
+                    "nfe_issuance.voided",
+                    "nfe_issuance.voiding_rejected"
                   ]
                 }
               },

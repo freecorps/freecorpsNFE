@@ -71,6 +71,7 @@ const ids = {
   issuanceArtifact: "jt85g2h6j9k3l7z0x4c8v1b5n9m2q6w0",
   nfeIssuance: "jn92p4q8r1s5t9u3v7w0x4y8z2a6b0c3",
   nfeIssuanceArtifact: "jt93d5e9f2g6h0i4j8k1l5m9n3o7p0q4",
+  nfeCancellation: "jw17h9k3m5n7p1q4r6s8t0v2x4y6z8a1",
   endpoint: "jw86e3r7t0y4u8i1o5p9a2s6d0f3g7h1",
   delivery: "jy87t4y8u1i5o9p2a6s0d3f7g1h4j8k2",
   event: "jz88u5i9o2p6a0s3d7f1g4h8j2k5l9z3",
@@ -681,10 +682,13 @@ const nfeIssuance = {
   documentId: ids.document,
   code: null,
   rejections: [],
+  cancellations: [],
+  voiding: null,
   artifacts: [
     {
       id: ids.nfeIssuanceArtifact,
       kind: "nfe" as const,
+      cancellationId: null,
       sha256: hash.xml,
       size: 8704,
       createdAt: v.now + 1000,
@@ -692,6 +696,7 @@ const nfeIssuance = {
     {
       id: ids.artifact,
       kind: "nfe-proc" as const,
+      cancellationId: null,
       sha256: hash.file,
       size: 9344,
       createdAt: v.now + 3000,
@@ -711,6 +716,39 @@ const processingNfeIssuance = {
   artifacts: [],
   version: 1,
   updatedAt: v.now,
+};
+const cancellingNfeIssuance = {
+  ...nfeIssuance,
+  version: 5,
+  updatedAt: v.now + 60_000,
+  cancellations: [
+    {
+      id: ids.nfeCancellation,
+      operationId: ids.operation,
+      sequence: 1,
+      state: "processing" as const,
+      justification: "Pedido cancelado pelo comprador.",
+      requestedAt: "2026-12-10T10:00:00-03:00",
+      protocol: null,
+      recoveredByConsult: false,
+      code: null,
+      rejections: [],
+      createdAt: v.now + 60_000,
+      updatedAt: v.now + 60_000,
+    },
+  ],
+};
+const voidingNfeIssuance = {
+  ...nfeIssuance,
+  state: "rejected" as const,
+  accessKey: null,
+  protocol: null,
+  documentId: null,
+  code: "NFE_AUTHORITY_REJECTED",
+  rejections: [{ code: "SIM100", message: "Rejeição simulada pelo sandbox." }],
+  voiding: { state: "processing" as const, protocol: null, code: null },
+  artifacts: [],
+  version: 4,
 };
 const endpointFields = {
   name: "ERP Exemplo",
@@ -1363,6 +1401,32 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
       }),
     },
   },
+  cancelNfeIssuance: {
+    summary: "Cancelar NF-e",
+    description:
+      "Pede o cancelamento (evento 110111) de uma NF-e autorizada, com a justificativa de 15 a 255 caracteres, até 24 horas depois da autorização. Exige `Idempotency-Key` e o escopo `nfe:cancel`, e responde 202 com a emissão e o pedido em `cancellations`, em `processing`. A emissão só vira `cancelled` com o protocolo do evento; uma rejeição deixa a nota `authorized` e um novo pedido pode seguir. O desfecho chega por `getNfeIssuance` ou pelos webhooks `nfe_issuance.cancelled` e `nfe_issuance.cancellation_rejected`. No sandbox, a justificativa aceita os marcadores do autorizador simulado.",
+    example: {
+      request: {
+        path: { issuanceId: ids.nfeIssuance },
+        query: none,
+        body: { companyId: v.companyId, justification: "Pedido cancelado pelo comprador." },
+      },
+      response: ok({ reused: false, issuance: cancellingNfeIssuance }),
+    },
+  },
+  voidNfeIssuance: {
+    summary: "Inutilizar número de NF-e rejeitada",
+    description:
+      "Pede a inutilização do número de uma emissão `rejected`, com a justificativa de 15 a 255 caracteres. Só números que a plataforma sabe não autorizados: denegada, autorizada, em processamento ou já em outra inutilização responde erro. Exige `Idempotency-Key` e o escopo `nfe:cancel`, e responde 202 com a emissão e `voiding` em `processing`. A emissão só vira `voided` com o protocolo da inutilização; uma rejeição libera o número para outro pedido. O desfecho chega por `getNfeIssuance` ou pelos webhooks `nfe_issuance.voided` e `nfe_issuance.voiding_rejected`. Faixas de vários números são pedidas no painel, por Proprietário ou Administrador.",
+    example: {
+      request: {
+        path: { issuanceId: ids.nfeIssuance },
+        query: none,
+        body: { companyId: v.companyId, justification: "Numero rejeitado pelo autorizador." },
+      },
+      response: ok({ reused: false, issuance: voidingNfeIssuance }),
+    },
+  },
   cancelIssuance: {
     summary: "Cancelar NFS-e",
     description:
@@ -1711,6 +1775,12 @@ export const fieldDocsByOperation: Partial<
   },
   downloadNfeIssuanceArtifact: {
     artifactId: "ID do XML, listado em `artifacts` da emissão de NF-e.",
+  },
+  cancelNfeIssuance: {
+    justification: "Justificativa do cancelamento (xJust), de 15 a 255 caracteres.",
+  },
+  voidNfeIssuance: {
+    justification: "Justificativa da inutilização (xJust), de 15 a 255 caracteres.",
   },
 };
 

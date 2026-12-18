@@ -16,6 +16,10 @@ export const webhookEvents = [
   "nfe_issuance.authorized",
   "nfe_issuance.rejected",
   "nfe_issuance.denied",
+  "nfe_issuance.cancelled",
+  "nfe_issuance.cancellation_rejected",
+  "nfe_issuance.voided",
+  "nfe_issuance.voiding_rejected",
 ] as const;
 export type WebhookEventType = (typeof webhookEvents)[number];
 export type WebhookResourceType =
@@ -44,6 +48,10 @@ const resourceTypes: Record<WebhookEventType | "webhook.test", WebhookResourceTy
   "nfe_issuance.authorized": "nfe_issuance",
   "nfe_issuance.rejected": "nfe_issuance",
   "nfe_issuance.denied": "nfe_issuance",
+  "nfe_issuance.cancelled": "nfe_issuance",
+  "nfe_issuance.cancellation_rejected": "nfe_issuance",
+  "nfe_issuance.voided": "nfe_issuance",
+  "nfe_issuance.voiding_rejected": "nfe_issuance",
   "webhook.test": "endpoint",
 };
 export function webhookResourceType(type: WebhookEventType | "webhook.test"): WebhookResourceType {
@@ -65,6 +73,10 @@ const eventScopes = {
   "nfe_issuance.authorized": "nfe:issue",
   "nfe_issuance.rejected": "nfe:issue",
   "nfe_issuance.denied": "nfe:issue",
+  "nfe_issuance.cancelled": "nfe:cancel",
+  "nfe_issuance.cancellation_rejected": "nfe:cancel",
+  "nfe_issuance.voided": "nfe:cancel",
+  "nfe_issuance.voiding_rejected": "nfe:cancel",
 } as const satisfies Record<WebhookEventType, string>;
 export function webhookEventScope(type: WebhookEventType) {
   return eventScopes[type];
