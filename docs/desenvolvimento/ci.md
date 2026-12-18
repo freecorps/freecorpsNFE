@@ -128,7 +128,7 @@ As tarefas sem cache têm um motivo cada uma. `ci:sdk`, `ci:xml-prove` e
 `ci:distribution` instalam os tarballs num consumidor limpo com dependências do
 registro npm, que o Vite Task não registra como entrada, e as provas do SDK e da
 distribuição carimbam no recibo o commit e o estado do checkout, lidos do Git;
-`ci:auth-worker` também carimba. Essas instalações também ficam sem cache do
+`ci:auth-worker` também carimba. Essas instalações ficam sem cache do
 gerenciador de pacotes: rodam ao lado das áreas de teste e terminam antes da
 mais longa, então um cache não encurta o job (#582). `ci:secrets` varre a lista do índice do Git: um
 arquivo novo não estaria entre as entradas da execução anterior, e o mesmo vale
