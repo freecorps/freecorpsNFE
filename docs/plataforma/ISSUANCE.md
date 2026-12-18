@@ -1737,9 +1737,14 @@ O que a prova precisa saber e o código não mostra:
   `32c9dc2bf849fd800ff96c394cc9b52aa2fb165f57b090df8acd3968c8e8be43`), "API
   NFS-e - ADN Contribuinte" v1, com três rotas: `GET /DFe/{NSU}`,
   `GET /NFSe/{ChaveAcesso}/Eventos` e `GET /DFe/PrimeiroNSU/{data}`. A
-  última não é usada aqui.
-- **A fila começa no NSU 1.** O NSU 0 respondeu 400 com o envelope na
-  produção, em 18/12/2026.
+  última não é usada aqui. O hash mudou na leitura seguinte, no mesmo dia,
+  então ele identifica uma leitura, não uma versão do contrato. O resultado
+  traz os `servers` e os parâmetros de cada rota (`in:nome`, `*` quando
+  obrigatório), que dizem o que a fila exige.
+- **A fila começa no NSU 1.** Em 18/12/2026, a produção respondeu 400 com o
+  envelope ao NSU 0 e ao NSU 1 (`StatusProcessamento` `REJEICAO`, sem itens
+  em `Erros` nem `Alertas`), no caminho simples e com os parâmetros de lote.
+  Os parâmetros do OpenAPI são o próximo passo para saber por quê.
 - **Fila vazia só pelo código do corpo** (`E2220`/`E2230` ou
   `NENHUM_DOCUMENTO_LOCALIZADO`); um 404 sem ele pode ser rota ou proxy. Fila
   vazia também não prova que a nota não existe: nota de sistema municipal só

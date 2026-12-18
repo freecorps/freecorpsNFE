@@ -116,7 +116,7 @@ describe("chamada ao Convex", () => {
       openapi: {
         httpStatus: 200,
         sha256: "a".repeat(64),
-        paths: [{ path: "/DFe/{NSU}", methods: ["GET"] }],
+        paths: [{ path: "/DFe/{NSU}", methods: ["GET"], parameters: ["path:NSU*"] }],
       },
       reads: [
         {
@@ -146,7 +146,7 @@ describe("chamada ao Convex", () => {
     expect(text).not.toContain(key);
     expect(text).not.toContain("<NFSe");
     expect(shown).toMatchObject({
-      openapi: { paths: ["GET /DFe/{NSU}"] },
+      openapi: { paths: ["GET /DFe/{NSU} (path:NSU*)"] },
       reads: [
         {
           documents: [{ nsu: 1, keySuffix: "000007", roles: ["toma"], issuedHere: false }],
