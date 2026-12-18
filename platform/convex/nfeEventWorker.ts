@@ -207,6 +207,8 @@ type Io = {
   signer: () => NfeSignerKeys;
   deadline?: number;
   status?: () => Promise<{ kind: "ready" } | { kind: "transient"; code: string }>;
+  /** The sandbox's synthetic authority, whose rejections carry `SIM` codes. */
+  simulated: boolean;
 };
 type Common = {
   transport: string;
@@ -232,7 +234,11 @@ async function withEventIo(
   use: (io: Io) => Promise<Outcome>,
 ): Promise<Outcome | null> {
   if (prep.transport === "simulated")
-    return use({ authorizer: simulatedEvents(ctx, claim, range), signer: syntheticSigner });
+    return use({
+      authorizer: simulatedEvents(ctx, claim, range),
+      signer: syntheticSigner,
+      simulated: true,
+    });
   if (prep.transport !== NFE_HOMOLOGATION_TRANSPORT) return null;
   const authority = nfeHomologationAuthority(prep.issuerState);
   if (!authority) return null;
@@ -242,7 +248,13 @@ async function withEventIo(
   const deadline = prep.leaseUntil - NFE_SEFAZ_TIMEOUTS.margin;
   const done = await withHomologationA1(ctx, claim, (material, keys) => {
     const authorizer = sefazEvents(sefazCaller(material, authority, deadline), authority, lotId);
-    return use({ authorizer, signer: () => keys, deadline, status: () => authorizer.status() });
+    return use({
+      authorizer,
+      signer: () => keys,
+      deadline,
+      status: () => authorizer.status(),
+      simulated: false,
+    });
   });
   // The vault refused before anything left: a request never sent is rejected (the invoice stays
   // authorized, the numbers are freed), one already sent keeps reconciling.
@@ -351,6 +363,7 @@ async function decideCancel(
       environment: "2",
       type: CANCELLATION_EVENT_TYPE,
       sequence: CANCELLATION_SEQUENCE,
+      simulated: io.simulated,
     });
   } catch (error) {
     if (error instanceof NfeError) return { kind: "uncertain", code: "NFE_EVENT_REPLY_INVALID" };
@@ -605,7 +618,7 @@ async function attemptVoid(
   let reply: ReturnType<typeof readVoidingReply> | null = null;
   if (result.kind === "reply") {
     try {
-      reply = readVoidingReply(result.replyXml, expected);
+      reply = readVoidingReply(result.replyXml, { ...expected, simulated: io.simulated });
     } catch (error) {
       if (error instanceof NfeError)
         return { kind: "uncertain", code: "NFE_VOIDING_REPLY_INVALID" };

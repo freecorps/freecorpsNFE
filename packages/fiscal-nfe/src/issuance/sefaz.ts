@@ -346,12 +346,20 @@ export function readEventConsult(
       const root = dom(checkXml(proc)).documentElement!;
       const event = child(root, "evento")!;
       const info = child(event, "infEvento")!;
+      const replies = slices(proc, root, "retEvento");
+      if (replies.length !== 1) throw 0;
+      const reply = child(child(root, "retEvento")!, "infEvento")!;
+      const replyType = value(reply, "tpEvento", true);
+      const replyKey = value(reply, "chNFe", true);
+      // Event and reply must agree before either is read: a reply of this type under another
+      // event (or the reverse) is contradictory evidence, never an absence.
+      if (text(info, "chNFe") !== accessKey || (replyKey !== null && replyKey !== accessKey))
+        throw 0;
+      if (replyType !== null && replyType !== text(info, "tpEvento")) throw 0;
       // An event of another type (a CC-e, say) says nothing about this one.
       if (text(info, "tpEvento") !== type) continue;
-      if (text(info, "chNFe") !== accessKey) throw 0;
-      const replies = slices(proc, root, "retEvento");
       const digests = event.getElementsByTagNameNS(DS_NS, "DigestValue");
-      if (replies.length !== 1 || digests.length !== 1) throw 0;
+      if (digests.length !== 1) throw 0;
       const eventDigest = (digests[0]!.textContent ?? "").replace(/\s/g, "");
       if (!eventDigest) throw 0;
       matches.push({ replyXml: replies[0]!, eventDigest });

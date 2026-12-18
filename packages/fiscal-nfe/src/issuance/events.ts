@@ -164,6 +164,9 @@ export interface NfeEventReply {
   registeredAt: string | null;
 }
 
+/** `cStat` do leiaute: três dígitos. Fora disso não é resposta, nem rejeição. */
+const statusPattern = (simulated = false) => (simulated ? /^(?:SIM)?\d{3}$/ : /^\d{3}$/);
+
 const INCONCLUSIVE_EVENT = new Set(["136", "108", "109", "286", "656", "999"]);
 
 /**
@@ -172,7 +175,14 @@ const INCONCLUSIVE_EVENT = new Set(["136", "108", "109", "286", "656", "999"]);
  */
 export function readEventReply(
   retEventoXml: string,
-  expected: { accessKey: string; environment: "1" | "2"; type: string; sequence: number },
+  expected: {
+    accessKey: string;
+    environment: "1" | "2";
+    type: string;
+    sequence: number;
+    /** O autorizador simulado do sandbox rejeita com `SIM` e três dígitos; o fisco, nunca. */
+    simulated?: boolean;
+  },
 ): NfeEventReply {
   try {
     const root = dom(checkXml(withoutProlog(retEventoXml))).documentElement!;
@@ -184,7 +194,10 @@ export function readEventReply(
     const sequence = value(info, "nSeqEvento", true);
     const protocol = value(info, "nProt", true);
     const registered = status === "135" || status === "155";
+    // A malformed field is no answer from the authority: never a definitive rejection.
     if (
+      !statusPattern(expected.simulated).test(status) ||
+      (sequence !== null && !/^[1-9]\d?$/.test(sequence)) ||
       text(info, "tpAmb") !== expected.environment ||
       (key !== null && key !== expected.accessKey) ||
       (type !== null && type !== expected.type) ||
@@ -329,25 +342,31 @@ export interface NfeVoidingReply {
  */
 export function readVoidingReply(
   retInutXml: string,
-  expected: Omit<NfeVoidingInput, "justification">,
+  expected: Omit<NfeVoidingInput, "justification"> & { simulated?: boolean },
 ): NfeVoidingReply {
   try {
     const root = dom(checkXml(withoutProlog(retInutXml))).documentElement!;
     if (root.namespaceURI !== NFE_NS || root.localName !== "retInutNFe") throw new Error();
     const info = child(root, "infInut")!;
     const status = text(info, "cStat");
-    if (text(info, "tpAmb") !== expected.environment) throw new Error();
+    // Malformed `cStat`: no answer, so never a rejection that frees the range.
+    if (
+      !statusPattern(expected.simulated).test(status) ||
+      text(info, "tpAmb") !== expected.environment
+    )
+      throw new Error();
     const protocol = value(info, "nProt", true);
     if (status === "102" || status === "563") {
-      // A duplicidade é da faixa (CNPJ, modelo, série e números), não do ano do pedido.
+      // A duplicidade é da faixa (CNPJ, modelo, série e números), não do ano do pedido. Os números
+      // se comparam no formato do leiaute (TSerie, TNF): `1e2` ou `0100` não são 100.
       const same =
         text(info, "cUF") === expected.state &&
         (status === "563" || text(info, "ano") === expected.year) &&
         text(info, "CNPJ") === expected.cnpj &&
         text(info, "mod") === "55" &&
-        Number(text(info, "serie")) === Number(expected.series) &&
-        Number(text(info, "nNFIni")) === expected.first &&
-        Number(text(info, "nNFFin")) === expected.last;
+        text(info, "serie") === String(Number(expected.series)) &&
+        text(info, "nNFIni") === String(expected.first) &&
+        text(info, "nNFFin") === String(expected.last);
       if (!same || protocol === null || !/^\d{15}$/.test(protocol)) throw new Error();
     }
     return {

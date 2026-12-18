@@ -337,7 +337,10 @@ export function NfeVoidingCard({
   const voidNumbers = useMutation(api.nfeIssuanceConsole.voidNumbers);
   const [open, setOpen] = useState(false);
   const focus = useReturnFocus();
-  const allowed = view.state === "rejected" && !view.voiding && canRequestNfeEvents(org);
+  // 539: another NF-e holds this number at the authority; the server refuses its voiding.
+  const occupied = view.rejections.some((item) => item.code === "539");
+  const allowed =
+    view.state === "rejected" && !view.voiding && !occupied && canRequestNfeEvents(org);
   if (!view.voiding && view.state !== "rejected") return null;
   return (
     <Card title="Inutilização do número" titleRef={focus.title}>
@@ -360,6 +363,11 @@ export function NfeVoidingCard({
               },
             ]}
           />
+        ) : occupied ? (
+          <p className="ui-help">
+            O autorizador já tem outra NF-e com o número {view.number} da série {view.series}: ele
+            não pode ser inutilizado.
+          </p>
         ) : (
           <p className="ui-help">
             O número {view.number} da série {view.series} ficou consumido pela rejeição. Inutilizar

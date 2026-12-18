@@ -484,6 +484,11 @@ describe("inutilização na homologação da SEFAZ", () => {
     expect(conflict.op.code).toBe("NFE_VOIDING_CONFLICT");
     expect(conflict.row?.voidingId).toBeDefined();
 
+    // cStat fora do leiaute no primeiro envio não é rejeição: o número continua retido.
+    const malformed = await held((sent) => retInut(sent.body, "102 "), "malformado");
+    expect(malformed.op.code).toBe("NFE_VOIDING_REPLY_INVALID");
+    expect(malformed.row?.voidingId).toBeDefined();
+
     const first = await held((sent) => retInut(sent.body, "252"), "primeiro");
     expect(first.op).toMatchObject({ state: "failed", code: "NFE_AUTHORITY_REJECTED" });
     expect(first.view).toMatchObject({ state: "rejected", voiding: null });

@@ -429,6 +429,17 @@ it("inutilizar: o número rejeitado tem a ação; denegada não; o estado vem do
   );
   expect(screen.queryByRole("button", { name: "Inutilizar este número" })).toBeNull();
   denied.unmount();
+  // 539: outra NF-e ocupa o número no autorizador; o servidor recusa, o painel explica.
+  state.queries["nfeIssuanceConsole:detail"] = {
+    ...rejected,
+    rejections: [{ code: "539", message: "Duplicidade de NF-e com diferença na chave" }],
+  };
+  const occupied = render(
+    <NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />,
+  );
+  expect(screen.queryByRole("button", { name: "Inutilizar este número" })).toBeNull();
+  expect(screen.getByText(/não pode ser inutilizado/)).toBeTruthy();
+  occupied.unmount();
   state.queries["nfeIssuanceConsole:detail"] = rejected;
   const open = render(
     <NfeIssuanceDetail org={withRole("operator")} scope={scope} issuanceId="nfe-1" />,

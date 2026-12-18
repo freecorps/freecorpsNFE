@@ -16,9 +16,11 @@ import {
   readEventSubmission,
   readReceipt,
   readStatus,
+  readVoidingReply,
   readVoidingSubmission,
   receiptRequest,
   statusRequest,
+  voidingReplyXml,
   voidingRequest,
 } from "./src/issuance";
 import { NfeError } from "./src/xml";
@@ -302,6 +304,15 @@ describe("cancelamento e inutilização (#595)", () => {
         "110111",
       ).kind,
     ).toBe("absent");
+    // Evento de um tipo e retorno de outro: evidência contraditória, nunca ausência.
+    const [signedPart, replyPart] = procEvento().split("<retEvento");
+    for (const mixed of [
+      signedPart!.replace(/110111/g, "110110") + "<retEvento" + replyPart!,
+      signedPart! + "<retEvento" + replyPart!.replace(/110111/g, "110110"),
+    ])
+      expect(readEventConsult(retSit("100", prot("100") + mixed), KEY, "110111").kind).toBe(
+        "uncertain",
+      );
     for (const status of ["101", "151", "155", "217", "656"])
       expect(readEventConsult(retSit(status, prot("100")), KEY, "110111").kind).toBe("uncertain");
     expect(readEventConsult(retSit("101", procEvento(), OTHER), KEY, "110111").kind).toBe(
@@ -330,6 +341,11 @@ describe("cancelamento e inutilização (#595)", () => {
       expect(readEventReply(own(status), expected).kind).toBe("inconclusive");
     expect(readEventReply(own("501"), expected).kind).toBe("rejected");
     expect(readEventReply(own("135"), expected).kind).toBe("registered");
+    // cStat fora da forma não é rejeição: o pedido não se libera.
+    for (const status of ["???", "501 ", "50", "SIM100"])
+      expect(() => readEventReply(own(status), expected)).toThrow(NfeError);
+    // Só o autorizador simulado do sandbox rejeita com SIM e três dígitos.
+    expect(readEventReply(own("SIM100"), { ...expected, simulated: true }).kind).toBe("rejected");
     expect(() => readEventReply(own("135").replace("135260000000002", "1"), expected)).toThrow(
       NfeError,
     );
@@ -338,5 +354,39 @@ describe("cancelamento e inutilização (#595)", () => {
     expect(readEventSubmission(retEnvEvento("128", retEvento("135") + hidden)).kind).toBe(
       "uncertain",
     );
+  });
+
+  it("retInutNFe com cStat ou números fora do leiaute é inválido, nunca rejeição nem faixa homologada", () => {
+    const expected = {
+      environment: "2" as const,
+      state: "35",
+      year: "26",
+      cnpj: "11222333000181",
+      series: "1",
+      first: 100,
+      last: 100,
+    };
+    const reply = (status: string, first = "100", serie = "1") =>
+      voidingReplyXml({
+        ...expected,
+        appVersion: "SP",
+        status,
+        reason: "m",
+        receivedAt: "2026-12-18T10:00:01-03:00",
+        protocol: "135260000000003",
+      })
+        .replace("<nNFIni>100</nNFIni>", `<nNFIni>${first}</nNFIni>`)
+        .replace("<serie>1</serie>", `<serie>${serie}</serie>`);
+    expect(readVoidingReply(reply("102"), expected).kind).toBe("voided");
+    expect(readVoidingReply(reply("501"), expected).kind).toBe("rejected");
+    for (const bad of [
+      reply("102 "),
+      reply("???"),
+      reply("SIM100"),
+      reply("102", "1e2"),
+      reply("102", "0100"),
+    ])
+      expect(() => readVoidingReply(bad, expected)).toThrow(NfeError);
+    expect(() => readVoidingReply(reply("102", "100", "01"), expected)).toThrow(NfeError);
   });
 });
