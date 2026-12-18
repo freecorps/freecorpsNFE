@@ -5,6 +5,7 @@ import {
   parseDistribution,
   distribute,
   normalizeNsu,
+  diagnoseDistribution,
 } from "./src/distribution";
 import { distributionXml, nsu } from "../../tests/helpers/distribution";
 import { fixture } from "../../tests/helpers/nfe-corpus";
@@ -126,4 +127,89 @@ it("refuses a bad access key before sending, and asks one NF-e by a valid key", 
         accessKey,
       }),
     ).toThrow("DISTRIBUTION_ACCESS_KEY_INVALID");
+});
+it("diagnostica uma resposta recusada pela forma e pelo XSD sem devolver texto da resposta", () => {
+  const answer = distributionXml({ envelopes: [{ nsu: 1, xml: fixture("summary-authorized") }] });
+  const envelope = answer.toString().match(/<docZip[^>]*>([^<]+)</)![1]!;
+  expect(diagnoseDistribution(answer).answer).toMatchObject({
+    header: { tpAmb: "2", cStat: "138", ultNSU: nsu(1), maxNSU: nsu(1) },
+    docZip: { count: 1, schemas: ["resNFe_v1.01.xsd"], withoutNsu: 0 },
+    schemaProblems: null,
+  });
+  // Inside the SOAP envelope, without `maxNSU`: the XSD names what is missing.
+  const soap = (body: string) =>
+    Buffer.from(
+      `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body>${body}</soap:Body></soap:Envelope>`,
+    );
+  const missing = soap(
+    distributionXml({ status: "137" })
+      .toString()
+      .replace(/<maxNSU>[^<]*<\/maxNSU>/, ""),
+  );
+  expect(() => parseDistribution(missing, "sandbox", "consChNFe")).toThrow();
+  const read = diagnoseDistribution(missing);
+  expect(read.root).toBe("soap:Envelope");
+  expect(read.answer!.children).toEqual([
+    "tpAmb",
+    "verAplic",
+    "cStat",
+    "xMotivo",
+    "dhResp",
+    "ultNSU",
+  ]);
+  expect(read.answer!.schemaProblems).toEqual([
+    { element: "retDistDFeInt", rule: "missing", expected: ["maxNSU"] },
+  ]);
+  // Text the answer carries never comes back: an envelope broken across lines that the XSD quotes,
+  // a key and an envelope inside `xMotivo`, a field out of its format, a SOAP fault's detail.
+  const broken = `${envelope.replace(/=+$/, "")}AB=`.replace(/(.{40})/g, "$1\n");
+  const hostile = distributionXml({ envelopes: [{ nsu: 1, xml: fixture("summary-authorized") }] })
+    .toString()
+    .replace(/<docZip([^>]*)>[^<]+<\/docZip>/, `<docZip$1>${broken}</docZip>`)
+    .replace(
+      /<xMotivo>[^<]*<\/xMotivo>/,
+      `<xMotivo>Chave 35260911222333000181550010000000691123456787 ${envelope.slice(0, 60)}</xMotivo>`,
+    )
+    .replace(/<verAplic>[^<]*<\/verAplic>/, "<verAplic>Empresa1.2.3</verAplic>")
+    .replace(/<tpAmb>[^<]*<\/tpAmb>/, "<tpAmb>Empresa'Ficticia</tpAmb>")
+    .replace('schema="resNFe_v1.01.xsd"', 'schema="EmpresaFicticia_v1.01.xsd"')
+    .replace(
+      "</maxNSU>",
+      '</maxNSU><x:nota xmlns:x="urn:cnpj:11222333000181">EmpresaFicticia</x:nota>',
+    );
+  const leaked = JSON.stringify(diagnoseDistribution(Buffer.from(hostile)));
+  for (const piece of [...broken.split("\n").slice(0, 3), "11222333", "EmpresaFicticia", "Chave"])
+    expect(leaked).not.toContain(piece);
+  expect(JSON.parse(leaked).answer).toMatchObject({
+    header: { verAplic: { unexpected: 12 }, tpAmb: { unexpected: 16 } },
+    children: expect.arrayContaining(["<outro>"]),
+    docZip: { schemas: [{ unexpected: 25 }] },
+    xMotivo: { length: expect.any(Number) },
+  });
+  expect(JSON.parse(leaked).answer.schemaProblems).toEqual([
+    { element: "tpAmb", rule: "facet", facet: "enumeration" },
+    { element: "<outro>", rule: "not_expected", expected: ["loteDistDFeInt"] },
+  ]);
+  // Alone, the broken envelope is what the XSD quotes.
+  const quoted = diagnoseDistribution(
+    Buffer.from(
+      answer.toString().replace(/<docZip([^>]*)>[^<]+<\/docZip>/, `<docZip$1>${broken}</docZip>`),
+    ),
+  ).answer!.schemaProblems;
+  expect(quoted).toEqual([{ element: "docZip", rule: "atomic_type" }]);
+  const fault = diagnoseDistribution(
+    soap(
+      `<soap:Fault><soap:Reason><soap:Text>Falha</soap:Text></soap:Reason><soap:Detail>${envelope}</soap:Detail></soap:Fault>`,
+    ),
+  );
+  expect(fault).toMatchObject({ answerCount: 0, answer: null, soapFault: true });
+  expect(JSON.stringify(fault)).not.toContain(envelope.slice(0, 24));
+  expect(diagnoseDistribution(Buffer.from("<html><body>Bad gateway"))).toEqual({
+    bytes: 23,
+    decodeError: "XML_MALFORMED",
+    root: null,
+    answerCount: 0,
+    soapFault: false,
+    answer: null,
+  });
 });

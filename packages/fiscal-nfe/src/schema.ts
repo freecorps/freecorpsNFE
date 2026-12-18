@@ -111,3 +111,14 @@ export function validateDistributionSchema(xml: string, root: "distDFeInt" | "re
     throw new Error("DISTRIBUTION_SCHEMA_INVALID");
   }
 }
+
+/** The validator's own message for a distribution answer, or `null` when the XSD accepts it. */
+export function distributionSchemaProblem(xml: string): string | null {
+  const path = "distribution-1.04/retDistDFeInt_v1.01.xsd";
+  try {
+    validate(xml, catalog[path]!, path);
+    return null;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}

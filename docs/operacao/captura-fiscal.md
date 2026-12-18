@@ -238,6 +238,13 @@ issue com os ids. Um `SOURCE_589` tem dois casos, abaixo. A parada geral da
 Freecorps não é uma parada da captura: ela só adia as consultas e não põe
 nenhuma em atenção.
 
+Uma recuperação pela chave que termina em `SOURCE_RESPONSE_INVALID` guardou a
+resposta da Receita sem conseguir lê-la, e a operação só registra o código. O
+motivo sai de
+`bunx convex run captureKeyWorker:diagnose '{"operationId":"<id>"}'`, com a
+chave de deploy: cabeçalho do `retDistDFeInt`, forma da resposta e as razões
+do leitor e do XSD, sem o conteúdo dos envelopes. Não consulta a Receita.
+
 ### 589: consulta além do último documento
 
 O 589 é a Receita recusando a consulta porque o NSU pedido está acima do

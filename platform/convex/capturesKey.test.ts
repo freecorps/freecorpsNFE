@@ -248,6 +248,38 @@ describe("recuperação por chave com a fonte sintética", () => {
     expect(usage.find((event) => event.metric === "bytes")?.state).toBe("committed");
   });
 
+  it("uma resposta ilegível falha guardando o bruto, e o diagnóstico do operador diz por quê sem consultar", async () => {
+    const f = await fixture();
+    const stream = await activeStream(f);
+    const unread = distributionXml({ status: "137" })
+      .toString()
+      .replace(/<maxNSU>[^<]*<\/maxNSU>/, "");
+    await answer(f, stream.id, Buffer.from(unread));
+    const { operationId } = await recover(f);
+    const done = await run(f, operationId);
+    expect(done).toMatchObject({ state: "failed", code: "SOURCE_RESPONSE_INVALID" });
+    const before = await calls(f, stream.id);
+    const report = JSON.parse(
+      (await f.t.action(internal.captureKeyWorker.diagnose, { operationId }))!,
+    );
+    expect(report).toMatchObject({
+      hashMatches: true,
+      parser: { code: "DISTRIBUTION_SCHEMA_INVALID" },
+      answer: {
+        header: { cStat: "137" },
+        schemaProblems: [{ element: "retDistDFeInt", rule: "missing", expected: ["maxNSU"] }],
+      },
+    });
+    expect(await calls(f, stream.id)).toBe(before);
+    // Only a key recovery's kept answer: another operation has none to read.
+    const activation = await f.t.run(async (ctx) =>
+      (await ctx.db.query("operations").collect()).find((op) => op._id !== operationId),
+    );
+    expect(
+      await f.t.action(internal.captureKeyWorker.diagnose, { operationId: activation!._id }),
+    ).toBeNull();
+  });
+
   it.each([
     ["137", "not_found"],
     ["640", "unavailable"],

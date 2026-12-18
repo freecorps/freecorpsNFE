@@ -1,5 +1,10 @@
 import { v } from "convex/values";
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import {
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { claimFields } from "./lib/operationValues";
@@ -65,11 +70,33 @@ async function keyClaim(ctx: MutationCtx, claim: Claim) {
   return { op, stream, accessKey: request.accessKey };
 }
 
-const batchOf = (ctx: MutationCtx, operationId: Id<"operations">) =>
+const batchOf = (ctx: QueryCtx, operationId: Id<"operations">) =>
   ctx.db
     .query("captureBatches")
     .withIndex("by_operationId", (q) => q.eq("operationId", operationId))
     .unique();
+
+/**
+ * The answer a key recovery kept, for `captureKeyWorker.diagnose`: operator-only, it returns the
+ * file id and hash, never the file.
+ */
+export const keptAnswer = internalQuery({
+  args: { operationId: v.id("operations") },
+  returns: v.union(
+    v.null(),
+    v.object({
+      rawId: v.id("_storage"),
+      rawHash: v.string(),
+      environment: v.union(v.literal("sandbox"), v.literal("production")),
+    }),
+  ),
+  handler: async (ctx, { operationId }) => {
+    const op = await ctx.db.get("operations", operationId);
+    const batch = await batchOf(ctx, operationId);
+    if (!op || batch?.mode !== "consChNFe") return null;
+    return { rawId: batch.rawId, rawHash: batch.rawHash, environment: op.environment };
+  },
+});
 
 /**
  * A row of the stream's audit for this key recovery: the budget (`KEY_QUERY_STARTED`), a
