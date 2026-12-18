@@ -903,14 +903,17 @@ export const distribution = internalAction({
     companyId: v.id("companies"),
     operator: v.string(),
     reason: v.string(),
-    /** First NSU asked; 1 by default: the ADN of production answered 400 to 0 (18/12/2026). */
+    /**
+     * First NSU asked; 0 by default. The query answers the NSUs after the one asked (18/12/2026,
+     * with `cnpjConsulta`), so 0 is the only start that reads NSU 1.
+     */
     nsu: v.optional(v.number()),
     /** Pages to follow, 1 to `DISTRIBUTION_PAGES`; all by default. */
     pages: v.optional(v.number()),
   },
   returns: distributionResult,
   handler: async (ctx, args): Promise<Infer<typeof distributionResult>> => {
-    const start = args.nsu ?? 1;
+    const start = args.nsu ?? 0;
     const pages = args.pages ?? DISTRIBUTION_PAGES;
     if (
       !Number.isSafeInteger(start) ||

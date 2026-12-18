@@ -1714,17 +1714,17 @@ empresa, o OpenAPI da API de contribuintes e a fila de DF-e por NSU
 emitente, tomadora ou intermediária. Usa a política do probe de produção
 (empresa com a emissão liberada ou retirada no site), o mesmo histórico e a
 mesma auditoria `nfse-probe-production`. Não há sincronização: nada é
-gravado além do histórico. A consulta parte do NSU informado e a API não tem
-confirmação de recebimento (FAQ nacional 6.7), então repetir não deveria
-consumir a fila; a releitura da primeira página confere isso.
+gravado além do histórico. Ler não consome a fila: a releitura da primeira
+página devolveu os mesmos NSU e XMLs em 18/12/2026
+([evidência](../v1.0/evidence/16/2026-12-18/README.md)).
 
 O que a prova precisa saber e o código não mostra:
 
-- **O envelope não está no manual.** Os nomes vêm de quem já consome a API.
-  A primeira leitura real (18/12/2026) confirmou as chaves de topo
-  (`TipoConsulta`, `StatusProcessamento`, `LoteDFe`, `Alertas`, `Erros`,
-  `TipoAmbiente`, `VersaoAplicativo`, `DataHoraProcessamento`); os campos de
-  cada documento ainda não foram vistos. `readDistribution` em
+- **O envelope não está no manual.** As leituras de 18/12/2026 confirmaram os
+  nomes que os consumidores da API relatam: `LoteDFe` com `NSU`,
+  `ChaveAcesso`, `TipoDocumento` (`NFSE`, `EVENTO`), `TipoEvento`
+  (`CANCELAMENTO`), `ArquivoXml` em gzip+base64 e `DataHoraGeracao`, sem
+  fuso. `readDistribution` em
   `packages/fiscal-nfse` os lê sem diferenciar maiúsculas; resposta de outra
   forma é `uncertain`, com as chaves do corpo, e 4xx com esse envelope é
   `rejected`, com os códigos e os nomes dos campos dos erros, nunca os
@@ -1742,10 +1742,12 @@ O que a prova precisa saber e o código não mostra:
   obrigatório). Em 18/12/2026, `GET /DFe/{NSU}` aceitava `cnpjConsulta`,
   `cpfConsulta` e `lote`, todos opcionais; o `tipoNSU` relatado no fórum
   NFS-e Brasil não existe no contrato.
-- **A fila começa no NSU 1.** Em 18/12/2026, a produção respondeu 400 com o
-  envelope ao NSU 0 e ao NSU 1 (`StatusProcessamento` `REJEICAO`, sem itens
-  em `Erros` nem `Alertas`), sem `cnpjConsulta`, com e sem `lote`. Por isso
-  a consulta passou a mandar o CNPJ.
+- **Sem `cnpjConsulta`, a fila é recusada** com 400 `REJEICAO` e nenhum
+  item em `Erros` ou `Alertas`, que não diz o motivo (produção, 18/12/2026).
+- **A consulta é exclusiva e pagina em 50.** `/DFe/{NSU}` devolve os NSU
+  depois do pedido, até 50 por página; por isso a leitura começa em 0, e
+  pedir no último NSU lido avança sem pular nem repetir. O fim da fila é
+  404 com `E2220` e `NENHUM_DOCUMENTO_LOCALIZADO`.
 - **Fila vazia só pelo código do corpo** (`E2220`/`E2230` ou
   `NENHUM_DOCUMENTO_LOCALIZADO`); um 404 sem ele pode ser rota ou proxy. Fila
   vazia também não prova que a nota não existe: nota de sistema municipal só
