@@ -165,9 +165,10 @@ export function diffPaths(
   }
   const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
   if (!Array.isArray(a)) keys.sort();
-  const length = Array.isArray(a) && Array.isArray(b) ? Math.max(a.length, b.length) : 0;
+  // Os índices de verdade de uma lista; um nome que só parece número não é índice.
+  const indexes = new Set(Array.isArray(b) ? Array.from(b, (_, i) => String(i)) : []);
   for (const k of keys) {
-    const name = has(a, k) || Number(k) < length ? k : unknownName(k);
+    const name = has(a, k) || indexes.has(k) ? k : unknownName(k);
     diffPaths(
       has(a, k) && a[k] !== undefined ? a[k] : MISSING,
       has(b, k) && b[k] !== undefined ? b[k] : MISSING,
@@ -202,15 +203,27 @@ const short = (value: Leaf) =>
     : value === null
       ? "null"
       : `sha256:${sha256(canonical(value)).slice(0, 12)}`;
+/** `status:código` em duas partes; só o primeiro `:` separa. */
+const checkParts = (check: string) => {
+  const colon = check.indexOf(":");
+  return colon < 0 ? [check] : [check.slice(0, colon), check.slice(colon + 1)];
+};
 /**
- * Status e códigos que as expectativas revisadas conhecem saem por extenso; qualquer outro
- * texto, inclusive o que um candidato devolva no lugar do código, sai em hash.
+ * Textos (status e códigos) e nomes (verificações e caminhos) que as expectativas revisadas
+ * conhecem saem por extenso; qualquer outro, inclusive o que um candidato devolva no lugar do
+ * código, sai em hash.
  */
-function vocabularyOf(expectations: Expectations) {
-  const words = new Set(["ausente"]);
-  for (const { checks } of Object.values(expectations.cases))
-    for (const check of Object.values(checks)) for (const word of check.split(":")) words.add(word);
-  return words;
+function reviewed(expectations: Expectations) {
+  const words = new Set(["ausente"]),
+    names = new Set<string>();
+  for (const { checks, digests: paths } of Object.values(expectations.cases)) {
+    for (const [stage, check] of Object.entries(checks)) {
+      names.add(stage);
+      for (const word of checkParts(check)) words.add(word);
+    }
+    for (const path of Object.keys(paths)) names.add(path);
+  }
+  return { words, names };
 }
 
 const LIMIT = 20;
@@ -237,9 +250,10 @@ export function runOracle({
   partial?: boolean;
   options: { source: string; evaluatedAt: string };
 }): OracleReport {
-  const vocabulary = vocabularyOf(expectations);
-  const safe = (text: string) => (vocabulary.has(text) ? text : short(text));
-  const safeCheck = (check = "ausente") => check.split(":").map(safe).join(":");
+  const { words, names } = reviewed(expectations);
+  const safe = (text: string) => (words.has(text) ? text : short(text));
+  const safeCheck = (check = "ausente") => checkParts(check).map(safe).join(":");
+  const safeName = (name: string) => (names.has(name) ? name : unknownName(name));
   const shown = (facet: Facet, value: Leaf) =>
     (facet === "checks" || facet === "codes") && typeof value === "string"
       ? safe(value)
@@ -293,7 +307,7 @@ export function runOracle({
           divergences.push({
             against: "expectation",
             facet: "checks",
-            path: stage,
+            path: safeName(stage),
             expected: safeCheck(expected.checks[stage]),
             actual: safeCheck(got.checks[stage]),
           });
@@ -307,7 +321,7 @@ export function runOracle({
         divergences.push({
           against: "expectation",
           facet: path.split(/[.[]/)[0] as Facet,
-          path,
+          path: safeName(path),
           expected: expected.digests[path] ?? "ausente",
           actual: got.digests[path] ?? "ausente",
         });
