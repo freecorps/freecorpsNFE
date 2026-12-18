@@ -45,6 +45,25 @@ cada uma com a sua recomendação, e o material de apoio (tabelas, evidência,
 links para o código), via [leaving-pr-comments](../leaving-pr-comments/SKILL.md).
 Aplique `ready-for-human` se faltar e termine com o relatório do passo 6.
 
+### Issue de bug
+
+Com a label `bug`, a PR parte do defeito reproduzido:
+
+1. Antes de corrigir, reproduza com um teste que falha: `convex-test` no
+   backend, a jornada de `apps/console/e2e/` ou
+   [verify-console](../verify-console/SKILL.md) na tela, teste unitário no
+   pacote. Sem um laço de reprodução óbvio, use
+   [diagnosing-bugs](../diagnosing-bugs/SKILL.md).
+2. Não reproduziu com os passos da issue: não corrija às cegas. Comente na
+   issue o que tentou (comando, ambiente, resultado), aplique
+   `needs-more-info` e termine com o relatório do passo 6.
+3. A PR leva o teste, a correção e o bloco de
+   [test-and-verify](../test-and-verify/SKILL.md) com a execução vermelha e a
+   verde, e responde à seção "Correção repetida" do modelo de PR.
+4. A issue só fica fechada depois da conferência da publicação do
+   [full-send](../full-send/SKILL.md#confira-a-publicação). No `full-stop`,
+   quem mergeia é o dev: o relatório lembra que essa conferência falta.
+
 ### Issue que pede mais de uma PR
 
 Divida-a em sub-issues com [to-tickets](../to-tickets/SKILL.md), uma por PR,

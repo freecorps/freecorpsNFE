@@ -12,6 +12,10 @@
 
 <!-- Os comandos e testes que mostram o comportamento (veja docs/desenvolvimento/testes.md e "Verificando" no AGENTS.md), com o antes e o depois de uma correção quando houver, e o que ficou sem prova. Diga quais testes ficam ("Testes mantidos: nenhum" é válido com a prova registrada). Mudança visual leva captura anexada aqui, nunca versionada no repositório. -->
 
+## Correção repetida
+
+<!-- Esta PR corrige um defeito ou desvio da mesma classe que outra PR já corrigiu (o mesmo tipo de erro, mesmo em outro arquivo)? Se sim, cite a PR anterior e traga junto a proteção que impede a terceira: regra de lint, varredura, teste de propriedade ou mudança de API. Se não cabe, diga por quê. Se não, apague a seção. -->
+
 ## Risco e reversão
 
 <!-- Só quando houver: contrato, dados persistidos, consumidores afetados e se reverter é barato ou exige recuperação. Apague a seção numa mudança pequena. -->

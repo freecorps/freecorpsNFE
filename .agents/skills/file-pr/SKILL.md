@@ -50,6 +50,9 @@ Abaixo da abertura, só o que um revisor precisa:
 - **Risco de merge**, quando existe: consumidores, contratos ou dados
   persistidos afetados e se o rollback é barato. Alegação de desempenho segue
   [performance-analysis](../performance-analysis/SKILL.md).
+- **Correção repetida**, quando a PR corrige uma classe de defeito que outra
+  PR já corrigiu: cite a anterior e a proteção mecânica que entra junto, ou
+  por que não cabe (a seção de mesmo nome do modelo de PR).
 - **Issue:** `Closes #123` para cada issue resolvida por inteiro; o GitHub
   não reconhece `Fecha #123`. Trabalho parcial usa `Relacionado a #123`.
 
