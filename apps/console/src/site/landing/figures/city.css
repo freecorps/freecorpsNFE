@@ -1,13 +1,30 @@
 /* District of towers. Static state: lobbies, crowns and most windows lit.
    Motion (9 s): the central tower lights from its lobby up, its beacon
    flashes, dots of light fly to every roof and each tower lights from the
-   roof down. Hover or tap a tower to light it whole. */
-.fig-city .ct-w {
+   roof down. Hover or tap a tower to light it whole. Everything moves by
+   transform and opacity alone (#695, #884): a window lights as a lit copy and a
+   bright copy that fade in over it (one path per phase of each tower), the
+   beacon flashes as a bright disc over a dim one, and each flight's dot rides
+   its arc by translate. */
+.fig-city .ct-w,
+.fig-city .ct-w-on,
+.fig-city .ct-w-hi {
   fill: var(--glow);
   stroke: var(--line);
   stroke-width: 0.6;
   vector-effect: non-scaling-stroke;
+}
+.fig-city .ct-w {
   transition: fill 300ms;
+}
+.fig-city .ct-w-hi {
+  fill: var(--glow-hi);
+}
+.fig-city .ct-w-on,
+.fig-city .ct-w-hi,
+.fig-city .ct-tx-dim,
+.fig-city .ct-tx-hi {
+  opacity: 0;
 }
 .fig-city .ct-w.ct-off {
   fill: #08100c;
@@ -46,92 +63,514 @@
   fill: var(--glow);
   filter: url(#iso-glow);
 }
+.fig-city .ct-tx-dim {
+  fill: var(--line-2);
+}
+.fig-city .ct-tx-hi {
+  fill: var(--glow-hi);
+}
 .fig-city .ct-tower {
   cursor: pointer;
 }
+/* The dot: a dash 2.5 hundredths of the flight long (city.ts), 3 units wide,
+   its head at the origin. Its glow is on a still group inside the moving
+   one, around a clear box that gives the flat line's filter region height. */
 .fig-city .ct-fly {
+  opacity: 0;
+}
+.fig-city .ct-glow {
+  filter: url(#iso-glow);
+}
+.fig-city .ct-box {
+  fill: none;
+}
+.fig-city .ct-dot {
   fill: none;
   stroke: var(--glow-hi);
   stroke-width: 3;
   stroke-linecap: round;
-  stroke-dasharray: 2.5 97.5;
-  stroke-dashoffset: 2.5;
-  filter: url(#iso-glow);
-  opacity: 0;
 }
 .fig-city .ct-tower:hover .ct-w,
 .fig-city .ct-tower.on .ct-w {
   fill: var(--glow);
   stroke: var(--glow-hi);
-  animation: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .fig-city .ct-w:not(.ct-off) {
-    animation-name: ct-floor;
-    animation-duration: 9s;
-    animation-timing-function: ease-in-out;
-    animation-iteration-count: infinite;
-    animation-fill-mode: backwards;
-  }
-  .fig-city .ct-tx {
-    animation-name: ct-beacon;
-    animation-duration: 9s;
-    animation-timing-function: linear;
-    animation-iteration-count: infinite;
-    animation-fill-mode: none;
-  }
-  .fig-city .ct-fly {
-    animation-name: ct-fly;
-    animation-duration: 9s;
-    animation-timing-function: linear;
-    animation-iteration-count: infinite;
-    animation-fill-mode: backwards;
-  }
-}
-@keyframes ct-floor {
-  0% {
     fill: #08100c;
   }
-  3% {
-    fill: var(--glow-hi);
+  .fig-city .ct-w-on {
+    animation: ct-floor-on 9s ease-in-out infinite backwards;
   }
-  8%,
+  .fig-city .ct-w-hi {
+    animation: ct-floor-hi 9s ease-in-out infinite backwards;
+  }
+  /* Hover or tap: the lit copy fades in over the unlit window, from wherever
+     the wave had it, and the wave starts over when the pointer leaves. */
+  .fig-city .ct-tower:hover .ct-w:not(.ct-off),
+  .fig-city .ct-tower.on .ct-w:not(.ct-off) {
+    fill: #08100c;
+  }
+  .fig-city .ct-tower:hover :is(.ct-w-on, .ct-w-hi),
+  .fig-city .ct-tower.on :is(.ct-w-on, .ct-w-hi) {
+    stroke: var(--glow-hi);
+    animation: none;
+    transition: opacity 300ms;
+  }
+  .fig-city .ct-tower:hover .ct-w-on,
+  .fig-city .ct-tower.on .ct-w-on {
+    opacity: 1;
+  }
+  /* The beacon holds its steady glow until the first flash (the delay, with
+     no fill), then rests dim between flashes. */
+  .fig-city .ct-tx {
+    animation: ct-beacon-wait 9s infinite;
+  }
+  .fig-city .ct-tx-dim {
+    animation: ct-beacon-dim 9s infinite;
+  }
+  .fig-city .ct-tx-hi {
+    animation: ct-beacon 9s linear infinite;
+  }
+  .fig-city .ct-fly {
+    animation: ct-fly 9s linear infinite backwards;
+  }
+  .fig-city .ct-fly-a {
+    animation-name: ct-fly, ct-fly-a;
+  }
+  .fig-city .ct-fly-b {
+    animation-name: ct-fly, ct-fly-b;
+  }
+  .fig-city .ct-fly-c {
+    animation-name: ct-fly, ct-fly-c;
+  }
+  .fig-city .ct-fly-d {
+    animation-name: ct-fly, ct-fly-d;
+  }
+  .fig-city .ct-fly-f {
+    animation-name: ct-fly, ct-fly-f;
+  }
+  .fig-city .ct-fly-g {
+    animation-name: ct-fly, ct-fly-g;
+  }
+  .fig-city .ct-fly-h {
+    animation-name: ct-fly, ct-fly-h;
+  }
+  .fig-city .ct-fly-i {
+    animation-name: ct-fly, ct-fly-i;
+  }
+}
+/* A window: unlit, flaring bright, lit, unlit again. The lit copy steps in
+   under the bright one as the flare peaks, so neither shows through. */
+@keyframes ct-floor-on {
+  0% {
+    opacity: 0;
+    animation-timing-function: steps(1, end);
+  }
+  3%,
   48% {
-    fill: var(--glow);
+    opacity: 1;
   }
   57%,
   100% {
-    fill: #08100c;
+    opacity: 0;
+  }
+}
+@keyframes ct-floor-hi {
+  0% {
+    opacity: 0;
+  }
+  3% {
+    opacity: 1;
+  }
+  8%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ct-beacon-wait {
+  0%,
+  100% {
+    opacity: 0;
+  }
+}
+/* The dim disc steps in only as the bright one starts to fade, so their glows
+   do not add up during the flash. */
+@keyframes ct-beacon-dim {
+  0% {
+    opacity: 0;
+    animation-timing-function: steps(1, end);
+  }
+  6%,
+  100% {
+    opacity: 1;
   }
 }
 @keyframes ct-beacon {
   0%,
   6% {
-    fill: var(--glow-hi);
+    opacity: 1;
     animation-timing-function: ease-out;
   }
   20%,
   100% {
-    fill: var(--line-2);
+    opacity: 0;
   }
 }
 @keyframes ct-fly {
   0% {
-    stroke-dashoffset: 2.5;
     opacity: 0;
   }
-  0.5% {
-    opacity: 1;
-  }
+  0.5%,
   10% {
-    stroke-dashoffset: -98;
     opacity: 1;
   }
   10.5%,
   100% {
-    stroke-dashoffset: -98;
     opacity: 0;
+  }
+}
+/* Each flight: the dot runs its arc from the beacon to the roof, turned
+   along it. Written by cityFlightKeyframes() in city.ts, which says how to
+   print them again: do it whenever a tower or the beacon moves. */
+@keyframes ct-fly-a {
+  0% {
+    transform: translate(203.9px, 11.6px) rotate(-90deg);
+  }
+  0.98% {
+    transform: translate(203.9px, 2.1px) rotate(-90deg);
+  }
+  1.7% {
+    transform: translate(203.9px, -5px) rotate(-90deg);
+  }
+  2.16% {
+    transform: translate(203.9px, -9.6px) rotate(-90deg);
+  }
+  2.37% {
+    transform: translate(203.9px, -11.6px) rotate(-90deg);
+  }
+  2.38% {
+    transform: translate(203.9px, -11.6px) rotate(90deg);
+  }
+  2.42% {
+    transform: translate(203.9px, -11.1px) rotate(90deg);
+  }
+  2.73% {
+    transform: translate(203.9px, -8.1px) rotate(90deg);
+  }
+  3.29% {
+    transform: translate(203.9px, -2.6px) rotate(90deg);
+  }
+  4.11% {
+    transform: translate(203.9px, 5.4px) rotate(90deg);
+  }
+  5.18% {
+    transform: translate(203.9px, 15.9px) rotate(90deg);
+  }
+  6.52% {
+    transform: translate(203.9px, 29px) rotate(90deg);
+  }
+  8.1% {
+    transform: translate(203.9px, 44.6px) rotate(90deg);
+  }
+  9.95%,
+  100% {
+    transform: translate(203.9px, 62.6px) rotate(90deg);
+  }
+}
+@keyframes ct-fly-b {
+  0% {
+    transform: translate(203.9px, 11.6px) rotate(-50deg);
+  }
+  0.82% {
+    transform: translate(209.4px, 5px) rotate(-45deg);
+  }
+  1.52% {
+    transform: translate(215px, 0.3px) rotate(-34deg);
+  }
+  2.12% {
+    transform: translate(220.6px, -2.7px) rotate(-19deg);
+  }
+  2.66% {
+    transform: translate(226.1px, -3.8px) rotate(-2deg);
+  }
+  3.19% {
+    transform: translate(231.7px, -3px) rotate(17deg);
+  }
+  3.78% {
+    transform: translate(237.2px, -0.4px) rotate(32deg);
+  }
+  4.46% {
+    transform: translate(242.8px, 4.1px) rotate(44deg);
+  }
+  5.26% {
+    transform: translate(248.3px, 10.4px) rotate(52deg);
+  }
+  6.2% {
+    transform: translate(253.9px, 18.6px) rotate(58deg);
+  }
+  7.29% {
+    transform: translate(259.5px, 28.6px) rotate(63deg);
+  }
+  8.54% {
+    transform: translate(265px, 40.4px) rotate(66deg);
+  }
+  9.95%,
+  100% {
+    transform: translate(270.6px, 54.1px) rotate(68deg);
+  }
+}
+@keyframes ct-fly-c {
+  0% {
+    transform: translate(203.9px, 11.6px) rotate(-15deg);
+  }
+  0.53% {
+    transform: translate(215.1px, 8.7px) rotate(-8deg);
+  }
+  1.04% {
+    transform: translate(226.3px, 8.6px) rotate(6deg);
+  }
+  1.57% {
+    transform: translate(237.5px, 11.2px) rotate(19deg);
+  }
+  2.14% {
+    transform: translate(248.6px, 16.6px) rotate(31deg);
+  }
+  2.77% {
+    transform: translate(259.8px, 24.7px) rotate(40deg);
+  }
+  3.48% {
+    transform: translate(271px, 35.6px) rotate(47deg);
+  }
+  4.29% {
+    transform: translate(282.2px, 49.3px) rotate(53deg);
+  }
+  5.2% {
+    transform: translate(293.4px, 65.8px) rotate(58deg);
+  }
+  6.22% {
+    transform: translate(304.6px, 85px) rotate(61deg);
+  }
+  7.35% {
+    transform: translate(315.8px, 106.9px) rotate(64deg);
+  }
+  8.59% {
+    transform: translate(326.9px, 131.7px) rotate(67deg);
+  }
+  9.95%,
+  100% {
+    transform: translate(338.1px, 159.1px) rotate(68deg);
+  }
+}
+@keyframes ct-fly-d {
+  0% {
+    transform: translate(203.9px, 11.6px) rotate(-132deg);
+  }
+  0.47% {
+    transform: translate(198.4px, 5.5px) rotate(-141deg);
+  }
+  0.83% {
+    transform: translate(192.9px, 2.4px) rotate(-166deg);
+  }
+  1.14% {
+    transform: translate(187.4px, 2.6px) rotate(-196deg);
+  }
+  1.51% {
+    transform: translate(182px, 5.9px) rotate(-220deg);
+  }
+  1.99% {
+    transform: translate(176.5px, 12.3px) rotate(-235deg);
+  }
+  2.62% {
+    transform: translate(171px, 21.9px) rotate(-243deg);
+  }
+  3.41% {
+    transform: translate(165.5px, 34.6px) rotate(-249deg);
+  }
+  4.37% {
+    transform: translate(160px, 50.5px) rotate(-252deg);
+  }
+  5.51% {
+    transform: translate(154.5px, 69.6px) rotate(-255deg);
+  }
+  6.81% {
+    transform: translate(149.1px, 91.8px) rotate(-257deg);
+  }
+  8.29% {
+    transform: translate(143.6px, 117.1px) rotate(-258deg);
+  }
+  9.95%,
+  100% {
+    transform: translate(138.1px, 145.6px) rotate(-259deg);
+  }
+}
+@keyframes ct-fly-f {
+  0% {
+    transform: translate(203.9px, 11.6px) rotate(3deg);
+  }
+  0.29% {
+    transform: translate(209.7px, 11.9px) rotate(15deg);
+  }
+  0.61% {
+    transform: translate(215.4px, 14.8px) rotate(36deg);
+  }
+  1.01% {
+    transform: translate(221.2px, 20.4px) rotate(50deg);
+  }
+  1.51% {
+    transform: translate(227px, 28.8px) rotate(59deg);
+  }
+  2.13% {
+    transform: translate(232.8px, 39.7px) rotate(65deg);
+  }
+  2.86% {
+    transform: translate(238.5px, 53.4px) rotate(69deg);
+  }
+  3.72% {
+    transform: translate(244.3px, 69.7px) rotate(72deg);
+  }
+  4.71% {
+    transform: translate(250.1px, 88.8px) rotate(74deg);
+  }
+  5.83% {
+    transform: translate(255.9px, 110.5px) rotate(76deg);
+  }
+  7.07% {
+    transform: translate(261.6px, 134.8px) rotate(77deg);
+  }
+  8.45% {
+    transform: translate(267.4px, 161.9px) rotate(78deg);
+  }
+  9.95%,
+  100% {
+    transform: translate(273.2px, 191.6px) rotate(79deg);
+  }
+}
+@keyframes ct-fly-g {
+  0% {
+    transform: translate(203.9px, 11.6px) rotate(-164deg);
+  }
+  0.43% {
+    transform: translate(193.4px, 8.7px) rotate(-174deg);
+  }
+  0.84% {
+    transform: translate(182.8px, 9.3px) rotate(-192deg);
+  }
+  1.28% {
+    transform: translate(172.3px, 13.4px) rotate(-209deg);
+  }
+  1.78% {
+    transform: translate(161.8px, 21.2px) rotate(-222deg);
+  }
+  2.38% {
+    transform: translate(151.2px, 32.5px) rotate(-231deg);
+  }
+  3.09% {
+    transform: translate(140.7px, 47.4px) rotate(-237deg);
+  }
+  3.92% {
+    transform: translate(130.1px, 65.8px) rotate(-242deg);
+  }
+  4.87% {
+    transform: translate(119.6px, 87.9px) rotate(-246deg);
+  }
+  5.94% {
+    transform: translate(109.1px, 113.5px) rotate(-249deg);
+  }
+  7.15% {
+    transform: translate(98.5px, 142.6px) rotate(-251deg);
+  }
+  8.48% {
+    transform: translate(88px, 175.3px) rotate(-253deg);
+  }
+  9.95%,
+  100% {
+    transform: translate(77.5px, 211.6px) rotate(-254deg);
+  }
+}
+@keyframes ct-fly-h {
+  0% {
+    transform: translate(203.9px, 11.6px) rotate(178deg);
+  }
+  0.21% {
+    transform: translate(198.8px, 11.8px) rotate(161deg);
+  }
+  0.47% {
+    transform: translate(193.8px, 15.4px) rotate(135deg);
+  }
+  0.82% {
+    transform: translate(188.7px, 22.3px) rotate(121deg);
+  }
+  1.3% {
+    transform: translate(183.7px, 32.6px) rotate(113deg);
+  }
+  1.91% {
+    transform: translate(178.6px, 46.3px) rotate(108deg);
+  }
+  2.64% {
+    transform: translate(173.6px, 63.4px) rotate(105deg);
+  }
+  3.52% {
+    transform: translate(168.5px, 83.8px) rotate(103deg);
+  }
+  4.53% {
+    transform: translate(163.5px, 107.6px) rotate(101deg);
+  }
+  5.68% {
+    transform: translate(158.4px, 134.8px) rotate(100deg);
+  }
+  6.96% {
+    transform: translate(153.4px, 165.4px) rotate(99deg);
+  }
+  8.39% {
+    transform: translate(148.3px, 199.3px) rotate(98deg);
+  }
+  9.95%,
+  100% {
+    transform: translate(143.3px, 236.6px) rotate(98deg);
+  }
+}
+@keyframes ct-fly-i {
+  0% {
+    transform: translate(203.9px, 11.6px) rotate(88deg);
+  }
+  0.12% {
+    transform: translate(204px, 14.9px) rotate(88deg);
+  }
+  0.37% {
+    transform: translate(204.2px, 21.6px) rotate(89deg);
+  }
+  0.75% {
+    transform: translate(204.3px, 31.8px) rotate(89deg);
+  }
+  1.25% {
+    transform: translate(204.5px, 45.5px) rotate(89deg);
+  }
+  1.89% {
+    transform: translate(204.6px, 62.7px) rotate(90deg);
+  }
+  2.65% {
+    transform: translate(204.8px, 83.4px) rotate(90deg);
+  }
+  3.55% {
+    transform: translate(204.9px, 107.5px) rotate(90deg);
+  }
+  4.57% {
+    transform: translate(205.1px, 135.2px) rotate(90deg);
+  }
+  5.72% {
+    transform: translate(205.2px, 166.3px) rotate(90deg);
+  }
+  7% {
+    transform: translate(205.3px, 200.9px) rotate(90deg);
+  }
+  8.41% {
+    transform: translate(205.5px, 239.1px) rotate(90deg);
+  }
+  9.95%,
+  100% {
+    transform: translate(205.6px, 280.6px) rotate(90deg);
   }
 }
 .fig-city .ct-d1 {

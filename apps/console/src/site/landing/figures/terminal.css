@@ -1,12 +1,23 @@
 /* Stripe card machine wired to the NFS-e issuer. The plain rules are the end
    state (no JS, reduced motion). With JS the scene waits idle inside
    [data-stripe] until it gets `.paid`, then plays the payment in order:
-   card in, approved, pulse along the cable, issuer lit, note printed. */
+   card in, approved, pulse along the cable, issuer lit, note printed.
+   Only transform and opacity animate (#695, #884): lit copies, the trail's pieces
+   and the check fade in, the pulse rides keyframes; --hair as at 1440 px. */
+.fig-terminal {
+  --hair: 0.74;
+}
 .fig-terminal .key-sh {
   fill: #070d0a;
 }
 .fig-terminal .key {
   stroke: var(--line-2);
+}
+.fig-terminal .t-ok-on {
+  fill: var(--glow);
+  stroke: var(--glow-hi);
+  filter: url(#iso-glow);
+  opacity: 0;
 }
 .fig-terminal .t-nfc,
 .fig-terminal .t-tick {
@@ -59,34 +70,47 @@
 .fig-terminal .t-ring {
   stroke-width: 1;
 }
-.fig-terminal .t-check {
-  stroke-width: 1.2;
-  stroke-dasharray: 1;
-  vector-effect: none;
-}
-/* Cable: a dark wire, the lit trail the pulse leaves behind, and the pulse. */
-.fig-terminal .t-trail,
-.fig-terminal .t-pulse {
+.fig-terminal .t-check-ink {
   fill: none;
+  stroke-linecap: round;
+  stroke: var(--glow-ink);
+  stroke-width: 1.2;
+  filter: url(#iso-soft);
+}
+/* The note's glow sits on its still parts and rides with the check. */
+.fig-terminal .sheet.lit {
+  filter: none;
+}
+.fig-terminal .t-sheet {
+  filter: url(#iso-soft);
+}
+.fig-terminal .t-trail {
+  filter: url(#iso-soft);
+}
+.fig-terminal .t-trail-ink {
+  fill: none;
+  stroke: var(--glow);
+  stroke-width: 1.1;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.fig-terminal .t-trail {
-  stroke: var(--glow);
-  stroke-width: 1.1;
-  stroke-dasharray: 100;
-  filter: url(#iso-soft);
-}
 .fig-terminal .t-pulse {
-  stroke: var(--glow-hi);
-  stroke-width: 2.6;
-  stroke-dasharray: 10 200;
-  stroke-dashoffset: 10;
-  filter: url(#iso-glow);
   opacity: 0;
 }
+.fig-terminal .t-pulse-glow {
+  filter: url(#iso-glow);
+}
+.fig-terminal .t-span {
+  fill: none;
+}
+.fig-terminal .t-pulse-ink {
+  fill: none;
+  stroke: var(--glow-hi);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
 .fig-terminal .t-idle {
-  visibility: hidden;
+  opacity: 0;
 }
 .landing [data-stripe] .fig-terminal {
   cursor: pointer;
@@ -95,25 +119,18 @@
 @media (prefers-reduced-motion: no-preference) {
   /* Idle, waiting for a payment. */
   .js [data-stripe]:not(.paid) .fig-terminal .t-idle {
-    visibility: visible;
+    opacity: 1;
   }
-  .js [data-stripe]:not(.paid) .fig-terminal .t-on {
-    visibility: hidden;
-  }
-  .js [data-stripe]:not(.paid) .fig-terminal .glass.hot {
-    fill: #08100c;
-    stroke: var(--line-2);
-    filter: none;
-  }
-  .js [data-stripe]:not(.paid) .fig-terminal .t-led {
-    fill: #23332b;
-    filter: none;
+  .js [data-stripe]:not(.paid) .fig-terminal .t-on,
+  .js [data-stripe]:not(.paid) .fig-terminal .glass.hot,
+  .js [data-stripe]:not(.paid) .fig-terminal .t-ilit {
+    opacity: 0;
   }
   .js [data-stripe]:not(.paid) .fig-terminal .t-card {
     transform: translate(-12.12px, 7px);
   }
-  .js [data-stripe]:not(.paid) .fig-terminal .t-trail {
-    stroke-dashoffset: 100;
+  .js [data-stripe]:not(.paid) .fig-terminal .t-trail-ink {
+    opacity: 0;
   }
   .js [data-stripe]:not(.paid) .fig-terminal .t-paper {
     transform: translateY(-28px);
@@ -129,52 +146,85 @@
   .js [data-stripe].paid .fig-terminal .t-card {
     animation: terminal-card 650ms var(--ease-out) both;
   }
-  .js [data-stripe].paid .fig-terminal .t-ok {
+  .js [data-stripe].paid .fig-terminal .t-ok-on {
     animation: terminal-key 700ms ease-out 550ms both;
   }
   .js [data-stripe].paid .fig-terminal .t-glass {
-    animation: terminal-glass 400ms var(--ease-out) 700ms both;
+    animation: terminal-light 400ms var(--ease-out) 700ms both;
   }
   .js [data-stripe].paid .fig-terminal .t-glass ~ .t-idle {
-    animation: terminal-hide 1ms 700ms both;
+    animation: terminal-light 1ms linear 700ms reverse both;
   }
   .js [data-stripe].paid .fig-terminal .t-on-pos {
-    animation: terminal-show 1ms 700ms both;
+    animation: terminal-light 1ms linear 700ms both;
   }
   .js [data-stripe].paid .fig-terminal .t-pulse {
-    animation: terminal-pulse 900ms ease-in-out 950ms both;
+    opacity: 1;
   }
-  .js [data-stripe].paid .fig-terminal .t-trail {
-    animation: terminal-trail 900ms ease-in-out 950ms both;
+  .js [data-stripe].paid .fig-terminal .t-pulse-ride {
+    animation: terminal-pulse 900ms linear 950ms both;
   }
-  .js [data-stripe].paid .fig-terminal .t-iglass {
-    animation: terminal-glass 400ms var(--ease-out) 1.8s both;
+  /* Each fifth of the trail fades in while the old ease-in-out front
+     (950 ms, 900 ms long) crossed it. */
+  .js [data-stripe].paid .fig-terminal .t-trail-ink {
+    animation-name: terminal-light;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+  }
+  .fig-terminal .t-tr0 {
+    animation-delay: 950ms;
+    animation-duration: 279ms;
+  }
+  .fig-terminal .t-tr1 {
+    animation-delay: 1229ms;
+    animation-duration: 119ms;
+  }
+  .fig-terminal .t-tr2 {
+    animation-delay: 1347ms;
+    animation-duration: 105ms;
+  }
+  .fig-terminal .t-tr3 {
+    animation-delay: 1453ms;
+    animation-duration: 119ms;
+  }
+  .fig-terminal .t-tr4 {
+    animation-delay: 1571ms;
+    animation-duration: 279ms;
+  }
+  .js [data-stripe].paid .fig-terminal .t-ilit {
+    animation: terminal-light 400ms var(--ease-out) 1.8s both;
   }
   .js [data-stripe].paid .fig-terminal .t-led {
-    animation: terminal-led 400ms var(--ease-out) 1.8s both;
+    filter: url(#iso-soft);
   }
-  .js [data-stripe].paid .fig-terminal .t-iglass ~ .t-idle {
-    animation: terminal-hide 1ms 1.8s both;
+  .js [data-stripe].paid .fig-terminal .t-ilit ~ .t-idle {
+    animation: terminal-light 1ms linear 1.8s reverse both;
   }
   .js [data-stripe].paid .fig-terminal .t-on-1 {
-    animation: terminal-show 1ms 1.9s both;
+    animation: terminal-light 1ms linear 1.9s both;
   }
   .js [data-stripe].paid .fig-terminal .t-on-2 {
-    animation: terminal-show 1ms 2.3s both;
+    animation: terminal-light 1ms linear 2.3s both;
   }
   .js [data-stripe].paid .fig-terminal .t-paper {
     animation: terminal-print 1.5s cubic-bezier(0.33, 0, 0.2, 1) 2.5s both;
   }
-  .js [data-stripe].paid .fig-terminal .t-check {
-    animation: terminal-check 400ms var(--ease-out) 3.9s both;
+  /* The check's strokes fade in as the old 400 ms ease-out drew them: the
+     first is 35% of its length, reached in 35 ms. */
+  .js [data-stripe].paid .fig-terminal .t-ck0 {
+    animation: terminal-light 35ms linear 3.9s both;
+  }
+  .js [data-stripe].paid .fig-terminal .t-ck1 {
+    animation: terminal-light 365ms var(--ease-out) 3935ms both;
   }
 }
 @keyframes terminal-blink {
   0% {
-    visibility: visible;
+    opacity: 1;
   }
-  50% {
-    visibility: hidden;
+  50%,
+  100% {
+    opacity: 0;
   }
 }
 @keyframes terminal-card {
@@ -187,79 +237,110 @@
 }
 @keyframes terminal-key {
   0% {
-    fill: #16231c;
-    stroke: var(--line-2);
-    filter: none;
+    opacity: 0;
   }
   25%,
   60% {
-    fill: var(--glow);
-    stroke: var(--glow-hi);
-    filter: url(#iso-glow);
+    opacity: 1;
   }
   100% {
-    fill: #16231c;
-    stroke: var(--line-2);
-    filter: none;
+    opacity: 0;
   }
 }
-@keyframes terminal-glass {
+/* Text swaps run it for 1 ms, linear: with steps(1, end) Chrome can end so
+   short an animation a hair before progress 1 and keep the first step. */
+@keyframes terminal-light {
   from {
-    fill: #08100c;
-    stroke: var(--line-2);
-    filter: none;
+    opacity: 0;
   }
   to {
-    fill: #1a2610;
-    stroke: var(--glow);
-    filter: url(#iso-soft);
+    opacity: 1;
   }
 }
-@keyframes terminal-led {
-  from {
-    fill: #23332b;
-    filter: none;
-  }
-  to {
-    fill: var(--glow);
-    filter: url(#iso-soft);
-  }
-}
-@keyframes terminal-show {
-  from {
-    visibility: hidden;
-  }
-  to {
-    visibility: visible;
-  }
-}
-@keyframes terminal-hide {
-  from {
-    visibility: visible;
-  }
-  to {
-    visibility: hidden;
-  }
-}
+/* The pulse: a dash 1/10 of the cable long, linear between frames; past the
+   cable's ends it shortens by scale; parked at scale 0 until it starts.
+   Sampled from the cable in terminal.ts; if it changes, build and regenerate
+   from the built `wire t-cable` path (length L): for the head h = 0, 5 .. 110
+   hundredths of L, the frame at inverse-ease(h / 110) * 100 %, with ease =
+   cubic-bezier(.42, 0, .58, 1), puts the tail at max(h - 10, 0), turns along
+   the cable toward the head and scales by (min(h, 100) - max(h - 10, 0)) / 10. */
 @keyframes terminal-pulse {
   0% {
-    stroke-dashoffset: 10;
+    transform: translate(168.87px, 44.72px) rotate(67.4deg) scale(0, 0);
     opacity: 1;
+  }
+  0.01% {
+    transform: translate(168.87px, 44.72px) rotate(67.4deg) scale(0, 1);
+  }
+  15.04% {
+    transform: translate(168.87px, 44.72px) rotate(65.2deg) scale(0.5, 1);
+  }
+  21.07% {
+    transform: translate(168.87px, 44.72px) rotate(70.7deg) scale(1, 1);
+  }
+  25.67% {
+    transform: translate(170.84px, 48.99px) rotate(82.4deg) scale(1, 1);
+  }
+  29.56% {
+    transform: translate(171.96px, 53.55px) rotate(94.8deg) scale(1, 1);
+  }
+  33.01% {
+    transform: translate(172.07px, 58.25px) rotate(106.5deg) scale(1, 1);
+  }
+  36.17% {
+    transform: translate(171.17px, 62.86px) rotate(115.2deg) scale(1, 1);
+  }
+  39.14% {
+    transform: translate(169.41px, 67.22px) rotate(119.1deg) scale(1, 1);
+  }
+  41.96% {
+    transform: translate(167.17px, 71.36px) rotate(119.2deg) scale(1, 1);
+  }
+  44.69% {
+    transform: translate(164.83px, 75.45px) rotate(116.6deg) scale(1, 1);
+  }
+  47.36% {
+    transform: translate(162.58px, 79.58px) rotate(111.5deg) scale(1, 1);
+  }
+  50% {
+    transform: translate(160.63px, 83.86px) rotate(106.8deg) scale(1, 1);
+  }
+  52.64% {
+    transform: translate(159.13px, 88.33px) rotate(103.1deg) scale(1, 1);
+  }
+  55.31% {
+    transform: translate(157.91px, 92.87px) rotate(98deg) scale(1, 1);
+  }
+  58.04% {
+    transform: translate(157px, 97.49px) rotate(88.9deg) scale(1, 1);
+  }
+  60.86% {
+    transform: translate(156.61px, 102.18px) rotate(73.5deg) scale(1, 1);
+  }
+  63.83% {
+    transform: translate(157.19px, 106.83px) rotate(56.8deg) scale(1, 1);
+  }
+  66.99% {
+    transform: translate(159.23px, 111.05px) rotate(40.9deg) scale(1, 1);
+  }
+  70.44% {
+    transform: translate(162.29px, 114.61px) rotate(12.8deg) scale(1, 1);
+  }
+  74.33% {
+    transform: translate(166.22px, 117.09px) rotate(-17.1deg) scale(1, 1);
+  }
+  78.93% {
+    transform: translate(170.84px, 116.56px) rotate(-39.1deg) scale(1, 1);
+  }
+  84.96% {
+    transform: translate(174.98px, 114.4px) rotate(-50.5deg) scale(0.5, 1);
   }
   88% {
     opacity: 1;
   }
   100% {
-    stroke-dashoffset: -100;
+    transform: translate(177.97px, 110.77px) rotate(-49.5deg) scale(0, 1);
     opacity: 0;
-  }
-}
-@keyframes terminal-trail {
-  from {
-    stroke-dashoffset: 100;
-  }
-  to {
-    stroke-dashoffset: 0;
   }
 }
 @keyframes terminal-print {
@@ -268,14 +349,6 @@
   }
   to {
     transform: none;
-  }
-}
-@keyframes terminal-check {
-  from {
-    stroke-dashoffset: 1;
-  }
-  to {
-    stroke-dashoffset: 0;
   }
 }
 .fig-terminal .sheet text {

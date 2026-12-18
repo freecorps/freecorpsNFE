@@ -6,7 +6,15 @@
    (66 to 73%), the windows answer (74%), the answer returns (76 to 82%), the
    new sheet lights up as authorized (83%) and the stack settles one sheet
    (84 to 96%), so the next cycle starts identical. Geometry never fades:
-   plain and stamped copies swap visibility in one step. */
+   plain and stamped copies swap in one step.
+   Everything moves by transform and opacity alone (#884): lit parts are copies
+   that fade in over the unlit ones, the pulses and the beam's dashes are runs
+   (kit.ts), and the parts that move (class moves) draw their hairlines with
+   --hair, one CSS pixel in viewBox units, here at 1440 px; client.ts measures
+   it for the width on screen. */
+.fig-plant {
+  --hair: 0.62;
+}
 
 .fig-plant .paper {
   fill: #1a2820;
@@ -21,10 +29,16 @@
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
 }
+/* The slats are drawn in the figure's own units, not on an iso plane, so they
+   take back the 1.155 that .moves adds for the planes. */
 .fig-plant .slat {
   stroke: #1d2b24;
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
+  --px: 0.866;
+}
+/* A seal draws a 1-unit stroke, not a hairline: under .moves it keeps that
+   width. */
+.fig-plant .moves .seal {
+  --px: calc(1 / (var(--hair) * 1.155));
 }
 .fig-plant .strut,
 .fig-plant .leg {
@@ -70,8 +84,6 @@
 .fig-plant .spoke {
   fill: none;
   stroke: var(--line-2);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
 }
 .fig-plant .fly-mark {
   fill: var(--glow);
@@ -105,8 +117,7 @@
 }
 .fig-plant .curtain-g .sweep {
   stroke: var(--glow-hi);
-  stroke-width: 1.6;
-  vector-effect: non-scaling-stroke;
+  --px: 1.6;
   filter: url(#iso-glow);
   opacity: 0;
 }
@@ -119,15 +130,40 @@
   fill: var(--glow);
   filter: url(#iso-soft);
 }
+/* Lit copies: hidden at rest, where the parts under them are already lit. */
+.fig-plant .answer-on,
+.fig-plant .xsd-on,
+.fig-plant .eye-on,
+.fig-plant .auth-dim {
+  opacity: 0;
+}
+/* The new sheet in the tray, plain until authorized (the lit copy over it). */
+.fig-plant .stack-new .auth-dim .paper {
+  fill: #1a2820;
+  stroke: #61786b;
+}
+.fig-plant .stack-new .auth-dim .ink,
+.fig-plant .stack-new .auth-dim .seal-ring {
+  stroke: #61786b;
+}
+/* Pulses and the beam's dashes: the glow sits inside the moving group, never
+   around it (plant.ts, glowing()); the box only sizes the filter region. */
 .fig-plant .plant-pulse {
   fill: none;
   stroke: var(--glow-hi);
-  stroke-width: 3;
   stroke-linecap: round;
-  stroke-dasharray: 12 200;
-  stroke-dashoffset: 12;
-  filter: url(#iso-glow);
   opacity: 0;
+}
+.fig-plant .beam-dash {
+  fill: none;
+  stroke: var(--glow);
+}
+.fig-plant .plant-glow {
+  filter: url(#iso-glow);
+}
+.fig-plant .glow-box {
+  fill: none;
+  stroke: none;
 }
 .fig-plant .plant-flash {
   fill: var(--glow);
@@ -137,9 +173,6 @@
 .fig-plant .tv-plain,
 .fig-plant .tv-seal {
   visibility: hidden;
-}
-.fig-plant .beam-core {
-  stroke-dasharray: 3 3;
 }
 
 /* Hover (plant.client.ts): the station under the pointer and its callout. */
@@ -185,6 +218,46 @@
   .fig-plant .at-rest {
     display: none;
   }
+  /* Unlit until the story reaches them: the lit copies fade in over these.
+     Only the copies glow: the dark halo of an unlit part would dim the lit
+     copy's halo over it, and unlit it barely shows. */
+  .fig-plant .answer {
+    fill: #08100c;
+    stroke: var(--line);
+    filter: none;
+  }
+  .fig-plant .answer.answer-on {
+    fill: var(--glow);
+    stroke: var(--glow-hi);
+    filter: url(#iso-glow);
+  }
+  .fig-plant .glass.xsd {
+    fill: #08100c;
+    stroke: var(--line-2);
+    filter: none;
+  }
+  .fig-plant .glass.xsd.xsd-on {
+    fill: #1a2610;
+    stroke: var(--glow);
+    filter: url(#iso-soft);
+  }
+  .fig-plant .led.eye {
+    fill: #23332b;
+    filter: none;
+  }
+  .fig-plant .led.eye.eye-on {
+    fill: var(--glow);
+    filter: url(#iso-soft);
+  }
+  .fig-plant .tv-plain,
+  .fig-plant .tv-seal {
+    visibility: visible;
+    opacity: 0;
+  }
+  .fig-plant .auth-on,
+  .fig-plant .auth-on .check {
+    opacity: 0;
+  }
   .fig-plant .tv-x,
   .fig-plant .slats {
     animation: plant-ride 7s var(--plant-cycles) forwards;
@@ -198,17 +271,13 @@
   .fig-plant .tv-seal {
     animation: plant-sealed 7s steps(1, end) var(--plant-cycles) forwards;
   }
-  .fig-plant .stack-new {
+  .fig-plant .auth-dim {
     animation: plant-landed 7s steps(1, end) var(--plant-cycles) forwards;
   }
-  .fig-plant .stack-new .paper {
-    animation: plant-auth-paper 7s var(--plant-cycles) forwards;
+  .fig-plant .auth-on {
+    animation: plant-auth 7s var(--plant-cycles) forwards;
   }
-  .fig-plant .stack-new .ink,
-  .fig-plant .stack-new .seal-ring {
-    animation: plant-auth-ink 7s var(--plant-cycles) forwards;
-  }
-  .fig-plant .stack-new .check {
+  .fig-plant .auth-on .check {
     animation: plant-auth-check 7s steps(1, end) var(--plant-cycles) forwards;
   }
   .fig-plant .stack {
@@ -220,10 +289,10 @@
   .fig-plant .curtain-g .sweep {
     animation: plant-sweep 7s var(--plant-cycles) forwards;
   }
-  .fig-plant .glass.xsd {
+  .fig-plant .xsd-on {
     animation: plant-xsd 7s var(--plant-cycles) forwards;
   }
-  .fig-plant .led.eye {
+  .fig-plant .eye-on {
     animation: plant-eye 7s var(--plant-cycles) forwards;
   }
   .fig-plant .ram {
@@ -247,10 +316,10 @@
   .fig-plant .plant-pulse.in {
     animation: plant-in 7s var(--plant-cycles) forwards;
   }
-  .fig-plant .answer {
+  .fig-plant .answer-on {
     animation: plant-answer 7s var(--plant-cycles) forwards;
   }
-  .fig-plant .beam-core {
+  .fig-plant .beam-dash {
     animation: plant-flow 0.875s linear var(--plant-flows) forwards;
   }
 }
@@ -294,63 +363,56 @@
 }
 @keyframes plant-plain {
   0% {
-    visibility: visible;
+    opacity: 1;
   }
   29%,
   100% {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 @keyframes plant-sealed {
   0% {
-    visibility: hidden;
+    opacity: 0;
   }
   29% {
-    visibility: visible;
+    opacity: 1;
   }
   60%,
   100% {
-    visibility: hidden;
+    opacity: 0;
   }
 }
+/* The plain copy of the new sheet: it lands at 60% and goes when the lit copy
+   over it is whole (85%). */
 @keyframes plant-landed {
   0% {
-    visibility: hidden;
+    opacity: 0;
   }
-  60%,
-  100% {
-    visibility: visible;
-  }
-}
-@keyframes plant-auth-paper {
-  0%,
-  82% {
-    fill: #1a2820;
-    stroke: #61786b;
+  60% {
+    opacity: 1;
   }
   85%,
   100% {
-    fill: var(--glow);
-    stroke: var(--glow-hi);
+    opacity: 0;
   }
 }
-@keyframes plant-auth-ink {
+@keyframes plant-auth {
   0%,
   82% {
-    stroke: #61786b;
+    opacity: 0;
   }
   85%,
   100% {
-    stroke: var(--glow-ink);
+    opacity: 1;
   }
 }
 @keyframes plant-auth-check {
   0% {
-    visibility: hidden;
+    opacity: 0;
   }
   83%,
   100% {
-    visibility: visible;
+    opacity: 1;
   }
 }
 @keyframes plant-settle {
@@ -398,13 +460,11 @@
 @keyframes plant-xsd {
   0%,
   15% {
-    fill: #08100c;
-    stroke: var(--line-2);
+    opacity: 0;
   }
   16.5%,
   100% {
-    fill: #1a2610;
-    stroke: var(--glow);
+    opacity: 1;
   }
 }
 @keyframes plant-eye {
@@ -412,11 +472,11 @@
   10%,
   17%,
   100% {
-    fill: #23332b;
+    opacity: 0;
   }
   11%,
   16% {
-    fill: var(--glow);
+    opacity: 1;
   }
 }
 @keyframes plant-ram {
@@ -449,10 +509,12 @@
     opacity: 0;
   }
 }
+/* Runs are in hundredths of their length: the 12-hundredth pulse starts just
+   before the run and ends just past it, 112 later. */
 @keyframes plant-up {
   0%,
   60% {
-    stroke-dashoffset: 12;
+    transform: translateX(0);
     opacity: 0;
     animation-timing-function: ease-in-out;
   }
@@ -460,19 +522,19 @@
     opacity: 1;
   }
   66% {
-    stroke-dashoffset: -100;
+    transform: translateX(112px);
     opacity: 1;
   }
   66.5%,
   100% {
-    stroke-dashoffset: -100;
+    transform: translateX(112px);
     opacity: 0;
   }
 }
 @keyframes plant-out {
   0%,
   66% {
-    stroke-dashoffset: 12;
+    transform: translateX(0);
     opacity: 0;
     animation-timing-function: ease-in-out;
   }
@@ -480,19 +542,19 @@
     opacity: 1;
   }
   73% {
-    stroke-dashoffset: -100;
+    transform: translateX(112px);
     opacity: 1;
   }
   73.5%,
   100% {
-    stroke-dashoffset: -100;
+    transform: translateX(112px);
     opacity: 0;
   }
 }
 @keyframes plant-in {
   0%,
   76% {
-    stroke-dashoffset: 12;
+    transform: translateX(0);
     opacity: 0;
     animation-timing-function: ease-in-out;
   }
@@ -500,30 +562,27 @@
     opacity: 1;
   }
   82% {
-    stroke-dashoffset: -100;
+    transform: translateX(112px);
     opacity: 1;
   }
   82.5%,
   100% {
-    stroke-dashoffset: -100;
+    transform: translateX(112px);
     opacity: 0;
   }
 }
 @keyframes plant-answer {
   0%,
   73% {
-    fill: #08100c;
-    stroke: var(--line);
+    opacity: 0;
   }
   75%,
   95% {
-    fill: var(--glow);
-    stroke: var(--glow-hi);
+    opacity: 1;
   }
   99%,
   100% {
-    fill: #08100c;
-    stroke: var(--line);
+    opacity: 0;
   }
 }
 @keyframes plant-fly {
@@ -550,8 +609,9 @@
     opacity: 0.18;
   }
 }
+/* The beam's dashes march one period (3 on, 3 off, in hundredths) a loop. */
 @keyframes plant-flow {
   to {
-    stroke-dashoffset: -6;
+    transform: translateX(6px);
   }
 }

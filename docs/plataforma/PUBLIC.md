@@ -509,11 +509,17 @@ enquanto está na tela com a aba visível; fora disso guarda o último quadro
 pedido por figura. O pipeline fixado anda por animações de rolagem que só
 mexem em `transform`, `opacity` e `filter`, rodadas pelo compositor sem
 recalcular o estilo da página a cada quadro; o brilho, a borda acesa e os
-números apagados são camadas que aparecem por opacidade. As figuras do
-pipeline e da grade de documentos também só animam `transform` e `opacity`
-(#695): a cor acesa é uma cópia que aparece por opacidade, e o traço que
-corre ou se desenha desliza sob um recorte fixo (`run` em
-`landing/figures/kit.ts`). Partes que se movem trocam o
+números apagados são camadas que aparecem por opacidade. Todas as figuras da
+landing também só animam `transform` e `opacity` (#695, #884): a cor acesa é
+uma cópia que aparece por opacidade, e o traço que se desenha desliza sob um
+recorte fixo (`run` em `landing/figures/kit.ts`). Um filtro num ancestral de
+uma parte animada devolve a animação à main thread a cada quadro, então o
+brilho fica num grupo parado dentro do que se move. No rack, no terminal e no
+city, cujos pulsos percorrem caminhos longos, o recorte de cada trecho também
+pesava: ali o pulso anda inteiro por `translate` e `rotate` nos vértices, sem
+recorte, e as cópias que mudam juntas ficam num grupo só. Os pulsos e o feixe
+do hero seguem como `run`. O pulso do marcador da reforma cresce e some por
+`transform` e `opacity`. Partes que se movem trocam o
 `vector-effect: non-scaling-stroke`, que recalcula o layout a cada quadro,
 pela variável `--hair`, um pixel de tela em unidades da figura, que o script
 da landing mede ao redimensionar.

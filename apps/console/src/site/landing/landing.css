@@ -687,13 +687,6 @@ a:hover > .arrow {
   stroke-width: 10;
   stroke-linecap: round;
 }
-.iso .beam-core {
-  fill: none;
-  stroke: var(--glow);
-  stroke-width: 1.4;
-  stroke-dasharray: 4 4;
-  filter: url(#iso-glow);
-}
 .iso .callout .leader {
   stroke: var(--faint);
   stroke-width: 0.8;

@@ -1,7 +1,11 @@
 /* Rack and certificate vault. Static state: everything powered, the vault
    locked with its indicator lit. Motion: LEDs blink with activity, the dial
    turns a combination, the handle throws the bolts and the indicator lights,
-   then a request and its signed answer travel the cable. */
+   then a request and its signed answer travel the cable. Only transform and
+   opacity animate (#695, #884); --hair is a CSS pixel at 1440 px. */
+.fig-rack {
+  --hair: 0.52;
+}
 .fig-rack .face.rk-unit {
   fill: #0e1914;
 }
@@ -73,20 +77,21 @@
 }
 .fig-rack .rk-spoke {
   stroke: var(--line-2);
-  stroke-width: 2;
   stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
+  --px: 2;
 }
 .fig-rack .rk-knob {
   fill: #16231c;
   stroke: var(--line-2);
-  stroke-width: 1;
-  vector-effect: non-scaling-stroke;
 }
 .fig-rack .rk-lock {
   transition:
     fill 300ms,
     stroke 300ms;
+}
+.fig-rack .rk-on,
+.fig-rack .rk-lock-on {
+  opacity: 0;
 }
 .fig-rack .rk-edge {
   visibility: hidden;
@@ -111,17 +116,19 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.fig-rack .rk-pulse {
+.fig-rack .rk-glow {
+  filter: url(#iso-glow);
+}
+.fig-rack .rk-box {
   fill: none;
+}
+.fig-rack .rk-glow line {
   stroke: var(--glow-hi);
   stroke-width: 2.4;
   stroke-linecap: round;
-  stroke-dasharray: 10 90;
-  stroke-dashoffset: -45;
-  filter: url(#iso-glow);
 }
-.fig-rack .rk-down {
-  visibility: hidden;
+.fig-rack .rk-down .rk-dash {
+  opacity: 0;
 }
 
 /* Open door: the handle is turned back and the indicator goes dark. */
@@ -136,28 +143,32 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .fig-rack .led.hot.rk-b0,
-  .fig-rack .led.hot.rk-b1,
-  .fig-rack .led.hot.rk-b2,
-  .fig-rack .led.hot.rk-b3 {
+  .fig-rack .led.hot.rk-blink {
+    fill: var(--line);
+  }
+  .fig-rack .rk-lock.lit {
+    fill: var(--line);
+    stroke: var(--line-2);
+  }
+  .fig-rack .rk-on {
     animation: rk-blink-0 1.3s steps(1, end) infinite;
   }
-  .fig-rack .led.hot.rk-b1 {
+  .fig-rack .rk-b1 {
     animation-name: rk-blink-1;
     animation-duration: 1.9s;
   }
-  .fig-rack .led.hot.rk-b2 {
+  .fig-rack .rk-b2 {
     animation-name: rk-blink-2;
     animation-duration: 2.7s;
   }
-  .fig-rack .led.hot.rk-b3 {
+  .fig-rack .rk-b3 {
     animation-name: rk-blink-3;
     animation-duration: 3.4s;
   }
-  .fig-rack .led.hot.rk-o1 {
+  .fig-rack .rk-o1 {
     animation-delay: -0.45s;
   }
-  .fig-rack .led.hot.rk-o2 {
+  .fig-rack .rk-o2 {
     animation-delay: -1.1s;
   }
   .fig-rack:not(.open) .rk-dial {
@@ -166,102 +177,106 @@
   .fig-rack:not(.open) .rk-handle {
     animation: rk-handle 8s infinite;
   }
-  .fig-rack:not(.open) .rk-lock {
+  .fig-rack:not(.open) .rk-lock-on {
     animation: rk-lock 8s steps(1, end) infinite;
   }
-  .fig-rack:not(.open) .rk-up {
-    animation: rk-pulse 8s linear infinite;
+  .fig-rack:not(.open) .rk-up .rk-dash {
+    animation:
+      rk-pulse 8s linear infinite,
+      rk-pulse-on 8s linear infinite;
   }
-  .fig-rack:not(.open) .rk-down {
-    visibility: visible;
-    animation: rk-pulse-back 8s linear infinite;
+  /* The answer rides the same corners backwards, from 70 to 82%. */
+  .fig-rack:not(.open) .rk-down .rk-dash {
+    animation:
+      rk-pulse 8s linear -5.2047s infinite reverse,
+      rk-back-on 8s linear infinite;
   }
   .fig-rack.open .rk-pulse {
-    visibility: hidden;
+    opacity: 0;
   }
 }
 
 @keyframes rk-blink-0 {
   0% {
-    fill: var(--glow);
+    opacity: 1;
   }
   14% {
-    fill: var(--line);
+    opacity: 0;
   }
   22% {
-    fill: var(--glow);
+    opacity: 1;
   }
   30% {
-    fill: var(--line);
+    opacity: 0;
   }
   36% {
-    fill: var(--glow);
+    opacity: 1;
   }
   71% {
-    fill: var(--line);
+    opacity: 0;
   }
   80% {
-    fill: var(--glow);
+    opacity: 1;
   }
 }
 @keyframes rk-blink-1 {
   0% {
-    fill: var(--glow);
+    opacity: 1;
   }
   48% {
-    fill: var(--line);
+    opacity: 0;
   }
   54% {
-    fill: var(--glow);
+    opacity: 1;
   }
   61% {
-    fill: var(--line);
+    opacity: 0;
   }
   67% {
-    fill: var(--glow);
+    opacity: 1;
   }
 }
 @keyframes rk-blink-2 {
   0% {
-    fill: var(--line);
+    opacity: 0;
   }
   8% {
-    fill: var(--glow);
+    opacity: 1;
   }
   12% {
-    fill: var(--line);
+    opacity: 0;
   }
   17% {
-    fill: var(--glow);
+    opacity: 1;
   }
   21% {
-    fill: var(--line);
+    opacity: 0;
   }
   26% {
-    fill: var(--glow);
+    opacity: 1;
   }
   60% {
-    fill: var(--line);
+    opacity: 0;
   }
   64% {
-    fill: var(--glow);
+    opacity: 1;
   }
 }
 @keyframes rk-blink-3 {
   0% {
-    fill: var(--glow);
+    opacity: 1;
   }
   80% {
-    fill: var(--line);
+    opacity: 0;
   }
   84% {
-    fill: var(--glow);
+    opacity: 1;
   }
   88% {
-    fill: var(--line);
+    opacity: 0;
   }
   92% {
-    fill: var(--glow);
+    opacity: 1;
   }
 }
 
@@ -304,51 +319,82 @@
 }
 @keyframes rk-lock {
   0% {
-    fill: var(--line);
-    stroke: var(--line-2);
+    opacity: 0;
   }
   47% {
-    fill: var(--glow);
-    stroke: var(--glow-hi);
+    opacity: 1;
   }
   94% {
-    fill: var(--line);
-    stroke: var(--line-2);
+    opacity: 0;
   }
 }
+/* The dash runs the cable at 102 hundredths per 12% (52 to 64%) on to 110:
+   pulseAt in rack.ts at every other corner. Regenerate if the cable moves. */
 @keyframes rk-pulse {
   0%,
   52% {
-    stroke-dashoffset: 10;
+    transform: translate(123.14px, 89.56px) rotate(30deg) scaleX(0);
+  }
+  53.18% {
+    transform: translate(129.27px, 93.24px) rotate(31deg) scaleX(1);
+  }
+  53.68% {
+    transform: translate(131.73px, 95.03px) rotate(33.6deg) scaleX(1);
+  }
+  54.95% {
+    transform: translate(137.49px, 100.21px) rotate(42.1deg) scaleX(1);
+  }
+  56.12% {
+    transform: translate(142px, 105.72px) rotate(50.7deg) scaleX(1);
+  }
+  57.24% {
+    transform: translate(145.41px, 111.6px) rotate(59.6deg) scaleX(1);
+  }
+  58.35% {
+    transform: translate(147.85px, 117.88px) rotate(68.4deg) scaleX(1);
+  }
+  59.49% {
+    transform: translate(149.47px, 124.6px) rotate(76.3deg) scaleX(1);
+  }
+  60.68% {
+    transform: translate(150.41px, 131.8px) rotate(82.6deg) scaleX(1);
+  }
+  61.95% {
+    transform: translate(150.81px, 139.5px) rotate(87.1deg) scaleX(1);
+  }
+  63.76% {
+    transform: translate(150.86px, 150.56px) rotate(90deg) scaleX(1);
+  }
+  64.94%,
+  100% {
+    transform: translate(150.86px, 150.56px) rotate(90deg) scaleX(0);
+  }
+}
+@keyframes rk-pulse-on {
+  0%,
+  52% {
     opacity: 0;
   }
-  53% {
-    opacity: 1;
-  }
+  53%,
   63% {
     opacity: 1;
   }
   64%,
   100% {
-    stroke-dashoffset: -92;
     opacity: 0;
   }
 }
-@keyframes rk-pulse-back {
+@keyframes rk-back-on {
   0%,
   70% {
-    stroke-dashoffset: 10;
     opacity: 0;
   }
-  71% {
-    opacity: 1;
-  }
+  71%,
   81% {
     opacity: 1;
   }
   82%,
   100% {
-    stroke-dashoffset: -92;
     opacity: 0;
   }
 }
