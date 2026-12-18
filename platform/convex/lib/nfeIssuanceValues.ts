@@ -7,8 +7,7 @@ import { environment } from "./projectValues";
  * `@freecorps/fiscal-nfe/issuance-request` before any number is reserved.
  *
  * `documents:issue` and `documents:cancel` serve the NFS-e only (ADR 0016, §8): an API key issues
- * NF-e only after it gains `nfe:issue`. `nfe:cancel` is reserved for the cancellation and the
- * voiding of #595; today it only reads.
+ * NF-e only after it gains `nfe:issue`, and cancels or voids only with `nfe:cancel` (#595).
  */
 export const NFE_ISSUE_SCOPE = "nfe:issue" as const;
 export const NFE_CANCEL_SCOPE = "nfe:cancel" as const;
@@ -34,6 +33,51 @@ export const nfeDocumentTask = {
   checkpoint: "importProcessing:checkpoint",
   onSucceeded: "importProcessing:published",
 } as const;
+
+/** Cancellation (event 110111) of an authorized NF-e (#595). */
+export const nfeCancelTask = {
+  name: "nfe.cancel",
+  workload: "issuance",
+  scope: NFE_CANCEL_SCOPE,
+  executor: "nfeEventWorker:cancel",
+  reconciler: "nfeEventWorker:cancel",
+  checkpoint: "nfeEventProcessing:checkpointCancel",
+} as const;
+/** Voiding (inutilização) of a range of rejected numbers (#595). */
+export const nfeVoidTask = {
+  name: "nfe.void",
+  workload: "issuance",
+  scope: NFE_CANCEL_SCOPE,
+  executor: "nfeEventWorker:voidRange",
+  reconciler: "nfeEventWorker:voidRange",
+  checkpoint: "nfeEventProcessing:checkpointVoid",
+} as const;
+/**
+ * Publication of the registered cancellation's `procEventoNFe` in the documents, by the import's
+ * functions, as the authorization's `nfeProc` (`nfeDocumentTask`). Under `nfe:cancel`, the scope
+ * of the operation it continues: a key that only cancels still publishes its event.
+ */
+export const nfeCancelDocumentTask = {
+  name: "nfe.cancel_document",
+  workload: "import",
+  scope: NFE_CANCEL_SCOPE,
+  executor: "importWorker:execute",
+  reconciler: "importWorker:execute",
+  checkpoint: "importProcessing:checkpoint",
+  onSucceeded: "importProcessing:published",
+} as const;
+/**
+ * The general deadline to cancel an authorized NF-e, counted from the authorization protocol's
+ * `dhRecbto` (Ajuste SINIEF 07/05, cláusula décima segunda, and Ato COTEPE 33/08: 24 hours). The
+ * authority may still answer 501 inside it; outside it, the platform refuses before any event.
+ */
+export const NFE_CANCEL_DEADLINE_MS = 24 * 60 * 60 * 1000;
+/**
+ * Numbers in one voiding request. Every covered issuance is read and patched in the accepting and
+ * in the checkpoint transaction, each with its snapshot of up to 256 KiB: 20 keeps both well below
+ * the 16 MiB a Convex transaction reads and writes.
+ */
+export const MAX_NFE_VOIDING_RANGE = 20;
 
 export const SNAPSHOT_VERSION = "nfe-issuance-snapshot/1";
 /** `verProc` of the NF-e (TVerProc, up to 20 characters). */
@@ -95,8 +139,25 @@ export const NFE_ISSUANCE_STATES = [
   "voided",
 ] as const satisfies readonly NfeIssuanceState[];
 
-/** `nfe`: the signed NFe every submission repeats. `nfe-proc`: the denied `nfeProc`. */
-export const nfeArtifactKind = v.union(v.literal("nfe"), v.literal("nfe-proc"));
+/**
+ * `nfe`: the signed NFe every submission repeats. `nfe-proc`: the denied `nfeProc`.
+ * `cancel-event`: a signed cancellation event. `void-request` and `void-proc`: the signed
+ * `inutNFe` and the homologated `ProcInutNFe`. The registered `procEventoNFe` of a cancellation,
+ * like the authorized `nfeProc`, is an original of the documents (`cancel-proc` in the view).
+ */
+export const nfeArtifactKind = v.union(
+  v.literal("nfe"),
+  v.literal("nfe-proc"),
+  v.literal("cancel-event"),
+  v.literal("void-request"),
+  v.literal("void-proc"),
+);
+/** A cancellation or a voiding request: `registered` only after the authority's protocol. */
+export const nfeEventState = v.union(
+  v.literal("processing"),
+  v.literal("registered"),
+  v.literal("rejected"),
+);
 export const nfeIssuanceEventKind = v.union(
   v.literal("accepted"),
   v.literal("nfe_saved"),
@@ -105,6 +166,14 @@ export const nfeIssuanceEventKind = v.union(
   v.literal("authorized"),
   v.literal("denied"),
   v.literal("rejected"),
+  v.literal("cancel_requested"),
+  v.literal("cancel_submitted"),
+  v.literal("cancelled"),
+  v.literal("cancel_rejected"),
+  v.literal("void_requested"),
+  v.literal("void_submitted"),
+  v.literal("voided"),
+  v.literal("void_rejected"),
 );
 export const rejectionItem = v.object({ code: v.union(v.string(), v.null()), message: v.string() });
 export const nfeProtocolFields = v.object({
@@ -245,13 +314,77 @@ const originalIdField = { originalId: v.optional(v.string()) };
 /**
  * A preserved XML of the issuance. `nfe`: the signed NFe sent to the authority. `nfe-proc`: the
  * NFe with the authority's protocol; for an authorization it is the original kept among the
- * documents (`documentArtifacts`), for a denial among the issuance's own artifacts. The id
- * belongs to either table; the download resolves it inside this issuance only.
+ * documents (`documentArtifacts`), for a denial among the issuance's own artifacts.
+ * `cancel-event`: a signed cancellation event; `cancel-proc`: the registered `procEventoNFe`, an
+ * original of the documents. The id belongs to either table; the download resolves it inside
+ * this issuance only. The voiding's XML is the console's (`nfeVoidingView`).
  */
+/** One cancellation request of the issuance, newest first in the view. */
+export const nfeCancellationView = v.object({
+  id: v.id("nfeCancellations"),
+  ...originalIdField,
+  operationId: v.id("operations"),
+  sequence: v.number(),
+  state: nfeEventState,
+  justification: v.string(),
+  requestedAt: v.string(),
+  protocol: v.union(nfeProtocolFields, v.null()),
+  recoveredByConsult: v.boolean(),
+  code: v.union(v.string(), v.null()),
+  rejections: v.array(rejectionItem),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+});
+/**
+ * What an issuance shows of the voiding that holds its number: the state and the authority's
+ * protocol, never the range, the justification nor the request, which may cover issuances of
+ * other projects (they are the console's, `nfeVoidingView`).
+ */
+export const nfeIssuanceVoidingView = v.object({
+  state: nfeEventState,
+  protocol: v.union(nfeProtocolFields, v.null()),
+  code: v.union(v.string(), v.null()),
+});
+/** A voiding request, as the console shows it to the company's members. */
+export const nfeVoidingView = v.object({
+  id: v.id("nfeVoidings"),
+  ...originalIdField,
+  operationId: v.id("operations"),
+  operationState: v.string(),
+  series: v.string(),
+  first: v.number(),
+  last: v.number(),
+  state: nfeEventState,
+  justification: v.string(),
+  protocol: v.union(nfeProtocolFields, v.null()),
+  duplicate: v.boolean(),
+  code: v.union(v.string(), v.null()),
+  rejections: v.array(rejectionItem),
+  artifacts: v.array(
+    v.object({
+      id: v.string(),
+      kind: v.union(v.literal("void-request"), v.literal("void-proc")),
+      sha256: v.string(),
+      size: v.number(),
+      createdAt: v.number(),
+    }),
+  ),
+  createdAt: v.number(),
+  updatedAt: v.number(),
+});
 export const nfeArtifactView = v.object({
   id: v.string(),
   ...originalIdField,
-  kind: nfeArtifactKind,
+  kind: v.union(
+    v.literal("nfe"),
+    v.literal("nfe-proc"),
+    v.literal("cancel-event"),
+    v.literal("cancel-proc"),
+    v.literal("void-request"),
+    v.literal("void-proc"),
+  ),
+  /** The cancellation request a `cancel-event` or `cancel-proc` belongs to. */
+  cancellationId: v.union(v.id("nfeCancellations"), v.null()),
   sha256: v.string(),
   size: v.number(),
   createdAt: v.number(),
@@ -278,6 +411,9 @@ export const nfeIssuanceView = v.object({
   documentId: v.union(v.id("fiscalDocuments"), v.null()),
   code: v.union(v.string(), v.null()),
   rejections: v.array(rejectionItem),
+  /** Every cancellation request, newest first (#595). */
+  cancellations: v.array(nfeCancellationView),
+  voiding: v.union(nfeIssuanceVoidingView, v.null()),
   artifacts: v.array(nfeArtifactView),
   version: v.number(),
   createdAt: v.number(),

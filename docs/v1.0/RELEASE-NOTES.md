@@ -68,7 +68,8 @@ Um destino que não assina um evento novo não recebe nada novo.
 **Contrato 10.0.0, no ar com o deploy da #593, SDK 0.4.0 ainda não publicado.**
 Acrescenta a emissão de NF-e modelo 55 no sandbox simulado (`/v1/nfe-issuances`), os
 escopos `nfe:issue` e `nfe:cancel`, os eventos `nfe_issuance.*` e o valor `issued-xml`
-no `source` dos documentos e originais. Com a #594, a emissão NF-e também pode trazer
+no `source` dos documentos e originais, e o cancelamento e a inutilização no simulado
+(#595). Com a #594, a emissão NF-e também pode trazer
 `transport: "sefaz-homologacao"` (homologação da SEFAZ, `tpAmb` 2, só para empresas
 habilitadas no deployment) e o erro `NFE_AUTHORIZER_UF_UNSUPPORTED`. Nenhum campo
 existente mudou de significado. Os valores novos de enum fazem a 0.3.0 recusar com `INVALID_RESPONSE` a página de

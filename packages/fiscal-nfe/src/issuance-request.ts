@@ -5,6 +5,7 @@
  */
 export { NfeError } from "./errors.js";
 export { ACCEPTED, checkNfeRequest } from "./issuance/request.js";
+export { checkJustification } from "./issuance/justification.js";
 export type {
   NfeAddress,
   NfeContribution,

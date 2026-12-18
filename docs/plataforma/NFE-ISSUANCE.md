@@ -7,8 +7,10 @@ deployment lista, na homologação da SEFAZ da UF do emitente, `tpAmb` 2 (#594,
 fatia 4; [Homologação da SEFAZ](#homologação-da-sefaz)). O núcleo puro da
 fatia 2 (#592) fica em `@freecorps/fiscal-nfe/issuance`: pedido conferido,
 `NFe` 4.00 montado, chave de acesso, assinatura e a mesma validação da
-importação antes de qualquer envio. O cancelamento e a inutilização são da
-#595.
+importação antes de qualquer envio. O cancelamento e a inutilização (#595)
+existem só no autorizador simulado; na homologação da SEFAZ eles ainda não
+saem, e os protocolos de cancelamento e de inutilização em homologação ficam
+para uma entrega seguinte.
 
 ## Versões conferidas em 18/12/2026
 
@@ -101,8 +103,8 @@ Entradas: `POST /v1/nfe-issuances` (REST e `client.nfes` no SDK), leitura e
 lista pela REST e pelo painel, em Emissões NF-e. O painel mostra o perfil, a
 numeração e as emissões, mas não emite. Decisões que o código não mostra:
 
-- **Escopos próprios.** `nfe:issue` emite e lê; `nfe:cancel` por enquanto só
-  lê, até a #595. `documents:issue` e `documents:cancel` são da NFS-e e não
+- **Escopos próprios.** `nfe:issue` emite e lê; `nfe:cancel` cancela,
+  inutiliza e lê. `documents:issue` e `documents:cancel` são da NFS-e e não
   alcançam a NF-e: sem o escopo na concessão do projeto a empresa responde
   `NOT_FOUND`; com ele na concessão e fora da chave, `SCOPE_DENIED`. Membros
   seguem os papéis da NFS-e; perfil e número inicial, só Proprietário e
@@ -117,8 +119,8 @@ numeração e as emissões, mas não emite. Decisões que o código não mostra:
   Mesma chave e mesmo corpo devolvem a mesma emissão; outro corpo,
   `IDEMPOTENCY_CONFLICT`.
 - **Número nunca volta.** Pedido, empresa e perfil são conferidos antes de
-  reservar; depois da reserva, rejeição e denegação mantêm o número, que a
-  inutilização da #595 vai fechar. `nfeSequences` fica na cerca do arquivo
+  reservar; depois da reserva, rejeição e denegação mantêm o número. Só o
+  número rejeitado se inutiliza; o denegado fica consumido pelo fisco. `nfeSequences` fica na cerca do arquivo
   econômico, como `dpsSequences`, e a empresa com emissão NF-e não pode ser
   excluída.
 - **Bytes únicos.** O `NFe` assinado é guardado antes do primeiro envio e
@@ -133,8 +135,7 @@ numeração e as emissões, mas não emite. Decisões que o código não mostra:
   acervo (`source: "issued-xml"`) e passa pelo mesmo processamento da
   importação: o documento tem a identidade de uma NF-e importada, e importar
   o mesmo `nfeProc` depois converge para ele. A denegação fica só entre os
-  artefatos da emissão. `cancelled` e `voided` existem no schema e no
-  contrato, sem transição até a #595.
+  artefatos da emissão.
 - **Ponto de troca do provedor.** `nfeTransportFor` escolhe o transporte no
   aceite, e o worker (`withAuthorizer`) escolhe o assinador e o autorizador
   pelo valor congelado: o simulado ou a homologação da SEFAZ, com o A1 do
@@ -211,3 +212,60 @@ antes do número, autorização, resposta perdida, duplicidade, 539, reenvio só
 depois da 217, recibo, serviço parado, empresa retirada e o cofre), com
 transporte controlado e A1 sintético. Autorização real em homologação é outra
 prova (ADR 0016, §9).
+
+## Cancelamento e inutilização no sandbox
+
+Entradas: `POST /v1/nfe-issuances/{issuanceId}/cancellation` e
+`.../voiding` (REST e `client.nfes.cancelIssuance` e `voidIssuance` no SDK,
+escopo `nfe:cancel`), e no painel o detalhe da emissão e a lista de
+inutilizações. Os dois pedidos criam uma operação, como a emissão, e passam
+pelo mesmo ponto de troca: `eventAuthorizerFor` escolhe o autorizador pelo
+transporte congelado da emissão, e um pedido cujo transporte mudou desde a
+emissão é recusado (`NFE_EVENT_TRANSPORT_UNAVAILABLE`). Por enquanto só o
+simulado envia eventos: a emissão autorizada na homologação da SEFAZ não se
+cancela nem inutiliza ainda, e o transporte da #594 entra ali depois. Decisões que o código não mostra:
+
+- **`nSeqEvento` é sempre 1.** A ADR 0016 (§6) diz que um novo pedido de
+  cancelamento depois de uma rejeição "sai com a sequência seguinte do
+  evento". O MOC (regra P15-10, rejeição 594) aceita só `nSeqEvento` 1 para o
+  110111, então cada pedido assina um evento novo com a mesma sequência 1 e o
+  mesmo `Id`. A `sequence` crescente fica no pedido guardado e na API, e o
+  evento rejeitado nunca é reenviado.
+- **Prazo de 24 horas** desde o `dhRecbto` da autorização, conferido no aceite
+  (`NFE_CANCEL_DEADLINE_EXPIRED`) e de novo pelo autorizador simulado, que
+  rejeita com 501 o evento que chega depois. Pedido aceito no prazo e enviado
+  fora dele vira cancelamento rejeitado, e a nota continua autorizada.
+- **Estado só depois do registro.** A emissão continua `authorized` até o
+  `retEvento` 135 ou 155 ser gravado com o `procEventoNFe`; então vira
+  `cancelled`, e o `procEventoNFe` passa pelo processamento da importação,
+  que cancela o documento publicado. Com algo enviado, a tentativa consulta
+  pela chave antes de reenviar e só aceita o evento cujo digest é o do XML
+  guardado; 573 (duplicidade) sem o evento na consulta fica inconclusivo.
+- **Inutilização só de número rejeitado.** Autorizado, denegado, cancelado,
+  em processamento, já inutilizado ou nunca reservado é recusado; isso inclui
+  a rejeição local depois da reserva, que não tem chave. A chave de API
+  inutiliza só o número de uma emissão rejeitada do próprio projeto; a faixa
+  (até 20 números) é do painel, com Proprietário ou Administrador, e pode
+  cobrir emissões de vários projetos da empresa. Por isso a emissão lista e
+  baixa os XML da inutilização só quando todos os números dela são do mesmo
+  projeto; numa faixa entre projetos, cada emissão mostra só o estado e o
+  protocolo, e a faixa, a justificativa e os hashes dos XML ficam na lista do
+  painel, que ainda não baixa XML. Cada projeto recebe o webhook da sua
+  emissão.
+- **Reenvio da inutilização.** O `inutNFe` não tem consulta. O reenvio leva os
+  mesmos bytes, e 563 com a faixa e o protocolo da primeira homologação
+  conclui sem segundo efeito (`duplicate`). 241 e 256 (faixa já usada ou com
+  outra inutilização) deixam a operação inconclusiva e o número retido, sem
+  liberar a faixa. A rejeição libera os números para outro pedido.
+- **XML guardados.** O evento assinado (`cancel-event`), o pedido de
+  inutilização (`void-request`) e o `ProcInutNFe` (`void-proc`) ficam com a
+  emissão, como os da autorização. O `procEventoNFe` vira original do acervo
+  (`issued-xml`), como o `nfeProc`.
+
+O autorizador simulado lê os marcadores na justificativa:
+`[simular:rejeicao]`, `[simular:indisponivel]`, `[simular:timeout]` (resposta
+perdida; no cancelamento a consulta acha o evento, na inutilização o reenvio
+recebe 563) e `[simular:perda]` (envio perdido; os mesmos bytes saem de
+novo). Prova: `platform/convex/nfeEvents.test.ts` e
+`packages/fiscal-nfe/events.test.ts`, com transporte simulado; nada disso
+prova cancelamento ou inutilização no fisco.

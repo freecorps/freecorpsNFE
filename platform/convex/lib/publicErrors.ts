@@ -104,6 +104,20 @@ const messages: Record<string, string> = {
   NFE_ISSUE_TAX_AMOUNT_MISMATCH: "O valor do tributo não confere com base × alíquota.",
   NFE_ISSUE_TOTAL_MISMATCH: "Os totais não conferem com a soma dos itens.",
   NFE_ISSUE_PAYMENT_MISMATCH: "Os pagamentos não somam o valor da nota.",
+  NFE_JUSTIFICATION_INVALID:
+    "Justificativa inválida: use de 15 a 255 caracteres do leiaute, sem caracteres de controle.",
+  NFE_ISSUANCE_NOT_CANCELLABLE: "Só uma NF-e autorizada pode ser cancelada.",
+  NFE_CANCEL_DEADLINE_EXPIRED:
+    "O prazo de cancelamento da NF-e, de 24 horas desde a autorização, terminou.",
+  NFE_EVENT_TRANSPORT_UNAVAILABLE:
+    "O autorizador desta emissão não envia cancelamento nem inutilização nesta versão.",
+  NFE_VOIDING_INVALID: "Série ou faixa de números inválida.",
+  NFE_VOIDING_RANGE_TOO_LARGE: "A faixa passa do limite de números por inutilização.",
+  NFE_VOIDING_NUMBER_UNKNOWN: "A faixa tem número que a plataforma não reservou para esta empresa.",
+  NFE_VOIDING_NUMBER_NOT_VOIDABLE:
+    "Só o número de uma emissão rejeitada pode ser inutilizado; denegada, autorizada ou em processamento, não.",
+  NFE_VOIDING_NUMBER_PENDING: "O número já está numa inutilização pendente ou homologada.",
+  NFE_VOIDING_RANGE_MIXED: "A faixa mistura emitentes ou autorizadores diferentes.",
   METHOD_NOT_ALLOWED: "Método HTTP não suportado pela API.",
 };
 

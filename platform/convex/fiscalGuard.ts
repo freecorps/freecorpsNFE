@@ -459,7 +459,25 @@ async function expireBatch(
                   .take(n),
               del("nfeIssuanceEvents"),
             ),
+          () =>
+            drain<"nfeCancellations">(
+              (n) =>
+                ctx.db
+                  .query("nfeCancellations")
+                  .withIndex("by_nfeIssuanceId", (q) => q.eq("nfeIssuanceId", issuance._id))
+                  .take(n),
+              del("nfeCancellations"),
+            ),
         ]),
+      ),
+    () =>
+      drain<"nfeVoidings">(
+        (n) =>
+          ctx.db
+            .query("nfeVoidings")
+            .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+            .take(n),
+        del("nfeVoidings"),
       ),
     () =>
       drain<"nfeSequences">(
@@ -813,6 +831,8 @@ export const PRODUCTION_TABLES = [
   "dpsSequences",
   "issuanceSimulations",
   "nfeIssuances",
+  "nfeCancellations",
+  "nfeVoidings",
   "nfeSequences",
   "nfeIssuanceSimulations",
   "operations",

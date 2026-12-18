@@ -30,6 +30,7 @@ import {
   StatusBadge,
 } from "../ui/layout";
 import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
+import { NfeCancellationCard, NfeVoidingCard, NfeVoidings, rejectionLabel } from "./nfe-events";
 import { NfeNumbering, NfeProfileCard, type NfeScope } from "./nfe-profile";
 
 export type NfeIssuanceSearch = { company?: string; issuance?: string; state?: string };
@@ -83,9 +84,17 @@ export function nfeIssuanceStatus(
         note: "O autorizador denegou o uso da NF-e. O número fica consumido e o XML da denegação é preservado.",
       };
     case "cancelled":
-      return { label: "Cancelada", tone: "danger", note: "Evento de cancelamento registrado." };
+      return {
+        label: "Cancelada",
+        tone: "danger",
+        note: "Evento de cancelamento registrado pelo autorizador simulado. Sem validade fiscal.",
+      };
     case "voided":
-      return { label: "Inutilizada", tone: "neutral", note: "Número inutilizado." };
+      return {
+        label: "Inutilizada",
+        tone: "neutral",
+        note: "A emissão foi rejeitada e o número foi inutilizado pelo autorizador simulado.",
+      };
     case "processing":
       break;
   }
@@ -152,6 +161,10 @@ const operationLabels: Record<string, string> = {
 const artifactLabels: Record<View["artifacts"][number]["kind"], string> = {
   nfe: "NF-e assinada (enviada ao autorizador)",
   "nfe-proc": "nfeProc (NF-e com o protocolo do autorizador)",
+  "cancel-event": "Evento de cancelamento assinado (enviado ao autorizador)",
+  "cancel-proc": "procEventoNFe (cancelamento com o registro do autorizador)",
+  "void-request": "Pedido de inutilização assinado (enviado ao autorizador)",
+  "void-proc": "ProcInutNFe (inutilização com a homologação do autorizador)",
 };
 const nfeLabel = (row: Pick<View, "series" | "number">) =>
   `NF-e série ${row.series} nº ${row.number}`;
@@ -161,7 +174,8 @@ export const stateFrom = (value: string | undefined): State | "" =>
 
 /**
  * The console of the NF-e 55 issuance (ADR 0016): the company's profile, its sandbox numbering
- * and the issuances of every project. No issuing form here: the API and the SDK issue.
+ * and the issuances of every project. No issuing form here: the API and the SDK issue. The
+ * cancellation and the voiding (#595) are asked here too, as by the API.
  */
 export function NfeIssuances({ org, contextKey }: { org: Organization; contextKey: string }) {
   const search = useSearch({ strict: false }) as NfeIssuanceSearch,
@@ -222,8 +236,8 @@ export function SandboxNotice() {
         <p>
           Seu sistema emite pela API ou pelo SDK, com{" "}
           <code className="ui-mono">POST /v1/nfe-issuances</code> e uma chave com o escopo{" "}
-          <code className="ui-mono">nfe:issue</code>. Esta tela acompanha as emissões; ela não
-          emite.
+          <code className="ui-mono">nfe:issue</code>. Esta tela acompanha as emissões e pede
+          cancelamento e inutilização; ela não emite.
         </p>
       </Callout>
     </div>
@@ -341,7 +355,14 @@ export function NfeIssuanceWork({
           open={(issuance) => change({ company: scope.companyId, issuance, ...kept })}
         />
       </Boundary>
-      {setupFirst ? null : setup}
+      {setupFirst ? null : (
+        <>
+          <Boundary resetKey={resetKey}>
+            <NfeVoidings org={org} scope={scope} demonstration={demonstration} />
+          </Boundary>
+          {setup}
+        </>
+      )}
     </div>
   );
 }
@@ -519,7 +540,9 @@ export function NfeIssuanceDetail({
             term: view.state === "denied" ? "Motivo da denegação" : "Motivo",
             value: (
               <>
-                {view.code ? <span className="fiscal-note">{codeLabel(view.code)}</span> : null}
+                {view.code ? (
+                  <span className="fiscal-note">{rejectionLabel(view.code)}</span>
+                ) : null}
                 <Rejections items={view.rejections} />
               </>
             ),
@@ -632,6 +655,8 @@ export function NfeIssuanceDetail({
       <Card title="Identificação">
         <DescriptionList items={identity} />
       </Card>
+      <NfeCancellationCard org={org} scope={scope} view={view} />
+      <NfeVoidingCard org={org} scope={scope} view={view} />
       <Card title="Protocolo do autorizador">
         {protocolItems ? (
           <DescriptionList items={protocolItems} />

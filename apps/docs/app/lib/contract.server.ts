@@ -175,6 +175,28 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
     "A empresa habilitada para a homologação da SEFAZ é de uma UF sem autorizador na plataforma.",
   ],
   NFE_NUMBER_EXHAUSTED: [409, "A série NF-e chegou ao último número."],
+  NFE_JUSTIFICATION_INVALID: [
+    400,
+    "Justificativa do cancelamento ou da inutilização fora de 15 a 255 caracteres ou com caractere não aceito.",
+  ],
+  NFE_ISSUANCE_NOT_CANCELLABLE: [409, "Só uma NF-e autorizada pode ser cancelada."],
+  NFE_CANCEL_DEADLINE_EXPIRED: [
+    409,
+    "Passaram as 24 horas da autorização: a NF-e não se cancela mais.",
+  ],
+  NFE_EVENT_TRANSPORT_UNAVAILABLE: [
+    409,
+    "O autorizador da emissão não envia cancelamento nem inutilização nesta versão (só o simulado envia), ou deixou de atender a empresa.",
+  ],
+  NFE_VOIDING_INVALID: [400, "Série ou faixa de números inválida na inutilização."],
+  NFE_VOIDING_RANGE_TOO_LARGE: [400, "A faixa de inutilização passa de 20 números."],
+  NFE_VOIDING_NUMBER_UNKNOWN: [409, "Um número da faixa não tem emissão nesta empresa."],
+  NFE_VOIDING_NUMBER_NOT_VOIDABLE: [
+    409,
+    "Só o número de uma emissão rejeitada se inutiliza; autorizada, denegada, cancelada ou já inutilizada, não.",
+  ],
+  NFE_VOIDING_NUMBER_PENDING: [409, "O número já tem uma inutilização em andamento."],
+  NFE_VOIDING_RANGE_MIXED: [409, "A faixa mistura emitentes ou autorizadores diferentes."],
   NFE_ISSUE_FIELD_INVALID: [400, "Campo do pedido de NF-e inválido."],
   NFE_ISSUE_TEXT_INVALID: [400, "Texto do pedido de NF-e com caractere ou tamanho não aceito."],
   NFE_ISSUE_VALUE_INVALID: [400, "Valor decimal do pedido de NF-e fora do formato ou da escala."],

@@ -498,6 +498,31 @@ export async function seedGuarded(f: Fixture, environment: "sandbox" | "producti
       operationId: operation._id,
       createdAt: now,
     });
+    await ctx.db.insert("nfeCancellations", {
+      ...scope,
+      nfeIssuanceId,
+      operationId: operation._id,
+      sequence: 1,
+      justification: "Cancelamento sintetico de teste",
+      requestedAt: "2026-12-10T10:00:00-03:00",
+      state: "rejected",
+      submissions: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await ctx.db.insert("nfeVoidings", {
+      ...scope,
+      operationId: operation._id,
+      series: "1",
+      first: 2,
+      last: 2,
+      year: "26",
+      justification: "Inutilizacao sintetica de teste",
+      state: "rejected",
+      submissions: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
     await ctx.db.insert("nfeIssuanceSimulations", {
       organizationId,
       companyId,

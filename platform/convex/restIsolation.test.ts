@@ -103,6 +103,10 @@ const unreachedFromA: Record<string, string> = {
   "GET /v1/nfe-issuances": foreignNfeIssuances,
   "GET /v1/nfe-issuances/{issuanceId}": foreignNfeIssuances,
   "POST /v1/nfe-issuances": foreignNfeIssuances,
+  "POST /v1/nfe-issuances/{issuanceId}/cancellation":
+    "exige emissão de NF-e autorizada; nfeEvents.test.ts, 'escopo, papel, membership, chave revogada, outra organização e produção'",
+  "POST /v1/nfe-issuances/{issuanceId}/voiding":
+    "exige emissão de NF-e rejeitada; nfeEvents.test.ts, 'escopo, papel, membership, chave revogada, outra organização e produção' e 'faixa: só owner ou admin, só números rejeitados, e cada projeto recebe a sua emissão'",
   "POST /v1/issuances/{issuanceId}/cancellation":
     "exige o snapshot completo da emissão; issuanceRest.test.ts, 'nega cancelar por outro projeto, por chave revogada e com concessão sem documents:cancel'",
   "POST /v1/connections/nfe/recover":

@@ -56,6 +56,31 @@ export {
 } from "./issuance/sefaz.js";
 export type { NfeAuthorizationReply } from "./issuance/sefaz.js";
 export type { NfeSignerKeys } from "./issuance/sign.js";
+export {
+  CANCELLATION_EVENT_TYPE,
+  CANCELLATION_SEQUENCE,
+  buildEventProc,
+  buildVoidingProc,
+  cancellationEventId,
+  checkJustification,
+  eventReplyXml,
+  prepareCancellation,
+  prepareVoiding,
+  readEventReply,
+  readVoidingReply,
+  voidingId,
+  voidingReplyXml,
+} from "./issuance/events.js";
+export type {
+  NfeCancellationInput,
+  NfeEventAuthorizer,
+  NfeEventConsultOutcome,
+  NfeEventOutcome,
+  NfeEventReply,
+  NfeVoidingInput,
+  NfeVoidingReply,
+  PreparedNfeEvent,
+} from "./issuance/events.js";
 
 export interface PreparedNfe {
   /** O `NFe` assinado, os bytes que toda transmissão repete. */

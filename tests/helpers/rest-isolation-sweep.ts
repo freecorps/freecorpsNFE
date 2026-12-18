@@ -111,6 +111,8 @@ const restSelectorsByOperation: Record<string, Record<string, string>> = {
   "GET /v1/document-artifacts/{artifactId}/original": { artifactId: "documentArtifacts" },
   "GET /v1/issuances/{issuanceId}/artifacts/{artifactId}": { artifactId: "issuanceArtifacts" },
   "GET /v1/nfe-issuances/{issuanceId}": { issuanceId: "nfeIssuances" },
+  "POST /v1/nfe-issuances/{issuanceId}/cancellation": { issuanceId: "nfeIssuances" },
+  "POST /v1/nfe-issuances/{issuanceId}/voiding": { issuanceId: "nfeIssuances" },
   "GET /v1/nfe-issuances/{issuanceId}/artifacts/{artifactId}": {
     issuanceId: "nfeIssuances",
     artifactId: "nfeIssuanceArtifacts",

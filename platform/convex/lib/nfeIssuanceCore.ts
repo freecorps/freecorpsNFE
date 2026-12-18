@@ -6,6 +6,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { requirePlatformEnvironment } from "../environment";
 import { currentRow } from "./coldArchiveCurrent";
 import { originalId } from "./coldArchiveOrigin";
+import { coveredIssuances } from "./nfeEventCore";
 import type { CompanyIssuanceScope, IssuanceScope } from "./issuanceCore";
 import { authenticateKey, keyAccess, memberAccess } from "./operationAccess";
 import { deny, requireMembership } from "./organizationAccess";
@@ -23,7 +24,8 @@ import {
 } from "./nfeIssuanceValues";
 
 export type NfeScope = IssuanceScope;
-export type NfeAction = "issue" | "read";
+/** `cancel` covers the cancellation and the voiding (#595), under `nfe:cancel`. */
+export type NfeAction = "issue" | "cancel" | "read";
 
 /**
  * Production has no NF-e issuance in this delivery (ADR 0016, §7). A global answer, the same for
@@ -40,8 +42,8 @@ export const readNfeScopeOf = (held: readonly string[]) =>
     : NFE_ISSUE_SCOPE;
 
 /**
- * Issuing needs `nfe:issue`; reading, `nfe:issue` or `nfe:cancel`. The NFS-e scopes never reach
- * the NF-e (ADR 0016, §8). API keys go through `keyAccess` (key scope, environment, company and
+ * Issuing needs `nfe:issue`; cancelling and voiding, `nfe:cancel`; reading, `nfe:issue` or
+ * `nfe:cancel`. The NFS-e scopes never reach the NF-e (ADR 0016, §8). API keys go through `keyAccess` (key scope, environment, company and
  * active project grant); members through `memberAccess` (company access and role: owner, admin or
  * operator issue; viewer also reads). A Stripe connection has no NF-e issuance. Production is
  * refused once the caller is authenticated, before any company is looked at.
@@ -57,7 +59,7 @@ export async function nfeIssuanceAccess(
     const key = await authenticateKey(ctx, keyHash);
     if (key.organizationId !== scope.organizationId) return deny("NOT_FOUND");
     refuseProduction(scope.environment);
-    let taskScope: string = NFE_ISSUE_SCOPE;
+    let taskScope: string = action === "cancel" ? NFE_CANCEL_SCOPE : NFE_ISSUE_SCOPE;
     if (action === "read") {
       // A key holds only the scopes it shares with the project's grant (`keyAccess`).
       const granted = (await projectGrant(ctx, scope.projectId, scope.companyId))?.scopes ?? [];
@@ -70,21 +72,21 @@ export async function nfeIssuanceAccess(
       environment: scope.environment,
       task: { scope: taskScope as typeof NFE_ISSUE_SCOPE },
     });
-    return { actor: `key:${checked._id}`, company: null };
+    return { actor: `key:${checked._id}`, company: null, role: null };
   }
   await requireMembership(ctx, scope.organizationId);
   refuseProduction(scope.environment);
-  const { user, company } = await memberAccess(
+  const { user, company, membership } = await memberAccess(
     ctx,
     {
       organizationId: scope.organizationId,
       companyId: scope.companyId,
       environment: scope.environment,
-      task: { scope: NFE_ISSUE_SCOPE },
+      task: { scope: action === "cancel" ? NFE_CANCEL_SCOPE : NFE_ISSUE_SCOPE },
     },
-    action === "issue",
+    action !== "read",
   );
-  return { actor: `user:${user._id}`, company };
+  return { actor: `user:${user._id}`, company, role: membership.role };
 }
 
 /**
@@ -346,16 +348,80 @@ export async function authorizedOriginal(ctx: QueryCtx, issuance: Doc<"nfeIssuan
     : null;
 }
 
+/**
+ * The voiding holding the issuance's number, when every number it covers is of the issuance's
+ * project: only then its XML (`void-request`, `void-proc`) is the issuance's, in the view and in
+ * the download. A console range across projects keeps it in the console's list.
+ */
+export async function ownVoiding(ctx: QueryCtx, issuance: Doc<"nfeIssuances">) {
+  if (!issuance.voidingId) return null;
+  const voiding = await ctx.db.get("nfeVoidings", issuance.voidingId);
+  if (!voiding || voiding.organizationId !== issuance.organizationId) return null;
+  for (const id of await coveredIssuances(ctx, voiding)) {
+    const row = await ctx.db.get("nfeIssuances", id);
+    if (!row || row.projectId !== issuance.projectId) return null;
+  }
+  return voiding;
+}
+
+/** The registered `procEventoNFe` of each cancellation of this issuance, among the originals. */
+export async function cancellationOriginals(ctx: QueryCtx, issuance: Doc<"nfeIssuances">) {
+  const cancellations = await ctx.db
+    .query("nfeCancellations")
+    .withIndex("by_nfeIssuanceId", (q) => q.eq("nfeIssuanceId", issuance._id))
+    .order("desc")
+    .take(50);
+  const found = [];
+  for (const row of cancellations) {
+    const original = row.documentArtifactId
+      ? await ctx.db.get("documentArtifacts", row.documentArtifactId)
+      : null;
+    if (
+      original &&
+      original.organizationId === issuance.organizationId &&
+      original.source === "issued-xml"
+    )
+      found.push({ cancellation: row, original });
+  }
+  return { cancellations, found };
+}
+
 export async function nfeIssuanceView(
   ctx: QueryCtx,
   issuance: Doc<"nfeIssuances">,
 ): Promise<NfeIssuanceView> {
   const op = await ctx.db.get("operations", issuance.operationId);
-  const artifacts = await ctx.db
-    .query("nfeIssuanceArtifacts")
-    .withIndex("by_nfeIssuanceId_and_kind", (q) => q.eq("nfeIssuanceId", issuance._id))
-    .take(10);
+  // The voiding's XML may cover other projects' numbers: it is the issuance's only when the
+  // voiding is its project's alone (`ownVoiding`); otherwise only the console lists it.
+  const own = await ownVoiding(ctx, issuance);
+  const artifacts = [
+    ...(
+      await ctx.db
+        .query("nfeIssuanceArtifacts")
+        .withIndex("by_nfeIssuanceId_and_kind", (q) => q.eq("nfeIssuanceId", issuance._id))
+        .take(100)
+    ).filter((row) => row.kind !== "void-request" && row.kind !== "void-proc"),
+    ...(own
+      ? (
+          await ctx.db
+            .query("nfeIssuanceArtifacts")
+            .withIndex("by_voidingId", (q) => q.eq("voidingId", own._id))
+            .take(10)
+        ).filter((row) => row.organizationId === issuance.organizationId)
+      : []),
+  ];
   const authorized = await authorizedOriginal(ctx, issuance);
+  const { cancellations, found } = await cancellationOriginals(ctx, issuance);
+  const cancelProcs = found.map(({ cancellation, original }) => ({
+    id: original._id as string,
+    ...originalId(original),
+    kind: "cancel-proc" as const,
+    cancellationId: cancellation._id,
+    sha256: original.sha256,
+    size: original.size,
+    createdAt: original.importedAt,
+  }));
+  const voiding = issuance.voidingId ? await ctx.db.get("nfeVoidings", issuance.voidingId) : null;
   return {
     id: issuance._id,
     ...originalId(issuance),
@@ -377,11 +443,31 @@ export async function nfeIssuanceView(
     documentId: await publishedDocument(ctx, issuance),
     code: issuance.code ?? null,
     rejections: issuance.rejections ?? [],
+    cancellations: cancellations.map((row) => ({
+      id: row._id,
+      ...originalId(row),
+      operationId: row.operationId,
+      sequence: row.sequence,
+      state: row.state,
+      justification: row.justification,
+      requestedAt: row.requestedAt,
+      protocol: row.protocol ?? null,
+      recoveredByConsult: row.recoveredByConsult ?? false,
+      code: row.code ?? null,
+      rejections: row.rejections ?? [],
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    })),
+    voiding:
+      voiding && voiding.organizationId === issuance.organizationId
+        ? { state: voiding.state, protocol: voiding.protocol ?? null, code: voiding.code ?? null }
+        : null,
     artifacts: [
       ...artifacts.map((row) => ({
         id: row._id as string,
         ...originalId(row),
         kind: row.kind,
+        cancellationId: row.cancellationId ?? null,
         sha256: row.sha256,
         size: row.size,
         createdAt: row.createdAt,
@@ -392,12 +478,14 @@ export async function nfeIssuanceView(
               id: authorized._id as string,
               ...originalId(authorized),
               kind: "nfe-proc" as const,
+              cancellationId: null,
               sha256: authorized.sha256,
               size: authorized.size,
               createdAt: authorized.importedAt,
             },
           ]
         : []),
+      ...cancelProcs,
     ],
     version: issuance.version,
     createdAt: issuance.createdAt,

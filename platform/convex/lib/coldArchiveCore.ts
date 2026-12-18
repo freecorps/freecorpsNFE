@@ -45,6 +45,8 @@ export const ARCHIVE_TABLES = [
   "issuanceSimulations",
   "nfeSequences",
   "nfeIssuances",
+  "nfeCancellations",
+  "nfeVoidings",
   "nfeIssuanceArtifacts",
   "nfeIssuanceEvents",
   "nfeIssuanceSimulations",
@@ -106,6 +108,8 @@ const parents: Record<string, TableNames> = {
   batchId: "captureBatches",
   issuanceId: "issuances",
   nfeIssuanceId: "nfeIssuances",
+  cancellationId: "nfeCancellations",
+  voidingId: "nfeVoidings",
   endpointId: "webhookEndpoints",
   deliveryId: "webhookDeliveries",
 };
