@@ -423,6 +423,18 @@ versões e esperado por etapa em `manifest.json`. Dados e certificado são
 sintéticos; a chave privada versionada só reproduz assinaturas de teste e não
 é credencial de integração. Pacote, contratos e backend usam esse corpus.
 
+`bun run xml:oracle` é o oráculo de equivalência de `processNfe`: roda esse
+corpus e notas geradas a partir dele (de 1 a 991 itens, BOM, texto misto,
+namespaces e IDs repetidos) com os mesmos bytes, fonte e `evaluatedAt`. A
+referência é conferida contra `tests/fixtures/nfe/oracle/expectations.json`;
+`--candidate <módulo>` compara, campo a campo, outro `processNfe` com a
+referência. O manifesto só fixa status e código por etapa; o oráculo pega
+também a divergência que não muda nenhum deles, como a escala de um decimal no
+modelo. O relatório não imprime XML nem valor de campo. Mudou o resultado de
+propósito: `--update` regrava as expectativas, e o diff delas vai revisado na
+PR. `--candidate mutant:xsd-event-detail` e `mutant:decimal-scale` mostram as
+duas divergências que ele precisa acusar.
+
 `schemas/manifest.json` registra arquivos oficiais, URLs, hashes e conversões
 de encoding dos XSDs antigos. `scripts/fiscal/sync-nfe-schemas.py --download` recusa
 archives diferentes dos hashes revisados. Os bytes originais permanecem
