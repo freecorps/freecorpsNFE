@@ -502,3 +502,12 @@ it("a faixa é de proprietário e administrador; a lista mostra protocolo e XML 
   );
   expect(screen.getByRole("alert").textContent).toContain("denegado");
 });
+
+it("a emissão da homologação explica que ainda não cancela nem inutiliza, sem oferecer a ação", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.parse("2026-12-10T11:00:00-03:00"));
+  state.queries["nfeIssuanceConsole:detail"] = { ...authorized, transport: "sefaz-homologacao" };
+  render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
+  expect(screen.getByText(/feita na homologação da SEFAZ ainda não/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Cancelar esta NF-e" })).toBeNull();
+});

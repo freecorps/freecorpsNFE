@@ -109,8 +109,8 @@ const messages: Record<string, string> = {
   NFE_ISSUANCE_NOT_CANCELLABLE: "Só uma NF-e autorizada pode ser cancelada.",
   NFE_CANCEL_DEADLINE_EXPIRED:
     "O prazo de cancelamento da NF-e, de 24 horas desde a autorização, terminou.",
-  NFE_ISSUANCE_TRANSPORT_CHANGED:
-    "O pedido precisa sair pelo mesmo autorizador que decidiu a nota.",
+  NFE_EVENT_TRANSPORT_UNAVAILABLE:
+    "O autorizador desta emissão não envia cancelamento nem inutilização nesta versão.",
   NFE_VOIDING_INVALID: "Série ou faixa de números inválida.",
   NFE_VOIDING_RANGE_TOO_LARGE: "A faixa passa do limite de números por inutilização.",
   NFE_VOIDING_NUMBER_UNKNOWN: "A faixa tem número que a plataforma não reservou para esta empresa.",

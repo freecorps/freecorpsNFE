@@ -9,7 +9,7 @@ import {
   nfeIssuanceAccess,
   nfeIssuanceEvent,
   nfeIssuanceView,
-  nfeTransportFor,
+  nfeTransportServed,
   scopedNfeIssuance,
   type NfeScope,
   type NfeSnapshot,
@@ -54,6 +54,13 @@ function justificationOf(raw: string) {
 }
 
 type Reserved = { operationId: Id<"operations">; reused: boolean };
+/**
+ * Events leave by the issuance's frozen transport, while the deployment still serves it to the
+ * company. Only the simulator sends cancellations and voidings in this delivery.
+ */
+const eventTransportServed = (issuance: Doc<"nfeIssuances">) =>
+  issuance.transport === "simulated" && nfeTransportServed(issuance);
+
 async function idempotencyRecord(ctx: MutationCtx, scope: NfeScope, name: string, key: string) {
   return ctx.db
     .query("idempotencyRecords")
@@ -132,8 +139,9 @@ export async function requestNfeCancellation(
   const authorizedAt = Date.parse(protocol.receivedAt);
   if (!Number.isFinite(authorizedAt) || now - authorizedAt > NFE_CANCEL_DEADLINE_MS)
     return deny("NFE_CANCEL_DEADLINE_EXPIRED");
-  // The event goes to the same authority that authorized the invoice.
-  if (nfeTransportFor(scope) !== issuance.transport) return deny("NFE_ISSUANCE_TRANSPORT_CHANGED");
+  // The event goes to the authority that authorized the invoice, still served for the company.
+  // Only the simulator sends events today; the SEFAZ homologation of #594 plugs in later.
+  if (!eventTransportServed(issuance)) return deny("NFE_EVENT_TRANSPORT_UNAVAILABLE");
   await checkCapacity(ctx, scope.organizationId, "filesBytes", 1);
   const reserved = await reserve();
   if (reserved.reused) return { reused: true, issuance: await nfeIssuanceView(ctx, issuance) };
@@ -307,13 +315,14 @@ export async function requestNfeVoiding(
   };
   if (await idempotencyRecord(ctx, scope, nfeVoidTask.name, idempotencyKey))
     return replayOf((await reserve()).operationId);
-  const { rows, issuer } = await voidableRange(
+  const { rows } = await voidableRange(
     ctx,
     scope,
     range,
     keyHash !== undefined ? scope.projectId : undefined,
   );
-  if (nfeTransportFor(scope) !== issuer.transport) return deny("NFE_ISSUANCE_TRANSPORT_CHANGED");
+  if (rows.some((row) => !eventTransportServed(row)))
+    return deny("NFE_EVENT_TRANSPORT_UNAVAILABLE");
   await checkCapacity(ctx, scope.organizationId, "filesBytes", 1);
   const reserved = await reserve();
   if (reserved.reused) return replayOf(reserved.operationId);

@@ -50,8 +50,8 @@ const eventMessages: Record<string, string> = {
   NFE_ISSUANCE_NOT_CANCELLABLE: "Só uma NF-e autorizada pode ser cancelada.",
   NFE_CANCEL_DEADLINE_EXPIRED:
     "O prazo de cancelamento acabou: ele é de 24 horas a partir da autorização.",
-  NFE_ISSUANCE_TRANSPORT_CHANGED:
-    "O autorizador desta empresa mudou depois da emissão. Procure o suporte.",
+  NFE_EVENT_TRANSPORT_UNAVAILABLE:
+    "Nesta versão o cancelamento e a inutilização saem só pelo autorizador simulado. A emissão feita na homologação da SEFAZ ainda não se cancela nem inutiliza.",
   NFE_VOIDING_INVALID: "Informe uma série e uma faixa de números válidas.",
   NFE_VOIDING_RANGE_TOO_LARGE: `A faixa tem mais de ${MAX_RANGE} números. Divida o pedido.`,
   NFE_VOIDING_NUMBER_UNKNOWN:
@@ -208,6 +208,19 @@ function protocolText(protocol: Cancellation["protocol"]) {
     .join(" · ");
 }
 
+/** Only the simulator sends events in this delivery; the server refuses the others too. */
+function HomologationNotice({ title }: { title: string }) {
+  return (
+    <Card title={title}>
+      <p className="ui-help">
+        O cancelamento e a inutilização de uma emissão feita na homologação da SEFAZ ainda não saem
+        por esta plataforma. Nesta versão, só as emissões do autorizador simulado são canceladas ou
+        inutilizadas.
+      </p>
+    </Card>
+  );
+}
+
 /** The cancellation requests of an issuance and, while allowed, the form of a new one. */
 export function NfeCancellationCard({
   org,
@@ -229,6 +242,7 @@ export function NfeCancellationCard({
   const inTime = Number.isFinite(deadline) && now <= deadline;
   const allowed = view.state === "authorized" && !pending && canRequestNfeEvents(org);
   if (!view.cancellations.length && view.state !== "authorized") return null;
+  if (view.transport !== "simulated") return <HomologationNotice title="Cancelamento" />;
   return (
     <Card title="Cancelamento" titleRef={focus.title}>
       <div className="fiscal-stack">
@@ -334,6 +348,7 @@ export function NfeVoidingCard({
   const focus = useReturnFocus();
   const allowed = view.state === "rejected" && !view.voiding && canRequestNfeEvents(org);
   if (!view.voiding && view.state !== "rejected") return null;
+  if (view.transport !== "simulated") return <HomologationNotice title="Inutilização do número" />;
   return (
     <Card title="Inutilização do número" titleRef={focus.title}>
       <div className="fiscal-stack">

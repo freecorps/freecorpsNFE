@@ -5,7 +5,7 @@ import { trackStoredFile } from "./lib/capacityCore";
 import { originalId } from "./lib/coldArchiveOrigin";
 import { boundedRejections } from "./lib/issuanceCore";
 import { PROCESSOR_VERSION } from "./lib/importValues";
-import { nfeIssuanceEvent, nfeTransportFor, type NfeSnapshot } from "./lib/nfeIssuanceCore";
+import { nfeIssuanceEvent, nfeTransportServed, type NfeSnapshot } from "./lib/nfeIssuanceCore";
 import { nfeCancelDocumentTask, nfeProtocolFields, rejectionItem } from "./lib/nfeIssuanceValues";
 import { recordAudit } from "./lib/operationalAudit";
 import {
@@ -77,16 +77,15 @@ const scopeOf = (row: Doc<"nfeIssuances"> | Doc<"nfeVoidings">) => ({
   companyId: row.companyId,
   environment: row.environment,
 });
-/** Whether the deployment still serves the transport frozen at acceptance. */
+/**
+ * Whether the deployment still serves the transport frozen at acceptance (`nfeTransportServed`):
+ * the simulator always in the sandbox, the homologation only while the company is listed.
+ */
 function transportAllowed(
   row: { environment: Doc<"nfeIssuances">["environment"]; companyId: Id<"companies"> },
   transport: string,
 ) {
-  try {
-    return nfeTransportFor(row) === transport;
-  } catch {
-    return false;
-  }
+  return nfeTransportServed({ ...row, transport: transport as Doc<"nfeIssuances">["transport"] });
 }
 
 const stored = v.object({ storageId: v.id("_storage"), sha256: v.string(), size: v.number() });

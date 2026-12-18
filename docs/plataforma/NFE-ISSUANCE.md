@@ -221,7 +221,7 @@ escopo `nfe:cancel`), e no painel o detalhe da emissão e a lista de
 inutilizações. Os dois pedidos criam uma operação, como a emissão, e passam
 pelo mesmo ponto de troca: `eventAuthorizerFor` escolhe o autorizador pelo
 transporte congelado da emissão, e um pedido cujo transporte mudou desde a
-emissão é recusado (`NFE_ISSUANCE_TRANSPORT_CHANGED`). Por enquanto só o
+emissão é recusado (`NFE_EVENT_TRANSPORT_UNAVAILABLE`). Por enquanto só o
 simulado envia eventos: a emissão autorizada na homologação da SEFAZ não se
 cancela nem inutiliza ainda, e o transporte da #594 entra ali depois. Decisões que o código não mostra:
 

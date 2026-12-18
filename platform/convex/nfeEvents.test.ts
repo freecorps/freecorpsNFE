@@ -584,6 +584,42 @@ describe("permissões e isolamento", () => {
   });
 });
 
+describe("homologação da SEFAZ (#594)", () => {
+  it("a emissão simulada segue cancelável com a empresa na lista; a da homologação ainda não sai", async () => {
+    const f = await nfeFixture();
+    const done = await authorized(f);
+    const refused = await rejected(f, "nfe-rej");
+    const other = await authorized(f, "nfe-outra");
+    const envBefore = { ...process.env };
+    vi.stubEnv("FNFE_NFE_SANDBOX_TRANSPORT", "sefaz-homologacao");
+    vi.stubEnv("FNFE_NFE_HOMOLOGATION_COMPANIES", f.scope.companyId);
+    try {
+      // O simulado nunca sai da plataforma: entrar na lista não trava os pedidos simulados.
+      expect((await cancelled(f, done.id, "c-lista")).state).toBe("cancelled");
+      // Uma emissão decidida na homologação não tem transporte de eventos nesta entrega.
+      await f.t.run((ctx) =>
+        ctx.db.patch("nfeIssuances", refused.id as Id<"nfeIssuances">, {
+          transport: "sefaz-homologacao",
+        }),
+      );
+      expect(await code(voidAsKey(f, refused.id, "v-homolog"))).toBe(
+        "NFE_EVENT_TRANSPORT_UNAVAILABLE",
+      );
+      await f.t.run((ctx) =>
+        ctx.db.patch("nfeIssuances", other.id as Id<"nfeIssuances">, {
+          transport: "sefaz-homologacao",
+        }),
+      );
+      expect(await code(cancelAsKey(f, other.id, "c-homolog"))).toBe(
+        "NFE_EVENT_TRANSPORT_UNAVAILABLE",
+      );
+    } finally {
+      vi.stubEnv("FNFE_NFE_SANDBOX_TRANSPORT", envBefore.FNFE_NFE_SANDBOX_TRANSPORT);
+      vi.stubEnv("FNFE_NFE_HOMOLOGATION_COMPANIES", envBefore.FNFE_NFE_HOMOLOGATION_COMPANIES);
+    }
+  });
+});
+
 describe("REST", () => {
   const call = (f: NfeFixture, path: string, key: string, body: unknown) =>
     f.t.fetch(path, {

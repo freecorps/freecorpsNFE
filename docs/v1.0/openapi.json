@@ -17090,7 +17090,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `NFE_ISSUANCE_NOT_CANCELLABLE`, `NFE_CANCEL_DEADLINE_EXPIRED`, `NFE_ISSUANCE_TRANSPORT_CHANGED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `NFE_ISSUANCE_NOT_CANCELLABLE`, `NFE_CANCEL_DEADLINE_EXPIRED`, `NFE_EVENT_TRANSPORT_UNAVAILABLE`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -17434,7 +17434,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `NFE_ISSUANCE_TRANSPORT_CHANGED`, `NFE_VOIDING_NUMBER_NOT_VOIDABLE`, `NFE_VOIDING_NUMBER_PENDING`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `NFE_EVENT_TRANSPORT_UNAVAILABLE`, `NFE_VOIDING_NUMBER_NOT_VOIDABLE`, `NFE_VOIDING_NUMBER_PENDING`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -22628,7 +22628,7 @@
                   "NFE_JUSTIFICATION_INVALID",
                   "NFE_ISSUANCE_NOT_CANCELLABLE",
                   "NFE_CANCEL_DEADLINE_EXPIRED",
-                  "NFE_ISSUANCE_TRANSPORT_CHANGED",
+                  "NFE_EVENT_TRANSPORT_UNAVAILABLE",
                   "NFE_VOIDING_INVALID",
                   "NFE_VOIDING_RANGE_TOO_LARGE",
                   "NFE_VOIDING_NUMBER_UNKNOWN",
@@ -41357,8 +41357,8 @@
                   },
                   "transport": {
                     "type": "string",
-                    "enum": ["simulated"],
-                    "description": "simulated: autorizador sintético do sandbox, sem validade fiscal."
+                    "enum": ["simulated", "sefaz-homologacao"],
+                    "description": "simulated: autorizador sintético do sandbox. sefaz-homologacao: homologação da SEFAZ da UF do emitente (tpAmb 2), só para empresas habilitadas no deployment. Nenhum dos dois tem validade fiscal."
                   },
                   "series": {
                     "type": "string"
@@ -41858,8 +41858,8 @@
                   },
                   "transport": {
                     "type": "string",
-                    "enum": ["simulated"],
-                    "description": "simulated: autorizador sintético do sandbox, sem validade fiscal."
+                    "enum": ["simulated", "sefaz-homologacao"],
+                    "description": "simulated: autorizador sintético do sandbox. sefaz-homologacao: homologação da SEFAZ da UF do emitente (tpAmb 2), só para empresas habilitadas no deployment. Nenhum dos dois tem validade fiscal."
                   },
                   "series": {
                     "type": "string"
