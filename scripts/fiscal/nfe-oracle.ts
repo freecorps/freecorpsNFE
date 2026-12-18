@@ -78,16 +78,13 @@ if (candidateArg?.startsWith("mutant:")) {
 }
 
 const expectations = JSON.parse(readFileSync(EXPECTATIONS, "utf8")) as Expectations;
-if (only.length)
-  expectations.cases = Object.fromEntries(
-    only.map((id) => [id, expectations.cases[id]!]).filter(([, e]) => e),
-  );
 const report = runOracle({
   cases,
   reference,
   candidate,
   candidateName: candidateArg ?? "referência",
   expectations,
+  partial: only.length > 0,
   options: ORACLE_OPTIONS,
 });
 console.log(json ? JSON.stringify(report, null, 2) : formatReport(report));

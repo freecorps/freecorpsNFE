@@ -32,6 +32,7 @@ const run = (candidate?: Processor, name?: string, expected = expectations()) =>
     expectations: expected,
     options: ORACLE_OPTIONS,
   });
+const corpusKey = (xml: string) => /<chNFe>(\d{44})</.exec(xml)![1]!;
 const divergent = (report: OracleReport) =>
   report.cases.filter((c) => c.divergences.length).map((c) => c.id);
 
@@ -138,7 +139,11 @@ describe("oráculo fiscal de NF-e", () => {
       const result = reference(bytes, options) as ReturnType<typeof processNfe>;
       if (result.parsing?.document.kind === "invoice")
         delete (result.parsing.document as { nt2026008?: unknown }).nt2026008;
-      if (result.parsing?.document.kind === "event") result.checks.xsd.code = xml;
+      if (result.parsing?.document.kind === "event") {
+        result.checks.xsd.code = xml;
+        result.checks.identity.code = result.parsing.document.key;
+        Object.assign(result.metadata!.unsupportedFields, { [xml]: 1 });
+      }
       if (result.parsing?.document.kind === "summary") throw new Error(xml);
       return result;
     });
@@ -156,7 +161,11 @@ describe("oráculo fiscal de NF-e", () => {
     expect(at("summary-authorized")).toContainEqual(
       expect.objectContaining({ facet: "exception", actual: "exceção" }),
     );
-    expect(JSON.stringify(report)).not.toContain("<");
+    const key = corpusKey(xml);
+    for (const text of [formatReport(report), JSON.stringify(report)]) {
+      expect(text).not.toContain("<");
+      expect(text).not.toContain(key);
+    }
   });
 
   it("não imprime XML nem valor de campo no relatório", () => {

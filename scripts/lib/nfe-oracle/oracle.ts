@@ -141,9 +141,8 @@ export function expectationOf(projection: Record<Facet, Json>): CaseExpectation 
   };
 }
 
-/** Nome de propriedade como sai no relatório: o que não é identificador vira hash. */
-const segment = (key: string) =>
-  /^[A-Za-z0-9_-]{1,64}$/.test(key) ? key : `#${sha256(key).slice(0, 8)}`;
+/** Nome que só o candidato tem pode trazer dado do documento: sai em hash. */
+const unknownName = (key: string) => `#${sha256(key).slice(0, 8)}`;
 const MISSING = Symbol("ausente");
 type Leaf = Json | typeof MISSING;
 const has = (node: Record<string, Json>, key: string) => Object.hasOwn(node, key);
@@ -166,13 +165,16 @@ export function diffPaths(
   }
   const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
   if (!Array.isArray(a)) keys.sort();
-  for (const k of keys)
+  const length = Array.isArray(a) && Array.isArray(b) ? Math.max(a.length, b.length) : 0;
+  for (const k of keys) {
+    const name = has(a, k) || Number(k) < length ? k : unknownName(k);
     diffPaths(
-      has(a, k) && a[k] !== undefined ? a[k]! : MISSING,
-      has(b, k) && b[k] !== undefined ? b[k]! : MISSING,
-      Array.isArray(a) ? `${path}[${k}]` : `${path}.${segment(k)}`,
+      has(a, k) && a[k] !== undefined ? a[k] : MISSING,
+      has(b, k) && b[k] !== undefined ? b[k] : MISSING,
+      Array.isArray(a) ? `${path}[${name}]` : `${path}.${name}`,
       out,
     );
+  }
   return out;
 }
 
@@ -201,14 +203,15 @@ const short = (value: Leaf) =>
       ? "null"
       : `sha256:${sha256(canonical(value)).slice(0, 12)}`;
 /**
- * Status e códigos saem como estão quando têm a forma de enumeração (`XSD_VALID`, `passed`);
- * qualquer outro texto, inclusive o que um candidato devolva no lugar do código, sai em hash.
+ * Status e códigos que as expectativas revisadas conhecem saem por extenso; qualquer outro
+ * texto, inclusive o que um candidato devolva no lugar do código, sai em hash.
  */
-const safe = (text: string) => (/^[A-Za-z0-9_:]{1,96}$/.test(text) ? text : short(text));
-const shown = (facet: Facet, value: Leaf) =>
-  (facet === "checks" || facet === "codes") && typeof value === "string"
-    ? safe(value)
-    : short(value);
+function vocabularyOf(expectations: Expectations) {
+  const words = new Set(["ausente"]);
+  for (const { checks } of Object.values(expectations.cases))
+    for (const check of Object.values(checks)) for (const word of check.split(":")) words.add(word);
+  return words;
+}
 
 const LIMIT = 20;
 /**
@@ -222,6 +225,7 @@ export function runOracle({
   candidate,
   candidateName = "referência",
   expectations,
+  partial = false,
   options,
 }: {
   cases: OracleCase[];
@@ -229,8 +233,17 @@ export function runOracle({
   candidate?: Processor;
   candidateName?: string;
   expectations: Expectations;
+  /** `cases` é só uma parte do corpus: expectativa sem caso não é divergência. */
+  partial?: boolean;
   options: { source: string; evaluatedAt: string };
 }): OracleReport {
+  const vocabulary = vocabularyOf(expectations);
+  const safe = (text: string) => (vocabulary.has(text) ? text : short(text));
+  const safeCheck = (check = "ausente") => check.split(":").map(safe).join(":");
+  const shown = (facet: Facet, value: Leaf) =>
+    (facet === "checks" || facet === "codes") && typeof value === "string"
+      ? safe(value)
+      : short(value);
   const reports: CaseReport[] = [];
   const known = new Set(Object.keys(expectations.cases));
   for (const entry of cases) {
@@ -280,9 +293,9 @@ export function runOracle({
           divergences.push({
             against: "expectation",
             facet: "checks",
-            path: segment(stage),
-            expected: safe(expected.checks[stage] ?? "ausente"),
-            actual: safe(got.checks[stage] ?? "ausente"),
+            path: stage,
+            expected: safeCheck(expected.checks[stage]),
+            actual: safeCheck(got.checks[stage]),
           });
       // Só o caminho mais fundo que diverge: o pai diverge sempre que um filho diverge.
       const changed = Object.keys({ ...expected.digests, ...got.digests }).filter(
@@ -342,7 +355,7 @@ export function runOracle({
     reports.push({ id: entry.id, origin: entry.origin, divergences });
   }
   // Expectativa sem caso: o corpus perdeu uma entrada revisada.
-  for (const id of known)
+  for (const id of partial ? [] : known)
     reports.push({
       id,
       origin: "corpus",
