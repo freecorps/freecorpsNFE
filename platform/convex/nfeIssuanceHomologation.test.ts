@@ -15,6 +15,8 @@ import {
 import * as certificateTransport from "./lib/certificateTransport";
 import { LEASE_MS } from "./lib/operationValues";
 import { NFE_SEFAZ_TIMEOUTS } from "./lib/nfeIssuanceValues";
+import { NFE_AUTHORITY_ROOTS } from "./lib/nfeAuthorityTrust";
+import { X509Certificate } from "node:crypto";
 
 /**
  * NF-e 55 in the SEFAZ homologation (#594, ADR 0016 §7), with a controlled transport: every mTLS
@@ -184,6 +186,13 @@ describe("gate da homologação da SEFAZ", () => {
     expect(network.sent).toEqual([]);
   });
 
+  it("a raiz TLS fixada é a Raiz Brasileira v10", () => {
+    const root = new X509Certificate(NFE_AUTHORITY_ROOTS["icp-brasil-v10"]);
+    expect(root.fingerprint256.replace(/:/g, "")).toBe(
+      "6E0BFF069A26994C15DE2C4888CC54AF84882E5495B7FBF66BE9CCFFEC7489F6",
+    );
+  });
+
   it("os limites de cada chamada, com a margem, cabem no lease da operação", () => {
     const total = Object.values(NFE_SEFAZ_TIMEOUTS).reduce((a, b) => a + b, 0);
     expect(total).toBeLessThanOrEqual(LEASE_MS);
@@ -216,7 +225,7 @@ describe("transporte de homologação", () => {
     for (const call of network.spy.mock.calls) {
       expect(call[0].allowedOrigins).toEqual([ORIGIN]);
       expect(call[0].url.startsWith(`${ORIGIN}/ws/`)).toBe(true);
-      expect(call[0].ca).toContain("BEGIN CERTIFICATE");
+      expect(call[0].ca).toBe(NFE_AUTHORITY_ROOTS["icp-brasil-v10"]);
       expect(call[0].body).toContain("<tpAmb>2</tpAmb>");
     }
     const document = await f.t.run((ctx) =>

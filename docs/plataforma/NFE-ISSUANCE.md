@@ -179,7 +179,9 @@ produção entra nela. Decisões que o código não mostra:
   audita sob `nfe-transport`, separado da NFS-e e da captura.
 - **Raiz TLS fixada.** O servidor da SEFAZ-SP apresenta cadeia ICP-Brasil
   (Raiz Brasileira v10), que o Node não traz. A raiz vai no `ca` da chamada; se
-  o fisco trocar a cadeia, o status falha antes do envio e a emissão espera.
+  o fisco trocar a cadeia, o status falha antes do envio e a emissão espera. O
+  PEM fica em `platform/convex/lib/nfeAuthorityTrust.ts`, e a tabela do pacote
+  só o nomeia: o pacote publicado recusa certificado embutido.
 - **Ordem da tentativa e o lease.** Com algo já enviado: recibo guardado
   primeiro (enquanto o lote processa, a chave responde 217), depois a chave;
   recibo sem resposta ainda consulta a chave, mas só a nota achada decide, e a

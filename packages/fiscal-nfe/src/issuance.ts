@@ -41,11 +41,7 @@ export type {
   NfeReceiptOutcome,
   NfeSubmitOutcome,
 } from "./issuance/authorization.js";
-export {
-  ICP_BRASIL_ROOT_V10,
-  nfeHomologationAuthority,
-  nfeSoapRequest,
-} from "./issuance/authorities.js";
+export { nfeHomologationAuthority, nfeSoapRequest } from "./issuance/authorities.js";
 export type { NfeAuthority, NfeService, NfeSoapRequest } from "./issuance/authorities.js";
 export {
   authorizeRequest,

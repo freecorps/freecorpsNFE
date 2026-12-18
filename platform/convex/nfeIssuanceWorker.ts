@@ -31,6 +31,7 @@ import { internalAction, type ActionCtx } from "./_generated/server";
 import { withCertificate } from "./lib/certificateRuntime";
 import { certificateRequest } from "./lib/certificateTransport";
 import { certificateTlsPem } from "./lib/certificateValidation";
+import { NFE_AUTHORITY_ROOTS } from "./lib/nfeAuthorityTrust";
 import type { NfeSnapshot } from "./lib/nfeIssuanceCore";
 import {
   NFE_AUTHORITY_WAIT_MS,
@@ -183,7 +184,7 @@ function sefazAuthorizer(
         headers: request.headers,
         body: request.body,
         allowedOrigins: [authority.origin],
-        ca: authority.ca,
+        ca: NFE_AUTHORITY_ROOTS[authority.trust],
         timeoutMs,
         maxBytes: 2 * 1024 * 1024,
       },

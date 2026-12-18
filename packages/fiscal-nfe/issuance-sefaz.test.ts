@@ -1,8 +1,6 @@
-import { X509Certificate } from "node:crypto";
 import { accessKeyDigit } from "@freecorps/fiscal-core";
 import { describe, expect, it } from "vite-plus/test";
 import {
-  ICP_BRASIL_ROOT_V10,
   authorizeRequest,
   consultRequest,
   nfeHomologationAuthority,
@@ -57,10 +55,7 @@ describe("tabela de autorizadores da homologação", () => {
     );
     // Nenhuma URL de produção (sem "homologacao") entra na tabela.
     expect(Object.values(sp.urls).every((url) => url.includes("homologacao"))).toBe(true);
-    const root = new X509Certificate(ICP_BRASIL_ROOT_V10);
-    expect(root.fingerprint256.replace(/:/g, "")).toBe(
-      "6E0BFF069A26994C15DE2C4888CC54AF84882E5495B7FBF66BE9CCFFEC7489F6",
-    );
+    expect(sp.trust).toBe("icp-brasil-v10");
     expect(Object.isFrozen(sp)).toBe(true);
   });
 });
