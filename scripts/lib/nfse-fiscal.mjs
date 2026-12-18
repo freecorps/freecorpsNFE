@@ -177,7 +177,13 @@ export function nfseSummary(action, value) {
         sha256: value?.openapi?.sha256 ?? null,
         title: value?.openapi?.title ?? null,
         version: value?.openapi?.version ?? null,
-        paths: (value?.openapi?.paths ?? []).map((p) => `${p.methods.join(",")} ${p.path}`),
+        servers: value?.openapi?.servers ?? [],
+        // Methods, path and the parameters as `in:name` (`*` required), from the official document.
+        paths: (value?.openapi?.paths ?? []).map(
+          (p) =>
+            `${p.methods.join(",")} ${p.path}` +
+            (p.parameters?.length ? ` (${p.parameters.join(", ")})` : ""),
+        ),
         transportError: value?.openapi?.transportError ?? null,
       },
       reads: (value?.reads ?? []).map((r) => ({

@@ -578,7 +578,22 @@ describe("emissão em production", () => {
             return json(200, {
               openapi: "3.0.1",
               info: { title: "API Contribuintes", version: "v1" },
-              paths: { "/contribuintes/DFe/{NSU}": { get: {} } },
+              servers: [{ url: "/contribuintes" }],
+              paths: {
+                "/contribuintes/DFe/{NSU}": {
+                  parameters: [{ $ref: "#/components/parameters/Nsu" }],
+                  get: {
+                    parameters: [
+                      { name: "cnpjConsulta", in: "query" },
+                      { name: "lote", in: "query", required: false },
+                      { name: "texto livre com espaço", in: "query" },
+                    ],
+                  },
+                },
+              },
+              components: {
+                parameters: { Nsu: { name: "NSU", in: "path", required: true } },
+              },
             });
           const match = dfe(url.pathname);
           if (match) return answer(Number(match[1]), url.searchParams.get("lote") === "true");
@@ -623,7 +638,14 @@ describe("emissão em production", () => {
       expect(result.openapi).toMatchObject({
         httpStatus: 200,
         title: "API Contribuintes",
-        paths: [{ path: "/contribuintes/DFe/{NSU}", methods: ["GET"] }],
+        servers: ["/contribuintes"],
+        paths: [
+          {
+            path: "/contribuintes/DFe/{NSU}",
+            methods: ["GET"],
+            parameters: ["path:NSU*", "query:cnpjConsulta", "query:lote"],
+          },
+        ],
       });
       expect(result.openapi.sha256).toMatch(/^[0-9a-f]{64}$/);
       expect(result.reads.map((r) => `${r.purpose}:${r.nsu}:${r.outcome}`)).toEqual([

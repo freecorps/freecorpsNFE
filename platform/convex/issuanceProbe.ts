@@ -812,7 +812,11 @@ const distributionResult = v.object({
     title: v.union(v.string(), v.null()),
     version: v.union(v.string(), v.null()),
     /** Paths and methods of the contract, bounded; the full body stays out of the result. */
-    paths: v.array(v.object({ path: v.string(), methods: v.array(v.string()) })),
+    /** `servers[].url` of the document: the base the paths hang from. */
+    servers: v.array(v.string()),
+    paths: v.array(
+      v.object({ path: v.string(), methods: v.array(v.string()), parameters: v.array(v.string()) }),
+    ),
     transportError: v.union(v.string(), v.null()),
   }),
   reads: v.array(distributionRead),
@@ -830,25 +834,57 @@ type DistributionRead = Infer<typeof distributionRead>;
 
 const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
-/** Title, version and the paths of an OpenAPI document; nothing when it is not one. */
+/**
+ * Title, version, servers and the paths of an OpenAPI document, each with its methods and the
+ * parameters as `in:name`, `*` when required (`$ref` to `components.parameters` resolved); nothing
+ * when it is not one. The parameters say what `GET /DFe/{NSU}` asks for: the ADN of production
+ * refused NSU 0 and 1, plain and with the `lote` parameters, with 400 and no error items (#16).
+ */
 export function openapiOutline(body: string) {
   try {
     const doc = JSON.parse(body) as {
       info?: { title?: unknown; version?: unknown };
+      servers?: unknown;
       paths?: Record<string, unknown>;
+      components?: { parameters?: Record<string, unknown> };
     };
     const textOf = (value: unknown) => (typeof value === "string" ? value.slice(0, 200) : null);
+    const NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/;
+    const parameterOf = (value: unknown): string | null => {
+      let param = value as { $ref?: unknown; name?: unknown; in?: unknown; required?: unknown };
+      if (param && typeof param.$ref === "string") {
+        const ref = /^#\/components\/parameters\/(.+)$/.exec(param.$ref)?.[1];
+        param = (ref && (doc.components?.parameters?.[ref] as typeof param)) || {};
+      }
+      if (!param || typeof param.name !== "string" || !NAME.test(param.name)) return null;
+      const where = typeof param.in === "string" && NAME.test(param.in) ? param.in : "?";
+      return `${where}:${param.name}${param.required === true ? "*" : ""}`;
+    };
+    const parametersOf = (list: unknown) =>
+      (Array.isArray(list) ? list : []).flatMap((item) => parameterOf(item) ?? []);
     const paths = Object.entries(doc.paths ?? {})
       .slice(0, MAX_OPENAPI_PATHS)
-      .map(([path, item]) => ({
-        path: path.slice(0, 300),
-        methods: Object.keys(item && typeof item === "object" ? item : {})
-          .filter((method) => /^(get|post|put|patch|delete|head|options)$/i.test(method))
-          .map((method) => method.toUpperCase()),
-      }));
-    return { title: textOf(doc.info?.title), version: textOf(doc.info?.version), paths };
+      .map(([path, raw]) => {
+        const item = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+        const methods = Object.keys(item).filter((method) =>
+          /^(get|post|put|patch|delete|head|options)$/i.test(method),
+        );
+        const shared = parametersOf(item.parameters);
+        const own = methods.flatMap((method) =>
+          parametersOf((item[method] as { parameters?: unknown } | null)?.parameters),
+        );
+        return {
+          path: path.slice(0, 300),
+          methods: methods.map((method) => method.toUpperCase()),
+          parameters: [...new Set([...shared, ...own])].slice(0, 30),
+        };
+      });
+    const servers = (Array.isArray(doc.servers) ? doc.servers : [])
+      .flatMap((server) => textOf((server as { url?: unknown } | null)?.url) ?? [])
+      .slice(0, 5);
+    return { title: textOf(doc.info?.title), version: textOf(doc.info?.version), servers, paths };
   } catch {
-    return { title: null, version: null, paths: [] };
+    return { title: null, version: null, servers: [], paths: [] };
   }
 }
 
@@ -914,7 +950,8 @@ export const distribution = internalAction({
         sha256: null as string | null,
         title: null as string | null,
         version: null as string | null,
-        paths: [] as { path: string; methods: string[] }[],
+        servers: [] as string[],
+        paths: [] as { path: string; methods: string[]; parameters: string[] }[],
         transportError: null as string | null,
       };
       try {
