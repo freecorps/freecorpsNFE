@@ -141,22 +141,36 @@ export function expectationOf(projection: Record<Facet, Json>): CaseExpectation 
   };
 }
 
-/** Caminhos folha em que duas árvores JSON diferem, em ordem. */
-export function diffPaths(a: Json, b: Json, path: string, out: string[] = []): string[] {
-  const isObject = (v: Json) => v !== null && typeof v === "object";
+/** Nome de propriedade como sai no relatório: o que não é identificador vira hash. */
+const segment = (key: string) =>
+  /^[A-Za-z0-9_-]{1,64}$/.test(key) ? key : `#${sha256(key).slice(0, 8)}`;
+const MISSING = Symbol("ausente");
+type Leaf = Json | typeof MISSING;
+const has = (node: Record<string, Json>, key: string) => Object.hasOwn(node, key);
+
+/**
+ * Folhas em que duas árvores JSON diferem, em ordem. Propriedade ausente difere de `null` e
+ * lista de outro tamanho difere nos índices a mais, para que remover um campo não passe.
+ */
+export function diffPaths(
+  a: Leaf,
+  b: Leaf,
+  path: string,
+  out: Array<{ path: string; expected: Leaf; actual: Leaf }> = [],
+) {
+  const isObject = (v: Leaf): v is Record<string, Json> => v !== null && typeof v === "object";
   if (!isObject(a) || !isObject(b) || Array.isArray(a) !== Array.isArray(b)) {
-    if (canonical(a) !== canonical(b)) out.push(path);
+    if (a === MISSING || b === MISSING ? a !== b : canonical(a) !== canonical(b))
+      out.push({ path, expected: a, actual: b });
     return out;
   }
-  const ra = a as Record<string, Json>,
-    rb = b as Record<string, Json>;
-  const keys = [...new Set([...Object.keys(ra), ...Object.keys(rb)])];
+  const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
   if (!Array.isArray(a)) keys.sort();
   for (const k of keys)
     diffPaths(
-      ra[k] ?? null,
-      rb[k] ?? null,
-      Array.isArray(a) ? `${path}[${k}]` : `${path}.${k}`,
+      has(a, k) && a[k] !== undefined ? a[k]! : MISSING,
+      has(b, k) && b[k] !== undefined ? b[k]! : MISSING,
+      Array.isArray(a) ? `${path}[${k}]` : `${path}.${segment(k)}`,
       out,
     );
   return out;
@@ -165,7 +179,7 @@ export function diffPaths(a: Json, b: Json, path: string, out: string[] = []): s
 export type Divergence = {
   /** `expectation`: a referência saiu do revisado; `candidate`: o candidato saiu da referência. */
   against: "expectation" | "candidate";
-  facet: Facet | "input" | "bytes";
+  facet: Facet | "input" | "bytes" | "exception";
   path: string;
   expected: string;
   actual: string;
@@ -180,25 +194,21 @@ export type OracleReport = {
   summary: { cases: number; equal: number; divergent: number; byFacet: Record<string, number> };
 };
 
-const short = (value: Json) =>
-  value === null ? "null" : `sha256:${sha256(canonical(value)).slice(0, 12)}`;
-/** Status e códigos são enumerações sem dado do documento: saem como estão. */
-const shown = (facet: Facet, value: Json) =>
-  (facet === "checks" || facet === "codes") && (typeof value === "string" || value === null)
-    ? String(value)
+const short = (value: Leaf) =>
+  value === MISSING
+    ? "ausente"
+    : value === null
+      ? "null"
+      : `sha256:${sha256(canonical(value)).slice(0, 12)}`;
+/**
+ * Status e códigos saem como estão quando têm a forma de enumeração (`XSD_VALID`, `passed`);
+ * qualquer outro texto, inclusive o que um candidato devolva no lugar do código, sai em hash.
+ */
+const safe = (text: string) => (/^[A-Za-z0-9_:]{1,96}$/.test(text) ? text : short(text));
+const shown = (facet: Facet, value: Leaf) =>
+  (facet === "checks" || facet === "codes") && typeof value === "string"
+    ? safe(value)
     : short(value);
-const at = (value: Json, path: string) =>
-  path
-    .replace(/\[(\d+)\]/g, ".$1")
-    .split(".")
-    .slice(1)
-    .reduce<Json>(
-      (node, k) =>
-        node !== null && typeof node === "object"
-          ? ((node as Record<string, Json>)[k] ?? null)
-          : null,
-      value,
-    );
 
 const LIMIT = 20;
 /**
@@ -244,7 +254,25 @@ export function runOracle({
         expected: `sha256:${expected.sha256.slice(0, 12)}`,
         actual: `sha256:${inputSha.slice(0, 12)}`,
       });
-    const ref = project(reference(new Uint8Array(entry.bytes), options), entry.bytes);
+    // Cópias a cada chamada: nenhum processador altera os bytes ou as opções do outro.
+    const call = (processor: Processor, input: Uint8Array) => {
+      try {
+        return { result: processor(input, { ...options }) };
+      } catch {
+        // A mensagem da exceção pode trazer o XML: só o fato entra no relatório.
+        return { result: null, failed: true };
+      }
+    };
+    const fromReference = call(reference, new Uint8Array(entry.bytes));
+    if (fromReference.failed)
+      divergences.push({
+        against: "expectation",
+        facet: "exception",
+        path: "reference",
+        expected: "resultado",
+        actual: "exceção",
+      });
+    const ref = project(fromReference.result, entry.bytes);
     if (expected) {
       const got = expectationOf(ref);
       for (const stage of new Set([...Object.keys(expected.checks), ...Object.keys(got.checks)]))
@@ -252,9 +280,9 @@ export function runOracle({
           divergences.push({
             against: "expectation",
             facet: "checks",
-            path: stage,
-            expected: expected.checks[stage] ?? "ausente",
-            actual: got.checks[stage] ?? "ausente",
+            path: segment(stage),
+            expected: safe(expected.checks[stage] ?? "ausente"),
+            actual: safe(got.checks[stage] ?? "ausente"),
           });
       // Só o caminho mais fundo que diverge: o pai diverge sempre que um filho diverge.
       const changed = Object.keys({ ...expected.digests, ...got.digests }).filter(
@@ -273,7 +301,16 @@ export function runOracle({
     }
     if (candidate) {
       const input = new Uint8Array(entry.bytes);
-      const out = project(candidate(input, options), entry.bytes);
+      const fromCandidate = call(candidate, input);
+      if (fromCandidate.failed)
+        divergences.push({
+          against: "candidate",
+          facet: "exception",
+          path: "candidate",
+          expected: "resultado",
+          actual: "exceção",
+        });
+      const out = project(fromCandidate.result, entry.bytes);
       if (!Buffer.from(input).equals(entry.bytes))
         divergences.push({
           against: "candidate",
@@ -284,13 +321,13 @@ export function runOracle({
         });
       for (const facet of FACETS) {
         const paths = diffPaths(ref[facet], out[facet], facet);
-        for (const path of paths.slice(0, LIMIT))
+        for (const leaf of paths.slice(0, LIMIT))
           divergences.push({
             against: "candidate",
             facet,
-            path,
-            expected: shown(facet, at(ref[facet], path)),
-            actual: shown(facet, at(out[facet], path)),
+            path: leaf.path,
+            expected: shown(facet, leaf.expected),
+            actual: shown(facet, leaf.actual),
           });
         if (paths.length > LIMIT)
           divergences.push({

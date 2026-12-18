@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
-import { corpus } from "../../tests/helpers/nfe-corpus";
+import { corpus, fixture } from "../../tests/helpers/nfe-corpus";
 import { ORACLE_OPTIONS, oracleCases } from "../lib/nfe-oracle/cases";
 import { MUTANTS } from "../lib/nfe-oracle/mutants";
 import {
@@ -116,9 +116,11 @@ describe("oráculo fiscal de NF-e", () => {
   it("entrega os mesmos bytes, fonte e evaluatedAt e acusa o candidato que altera a entrada", () => {
     const seen: Array<{ source: string; evaluatedAt: string }> = [];
     const report = run((bytes, options) => {
-      seen.push(options);
+      seen.push({ ...options });
       const result = reference(bytes, options);
       bytes[0] = 0;
+      // A cópia das opções não deixa o candidato mudar o que a referência recebe depois.
+      (options as { source: string }).source = "synthetic";
       return result;
     });
     expect(new Set(seen.map((o) => `${o.source}|${o.evaluatedAt}`))).toEqual(
@@ -128,6 +130,33 @@ describe("oráculo fiscal de NF-e", () => {
     expect(report.cases[0]!.divergences).toEqual([
       expect.objectContaining({ against: "candidate", facet: "bytes" }),
     ]);
+  });
+
+  it("acusa campo removido, exceção e texto fora de enumeração sem repetir o texto", () => {
+    const xml = fixture("event-110111").toString("utf8");
+    const report = run((bytes, options) => {
+      const result = reference(bytes, options) as ReturnType<typeof processNfe>;
+      if (result.parsing?.document.kind === "invoice")
+        delete (result.parsing.document as { nt2026008?: unknown }).nt2026008;
+      if (result.parsing?.document.kind === "event") result.checks.xsd.code = xml;
+      if (result.parsing?.document.kind === "summary") throw new Error(xml);
+      return result;
+    });
+    const at = (id: string) => report.cases.find((c) => c.id === id)!.divergences;
+    expect(at("invoice-authorized")).toContainEqual(
+      expect.objectContaining({ path: "fields.document.nt2026008", actual: "ausente" }),
+    );
+    expect(at("event-110111")).toContainEqual(
+      expect.objectContaining({
+        path: "codes.xsd",
+        expected: "XSD_VALID",
+        actual: expect.stringMatching(/^sha256:/),
+      }),
+    );
+    expect(at("summary-authorized")).toContainEqual(
+      expect.objectContaining({ facet: "exception", actual: "exceção" }),
+    );
+    expect(JSON.stringify(report)).not.toContain("<");
   });
 
   it("não imprime XML nem valor de campo no relatório", () => {
