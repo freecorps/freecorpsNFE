@@ -98,6 +98,8 @@ export const stage = internalMutation({
     processorVersion: v.string(),
     result: v.string(),
     outputHash: v.string(),
+    // Optional for a worker that started before #943 was deployed.
+    publicHash: v.optional(v.string()),
     fiscalEvidence: v.optional(v.string()),
     fiscalFingerprint: v.optional(v.string()),
     itemCount: v.number(),
@@ -186,6 +188,7 @@ export const stage = internalMutation({
       processorVersion: args.processorVersion,
       result: args.result,
       outputHash: args.outputHash,
+      ...(args.publicHash ? { publicHash: args.publicHash } : {}),
       ...(args.fiscalEvidence ? { fiscalEvidence: args.fiscalEvidence } : {}),
       ...(args.fiscalFingerprint ? { fiscalFingerprint: args.fiscalFingerprint } : {}),
       itemCount: args.itemCount,
@@ -449,7 +452,9 @@ async function publishVersion(
           publishedVersionId: version._id,
           completeness: version.completeness,
         });
-        if (!current || current.outputHash !== version.outputHash)
+        // `outputHash` covers the evaluation date, so it differs on every reprocessing (#943).
+        // Without a hash on either side the results cannot be compared, and the event goes out.
+        if (!current?.publicHash || current.publicHash !== version.publicHash)
           await documentEvent(
             ctx,
             doc,

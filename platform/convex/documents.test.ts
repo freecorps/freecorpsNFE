@@ -303,6 +303,88 @@ it("reprocesses through HTTP 202 using one operation and keeps old versions and 
   await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes: ["documents:read"] }));
   expect((await f.request(path, "POST", {}, "denied")).status).toBe(403);
 });
+/** A published document whose content is already only in the blob, as in production. */
+async function publishedDocument(bytes: Uint8Array, cnpj?: string) {
+  const f = await documentsFixture();
+  if (cnpj) await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj }));
+  const { file, version } = await f.importXml(Buffer.from(bytes));
+  const documentId = file.documentId as Id<"fiscalDocuments">;
+  await f.t.action(internal.importProcessing.storeContent, { versionId: version._id, attempt: 0 });
+  const read = async () => {
+    const doc = (await f.t.run((ctx) => ctx.db.get("fiscalDocuments", documentId)))!;
+    const events = await f.t.run((ctx) => ctx.db.query("outboxEvents").collect());
+    const response = await f.get(`/v1/documents/${documentId}`);
+    return {
+      publishedVersionId: doc.publishedVersionId!,
+      resourceVersion: (await response.json()).data.summary.resourceVersion as number,
+      updated: events.filter((event) => event.type === "document.updated").length,
+    };
+  };
+  const reprocess = async () => {
+    vi.setSystemTime(Date.now() + 60_000);
+    const path = `/v1/documents/${documentId}/reprocess?companyId=${f.scope.companyId}`;
+    const response = await f.request(path, "POST", {}, crypto.randomUUID());
+    const { operationId } = (await response.json()).data;
+    await f.t.action(internal.operationWorker.run, { operationId, generation: 1 });
+    await f.t.mutation(internal.importProcessing.published, { operationId });
+    await f.rebuild(documentId);
+    return read();
+  };
+  return { f, versionId: version._id, read, reprocess };
+}
+it.each([
+  ["NF-e", () => xmlFixture("invoice-authorized"), undefined],
+  ["NF-e summary", () => xmlFixture("summary-authorized"), undefined],
+  ["NF-e event", () => xmlFixture("event-110111"), undefined],
+  ["NFC-e", () => xmlFixture("nfce-authorized"), undefined],
+  ["CT-e", () => Buffer.from(processed(signedCte(cte()))), takerCnpj],
+  ["CT-e OS", () => Buffer.from(processed(signedCte(cteOs(), "CTeOS"), "67")), takerCnpj],
+])(
+  "reprocessing a %s with the same public result sends no document.updated (#943)",
+  async (_name, bytes, cnpj) => {
+    const note = await publishedDocument(bytes(), cnpj);
+    const before = await note.read();
+    const first = (await note.f.t.run((ctx) => ctx.db.get("documentVersions", note.versionId)))!;
+    expect(first.result).toBeUndefined();
+    const after = await note.reprocess();
+    expect(after).toEqual({ ...before, publishedVersionId: expect.any(String) });
+    // Only the evaluation date moved: another version is published, with another output hash.
+    const second = (await note.f.t.run((ctx) =>
+      ctx.db.get("documentVersions", after.publishedVersionId),
+    ))!;
+    expect(second._id).not.toBe(first._id);
+    expect(second.outputHash).not.toBe(first.outputHash);
+  },
+);
+it("a reprocessing that changes the public result sends one document.updated (#943)", async () => {
+  const note = await publishedDocument(xmlFixture("invoice-authorized"));
+  const before = await note.read();
+  // The certificate of the note is past its validity at the new evaluation date.
+  vi.setSystemTime(Date.UTC(2041, 0, 1));
+  await note.f.t.run((ctx) =>
+    ctx.db.patch("apiKeys", note.f.scope.keyId, { expiresAt: Date.UTC(2042, 0, 1) }),
+  );
+  const expired = await note.reprocess();
+  expect(expired.updated).toBe(before.updated + 1);
+  expect(expired.resourceVersion).toBe(before.resourceVersion + 1);
+  expect(await note.reprocess()).toMatchObject({
+    updated: expired.updated,
+    resourceVersion: expired.resourceVersion,
+  });
+});
+it("a version published before the public hash notifies once, then compares (#943)", async () => {
+  const note = await publishedDocument(xmlFixture("invoice-authorized"));
+  const before = await note.read();
+  await note.f.t.run((ctx) =>
+    ctx.db.patch("documentVersions", note.versionId, { publicHash: undefined }),
+  );
+  const first = await note.reprocess();
+  expect(first.updated).toBe(before.updated + 1);
+  expect(await note.reprocess()).toMatchObject({
+    updated: first.updated,
+    resourceVersion: first.resourceVersion,
+  });
+});
 it("preserves and serves unknown-schema originals without inventing a logical NF-e", async () => {
   const f = await documentsFixture(),
     bytes = Buffer.from("<unknown><script>globalThis.compromised=true</script></unknown>");

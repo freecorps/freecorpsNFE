@@ -131,6 +131,14 @@ documento. Uma nova reserva de importação tem seu próprio evento de conclusã
 mesmo quando contém um documento já conhecido. Alterações técnicas de
 indexação sem mudança da situação fiscal não geram `document.updated`.
 
+A data da avaliação (`signature.evaluatedAt`) não conta como mudança:
+reprocessar com o mesmo resultado publica outra versão, com `versionId` novo,
+sem `document.updated` e sem avançar `resourceVersion`. O que essa data decide
+conta, como o certificado que passou da validade, e também uma versão nova do
+motor fiscal, mesmo com os dados da nota iguais. A versão publicada antes da
+#943 não guarda o hash dessa comparação (`publicHash`): o primeiro
+reprocessamento dela ainda notifica, e os seguintes comparam.
+
 `eventId` identifica a mudança lógica. `deliveryId` identifica o par evento e
 destino. Tentativas são registros distintos, numerados e protegidos pela
 geração e lease. Reenvio preserva os dois IDs. A entrega é pelo menos uma vez,

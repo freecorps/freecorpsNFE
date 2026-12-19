@@ -60,7 +60,9 @@ hash do original sem conferir, situação apagada na falha.
   ([#924](../924/README.md#defeito-encontrado)). Nada se perde; a correção aguarda decisão do dono.
 - Reprocessar uma nota com resultado igual ainda emite `document.updated`. O resultado guarda a
   data da avaliação, então o hash da saída muda a cada vez, embora o fingerprint não mude.
-  Observado numa sonda, sem teste fixo.
+  Observado numa sonda, sem teste fixo. Corrigido depois, na
+  [#943](https://github.com/freecorps/freecorpsNFE/issues/943)
+  ([WEBHOOKS.md](../../../plataforma/WEBHOOKS.md)).
 - Os tempos são da máquina local; o ambiente hospedado não foi medido.
 
 ## Custo de manutenção e de reversão
