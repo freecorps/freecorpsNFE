@@ -434,7 +434,10 @@ A landing e os guias dizem só o que está provado, em tom factual: a captura
 fiscal real de NF-e existe por empresa, em produção; quem administra a empresa
 (Proprietário ou Administrador, os papéis que `captureRelease.enable` aceita)
 a ativa no console, com o certificado A1 dela e o aceite dos termos; a
-plataforma só lê a distribuição e não manifesta; a primeira captura real no
+captura só lê a distribuição e não manifesta (a
+[Ciência da Operação](CAPTURE.md#ciência-da-operação-590) é um pedido à parte,
+e as páginas dizem que ela não está disponível enquanto
+`FNFE_MANIFEST_FISCAL` estiver desligada); a primeira captura real no
 site foi de uma empresa piloto, em 22/10/2026
 (evidência), sem nome de cliente.
 Não há linguagem de lançamento nem promessa de disponibilidade geral, preço ou

@@ -255,7 +255,7 @@ describe("estados", () => {
     });
     const summary = status(finished({ outcome: "summary" }));
     expect(summary.label).toBe("Só o resumo");
-    expect(summary.text).toContain("depende da manifestação da empresa");
+    expect(summary.text).toContain("depende da Ciência da Operação da empresa");
     expect(summary.link).toMatchObject({ key: KEY });
     // Only events: the note itself may not be in Documentos, so no link to an empty list.
     expect(status(finished({ outcome: "events" })).link).toBeUndefined();

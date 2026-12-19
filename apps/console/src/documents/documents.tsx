@@ -23,6 +23,7 @@ import { companyScope } from "../lib/page-queries";
 import { brasiliaDayEnd, brasiliaDayStart } from "../lib/format";
 import { focusLost, pageHeading, personActed } from "../lib/screen";
 import { Reprocess } from "./document-reprocess";
+import { AwarenessPanel } from "./awareness";
 import { documentError } from "./document-errors";
 import { useFiscalRead } from "./fiscal-read";
 import { kindLabels, Original } from "./document-original";
@@ -110,7 +111,7 @@ const sourceDescriptions = {
 /**
  * An NF-e that arrived only as the distribution summary (`resNFe`): no items, taxes per item,
  * transport or payment. The source releases the full XML once the recipient registers its
- * acknowledgement; the capture does not manifest.
+ * acknowledgement, which a person asks in `AwarenessPanel` or registers elsewhere.
  */
 function SummaryOnly() {
   return (
@@ -118,9 +119,9 @@ function SummaryOnly() {
       <p>
         A distribuição entregou o resumo: emitente, data, valor e situação, sem os itens, os
         impostos por item, o transporte e o pagamento. A Receita pode liberar o XML completo depois
-        que a empresa destinatária registra a Ciência da Operação, em geral pelo ERP ou pelo
-        contador. Com a captura ativa, o XML completo pode chegar numa das consultas seguintes e
-        substituir este resumo.
+        que a empresa destinatária registra a Ciência da Operação: pelo painel, quando disponível
+        nesta página, pelo ERP ou pelo contador. Com a captura ativa, o XML completo pode chegar
+        numa das consultas seguintes e substituir este resumo.
       </p>
     </Callout>
   );
@@ -1045,6 +1046,14 @@ function DocumentDetail({
           </Callout>
         ) : null}
       </div>
+      {detail.model === "55" && !search.version ? (
+        <AwarenessPanel
+          org={org}
+          scope={scope}
+          documentId={detail.summary.id}
+          issuer={detail.summary.issuer}
+        />
+      ) : null}
       <Tabs
         label="Detalhes do documento"
         value={tab}

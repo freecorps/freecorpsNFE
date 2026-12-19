@@ -1,0 +1,183 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { ConvexError } from "convex/values";
+import { getFunctionName } from "convex/server";
+import { MANIFEST_TERMS_VERSION } from "../../../../platform/convex/lib/manifestationTerms";
+import { AwarenessPanel, awarenessStatus, type Awareness } from "./awareness";
+
+const NOW = Date.parse("2026-09-14T12:00:00Z");
+const state = vi.hoisted(() => ({
+  view: undefined as unknown,
+  calls: [] as string[],
+  refuse: {} as Record<string, unknown>,
+}));
+vi.mock("../lib/convex-query", () => ({ useQuery: () => state.view }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children }: { children: React.ReactNode }) => <a href="#x">{children}</a>,
+  useLocation: () => "/app/equipe/documents",
+  useNavigate: () => vi.fn(),
+}));
+vi.mock("convex/react", () => ({
+  useMutation: (fn: Parameters<typeof getFunctionName>[0]) => {
+    const name = getFunctionName(fn);
+    return (args: unknown) => {
+      state.calls.push(name);
+      void args;
+      return state.refuse[name]
+        ? Promise.reject(state.refuse[name] as Error)
+        : Promise.resolve({ operationId: "op", reused: false });
+    };
+  },
+}));
+
+const view = (over: Partial<Awareness> = {}): Awareness => ({
+  available: true,
+  canManage: true,
+  terms: { version: MANIFEST_TERMS_VERSION, accepted: null },
+  refusal: null,
+  manifestation: null,
+  xml: "none",
+  ...over,
+});
+const asked = (over: Partial<NonNullable<Awareness["manifestation"]>> = {}) => ({
+  outcome: { state: "not-sent" as const },
+  requestedAt: NOW,
+  requestedBy: "Ana",
+  operation: null,
+  checkAt: null,
+  retryAt: null,
+  ...over,
+});
+const working = (over: object = {}) =>
+  ({
+    id: "op",
+    state: "retry_wait",
+    live: true,
+    generation: 0,
+    nextAttemptAt: NOW + 3_600_000,
+    code: "108",
+    ...over,
+  }) as never;
+const show = (value: Awareness) => {
+  state.view = value;
+  return render(
+    <AwarenessPanel
+      org={{ id: "org", slug: "equipe", capabilities: { manageOrganization: true } } as never}
+      scope={{ organizationId: "org", companyId: "company", environment: "production" } as never}
+      documentId="doc"
+      issuer="Fornecedor de teste"
+    />,
+  );
+};
+const button = (name: string) => screen.queryByRole("button", { name });
+const press = async (name: string) => {
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await vi.advanceTimersByTimeAsync(400);
+  });
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW });
+  state.calls = [];
+  state.refuse = {};
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe("Ciência da Operação na página da nota (#590)", () => {
+  it("não aparece com o envio desligado nem na nota que já tem o XML", () => {
+    expect(show(view({ available: false })).container.textContent).toBe("");
+    cleanup();
+    const done = view({ refusal: "MANIFESTATION_XML_AVAILABLE", xml: "available" });
+    expect(show(done).container.textContent).toBe("");
+  });
+
+  it("o primeiro pedido exige ler e aceitar os termos, e aceita antes de pedir", async () => {
+    show(view());
+    await press("Dar ciência");
+    const confirm = screen.getByRole("button", { name: "Registrar ciência" });
+    expect(confirm.hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText(/é visível ao emitente e não pode ser desfeito/)).toBeDefined();
+    fireEvent.click(screen.getByRole("checkbox"));
+    await press("Registrar ciência");
+    expect(state.calls).toEqual(["manifestations:acceptTerms", "manifestations:request"]);
+  });
+
+  it("a recusa fica no diálogo, com a hora em que dá para pedir", async () => {
+    const accepted = { acceptedAt: NOW, acceptedBy: "Ana" };
+    show(view({ terms: { version: MANIFEST_TERMS_VERSION, accepted } }));
+    state.refuse["manifestations:request"] = new ConvexError({
+      code: "MANIFESTATION_WAIT",
+      availableAt: NOW + 3_600_000,
+    });
+    await press("Dar ciência");
+    await press("Registrar ciência");
+    expect(state.calls).toEqual(["manifestations:request"]);
+    expect(screen.getByText(/O fisco limita os envios repetidos/)).toBeDefined();
+  });
+
+  it("quem não administra vê o resultado e nenhuma ação", () => {
+    show(
+      view({
+        canManage: false,
+        xml: "offered",
+        manifestation: asked({ outcome: { state: "uncertain", code: null }, checkAt: 0 }),
+      }),
+    );
+    expect(screen.getByText("Resultado incerto")).toBeDefined();
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
+  it("o resultado incerto só se confere, depois da espera do fisco", async () => {
+    const uncertain = { state: "uncertain" as const, code: "CERTIFICATE_TIMEOUT" };
+    show(view({ manifestation: asked({ outcome: uncertain, checkAt: NOW + 60_000 }) }));
+    expect(button("Dar ciência")).toBeNull();
+    expect(button("Pedir de novo")).toBeNull();
+    expect(button("Conferir resultado")!.hasAttribute("disabled")).toBe(true);
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    await press("Conferir resultado");
+    expect(state.calls).toEqual(["manifestations:check"]);
+  });
+
+  it("a rejeição do evento fecha a nota; a do lote admite outro pedido", () => {
+    show(view({ manifestation: asked({ outcome: { state: "rejected", code: "596" } }) }));
+    expect(screen.getByText(/não aceita novo pedido/)).toBeDefined();
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    cleanup();
+    const outcome = { state: "not-processed" as const, code: "215" };
+    show(view({ manifestation: asked({ outcome, retryAt: 0 }) }));
+    expect(button("Pedir de novo")!.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("só diz registrada com a resposta do fisco", () => {
+    const label = (m: ReturnType<typeof asked>) => awarenessStatus(m, NOW).label;
+    expect(label(asked({ operation: working({ nextAttemptAt: 0 }) }))).toBe("Enviando");
+    expect(label(asked({ operation: working() }))).toBe("Aguardando o fisco");
+    expect(
+      label(asked({ outcome: { state: "uncertain", code: null }, operation: working() })),
+    ).toBe("Conferindo o resultado");
+    expect(label(asked())).toBe("Ciência não registrada");
+    const registered = {
+      state: "registered" as const,
+      code: "135",
+      protocol: "891260000000001",
+      registeredAt: "2026-09-14T09:00:01-03:00",
+    };
+    show(
+      view({
+        refusal: "MANIFESTATION_NOT_AUTHORIZED",
+        manifestation: asked({ outcome: registered }),
+        xml: "offered",
+      }),
+    );
+    expect(screen.getByText("Ciência registrada")).toBeDefined();
+    expect(screen.getByText("891260000000001")).toBeDefined();
+    // A refusal of a new request says nothing about an event already registered.
+    expect(screen.queryByText(/não aceita a ciência/)).toBeNull();
+    expect(button("Buscar XML completo")).not.toBeNull();
+  });
+});

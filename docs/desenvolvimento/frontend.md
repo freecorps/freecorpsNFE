@@ -718,7 +718,8 @@ moldura com o esqueleto da página; sem ela, o mesmo esqueleto aparece sem a
 moldura até a tela de sessão. Com economia de dados ativa (`saveData`), o
 Painel dispensa as antecipações ociosas das próximas telas e mantém as da
 rota atual. Nas páginas atrás do login (`/console`, `/app`,
-`/account`, `/accept-invitation` e `/termos/captura-fiscal`), o
+`/account`, `/accept-invitation`,
+`/termos/captura-fiscal` e `/termos/ciencia-operacao`), o
 `console-entry.ts` pede junto do `main` o chunk do layout protegido; em
 `/app`, também o da lista de organizações, e em `/app/<endereço>` o do layout
 da organização, com o do Início na raiz dela. `/console` pede as próprias
