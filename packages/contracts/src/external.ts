@@ -13,7 +13,7 @@ import {
   referenceVersion,
 } from "./references.js";
 import { registryLookup } from "./registry.js";
-import { documentModels, fiscalStatuses } from "./labels.js";
+import { documentModels, fiscalStatuses, nfseKeyPattern } from "./labels.js";
 import { publicErrorReasons, publicErrorStatus } from "./errors.js";
 
 export {
@@ -340,10 +340,7 @@ export const nfeItem = object({
     ),
   taxes: z.array(tax),
 });
-export const nfseKey = z
-  .string()
-  .regex(/^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$/)
-  .max(128);
+export const nfseKey = z.string().regex(nfseKeyPattern).max(128);
 export const nfsePayload = object({
   kind: z.literal("service-invoice"),
   key: nfseKey,

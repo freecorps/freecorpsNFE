@@ -15,7 +15,7 @@ import type {
   nfeItem,
   documentModel,
 } from "./external.js";
-import { nfePaymentMeansLabels, nfePaymentTypeLabels } from "./labels.js";
+import { nfePaymentMeansLabels, nfePaymentTypeLabels, nfseKeyPattern } from "./labels.js";
 export {
   documentModels,
   fiscalStatuses,
@@ -564,7 +564,7 @@ export function projectNfsePayload(value: unknown): PublicNfsePayload {
   if (!Array.isArray(doc.values)) throw new Error("DOCUMENT_INVALID");
   return {
     kind: choice(doc.kind, ["service-invoice"]),
-    key: matching(doc.key, /^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$/, 128),
+    key: matching(doc.key, nfseKeyPattern, 128),
     number: long(doc.number),
     municipality: long(doc.municipality),
     municipalRegistration: longOrNull(doc.municipalRegistration),
