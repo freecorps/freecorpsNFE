@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import https from "node:https";
+import net from "node:net";
 import type { TLSSocket } from "node:tls";
 import type { lookup } from "node:dns/promises";
 import { once } from "node:events";
@@ -10,7 +11,7 @@ import {
   syntheticServer,
   legacySyntheticCertificate,
 } from "../../tests/helpers/certificates";
-import { certificateRequest } from "../../platform/convex/lib/certificateTransport";
+import { certificateRequest, provenUnsent } from "../../platform/convex/lib/certificateTransport";
 
 async function main(legacy = false) {
   const material = legacy ? legacySyntheticCertificate() : syntheticCertificate(),
@@ -129,6 +130,51 @@ async function main(legacy = false) {
       }),
       /CERTIFICATE_HOST_DENIED/,
     );
+    // What the awareness event (#590) treats as "nothing left": only a failure before the TLS
+    // handshake ends. A request the server received and did not answer is never one.
+    const failure = (
+      change: Partial<typeof target>,
+      port = address.port,
+      resolve = dependencies.resolve,
+    ) =>
+      certificateRequest(
+        {
+          ...target,
+          url: `https://controlled.test:${port}/`,
+          allowedOrigins: [`https://controlled.test:${port}`],
+          ...change,
+        },
+        material,
+        { ...dependencies, resolve },
+      ).then(
+        () => assert.fail("expected a failure"),
+        (error: unknown) => error,
+      );
+    const silent = net.createServer(() => {});
+    silent.listen(0, "127.0.0.1");
+    await once(silent, "listening");
+    const silentPort = (silent.address() as net.AddressInfo).port;
+    const unresolved = (async () => {
+      throw new Error("ENOTFOUND");
+    }) as unknown as typeof lookup;
+    assert.equal(provenUnsent(await failure({ allowedOrigins: [] })), true, "denied host");
+    assert.equal(provenUnsent(await failure({}, address.port, unresolved)), true, "no address");
+    assert.equal(
+      provenUnsent(await failure({ timeoutMs: 200 }, silentPort)),
+      true,
+      "a handshake never answered",
+    );
+    silent.close();
+    silent.unref();
+    for (const path of ["/slow", "/large", "/redirect"])
+      assert.equal(
+        provenUnsent(
+          await failure({ url: `${origin}${path}`, allowedOrigins: [origin], timeoutMs: 300 }),
+        ),
+        false,
+        path,
+      );
+    assert.equal(provenUnsent(new Error("CERTIFICATE_TIMEOUT")), false);
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -156,6 +202,7 @@ const report = {
     "wrong-server-identity",
     "host-allowlist",
     "private-address",
+    "nothing-left-proof",
   ],
 };
 writeFileSync(".ci-results/77/local-tls.json", JSON.stringify(report, null, 2));

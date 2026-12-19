@@ -17,6 +17,8 @@ import { issuanceCertificateAllowed, restrictedTransportAllowed } from "./lib/is
 import { FREECORPS_OPERATOR, operatorAndReason } from "./lib/issuanceGate";
 import { nfeCertificateAllowed } from "./lib/nfeIssuanceCore";
 import { nfeCancelTask, nfeIssueTask, nfeVoidTask } from "./lib/nfeIssuanceValues";
+import { MANIFEST_ACTION, answeredSend, manifestRefusal } from "./lib/manifestation";
+import { isManifestTask } from "./lib/manifestationValues";
 import { cutByVariable } from "./lib/captureAttention";
 import {
   SITE_CAPTURE_ACTION,
@@ -128,6 +130,20 @@ async function authorizeUse(
     );
     return allowed ? { certificate: cert } : { refused: "ACCESS_REVOKED" };
   }
+  if (isManifestTask(op.task)) {
+    // The awareness event (#590) has its own policy and action: the capture's hourly ceiling
+    // neither counts it nor authorizes it.
+    const refused = (await manifestRefusal(ctx, op)) ?? null;
+    await certificateAudit(
+      ctx,
+      cert,
+      MANIFEST_ACTION,
+      refused ? "denied" : "authorized",
+      actorOf(op),
+      op._id,
+    );
+    return refused ? { refused } : { certificate: cert };
+  }
   // The local profile already demands the loopback backend (`requirePlatformEnvironment`).
   const platform = requirePlatformEnvironment();
   const localSynthetic = platform.local && platform.fiscalEnv === "disabled";
@@ -219,17 +235,27 @@ export const complete = internalMutation({
   handler: async (ctx, args) => {
     const op = await ctx.db.get("operations", args.operationId);
     if (!op?.certificate) return false;
-    const cert = await ctx.db.get("certificates", op.certificate.id);
+    // An awareness whose answer is kept ended its use well, even if the operation already closed by
+    // that answer or lost its access meanwhile (#590).
+    const answered =
+      isManifestTask(op.task) && args.result === "success" ? await answeredSend(ctx, args) : null;
+    const cert = await ctx.db.get("certificates", answered?.certificateId ?? op.certificate.id);
     const claimed = await activeClaim(ctx, args);
     // Success or failure, the request may have left: the attempt can no longer be abandoned as
     // one that sent nothing, even when its access fell meanwhile.
     if (claimed) await markEffectSent(ctx, claimed);
-    const current = !!claimed && (await executionAllowed(ctx, op));
+    const current = !!answered || (!!claimed && (await executionAllowed(ctx, op)));
     if (cert)
       await certificateAudit(
         ctx,
         cert,
-        isNfeTask(op) ? NFE_TRANSPORT : isNfseTask(op) ? nfseAction(op) : captureAction(op),
+        isNfeTask(op)
+          ? NFE_TRANSPORT
+          : isNfseTask(op)
+            ? nfseAction(op)
+            : isManifestTask(op.task)
+              ? MANIFEST_ACTION
+              : captureAction(op),
         current ? args.result : "stale",
         actorOf(op),
         op._id,

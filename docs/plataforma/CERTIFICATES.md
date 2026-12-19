@@ -52,7 +52,8 @@ permissões. `transportWithCertificate` verifica também antes e depois da
 chamada. Expiração bloqueia uso mesmo antes do job agendado executar.
 Revogação não varre operações: o executor pausa a operação ao encontrar o
 impedimento. Chamadas externas iniciadas não são desfeitas; resultados antigos
-não atualizam a geração corrente. Reconciliação fiscal pertence à captura NF-e.
+não atualizam a geração corrente. A exceção é a ciência, cujo retorno pertence
+ao envio e é guardado mesmo sem a geração corrente. Reconciliação fiscal pertence à captura NF-e.
 
 O HTTPS recebe destino/CA do servidor, exige origem permitida, DNS público
 fixado ao socket, identidade TLS do host, TLS 1.2 ou superior e certificado
@@ -94,7 +95,10 @@ sob a política `FNFE_FISCAL_PROOF`; `nfse-transport` na emissão NFS-e em
 produção restrita; `nfse-production` na emissão NFS-e na produção fiscal;
 `nfse-probe` na verificação de mTLS feita por operador; `nfse-adhesion` e
 `nfse-adhesion-production` na leitura automática da adesão do município no
-ADN ([ISSUANCE.md](ISSUANCE.md#adesão-do-município)).
+ADN ([ISSUANCE.md](ISSUANCE.md#adesão-do-município)); `manifest-production` na
+[Ciência da Operação](CAPTURE.md#ciência-da-operação-590), que grava também uma
+linha `registered` com o `protocol` do evento e não conta no teto horário da
+captura.
 As políticas não se cruzam e o orçamento da prova de captura só conta
 `transport`. A política da emissão está em
 [ISSUANCE.md](ISSUANCE.md#política-do-cofre-na-emissão).

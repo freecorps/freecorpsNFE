@@ -120,6 +120,14 @@ consulta mantendo a deduplicação e confere a regra da consulta em si.
   `abandonBeforeEffect` só é chamado antes do envio (na emissão, por
   `pauseRevoked`, incerto quando já houve submissão); a recusa por `effectAt`
   é a defesa quando o domínio erra depois de `certificateUse.complete`.
+- **Ciência da Operação** (`nfe.manifest`, #590): fora do modelo. Ela não fica
+  em `paused` nem incerta depois de parar (`pauseOperation` a encerra por
+  `endManifestOperation`), e a incerteza mora nos envios da nota, que
+  sobrevivem à operação. A unicidade do efeito vem dos mesmos bytes assinados e
+  da deduplicação do fisco pelo `Id` do evento (`573`), provadas por
+  `manifestationSends.test.ts`. Nos ramos dela em `claim`, `pauseOperation` e
+  `certificateUse.complete` nada muda para as outras tarefas, que o modelo
+  continua descrevendo.
 - **Fora do modelo**: o desfecho `wait` (`waitOperation`, nada enviado, não
   gasta orçamento; excluído para a exploração terminar), `markSubmitted`
   bloqueado (vira `uncertain` sem envio), `onSucceeded`, checkpoint do

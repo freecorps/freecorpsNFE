@@ -844,6 +844,15 @@ base legal proposta do gate da NFS-e: documenta quem autorizou ler, em
 produção, os documentos fiscais de uma empresa. O estado corrente,
 `captureReleases`, é da classe `closure` e sai no expurgo da organização.
 
+### Ciência da Operação
+
+`nfeManifestations` e `nfeManifestationSends` guardam quem pediu a
+[ciência](CAPTURE.md#ciência-da-operação-590) de cada nota e, por envio, o
+evento assinado e a resposta do fisco em bytes. São eventos e protocolos
+fiscais: classe `fiscal`, com a guarda do documento, e vão para o arquivo
+econômico. `nfeManifestationTerms`, o aceite dos termos próprios, segue a classe
+`commercial`, como `captureReleaseEvents`.
+
 ### Aceite dos termos de uso
 
 `termsOfUseAcceptances` registra cada aceite dos

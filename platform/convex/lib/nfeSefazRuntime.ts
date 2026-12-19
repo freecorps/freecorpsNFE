@@ -22,6 +22,19 @@ function leafPem(chain: string) {
   return `${match[0]}\n`;
 }
 
+/** The A1's key and leaf certificate: the XML signature of an event never carries the chain. */
+export function signerKeys(material: SefazMaterial): NfeSignerKeys {
+  const tls = certificateTlsPem(material.pfx, material.password);
+  try {
+    return {
+      privateKeyPem: tls.key.toString("utf8"),
+      certificatePem: leafPem(tls.cert.toString("utf8")),
+    };
+  } finally {
+    tls.dispose();
+  }
+}
+
 /**
  * The URL comes from the fixed table and the only allowed origin is the authority's; a request
  * for another origin never leaves (`certificateRequest`). Each call ends before `deadline` (the
@@ -68,17 +81,7 @@ export async function withHomologationA1<T>(
   try {
     return await withCertificate(ctx, claim, async (material) => {
       opened = true;
-      const tls = certificateTlsPem(material.pfx, material.password);
-      let keys: NfeSignerKeys;
-      try {
-        keys = {
-          privateKeyPem: tls.key.toString("utf8"),
-          certificatePem: leafPem(tls.cert.toString("utf8")),
-        };
-      } finally {
-        tls.dispose();
-      }
-      return use(material, keys);
+      return use(material, signerKeys(material));
     });
   } catch (error) {
     if (!(error instanceof Error)) throw error;

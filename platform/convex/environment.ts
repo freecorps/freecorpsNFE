@@ -194,6 +194,19 @@ export function requirePlatformEnvironment() {
       process.env.FNFE_CAPTURE_TRANSPORT === "sefaz"
         ? ("enabled" as const)
         : ("disabled" as const),
+    /**
+     * `enabled` when the hosted site may send the awareness event of a received NF-e (#590): both
+     * capture switches and `FNFE_MANIFEST_FISCAL=enabled`, a switch of its own because the event is
+     * registered at the tax authority and the capture only reads.
+     */
+    manifestFiscal:
+      installation &&
+      expected.PRODUCT_ENV === "sandbox" &&
+      process.env.FNFE_CAPTURE_FISCAL === "enabled" &&
+      process.env.FNFE_CAPTURE_TRANSPORT === "sefaz" &&
+      process.env.FNFE_MANIFEST_FISCAL === "enabled"
+        ? ("enabled" as const)
+        : ("disabled" as const),
   };
 }
 

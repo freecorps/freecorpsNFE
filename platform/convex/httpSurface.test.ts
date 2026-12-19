@@ -194,6 +194,7 @@ const routes: Record<string, Expected> = {
       fiscalEnv: "disabled",
       issuanceFiscal: "disabled",
       captureFiscal: "disabled",
+      manifestFiscal: "disabled",
       sha: null,
     },
   },

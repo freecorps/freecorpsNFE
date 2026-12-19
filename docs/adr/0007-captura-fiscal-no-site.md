@@ -565,7 +565,25 @@ assinada com o A1 dela, nestas condições:
 
 **Entrega.** A emenda (#588), o evento no pacote fiscal (#589), o envio pelo
 console (#590) e a prova real numa nota escolhida pelo dono (#591). Até a
-#590 entrar, o site não envia nenhum evento.
+#590 entrar e o dono ligar `FNFE_MANIFEST_FISCAL`, o site não envia nenhum
+evento.
+
+**Rejeição definitiva, decidida em 19/12/2026.** Depois que o fisco rejeita o
+evento, a mesma nota não aceita novo pedido.
+
+**Precisões da implementação (#590), à espera do aval do dono.** O código segue
+estas leituras da emenda:
+
+- **Rejeição depois de um envio incerto mantém a incerteza.** "Outra rejeição
+  encerra com o código" vale para o pedido; o desfecho da nota só é rejeitado
+  quando nenhum envio anterior pode ter chegado.
+- **Lote não processado não é rejeição.** Sem retorno do evento, nada foi
+  registrado, e a pessoa pode pedir de novo.
+- **A assinatura antiga pode deixar a incerteza aberta.** Com resultado incerto
+  o reenvio leva os mesmos bytes; se o A1 que os assinou vencer e o fisco
+  recusá-los, o site não tem como fechar o resultado.
+- **O sandbox do site não oferece a ação.** A simulação da emenda fica no perfil
+  local e nos testes, porque no site não há nota real por trás.
 
 **Consequências.** É a primeira escrita na Receita em nome do cliente pelo
 site, fora da emissão NFS-e. O emitente da nota vê a ciência. Um erro no

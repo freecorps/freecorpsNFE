@@ -17,6 +17,15 @@ export type TransportTarget = {
 };
 /** `contentType` feeds only the diagnostics of unreadable answers, never a decision. */
 export type TransportReply = { status: number; body: Buffer; contentType?: string | null };
+/**
+ * Errors of `certificateRequest` thrown while the request provably had not left: before the
+ * connection, or before its TLS handshake ended, when no byte of the request can be on the wire.
+ * Kept beside the error, whose message stays the code every caller reads. An error outside this
+ * set proves nothing.
+ */
+const unsentErrors = new WeakSet<Error>();
+export const provenUnsent = (error: unknown) => error instanceof Error && unsentErrors.has(error);
+
 /** Targets/CA come from server configuration, never from certificate contents or user input. */
 export async function certificateRequest(
   target: TransportTarget,
@@ -35,13 +44,16 @@ export async function certificateRequest(
     )
       throw 0;
   } catch {
-    throw new Error("CERTIFICATE_HOST_DENIED");
+    const denied = new Error("CERTIFICATE_HOST_DENIED");
+    unsentErrors.add(denied);
+    throw denied;
   }
   const timeout = Math.min(target.timeoutMs ?? 15_000, 30_000);
   const maxBytes = Math.min(target.maxBytes ?? 1024 * 1024, 2 * 1024 * 1024);
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeout);
   let abortLookup: (() => void) | undefined;
+  let mayHaveLeft = false;
   try {
     const addresses = await Promise.race([
       (dependencies.resolve ?? lookup)(url.hostname, { all: true, verbatim: true }),
@@ -66,6 +78,8 @@ export async function certificateRequest(
     }
     const address = addresses[0]!;
     const tlsOptions = { secureContext };
+    // From here the request may leave, unless its socket is seen before the handshake ends.
+    mayHaveLeft = true;
     return await new Promise<TransportReply>((resolve, reject) => {
       const request = (dependencies.request ?? https.request)(
         url,
@@ -114,12 +128,26 @@ export async function certificateRequest(
         },
       );
       request.on("error", reject);
+      request.on("socket", (socket) => {
+        if (!socket.connecting) return;
+        mayHaveLeft = false;
+        // `secure` comes as the handshake ends, also when the server's certificate is then
+        // refused, which `secureConnect` does not report.
+        for (const event of ["secure", "secureConnect"])
+          socket.once(event, () => {
+            mayHaveLeft = true;
+          });
+      });
       request.end(target.body);
     });
   } catch (error) {
-    if (abort.signal.aborted) throw new Error("CERTIFICATE_TIMEOUT");
-    if (error instanceof Error && error.message.startsWith("CERTIFICATE_")) throw error;
-    throw new Error("CERTIFICATE_NETWORK_ERROR");
+    const failure = abort.signal.aborted
+      ? new Error("CERTIFICATE_TIMEOUT")
+      : error instanceof Error && error.message.startsWith("CERTIFICATE_")
+        ? error
+        : new Error("CERTIFICATE_NETWORK_ERROR");
+    if (!mayHaveLeft) unsentErrors.add(failure);
+    throw failure;
   } finally {
     clearTimeout(timer);
     if (abortLookup) abort.signal.removeEventListener("abort", abortLookup);

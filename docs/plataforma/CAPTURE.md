@@ -63,7 +63,9 @@ conflito de consumo, sem provar quem o causou.
 A fonte fornece resumos, NF-e processada e eventos de interesse do ator,
 sem garantir XML completo ou todo o histórico. A disponibilidade retroativa
 é limitada a 90 dias; a geração de NSU começa conforme a utilização e pode
-ser suspensa após 60 dias sem consulta. Manifestação automática está desligada.
+ser suspensa após 60 dias sem consulta. Nenhuma consulta manifesta; a
+[Ciência da Operação](#ciência-da-operação-590) é outra operação, pedida por uma
+pessoa.
 NFC-e, NFS-e e CT-e não são adicionados por este conector; o CT-e tem
 conector próprio, ainda sem captura na plataforma
 ([fronteira](#fronteira-do-pacote)).
@@ -506,15 +508,15 @@ nem cobrar (`already_captured`).
 **Desfechos** (`result`, JSON com `accessKey`, `outcome`, `status`,
 `envelopes`, `reused` e `documentId`):
 
-| `outcome`          | Quando                                                                                                        |
-| ------------------ | ------------------------------------------------------------------------------------------------------------- |
-| `document`         | 138 com a NF-e processada (`procNFe`)                                                                         |
-| `summary`          | 138 só com o resumo (`resNFe`): o XML completo depende da manifestação da empresa, que a plataforma não envia |
-| `events`           | 138 só com eventos da nota                                                                                    |
-| `not_found`        | 137: a fonte não tem documento dessa chave para o CNPJ                                                        |
-| `blocked`          | 656: o CNPJ ficou bloqueado por uma hora                                                                      |
-| `unavailable`      | Outra rejeição da fonte, com o `status` dela                                                                  |
-| `already_captured` | A NF-e completa já estava guardada (`documentId`); nenhuma consulta saiu                                      |
+| `outcome`          | Quando                                                                                                   |
+| ------------------ | -------------------------------------------------------------------------------------------------------- |
+| `document`         | 138 com a NF-e processada (`procNFe`)                                                                    |
+| `summary`          | 138 só com o resumo (`resNFe`): o XML completo depende da [ciência](#ciência-da-operação-590) da empresa |
+| `events`           | 138 só com eventos da nota                                                                               |
+| `not_found`        | 137: a fonte não tem documento dessa chave para o CNPJ                                                   |
+| `blocked`          | 656: o CNPJ ficou bloqueado por uma hora                                                                 |
+| `unavailable`      | Outra rejeição da fonte, com o `status` dela                                                             |
+| `already_captured` | A NF-e completa já estava guardada (`documentId`); nenhuma consulta saiu                                 |
 
 **Orçamento e 656.** A NT 2014.002 §3.11.4.2 soma `consNSU` e `consChNFe` no
 limite de 20 por hora do CNPJ. A recuperação por chave conta no mesmo
@@ -664,8 +666,8 @@ use `www1` com `tpAmb=1`. O transporte só abre com
 `FISCAL_ENV=production` e uma política cujo `fiscalEnvironment` também seja
 `production`. A marca fora de `APP_ENV=validation`, a política de
 homologação no alvo de produção e o inverso são recusados. Emissão NFS-e
-continua presa ao sandbox pela política do cofre, e não há comando de
-manifestação. A instalação hospedada continua com `FISCAL_ENV=disabled`;
+continua presa ao sandbox pela política do cofre, e a
+[ciência](#ciência-da-operação-590) não abre nesse alvo. A instalação hospedada continua com `FISCAL_ENV=disabled`;
 ela captura em produção só para as empresas da
 [liberação fiscal no site](#liberação-fiscal-no-site), por uma política
 própria.
@@ -856,8 +858,9 @@ capturados ficam em Produção. O console mostra um ambiente por vez, escolhido
 no seletor da lateral, que oferece Produção depois que uma empresa da
 organização teve a captura liberada ([frontend.md](../desenvolvimento/frontend.md#shell-paleta-e-menu)). Uma nota que chegou só como resumo (`resNFe`)
 aparece marcada como "Só resumo, sem itens", em tom informativo: a Receita
-pode liberar o XML completo depois que a empresa registra a Ciência da
-Operação fora do sistema, e ele pode chegar numa consulta seguinte. O filtro
+pode liberar o XML completo depois que a empresa registra a
+[Ciência da Operação](#ciência-da-operação-590), e ele pode chegar numa consulta
+seguinte. O filtro
 "Conteúdo: Só resumo, sem itens" (`completeness=summary`) lista só essas
 notas. O painel da captura mostra a "Fila na fonte" (o `maxNSU` da última
 resposta 137/138, gravado no stream na mesma transação do checkpoint, #494;
@@ -1008,6 +1011,77 @@ operacional.
 nenhuma empresa liga, e toda empresa ligada vale como desligada. Remover
 `FNFE_CAPTURE_TRANSPORT` no painel do Convex para as consultas quando o
 GitHub estiver fora do ar.
+
+### Ciência da Operação (#590)
+
+Uma nota recebida que está só com o resumo pode ganhar a Ciência da Operação
+(evento 210210), pedida por um Proprietário ou Administrador, nota a nota, em
+`manifestations.ts` ([ADR 0007, emenda de 10/12/2026](../adr/0007-captura-fiscal-no-site.md#emenda-de-10122026-ciência-da-operação-pelo-console-14)).
+Não há rota REST, lote nem envio automático. O evento é real, irreversível e
+visível ao emitente, e disso saem as decisões abaixo.
+
+**Dois cortes e nenhum atalho.** O envio exige as duas variáveis da captura,
+`FNFE_MANIFEST_FISCAL=enabled`, a liberação da empresa, o A1 do CNPJ dela,
+nenhuma parada geral e os
+[termos próprios](../termos/README.md#termos-da-ciência-da-operação). Tudo isso é
+conferido de novo em cada envio, na transação que o marca e antes de abrir o
+cofre. No Sandbox do site a ação não existe, porque não há nota real por trás;
+a simulação fica no perfil local e nos testes.
+
+**A nota guarda fatos, não um estado.** Cada envio vira uma linha de
+`nfeManifestationSends` antes da rede, com os bytes assinados, e `outcomeOf`
+(`lib/manifestationValues.ts`) deriva o desfecho de todas elas. Copiar o
+desfecho para outro lugar criaria um valor capaz de discordar dos envios.
+
+- `135` ou `136` em qualquer envio registra a ciência; `573` diz que ela já
+  existia, sem protocolo.
+- Enquanto algum envio não tiver resposta legível nem prova de que não saiu, o
+  resultado é **incerto**, mesmo que um envio posterior seja rejeitado: a
+  recusa do segundo não prova nada sobre o primeiro.
+- Só uma rejeição do evento, sem incerteza, fecha a nota. Um lote que o serviço
+  não processou (`cStat` do lote, sem `retEvento`) não registrou nada e admite
+  novo pedido.
+
+**O retorno pertence ao envio.** Marcar exige o claim e todos os gates; guardar
+a resposta exige só o envio. Uma pessoa que perde o acesso, um A1 renovado, uma
+pausa ou uma lease vencida durante a chamada não apagam o que o fisco
+respondeu. Guardar agenda a leitura e uma vigia, porque o Convex não repete uma
+action que caiu; esgotada a vigia, a Freecorps recebe um alerta e os bytes
+ficam.
+
+**Durante a incerteza, os bytes congelam.** Todo reenvio leva o mesmo evento
+assinado, e o A1 atual serve só ao mTLS: um evento diferente poderia ser um
+segundo evento. Limite conhecido: se o fisco recusar a assinatura antiga nesse
+período, a incerteza não fecha. Sem incerteza, cada tentativa assina de novo.
+
+**A operação nunca fica parada.** Em `nfe.manifest`, toda pausa encerra
+(`endManifestOperation`): a incerteza mora na nota, e uma operação incerta ou
+pausada travaria o arquivo econômico. "Conferir resultado" e um novo pedido são
+operações novas. Conferir dispensa plano ativo e termos de uso, porque termina
+um comando já aceito.
+
+**Esperas e limite do serviço.** A NT 2018.002, §2.2, bloqueia com `656`, por
+até uma hora, o CNPJ que passa de 20 rejeições iguais do mesmo evento, e
+insistir renova o bloqueio. Por isso `108`, `109` e `656` do lote esperam uma
+hora, valem para todas as ciências da empresa, e um pedido para em 20 envios ou
+24 horas. Sem resposta, o mesmo evento vai de novo em 5 minutos e depois de hora
+em hora, até cinco envios. Qualquer outra resposta encerra na hora.
+
+**Prazo.** O fisco registra a ciência em até 10 dias da autorização (Ajuste
+SINIEF 07/05, cláusula décima quinta-C, § 4º; `596` depois deles). O worker lê
+a data no resumo original (`dhRecbto`, nunca a emissão) antes de cada evento
+novo, e sem ela não envia. Conferir um resultado incerto não tem prazo. Quem
+registra a ciência fica obrigado a uma manifestação conclusiva (§ 5º), que a
+plataforma não envia; os termos dizem isso.
+
+**XML completo.** Registrada a ciência, a mesma transação abre uma
+[recuperação por chave](#recuperação-de-uma-nf-e-pela-chave-548), uma por nota,
+em subtransação: se ela não puder abrir, a ciência continua registrada e a nota
+oferece a busca. Na captura de uma integração a busca não abre, e o XML depende
+da próxima consulta dela.
+
+A cadeia TLS de `www.nfe.fazenda.gov.br` e o primeiro evento real não estão
+provados; são a #591.
 
 ### Continuidade da captura em Produção
 

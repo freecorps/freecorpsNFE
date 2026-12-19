@@ -50,6 +50,8 @@ export const ARCHIVE_TABLES = [
   "nfeIssuanceArtifacts",
   "nfeIssuanceEvents",
   "nfeIssuanceSimulations",
+  "nfeManifestations",
+  "nfeManifestationSends",
 ] as const satisfies readonly TableNames[];
 export type ArchiveTable = (typeof ARCHIVE_TABLES)[number];
 /**
@@ -110,6 +112,7 @@ const parents: Record<string, TableNames> = {
   nfeIssuanceId: "nfeIssuances",
   cancellationId: "nfeCancellations",
   voidingId: "nfeVoidings",
+  manifestationId: "nfeManifestations",
   endpointId: "webhookEndpoints",
   deliveryId: "webhookDeliveries",
 };

@@ -24,6 +24,7 @@ const domains: [name: string, modules: string[]][] = [
       "lib/fiscalProof",
       "lib/issuanceRelease",
       "lib/issuanceTerms",
+      "lib/manifestationTerms",
       "lib/publicAddress",
       "lib/publicErrors",
     ],
@@ -168,6 +169,11 @@ const domains: [name: string, modules: string[]][] = [
       "lib/nfeSyntheticSigner",
       "lib/nfseProfile*",
     ],
+  ],
+  // Ciência da Operação de notas recebidas (#590), sobre a captura e o transporte da NF-e.
+  [
+    "manifestation",
+    ["manifestation*", "lib/manifestation", "lib/manifestationSchema", "lib/manifestationValues"],
   ],
   ["stripe", ["stripe*", "lib/stripe*"]],
   ["references", ["reference*", "lib/reference*"]],

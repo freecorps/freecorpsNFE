@@ -34,6 +34,8 @@ export const certificateTables = {
     action: v.string(),
     result: v.string(),
     keyVersion: v.optional(v.string()),
+    /** `nProt` of the event registered with this certificate (#590). */
+    protocol: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index("by_companyId", ["companyId"])

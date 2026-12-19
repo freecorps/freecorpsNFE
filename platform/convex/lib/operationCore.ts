@@ -21,6 +21,7 @@ import { isSiteCapture, releaseSourceAllowed, releaseSourceFor } from "./siteCap
 import { operationAttention } from "./captureAttention";
 import { originalId } from "./coldArchiveOrigin";
 import { isCaptureKey } from "./captureValues";
+import { isManifestTask } from "./manifestationValues";
 import type { OperationSource } from "./operationSources";
 import { armRecoverySweep, raiseOperationAlert, STOPPED_PAUSES } from "./operationRecovery";
 
@@ -341,6 +342,9 @@ export async function pauseOperation(
   /** The Freecorps cut as read with `code`, when that was another transaction (`captureAttention`). */
   cut?: boolean,
 ) {
+  // An awareness never stays paused nor uncertain (#590): what its sends left unknown lives on the
+  // row, and a person asks again with a new operation.
+  if (isManifestTask(op.task)) return endManifestOperation(ctx, op, "failed", code, actor);
   await finishAttempt(ctx, op, code);
   await ctx.db.patch("operations", op._id, {
     state: "paused",
@@ -361,6 +365,35 @@ export async function pauseOperation(
   // (#667). The site's capture already alerts through the stream's attention.
   else if ((STOPPED_PAUSES as readonly string[]).includes(code))
     await raiseOperationAlert(ctx, op, "operation_paused", code);
+}
+/**
+ * Ends an awareness operation (`manifestTask`, #590) in any live state, also while its attempt runs:
+ * the attempt and its usage lease close, the generation moves, so nothing that attempt still
+ * records finds its claim, and no recovery date nor uncertainty is left behind. It ends the
+ * operation, never the fate of a send, which stays on `nfeManifestationSends` whatever `code` says.
+ * An operation already ended is left as it is.
+ */
+export async function endManifestOperation(
+  ctx: MutationCtx,
+  op: Doc<"operations">,
+  state: "succeeded" | "failed",
+  code: string,
+  actor = "system",
+) {
+  if (!isManifestTask(op.task)) throw new Error(`endManifestOperation: ${op.task.name}`);
+  if (op.state === "succeeded" || op.state === "failed") return;
+  await closeAttempt(ctx, op, code);
+  await ctx.db.patch("operations", op._id, {
+    state,
+    generation: op.generation + 1,
+    leaseUntil: 0,
+    recoveryAt: undefined,
+    uncertain: false,
+    code,
+    updatedAt: Date.now(),
+  });
+  if (op.workId) await pools[op.task.workload].cancel(ctx, op.workId as WorkId);
+  await auditOperation(ctx, { ...op, code }, state === "succeeded" ? "succeeded" : code, actor);
 }
 /**
  * Pause of an attempt that the caller proves sent nothing: a gate, the usage limit, the vault or

@@ -10,6 +10,7 @@ const app = defineApp({
   env: {
     FNFE_COLD_ARCHIVE: v.optional(v.string()),
     FNFE_CAPTURE_TRANSPORT: v.optional(v.string()),
+    FNFE_MANIFEST_FISCAL: v.optional(v.string()),
     FNFE_FISCAL_PROOF: v.optional(v.string()),
     FNFE_PLATFORM_CERT_KEYS: v.optional(v.string()),
     FNFE_CERT_PROOF_ORIGIN: v.optional(v.string()),

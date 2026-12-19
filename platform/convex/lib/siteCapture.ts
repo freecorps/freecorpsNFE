@@ -89,6 +89,36 @@ export type SiteCaptureDecision =
     };
 
 /**
+ * What every use of the company's A1 against the fiscal production under the capture release needs,
+ * a query here and the awareness event (#590, `lib/manifestation.ts`): a declared company of an open
+ * organization, released now, with its own A1, outside the general stop and under current terms.
+ * Returns the code of the refusal, or `null`. The deployment switches are each caller's own.
+ */
+export async function siteCompanyRefusal(
+  ctx: QueryCtx,
+  scope: { organizationId: Id<"organizations">; companyId: Id<"companies"> },
+  certificateId: Id<"certificates"> | undefined,
+  /** `null` in a query (`clockOf`): the deadlines are then left to the mutation that acts. */
+  now: number | null,
+) {
+  const company = await ctx.db.get("companies", scope.companyId);
+  if (
+    !company ||
+    company.organizationId !== scope.organizationId ||
+    company.kind !== "declared" ||
+    (await closureOf(ctx, scope.organizationId)) ||
+    (await captureReleaseState(ctx, company)) !== "released"
+  )
+    return "CAPTURE_FISCAL_DENIED" as const;
+  const cert = certificateId ? await ctx.db.get("certificates", certificateId) : null;
+  if (!cert || !ownCertificate(company, cert, now)) return "CAPTURE_FISCAL_DENIED" as const;
+  // After the company's own refusals, which are real and pause a capture: the stop only postpones.
+  if (await captureFiscalHalted(ctx)) return CAPTURE_FISCAL_HALTED;
+  if (now !== null && (await captureTermsExpired(ctx, company, now))) return CAPTURE_TERMS_PENDING;
+  return null;
+}
+
+/**
  * Whether this production capture operation (the stream's or a key recovery's) may query the source
  * now. Refusals carry the code
  * the operation pauses with. The hourly ceiling defers instead, to the end of its window, and so
@@ -115,33 +145,21 @@ export async function siteCaptureDecision(
   if (
     !company ||
     company.organizationId !== op.organizationId ||
-    company.kind !== "declared" ||
     !stream ||
     stream.companyId !== company._id ||
     stream.identity !== company.cnpj ||
     stream.environment !== "production" ||
-    stream.service !== "nfe-distribution" ||
-    (await closureOf(ctx, op.organizationId)) ||
-    (await captureReleaseState(ctx, company)) !== "released"
+    stream.service !== "nfe-distribution"
   )
     return { allowed: false, code: "CAPTURE_FISCAL_DENIED" };
-  const cert = certificateId ? await ctx.db.get("certificates", certificateId) : null;
-  if (!cert || !ownCertificate(company, cert, now))
-    return { allowed: false, code: "CAPTURE_FISCAL_DENIED" };
-  // After the company's own refusals, which are real and pause: the stop only postpones.
-  if (await captureFiscalHalted(ctx))
+  const refused = await siteCompanyRefusal(ctx, op, certificateId, now);
+  if (refused === "CAPTURE_FISCAL_DENIED") return { allowed: false, code: refused };
+  if (refused)
     return {
       allowed: false,
-      code: CAPTURE_FISCAL_HALTED,
+      code: refused,
       deferUntil: now + HALT_RECHECK_MS,
-      audit: "fiscal_halt_deferred",
-    };
-  if (await captureTermsExpired(ctx, company, now))
-    return {
-      allowed: false,
-      code: CAPTURE_TERMS_PENDING,
-      deferUntil: now + HALT_RECHECK_MS,
-      audit: "terms_deferred",
+      audit: refused === CAPTURE_FISCAL_HALTED ? "fiscal_halt_deferred" : "terms_deferred",
     };
   const recent = await ctx.db
     .query("certificateAudit")
