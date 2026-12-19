@@ -326,7 +326,6 @@ async function publishedDocument(bytes: Uint8Array, cnpj?: string) {
     const response = await f.request(path, "POST", {}, crypto.randomUUID());
     const { operationId } = (await response.json()).data;
     await f.t.action(internal.operationWorker.run, { operationId, generation: 1 });
-    await f.t.mutation(internal.importProcessing.published, { operationId });
     await f.rebuild(documentId);
     return read();
   };
