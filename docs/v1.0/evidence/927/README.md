@@ -8,15 +8,16 @@ descartado, porque muda o resultado fiscal. Não havia, portanto, candidata em q
 falhas. O que segue confere as garantias na arquitetura mantida, com os testes que já existiam e
 dois novos.
 
-O tempo da importação está nas transações do Convex
-([custo residual](../925/README.md#custo-residual)). Reduzi-lo é outro trabalho, fora do mapa
+Dentro da operação de cada arquivo, o custo dominante são as transações do Convex
+([custo residual](../925/README.md#custo-residual)); no lote de 20, o envio sequencial dos
+arquivos ocupa quase todo o tempo ([#924](../924/README.md#resultado)). Reduzir as transações é outro trabalho, fora do mapa
 #922, e não passa por trocar o motor fiscal.
 
 ## Cenários e testes
 
 Em 18/12/2026, sobre `cfc33cf0` mais os dois testes novos, todos os citados aqui e na tabela
-seguinte passaram sem cache, numa rodada de 19 arquivos e 241 testes. `bun run xml:oracle` deu 81 casos iguais e acusou os
-dois mutantes, de XSD e de decimal. Salvo indicação, os arquivos ficam em `platform/convex/`.
+seguinte passaram sem cache, numa rodada de 19 arquivos e 241 testes. `bun run xml:oracle` deu 81 casos iguais. Com `--candidate
+mutant:xsd-event-detail` e `--candidate mutant:decimal-scale`, acusou 24 e 28 divergências. Salvo indicação, os arquivos ficam em `platform/convex/`.
 
 | Cenário                   | Teste                                                                                                                                                                                                                                                      | O que prova                                                                                                                                       |
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -25,18 +26,18 @@ dois mutantes, de XSD e de decimal. Salvo indicação, os arquivos ficam em `pla
 | Retomada concorrente      | `imports.test.ts` › "idempotências distintas e workers concorrentes convergem para uma nota lógica"; `operations.test.ts` › "dois claims e agendamento duplicado têm um único vencedor"                                                                    | Uma nota e um vencedor. O teste de retomada acima recusa também a gravação do worker antigo                                                       |
 | Duplicata                 | `imports.test.ts` › "mesma intenção retoma após perda da resposta; confirmação repetida não duplica" e "outro artefato da mesma chave conserva hash e resultado sem sobrescrever o publicado"                                                              | Mesmo pedido devolve a mesma operação; bytes diferentes da mesma chave viram `ARTIFACT_CONFLICT`                                                  |
 | Recusa                    | `imports.test.ts` › "empresa incompatível preserva original, mas não publica nem expõe dados normalizados"; `refusalReprocess.test.ts` › "reprocesses technical refusals of an older parser into the NF-e history, once (#499)"                            | A recusa não publica, e reprocessá-la com parser novo a mantém no histórico                                                                       |
-| Reprojeção                | `documents.test.ts` › "reindexes existing publications and rebuilds from original bytes without rewriting their versions"; `documentsEvents.test.ts` › "conflicting claims remain explicit and a stale reconstruction cannot overwrite a newer generation" | A situação volta dos originais sem reescrever versões, e uma geração antiga não vence a nova                                                      |
+| Reprojeção                | `documents.test.ts` › "reindexes existing publications and rebuilds from original bytes without rewriting their versions"; `documentsEvents.test.ts` › "conflicting claims remain explicit and a stale reconstruction cannot overwrite a newer generation" | A situação volta dos originais sem mudar o resultado gravado nem seu hash, e uma geração antiga não vence a nova                                  |
 | Reprojeção, original ruim | **Novo:** `documents.test.ts` › "a rebuild from a %s original keeps the last situation and the history (#927)"                                                                                                                                             | Original ausente ou com hash diferente leva a `unavailable`, sem tocar situação, versões, evidência ou eventos                                    |
 
-| Garantia              | Teste                                                                                                                                                                                                                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Histórico             | `imports.test.ts` › "duas versões reais do processador preservam original e resultado anterior"; `documents.test.ts` › "reprocesses through HTTP 202 using one operation and keeps old versions and exact items"                                                                                                          |
-| Fingerprint           | `packages/fiscal-nfe/purpose.test.ts` › "reprocessing %s keeps the fingerprint recorded before the purpose existed"; `documents.test.ts` › "deduplicates fiscal interpretations independently of history and preserves disagreements"                                                                                     |
-| Versão do parser      | O teste de recusa acima confere `nfe-parser/N` em cada versão; `documentsLayout.test.ts` › "keeps a conflict when the PL_010f-era evidence differs beyond the XSD step"                                                                                                                                                   |
-| Conteúdo persistido   | `lib/documentContentCleanup.test.ts` › "two runs of the writer on the same version converge on one blob and one verification" e "a blob that reads back different from its reference never clears the copy"; `lib/documentContentRead.test.ts` › "rebuilds the fiscal projection from the blob, not from the inline copy" |
-| Isolamento            | `imports.test.ts` › "mesmo hash em outra organização não revela existência nem concede acesso"; `restIsolation.test.ts` › "keeps every REST route of an API key inside its project's company grants"                                                                                                                      |
-| Webhook da importação | `webhooks.test.ts` › "publishes document and import events from real XML processing without duplicate logical events" e "retries a failed attempt with the same event bytes and identity, verifiable by the receiver"                                                                                                     |
-| Webhook de evento     | **Novo:** `documentsEvents.test.ts` › "keeps one document.event_received when the same event is imported and reprocessed again (#927)"                                                                                                                                                                                    |
+| Garantia              | Teste                                                                                                                                                                                                                                                                                                                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Histórico             | `imports.test.ts` › "duas versões reais do processador preservam original e resultado anterior"; `documents.test.ts` › "reprocesses through HTTP 202 using one operation and keeps old versions and exact items"                                                                                                                                                                   |
+| Fingerprint           | `packages/fiscal-nfe/purpose.test.ts` › "reprocessing %s keeps the fingerprint recorded before the purpose existed"; `documents.test.ts` › "deduplicates fiscal interpretations independently of history and preserves disagreements"; `documentsLayout.test.ts` › "keeps a conflict when the PL_010f-era evidence differs beyond the XSD step" (divergência fiscal vira conflito) |
+| Versão do parser      | O teste de recusa acima, de `refusalReprocess.test.ts`, confere `nfe-parser/N` em cada versão                                                                                                                                                                                                                                                                                      |
+| Conteúdo persistido   | `lib/documentContentCleanup.test.ts` › "two runs of the writer on the same version converge on one blob and one verification" e "a blob that reads back different from its reference never clears the copy"; `lib/documentContentRead.test.ts` › "rebuilds the fiscal projection from the blob, not from the inline copy"                                                          |
+| Isolamento            | `imports.test.ts` › "mesmo hash em outra organização não revela existência nem concede acesso"; `restIsolation.test.ts` › "keeps every REST route of an API key inside its project's company grants"; `documents.test.ts` › "rejects foreign documents, versions and artifacts without revealing their existence"                                                                  |
+| Webhook da importação | `webhooks.test.ts` › "publishes document and import events from real XML processing without duplicate logical events" e "retries a failed attempt with the same event bytes and identity, verifiable by the receiver"                                                                                                                                                              |
+| Webhook de evento     | **Novo:** `documentsEvents.test.ts` › "keeps one document.event_received when the same event is imported and reprocessed again (#927)"                                                                                                                                                                                                                                             |
 
 Cada teste novo falha quando a garantia é quebrada de propósito: chave do webhook por versão,
 hash do original sem conferir, situação apagada na falha.
@@ -47,7 +48,8 @@ hash do original sem conferir, situação apagada na falha.
   simulada por lease vencida, não por processo morto. A medição da #924 rodou no Convex local com
   conflitos repetidos (`conflictsRetried`) e sem falha, mas conferiu conclusão, não cada garantia.
 - **Reprojeção interrompida.** Se a action `rebuild` morrer sem responder, nada a agenda de novo:
-  a projeção fica `pending` até outra publicação ou a reconstrução manual pelo console. Vem da
+  a projeção fica `pending` até outra publicação, como a de um reprocessamento. O botão de
+  reconstruir do console não serve, porque fica desabilitado enquanto ela está `pending`. Vem da
   leitura do código; nenhum teste cobre.
 - **Limites do Convex.** Nenhum teste importa uma nota de centenas de itens sob os limites reais
   de leitura; só a medição da #924.
@@ -73,15 +75,17 @@ Uma troca futura custaria mais do que o segundo parser:
   antigo e retoma com outra versão termina em `PROCESSING_CHANGED`, e o arquivo precisa ser
   reprocessado.
 - **Na volta.** As evidências não são apagadas. Um fingerprint divergente no mesmo original
-  deixa a nota em `conflict`, salvo recusa de um catálogo XSD antigo, e reverter o código não
-  desfaz isso. Por isso a equivalência se prova antes de publicar.
+  deixa a nota em `conflict`, e reverter o código não desfaz isso. A única exceção é a recusa
+  de um catálogo XSD anterior que não difira em mais nada. Por isso a equivalência se prova
+  antes de publicar.
 
 ## Quando reabrir
 
 Basta uma destas condições:
 
 1. As transações ficam bem mais rápidas. Na nota de 300 itens, o que está fora da assinatura só
-   chega a 10% se o lote ficar mais de três vezes mais rápido que o medido na #926.
+   chega a 10% do lote se ele ficar cerca de 3,3 vezes mais rápido que o medido na #926. Isso é o
+   teto teórico; o ganho ainda precisa superar a distância entre as duas bases.
 2. Notas de centenas de itens viram a carga comum, ou a reprojeção em massa passa a ter prazo.
 3. O `xml-crypto` muda as buscas `xpath` ou a cópia da árvore, ou aceita-se mexer na verificação
    da assinatura, que concentra o custo do motor.
