@@ -59,7 +59,8 @@ const working = (over: object = {}) =>
     code: "108",
     ...over,
   }) as never;
-const show = (value: Awareness) => {
+/** The summary's authorization, two days before `NOW` unless the test says otherwise. */
+const show = (value: Awareness, receivedAt: string | null = "2026-09-12T10:00:00-03:00") => {
   state.view = value;
   return render(
     <AwarenessPanel
@@ -67,6 +68,7 @@ const show = (value: Awareness) => {
       scope={{ organizationId: "org", companyId: "company", environment: "production" } as never}
       documentId="doc"
       issuer="Fornecedor de teste"
+      receivedAt={receivedAt}
     />,
   );
 };
@@ -162,6 +164,34 @@ describe("Ciência da Operação na página da nota (#590)", () => {
     show(view({ manifestation: asked({ operation, retryAt: 0 }) }));
     expect(screen.getByText(/O prazo terminou/)).toBeDefined();
     expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
+  it("fora do prazo ou sem a data do resumo explica e não oferece pedir", () => {
+    const tenth = "2026-09-04T10:00:00-03:00"; // the tenth day is today: still in time
+    show(view(), tenth);
+    expect(button("Dar ciência")).not.toBeNull();
+    cleanup();
+    const again = asked({ operation: working({ live: false }), retryAt: 0 });
+    for (const [receivedAt, reason] of [
+      ["2026-09-03T10:00:00-03:00", /O prazo terminou/],
+      [null, /não traz a data de autorização/],
+    ] as const)
+      for (const manifestation of [null, again]) {
+        show(view({ manifestation }), receivedAt);
+        expect(screen.getByText(reason)).toBeDefined();
+        expect(screen.queryAllByRole("button")).toEqual([]);
+        cleanup();
+      }
+    // Checking what was already sent and fetching the XML do not depend on the deadline.
+    const manifestation = asked({ outcome: { state: "uncertain", code: null }, checkAt: 0 });
+    show(view({ manifestation, xml: "offered" }), "2026-09-03T10:00:00-03:00");
+    expect(button("Conferir resultado")).not.toBeNull();
+    expect(button("Buscar XML completo")).not.toBeNull();
+    expect(screen.queryByText(/O prazo terminou/)).toBeNull();
+    cleanup();
+    const waiting = { ...manifestation, checkAt: NOW + 3_600_000 };
+    show(view({ manifestation: waiting }), "2026-09-03T10:00:00-03:00");
+    expect(screen.getByText(/Disponível a partir de/)).toBeDefined();
   });
 
   it("com o envio desligado depois, o resultado continua à vista, sem novo envio", () => {

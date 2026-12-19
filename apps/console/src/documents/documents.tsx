@@ -1052,6 +1052,7 @@ function DocumentDetail({
           scope={scope}
           documentId={detail.summary.id}
           issuer={detail.summary.issuer}
+          receivedAt={detail.payload.kind === "summary" ? detail.payload.receivedAt : null}
         />
       ) : null}
       <Tabs

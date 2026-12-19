@@ -3,6 +3,7 @@ import { useMutation } from "convex/react";
 import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
+import { awarenessDeadline } from "../../../../platform/convex/lib/manifestationValues";
 import type { CompanyScope } from "../companies/company-context";
 import { integrationRecordMessage } from "../companies/company-context";
 import { usageFailure, type UsageOrg } from "../billing/usage-errors";
@@ -77,7 +78,7 @@ const awarenessMessages: Readonly<Record<string, string>> = {
     "Os envios deste pedido terminaram sem o fisco registrar a ciência.",
   MANIFESTATION_XML_NOT_RELEASED: "O XML completo só pode ser buscado depois da ciência.",
   MANIFESTATION_DEADLINE_PASSED:
-    "O prazo terminou: o fisco registra a ciência em até 10 dias da autorização da nota. A manifestação conclusiva continua possível por outro meio.",
+    "O prazo terminou: o fisco registra a ciência em até 10 dias da autorização da nota. A manifestação conclusiva, em regra em até 90 dias da autorização, se faz por outro meio.",
   MANIFESTATION_DEADLINE_UNKNOWN: `O resumo não traz a data de autorização da nota, e sem ela não dá para conferir o prazo. ${SUPPORT}`,
   MANIFESTATION_ORIGINAL_UNAVAILABLE: `O resumo original da nota não pôde ser lido. ${SUPPORT}`,
   INTEGRATION_RECORD:
@@ -186,6 +187,8 @@ type Props = {
   scope: CompanyScope;
   documentId: string;
   issuer: string | null;
+  /** `dhRecbto` of the summary on screen, the date the deadline counts from; null without one. */
+  receivedAt: string | null;
 };
 /** The panel on the note's page. Its failure never takes the note down with it. */
 export function AwarenessPanel(props: Props) {
@@ -196,7 +199,7 @@ export function AwarenessPanel(props: Props) {
   );
 }
 
-function Panel({ org, scope, documentId, issuer }: Props) {
+function Panel({ org, scope, documentId, issuer, receivedAt }: Props) {
   const args = { ...scope, documentId };
   const view = useQuery(api.manifestations.get, args);
   const request = useMutation(api.manifestations.request),
@@ -215,6 +218,8 @@ function Panel({ org, scope, documentId, issuer }: Props) {
   const waits = m?.checkAt ?? m?.retryAt ?? null;
   const next = m?.operation?.live ? m.operation.nextAttemptAt : null;
   const now = useNow(waits ?? next);
+  const deadline = awarenessDeadline(receivedAt),
+    pastDeadline = useNow(deadline) >= (deadline ?? Infinity);
   if (!view) return null;
   // Nothing asked, and nothing to ask for: the full XML is here, or the panel does not offer it.
   // What was asked stays visible with the switch off: the event is real and cannot be undone.
@@ -268,10 +273,18 @@ function Panel({ org, scope, documentId, issuer }: Props) {
   }
   const status = m ? awarenessStatus(m, now, view.available) : null;
   const protocol = m?.outcome.state === "registered" ? m.outcome : null;
-  // Past or unknown, the deadline does not change: asking again would only stop the same way.
-  const expired = ["MANIFESTATION_DEADLINE_PASSED", "MANIFESTATION_DEADLINE_UNKNOWN"].includes(
+  // Past or unknown, the deadline does not change: asking would only stop the same way. The worker
+  // decides, from the original; here the summary's date spares a request that could not leave.
+  const stopped = ["MANIFESTATION_DEADLINE_PASSED", "MANIFESTATION_DEADLINE_UNKNOWN"].includes(
     m?.operation?.code ?? "",
   );
+  const due =
+    deadline === null
+      ? "MANIFESTATION_DEADLINE_UNKNOWN"
+      : pastDeadline
+        ? "MANIFESTATION_DEADLINE_PASSED"
+        : null;
+  const expired = stopped || due !== null;
   const canAsk =
     !expired && view.canManage && view.available && !view.refusal && (!m || m.retryAt !== null);
   const early = waits !== null && waits > now;
@@ -289,9 +302,10 @@ function Panel({ org, scope, documentId, issuer }: Props) {
           </div>
         ) : (
           <p>
-            Esta nota chegou só com o resumo. Registre a Ciência da Operação para pedir a liberação
-            do XML completo. O evento vai para o fisco, fica visível ao emitente e não pode ser
-            desfeito.
+            Esta nota chegou só com o resumo.
+            {expired
+              ? null
+              : " Registre a Ciência da Operação para pedir a liberação do XML completo. O evento vai para o fisco, fica visível ao emitente e não pode ser desfeito."}
           </p>
         )}
         {m ? (
@@ -339,7 +353,14 @@ function Panel({ org, scope, documentId, issuer }: Props) {
             <p>{messageOf(view.refusal)}</p>
           </Callout>
         ) : null}
-        {!view.canManage && open && !view.refusal ? <p className="ui-help">{MANAGERS}</p> : null}
+        {open && !view.refusal && due && !stopped ? (
+          <Callout tone="info">
+            <p>{messageOf(due)}</p>
+          </Callout>
+        ) : null}
+        {!view.canManage && open && !view.refusal && !expired ? (
+          <p className="ui-help">{MANAGERS}</p>
+        ) : null}
         {canAsk || (view.canManage && (m?.checkAt != null || view.xml === "offered")) ? (
           <div className="ui-actions">
             {canAsk ? (
@@ -378,7 +399,7 @@ function Panel({ org, scope, documentId, issuer }: Props) {
             ) : null}
           </div>
         ) : null}
-        {early && !expired && view.canManage && view.available ? (
+        {early && (m?.checkAt != null || !expired) && view.canManage && view.available ? (
           <p className="ui-help">
             O fisco limita os envios repetidos. Disponível a partir de{" "}
             {formatShortDateTime(waits, now)}.
