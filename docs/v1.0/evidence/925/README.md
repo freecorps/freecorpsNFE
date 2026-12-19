@@ -85,9 +85,9 @@ também fica abaixo de 10%.
 
 ## Como a assinatura foi dividida
 
-Para cada tamanho, três rodadas no Node 24.22.1 das actions, cada uma em processo novo
-e com 100 amostras depois do aquecimento, alternando uma execução instrumentada e outra
-não. A instrumentada troca `select`, `cloneNode`, `parseFromString` e as demais funções
+Com notas de 20, 300 e 990 itens, três rodadas no Node 24.22.1 das actions, cada uma em
+processo novo, alternando uma execução instrumentada e outra não. Depois do aquecimento,
+são 300 amostras por rodada com 20 itens e 100 com 300 e 990. A instrumentada troca `select`, `cloneNode`, `parseFromString` e as demais funções
 de `xpath`, `@xmldom/xmldom` e `xml-crypto` por versões cronometradas que descontam o
 tempo das chamadas internas. Ela mudou o p50 da assinatura em até 3%. As tabelas usam
 a mediana das três rodadas; o JSON traz o p50 e a dispersão de cada uma.
