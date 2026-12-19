@@ -29,8 +29,8 @@ bun run bench:import --compare --base a.json,d.json --candidate b.json,c.json
 ```
 
 A comparação só vale com a mesma máquina, o mesmo protocolo, árvore limpa,
-execuções completas e nenhuma falha. A equivalência fiscal é outra prova:
-`bun run xml:oracle --candidate <módulo>`.
+execuções completas e nenhuma falha. A equivalência fiscal se confere à
+parte, com `bun run xml:oracle --candidate <módulo>`.
 
 ## Critérios
 
