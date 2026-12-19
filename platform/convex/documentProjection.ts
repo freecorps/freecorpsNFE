@@ -1,5 +1,5 @@
 import { insertFiscal, patchFiscal } from "./lib/capacityCore";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { paginationOptsValidator } from "convex/server";
 import { internalMutation, internalQuery, mutation, type MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -121,10 +121,52 @@ const projectsSituation: Record<DocumentModel, boolean> = {
   "67": true,
   nfse: false,
 };
+/**
+ * How long after scheduling a step `recover` looks at it. Convex stops an action at 10 minutes, so
+ * a step seen running in two looks in a row is dead.
+ */
+const STEP_CHECK = 11 * 60_000;
+
+/**
+ * Opens a generation and schedules the one job that owns it, with the check that takes it up again
+ * if it dies (#942). Convex runs a scheduled mutation but never repeats an action, and there are no
+ * crons, so the check goes in the same transaction. One job per generation: a later step moves the
+ * generation, and the checks of the earlier ones find nothing to do.
+ */
+async function startStep(
+  ctx: MutationCtx,
+  doc: Doc<"fiscalDocuments">,
+  fields: Partial<Doc<"fiscalDocuments">>,
+  cursor: string | null = null,
+) {
+  const target = { documentId: doc._id, generation: (doc.projectionGeneration ?? 0) + 1 };
+  await patchFiscal(ctx, "fiscalDocuments", doc._id, {
+    ...fields,
+    projectionGeneration: target.generation,
+    projectionState: "pending",
+  });
+  const { historyIndexing, evidenceBackfill } = { ...doc, ...fields };
+  const jobId = historyIndexing
+    ? await ctx.scheduler.runAfter(0, internal.documentProjection.backfillVersions, {
+        ...target,
+        cursor,
+      })
+    : evidenceBackfill
+      ? await ctx.scheduler.runAfter(0, internal.documentProjectionWorker.backfill, {
+          ...target,
+          cursor,
+        })
+      : await ctx.scheduler.runAfter(0, internal.documentProjectionWorker.rebuild, target);
+  await ctx.scheduler.runAfter(STEP_CHECK, internal.documentProjection.recover, {
+    ...target,
+    jobId,
+  });
+}
 export async function requestProjection(
   ctx: MutationCtx,
   documentId: Id<"fiscalDocuments">,
   originals = false,
+  retried = false,
 ) {
   const doc = await ctx.db.get("fiscalDocuments", documentId);
   if (!doc?.publishedVersionId) return;
@@ -133,34 +175,41 @@ export async function requestProjection(
     await updateListings(ctx, { ...doc, projectionState: "ready" });
     return;
   }
-  const generation = (doc.projectionGeneration ?? 0) + 1;
-  await patchFiscal(ctx, "fiscalDocuments", doc._id, {
-    projectionGeneration: generation,
+  await startStep(ctx, doc, {
     projectionVerifyOriginals: originals || doc.projectionVerifyOriginals === true,
-    projectionState: "pending",
+    projectionRetried: retried || undefined,
   });
   await updateListings(ctx, (await ctx.db.get("fiscalDocuments", doc._id))!);
-  if (doc.historyIndexing) {
-    await ctx.scheduler.runAfter(0, internal.documentProjection.backfillVersions, {
-      documentId,
-      generation,
-      cursor: null,
-    });
-    return;
-  }
-  if (doc.evidenceBackfill)
-    await ctx.scheduler.runAfter(0, internal.documentProjectionWorker.backfill, {
-      documentId,
-      generation,
-      cursor: null,
-    });
-  else
-    await ctx.scheduler.runAfter(0, internal.documentProjectionWorker.rebuild, {
-      documentId,
-      generation,
-      originals,
-    });
 }
+/**
+ * The check of one step. A step still queued, or running for the first time it is seen, is only
+ * slow: it is checked again. A dead one starts the projection over once; the second death leaves
+ * it `unavailable`, from where a person or the next publication asks again.
+ */
+export const recover = internalMutation({
+  args: {
+    documentId: v.id("fiscalDocuments"),
+    generation: v.number(),
+    jobId: v.id("_scheduled_functions"),
+    seenRunning: v.optional(v.boolean()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const doc = await ctx.db.get("fiscalDocuments", args.documentId);
+    if (doc?.projectionGeneration !== args.generation || doc.projectionState !== "pending")
+      return null;
+    const job = await ctx.db.system.get("_scheduled_functions", args.jobId);
+    const running = job?.state.kind === "inProgress";
+    if (job?.state.kind === "pending" || (running && !args.seenRunning))
+      await ctx.scheduler.runAfter(STEP_CHECK, internal.documentProjection.recover, {
+        ...args,
+        seenRunning: running,
+      });
+    else if (doc.projectionRetried) await settle(ctx, doc, "unavailable", null);
+    else await requestProjection(ctx, doc._id, false, true);
+    return null;
+  },
+});
 export const page = internalQuery({
   args: {
     documentId: v.id("fiscalDocuments"),
@@ -198,6 +247,22 @@ export const page = internalQuery({
     };
   },
 });
+/** Ends the document's current generation. */
+async function settle(
+  ctx: MutationCtx,
+  doc: Doc<"fiscalDocuments">,
+  state: Infer<typeof projectionState>,
+  situation: Infer<typeof fiscalView> | null,
+) {
+  await patchFiscal(ctx, "fiscalDocuments", doc._id, {
+    projectionState: state,
+    projectionVerifyOriginals: false,
+    ...(situation ? { fiscalSituation: situation } : {}),
+  });
+  if (situation && JSON.stringify(doc.fiscalSituation ?? null) !== JSON.stringify(situation))
+    await documentEvent(ctx, doc, "document.updated", `projection:${doc.projectionGeneration}`);
+  await updateListings(ctx, (await ctx.db.get("fiscalDocuments", doc._id))!);
+}
 export const finish = internalMutation({
   args: {
     documentId: v.id("fiscalDocuments"),
@@ -208,18 +273,8 @@ export const finish = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const doc = await ctx.db.get("fiscalDocuments", args.documentId);
-    if (!doc || doc.projectionGeneration !== args.generation) return null;
-    await patchFiscal(ctx, "fiscalDocuments", doc._id, {
-      projectionState: args.state,
-      projectionVerifyOriginals: false,
-      ...(args.situation ? { fiscalSituation: args.situation } : {}),
-    });
-    if (
-      args.situation &&
-      JSON.stringify(doc.fiscalSituation ?? null) !== JSON.stringify(args.situation)
-    )
-      await documentEvent(ctx, doc, "document.updated", `projection:${args.generation}`);
-    await updateListings(ctx, (await ctx.db.get("fiscalDocuments", doc._id))!);
+    if (doc?.projectionGeneration === args.generation)
+      await settle(ctx, doc, args.state, args.situation);
     return null;
   },
 });
@@ -236,19 +291,12 @@ export async function prepareCompany(ctx: MutationCtx, scope: DocumentScope) {
     .take(20);
   for (const doc of docs) {
     if (doc.publishedVersionId) {
-      const generation = (doc.projectionGeneration ?? 0) + 1;
-      await patchFiscal(ctx, "fiscalDocuments", doc._id, {
+      await startStep(ctx, doc, {
         evidenceBackfill: true,
         historyIndexing: true,
-        projectionGeneration: generation,
-        projectionState: "pending",
+        projectionRetried: undefined,
       });
       await updateListings(ctx, (await ctx.db.get("fiscalDocuments", doc._id))!);
-      await ctx.scheduler.runAfter(0, internal.documentProjection.backfillVersions, {
-        documentId: doc._id,
-        generation,
-        cursor: null,
-      });
     } else await patchFiscal(ctx, "fiscalDocuments", doc._id, { listedAt: Date.now() });
   }
   if (docs.length === 20)
@@ -288,25 +336,8 @@ export const backfillVersions = internalMutation({
           publishedAt: version.completedAt ?? version.createdAt,
         });
     }
-    if (!page.isDone)
-      await ctx.scheduler.runAfter(0, internal.documentProjection.backfillVersions, {
-        documentId: args.documentId,
-        generation: args.generation,
-        cursor: page.continueCursor,
-      });
-    else {
-      const generation = args.generation + 1;
-      await patchFiscal(ctx, "fiscalDocuments", doc._id, {
-        projectionGeneration: generation,
-        projectionState: "pending",
-        historyIndexing: false,
-      });
-      await ctx.scheduler.runAfter(0, internal.documentProjectionWorker.backfill, {
-        documentId: doc._id,
-        generation,
-        cursor: null,
-      });
-    }
+    if (page.isDone) await startStep(ctx, doc, { historyIndexing: false, evidenceBackfill: true });
+    else await startStep(ctx, doc, {}, page.continueCursor);
     return null;
   },
 });
@@ -319,14 +350,18 @@ export const prepare = internalMutation({
     return null;
   },
 });
+/** One page of the evidence backfill is recorded: on to the next `cursor`, or to the rebuild. */
 export const backfilled = internalMutation({
-  args: { documentId: v.id("fiscalDocuments"), generation: v.number() },
+  args: {
+    documentId: v.id("fiscalDocuments"),
+    generation: v.number(),
+    cursor: v.optional(v.string()),
+  },
   returns: v.null(),
-  handler: async (ctx, args) => {
-    const doc = await ctx.db.get("fiscalDocuments", args.documentId);
-    if (!doc || doc.projectionGeneration !== args.generation) return null;
-    await patchFiscal(ctx, "fiscalDocuments", doc._id, { evidenceBackfill: false });
-    await ctx.scheduler.runAfter(0, internal.documentProjectionWorker.rebuild, args);
+  handler: async (ctx, { documentId, generation, cursor }) => {
+    const doc = await ctx.db.get("fiscalDocuments", documentId);
+    if (doc?.projectionGeneration === generation)
+      await startStep(ctx, doc, { evidenceBackfill: cursor !== undefined }, cursor);
     return null;
   },
 });

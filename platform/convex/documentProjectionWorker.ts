@@ -239,12 +239,10 @@ export const backfill = internalAction({
           fingerprint: evidence.fingerprint,
         });
       }
-      if (batch.done) await ctx.runMutation(internal.documentProjection.backfilled, target);
-      else
-        await ctx.scheduler.runAfter(0, internal.documentProjectionWorker.backfill, {
-          ...target,
-          cursor: batch.cursor,
-        });
+      await ctx.runMutation(internal.documentProjection.backfilled, {
+        ...target,
+        ...(batch.done ? {} : { cursor: batch.cursor }),
+      });
     } catch {
       await ctx.runMutation(internal.documentProjection.finish, {
         ...target,

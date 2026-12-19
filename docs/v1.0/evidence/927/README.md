@@ -47,10 +47,10 @@ hash do original sem conferir, situação apagada na falha.
 - **Conflito real de transação.** O `convex-test` não reproduz a disputa do Convex, e a falha é
   simulada por lease vencida, não por processo morto. A medição da #924 rodou no Convex local com
   conflitos repetidos (`conflictsRetried`) e sem falha, mas conferiu conclusão, não cada garantia.
-- **Reprojeção interrompida.** Se a action `rebuild` morrer sem responder, nada a agenda de novo:
-  a projeção fica `pending` até outra publicação, como a de um reprocessamento. O botão de
-  reconstruir do console não serve, porque fica desabilitado enquanto ela está `pending`. Vem da
-  leitura do código; nenhum teste cobre.
+- **Reprojeção interrompida.** Na revisão medida, uma action `rebuild` que morresse sem responder
+  deixava a projeção `pending` até outra publicação. Corrigido na
+  [#942](https://github.com/freecorps/freecorpsNFE/issues/942)
+  ([DOCUMENTS.md](../../../plataforma/DOCUMENTS.md)).
 - **Limites do Convex.** Nenhum teste importa uma nota de centenas de itens sob os limites reais
   de leitura; só a medição da #924.
 

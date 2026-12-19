@@ -66,7 +66,6 @@ import {
   Callout,
   Card,
   DescriptionList,
-  DisabledReason,
   EmptyState,
   Page,
   PageHeader,
@@ -973,8 +972,7 @@ function DocumentDetail({
           {canProcess && modelDetail[detail.model].rebuild ? (
             <div className="fiscal-action">
               <Button
-                disabled={rebuildPending}
-                aria-describedby={rebuildPending ? "document-rebuild-reason" : undefined}
+                aria-describedby={rebuildPending ? "document-rebuild-pending" : undefined}
                 onClick={() => {
                   setRebuildError("");
                   void rebuild({ ...scope, documentId: detail.summary.id }).catch(
@@ -992,9 +990,9 @@ function DocumentDetail({
                 Reconstruir a situação pelos originais
               </Button>
               {rebuildPending ? (
-                <DisabledReason id="document-rebuild-reason">
-                  A conferência em andamento precisa terminar primeiro.
-                </DisabledReason>
+                <p id="document-rebuild-pending" className="ui-help">
+                  Já há uma conferência em andamento. Reconstruir agora começa outra no lugar dela.
+                </p>
               ) : null}
             </div>
           ) : null}

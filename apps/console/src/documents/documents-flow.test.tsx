@@ -195,6 +195,21 @@ it("exports a production document in its own environment", async () => {
   );
 });
 
+it("lets a person rebuild a situation whose projection is still pending (#942)", () => {
+  state.search = { company: "company", document: "document" };
+  state.queries["documents:detail"] = {
+    ...detailFixture,
+    summary: { ...captured, projectionState: "pending" },
+  };
+  state.queries["documents:canProcess"] = true;
+  render(<Documents org={org} contextKey="test" />);
+  state.initialize.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "Reconstruir a situação pelos originais" }));
+  expect(state.initialize).toHaveBeenCalledWith(
+    expect.objectContaining({ companyId: "company", documentId: "document" }),
+  );
+});
+
 const invoice = (payload: Record<string, unknown>) => ({
   ...detailFixture,
   payload: {

@@ -763,6 +763,16 @@ O pedido de conferir os originais permanece na projeção durante indexação e
 backfill. Uma publicação automática concorrente conserva essa intenção até
 que a geração atual termine, inclusive quando os snapshots já estão salvos.
 
+O Convex não repete uma action agendada que morreu. Por isso cada etapa da
+projeção agenda, na mesma transação e sem depender de cron, uma conferência de
+si mesma. Etapa na fila ou dentro do limite de uma action só está demorando;
+etapa morta recomeça a projeção uma única vez. Se a repetição também morrer, o
+documento fica `unavailable` até um novo pedido ou publicação (prova:
+`platform/convex/documentProjection.test.ts` › "a %s that always dies ends as
+unavailable after one retry, and a person can rebuild"). O painel aceita um novo
+pedido também em `pending`, a saída de documentos parados antes dessa
+conferência existir: a geração nova invalida a anterior.
+
 ## Dados anteriores e implantação
 
 Campos novos nas tabelas existentes são opcionais. A primeira leitura
