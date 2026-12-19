@@ -91,6 +91,8 @@ export const importTables = {
     listedAt: v.optional(v.number()),
     projectionGeneration: v.optional(v.number()),
     projectionVerifyOriginals: v.optional(v.boolean()),
+    // The current projection already started over once by itself, after a step that died (#942).
+    projectionRetried: v.optional(v.boolean()),
     evidenceBackfill: v.optional(v.boolean()),
     historyIndexing: v.optional(v.boolean()),
     projectionState: v.optional(projectionState),
