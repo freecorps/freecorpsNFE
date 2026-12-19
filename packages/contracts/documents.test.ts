@@ -4,9 +4,10 @@ import {
   projectNfeItem,
   projectCtePayload,
   projectDocumentPayload,
+  projectNfsePayload,
   documentModelOfKey,
 } from "./src/documents";
-import { ctePayload, nfeItem, nfePayload } from "./src/external";
+import { ctePayload, nfeItem, nfePayload, nfsePayload } from "./src/external";
 import { processCte } from "../fiscal-nfe/src/cte";
 import { cte, cteKey, event, processed, signedCte } from "../fiscal-nfe/tests/cteFixtures";
 import { processNfe } from "../fiscal-nfe/src/index";
@@ -194,6 +195,69 @@ it("projects a stored CT-e and its event through the public CT-e payload only (#
     "DOCUMENT_MODEL_INVALID",
   );
   expect([cteKey("57"), cteKey("67"), nfeKey].map(documentModelOfKey)).toEqual(["57", "67", "55"]);
+});
+
+/**
+ * The NFS-e projection is written without zod (#947): it must accept, refuse and return exactly
+ * what the public schema does, for the stored shape and each change to it.
+ */
+it("the NFS-e projection answers as its public schema, valid or not", () => {
+  const person = { kind: "CNPJ", document: "11222333000181", name: null, stateRegistration: null };
+  const stored = {
+    kind: "service-invoice",
+    key: "nfse:3509502:11222333000181:AB.1%_-:42",
+    number: "42",
+    municipality: "3509502",
+    municipalRegistration: null,
+    verificationCode: "",
+    issuedAt: "2026-09-12T10:00:00",
+    competence: "2026-09-01",
+    issuer: person,
+    recipient: { ...person, kind: "CPF", name: "Tomador", stateRegistration: "1" },
+    total: "1234.50",
+    serviceCode: "0107",
+    description: "x".repeat(7000),
+    values: [{ name: "ISS", value: "-0.10" }],
+  };
+  const odd = [undefined, null, "", "x", "1.", "1,50", " 1", "1\n", "1e3", 1, {}, [], [null]];
+  const places: ((value: unknown) => unknown)[] = [
+    ...["extra", ...Object.keys(stored)].map((key) => (value: unknown) => ({
+      ...stored,
+      [key]: value,
+    })),
+    ...["issuer", "recipient"].flatMap((side) =>
+      ["extra", ...Object.keys(person)].map((key) => (value: unknown) => ({
+        ...stored,
+        [side]: { ...person, [key]: value },
+      })),
+    ),
+    ...["extra", "name", "value"].map((key) => (value: unknown) => ({
+      ...stored,
+      values: [{ ...stored.values[0], [key]: value }],
+    })),
+  ];
+  const cases = [
+    stored,
+    { ...stored, recipient: null, values: [] },
+    { ...stored, key: `${stored.key.slice(0, 30)}${"9".repeat(120)}:1` },
+    { ...stored, key: `${stored.key}\n` },
+    ...places.flatMap((place) => odd.map(place)),
+    ...Object.keys(stored).map((gone) =>
+      Object.fromEntries(Object.entries(stored).filter(([key]) => key !== gone)),
+    ),
+  ];
+  let accepted = 0;
+  for (const value of cases) {
+    const expected = nfsePayload.safeParse(value);
+    if (expected.success) {
+      accepted++;
+      expect(projectNfsePayload(value)).toEqual(expected.data);
+    } else
+      expect(() => projectNfsePayload(value), JSON.stringify(value)).toThrow("DOCUMENT_INVALID");
+  }
+  expect(accepted).toBeGreaterThan(20);
+  expect(accepted).toBeLessThan(cases.length / 2);
+  expect(projectDocumentPayload(stored)).toEqual(nfsePayload.parse(stored));
 });
 
 describe("NF-e payment group (pag) in the public projection", () => {

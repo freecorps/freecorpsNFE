@@ -82,11 +82,12 @@ do app em `schema.ts`, `http.ts`, `crons.ts` e `migrations.ts`), e reprova:
   (prova: `platform/convex/moduleLayers.test.ts` › "nem internal.\* nem import
   da mesma altura sobem de domínio");
 - `lib/` importando um módulo do topo fora de `topForLib`, que tem
-  `environment`, `buildInfo`, `auth` e `schema` (prova:
+  `environment`, `buildInfo` e `schema` (prova:
   `platform/convex/moduleLayers.test.ts` › "lib/ só importa do topo os módulos
   combinados");
 - `*Rest.ts` referenciado fora de `http.ts`, salvo a action Node das leituras
-  REST de documentos (`documentContentNode.ts`) e uma prova local (prova:
+  REST de documentos (`documentContentNode.ts`), a metade HTTP da importação
+  (`importRoutes.ts`, abaixo) e uma prova local (prova:
   `platform/convex/moduleLayers.test.ts` › "só http.ts referencia os módulos
   \*Rest");
 - `lib/*Schema.ts`, `*Values.ts` e `*Rules.ts` importando `_generated/server`
@@ -99,6 +100,25 @@ uma com o motivo; uma exceção que some do código também reprova, no mesmo
 teste das arestas. Imports só de tipo não contam, como na regra de lint que
 proíbe ciclo de imports de valor entre módulos (prova:
 [`import/no-cycle`](../desenvolvimento/lint.md#ciclo-de-imports-no-backend)).
+
+### O que uma transação importa é custo fixo dela
+
+O Convex avalia de novo os imports do arquivo a cada query ou mutation. Um import
+de valor de `auth.ts` ou de `@freecorps/contracts/external` acrescenta o Better
+Auth ou o zod a todas as funções do arquivo: no Convex local, isso era mais da
+metade do tempo das transações curtas da importação
+([evidência da #947](../v1.0/evidence/947/README.md)). Por isso:
+
+- tipo vem por `import type`, inclusive em `typeof`: com `verbatimModuleSyntax`,
+  o import sem `type` fica no pacote mesmo sem uso em execução;
+- constante do contrato vem de `@freecorps/contracts/errors` ou `/labels`, que
+  não dependem do zod;
+- a rota HTTP que valida com o contrato fica fora do arquivo das mutations, como
+  `importRoutes.ts`. As rotas dos outros domínios ainda dividem o arquivo.
+
+O caminho da importação é verificado (prova:
+`platform/convex/moduleLayers.test.ts` › "as transações da importação não
+carregam zod nem Better Auth"); nos demais é convenção, sem verificação.
 
 ## Pacotes e grafo de dependências
 

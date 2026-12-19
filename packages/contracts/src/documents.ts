@@ -2,7 +2,7 @@ import { decimal } from "@freecorps/fiscal-core";
 
 export const documentContractVersion = "documents/1" as const;
 import type { z } from "zod";
-import {
+import type {
   documentSummary,
   documentVersion,
   fiscalSituation,
@@ -17,6 +17,7 @@ import {
 } from "./external.js";
 import { nfePaymentMeansLabels, nfePaymentTypeLabels } from "./labels.js";
 export {
+  documentModels,
   fiscalStatuses,
   nfePaymentMeansLabels,
   nfePaymentMeansLabelsSource,
@@ -24,7 +25,6 @@ export {
   nfePaymentTypeLabelsSource,
   type FiscalStatus,
 } from "./labels.js";
-export const documentModels = documentModel.options;
 export type DocumentModel = z.infer<typeof documentModel>;
 /**
  * The model a stored key belongs to: the NFS-e key is prefixed, an access key carries the model
@@ -517,12 +517,78 @@ export function projectCtePayload(value: unknown) {
           },
   };
 }
+/** An object with exactly `keys`, as the strict schemas of `external.ts` accept it. */
+function strict(value: unknown, keys: readonly string[]) {
+  const input = object(value);
+  if (Object.keys(input).some((key) => !keys.includes(key))) throw new Error("DOCUMENT_INVALID");
+  return input;
+}
+function matching(value: unknown, pattern: RegExp, maximum = Infinity) {
+  const declared = text(value, maximum);
+  if (!pattern.test(declared)) throw new Error("DOCUMENT_INVALID");
+  return declared;
+}
+const decimalText = /^-?\d+(?:\.\d+)?$/;
+/**
+ * A stored NFS-e: what `nfsePayload` of `external.ts` accepts, without zod, since the import
+ * writes its card inside a mutation (#947). `documents.test.ts` compares the two.
+ */
+export function projectNfsePayload(value: unknown): PublicNfsePayload {
+  const doc = strict(value, [
+    "kind",
+    "key",
+    "number",
+    "municipality",
+    "municipalRegistration",
+    "verificationCode",
+    "issuedAt",
+    "competence",
+    "issuer",
+    "recipient",
+    "total",
+    "serviceCode",
+    "description",
+    "values",
+  ]);
+  const long = (field: unknown) => text(field, Infinity);
+  const longOrNull = (field: unknown) => (field === null ? null : long(field));
+  const person = (field: unknown) => {
+    const input = strict(field, ["kind", "document", "name", "stateRegistration"]);
+    return {
+      kind: choice(input.kind, ["CPF", "CNPJ"]),
+      document: long(input.document),
+      name: longOrNull(input.name),
+      stateRegistration: longOrNull(input.stateRegistration),
+    };
+  };
+  if (!Array.isArray(doc.values)) throw new Error("DOCUMENT_INVALID");
+  return {
+    kind: choice(doc.kind, ["service-invoice"]),
+    key: matching(doc.key, /^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$/, 128),
+    number: long(doc.number),
+    municipality: long(doc.municipality),
+    municipalRegistration: longOrNull(doc.municipalRegistration),
+    verificationCode: long(doc.verificationCode),
+    issuedAt: long(doc.issuedAt),
+    competence: long(doc.competence),
+    issuer: person(doc.issuer),
+    recipient: doc.recipient === null ? null : person(doc.recipient),
+    total: matching(doc.total, decimalText),
+    serviceCode: long(doc.serviceCode),
+    description: long(doc.description),
+    values: doc.values.map((entry: unknown) => {
+      const input = strict(entry, ["name", "value"]);
+      return { name: long(input.name), value: matching(input.value, decimalText) };
+    }),
+  };
+}
 export function projectDocumentPayload(value: unknown) {
   const kind = object(value).kind;
-  if (kind === "service-invoice") return nfsePayload.parse(value);
+  if (kind === "service-invoice") return projectNfsePayload(value);
   if (kind === "transport" || kind === "transport-event") return projectCtePayload(value);
   return projectNfePayload(value);
 }
+export type PublicNfsePayload = z.infer<typeof nfsePayload>;
 export type PublicCtePayload = z.infer<typeof ctePayload>;
 export type PublicNfePayload = z.infer<typeof nfePayload>;
 export type PublicNfeItem = z.infer<typeof nfeItem>;

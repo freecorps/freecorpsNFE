@@ -69,6 +69,7 @@ import type * as http from "../http.js";
 import type * as importHistory from "../importHistory.js";
 import type * as importProcessing from "../importProcessing.js";
 import type * as importRest from "../importRest.js";
+import type * as importRoutes from "../importRoutes.js";
 import type * as importUpload from "../importUpload.js";
 import type * as importWorker from "../importWorker.js";
 import type * as imports from "../imports.js";
@@ -399,6 +400,7 @@ declare const fullApi: ApiFromModules<{
   importHistory: typeof importHistory;
   importProcessing: typeof importProcessing;
   importRest: typeof importRest;
+  importRoutes: typeof importRoutes;
   importUpload: typeof importUpload;
   importWorker: typeof importWorker;
   imports: typeof imports;

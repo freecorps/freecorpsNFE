@@ -1956,7 +1956,7 @@ ordem até a primeira nota real no site (ADR 0013).
 
 Na API REST, campos do pedido respondem `400`; estado da empresa, do perfil, da
 nota ou da numeração, `409`; liberação de produção, `403`. O status de cada código
-está em `publicErrorStatus` (`packages/contracts/src/external.ts`), e
+está em `publicErrorStatus` (`packages/contracts/src/errors.ts`), e
 `error.field` acompanha os erros de campo.
 
 | Código                                           | Quando                                                                                                                                                                                                                                                                                                                                                                                                                                       |
