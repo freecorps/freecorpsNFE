@@ -52,8 +52,13 @@ difere da referência nunca retira a cópia. O escritor tenta três vezes; depoi
 da última, o log registra `document content of <versão> failed 3 tries; stays
 inline`.
 
-Dois casos não têm nova tentativa automática:
+Três casos não têm nova tentativa automática:
 
+- uma versão de nota grande, a partir de algum ponto entre 350 e 400 itens,
+  gravada antes da correção da #940: a limpeza passava dos 16 MiB de leitura
+  por transação, as três tentativas falhavam e o log registrava `failed 3
+  tries`. Com a correção publicada, o reparo abaixo funciona nelas como nas
+  outras;
 - um escritor que morre entre o vínculo e a verificação (limite de tempo,
   reinício ou publicação), porque nada o reagenda;
 - uma versão de organização sob custódia do arquivo econômico (ADR 0009): o

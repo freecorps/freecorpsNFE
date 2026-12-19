@@ -765,6 +765,20 @@ export async function releaseStoredFile(
   await ctx.db.delete("capacityFiles", row._id);
 }
 
+const recordKey = (table: string, id: string) => `${table}:${id}`;
+/** The row that counts a record's bytes. */
+const databaseRecord = (
+  ctx: QueryCtx,
+  organizationId: Id<"organizations">,
+  table: string,
+  id: string,
+) =>
+  ctx.db
+    .query("capacityRecords")
+    .withIndex("by_organizationId_and_key", (q) =>
+      q.eq("organizationId", organizationId).eq("key", recordKey(table, id)),
+    )
+    .unique();
 /** Logical Convex document bytes, including system fields. Excludes indexes, replicas and component storage. */
 export async function trackDatabaseRecord(
   ctx: MutationCtx,
@@ -776,13 +790,7 @@ export async function trackDatabaseRecord(
   restoringInventory = false,
 ) {
   await assertCapacityWritable(ctx, organizationId, restoringInventory);
-  const key = `${table}:${id}`;
-  const prior = await ctx.db
-    .query("capacityRecords")
-    .withIndex("by_organizationId_and_key", (q) =>
-      q.eq("organizationId", organizationId).eq("key", key),
-    )
-    .unique();
+  const prior = await databaseRecord(ctx, organizationId, table, id);
   const size = getDocumentSize(
     Object.fromEntries(
       Object.entries(record).filter((entry): entry is [string, Value] => entry[1] !== undefined),
@@ -793,7 +801,7 @@ export async function trackDatabaseRecord(
   if (enforce && delta > 0) await checkCapacity(ctx, organizationId, "databaseBytes", delta, true);
   await changeTotal(ctx, organizationId, "databaseBytes", "stock", delta, 0);
   if (prior) await ctx.db.patch("capacityRecords", prior._id, { size });
-  else await ctx.db.insert("capacityRecords", { organizationId, key, size });
+  else await ctx.db.insert("capacityRecords", { organizationId, key: recordKey(table, id), size });
 }
 export async function releaseDatabaseRecord(
   ctx: MutationCtx,
@@ -801,12 +809,7 @@ export async function releaseDatabaseRecord(
   table: string,
   id: string,
 ) {
-  const row = await ctx.db
-    .query("capacityRecords")
-    .withIndex("by_organizationId_and_key", (q) =>
-      q.eq("organizationId", organizationId).eq("key", `${table}:${id}`),
-    )
-    .unique();
+  const row = await databaseRecord(ctx, organizationId, table, id);
   if (!row) return;
   await changeTotal(ctx, organizationId, "databaseBytes", "stock", -row.size, 0);
   await ctx.db.delete("capacityRecords", row._id);
@@ -962,4 +965,27 @@ export async function deleteFiscal<T extends FiscalTable>(ctx: MutationCtx, tabl
   await releaseDatabaseRecord(ctx, await fiscalOwner(ctx, record), table, id);
   await countRowWrite(ctx, table, record, null);
   await ctx.db.delete(table, id);
+}
+/**
+ * `deleteFiscal` for item rows of one version, at a cost per item that does not depend on the
+ * version. An item has no organization of its own, so `deleteFiscal` reads the whole version, with
+ * its inline content, once per item: from 400 items on, that alone passed the 16 MiB a transaction
+ * may read (#940). Here the owner is found once and the total moves once, by the sum released.
+ */
+export async function deleteVersionItems(
+  ctx: MutationCtx,
+  version: Doc<"documentVersions">,
+  itemIds: readonly Id<"documentItems">[],
+) {
+  const organizationId = await fiscalOwner(ctx, version);
+  let released = 0;
+  for (const id of itemIds) {
+    const row = await databaseRecord(ctx, organizationId, "documentItems", id);
+    if (row) {
+      released += row.size;
+      await ctx.db.delete("capacityRecords", row._id);
+    }
+    await ctx.db.delete("documentItems", id);
+  }
+  await changeTotal(ctx, organizationId, "databaseBytes", "stock", -released, 0);
 }

@@ -148,6 +148,42 @@ describe("B8, the inline copy leaves", () => {
     expect(after.filter((row) => row.result === undefined)).toHaveLength(1);
     expect(await fiscalBytes(f.t)).toBeLessThan(before);
   });
+
+  it("reads a fixed number of copies of the content, whatever the items, and counts what left", async () => {
+    // With one read of the version per item, a note of 400 items passed the 16 MiB a transaction
+    // may read (#940).
+    const f = await importAll([nfeWithItems(40).full], { contentBlobs: true });
+    const { inlineBytes, bytesRead, counted, held, itemRecords } = await f.t.run(async (ctx) => {
+      const version = (await ctx.db.query("documentVersions").collect()).find(
+        (row) => row.contentVerifiedAt,
+      )!;
+      const size = (row: object) => getDocumentSize(row as Parameters<typeof getDocumentSize>[0]);
+      const items = await ctx.db.query("documentItems").collect();
+      expect(items).toHaveLength(40);
+      const used = async () => (await ctx.meta.getTransactionMetrics()).bytesRead.used;
+      const start = await used();
+      expect(await clearInlineContent(ctx, version)).toBe("cleared");
+      const bytesRead = (await used()) - start;
+      const records = await ctx.db.query("capacityRecords").collect();
+      let held = 0;
+      for (const { key } of records) {
+        const [table, id] = key.split(":") as ["documentVersions", Id<"documentVersions">];
+        held += size((await ctx.db.get(table, id))!);
+      }
+      return {
+        inlineBytes: size(version) + items.reduce((sum, row) => sum + size(row), 0),
+        bytesRead,
+        counted: (await ctx.db.query("capacityTotals").collect())
+          .filter((row) => row.metric === "databaseBytes")
+          .reduce((sum, row) => sum + row.committed, 0),
+        held,
+        itemRecords: records.filter((row) => row.key.startsWith("documentItems:")).length,
+      };
+    });
+    expect(bytesRead).toBeLessThan(5 * inlineBytes);
+    expect(itemRecords).toBe(0);
+    expect(counted).toBe(held);
+  });
 });
 
 describe("PROCESSING_CHANGED after the cleanup", () => {

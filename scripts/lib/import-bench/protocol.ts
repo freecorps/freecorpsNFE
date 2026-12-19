@@ -9,9 +9,9 @@ export const LOADS = [
   /** O lote cheio: a carga principal. */
   { id: "20x20", files: 20, items: 20, rounds: 10 },
   /**
-   * Uma nota grande, onde o XML mais pesa. São 300 itens, e não os 990 do leiaute: numa nota de
-   * 500, `importProcessing.verifiedContent` já passa do limite de leitura do Convex, e o gravador
-   * do conteúdo tenta de novo por cima das rodadas seguintes.
+   * Uma nota grande, onde o XML mais pesa. São 300 itens, e não os 990 do leiaute: quando o
+   * protocolo foi fixado, uma nota de 500 passava do limite de leitura do Convex em
+   * `importProcessing.verifiedContent` (#940). Mudar a carga invalidaria as bases já medidas.
    */
   { id: "1x300", files: 1, items: 300, rounds: 10 },
 ] as const;

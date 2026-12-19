@@ -102,11 +102,16 @@ não reconhecer um ganho real perto de 10%.
 
 Na nota de 400 itens ou mais, `importProcessing.verifiedContent` estoura os
 16 MiB de leitura por função do Convex (passou com 350, falhou com 400, 450, 500
-e 990). Pela leitura do código, `clearInlineContent` apaga os itens um a um e, para
-achar o dono de cada um, `fiscalOwner` relê a versão inteira, que ainda carrega o
-conteúdo inline. A importação conclui e nada se perde, mas a cópia inline não
-é removida, e o gravador falha nas 3 tentativas. Já existia e não foi corrigido
-aqui. É por isso que a carga grande tem 300 itens, e não os 990 do leiaute.
+e 990). `clearInlineContent` apagava os itens um a um e, para achar o dono de cada
+um, `fiscalOwner` relia a versão inteira, que ainda carrega o conteúdo inline. A
+importação concluía e nada se perdia, mas a cópia inline não era removida, e o
+gravador falhava nas 3 tentativas. É por isso que a carga grande tem 300 itens, e
+não os 990 do leiaute.
+
+Corrigido depois desta medição, na #940: o dono é lido uma vez por versão, e a nota
+de 990 itens termina verificada e sem a cópia, com 3,4 MiB lidos no Convex local. As
+versões que ficaram presas antes disso são reparadas pelo
+[procedimento](../../../operacao/compactacao-documentos.md#encontrar-e-reparar).
 
 ## O que a medição não cobre
 

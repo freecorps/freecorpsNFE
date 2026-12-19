@@ -137,7 +137,11 @@ export async function writtenEvidence(ctx: QueryCtx, version: Doc<"documentVersi
 }
 
 type ContentRead =
-  | { content: DocumentContent; evidence: Doc<"documentFiscalEvidence"> | null }
+  | {
+      content: DocumentContent;
+      itemIds: Id<"documentItems">[];
+      evidence: Doc<"documentFiscalEvidence"> | null;
+    }
   | { skip: "TOO_LARGE" | "ITEM_POSITIONS" | "INLINE_GONE" };
 
 const utf8 = (text: string) => new TextEncoder().encode(text).length;
@@ -153,7 +157,8 @@ async function readContent(ctx: QueryCtx, version: Doc<"documentVersions">): Pro
   if (version.result === undefined) return { skip: "INLINE_GONE" };
   const result = version.result;
   let size = utf8(result) + utf8(version.fiscalEvidence ?? "");
-  const items: string[] = [];
+  const items: string[] = [],
+    itemIds: Id<"documentItems">[] = [];
   for await (const item of ctx.db
     .query("documentItems")
     .withIndex("by_versionId_and_position", (q) => q.eq("versionId", version._id))) {
@@ -161,6 +166,7 @@ async function readContent(ctx: QueryCtx, version: Doc<"documentVersions">): Pro
     size += utf8(item.data);
     if (size > MAX_DOCUMENT_CONTENT_BYTES) return { skip: "TOO_LARGE" };
     items.push(item.data);
+    itemIds.push(item._id);
   }
   if (items.length !== version.itemCount) return { skip: "ITEM_POSITIONS" };
   const evidence = await writtenEvidence(ctx, version);
@@ -173,6 +179,7 @@ async function readContent(ctx: QueryCtx, version: Doc<"documentVersions">): Pro
       items,
       ...(evidence?.snapshot !== undefined ? { snapshot: evidence.snapshot } : {}),
     },
+    itemIds,
     evidence,
   };
 }
@@ -180,11 +187,14 @@ async function readContent(ctx: QueryCtx, version: Doc<"documentVersions">): Pro
 /**
  * The identity of a version's inline content, as the writer would encode it now: the same reading
  * as `storeContent`, so the cleanup (B8) compares a blob and its inline source exactly. `null`
- * when the inline copy cannot be encoded (over the cap or with item gaps).
+ * when the inline copy cannot be encoded (over the cap or with item gaps). `itemIds` are all of the
+ * version's item rows, so the cleanup deletes them without reading the items a second time.
  */
 export async function inlineContentRef(ctx: QueryCtx, version: Doc<"documentVersions">) {
   const read = await readContent(ctx, version);
-  return "skip" in read ? null : documentContentRef(read.content).catch(() => null);
+  if ("skip" in read) return null;
+  const ref = await documentContentRef(read.content).catch(() => null);
+  return ref && { ...ref, itemIds: read.itemIds };
 }
 
 /**

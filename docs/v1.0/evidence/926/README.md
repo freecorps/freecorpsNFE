@@ -48,8 +48,8 @@ medidas por carga, sem falha nas cargas comuns. `processNfe` recebeu marcas de t
 etapas, impressas no log da action, e uma cópia do harness da #924 as leu. Nada disso foi
 versionado, e o protocolo não mudou.
 
-- A `1x990` rodou separada e aceitou o erro já conhecido de `verifiedContent`
-  ([#924](../924/README.md#defeito-encontrado)), que ocorre na gravação do conteúdo. As novas
+- A `1x990` rodou separada e aceitou o erro então conhecido de `verifiedContent`
+  ([#924](../924/README.md#defeito-encontrado), corrigido na #940), que ocorria na gravação do conteúdo. As novas
   tentativas dele podem cair dentro do lote e alongá-lo.
 - A máquina estava mais lenta que na #924: o p50 do lote ficou de 10% a 27% acima. Estes tempos
   servem para a proporção entre as etapas e o lote, não para comparar revisões.
