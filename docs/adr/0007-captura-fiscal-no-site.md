@@ -571,8 +571,8 @@ evento.
 **Rejeição definitiva, decidida em 19/12/2026.** Depois que o fisco rejeita o
 evento, a mesma nota não aceita novo pedido.
 
-**Precisões da implementação (#590), à espera do aval do dono.** O código segue
-estas leituras da emenda:
+**Precisões da implementação (#590), aceitas pelo dono em 19/12/2026.** O código
+segue estas leituras da emenda:
 
 - **Rejeição depois de um envio incerto mantém a incerteza.** "Outra rejeição
   encerra com o código" vale para o pedido; o desfecho da nota só é rejeitado
