@@ -132,7 +132,7 @@ export function awarenessStatus(m: Manifestation, now: number): AwarenessStatus 
       return {
         tone: "warning",
         label: "Conferindo o resultado",
-        text: `O evento pode ter sido registrado, mas ainda não há resposta legível do fisco. O mesmo evento é enviado de novo ${when(operation.nextAttemptAt)}: se o anterior não chegou, este registra a ciência; nunca uma segunda.`,
+        text: `O evento pode ter sido registrado, mas ainda não há resposta legível do fisco. O mesmo evento é enviado de novo ${when(operation.nextAttemptAt)}. Se o anterior não chegou, o fisco pode registrar a ciência agora; nunca uma segunda.`,
       };
     return operation.nextAttemptAt > now
       ? {
@@ -150,7 +150,7 @@ export function awarenessStatus(m: Manifestation, now: number): AwarenessStatus 
     return {
       tone: "warning",
       label: "Resultado incerto",
-      text: "O envio pode ter chegado ao fisco, mas não há resposta que diga se a ciência foi registrada. Conferir o resultado envia o mesmo evento de novo: se o anterior não chegou, este registra a ciência; nunca uma segunda.",
+      text: "O envio pode ter chegado ao fisco, mas não há resposta que diga se a ciência foi registrada. Conferir o resultado pode enviar o mesmo evento de novo. Se o anterior não chegou, o fisco pode registrar a ciência agora; nunca uma segunda.",
     };
   return {
     tone: "warning",
@@ -221,13 +221,12 @@ function Panel({ org, scope, documentId, issuer }: Props) {
     );
   };
   async function run(kind: "check" | "xml") {
-    const trigger = document.activeElement;
     setBusy(kind);
     setFailure(null);
     try {
       await (kind === "check" ? check : fetchXml)(args);
       // The button leaves with the new state; the title keeps the place.
-      if (focusLost() || document.activeElement === trigger) title.current?.focus();
+      if (focusLost()) title.current?.focus();
     } catch (error) {
       setFailure({ message: explain(error) });
     }
@@ -310,6 +309,11 @@ function Panel({ org, scope, documentId, issuer }: Props) {
         {m ? <Xml state={view.xml} /> : null}
         {scope.environment === "sandbox" ? (
           <p className="ui-help">Simulação local: nada é enviado ao fisco.</p>
+        ) : null}
+        {m?.checkAt != null && !view.available ? (
+          <Callout tone="info">
+            <p>O envio está desligado agora, e o resultado não pode ser conferido pelo painel.</p>
+          </Callout>
         ) : null}
         {open && view.refusal ? (
           <Callout tone="info">

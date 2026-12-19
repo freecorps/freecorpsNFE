@@ -168,6 +168,7 @@ describe("Ciência da Operação na página da nota (#590)", () => {
     const manifestation = asked({ outcome: { state: "uncertain", code: null }, checkAt: 0 });
     show(view({ available: false, refusal: "MANIFESTATION_DISABLED", manifestation }));
     expect(screen.getByText("Resultado incerto")).toBeDefined();
+    expect(screen.getByText(/O envio está desligado agora/)).toBeDefined();
     expect(screen.queryAllByRole("button")).toEqual([]);
   });
 

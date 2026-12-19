@@ -106,13 +106,13 @@ O evento é real, fica visível ao emitente e não pode ser desfeito. A ciência
 
 O painel mostra o que o fisco respondeu, e o resultado de um pedido continua na página da nota mesmo com o envio desligado:
 
-| Situação               | O que significa                                                                                                                                                          |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Ciência registrada     | O fisco registrou o evento, com o protocolo; a busca do XML completo pela chave sai sozinha numa captura do painel                                                       |
-| Ciência já registrada  | O fisco informou que a ciência desta nota já estava registrada                                                                                                           |
-| Resultado incerto      | O envio pode ter chegado e não há resposta legível; <Ui>Conferir resultado</Ui> envia o mesmo evento, que registra a ciência se o anterior não chegou, nunca uma segunda |
-| Ciência não registrada | Nada foi registrado, e dá para pedir de novo                                                                                                                             |
-| Ciência rejeitada      | O fisco rejeitou o evento; a nota não aceita novo pedido pelo painel                                                                                                     |
+| Situação               | O que significa                                                                                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Ciência registrada     | O fisco registrou o evento, com o protocolo; numa captura do painel, a plataforma tenta buscar o XML completo pela chave; se a busca não abrir ou não trouxer o XML, a nota oferece <Ui>Buscar XML completo</Ui>                     |
+| Ciência já registrada  | O fisco informou que a ciência desta nota já estava registrada                                                                                                                                                                       |
+| Resultado incerto      | O envio pode ter chegado e não há resposta legível; <Ui>Conferir resultado</Ui>, com o envio ligado, pode enviar o mesmo evento de novo. Se o anterior não chegou, o fisco pode registrar a ciência nesse momento, nunca uma segunda |
+| Ciência não registrada | Nada foi registrado. A nota mostra o motivo e, quando ele permite, <Ui>Pedir de novo</Ui>                                                                                                                                            |
+| Ciência rejeitada      | O fisco rejeitou o evento; a nota não aceita novo pedido pelo painel                                                                                                                                                                 |
 
 ## Recuperar uma NF-e pela chave [#chave]
 
