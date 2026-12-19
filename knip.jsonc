@@ -32,6 +32,8 @@
         // Copiados por prove-xml-package.mjs e prove-distribution.mjs para um consumidor
         // limpo e executados lá, nunca importados.
         "scripts/lib/*-consumer.mjs",
+        // Processo filho que bench:import executa no Node pelo caminho.
+        "scripts/lib/import-bench/stages.mjs",
         // Fixtures que ci.fileIsolation.test.ts executa num Vitest próprio e que
         // ci.testProjects.test.ts lê pelo caminho.
         "tests/fixtures/file-isolation/**",
