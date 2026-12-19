@@ -26,7 +26,8 @@ export function profileByOwner(text: string): Record<string, number> {
     const frame = frames.get(id)!,
       micros = profile.timeDeltas[i]!;
     if (frame.functionName === "(idle)") continue;
-    time.set(owner(frame), (time.get(owner(frame)) ?? 0) + micros);
+    const name = owner(frame);
+    time.set(name, (time.get(name) ?? 0) + micros);
     total += micros;
   }
   return Object.fromEntries(
