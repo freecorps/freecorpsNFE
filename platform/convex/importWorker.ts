@@ -133,6 +133,7 @@ export const execute = internalAction({
       outputHash: createHash("sha256")
         .update(JSON.stringify({ result, items: itemData }))
         .digest("hex"),
+      publicHash: publicHashOf(result, itemData, input.processorVersion),
       itemCount: itemData.length,
     });
     if (!staged) return { kind: "definitive" as const, code: "ACCESS_REVOKED" };
@@ -166,6 +167,17 @@ export const execute = internalAction({
 });
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
+/**
+ * Identifies the public result of a version, to tell whether a reprocessing changed it (#943):
+ * everything REST answers from the content (`result` whole, in imports and their history, and the
+ * items) and the processor version. Only `signature.evaluatedAt` stays out, since it is when the
+ * evaluation ran and moves on its own; what the date decides, `checks.certificateTime`, stays in.
+ */
+function publicHashOf(result: string, items: string[], processorVersion: string) {
+  const { signature, ...rest } = JSON.parse(result) as { signature: { evaluatedAt: unknown } };
+  const { evaluatedAt: _evaluatedAt, ...evidence } = signature;
+  return sha256(JSON.stringify({ processorVersion, result: rest, signature: evidence, items }));
+}
 /**
  * A CT-e 57, CT-e OS 67 or one of their events (#560), staged like an NF-e without items. The
  * stored document keeps the parser's fields; an event is stored as `transport-event`, its own
@@ -241,6 +253,7 @@ async function importCte(
         }
       : {}),
     outputHash: sha256(JSON.stringify({ result, items: [] })),
+    publicHash: publicHashOf(result, [], input.processorVersion),
     itemCount: 0,
   });
   if (!staged) return { kind: "definitive" as const, code: "ACCESS_REVOKED" };

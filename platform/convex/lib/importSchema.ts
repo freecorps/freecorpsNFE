@@ -201,6 +201,9 @@ export const importTables = {
     result: v.optional(v.string()),
     // Older complete versions stay readable; staging without a hash cannot resume.
     outputHash: v.optional(v.string()),
+    // What the publication compares to send `document.updated` (`importWorker.publicHashOf`).
+    // Absent on versions staged before #943: the next publication over one always notifies.
+    publicHash: v.optional(v.string()),
     fiscalEvidence: v.optional(v.string()),
     // B8: the SHA-256 of `fiscalEvidence` when the cleanup removed it, so `PROCESSING_CHANGED`
     // still compares a repeated stage with it (`importProcessing.stage`).
