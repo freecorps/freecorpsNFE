@@ -170,10 +170,16 @@ describe("Ciência da Operação na página da nota (#590)", () => {
     expect(screen.getByText("Resultado incerto")).toBeDefined();
     expect(screen.getByText(/O envio está desligado agora/)).toBeDefined();
     expect(screen.queryAllByRole("button")).toEqual([]);
+    // Also with the check still in the queue: nothing else will be sent.
+    const queued = { ...manifestation, operation: working(), checkAt: null };
+    expect(awarenessStatus(queued, NOW, false).text).not.toContain("enviado de novo");
+    expect(awarenessStatus(asked({ operation: working() }), NOW, false).label).toBe(
+      "Envio desligado",
+    );
   });
 
   it("só diz registrada com a resposta do fisco", () => {
-    const label = (m: ReturnType<typeof asked>) => awarenessStatus(m, NOW).label;
+    const label = (m: ReturnType<typeof asked>) => awarenessStatus(m, NOW, true).label;
     expect(label(asked({ operation: working({ nextAttemptAt: 0 }) }))).toBe("Enviando");
     expect(label(asked({ operation: working() }))).toBe("Aguardando o fisco");
     expect(

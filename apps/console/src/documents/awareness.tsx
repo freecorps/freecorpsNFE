@@ -102,8 +102,15 @@ const rejections: Readonly<Record<string, string>> = {
 const DUTY =
   "Com a ciência, a empresa fica obrigada a registrar uma manifestação conclusiva (Confirmação, Desconhecimento ou Operação não Realizada), em regra em até 90 dias da autorização da nota. O painel não a envia nem sabe se ela já foi feita.";
 export type AwarenessStatus = { tone: Tone; label: string; text: string };
-/** The server's outcome in the screen's words. `now` only words the times. */
-export function awarenessStatus(m: Manifestation, now: number): AwarenessStatus {
+/**
+ * The server's outcome in the screen's words. `now` only words the times; with the sending switched
+ * off (`available`), an operation in the queue will send nothing.
+ */
+export function awarenessStatus(
+  m: Manifestation,
+  now: number,
+  available: boolean,
+): AwarenessStatus {
   const { outcome, operation } = m;
   switch (outcome.state) {
     case "registered":
@@ -128,6 +135,18 @@ export function awarenessStatus(m: Manifestation, now: number): AwarenessStatus 
   const when = (time: number) =>
     time > now ? `a partir de ${formatShortDateTime(time, now)}` : "em instantes";
   if (operation?.live) {
+    if (!available)
+      return outcome.state === "uncertain"
+        ? {
+            tone: "warning",
+            label: "Resultado incerto",
+            text: "O evento pode ter sido registrado, mas ainda não há resposta legível do fisco. O envio está desligado agora, e o resultado não pode ser conferido pelo painel.",
+          }
+        : {
+            tone: "warning",
+            label: "Envio desligado",
+            text: "O envio foi desligado com este pedido em andamento. Nenhum envio novo começa. Se uma chamada já tinha começado, o resultado dela aparece aqui.",
+          };
     if (outcome.state === "uncertain")
       return {
         tone: "warning",
@@ -247,7 +266,7 @@ function Panel({ org, scope, documentId, issuer }: Props) {
       return "O pedido não foi aceito.";
     }
   }
-  const status = m ? awarenessStatus(m, now) : null;
+  const status = m ? awarenessStatus(m, now, view.available) : null;
   const protocol = m?.outcome.state === "registered" ? m.outcome : null;
   // Past or unknown, the deadline does not change: asking again would only stop the same way.
   const expired = ["MANIFESTATION_DEADLINE_PASSED", "MANIFESTATION_DEADLINE_UNKNOWN"].includes(
