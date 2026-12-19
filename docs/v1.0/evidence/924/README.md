@@ -1,8 +1,9 @@
 # Tempo da importação de NF-e até a conclusão (#924)
 
 Referência das etapas #925 a #927 do mapa #922. Em notas comuns o custo
-dominante são as transações do Convex, não o motor fiscal: reler e processar o
-XML leva 51 ms dos 1.344 ms entre confirmar um arquivo e a nota ficar publicada.
+dominante são as transações do Convex, não o motor fiscal: num lote de 20 notas
+de 20 itens, reler e processar o XML leva 51 ms dos 1.344 ms entre confirmar um
+arquivo e a nota ficar publicada.
 
 Medido em 18/12/2026 na revisão `333b7a67` da branch, que tem o mesmo backend e
 o mesmo `packages/fiscal-nfe` de `2dea1aea`. Duas execuções completas e seguidas
@@ -61,8 +62,9 @@ Notas inéditas, as duas execuções juntas, em ms:
 | `20x20` |   16.271 |             1.344 / 2.250 |         1,23 |                          51 |                     3,8% |
 | `1x300` |    2.654 |             1.995 / 4.982 |         0,29 |                         377 |                    18,9% |
 
-- **Onde o tempo vai.** As transações do Convex somam 69%, 76% e 51% da
-  operação nas três cargas; reler e processar o XML, 10%, 5% e 15%. Na nota de
+- **Onde o tempo vai.** Dentro da operação, que exclui a confirmação e a fila
+  contadas na tabela, as transações do Convex somam 69%, 76% e 51% do tempo nas
+  três cargas; reler e processar o XML, 10%, 5% e 15%. Na nota de
   300 itens, só gravar os itens leva cerca de 700 ms.
 - **CPU.** Na `20x20`, o backend do Convex gasta 3.248 ms por documento e o
   executor Node, onde o motor roda, 46 ms. O número do backend inclui os laços

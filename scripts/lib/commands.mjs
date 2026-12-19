@@ -146,7 +146,7 @@ export const commands = {
     "Prova o runtime NF-e: local (worktree) ou hosted",
   ],
   "bench:import": [
-    "pacotes",
+    "plataforma",
     "worktree",
     "Mede a importação de NF-e até a conclusão no Convex local, com notas sintéticas, e julga candidatas com --compare; pare o dev antes (docs/v1.0/evidence/924/README.md)",
   ],
