@@ -260,6 +260,9 @@ function Panel({ org, scope, documentId, issuer, receivedAt }: Props) {
   const text = archivedManifestTerms[view.terms.version];
   async function confirm() {
     setDialogError(null);
+    // The terms may have been open past the deadline: nothing is accepted for a request that stops.
+    if (deadline === null || Date.now() >= deadline)
+      return messageOf("MANIFESTATION_DEADLINE_PASSED");
     try {
       if (!accepted) await accept({ ...args, terms: view!.terms.version });
       await request(args);
@@ -275,16 +278,25 @@ function Panel({ org, scope, documentId, issuer, receivedAt }: Props) {
   const protocol = m?.outcome.state === "registered" ? m.outcome : null;
   // Past or unknown, the deadline does not change: asking would only stop the same way. The worker
   // decides, from the original; here the summary's date spares a request that could not leave.
-  const stopped = ["MANIFESTATION_DEADLINE_PASSED", "MANIFESTATION_DEADLINE_UNKNOWN"].includes(
-    m?.operation?.code ?? "",
+  const stopped = ["MANIFESTATION_DEADLINE_PASSED", "MANIFESTATION_DEADLINE_UNKNOWN"].find(
+    (code) => code === m?.operation?.code,
   );
   const due =
-    deadline === null
+    stopped ??
+    (deadline === null
       ? "MANIFESTATION_DEADLINE_UNKNOWN"
       : pastDeadline
         ? "MANIFESTATION_DEADLINE_PASSED"
-        : null;
-  const expired = stopped || due !== null;
+        : null);
+  const expired = due !== null;
+  // Said once: the status of the last request may already give it. A refusal may pass and the
+  // deadline does not, so both show; without a summary on screen, the refusal alone explains.
+  const dueText =
+    due &&
+    (!view.refusal || due === "MANIFESTATION_DEADLINE_PASSED") &&
+    !status?.text.includes(messageOf(due))
+      ? messageOf(due)
+      : null;
   const canAsk =
     !expired && view.canManage && view.available && !view.refusal && (!m || m.retryAt !== null);
   const early = waits !== null && waits > now;
@@ -353,9 +365,9 @@ function Panel({ org, scope, documentId, issuer, receivedAt }: Props) {
             <p>{messageOf(view.refusal)}</p>
           </Callout>
         ) : null}
-        {open && !view.refusal && due && !stopped ? (
+        {open && dueText ? (
           <Callout tone="info">
-            <p>{messageOf(due)}</p>
+            <p>{dueText}</p>
           </Callout>
         ) : null}
         {!view.canManage && open && !view.refusal && !expired ? (
@@ -410,7 +422,7 @@ function Panel({ org, scope, documentId, issuer, receivedAt }: Props) {
         </ActionFailure>
       </div>
       <ConfirmDialog
-        open={asking}
+        open={asking && !expired}
         onOpenChange={setAsking}
         title="Registrar a Ciência da Operação?"
         description={`O evento é assinado com o certificado da empresa e enviado ao fisco${issuer ? `, na nota de ${issuer}` : ""}.`}

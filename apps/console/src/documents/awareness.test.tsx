@@ -182,6 +182,17 @@ describe("Ciência da Operação na página da nota (#590)", () => {
         expect(screen.queryAllByRole("button")).toEqual([]);
         cleanup();
       }
+    // The reason also shows beside a refused batch, whose status only names its code, and beside a
+    // refusal that may pass.
+    const refused = asked({
+      outcome: { state: "not-processed", code: "108" },
+      operation: working({ live: false, code: "MANIFESTATION_DEADLINE_PASSED" }),
+      retryAt: 0,
+    });
+    show(view({ manifestation: refused, refusal: "MANIFESTATION_STATUS_PENDING" }));
+    expect(screen.getByText(/O prazo terminou/)).toBeDefined();
+    expect(screen.getByText(/em conferência/)).toBeDefined();
+    cleanup();
     // Checking what was already sent and fetching the XML do not depend on the deadline.
     const manifestation = asked({ outcome: { state: "uncertain", code: null }, checkAt: 0 });
     show(view({ manifestation, xml: "offered" }), "2026-09-03T10:00:00-03:00");
@@ -192,6 +203,19 @@ describe("Ciência da Operação na página da nota (#590)", () => {
     const waiting = { ...manifestation, checkAt: NOW + 3_600_000 };
     show(view({ manifestation: waiting }), "2026-09-03T10:00:00-03:00");
     expect(screen.getByText(/Disponível a partir de/)).toBeDefined();
+  });
+
+  it("o prazo que vence com os termos abertos fecha o diálogo, sem aceitar nem pedir", async () => {
+    show(view(), "2026-09-04T10:00:00-03:00");
+    await press("Dar ciência");
+    expect(button("Registrar ciência")).not.toBeNull();
+    // The tenth day ends at midnight in Brasília, 15 hours after `NOW`.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15 * 3_600_000 + 1000);
+    });
+    expect(button("Registrar ciência")).toBeNull();
+    expect(screen.getByText(/O prazo terminou/)).toBeDefined();
+    expect(state.calls).toEqual([]);
   });
 
   it("com o envio desligado depois, o resultado continua à vista, sem novo envio", () => {
