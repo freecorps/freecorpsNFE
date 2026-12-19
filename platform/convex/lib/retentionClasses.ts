@@ -143,6 +143,9 @@ export const retentionClass = {
   nfeIssuanceArtifacts: "fiscal",
   nfeIssuanceEvents: "fiscal",
   nfeIssuanceSimulations: "fiscal",
+  // The awareness of a received NF-e and its sends (#590): events registered at the tax authority.
+  nfeManifestations: "fiscal",
+  nfeManifestationSends: "fiscal",
   // The ID map of a rehydrated organization (ADR 0009, §6) lives as long as its fiscal rows.
   coldArchiveIdMap: "fiscal",
 
@@ -158,6 +161,7 @@ export const retentionClass = {
   operationalRetention: "commercial",
   issuanceGateEvents: "commercial",
   captureReleaseEvents: "commercial",
+  nfeManifestationTerms: "commercial",
   issuanceProbeEvents: "commercial",
   termsOfUseAcceptances: "commercial",
 

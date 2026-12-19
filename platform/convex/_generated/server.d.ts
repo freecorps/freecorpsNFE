@@ -36,6 +36,7 @@ type Env = {
   readonly FNFE_COLD_ARCHIVE: string | undefined;
   readonly FNFE_FISCAL_PROOF: string | undefined;
   readonly FNFE_ISSUANCE_FISCAL: string | undefined;
+  readonly FNFE_MANIFEST_FISCAL: string | undefined;
   readonly FNFE_NFE_HOMOLOGATION_COMPANIES: string | undefined;
   readonly FNFE_NFE_SANDBOX_TRANSPORT: string | undefined;
   readonly FNFE_NFSE_RESTRICTED_COMPANIES: string | undefined;

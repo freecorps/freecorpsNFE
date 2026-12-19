@@ -11,7 +11,7 @@
       "file": "platform/convex/operations.ts",
       "name": "claim",
       "actions": ["Claim"],
-      "sha256": "bdadcfcb58b6f52f4dedc7667f5a0ddd396a9ab77422f04e7e73afdf05af5c6d"
+      "sha256": "6283ceb3ba4dbffd8a9dc12cb8bd24980a3b11d67a35a01e81dcb57015bc2a7a"
     },
     {
       "file": "platform/convex/operations.ts",
@@ -95,7 +95,7 @@
       "file": "platform/convex/lib/operationCore.ts",
       "name": "pauseOperation",
       "actions": ["PauseOp"],
-      "sha256": "5fba9b030f518a72e5d3b646361d3f6a5f73c5bdd15a8ce1c84fc5ad81624e23"
+      "sha256": "a5ef4ebbe5e81d5db3e48fec4c124b561f46a2774764f0135402f350430e2376"
     },
     {
       "file": "platform/convex/lib/operationCore.ts",
@@ -161,7 +161,7 @@
       "file": "platform/convex/certificateUse.ts",
       "name": "complete",
       "actions": ["MarkEffect"],
-      "sha256": "c43396d845d5f4efdb3cdb2d6b94f2acba8c74b45da548fd3602ca784c083f1e"
+      "sha256": "881b04112ce1a72d51c019fa43e9554740b7bcaa6563329a6dfea2ad6bdfb777"
     }
   ]
 }

@@ -49,6 +49,8 @@ import {
 } from "./lib/operationRecovery";
 import { isSiteCaptureQuery, siteCapturePin } from "./lib/siteCapture";
 import { isCaptureProcessing } from "./lib/captureValues";
+import { isManifestTask } from "./lib/manifestationValues";
+import { manifestManager, reservesCheck } from "./lib/manifestation";
 // Usage keys use the operation's first ID (ADR 0009, §5, item 5): the same after a rehydration.
 import { firstId } from "./lib/coldArchiveOrigin";
 import { requireTermsOfUse } from "./lib/termsOfUse";
@@ -75,6 +77,8 @@ export const reserve = internalMutation({
     // received it (`captureProcessing.checkpoint`); no caller reserves one.
     if ((args.keyHash && args.connectionId) || isCaptureProcessing(args.task))
       deny("INVALID_REQUEST");
+    // The awareness is asked by a person in the console, never by an integration (#590).
+    if (isManifestTask(args.task) && (args.keyHash || args.connectionId)) deny("INVALID_REQUEST");
     const key = args.keyHash ? await keyAccess(ctx, args.keyHash, args) : null;
     const connection = args.connectionId
       ? await connectionAccess(ctx, args.connectionId, args)
@@ -136,11 +140,14 @@ export const reserve = internalMutation({
     }
     const { project, grant } = await projectAccess(ctx, args);
     // Confirming an upload already reserved its commercial units. New commands require an active plan.
-    if (args.task.name !== "documents.import") await requireActivePlan(ctx, args.organizationId);
+    // Checking an awareness of unknown result finishes a command already accepted (#590).
+    const checking = isManifestTask(args.task) && (await reservesCheck(ctx, args));
+    if (args.task.name !== "documents.import" && !checking)
+      await requireActivePlan(ctx, args.organizationId);
     // Past the effect of new terms of use, an organization that has not accepted them creates no
     // new command (#586). The upload was admitted under them, and the cancellation of a note
     // already issued stays possible.
-    if (args.task.name !== "documents.import" && args.task.name !== "documents.cancel")
+    if (args.task.name !== "documents.import" && args.task.name !== "documents.cancel" && !checking)
       await requireTermsOfUse(ctx, args.organizationId);
     await rateUsage(ctx, args.organizationId, key?._id);
     const now = Date.now();
@@ -230,8 +237,9 @@ export const claim = internalMutation({
     // pins it here, so a renewal between two queries goes on by itself. Without a usable A1 of
     // the company's own, the operation pauses and the stream goes to attention; a lost access
     // still reads as ACCESS_REVOKED.
-    // A key recovery (#548) pins the same way; its pause never touches the stream.
-    if (isSiteCaptureQuery(op)) {
+    // A key recovery (#548) pins the same way; its pause never touches the stream. So does an
+    // awareness in production (#590), whose pause ends the operation.
+    if (isSiteCaptureQuery(op) || (isManifestTask(op.task) && op.environment === "production")) {
       const pin = await siteCapturePin(ctx, op);
       if (!pin) {
         const access = await executionAllowed(ctx, { ...op, certificate: undefined });
@@ -690,6 +698,11 @@ export const control = mutation({
     const op = await ctx.db.get("operations", args.operationId);
     if (!op) return deny("NOT_FOUND");
     await humanAccess(ctx, op, true, { user });
+    if (isManifestTask(op.task)) {
+      // Never paused, so there is nothing to retry: a person asks again from the note.
+      if (args.action !== "pause") deny("OPERATION_CONFLICT");
+      await manifestManager(ctx, op.organizationId, { user });
+    }
     await controlOperation(ctx, op, args.action, args.expectedGeneration, user._id);
     return null;
   },

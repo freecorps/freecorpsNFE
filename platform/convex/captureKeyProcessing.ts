@@ -536,7 +536,7 @@ type WorkerResponse = {
 /**
  * The result of a key recovery (`operation.result`), in the checkpoint under the operation's
  * fence. `outcome` says what the source answered: `document` (the full NF-e), `summary` (only its
- * `resNFe`: the full XML depends on the company's manifestation, which the platform never sends),
+ * `resNFe`: the full XML depends on the company's awareness of the operation, #590),
  * `events`, `not_found` (137), `blocked` (656), `unavailable` (any other refusal, with its
  * `status`), or `already_captured` (the complete NF-e was already held, `documentId`, and no
  * query left). `reused` envelopes were already in the stream. A 656 halves the identity's

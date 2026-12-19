@@ -22,6 +22,7 @@ afirmação e as decisões ficam em `docs/v1.0/`:
 | ------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
 | `captura-fiscal-2026-10-22`          | 22/10/2026, PR #406 (`a4ec90c`)                       | `46dfca81f3c7413e2001d76c011417a9fd03a1f4bb3a863af7e7811a37379daa` | Atual                                                              |
 | `emissao-fiscal-2026-12-06`          | Servidor desde 06/12/2026; tela na fase 3 da ADR 0013 | `75004cc194271663e393deca0567e5804761555157e4bc47f68c7bc9c052db30` | Atual                                                              |
+| `ciencia-operacao-2026-12-19`        | Servidor desde a #590; a ciência está desligada       | `110864ef09ff56fb06ffbbfce45111dfe02c3e5503f418057a6b190f85bd7bed` | Aguarda o aval do dono antes de ligar                              |
 | `termos-de-uso-2026-11-01`           | 01/11/2026 (#428)                                     | `9473250bf91250e3bb6091f01eb1f6e05b6e5259a440027bd7761b3de23e1e3b` | Substituída em 02/11/2026                                          |
 | `termos-de-uso-2026-11-02`           | 02/11/2026 (#142)                                     | `3d0ebb439785d879900f7822b6d7bfa2480737ea0acdf8824db6498f85ba5984` | Substituída em 04/11/2026                                          |
 | `termos-de-uso-2026-11-04`           | 04/11/2026 (ADR 0012)                                 | `41a617856f796a8d6219d04eb4a5260effc3eb59669d6146c483ca7f2f130748` | Substituída em 05/11/2026                                          |
@@ -42,6 +43,17 @@ O histórico do Git mostra uma única mudança no componente, em 23/10/2026
 (`82bf10d`, PR #448, da #432): ela trocou classes de CSS e não mudou nenhuma palavra.
 Até a #428 o texto vivia só no componente; o arquivo reproduz esse texto, um
 parágrafo por linha.
+
+## Termos da ciência da operação
+
+`ciencia-operacao-AAAA-MM-DD` é a família que a empresa aceita antes da primeira
+[Ciência da Operação](../plataforma/CAPTURE.md#ciência-da-operação-590)
+([ADR 0007](../adr/0007-captura-fiscal-no-site.md), emenda de 10/12/2026), por um
+Proprietário ou Administrador. `nfeManifestationTerms` guarda pessoa, versão e
+SHA-256, e o registro em vigor fica em `lib/manifestationTerms.ts`. Uma versão
+nova pede outro aceite. O prazo de 10 dias e o dever de manifestação conclusiva
+vêm do [Ajuste SINIEF 07/05](https://www.confaz.fazenda.gov.br/legislacao/ajustes/2005/AJ007_05),
+cláusula décima quinta-C, § 4º, § 5º e caput (90 dias, com as exceções do § 1º).
 
 ## Uma fonte só
 

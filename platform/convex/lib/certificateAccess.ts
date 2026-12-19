@@ -37,6 +37,7 @@ export async function certificateAudit(
   result: string,
   actor = "system",
   operationId?: Id<"operations">,
+  protocol?: string,
 ) {
   await recordAudit(ctx, {
     organizationId: cert.organizationId,
@@ -58,6 +59,7 @@ export async function certificateAudit(
     createdAt: Date.now(),
     ...(cert.envelope ? { keyVersion: cert.envelope.keyVersion } : {}),
     ...(operationId ? { operationId } : {}),
+    ...(protocol ? { protocol } : {}),
   });
 }
 export function certificateSummary(cert: Doc<"certificates">) {

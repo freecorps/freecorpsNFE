@@ -2,7 +2,8 @@
 
 A captura fiscal real de NF-e no site (`api.nfe.freecorps.com.br`, deployment
 Convex `elated-possum-295`) depende de duas variáveis do deployment. Ela só
-lê a distribuição de NF-e: não emite, não cancela e não manifesta. O contrato
+lê a distribuição de NF-e: não emite, não cancela e não manifesta. A
+[Ciência da Operação](#ciência-da-operação) tem uma terceira. O contrato
 está em [CAPTURE.md](../plataforma/CAPTURE.md#liberação-fiscal-no-site) e na
 [ADR 0007](../adr/0007-captura-fiscal-no-site.md).
 
@@ -81,6 +82,29 @@ atenção do mesmo jeito.
 em atenção com `ACCESS_REVOKED`; depois de **Retomar captura**, a primeira
 consulta confere o que a Receita tinha respondido antes de seguir. Nada a
 fazer à mão além da retomada.
+
+## Ciência da Operação
+
+`FNFE_MANIFEST_FISCAL=enabled` deixa um Proprietário ou Administrador registrar
+a [Ciência da Operação](../plataforma/CAPTURE.md#ciência-da-operação-590) de uma
+nota recebida em Produção. **Está desligada**; quem liga é o mantenedor, na
+#591, com uma nota escolhida por ele. Ela só vale com as duas variáveis da
+captura ligadas, então qualquer corte de [desligar tudo](#desligar-tudo-agora)
+também para a ciência, inclusive a parada geral.
+
+Para cortar só a ciência, com a captura no ar, apague a variável no painel do
+Convex ou pelo terminal:
+
+```sh
+cd platform
+bunx convex env remove FNFE_MANIFEST_FISCAL --deployment elated-possum-295
+```
+
+Confira `manifestFiscal: "disabled"` no resumo do deployment. Depois do corte
+nenhum envio novo é marcado e a operação que chega à vez encerra com
+`MANIFESTATION_DISABLED`. Uma chamada já marcada ainda pode sair nos segundos
+seguintes, e grava o que o fisco respondeu. O evento já registrado não se desfaz. Uma nota que ficou com
+resultado incerto só pode ser conferida depois que a variável voltar.
 
 ## Desligar só uma empresa
 

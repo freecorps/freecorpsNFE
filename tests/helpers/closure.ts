@@ -607,6 +607,47 @@ export async function seedGuarded(f: Fixture, environment: "sandbox" | "producti
       updatedAt: now,
     });
     await ctx.db.delete("memberships", membershipId);
+    // Ciência da Operação (#590) of a received note, with one send whose answer was read.
+    const manifestationId = await ctx.db.insert("nfeManifestations", {
+      organizationId,
+      companyId,
+      environment,
+      accessKey,
+      documentId: f.documentId,
+      membershipId,
+      terms: "ciencia-operacao-sintetica",
+      request: 1,
+      requestedAt: now,
+      checking: false,
+      operationId: operation._id,
+      createdAt: now,
+    });
+    await ctx.db.insert("nfeManifestationSends", {
+      organizationId,
+      companyId,
+      environment,
+      manifestationId,
+      operationId: operation._id,
+      generation: 1,
+      fence: 1,
+      request: 1,
+      lot: "1",
+      event: "<evento/>",
+      startedAt: now,
+      deadline: now,
+      answeredAt: now,
+      readAt: now,
+      batchStatus: "128",
+      status: "135",
+    });
+    await ctx.db.insert("nfeManifestationTerms", {
+      organizationId,
+      companyId,
+      membershipId,
+      version: "ciencia-operacao-sintetica",
+      sha256: "a".repeat(64),
+      createdAt: now,
+    });
     await ctx.db.insert("termsOfUseAcceptances", {
       organizationId,
       membershipId,

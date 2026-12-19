@@ -59,7 +59,9 @@ mesmo num deployment `prod` do Convex. A produção fiscal só se abre por dois
 caminhos, cada um liberado pela empresa no console: a captura de NF-e
 ([CAPTURE.md](docs/plataforma/CAPTURE.md); prova:
 `platform/convex/environmentIsolation.test.ts` › "opens production for a
-released company only for the capture and its documents") e a emissão NFS-e
+released company only for the capture and its documents"), que inclui a Ciência
+da Operação pedida por uma pessoa, nota a nota, com `FNFE_MANIFEST_FISCAL=enabled`
+([CAPTURE.md](docs/plataforma/CAPTURE.md#ciência-da-operação-590)), e a emissão NFS-e
 com `FNFE_ISSUANCE_FISCAL=enabled`
 ([ADR 0013](docs/adr/0013-emissao-fiscal-no-site.md); prova:
 `platform/convex/issuanceFiscal.test.ts` › "liberada, emite em produção;

@@ -147,6 +147,8 @@ const actions: Record<string, string> = {
   "capture.fiscal_interval_changed": "Intervalo mínimo da captura fiscal alterado",
   "capture.fiscal_terms_accepted": "Novos termos da captura fiscal aceitos",
   "capture.terms_deferred": "Consulta adiada até o aceite dos novos termos",
+  "manifestation.terms_accepted": "Termos da Ciência da Operação aceitos",
+  "manifestation.answered": "Resposta do fisco à Ciência da Operação guardada",
   "capture.interval_postponed": "Próxima consulta adiada pelo novo intervalo",
 };
 /** Etapas e desfechos de uma operação; o mesmo código aparece em `row.code`. */

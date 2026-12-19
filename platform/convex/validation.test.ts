@@ -52,6 +52,7 @@ it("limits the public HTTP interface to health and reports invalid configuration
     fiscalEnv: validationTarget.environment.FISCAL_ENV,
     issuanceFiscal: "disabled",
     captureFiscal: "disabled",
+    manifestFiscal: "disabled",
     sha: null,
   });
   expect((await t.fetch("/v1/issue", { method: "POST" })).status).toBe(404);

@@ -142,7 +142,8 @@ O preflight também recusa `FNFE_ISSUANCE_ENV` e
 saiu (ADR 0013), e `FNFE_FISCAL_PROOF`, com qualquer valor, e
 aceita `FNFE_CAPTURE_TRANSPORT` só ausente, `disabled` ou `sefaz`, o adaptador
 da [captura fiscal no site](../plataforma/CAPTURE.md#liberação-fiscal-no-site).
-Publicar preserva `FNFE_CAPTURE_FISCAL`, `FNFE_CAPTURE_TRANSPORT` e
+Publicar preserva `FNFE_CAPTURE_FISCAL`, `FNFE_CAPTURE_TRANSPORT`,
+`FNFE_MANIFEST_FISCAL` ([ciência](captura-fiscal.md#ciência-da-operação)) e
 `FNFE_CAPTURE_ALERT_EMAIL`, o endereço dos
 [alertas da captura](../plataforma/CAPTURE.md#supervisão-e-alertas-422) e dos
 [erros inesperados](monitoramento.md#erro-inesperado). A
@@ -171,7 +172,9 @@ bunx convex run operatorSummary:deployment
 A resposta traz `appEnv` (`installation`), `productEnv` (`sandbox`),
 `fiscalEnv` (`disabled`), `issuanceFiscal` (`enabled` com a chave geral da
 emissão ligada), `captureFiscal` (`enabled`, `halted` com a parada geral, ou
-`disabled`) e `sha`. O smoke da publicação lê o mesmo resumo e recusa o que
+`disabled`), `manifestFiscal` (a chave da
+[ciência](captura-fiscal.md#ciência-da-operação), com os mesmos três valores) e
+`sha`. O smoke da publicação lê o mesmo resumo e recusa o que
 não for o site, inclusive `issuanceFiscal` fora de `enabled` ou `disabled`;
 os workflows da captura e da emissão o leem antes de agir. Validação e
 desenvolvimento local, que nunca abrem emissão nem captura reais, continuam
