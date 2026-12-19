@@ -433,7 +433,9 @@ também a divergência que não muda nenhum deles, como a escala de um decimal n
 modelo. O relatório não imprime XML nem valor de campo. Mudou o resultado de
 propósito: `--update` regrava as expectativas, e o diff delas vai revisado na
 PR. `--candidate mutant:xsd-event-detail` e `mutant:decimal-scale` mostram as
-duas divergências que ele precisa acusar.
+duas divergências que ele precisa acusar. O tempo se mede com
+`bun run bench:import`, até a conclusão da importação, pelos critérios de
+[evidence/924](../../docs/v1.0/evidence/924/README.md).
 
 `schemas/manifest.json` registra arquivos oficiais, URLs, hashes e conversões
 de encoding dos XSDs antigos. `scripts/fiscal/sync-nfe-schemas.py --download` recusa
