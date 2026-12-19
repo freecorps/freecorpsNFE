@@ -1,6 +1,6 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { deleteFiscal, patchFiscal } from "./capacityCore";
+import { deleteVersionItems, patchFiscal } from "./capacityCore";
 import { inCustody } from "./coldArchiveCore";
 import { sha256 } from "./documentContent";
 import { storedRef } from "./documentContentPlan";
@@ -65,11 +65,7 @@ export async function clearInlineContent(
     (await hashOf(evidence.snapshot)) === evidence.snapshotSha256
   )
     await patchFiscal(ctx, "documentFiscalEvidence", evidence._id, { snapshot: undefined }, false);
-  for (const item of await ctx.db
-    .query("documentItems")
-    .withIndex("by_versionId_and_position", (q) => q.eq("versionId", version._id))
-    .collect())
-    await deleteFiscal(ctx, "documentItems", item._id);
+  await deleteVersionItems(ctx, version, inline.itemIds);
   await patchFiscal(
     ctx,
     "documentVersions",

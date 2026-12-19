@@ -56,8 +56,8 @@ hash do original sem conferir, situação apagada na falha.
 
 ## Limitações conhecidas
 
-- Com 400 itens ou mais, `importProcessing.verifiedContent` falha e a cópia inline permanece
-  ([#924](../924/README.md#defeito-encontrado)). Nada se perde; a correção aguarda decisão do dono.
+- Na revisão medida, com 400 itens ou mais, `importProcessing.verifiedContent` falha e a cópia
+  inline permanece ([#924](../924/README.md#defeito-encontrado)). Nada se perde; corrigido na #940.
 - Reprocessar uma nota com resultado igual ainda emite `document.updated`. O resultado guarda a
   data da avaliação, então o hash da saída muda a cada vez, embora o fingerprint não mude.
   Observado numa sonda, sem teste fixo. Corrigido depois, na
