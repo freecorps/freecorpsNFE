@@ -10,6 +10,7 @@ import { useQuery } from "../lib/convex-query";
 import { errorCode, messageForError } from "../lib/errors";
 import { formatDateTime, formatIsoDate, formatShortDateTime } from "../lib/format";
 import { ActionFailure, useNow } from "../lib/product-components";
+import { focusLost } from "../lib/screen";
 import { ErrorBoundary } from "../lib/route-errors";
 import {
   ManifestTermsLink,
@@ -42,7 +43,7 @@ type Manifestation = NonNullable<Awareness["manifestation"]>;
 const SUPPORT = "Fale com o suporte da Freecorps.";
 const MANAGERS = "Somente Proprietário ou Administrador registra a Ciência da Operação.";
 /** Why a request cannot leave, or why the last one stopped, by the server's code. */
-export const awarenessMessages: Readonly<Record<string, string>> = {
+const awarenessMessages: Readonly<Record<string, string>> = {
   ACCESS_DENIED: MANAGERS,
   SCOPE_DENIED: MANAGERS,
   ACCESS_REVOKED:
@@ -97,6 +98,9 @@ const rejections: Readonly<Record<string, string>> = {
   "655": "a empresa já registrou uma manifestação conclusiva desta nota",
 };
 
+/** The duty the event creates (Ajuste SINIEF 07/05); nothing here knows whether it was met. */
+const DUTY =
+  "Com a ciência, a empresa fica obrigada a registrar uma manifestação conclusiva (Confirmação, Desconhecimento ou Operação não Realizada), em regra em até 90 dias da autorização da nota. O painel não a envia nem sabe se ela já foi feita.";
 export type AwarenessStatus = { tone: Tone; label: string; text: string };
 /** The server's outcome in the screen's words. `now` only words the times. */
 export function awarenessStatus(m: Manifestation, now: number): AwarenessStatus {
@@ -106,13 +110,13 @@ export function awarenessStatus(m: Manifestation, now: number): AwarenessStatus 
       return {
         tone: "success",
         label: "Ciência registrada",
-        text: "O fisco registrou a Ciência da Operação. Falta a manifestação conclusiva (Confirmação, Desconhecimento ou Operação não Realizada), que a empresa registra por outro meio, em regra em até 90 dias da autorização da nota.",
+        text: `O fisco registrou a Ciência da Operação. ${DUTY}`,
       };
     case "already-registered":
       return {
         tone: "success",
         label: "Ciência já registrada",
-        text: "O fisco informou que a Ciência da Operação desta nota já estava registrada (código 573). Falta a manifestação conclusiva, que a empresa registra por outro meio, em regra em até 90 dias da autorização da nota.",
+        text: `O fisco informou que a Ciência da Operação desta nota já estava registrada (código 573). ${DUTY}`,
       };
     case "rejected":
       return {
@@ -128,7 +132,7 @@ export function awarenessStatus(m: Manifestation, now: number): AwarenessStatus 
       return {
         tone: "warning",
         label: "Conferindo o resultado",
-        text: `O evento pode ter sido registrado, mas ainda não há resposta legível do fisco. O mesmo evento é enviado de novo ${when(operation.nextAttemptAt)}, sem criar outra ciência.`,
+        text: `O evento pode ter sido registrado, mas ainda não há resposta legível do fisco. O mesmo evento é enviado de novo ${when(operation.nextAttemptAt)}: se o anterior não chegou, este registra a ciência; nunca uma segunda.`,
       };
     return operation.nextAttemptAt > now
       ? {
@@ -146,7 +150,7 @@ export function awarenessStatus(m: Manifestation, now: number): AwarenessStatus 
     return {
       tone: "warning",
       label: "Resultado incerto",
-      text: "O evento foi enviado, mas não há resposta que diga se o fisco o registrou. Confira o resultado: o mesmo evento é enviado de novo, sem criar outra ciência.",
+      text: "O envio pode ter chegado ao fisco, mas não há resposta que diga se a ciência foi registrada. Conferir o resultado envia o mesmo evento de novo: se o anterior não chegou, este registra a ciência; nunca uma segunda.",
     };
   return {
     tone: "warning",
@@ -194,6 +198,7 @@ function Panel({ org, scope, documentId, issuer }: Props) {
   const now = useNow(waits ?? next);
   if (!view) return null;
   // Nothing asked, and nothing to ask for: the full XML is here, or the panel does not offer it.
+  // What was asked stays visible with the switch off: the event is real and cannot be undone.
   if (!m && (!view.available || view.refusal === "MANIFESTATION_XML_AVAILABLE")) return null;
 
   const explain = (error: unknown): ReactNode => {
@@ -216,12 +221,13 @@ function Panel({ org, scope, documentId, issuer }: Props) {
     );
   };
   async function run(kind: "check" | "xml") {
+    const trigger = document.activeElement;
     setBusy(kind);
     setFailure(null);
     try {
       await (kind === "check" ? check : fetchXml)(args);
       // The button leaves with the new state; the title keeps the place.
-      title.current?.focus();
+      if (focusLost() || document.activeElement === trigger) title.current?.focus();
     } catch (error) {
       setFailure({ message: explain(error) });
     }
@@ -244,7 +250,12 @@ function Panel({ org, scope, documentId, issuer }: Props) {
   }
   const status = m ? awarenessStatus(m, now) : null;
   const protocol = m?.outcome.state === "registered" ? m.outcome : null;
-  const canAsk = view.canManage && view.available && !view.refusal && (!m || m.retryAt !== null);
+  // Past or unknown, the deadline does not change: asking again would only stop the same way.
+  const expired = ["MANIFESTATION_DEADLINE_PASSED", "MANIFESTATION_DEADLINE_UNKNOWN"].includes(
+    m?.operation?.code ?? "",
+  );
+  const canAsk =
+    !expired && view.canManage && view.available && !view.refusal && (!m || m.retryAt !== null);
   const early = waits !== null && waits > now;
   // The registered event, the uncertain one and a settled one do not depend on the note any more.
   const open = !m || m.retryAt !== null;
@@ -344,7 +355,7 @@ function Panel({ org, scope, documentId, issuer }: Props) {
             ) : null}
           </div>
         ) : null}
-        {early && view.canManage && view.available ? (
+        {early && !expired && view.canManage && view.available ? (
           <p className="ui-help">
             O fisco limita os envios repetidos. Disponível a partir de{" "}
             {formatShortDateTime(waits, now)}.

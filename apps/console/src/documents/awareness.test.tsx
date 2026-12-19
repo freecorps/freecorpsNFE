@@ -153,6 +153,24 @@ describe("Ciência da Operação na página da nota (#590)", () => {
     expect(button("Pedir de novo")!.hasAttribute("disabled")).toBe(false);
   });
 
+  it("com o prazo vencido não oferece um pedido que pararia igual", () => {
+    const operation = working({
+      state: "failed",
+      live: false,
+      code: "MANIFESTATION_DEADLINE_PASSED",
+    });
+    show(view({ manifestation: asked({ operation, retryAt: 0 }) }));
+    expect(screen.getByText(/O prazo terminou/)).toBeDefined();
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
+  it("com o envio desligado depois, o resultado continua à vista, sem novo envio", () => {
+    const manifestation = asked({ outcome: { state: "uncertain", code: null }, checkAt: 0 });
+    show(view({ available: false, refusal: "MANIFESTATION_DISABLED", manifestation }));
+    expect(screen.getByText("Resultado incerto")).toBeDefined();
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
   it("só diz registrada com a resposta do fisco", () => {
     const label = (m: ReturnType<typeof asked>) => awarenessStatus(m, NOW).label;
     expect(label(asked({ operation: working({ nextAttemptAt: 0 }) }))).toBe("Enviando");

@@ -104,15 +104,15 @@ Com o envio ligado, um Proprietário ou Administrador abre, em Documentos › Pr
 
 O evento é real, fica visível ao emitente e não pode ser desfeito. A ciência não confirma nem recusa a operação, e traz prazos do [Ajuste SINIEF 07/05](https://www.confaz.fazenda.gov.br/legislacao/ajustes/2005/AJ007_05), cláusula décima quinta-C: ela é aceita em até 10 dias da autorização da nota e obriga a empresa a registrar depois uma manifestação conclusiva (Confirmação, Desconhecimento ou Operação não Realizada), em regra em até 90 dias. A plataforma não envia a manifestação conclusiva nem controla o prazo dela.
 
-O painel mostra o que o fisco respondeu:
+O painel mostra o que o fisco respondeu, e o resultado de um pedido continua na página da nota mesmo com o envio desligado:
 
-| Situação               | O que significa                                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Ciência registrada     | O fisco registrou o evento, com o protocolo; a busca do XML completo pela chave sai sozinha numa captura do painel |
-| Ciência já registrada  | Outro sistema já tinha registrado a ciência desta nota                                                             |
-| Resultado incerto      | O evento saiu e não há resposta legível; <Ui>Conferir resultado</Ui> envia o mesmo evento, sem criar outra ciência |
-| Ciência não registrada | Nada foi registrado, e dá para pedir de novo                                                                       |
-| Ciência rejeitada      | O fisco rejeitou o evento; a nota não aceita novo pedido pelo painel                                               |
+| Situação               | O que significa                                                                                                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Ciência registrada     | O fisco registrou o evento, com o protocolo; a busca do XML completo pela chave sai sozinha numa captura do painel                                                       |
+| Ciência já registrada  | O fisco informou que a ciência desta nota já estava registrada                                                                                                           |
+| Resultado incerto      | O envio pode ter chegado e não há resposta legível; <Ui>Conferir resultado</Ui> envia o mesmo evento, que registra a ciência se o anterior não chegou, nunca uma segunda |
+| Ciência não registrada | Nada foi registrado, e dá para pedir de novo                                                                                                                             |
+| Ciência rejeitada      | O fisco rejeitou o evento; a nota não aceita novo pedido pelo painel                                                                                                     |
 
 ## Recuperar uma NF-e pela chave [#chave]
 
