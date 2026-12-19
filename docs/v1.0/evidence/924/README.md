@@ -63,8 +63,8 @@ Notas inéditas, as duas execuções juntas, em ms:
 | `1x300` |    2.654 |             1.995 / 4.982 |         0,29 |                         377 |                    18,9% |
 
 - **Onde o tempo vai.** Dentro da operação, que exclui a confirmação e a fila
-  contadas na tabela, as transações do Convex somam 69%, 76% e 51% do tempo nas
-  três cargas; reler e processar o XML, 10%, 5% e 15%. Na nota de
+  contadas na tabela, as transações do Convex levam 69%, 76% e 51% do
+  tempo somado de todas as rodadas (não do p50, que ignora as rodadas com pausa); reler e processar o XML, 10%, 5% e 15%. Na nota de
   300 itens, só gravar os itens leva cerca de 700 ms.
 - **CPU.** Na `20x20`, o backend do Convex gasta 3.248 ms por documento e o
   executor Node, onde o motor roda, 46 ms. O número do backend inclui os laços
