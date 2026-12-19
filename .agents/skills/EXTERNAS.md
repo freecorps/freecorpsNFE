@@ -73,7 +73,7 @@ O projeto de origem é do mantenedor, e as skills vieram dele por cópia; em
 | Convex | `convex/agent-skills` | 34 | Apache-2.0, com ícones Heroicons (MIT, Tailwind Labs) |
 | Vercel | `vercel-labs/agent-skills` | 1, `vercel-react-best-practices` | MIT, declarada no README e no `SKILL.md`; texto em [vercel-agent-skills-LICENSE](licencas/vercel-agent-skills-LICENSE) |
 | T3 Tools (Theo) | `pingdotgg/t3code` | Adaptações em `triage`, `babysit-pr` e `file-pr` | MIT |
-| Theo Browne | `t3dotgg/tstack` | 5 novas (`sol-loop`, `takeover`, `modernize`, `catch-up`, `leaving-pr-comments`) e a estrutura de `full-send`, `full-stop`, `council`, `file-pr` e `babysit-pr` | MIT |
+| Theo Browne | `t3dotgg/tstack` | 5 novas (`sol-loop`, `takeover`, `modernize`, `ketchup`, `leaving-pr-comments`) e a estrutura de `full-send`, `full-stop`, `council`, `file-pr` e `babysit-pr` | MIT |
 | Effectful Technologies | `effect-smol`, pela cópia do T3 Code | 3, `dependency-maintenance`, `ci-maintenance` e `performance-analysis` | MIT |
 | Freecorps | Projeto de origem | 2, `file-pr` e `babysit-pr` | Do mantenedor |
 | Freecorps | `freecorps/brigade` | 1, `manager` | AGPL-3.0 |
@@ -408,7 +408,7 @@ cópia integral.
 | `sol-loop` | Nova | Revisor GPT Sol do catálogo do T3, com as lentes do `AGENTS.md` no brief e 5 rodadas para fiscal e acesso. |
 | `takeover` | Nova | Branch nova a partir de `origin/main`, prova por `test-and-verify` e entrega pelo `full-stop`. |
 | `modernize` | Nova | Conferência de conflito de conceito com ADRs, contratos REST e helpers de acesso; `check:changed` antes do push. |
-| `catch-up` | Nova | Só por invocação do dev. Limpeza por identificador registrado e `worktree:finish --no-sweep` no caso DROP. |
+| `ketchup` | Nova | É o `catch-up` da origem, renomeado pelo trocadilho em 19/12/2026. Só por invocação do dev. Limpeza por identificador registrado; no caso DROP, `worktree:finish --no-sweep` com a branch mergeada e `worktree settle` sem merge. |
 | `leaving-pr-comments` | Nova | Nota `> [!NOTE]` com o modelo e o login do dev, varredura de texto público e publicação por arquivo. Substitui o formato `[MODEL-SLUG] RESPONDING ON BEHALF OF THE MAINTAINER` do `babysit-pr`. |
 
 ### Remoção por pouco uso em 17/12/2026
