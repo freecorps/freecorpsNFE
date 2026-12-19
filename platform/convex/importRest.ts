@@ -1,16 +1,12 @@
-import { jsonRoute } from "./lib/externalHttp";
 import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { internal } from "./_generated/api";
 import { authenticateKey } from "./lib/operationAccess";
 import { importAccess, importSummaryPlan } from "./lib/importCore";
 import { reserveImport, uploadTicket, confirmFile } from "./imports";
 import { deny } from "./lib/organizationAccess";
 import { reprocessArtifact } from "./importProcessing";
 import { historyPlan } from "./importHistory";
-import { retryImportAdmission } from "./lib/importAdmission";
 import { currentRow } from "./lib/coldArchiveCurrent";
-import { selectedPlan } from "./lib/documentContentPlan";
 import { selection } from "./lib/documentRender";
 
 export const dispatch = internalMutation({
@@ -114,39 +110,3 @@ export const read = internalQuery({
     return selection(await historyPlan(ctx, file._id, args.keyHash));
   },
 });
-export const route = jsonRoute(
-  { notFound: "Importação ou arquivo não encontrado." },
-  async (input) => {
-    if (input.url.search) return deny("INVALID_REQUEST");
-    if (!input.route) return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
-    const dispatchArgs = {
-      keyHash: input.keyHash,
-      environment: input.environment,
-      path: input.url.pathname,
-      method: input.request.method,
-      key: input.idempotencyKey,
-      body: JSON.stringify(input.body),
-    };
-    if (input.request.method === "GET") {
-      const body: unknown = input.body;
-      if (body && (typeof body !== "object" || Array.isArray(body) || Object.keys(body).length))
-        return deny("INVALID_REQUEST");
-      const readArgs = {
-        keyHash: input.keyHash,
-        environment: input.environment,
-        path: input.url.pathname,
-      };
-      // Inline content comes rendered from the query; only a blob needs the Node reader (#640).
-      let data = await input.ctx.runQuery(internal.importRest.read, readArgs);
-      if (selectedPlan(data))
-        data = await input.ctx.runAction(internal.documentContentNode.importRead, readArgs);
-      return { data: JSON.parse(data) as unknown };
-    }
-    const dispatch = () => input.ctx.runMutation(internal.importRest.dispatch, dispatchArgs);
-    const data =
-      input.route.name === "reserveImport"
-        ? await retryImportAdmission(dispatch)
-        : await dispatch();
-    return { data: JSON.parse(data) as unknown };
-  },
-);

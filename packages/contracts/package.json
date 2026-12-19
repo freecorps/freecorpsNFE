@@ -12,6 +12,7 @@
     "./documents": "./src/documents.ts",
     "./labels": "./src/labels.ts",
     "./external": "./src/external.ts",
+    "./errors": "./src/errors.ts",
     "./webhooks": "./src/webhooks.ts",
     "./references": "./src/references.ts",
     "./registry": "./src/registry.ts"

@@ -4,7 +4,7 @@ import {
   publicErrorStatus,
   retryablePublicErrors,
   type PublicErrorReason,
-} from "@freecorps/contracts/external";
+} from "@freecorps/contracts/errors";
 
 /**
  * The public error vocabulary of the REST API. The code and status are the contract; the message

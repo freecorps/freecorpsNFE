@@ -4,7 +4,7 @@ Copyright 2026 Freecorps and contributors.
 CNPJ 63.113.119/0001-90
 
 Own code: Freecorps Source Available License 1.0, see LICENSE, except
-dist/external, dist/references, dist/registry and dist/webhooks, which use
-MIT, see LICENSE-MIT. Third-party materials retain their own rights; see
+dist/errors, dist/external, dist/labels, dist/references, dist/registry and
+dist/webhooks, which use MIT, see LICENSE-MIT. Third-party materials retain their own rights; see
 LICENSING.md and THIRD_PARTY_NOTICES.txt. This notice grants no additional
 rights.

@@ -1,11 +1,9 @@
 import { trackStoredFile, commitCapacity, reserveCapacity } from "./lib/capacityCore";
 import { v } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { observedAction, readLimited } from "./lib/externalHttp";
 import { recordAudit } from "./lib/operationalAudit";
 import { internal } from "./_generated/api";
 import schema from "./schema";
-import { hashApiKey } from "./lib/apiKeyCrypto";
 import { deny } from "./lib/organizationAccess";
 import { keyAccess, projectAccess } from "./lib/operationAccess";
 import { findCompany } from "./lib/companyAccess";
@@ -16,9 +14,7 @@ import {
   storageHash,
   UPLOAD_TTL,
 } from "./lib/importValues";
-import { publicError } from "./lib/publicErrors";
 import { DOCUMENT_CONTENT_MIME } from "./lib/documentValues";
-import { requirePlatformEnvironment } from "./environment";
 import { cleanupState } from "./lib/importCore";
 import { CHAIN_LIMITS, logChainError } from "./lib/chainGuard";
 
@@ -107,45 +103,6 @@ export const attach = internalMutation({
     return null;
   },
 });
-// freecorps-access: ticket — o token de upload é conferido por importUpload.inspect
-export const route = observedAction(async (ctx, request) => {
-  const requestId = request.headers.get("X-Request-Id")!;
-  const origin = request.headers.get("Origin");
-  const headers = new Headers({
-    "Cache-Control": "no-store",
-    Vary: "Origin",
-    "X-Request-Id": requestId,
-  });
-  if (origin === requirePlatformEnvironment().siteUrl) {
-    headers.set("Access-Control-Allow-Origin", origin);
-    headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
-    headers.set("Access-Control-Allow-Headers", "Content-Type, X-Upload-Token");
-  }
-  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
-  let storageId: import("./_generated/dataModel").Id<"_storage"> | undefined;
-  let attached = false;
-  try {
-    const token = request.headers.get("X-Upload-Token") ?? "";
-    if (token.length !== 72) return deny("UPLOAD_EXPIRED");
-    const tokenHash = await hashApiKey(token);
-    const file = await ctx.runMutation(internal.importUpload.inspect, { tokenHash });
-    const bytes = await readLimited(request, MAX_IMPORT_BYTES);
-    const digest = await crypto.subtle.digest("SHA-256", bytes);
-    const sha256 = Array.from(new Uint8Array(digest), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join("");
-    if (bytes.length !== file.size || sha256 !== file.sha256) return deny("INVALID_FILE");
-    storageId = await ctx.storage.store(new Blob([bytes], { type: IMPORT_MIME }));
-    await ctx.runMutation(internal.importUpload.attach, { tokenHash, storageId, requestId });
-    attached = true;
-    return Response.json({ data: { uploaded: true }, requestId }, { status: 200, headers });
-  } catch (error) {
-    const result = publicError(error, "Arquivo não encontrado.");
-    return Response.json({ error: result.error, requestId }, { status: result.status, headers });
-  } finally {
-    if (storageId && !attached) await ctx.storage.delete(storageId);
-  }
-}, "importUpload");
 async function sweepPage(
   ctx: MutationCtx,
   args: { cursor: string | null; after: number; before: number },

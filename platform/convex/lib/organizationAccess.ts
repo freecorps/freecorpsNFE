@@ -5,7 +5,7 @@ import { ConvexError } from "convex/values";
 import type { QueryCtx, MutationCtx, ActionCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { components } from "../_generated/api";
-import { authComponent } from "../auth";
+import type { authComponent } from "../auth";
 import { requirePlatformEnvironment } from "../environment";
 import { closureOf, exportWindowOpen } from "./organizationClosure";
 import { clockOf } from "./clock";

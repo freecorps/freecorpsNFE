@@ -1,18 +1,20 @@
 # Licenças dos contratos
 
 O código próprio usa a Licença de Código Disponível Freecorps 1.0 em `LICENSE`,
-exceto os quatro arquivos de integração a seguir, licenciados em MIT pelo
+exceto os seis arquivos de integração a seguir, licenciados em MIT pelo
 texto de `LICENSE-MIT`:
 
+- `src/errors.ts`
 - `src/external.ts`
+- `src/labels.ts`
 - `src/references.ts`
 - `src/registry.ts`
 - `src/webhooks.ts`
 
 Esses arquivos e seus tipos podem ser incorporados ao cliente SDK MIT e usados
 sob MIT, inclusive comercialmente. Os demais arquivos não recebem essa exceção.
-No pacote, esses quatro arquivos são `dist/external`, `dist/references`,
-`dist/registry` e `dist/webhooks`, `.js` e `.d.ts`, com o cabeçalho MIT.
+No pacote, esses seis arquivos são `dist/errors`, `dist/external`, `dist/labels`,
+`dist/references`, `dist/registry` e `dist/webhooks`, `.js` e `.d.ts`, com o cabeçalho MIT.
 Zod mantém MIT; seus avisos acompanham o pacote em `THIRD_PARTY_NOTICES.txt`.
 `@freecorps/fiscal-core` é dependência própria, sob a licença do seu pacote.
 

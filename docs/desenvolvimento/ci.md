@@ -1055,7 +1055,7 @@ contracts, fiscal-core, fiscal-nfe, fiscal-nfse e SDK. Antes, `contracts:build`
 grava o pacote de contracts em `packages/contracts/dist`. O consumidor limpo
 exercita NF-e, NFS-e, SDK e os nove exports de contracts pelos mesmos bytes
 inspecionados, e confere os tipos de contracts e do SDK com resolução NodeNext.
-Em contracts, só os quatro arquivos do escopo MIT podem ter o cabeçalho MIT, e
+Em contracts, só os arquivos do escopo MIT podem ter o cabeçalho MIT, e
 `LICENSE-MIT` precisa acompanhá-los. Em fiscal-nfe e fiscal-nfse, o
 catálogo `dist/schemas.json` precisa corresponder arquivo a arquivo aos hashes
 `runtimeUtf8Sha256` do `schemas/manifest.json` do próprio tarball; em fiscal-nfse,

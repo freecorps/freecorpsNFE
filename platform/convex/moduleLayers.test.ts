@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -262,7 +262,6 @@ const upward: Record<string, string> = {
  * funções de domínio.
  */
 const topForLib: Record<string, string> = {
-  auth: "o componente Better Auth (`authComponent`) fica onde o Convex registra as rotas de sessão",
   buildInfo: "o SHA publicado, que o empacotamento regrava no lugar",
   environment: "o perfil do deployment, lido por toda camada",
   schema: "a reidratação valida as linhas contra o schema das tabelas arquivadas",
@@ -273,6 +272,8 @@ const restCallers: Record<string, string> = {
   "documentContentNode -> documentRest":
     "metade Node da leitura REST de documentos: a query do `*Rest` autentica a chave e monta o plano, a action resolve as partes no storage",
   "documentContentNode -> importRest": "a mesma metade Node, para a leitura REST de importações",
+  "importRoutes -> importRest":
+    "a metade HTTP da importação, separada para as mutations não carregarem o contrato zod (#947)",
   "testing/usageProof -> documentRest":
     "a prova de leitura limitada chama o mesmo dispatch da rota de documentos",
 };
@@ -393,7 +394,78 @@ const isLib = (name: string) => name.startsWith("lib/");
 const contract = (name: string) => /^lib\/\w+(Schema|Values|Rules)$/.test(name);
 const where = ({ from, line }: Edge) => `${from}.ts:${line}`;
 
+/**
+ * Módulos com as transações da importação, da confirmação ao fim do lote. O Convex avalia de novo
+ * os imports do módulo a cada chamada, então o que eles carregam é custo fixo de cada transação.
+ */
+const importPath = [
+  "imports",
+  "importRest",
+  "importUpload",
+  "importProcessing",
+  "operations",
+  "documentProjection",
+  "observability",
+  "webhookDelivery",
+];
+/** Pacotes caros de avaliar, que só o transporte HTTP e as sessões usam. */
+const heavy = /^(zod|jose|better-auth|@better-auth\/|@convex-dev\/better-auth)/;
+const contracts = fileURLToPath(new URL("../../packages/contracts/", import.meta.url));
+const contractEntries = (
+  JSON.parse(readFileSync(`${contracts}package.json`, "utf8")) as {
+    exports: Record<string, string>;
+  }
+).exports;
+
+/** Cadeias de imports de valor de `entry` até um pacote de `heavy`, inclusive por `contracts`. */
+function heavyChains(entry: string) {
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const queue: [file: string, chain: string][] = [[`${root}${entry}.ts`, entry]];
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const [file, chain] = next;
+    if (seen.has(file) || !existsSync(file)) continue;
+    seen.add(file);
+    const source = ts.createSourceFile(file, readFileSync(file, "utf8"), ts.ScriptTarget.Latest);
+    for (const node of source.statements) {
+      const typeOnly = ts.isImportDeclaration(node)
+        ? node.importClause?.isTypeOnly
+        : ts.isExportDeclaration(node)
+          ? node.isTypeOnly
+          : true;
+      if (typeOnly) continue;
+      const { moduleSpecifier } = node as ts.ImportDeclaration | ts.ExportDeclaration;
+      if (!moduleSpecifier || !ts.isStringLiteral(moduleSpecifier)) continue;
+      const name = moduleSpecifier.text;
+      if (heavy.test(name)) found.push(`${chain} -> ${name}`);
+      else if (name.startsWith("."))
+        queue.push([
+          `${posix.join(posix.dirname(file.replaceAll("\\", "/")), name).replace(/\.[jt]s$/, "")}.ts`,
+          `${chain} -> ${posix.basename(name).replace(/\.js$/, "")}`,
+        ]);
+      else if (name.startsWith("@freecorps/contracts")) {
+        const target = contractEntries[name.replace("@freecorps/contracts", ".")];
+        if (!target) found.push(`${chain} -> ${name} (sem export)`);
+        else
+          queue.push([posix.join(contracts.replaceAll("\\", "/"), target), `${chain} -> ${name}`]);
+      }
+    }
+  }
+  return found;
+}
+
 describe("camadas de platform/convex", () => {
+  it("as transações da importação não carregam zod nem Better Auth", () => {
+    expect(
+      importPath.flatMap(heavyChains),
+      "use `import type`, ou tire a constante do módulo que depende do pacote",
+    ).toEqual([]);
+    // O mesmo percurso acha os dois onde eles são usados.
+    const http = heavyChains("http").join("\n");
+    expect(http).toMatch(/-> zod$/m);
+    expect(http).toMatch(/-> better-auth/);
+  });
+
   it("toda referência internal.* e api.* aponta para um módulo", () => {
     expect(unresolved, "escreva a referência por extenso, `internal.<módulo>.<função>`").toEqual(
       [],

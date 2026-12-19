@@ -5,6 +5,14 @@
  * its Documentos chunk does not carry the REST schemas of `external.ts` (#581); `external.ts`
  * builds `fiscalStatus` from the same list.
  */
+
+/**
+ * The fiscal models the platform stores. The single source: Convex validators and the console
+ * derive from it, and each consumer that decides by model keys a `Record` on it (#136).
+ */
+export const documentModels = ["55", "57", "65", "67", "nfse"] as const;
+/** The stored NFS-e key, at most 128 characters: `external.ts` and the projection share it. */
+export const nfseKeyPattern = /^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$/;
 export const fiscalStatuses = ["unknown", "authorized", "cancelled", "denied", "conflict"] as const;
 export type FiscalStatus = (typeof fiscalStatuses)[number];
 /**
