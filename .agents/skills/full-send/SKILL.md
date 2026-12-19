@@ -73,8 +73,9 @@ passo que falhou; revert ou reexecução dependem dele.
 PR de [issue de bug](../full-stop/SKILL.md#issue-de-bug): confira também que
 nenhuma issue aberta com label `deploy-alert`, `ci-alert` ou `uptime-alert`
 ([monitoramento.md](../../../docs/operacao/monitoramento.md)) nasceu ou foi
-comentada depois do merge. Se houver, reabra a issue do bug com o link do
-alerta e relate.
+comentada depois do merge. Sem alerta, comente na issue do bug a PR, o run de
+deploy, o SHA servido e a ausência de alerta, e feche-a. Se houver alerta,
+deixe a issue aberta (reabra-a se já fechou), com o link dele, e relate.
 
 ## Issue e worktree
 
