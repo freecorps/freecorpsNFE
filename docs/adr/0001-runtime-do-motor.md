@@ -13,6 +13,13 @@ Data: 29/08/2026 · Status: **Aceita** (decidida no gate da Fase 2 do plano)
 > cada arquivo como era antes da remoção. O texto abaixo registra a decisão
 > como foi tomada e não foi reescrito.
 
+## Situação em 18/12/2026
+
+> A importação de NF-e também segue neste runtime, em TypeScript. Reescrever o motor, ou uma
+> etapa dele, em WebAssembly foi avaliado e dispensado (#922): nem o custo zero do que se
+> poderia trocar alcança o ganho mínimo. Antes de propor outra vez, veja as condições para reabrir
+> em [evidence/927](../v1.0/evidence/927/README.md#quando-reabrir).
+
 ## Decisão
 
 O motor criptográfico (parse do A1, assinatura XMLDSig, transporte mTLS) roda em

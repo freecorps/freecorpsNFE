@@ -137,6 +137,33 @@ it("correlaciona evento fiscal à operação que o recebeu mesmo com outra vers�
   ).toBe(true);
 });
 
+it("keeps one document.event_received when the same event is imported and reprocessed again (#927)", async () => {
+  const f = await documentsFixture();
+  await f.importXml(xmlFixture("invoice-authorized"));
+  const first = await f.importXml(xmlFixture("event-110111"));
+  const received = () =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.query("outboxEvents").collect()).filter(
+        (row) => row.type === "document.event_received",
+      ),
+    );
+  const emitted = await received();
+  expect(emitted).toHaveLength(1);
+  const again = await f.importXml(xmlFixture("event-110111"));
+  expect(again.version.artifactId).not.toBe(first.version.artifactId);
+  const path = `/v1/imports/${first.batch.importId}/files/${first.batch.fileIds[0]}/reprocess`;
+  const { operationId } = (await (await f.request(path, "POST", {}, "event-again")).json()).data;
+  await f.t.action(internal.operationWorker.run, { operationId, generation: 1 });
+  await f.rebuild(first.file.documentId!);
+  // Three published versions of the event, from two artifacts, with one interpretation.
+  const versions = (await f.t.run((ctx) => ctx.db.query("documentVersions").collect())).filter(
+    (row) => row.kind === "event" && row.publishedAt !== undefined,
+  );
+  expect(versions).toHaveLength(3);
+  expect(new Set(versions.map((row) => row.fiscalFingerprint)).size).toBe(1);
+  expect(await received()).toEqual(emitted);
+});
+
 it("attaches a supported RTC supplier event to the NF-e history without changing its status (#389)", async () => {
   const f = await documentsFixture();
   const invoice = await f.importXml(xmlFixture("invoice-authorized"));

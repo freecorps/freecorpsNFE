@@ -192,6 +192,45 @@ it("unavailable original preserves the completed result and cannot produce a dow
     404,
   );
 });
+it.each(["missing", "tampered"])(
+  "a rebuild from a %s original keeps the last situation and the history (#927)",
+  async (damage) => {
+    const f = await documentsFixture(),
+      imported = await f.importXml(xmlFixture("invoice-authorized"));
+    const documentId = imported.file.documentId as Id<"fiscalDocuments">;
+    const read = () =>
+      f.t.run(async (ctx) => ({
+        doc: (await ctx.db.get("fiscalDocuments", documentId))!,
+        versions: await ctx.db.query("documentVersions").collect(),
+        evidence: await ctx.db.query("documentFiscalEvidence").collect(),
+        events: await ctx.db.query("outboxEvents").collect(),
+      }));
+    const before = await read();
+    expect(before.doc.projectionState).toBe("ready");
+    expect(before.doc.fiscalSituation?.reportedStatus).toBe("authorized");
+    await f.t.run(async (ctx) => {
+      const artifact = (await ctx.db.get("documentArtifacts", imported.version.artifactId))!;
+      if (damage === "missing") await ctx.storage.delete(artifact.storageId!);
+      else
+        await ctx.db.patch("documentArtifacts", artifact._id, {
+          storageId: await ctx.storage.store(
+            new Blob([new Uint8Array(xmlFixture("summary-authorized"))]),
+          ),
+        });
+    });
+    await f.t.action(internal.documentProjectionWorker.rebuild, {
+      documentId,
+      generation: before.doc.projectionGeneration!,
+      originals: true,
+    });
+    const after = await read();
+    expect(after.doc.projectionState).toBe("unavailable");
+    expect(after.doc.fiscalSituation).toEqual(before.doc.fiscalSituation);
+    expect(after.versions).toEqual(before.versions);
+    expect(after.evidence).toEqual(before.evidence);
+    expect(after.events).toEqual(before.events);
+  },
+);
 it("deduplicates fiscal interpretations independently of history and preserves disagreements", async () => {
   const f = await documentsFixture(),
     imported = await f.importXml(xmlFixture("invoice-authorized"));
