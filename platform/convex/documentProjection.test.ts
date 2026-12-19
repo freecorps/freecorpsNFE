@@ -5,6 +5,7 @@ import { usePlatformEnvironment } from "../../tests/helpers/platform";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import * as worker from "./documentProjectionWorker";
+import { PLATFORM_PLANS } from "./lib/planCatalog";
 
 /**
  * A fiscal projection whose action never answers (#942): the document leaves `pending` without
@@ -22,8 +23,8 @@ const handlers = {
   rebuild: worker.rebuild as unknown as Handler,
   backfill: worker.backfill as unknown as Handler,
 };
-/** Between two looks at a step: more than the 10 minutes Convex gives an action. */
-const CHECK = 11 * 60_000;
+/** Between two looks at a step. */
+const CHECK = 5 * 60_000;
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -79,24 +80,26 @@ it.each<Step>(["rebuild", "backfill"])(
   async (step) => {
     const f = await projected();
     const before = await f.read();
-    const real = handlers[step]._handler;
-    let answer!: () => void;
-    const held = new Promise<void>((resolve) => (answer = resolve));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    // The platform ends the hung run, in its own time, as Convex does past the action's limit.
+    let end!: (reason: Error) => void;
     const run = vi
       .spyOn(handlers[step], "_handler")
-      .mockImplementationOnce((...args) => held.then(() => real(...args)));
+      .mockImplementationOnce(() => new Promise((_, reject) => (end = reject)));
     await f.request(step);
     await until(() => expect(run).toHaveBeenCalledTimes(1));
-    // The first look finds it running: slow, not dead. It only looks again.
-    vi.advanceTimersByTime(CHECK);
-    await until(async () => expect(await f.looks()).toEqual(["success", "pending"]));
+    // While Convex says it runs it is slow, not dead, however many looks it takes.
+    for (const looks of [1, 2, 3]) {
+      vi.advanceTimersByTime(CHECK);
+      await until(async () =>
+        expect(await f.looks()).toEqual([...Array(looks).fill("success"), "pending"]),
+      );
+    }
     expect(await f.state()).toBe("pending");
     expect(run).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(CHECK);
-    await until(async () => expect(await f.state()).toBe("ready"));
-    // The first run wakes up after the retry finished: its generation is gone.
-    answer();
+    end(new Error("Timed out"));
     await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await f.state()).toBe("ready");
     const after = await f.read();
     expect(after.doc.fiscalSituation).toEqual(before.doc.fiscalSituation);
     expect(after.evidence).toHaveLength(before.evidence.length);
@@ -127,6 +130,44 @@ it.each<Step>(["rebuild", "backfill"])(
   },
 );
 
+it("a dead projection ends even when the organization reached its database quota meanwhile", async () => {
+  const f = await projected();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const run = vi.spyOn(handlers.rebuild, "_handler").mockRejectedValue(new Error("Died"));
+  await f.request("rebuild");
+  await f.t.run(async (ctx) => {
+    await ctx.db.insert("platformPlanSettings", {
+      key: "platform",
+      enabled: true,
+      version: 1,
+      filesBytes: 1e12,
+      databaseBytes: 1e12,
+      freeMonthlyCents: 1e9,
+      allocatedFilesBytes: 0,
+      allocatedDatabaseBytes: 0,
+      allocatedFreeMonthlyCents: 0,
+      admissionsUntil: Date.now() + 86_400_000,
+      evidence: "synthetic-projection",
+      updatedAt: Date.now(),
+    });
+    await ctx.db.insert("usagePlans", {
+      organizationId: f.scope.organizationId,
+      catalogTier: "free",
+      name: "Prova",
+      startsAt: 0,
+      endsAt: null,
+      limits: PLATFORM_PLANS.free.limits,
+      concurrency: 1,
+      capacity: { ...PLATFORM_PLANS.free.capacity, databaseBytes: 1 },
+      version: 1,
+      updatedAt: Date.now(),
+    });
+  });
+  await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(await f.state()).toBe("unavailable");
+  expect(run).toHaveBeenCalledTimes(2);
+});
+
 it("a step still waiting in the scheduler's queue is not taken for dead", async () => {
   const f = await projected();
   await f.request("rebuild");
@@ -138,8 +179,6 @@ it("a step still waiting in the scheduler's queue is not taken for dead", async 
     documentId: f.documentId,
     generation: doc.projectionGeneration!,
     jobId: queued._id,
-    // Seen running before does not matter: what counts is that it is queued now.
-    seenRunning: true,
   });
   expect((await f.read()).doc).toEqual(doc);
 });

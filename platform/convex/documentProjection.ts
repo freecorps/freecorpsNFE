@@ -10,6 +10,7 @@ import schema from "./schema";
 import { documentModel, fiscalView, projectionState } from "./lib/documentValues";
 import { documentAccess, updateListings, type DocumentScope } from "./lib/documentCore";
 import { companyScopeFields } from "./lib/operationValues";
+import { runAlive } from "./lib/chainGuard";
 import { documentEvent } from "./lib/webhookOutbox";
 
 export async function recordEvidence(
@@ -121,30 +122,30 @@ const projectsSituation: Record<DocumentModel, boolean> = {
   "67": true,
   nfse: false,
 };
-/**
- * How long after scheduling a step `recover` looks at it. Convex stops an action at 10 minutes, so
- * a step seen running in two looks in a row is dead.
- */
-const STEP_CHECK = 11 * 60_000;
+/** Between two looks of `recover` at a step: how long a dead one waits to be taken up again. */
+const STEP_CHECK = 5 * 60_000;
 
 /**
  * Opens a generation and schedules the one job that owns it, with the check that takes it up again
  * if it dies (#942). Convex runs a scheduled mutation but never repeats an action, and there are no
  * crons, so the check goes in the same transaction. One job per generation: a later step moves the
- * generation, and the checks of the earlier ones find nothing to do.
+ * generation, and the checks of the earlier ones find nothing to do. `enforce` false: the recovery
+ * of work already admitted does not stop at a storage quota reached meanwhile.
  */
 async function startStep(
   ctx: MutationCtx,
   doc: Doc<"fiscalDocuments">,
   fields: Partial<Doc<"fiscalDocuments">>,
   cursor: string | null = null,
+  enforce = true,
 ) {
   const target = { documentId: doc._id, generation: (doc.projectionGeneration ?? 0) + 1 };
-  await patchFiscal(ctx, "fiscalDocuments", doc._id, {
+  const patch = {
     ...fields,
     projectionGeneration: target.generation,
-    projectionState: "pending",
-  });
+    projectionState: "pending" as const,
+  };
+  await patchFiscal(ctx, "fiscalDocuments", doc._id, patch, enforce);
   const { historyIndexing, evidenceBackfill } = { ...doc, ...fields };
   const jobId = historyIndexing
     ? await ctx.scheduler.runAfter(0, internal.documentProjection.backfillVersions, {
@@ -175,36 +176,33 @@ export async function requestProjection(
     await updateListings(ctx, { ...doc, projectionState: "ready" });
     return;
   }
-  await startStep(ctx, doc, {
+  const fields = {
     projectionVerifyOriginals: originals || doc.projectionVerifyOriginals === true,
     projectionRetried: retried || undefined,
-  });
+  };
+  await startStep(ctx, doc, fields, null, !retried);
   await updateListings(ctx, (await ctx.db.get("fiscalDocuments", doc._id))!);
 }
 /**
- * The check of one step. A step still queued, or running for the first time it is seen, is only
- * slow: it is checked again. A dead one starts the projection over once; the second death leaves
- * it `unavailable`, from where a person or the next publication asks again.
+ * The check of one step, by the state Convex records for its job and never by the time elapsed: a
+ * job queued or running, however slow, is only looked at again. Convex itself ends a run that
+ * exceeds its limit or was lost in a restart, as `failed`. A dead step starts the projection over
+ * once; the second death leaves it `unavailable`, from where a person or the next publication asks
+ * again.
  */
 export const recover = internalMutation({
   args: {
     documentId: v.id("fiscalDocuments"),
     generation: v.number(),
     jobId: v.id("_scheduled_functions"),
-    seenRunning: v.optional(v.boolean()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const doc = await ctx.db.get("fiscalDocuments", args.documentId);
     if (doc?.projectionGeneration !== args.generation || doc.projectionState !== "pending")
       return null;
-    const job = await ctx.db.system.get("_scheduled_functions", args.jobId);
-    const running = job?.state.kind === "inProgress";
-    if (job?.state.kind === "pending" || (running && !args.seenRunning))
-      await ctx.scheduler.runAfter(STEP_CHECK, internal.documentProjection.recover, {
-        ...args,
-        seenRunning: running,
-      });
+    if (await runAlive(ctx, args.jobId))
+      await ctx.scheduler.runAfter(STEP_CHECK, internal.documentProjection.recover, args);
     else if (doc.projectionRetried) await settle(ctx, doc, "unavailable", null);
     else await requestProjection(ctx, doc._id, false, true);
     return null;
@@ -247,18 +245,19 @@ export const page = internalQuery({
     };
   },
 });
-/** Ends the document's current generation. */
+/** Ends the document's current generation; without a situation, also past the storage quota. */
 async function settle(
   ctx: MutationCtx,
   doc: Doc<"fiscalDocuments">,
   state: Infer<typeof projectionState>,
   situation: Infer<typeof fiscalView> | null,
 ) {
-  await patchFiscal(ctx, "fiscalDocuments", doc._id, {
+  const patch = {
     projectionState: state,
     projectionVerifyOriginals: false,
     ...(situation ? { fiscalSituation: situation } : {}),
-  });
+  };
+  await patchFiscal(ctx, "fiscalDocuments", doc._id, patch, situation !== null);
   if (situation && JSON.stringify(doc.fiscalSituation ?? null) !== JSON.stringify(situation))
     await documentEvent(ctx, doc, "document.updated", `projection:${doc.projectionGeneration}`);
   await updateListings(ctx, (await ctx.db.get("fiscalDocuments", doc._id))!);
