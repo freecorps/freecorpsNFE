@@ -36,20 +36,22 @@ duas bases, que na #924 foi de 14%.
 coluna "direto" desconta do lote o tempo isolado. A "com folga" aumenta cada parte na
 proporção 376/280, como se toda a diferença fosse do motor.
 
-| Custo eliminado por completo                                      | Isolado | Direto | Com folga |
-| ----------------------------------------------------------------- | ------: | -----: | --------: |
-| Buscas `xpath` na nota inteira (`xml-crypto`)                     |  102 ms |   4,0% |      5,4% |
-| Cópia da árvore antes da C14N (`xml-crypto`)                      |   59 ms |   2,3% |      3,1% |
-| As duas juntas                                                    |  161 ms |   6,4% |      8,5% |
-| Montar as árvores da assinatura                                   |   41 ms |   1,6% |      2,2% |
-| Tudo fora da assinatura (leituras, XSD, identidade, normalização) |   61 ms |   2,4% |      3,2% |
-| Assinatura inteira                                                |  220 ms |   8,7% |     11,7% |
+| Custo eliminado por completo                                         | Isolado | Direto | Com folga |
+| -------------------------------------------------------------------- | ------: | -----: | --------: |
+| Buscas `xpath` na nota inteira (`xml-crypto`)                        |  102 ms |   4,0% |      5,4% |
+| Cópia da árvore antes da C14N (`xml-crypto`)                         |   59 ms |   2,3% |      3,1% |
+| As duas juntas                                                       |  161 ms |   6,4% |      8,5% |
+| Montar as árvores da assinatura                                      |   41 ms |   1,6% |      2,2% |
+| Tudo fora da assinatura (dois parses, XSD, identidade, normalização) |   61 ms |   2,4% |      3,2% |
+| Assinatura inteira                                                   |  220 ms |   8,7% |     11,7% |
 
 Só a última linha, e só com folga, passa de 10%, e ela exigiria não verificar a
 assinatura. Mesmo pondo os 96 ms da diferença inteiros nas buscas `xpath`, elas
-chegariam a 7,8%; as duas primeiras juntas, a 10,2%, ainda abaixo dos 14% de ruído. As duas primeiras estão no `xml-crypto`: cortá-las pede patch na
-biblioteca ou verificação própria, um risco fiscal que o ganho não paga. As árvores
-independentes do original e da referência autenticada ficam como estão.
+chegariam a 7,8%; as duas primeiras juntas, a 10,2%, ainda abaixo dos 14% de ruído.
+
+As duas primeiras estão no `xml-crypto`: cortá-las pede patch na biblioteca ou
+verificação própria, um risco fiscal que o ganho não paga. As árvores independentes do
+original e da referência autenticada ficam como estão.
 
 ## Custo residual
 
