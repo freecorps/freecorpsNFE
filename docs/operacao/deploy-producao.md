@@ -173,7 +173,8 @@ A resposta traz `appEnv` (`installation`), `productEnv` (`sandbox`),
 `fiscalEnv` (`disabled`), `issuanceFiscal` (`enabled` com a chave geral da
 emissão ligada), `captureFiscal` (`enabled`, `halted` com a parada geral, ou
 `disabled`), `manifestFiscal` (a chave da
-[ciência](captura-fiscal.md#ciência-da-operação)) e `sha`. O smoke da publicação lê o mesmo resumo e recusa o que
+[ciência](captura-fiscal.md#ciência-da-operação), com os mesmos três valores) e
+`sha`. O smoke da publicação lê o mesmo resumo e recusa o que
 não for o site, inclusive `issuanceFiscal` fora de `enabled` ou `disabled`;
 os workflows da captura e da emissão o leem antes de agir. Validação e
 desenvolvimento local, que nunca abrem emissão nem captura reais, continuam

@@ -321,6 +321,10 @@ describe("condições do pedido", () => {
     await runToEnd(f, asked[0]!.operationId!);
     // Answered as it is before any gate: the release and the plan no longer matter.
     await halt(f);
+    expect(await f.t.query(internal.operatorSummary.deployment, {})).toMatchObject({
+      captureFiscal: "halted",
+      manifestFiscal: "halted",
+    });
     expect(await f.owner.mutation(api.manifestations.request, f.note)).toEqual({
       operationId: asked[0]!.operationId,
       reused: true,

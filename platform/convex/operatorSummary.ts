@@ -194,8 +194,8 @@ export const deployment = internalQuery({
     issuanceFiscal: v.union(v.literal("enabled"), v.literal("disabled")),
     // `halted`: both variables open the capture, but the persisted general stop closes it (#424).
     captureFiscal: v.union(v.literal("enabled"), v.literal("disabled"), v.literal("halted")),
-    // The switch of the awareness event (#590); the general stop closes it too.
-    manifestFiscal: v.union(v.literal("enabled"), v.literal("disabled")),
+    // The switch of the awareness event (#590); the general stop closes it too, so it also halts.
+    manifestFiscal: v.union(v.literal("enabled"), v.literal("disabled"), v.literal("halted")),
     sha: v.union(v.string(), v.null()),
   }),
   handler: async (ctx) => {
@@ -209,7 +209,7 @@ export const deployment = internalQuery({
       fiscalEnv,
       issuanceFiscal,
       captureFiscal: halted ? ("halted" as const) : captureFiscal,
-      manifestFiscal,
+      manifestFiscal: halted && manifestFiscal === "enabled" ? ("halted" as const) : manifestFiscal,
       sha: buildSha,
     };
   },

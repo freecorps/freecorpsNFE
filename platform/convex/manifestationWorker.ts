@@ -159,8 +159,9 @@ async function checkOriginal(ctx: ActionCtx, accessKey: string, source: Original
 
 const KEEP_TRIES = 3;
 /**
- * Keeps the answer, again when the mutation itself fails: these bytes are the only copy of the
- * protocol, and `keep` writes them once. Left unkept, the send stays uncertain.
+ * Keeps the answer or the failure, again when the mutation itself fails: these bytes are the only
+ * copy of the protocol, and the proof that nothing left is known only here. `keep` writes once.
+ * Left unkept, the send stays uncertain.
  */
 async function keepAnswer(
   ctx: ActionCtx,
@@ -235,7 +236,7 @@ async function send(
     try {
       reply = await call(request, lot, mark.timeoutMs);
     } catch (error) {
-      await ctx.runMutation(internal.manifestationProcessing.keep, {
+      await keepAnswer(ctx, {
         ...target,
         result: {
           kind: "failure",
