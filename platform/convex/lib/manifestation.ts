@@ -1,4 +1,3 @@
-import type { Infer } from "convex/values";
 import { v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -313,7 +312,6 @@ export const outcomeValue = v.union(
   v.object({ state: v.literal("not-processed"), code: v.string() }),
   v.object({ state: v.literal("not-sent") }),
 );
-export type OutcomeValue = Infer<typeof outcomeValue>;
 
 /** The current terms accepted for the company, by anyone who could accept them. */
 export const acceptedManifestTerms = (ctx: QueryCtx, companyId: Id<"companies">, version: string) =>
