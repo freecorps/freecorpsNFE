@@ -354,6 +354,17 @@ const captureTermsRoute = createRoute({
   },
   component: routeComponent(() => import("./terms/capture-terms"), "CaptureTermsPage"),
 });
+/** The archived text of a version of the awareness event's terms (#590), as the capture's. */
+const manifestTermsRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: "/termos/ciencia-operacao/$version",
+  ...titled("Termos da Ciência da Operação"),
+  validateSearch: (search: Record<string, unknown>): { voltar?: string } => {
+    const voltar = safeRedirect(search.voltar);
+    return voltar ? { voltar } : {};
+  },
+  component: routeComponent(() => import("./terms/manifestation-terms"), "ManifestTermsPage"),
+});
 /**
  * The legal texts the organization accepts or that apply to everyone (#428): public, outside the
  * login, so that anyone reads them before signing up. `/termos` and `/privacidade` show the
@@ -791,6 +802,7 @@ export const router = createRouter({
       invitationRoute,
       accountRoute,
       captureTermsRoute,
+      manifestTermsRoute,
       appRoute.addChildren([
         organizationsRoute,
         organizationRoute.addChildren([

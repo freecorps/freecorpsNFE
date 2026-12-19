@@ -170,7 +170,7 @@ export function recoveryStatus(op: Operation, production: boolean, now: number):
       return {
         tone: "info",
         label: "Só o resumo",
-        text: `${s.Of} entregou só o resumo da nota, sem os itens. O XML completo depende da manifestação da empresa, que a plataforma não envia.`,
+        text: `${s.Of} entregou só o resumo da nota, sem os itens. O XML completo depende da Ciência da Operação da empresa; a página da nota em Documentos mostra se dá para registrá-la pelo painel.`,
         ...byKey("Ver o resumo em Documentos"),
         pending: false,
       };

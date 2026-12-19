@@ -425,7 +425,7 @@ const needs: {
     path: "Capturar as NF-e da empresa",
     status: "available",
     statusText: "Disponível por empresa",
-    body: "Um plano ativo na organização, escolhido no painel, em Uso e plano; o certificado A1 da empresa e a ativação no painel por quem a administra. A plataforma não manifesta, e parte das notas chega só como resumo, sem itens nem XML completo.",
+    body: "Um plano ativo na organização, escolhido no painel, em Uso e plano; o certificado A1 da empresa e a ativação no painel por quem a administra. A captura não manifesta pela empresa, e parte das notas chega só como resumo, sem itens nem XML completo.",
     guide: { href: "/docs/captura-nfe", label: "Como a empresa ativa a captura" },
   },
   {

@@ -109,6 +109,59 @@ export function BackLink({ href }: { href: string | undefined }) {
   );
 }
 
+/** The archived text of a version of some terms, with its identification. */
+export function ArchivedTerms({
+  title,
+  description,
+  standing,
+  version,
+  sha256,
+  text,
+  back,
+}: {
+  title: string;
+  description: string;
+  standing: ReactNode;
+  version: string;
+  sha256: string;
+  text: string;
+  back: string | undefined;
+}) {
+  return (
+    <Page>
+      <PageHeader title={title} description={description} actions={<BackLink href={back} />} />
+      <div className="gestao-narrow-page ui-stack">
+        <Card>
+          <TermsText text={text} />
+        </Card>
+        <Card title="Identificação do texto" headingLevel={2}>
+          <div className="ui-stack">
+            <DescriptionList
+              items={[
+                { term: "Situação", value: standing },
+                { term: "Versão", value: <code>{version}</code> },
+                {
+                  term: "SHA-256 do texto",
+                  value: (
+                    <span className="gestao-reference capture-terms__hash">
+                      <code>{sha256}</code>
+                      <CopyButton value={sha256} label="Copiar SHA-256 do texto" iconOnly />
+                    </span>
+                  ),
+                },
+              ]}
+            />
+            <p className="ui-help">
+              O hash é calculado sobre o arquivo {termsPath(version)}, em UTF-8 com quebras de linha
+              LF. Cada versão tem um texto só: um texto novo recebe outra versão.
+            </p>
+          </div>
+        </Card>
+      </div>
+    </Page>
+  );
+}
+
 /**
  * `/termos/captura-fiscal/<version>`: the archived text of a version of the capture terms, with
  * its SHA-256, for whoever wants to read again what the company accepted. Behind the login, like
@@ -129,44 +182,14 @@ export function CaptureTermsPage() {
       </Notice>
     );
   return (
-    <Page>
-      <PageHeader
-        title="Termos da captura fiscal"
-        description={`Termos de ${termsDate(version)}, como o painel os mostra a quem ativa a captura fiscal de uma empresa.`}
-        actions={<BackLink href={voltar} />}
-      />
-      <div className="gestao-narrow-page ui-stack">
-        <Card>
-          <TermsText text={text} />
-        </Card>
-        <Card title="Identificação do texto" headingLevel={2}>
-          <div className="ui-stack">
-            <DescriptionList
-              items={[
-                { term: "Situação", value: termsStanding(version) },
-                { term: "Versão", value: <code>{version}</code> },
-                {
-                  term: "SHA-256 do texto",
-                  value: (
-                    <span className="gestao-reference capture-terms__hash">
-                      <code>{archived.sha256}</code>
-                      <CopyButton
-                        value={archived.sha256}
-                        label="Copiar SHA-256 do texto"
-                        iconOnly
-                      />
-                    </span>
-                  ),
-                },
-              ]}
-            />
-            <p className="ui-help">
-              O hash é calculado sobre o arquivo {termsPath(version)}, em UTF-8 com quebras de linha
-              LF. Cada versão tem um texto só: um texto novo recebe outra versão.
-            </p>
-          </div>
-        </Card>
-      </div>
-    </Page>
+    <ArchivedTerms
+      title="Termos da captura fiscal"
+      description={`Termos de ${termsDate(version)}, como o painel os mostra a quem ativa a captura fiscal de uma empresa.`}
+      standing={termsStanding(version)}
+      version={version}
+      sha256={archived.sha256}
+      text={text}
+      back={voltar}
+    />
   );
 }

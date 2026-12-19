@@ -13,7 +13,11 @@ void import("./session/session-boot").catch(() => undefined);
 // too. Login, signup and password recovery download none of them.
 const path = window.location.pathname;
 const early: (() => Promise<unknown>)[] = [];
-if (/^\/(console|app|account|accept-invitation|termos\/captura-fiscal)(\/|$)/.test(path))
+if (
+  /^\/(console|app|account|accept-invitation|termos\/(captura-fiscal|ciencia-operacao))(\/|$)/.test(
+    path,
+  )
+)
   early.push(() => import("./session/protected-layout"));
 const consoleHome = /^\/console\/?$/.test(path);
 if (consoleHome) early.push(() => import("./session/console-home"));
