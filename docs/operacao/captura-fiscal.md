@@ -102,8 +102,8 @@ bunx convex env remove FNFE_MANIFEST_FISCAL --deployment elated-possum-295
 
 Confira `manifestFiscal: "disabled"` no resumo do deployment. O corte é limpo:
 nenhum evento novo sai, a operação que chega à vez encerra com
-`MANIFESTATION_DISABLED`, e uma chamada já enviada ainda grava o que o fisco
-respondeu. O evento já registrado não se desfaz. Uma nota que ficou com
+`MANIFESTATION_DISABLED`, e uma chamada já marcada termina (até 30 segundos) e
+grava o que o fisco respondeu. O evento já registrado não se desfaz. Uma nota que ficou com
 resultado incerto só pode ser conferida depois que a variável voltar.
 
 ## Desligar só uma empresa

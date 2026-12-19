@@ -1025,7 +1025,8 @@ visível ao emitente, e disso saem as decisões abaixo.
 nenhuma parada geral e os
 [termos próprios](../termos/README.md#termos-da-ciência-da-operação). Tudo isso é
 conferido de novo em cada envio, na transação que o marca e antes de abrir o
-cofre. No Sandbox do site a ação não existe, porque não há nota real por trás;
+cofre. Um corte depois da marca não recolhe aquela chamada: ela pode já ter
+saído. O reenvio de um evento incerto vale pelos termos do pedido que o criou. No Sandbox do site a ação não existe, porque não há nota real por trás;
 a simulação fica no perfil local e nos testes.
 
 **A nota guarda fatos, não um estado.** Cada envio vira uma linha de

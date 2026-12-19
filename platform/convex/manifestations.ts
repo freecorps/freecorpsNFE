@@ -280,7 +280,8 @@ async function open(
   const fields = {
     documentId: doc._id,
     membershipId: membership._id,
-    terms: MANIFEST_TERMS_VERSION,
+    // Checking repeats what the previous request sent, under the terms that request had.
+    terms: checking && row ? row.terms : MANIFEST_TERMS_VERSION,
     request,
     requestedAt: Date.now(),
     checking,

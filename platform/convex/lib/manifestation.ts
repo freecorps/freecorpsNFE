@@ -21,6 +21,7 @@ import {
 } from "./manifestationValues";
 import { executionAllowed } from "./operationCore";
 import { deny, requireMembership, type Proven } from "./organizationAccess";
+import { MANIFEST_TERMS_VERSION } from "./manifestationTerms";
 import type { ProductEnvironment } from "./environmentAccess";
 import { siteCapturePin, siteCompanyRefusal } from "./siteCapture";
 
@@ -289,6 +290,9 @@ export async function decide(
     const open = sends.find(isUncertain)!;
     return { kind: "send", event: open.event, signer: open.signerCertificateId };
   }
+  // A new event needs the terms in force; repeating one stays under those of its own request.
+  if (!(await acceptedManifestTerms(ctx, row.companyId, MANIFEST_TERMS_VERSION)))
+    return stop("MANIFESTATION_TERMS_REQUIRED");
   const note = await noteForAwareness(ctx, row);
   if (note.code === "MANIFESTATION_STATUS_PENDING")
     return { kind: "wait", code: note.code, until: now + MINUTE };

@@ -1,5 +1,6 @@
 "use node";
 import { createHash, randomInt } from "node:crypto";
+import type { FunctionArgs } from "convex/server";
 import { v, type Infer } from "convex/values";
 import { NfeError, parseNfeModel } from "@freecorps/fiscal-nfe";
 import {
@@ -156,6 +157,25 @@ async function checkOriginal(ctx: ActionCtx, accessKey: string, source: Original
   return { receivedAt: document.receivedAt };
 }
 
+const KEEP_TRIES = 3;
+/**
+ * Keeps the answer, again when the mutation itself fails: these bytes are the only copy of the
+ * protocol, and `keep` writes them once. Left unkept, the send stays uncertain.
+ */
+async function keepAnswer(
+  ctx: ActionCtx,
+  args: FunctionArgs<typeof internal.manifestationProcessing.keep>,
+) {
+  for (let attempt = 1; ; attempt++)
+    try {
+      return await ctx.runMutation(internal.manifestationProcessing.keep, args);
+    } catch (error) {
+      if (attempt < KEEP_TRIES) continue;
+      console.error(JSON.stringify({ type: "manifestation_answer_lost", sendId: args.sendId }));
+      throw error;
+    }
+}
+
 /** Closes the vault as a failed use; the send already kept why. */
 class SendFailed extends Error {}
 
@@ -229,7 +249,7 @@ async function send(
       throw new SendFailed();
     }
     const body = Uint8Array.from(reply.body);
-    await ctx.runMutation(internal.manifestationProcessing.keep, {
+    await keepAnswer(ctx, {
       ...target,
       result: {
         kind: "answer",

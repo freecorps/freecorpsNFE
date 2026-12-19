@@ -356,6 +356,17 @@ describe("o que muda entre o pedido e o envio", () => {
     ["parada geral", halt, "CAPTURE_FISCAL_HALTED"],
     ["sem A1", withoutA1, "CERTIFICATE_UNAVAILABLE"],
     [
+      "termos trocados por outra versão",
+      (f) =>
+        f.t.run(async (ctx) => {
+          const [terms] = await ctx.db.query("nfeManifestationTerms").collect();
+          await ctx.db.patch("nfeManifestationTerms", terms!._id, {
+            version: "ciencia-operacao-2020-01-01",
+          });
+        }),
+      "MANIFESTATION_TERMS_REQUIRED",
+    ],
+    [
       "XML completo recebido",
       (f) => patchDocument(f, { completeness: 2 }),
       "MANIFESTATION_XML_AVAILABLE",

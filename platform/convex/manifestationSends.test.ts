@@ -330,6 +330,20 @@ describe("o retorno pertence ao envio", () => {
     return { f, id, fisco, sendId: marked.sendId };
   }
 
+  it("a gravação do retorno que falha uma vez se repete com os mesmos bytes", async () => {
+    const f = await awarenessFixture();
+    const fisco = authority((sent) => {
+      vi.spyOn(Date, "now").mockImplementationOnce(() => {
+        throw new Error("queda da gravação");
+      });
+      return processed("135")(sent);
+    });
+    expect(await runToEnd(f, await ask(f))).toMatchObject({ state: "succeeded", code: "135" });
+    expect(fisco.sent).toHaveLength(1);
+    expect(await outcome(f)).toMatchObject({ state: "registered", protocol: PROTOCOL });
+    await expectQuiet(f);
+  });
+
   it("queda entre guardar e ler: a próxima tentativa lê, sem outro envio", async () => {
     const { f, id, fisco } = await unreadFixture();
     vi.setSystemTime(Date.now() + LEASE_MS + 1000);
@@ -406,6 +420,23 @@ describe("repetição", () => {
     expect(last.signerCertificateId).not.toBe(renewed);
     expect(await rowOf(f)).toMatchObject({ request: 2, membershipId: admin.membershipId });
     await expectQuiet(f);
+  });
+
+  it("com termos novos, o evento incerto se repete pelos termos do pedido, e nenhum evento novo sai", async () => {
+    const f = await awarenessFixture();
+    const fisco = authority(timeout, timeout, timeout, timeout, timeout, processed("573"));
+    await runToEnd(f, await ask(f));
+    const old = "ciencia-operacao-2020-01-01";
+    await f.t.run(async (ctx) => {
+      const [terms] = await ctx.db.query("nfeManifestationTerms").collect();
+      await ctx.db.patch("nfeManifestationTerms", terms!._id, { version: old });
+    });
+    const row = await rowOf(f);
+    await f.t.run((ctx) => ctx.db.patch("nfeManifestations", row._id, { terms: old }));
+    vi.setSystemTime(Date.now() + HOUR + 1000);
+    expect((await runToEnd(f, (await check(f)).operationId!)).state).toBe("succeeded");
+    expect(new Set(fisco.sent.map((s) => s.event)).size).toBe(1);
+    expect(await rowOf(f)).toMatchObject({ request: 2, terms: old });
   });
 
   it.each(["108", "109", "656"])(
