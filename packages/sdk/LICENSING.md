@@ -1,11 +1,11 @@
 # Licença do SDK
 
-O cliente SDK e os quatro contratos externos incorporados no JS e nas declarações
+O cliente SDK e os contratos externos incorporados no JS e nas declarações
 usam MIT, com texto em `LICENSE`. Titular do código próprio: FREECORPS TECNOLOGIA
 DA INFORMACAO LTDA. São permitidos uso comercial e uso por concorrentes sob MIT.
 A licença restritiva da plataforma e do motor não se aplica a este cliente.
 
-Os arquivos compartilhados MIT são `external.ts`, `references.ts`, `registry.ts`
+Os arquivos compartilhados MIT são `errors.ts`, `external.ts`, `labels.ts`, `references.ts`, `registry.ts`
 e `webhooks.ts` de `packages/contracts/src`. O pacote não incorpora fiscal-core,
 fiscal-nfe ou backend. A verificação do build recusa fontes e declarações fora
 do escopo MIT explícito. Zod mantém MIT; seus avisos acompanham o pacote em

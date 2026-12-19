@@ -21,13 +21,19 @@ p50 em ms das duas execuções de cada lado juntas, em notas inéditas:
 | `20x20` |     17.439 → 13.690 | −21,5% |                     3,4% |         1.436 → 1.143 (−20,5%) |
 | `1x300` |       2.754 → 2.003 | −27,3% |                     1,4% |         2.161 → 1.620 (−25,1%) |
 
-Todos os critérios da #924 passaram. O p95 da nota disponível na `20x20` caiu 22%, e o
-pico de memória do backend, 13%. A CPU do backend por documento caiu perto de 45% nas
-cargas `1x20` e `20x20`. Os conflitos na `20x20` ficaram na mesma ordem de grandeza.
+Todos os critérios da #924 passaram. Os conflitos na `20x20` ficaram na mesma ordem de
+grandeza.
 
-Entre 11:44 e 11:47, no começo da primeira execução da candidata, outro worktree tinha um
-servidor de desenvolvimento e um navegador abertos. A amostra foi mantida, porque o ruído
-só pode piorar a candidata.
+**A primeira base rodou com ruído.** Outros processos da máquina chegaram a 95% de CPU em
+algumas rodadas de `base-1` (`otherCpuPct`, p95 de 39% a 46% em notas inéditas, contra até 5%
+nas outras três execuções), o que favorece a candidata. Contra a `base-2` sozinha, o p50 do
+lote cai 34%, 21% e 26%, e o da nota disponível, 34%, 19% e 24%: o ganho se mantém. A CPU do
+backend por documento, também só contra a `base-2`, cai cerca de 40% na `1x20` e 44% na
+`20x20`. O p95 da nota disponível na `20x20` passa no critério, mas varia demais entre
+execuções iguais para contar como ganho.
+
+Entre 11:44 e 11:47, no começo da `candidate-1`, outro worktree tinha um servidor de
+desenvolvimento e um navegador abertos. A execução foi mantida.
 
 ## Diagnóstico
 
