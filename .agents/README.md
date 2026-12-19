@@ -86,7 +86,8 @@ Em 17/12/2026, as skills de entrega foram redefinidas a partir do
 [tstack](https://github.com/t3dotgg/tstack), de Theo Browne: `full-send`,
 `full-stop`, `council`, `file-pr` e `babysit-pr` seguem a estrutura de lá,
 adaptadas ao projeto, e cinco novas levaram o catálogo a 116: `sol-loop`,
-`takeover`, `modernize`, `catch-up` e `leaving-pr-comments`. O `full-send`
+`takeover`, `modernize`, `ketchup` (o `catch-up` de lá) e
+`leaving-pr-comments`. O `full-send`
 deixou de perguntar o modo de revisão: a régua do `full-stop` escolhe entre a
 leitura própria e o `sol-loop`. Consulte
 [essa redefinição](skills/EXTERNAS.md#redefinição-pelo-tstack-em-17122026).
@@ -248,7 +249,6 @@ quando quiser explorar essa direção. Para a direção inferida do pedido, use
 - [arena](skills/arena/SKILL.md)
 - [babysit-pr](skills/babysit-pr/SKILL.md)
 - [blast-radius](skills/blast-radius/SKILL.md)
-- [catch-up](skills/catch-up/SKILL.md)
 - [ci-maintenance](skills/ci-maintenance/SKILL.md)
 - [cli-for-agents](skills/cli-for-agents/SKILL.md)
 - [code-review](skills/code-review/SKILL.md)
@@ -264,6 +264,7 @@ quando quiser explorar essa direção. Para a direção inferida do pedido, use
 - [full-send](skills/full-send/SKILL.md)
 - [full-stop](skills/full-stop/SKILL.md)
 - [how](skills/how/SKILL.md)
+- [ketchup](skills/ketchup/SKILL.md)
 - [leaving-pr-comments](skills/leaving-pr-comments/SKILL.md)
 - [maintain-verification-skill](skills/maintain-verification-skill/SKILL.md)
 - [manager](skills/manager/SKILL.md)
