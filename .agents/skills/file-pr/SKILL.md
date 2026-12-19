@@ -54,7 +54,9 @@ Abaixo da abertura, só o que um revisor precisa:
   PR já corrigiu: cite a anterior e a proteção mecânica que entra junto, ou
   por que não cabe (a seção de mesmo nome do modelo de PR).
 - **Issue:** `Closes #123` para cada issue resolvida por inteiro; o GitHub
-  não reconhece `Fecha #123`. Trabalho parcial usa `Relacionado a #123`.
+  não reconhece `Fecha #123`. Trabalho parcial usa `Relacionado a #123`, e
+  também a issue com label `bug`, que só fecha
+  [depois da publicação](../full-stop/SKILL.md#issue-de-bug).
 
 Termine com o modelo e o harness que fizeram a mudança, por exemplo
 `Criado com Claude Opus 5.5 no Claude Code.`, incluindo modelos de subagentes

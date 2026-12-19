@@ -20,7 +20,7 @@
 
 <!-- Só quando houver: contrato, dados persistidos, consumidores afetados e se reverter é barato ou exige recuperação. Apague a seção numa mudança pequena. -->
 
-<!-- Para fechar uma issue no merge, use a palavra em inglês: "Closes #123". Trabalho parcial: "Relacionado a #123". -->
+<!-- Para fechar uma issue no merge, use a palavra em inglês: "Closes #123". Trabalho parcial ou issue com label bug, que fecha depois da conferência da publicação: "Relacionado a #123". -->
 
 <!-- Se um agente fez a mudança, termine com o modelo e o harness, por exemplo "Criado com Claude Opus 5.5 no Claude Code." -->
 

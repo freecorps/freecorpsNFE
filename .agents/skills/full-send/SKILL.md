@@ -73,12 +73,15 @@ passo que falhou; revert ou reexecução dependem dele.
 PR de [issue de bug](../full-stop/SKILL.md#issue-de-bug): confira também que
 nenhuma issue aberta com label `deploy-alert`, `ci-alert` ou `uptime-alert`
 ([monitoramento.md](../../../docs/operacao/monitoramento.md)) nasceu ou foi
-comentada depois do merge. Se houver, reabra a issue do bug com o link do
-alerta e relate.
+comentada depois do merge. Sem alerta, comente na issue do bug a PR, o run de
+deploy, o SHA servido (ou o recibo `unchanged`, quando nada foi publicado) e a
+ausência de alerta, e feche-a. Se houver alerta, deixe a issue aberta
+(reabra-a se já fechou), com o link dele, e relate.
 
 ## Issue e worktree
 
-Quando a PR resolve a issue inteira, confira que ela fechou
+A issue de bug segue só a regra da seção anterior. Nas outras, quando a PR
+resolve a issue inteira, confira que ela fechou
 (`gh issue view <n> --json state`). Se continua aberta, feche com um
 comentário que aponta a PR. PR parcial não fecha a issue: comente o que entrou
 e aponte a issue de continuação.

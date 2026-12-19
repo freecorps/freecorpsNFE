@@ -60,9 +60,11 @@ Com a label `bug`, a PR parte do defeito reproduzido:
 3. A PR leva o teste, a correção e o bloco de
    [test-and-verify](../test-and-verify/SKILL.md) com a execução vermelha e a
    verde, e responde à seção "Correção repetida" do modelo de PR.
-4. A issue só fica fechada depois da conferência da publicação do
-   [full-send](../full-send/SKILL.md#confira-a-publicação). No `full-stop`,
-   quem mergeia é o dev: o relatório lembra que essa conferência falta.
+4. A PR cita a issue com `Relacionado a #<n>`, sem `Closes`: o fechamento no
+   merge pula a conferência da publicação. Quem confere, pelo
+   [full-send](../full-send/SKILL.md#confira-a-publicação), comenta o
+   resultado na issue e a fecha. No `full-stop`, quem mergeia é o dev: o
+   relatório lembra que essa conferência falta.
 
 ### Issue que pede mais de uma PR
 
@@ -111,8 +113,9 @@ de novo pelo passo 3.
 
 Commit em pt-BR por arquivo (`git commit -F`), rebase sobre a `origin/main` e
 PR pronta (não draft) com [file-pr](../file-pr/SKILL.md). A PR que resolve a
-issue inteira traz `Closes #<n>`; a parcial traz `Relacionado a #<n>` e abre a
-issue de continuação no formato de [to-tickets](../to-tickets/SKILL.md).
+issue inteira traz `Closes #<n>`, menos a [issue de bug](#issue-de-bug); a
+parcial traz `Relacionado a #<n>` e abre a issue de continuação no formato de
+[to-tickets](../to-tickets/SKILL.md).
 
 Acompanhe com [babysit-pr](../babysit-pr/SKILL.md) (`watch_pull_request` no
 T3). Prove cada correção antes do push. **Subagente delegado** não registra
