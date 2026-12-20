@@ -101,6 +101,21 @@ export async function backfillSummaries(ctx: MutationCtx, docs: Counted[]) {
     counted.map((doc) => ({ type: "insertIfDoesNotExist" as const, ...item(doc) })),
   );
 }
+/** How many of `docs` the panel counts and the tree does not hold, as applied so far (#897). */
+export async function uncountedSummaries(ctx: QueryCtx, docs: Counted[]) {
+  const counted = docs.filter(countedSummary);
+  if (!counted.length) return 0;
+  const counts = await summaries.countBatch(
+    ctx,
+    counted.map((doc) => {
+      const { namespace, key, id } = item(doc);
+      const at = { key, id, inclusive: true };
+      return { namespace, bounds: { lower: at, upper: at } };
+    }),
+    { stale: true },
+  );
+  return counts.filter((count) => count === 0).length;
+}
 /**
  * Empties the tree of one company and environment, the first step of a rebuild. False, with
  * nothing cleared, while the queue still holds writes (`clearWhenDrained`).

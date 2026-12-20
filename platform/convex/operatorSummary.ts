@@ -1,9 +1,15 @@
-import { v } from "convex/values";
-import { internalQuery } from "./_generated/server";
+import { v, type Infer } from "convex/values";
+import { internal } from "./_generated/api";
+import { internalAction, internalQuery } from "./_generated/server";
 import { buildSha } from "./buildInfo";
 import { requirePlatformEnvironment } from "./environment";
 import { freecorpsTarget } from "./issuanceFiscal";
 import { certificateHead } from "./lib/certificateAccess";
+import { inCustody } from "./lib/coldArchiveCore";
+import { listingCountReady, uncountedListings } from "./lib/listingCount";
+import { retentionJob } from "./lib/operationalRetention";
+import { summaryCountReady, uncountedSummaries } from "./lib/summaryCount";
+import { unclassifiedOrigin } from "./lib/unclassifiedArtifacts";
 import { planFor } from "./lib/usageCore";
 import { certificateState } from "./lib/certificateValues";
 import { companyKind } from "./lib/companyValues";
@@ -680,6 +686,167 @@ export const billingOrganization = internalQuery({
           createdAt: event.createdAt,
           updatedAt: event.updatedAt,
         })),
+    };
+  },
+});
+
+/** What one page of `backfillsPage` counted; `backfills` sums the pages of the four tables. */
+const backfillCounts = v.object({
+  listings: v.number(),
+  /** Listings missing from the list's count (`documentListingBackfill.run`). */
+  listingsUncounted: v.number(),
+  documents: v.number(),
+  /** Published documents that never entered the lists, or whose history index did not end. */
+  documentsUnindexed: v.number(),
+  /** Summaries missing from the capture panel's count (`summaryCountBackfill.run`). */
+  summariesUncounted: v.number(),
+  artifacts: v.number(),
+  /** Accepted ABRASF batches without `nfseBatch` (`unclassifiedMigration.markNfseBatches`). */
+  nfseBatchesUnmarked: v.number(),
+  organizations: v.number(),
+  /** With REST receipts and no retention scheduled (`telemetryRetention.backfillApiUsage`). */
+  organizationsWithoutRetention: v.number(),
+  /** Their rows are in a package, out of the counts above, and may return without the marks. */
+  organizationsInCustody: v.number(),
+});
+type BackfillCounts = Infer<typeof backfillCounts>;
+const noBackfillCounts = (): BackfillCounts => ({
+  listings: 0,
+  listingsUncounted: 0,
+  documents: 0,
+  documentsUnindexed: 0,
+  summariesUncounted: 0,
+  artifacts: 0,
+  nfseBatchesUnmarked: 0,
+  organizations: 0,
+  organizationsWithoutRetention: 0,
+  organizationsInCustody: 0,
+});
+const backfillTables = [
+  "documentListings",
+  "fiscalDocuments",
+  "documentArtifacts",
+  "organizations",
+] as const;
+/** An artifact costs up to three more reads, one of them a version with its content inline. */
+const BACKFILL_PAGE = 50;
+
+/** One page of `backfills`, called only by it. */
+export const backfillsPage = internalQuery({
+  args: {
+    table: v.union(...backfillTables.map((table) => v.literal(table))),
+    cursor: v.union(v.string(), v.null()),
+  },
+  returns: v.object({ counts: backfillCounts, cursor: v.union(v.string(), v.null()) }),
+  handler: async (ctx, { table, cursor }) => {
+    const counts = noBackfillCounts();
+    const options = { cursor, numItems: BACKFILL_PAGE };
+    const next = (page: { isDone: boolean; continueCursor: string }) => ({
+      counts,
+      cursor: page.isDone ? null : page.continueCursor,
+    });
+    if (table === "documentListings") {
+      const page = await ctx.db.query(table).paginate(options);
+      counts.listings = page.page.length;
+      counts.listingsUncounted = await uncountedListings(ctx, page.page);
+      return next(page);
+    }
+    if (table === "fiscalDocuments") {
+      const page = await ctx.db.query(table).paginate(options);
+      counts.documents = page.page.length;
+      // A document not published yet has no `listedAt` either: its publication lists it.
+      counts.documentsUnindexed = page.page.filter(
+        (doc) => doc.publishedVersionId && (doc.listedAt === undefined || doc.historyIndexing),
+      ).length;
+      counts.summariesUncounted = await uncountedSummaries(ctx, page.page);
+      return next(page);
+    }
+    if (table === "documentArtifacts") {
+      const page = await ctx.db.query(table).paginate(options);
+      counts.artifacts = page.page.length;
+      for (const artifact of page.page) {
+        // The artifacts `syncNfseBatch` would mark; every other one has no mark to receive.
+        if (
+          artifact.fileId &&
+          artifact.source === "imported-xml" &&
+          !artifact.documentId &&
+          !artifact.parentArtifactId &&
+          !artifact.nfseBatch &&
+          !(await unclassifiedOrigin(ctx, artifact)).listed
+        )
+          counts.nfseBatchesUnmarked++;
+      }
+      return next(page);
+    }
+    const page = await ctx.db.query(table).paginate(options);
+    counts.organizations = page.page.length;
+    for (const { _id: organizationId } of page.page) {
+      if (await inCustody(ctx, organizationId)) counts.organizationsInCustody++;
+      const receipt = await ctx.db
+        .query("apiUsageEvents")
+        .withIndex("by_organizationId_and_day_and_shard", (q) =>
+          q.eq("organizationId", organizationId),
+        )
+        .first();
+      if (receipt && !(await retentionJob(ctx, organizationId)))
+        counts.organizationsWithoutRetention++;
+    }
+    return next(page);
+  },
+});
+/** Whether the two counts were marked ready, called only by `backfills`. */
+export const backfillsReady = internalQuery({
+  args: {},
+  returns: v.object({ listingCount: v.boolean(), summaryCount: v.boolean() }),
+  handler: async (ctx) => ({
+    listingCount: await listingCountReady(ctx),
+    summaryCount: await summaryCountReady(ctx),
+  }),
+});
+
+/**
+ * Whether the one-time backfills ended on the deployment (#897), for
+ * `bunx convex run operatorSummary:backfills`: the evidence their removal asks for, and it leaves
+ * the code with them. `finished` means nothing pending anywhere. It only reads, and answers only
+ * counts and flags. Each page is its own transaction and the counts' queue is applied a moment
+ * after each write, so a note published during the walk may show as uncounted: run it again.
+ */
+export const backfills = internalAction({
+  args: {},
+  returns: v.object({
+    finished: v.boolean(),
+    ready: v.object({ listingCount: v.boolean(), summaryCount: v.boolean() }),
+    counts: backfillCounts,
+  }),
+  handler: async (ctx) => {
+    const ready: { listingCount: boolean; summaryCount: boolean } = await ctx.runQuery(
+      internal.operatorSummary.backfillsReady,
+      {},
+    );
+    const counts = noBackfillCounts();
+    for (const table of backfillTables) {
+      let cursor: string | null = null;
+      do {
+        const page: { counts: BackfillCounts; cursor: string | null } = await ctx.runQuery(
+          internal.operatorSummary.backfillsPage,
+          { table, cursor },
+        );
+        for (const key of Object.keys(counts) as Array<keyof BackfillCounts>)
+          counts[key] += page.counts[key];
+        cursor = page.cursor;
+      } while (cursor);
+    }
+    const pending =
+      counts.listingsUncounted +
+      counts.documentsUnindexed +
+      counts.summariesUncounted +
+      counts.nfseBatchesUnmarked +
+      counts.organizationsWithoutRetention +
+      counts.organizationsInCustody;
+    return {
+      finished: ready.listingCount && ready.summaryCount && pending === 0,
+      ready,
+      counts,
     };
   },
 });
