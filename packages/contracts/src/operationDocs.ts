@@ -138,7 +138,12 @@ const documentVersion = {
   parserVersion: "nfe-parser/10",
   normalizerVersion: "nfe-normalizer/1",
   processorVersion: "xml-import/3",
-  schema: "PL_010i",
+  schema: JSON.stringify({
+    id: "nfeProc",
+    version: "4.00",
+    package: "nfe-4.00-010i",
+    catalogSha256: "4dc3f5885f305cbf40102f44b62c8caafea9decdde9298b094e4b0acf582fa25",
+  }),
   code: "IMPORTED",
   kind: "invoice",
   itemCount: 1,
@@ -1270,7 +1275,12 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
           {
             version: {
               ...documentVersion,
-              schema: "events-1.00-alphanumeric",
+              schema: JSON.stringify({
+                id: "procEventoNFe",
+                version: "1.00",
+                package: "events-1.00-alphanumeric",
+                catalogSha256: "4dc3f5885f305cbf40102f44b62c8caafea9decdde9298b094e4b0acf582fa25",
+              }),
               kind: "event",
               itemCount: 0,
             },

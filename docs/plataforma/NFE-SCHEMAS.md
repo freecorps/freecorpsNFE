@@ -69,7 +69,9 @@ opcionais, com duas exceções:
   real foi observado; aceitá-la pediria escolher o pacote pela data da nota, o
   mesmo custo dos leiautes anteriores (abaixo).
 - **`gPgtoVinc` não admite `nPag` nem `idTransacao` repetidos.** O `xs:unique`
-  do 010g não alcançava os elementos; o do 010i alcança.
+  do 010g não alcançava os elementos; o do 010i alcança. Uma nota assim, já
+  aceita, marca `PROCESSING_DISAGREEMENT` se for reprocessada; se antes disso o
+  010f a recusou, basta reconstruir a situação.
 
 `packages/fiscal-nfe/pl010i.test.ts` fixa as duas. Os campos novos ficam no XML
 original, sem campo tipado no contrato: os de `imposto` e `total` aparecem em
