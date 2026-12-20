@@ -66,6 +66,17 @@ function processed(xml, status = "100", key = nfeKey, protocol = "13526000000006
   const digest = /<DigestValue>([^<]+)<\/DigestValue>/.exec(xml)[1];
   return `<nfeProc xmlns="${ns}" versao="4.00">${xml}<protNFe versao="4.00"><infProt><tpAmb>2</tpAmb><verAplic>synthetic</verAplic><chNFe>${key}</chNFe><dhRecbto>2026-09-12T12:01:00-03:00</dhRecbto><nProt>${protocol}</nProt><digVal>${digest}</digVal><cStat>${status}</cStat><xMotivo>EVIDENCIA SINTETICA</xMotivo></infProt></protNFe></nfeProc>`;
 }
+/** IBS/CBS groups of NT 2025.002, in the item and in the total. */
+const withIbsCbs = (xml) =>
+  xml
+    .replace(
+      "</COFINS></imposto>",
+      "</COFINS><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>24.69</vBC><gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>0.02</vIBSUF></gIBSUF><gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>0.02</vIBS><gCBS><pCBS>0.9000</pCBS><vCBS>0.22</vCBS></gCBS></gIBSCBS></IBSCBS></imposto>",
+    )
+    .replace(
+      "</ICMSTot></total>",
+      "</ICMSTot><IBSCBSTot><vBCIBSCBS>24.69</vBCIBSCBS><gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSUF>0.02</vIBSUF></gIBSUF><gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>0.02</vIBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS><gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vCBS>0.22</vCBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS></IBSCBSTot></total>",
+    );
 /**
  * #540: the NFC-e 65 shares the 4.00 layout. Synthetic consumer sale with no recipient, the
  * IBS/CBS groups of NT 2025.002 (item and total) and infNFeSupl with a QR code v3 online.
@@ -75,19 +86,11 @@ function consumerInvoice(key = accessKey(cnpj, "65")) {
   const nfe = invoice(),
     original = accessKey(cnpj);
   const supplement = `<infNFeSupl><qrCode>https://nfce.example.invalid/qrcode?p=${key}|3|2</qrCode><urlChave>https://nfce.example.invalid/consulta</urlChave></infNFeSupl>`;
-  return nfe
+  return withIbsCbs(nfe)
     .replace(`NFe${original}`, `NFe${key}`)
     .replace(`<cDV>${original.at(-1)}</cDV>`, `<cDV>${key.at(-1)}</cDV>`)
     .replace("<mod>55</mod>", "<mod>65</mod>")
     .replace("<tpImp>1</tpImp>", "<tpImp>4</tpImp>")
-    .replace(
-      "</COFINS></imposto>",
-      "</COFINS><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>24.69</vBC><gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>0.02</vIBSUF></gIBSUF><gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>0.02</vIBS><gCBS><pCBS>0.9000</pCBS><vCBS>0.22</vCBS></gCBS></gIBSCBS></IBSCBS></imposto>",
-    )
-    .replace(
-      "</ICMSTot></total>",
-      "</ICMSTot><IBSCBSTot><vBCIBSCBS>24.69</vBCIBSCBS><gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSUF>0.02</vIBSUF></gIBSUF><gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>0.02</vIBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS><gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vCBS>0.22</vCBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS></IBSCBSTot></total>",
-    )
     .replace("</infNFe></NFe>", `</infNFe>${supplement}</NFe>`);
 }
 function summary(status = "1") {
@@ -217,6 +220,38 @@ const netValues = (xml) =>
  */
 const paymentLink =
   '<gPgtoVinc><gPgto nPag="1" idTransacao="000123-SINTETICA"><tpMeioPgto>03</tpMeioPgto><CNPJReceb>11444777000161</CNPJReceb><CNPJBasePSP>12345678</CNPJBasePSP></gPgto><gPgto nPag="2" idTransacao="TX-SINTETICA-02"><tpMeioPgto>17</tpMeioPgto><CNPJReceb>11222333000181</CNPJReceb><CNPJBasePSP>11222333</CNPJBasePSP></gPgto></gPgtoVinc>';
+/**
+ * Fields that only PL_010h or PL_010i admit, in an issuer of the Simples Nacional: the IBS/CBS
+ * regime, the additional identification, nDPI, the Simples activity, the IBS/CBS share of the
+ * Simples (item and total), the reduced base and two referenced documents. Values are synthetic.
+ */
+const newLayout = (xml) =>
+  withIbsCbs(xml)
+    .replace(
+      "<CRT>1</CRT>",
+      "<CRT>1</CRT><tpRegimeIBSCBS>1</tpRegimeIBSCBS><gIdentificacaoAdicional><CNPJAdicional>11444777000161</CNPJAdicional></gIdentificacaoAdicional>",
+    )
+    .replace("<CFOP>5102</CFOP>", "<nDPI>202600000000001</nDPI><CFOP>5102</CFOP>")
+    .replace(
+      "<indTot>1</indTot>",
+      "<indTot>1</indTot><indBemMovelUsado>2</indBemMovelUsado><cAtivSN>01</cAtivSN>",
+    )
+    .replace(
+      "<gIBSCBS><vBC>24.69</vBC>",
+      "<gIBSCBS><vBC>24.69</vBC><gRedBC><vRedBCIBS>1.00</vRedBCIBS><vRedBCCBS>1.01</vRedBCCBS></gRedBC>",
+    )
+    .replace(
+      "</gIBSCBS></IBSCBS>",
+      "</gIBSCBS><gTribSN><gIBSSN><pIBSSN>0.1234</pIBSSN><vIBSSN>0.03</vIBSSN></gIBSSN><gCBSSN><pCBSSN>0.5678</pCBSSN><vCBSSN>0.14</vCBSSN></gCBSSN></gTribSN></IBSCBS>",
+    )
+    .replace(
+      "</imposto></det>",
+      `</imposto>${["1", "2"].map((item) => `<DFeReferenciado><chaveAcesso>${accessKey("11444777000161")}</chaveAcesso><nItem>${item}</nItem></DFeReferenciado>`).join("")}</det>`,
+    )
+    .replace(
+      "</IBSCBSTot>",
+      "<gTribSN><vIBSSN>0.03</vIBSSN><vCBSSN>0.14</vCBSSN></gTribSN></IBSCBSTot>",
+    );
 const cases = [
   [
     "invoice-prefixed",
@@ -239,6 +274,7 @@ const cases = [
   ["invoice-signed", signed, checks()],
   ["invoice-authorized", processed(signed), checks()],
   ["invoice-net-values", processed(sign(netValues(invoice()), "infNFe", "NFe")), checks()],
+  ["invoice-pl010i", processed(sign(newLayout(invoice()), "infNFe", "NFe")), checks()],
   ["invoice-payment-link", processed(sign(invoice(cnpj, paymentLink), "infNFe", "NFe")), checks()],
   ["invoice-alphanumeric", sign(invoice("12ABC34501DE35"), "infNFe", "NFe"), checks()],
   [
@@ -484,6 +520,7 @@ for (const [id, xml, expected] of cases) {
       "invoice-authorized",
       "invoice-net-values",
       "invoice-payment-link",
+      "invoice-pl010i",
       "nfce-authorized",
       "protocol-mismatch",
       "protocol-digest-whitespace",

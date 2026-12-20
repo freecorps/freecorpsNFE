@@ -171,7 +171,7 @@ function taxes(value: unknown) {
     };
   });
 }
-/** Codes and descriptions of the pinned PL_010g XSD (`TFinNFe`, `TTpNFCredito`, `TTpNFDebito`). */
+/** Codes and descriptions of the pinned PL_010i XSD (`TFinNFe`, `TTpNFCredito`, `TTpNFDebito`). */
 export const nfePurposeLabels: Readonly<Record<string, string>> = {
   "1": "NF-e normal",
   "2": "NF-e complementar",
@@ -184,7 +184,7 @@ export const nfeCreditNoteTypeLabels: Readonly<Record<string, string>> = {
   "01": "Multa e juros",
   "02": "Apropriação de crédito presumido de IBS sobre o saldo devedor na ZFM (art. 450, § 1º, LC 214/25)",
   "03": "Retorno por recusa na entrega ou por não localização do destinatário na tentativa de entrega",
-  "04": "Redução de valores",
+  "04": "Redução de valores ou quantidades",
   "05": "Transferência de crédito na sucessão",
   "06": "Retorno por recusa parcial na entrega",
 };
@@ -197,6 +197,7 @@ export const nfeDebitNoteTypeLabels: Readonly<Record<string, string>> = {
   "06": "Pagamento antecipado",
   "07": "Perda em estoque (perecimento, perda, furto, roubo)",
   "08": "Desenquadramento do SN",
+  "09": "Retorno por recusa parcial na entrega (emitida pelo destinatário)",
 };
 const label = (labels: Readonly<Record<string, string>>, code: string | null) =>
   code !== null && Object.hasOwn(labels, code) ? labels[code]! : null;

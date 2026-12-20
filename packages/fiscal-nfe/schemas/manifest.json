@@ -1,7 +1,13 @@
 {
   "version": 1,
-  "retrievedAt": "2026-10-26",
+  "retrievedAt": "2026-12-20",
   "sources": [
+    {
+      "id": "nfe-4.00-010i",
+      "source": "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=DPdtd5rxWgs%3D",
+      "archiveSha256": "47816c411efac8b585e98d2f7526e9ccf30c96aa4824599f3684270adaf5f25b",
+      "nested": null
+    },
     {
       "id": "nfe-4.00-010g",
       "source": "https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=EQhOQMgipXY%3D",
@@ -47,6 +53,51 @@
   ],
   "files": [
     {
+      "path": "nfe-4.00-010i/DFeTiposBasicos_v1.00.xsd",
+      "sourceArchive": "nfe-4.00-010i",
+      "archivePath": "PL_010i_v1.02/NFe/DFeTiposBasicos_v1.00.xsd",
+      "sha256": "e7e675cf0be2842487ed2b50da946f1acc1d9a527d981b6e47bc3f761af3e851",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "e7e675cf0be2842487ed2b50da946f1acc1d9a527d981b6e47bc3f761af3e851"
+    },
+    {
+      "path": "nfe-4.00-010i/leiauteNFe_v4.00.xsd",
+      "sourceArchive": "nfe-4.00-010i",
+      "archivePath": "PL_010i_v1.02/NFe/leiauteNFe_v4.00.xsd",
+      "sha256": "920eaf722fb4bf1dc807ae23629cc6dca2829a5db46661f635392a1e32cd44ea",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "920eaf722fb4bf1dc807ae23629cc6dca2829a5db46661f635392a1e32cd44ea"
+    },
+    {
+      "path": "nfe-4.00-010i/nfe_v4.00.xsd",
+      "sourceArchive": "nfe-4.00-010i",
+      "archivePath": "PL_010i_v1.02/NFe/nfe_v4.00.xsd",
+      "sha256": "adce3646c13ceb54922ec3142fc1dc45bd4fb839ac35ad583e86c733c07d27df",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "adce3646c13ceb54922ec3142fc1dc45bd4fb839ac35ad583e86c733c07d27df"
+    },
+    {
+      "path": "nfe-4.00-010i/tiposBasico_v4.00.xsd",
+      "sourceArchive": "nfe-4.00-010i",
+      "archivePath": "PL_010i_v1.02/NFe/tiposBasico_v4.00.xsd",
+      "sha256": "772619c85723e598840667ca66e7298a250442df47eeb94b397d2a333ce62047",
+      "declaredEncoding": "UTF-8",
+      "decodedEncoding": "UTF-8",
+      "runtimeUtf8Sha256": "772619c85723e598840667ca66e7298a250442df47eeb94b397d2a333ce62047"
+    },
+    {
+      "path": "nfe-4.00-010i/xmldsig-core-schema_v1.01.xsd",
+      "sourceArchive": "nfe-4.00-010i",
+      "archivePath": "PL_010i_v1.02/NFe/xmldsig-core-schema_v1.01.xsd",
+      "sha256": "f56744a5f51c03f027de13f39f869307091781a9ef1d91b1ebe14719ce28e1ac",
+      "declaredEncoding": "utf-8",
+      "decodedEncoding": "utf-8",
+      "runtimeUtf8Sha256": "0c4637c742c6f39135111c15a967261f0d20b9ee9c3936172f902259e9162d97"
+    },
+    {
       "path": "nfe-4.00-010g/e110300_v1.00.xsd",
       "sourceArchive": "nfe-4.00-010g",
       "archivePath": "PL_010g_v1.03/Evento/e110300_v1.00.xsd",
@@ -63,51 +114,6 @@
       "declaredEncoding": "UTF-8",
       "decodedEncoding": "UTF-8",
       "runtimeUtf8Sha256": "88bae738184e4af32286a4825392adf7da458dc1fa763e2feca3b90708aa7fff"
-    },
-    {
-      "path": "nfe-4.00-010g/DFeTiposBasicos_v1.00.xsd",
-      "sourceArchive": "nfe-4.00-010g",
-      "archivePath": "PL_010g_v1.03/NFe/DFeTiposBasicos_v1.00.xsd",
-      "sha256": "2da0785a6c70db4f93571187a28514dde715cfd0b0f41e746176fbf3444549f2",
-      "declaredEncoding": "UTF-8",
-      "decodedEncoding": "UTF-8",
-      "runtimeUtf8Sha256": "2da0785a6c70db4f93571187a28514dde715cfd0b0f41e746176fbf3444549f2"
-    },
-    {
-      "path": "nfe-4.00-010g/leiauteNFe_v4.00.xsd",
-      "sourceArchive": "nfe-4.00-010g",
-      "archivePath": "PL_010g_v1.03/NFe/leiauteNFe_v4.00.xsd",
-      "sha256": "e8470f5d85ded3d99010676087907214aef71c9626140b672abbafa72656c0f5",
-      "declaredEncoding": "UTF-8",
-      "decodedEncoding": "UTF-8",
-      "runtimeUtf8Sha256": "e8470f5d85ded3d99010676087907214aef71c9626140b672abbafa72656c0f5"
-    },
-    {
-      "path": "nfe-4.00-010g/nfe_v4.00.xsd",
-      "sourceArchive": "nfe-4.00-010g",
-      "archivePath": "PL_010g_v1.03/NFe/nfe_v4.00.xsd",
-      "sha256": "adce3646c13ceb54922ec3142fc1dc45bd4fb839ac35ad583e86c733c07d27df",
-      "declaredEncoding": "UTF-8",
-      "decodedEncoding": "UTF-8",
-      "runtimeUtf8Sha256": "adce3646c13ceb54922ec3142fc1dc45bd4fb839ac35ad583e86c733c07d27df"
-    },
-    {
-      "path": "nfe-4.00-010g/tiposBasico_v4.00.xsd",
-      "sourceArchive": "nfe-4.00-010g",
-      "archivePath": "PL_010g_v1.03/NFe/tiposBasico_v4.00.xsd",
-      "sha256": "772619c85723e598840667ca66e7298a250442df47eeb94b397d2a333ce62047",
-      "declaredEncoding": "UTF-8",
-      "decodedEncoding": "UTF-8",
-      "runtimeUtf8Sha256": "772619c85723e598840667ca66e7298a250442df47eeb94b397d2a333ce62047"
-    },
-    {
-      "path": "nfe-4.00-010g/xmldsig-core-schema_v1.01.xsd",
-      "sourceArchive": "nfe-4.00-010g",
-      "archivePath": "PL_010g_v1.03/NFe/xmldsig-core-schema_v1.01.xsd",
-      "sha256": "f56744a5f51c03f027de13f39f869307091781a9ef1d91b1ebe14719ce28e1ac",
-      "declaredEncoding": "utf-8",
-      "decodedEncoding": "utf-8",
-      "runtimeUtf8Sha256": "0c4637c742c6f39135111c15a967261f0d20b9ee9c3936172f902259e9162d97"
     },
     {
       "path": "events-1.00-alphanumeric/envEvento_v1.00.xsd",
@@ -614,7 +620,7 @@
       "runtimeUtf8Sha256": "f20b13ad50eac1235aac2114fd1a98d89527c4bf895cb4e7a73342eaf53780da"
     },
     {
-      "path": "nfe-4.00-010g/procNFe_v4.00.xsd",
+      "path": "nfe-4.00-010i/procNFe_v4.00.xsd",
       "sourceArchive": null,
       "derivedOrigin": "Local entrypoint for official TNfeProc",
       "sha256": "76dfaa399e51c3cb0caf2dbe62f83c3db04925e62b783d020939148b87a42ea0",
@@ -634,7 +640,7 @@
     {
       "path": "distribution-1.04/xmldsig-core-schema_v1.01.xsd",
       "sourceArchive": null,
-      "derivedOrigin": "Offline alias of nfe-4.00-010g/xmldsig-core-schema_v1.01.xsd",
+      "derivedOrigin": "Offline alias of nfe-4.00-010i/xmldsig-core-schema_v1.01.xsd",
       "sha256": "0c4637c742c6f39135111c15a967261f0d20b9ee9c3936172f902259e9162d97",
       "declaredEncoding": "utf-8",
       "decodedEncoding": "utf-8",

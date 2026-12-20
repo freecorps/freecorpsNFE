@@ -49,7 +49,7 @@ export function validateSchema(xml: string, parsed: ParsedNfe, root: Element): C
   const spec = parsed.metadata.versions.schema!;
   let path: string, schemaText: string;
   if (spec.id === "NFe" || spec.id === "nfeProc") {
-    path = "nfe-4.00-010g/" + (spec.id === "NFe" ? "nfe_v4.00.xsd" : "procNFe_v4.00.xsd");
+    path = "nfe-4.00-010i/" + (spec.id === "NFe" ? "nfe_v4.00.xsd" : "procNFe_v4.00.xsd");
     schemaText = catalog[path]!;
   } else if (spec.id === "evento" || spec.id === "procEventoNFe") {
     path =

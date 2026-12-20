@@ -107,6 +107,21 @@ export const SCHEMA_CATALOGS: ReadonlyArray<{
     note: "PL_010g Evento/: detail of event 110300 and its tiposBasico_v1.03 (#405); same decimal policy",
     decimalFieldsAdded: [],
   },
+  {
+    catalogSha256: "4dc3f5885f305cbf40102f44b62c8caafea9decdde9298b094e4b0acf582fa25",
+    package: "nfe-4.00-010i",
+    note: "PL_010i v1.02, NT 2025.002 v1.60 and NT 2026.011 (#959)",
+    decimalFieldsAdded: [
+      "imposto.IBSCBS.gIBSCBS.gRedBC.vRedBCCBS",
+      "imposto.IBSCBS.gIBSCBS.gRedBC.vRedBCIBS",
+      "imposto.IBSCBS.gTribSN.gCBSSN.pCBSSN",
+      "imposto.IBSCBS.gTribSN.gCBSSN.vCBSSN",
+      "imposto.IBSCBS.gTribSN.gIBSSN.pIBSSN",
+      "imposto.IBSCBS.gTribSN.gIBSSN.vIBSSN",
+      "total.IBSCBSTot.gTribSN.vCBSSN",
+      "total.IBSCBSTot.gTribSN.vIBSSN",
+    ],
+  },
 ];
 function catalogRank(item: ProcessedNfe): number {
   const sha = item.metadata?.versions.schema?.catalogSha256;

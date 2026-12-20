@@ -301,7 +301,7 @@ linhas de auditoria sem lote, o painel deixa de mostrar a fila da fonte
   publicado em 26/10/2026 (#395). A situação fiscal passa à regra
   `nfe-status/2`: reprocessar ou reconstruir um documento recusado no XSD
   pelo PL_010f deixa a interpretação do PL_010g substituí-la, sem apagar a
-  anterior.
+  anterior. Desde a #959 a validação usa o PL_010i v1.02, de 07/12/2026.
 - Eventos do fornecedor da Reforma Tributária no histórico da NF-e
   (NT 2025.002 v1.40, tipos 112110 a 112150), importados ou capturados, sem
   mudar a situação. O catálogo de schemas acompanha o portal por um

@@ -90,11 +90,11 @@ describe("NF-e totals and purpose in the public projection", () => {
       "B25.1-10",
       "B25.2-20",
     ]);
-    expect(project("<finNFe>7</finNFe><tpNFDebito>09</tpNFDebito>")).toEqual({
+    expect(project("<finNFe>7</finNFe><tpNFDebito>10</tpNFDebito>")).toEqual({
       code: "7",
       label: null,
       creditNoteType: null,
-      debitNoteType: { code: "09", label: null },
+      debitNoteType: { code: "10", label: null },
       inconsistencies: ["B25.1-10"],
     });
     expect(project("")).toEqual({

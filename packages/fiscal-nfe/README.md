@@ -76,7 +76,7 @@ releitura pode passar do limite sem ser recusada. A recusa vem como
 
 | Entrada                   | Versão        | Modelo específico                                         |
 | ------------------------- | ------------- | --------------------------------------------------------- |
-| `NFe`, `nfeProc`          | 4.00, PL 010g | Nota, participantes, itens, tributos e protocolo separado |
+| `NFe`, `nfeProc`          | 4.00, PL 010i | Nota, participantes, itens, tributos e protocolo separado |
 | `resNFe`                  | 1.01          | Resumo, sem inventar itens ou assinatura                  |
 | `evento`, `procEventoNFe` | 1.00, PL 010d | Pedido de evento e retorno separado                       |
 | `resEvento`               | 1.01          | Resumo de evento                                          |
@@ -129,8 +129,8 @@ que precisem dele; esta normalização não o aplica.
 A NF-e traz `purpose` (`finNFe`, `tpNFCredito`, `tpNFDebito`) desde o
 `nfe-parser/3`. O `nfe-parser/4` lê também os campos da NT 2026.008 em
 `nt2026008`, na nota (`vProdLiqTot`) e em cada item (`vUnComLiq`, `vProdLiq`,
-`vICMSPrevisto`), com as escalas da NT e `null` para campo ausente. O PL_010g
-fixado, publicado em 26/10/2026, valida esses elementos, e as coleções
+`vICMSPrevisto`), com as escalas da NT e `null` para campo ausente. O XSD
+fixado valida esses elementos, e as coleções
 genéricas representam `vProdLiqTot` e `vICMSPrevisto` como `decimal`. O
 `nfe-parser/6` lê o grupo `gPgtoVinc` da NT 2026.006 em
 `nt2026006.gPgtoVinc`: um item por `gPgto`, com `nPag`, `idTransacao`,
@@ -139,8 +139,8 @@ para o grupo vazio que o XSD recusa. O parser confere os formatos exatos de
 `TPgtoVinc` (`nPag` de 1 a 990, `idTransacao` em `TStringRTC` com 2 a 35
 caracteres, códigos e CNPJs) e, como em `vProdLiqTot`, recusa o XML fora deles
 com `XML_FIELD_INVALID`; reprocessar um original assim dá uma versão recusada,
-que não substitui a publicada. Não confere as regras da NT nem a unicidade que
-o `xs:unique` do PL_010g declara sem alcançar os elementos. `tpMeioPgto` fica
+que não substitui a publicada. Não confere as regras da NT; a repetição de
+`nPag` ou `idTransacao` é recusada na etapa XSD. `tpMeioPgto` fica
 só como código: um código fora da tabela do IT DFe 2026.001 v1.01 não é
 recusado, e a descrição é derivada na projeção pública
 (`@freecorps/contracts`), não aqui. Esses campos descritivos ficam fora de
@@ -157,7 +157,7 @@ O `nfe-parser/9` lê o grupo `pag` em `payment`: um item por `detPag`
 (`indPag`, `tPag`, `xPag`, `vPag`, `dPag`, `CNPJPag`, `UFPag` e `card`), até
 100, e o `vTroco`. `vPag` e `vTroco` são decimais exatos, normalizados com
 escala 2; códigos, CNPJs e textos ficam como declarados, nos formatos do
-PL_010g, e o XML fora deles é recusado com `XML_FIELD_INVALID`. Um XML sem o
+XSD, e o XML fora deles é recusado com `XML_FIELD_INVALID`. Um XML sem o
 grupo dá `detPag: []`, e o XSD o recusa. `payment` também fica fora de
 `fiscalEvidenceIdentity`.
 
@@ -442,9 +442,10 @@ de encoding dos XSDs antigos. `scripts/fiscal/sync-nfe-schemas.py --download` re
 archives diferentes dos hashes revisados. Os bytes originais permanecem
 intactos; o catálogo runtime converte somente encoding para UTF-8. Dois
 entrypoints (`nfeProc` e `evento`) são wrappers locais dos tipos oficiais;
-o schema de assinatura ausente no ZIP de distribuição vem do PL 010g. Do
-PL_010g, o script copia para `nfe-4.00-010g` a pasta `NFe/` e, da pasta
-`Evento/`, só o `e110300_v1.00.xsd` e o `tiposBasico_v1.03.xsd` que ele inclui.
+o schema de assinatura ausente no ZIP de distribuição vem do PL 010i. Do
+PL 010i, o script copia para `nfe-4.00-010i` só a pasta `NFe/`; do PL 010g,
+para `nfe-4.00-010g`, só o `e110300_v1.00.xsd` e o `tiposBasico_v1.03.xsd` que
+ele inclui.
 O envelope de eventos vem da pasta `Evento/` do PL 010d_v1.03, e o arquivo
 `e112120_v1.00 .xsd` do pacote RTC, publicado com um espaço no nome, é gravado
 sem ele. O levantamento do portal (20/12/2026) fica em

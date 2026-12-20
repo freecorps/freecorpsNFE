@@ -12,7 +12,7 @@ import {
 const options = { evaluatedAt: corpus.evaluatedAt };
 const authorized = fixture("invoice-authorized").toString();
 const group = "<pag><detPag><tPag>01</tPag><vPag>24.69</vPag></detPag></pag>";
-// Synthetic payments in the PL_010g order: a dynamic Pix with the whole card group, a boleto due
+// Synthetic payments in the layout order: a dynamic Pix with the whole card group, a boleto due
 // later, and "Outros" with its description. CNPJs are fictitious with valid check digits.
 const card =
   "<card><tpIntegra>2</tpIntegra><CNPJ>11444777000161</CNPJ><tBand>99</tBand><cAut>AUT-SINTETICA</cAut><CNPJReceb>11222333000181</CNPJReceb><idTermPag>TERM-01</idTermPag></card>";
@@ -108,7 +108,7 @@ describe("NF-e payment group (pag/detPag)", () => {
   it.each([
     ["tPag", "<tPag>17</tPag>", "<tPag>7</tPag>"],
     ["CNPJPag", "<CNPJPag>11222333000181</CNPJPag>", "<CNPJPag>1122233300018</CNPJPag>"],
-  ])("refuses a %s outside the PL_010g shape", (field, from, to) => {
+  ])("refuses a %s outside the XSD shape", (field, from, to) => {
     expect(() => parseNfeModel(Buffer.from(withPayment(detailed).replace(from, to)))).toThrow(
       expect.objectContaining({ code: "XML_FIELD_INVALID", field }),
     );

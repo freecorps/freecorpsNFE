@@ -121,7 +121,7 @@ export const nfePayload = z.discriminatedUnion("kind", [
     recipient: party.nullable(),
     total: exactDecimal.describe("Valor total da NF-e em ICMSTot/vNF, como declarado."),
     declaredTotals: object({
-      vNF: exactDecimal.describe('ICMSTot/vNF, "Valor Total da NF-e" no PL_010g; igual a total.'),
+      vNF: exactDecimal.describe('ICMSTot/vNF, "Valor Total da NF-e" no XSD; igual a total.'),
       vNFTot: exactDecimal
         .nullable()
         .describe(
@@ -138,7 +138,7 @@ export const nfePayload = z.discriminatedUnion("kind", [
     })
       .nullable()
       .describe(
-        "Campos da NT 2026.008, validados pelo PL_010g. null: versão processada antes do parser nfe-parser/4; reprocessar o documento os extrai do XML original.",
+        "Campos da NT 2026.008, validados pelo XSD fixado. null: versão processada antes do parser nfe-parser/4; reprocessar o documento os extrai do XML original.",
       ),
     nt2026006: object({
       gPgtoVinc: z
@@ -178,7 +178,7 @@ export const nfePayload = z.discriminatedUnion("kind", [
     })
       .nullable()
       .describe(
-        "Campos da NT 2026.006, validados pelo PL_010g. null: versão processada antes do parser nfe-parser/6; reprocessar o documento os extrai do XML original.",
+        "Campos da NT 2026.006, validados pelo XSD fixado. null: versão processada antes do parser nfe-parser/6; reprocessar o documento os extrai do XML original.",
       ),
     payment: object({
       detPag: z

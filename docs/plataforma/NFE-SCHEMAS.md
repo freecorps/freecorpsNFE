@@ -18,21 +18,21 @@ memória gerado deste manifesto; nada é baixado em tempo de execução
 Fonte: [lista de esquemas XML](https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w=),
 seção "VERSÕES OFICIAIS (em uso)", lida em 20/12/2026 com 27 pacotes. As
 seções "VERSÕES PARA TESTES" e "VERSÕES ANTERIORES (em desuso)" não entram no
-levantamento. `bun run xml:portal --hashes` conferiu na mesma data que os sete
+levantamento. `bun run xml:portal --hashes` conferiu na mesma data que os oito
 pacotes fixados continuam com o SHA-256 do manifesto.
 
 ### Pacotes fixados
 
-| Pacote local               | Pacote do portal                                                 | Usado para                                           |
-| -------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------- |
-| `nfe-4.00-010g`            | PL 010g v1.03, pasta `NFe/`, NT 2026.006 e 2026.008 (26/10/2026) | `NFe` e `nfeProc` 4.00                               |
-| `nfe-4.00-010g`            | PL 010g v1.03, dois XSDs da pasta `Evento/` (26/10/2026)         | Detalhe do evento 110300                             |
-| `events-1.00-alphanumeric` | PL 010d_v1.03, pasta `Evento/`, CNPJ alfanumérico (10/07/2026)   | Envelope `evento`/`procEventoNFe` 1.00               |
-| `rtc-events-1.40`          | Eventos da NT 2025.002 v1.40, RTC (27/07/2026)                   | Detalhe dos eventos 112110 a 112150                  |
-| `cancellation-1.01`        | Evento Cancelamento (21/12/2018)                                 | Detalhe do 110111                                    |
-| `correction-1.01`          | Evento CC-e v1.01 (30/05/2014)                                   | Detalhe do 110110                                    |
-| `manifestation-1.01`       | Evento Manifestação do Destinatário v1.01 (30/05/2014)           | Detalhe de 210200, 210210, 210220 e 210240           |
-| `distribution-1.04`        | Distribuição de DF-e v1.04 (03/07/2026)                          | `distDFeInt`, `retDistDFeInt`, `resNFe`, `resEvento` |
+| Pacote local               | Pacote do portal                                                          | Usado para                                           |
+| -------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `nfe-4.00-010i`            | PL 010i v1.02, pasta `NFe/`, NT 2025.002 v1.60 e NT 2026.011 (07/12/2026) | `NFe` e `nfeProc` 4.00                               |
+| `nfe-4.00-010g`            | PL 010g v1.03, dois XSDs da pasta `Evento/` (26/10/2026)                  | Detalhe do evento 110300                             |
+| `events-1.00-alphanumeric` | PL 010d_v1.03, pasta `Evento/`, CNPJ alfanumérico (10/07/2026)            | Envelope `evento`/`procEventoNFe` 1.00               |
+| `rtc-events-1.40`          | Eventos da NT 2025.002 v1.40, RTC (27/07/2026)                            | Detalhe dos eventos 112110 a 112150                  |
+| `cancellation-1.01`        | Evento Cancelamento (21/12/2018)                                          | Detalhe do 110111                                    |
+| `correction-1.01`          | Evento CC-e v1.01 (30/05/2014)                                            | Detalhe do 110110                                    |
+| `manifestation-1.01`       | Evento Manifestação do Destinatário v1.01 (30/05/2014)                    | Detalhe de 210200, 210210, 210220 e 210240           |
+| `distribution-1.04`        | Distribuição de DF-e v1.04 (03/07/2026)                                   | `distDFeInt`, `retDistDFeInt`, `resNFe`, `resEvento` |
 
 O envelope de eventos vinha do PL 010d_v1.01 (08/06/2026). No 010d_v1.03, os
 arquivos da pasta `Evento/` têm os mesmos bytes, exceto `tiposBasico_v1.03.xsd`,
@@ -40,22 +40,51 @@ que perdeu o histórico em comentário e mudou o texto de uma documentação
 (`TCnpjVar`). Os tipos, padrões e elementos são os mesmos: a comparação dos dois
 XSDs sem comentários e anotações dá igualdade. Os eventos já aceitos validam
 igual e mantêm o fingerprint da evidência fiscal. Fora da pasta `Evento/`, o
-pacote traz o leiaute da NF-e com o padrão do QR Code da NFC-e para CNPJ
-alfanumérico, que o PL 010f já tinha e o PL 010g mantém, e o cadastro CCC sem mudança; por
+pacote traz o leiaute da NF-e, que vem do PL 010i, e o cadastro CCC sem mudança; por
 isso só a pasta `Evento/` entra.
 
 Da pasta `Evento/` do PL 010g entram só `e110300_v1.00.xsd` e o
-`tiposBasico_v1.03.xsd` que ele inclui, gravados em `nfe-4.00-010g/` ao lado dos
-XSDs de `NFe/`, sem colisão de nome. Esse `tiposBasico_v1.03.xsd` difere das
+`tiposBasico_v1.03.xsd` que ele inclui, gravados em `nfe-4.00-010g/`. O PL 010i não
+traz mais o 110300, e por isso o 010g continua fixado só para ele. Esse `tiposBasico_v1.03.xsd` difere das
 outras cópias fixadas: entre outras diferenças, acrescenta `TCnpjBase` (oito
 posições), usado em `CNPJBasePSP`; cada detalhe de evento inclui o `tiposBasico` da própria pasta,
 então os eventos já aceitos continuam validados como antes. O envelope
 `evento`/`procEventoNFe` do 110300 é o mesmo dos outros eventos
 (`events-1.00-alphanumeric`): a pasta não traz envelope próprio. O
 `e110001_v1.00.xsd` da mesma pasta fica de fora, porque o cancelamento de
-evento continua sem suporte (abaixo). O ZIP é o mesmo já fixado, então o
-manifesto continua com sete pacotes e o mesmo SHA-256; muda o catálogo
-(`catalogSha256` `4ffaa6…`, mesma política decimal).
+evento continua sem suporte (abaixo).
+
+Do PL 010i entra só a pasta `NFe/`. Da pasta `Evento/` nada entra: o `e110001`
+depende da #955, e o `e112110`, que passa a aceitar `tpAutor` 2, da #958.
+
+### O que o PL 010i recusa e o PL 010g aceitava
+
+A comparação dos XSDs de `NFe/`, sem comentários, mostra só acréscimos
+opcionais, com duas exceções:
+
+- **`gTransfCred` exige `competApur`.** Uma nota de transferência de crédito
+  (CST 800) autorizada antes do 010i pode não ter o elemento. Importada agora,
+  ela falha no XSD, com o original preservado e a situação `unknown`; se já
+  tinha sido aceita, reprocessá-la marca `PROCESSING_DISAGREEMENT`. Nenhum caso
+  real foi observado; aceitá-la pediria escolher o pacote pela data da nota, o
+  mesmo custo dos leiautes anteriores (abaixo).
+- **`gPgtoVinc` não admite `nPag` nem `idTransacao` repetidos.** O `xs:unique`
+  do 010g não alcançava os elementos; o do 010i alcança. Uma nota assim,
+  aceita pelo 010g, marca `PROCESSING_DISAGREEMENT` quando é reprocessada. Se o
+  010f a tinha recusado antes, o conflito surge até sem reprocessar, na próxima
+  vez em que a situação é recalculada (um evento novo, por exemplo).
+
+`packages/fiscal-nfe/pl010i.test.ts` fixa as duas. Os campos novos ficam no XML
+original, sem campo tipado no contrato: os de `imposto` e `total` aparecem em
+`taxes` e `totals`, como qualquer campo desses grupos, e os demais em
+`unsupportedFields`.
+
+Uma nota recusada no XSD pelo 010g é lida de novo ao ser reprocessada, e a
+interpretação nova substitui a anterior. A nota capturada em produção não tem
+esse caminho: o reprocessamento de documento usa a permissão de importação, que
+não existe em produção, e "Reprocessar recusas técnicas" só alcança arquivo
+recusado, não nota publicada. Ela continua `unknown`, com o original
+preservado.
 
 O ZIP dos eventos RTC publica `e112120_v1.00 .xsd`, com espaço antes da
 extensão. O sincronizador grava o arquivo como `e112120_v1.00.xsd`, com os
@@ -92,16 +121,16 @@ até lá não há observação real do tipo.
 
 ### Outros pacotes da lista oficial
 
-| Pacote do portal                                      | Decisão     | Motivo                                                                                                                                                                                                                                           |
-| ----------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| PL 010i v1.02 (07/12/2026)                            | Trazer      | Ainda não fixado; entra pela #959. Até lá, uma NF-e que use um campo novo do 010h ou do 010i falha na etapa XSD, com o original preservado e a situação `unknown`.                                                                               |
-| PL 010h v1.03 (13/11/2026)                            | Excluir     | Substituído pelo PL 010i antes de entrar. O `e110300` dele tem os mesmos bytes do fixado.                                                                                                                                                        |
-| PL 010g v1.03, NT 2026.006 e NT 2026.008 (26/10/2026) | Incorporado | Fixado pela #395 como `nfe-4.00-010g`, pasta `NFe/`. Da pasta `Evento/`, entram pela #405 o `e110300` (Vinculação Pagamento) e o `tiposBasico_v1.03.xsd` que ele inclui; o `e110001` novo (inclui 110300 entre os eventos cancelados) não entra. |
-| PL 010f (31/08/2026)                                  | Excluir     | Substituído pelo PL 010g na #395; documentos já gravados conservam o catálogo antigo em `catalogSha256`.                                                                                                                                         |
-| PL 010e_v1.02 (10/07/2026)                            | Excluir     | Leiaute da NF-e anterior ao PL 010f.                                                                                                                                                                                                             |
-| PL 010d_v1.01 (08/06/2026)                            | Excluir     | Substituído pelo 010d_v1.03 neste levantamento.                                                                                                                                                                                                  |
-| Evento Canc v1.01 (30/05/2014)                        | Excluir     | Substituído pelo Evento Cancelamento de 21/12/2018, fixado.                                                                                                                                                                                      |
-| Evento Genérico v1.01 (30/05/2014)                    | Excluir     | Envelope antigo, substituído pelo do 010d.                                                                                                                                                                                                       |
+| Pacote do portal                                      | Decisão     | Motivo                                                                                                                                                                                                                                               |
+| ----------------------------------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PL 010i v1.02 (07/12/2026)                            | Incorporado | Fixado pela #959 como `nfe-4.00-010i`, só a pasta `NFe/`.                                                                                                                                                                                            |
+| PL 010h v1.03 (13/11/2026)                            | Excluir     | Substituído pelo PL 010i antes de entrar. O `e110300` dele tem os mesmos bytes do fixado.                                                                                                                                                            |
+| PL 010g v1.03, NT 2026.006 e NT 2026.008 (26/10/2026) | Incorporado | A pasta `NFe/`, fixada pela #395, deu lugar à do PL 010i na #959. Da pasta `Evento/`, ficam o `e110300` (Vinculação Pagamento) e o `tiposBasico_v1.03.xsd` que ele inclui (#405); o `e110001` (inclui 110300 entre os eventos cancelados) não entra. |
+| PL 010f (31/08/2026)                                  | Excluir     | Substituído pelo PL 010g na #395; documentos já gravados conservam o catálogo antigo em `catalogSha256`.                                                                                                                                             |
+| PL 010e_v1.02 (10/07/2026)                            | Excluir     | Leiaute da NF-e anterior ao PL 010f.                                                                                                                                                                                                                 |
+| PL 010d_v1.01 (08/06/2026)                            | Excluir     | Substituído pelo 010d_v1.03 neste levantamento.                                                                                                                                                                                                      |
+| Evento Canc v1.01 (30/05/2014)                        | Excluir     | Substituído pelo Evento Cancelamento de 21/12/2018, fixado.                                                                                                                                                                                          |
+| Evento Genérico v1.01 (30/05/2014)                    | Excluir     | Envelope antigo, substituído pelo do 010d.                                                                                                                                                                                                           |
 
 `portal-survey.json` registra a decisão de cada um dos 27 pacotes.
 
@@ -225,7 +254,7 @@ fictícios.
 
 Uma NF-e emitida por Provedor de Assinatura e Autorização (série 970–989,
 `procEmi=4`) e o cancelamento ou a CC-e dela trazem o grupo `infPAA`, que o
-PL_010g aceita. O `ds:Signature` é do certificado do PAA, não do emitente; a
+XSD aceita. O `ds:Signature` é do certificado do PAA, não do emitente; a
 importação confere essa assinatura como a de qualquer NF-e e não exige que o
 certificado seja do emitente. A assinatura RSA do `infPAA` e o vínculo com o
 PAA são conferidos pela SVRS e não pela importação: o grupo fica no XML
@@ -260,7 +289,7 @@ Não há tarefa agendada. A conferência roda à mão, só lendo o portal:
 
 1. Rode `bun run xml:portal --hashes` antes de cada release, ao saber de uma
    NT nova e ao começar trabalho em XML da NF-e. Saída 0 quer dizer que a lista
-   oficial e os sete ZIPs fixados são os do levantamento.
+   oficial e os oito ZIPs fixados são os do levantamento.
 2. Saída 1 lista cada diferença: pacote novo, título trocado, pacote retirado
    da lista oficial, ZIP fixado com outro SHA-256 ou pacote fixado sem decisão.
    Saída 2 quer dizer que a página não foi lida; repita depois e não registre

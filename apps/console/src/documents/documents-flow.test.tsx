@@ -239,7 +239,7 @@ const invoice = (payload: Record<string, unknown>) => ({
     purpose: {
       code: "5",
       label: "Nota de crédito",
-      creditNoteType: { code: "04", label: "Redução de valores" },
+      creditNoteType: { code: "04", label: "Redução de valores ou quantidades" },
       debitNoteType: null,
       inconsistencies: [],
     },

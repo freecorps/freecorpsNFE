@@ -1,0 +1,1083 @@
+{
+  "metadata": {
+    "model": "55",
+    "source": "imported-xml",
+    "originalSha256": "2f56d689a8a910eeca7fd97092756d8b88f42e4d5e0f7cf535302bc8f3e0f09b",
+    "versions": {
+      "parser": "nfe-parser/10",
+      "normalizer": "nfe-normalizer/1",
+      "schema": {
+        "id": "nfeProc",
+        "version": "4.00",
+        "package": "nfe-4.00-010g",
+        "catalogSha256": "4ffaa6a79dc4e99f6e07662f8629ffe9adb8fbb68ca59e920c70ed197765a4d1"
+      }
+    },
+    "unsupportedFields": [
+      "infNFe.det[1].DFeReferenciado",
+      "infNFe.det[1].prod.cAtivSN",
+      "infNFe.det[1].prod.indBemMovelUsado",
+      "infNFe.det[1].prod.indTot",
+      "infNFe.det[1].prod.nDPI",
+      "infNFe.emit.CRT",
+      "infNFe.emit.enderEmit",
+      "infNFe.emit.gIdentificacaoAdicional",
+      "infNFe.emit.tpRegimeIBSCBS",
+      "infNFe.ide.cMunFG",
+      "infNFe.ide.idDest",
+      "infNFe.ide.indFinal",
+      "infNFe.ide.indPres",
+      "infNFe.ide.procEmi",
+      "infNFe.ide.tpImp",
+      "infNFe.ide.tpNF",
+      "infNFe.ide.verProc",
+      "infNFe.transp",
+      "protNFe.infProt.verAplic",
+      "protNFe.infProt.xMotivo"
+    ]
+  },
+  "parsing": {
+    "metadata": {
+      "model": "55",
+      "source": "imported-xml",
+      "originalSha256": "2f56d689a8a910eeca7fd97092756d8b88f42e4d5e0f7cf535302bc8f3e0f09b",
+      "versions": {
+        "parser": "nfe-parser/10",
+        "normalizer": null,
+        "schema": {
+          "id": "nfeProc",
+          "version": "4.00",
+          "package": "nfe-4.00-010g",
+          "catalogSha256": "4ffaa6a79dc4e99f6e07662f8629ffe9adb8fbb68ca59e920c70ed197765a4d1"
+        }
+      },
+      "unsupportedFields": [
+        "infNFe.det[1].DFeReferenciado",
+        "infNFe.det[1].prod.cAtivSN",
+        "infNFe.det[1].prod.indBemMovelUsado",
+        "infNFe.det[1].prod.indTot",
+        "infNFe.det[1].prod.nDPI",
+        "infNFe.emit.CRT",
+        "infNFe.emit.enderEmit",
+        "infNFe.emit.gIdentificacaoAdicional",
+        "infNFe.emit.tpRegimeIBSCBS",
+        "infNFe.ide.cMunFG",
+        "infNFe.ide.idDest",
+        "infNFe.ide.indFinal",
+        "infNFe.ide.indPres",
+        "infNFe.ide.procEmi",
+        "infNFe.ide.tpImp",
+        "infNFe.ide.tpNF",
+        "infNFe.ide.verProc",
+        "infNFe.transp",
+        "protNFe.infProt.verAplic",
+        "protNFe.infProt.xMotivo"
+      ]
+    },
+    "document": {
+      "kind": "invoice",
+      "key": "35260911222333000181550010000000691123456787",
+      "environment": "2",
+      "number": "69",
+      "series": "1",
+      "issuedAt": "2026-09-12T12:00:00-03:00",
+      "operation": "VENDA SINTETICA",
+      "purpose": {
+        "code": "1",
+        "creditType": null,
+        "debitType": null
+      },
+      "issuer": {
+        "kind": "CNPJ",
+        "document": "11222333000181",
+        "name": "EMITENTE SINTETICO",
+        "stateRegistration": "110042490114"
+      },
+      "recipient": null,
+      "total": "24.69",
+      "totals": [
+        {
+          "path": "ICMSTot.vBC",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vICMS",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vICMSDeson",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vFCP",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vBCST",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vST",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vFCPST",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vFCPSTRet",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vProd",
+          "value": "24.69",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vFrete",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vSeg",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vDesc",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vII",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vIPI",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vIPIDevol",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vPIS",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vCOFINS",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vOutro",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vNF",
+          "value": "24.69",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.vBCIBSCBS",
+          "value": "24.69",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.gIBSUF.vDif",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.gIBSUF.vDevTrib",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.gIBSUF.vIBSUF",
+          "value": "0.02",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.gIBSMun.vDif",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.gIBSMun.vDevTrib",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.gIBSMun.vIBSMun",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.vIBS",
+          "value": "0.02",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.vCredPres",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.vCredPresCondSus",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gCBS.vDif",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gCBS.vDevTrib",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gCBS.vCBS",
+          "value": "0.22",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gCBS.vCredPres",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gCBS.vCredPresCondSus",
+          "value": "0.00",
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gTribSN.vIBSSN",
+          "value": "0.03",
+          "representation": "text"
+        },
+        {
+          "path": "IBSCBSTot.gTribSN.vCBSSN",
+          "value": "0.14",
+          "representation": "text"
+        }
+      ],
+      "nt2026008": {
+        "vProdLiqTot": null
+      },
+      "nt2026006": {
+        "gPgtoVinc": null
+      },
+      "payment": {
+        "detPag": [
+          {
+            "indPag": null,
+            "tPag": "01",
+            "xPag": null,
+            "vPag": "24.69",
+            "dPag": null,
+            "CNPJPag": null,
+            "UFPag": null,
+            "card": null
+          }
+        ],
+        "vTroco": null
+      },
+      "products": [
+        {
+          "item": "1",
+          "code": "ITEM-69",
+          "description": "PRODUTO SINTETICO",
+          "ncm": "21069090",
+          "cfop": "5102",
+          "cest": "1709700",
+          "purchaseOrder": "PEDIDO-69",
+          "purchaseOrderItem": "000069",
+          "unit": "UN",
+          "quantity": "2.0000",
+          "unitPrice": "12.3456789012",
+          "total": "24.69",
+          "tributaryUnit": "UN",
+          "tributaryQuantity": "2.0000",
+          "tributaryUnitPrice": "12.3456789012",
+          "gtin": {
+            "commercial": "SEM GTIN",
+            "tributary": "SEM GTIN"
+          },
+          "nt2026008": {
+            "vUnComLiq": null,
+            "vProdLiq": null,
+            "vICMSPrevisto": null
+          },
+          "taxes": [
+            {
+              "path": "ICMS.ICMSSN102.orig",
+              "value": "0",
+              "representation": "code"
+            },
+            {
+              "path": "ICMS.ICMSSN102.CSOSN",
+              "value": "102",
+              "representation": "code"
+            },
+            {
+              "path": "PIS.PISNT.CST",
+              "value": "07",
+              "representation": "code"
+            },
+            {
+              "path": "COFINS.COFINSNT.CST",
+              "value": "07",
+              "representation": "code"
+            },
+            {
+              "path": "IBSCBS.CST",
+              "value": "000",
+              "representation": "code"
+            },
+            {
+              "path": "IBSCBS.cClassTrib",
+              "value": "000001",
+              "representation": "code"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.vBC",
+              "value": "24.69",
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gRedBC.vRedBCIBS",
+              "value": "1.00",
+              "representation": "text"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gRedBC.vRedBCCBS",
+              "value": "1.01",
+              "representation": "text"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gIBSUF.pIBSUF",
+              "value": "0.1000",
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gIBSUF.vIBSUF",
+              "value": "0.02",
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gIBSMun.pIBSMun",
+              "value": "0.0000",
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gIBSMun.vIBSMun",
+              "value": "0.00",
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.vIBS",
+              "value": "0.02",
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gCBS.pCBS",
+              "value": "0.9000",
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gCBS.vCBS",
+              "value": "0.22",
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gTribSN.gIBSSN.pIBSSN",
+              "value": "0.1234",
+              "representation": "text"
+            },
+            {
+              "path": "IBSCBS.gTribSN.gIBSSN.vIBSSN",
+              "value": "0.03",
+              "representation": "text"
+            },
+            {
+              "path": "IBSCBS.gTribSN.gCBSSN.pCBSSN",
+              "value": "0.5678",
+              "representation": "text"
+            },
+            {
+              "path": "IBSCBS.gTribSN.gCBSSN.vCBSSN",
+              "value": "0.14",
+              "representation": "text"
+            }
+          ]
+        }
+      ],
+      "protocol": {
+        "key": "35260911222333000181550010000000691123456787",
+        "environment": "2",
+        "status": "100",
+        "number": "135260000000069",
+        "receivedAt": "2026-09-12T12:01:00-03:00",
+        "digest": "MIKTdM/y/7dCFpEE+Z8gcXJF1qg="
+      }
+    }
+  },
+  "normalized": {
+    "metadata": {
+      "model": "55",
+      "source": "imported-xml",
+      "originalSha256": "2f56d689a8a910eeca7fd97092756d8b88f42e4d5e0f7cf535302bc8f3e0f09b",
+      "versions": {
+        "parser": "nfe-parser/10",
+        "normalizer": "nfe-normalizer/1",
+        "schema": {
+          "id": "nfeProc",
+          "version": "4.00",
+          "package": "nfe-4.00-010g",
+          "catalogSha256": "4ffaa6a79dc4e99f6e07662f8629ffe9adb8fbb68ca59e920c70ed197765a4d1"
+        }
+      },
+      "unsupportedFields": [
+        "infNFe.det[1].DFeReferenciado",
+        "infNFe.det[1].prod.cAtivSN",
+        "infNFe.det[1].prod.indBemMovelUsado",
+        "infNFe.det[1].prod.indTot",
+        "infNFe.det[1].prod.nDPI",
+        "infNFe.emit.CRT",
+        "infNFe.emit.enderEmit",
+        "infNFe.emit.gIdentificacaoAdicional",
+        "infNFe.emit.tpRegimeIBSCBS",
+        "infNFe.ide.cMunFG",
+        "infNFe.ide.idDest",
+        "infNFe.ide.indFinal",
+        "infNFe.ide.indPres",
+        "infNFe.ide.procEmi",
+        "infNFe.ide.tpImp",
+        "infNFe.ide.tpNF",
+        "infNFe.ide.verProc",
+        "infNFe.transp",
+        "protNFe.infProt.verAplic",
+        "protNFe.infProt.xMotivo"
+      ]
+    },
+    "document": {
+      "kind": "invoice",
+      "key": "35260911222333000181550010000000691123456787",
+      "environment": "2",
+      "number": "69",
+      "series": "1",
+      "issuedAt": "2026-09-12T12:00:00-03:00",
+      "operation": "VENDA SINTETICA",
+      "purpose": {
+        "code": "1",
+        "creditType": null,
+        "debitType": null
+      },
+      "issuer": {
+        "kind": "CNPJ",
+        "document": "11222333000181",
+        "name": "EMITENTE SINTETICO",
+        "stateRegistration": "110042490114"
+      },
+      "recipient": null,
+      "total": {
+        "coefficient": "2469",
+        "scale": 2,
+        "declared": "24.69"
+      },
+      "totals": [
+        {
+          "path": "ICMSTot.vBC",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vICMS",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vICMSDeson",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vFCP",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vBCST",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vST",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vFCPST",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vFCPSTRet",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vProd",
+          "value": {
+            "coefficient": "2469",
+            "scale": 2,
+            "declared": "24.69"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vFrete",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vSeg",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vDesc",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vII",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vIPI",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vIPIDevol",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vPIS",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vCOFINS",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vOutro",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "ICMSTot.vNF",
+          "value": {
+            "coefficient": "2469",
+            "scale": 2,
+            "declared": "24.69"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.vBCIBSCBS",
+          "value": {
+            "coefficient": "2469",
+            "scale": 2,
+            "declared": "24.69"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.gIBSUF.vDif",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.gIBSUF.vDevTrib",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.gIBSUF.vIBSUF",
+          "value": {
+            "coefficient": "2",
+            "scale": 2,
+            "declared": "0.02"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.gIBSMun.vDif",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.gIBSMun.vDevTrib",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.gIBSMun.vIBSMun",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.vIBS",
+          "value": {
+            "coefficient": "2",
+            "scale": 2,
+            "declared": "0.02"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.vCredPres",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gIBS.vCredPresCondSus",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gCBS.vDif",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gCBS.vDevTrib",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gCBS.vCBS",
+          "value": {
+            "coefficient": "22",
+            "scale": 2,
+            "declared": "0.22"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gCBS.vCredPres",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gCBS.vCredPresCondSus",
+          "value": {
+            "coefficient": "0",
+            "scale": 2,
+            "declared": "0.00"
+          },
+          "representation": "decimal"
+        },
+        {
+          "path": "IBSCBSTot.gTribSN.vIBSSN",
+          "value": "0.03",
+          "representation": "text"
+        },
+        {
+          "path": "IBSCBSTot.gTribSN.vCBSSN",
+          "value": "0.14",
+          "representation": "text"
+        }
+      ],
+      "nt2026008": {
+        "vProdLiqTot": null
+      },
+      "nt2026006": {
+        "gPgtoVinc": null
+      },
+      "payment": {
+        "detPag": [
+          {
+            "indPag": null,
+            "tPag": "01",
+            "xPag": null,
+            "vPag": {
+              "coefficient": "2469",
+              "scale": 2,
+              "declared": "24.69"
+            },
+            "dPag": null,
+            "CNPJPag": null,
+            "UFPag": null,
+            "card": null
+          }
+        ],
+        "vTroco": null
+      },
+      "products": [
+        {
+          "item": "1",
+          "code": "ITEM-69",
+          "description": "PRODUTO SINTETICO",
+          "ncm": "21069090",
+          "cfop": "5102",
+          "cest": "1709700",
+          "purchaseOrder": "PEDIDO-69",
+          "purchaseOrderItem": "000069",
+          "unit": "UN",
+          "quantity": {
+            "coefficient": "20000",
+            "scale": 4,
+            "declared": "2.0000"
+          },
+          "unitPrice": {
+            "coefficient": "123456789012",
+            "scale": 10,
+            "declared": "12.3456789012"
+          },
+          "total": {
+            "coefficient": "2469",
+            "scale": 2,
+            "declared": "24.69"
+          },
+          "tributaryUnit": "UN",
+          "tributaryQuantity": {
+            "coefficient": "20000",
+            "scale": 4,
+            "declared": "2.0000"
+          },
+          "tributaryUnitPrice": {
+            "coefficient": "123456789012",
+            "scale": 10,
+            "declared": "12.3456789012"
+          },
+          "gtin": {
+            "commercial": "SEM GTIN",
+            "tributary": "SEM GTIN"
+          },
+          "nt2026008": {
+            "vUnComLiq": null,
+            "vProdLiq": null,
+            "vICMSPrevisto": null
+          },
+          "taxes": [
+            {
+              "path": "ICMS.ICMSSN102.orig",
+              "value": "0",
+              "representation": "code"
+            },
+            {
+              "path": "ICMS.ICMSSN102.CSOSN",
+              "value": "102",
+              "representation": "code"
+            },
+            {
+              "path": "PIS.PISNT.CST",
+              "value": "07",
+              "representation": "code"
+            },
+            {
+              "path": "COFINS.COFINSNT.CST",
+              "value": "07",
+              "representation": "code"
+            },
+            {
+              "path": "IBSCBS.CST",
+              "value": "000",
+              "representation": "code"
+            },
+            {
+              "path": "IBSCBS.cClassTrib",
+              "value": "000001",
+              "representation": "code"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.vBC",
+              "value": {
+                "coefficient": "2469",
+                "scale": 2,
+                "declared": "24.69"
+              },
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gRedBC.vRedBCIBS",
+              "value": "1.00",
+              "representation": "text"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gRedBC.vRedBCCBS",
+              "value": "1.01",
+              "representation": "text"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gIBSUF.pIBSUF",
+              "value": {
+                "coefficient": "1000",
+                "scale": 4,
+                "declared": "0.1000"
+              },
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gIBSUF.vIBSUF",
+              "value": {
+                "coefficient": "2",
+                "scale": 2,
+                "declared": "0.02"
+              },
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gIBSMun.pIBSMun",
+              "value": {
+                "coefficient": "0",
+                "scale": 4,
+                "declared": "0.0000"
+              },
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gIBSMun.vIBSMun",
+              "value": {
+                "coefficient": "0",
+                "scale": 2,
+                "declared": "0.00"
+              },
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.vIBS",
+              "value": {
+                "coefficient": "2",
+                "scale": 2,
+                "declared": "0.02"
+              },
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gCBS.pCBS",
+              "value": {
+                "coefficient": "9000",
+                "scale": 4,
+                "declared": "0.9000"
+              },
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gIBSCBS.gCBS.vCBS",
+              "value": {
+                "coefficient": "22",
+                "scale": 2,
+                "declared": "0.22"
+              },
+              "representation": "decimal"
+            },
+            {
+              "path": "IBSCBS.gTribSN.gIBSSN.pIBSSN",
+              "value": "0.1234",
+              "representation": "text"
+            },
+            {
+              "path": "IBSCBS.gTribSN.gIBSSN.vIBSSN",
+              "value": "0.03",
+              "representation": "text"
+            },
+            {
+              "path": "IBSCBS.gTribSN.gCBSSN.pCBSSN",
+              "value": "0.5678",
+              "representation": "text"
+            },
+            {
+              "path": "IBSCBS.gTribSN.gCBSSN.vCBSSN",
+              "value": "0.14",
+              "representation": "text"
+            }
+          ]
+        }
+      ],
+      "protocol": {
+        "key": "35260911222333000181550010000000691123456787",
+        "environment": "2",
+        "status": "100",
+        "number": "135260000000069",
+        "receivedAt": "2026-09-12T12:01:00-03:00",
+        "digest": "MIKTdM/y/7dCFpEE+Z8gcXJF1qg="
+      }
+    }
+  },
+  "checks": {
+    "parsing": {
+      "status": "passed",
+      "code": "XML_PARSED"
+    },
+    "normalization": {
+      "status": "passed",
+      "code": "NORMALIZATION_VALID"
+    },
+    "xsd": {
+      "status": "failed",
+      "code": "XSD_INVALID"
+    },
+    "identity": {
+      "status": "passed",
+      "code": "NFE_IDENTITY_VALID"
+    },
+    "signature": {
+      "status": "passed",
+      "code": "SIGNATURE_INTEGRITY_VALID"
+    },
+    "certificateTrust": {
+      "status": "not_checked",
+      "code": "CERTIFICATE_CHAIN_NOT_CHECKED"
+    },
+    "certificateTime": {
+      "status": "passed",
+      "code": "CERTIFICATE_VALID_AT_EVALUATION"
+    },
+    "fiscalEvidence": {
+      "status": "failed",
+      "code": "FISCAL_EVIDENCE_INCONSISTENT"
+    },
+    "originTrust": {
+      "status": "not_checked",
+      "code": "FISCAL_ORIGIN_NOT_AUTHENTICATED"
+    }
+  },
+  "signature": {
+    "referenceId": "NFe35260911222333000181550010000000691123456787",
+    "referenceSha256": "ca4e938e198260ca73ad685ddb7e26081a5847b3e6739db78ffabe59917f31f9",
+    "certificateSha256": "823ffc5f3f1d9e5614753748ad4562dbc4e031699f54231678fb50d4e145cad7",
+    "evaluatedAt": "2026-09-12T15:00:00Z"
+  }
+}

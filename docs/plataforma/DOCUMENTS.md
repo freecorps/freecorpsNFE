@@ -207,7 +207,7 @@ do campo:
 
 | Campo                   | Origem no XML  | Descrição oficial                        | Fonte                                                   | Ausente no XML |
 | ----------------------- | -------------- | ---------------------------------------- | ------------------------------------------------------- | -------------- |
-| `declaredTotals.vNF`    | `ICMSTot/vNF`  | "Valor Total da NF-e"                    | XSD PL_010f e PL_010g, `leiauteNFe_v4.00.xsd`, `vNF`    | não ocorre     |
+| `declaredTotals.vNF`    | `ICMSTot/vNF`  | "Valor Total da NF-e"                    | XSD fixado, `leiauteNFe_v4.00.xsd` , `vNF`              | não ocorre     |
 | `declaredTotals.vNFTot` | `total/vNFTot` | "Valor total da NF-e com IBS / CBS / IS" | NT 2025.002 v1.52, seção 6, grupo W03, campo W60, p. 30 | `null`         |
 
 A plataforma não deduz a composição de um valor pelo nome do campo; o console
@@ -223,8 +223,8 @@ continua sem `declaredTotals`.
 
 `purpose` traz a finalidade (`finNFe`) e os tipos de nota de crédito
 (`tpNFCredito`) e de débito (`tpNFDebito`). Os códigos ficam como foram
-declarados, em texto, ao lado da descrição em português do PL_010g fixado
-(`TFinNFe`, `TTpNFCredito` e `TTpNFDebito`, iguais aos do PL_010f). Um código
+declarados, em texto, ao lado da descrição em português do PL_010i fixado
+(`TFinNFe`, `TTpNFCredito` e `TTpNFDebito`). Um código
 que esse schema não admite chega com `label: null`, e a etapa XSD do documento
 registra a recusa. A finalidade é separada da natureza da operação (`operation`, o
 `natOp`) e da situação fiscal. Uma nota de crédito não indica cancelamento.
@@ -271,7 +271,7 @@ gerando conflito.
 
 A NT 2026.008 v1.00 acrescentou quatro campos ao leiaute. O pacote oficial que
 os contém, o PL_010g v1.03 (NT 2026.006 v1.00 e NT 2026.008 v1.00), foi
-publicado no portal em 26/10/2026 e é o pacote de NF-e fixado desde então. O
+publicado no portal em 26/10/2026; o PL_010i, fixado hoje, os mantém. O
 parser `nfe-parser/4` lê esses campos, e a projeção os entrega em
 `nt2026008`. A descrição de cada um é a da NT, seção 2 (Leiaute da NF-e), p. 6,
 e o console a mostra resumida sem mudar o sentido:
@@ -293,9 +293,9 @@ com `XML_DECIMAL_INVALID`; uma escala maior falha na normalização, sem
 arredondar; o XSD também recusa essa escala. `vICMSPrevisto` igual a zero, que
 a NT manda informar quando não haverá ICMS, aparece como `"0.00"`. Nas coleções
 genéricas `totals` e `taxes`, `vProdLiqTot` e `vICMSPrevisto` aparecem como
-`decimal`, pela política gerada do PL_010g.
+`decimal`, pela política gerada do XSD.
 
-No PL_010g, `ICMSPrevistoPagtoAntecip` é uma das alternativas do grupo `ICMS`:
+No XSD, `ICMSPrevistoPagtoAntecip` é uma das alternativas do grupo `ICMS`:
 o item informa esse grupo no lugar de `ICMS00` a `ICMSSN900`, nunca ao lado de
 um deles. Um XML com os dois grupos no mesmo item tem a etapa XSD recusada
 (`XSD_INVALID`), é publicado com o original preservado, e a evidência fica
@@ -311,7 +311,7 @@ catálogo novo.
 
 Um documento com os campos novos importado enquanto o PL_010f estava fixado
 tem a etapa XSD recusada e a situação `unknown`. Reprocessá-lo ou reconstruir
-sua situação pelos originais grava a interpretação do PL_010g, que passa no
+sua situação pelos originais grava a interpretação do catálogo atual, que passa no
 XSD. A regra `nfe-status/2`, decidida pelo mantenedor em 26/10/2026, deixa
 essa interpretação substituir a anterior; a seção
 [Catálogo de schemas mais novo](#catálogo-de-schemas-mais-novo) define quando.
@@ -331,7 +331,7 @@ NFC-e (grupo YA do MOC), e a projeção o entrega em `payment`: um item por
 3, diz que o grupo de vinculação do split payment "não exclui a obrigação de
 preenchimento dos campos dos grupos 'YA. Informações de Pagamento'"; ler o
 `pag` é a base sobre a qual o vínculo e uma futura conferência se apoiam. As
-descrições são as do XSD do PL_010g:
+descrições são as do XSD:
 
 | Campo              | Descrição no XSD                                                                              | No console                            |
 | ------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------- |
@@ -361,7 +361,7 @@ omite é `null`, nunca zero.
 | Grupo ausente ou sem `detPag`, recusado pelo XSD | `{ "detPag": [], "vTroco": … }`    |
 | Versão processada antes do `nfe-parser/9`        | `null`; reprocesse o documento     |
 
-O parser confere os formatos do PL_010g, nem mais nem menos: `tPag` e `tBand`
+O parser confere os formatos do XSD, nem mais nem menos: `tPag` e `tBand`
 com dois dígitos; `indPag` 0 ou 1; `tpIntegra` 1 ou 2; `dPag` como data do
 calendário dos anos 2000 (`TData`); `CNPJPag`, `card/CNPJ` e
 `card/CNPJReceb` com 14 posições; `UFPag` como uma das 27 UFs, só junto do
@@ -411,7 +411,7 @@ grupo não foi extraído e pede o reprocessamento.
 
 ### Vinculação com a transação de pagamento (NT 2026.006)
 
-O PL_010g traz também o grupo opcional `infNFe/gPgtoVinc`, "Informações da
+O leiaute traz também, desde o PL_010g, o grupo opcional `infNFe/gPgtoVinc`, "Informações da
 Vinculação com a Transação de Pagamento" (NT 2026.006 v1.00), depois de
 `infIntermed`, com o tipo `TPgtoVinc` de `DFeTiposBasicos_v1.00.xsd`. O parser
 `nfe-parser/6` o lê, e a projeção o entrega em `nt2026006.gPgtoVinc`: um item
@@ -454,7 +454,7 @@ reprocessamento; num XML sem o grupo, ela não aparece.
 
 #### Meio de pagamento (`tpMeioPgto`)
 
-O PL_010g não descreve os códigos de `tpMeioPgto`; o XSD confere só os dois
+O XSD não descreve os códigos de `tpMeioPgto`; o XSD confere só os dois
 dígitos (`[0-9]{2}`). A tabela é a do "Informe Técnico 2026.001, Versão 1.01"
 (título da capa), sobre meios de pagamento, publicado em 25/08/2026 no
 [Portal da NF-e](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=vZg2QuZtVg0%3D)
@@ -524,11 +524,9 @@ não cria divergência.
 plataforma lê e expõe. As regras de validação da NT 2026.006, que a SEFAZ
 aplica ao grupo na autorização, não são avaliadas. A plataforma também não
 confere o pagamento com a transação financeira, o recebedor ou a instituição,
-e o grupo não muda a situação fiscal. O XSD declara `nPag` e `idTransacao`
-únicos no grupo (`xs:unique`), mas o seletor `gPgto`, sem prefixo, não alcança
-os elementos do namespace da NF-e (`elementFormDefault="qualified"`, XSD 1.0):
-a etapa XSD aceita a repetição, e a plataforma lê os dois pagamentos como
-declarados. Um teste de `packages/fiscal-nfe` fixa esse comportamento.
+e o grupo não muda a situação fiscal. Desde o PL_010i, um `nPag` ou
+`idTransacao` repetido no grupo recusa a etapa XSD; a plataforma lê os dois
+pagamentos como declarados.
 
 O emitente também pode vincular a NF-e a uma transação de pagamento depois da
 autorização, pelo evento 110300 (Vinculação Pagamento). Desde o
@@ -556,7 +554,7 @@ XML é exibido com nó de texto React, sem interpretar HTML.
 
 O parser `nfe-parser/10` lê `prod/cEAN` e `prod/cEANTrib` de cada item, e a
 projeção os entrega em `gtin.commercial` e `gtin.tributary`, nos itens
-(`/items` e exportação). O XSD do PL_010g descreve `cEAN` como "GTIN (Global
+(`/items` e exportação). O XSD descreve `cEAN` como "GTIN (Global
 Trade Item Number) do produto, antigo código EAN ou código de barras" e
 `cEANTrib` como "GTIN (Global Trade Item Number) da unidade tributável, antigo
 código EAN ou código de barras", com o padrão
@@ -711,8 +709,8 @@ Cada interpretação grava seu catálogo em
 ordem dos catálogos é a lista `SCHEMA_CATALOGS` de `packages/fiscal-nfe`, por
 esse hash, e nunca a data de processamento: PL_010f (`1e871b…`), PL_010f
 com os eventos da #389 (`de9e38…`, mesma política decimal), PL_010g com
-esses eventos (`0122a6…`) e PL_010g com o detalhe do evento 110300 (`4ffaa6…`,
-mesma política decimal, #405). Um catálogo fora da lista não é mais novo nem mais antigo
+esses eventos (`0122a6…`), PL_010g com o detalhe do evento 110300 (`4ffaa6…`,
+mesma política decimal, #405) e PL_010i (`4dc3f5…`, #959). Um catálogo fora da lista não é mais novo nem mais antigo
 que outro. Cada entrada nova da lista declara os campos de `totals`/`taxes`
 que passou a tipar como decimal.
 
