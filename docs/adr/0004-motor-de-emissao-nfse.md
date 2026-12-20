@@ -213,6 +213,46 @@ Referência para um adaptador `abrasf` futuro: ABRASF 2.03 SOAP, homologação e
 (conforme a biblioteca `4success/nfse-campinas` 2.x). O endereço de produção
 não foi confirmado em fonte oficial nesta pesquisa.
 
+**Acréscimo de 20/12/2026 (#966): o canal segue bloqueado em produção.**
+As regras C2 e C4 continuam valendo: o não optante de Campinas vai a
+`campinas-adn`, e a plataforma recusa esse alvo em `production` antes de
+reservar número. Levar o não optante à Sefin Nacional não é alternativa:
+
+- Campinas não aderiu ao Emissor Nacional. O convênio no ADN de produção
+  respondia `aderenteEmissorNacional` 0 na última leitura, de
+  [07/12/2026](../v1.0/evidence/6/2026-12-07/README.md), e a
+  [planilha oficial](https://www.gov.br/nfse/pt-br/municipios/monitoramento-adesoes)
+  de 24/11/2026, a mais recente em 20/12/2026, traz `AderenteEmissorNacional`
+  `Não`.
+- A Prefeitura manteve o emissor municipal obrigatório para o não optante, e
+  desde 01/12/2026 ele alcança também os subitens da regra C4
+  ([imprensa](https://portalhortolandia.com.br/noticias/campinas/novo-emissor-da-nfs-e-sera-obrigatorio-para-mais-atividades-em-campinas-a-partir-de-1o-de-dezembro-245575/);
+  o comunicado municipal não foi localizado).
+
+O canal municipal está em uso por outros emissores. O que falta é prova da
+plataforma, com as mudanças que a equipe da Prefeitura informou no grupo
+técnico em dezembro:
+
+| O que falta                                                                                           | Por quê                                                                                                                                                                                                                                                                      | Quem fornece                                             |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Empresa não optante de Campinas, com A1, inscrição municipal ativa e acesso ao emissor municipal      | Toda nota autorizada no canal foi de optante do Simples, e só em homologação                                                                                                                                                                                                 | A empresa interessada; o dono escolhe qual               |
+| Códigos IBS/CBS do não optante e se o validador exige valores                                         | O perfil só guarda a classificação, sem valores                                                                                                                                                                                                                              | A contabilidade da empresa; a homologação confirma       |
+| `IM` obrigatória no perfil para este canal                                                            | Sem ela, a IMA passou a rejeitar com E0116 ([16/12/2026](https://groups.google.com/g/wsnfsecampinas/c/LfvC0h9X06U)); a plataforma a trata como opcional                                                                                                                      | A plataforma                                             |
+| Cancelamento sem o motivo 1                                                                           | Campinas só aceita 2 (serviço não prestado) e 9 (duplicidade) e recusa o 1 com L5 ([15/12/2026](https://groups.google.com/g/wsnfsecampinas/c/kxltWW7MGUE)); a plataforma oferece 1, 2 e 9                                                                                    | A plataforma                                             |
+| Acesso do IP de saída da plataforma                                                                   | A Prefeitura bloqueia com 403 acessos que julga suspeitos, inclusive de servidores fora do Brasil, e libera por pedido ([17/12/2026](https://groups.google.com/g/wsnfsecampinas/c/TrXdiUYiq9Y)); o probe de 07/12/2026 recebeu 403 na homologação, de causa não identificada | O dono pede a liberação à Prefeitura                     |
+| Emissão, consulta e cancelamento autorizados na homologação e depois em produção, com a mesma empresa | É o critério para retirar a recusa (seção 8 e [ADR 0013](0013-emissao-fiscal-no-site.md))                                                                                                                                                                                    | O dono libera a produção, com a evidência da homologação |
+
+O leiaute não é pendência: Campinas segue a NT 007, sem previsão para a NT 009
+(mesma resposta de 17/12/2026), e a plataforma já manda a esse canal o
+v1.01-20260209, que a homologação aceitou em 09/10/2026.
+
+O trabalho está na #970. Se `aderenteEmissorNacional` de Campinas virar 1
+antes disso, confirme com a Prefeitura que o não optante pode usar o Emissor
+Nacional: a adesão sozinha não basta, como mostrou São Paulo (#963). Confirmado,
+uma regra nova com vigência leva o não optante à Sefin, o canal `campinas-adn`
+deixa de receber notas novas e continua consultando e cancelando as que já
+emitiu.
+
 ### 7. Integração na plataforma
 
 - **Operações.** Um workload novo, `issuance`, com as tarefas

@@ -128,6 +128,8 @@ Além disso, em `production`:
 - **Só a Sefin Nacional.** O canal de Campinas (`campinas-adn`) não tem
   autorização vista em produção. Uma rota que resolva para ele é recusada
   antes de reservar número (`NFSE_ROUTE_UNSUPPORTED`), sem forçar outro canal.
+  O que falta para liberá-lo está na
+  [ADR 0004](../adr/0004-motor-de-emissao-nfse.md#6-canal-de-campinas).
 - **Sem marcadores do simulador.** Uma descrição com `[simular:` (sem
   diferenciar caixa) é recusada antes de reservar número
   (`ISSUANCE_FIELD_INVALID` com `field` `description`): o marcador iria como
@@ -2188,7 +2190,8 @@ gerado de uma NFS-e real. O que segue continua sem prova real:
   foi autorizada: para 01.05.01.001, a L0009 diz que o serviço não está
   sujeito a ela.
 - A `<IM>` não resolveu a L0006 (a mesma rejeição veio com e sem ela) e foi na
-  nota autorizada; não se sabe se a IMA a exige.
+  nota autorizada. Desde dezembro de 2026 a IMA a exige (E0116), segundo a
+  equipe da Prefeitura; a plataforma ainda aceita o perfil sem ela (#970).
 - O XSD é condição necessária, não suficiente: as regras de negócio do Anexo I
   (E0xxx) só o fisco aplica. O padrão oficial de `serie` (`TSSerieDPS`) traz
   `^` e `$`, que o XSD trata como caracteres; o catálogo de runtime tira as
