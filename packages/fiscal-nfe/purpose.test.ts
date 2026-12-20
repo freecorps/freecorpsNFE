@@ -48,9 +48,9 @@ describe("NF-e purpose (finNFe, tpNFCredito, tpNFDebito)", () => {
     expect(processNfe(combined).checks.xsd.status).toBe("passed");
     // Both types at once and a code outside TFinNFe/TTpNFDebito reach the XSD check.
     const both = invoice(
-      "<finNFe>6</finNFe><tpNFDebito>09</tpNFDebito><tpNFCredito>01</tpNFCredito>",
+      "<finNFe>6</finNFe><tpNFDebito>10</tpNFDebito><tpNFCredito>01</tpNFCredito>",
     );
-    expect(purpose(both)).toEqual({ code: "6", creditType: "01", debitType: "09" });
+    expect(purpose(both)).toEqual({ code: "6", creditType: "01", debitType: "10" });
     expect(processNfe(both).checks.xsd.status).toBe("failed");
     const future = invoice("<finNFe>7</finNFe>");
     expect(purpose(future).code).toBe("7");

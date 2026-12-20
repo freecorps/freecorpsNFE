@@ -34,7 +34,7 @@ import {
  * Accepted event types and the pinned package holding each `e<type>_v1.00.xsd` detail schema.
  * The RTC types are the supplier's (`tpAutor` 1) events of NT 2025.002 that concern the buyer;
  * 110300 is the issuer's link of the NF-e to a payment transaction (NT 2026.006), whose detail
- * ships in the Evento/ folder of PL_010g. The decision for every other type is in
+ * ships in the Evento/ folder of PL_010g (PL_010i dropped it). The decision for every other type is in
  * docs/plataforma/NFE-SCHEMAS.md.
  */
 export const EVENT_SCHEMAS = {
@@ -169,7 +169,7 @@ function fields(node: Element): DeclaredTaxField[] {
   return result;
 }
 type Supported = (node: Element, names: string[], path: string) => void;
-/** `gPgto/@nPag` of PL_010g: 1 to 990, no leading zero. */
+/** `gPgto/@nPag` of the pinned layout: 1 to 990, no leading zero. */
 const paymentNumber = /^(?:[1-9]\d?|[1-8]\d{2}|9[0-8]\d|990)$/;
 /**
  * `gPgto/@idTransacao`: `TStringRTC` (U+0020 to U+00FF, no space at either end) with 2 to 35
@@ -177,9 +177,9 @@ const paymentNumber = /^(?:[1-9]\d?|[1-8]\d{2}|9[0-8]\d|990)$/;
  */
 const transactionId = /^[\u0021-\u00FF][\u0020-\u00FF]{0,33}[\u0021-\u00FF]$/;
 /**
- * NT 2026.006 `gPgtoVinc`, read as declared text. Shapes follow `TPgtoVinc` of PL_010g. The
- * uniqueness of `nPag` and `idTransacao` is not checked: the PL_010g `xs:unique` selects no
- * element (unprefixed selector in a qualified layout), and NT rules are not evaluated here.
+ * NT 2026.006 `gPgtoVinc`, read as declared text. Shapes follow `TPgtoVinc` of the pinned
+ * layout. The uniqueness of `nPag` and `idTransacao` is left to the XSD step (`xs:unique`, which
+ * selects the payments only since PL_010i); NT rules are not evaluated here.
  */
 function paymentLinks(node: Element, supported: Supported) {
   const payments = children(node, "gPgto");
@@ -224,7 +224,7 @@ function optionalCode(node: Element, name: string, pattern: RegExp): string | nu
   return result === null ? null : checked(result, pattern, name);
 }
 /**
- * `infNFe/pag` (group YA), read as declared. Shapes follow PL_010g: up to 100 `detPag`, `vPag`
+ * `infNFe/pag` (group YA), read as declared. Shapes follow the pinned layout: up to 100 `detPag`, `vPag`
  * and `vTroco` as `TDec_1302`, codes with their digits. Which codes a payment may use, and the
  * rules the SEFAZ applies to the group, are not evaluated here.
  */
@@ -476,7 +476,7 @@ function parseRoot(root: Element, source: Source, originalSha256: string): Parse
       }),
       protocol: protocolRoot ? protocol(required(protocolRoot, "infProt")) : null,
     };
-    schema = { id: root.localName, version: "4.00", package: "nfe-4.00-010g" };
+    schema = { id: root.localName, version: "4.00", package: "nfe-4.00-010i" };
   } else if (root.localName === "resNFe") {
     if (root.getAttribute("versao") !== "1.01") return fail("XML_SCHEMA_UNSUPPORTED");
     document = {

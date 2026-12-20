@@ -177,6 +177,34 @@
       }
     },
     {
+      "id": "invoice-pl010i",
+      "path": "invoice-pl010i.xml",
+      "sha256": "2f56d689a8a910eeca7fd97092756d8b88f42e4d5e0f7cf535302bc8f3e0f09b",
+      "origin": "scripts/fiscal/generate-nfe-corpus.mjs",
+      "expected": {
+        "parsing": "passed",
+        "xsd": "passed",
+        "signature": "passed",
+        "identity": "passed",
+        "normalization": "passed",
+        "certificateTrust": "not_checked",
+        "originTrust": "not_checked",
+        "certificateTime": "passed",
+        "fiscalEvidence": "passed"
+      },
+      "expectedCodes": {
+        "parsing": "XML_PARSED",
+        "xsd": "XSD_VALID",
+        "identity": "NFE_IDENTITY_VALID",
+        "normalization": "NORMALIZATION_VALID",
+        "signature": "SIGNATURE_INTEGRITY_VALID",
+        "certificateTrust": "CERTIFICATE_CHAIN_NOT_CHECKED",
+        "certificateTime": "CERTIFICATE_VALID_AT_EVALUATION",
+        "originTrust": "FISCAL_ORIGIN_NOT_AUTHENTICATED",
+        "fiscalEvidence": "PRESERVED_FISCAL_CLAIM_CONSISTENT"
+      }
+    },
+    {
       "id": "invoice-payment-link",
       "path": "invoice-payment-link.xml",
       "sha256": "f7a3c6b8268a720fd399671df2986aecbf0a4af726410f766ffac7ef56083d91",

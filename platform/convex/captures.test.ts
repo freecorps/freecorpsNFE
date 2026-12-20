@@ -114,7 +114,7 @@ it("captures an NF-e with its purpose and both declared totals in the public pay
   expect(data.purpose).toEqual({
     code: "5",
     label: "Nota de crédito",
-    creditNoteType: { code: "04", label: "Redução de valores" },
+    creditNoteType: { code: "04", label: "Redução de valores ou quantidades" },
     debitNoteType: null,
     inconsistencies: [],
   });

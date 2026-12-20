@@ -280,7 +280,7 @@ CT-e modelo 57 e CT-e OS modelo 67, com os eventos deles.
 
 Desde a #540, a importação aceita a NFC-e modelo 65 completa, como `NFe` ou
 `nfeProc`, pelo console, pela REST e pelo SDK. A NFC-e usa o leiaute 4.00 da
-NF-e e passa pelas mesmas etapas: XSD do PL_010g, identidade, assinatura e
+NF-e e passa pelas mesmas etapas: XSD do PL_010i, identidade, assinatura e
 evidência do protocolo. O documento sai com `model: "65"` e o mesmo
 `payload.kind: "invoice"` da NF-e 55, inclusive os grupos `IBSCBS` e
 `IBSCBSTot` da NT 2025.002, o `gPgtoVinc` e o grupo de pagamento `pag`,

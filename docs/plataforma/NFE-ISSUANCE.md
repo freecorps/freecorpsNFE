@@ -16,17 +16,15 @@ SEFAZ ([Cancelamento e inutilização](#cancelamento-e-inutilização)).
 A ADR 0016 deixou para esta fatia a conferência do MOC e das NTs no
 [Portal da NF-e](https://www.nfe.fazenda.gov.br/portal/). Lidas em 18/12/2026:
 
-| Documento                                 | Versão vigente                                    | Efeito na montagem                                                                                                                                                                                        |
-| ----------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MOC, Anexo I (leiaute e regras)           | 7.0                                               | Regras de chave, `cNF` (897), nome do destinatário em homologação (598), totais (531 a 610) e a tolerância de R$ 0,01 nas multiplicações                                                                  |
-| NT 2025.002 (RTC)                         | v1.61, 09/12/2026                                 | Grupo `IBSCBS` e `IBSCBSTot` como a importação os lê. `vItem` e `vNFTot` passam a ser exigidos em 29/03/2027 (homologação) e 26/04/2027 (produção): ficam fora da montagem até lá                         |
-| NT 2026.004 (CNPJ alfanumérico)           | v1.01, 08/06/2026                                 | Nenhum: `accessKeyDigit` já segue o cálculo, e o teste emite com o CNPJ alfanumérico do manual da RFB                                                                                                     |
-| NT 2026.007 (contribuintes só de IBS/CBS) | v1.11, 30/10/2026                                 | Nenhum: trata de quem não é contribuinte do ICMS, fora do CRT 3                                                                                                                                           |
-| Esquemas XML                              | PL 010i v1.02, 07/12/2026 (e PL 010h, 13/11/2026) | A montagem valida pelo PL 010g fixado, como a importação. O 010h e o 010i só acrescentam elementos opcionais fora do recorte; o XML do corpus também passou no XSD do 010i, conferido fora do repositório |
+| Documento                                 | Versão vigente                                    | Efeito na montagem                                                                                                                                                                |
+| ----------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MOC, Anexo I (leiaute e regras)           | 7.0                                               | Regras de chave, `cNF` (897), nome do destinatário em homologação (598), totais (531 a 610) e a tolerância de R$ 0,01 nas multiplicações                                          |
+| NT 2025.002 (RTC)                         | v1.61, 09/12/2026                                 | Grupo `IBSCBS` e `IBSCBSTot` como a importação os lê. `vItem` e `vNFTot` passam a ser exigidos em 29/03/2027 (homologação) e 26/04/2027 (produção): ficam fora da montagem até lá |
+| NT 2026.004 (CNPJ alfanumérico)           | v1.01, 08/06/2026                                 | Nenhum: `accessKeyDigit` já segue o cálculo, e o teste emite com o CNPJ alfanumérico do manual da RFB                                                                             |
+| NT 2026.007 (contribuintes só de IBS/CBS) | v1.11, 30/10/2026                                 | Nenhum: trata de quem não é contribuinte do ICMS, fora do CRT 3                                                                                                                   |
+| Esquemas XML                              | PL 010i v1.02, 07/12/2026 (e PL 010h, 13/11/2026) | A montagem valida pelo PL 010i fixado, como a importação. O que ele exige a mais que o 010g fica fora do recorte ([NFE-SCHEMAS.md](NFE-SCHEMAS.md))                               |
 
-Nenhuma divergência muda o recorte da ADR 0016. Trazer o PL 010i ao catálogo
-é decisão de [NFE-SCHEMAS.md](NFE-SCHEMAS.md), porque muda também a validação
-da importação.
+Nenhuma divergência muda o recorte da ADR 0016.
 
 ## Pedido e numeração
 

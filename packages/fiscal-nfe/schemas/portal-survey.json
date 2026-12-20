@@ -7,8 +7,8 @@
     {
       "code": "DPdtd5rxWgs=",
       "title": "Schemas XML NF-e - Pacote de Liberação nº 010i v.1.02 - NT 2025.002 v.1.60 e NT 2026.011 v.1.00 (Publicado em 07/12/2026)",
-      "decision": "trazer",
-      "package": null
+      "decision": "incorporado",
+      "package": "nfe-4.00-010i"
     },
     {
       "code": "YhWikFoTxUo=",

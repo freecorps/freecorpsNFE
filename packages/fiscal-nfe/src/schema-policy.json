@@ -1,5 +1,5 @@
 {
-  "catalogSha256": "4ffaa6a79dc4e99f6e07662f8629ffe9adb8fbb68ca59e920c70ed197765a4d1",
+  "catalogSha256": "4dc3f5885f305cbf40102f44b62c8caafea9decdde9298b094e4b0acf582fa25",
   "decimalFields": {
     "imposto.COFINS.COFINSAliq.pCOFINS": {
       "scale": 4,
@@ -214,6 +214,14 @@
       "xsdType": "TDec_0302_04RTC"
     },
     "imposto.IBSCBS.gIBSCBS.gIBSUF.vIBSUF": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imposto.IBSCBS.gIBSCBS.gRedBC.vRedBCCBS": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imposto.IBSCBS.gIBSCBS.gRedBC.vRedBCIBS": {
       "scale": 2,
       "xsdType": "TDec1302RTC"
     },
@@ -442,6 +450,22 @@
       "xsdType": "TDec1302RTC"
     },
     "imposto.IBSCBS.gTransfCred.vIBS": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imposto.IBSCBS.gTribSN.gCBSSN.pCBSSN": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imposto.IBSCBS.gTribSN.gCBSSN.vCBSSN": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "imposto.IBSCBS.gTribSN.gIBSSN.pIBSSN": {
+      "scale": 4,
+      "xsdType": "TDec_0302_04RTC"
+    },
+    "imposto.IBSCBS.gTribSN.gIBSSN.vIBSSN": {
       "scale": 2,
       "xsdType": "TDec1302RTC"
     },
@@ -1506,6 +1530,14 @@
       "xsdType": "TDec1302RTC"
     },
     "total.IBSCBSTot.gMono.vIBSMonoReten": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "total.IBSCBSTot.gTribSN.vCBSSN": {
+      "scale": 2,
+      "xsdType": "TDec1302RTC"
+    },
+    "total.IBSCBSTot.gTribSN.vIBSSN": {
       "scale": 2,
       "xsdType": "TDec1302RTC"
     },

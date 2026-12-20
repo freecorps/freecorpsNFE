@@ -18,17 +18,21 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".ci-results/69-sources"
 DEST = ROOT / "packages/fiscal-nfe/schemas"
-RETRIEVED_AT = "2026-10-26"
+RETRIEVED_AT = "2026-12-20"
+# NF-e layout in use: local package and the archive folder it comes from.
+LAYOUT = "nfe-4.00-010i"
+LAYOUT_FOLDER = "PL_010i_v1.02/NFe/"
 # (cache name, portal code, nested zip, local package, archive folder taken, renames).
 # `folder` keeps only the XSDs under that path of the archive: PL_010d_v1.03 also ships the
 # NF-e and CCC layouts, which are not the events package. A rename fixes only a file name
 # the portal published with a typo; the bytes stay intact and `archivePath` keeps the original.
-# `folder` may be a tuple of prefixes: from PL_010g's Evento/ only the 110300 detail and the
-# tiposBasico_v1.03.xsd it includes (it adds TCnpjBase) enter; e110001 stays out because the
-# platform does not accept event cancellation (docs/plataforma/NFE-SCHEMAS.md).
+# `folder` may be a tuple of prefixes. PL_010g remains only for the 110300 detail and the
+# tiposBasico_v1.03.xsd it includes (it adds TCnpjBase): PL_010i dropped that event. No file of
+# PL_010i's Evento/ enters; the reasons are in docs/plataforma/NFE-SCHEMAS.md.
 SOURCES = [
+    ("PL_010i_v1.02", "DPdtd5rxWgs=", None, LAYOUT, LAYOUT_FOLDER, {}),
     ("PL_010g_v1.03", "EQhOQMgipXY=", None, "nfe-4.00-010g",
-     ("PL_010g_v1.03/NFe/", "PL_010g_v1.03/Evento/e110300_v1.00.xsd",
+     ("PL_010g_v1.03/Evento/e110300_v1.00.xsd",
       "PL_010g_v1.03/Evento/tiposBasico_v1.03.xsd"), {}),
     ("PL_010d_v1.03", "+pBOYTXBtbk=", None, "events-1.00-alphanumeric", "PL_010d_v1.03/Evento/", {}),
     ("distribution", "0Yynu2Ck+bM=", None, "cancellation-1.01", None, {}),
@@ -39,7 +43,7 @@ SOURCES = [
      {"e112120_v1.00 .xsd": "e112120_v1.00.xsd"}),
 ]
 
-PINNED = {'nfe-4.00-010g': 'b329ecbe7e4c05a41bfbc1527f105defb7047328acfeada7c77e1666da485eaf', 'events-1.00-alphanumeric': '45ceefe4dfbbfec93958283b650a2f1e1734784f4770d070b9907754de081d9b', 'cancellation-1.01': '71ccd5fcc48f9604a2a8965146df45e3b73e96e87942ab3391be0d55cc0df718', 'distribution-1.04': '9bd6d478dd04770016783a914111f3e2cc794c6a2f2b62ac7243fb101c138740', 'correction-1.01': 'c300695ae3344dcb0c000ec806559e7392c54f7be99599274965050112771f77', 'manifestation-1.01': '05877dd4a4a42ea7e1b251a2c2ecc365d3c73f3a1a9794760486db7cbe2a116e', 'rtc-events-1.40': 'a4c57ce95b225cd8852f90bd6c39ca28ae551636ff3f67eb2602b9fa847129b2'}
+PINNED = {'nfe-4.00-010i': '47816c411efac8b585e98d2f7526e9ccf30c96aa4824599f3684270adaf5f25b', 'nfe-4.00-010g': 'b329ecbe7e4c05a41bfbc1527f105defb7047328acfeada7c77e1666da485eaf', 'events-1.00-alphanumeric': '45ceefe4dfbbfec93958283b650a2f1e1734784f4770d070b9907754de081d9b', 'cancellation-1.01': '71ccd5fcc48f9604a2a8965146df45e3b73e96e87942ab3391be0d55cc0df718', 'distribution-1.04': '9bd6d478dd04770016783a914111f3e2cc794c6a2f2b62ac7243fb101c138740', 'correction-1.01': 'c300695ae3344dcb0c000ec806559e7392c54f7be99599274965050112771f77', 'manifestation-1.01': '05877dd4a4a42ea7e1b251a2c2ecc365d3c73f3a1a9794760486db7cbe2a116e', 'rtc-events-1.40': 'a4c57ce95b225cd8852f90bd6c39ca28ae551636ff3f67eb2602b9fa847129b2'}
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
@@ -49,7 +53,7 @@ def decimal_fields(catalog, layout):
     NFe/ folder, so an event detail pinned in the same local package cannot change the policy."""
     import xml.etree.ElementTree as ET
     ns = "{http://www.w3.org/2001/XMLSchema}"
-    if "nfe-4.00-010g/leiauteNFe_v4.00.xsd" not in layout:
+    if LAYOUT + "/leiauteNFe_v4.00.xsd" not in layout:
         raise ValueError("Decimal policy without the NF-e layout")
     roots = [ET.fromstring(catalog[path]) for path in sorted(layout)]
     complex_types = {n.get("name"): n for root in roots for n in root.findall(ns + "complexType")}
@@ -83,7 +87,7 @@ def decimal_fields(catalog, layout):
                 walk(groups[item.get("ref")], path, stack)
             elif kind not in ("annotation", "simpleType"):
                 walk(item, path, stack)
-    layout = ET.fromstring(catalog["nfe-4.00-010g/leiauteNFe_v4.00.xsd"])
+    layout = ET.fromstring(catalog[LAYOUT + "/leiauteNFe_v4.00.xsd"])
     for node in layout.iter(ns + "element"):
         if node.get("name") in ("imposto", "total"):
             walk(node, node.get("name"))
@@ -136,9 +140,9 @@ def main():
     ns = "http://www.portalfiscal.inf.br/nfe"
     wrapper = lambda root, type_name, include: f'<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns="{ns}" targetNamespace="{ns}" elementFormDefault="qualified"><xs:include schemaLocation="{include}"/><xs:element name="{root}" type="{type_name}"/></xs:schema>'
     derived = {
-        "nfe-4.00-010g/procNFe_v4.00.xsd": (wrapper("nfeProc", "TNfeProc", "leiauteNFe_v4.00.xsd"), "Local entrypoint for official TNfeProc"),
+        LAYOUT + "/procNFe_v4.00.xsd": (wrapper("nfeProc", "TNfeProc", "leiauteNFe_v4.00.xsd"), "Local entrypoint for official TNfeProc"),
         "events-1.00-alphanumeric/evento_v1.00.xsd": (wrapper("evento", "TEvento", "leiauteEvento_v1.00.xsd"), "Local entrypoint for official TEvento"),
-        "distribution-1.04/xmldsig-core-schema_v1.01.xsd": (catalog["nfe-4.00-010g/xmldsig-core-schema_v1.01.xsd"], "Offline alias of nfe-4.00-010g/xmldsig-core-schema_v1.01.xsd"),
+        "distribution-1.04/xmldsig-core-schema_v1.01.xsd": (catalog[LAYOUT + "/xmldsig-core-schema_v1.01.xsd"], "Offline alias of " + LAYOUT + "/xmldsig-core-schema_v1.01.xsd"),
     }
     for path, (xml, origin) in derived.items():
         if path in catalog:
@@ -154,7 +158,7 @@ def main():
                                    "decision": "Redistributed unmodified by maintainer decision on 2026-10-20; see LICENSING.md"}}
     (DEST / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     (ROOT / "packages/fiscal-nfe/src/schemas.json").write_text(json.dumps(catalog, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
-    derived = {"catalogSha256": sha(json.dumps(catalog, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()), "decimalFields": decimal_fields(catalog, {f["path"] for f in files if (f.get("archivePath") or "").startswith("PL_010g_v1.03/NFe/")})}
+    derived = {"catalogSha256": sha(json.dumps(catalog, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()), "decimalFields": decimal_fields(catalog, {f["path"] for f in files if (f.get("archivePath") or "").startswith(LAYOUT_FOLDER)})}
     (ROOT / "packages/fiscal-nfe/src/schema-policy.json").write_text(json.dumps(derived, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"Pinned {len(files)} XSDs from {len(archives)} official archives")
 

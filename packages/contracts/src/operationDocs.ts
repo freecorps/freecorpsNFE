@@ -138,7 +138,7 @@ const documentVersion = {
   parserVersion: "nfe-parser/10",
   normalizerVersion: "nfe-normalizer/1",
   processorVersion: "xml-import/3",
-  schema: "PL_010g",
+  schema: "PL_010i",
   code: "IMPORTED",
   kind: "invoice",
   itemCount: 1,

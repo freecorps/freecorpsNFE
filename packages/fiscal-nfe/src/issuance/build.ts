@@ -1,7 +1,7 @@
 /**
  * Monta o `NFe` 4.00 (sem assinatura) de um pedido já conferido por `checkNfeRequest` e da
- * numeração que a plataforma reservou. A ordem dos elementos segue o leiaute do PL 010g fixado em
- * `schemas/nfe-4.00-010g`; o XSD confere o resultado depois de assinado.
+ * numeração que a plataforma reservou. A ordem dos elementos segue o leiaute do PL 010i fixado em
+ * `schemas/nfe-4.00-010i`; o XSD confere o resultado depois de assinado.
  */
 import { randomInt } from "node:crypto";
 import { accessKeyDigit } from "@freecorps/fiscal-core";

@@ -37,7 +37,7 @@ function invoice(xml: string) {
   return { processed, document };
 }
 
-describe("NT 2026.008 layout against the pinned PL_010g", () => {
+describe("NT 2026.008 layout against the pinned catalog", () => {
   it("passes every step with the four elements, and the earlier layout still passes", () => {
     const { processed } = invoice(netValues);
     expect(processed.checks.parsing).toEqual({ status: "passed", code: "XML_PARSED" });
@@ -46,12 +46,12 @@ describe("NT 2026.008 layout against the pinned PL_010g", () => {
       status: "passed",
       code: "PRESERVED_FISCAL_CLAIM_CONSISTENT",
     });
-    expect(processed.metadata!.versions.schema).toMatchObject({ package: "nfe-4.00-010g" });
+    expect(processed.metadata!.versions.schema).toMatchObject({ package: "nfe-4.00-010i" });
     expect(deriveFiscalSituation([processed]).reportedStatus).toBe("authorized");
     expect(invoice(withoutNewLayout).processed.checks.xsd.status).toBe("passed");
   });
   it("refuses the advance-payment group next to another ICMS group, as the XSD choice requires", () => {
-    // PL_010g puts ICMSPrevistoPagtoAntecip in the ICMS choice: it replaces ICMS00...ICMSSN900.
+    // The XSD puts ICMSPrevistoPagtoAntecip in the ICMS choice: it replaces ICMS00...ICMSSN900.
     const both = netValues.replace(advancePaymentIcms, simplesIcms + advancePaymentIcms);
     const { processed, document } = invoice(both);
     expect(processed.checks.xsd).toEqual({ status: "failed", code: "XSD_INVALID" });
@@ -116,7 +116,7 @@ describe("nfe-status/2: a newer schema catalog replaces a refusal by an older on
     return copy.parsing.document;
   };
 
-  it("lets the PL_010g interpretation replace the real PL_010f one, in any order and repetition", () => {
+  it("lets the current interpretation replace the real PL_010f one, in any order and repetition", () => {
     expect(pinnedBefore.metadata!.originalSha256).toBe(id);
     expect(pinnedBefore.checks.xsd).toEqual({ status: "failed", code: "XSD_INVALID" });
     expect(fiscalEvidenceIdentity(pinnedBefore)).not.toBe(fiscalEvidenceIdentity(now));
