@@ -443,6 +443,8 @@ describe("canal de Campinas (campinas-adn)", () => {
     expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toEqual([]);
     // The refusal reserved nothing: the same key serves the corrected request.
     expect((await ask("c-1", "2")).issuance.cancellation).toMatchObject({ state: "processing" });
+    // Nor does a cancellation already on its way turn the refused reason into an accepted request.
+    expect(await code(ask("c-2", "1"))).toBe("CANCEL_REASON_NOT_ACCEPTED");
   });
 
   it("Sefin Nacional não recebe os grupos de Campinas, mesmo com o perfil preenchido", async () => {

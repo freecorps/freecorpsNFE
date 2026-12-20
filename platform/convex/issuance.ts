@@ -321,6 +321,8 @@ export async function requestCancellation(
       : { ...scope, projectId: undefined },
     args.issuanceId,
   );
+  if (!cancelReasonsOf(issuance.target).includes(args.reasonCode))
+    return deny("CANCEL_REASON_NOT_ACCEPTED");
   const current = issuance.cancellationId
     ? await ctx.db.get("issuanceCancellations", issuance.cancellationId)
     : null;
@@ -328,8 +330,6 @@ export async function requestCancellation(
     return { reused: true, issuance: await issuanceView(ctx, issuance) };
   if (issuance.state !== "authorized" || !issuance.accessKey)
     return deny("ISSUANCE_NOT_CANCELLABLE");
-  if (!cancelReasonsOf(issuance.target).includes(args.reasonCode))
-    return deny("CANCEL_REASON_NOT_ACCEPTED");
   // The event goes to the same world that authorized the invoice.
   const mode = transportModeFor(scope);
   if (mode !== issuance.transport) return deny("ISSUANCE_TRANSPORT_CHANGED");
