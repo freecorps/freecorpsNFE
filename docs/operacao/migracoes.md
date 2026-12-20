@@ -77,11 +77,15 @@ bunx convex run operatorSummary:backfills --deployment <deployment>
 O comando só lê e só devolve contagens, sem id nem dado de cliente, então a
 saída pode ir para a issue. `finished: true` quer dizer que nada falta. Uma
 nota publicada durante a leitura pode aparecer como fora da contagem: rode de
-novo antes de concluir. `organizationsInCustody` acima de zero também segura a
-remoção, porque as linhas dessas organizações estão no arquivo frio e podem
-voltar sem a marca dos lotes NFS-e (prova:
-`platform/convex/operatorSummaryBackfills.test.ts` › "acusa cada linha que um
-backfill ainda não alcançou, em qualquer página").
+novo antes de concluir. Os testes cobrem cada
+pendência (prova: `platform/convex/operatorSummaryBackfills.test.ts` › "acusa
+cada linha que um backfill ainda não alcançou, em qualquer página").
+
+`organizationsInCustody` acima de zero também segura a remoção, porque as
+linhas dessas organizações estão no arquivo frio e podem voltar sem a marca dos
+lotes NFS-e (prova: `platform/convex/operatorSummaryBackfills.test.ts` › "uma
+organização sob custódia impede o terminado, porque as linhas dela não estão à
+vista").
 
 ## Remover um índice
 
