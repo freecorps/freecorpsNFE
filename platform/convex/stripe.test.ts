@@ -598,7 +598,7 @@ async function fixture(options: { cancelScope?: boolean } = {}) {
     await ctx.db.insert("nfseProfiles", {
       organizationId: scope.organizationId,
       companyId: scope.companyId,
-      municipalityCode: "3550308",
+      municipalityCode: "3547809",
       issuerEmail: "fiscal@prestador.example",
       opSimpNac: 1,
       regEspTrib: 0,
@@ -2719,7 +2719,7 @@ describe("conexão Stripe", () => {
     );
     await deliver(f, id, live("evt_campinas"));
     await f.t.run((ctx) =>
-      ctx.db.patch("nfseProfiles", profile._id, { municipalityCode: "3550308" }),
+      ctx.db.patch("nfseProfiles", profile._id, { municipalityCode: "3547809" }),
     );
     expect(
       (await events(f)).slice(2).map((e) => [e.stripeEventId, e.state, e.code ?? null]),

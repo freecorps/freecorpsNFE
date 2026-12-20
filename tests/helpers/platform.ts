@@ -332,7 +332,7 @@ export const softwareLicense = {
 };
 export type ProfileFields = Partial<Omit<Doc<"nfseProfiles">, "_id" | "_creationTime">>;
 
-/** An NFS-e profile in São Paulo (Sefin Nacional) offering `softwareLicense`, unless overridden. */
+/** An NFS-e profile in Santo André (Sefin Nacional for every regime) offering `softwareLicense`, unless overridden. */
 export function nfseProfile(
   t: PlatformTest,
   scope: { organizationId: Id<"organizations">; companyId: Id<"companies"> },
@@ -342,7 +342,7 @@ export function nfseProfile(
     ctx.db.insert("nfseProfiles", {
       organizationId: scope.organizationId,
       companyId: scope.companyId,
-      municipalityCode: "3550308",
+      municipalityCode: "3547809",
       opSimpNac: 1,
       regEspTrib: 0,
       dpsSeries: "1",

@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import {
   SYNTHETIC_ISSUER_CNPJ as ISSUER_CNPJ,
   platformTest,
@@ -67,7 +67,7 @@ describe("emissão em sandbox", () => {
       issueDate: "2026-10-08",
       serviceBrl: "1000.00",
     });
-    expect(accepted.issuance.dpsId).toBe(`DPS35503082${ISSUER_CNPJ}00001${"1".padStart(15, "0")}`);
+    expect(accepted.issuance.dpsId).toBe(`DPS35478092${ISSUER_CNPJ}00001${"1".padStart(15, "0")}`);
     const op = await drive(f.t, accepted.issuance.operationId);
     expect(op.state).toBe("succeeded");
     const done = await view(f, accepted.issuance.id);
@@ -332,6 +332,38 @@ describe("emissão em sandbox", () => {
   });
 });
 
+describe("São Paulo capital (#963)", () => {
+  it("não optante é recusado antes do número; ex-optante declarado e Simples seguem para a Sefin", async () => {
+    const at = Date.UTC(2026, 11, 20, 15);
+    const input = domestic({
+      competence: "2026-12",
+      issueDate: "2026-12-20",
+    });
+    vi.setSystemTime(at);
+    const f = await fixture(platformTest(), { profile: { municipalityCode: "3550308" } });
+    await expect(request(f, "a", input)).rejects.toMatchObject({
+      data: { code: "NFSE_ROUTE_UNSUPPORTED", reason: "ROUTE_MUNICIPAL_ISSUER" },
+    });
+    expect(await f.t.run((ctx) => ctx.db.query("dpsSequences").collect())).toEqual([]);
+    const declare = (fields: Partial<Doc<"nfseProfiles">>) =>
+      f.t.run(async (ctx) => {
+        const profile = (await ctx.db.query("nfseProfiles").first())!;
+        await ctx.db.patch("nfseProfiles", profile._id, fields);
+      });
+    await declare({ formerSimples: true });
+    expect((await request(f, "b", input)).issuance).toMatchObject({
+      target: "sefin-nacional",
+      number: 1,
+    });
+    await declare({ formerSimples: undefined, opSimpNac: 3, regApTribSN: 1 });
+    const { issRate: _rate, ...simples } = input;
+    expect((await request(f, "c", simples)).issuance).toMatchObject({
+      target: "sefin-nacional",
+      number: 2,
+    });
+  });
+});
+
 describe("canal de Campinas (campinas-adn)", () => {
   it("emite para não optante com cTribMun e IBS/CBS no XSD oficial, sem dest nem cLocIncid", async () => {
     const f = await fixture(platformTest(), { profile: campinasProfile() });
@@ -392,7 +424,7 @@ describe("canal de Campinas (campinas-adn)", () => {
 
   it("Sefin Nacional não recebe os grupos de Campinas, mesmo com o perfil preenchido", async () => {
     const f = await fixture(platformTest(), {
-      profile: campinasProfile({ municipalityCode: "3550308", municipalRegistration: "1234567" }),
+      profile: campinasProfile({ municipalityCode: "3547809", municipalRegistration: "1234567" }),
     });
     const accepted = await request(f, "sp-1", domestic());
     expect(accepted.issuance).toMatchObject({ target: "sefin-nacional", series: "1" });

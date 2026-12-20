@@ -86,8 +86,18 @@ function fill() {
   set("Valor do serviço", "1500,00");
   set("Alíquota do ISS (%)", "2");
 }
-const form = (transport: "simulated" | "producao", onCreated = vi.fn(), closed = false) => {
-  state.queries["nfseProfiles:get"] = { opSimpNac: 1, activities: [activity], version: 1 };
+const form = (
+  transport: "simulated" | "producao",
+  onCreated = vi.fn(),
+  closed = false,
+  profile: Record<string, unknown> = {},
+) => {
+  state.queries["nfseProfiles:get"] = {
+    opSimpNac: 1,
+    activities: [activity],
+    version: 1,
+    ...profile,
+  };
   render(
     <IssuanceForm
       contextKey="k"
@@ -110,6 +120,16 @@ const openConfirmation = async (submit: HTMLFormElement) => {
 };
 
 describe("pedido em produção fiscal", () => {
+  it("rota sem canal não abre a confirmação, que nomearia um destino errado (#963)", async () => {
+    const submit = form("producao", vi.fn(), false, { municipalityCode: "3550308" });
+    await act(async () => {
+      fireEvent.submit(submit);
+    });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(/Nota Fiscal Paulistana/);
+    expect(state.mutate).not.toHaveBeenCalled();
+  });
+
   it("só envia depois de confirmar tomador, valor e destino; Revisar não envia nada", async () => {
     state.mutate.mockResolvedValue({ reused: false, issuanceId: "i1" });
     const onCreated = vi.fn();

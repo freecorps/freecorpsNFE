@@ -489,7 +489,7 @@ describe("município sem adesão ao Emissor Nacional (#814)", () => {
         await ctx.db.delete("municipalAdhesions", row._id);
       await ctx.db.insert("municipalAdhesions", {
         world: "producao",
-        municipalityCode: "3550308",
+        municipalityCode: "3547809",
         emissorNacional,
         readAt: NOW - age,
         attemptedAt: NOW - age,

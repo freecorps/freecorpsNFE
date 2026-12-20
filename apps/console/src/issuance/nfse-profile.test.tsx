@@ -113,6 +113,29 @@ it("o gestor edita o perfil existente com a versão esperada e volta ao resumo",
   expect(screen.queryByRole("button", { name: /Salvar perfil/ })).toBeNull();
 });
 
+it("a permanência no Emissor Nacional só aparece para não optante de São Paulo e pode ser retirada", async () => {
+  const { regApTribSN: _sn, ...rest } = saved;
+  state.profile = { ...rest, opSimpNac: 1, formerSimples: true };
+  state.mutate.mockResolvedValue({ version: 3, changed: true });
+  render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
+  const label = "Saiu do Simples Nacional e continua no Emissor Nacional";
+  const option = { name: new RegExp(`^${label}`) };
+  expect(screen.getByText(`${label}.`)).toBeTruthy();
+  await openForm("Editar perfil");
+  const regime = screen.getByLabelText("Situação no Simples Nacional");
+  fireEvent.change(regime, { target: { value: "3" } });
+  expect(screen.queryByRole("checkbox", option)).toBeNull();
+  fireEvent.change(regime, { target: { value: "1" } });
+  const box = screen.getByRole("checkbox", option) as HTMLInputElement;
+  expect(box.checked).toBe(true);
+  await submit(/Salvar perfil/);
+  expect(state.mutate.mock.calls[0]![1]).toMatchObject({ opSimpNac: 1, formerSimples: true });
+  await openForm("Editar perfil");
+  fireEvent.click(screen.getByRole("checkbox", option));
+  await submit(/Salvar perfil/);
+  expect(state.mutate.mock.calls[1]![1]).not.toHaveProperty("formerSimples");
+});
+
 it("envia e-mail, série de Campinas, cTribMun e IBS/CBS só quando preenchidos", async () => {
   state.profile = {
     ...saved,

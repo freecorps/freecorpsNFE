@@ -3830,7 +3830,7 @@
     ["3550001", "São Luiz do Paraitinga", "SP", "sefin"],
     ["3550100", "São Manuel", "SP", "sefin"],
     ["3550209", "São Miguel Arcanjo", "SP", "sefin"],
-    ["3550308", "São Paulo", "SP", "sefin"],
+    ["3550308", "São Paulo", "SP", "simples-only"],
     ["3550407", "São Pedro", "SP", "simples-only"],
     ["3550506", "São Pedro do Turvo", "SP", "sefin"],
     ["3550605", "São Roque", "SP", "simples-only"],

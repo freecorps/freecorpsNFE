@@ -35,6 +35,8 @@ Em `production`, o pedido também é recusado antes de reservar número quando a
 
 Em qualquer ambiente, o prestador não optante do Simples Nacional recebe `NFSE_ROUTE_UNSUPPORTED` antes de reservar número quando a leitura mais recente do ADN, de até 24 horas, diz que o município dele não aderiu ao Emissor Nacional: esse município emite pelo emissor da prefeitura, que a plataforma não opera. Sem leitura recente, o pedido segue e a Sefin Nacional decide. O painel mostra o município e a data da leitura; a API responde só o código e a mensagem.
 
+Na cidade de São Paulo, o não optante recebe sempre `NFSE_ROUTE_UNSUPPORTED`: ele emite pela Nota Fiscal Paulistana, que a plataforma não opera. Quem era optante em 01/11/2026 ou depois e saiu do Simples continua no Emissor Nacional. Nesse caso, quem administra a empresa marca <Ui>Saiu do Simples Nacional e continua no Emissor Nacional</Ui> no perfil de emissão, e a nota segue para a Sefin Nacional.
+
 O que já foi provado em produção: em 08/12/2026, uma NFS-e de teste de exportação do Simples Nacional de Campinas, com tomador sem NIF, pedida pelo painel, foi autorizada pela Sefin Nacional e cancelada. Em 09/12/2026, outra igual foi pedida e cancelada pela API REST, com a chave de um projeto, e os webhooks `issuance.authorized` e `issuance.cancelled` chegaram assinados ao receptor de referência, que não repetiu o efeito no reenvio. Nota doméstica, com NIF ou de outro município ainda não tem prova em produção.
 
 Quem administra também desativa a emissão real no mesmo lugar. Desativada, nenhuma nota nova sai e o pedido recebe `ISSUANCE_PRODUCTION_DISABLED`; as notas já emitidas continuam legíveis e canceláveis.

@@ -308,10 +308,40 @@ it("a empresa de demonstração não recebe perfil", async () => {
   expect(await owner.client.query(api.nfseProfiles.get, { ...demo, contextKey })).toBeNull();
 });
 
+it("grava a permanência no Emissor Nacional só quando declarada, e a retirada volta atrás (#963)", async () => {
+  const { t, owner, scope } = await fixture();
+  const { regApTribSN: _sn, ...rest } = profile;
+  const save = (formerSimples: boolean, expectedVersion: number) =>
+    owner.client.mutation(api.nfseProfiles.save, {
+      ...scope,
+      ...rest,
+      opSimpNac: 1,
+      formerSimples,
+      expectedVersion,
+    });
+  await save(true, 0);
+  expect(await owner.client.query(api.nfseProfiles.get, { ...scope, contextKey })).toMatchObject({
+    formerSimples: true,
+  });
+  await save(false, 1);
+  expect((await rows(t))[0]).not.toHaveProperty("formerSimples");
+});
+
 const invalid: Array<[string, Record<string, unknown>]> = [
   // Um representante por regra de validação distinta; cada código tem seu próprio caminho no normalizador.
   ["MUNICIPALITY_STATE_MISMATCH", { municipalityCode: "3304557" }],
   ["INVALID_SIMPLES", { opSimpNac: 3, regApTribSN: undefined }],
+  // Only a non-opting provider, in a municipality whose route reads it (São Paulo, #963).
+  ["INVALID_FORMER_SIMPLES", { formerSimples: true }],
+  [
+    "INVALID_FORMER_SIMPLES",
+    {
+      municipalityCode: "3547809",
+      opSimpNac: 1,
+      regApTribSN: undefined,
+      formerSimples: true,
+    },
+  ],
   // The 9-digit municipal code is not cTribMun: the layout takes the 3-digit suffix (E0314).
   ["INVALID_CTRIBMUN", { activities: [{ ...activity, cTribMun: "010501001" }] }],
   // Approximate taxes (Lei 12.741): 0 to 100, at most two places, each percentage on its own.

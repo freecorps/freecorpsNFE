@@ -372,6 +372,7 @@ export function profileTarget(profile: Doc<"nfseProfiles">, now: number) {
       const route = resolveRoute({
         municipioIbge: profile.municipalityCode,
         regime,
+        formerSimples: profile.formerSimples,
         subitem: subitemFromCTribNac(activity.cTribNac),
         date,
       });
@@ -796,6 +797,7 @@ export function buildSnapshot(args: {
   const route = resolveRoute({
     municipioIbge: profile.municipalityCode,
     regime: simples ? "simples-nacional" : "nao-optante",
+    formerSimples: profile.formerSimples,
     subitem: subitemFromCTribNac(activity.cTribNac),
     date: issueDate,
   });

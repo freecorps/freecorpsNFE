@@ -29,6 +29,32 @@ describe("fora de Campinas", () => {
   });
 });
 
+describe("São Paulo (#963)", () => {
+  const saoPaulo = (input: Partial<RouteInput>) => route({ municipioIbge: SAO_PAULO, ...input });
+
+  it("não optante emite pela Nota Fiscal Paulistana, que a plataforma não opera", () => {
+    for (const date of ["2026-10-31", "2026-11-01", "2027-01-04"])
+      expect(saoPaulo({ date })).toMatchObject({
+        kind: "unsupported",
+        code: "ROUTE_MUNICIPAL_ISSUER",
+        emitter: "paulistana",
+        ruleId: "sao-paulo-nao-optante",
+      });
+  });
+
+  it("ex-optante que permaneceu no Emissor Nacional segue nele desde 01/11/2026", () => {
+    expect(saoPaulo({ formerSimples: true, date: "2026-11-01" })).toMatchObject({
+      target: "sefin-nacional",
+      ruleId: "sao-paulo-ex-simples",
+    });
+    expect(saoPaulo({ formerSimples: true, date: "2026-10-31" }).kind).toBe("unsupported");
+  });
+
+  it("a declaração não muda a rota de outro município", () => {
+    expect(route({ formerSimples: true })).toEqual(route({}));
+  });
+});
+
 describe("Campinas (ADR 0004)", () => {
   it("não optante de 21/09 a 30/09: ADN de Campinas, com ABRASF como alternativa", () => {
     for (const date of ["2026-09-21", "2026-09-30"])

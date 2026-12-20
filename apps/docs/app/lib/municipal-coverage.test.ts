@@ -16,7 +16,7 @@ it("restringe o prefixo à UF e ordena os resultados pelo nome", () => {
 it("encontra por IBGE e nome/UF sem misturar homônimos nem exigir acentos", () => {
   expect(findMunicipalities(rows, "sao paulo/sp")).toEqual(findMunicipalities(rows, "3550308"));
   expect(findMunicipalities(rows, "São Paulo - SP")).toEqual([
-    ["3550308", "São Paulo", "SP", "sefin"],
+    ["3550308", "São Paulo", "SP", "simples-only"],
   ]);
   expect(findMunicipalities(rows, "Fonte Boa/AM")).toEqual([
     ["1301605", "Fonte Boa", "AM", "outside"],

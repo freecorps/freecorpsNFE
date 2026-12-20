@@ -16,11 +16,16 @@ import type { NfseTargetId } from "./targets.js";
 export type TaxRegime = "simples-nacional" | "nao-optante";
 
 /** Emissores que a plataforma não opera. */
-export type UnsupportedEmitter = "abrasf";
+export type UnsupportedEmitter = "abrasf" | "paulistana";
 
 export interface RouteInput {
   municipioIbge: string; // IBGE 7 dígitos do município do prestador
   regime: TaxRegime;
+  /**
+   * Não optante que já emitia pelo Emissor Nacional como optante do Simples e permanece nele
+   * (declaração do prestador). Só decide onde uma regra a considera.
+   */
+  formerSimples?: boolean;
   subitem: string; // subitem da lista da LC 116, ex. "1.05" ou "16.01"
   date: string; // AAAA-MM-DD, data civil da emissão em Brasília
 }
@@ -37,7 +42,7 @@ export type RouteResult =
     }
   | {
       kind: "unsupported";
-      code: "ROUTE_ABRASF" | "ROUTE_NO_RULE";
+      code: "ROUTE_ABRASF" | "ROUTE_MUNICIPAL_ISSUER" | "ROUTE_NO_RULE";
       emitter: UnsupportedEmitter | null;
       message: string;
       ruleId: string | null;
@@ -49,6 +54,8 @@ export interface RouteRule {
   /** IBGE de 7 dígitos ou "*" para qualquer município. */
   municipioIbge: string;
   regimes?: readonly TaxRegime[];
+  /** Casa só o não optante que permanece no Emissor Nacional (`RouteInput.formerSimples`). */
+  formerSimples?: true;
   /** Casa somente estes subitens. */
   subitens?: readonly string[];
   /** Casa todos os subitens, exceto estes. */
@@ -64,13 +71,15 @@ export interface RouteRule {
 
 const CAMPINAS = "3509502";
 const CAMPINAS_SUBITENS = ["1.03", "1.05", "1.09", "16.01"] as const;
+const SAO_PAULO = "3550308";
 const GUIA = "guia da Prefeitura de Campinas de 18/09/2026";
 
 /**
  * Regras em ordem de precedência: a primeira que casa decide. Campinas segue
  * a ADR 0004 (docs/adr/0004-motor-de-emissao-nfse.md). Onde a ADR deixa
  * o emissor à escolha (C3, C5), o padrão é campinas-adn e a alternativa
- * ABRASF fica registrada em `alternatives`.
+ * ABRASF fica registrada em `alternatives`. São Paulo consta como aderente ao Emissor Nacional
+ * no ADN, mas manteve o emissor próprio para o não optante: a adesão não basta para decidir (#963).
  */
 export const ROUTE_RULES: readonly RouteRule[] = [
   {
@@ -162,6 +171,32 @@ export const ROUTE_RULES: readonly RouteRule[] = [
     result: { kind: "nacional", target: "campinas-adn" },
   },
   {
+    id: "sao-paulo-ex-simples",
+    municipioIbge: SAO_PAULO,
+    regimes: ["nao-optante"],
+    formerSimples: true,
+    validFrom: "2026-11-01",
+    validUntil: null,
+    source:
+      "IN SF/SUREM 10/2011, art. 1º-A, § 2º (redação da IN SF/SUREM 13/2026); comunicado da Prefeitura de São Paulo de 18/12/2026",
+    result: { kind: "nacional", target: "sefin-nacional" },
+  },
+  {
+    id: "sao-paulo-nao-optante",
+    municipioIbge: SAO_PAULO,
+    regimes: ["nao-optante"],
+    validFrom: null,
+    validUntil: null,
+    source:
+      "Perguntas e respostas da Nota Fiscal Paulistana sobre a Reforma Tributária, consultadas em 20/12/2026; IN SF/SUREM 10/2011, art. 1º-A (redação da IN SF/SUREM 13/2026)",
+    result: {
+      kind: "unsupported",
+      emitter: "paulistana",
+      reason:
+        "Em São Paulo, o prestador não optante do Simples Nacional emite pela Nota Fiscal Paulistana, que esta plataforma não suporta. Se a empresa era optante em 01/11/2026 ou depois e continuou no Emissor Nacional ao sair do Simples, declare isso no perfil de emissão.",
+    },
+  },
+  {
     id: "nacional-padrao",
     municipioIbge: "*",
     validFrom: null,
@@ -185,10 +220,15 @@ export function subitemFromCTribNac(cTribNac: string): string {
   return normalizeSubitem(`${cTribNac.slice(0, 2)}.${cTribNac.slice(2, 4)}`);
 }
 
+/** Se a declaração `formerSimples` muda a rota do não optante no município. */
+export const formerSimplesApplies = (municipioIbge: string) =>
+  ROUTE_RULES.some((rule) => rule.formerSimples && rule.municipioIbge === municipioIbge);
+
 function matches(rule: RouteRule, input: RouteInput, subitem: string): boolean {
   return (
     (rule.municipioIbge === "*" || rule.municipioIbge === input.municipioIbge) &&
     (!rule.regimes || rule.regimes.includes(input.regime)) &&
+    (!rule.formerSimples || input.formerSimples === true) &&
     (!rule.subitens || rule.subitens.map(normalizeSubitem).includes(subitem)) &&
     (!rule.exceptSubitens || !rule.exceptSubitens.map(normalizeSubitem).includes(subitem)) &&
     (rule.validFrom === null || input.date >= rule.validFrom) &&
@@ -219,7 +259,7 @@ export function resolveRoute(
   if (rule.result.kind === "unsupported")
     return {
       kind: "unsupported",
-      code: "ROUTE_ABRASF",
+      code: rule.result.emitter === "abrasf" ? "ROUTE_ABRASF" : "ROUTE_MUNICIPAL_ISSUER",
       emitter: rule.result.emitter,
       message: rule.result.reason,
       ruleId: rule.id,

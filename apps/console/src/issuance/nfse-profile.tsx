@@ -21,6 +21,8 @@ import {
   draftOf,
   emptyActivity,
   fieldOrder,
+  FORMER_SIMPLES_LABEL,
+  formerSimplesShown,
   ibsCbsNote,
   pisCofinsFields,
   pisCofinsText,
@@ -98,6 +100,7 @@ const topLabels: Record<string, string> = {
   municipalityCode: "Código IBGE do município",
   opSimpNac: "Situação no Simples Nacional",
   regApTribSN: "Regime de apuração no Simples Nacional",
+  formerSimples: FORMER_SIMPLES_LABEL,
   regEspTrib: "Regime especial de tributação",
   dpsSeries: "Série da DPS",
   campinasDpsSeries: "Série da DPS em Campinas",
@@ -108,6 +111,7 @@ const topLabels: Record<string, string> = {
 const choiceLabels: Record<string, Record<string | number, string>> = {
   opSimpNac: simplesLabels,
   regApTribSN: apuracaoLabels,
+  formerSimples: { "": "Não", yes: "Sim" },
   regEspTrib: regimeLabels,
   exchangeQuote: quoteLabels,
   exchangeRounding: roundingLabels,
@@ -480,6 +484,18 @@ function ProfileForm({
               apuracaoLabels,
               6,
             )}
+          {formerSimplesShown(draft) && (
+            <div>
+              <Checkbox
+                id="nfse-former-simples"
+                checked={draft.formerSimples === "yes"}
+                disabled={locked}
+                onChange={(e) => set("formerSimples", e.target.checked ? "yes" : "")}
+                label={FORMER_SIMPLES_LABEL}
+                help="Marque só se a empresa era optante em 01/11/2026 ou depois e já emitia pelo Emissor Nacional. Os demais não optantes de São Paulo emitem pela Nota Fiscal Paulistana, que a plataforma não atende. Confirme com a contabilidade."
+              />
+            </div>
+          )}
         </div>
       </div>
       <div className="company-form-section">
@@ -787,6 +803,9 @@ function ProfileSummary({ profile, municipality }: { profile: Profile; municipal
               <>
                 {simplesLabels[profile.opSimpNac]}
                 {profile.regApTribSN !== undefined && ` · ${apuracaoLabels[profile.regApTribSN]}`}
+                {profile.formerSimples && (
+                  <span className="ui-help company-block">{FORMER_SIMPLES_LABEL}.</span>
+                )}
               </>
             ),
           },

@@ -24,7 +24,7 @@ import {
   PIS_COFINS_RETENTION,
   PIS_COFINS_UNWITHHELD,
 } from "../../../../packages/fiscal-nfse/src/pisCofins";
-import type { TaxRegime } from "../../../../packages/fiscal-nfse/src/route";
+import { formerSimplesApplies, type TaxRegime } from "../../../../packages/fiscal-nfse/src/route";
 import type { FieldErrors } from "../lib/field";
 import { exchangeRuleIn, type ExchangeRule, type FullExchangeRule } from "./exchange-rule";
 import { decimalText } from "./issuance-draft";
@@ -66,6 +66,7 @@ export type Draft = {
   municipalityCode: string;
   opSimpNac: SaveArgs["opSimpNac"];
   regApTribSN: NonNullable<SaveArgs["regApTribSN"]>;
+  formerSimples: "" | "yes";
   regEspTrib: SaveArgs["regEspTrib"];
   dpsSeries: string;
   campinasDpsSeries: string;
@@ -103,6 +104,8 @@ export const profileMessages: Record<string, string> = {
     "O código IBGE precisa ser de um município da UF cadastrada no endereço da empresa.",
   INVALID_SIMPLES:
     "O regime de apuração do Simples Nacional só vale para optantes ME/EPP e é obrigatório para eles.",
+  INVALID_FORMER_SIMPLES:
+    "A permanência no Emissor Nacional só vale para não optante do Simples Nacional em São Paulo.",
   INVALID_DPS_SERIES: "A série da DPS tem de um a cinco dígitos e não pode ser zero.",
   INVALID_ISSUER_EMAIL: "Informe um e-mail válido do prestador, com até 80 caracteres.",
   INVALID_CAMPINAS_DPS_SERIES:
@@ -202,6 +205,7 @@ export function draftOf(profile: Profile | null): Draft {
     municipalityCode: profile?.municipalityCode ?? "",
     opSimpNac: profile?.opSimpNac ?? 1,
     regApTribSN: profile?.regApTribSN ?? 1,
+    formerSimples: yes(profile?.formerSimples),
     regEspTrib: profile?.regEspTrib ?? 0,
     dpsSeries: profile?.dpsSeries ?? "",
     campinasDpsSeries: profile?.campinasDpsSeries ?? "",
@@ -240,6 +244,10 @@ export function draftOf(profile: Profile | null): Draft {
     ) ?? [{ ...emptyActivity }],
   };
 }
+/** The declaration exists only where the route reads it; hidden, it is not sent. */
+export const formerSimplesShown = (draft: Pick<Draft, "opSimpNac" | "municipalityCode">) =>
+  draft.opSimpNac === 1 && formerSimplesApplies(draft.municipalityCode.trim());
+export const FORMER_SIMPLES_LABEL = "Saiu do Simples Nacional e continua no Emissor Nacional";
 export function argsOf(draft: Draft) {
   return {
     ...(draft.municipalRegistration.trim()
@@ -249,6 +257,7 @@ export function argsOf(draft: Draft) {
     municipalityCode: draft.municipalityCode,
     opSimpNac: draft.opSimpNac,
     ...(draft.opSimpNac === 3 ? { regApTribSN: draft.regApTribSN } : {}),
+    ...(formerSimplesShown(draft) && draft.formerSimples === "yes" ? { formerSimples: true } : {}),
     regEspTrib: draft.regEspTrib,
     dpsSeries: draft.dpsSeries,
     ...(draft.campinasDpsSeries.trim() ? { campinasDpsSeries: draft.campinasDpsSeries } : {}),
@@ -519,6 +528,7 @@ const profileFieldLabels: Array<[id: string, label: string]> = [
   ["nfse-registration", "Inscrição municipal"],
   ["nfse-simples", "Situação no Simples Nacional"],
   ["nfse-apuracao", "Regime de apuração no Simples Nacional"],
+  ["nfse-former-simples", FORMER_SIMPLES_LABEL],
   ["nfse-regime", "Regime especial de tributação"],
   ["nfse-series", "Série da DPS"],
   ["nfse-campinas-series", "Série da DPS em Campinas"],
@@ -652,6 +662,7 @@ export function validateProfile(draft: Draft, companyState: string): FieldErrors
 }
 
 const profileTargets: Record<string, string> = {
+  INVALID_FORMER_SIMPLES: "nfse-former-simples",
   INVALID_MUNICIPAL_REGISTRATION: "nfse-registration",
   INVALID_MUNICIPALITY_CODE: "nfse-municipality",
   MUNICIPALITY_STATE_MISMATCH: "nfse-municipality",
