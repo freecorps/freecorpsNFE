@@ -5,7 +5,7 @@
  * completa a cadeia sem criar confiança numa raiz nova. Baixada de
  * https://letsencrypt.org/certs/gen-y/root-yr-by-x1.pem em 20/12/2026; SHA-256
  * 072639D0B140D5BFFAE16AD9C3F6CC6086040621F51EE61A6D46A8915C07CF76, vale até 02/09/2032. Se o host
- * trocar de cadeia, a conexão é recusada; troque aqui.
+ * passar a uma cadeia que não fecha com este elo, a conexão é recusada; troque aqui.
  */
 export const ROOT_YR_BY_X1 = `-----BEGIN CERTIFICATE-----
 MIIF9DCCA9ygAwIBAgIRAPJLbRf52a18scn+p4eCaZ8wDQYJKoZIhvcNAQELBQAw

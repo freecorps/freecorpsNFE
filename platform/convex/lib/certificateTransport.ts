@@ -13,7 +13,10 @@ export type TransportTarget = {
   allowedOrigins: readonly string[];
   /** The only root accepted, in place of Node's. */
   ca?: string;
-  /** A link the server leaves out of its chain, added to Node's roots. Ignored with `ca`. */
+  /**
+   * A link the server leaves out of its chain, added to the roots bundled with Node. Roots added
+   * to the runtime (NODE_EXTRA_CA_CERTS) do not apply here. Ignored with `ca`.
+   */
   chainLink?: string;
   timeoutMs?: number;
   maxBytes?: number;
