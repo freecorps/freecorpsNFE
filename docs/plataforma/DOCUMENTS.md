@@ -43,10 +43,9 @@ converte datas de calendário para esse intervalo. `key` aceita os 44 caracteres
 `authorized`, `cancelled`, `denied`, `conflict`. O cursor vincula a consulta;
 acesso é revalidado mesmo ao continuar uma página.
 Na listagem, o escopo é autorizado uma vez por consulta e cada documento é
-conferido no banco antes da resposta. Quando todos já estão indexados, o REST
-dispensa a mutation de inicialização. No detalhe e nas subrotas de leitura JSON,
-a consulta que confere o índice já seleciona a resposta. Uma lacuna aciona o
-backfill limitado e uma nova consulta autorizada. A leitura de conteúdo em
+conferido no banco antes da resposta. O campo
+`indexing` da listagem é sempre `false` e permanece pelo contrato publicado:
+cada publicação lista o próprio documento. A leitura de conteúdo em
 blob mantém a reconferência da seleção. Uma mutation pequena ainda confere chave, projeto e
 expiração a cada leitura HTTP, para que o cache da query não prorrogue acesso.
 A comparação hospedada preservou
@@ -652,7 +651,7 @@ que não existe mais no escopo fica fora da página, que sai com menos linhas, e
 o log registra `document_listing_drift` com empresa, ambiente, `filterKey` e
 documento. Um documento removido há instantes, cuja saída da árvore ainda está
 na fila, também cai nesse caso até a fila drenar; só um registro que persiste
-indica divergência. O reparo é `documentListingBackfill:rebuild` com
+indica divergência. O reparo é `documentListingRepair:rebuild` com
 `{"companyId":…,"environment":…,"cursor":null}`: ele esvazia as árvores da
 empresa nesse ambiente e insere de novo cada linha de `documentListings`, 100
 por página, cada página agendando a próxima (log `document_listing_rebuild` até
@@ -662,15 +661,14 @@ depois, devolve `cursor: null` e o log mostra `waiting: "count_queue"`. Até a
 última página, total e páginas dessa empresa contam só o que já voltou.
 Repetir é seguro, e escritas concorrentes enfileiram a própria contagem.
 
-Dois caminhos ficam sem contagem e paginam por cursor, com `position` nulo; o
+Um caminho fica sem contagem e pagina por cursor, com `position` nulo; o
 console mostra só "Página anterior"/"Próxima página" com as páginas já
 percorridas:
 
 - o filtro "Conteúdo" (`completeness: "summary"`), que lê o índice de
   completude do documento e filtra as linhas lidas: contá-lo exigiria outra
   árvore mantida por todo escritor de `fiscalDocuments`, para um filtro de
-  poucas notas;
-- toda a lista enquanto o backfill não termina no deployment (abaixo).
+  poucas notas.
 
 A busca por chave lê no máximo um documento, então o total é a própria página.
 
@@ -759,8 +757,8 @@ antigos não podem finalizar sobre uma geração posterior. Conferência manual
 reabre os originais, verifica seu SHA-256 e usa o instante de avaliação
 preservado no processamento. Não realiza consulta fiscal externa. A reconstrução
 manual exige permissão de importação e tem limite de dez pedidos/minuto/org.
-O pedido de conferir os originais permanece na projeção durante indexação e
-backfill. Uma publicação automática concorrente conserva essa intenção até
+O pedido de conferir os originais permanece na projeção enquanto a
+evidência que falta é refeita. Uma publicação automática concorrente conserva essa intenção até
 que a geração atual termine, inclusive quando os snapshots já estão salvos.
 
 O Convex não repete uma action agendada que morreu. Por isso cada etapa da
@@ -776,25 +774,18 @@ conferência existir: a geração nova invalida a anterior.
 
 ## Dados anteriores e implantação
 
-Campos novos nas tabelas existentes são opcionais. A primeira leitura
-autorizada inicializa uma manutenção idempotente da empresa: até 20 documentos
-por mutation, dez versões por job. Esse reparo de leitura não concede novas
-permissões nem executa processamento fiscal externo. Publicações antigas ganham
-índice de histórico e snapshots recuperados dos originais; resultados e hashes
-de saída anteriores não são reescritos. Operações antigas que terminarem após
-a atualização também entram nesse caminho. A UI informa indexação pendente.
-Cada continuação da indexação verifica sua geração antes de escrever; uma
-solicitação nova invalida a cadeia anterior e agenda sua substituta. Se faltar
-um original necessário ao backfill, a reconstrução permanece incompleta até
-sua restauração. Evidências parciais não podem publicar um estado atual pronto.
+Campos novos nas tabelas existentes são opcionais. Uma
+publicação sem snapshot fiscal o recupera dos originais ao reconstruir a
+situação; resultados e hashes de saída anteriores não são reescritos (prova:
+`platform/convex/documents.test.ts` › "rebuilds missing evidence from original
+bytes without rewriting the versions"). Se faltar um original necessário, a
+reconstrução permanece incompleta até sua restauração. Evidências parciais não
+podem publicar um estado atual pronto.
 
-A worktree prova as funções e índices no Convex anônimo local. Antes de uma
-publicação em ambiente já populado, o responsável Backend/Operações deve
-inventariar documentos/versões/bytes, ensaiar o backfill em cópia descartável e
-conferir conclusão dos índices antes de ativar as consultas. Para volume que
-exija staged indexes, publicar primeiro somente os índices, aguardar o backfill
-e então o código leitor. Não remover índices anteriores nem estreitar campos
-nesta etapa. A prova local não é medição de custo ou carga de produção.
+Antes de publicar, num ambiente já populado, um índice ou campo que dependa de
+dados anteriores, siga [migracoes.md](../operacao/migracoes.md). Para volume
+que exija staged indexes, publique primeiro somente os índices, aguarde a
+construção e então o código leitor.
 
 ## Painel e evidências
 
@@ -814,7 +805,7 @@ eventos, histórico e arquivos sem documento paginam com "Página
 anterior"/"Próxima página", com as páginas já percorridas numeradas. A lista
 de documentos, que conhece o total, mostra a primeira, a última, a atual em
 destaque e as vizinhas dela, e abre qualquer uma num clique; sem contagem
-(filtro "Conteúdo" ou backfill em curso) ela volta ao anterior/próxima
+(filtro "Conteúdo") ela volta ao anterior/próxima
 ([Total e página por posição](#total-e-página-por-posição-39)). Na lista, a
 barra fica presa ao pé da janela e oferece 20 ou 50 por página (`perPage` na
 URL). Os arquivos sem documento reconhecido ficam em "Arquivos
@@ -827,28 +818,14 @@ ABRASF aceito antes da retirada também fica sem documento próprio, mas não é
 recusa: ele leva `nfseBatch` e fica fora desse índice, da contagem e da lista.
 A marca segue a operação atual do arquivo: reprocessar uma nota do lote a
 tira enquanto o lote é relido, e o arquivo volta a contar como o que a nova
-operação disser. Os lotes importados antes da marca precisam de
-`unclassifiedMigration:markNfseBatches` com `{"cursor":null}` em cada
-deployment com dados, conferindo o alvo por
-[deploy-producao.md](../operacao/deploy-producao.md); o log mostra
-`nfse_batch_mark` até `isDone: true`. A migração pula as organizações sob
-custódia do arquivo econômico (`skipped`), e uma organização restaurada de um
-pacote anterior à marca volta sem ela: rode a migração de novo depois de cada
-restauração. Até lá, um lote sem marca entra na contagem, mas não na lista.
-A contagem da lista de documentos (#39) também precisa de backfill: depois da
-publicação, rode `documentListingBackfill:run` com `{"cursor":null}` uma vez
-em cada deployment com dados, conferindo o alvo pelo mesmo documento; o log
-mostra `document_listing_backfill` até `isDone: true`, e só a última página
-marca a contagem como pronta. Até lá, a lista mostra anterior/próxima sem
-total, como antes. Repetir é seguro: a migração só insere o que falta, e
-desde a publicação cada escritor enfileira a mudança da contagem, que aparece
-quando a fila drena. Um deployment novo, sem
-listagens, também precisa da execução, que termina na primeira página. O
+operação disser.
+A contagem da lista de documentos (#39) é mantida pelos escritores desde a
+primeira linha: cada um enfileira a mudança, que aparece quando a fila drena. O
 backup incremental leva as tabelas do componente (`documentListingCount` em
 `COMPONENT_PATHS`), então a restauração dele traz tabela e contagem juntas.
 Uma importação que traga só as tabelas do app deixa a contagem incoerente com
 a tabela; nesse caso refaça a contagem de cada empresa com
-`documentListingBackfill:rebuild`
+`documentListingRepair:rebuild`
 ([Total e página por posição](#total-e-página-por-posição-39)).
 Reverter o modo em fila (#670) para escritas síncronas não pede migração: as
 árvores são as mesmas. Enquanto a fila tiver escrita, porém, o código síncrono
@@ -872,21 +849,14 @@ o loop: `bunx convex run --component documentListingCount/batchWorker lib:kick
 '{"name":"ops"}'`, conferindo o alvo antes, como todo comando que escreve. O
 `rebuild` que espera a fila tenta por até 5 minutos e então para com
 `waiting: "count_queue_exhausted"` no log.
-A contagem dos resumos da captura (#618) segue o mesmo rito: depois da
-publicação, rode `summaryCountBackfill:run` com `{"cursor":null}` uma vez em
-cada deployment com dados, conferindo o alvo; ela percorre `fiscalDocuments`
-100 linhas por página, o log mostra `summary_count_backfill` até
-`isDone: true`, e só a última página marca a contagem como pronta; a marca
-entra na fila depois das inserções da página, então só aparece quando elas já
-foram aplicadas. Até lá, `documents.summaryCount` lê o índice como antes. Repetir é seguro, e um
-deployment novo também precisa da execução. Se a contagem de uma empresa
+A contagem dos resumos da captura (#618) segue o mesmo modelo. Se a contagem de uma empresa
 divergir da tabela (uma escrita fora dos escritores, uma importação só das
-tabelas do app), refaça-a com `summaryCountBackfill:rebuild` e
+tabelas do app), refaça-a com `summaryCountRepair:rebuild` e
 `{"organizationId":…,"companyId":…,"environment":…,"cursor":null}` (log
 `summary_count_rebuild`; como o da lista, o esvaziamento espera a fila
 vazia). As provas locais de `platform/convex/testing/`
 escrevem `fiscalDocuments` por nome, fora da contagem: num deployment do
-worktree já com backfill, elas podem deixar a contagem diferente da tabela,
+worktree, elas podem deixar a contagem diferente da tabela,
 e o `rebuild` repara; a lista delas está em
 `platform/convex/lib/listingCount.test.ts`.
 Num ambiente que a página de importação não lê (Produção da captura liberada), a seção fica
@@ -921,10 +891,7 @@ escrita é idempotente, então a retentativa de um worker ou uma segunda entrega
 da mesma nota não contam duas vezes. A query lê no máximo 27 linhas, qualquer
 que seja o número de resumos (prova:
 `platform/convex/consoleSubscriptions.benchmark.test.ts` › "o resumo da Captura lê
-linhas com teto, com poucos ou muitos resumos (#618)"). Enquanto o
-backfill não termina no deployment, ela lê o índice como antes: pula as notas
-escondidas sem que ocupem o lugar das outras, lê no máximo 1.000 linhas e,
-passando disso, diz que pode haver mais.
+linhas com teto, com poucos ou muitos resumos (#618)").
 A API REST não muda.
 
 Provas de backend, navegador e critérios de aceite: evidence/72.

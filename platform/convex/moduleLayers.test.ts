@@ -134,8 +134,7 @@ const domains: [name: string, modules: string[]][] = [
       "document*",
       "import*",
       "refusalReprocess",
-      "summaryCountBackfill",
-      "unclassifiedMigration",
+      "summaryCountRepair",
       "lib/danfeValues",
       "lib/document*",
       "lib/import*",
@@ -229,7 +228,7 @@ const domains: [name: string, modules: string[]][] = [
   // Provas locais e de validação.
   ["proofs", ["testing/*", "validation", "xml"]],
   // Composição do app: schema, rotas HTTP, crons e componentes.
-  ["app", ["convex.config", "crons", "http", "migrations", "schema"]],
+  ["app", ["convex.config", "crons", "http", "schema"]],
 ];
 
 /**

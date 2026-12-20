@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { listDocuments } from "./documents";
-import { backfillListings } from "./lib/listingCount";
+import { restoreListings } from "./lib/listingCount";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
-import { backfillListingCount } from "../../tests/helpers/listingCount";
+import { rebuildListingCount } from "../../tests/helpers/listingCount";
 import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
 
 /**
@@ -144,17 +144,17 @@ it("opens any page by position at about the reads of one page by cursor", async 
         const versionId = await ctx.db.insert("documentVersions", { ...copy.version, documentId });
         await ctx.db.patch("fiscalDocuments", documentId, { publishedVersionId: versionId });
         // Todas as consultas abaixo usam a árvore sem filtro de situação ou origem.
-        // Cada combinação tem um namespace independente, inclusive no backfill.
+        // Cada combinação tem um namespace independente.
         const listings = copy.listings
           .filter((row) => row.filterKey === "*:*")
           .map((row) => ({ ...row, documentId }));
         for (const listing of listings) await ctx.db.insert("documentListings", listing);
-        await backfillListings(ctx, listings);
+        await restoreListings(ctx, listings);
       }
     });
-  // Besides marking the count ready, the backfill replaces every item already in the trees, which
+  // The rebuild replaces every item already in the trees, which
   // reshapes their nodes: skipping it changes the reads measured below.
-  await backfillListingCount(f.t);
+  await rebuildListingCount(f.t, f.scope.companyId, "sandbox");
   const owner = await actor(f.t, f.scope.organizationId, "owner");
   const read = (args: { cursor: string | null; page?: number; from?: number; to?: number }) =>
     owner.client.run(async (ctx) => {

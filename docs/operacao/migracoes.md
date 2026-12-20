@@ -6,8 +6,10 @@ schema perde o formato velho. O push recusa o schema estreito enquanto houver
 uma linha fora dele, então a migração precisa terminar em cada deployment com
 dados antes da PR que estreita.
 
-As migrações ficam em `platform/convex/migrations.ts` e rodam com o
-componente `@convex-dev/migrations`, montado em `convex.config.ts`. O
+As migrações ficam em `platform/convex/migrations.ts`, que só existe enquanto
+há uma pendente (a PR que precisa dele o cria, com
+`new Migrations(components.migrations, { schema })`), e rodam com o componente
+`@convex-dev/migrations`, montado em `convex.config.ts`. O
 componente grava o cursor e o estado de cada uma: uma execução interrompida
 retoma do último lote, e uma já concluída é pulada. Nenhuma roda sozinha no
 deploy; quem roda é o mantenedor, por linha de comando. O backup incremental
@@ -50,8 +52,8 @@ que ainda tem o formato velho. Para interromper uma em andamento, use
 
 ## Migrações
 
-Nenhuma migração está pendente. Uma migração sai do código na PR que
-estreita o schema dela; o histórico abaixo registra as que já saíram.
+Nenhuma migração está pendente, e o arquivo saiu com a última. Uma migração
+sai do código na PR que estreita o schema dela; o histórico abaixo registra as que já saíram.
 
 | Runner        | O que fez                                                                                                                                                           | Rodou em                                                                             | Saiu com                                                                             |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
@@ -64,28 +66,35 @@ atualizar o deployment restaurado, publique nele um commit entre a #516, que
 trouxe `dropCustody`, e o merge da #511, rode o runner como acima e só então
 publique o código atual.
 
-## Conferir os backfills de uso único
+## Backfills de uso único
 
-Antes de remover os backfills da
-[#897](https://github.com/freecorps/freecorpsNFE/issues/897), rode em cada
-deployment com dados, de `platform/`:
+Os backfills da contagem da lista (#39), da contagem de resumos (#618), da
+marca `nfseBatch` (#44), da limpeza dos recibos da API e da indexação de
+publicações antigas terminaram na produção e na validação em 19/12/2026 e
+saíram do código
+([evidência na #897](https://github.com/freecorps/freecorpsNFE/issues/897)).
+Um deployment novo não precisa de nenhum deles: os escritores mantêm tudo
+desde a primeira linha.
 
-```bash
-bunx convex run operatorSummary:backfills --deployment <deployment>
-```
+Um snapshot de antes dessa data pode voltar sem parte desses dados, e o código
+atual não percebe a falta: a contagem sai menor que a tabela. Depois de
+restaurar um deles, refaça as contagens de cada empresa com
+`documentListingRepair:rebuild` e `summaryCountRepair:rebuild`
+([DOCUMENTS.md](../plataforma/DOCUMENTS.md#total-e-página-por-posição-39)).
 
-O comando só lê e só devolve contagens, sem id nem dado de cliente, então a
-saída pode ir para a issue. `finished: true` quer dizer que nada falta. Uma
-nota publicada durante a leitura pode aparecer como fora da contagem: rode de
-novo antes de concluir. Os testes cobrem cada
-pendência (prova: `platform/convex/operatorSummaryBackfills.test.ts` › "acusa
-cada linha que um backfill ainda não alcançou, em qualquer página").
+Os outros pedem o código de antes da remoção. O commit `6670f78f` da `main`
+tem todos os backfills e a consulta que diz o que falta. No deployment
+restaurado:
 
-`organizationsInCustody` acima de zero também segura a remoção, porque as
-linhas dessas organizações estão no arquivo frio e podem voltar sem a marca dos
-lotes NFS-e (prova: `platform/convex/operatorSummaryBackfills.test.ts` › "uma
-organização sob custódia impede o terminado, porque as linhas dela não estão à
-vista").
+1. Publique esse commit e rode `operatorSummary:backfills`.
+2. Se `nfseBatchesUnmarked` não for zero, rode
+   `unclassifiedMigration:markNfseBatches`; se
+   `organizationsWithoutRetention` não for zero, rode
+   `telemetryRetention:backfillApiUsage`; os dois com `{"cursor":null}`.
+3. Se `documentsUnindexed` não for zero, abra Documentos de cada empresa no
+   painel dessa versão: a primeira leitura indexa as publicações antigas.
+4. Repita a consulta até essas três contagens zerarem e só então publique o
+   código atual.
 
 ## Remover um índice
 

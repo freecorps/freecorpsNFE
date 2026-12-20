@@ -274,7 +274,7 @@ function DocumentEnvironments(props: {
         ) : null}
       </Callout>
     );
-  // Neither environment is prepared before the release answers, so none is read by mistake.
+  // Neither environment is read before the release answers.
   if (environment !== scope.environment && !release)
     return <SkeletonBlock label="Carregando documentos…" lines={4} />;
   if (!served)
@@ -307,9 +307,6 @@ function DocumentScope({
   search: Search;
   change: (search: Search, options?: { resetScroll?: boolean }) => void;
 }) {
-  const initialize = useMutation(api.documentProjection.initialize),
-    [error, setError] = useState("");
-  const { organizationId, companyId, environment } = scope;
   const detail = !!search.document;
   const list = useListPosition(!detail);
   // Closing a document gives the focus back to its row, or to the list's title when the row is
@@ -325,28 +322,6 @@ function DocumentScope({
     );
     (row ?? pageHeading())?.focus({ preventScroll: true });
   }, [search.document]);
-  useEffect(() => {
-    let active = true;
-    void initialize({ organizationId, companyId, environment }).catch((failure: unknown) => {
-      if (active)
-        setError(
-          documentError(
-            failure,
-            "prepare",
-            "Não foi possível preparar a consulta. Confira sua conexão e recarregue a página.",
-          ),
-        );
-    });
-    return () => {
-      active = false;
-    };
-  }, [initialize, organizationId, companyId, environment]);
-  if (error)
-    return (
-      <Callout tone="danger" role="alert">
-        <p>{error}</p>
-      </Callout>
-    );
   return (
     <>
       {/* The list stays mounted under an open document, so its page, filters and scroll are
@@ -651,15 +626,7 @@ function DocumentList({
         <SkeletonBlock label="Carregando documentos…" lines={4} />
       ) : (
         <div className="fiscal-stack">
-          {result.indexing ? (
-            <Callout tone="info" role="status">
-              <p>
-                Preparando os documentos importados anteriormente. A lista será atualizada
-                automaticamente.
-              </p>
-            </Callout>
-          ) : null}
-          {!result.page.length && !result.indexing ? (
+          {!result.page.length ? (
             <EmptyState
               icon={hasFilters ? "search" : "document"}
               title={

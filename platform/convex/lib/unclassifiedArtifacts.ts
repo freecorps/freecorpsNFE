@@ -10,8 +10,8 @@ import { linkOriginal } from "./originalStore";
  * `documentArtifacts.nfseBatch` keeps that answer on the artifact, so the count reads only the
  * index (`documents.unclassifiedCount`, #44). The answer changes only when the operation the file
  * points to succeeds or the pointer moves to another one: `syncNfseBatch` runs at each of these
- * (`importProcessing.published`, `reprocessArtifact`, `reprocessDocument`, `refusalReprocess`),
- * and `unclassifiedMigration.markNfseBatches` marked the batches imported before the field.
+ * (`importProcessing.published`, `reprocessArtifact`, `reprocessDocument`, `refusalReprocess`).
+ * Every older batch was marked before its migration left the code (#897).
  */
 export async function unclassifiedOrigin(
   ctx: Pick<QueryCtx, "db">,

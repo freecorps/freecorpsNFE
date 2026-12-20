@@ -51,8 +51,8 @@ const LITERAL = /\bdb\s*\.\s*(?:insert|patch|replace|delete)\(\s*["'`]documentLi
 /**
  * Modules that write `fiscalDocuments` by name, bypassing `insertFiscal`, `patchFiscal` and
  * `deleteFiscal`, so the summary count of the capture panel (#618, `lib/summaryCount.ts`) does
- * not follow them. Only local proofs: on a worktree deployment whose count was backfilled they
- * can leave the panel's count off the table, which `summaryCountBackfill.rebuild` repairs.
+ * not follow them. Only local proofs: on a worktree deployment they
+ * can leave the panel's count off the table, which `summaryCountRepair.rebuild` repairs.
  */
 const documentWriters: Record<string, string> = {
   "testing/closureProof": "local proof of the closure",

@@ -328,8 +328,8 @@ O primeiro registro arma a próxima expiração por organização. A limpeza usa
 transação se necessário. Sem dados pendentes, não mantém tarefa recorrente.
 Esse expurgo não altera documentos, tentativas, idempotência, cursor nem eventos
 da outbox. Recibos REST usam o índice organização+dia+partição, em lotes de 50,
-com agregação e exclusão na mesma transação. O backfill de agendamentos para
-registros antigos está em [USAGE.md](USAGE.md#ativação-para-os-recibos-existentes).
+com agregação e exclusão na mesma transação
+([USAGE.md](USAGE.md#conferência-da-limpeza)).
 
 ## Logs dos provedores, D03
 

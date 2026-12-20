@@ -123,47 +123,32 @@ it("rejects foreign documents, versions and artifacts without revealing their ex
   expect((await f.get()).status).toBe(404);
 });
 
-it("reindexes existing publications and rebuilds from original bytes without rewriting their versions", async () => {
+it("rebuilds missing evidence from original bytes without rewriting the versions", async () => {
   const f = await documentsFixture(),
     imported = await f.importXml(xmlFixture("invoice-authorized"));
+  const documentId = imported.file.documentId as Id<"fiscalDocuments">;
+  const generation = async () =>
+    (await f.t.run((ctx) => ctx.db.get("fiscalDocuments", documentId)))!.projectionGeneration!;
   await f.t.run(async (ctx) => {
-    const rows = await ctx.db
-      .query("documentListings")
-      .withIndex("by_documentId", (q) =>
-        q.eq("documentId", imported.file.documentId as Id<"fiscalDocuments">),
-      )
-      .collect();
-    for (const row of rows) await ctx.db.delete("documentListings", row._id);
     for (const row of await ctx.db.query("documentFiscalEvidence").collect())
       await ctx.db.delete("documentFiscalEvidence", row._id);
-    await ctx.db.patch("fiscalDocuments", imported.file.documentId as Id<"fiscalDocuments">, {
-      listedAt: undefined,
-      projectionGeneration: undefined,
-      projectionState: undefined,
+    await ctx.db.patch("fiscalDocuments", documentId, {
+      projectionState: "pending",
       fiscalSituation: undefined,
+      evidenceBackfill: true,
     });
     await ctx.db.patch("documentVersions", imported.version._id, {
-      publishedAt: undefined,
       fiscalEvidence: undefined,
       fiscalFingerprint: undefined,
     });
   });
-  expect((await f.get()).status).toBe(200);
-  await f.t.mutation(internal.documentProjection.backfillVersions, {
-    documentId: imported.file.documentId as Id<"fiscalDocuments">,
-    generation: 1,
-    cursor: null,
-  });
-  const backfillDoc = (await f.t.run((ctx) =>
-    ctx.db.get("fiscalDocuments", imported.file.documentId as Id<"fiscalDocuments">),
-  ))!;
   await f.t.action(internal.documentProjectionWorker.backfill, {
-    documentId: backfillDoc._id,
-    generation: backfillDoc.projectionGeneration!,
+    documentId,
+    generation: await generation(),
     cursor: null,
   });
-  await f.rebuild(imported.file.documentId!);
-  const detail = (await (await f.get(`/v1/documents/${imported.file.documentId}`)).json()).data;
+  await f.rebuild(documentId);
+  const detail = (await (await f.get(`/v1/documents/${documentId}`)).json()).data;
   expect(detail.summary.projectionState).toBe("ready");
   expect(detail.summary.fiscalStatus).toBe("authorized");
   const stored = (await f.t.run((ctx) => ctx.db.get("documentVersions", imported.version._id)))!;

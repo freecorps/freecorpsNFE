@@ -17,7 +17,6 @@ import { artifactAccess, chargeOriginal, responseHeaders } from "./documentDownl
 import { originalBody } from "./lib/documentOriginalRead";
 import { originalSource } from "./lib/documentValues";
 import { servedOriginal } from "./lib/originalStore";
-import { prepareCompany } from "./documentProjection";
 import { documentAccess, loadScopedDocument } from "./lib/documentCore";
 import { auditDanfe, danfeHeaders, resolveDanfe, serveDanfe } from "./documentDanfe";
 import { danfeResolution } from "./lib/danfeValues";
@@ -50,33 +49,6 @@ async function parse(
   await documentAccess(ctx, scope, args.keyHash);
   return scope;
 }
-/** Sem lacuna, a mesma transação autorizada já seleciona a resposta. */
-export const readIfIndexed = internalQuery({
-  args: fields,
-  returns: v.union(v.null(), v.string()),
-  handler: async (ctx, args) => {
-    const scope = await parse(ctx, args);
-    const gap = await ctx.db
-      .query("fiscalDocuments")
-      .withIndex("by_companyId_environment_listedAt", (q) =>
-        q
-          .eq("companyId", scope.companyId)
-          .eq("environment", scope.environment)
-          .eq("listedAt", undefined),
-      )
-      .first();
-    return gap ? null : readDocument(ctx, args, scope);
-  },
-});
-export const initialize = internalMutation({
-  args: { keyHash: v.string(), environment: v.string(), company: v.string() },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const scope = await parse(ctx, args);
-    await prepareCompany(ctx, scope);
-    return null;
-  },
-});
 /**
  * The read routes. Those whose response holds a version's content (detail, `json`, `items`,
  * `events`, `versions`) come rendered when the content is inline, else as the plan (`selection`)
@@ -307,28 +279,12 @@ export const route = jsonRoute(
     if (url.pathname !== "/v1/document-artifacts" && !readPath.test(url.pathname))
       return deny("NOT_FOUND", { reason: "UNKNOWN_ROUTE" });
     const dispatchArgs = { ...args, path: url.pathname, search: url.search };
-    let data: string;
-    if (url.pathname === "/v1/documents") {
-      // The key's expiry was checked against the clock at admission (`observedAction`).
-      data = await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);
-      const page: unknown = JSON.parse(data);
-      // Indexed pages are read-only. Preserve the legacy backfill when the query sees a gap.
-      if (page && typeof page === "object" && "indexing" in page && page.indexing === true) {
-        await ctx.runMutation(internal.documentRest.initialize, args);
-        data = await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);
-      }
-    } else {
-      // Like the list: query first, and the legacy backfill only when the company has a gap.
-      const indexed = await ctx.runQuery(internal.documentRest.readIfIndexed, dispatchArgs);
-      if (indexed === null) {
-        await ctx.runMutation(internal.documentRest.initialize, args);
-        data = await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);
-      } else data = indexed;
-      // Inline content came rendered from the query; a blob goes to the Node reader, which
-      // selects again around the read (`readSelected`), so access and version hold to the end.
-      if (selectedPlan(data))
-        data = await ctx.runAction(internal.documentContentNode.restRead, dispatchArgs);
-    }
+    // The key's expiry was checked against the clock at admission (`observedAction`).
+    let data = await ctx.runQuery(internal.documentRest.dispatch, dispatchArgs);
+    // Inline content came rendered from the query; a blob goes to the Node reader, which
+    // selects again around the read (`readSelected`), so access and version hold to the end.
+    if (selectedPlan(data))
+      data = await ctx.runAction(internal.documentContentNode.restRead, dispatchArgs);
     return { data: JSON.parse(data) as unknown };
   },
 );
