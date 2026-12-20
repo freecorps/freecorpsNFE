@@ -1082,11 +1082,11 @@ oferece a busca. Na captura de uma integração a busca não abre, e o XML depen
 da próxima consulta dela.
 
 **TLS do host.** `www.nfe.fazenda.gov.br` não envia um elo da própria cadeia, e
-o worker o acrescenta às raízes do Node (`lib/nfePortalTrust.ts`). A leitura do
-portal, no mesmo host e com o mesmo transporte, prova a cadeia fora do Convex
-hospedado. Se uma cadeia nova deixar de fechar com esse elo, `bun run xml:portal`
-falha com o código do TLS; uma cadeia nova que feche passa sem aviso. O primeiro
-evento real é a #591.
+o worker o acrescenta às raízes do Node (`lib/nfePortalTrust.ts`).
+`bun run xml:portal` acrescenta o mesmo elo e lê a página pública desse host: é
+uma sondagem local da cadeia, sem o certificado A1 e fora do Convex hospedado.
+Uma cadeia nova que não feche falha com o código do TLS; uma que feche passa sem
+aviso. O primeiro evento real é a #591.
 
 ### Continuidade da captura em Produção
 
