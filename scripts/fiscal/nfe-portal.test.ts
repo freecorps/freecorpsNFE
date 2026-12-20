@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { getCACertificates, rootCertificates, setDefaultCACertificates } from "node:tls";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { compareSurvey, describeFinding, parseOfficialList } from "../lib/nfe-portal.mjs";
-import { fetchFailure, portalFetch, ROOT_YR_BY_X1 } from "../lib/nfe-portal-tls.mjs";
+import { ROOT_YR_BY_X1 } from "../../platform/convex/lib/nfePortalTrust";
+import { fetchFailure, portalFetch } from "../lib/nfe-portal-tls.mjs";
 import { repoUrl } from "../lib/repo-root.mjs";
 
 const schemas = new URL("packages/fiscal-nfe/schemas/", repoUrl);

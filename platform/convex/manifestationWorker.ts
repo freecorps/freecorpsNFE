@@ -23,6 +23,7 @@ import type { OriginalSource } from "./lib/documentValues";
 import { MANIFEST_RESPONSE_BYTES } from "./lib/manifestation";
 import { awarenessDeadline } from "./lib/manifestationValues";
 import { signerKeys } from "./lib/nfeSefazRuntime";
+import { ROOT_YR_BY_X1 } from "./lib/nfePortalTrust";
 import { syntheticSigner } from "./lib/nfeSyntheticSigner";
 import type { Claim } from "./lib/operationCore";
 import { claimFields, outcome } from "./lib/operationValues";
@@ -274,6 +275,7 @@ async function send(
               {
                 ...request,
                 allowedOrigins: [new URL(AWARENESS_ENDPOINTS.production).origin],
+                chainLink: ROOT_YR_BY_X1,
                 timeoutMs,
                 maxBytes: MANIFEST_RESPONSE_BYTES,
               },

@@ -1081,8 +1081,11 @@ em subtransação: se ela não puder abrir, a ciência continua registrada e a n
 oferece a busca. Na captura de uma integração a busca não abre, e o XML depende
 da próxima consulta dela.
 
-A cadeia TLS de `www.nfe.fazenda.gov.br` e o primeiro evento real não estão
-provados; são a #591.
+**TLS do host.** `www.nfe.fazenda.gov.br` não envia um elo da própria cadeia, e
+o worker o acrescenta às raízes do Node (`lib/nfePortalTrust.ts`). A leitura do
+portal, no mesmo host e com o mesmo transporte, prova a cadeia fora do Convex
+hospedado; `bun run xml:portal` avisa se ela mudar. O primeiro evento real é a
+#591.
 
 ### Continuidade da captura em Produção
 
