@@ -1268,7 +1268,12 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
       response: ok({
         page: [
           {
-            version: { ...documentVersion, kind: "event", itemCount: 0 },
+            version: {
+              ...documentVersion,
+              schema: "events-1.00-alphanumeric",
+              kind: "event",
+              itemCount: 0,
+            },
             payload: cancellationEvent,
           },
         ],

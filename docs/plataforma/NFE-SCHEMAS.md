@@ -72,8 +72,16 @@ opcionais, com duas exceções:
   do 010g não alcançava os elementos; o do 010i alcança.
 
 `packages/fiscal-nfe/pl010i.test.ts` fixa as duas. Os campos novos ficam no XML
-original e em `unsupportedFields`; os decimais de `imposto` e `total` aparecem
-também em `taxes` e `totals`. Nenhum tem campo tipado no contrato.
+original, sem campo tipado no contrato: os de `imposto` e `total` aparecem em
+`taxes` e `totals`, como qualquer campo desses grupos, e os demais em
+`unsupportedFields`.
+
+Uma nota recusada no XSD pelo 010g é lida de novo ao ser reprocessada, e a
+interpretação nova substitui a anterior. A nota capturada em produção não tem
+esse caminho: o reprocessamento de documento usa a permissão de importação, que
+não existe em produção, e "Reprocessar recusas técnicas" só alcança arquivo
+recusado, não nota publicada. Ela continua `unknown`, com o original
+preservado.
 
 O ZIP dos eventos RTC publica `e112120_v1.00 .xsd`, com espaço antes da
 extensão. O sincronizador grava o arquivo como `e112120_v1.00.xsd`, com os

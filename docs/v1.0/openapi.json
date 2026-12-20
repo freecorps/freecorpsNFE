@@ -13740,7 +13740,7 @@
                           "parserVersion": "nfe-parser/10",
                           "normalizerVersion": "nfe-normalizer/1",
                           "processorVersion": "xml-import/3",
-                          "schema": "PL_010i",
+                          "schema": "events-1.00-alphanumeric",
                           "code": "IMPORTED",
                           "kind": "event",
                           "itemCount": 0,
