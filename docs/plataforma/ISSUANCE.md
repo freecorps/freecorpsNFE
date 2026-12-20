@@ -1031,16 +1031,25 @@ o canal `campinas-adn`: não optante desde 01/10/2026 e optante do Simples de
 (C6) e nada desta seção se aplica a ele.
 
 O validador da Prefeitura (IMA) exige, além do leiaute nacional, o que o legado
-observou na homologação em 29/08/2026. Na aceitação, faltando qualquer item, o
-pedido é recusado antes de reservar número com `NFSE_ROUTE_PROFILE_INCOMPLETE`,
-`missing` (lista dos campos) e mensagem em pt-BR:
+observou na homologação em 29/08/2026 e, desde dezembro de 2026, a inscrição
+municipal. Na aceitação, faltando qualquer item, o pedido é recusado antes de
+reservar número com `NFSE_ROUTE_PROFILE_INCOMPLETE`, `missing` (lista dos
+campos) e mensagem em pt-BR:
 
-| Exigência                   | Origem no perfil ou no pedido                         | `missing`           |
-| --------------------------- | ----------------------------------------------------- | ------------------- |
-| `cTribMun` (L0017/E0314)    | `cTribMun` da atividade, três dígitos                 | `cTribMun`          |
-| `cNBS` (E0316)              | `nbs` da atividade                                    | `nbs`               |
-| Grupo `IBSCBS` (L9999)      | `ibsCbs` da atividade (`cIndOp`, `CST`, `cClassTrib`) | `ibsCbs`            |
-| Série 10001 a 49999 (L0022) | `campinasDpsSeries`, ou `dpsSeries` na faixa          | `campinasDpsSeries` |
+| Exigência                   | Origem no perfil ou no pedido                         | `missing`               |
+| --------------------------- | ----------------------------------------------------- | ----------------------- |
+| `IM` (E0116)                | `municipalRegistration`                               | `municipalRegistration` |
+| `cTribMun` (L0017/E0314)    | `cTribMun` da atividade, três dígitos                 | `cTribMun`              |
+| `cNBS` (E0316)              | `nbs` da atividade                                    | `nbs`                   |
+| Grupo `IBSCBS` (L9999)      | `ibsCbs` da atividade (`cIndOp`, `CST`, `cClassTrib`) | `ibsCbs`                |
+| Série 10001 a 49999 (L0022) | `campinasDpsSeries`, ou `dpsSeries` na faixa          | `campinasDpsSeries`     |
+
+**Cancelamento.** Campinas só registra os motivos 2 e 9 (L5 no 1, pelo art. 21
+da IN DRM/SMF 02/2025, que prevê o 9 só para emissão em duplicidade). O pedido
+com o motivo 1 é recusado com `CANCEL_REASON_INVALID` e `field`
+`reasonCode`, sem reservar operação. O cancelamento automático do Stripe usa o
+9 com a referência do reembolso; se a Prefeitura o aceita para esse caso não
+está verificado.
 
 O endpoint novo da IMA valida o XSD nacional v1.01-20260209, o mesmo que a
 plataforma incorpora: a primeira DPS real (09/10/2026) voltou com L9999
@@ -1072,9 +1081,8 @@ caminhos da Sefin, e a consulta por DPS ia a `/notafiscal-ws/dps/{id}`, rota
 inexistente (veja [Transmissão e reconciliação](#transmissão-e-reconciliação)).
 
 **Inscrição municipal.** Em Campinas, a DPS leva `<IM>` em `prest`, entre
-`CNPJ` e `email`, quando o perfil tem `municipalRegistration`; sem ela, o
-elemento fica de fora. A Sefin Nacional nunca a recebe, mesmo com o perfil
-preenchido: pela regra E0120 do Anexo I, a IM não é informada quando o
+`CNPJ` e `email`, da `municipalRegistration` que o perfil precisa ter. A Sefin
+Nacional nunca a recebe, mesmo com o perfil preenchido: pela regra E0120 do Anexo I, a IM não é informada quando o
 contribuinte não tem cadastro complementar no CNC do município emissor, e
 pela E0116 ela é obrigatória quando tem. Omitir a IM na Sefin parte da
 premissa, não verificada, de que a empresa não tem esse registro no CNC de
@@ -1988,7 +1996,7 @@ está em `publicErrorStatus` (`packages/contracts/src/errors.ts`), e
 | `NFSE_PROFILE_REQUIRED`                          | Empresa sem perfil NFS-e                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `NFSE_ACTIVITY_NOT_FOUND`                        | `activityCode` fora do perfil vigente                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `NFSE_ROUTE_UNSUPPORTED`                         | Rota sem canal suportado, ou, em `production`, rota para outro canal que não a Sefin Nacional. Na REST, só código e mensagem; o motivo interno (`ROUTE_ABRASF`, `ROUTE_NO_RULE`, `ROUTE_PRODUCTION`, `ROUTE_NO_ADHESION`) só chega às funções internas. Na REST, também a exportação recusada por `ISSUANCE_EXPORT_IBSCBS_UNSUPPORTED`, com mensagem própria                                                                                 |
-| `NFSE_ROUTE_PROFILE_INCOMPLETE`                  | Rota `campinas-adn` sem `cTribMun`, NBS, IBS/CBS ou série na faixa, ou grupo `IBSCBS` obrigatório pelo Ato Conjunto 4/2026 sem a classificação da atividade, em qualquer canal (`missing` lista os campos). Também o `cTribMun` declarado na DPS que a [leitura dos parâmetros municipais](#conferência-pelos-parâmetros-municipais) diz não parametrizado (`NFSE_MUNICIPAL_CODE_UNKNOWN` nas funções internas, com `missing: ["cTribMun"]`) |
+| `NFSE_ROUTE_PROFILE_INCOMPLETE`                  | Rota `campinas-adn` sem `IM`, `cTribMun`, NBS, IBS/CBS ou a série na faixa, ou grupo `IBSCBS` obrigatório pelo Ato Conjunto 4/2026 sem a classificação da atividade, em qualquer canal (`missing` lista o que falta). Também o `cTribMun` da DPS que a [leitura dos parâmetros municipais](#conferência-pelos-parâmetros-municipais) diz não parametrizado (`NFSE_MUNICIPAL_CODE_UNKNOWN` nas funções internas, com `missing: ["cTribMun"]`) |
 | `ISSUANCE_ISSUER_EMAIL_REQUIRED`                 | Pedido sem `issuerEmail` e perfil sem e-mail do prestador                                                                                                                                                                                                                                                                                                                                                                                    |
 | `ISSUANCE_FIELD_INVALID`                         | Campo de texto, endereço (inclusive o do exterior, todo obrigatório), IBGE, CEP, país ou e-mail inválido (`field` aponta o campo); em `production`, também `description` com `[simular:`                                                                                                                                                                                                                                                     |
 | `ISSUANCE_TAKER_DOCUMENT_INVALID`                | CPF ou CNPJ do tomador com dígito inválido                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -2014,7 +2022,7 @@ está em `publicErrorStatus` (`packages/contracts/src/errors.ts`), e
 | `ISSUANCE_PROBE_DISABLED`                        | `issuanceProbe.verify` ou `verifyIssued` fora da política do deployment (produção restrita no sandbox; empresa liberada ou retirada, no site, para `producao`)                                                                                                                                                                                                                                                                               |
 | `IDEMPOTENCY_CONFLICT`                           | Mesma chave com outro pedido                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `DPS_NUMBER_EXHAUSTED`                           | Série chegou a 15 dígitos                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `CANCEL_REASON_INVALID`                          | Motivo com menos de 15 ou mais de 255 caracteres ou, em `production`, com `[simular:`                                                                                                                                                                                                                                                                                                                                                        |
+| `CANCEL_REASON_INVALID`                          | Motivo com menos de 15 ou mais de 255 caracteres ou, em `production`, com `[simular:`. Também o motivo 1 em nota de Campinas, com `field` `reasonCode` (`CANCEL_REASON_NOT_ACCEPTED` nas funções internas)                                                                                                                                                                                                                                   |
 | `ISSUANCE_NOT_CANCELLABLE`                       | Cancelamento de emissão não autorizada                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `ISSUANCE_TRANSPORT_CHANGED`                     | Cancelamento com transporte do deployment diferente do que autorizou                                                                                                                                                                                                                                                                                                                                                                         |
 
@@ -2191,7 +2199,8 @@ gerado de uma NFS-e real. O que segue continua sem prova real:
   sujeito a ela.
 - A `<IM>` não resolveu a L0006 (a mesma rejeição veio com e sem ela) e foi na
   nota autorizada. Desde dezembro de 2026 a IMA a exige (E0116), segundo a
-  equipe da Prefeitura; a plataforma ainda aceita o perfil sem ela (#970).
+  equipe da Prefeitura, e a plataforma a pede no perfil (#970). Que a IMA aceite
+  a DPS com ela depois dessa mudança não foi provado.
 - O XSD é condição necessária, não suficiente: as regras de negócio do Anexo I
   (E0xxx) só o fisco aplica. O padrão oficial de `serie` (`TSSerieDPS`) traz
   `^` e `$`, que o XSD trata como caracteres; o catálogo de runtime tira as

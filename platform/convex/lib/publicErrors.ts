@@ -227,6 +227,15 @@ const aliases: Record<
     message:
       "O município não parametrizou na Sefin Nacional o código de tributação municipal da atividade. Corrija o perfil NFS-e.",
   },
+  // #970: a reason the municipality of the channel does not register, with the code the REST
+  // already documents for the cancellation reason.
+  CANCEL_REASON_NOT_ACCEPTED: {
+    code: "CANCEL_REASON_INVALID",
+    status: 400,
+    field: "reasonCode",
+    message:
+      "Campinas não aceita o motivo 1 (erro na emissão). Use 2 para serviço não prestado ou 9 para emissão em duplicidade.",
+  },
   REFERENCE_VERSION_UNAVAILABLE: {
     code: "NOT_FOUND",
     status: 404,

@@ -442,6 +442,22 @@ describe("situação e detalhe", () => {
   });
 });
 
+describe("cancelamento em Campinas", () => {
+  it("só oferece os motivos que a Prefeitura registra (#970)", () => {
+    state.queries["issuanceConsole:detail"] = {
+      issuance: { ...view, target: "campinas-adn", state: "authorized", code: null },
+      snapshot,
+      events: [],
+      canCancel: true,
+    };
+    render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar NFS-e" }));
+    const reasons = screen.getByLabelText("Motivo") as HTMLSelectElement;
+    expect([...reasons.options].map((o) => o.value)).toEqual(["2", "9"]);
+    expect(reasons.value).toBe("2");
+  });
+});
+
 describe("fluxo do detalhe e do formulário", () => {
   it("preenche o formulário com o pedido rejeitado, com data de hoje e o e-mail do perfil", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });

@@ -468,7 +468,7 @@ function ProfileForm({
             draft.municipalRegistration,
             (v) => set("municipalRegistration", v),
             {
-              help: "Deixe em branco se o município não exigir a inscrição na DPS.",
+              help: "Deixe em branco se o município não exigir a inscrição na DPS. O canal de Campinas exige.",
               max: 20,
               optional: true,
               span: 2,

@@ -106,6 +106,17 @@ const ENDPOINTS: Readonly<Record<NfseTargetId, EndpointSpec>> = {
   },
 };
 
+/** Motivo do cancelamento (`cMotivo`): 1 erro na emissão, 2 serviço não prestado, 9 outros. */
+export type CancelReason = "1" | "2" | "9";
+
+/**
+ * Motivos que o alvo registra. Campinas recusa o 1 com L5: o art. 21 da IN DRM/SMF 02/2025 só
+ * prevê serviço não prestado (2) e emissão em duplicidade (9), como a Prefeitura respondeu em
+ * 15/12/2026 (ADR 0004, seção 6).
+ */
+export const cancelReasonsOf = (target: string): readonly CancelReason[] =>
+  target === "campinas-adn" ? ["2", "9"] : ["1", "2", "9"];
+
 /** Estreita um id persistido ou recebido como texto; só chaves próprias de `ENDPOINTS` contam. */
 export const isNfseTargetId = (value: string): value is NfseTargetId =>
   Object.hasOwn(ENDPOINTS, value);

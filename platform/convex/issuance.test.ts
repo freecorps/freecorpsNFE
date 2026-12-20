@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, it, vi } from "vite-plus/test";
+import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   SYNTHETIC_ISSUER_CNPJ as ISSUER_CNPJ,
@@ -384,8 +385,8 @@ describe("canal de Campinas (campinas-adn)", () => {
     // indDest 0: the taker is the recipient, so no <dest> (E0910); the DPS has no cLocIncid.
     expect(dps).toMatch(/<\/toma><serv>/);
     expect(dps).not.toContain("<dest>");
-    // Profile without IM: the DPS keeps omitting it.
-    expect(dps).not.toContain("<IM>");
+    // The IMA requires the issuer's IM since December 2026 (E0116).
+    expect(dps).toContain("<IM>1234567</IM>");
     expect(dps).toContain(
       "<tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN><pAliq>2.00</pAliq></tribMun>",
     );
@@ -419,7 +420,29 @@ describe("canal de Campinas (campinas-adn)", () => {
     });
     await drive(f.t, accepted.issuance.operationId);
     const [dps] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
-    expect(dps).not.toContain("<IM>");
+    expect(dps).toContain("<IM>1234567</IM>");
+  });
+
+  it("cancelamento recusa o motivo 1 (L5) sem criar operação e aceita o 2 (#970)", async () => {
+    const f = await fixture(platformTest(), { profile: campinasProfile() });
+    const { issuance } = await request(
+      f,
+      "para-cancelar",
+      domestic({ taker: campinasTaker, issRate: "2" }),
+    );
+    await drive(f.t, issuance.operationId);
+    const ask = (key: string, reasonCode: "1" | "2") =>
+      f.owner.mutation(internal.issuance.cancel, {
+        ...f.where,
+        idempotencyKey: key,
+        issuanceId: issuance.id,
+        reasonCode,
+        reason: "Serviço não prestado ao tomador",
+      });
+    expect(await code(ask("c-1", "1"))).toBe("CANCEL_REASON_NOT_ACCEPTED");
+    expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toEqual([]);
+    // The refusal reserved nothing: the same key serves the corrected request.
+    expect((await ask("c-1", "2")).issuance.cancellation).toMatchObject({ state: "processing" });
   });
 
   it("Sefin Nacional não recebe os grupos de Campinas, mesmo com o perfil preenchido", async () => {
@@ -440,7 +463,7 @@ describe("canal de Campinas (campinas-adn)", () => {
     await expect(request(bare, "a", domestic({ taker: campinasTaker }))).rejects.toMatchObject({
       data: {
         code: "NFSE_ROUTE_PROFILE_INCOMPLETE",
-        missing: ["cTribMun", "ibsCbs", "campinasDpsSeries"],
+        missing: ["municipalRegistration", "cTribMun", "ibsCbs", "campinasDpsSeries"],
       },
     });
     // Without a Campinas series, the main one serves when it is in the integration range.

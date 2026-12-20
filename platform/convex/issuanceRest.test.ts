@@ -13,7 +13,9 @@ import {
   syntheticApiKey,
   usePlatformEnvironment,
   type PlatformTest,
+  type ProfileFields,
 } from "../../tests/helpers/platform";
+import { campinasProfile } from "../../tests/helpers/issuance";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { capacityTotal } from "./lib/capacityCore";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
@@ -70,7 +72,7 @@ afterEach(() => {
 type T = PlatformTest;
 
 /** Organization, project, key and declared company with an NFS-e profile in São Paulo. */
-async function fixture(t = platformTest()) {
+async function fixture(t = platformTest(), profile: ProfileFields = {}) {
   const secret = syntheticApiKey("c");
   const scope = await issuerScope(t, {
     keyHash: await hashApiKey(secret),
@@ -78,7 +80,7 @@ async function fixture(t = platformTest()) {
     grantScopes: ISSUANCE_SCOPES,
     keyScopes: ISSUANCE_SCOPES,
   });
-  await nfseProfile(t, scope);
+  await nfseProfile(t, scope, profile);
   const call = async (
     path: string,
     init: { method?: string; body?: unknown; key?: string | null; environment?: string } = {},
@@ -443,7 +445,9 @@ describe("perfil NFS-e na API", () => {
     expect(incomplete.status).toBe(409);
     const error = (await json(incomplete)).error;
     expect(error.code).toBe("NFSE_ROUTE_PROFILE_INCOMPLETE");
-    expect(error.missing).toEqual(expect.arrayContaining(["cTribMun", "ibsCbs"]));
+    expect(error.missing).toEqual(
+      expect.arrayContaining(["municipalRegistration", "cTribMun", "ibsCbs"]),
+    );
   });
 
   it("IBS/CBS na Sefin (Ato Conjunto 4/2026): falta no perfil e exportação recusada", async () => {
@@ -809,6 +813,28 @@ describe("cancelamento", () => {
     const cancellations = await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect());
     expect(cancellations).toHaveLength(1);
   });
+
+  it("nota de Campinas recusa o motivo 1 e aponta reasonCode (#970)", async () => {
+    const f = await fixture(platformTest(), campinasProfile());
+    const accepted = await issue(f, "campinas", { issRate: "2" });
+    expect(accepted.issuance.target).toBe("campinas-adn");
+    await drive(f.t, accepted.issuance.operationId);
+    const refused = await f.call(`/v1/issuances/${accepted.issuance.id}/cancellation`, {
+      method: "POST",
+      key: "motivo-1",
+      body: {
+        companyId: f.scope.companyId,
+        reasonCode: "1",
+        reason: "Erro na descrição do serviço",
+      },
+    });
+    expect(refused.status).toBe(400);
+    expect((await json(refused)).error).toMatchObject({
+      code: "CANCEL_REASON_INVALID",
+      field: "reasonCode",
+      message: expect.stringMatching(/Campinas não aceita o motivo 1/),
+    });
+  });
 });
 
 describe("webhooks de emissão", () => {
@@ -1121,6 +1147,7 @@ describe("gate de produção e acesso", () => {
       const profile = (await ctx.db.query("nfseProfiles").first())!;
       await ctx.db.patch("nfseProfiles", profile._id, {
         municipalityCode: "3509502",
+        municipalRegistration: "1234567",
         campinasDpsSeries: "10001",
         activities: profile.activities.map((activity) => ({
           ...activity,

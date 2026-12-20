@@ -646,12 +646,14 @@ export function normalizeIssuanceInput(input: IssuanceInput) {
 /**
  * What the Campinas validator (IMA) requires beyond the national layout, as observed in its
  * homologation by the legacy engine on 29/08/2026: `cTribMun` (L0017/E0314), `cNBS` (E0316), the
- * group `IBSCBS` (L9999) and an integration series between 10001 and 49999 (L0022). Missing
- * pieces refuse the request before any number is reserved, naming what the profile lacks.
+ * group `IBSCBS` (L9999) and an integration series between 10001 and 49999 (L0022); since
+ * December 2026, also the issuer's `IM` (E0116, ADR 0004 §6). Missing pieces refuse the request
+ * before any number is reserved, naming what the profile lacks.
  */
 function campinasSeriesOf(profile: Doc<"nfseProfiles">, activity: NfseActivity) {
   const series = profile.campinasDpsSeries ?? profile.dpsSeries;
   const missing = [
+    ...(profile.municipalRegistration ? [] : ["municipalRegistration"]),
     ...(activity.cTribMun ? [] : ["cTribMun"]),
     ...(activity.nbs ? [] : ["nbs"]),
     ...(activity.ibsCbs ? [] : ["ibsCbs"]),
@@ -668,6 +670,7 @@ function campinasSeriesOf(profile: Doc<"nfseProfiles">, activity: NfseActivity) 
   return series;
 }
 const PROFILE_FIELDS: Record<string, string> = {
+  municipalRegistration: "inscrição municipal",
   cTribMun: "código de tributação municipal da atividade",
   nbs: "código NBS da atividade",
   ibsCbs: "classificação IBS/CBS da atividade",

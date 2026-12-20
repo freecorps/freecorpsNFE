@@ -1,4 +1,4 @@
-import { dhBrasilia } from "@freecorps/fiscal-nfse/pure";
+import { cancelReasonsOf, dhBrasilia } from "@freecorps/fiscal-nfse/pure";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
@@ -328,6 +328,8 @@ export async function requestCancellation(
     return { reused: true, issuance: await issuanceView(ctx, issuance) };
   if (issuance.state !== "authorized" || !issuance.accessKey)
     return deny("ISSUANCE_NOT_CANCELLABLE");
+  if (!cancelReasonsOf(issuance.target).includes(args.reasonCode))
+    return deny("CANCEL_REASON_NOT_ACCEPTED");
   // The event goes to the same world that authorized the invoice.
   const mode = transportModeFor(scope);
   if (mode !== issuance.transport) return deny("ISSUANCE_TRANSPORT_CHANGED");

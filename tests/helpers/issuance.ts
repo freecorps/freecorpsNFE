@@ -158,6 +158,7 @@ export async function simulation(t: T, dpsId: string) {
 /** Campinas profile with what its validator requires (codes from the legacy homolog test). */
 export const campinasProfile = (overrides: ProfileFields = {}): ProfileFields => ({
   municipalityCode: "3509502",
+  municipalRegistration: "1234567",
   campinasDpsSeries: "10001",
   activities: [
     {
