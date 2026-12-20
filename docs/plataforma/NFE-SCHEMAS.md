@@ -139,9 +139,11 @@ O evento 110300, "Evento de Vinculação da Transação de Pagamento no DF-e" (N
 2026.006 v1.00, seção 4), é aceito desde o `nfe-parser/7`. Só o emitente da
 NF-e o registra (`tpAutor` 1 no XSD), com `cOrgaoAutor`, `tpAutor`, `verAplic`,
 o protocolo de autorização da NF-e (`nProt`) e um grupo `gPgto` com
-`idTransacao`, `tpMeioPgto`, `CNPJReceb` e `CNPJBasePSP`. A NT prevê
-homologação em 05/10/2026 e produção em 03/11/2026 (NT 2026.006 v1.00,
-[arquivo do portal](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=k7zG06n5M6I%3D),
+`idTransacao`, `tpMeioPgto`, `CNPJReceb` e `CNPJBasePSP`. A v1.02 da NT pôs o
+evento em produção em 14/12/2026, sem exigir o uso em 2026. A plataforma só lê
+o evento; o que ela afirma e o que falta para transmitir estão na
+[ADR 0019](../adr/0019-split-payment-so-leitura.md). O leiaute foi conferido na
+v1.00 ([arquivo do portal](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=k7zG06n5M6I%3D),
 SHA-256 `47a65abde315fed1e6a8c6085a67ca483935cb57877ae5715d365377a725e05d`).
 
 "Só o emitente" vale em duas etapas: o XSD exige `tpAutor` 1, e a etapa de
@@ -174,10 +176,11 @@ valor, e o evento não muda a situação relatada. O mesmo vale para o grupo
 
 Limites do 110300:
 
-- O emitente o cancela pelo evento genérico 110001 (Cancelamento de Evento),
-  que continua `XML_EVENT_UNSUPPORTED`. Um 110300 cancelado continua no
-  histórico como se valesse; o original do 110001 fica preservado, fora do
-  documento.
+- O cancelamento dele, pelo evento genérico 110001, continua
+  `XML_EVENT_UNSUPPORTED`. Um 110300 cancelado continua no histórico como se
+  valesse; o original do 110001 fica preservado, fora do documento. A NT
+  2026.011 contradiz a NT 2026.006 sobre esse cancelamento, e a leitura espera
+  a #955 ([ADR 0019](../adr/0019-split-payment-so-leitura.md#4-o-cancelamento-110001-espera-a-fonte-oficial)).
 - Não há fonte oficial que diga se a distribuição (NFeDistribuicaoDFe) entrega
   o 110300 ao destinatário. A captura o aceita se ele chegar, mas a entrega não
   foi observada.
@@ -237,12 +240,12 @@ desses dois eventos omitem `xEvento` do retorno, que é opcional.
 
 ### Tipos do pacote RTC que continuam sem suporte
 
-| Tipo                                           | Autor no XSD   | Motivo                                                                                                                                                                                           |
-| ---------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 110001 Cancelamento de Evento                  | Sem `tpAutor`  | Cancela outro evento. Sem o vínculo entre os dois no histórico, o evento cancelado continuaria parecendo vigente. O PL 010g de 26/10/2026 republicou este XSD, com o 110300; ele não foi fixado. |
-| 211110, 211124, 211128, 211130, 211140, 211150 | Adquirente (2) | Pedidos e declarações da própria empresa. Registrá-los é emitir evento, fora da 1.0; o recebimento da cópia pela distribuição não foi observado.                                                 |
-| 212110, 212120                                 | Sucessora (8)  | Transferência de crédito em sucessão, fora da compra e venda.                                                                                                                                    |
-| 412120, 412130                                 | Fisco (5)      | Resposta do fisco à transferência em sucessão.                                                                                                                                                   |
+| Tipo                                           | Autor no XSD   | Motivo                                                                                                                                                                                                                                                                       |
+| ---------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 110001 Cancelamento de Evento                  | Sem `tpAutor`  | Cancela outro evento. Sem o vínculo entre os dois no histórico, o evento cancelado continuaria parecendo vigente. O PL 010g de 26/10/2026 republicou este XSD, com o 110300, e o PL 010i o retirou; nenhum foi fixado ([ADR 0019](../adr/0019-split-payment-so-leitura.md)). |
+| 211110, 211124, 211128, 211130, 211140, 211150 | Adquirente (2) | Pedidos e declarações da própria empresa. Registrá-los é emitir evento, fora da 1.0; o recebimento da cópia pela distribuição não foi observado.                                                                                                                             |
+| 212110, 212120                                 | Sucessora (8)  | Transferência de crédito em sucessão, fora da compra e venda.                                                                                                                                                                                                                |
+| 412120, 412130                                 | Fisco (5)      | Resposta do fisco à transferência em sucessão.                                                                                                                                                                                                                               |
 
 Eventos do fisco que a distribuição entrega como `resEvento` sem pacote no
 portal (por exemplo, os da série 610, vinculação de CT-e e MDF-e) não fazem
