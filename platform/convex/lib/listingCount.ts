@@ -142,6 +142,20 @@ export async function backfillListings(ctx: MutationCtx, rows: Listing[]) {
     rows.map((row) => ({ type: "insertIfDoesNotExist" as const, ...item(row) })),
   );
 }
+/** How many of `rows` the tree does not hold, as the queue applied it so far (#897). */
+export async function uncountedListings(ctx: QueryCtx, rows: Listing[]) {
+  if (!rows.length) return 0;
+  const counts = await listings.countBatch(
+    ctx,
+    rows.map((row) => {
+      const { namespace, key, id } = item(row);
+      const at = { key, id, inclusive: true };
+      return { namespace, bounds: { lower: at, upper: at } };
+    }),
+    { stale: true },
+  );
+  return counts.filter((count) => count === 0).length;
+}
 /** Queued after the backfill's last page, so it is applied after every listing that page queued. */
 export async function markListingCountReady(ctx: MutationCtx) {
   await backfill.insertIfDoesNotExist(ctx, BACKFILLED, QUEUED);
