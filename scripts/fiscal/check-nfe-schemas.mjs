@@ -6,11 +6,12 @@
  * SHA-256. Com --page <arquivo>, usa um HTML salvo em vez da rede (e ignora --hashes).
  *
  * Saída 0: nada mudou. Saída 1: há diferença; revise e registre a decisão
- * (docs/plataforma/NFE-SCHEMAS.md). Saída 2: a lista não pôde ser lida.
+ * (docs/plataforma/NFE-SCHEMAS.md). Saída 2: o portal não pôde ser lido.
  */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { compareSurvey, describeFinding, parseOfficialList } from "../lib/nfe-portal.mjs";
+import { fetchFailure, portalFetch } from "../lib/nfe-portal-tls.mjs";
 import { repoUrl } from "../lib/repo-root.mjs";
 
 const root = new URL("packages/fiscal-nfe/schemas/", repoUrl);
@@ -26,7 +27,7 @@ const cookies = new Map();
 async function download(url) {
   let target = new URL(url);
   for (let hop = 0; hop < 10; hop++) {
-    const response = await fetch(target, {
+    const response = await portalFetch(target, {
       redirect: "manual",
       headers: {
         "User-Agent": "Mozilla/5.0 (freecorpsNFE schema check)",
@@ -56,15 +57,20 @@ try {
   const html = page ? readFileSync(page) : await download(survey.source);
   entries = parseOfficialList(html.toString("utf8"));
 } catch (error) {
-  console.error(`Não foi possível ler a lista do portal: ${error.message}`);
+  console.error(`Não foi possível ler a lista do portal: ${fetchFailure(error)}`);
   process.exit(2);
 }
 const findings = compareSurvey(entries, survey, manifest);
 if (args.includes("--hashes") && !page)
   for (const source of manifest.sources) {
-    const actual = createHash("sha256")
-      .update(await download(source.source))
-      .digest("hex");
+    let archive;
+    try {
+      archive = await download(source.source);
+    } catch (error) {
+      console.error(`Não foi possível baixar ${source.id} do portal: ${fetchFailure(error)}`);
+      process.exit(2);
+    }
+    const actual = createHash("sha256").update(archive).digest("hex");
     if (actual !== source.archiveSha256)
       findings.push({
         kind: "hash-changed",

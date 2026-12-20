@@ -18,6 +18,7 @@ import {
   parseCstSheet,
   rtcSourceVersion,
 } from "../lib/rtc-sheets";
+import { portalFetch } from "../lib/nfe-portal-tls.mjs";
 import { readWorkbook } from "../lib/xlsx";
 
 const output = process.argv[2] ?? ".reference-data";
@@ -64,7 +65,7 @@ async function download(url: string) {
   let cookie = "",
     current = url;
   for (let hop = 0; hop < 5; hop++) {
-    const response = await fetch(current, {
+    const response = await portalFetch(current, {
       redirect: "manual",
       headers: cookie ? { cookie } : {},
       signal: AbortSignal.timeout(30000),

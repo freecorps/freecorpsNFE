@@ -1,9 +1,21 @@
 {
-  "surveyedAt": "2026-10-26",
+  "surveyedAt": "2026-12-20",
   "source": "https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w=",
   "section": "VERSÕES OFICIAIS (em uso)",
   "decisions": "docs/plataforma/NFE-SCHEMAS.md",
   "entries": [
+    {
+      "code": "DPdtd5rxWgs=",
+      "title": "Schemas XML NF-e - Pacote de Liberação nº 010i v.1.02 - NT 2025.002 v.1.60 e NT 2026.011 v.1.00 (Publicado em 07/12/2026)",
+      "decision": "trazer",
+      "package": null
+    },
+    {
+      "code": "YhWikFoTxUo=",
+      "title": "Schemas XML NF-e - Pacote de Liberação nº 010h v.1.03 - NT 2026.006 v.1.00, NT 2026.008 v.1.01 e NT 2026.005 v.1.00 (Publicado em 13/11/2026)",
+      "decision": "excluir",
+      "package": null
+    },
     {
       "code": "EQhOQMgipXY=",
       "title": "Schemas XML NF-e - Pacote de Liberação nº 010g v.1.03 - NT 2026.006 v.1.00 e NT 2026.008 v.1.00 (Publicado em 26/10/26)",
@@ -12,7 +24,7 @@
     },
     {
       "code": "8ITFuBLltXs=",
-      "title": "Schemas XML NF-e - Pacote de Liberação nº 010f - NT 2025.002 v.1.50 e NT 2026.007 v.1.00 (Publicado em 31/08/26)",
+      "title": "Schemas XML NF-e - Pacote de Liberação nº 010f v.1.04 - NT 2025.002 v.1.50 e NT 2026.007 v.1.00 (Publicado em 31/08/26)",
       "decision": "excluir",
       "package": null
     },

@@ -146,9 +146,6 @@ esta entrega conserva as versões para permitir reprodução e rollback.
 Reprodução **somente no Convex local desta worktree**, com `bun run dev` ativo:
 
 ```powershell
-# O certificado do portal da NF-e encadeia numa raiz Let's Encrypt que o Bun 1.4.0
-# ainda não embute; a variável usa o repositório de certificados do sistema.
-$env:NODE_USE_SYSTEM_CA = "1"
 bunx bun@1.4.0 scripts/fiscal/fetch-references.ts
 bunx bun@1.4.0 scripts/fiscal/reference-local.mjs stage .reference-data/ncm.json
 bunx bun@1.4.0 scripts/fiscal/reference-local.mjs current ncm   # ou municipalities, cfop, cst-ibs-cbs, cclasstrib, ccredpres
