@@ -2,7 +2,7 @@
 import https from "node:https";
 import { lookup } from "node:dns/promises";
 import type { LookupAddress } from "node:dns";
-import { createSecureContext } from "node:tls";
+import { createSecureContext, rootCertificates } from "node:tls";
 import { isPublicWebhookAddress } from "./publicAddress";
 import { certificateTlsPem } from "./certificateValidation";
 
@@ -11,7 +11,13 @@ export type TransportTarget = {
   headers?: Record<string, string>;
   url: string;
   allowedOrigins: readonly string[];
+  /** The only root accepted, in place of Node's. */
   ca?: string;
+  /**
+   * A link the server leaves out of its chain, added to the roots bundled with Node. Roots added
+   * to the runtime (NODE_EXTRA_CA_CERTS) do not apply here. Ignored with `ca`.
+   */
+  chainLink?: string;
   timeoutMs?: number;
   maxBytes?: number;
 };
@@ -71,7 +77,11 @@ export async function certificateRequest(
         key: pem.key,
         cert: pem.cert,
         minVersion: "TLSv1.2",
-        ...(target.ca ? { ca: target.ca } : {}),
+        ...(target.ca
+          ? { ca: target.ca }
+          : target.chainLink
+            ? { ca: [...rootCertificates, target.chainLink] }
+            : {}),
       });
     } finally {
       pem.dispose();

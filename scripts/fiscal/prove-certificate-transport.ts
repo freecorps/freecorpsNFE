@@ -103,6 +103,17 @@ async function main(legacy = false) {
       ),
       /CERTIFICATE_TIMEOUT/,
     );
+    const { ca: link, ...unpinned } = target;
+    await assert.rejects(
+      certificateRequest(unpinned, material, dependencies),
+      /CERTIFICATE_NETWORK_ERROR/,
+    );
+    assert.equal(
+      (
+        await certificateRequest({ ...unpinned, chainLink: link }, material, dependencies)
+      ).body.toString(),
+      "ok",
+    );
     await assert.rejects(
       certificateRequest({ ...target, ca: material.cert }, material, dependencies),
       /CERTIFICATE_NETWORK_ERROR/,

@@ -179,6 +179,7 @@ import type * as lib_nfeIssuanceCore from "../lib/nfeIssuanceCore.js";
 import type * as lib_nfeIssuanceSchema from "../lib/nfeIssuanceSchema.js";
 import type * as lib_nfeIssuanceTrust from "../lib/nfeIssuanceTrust.js";
 import type * as lib_nfeIssuanceValues from "../lib/nfeIssuanceValues.js";
+import type * as lib_nfePortalTrust from "../lib/nfePortalTrust.js";
 import type * as lib_nfeSefazRuntime from "../lib/nfeSefazRuntime.js";
 import type * as lib_nfeSyntheticSigner from "../lib/nfeSyntheticSigner.js";
 import type * as lib_nfseExport from "../lib/nfseExport.js";
@@ -508,6 +509,7 @@ declare const fullApi: ApiFromModules<{
   "lib/nfeIssuanceSchema": typeof lib_nfeIssuanceSchema;
   "lib/nfeIssuanceTrust": typeof lib_nfeIssuanceTrust;
   "lib/nfeIssuanceValues": typeof lib_nfeIssuanceValues;
+  "lib/nfePortalTrust": typeof lib_nfePortalTrust;
   "lib/nfeSefazRuntime": typeof lib_nfeSefazRuntime;
   "lib/nfeSyntheticSigner": typeof lib_nfeSyntheticSigner;
   "lib/nfseExport": typeof lib_nfseExport;

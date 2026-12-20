@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import * as certificateTransport from "./lib/certificateTransport";
+import { ROOT_YR_BY_X1 } from "./lib/nfePortalTrust";
 import { LEASE_MS } from "./lib/operationValues";
 import {
   HOUR,
@@ -106,6 +107,9 @@ describe("desfecho de um envio", () => {
       expect(new TextDecoder().decode(send!.response!)).toContain(`<cStat>${status}</cStat>`);
       expect(fisco.sent[0]!.event).toContain(`Id="ID210210${KEY}01"`);
       expect(fisco.sent[0]!.event).toContain("<tpAmb>1</tpAmb><CNPJ>00000000000191</CNPJ>");
+      // The host leaves this link out of its chain; without it the TLS is refused.
+      expect(fisco.spy.mock.calls[0]![0]).toMatchObject({ chainLink: ROOT_YR_BY_X1 });
+      expect(fisco.spy.mock.calls[0]![0].ca).toBeUndefined();
       // The call ends before the lease, so the attempt that asked keeps its own answer.
       expect(fisco.sent[0]!.timeoutMs).toBeLessThan(LEASE_MS);
       expect(await uses(f)).toEqual(["authorized", "success", "registered"]);

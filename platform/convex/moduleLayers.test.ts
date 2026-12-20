@@ -172,7 +172,13 @@ const domains: [name: string, modules: string[]][] = [
   // Ciência da Operação de notas recebidas (#590), sobre a captura e o transporte da NF-e.
   [
     "manifestation",
-    ["manifestation*", "lib/manifestation", "lib/manifestationSchema", "lib/manifestationValues"],
+    [
+      "manifestation*",
+      "lib/manifestation",
+      "lib/manifestationSchema",
+      "lib/manifestationValues",
+      "lib/nfePortalTrust",
+    ],
   ],
   ["stripe", ["stripe*", "lib/stripe*"]],
   ["references", ["reference*", "lib/reference*"]],
