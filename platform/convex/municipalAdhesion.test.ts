@@ -30,7 +30,7 @@ import { rows as publicRows } from "../../apps/docs/app/lib/coverage.json";
  */
 const NOW = Date.UTC(2026, 9, 8, 15); // Thursday, 08/10/2026 12:00 in Brasília
 const HOUR = 3_600_000;
-const SAO_PAULO = "3550308";
+const SANTO_ANDRE = "3547809";
 
 usePlatformEnvironment({
   siteUrl: "http://localhost:5199",
@@ -47,7 +47,7 @@ const adhesion = (t: PlatformTest, fields: Partial<Row>) =>
   t.run((ctx) =>
     ctx.db.insert("municipalAdhesions", {
       world: "producao",
-      municipalityCode: SAO_PAULO,
+      municipalityCode: SANTO_ANDRE,
       emissorNacional: 0,
       ambienteNacional: 1,
       readAt: NOW - HOUR,
@@ -62,6 +62,8 @@ it("a cobertura pública acompanha a rota e a recusa com leitura recente do ADN"
     ["2611606", "sefin", 1],
     ["2927408", "simples-only", 0],
     ["3509502", "own-route", 0],
+    // Adherent in the ADN, but the route refuses the non-opting provider (#963).
+    ["3550308", "simples-only", 1],
   ] as const) {
     expect(publicRows.find(([code]) => code === municipalityCode)?.[3]).toBe(coverage);
     await adhesion(t, { municipalityCode, emissorNacional });
@@ -72,6 +74,10 @@ it("a cobertura pública acompanha a rota e a recusa com leitura recente do ADN"
         subitem: "1.01",
         date: "2026-11-24",
       });
+      if (municipalityCode === "3550308" && !simples) {
+        expect(route).toMatchObject({ kind: "unsupported", ruleId: "sao-paulo-nao-optante" });
+        continue;
+      }
       if (route.kind !== "nacional") throw new Error(route.message);
       expect(route.target).toBe(
         coverage === "own-route" && !simples ? "campinas-adn" : "sefin-nacional",
@@ -189,7 +195,7 @@ describe("leitura na produção do site", () => {
     await f.gate(true);
     await read();
     expect(authority.mock.calls.map(([target]) => target.url)).toEqual([
-      `https://adn.nfse.gov.br/parametrizacao/${SAO_PAULO}/convenio`,
+      `https://adn.nfse.gov.br/parametrizacao/${SANTO_ANDRE}/convenio`,
     ]);
     expect((await f.rows()).uses).toEqual([
       "nfse-adhesion-production:authorized",

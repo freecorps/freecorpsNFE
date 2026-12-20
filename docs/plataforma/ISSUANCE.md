@@ -420,7 +420,8 @@ dependem do volume e do instante; só o `POST` confere. A adesão do município
 só aparece quando todas as atividades do perfil vão à Sefin Nacional na data
 de hoje (em Campinas a rota depende do subitem); sem leitura recente do ADN,
 a leitura não diz nada, a consulta ao ADN é agendada pelo pedido e a Sefin
-decide. A numeração não aparece como motivo porque a série é obrigatória no
+decide. A recusa do não optante de [São Paulo](#são-paulo-capital) é da rota,
+então só o `POST` a responde. A numeração não aparece como motivo porque a série é obrigatória no
 perfil.
 
 ## Webhooks
@@ -657,8 +658,8 @@ de qualquer reenvio.
   transitória (`PTAX_UNAVAILABLE`) e nenhuma DPS é montada.
 - **Rota.** `resolveRoute` com município do perfil, regime (Simples ou não),
   subitem da atividade e data da emissão, antes de reservar número. Sem canal
-  suportado: `NFSE_ROUTE_UNSUPPORTED` (com `reason` `ROUTE_ABRASF` ou
-  `ROUTE_NO_RULE` e a mensagem da regra).
+  suportado: `NFSE_ROUTE_UNSUPPORTED` (com `reason` `ROUTE_ABRASF`,
+  `ROUTE_MUNICIPAL_ISSUER` ou `ROUTE_NO_RULE` e a mensagem da regra).
 - **Adesão do município.** Não optante do Simples com rota para a Sefin
   Nacional cujo município, na leitura do ADN das últimas 24 horas, não aderiu
   ao Emissor Nacional: `NFSE_ROUTE_UNSUPPORTED` com `reason`
@@ -676,8 +677,7 @@ de qualquer reenvio.
 
 Desde 01/01/2026 o município escolhe entre autorizar a emissão no ambiente
 nacional e manter emissor próprio, só compartilhando as notas com o ADN. A
-rota (`resolveRoute`) manda todo município fora das regras de Campinas à
-Sefin Nacional, e a Sefin rejeita a DPS do município sem adesão (E0039, ADR
+rota (`resolveRoute`) manda todo município sem regra própria à Sefin Nacional, e a Sefin rejeita a DPS do município sem adesão (E0039, ADR
 0004). O optante do Simples emite pelo Emissor Nacional desde 01/11/2026
 (Resolução CGSN 191/2026); o não optante continua no emissor do município que
 não aderiu, que a plataforma não opera (#814).
@@ -736,6 +736,21 @@ que leu no ADN restrito e no de produção.
 Na REST, a recusa sai com o código e a mensagem genérica de
 `NFSE_ROUTE_UNSUPPORTED`; o motivo e a data da leitura chegam ao painel e às
 funções internas, como os demais motivos da rota.
+
+### São Paulo capital
+
+São Paulo (3550308) consta no ADN como aderente ao Emissor Nacional, mas a
+adesão não vale para todo prestador: a prefeitura manteve a Nota Fiscal
+Paulistana para quem não optou pelo Simples. Por isso quem decide é uma regra
+da rota, com fonte em `packages/fiscal-nfse/src/route.ts`, e não a leitura do
+ADN: o não optante recebe `NFSE_ROUTE_UNSUPPORTED` (`ROUTE_MUNICIPAL_ISSUER`)
+antes de reservar número, em qualquer ambiente (#963).
+
+A exceção é quem era optante em 01/11/2026 ou depois e saiu do Simples. Esse
+prestador continua no Emissor Nacional e não pode voltar ao emissor municipal
+(IN SF/SUREM 10/2011, art. 1º-A, § 2º). A plataforma não tem como saber disso:
+quem administra a empresa declara no perfil (`formerSimples`), e a nota segue
+para a Sefin. Uma declaração errada emite pelo canal errado.
 
 ## Cobertura de municípios
 
@@ -801,15 +816,16 @@ escreve diferente do IBGE. A saída tem só códigos IBGE e contagens:
 A classe prevê o desfecho da emissão pela rota, pela
 [adesão](#adesão-do-município) e pelo fisco:
 
-| Classe         | Município                                                | Emissão                                                                                                                |
-| -------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `own-route`    | Com regra própria na rota (Campinas, ADR 0004)           | Pelo alvo da regra                                                                                                     |
-| `sefin`        | `AderenteEmissorNacional` `Sim`                          | Todo regime pela Sefin Nacional                                                                                        |
-| `simples-only` | No Ambiente Nacional, `AderenteEmissorNacional` `Não`    | Só o Simples Nacional; o não optante é recusado: `ROUTE_NO_ADHESION` com leitura do ADN de até 24 horas, senão a Sefin |
-| `outside`      | `AderenteAmbienteNacional` `Não`, ou ausente da planilha | Nenhuma: a plataforma transmite e a Sefin recusa (E0039)                                                               |
+| Classe         | Município                                                                   | Emissão                                                                                                                                                         |
+| -------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `own-route`    | Com regra própria na rota (Campinas, ADR 0004)                              | Pelo alvo da regra                                                                                                                                              |
+| `sefin`        | `AderenteEmissorNacional` `Sim`                                             | Todo regime pela Sefin Nacional                                                                                                                                 |
+| `simples-only` | No Ambiente Nacional, `AderenteEmissorNacional` `Não`, ou São Paulo capital | Só o Simples Nacional; o não optante é recusado: `ROUTE_NO_ADHESION` com leitura do ADN de até 24 horas, senão a Sefin; em São Paulo, sempre pela regra da rota |
+| `outside`      | `AderenteAmbienteNacional` `Não`, ou ausente da planilha                    | Nenhuma: a plataforma transmite e a Sefin recusa (E0039)                                                                                                        |
 
-Na planilha de 24/11/2026, dos 5.571 municípios, 3.550 são `sefin`, 1.994
-`simples-only`, 26 `outside` e Campinas `own-route`. Das 27 capitais, 16
+Na planilha de 24/11/2026, dos 5.571 municípios, 3.549 são `sefin`, 1.995
+`simples-only` (com São Paulo, pela regra da rota), 26 `outside` e Campinas
+`own-route`. Das 27 capitais, 16
 aderiram ao Emissor Nacional, entre elas Brasília, São Paulo, Rio de Janeiro,
 Belo Horizonte, Curitiba e Recife; Salvador, Fortaleza, Belém, Maceió, Aracaju, João Pessoa,
 Teresina, Campo Grande, Macapá, Porto Velho e Palmas estão no Ambiente

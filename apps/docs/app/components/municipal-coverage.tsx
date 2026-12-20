@@ -10,6 +10,12 @@ const labels: Record<CoverageClass, string> = {
   outside: "Sem cobertura pela plataforma",
 };
 
+/** Exceção que a classe sozinha não conta (São Paulo, #963). */
+const exceptions: Record<string, string> = {
+  "3550308":
+    "Exceção: a empresa que saiu do Simples e continua no Emissor Nacional também emite, com a declaração no perfil.",
+};
+
 type Data = ReturnType<typeof parseCoverage>;
 
 export function MunicipalCoverage() {
@@ -72,6 +78,7 @@ export function MunicipalCoverage() {
             </strong>{" "}
             · IBGE {code}
             <div>{labels[coverage]}</div>
+            {exceptions[code] && <div>{exceptions[code]}</div>}
           </div>
         ))}
       </div>

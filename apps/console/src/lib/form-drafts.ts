@@ -63,6 +63,7 @@ export const draftAllowlists = {
     municipalityCode: "text",
     opSimpNac: "choice",
     regApTribSN: "choice",
+    formerSimples: "text",
     regEspTrib: "choice",
     dpsSeries: "text",
     campinasDpsSeries: "text",

@@ -21,8 +21,9 @@ export interface IbgeMunicipality {
  * check (`packages/fiscal-nfse/src/route.ts`, `platform/convex/lib/municipalAdhesion.ts`):
  * - `own-route`: a rule of the route sends it to its own target (Campinas, ADR 0004);
  * - `sefin`: adhered to the Emissor Nacional, every regime issues by the Sefin Nacional;
- * - `simples-only`: in the Ambiente Nacional without the Emissor Nacional, only the Simples
- *   Nacional issues there; the non-opting provider is refused (`ROUTE_NO_ADHESION`);
+ * - `simples-only`: only the Simples Nacional issues by the Sefin; the non-opting provider is
+ *   refused, because the municipality is in the Ambiente Nacional without the Emissor Nacional
+ *   (`ROUTE_NO_ADHESION`) or because a rule of the route says so (São Paulo, #963);
  * - `outside`: not active in the Ambiente Nacional, or absent from the sheet.
  */
 export type CoverageClass = "own-route" | "sefin" | "simples-only" | "outside";
@@ -131,8 +132,14 @@ export interface CompanyMunicipalities {
   addresses: Array<{ state: string; city: string; companies: number }>;
 }
 
+const ruled = new Set(ROUTE_RULES.map((rule) => rule.municipioIbge).filter((code) => code !== "*"));
+/** Ruled municipalities with a target of their own; the others only refuse a regime. */
 const ownRoute = new Set(
-  ROUTE_RULES.map((rule) => rule.municipioIbge).filter((code) => code !== "*"),
+  ROUTE_RULES.flatMap((rule) =>
+    rule.result.kind === "nacional" && rule.result.target !== "sefin-nacional"
+      ? [rule.municipioIbge]
+      : [],
+  ),
 );
 
 const classOf = (row: AdhesionRow | undefined, code: string): CoverageClass =>
@@ -140,7 +147,7 @@ const classOf = (row: AdhesionRow | undefined, code: string): CoverageClass =>
     ? "own-route"
     : !row?.ambienteNacional
       ? "outside"
-      : row.emissorNacional
+      : row.emissorNacional && !ruled.has(code)
         ? "sefin"
         : "simples-only";
 

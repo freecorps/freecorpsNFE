@@ -21,10 +21,10 @@ usePlatformEnvironment({
 });
 
 type Reading = Omit<Doc<"nfseMunicipalParameters">, "_id" | "_creationTime">;
-/** Fictitious reading of São Paulo (the fixture's municipality) in production. */
+/** Fictitious reading of Santo André (the fixture's municipality) in production. */
 const reading = (overrides: Partial<Reading> = {}): Reading => ({
   world: "producao",
-  municipalityCode: "3550308",
+  municipalityCode: "3547809",
   serviceCode: "01.05.01.000",
   status: "parametrized",
   rates: [{ rate: "2.0000", from: "2026-01-01", until: null }],

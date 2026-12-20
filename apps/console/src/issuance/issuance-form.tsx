@@ -328,6 +328,12 @@ function DraftForm({
       return;
     }
     if (production) {
+      // The confirmation names a destination; without a channel the server would refuse anyway.
+      if (route?.kind === "unsupported") {
+        setFailure(`O pedido não foi enviado. ${route.message}`);
+        setFocus({ field: "", n: (focus?.n ?? 0) + 1 });
+        return;
+      }
       setConfirming(true);
       return;
     }

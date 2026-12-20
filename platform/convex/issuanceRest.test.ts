@@ -1146,7 +1146,7 @@ describe("gate de produção e acesso", () => {
     );
     await f.t.run(async (ctx) => {
       const profile = (await ctx.db.query("nfseProfiles").first())!;
-      await ctx.db.patch("nfseProfiles", profile._id, { municipalityCode: "3550308" });
+      await ctx.db.patch("nfseProfiles", profile._id, { municipalityCode: "3547809" });
     });
     await setGate(f, false);
     expect(await errorCode(await post("retirada"))).toBe("403:ISSUANCE_PRODUCTION_DISABLED");

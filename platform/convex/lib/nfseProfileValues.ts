@@ -152,6 +152,12 @@ export const nfseProfileFields = {
   municipalityCode: v.string(),
   opSimpNac,
   regApTribSN: v.optional(regApTribSN),
+  /**
+   * Declared by a provider not opting anymore that stayed in the Emissor Nacional after leaving the
+   * Simples (São Paulo, #963): it changes the route only. Stored only when true, for
+   * `opSimpNac` 1 in a municipality whose route reads it.
+   */
+  formerSimples: v.optional(v.boolean()),
   regEspTrib,
   /** DPS series, 1 to 5 digits, stored without leading zeros. Used by the Sefin Nacional. */
   dpsSeries: v.string(),

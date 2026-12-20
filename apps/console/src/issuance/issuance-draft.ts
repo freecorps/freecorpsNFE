@@ -160,7 +160,12 @@ export { takerDocumentOf };
 export const takerDocumentType = (document: string) =>
   takerDocumentOf(document).length === 11 ? "CPF" : "CNPJ";
 type RateProfile = Pick<Profile, "opSimpNac"> &
-  Partial<Pick<Profile, "municipalityCode" | "activities" | "exchangeRule" | "regEspTrib">>;
+  Partial<
+    Pick<
+      Profile,
+      "municipalityCode" | "activities" | "exchangeRule" | "regEspTrib" | "formerSimples"
+    >
+  >;
 /**
  * Whether the request carries the invoice date: an export whose exchange rule converts by the
  * PTAX of the invoice date (#381). The server refuses the date in any other request.
@@ -181,6 +186,7 @@ export function routeOf(draft: Draft, profile: RateProfile): RouteResult | null 
     return resolveRoute({
       municipioIbge: profile.municipalityCode,
       regime: profile.opSimpNac === 1 ? "nao-optante" : "simples-nacional",
+      formerSimples: profile.formerSimples,
       subitem: subitemFromCTribNac(activity.cTribNac),
       date: draft.issueDate,
     });

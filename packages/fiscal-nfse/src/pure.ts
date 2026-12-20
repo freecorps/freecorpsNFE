@@ -32,6 +32,7 @@ export {
 } from "./ibsCbs.js";
 export {
   ROUTE_RULES,
+  formerSimplesApplies,
   normalizeSubitem,
   resolveRoute,
   subitemFromCTribNac,

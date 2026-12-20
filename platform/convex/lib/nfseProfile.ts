@@ -1,5 +1,9 @@
 import { ConvexError } from "convex/values";
-import { PIS_COFINS_CST, PIS_COFINS_UNWITHHELD } from "@freecorps/fiscal-nfse/pure";
+import {
+  formerSimplesApplies,
+  PIS_COFINS_CST,
+  PIS_COFINS_UNWITHHELD,
+} from "@freecorps/fiscal-nfse/pure";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import {
@@ -189,6 +193,9 @@ export function normalizeNfseProfile(
   if (municipalityState(municipalityCode) !== companyState) invalid("MUNICIPALITY_STATE_MISMATCH");
   // regApTribSN belongs to ME/EPP only (opSimpNac 3); the layout rejects it elsewhere.
   if ((input.opSimpNac === 3) !== (input.regApTribSN !== undefined)) invalid("INVALID_SIMPLES");
+  const formerSimples = input.formerSimples === true;
+  if (formerSimples && (input.opSimpNac !== 1 || !formerSimplesApplies(municipalityCode)))
+    invalid("INVALID_FORMER_SIMPLES");
   const issuerEmail = (input.issuerEmail ?? "").trim();
   if (issuerEmail && !validEmail(issuerEmail)) invalid("INVALID_ISSUER_EMAIL");
   const series = input.dpsSeries.trim();
@@ -221,6 +228,7 @@ export function normalizeNfseProfile(
     municipalityCode,
     opSimpNac: input.opSimpNac,
     ...(input.regApTribSN !== undefined ? { regApTribSN: input.regApTribSN } : {}),
+    ...(formerSimples ? { formerSimples } : {}),
     regEspTrib: input.regEspTrib,
     dpsSeries: String(Number(series)),
     ...(campinas ? { campinasDpsSeries: campinas } : {}),
@@ -285,6 +293,7 @@ export function profileView(profile: Doc<"nfseProfiles">) {
     municipalityCode: profile.municipalityCode,
     opSimpNac: profile.opSimpNac,
     ...(profile.regApTribSN !== undefined ? { regApTribSN: profile.regApTribSN } : {}),
+    ...(profile.formerSimples ? { formerSimples: true } : {}),
     regEspTrib: profile.regEspTrib,
     dpsSeries: profile.dpsSeries,
     ...(profile.campinasDpsSeries ? { campinasDpsSeries: profile.campinasDpsSeries } : {}),

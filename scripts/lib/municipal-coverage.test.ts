@@ -98,8 +98,9 @@ describe("cobertura de municípios da emissão NFS-e", () => {
     // Ariquemes is in the IBGE list and missing from this sheet: outside.
     expect(result.municipalities).toEqual({
       "own-route": 1,
-      sefin: 2,
-      "simples-only": 2,
+      sefin: 1,
+      // São Paulo adhered in the sheet, but the route refuses its non-opting provider (#963).
+      "simples-only": 3,
       outside: 2,
     });
     expect(result.companies).toEqual({
@@ -107,11 +108,12 @@ describe("cobertura de municípios da emissão NFS-e", () => {
       capped: false,
       demonstration: 1,
       unresolved: 1,
-      byClass: { "own-route": 2, sefin: 1, "simples-only": 3, outside: 2 },
+      byClass: { "own-route": 2, sefin: 0, "simples-only": 4, outside: 2 },
     });
     expect(result.priority).toEqual([
       { municipalityCode: "2304400", coverage: "simples-only", companies: 2, withProfile: 1 },
       { municipalityCode: "5300108", coverage: "outside", companies: 2, withProfile: 0 },
+      { municipalityCode: "3550308", coverage: "simples-only", companies: 1, withProfile: 0 },
       { municipalityCode: "4116307", coverage: "simples-only", companies: 1, withProfile: 0 },
     ]);
     // Only IBGE codes and counts leave: never the company side's names.
