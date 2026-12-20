@@ -1,1 +1,0 @@
-- O OpenAPI agrupa cada operação por recurso em `tags`, e a referência da API no site de docs segue esses grupos; a consulta de prontidão da emissão passa a ficar em "Emissão NFS-e" (#661).

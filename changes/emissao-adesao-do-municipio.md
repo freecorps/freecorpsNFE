@@ -1,1 +1,0 @@
-- A emissão NFS-e recusa com `NFSE_ROUTE_UNSUPPORTED`, antes de reservar número, o prestador não optante do Simples Nacional cujo município, na leitura do ADN das últimas 24 horas, não aderiu ao Emissor Nacional; o painel mostra o município e a data da leitura. Sem leitura recente, o pedido segue e a Sefin Nacional decide (#814).

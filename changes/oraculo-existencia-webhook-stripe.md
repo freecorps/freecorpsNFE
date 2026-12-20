@@ -1,1 +1,0 @@
-- Quem não é membro da organização deixa de distinguir, pelo código de erro, o destino de webhook, a entrega, a conexão Stripe ou o evento Stripe de outra organização de um id inexistente: as funções do console chamadas por esses ids respondem `NOT_FOUND` nos dois casos, como já faziam as operações e as chaves de API.

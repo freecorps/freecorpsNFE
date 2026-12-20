@@ -1,1 +1,0 @@
-- `@freecorps/fiscal-nfe/cte-distribution`: conector da distribuição DF-e de interesse dos atores do CT-e, com o XSD oficial em catálogo próprio; a captura de CT-e na plataforma ainda não usa o conector (#688).

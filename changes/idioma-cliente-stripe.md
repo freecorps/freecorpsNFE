@@ -1,1 +1,0 @@
-- O painel informa português do Brasil como idioma preferido ao criar um cliente no Stripe para a cobrança dos planos (#653).

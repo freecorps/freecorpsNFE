@@ -1,3 +1,0 @@
-# Mídia autorizada no diretório de evidência: uma linha por arquivo, relativa a
-# docs/v1.0/evidence/. Captura e vídeo de revisão vão anexados à PR, não ao Git
-# (docs/v1.0/EVIDENCE-STORAGE.md). Cada exceção é decidida pelo mantenedor no PR.
