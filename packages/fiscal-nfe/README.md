@@ -447,7 +447,7 @@ PL_010g, o script copia para `nfe-4.00-010g` a pasta `NFe/` e, da pasta
 `Evento/`, só o `e110300_v1.00.xsd` e o `tiposBasico_v1.03.xsd` que ele inclui.
 O envelope de eventos vem da pasta `Evento/` do PL 010d_v1.03, e o arquivo
 `e112120_v1.00 .xsd` do pacote RTC, publicado com um espaço no nome, é gravado
-sem ele. O levantamento do portal (26/10/2026) fica em
+sem ele. O levantamento do portal (20/12/2026) fica em
 `schemas/portal-survey.json`; `bun run xml:portal` aponta pacote novo,
 retirado ou com outro hash (procedimento em `docs/plataforma/NFE-SCHEMAS.md`).
 

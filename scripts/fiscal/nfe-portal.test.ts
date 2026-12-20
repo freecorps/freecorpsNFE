@@ -1,6 +1,9 @@
+import { X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { rootCertificates } from "node:tls";
 import { describe, expect, it } from "vite-plus/test";
 import { compareSurvey, describeFinding, parseOfficialList } from "../lib/nfe-portal.mjs";
+import { fetchFailure, ROOT_YR_BY_X1 } from "../lib/nfe-portal-tls.mjs";
 import { repoUrl } from "../lib/repo-root.mjs";
 
 const schemas = new URL("packages/fiscal-nfe/schemas/", repoUrl);
@@ -12,6 +15,27 @@ const link = (code: string, title: string) =>
   `<p><a target="_blank" href="exibirArquivo.aspx?conteudo=${code}"><span class="tituloConteudo">${title}</span></a><br /></p>`;
 const page = (official: string[]) =>
   `<div class="indentacaoConteudo"><p class="tituloSessao">VERSÕES OFICIAIS (em uso)</p><div class="indentacaoNormal">${official.join("")}</div><p class="tituloSessao">VERSÕES PARA TESTES (Homologação)</p><div>${link("TESTE111111=", "Pacote de teste")}</div></div>`;
+
+describe("portal TLS", () => {
+  it("pins only a link signed by a root Node already trusts", () => {
+    const link = new X509Certificate(ROOT_YR_BY_X1);
+    expect(link.fingerprint256.replaceAll(":", "")).toBe(
+      "072639D0B140D5BFFAE16AD9C3F6CC6086040621F51EE61A6D46A8915C07CF76",
+    );
+    const issuer = rootCertificates
+      .map((pem) => new X509Certificate(pem))
+      .find((root) => root.subject === link.issuer);
+    expect(issuer && link.verify(issuer.publicKey)).toBe(true);
+  });
+
+  it("names the TLS code that fetch hides in its cause", () => {
+    const cause = Object.assign(new Error("x"), { code: "UNABLE_TO_GET_ISSUER_CERT_LOCALLY" });
+    expect(fetchFailure(new TypeError("fetch failed", { cause }))).toBe(
+      "fetch failed (UNABLE_TO_GET_ISSUER_CERT_LOCALLY)",
+    );
+    expect(fetchFailure(new Error("HTTP 503"))).toBe("HTTP 503");
+  });
+});
 
 describe("portal schema list", () => {
   it("reads only the official section and restores the + the portal prints as a space", () => {

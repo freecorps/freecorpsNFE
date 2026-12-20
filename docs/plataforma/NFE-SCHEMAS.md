@@ -13,10 +13,10 @@ memória gerado deste manifesto; nada é baixado em tempo de execução
 | `scripts/fiscal/sync-nfe-schemas.py`                          | Única entrada de XSD: baixa os pacotes revisados e recusa hash diferente       |
 | `scripts/fiscal/check-nfe-schemas.mjs` (`bun run xml:portal`) | Compara o portal com o levantamento e, com `--hashes`, os ZIPs fixados         |
 
-## Levantamento de 26/10/2026
+## Levantamento de 20/12/2026
 
 Fonte: [lista de esquemas XML](https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w=),
-seção "VERSÕES OFICIAIS (em uso)", lida em 26/10/2026 com 25 pacotes. As
+seção "VERSÕES OFICIAIS (em uso)", lida em 20/12/2026 com 27 pacotes. As
 seções "VERSÕES PARA TESTES" e "VERSÕES ANTERIORES (em desuso)" não entram no
 levantamento. `bun run xml:portal --hashes` conferiu na mesma data que os sete
 pacotes fixados continuam com o SHA-256 do manifesto.
@@ -94,6 +94,8 @@ até lá não há observação real do tipo.
 
 | Pacote do portal                                      | Decisão     | Motivo                                                                                                                                                                                                                                           |
 | ----------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PL 010i v1.02 (07/12/2026)                            | Trazer      | Ainda não fixado; entra pela #959. Até lá, uma NF-e que use um campo novo do 010h ou do 010i falha na etapa XSD, com o original preservado e a situação `unknown`.                                                                               |
+| PL 010h v1.03 (13/11/2026)                            | Excluir     | Substituído pelo PL 010i antes de entrar. O `e110300` dele tem os mesmos bytes do fixado.                                                                                                                                                        |
 | PL 010g v1.03, NT 2026.006 e NT 2026.008 (26/10/2026) | Incorporado | Fixado pela #395 como `nfe-4.00-010g`, pasta `NFe/`. Da pasta `Evento/`, entram pela #405 o `e110300` (Vinculação Pagamento) e o `tiposBasico_v1.03.xsd` que ele inclui; o `e110001` novo (inclui 110300 entre os eventos cancelados) não entra. |
 | PL 010f (31/08/2026)                                  | Excluir     | Substituído pelo PL 010g na #395; documentos já gravados conservam o catálogo antigo em `catalogSha256`.                                                                                                                                         |
 | PL 010e_v1.02 (10/07/2026)                            | Excluir     | Leiaute da NF-e anterior ao PL 010f.                                                                                                                                                                                                             |
@@ -101,7 +103,7 @@ até lá não há observação real do tipo.
 | Evento Canc v1.01 (30/05/2014)                        | Excluir     | Substituído pelo Evento Cancelamento de 21/12/2018, fixado.                                                                                                                                                                                      |
 | Evento Genérico v1.01 (30/05/2014)                    | Excluir     | Envelope antigo, substituído pelo do 010d.                                                                                                                                                                                                       |
 
-`portal-survey.json` registra a decisão de cada um dos 25 pacotes.
+`portal-survey.json` registra a decisão de cada um dos 27 pacotes.
 
 ## Eventos aceitos
 
