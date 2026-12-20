@@ -535,7 +535,9 @@ autorização, pelo evento 110300 (Vinculação Pagamento). Desde o
 `nfe-parser/7` ele entra no histórico de eventos da NF-e, com os campos do
 pagamento só no XML original; ele não altera `nt2026006`, não confirma
 pagamento e não muda a situação fiscal
-([NFE-SCHEMAS.md](NFE-SCHEMAS.md#vinculação-pagamento-110300)).
+([NFE-SCHEMAS.md](NFE-SCHEMAS.md#vinculação-pagamento-110300)). O motivo de a
+plataforma não reavaliar o grupo nem afirmar liquidação está na
+[ADR 0019](../adr/0019-split-payment-so-leitura.md).
 
 Uma versão processada antes do `nfe-parser/6` tem `nt2026006: null`. O
 reprocessamento pelo console, por `POST /v1/documents/{documentId}/reprocess`

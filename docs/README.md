@@ -98,6 +98,7 @@ define metas de custo para redesenhar a entrada paga.
 | Emissão de NF-e 55                       | [ADR 0016](adr/0016-primeira-emissao-nfe-55.md)                                                                                           |
 | Provedor de Assinatura e Autorização     | [ADR 0017](adr/0017-provedor-de-assinatura-e-autorizacao.md)                                                                              |
 | Captura de NFS-e no site                 | [ADR 0018](adr/0018-captura-nfse-no-site.md) e [ISSUANCE.md](plataforma/ISSUANCE.md#distribuição-do-adn)                                  |
+| Split payment                            | [ADR 0019](adr/0019-split-payment-so-leitura.md) e [NFE-SCHEMAS.md](plataforma/NFE-SCHEMAS.md#vinculação-pagamento-110300)                |
 | Guarda de dados                          | [ADR 0014](adr/0014-guarda-so-com-a-conta-ativa.md) e [RETENTION.md](plataforma/RETENTION.md)                                             |
 | Termos e privacidade                     | [termos/](termos/README.md), [PRIVACY-DRAFT.md](v1.0/PRIVACY-DRAFT.md) e [TERMS-DRAFT.md](v1.0/TERMS-DRAFT.md)                            |
 | Visual do console e do site              | [DESIGN.md](../DESIGN.md) e [frontend.md](desenvolvimento/frontend.md)                                                                    |
