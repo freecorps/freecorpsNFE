@@ -1560,6 +1560,7 @@ function CancelForm({
           <Select
             id="cancel-reason-code"
             value={reasonCode}
+            aria-describedby={target === "campinas-adn" ? "cancel-reason-code-help" : undefined}
             onChange={(e) => setReasonCode(e.target.value as CancelReason)}
           >
             {reasons.map((value) => (
