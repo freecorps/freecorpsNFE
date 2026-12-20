@@ -1,0 +1,1 @@
+- O pedido de emissão NFS-e aceita o complemento opcional do endereço do tomador (`taker.address.complement`, até 156 caracteres), nacional ou no exterior, que a DPS leva em `xCpl`; o console tem o campo e mostra o complemento no detalhe (#473).

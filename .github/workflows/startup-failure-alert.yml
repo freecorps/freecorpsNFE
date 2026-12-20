@@ -1,0 +1,44 @@
+name: Startup failure alert
+
+# Opens or updates an issue when a workflow of the repository ended in startup_failure since the
+# last successful check (at least 24 hours, at most 7 days), and closes it when a check finds none
+# (scripts/triage/startup-failure-alert.mjs).
+# Such a run has no job, so it never shows as a red check on the PR; Contribution terms and PR
+# size spent four days like that without anyone noticing (#347). Runs on main's code, has no
+# secret and only reads runs and writes issues through the API. If the cause also stops this
+# workflow from starting, the alert does not come: see docs/desenvolvimento/ci.md.
+on:
+  schedule:
+    - cron: "41 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: startup-failure-alert
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check for workflows that did not start
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/lib/github-api.mjs
+            scripts/triage/startup-failure-alert.mjs
+          sparse-checkout-cone-mode: false
+      - name: Open, update or close the alert
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ALERT_ASSIGNEE: wolf-stievano
+        run: node scripts/triage/startup-failure-alert.mjs

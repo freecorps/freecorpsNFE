@@ -1,0 +1,102 @@
+# Owners of what can publish the platform, change the real NFS-e issuance or open the fiscal
+# capture transport of the hosted site (ADR 0013, ADR 0007, #424). The ruleset of `main`
+# requires no approval, so this file only requests the owner's review. Since 03/11/2026, by the
+# project owner's decision, no gate reads it before publishing (ADR 0007, note of 03/11/2026).
+# Single owner: wolf-stievano, the project owner, by his decision of 26/10/2026.
+
+# Workflows, including the NFS-e and capture operations of the site, and this file.
+/.github/workflows/ @wolf-stievano
+/.github/CODEOWNERS @wolf-stievano
+
+# Versioned plans: release, offsite backup and the people authorized to operate the site.
+/deploy/ @wolf-stievano
+# Who may trigger the Freecorps workflows over the NFS-e issuance and the fiscal capture.
+/deploy/issuance-gate.json @wolf-stievano
+
+# What the workflows run with production credentials.
+/scripts/deploy/nfse-fiscal.mjs @wolf-stievano
+/scripts/lib/nfse-fiscal.mjs @wolf-stievano
+/scripts/lib/issuance-gate.mjs @wolf-stievano
+/scripts/deploy/capture-release.mjs @wolf-stievano
+/scripts/lib/capture-release.mjs @wolf-stievano
+/scripts/lib/sealed-receipt.mjs @wolf-stievano
+/scripts/deploy/deploy-platform.mjs @wolf-stievano
+/scripts/lib/platform-release.mjs @wolf-stievano
+/scripts/lib/platform-unchanged.mjs @wolf-stievano
+# Everything deploy-platform.mjs imports runs in the process that holds the production keys, and
+# the build scripts it spawns run as the same user, which can read that process environment.
+# scripts/deploy/platform-release.test.ts walks those imports from the publisher, from each script
+# it spawns and from each `vp run` task, the docs build included, and fails on a file without an
+# owner here. The configs and app code that Vite and React Router load inside the builds of the
+# console and of the docs stay outside these rules.
+/platform/account-policy.mjs @wolf-stievano
+/scripts/lib/repo-root.mjs @wolf-stievano
+/apps/docs/scripts/build.mjs @wolf-stievano
+/apps/docs/scripts/output.mjs @wolf-stievano
+/apps/docs/app/lib/description-markdown.ts @wolf-stievano
+# The task runner config that `vp run ci:docs` loads, and what it imports.
+/vite.config.ts @wolf-stievano
+/scripts/lib/test-projects.mjs @wolf-stievano
+/scripts/lib/ci-changes.mjs @wolf-stievano
+/tests/setup/sequencer.ts @wolf-stievano
+/platform/installation.ts @wolf-stievano
+/scripts/lib/installation-headers.mjs @wolf-stievano
+/scripts/lib/credentials.mjs @wolf-stievano
+/scripts/lib/platform-operator.mjs @wolf-stievano
+/scripts/lib/platform-smoke.mjs @wolf-stievano
+/scripts/lib/publication-subprocess.mjs @wolf-stievano
+/scripts/lib/repository.mjs @wolf-stievano
+/scripts/lib/smoke-diagnostic.mjs @wolf-stievano
+/scripts/lib/subprocess-environment.mjs @wolf-stievano
+/scripts/lib/terms-notice.mjs @wolf-stievano
+/scripts/lib/validation-deploy.mjs @wolf-stievano
+/scripts/lib/validation.mjs @wolf-stievano
+/scripts/lib/worktree-local.ts @wolf-stievano
+/scripts/build/build-fiscal-packages.mjs @wolf-stievano
+/scripts/lib/platform-build.mjs @wolf-stievano
+/scripts/lib/selfhost-environment.mjs @wolf-stievano
+/scripts/lib/selfhost.mjs @wolf-stievano
+/scripts/lib/worktree/deployment.mjs @wolf-stievano
+/scripts/lib/worktree/env-file.mjs @wolf-stievano
+/scripts/lib/worktree/exec.mjs @wolf-stievano
+/scripts/lib/worktree/paths.mjs @wolf-stievano
+/scripts/selfhost.mjs @wolf-stievano
+/scripts/lib/selfhost-server.mjs @wolf-stievano
+/apps/console/page-request.mjs @wolf-stievano
+/apps/console/react-compiler.ts @wolf-stievano
+
+# The installed dependencies run in the build, and the Convex and wrangler CLIs receive the
+# production keys: the lockfile and the manifests of the root and of every workspace.
+/bun.lock @wolf-stievano
+/package.json @wolf-stievano
+/platform/package.json @wolf-stievano
+/apps/console/package.json @wolf-stievano
+/apps/docs/package.json @wolf-stievano
+/packages/contracts/package.json @wolf-stievano
+/packages/fiscal-core/package.json @wolf-stievano
+/packages/fiscal-nfe/package.json @wolf-stievano
+/packages/fiscal-nfse/package.json @wolf-stievano
+/packages/sdk/package.json @wolf-stievano
+/scripts/backup/backup-offsite.mjs @wolf-stievano
+
+# The gate, the site's fiscal issuance release (ADR 0013) and the vault policy of the issuance.
+/platform/convex/environment.ts @wolf-stievano
+/platform/convex/issuance.ts @wolf-stievano
+/platform/convex/lib/issuanceGate.ts @wolf-stievano
+/platform/convex/issuanceFiscal.ts @wolf-stievano
+/platform/convex/lib/issuanceRelease.ts @wolf-stievano
+/platform/convex/lib/issuanceTerms.ts @wolf-stievano
+/platform/convex/lib/issuanceCore.ts @wolf-stievano
+/platform/convex/certificateUse.ts @wolf-stievano
+
+# The fiscal capture release of the hosted site and the environment check (ADR 0007).
+/platform/convex/captureRelease.ts @wolf-stievano
+/platform/convex/lib/fiscalCaptureRelease.ts @wolf-stievano
+/platform/convex/lib/environmentAccess.ts @wolf-stievano
+
+# What opens the real capture transport of the hosted site: the gate, its processing, the worker
+# that calls the source and the functions that start and control the streams (ADR 0007, phase 4).
+/platform/convex/lib/siteCapture.ts @wolf-stievano
+/platform/convex/captureProcessing.ts @wolf-stievano
+/platform/convex/captureWorker.ts @wolf-stievano
+/platform/convex/captures.ts @wolf-stievano

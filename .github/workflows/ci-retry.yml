@@ -1,0 +1,43 @@
+name: CI retry
+
+# Reruns, once, the failed jobs of a CI run that failed for an infrastructure reason: a lost
+# runner, or a failure in checkout, toolchain setup, dependency install or a download (#445).
+# A failure in the graph (tests, lint, types, build) is never repeated, and only the first
+# attempt is rerun (scripts/triage/ci-retry.mjs). workflow_run runs main's code with the base
+# repository's token; it checks out no code of the run it reads, has no secret and only reads
+# runs and asks for a rerun through the API.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Rerun an infrastructure failure
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/lib/github-api.mjs
+            scripts/triage/ci-retry.mjs
+          sparse-checkout-cone-mode: false
+      - name: Rerun the failed jobs when the cause is infrastructure
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node scripts/triage/ci-retry.mjs

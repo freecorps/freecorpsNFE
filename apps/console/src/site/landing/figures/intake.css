@@ -1,0 +1,284 @@
+/* Station 1: every 6 s each source pushes a document out of its slot (the
+   sources take turns, 2 s apart) and it hops into the inbox, landing exactly
+   on the lit top sheet. Flights are sampled arcs (see intake.ts for LAND).
+   Everything moves by transform and opacity alone (#695): the LEDs and the
+   strip light as copies that fade over them; --hair is one CSS pixel in
+   viewBox units at 1440 px (client.ts measures it). */
+.fig-intake {
+  --hair: 0.5;
+}
+.fig-intake .flyer {
+  visibility: hidden;
+  pointer-events: none;
+}
+.fig-intake .src-led-on,
+.fig-intake .tray-strip-hi {
+  opacity: 0;
+}
+.fig-intake .strip.tray-strip-hi {
+  fill: var(--glow-hi);
+}
+.fig-intake .card-body.face {
+  fill: #1d2b23;
+}
+.fig-intake .chip.lit {
+  filter: url(#iso-soft);
+}
+.fig-intake .dish {
+  fill: #0d1712;
+}
+.fig-intake .wave {
+  fill: none;
+  stroke: var(--glow);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  stroke-opacity: 0.35;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.fig-intake .w1 {
+  transform: scale(1.35);
+  stroke-opacity: 0.18;
+}
+.fig-intake [data-source] {
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Each flight is two animations: the arc, and the sheet shown from the
+     slot until it lands (31%). */
+  .fig-intake .flyer {
+    visibility: visible;
+    opacity: 0;
+    animation-duration: 6s;
+    animation-iteration-count: infinite;
+    animation-timing-function: linear, steps(1, end);
+  }
+  .fig-intake .fly-order {
+    animation-name: intake-fly-order, intake-flyer-on;
+  }
+  .fig-intake .fly-capture {
+    animation-name: intake-fly-capture, intake-flyer-on;
+    animation-delay: 2s;
+  }
+  .fig-intake .fly-xml {
+    animation-name: intake-fly-xml, intake-flyer-on;
+    animation-delay: 4s;
+  }
+  /* The LED lights as its copy, which fades out over the unlit one (and
+     stays lit until its first push, as the LED did). */
+  .fig-intake .led.src-led {
+    fill: #23332b;
+  }
+  .fig-intake .src-led-on {
+    opacity: 1;
+    animation: intake-led 6s ease-out infinite;
+  }
+  .fig-intake .src-led-on[data-src="capture"] {
+    animation-delay: 2s;
+  }
+  .fig-intake .src-led-on[data-src="xml"] {
+    animation-delay: 4s;
+  }
+  .fig-intake .tray-strip-hi {
+    animation: intake-strip 2s ease-out infinite;
+    animation-delay: 1.5s;
+  }
+  /* The rings scale, so their stroke does too: drawn thinner, they read as
+     the 1 px hairline around their brightest moment. */
+  .fig-intake .wave {
+    vector-effect: none;
+    stroke-width: calc(var(--hair) * 0.65);
+    stroke-opacity: 1;
+    animation: intake-wave 2s ease-in infinite;
+  }
+  .fig-intake .w1 {
+    animation-delay: 1s;
+  }
+}
+
+@keyframes intake-flyer-on {
+  0% {
+    opacity: 1;
+  }
+  31%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes intake-led {
+  0%,
+  10% {
+    opacity: 1;
+  }
+  24%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes intake-strip {
+  0% {
+    opacity: 1;
+  }
+  60%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes intake-wave {
+  0% {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(0.75);
+    opacity: 0;
+  }
+}
+@keyframes intake-fly-order {
+  0% {
+    transform: translate(-34.64px, -64.8px);
+  }
+  2.45% {
+    transform: translate(-43.64px, -59.6px);
+  }
+  4.9% {
+    transform: translate(-48.83px, -56.61px);
+  }
+  7% {
+    transform: translate(-50.23px, -55.8px);
+  }
+  8.8% {
+    transform: translate(-53.2px, -56.73px);
+  }
+  10.6% {
+    transform: translate(-52.76px, -55.26px);
+  }
+  12.4% {
+    transform: translate(-48.9px, -51.41px);
+  }
+  14.2% {
+    transform: translate(-41.64px, -45.16px);
+  }
+  16% {
+    transform: translate(-30.96px, -36.52px);
+  }
+  17.8% {
+    transform: translate(-19.81px, -27.2px);
+  }
+  19.6% {
+    transform: translate(-11.15px, -18.89px);
+  }
+  21.4% {
+    transform: translate(-4.95px, -11.58px);
+  }
+  23.2% {
+    transform: translate(-1.24px, -5.29px);
+  }
+  25% {
+    transform: translate(0px, 0px);
+  }
+  31%,
+  100% {
+    transform: translate(0, 0);
+  }
+}
+@keyframes intake-fly-capture {
+  0% {
+    transform: translate(16.45px, -34.3px);
+  }
+  2.45% {
+    transform: translate(7.45px, -29.1px);
+  }
+  4.9% {
+    transform: translate(2.27px, -26.11px);
+  }
+  7% {
+    transform: translate(0.87px, -25.3px);
+  }
+  8.8% {
+    transform: translate(-3.13px, -26.92px);
+  }
+  10.6% {
+    transform: translate(-5.75px, -27.32px);
+  }
+  12.4% {
+    transform: translate(-7.01px, -26.51px);
+  }
+  14.2% {
+    transform: translate(-6.89px, -24.5px);
+  }
+  16% {
+    transform: translate(-5.41px, -21.27px);
+  }
+  17.8% {
+    transform: translate(-3.46px, -17.36px);
+  }
+  19.6% {
+    transform: translate(-1.95px, -13.28px);
+  }
+  21.4% {
+    transform: translate(-0.87px, -9.02px);
+  }
+  23.2% {
+    transform: translate(-0.22px, -4.59px);
+  }
+  25% {
+    transform: translate(0px, 0px);
+  }
+  31%,
+  100% {
+    transform: translate(0, 0);
+  }
+}
+@keyframes intake-fly-xml {
+  0% {
+    transform: translate(71.88px, -4.3px);
+  }
+  2.45% {
+    transform: translate(62.88px, 0.9px);
+  }
+  4.9% {
+    transform: translate(57.69px, 3.89px);
+  }
+  7% {
+    transform: translate(56.29px, 4.7px);
+  }
+  8.8% {
+    transform: translate(51.19px, 2.64px);
+  }
+  10.6% {
+    transform: translate(45.24px, 0.52px);
+  }
+  12.4% {
+    transform: translate(38.44px, -1.67px);
+  }
+  14.2% {
+    transform: translate(30.8px, -3.94px);
+  }
+  16% {
+    transform: translate(22.3px, -6.28px);
+  }
+  17.8% {
+    transform: translate(14.27px, -7.92px);
+  }
+  19.6% {
+    transform: translate(8.03px, -8.12px);
+  }
+  21.4% {
+    transform: translate(3.57px, -6.86px);
+  }
+  23.2% {
+    transform: translate(0.89px, -4.15px);
+  }
+  25% {
+    transform: translate(0px, 0px);
+  }
+  31%,
+  100% {
+    transform: translate(0, 0);
+  }
+}

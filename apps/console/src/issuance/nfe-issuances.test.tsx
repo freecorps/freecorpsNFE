@@ -1,0 +1,531 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { ConvexError } from "convex/values";
+import { getFunctionName } from "convex/server";
+import type { Organization } from "../organizations/organizations";
+import {
+  NfeIssuanceDetail,
+  NfeIssuanceWork,
+  nfeIssuanceStatus,
+  stateFrom,
+  type NfeIssuanceSearch,
+} from "./nfe-issuances";
+import type { NfeScope } from "./nfe-profile";
+
+/**
+ * The NF-e 55 console (ADR 0016): sandbox only, the API issues. Every query and mutation is
+ * replaced; nothing reaches an authority.
+ */
+type Fn = Parameters<typeof getFunctionName>[0];
+const state = vi.hoisted(() => ({
+  queries: {} as Record<string, unknown>,
+  asked: [] as { name: string; args: unknown }[],
+  mutate: vi.fn(),
+}));
+vi.mock("../lib/convex-query", () => ({
+  useQuery: (fn: Fn, args: unknown) => {
+    if (args === "skip") return undefined;
+    const name = getFunctionName(fn);
+    state.asked.push({ name, args });
+    const answer = state.queries[name];
+    if (answer instanceof Error) throw answer;
+    return answer;
+  },
+}));
+vi.mock("convex/react", () => ({
+  useMutation: (fn: Fn) => (args: unknown) => state.mutate(getFunctionName(fn), args),
+}));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useSearch: () => ({}),
+  Link: ({
+    children,
+    to,
+    search,
+  }: {
+    children: React.ReactNode;
+    to: string;
+    search?: Record<string, string>;
+  }) => <a href={`${to}?${new URLSearchParams(search ?? {}).toString()}`}>{children}</a>,
+}));
+
+const org = { id: "org", slug: "equipe" } as unknown as Organization;
+const scope = { organizationId: "org", companyId: "company" } as unknown as NfeScope;
+const profile = {
+  stateRegistration: "123456789",
+  taxRegime: "3",
+  series: "1",
+  cityCode: "3550308",
+  phone: null,
+  version: 2,
+  updatedAt: Date.UTC(2026, 11, 1, 15),
+};
+const issuance = {
+  id: "nfe-1",
+  projectId: "project",
+  companyId: "company",
+  environment: "sandbox",
+  operationId: "op-1",
+  operationState: "queued",
+  state: "processing",
+  transport: "simulated",
+  series: "1",
+  number: 7,
+  issuedAt: "2026-12-10T10:00:00-03:00",
+  recipient: { cnpj: "11444777000161", name: "Destinatário Fictício" },
+  invoiceAmount: "1234.50",
+  accessKey: null,
+  protocol: null,
+  recoveredByConsult: false,
+  documentId: null,
+  code: null,
+  rejections: [],
+  cancellations: [],
+  voiding: null,
+  artifacts: [],
+  version: 1,
+  createdAt: Date.UTC(2026, 11, 10, 13),
+  updatedAt: Date.UTC(2026, 11, 10, 13),
+};
+beforeEach(() => {
+  state.queries = {
+    "nfeIssuanceConsole:profile": profile,
+    "nfeIssuanceConsole:sequences": [
+      { environment: "sandbox", series: "1", start: 1, next: 1, locked: false, startSetAt: null },
+    ],
+    "nfeIssuanceConsole:list": { page: [issuance], nextCursor: null },
+    "nfeIssuanceConsole:voidings": [],
+  };
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  state.asked = [];
+  state.mutate.mockReset();
+});
+
+const company = (canManage: boolean, kind: "declared" | "demonstration" = "declared") => ({
+  name: "Empresa Fictícia",
+  kind,
+  canManage,
+});
+function work(search: NfeIssuanceSearch = { company: "company" }, canManage = true) {
+  const change = vi.fn();
+  render(
+    <NfeIssuanceWork
+      org={org}
+      company={company(canManage)}
+      scope={scope}
+      search={search}
+      change={change}
+    />,
+  );
+  return change;
+}
+const listArgs = () =>
+  state.asked.findLast((each) => each.name === "nfeIssuanceConsole:list")?.args;
+
+it("avisa que é só sandbox, sem validade fiscal, e que a emissão é pela API", () => {
+  work();
+  const note = screen.getByRole("note");
+  expect(note.textContent).toContain("Só sandbox, sem validade fiscal");
+  expect(note.textContent).toContain("Produção não emite NF-e nesta versão");
+  expect(note.textContent).toContain("POST /v1/nfe-issuances");
+  expect(note.textContent).toContain("nfe:issue");
+  // No issuing form on this screen.
+  expect(screen.queryByRole("button", { name: /Nova emissão|Emitir/ })).toBeNull();
+});
+
+it("lista com dados: processing nunca parece sucesso, valores e datas em pt-BR", () => {
+  work();
+  const table = screen.getByRole("table", { name: "Emissões NF-e" });
+  expect(within(table).getByRole("button", { name: "NF-e série 1 nº 7" })).toBeTruthy();
+  expect(within(table).getByText("Processando · na fila")).toBeTruthy();
+  expect(within(table).queryByText("Autorizada")).toBeNull();
+  expect(within(table).getByText("10/12/2026")).toBeTruthy();
+  expect(within(table).getByText("R$ 1.234,50")).toBeTruthy();
+  expect(within(table).getByText("11.444.777/0001-61")).toBeTruthy();
+});
+
+it("carregando, vazio e erro têm cada um a sua mensagem", () => {
+  state.queries["nfeIssuanceConsole:list"] = undefined;
+  work();
+  expect(screen.getByText("Carregando emissões NF-e…")).toBeTruthy();
+  cleanup();
+  state.queries["nfeIssuanceConsole:list"] = { page: [], nextCursor: null };
+  work();
+  expect(
+    screen.getByRole("heading", { name: "Nenhuma NF-e emitida por esta empresa" }),
+  ).toBeTruthy();
+  cleanup();
+  state.queries["nfeIssuanceConsole:list"] = new ConvexError({ code: "ACCESS_DENIED" });
+  const silence = vi.spyOn(console, "error").mockImplementation(() => {});
+  work();
+  expect(screen.getByRole("alert").textContent).toContain(
+    "Não foi possível carregar as emissões NF-e",
+  );
+  silence.mockRestore();
+});
+
+it("o filtro de situação vai para a URL e para a consulta; um estado desconhecido não filtra", () => {
+  const change = work({ company: "company", state: "denied" });
+  expect(listArgs()).toMatchObject({ state: "denied", cursor: null, limit: 20 });
+  expect((screen.getByLabelText("Situação") as HTMLSelectElement).value).toBe("denied");
+  const labels = [...(screen.getByLabelText("Situação") as HTMLSelectElement).options].map(
+    (option) => option.text,
+  );
+  expect(labels).toEqual([
+    "Todas",
+    "Processando",
+    "Autorizada",
+    "Rejeitada",
+    "Denegada",
+    "Cancelada",
+    "Inutilizada",
+  ]);
+  fireEvent.change(screen.getByLabelText("Situação"), { target: { value: "voided" } });
+  expect(change).toHaveBeenLastCalledWith(
+    { company: "company", state: "voided" },
+    { resetScroll: false },
+  );
+  fireEvent.change(screen.getByLabelText("Situação"), { target: { value: "" } });
+  expect(change).toHaveBeenLastCalledWith({ company: "company" }, { resetScroll: false });
+  expect(stateFrom("toString")).toBe("");
+  expect(stateFrom("bogus")).toBe("");
+});
+
+it("só proprietário e administrador veem a edição do perfil e da numeração", () => {
+  work({ company: "company" }, false);
+  expect(screen.queryByRole("button", { name: "Editar perfil" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Definir número inicial" })).toBeNull();
+  expect(
+    screen.getByText("Somente proprietários e administradores alteram o perfil NF-e."),
+  ).toBeTruthy();
+  // Reading stays: the profile is shown to whoever reaches the company.
+  expect(screen.getByText("3550308")).toBeTruthy();
+  cleanup();
+  work({ company: "company" }, true);
+  expect(screen.getByRole("button", { name: "Editar perfil" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Definir número inicial" })).toBeTruthy();
+});
+
+it("a recusa do campo do perfil aparece no campo, e a do perfil mudado explica o que fazer", async () => {
+  work();
+  fireEvent.click(screen.getByRole("button", { name: "Editar perfil" }));
+  state.mutate.mockRejectedValueOnce(
+    new ConvexError({ code: "NFE_PROFILE_INVALID", field: "cityCode" }),
+  );
+  await act(async () => {
+    fireEvent.submit(screen.getByRole("form", { name: "Perfil NF-e" }));
+  });
+  expect(state.mutate).toHaveBeenCalledWith(
+    "nfeIssuanceConsole:saveProfile",
+    expect.objectContaining({ expectedVersion: 2, cityCode: "3550308", taxRegime: "3" }),
+  );
+  expect(screen.getByLabelText("Município (código IBGE)").getAttribute("aria-invalid")).toBe(
+    "true",
+  );
+  expect(
+    screen.getByText("Informe o código IBGE de 7 dígitos de um município da UF da empresa."),
+  ).toBeTruthy();
+  state.mutate.mockRejectedValueOnce(new ConvexError({ code: "NFE_PROFILE_CHANGED" }));
+  await act(async () => {
+    fireEvent.submit(screen.getByRole("form", { name: "Perfil NF-e" }));
+  });
+  expect(screen.getByRole("alert").textContent).toContain("O perfil NF-e mudou enquanto");
+  state.mutate.mockRejectedValueOnce(new ConvexError({ code: "DEMONSTRATION_READ_ONLY" }));
+  await act(async () => {
+    fireEvent.submit(screen.getByRole("form", { name: "Perfil NF-e" }));
+  });
+  expect(screen.getByRole("alert").textContent).toContain("empresa de demonstração é só leitura");
+});
+
+it("sem perfil, o formulário de criação vem antes da lista para quem administra", () => {
+  state.queries["nfeIssuanceConsole:profile"] = null;
+  state.queries["nfeIssuanceConsole:sequences"] = [];
+  work();
+  const form = screen.getByRole("form", { name: "Perfil NF-e" });
+  const table = screen.getByRole("table", { name: "Emissões NF-e" });
+  expect(form.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it("número inicial travado explica que não muda mais", async () => {
+  work();
+  fireEvent.change(screen.getByLabelText("Número inicial"), { target: { value: "500" } });
+  state.mutate.mockRejectedValueOnce(new ConvexError({ code: "NFE_START_LOCKED" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Definir número inicial" }));
+  });
+  expect(state.mutate).toHaveBeenCalledWith("nfeIssuanceConsole:setStart", {
+    organizationId: "org",
+    companyId: "company",
+    series: "1",
+    start: 500,
+  });
+  expect(screen.getByRole("alert").textContent).toContain("o número inicial não muda mais");
+});
+
+it("o detalhe mostra chave, protocolo, consulta, XML preservados e o documento publicado", () => {
+  state.queries["nfeIssuanceConsole:detail"] = {
+    ...issuance,
+    state: "authorized",
+    operationState: "succeeded",
+    accessKey: "35261211444777000161550010000000071000000079",
+    protocol: {
+      status: "100",
+      number: "135260000000001",
+      receivedAt: "2026-12-10T10:00:05-03:00",
+      reason: "Autorizado o uso da NF-e",
+    },
+    recoveredByConsult: true,
+    documentId: "doc-1",
+    artifacts: [
+      { id: "a1", kind: "nfe", sha256: "ab".repeat(32), size: 2048, createdAt: issuance.createdAt },
+    ],
+  };
+  render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" companyName="Empresa" />);
+  expect(screen.getByRole("heading", { level: 1, name: "NF-e série 1 nº 7" })).toBeTruthy();
+  expect(screen.getByText("3526 1211 4447 7700 0161 5500 1000 0000 0710 0000 0079")).toBeTruthy();
+  expect(screen.getByText("135260000000001")).toBeTruthy();
+  expect(screen.getByText("10/12/2026 10:00:05")).toBeTruthy();
+  expect(screen.getByText("Recuperada pela consulta")).toBeTruthy();
+  expect(screen.getByText("NF-e assinada (enviada ao autorizador)")).toBeTruthy();
+  const link = screen.getByRole("link", { name: /Abrir o documento publicado/ });
+  expect(link.getAttribute("href")).toContain("document=doc-1");
+  expect(screen.getAllByText("Autorizada").length).toBeGreaterThan(0);
+});
+
+it("o detalhe de uma emissão rejeitada mostra os motivos e nenhum protocolo de sucesso", () => {
+  state.queries["nfeIssuanceConsole:detail"] = {
+    ...issuance,
+    state: "rejected",
+    operationState: "succeeded",
+    rejections: [{ code: "225", message: "Rejeição: falha no schema XML" }],
+  };
+  render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" />);
+  expect(screen.getByText("225")).toBeTruthy();
+  expect(screen.getByText(/falha no schema XML/)).toBeTruthy();
+  expect(screen.getByText("Esta emissão não tem protocolo registrado.")).toBeTruthy();
+  expect(screen.queryByText("Autorizada")).toBeNull();
+});
+
+const authorized = {
+  ...issuance,
+  state: "authorized",
+  operationState: "succeeded",
+  accessKey: "35261211444777000161550010000000071000000079",
+  protocol: {
+    status: "100",
+    number: "135260000000001",
+    receivedAt: "2026-12-10T10:00:05-03:00",
+    reason: "Autorizado o uso da NF-e",
+  },
+};
+const withRole = (role: string) => ({ ...org, role }) as unknown as Organization;
+const fill = (label: RegExp | string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+it("cancelar: só no prazo e para quem pode; a justificativa curta não sai do formulário", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.parse("2026-12-10T20:00:00-03:00"));
+  state.queries["nfeIssuanceConsole:detail"] = authorized;
+  const viewer = render(
+    <NfeIssuanceDetail org={withRole("viewer")} scope={scope} issuanceId="nfe-1" />,
+  );
+  expect(screen.queryByRole("button", { name: "Cancelar esta NF-e" })).toBeNull();
+  viewer.unmount();
+  render(<NfeIssuanceDetail org={withRole("operator")} scope={scope} issuanceId="nfe-1" />);
+  expect(screen.getByText(/O prazo de cancelamento termina em/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar esta NF-e" }));
+  fill("Justificativa", "curta");
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar cancelamento" }));
+  expect(screen.getByRole("alert").textContent).toContain("15 a 255");
+  expect(state.mutate).not.toHaveBeenCalled();
+  state.mutate.mockRejectedValueOnce(new ConvexError({ code: "NFE_CANCEL_DEADLINE_EXPIRED" }));
+  fill("Justificativa", "  Pedido   cancelado pelo comprador ");
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar cancelamento" }));
+  });
+  expect(screen.getByRole("alert").textContent).toContain("24 horas");
+  const [name, args] = state.mutate.mock.calls[0]!;
+  expect(name).toBe("nfeIssuanceConsole:cancel");
+  expect(args).toMatchObject({
+    issuanceId: "nfe-1",
+    justification: "Pedido cancelado pelo comprador",
+  });
+  // Resending the same justification after a refusal reuses the attempt's key.
+  state.mutate.mockResolvedValueOnce({ reused: false, issuanceId: "nfe-1" });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar cancelamento" }));
+  });
+  expect(state.mutate.mock.calls[1]![1]).toMatchObject({
+    idempotencyKey: (args as { idempotencyKey: string }).idempotencyKey,
+  });
+  expect(screen.queryByRole("button", { name: "Confirmar cancelamento" })).toBeNull();
+});
+
+it("cancelar: fora do prazo não oferece a ação; o pedido em andamento não parece cancelado", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.parse("2026-12-11T10:00:06-03:00"));
+  state.queries["nfeIssuanceConsole:detail"] = authorized;
+  const late = render(
+    <NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />,
+  );
+  expect(screen.getByText(/prazo de 24 horas para cancelar esta NF-e terminou/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Cancelar esta NF-e" })).toBeNull();
+  late.unmount();
+  vi.setSystemTime(Date.parse("2026-12-10T11:00:00-03:00"));
+  state.queries["nfeIssuanceConsole:detail"] = {
+    ...authorized,
+    cancellations: [
+      {
+        id: "c2",
+        operationId: "op-c2",
+        sequence: 2,
+        state: "processing",
+        justification: "Pedido cancelado pelo comprador",
+        requestedAt: "2026-12-10T10:30:00-03:00",
+        protocol: null,
+        recoveredByConsult: false,
+        code: null,
+        rejections: [],
+        createdAt: authorized.createdAt,
+        updatedAt: authorized.createdAt,
+      },
+      {
+        id: "c1",
+        operationId: "op-c1",
+        sequence: 1,
+        state: "rejected",
+        justification: "Teste de recusa [simular:rejeicao]",
+        requestedAt: "2026-12-10T10:20:00-03:00",
+        protocol: null,
+        recoveredByConsult: false,
+        code: "NFE_AUTHORITY_REJECTED",
+        rejections: [{ code: "SIM100", message: "Rejeição simulada" }],
+        createdAt: authorized.createdAt,
+        updatedAt: authorized.createdAt,
+      },
+    ],
+  };
+  render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
+  expect(screen.getByText(/aguarda o registro do evento. A NF-e continua autorizada/)).toBeTruthy();
+  expect(screen.getByText(/SIM100 Rejeição simulada/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Cancelar esta NF-e" })).toBeNull();
+  expect(screen.queryByText("Cancelada")).toBeNull();
+});
+
+it("inutilizar: o número rejeitado tem a ação; denegada não; o estado vem do servidor", async () => {
+  const rejected = {
+    ...issuance,
+    state: "rejected",
+    operationState: "succeeded",
+    rejections: [{ code: "SIM001", message: "Rejeição simulada" }],
+  };
+  state.queries["nfeIssuanceConsole:detail"] = { ...rejected, state: "denied" };
+  const denied = render(
+    <NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />,
+  );
+  expect(screen.queryByRole("button", { name: "Inutilizar este número" })).toBeNull();
+  denied.unmount();
+  // 539: outra NF-e ocupa o número no autorizador; o servidor recusa, o painel explica.
+  state.queries["nfeIssuanceConsole:detail"] = {
+    ...rejected,
+    rejections: [{ code: "539", message: "Duplicidade de NF-e com diferença na chave" }],
+  };
+  const occupied = render(
+    <NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />,
+  );
+  expect(screen.queryByRole("button", { name: "Inutilizar este número" })).toBeNull();
+  expect(screen.getByText(/não pode ser inutilizado/)).toBeTruthy();
+  occupied.unmount();
+  state.queries["nfeIssuanceConsole:detail"] = rejected;
+  const open = render(
+    <NfeIssuanceDetail org={withRole("operator")} scope={scope} issuanceId="nfe-1" />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Inutilizar este número" }));
+  fill("Justificativa", "Numero rejeitado pelo autorizador");
+  state.mutate.mockResolvedValueOnce({ reused: false, voidingId: "v1" });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar inutilização" }));
+  });
+  expect(state.mutate).toHaveBeenCalledWith(
+    "nfeIssuanceConsole:voidNumbers",
+    expect.objectContaining({ target: { issuanceId: "nfe-1" } }),
+  );
+  open.unmount();
+  state.queries["nfeIssuanceConsole:detail"] = {
+    ...rejected,
+    voiding: { state: "processing", protocol: null, code: null },
+  };
+  render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
+  expect(screen.getByText(/aguardando a homologação do autorizador/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Inutilizar este número" })).toBeNull();
+  expect(screen.queryByText("Inutilizada")).toBeNull();
+});
+
+it("a faixa é de proprietário e administrador; a lista mostra protocolo e XML preservados", async () => {
+  state.queries["nfeIssuanceConsole:voidings"] = [
+    {
+      id: "v1",
+      operationId: "op-v1",
+      operationState: "succeeded",
+      series: "1",
+      first: 3,
+      last: 5,
+      state: "registered",
+      justification: "Faixa rejeitada pelo autorizador",
+      protocol: {
+        status: "102",
+        number: "135260000000009",
+        receivedAt: null,
+        reason: "Homologado",
+      },
+      duplicate: true,
+      code: null,
+      rejections: [],
+      artifacts: [
+        { id: "a1", kind: "void-request", sha256: "cd".repeat(32), size: 900, createdAt: 1 },
+      ],
+      createdAt: issuance.createdAt,
+      updatedAt: issuance.createdAt,
+    },
+  ];
+  const props = { company: company(false), scope, search: { company: "company" }, change: vi.fn() };
+  const operator = render(<NfeIssuanceWork org={withRole("operator")} {...props} />);
+  expect(screen.getByText(/Série 1 nº 3 a 5/)).toBeTruthy();
+  expect(screen.getByText(/o autorizador já tinha a faixa/)).toBeTruthy();
+  expect(screen.getByText(/Pedido de inutilização assinado/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Inutilizar uma faixa" })).toBeNull();
+  operator.unmount();
+  render(<NfeIssuanceWork org={withRole("admin")} {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Inutilizar uma faixa" }));
+  fill("Número inicial", "6");
+  fill("Número final", "8");
+  fill("Justificativa", "Faixa rejeitada pelo autorizador");
+  state.mutate.mockRejectedValueOnce(new ConvexError({ code: "NFE_VOIDING_NUMBER_NOT_VOIDABLE" }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar inutilização" }));
+  });
+  expect(state.mutate).toHaveBeenCalledWith(
+    "nfeIssuanceConsole:voidNumbers",
+    expect.objectContaining({ target: { series: "1", first: 6, last: 8 } }),
+  );
+  expect(screen.getByRole("alert").textContent).toContain("denegado");
+});
+
+it("a emissão da homologação oferece o cancelamento e diz quem registrou", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.parse("2026-12-10T11:00:00-03:00"));
+  state.queries["nfeIssuanceConsole:detail"] = { ...authorized, transport: "sefaz-homologacao" };
+  render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
+  expect(screen.getByRole("button", { name: "Cancelar esta NF-e" })).toBeTruthy();
+  expect(
+    nfeIssuanceStatus({
+      state: "cancelled",
+      operationState: "succeeded",
+      transport: "sefaz-homologacao",
+    }).note,
+  ).toContain("homologação da SEFAZ");
+});

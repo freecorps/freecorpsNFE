@@ -1,0 +1,263 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { getFunctionName } from "convex/server";
+import { Companies } from "./companies";
+import { discardDrafts } from "../lib/form-drafts";
+
+const state = vi.hoisted(() => ({
+  navigate: vi.fn(),
+  search: {} as Record<string, unknown>,
+  company: null as Record<string, unknown> | null,
+  members: [] as Array<Record<string, unknown>>,
+  list: [] as Array<Record<string, unknown>>,
+  onboarding: null as Record<string, unknown> | null,
+  release: undefined as Record<string, unknown> | undefined,
+  asked: [] as string[],
+  mutate: vi.fn(),
+}));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => state.navigate,
+  useSearch: () => state.search,
+  Link: ({
+    children,
+    search,
+    hash,
+    className,
+  }: {
+    children: React.ReactNode;
+    search?: Record<string, string>;
+    hash?: string;
+    className?: string;
+  }) => (
+    <a
+      className={className}
+      href={`#${hash ?? ""}${search?.aba ? `?aba=${search.aba}` : ""}`}
+      data-aba={search?.aba ?? ""}
+      data-company={search?.company ?? ""}
+    >
+      {children}
+    </a>
+  ),
+}));
+vi.mock("convex/react", () => ({
+  useQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
+    if (args === "skip") return undefined;
+    const name = getFunctionName(fn);
+    state.asked.push(name);
+    if (name === "issuanceFiscal:status") return state.release;
+    if (name === "companies:get") return state.company;
+    if (name === "onboarding:get") return state.onboarding;
+    if (name === "nfseProfiles:get") return null;
+    return undefined;
+  },
+  usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0]) => ({
+    results:
+      getFunctionName(fn) === "companies:members"
+        ? state.members
+        : getFunctionName(fn) === "companies:list"
+          ? state.list
+          : [],
+    status: "Exhausted",
+    loadMore: vi.fn(),
+  }),
+  useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
+    state.mutate(getFunctionName(fn), args),
+}));
+vi.mock("./registry", () => ({
+  registryLabels: { "not-consulted": "Ainda não consultada" },
+  Registry: () => <section>Consulta stub</section>,
+}));
+vi.mock("./certificates", () => ({ Certificates: () => <section>Certificado stub</section> }));
+vi.mock("../captures/captures", () => ({ Captures: () => <section>Captura stub</section> }));
+vi.mock("../issuance/nfse-profile", () => ({ NfseProfile: () => <section>Fiscal stub</section> }));
+
+type Org = Parameters<typeof Companies>[0]["org"];
+const org = (role = "owner") =>
+  ({
+    id: "org",
+    slug: "equipe",
+    role,
+    membershipId: "m1",
+    membershipVersion: 1,
+    capabilities: {
+      manageOrganization: role === "owner" || role === "admin",
+      operateDocuments: ["owner", "admin", "operator"].includes(role),
+    },
+  }) as unknown as Org;
+const declared = (manage = true) => ({
+  id: "c1",
+  name: "Oficina Sintética",
+  cnpj: "00000000000191",
+  kind: "declared",
+  version: 3,
+  accessVersion: 1,
+  registryStatus: "not-consulted",
+  fiscalAccess: "not-configured",
+  fieldSources: { name: "manual", address: "manual" },
+  address: {
+    street: "Rua A",
+    number: "1",
+    complement: "",
+    district: "Centro",
+    city: "Campinas",
+    state: "SP",
+    postalCode: "13010000",
+  },
+  capabilities: { read: true, manage, operateDocuments: manage },
+});
+const flushFrames = () => act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+const renderCompany = (role = "owner") =>
+  render(<Companies org={org(role)} contextKey="k" companyId="c1" />);
+
+beforeEach(() => {
+  state.search = {};
+  state.company = declared();
+  state.members = [];
+  state.list = [];
+  state.release = undefined;
+  state.asked = [];
+});
+afterEach(() => {
+  cleanup();
+  // Unsaved edits stay in this tab's memory across remounts; each test starts without them.
+  discardDrafts();
+  vi.resetAllMocks();
+});
+
+describe("abas da empresa", () => {
+  it("a emissão real vem da liberação da empresa (ADR 0013)", () => {
+    const line = () =>
+      screen.getByText("Emissão real").nextElementSibling?.textContent?.replace(/\s+/g, " ");
+    state.release = { available: true, state: "none" };
+    const view = renderCompany();
+    expect(line()).toBe("Não ativadaAtive em Emissão NFS-e, no ambiente Produção.");
+    for (const [release, text] of [
+      [
+        { available: false, state: "none" },
+        "Não ativadaEmissão e consultas usam somente o sandbox.",
+      ],
+      [{ available: false, state: "cut" }, "SuspensaNovos pedidos de produção são recusados."],
+    ] as const) {
+      state.release = release;
+      view.rerender(<Companies org={org("owner")} contextKey="k" companyId="c1" />);
+      expect(line()).toBe(text);
+    }
+  });
+});
+
+describe("rascunho do cadastro (#31)", () => {
+  const nameField = () => screen.getByLabelText<HTMLInputElement>("Nome da empresa");
+  const saveButton = () =>
+    screen.getByRole<HTMLButtonElement>("button", { name: "Salvar alterações" });
+  function editName(value: string) {
+    fireEvent.click(screen.getByRole("button", { name: "Editar cadastro" }));
+    fireEvent.change(nameField(), { target: { value } });
+  }
+  /** Another session saved a new version: the subscription hands it over with a new render. */
+  function serverSaves(view: ReturnType<typeof renderCompany>, name: string) {
+    state.company = { ...declared(), version: 4, name };
+    view.rerender(<Companies org={org()} contextKey="k" companyId="c1" />);
+  }
+
+  it("com alterações locais, a versão nova vira conflito: salvar fica bloqueado e dá para comparar", async () => {
+    const view = renderCompany();
+    editName("Oficina Minha");
+    serverSaves(view, "Oficina Deles");
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain(
+      "Outra sessão salvou o cadastro desta empresa enquanto você editava",
+    );
+    expect(alert.textContent).toContain("Nada foi sobrescrito.");
+    // Mine stays on screen; saving waits for a decision.
+    expect(nameField().value).toBe("Oficina Minha");
+    expect(saveButton().disabled).toBe(true);
+    await act(async () => {
+      fireEvent.submit(saveButton().closest("form")!);
+    });
+    expect(state.mutate).not.toHaveBeenCalled();
+    expect(within(alert).getByText("Comparar as versões (1 campo diferente)")).toBeTruthy();
+    const row = within(alert).getByRole("row", { name: /Nome da empresa/ });
+    expect(row.textContent).toContain("Oficina Deles");
+    expect(row.textContent).toContain("Oficina Minha");
+  });
+
+  describe("salvamento em andamento quando a conexão cai", () => {
+    /** The save the person sent, answered by the test; the server keeps CEP without hyphen. */
+    function sendThenDrop() {
+      let answer: { resolve: () => void; reject: (error: unknown) => void } | undefined;
+      state.mutate.mockImplementation(
+        () =>
+          new Promise<null>((resolve, reject) => {
+            answer = { resolve: () => resolve(null), reject };
+          }),
+      );
+      const first = renderCompany();
+      editName("Oficina Renovada");
+      fireEvent.change(screen.getByLabelText("CEP"), { target: { value: "13010-999" } });
+      fireEvent.submit(saveButton().closest("form")!);
+      first.unmount();
+      return answer!;
+    }
+    const committed = () => {
+      state.company = {
+        ...declared(),
+        version: 4,
+        name: "Oficina Renovada",
+        address: { ...declared().address, postalCode: "13010999" },
+      };
+    };
+
+    it("de volta antes da resposta, espera por ela e segue a própria versão, sem conflito", async () => {
+      const answer = sendThenDrop();
+      committed();
+      renderCompany();
+      // Recovered, but nothing to edit or save until the answer arrives.
+      expect(nameField().disabled).toBe(true);
+      expect(saveButton().disabled).toBe(true);
+      expect(screen.queryByRole("alert")).toBeNull();
+      await act(async () => answer.resolve());
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryByText("Recuperamos as alterações que você ainda não salvou")).toBeNull();
+      expect(screen.getByLabelText<HTMLInputElement>("CEP").value).toBe("13010999");
+      expect(saveButton().disabled).toBe(false);
+      cleanup();
+      renderCompany();
+      expect(screen.queryByLabelText("Nome da empresa")).toBeNull();
+    });
+  });
+});
+
+describe("acesso à empresa", () => {
+  const member = {
+    membershipId: "m1",
+    membershipVersion: 1,
+    grantVersion: 2,
+    name: "Operadora Sintética",
+    email: "op@development.invalid",
+    role: "operator",
+    inherited: false,
+    granted: true,
+  };
+
+  it("confirmar revoga com as versões esperadas e anuncia o resultado", async () => {
+    state.search = { aba: "acesso" };
+    state.members = [member];
+    state.mutate.mockResolvedValue(null);
+    renderCompany();
+    fireEvent.click(screen.getByRole("button", { name: "Revogar acesso" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirmar revogação" }));
+    });
+    await flushFrames();
+    expect(state.mutate).toHaveBeenCalledWith("companies:setGrant", {
+      organizationId: "org",
+      companyId: "c1",
+      membershipId: "m1",
+      allowed: false,
+      expectedMembershipVersion: 1,
+      expectedGrantVersion: 2,
+    });
+    expect(screen.getByRole("status").textContent).toBe("Acesso revogado.");
+  });
+});

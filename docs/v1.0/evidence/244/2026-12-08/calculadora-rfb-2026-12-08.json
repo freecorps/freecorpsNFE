@@ -1,0 +1,51 @@
+{
+  "source": "https://piloto-cbs.tributos.gov.br/servico/calculadora-consumo/api/calculadora",
+  "consultedAt": "2026-12-08",
+  "version": { "versaoApp": "1.7.3-a286b4b3", "versaoDb": "V0074", "dataVersaoDb": "2026-11-26" },
+  "factDate": "2027-01-04",
+  "nbs": "111032200",
+  "cTribNac": "010501",
+  "indicadorOperacao": [
+    {
+      "cIndOp": "100501",
+      "tipoOperacao": "Demais bens, em operações onerosas",
+      "localFornecimento": "Local do domicílio principal do adquirente residente ou domiciliado no País",
+      "localIncidencia": "Endereço do Tomador/Adquirente",
+      "prestacaoServicoOnerosa": true,
+      "adquirenteExterior": false
+    }
+  ],
+  "situacoesClassificacoes": [{ "CST": "000", "cClassTrib": "000001" }],
+  "classificacoesNfse": {
+    "000001": { "validoParaSiglaDfeInformado": true, "exigeGrupoIbsCbs": true },
+    "410004": {
+      "descricao": "Exportações de bens e serviços",
+      "CST": "410",
+      "validoParaSiglaDfeInformado": true,
+      "exigeGrupoIbsCbs": false
+    },
+    "410027": {
+      "descricao": "Exportação de serviço ou de bem imaterial",
+      "CST": "410",
+      "validoParaSiglaDfeInformado": true,
+      "exigeGrupoIbsCbs": false
+    }
+  },
+  "validacaoIndicadorOperacao": {
+    "note": "POST /nfse/indicador-operacao/validate com nbs 111032200, cTribNac 010501 e fato gerador 2027-01-04; o WAF passou a recusar as chamadas depois destas.",
+    "valido": {
+      "100501/410004": false,
+      "100501/410027": false,
+      "100501/000001": false,
+      "100502/410004": false,
+      "100502/410027": false,
+      "100502/000001": false,
+      "100301/410004": false,
+      "100301/410027": false,
+      "100301/000001": false,
+      "100302/410004": false,
+      "100302/410027": false,
+      "100302/000001": false
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "label": "r6-antes",
+  "measuredAt": "2026-12-11T12:06:41.328Z",
+  "results": [
+    {
+      "route": "documentEvents",
+      "content": "inline",
+      "samples": 40,
+      "medianMs": 112.6,
+      "p90Ms": 119.4,
+      "minMs": 102.3,
+      "maxMs": 128.8
+    },
+    {
+      "route": "getDocument",
+      "content": "blob",
+      "samples": 40,
+      "medianMs": 124.4,
+      "p90Ms": 142.6,
+      "minMs": 111.1,
+      "maxMs": 226.5
+    },
+    {
+      "route": "getImport",
+      "content": "blob",
+      "samples": 40,
+      "medianMs": 122,
+      "p90Ms": 130.3,
+      "minMs": 107.4,
+      "maxMs": 149.2
+    }
+  ]
+}

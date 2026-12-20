@@ -1,0 +1,38 @@
+name: Stale needs-more-info
+
+# Closes an open issue that has waited 14 days with the needs-more-info label and no comment from
+# its author since the label went on, with a comment that says how to come back
+# (scripts/triage/stale-needs-more-info.mjs). Runs on main's code, has no secret and only touches
+# issues through the API.
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stale-needs-more-info
+  cancel-in-progress: false
+
+jobs:
+  close:
+    name: Close stale needs-more-info issues
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/lib/github-api.mjs
+            scripts/triage/stale-needs-more-info.mjs
+          sparse-checkout-cone-mode: false
+      - name: Close the issues that waited past the deadline
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/triage/stale-needs-more-info.mjs

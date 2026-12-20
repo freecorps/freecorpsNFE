@@ -1,0 +1,276 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
+import { accessKeyDigit } from "../../../../packages/fiscal-core/src/accessKey";
+import { Captures } from "./captures";
+import { recoveryStatus } from "./key-recovery";
+
+// Relógio fixo, longe de virada de dia (freecorps/no-wall-clock-in-tests).
+vi.setSystemTime(new Date("2026-06-15T15:00:00Z"));
+afterAll(() => vi.useRealTimers());
+
+// Recuperação de uma NF-e pela chave na aba Captura (#549).
+
+const state = vi.hoisted(() => ({
+  queries: {} as Record<string, unknown>,
+  mutate: vi.fn(),
+  choose: vi.fn(),
+}));
+vi.mock("../lib/product-environment", () => ({
+  useProductEnvironment: () => ({
+    environment: "sandbox",
+    offered: ["sandbox", "production"],
+    choose: state.choose,
+  }),
+}));
+vi.mock("@tanstack/react-router", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-router")>()),
+  Link: (props: {
+    to: string;
+    params: Record<string, string>;
+    search?: Record<string, string>;
+    children: React.ReactNode;
+  }) => (
+    <a
+      href={`${Object.entries(props.params).reduce(
+        (to, [key, value]) => to.replace(`$${key}`, value),
+        props.to,
+      )}${props.search ? `?${new URLSearchParams(props.search)}` : ""}`}
+    >
+      {props.children}
+    </a>
+  ),
+}));
+vi.mock("convex/react", () => ({
+  useQuery: (fn: Parameters<typeof getFunctionName>[0], args?: unknown) => {
+    if (args === "skip") return undefined;
+    const name = getFunctionName(fn);
+    const environment = (args as { environment?: string } | undefined)?.environment;
+    const value = state.queries[environment ? `${name}:${environment}` : name];
+    // A read the server refused, as `useQuery` throws it.
+    if (value instanceof Error) throw value;
+    return value;
+  },
+  useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
+    state.mutate(getFunctionName(fn), args),
+}));
+afterEach(() => {
+  cleanup();
+  state.queries = {};
+  state.mutate.mockReset();
+  state.choose.mockReset();
+  vi.restoreAllMocks();
+});
+
+const operator = {
+  id: "org",
+  slug: "equipe",
+  name: "Equipe",
+  role: "operator",
+  capabilities: { operateDocuments: true, manageOrganization: false },
+} as unknown as Parameters<typeof Captures>[0]["org"];
+const viewer = {
+  ...operator,
+  role: "viewer",
+  capabilities: { operateDocuments: false, manageOrganization: false },
+} as typeof operator;
+
+/** A fictitious NF-e key with a valid digit: SP, 06/2026, CNPJ 11.222.333/0001-81, model 55. */
+const base = "3526061122233300018155001000000123112345678";
+const KEY = `${base}${accessKeyDigit(base)}`;
+/** The same key as printed on a DANFE, in groups, with a dot copied along. */
+const PRINTED = `${KEY.replace(/(.{4})(?=.)/g, "$1 ")}.`;
+
+const stream = (overrides: Record<string, unknown> = {}) => ({
+  id: "stream",
+  organizationId: "org",
+  companyId: "company",
+  projectId: "console",
+  environment: "sandbox",
+  state: "active",
+  version: 5,
+  checkpoint: "000000000000002",
+  sourceCursor: null,
+  nextAllowedAt: Date.now() - 1,
+  lastAttemptAt: Date.now() - 3600_000,
+  lastSuccessAt: Date.now() - 3600_000,
+  code: null,
+  received: 2,
+  operationId: null,
+  operationState: "succeeded",
+  certificateState: "active",
+  certificateExpiresAt: Date.now() + 30 * 86_400_000,
+  origin: { kind: "console", integration: null },
+  sourceMaxNsu: null,
+  gap: { lost: null, recovering: null, accepted: [] },
+  ...overrides,
+});
+const operation = (overrides: Record<string, unknown> = {}) => ({
+  id: "op1",
+  state: "queued",
+  generation: 0,
+  attempts: 0,
+  nextAttemptAt: null,
+  code: null,
+  result: null,
+  uncertain: false,
+  ...overrides,
+});
+const finished = (result: Record<string, unknown>) =>
+  operation({
+    state: "succeeded",
+    result: JSON.stringify({
+      accessKey: KEY,
+      status: "138",
+      envelopes: 1,
+      reused: 0,
+      documentId: null,
+      ...result,
+    }),
+  });
+function page({
+  org = operator,
+  capture = stream(),
+  recovery,
+  onRecovery,
+}: {
+  org?: typeof operator;
+  capture?: unknown;
+  recovery?: string;
+  onRecovery?: (value: string | null) => void;
+} = {}) {
+  state.queries["captures:get:sandbox"] = capture;
+  state.queries["captures:history:sandbox"] = [];
+  state.queries["captureRelease:status"] = {
+    available: false,
+    state: "none",
+    blocked: false,
+    minIntervalHours: 1,
+    updatedAt: null,
+    canManage: false,
+    requirements: { declared: true, certificate: true },
+    terms: "captura-fiscal-2026-10-22",
+    acceptedTerms: null,
+  };
+  return render(
+    <Captures
+      org={org}
+      companyId={"company" as never}
+      {...(onRecovery ? { recovery, onRecovery } : {})}
+    />,
+  );
+}
+const group = () => screen.getByRole("group", { name: "Recuperar NF-e pela chave" });
+const field = () => within(group()).getByLabelText("Chave de acesso da NF-e");
+async function ask(value: string) {
+  fireEvent.change(field(), { target: { value } });
+  const before = state.mutate.mock.results.length;
+  await act(async () => {
+    fireEvent.click(within(group()).getByRole("button", { name: "Recuperar NF-e" }));
+    // The request's own answer, settled inside `act`: the screen's handling of it is flushed
+    // here, whether the server accepted or refused it.
+    const sent = state.mutate.mock.results[before];
+    if (sent) await Promise.resolve(sent.value).catch(() => undefined);
+  });
+}
+
+describe("a chave", () => {
+  it("colada com espaços e pontuação sai normalizada, com a empresa e o ambiente", async () => {
+    state.mutate.mockResolvedValue({ operationId: "op1", reused: false });
+    page();
+    await ask(PRINTED);
+    expect(state.mutate).toHaveBeenCalledWith("captures:recoverKey", {
+      organizationId: "org",
+      companyId: "company",
+      environment: "sandbox",
+      accessKey: KEY,
+      key: expect.any(String),
+    });
+  });
+
+  it("um pedido sem resposta repete a mesma idempotência; depois do aceite, outra", async () => {
+    state.mutate.mockRejectedValueOnce(new Error("conexão caiu"));
+    page();
+    await ask(KEY);
+    expect(group().textContent).toContain("a mesma chave reaproveita o pedido");
+    state.mutate.mockResolvedValue({ operationId: "op1", reused: true });
+    await ask(PRINTED);
+    const [first, second] = state.mutate.mock.calls.map(
+      ([, args]) => (args as { key: string }).key,
+    );
+    expect(second).toBe(first);
+    await ask(KEY);
+    expect((state.mutate.mock.calls[2]![1] as { key: string }).key).not.toBe(first);
+  });
+});
+
+describe("o estado persistido", () => {
+  it("depois do aceite, acompanha a operação e a guarda no endereço", async () => {
+    const onRecovery = vi.fn();
+    state.mutate.mockResolvedValue({ operationId: "op1", reused: false });
+    page({ onRecovery });
+    expect(group().textContent).toContain("Nenhuma recuperação em acompanhamento.");
+    await ask(KEY);
+    expect(onRecovery).toHaveBeenCalledWith("sandbox:op1");
+    // The button waited disabled: the focus goes back to the field, now empty.
+    expect(document.activeElement).toBe(field());
+    expect((field() as HTMLInputElement).value).toBe("");
+  });
+
+  it("Leitura acompanha pelo endereço, sem o campo; Fechar leva o foco à situação", () => {
+    const onRecovery = vi.fn();
+    state.queries["operations:get"] = finished({ outcome: "document" });
+    page({ org: viewer, recovery: "sandbox:op1", onRecovery });
+    expect(within(group()).queryByLabelText("Chave de acesso da NF-e")).toBeNull();
+    expect(within(group()).getByText("Documento recebido")).toBeTruthy();
+    fireEvent.click(within(group()).getByRole("button", { name: "Fechar" }));
+    expect(onRecovery).toHaveBeenCalledWith(null);
+    expect(document.activeElement?.classList.contains("capture-situation__line")).toBe(true);
+  });
+
+  it("uma recuperação que o servidor não mostra vira aviso, sem derrubar a aba", () => {
+    const onRecovery = vi.fn();
+    state.queries["operations:get"] = new ConvexError({ code: "NOT_FOUND" });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    page({ recovery: "sandbox:op1", onRecovery });
+    expect(group().textContent).toContain("Não foi possível ler esta recuperação");
+    expect(screen.getByText("Agenda")).toBeTruthy();
+    fireEvent.click(within(group()).getByRole("button", { name: "Fechar" }));
+    expect(onRecovery).toHaveBeenCalledWith(null);
+  });
+});
+
+describe("estados", () => {
+  const now = Date.now();
+  const status = (op: ReturnType<typeof operation>, production = true) =>
+    recoveryStatus(op as never, production, now);
+
+  it("cada desfecho com o seu texto e, quando há documento, o caminho até ele", () => {
+    expect(status(finished({ outcome: "document" }))).toMatchObject({
+      label: "Documento recebido",
+      link: { key: KEY },
+      accessKey: KEY,
+    });
+    const summary = status(finished({ outcome: "summary" }));
+    expect(summary.label).toBe("Só o resumo");
+    expect(summary.text).toContain("depende da Ciência da Operação da empresa");
+    expect(summary.link).toMatchObject({ key: KEY });
+    // Only events: the note itself may not be in Documentos, so no link to an empty list.
+    expect(status(finished({ outcome: "events" })).link).toBeUndefined();
+    expect(status(finished({ outcome: "already_captured", documentId: "doc-9" }))).toMatchObject({
+      label: "Já estava guardada",
+      link: { document: "doc-9" },
+    });
+    const none = status(finished({ outcome: "not_found", status: "137" }));
+    expect(none.label).toBe("Sem vínculo ou indisponível");
+    expect(none.link).toBeUndefined();
+    expect(status(finished({ outcome: "blocked", status: "656" })).label).toBe(
+      "Bloqueada pela Receita (656)",
+    );
+    expect(status(finished({ outcome: "unavailable", status: "593" })).text).toContain(
+      "(código 593)",
+    );
+  });
+});

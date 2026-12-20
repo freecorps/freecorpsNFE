@@ -1,0 +1,470 @@
+{
+  "manifest": {
+    "dataset": "cst-ibs-cbs",
+    "version": "synthetic-v1",
+    "source": "Corpus sintético Freecorps",
+    "sourceUrl": "https://example.invalid/references",
+    "sourceVersion": "synthetic-v1",
+    "retrievedAt": "2026-09-22T00:00:00Z",
+    "asOf": "2026-09-22",
+    "coverage": "intervals",
+    "sourceSha256": "5ea2a1d0c1b0c6a2b1f3d2e4c5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e",
+    "contentSha256": "efb564690a960bfa7b1e7aec3f7efc910de2ed3346c9e60c6e07202ad294fa00",
+    "count": 25,
+    "termsUrl": "https://example.invalid/synthetic-terms",
+    "redistribution": "synthetic",
+    "terms": "Dados inventados para testes, sem correspondência fiscal. Reprodução permitida para os testes do projeto."
+  },
+  "entries": [
+    {
+      "code": "900",
+      "description": "Árvore de teste 00",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": "2025-12-31",
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 1,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "901",
+      "description": "Árvore de teste 01",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 0,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 1,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "902",
+      "description": "Árvore de teste 02",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 1,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 1
+      }
+    },
+    {
+      "code": "903",
+      "description": "Árvore de teste 03",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 0,
+        "ind_gIBSCBSMono": 1,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "904",
+      "description": "Árvore de teste 04",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 1,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "905",
+      "description": "Árvore de teste 05",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 0,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "906",
+      "description": "Árvore de teste 06",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 1,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "907",
+      "description": "Árvore de teste 07",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 0,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "908",
+      "description": "Árvore de teste 08",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 1,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "909",
+      "description": "Árvore de teste 09",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 0,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "910",
+      "description": "Árvore de teste 10",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 1,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "911",
+      "description": "Árvore de teste 11",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 0,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "912",
+      "description": "Árvore de teste 12",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 1,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "913",
+      "description": "Árvore de teste 13",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 0,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "914",
+      "description": "Árvore de teste 14",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 1,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "915",
+      "description": "Árvore de teste 15",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 0,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "916",
+      "description": "Árvore de teste 16",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 1,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "917",
+      "description": "Árvore de teste 17",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 0,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "918",
+      "description": "Árvore de teste 18",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 1,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "919",
+      "description": "Árvore de teste 19",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 0,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "920",
+      "description": "Árvore de teste 20",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 1,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "921",
+      "description": "Árvore de teste 21",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 0,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "922",
+      "description": "Árvore de teste 22",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 1,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "923",
+      "description": "Árvore de teste 23",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 0,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    },
+    {
+      "code": "924",
+      "description": "Árvore de teste 24",
+      "state": null,
+      "validFrom": "2025-01-01",
+      "validTo": null,
+      "details": {
+        "kind": "cst-ibs-cbs",
+        "ind_gIBSCBS": 1,
+        "ind_gIBSCBSMono": 0,
+        "ind_gRed": 0,
+        "ind_gDif": 0,
+        "ind_gTransfCred": 0,
+        "ind_gCredPresIBSZFM": 0,
+        "ind_gAjusteCompet": 0,
+        "ind_RedutorBC": 0
+      }
+    }
+  ]
+}

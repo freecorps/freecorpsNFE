@@ -1,0 +1,42 @@
+/* Geist and Geist Mono for the landing, the guides and the panel, one declaration for the three
+   (#574): the panel imports this file, the landing's stylesheet starts with it (site-plugin.ts)
+   and the guides import it (apps/docs/app/app.css). The files live in public/fonts/ beside their
+   licenses; the build swaps each address for its hashed copy under /assets/ (site-assets.ts),
+   so a visitor downloads each weight once for the whole site and keeps it. The browser only
+   asks for the weights a page uses. */
+
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/fonts/geist-latin-400-normal.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/fonts/geist-latin-500-normal.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(/fonts/geist-latin-600-normal.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/fonts/geist-mono-latin-400-normal.woff2) format("woff2");
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/fonts/geist-mono-latin-500-normal.woff2) format("woff2");
+}

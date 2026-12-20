@@ -1,0 +1,132 @@
+export { NfseError } from "./errors.js";
+export { buildDps } from "./build.js";
+export {
+  NFSE_SCHEMA_PACKAGE,
+  validateDpsXml,
+  validatePedRegEventoXml,
+  type SchemaIssue,
+  type SchemaResult,
+} from "./schema.js";
+export {
+  BACEN_CURRENCY,
+  COM_EXT_DEFAULTS,
+  DPS_LAYOUTS,
+  DPS_LAYOUT_DEFAULT,
+  DPS_VERSAO,
+  NFSE_NS,
+  VER_APLIC_MAX,
+  buildDpsId,
+  competencia,
+  dhBrasilia,
+  hojeBrasilia,
+  isTomaExterior,
+  type BuiltXml,
+  type ComExt,
+  type DpsInput,
+  type DpsLayout,
+  type DpsToma,
+  type TomaExterior,
+  type TomaNacional,
+} from "./dps.js";
+export { PIS_COFINS_CST, PIS_COFINS_RETENTION, PIS_COFINS_UNWITHHELD } from "./pisCofins.js";
+export {
+  EVENTO_CANCELAMENTO,
+  EVENTOS_QUE_CANCELAM,
+  PED_REG_EVENTO_VERSAO,
+  buildCancelEvent,
+  type CancelEventInput,
+} from "./events.js";
+export {
+  signDps,
+  signEvent,
+  verifySignature,
+  type SignaturePolicy,
+  type SignerKeys,
+} from "./signer.js";
+export {
+  MAX_XML_BYTES,
+  gunzipB64,
+  gzipB64,
+  type NfseHttpRequest,
+  type NfseHttpResponse,
+  type NfseTransport,
+} from "./transport.js";
+export {
+  PTAX_RATE_SCALE,
+  convertToBrl,
+  fetchPtax,
+  fetchPtaxSale,
+  parsePtaxBulletins,
+  previousDay,
+  ptaxDateParam,
+  ptaxQuoteUrl,
+  ptaxForReference,
+  ptaxSaleForIssue,
+  type PtaxQuote,
+  type PtaxRounding,
+  type PtaxSide,
+} from "./ptax.js";
+export {
+  IBSCBS_RULES,
+  ibsCbsRequirement,
+  type IbsCbsInput,
+  type IbsCbsRequirement,
+  type IbsCbsRule,
+} from "./ibsCbs.js";
+export {
+  ROUTE_RULES,
+  normalizeSubitem,
+  resolveRoute,
+  subitemFromCTribNac,
+  type RouteInput,
+  type RouteResult,
+  type RouteRule,
+  type TaxRegime,
+  type UnsupportedEmitter,
+} from "./route.js";
+export {
+  CAMPINAS_HOSTS,
+  NFSE_TARGET_IDS,
+  SEFIN_HOSTS,
+  dpsUrl,
+  eventsUrl,
+  isNfseTargetId,
+  nfseUrl,
+  resolveEndpoint,
+  submitUrl,
+  type NfseEndpoint,
+  type NfseEnvironment,
+  type NfseTarget,
+  type NfseTargetId,
+} from "./targets.js";
+export {
+  EMPTY_QUEUE_CODES,
+  distributionPath,
+  dpsIdOf,
+  readDistribution,
+  rolesOf,
+  type DistributedDocument,
+  type DistributionOutcome,
+} from "./distribution.js";
+export {
+  extractRejections,
+  nacional,
+  type CancelInput,
+  type CancelOutcome,
+  type ConsultOutcome,
+  type ConsultUncertainCode,
+  type IssueInput,
+  type IssueOutcome,
+  type NfseConsultOutcome,
+  type NfseEventSummary,
+  type NfseEventsOutcome,
+  type NfseContext,
+  type NfseProvider,
+  type NfseQueryContext,
+  type Rejection,
+  type ResponseDiagnostic,
+  type SignedCancelEvent,
+  type SignedDps,
+  type TransientCode,
+  type UncertainCode,
+} from "./nacional.js";

@@ -1,0 +1,185 @@
+---
+title: SDK TypeScript
+description: Cliente ESM com tipos gerados do contrato, retentativas seguras e o verificador de webhooks. Licença MIT. Publicado no npm.
+contract: true
+---
+
+## Instalar [#instalar]
+
+```bash title="npm"
+npm install @freecorps/freecorpsnfe-sdk
+```
+
+O pacote é ESM, com tipos TypeScript e Zod como única dependência, e declara Node 22 ou mais recente; os testes rodam em Node 22 e 24. O verificador de webhooks em `@freecorps/freecorpsnfe-sdk/webhooks` usa só Web Crypto e pode ser importado sozinho.
+
+## Criar o cliente [#cliente]
+
+```ts title="Cliente"
+import { FreecorpsClient } from "@freecorps/freecorpsnfe-sdk";
+
+const client = new FreecorpsClient({
+  baseUrl: "https://api.nfe.freecorps.com.br",
+  apiKey: process.env.FREECORPS_API_KEY!,
+  environment: "sandbox",
+});
+```
+
+O cliente não lê variáveis de ambiente por conta própria: credenciais, ambiente e rede ficam com você. `baseUrl` é a origem da API, sem `/v1`.
+
+## Chamar uma operação [#chamar]
+
+<Callout title="Métodos por recurso desde a 0.2.0">
+  Os métodos por recurso descritos abaixo chegaram na 0.2.0, publicada no npm. A 0.1.0 chama cada
+  operação só por `call`, a forma de baixo nível mostrada no fim desta seção, e nela os downloads
+  ficam no próprio cliente: `client.downloadOriginal`, `client.downloadDanfe` e
+  `client.downloadIssuanceArtifact`.
+</Callout>
+
+Cada recurso da API é uma propriedade do cliente, com um método por operação. Os parâmetros de path vêm primeiro, na ordem da rota, e os campos de query e de body vêm juntos num objeto só:
+
+```ts title="Consultar um documento"
+const { data } = await client.documents.get(documentId, { companyId });
+```
+
+Escritas idempotentes recebem a chave nas opções, depois dos campos:
+
+```ts title="Reservar uma importação"
+await client.imports.reserve({ companyId, files }, { idempotencyKey: "pedido-42" });
+```
+
+A coluna <Ui>Método do SDK</Ui> da [tabela de operações](/docs/contrato#operacoes) dá o método de cada rota. A regra é mecânica: o recurso é o primeiro segmento do path, agrupado pelo substantivo inicial (`/v1/webhook-endpoints` e `/v1/webhook-deliveries` são `client.webhooks`), e o método é o `operationId` sem o nome do recurso: `listCompanies` é `client.companies.list`, e `rotateWebhookSecret` é `client.webhooks.rotateSecret`. Quando o `operationId` não traz o nome do recurso, o método fica com ele inteiro: `controlCapture` é `client.connections.controlCapture`, e `listNcm`, `client.references.listNcm`. O envio de bytes é `client.upload`, e o download das partes de uma exportação é `client.downloadExport` ([fluxos prontos](#fluxos)). Uma operação sem campos não recebe o objeto: `client.imports.confirm(importId, fileId)`.
+
+Os métodos chamam `call`, a forma de baixo nível, que recebe o `operationId` e `path`, `query` e `body` separados, com a mesma validação, as mesmas retentativas e o mesmo prazo:
+
+```ts title="A mesma consulta por call"
+const { data } = await client.call("getDocument", {
+  path: { documentId },
+  query: { companyId },
+  body: {},
+});
+```
+
+O cliente também tem `upload`, para enviar os bytes de uma importação. Os downloads binários ficam nos recursos: `client.documents.downloadOriginal`, para o XML original, `client.documents.downloadDanfe`, para o PDF do DANFE de uma NF-e, e `client.issuances.downloadArtifact`, para o XML e o DANFSe de uma emissão.
+
+## Fluxos prontos [#fluxos]
+
+<Callout title="A partir da 0.4.0, ainda não publicada">
+  Estes quatro métodos chegam na 0.4.0. Com a 0.3.0, faça o mesmo chamada a chamada, como no
+  `quickstart.ts` dos [exemplos](#exemplos).
+</Callout>
+
+Quatro tarefas que quase todo sistema repete têm um método no cliente. Cada passo é uma chamada comum, com a mesma validação, as mesmas retentativas e o mesmo prazo.
+
+```ts title="Todas as páginas de uma lista"
+for await (const document of client.paginate("listDocuments", {
+  path: {},
+  query: { companyId, limit: 50 },
+  body: {},
+})) {
+  console.log(document.id);
+}
+```
+
+`client.paginate` recebe o nome da operação e a entrada de `call`, segue o `nextCursor` até `null` e entrega um item por vez. Funciona em toda lista com cursor, nos três formatos de página do [contrato](/docs/contrato#paginacao): a lista de cada operação e o lugar do cursor vêm do próprio contrato, gerados com o SDK. Um 429 espera o `Retry-After` e repete a página. Um erro numa página do meio interrompe a iteração depois dos itens já entregues, e `error.cursor` diz onde retomar: passe-o em `query.cursor`. Cada página conta no limite de 60 chamadas por minuto da chave; em listas longas, use `limit` alto e filtros.
+
+```ts title="Esperar uma operação"
+const operation = await client.waitForOperation(operationId);
+if (operation.state !== "succeeded") throw new Error(`${operation.state}: ${operation.code}`);
+```
+
+`client.waitForOperation` consulta a operação até ela parar: `succeeded`, `failed` ou `paused`, que espera uma ação. A primeira consulta é imediata; depois o intervalo começa em 1 segundo e dobra até 10 segundos (`intervalMs`, no mínimo 1.000, e `maxIntervalMs`). A chave aceita 60 chamadas REST por minuto, somadas todas as que ela faz, e a espera fica bem abaixo disso. Um 429 espera o `Retry-After`; um 503 ou uma falha de rede tenta de novo no intervalo seguinte. Passados `timeoutMs` (5 minutos por padrão), inclusive no meio de uma consulta, a espera falha com `WAIT_TIMEOUT`, e a operação continua no servidor. `signal` cancela a espera com `ABORTED`.
+
+```ts title="Importar XML numa chamada"
+const { batch, operations } = await client.importXml(
+  { companyId, files: [{ name: "nota.xml", bytes }] },
+  { idempotencyKey: "pedido-42" },
+);
+const documentId = batch.files[0]?.documentId;
+```
+
+`client.importXml` calcula tamanho e SHA-256, reserva com a `idempotencyKey`, pede o ticket e envia os bytes de cada arquivo, confirma e espera a operação de cada um (`wait: false` devolve logo depois da confirmação; um objeto em `wait` ajusta a espera). Se a chamada cair no meio, repita com a mesma chave e os mesmos arquivos: a reserva é a mesma, e o método parte do estado guardado. Um arquivo já enviado não é enviado de novo, e uma confirmação perdida é lida na importação antes de ser repetida, o que nunca cria outra operação. Use uma chave nova só para outra importação.
+
+```ts title="Baixar uma exportação"
+for await (const { part, bytes } of client.downloadExport(exportId)) {
+  await writeFile(`exportacao-${part.sequence}.jsonl.gz`, bytes);
+}
+```
+
+`client.downloadExport` baixa as partes de uma [exportação](/docs/contrato#operacoes) pronta, uma por vez e na sequência: pede o ticket de cada parte logo antes do download e confere tamanho e SHA-256 de cada parte e que o manifesto traz todas elas. Antes de a exportação terminar, falha com `EXPORT_NOT_READY`; depois de falhar, ser revogada ou vencer, com `EXPORT_UNAVAILABLE`.
+
+## Erros, timeout e retentativas [#erros]
+
+Falhas da API viram `FreecorpsError`, com `status`, `code`, `requestId` e `retryable`, a mensagem da API em `detail` (repetida em `message`) e, quando a API diz qual verificação recusou o pedido, a causa em `reason`, com o campo em `field` ([causas](/docs/contrato#erros)). Erros de validação da emissão trazem também `field` e, quando falta algo no perfil, `missing`. `nextAllowedAt` traz, em epoch ms, o instante a partir do qual a chamada recusada pode ser feita de novo, quando a API informa; nos outros casos, é `null`. Desde a 0.4.0, `retryAfterMs` traz em milissegundos o `Retry-After` da resposta, como o de um `RATE_LIMITED`, ou `null`.
+
+`retryable` indica se o SDK pode repetir a chamada sozinho com segurança, e não copia o campo da resposta. Por isso, `SOURCE_COOLDOWN` (409), recebido ao retomar uma [captura NF-e](/docs/captura-nfe#codigos) bloqueada pela Receita antes da hora, chega com `retryable` falso, embora a API mande `retryable: true`. Nesse caso, espere até `nextAllowedAt` e repita a retomada.
+
+`ORGANIZATION_ARCHIVED` (409) indica a organização em arquivo econômico: dados fiscais e novas operações ficam indisponíveis até a reativação, e repetir não adianta. Nesse estado continuam as consultas de empresas, de capacidades e de destinos de webhook, o desligamento de um destino e a rotação do seu segredo.
+
+Depois da reativação, os documentos, importações, operações e emissões voltam com IDs novos. O ID que você guardou antes continua valendo nas chamadas, e a resposta traz o `id` novo e, em `originalId`, o primeiro ID do recurso. Deduplique por `originalId ?? id`. Um recurso nunca arquivado não tem `originalId`.
+
+```ts title="Tratar erros"
+import { FreecorpsError } from "@freecorps/freecorpsnfe-sdk";
+
+try {
+  await client.documents.get(documentId, { companyId });
+} catch (error) {
+  if (error instanceof FreecorpsError && error.code === "NOT_FOUND") return null;
+  throw error;
+}
+```
+
+O timeout padrão é de 30 segundos para o conjunto de tentativas (`timeoutMs`, inteiro de 1 a 2.147.483.647 ms). Leituras e escritas idempotentes são repetidas até duas vezes por padrão (`maxRetries`, inteiro de 0 a 5), respeitando `Retry-After` e o `signal` de cancelamento; um valor fora dessas faixas é recusado ao criar o cliente. Escritas sem idempotência, envios de arquivo e downloads binários fazem uma tentativa só. Escritas idempotentes exigem `idempotencyKey` nas opções.
+
+Além dos códigos da API, o SDK cria os seus, com `status` 0 quando nenhuma resposta chegou:
+
+| Código                  | Quando                                                                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `TIMEOUT`               | O prazo de `timeoutMs` acabou antes de uma resposta.                                                                                      |
+| `ABORTED`               | O `signal` que você passou foi cancelado.                                                                                                 |
+| `NETWORK_ERROR`         | A conexão falhou. Numa escrita, o pedido pode ter chegado: consulte o recurso antes de repetir.                                           |
+| `INVALID_RESPONSE`      | A resposta não segue o schema do contrato que o SDK embute, mesmo com HTTP 200; `detail` diz o campo. Veja [Versão do contrato](#versao). |
+| `UPLOAD_ORIGIN_INVALID` | A `url` do ticket de envio não é `/v1/import-upload` na origem de `baseUrl`. O SDK não envia os bytes.                                    |
+| `WAIT_TIMEOUT`          | `waitForOperation` ou `importXml` esgotou o prazo da espera. A operação continua no servidor.                                             |
+| `EXPORT_NOT_READY`      | `downloadExport` recebeu uma exportação ainda em geração. Tente de novo mais tarde.                                                       |
+| `EXPORT_UNAVAILABLE`    | `downloadExport` recebeu uma exportação que falhou, foi revogada ou venceu. Peça outra.                                                   |
+| `UPLOAD_EXPIRED`        | `importXml` encontrou a reserva vencida (24 horas). Importe de novo com outra chave de idempotência.                                      |
+
+## Versão do contrato [#versao]
+
+O SDK confere cada resposta contra os schemas da versão do contrato com que foi gerado. Desde a 0.3.0, ele descarta os campos que não conhece: um campo que uma versão mais nova do contrato acrescentar não quebra a leitura, e `capabilities.get` aceita uma versão do contrato mais nova que a dele. Um valor que ele não conhece num campo de lista fechada, como um modelo de documento, um evento ou um estado novo, ainda faz a chamada falhar com `FreecorpsError` de código `INVALID_RESPONSE`, mesmo quando a API responde com sucesso; o `detail` do erro diz o caminho do campo recusado, como `data.payload.model`. Por isso, uma versão major nova do contrato ainda pede atualizar o SDK.
+
+A 0.2.0 não tem essa tolerância: qualquer campo novo faz a resposta falhar.
+
+A versão atual é a <ContractVersion />, embutida na 0.3.0. A 0.4.0, ainda não publicada, acrescenta `client.webhooks.deleteEndpoint`, da [exclusão de destino](/docs/webhooks#api), e `client.issuances.getReadiness`, da [prontidão da emissão](/docs/emitir-nfse#prontidao), e os [fluxos prontos](#fluxos); com a 0.3.0, essas duas rotas se chamam pela API REST. Atualize se o seu sistema ainda usa a 0.2.0, que embute a 8.0.0 e, contra a API atual, recusa com `INVALID_RESPONSE`:
+
+- `capabilities.get`, sempre, porque a resposta traz a versão do contrato;
+- `documents.get`, `documents.json` e as versões de toda NF-e, que ganharam as informações de pagamento (`payment`, `null` nas versões processadas antes delas);
+- toda página de `documents.items` de NF-e, porque cada item ganhou o GTIN (`gtin`);
+- o documento, as versões, os eventos e a página da lista que trazem uma NFC-e (modelo `65`) ou um CT-e (modelos `57` e `67`), modelos novos;
+- toda emissão em moeda estrangeira, inclusive as antigas, que passam a trazer a regra de câmbio (`exchangeRule`), e a página da lista de emissões que traz uma delas.
+
+A 0.2.0 também recusa antes do envio, com `INVALID_REQUEST`, a data da fatura (`invoiceDate`) e o complemento do endereço do tomador na emissão, e não tem os métodos das tabelas novas de CFOP e do IBS/CBS. Nenhuma rota nem campo antigo mudou de significado: a 0.3.0 embute a versão atual e lê todas essas respostas. O <a href="/developer/SDK.md">guia completo do SDK</a> detalha cada mudança.
+
+## Exemplos [#exemplos]
+
+<ul className="downloads">
+  <li>
+    <a href="/developer/quickstart.ts" download>
+      quickstart.ts
+    </a>
+  </li>
+  <li>
+    <a href="/developer/sdk-webhook-receiver.mjs" download>
+      sdk-webhook-receiver.mjs
+    </a>
+  </li>
+  <li>
+    <a href="/developer/nfse-issuance.ts" download>
+      nfse-issuance.ts
+    </a>
+  </li>
+</ul>
+
+`quickstart.ts` faz a [primeira chamada](/docs/primeira-chamada) com o SDK, usando as mesmas variáveis. Os exemplos chamam cada operação por `call`, a forma de baixo nível, para rodar igual com qualquer versão publicada do SDK; no seu código, prefira os métodos por recurso: `client.call("reserveImport", { path: {}, query: {}, body }, { idempotencyKey })` é o mesmo que `client.imports.reserve(body, { idempotencyKey })`. Execute com `node --experimental-strip-types quickstart.ts`. O receptor usa `node:sqlite` e pede Node 22.13 ou mais recente. Os exemplos leem o documento e os itens, o que pede a 0.3.0: com a 0.2.0, `quickstart.ts` para com `INVALID_RESPONSE` ao ler o JSON do documento, e o receptor de webhooks responde com erro aos eventos de documento. O receptor está explicado em [Receber webhooks](/docs/webhooks) e a emissão, em [Emitir NFS-e](/docs/emitir-nfse).
+
+O <a href="/developer/SDK.md">guia completo do SDK</a> cobre rotação de segredos, diagnóstico e os limites do pacote.

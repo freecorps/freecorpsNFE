@@ -1,0 +1,112 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { CHECK_EVERY_MS, watchPublishedVersion } from "./new-version";
+
+const running = "a".repeat(40);
+const published = "b".repeat(40);
+
+/** The bundle this tab runs is `running` (`VITE_APP_SHA`). */
+vi.mock("./environment", async (original) => ({
+  ...(await original<typeof import("./environment")>()),
+  version: "a".repeat(40),
+}));
+const connection = vi.hoisted(() => ({ isWebSocketConnected: true }));
+vi.mock("convex/react", async (original) => ({
+  ...(await original<typeof import("convex/react")>()),
+  useConvexConnectionState: () => ({
+    ...connection,
+    connectionCount: 1,
+    inflightMutations: 0,
+    inflightActions: 0,
+  }),
+}));
+
+let visibility: DocumentVisibilityState = "visible";
+/** The site: each read of `/build.json` answers the next body, or fails without one. */
+function fakeSite(...answers: unknown[]) {
+  const asked: string[] = [];
+  const request = vi.fn(async (input: string | URL | Request) => {
+    asked.push(input instanceof Request ? input.url : input.toString());
+    const next = answers.length > 1 ? answers.shift() : answers[0];
+    if (next instanceof Error) throw next;
+    return Response.json(next);
+  }) as unknown as typeof fetch;
+  return { request, asked };
+}
+/** Lets the read and its JSON settle. */
+async function settle() {
+  await act(async () => {
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+  });
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  visibility = "visible";
+  vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("aviso de versão nova", () => {
+  it("aba escondida não lê; visível, lê a cada intervalo até a revisão mudar", async () => {
+    const site = fakeSite(
+      { sha: running },
+      new TypeError("fetch failed"),
+      { sha: "não" },
+      {
+        sha: published,
+      },
+    );
+    const onNewer = vi.fn();
+    watchPublishedVersion(running, onNewer, { request: site.request, now: () => Date.now() });
+    visibility = "hidden";
+    vi.advanceTimersByTime(CHECK_EVERY_MS * 2);
+    await settle();
+    expect(site.asked).toEqual([]);
+    visibility = "visible";
+    for (let read = 1; read <= 3; read += 1) {
+      vi.advanceTimersByTime(CHECK_EVERY_MS);
+      await settle();
+      // Mesma revisão, falha de rede e resposta sem SHA não são versão nova.
+      expect(site.asked).toHaveLength(read);
+      expect(onNewer).not.toHaveBeenCalled();
+    }
+    vi.advanceTimersByTime(CHECK_EVERY_MS);
+    await settle();
+    expect(onNewer).toHaveBeenCalledTimes(1);
+  });
+
+  it("a faixa sugere recarregar, cede à conexão e some ao ser fechada", async () => {
+    const site = fakeSite({ sha: published });
+    vi.stubGlobal("fetch", site.request);
+    const { ConnectionBanner } = await import("./connection-notice");
+    const { rerender } = render(<ConnectionBanner />);
+    expect(screen.getByRole("status").textContent).toBe("");
+    vi.advanceTimersByTime(CHECK_EVERY_MS);
+    await settle();
+    expect(screen.getByText("O painel foi atualizado")).toBeTruthy();
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    fireEvent.click(screen.getByRole("button", { name: "Recarregar a página" }));
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    // Um problema de conexão ocupa o lugar: uma mensagem de cada vez.
+    connection.isWebSocketConnected = false;
+    rerender(<ConnectionBanner />);
+    act(() => void vi.advanceTimersByTime(10_000));
+    expect(screen.getByText("Não conseguimos falar com o servidor")).toBeTruthy();
+    expect(screen.queryByText("O painel foi atualizado")).toBeNull();
+    connection.isWebSocketConnected = true;
+    rerender(<ConnectionBanner />);
+    expect(screen.getByText("O painel foi atualizado")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Fechar o aviso de versão nova" }));
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+});

@@ -1,0 +1,259 @@
+/* MDF-e rig: road, wheels and headlight pool as in .fig-truck, plus the
+   manifest board that fills in line by line. Everything moves by transform
+   and opacity alone (#695): the lines are written as runs (kit.ts); --hair is
+   one CSS pixel in viewBox units at 1440 px (client.ts measures it). */
+.fig-manifest {
+  --hair: 1.14;
+}
+.fig-manifest .face.road {
+  fill: #08100c;
+  stroke: var(--line);
+}
+.fig-manifest .face.road.top {
+  fill: #0a120e;
+}
+.fig-manifest .edge,
+.fig-manifest .rail,
+.fig-manifest .wiper,
+.fig-manifest .spoke {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.fig-manifest .edge {
+  stroke: #2c3d34;
+}
+.fig-manifest .lane {
+  fill: #33473c;
+}
+.fig-manifest .beam {
+  fill: url(#manifest-beam);
+  stroke: none;
+}
+.fig-manifest .beam-a {
+  stop-color: var(--glow);
+  stop-opacity: 0.34;
+}
+.fig-manifest .beam-b {
+  stop-color: var(--glow);
+  stop-opacity: 0;
+}
+.fig-manifest .face.chassis {
+  fill: #070d0a;
+}
+.fig-manifest .grille {
+  fill: #070d0a;
+  stroke: var(--line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.fig-manifest .flap {
+  fill: #070d0a;
+  stroke: var(--line);
+}
+.fig-manifest .tread {
+  fill: none;
+  stroke: #15211b;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.fig-manifest .hub {
+  fill: #1a2820;
+}
+.fig-manifest .lug,
+.fig-manifest .cap {
+  fill: #2c3d34;
+}
+.fig-manifest .spin-box {
+  fill: none;
+  stroke: none;
+}
+.fig-manifest .spin {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.fig-manifest .face.stack {
+  fill: #121e18;
+}
+.fig-manifest .m-head {
+  font-size: 5.4px;
+  font-weight: 700;
+}
+.fig-manifest .m-rule,
+.fig-manifest .m-line,
+.fig-manifest .m-check {
+  fill: none;
+  stroke: var(--glow-ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fig-manifest .m-rule {
+  stroke-width: 0.6;
+}
+
+.fig-manifest .m-seal {
+  fill: none;
+  stroke: var(--glow-ink);
+  stroke-width: 0.8;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fig-manifest .dashes {
+    animation: manifest-road 1.75s linear infinite;
+  }
+  .fig-manifest .spin {
+    animation: manifest-spin 2.75s linear infinite;
+  }
+  /* The manifest is written one line at a time, closed with the check, held,
+     and wiped for the next trip. */
+  .fig-manifest .m-line,
+  .fig-manifest .m-check,
+  .fig-manifest .m-seal {
+    animation: 6s var(--ease-out) infinite;
+  }
+  .fig-manifest .m-l0 {
+    animation-name: manifest-l0;
+  }
+  .fig-manifest .m-l1 {
+    animation-name: manifest-l1;
+  }
+  .fig-manifest .m-l2 {
+    animation-name: manifest-l2;
+  }
+  .fig-manifest .m-l3 {
+    animation-name: manifest-l3;
+  }
+  .fig-manifest .m-check {
+    animation-name: manifest-check;
+  }
+  .fig-manifest .m-seal {
+    animation-name: manifest-seal;
+    animation-timing-function: steps(1, end);
+  }
+}
+@keyframes manifest-road {
+  to {
+    transform: translateX(-28px);
+  }
+}
+@keyframes manifest-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* Each line is a run in hundredths: drawn from -100 (empty) to 0 (whole),
+   wiped back the same way, and parked at -150 in between, where not even its
+   round cap shows (an empty dash draws nothing). */
+@keyframes manifest-l0 {
+  0%,
+  4% {
+    transform: translateX(-150px);
+  }
+  4.01% {
+    transform: translateX(-100px);
+  }
+  14%,
+  90% {
+    transform: translateX(0);
+  }
+  96% {
+    transform: translateX(-100px);
+  }
+  96.01%,
+  100% {
+    transform: translateX(-150px);
+  }
+}
+@keyframes manifest-l1 {
+  0%,
+  16% {
+    transform: translateX(-150px);
+  }
+  16.01% {
+    transform: translateX(-100px);
+  }
+  26%,
+  90% {
+    transform: translateX(0);
+  }
+  96% {
+    transform: translateX(-100px);
+  }
+  96.01%,
+  100% {
+    transform: translateX(-150px);
+  }
+}
+@keyframes manifest-l2 {
+  0%,
+  28% {
+    transform: translateX(-150px);
+  }
+  28.01% {
+    transform: translateX(-100px);
+  }
+  38%,
+  90% {
+    transform: translateX(0);
+  }
+  96% {
+    transform: translateX(-100px);
+  }
+  96.01%,
+  100% {
+    transform: translateX(-150px);
+  }
+}
+@keyframes manifest-l3 {
+  0%,
+  40% {
+    transform: translateX(-150px);
+  }
+  40.01% {
+    transform: translateX(-100px);
+  }
+  50%,
+  90% {
+    transform: translateX(0);
+  }
+  96% {
+    transform: translateX(-100px);
+  }
+  96.01%,
+  100% {
+    transform: translateX(-150px);
+  }
+}
+@keyframes manifest-check {
+  0%,
+  56% {
+    transform: translateX(-150px);
+  }
+  56.01% {
+    transform: translateX(-100px);
+  }
+  64%,
+  90% {
+    transform: translateX(0);
+  }
+  96% {
+    transform: translateX(-100px);
+  }
+  96.01%,
+  100% {
+    transform: translateX(-150px);
+  }
+}
+@keyframes manifest-seal {
+  0% {
+    opacity: 0;
+  }
+  54% {
+    opacity: 1;
+  }
+  94%,
+  100% {
+    opacity: 0;
+  }
+}

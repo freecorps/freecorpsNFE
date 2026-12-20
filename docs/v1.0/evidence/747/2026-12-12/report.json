@@ -1,0 +1,633 @@
+{
+  "issue": 747,
+  "codeSha": "30732cfacff095cf37119d0ba0c61d2301f058b6",
+  "dirty": false,
+  "backend": "convex-local-anonimo/sandbox",
+  "transport": "simulated",
+  "stripe": {
+    "mode": "test",
+    "cliVersion": "1.56.1",
+    "listenApiVersion": "2026-11-18.endive",
+    "eventApiVersions": [
+      "2026-11-18.endive"
+    ],
+    "forwardedStatuses": {
+      "200": 18
+    }
+  },
+  "scenarios": [
+    {
+      "name": "assinatura: primeira fatura com 10% recorrente",
+      "stripe": {
+        "amountPaid": 27000,
+        "currency": "cad",
+        "productPath": "pricing.price_details.product"
+      },
+      "platform": {
+        "type": "invoice.paid",
+        "state": "issued",
+        "code": null,
+        "charge": {
+          "kind": "invoice",
+          "amount": "CAD 270.00",
+          "reference": "número da fatura",
+          "paymentLinked": true
+        },
+        "issuance": {
+          "state": "authorized",
+          "transport": "simulated",
+          "market": "export",
+          "amount": "CAD 270.00",
+          "serviceBrl": "1076.65",
+          "competence": "2026-10",
+          "dCompet": "2026-10-31",
+          "issueDate": "2026-12-12",
+          "invoiceDate": "2026-10-28",
+          "exchange": {
+            "rule": {
+              "quote": "sale",
+              "reference": "invoice",
+              "rounding": "half-up"
+            },
+            "quoteDate": "2026-10-27",
+            "source": "simulated"
+          },
+          "description": "1 × Plano Ensaio (at $300.00 / month) — cobrança [id:f3405be2], competência 10/2026",
+          "taker": {
+            "kind": "foreign",
+            "name": "Maple Ledger Ltd.",
+            "email": "billing@maple-ledger.example",
+            "nif": "123456789",
+            "nifAbsence": null,
+            "address": {
+              "city": "Toronto",
+              "complement": "Suite 200",
+              "country": "CA",
+              "district": "N/A",
+              "number": "100",
+              "postalCode": "M5V 0A1",
+              "state": "ON",
+              "street": "Example Street"
+            }
+          },
+          "cancellation": null
+        }
+      },
+      "expected": {
+        "stripe.amountPaid": 27000,
+        "stripe.productPath": "pricing.price_details.product",
+        "platform.state": "issued",
+        "platform.issuance.state": "authorized",
+        "platform.issuance.transport": "simulated",
+        "platform.issuance.amount": "CAD 270.00",
+        "platform.issuance.taker.address.complement": "Suite 200",
+        "platform.issuance.taker.address.district": "N/A"
+      },
+      "ok": true
+    },
+    {
+      "name": "ligação invoice.paid ↔ invoice_payment.paid na assinatura",
+      "stripe": {
+        "linkAfterPaidSeconds": 0
+      },
+      "platform": {
+        "link": {
+          "state": "ignored",
+          "code": "PAYMENT_LINKED"
+        },
+        "chargeLinked": true
+      },
+      "expected": {
+        "platform.link.code": "PAYMENT_LINKED",
+        "platform.chargeLinked": true
+      },
+      "ok": true
+    },
+    {
+      "name": "renovação com desconto recorrente",
+      "stripe": {
+        "billingReason": "subscription_cycle",
+        "amountPaid": 27000,
+        "productPath": "pricing.price_details.product"
+      },
+      "platform": {
+        "type": "invoice.paid",
+        "state": "issued",
+        "code": null,
+        "charge": {
+          "kind": "invoice",
+          "amount": "CAD 270.00",
+          "reference": "número da fatura",
+          "paymentLinked": true
+        },
+        "issuance": {
+          "state": "authorized",
+          "transport": "simulated",
+          "market": "export",
+          "amount": "CAD 270.00",
+          "serviceBrl": "1076.65",
+          "competence": "2026-11",
+          "dCompet": "2026-11-30",
+          "issueDate": "2026-12-12",
+          "invoiceDate": "2026-11-28",
+          "exchange": {
+            "rule": {
+              "quote": "sale",
+              "reference": "invoice",
+              "rounding": "half-up"
+            },
+            "quoteDate": "2026-11-27",
+            "source": "simulated"
+          },
+          "description": "1 × Plano Ensaio (at $300.00 / month) — cobrança [id:073c7f5d], competência 11/2026",
+          "taker": {
+            "kind": "foreign",
+            "name": "Maple Ledger Ltd.",
+            "email": "billing@maple-ledger.example",
+            "nif": "123456789",
+            "nifAbsence": null,
+            "address": {
+              "city": "Toronto",
+              "complement": "Suite 200",
+              "country": "CA",
+              "district": "N/A",
+              "number": "100",
+              "postalCode": "M5V 0A1",
+              "state": "ON",
+              "street": "Example Street"
+            }
+          },
+          "cancellation": null
+        }
+      },
+      "expected": {
+        "stripe.billingReason": "subscription_cycle",
+        "stripe.amountPaid": 27000,
+        "stripe.productPath": "pricing.price_details.product",
+        "platform.state": "issued",
+        "platform.issuance.state": "authorized",
+        "platform.issuance.amount": "CAD 270.00",
+        "platform.issuance.competence": "2026-11"
+      },
+      "ok": true
+    },
+    {
+      "name": "alteração proporcional (Business → Premium)",
+      "stripe": {
+        "billingReason": "subscription_update",
+        "amountPaid": 17950,
+        "lines": 2,
+        "productPath": "pricing.price_details.product"
+      },
+      "platform": {
+        "type": "invoice.paid",
+        "state": "issued",
+        "code": null,
+        "charge": {
+          "kind": "invoice",
+          "amount": "CAD 179.50",
+          "reference": "número da fatura",
+          "paymentLinked": true
+        },
+        "issuance": {
+          "state": "authorized",
+          "transport": "simulated",
+          "market": "export",
+          "amount": "CAD 179.50",
+          "serviceBrl": "715.77",
+          "competence": "2026-11",
+          "dCompet": "2026-11-30",
+          "issueDate": "2026-12-12",
+          "invoiceDate": "2026-11-28",
+          "exchange": {
+            "rule": {
+              "quote": "sale",
+              "reference": "invoice",
+              "rounding": "half-up"
+            },
+            "quoteDate": "2026-11-27",
+            "source": "simulated"
+          },
+          "description": "Unused time on Plano Ensaio (with 10.0% off) after 28 Nov 2026; Remaining time on Plano Ensaio (with 10.0% off) after 28 Nov 2026 — cobrança [id:bd6b7487], competência 11/2026",
+          "taker": {
+            "kind": "foreign",
+            "name": "Maple Ledger Ltd.",
+            "email": "billing@maple-ledger.example",
+            "nif": "123456789",
+            "nifAbsence": null,
+            "address": {
+              "city": "Toronto",
+              "complement": "Suite 200",
+              "country": "CA",
+              "district": "N/A",
+              "number": "100",
+              "postalCode": "M5V 0A1",
+              "state": "ON",
+              "street": "Example Street"
+            }
+          },
+          "cancellation": null
+        }
+      },
+      "expected": {
+        "stripe.billingReason": "subscription_update",
+        "stripe.lines": 2,
+        "stripe.productPath": "pricing.price_details.product",
+        "platform.state": "issued",
+        "platform.issuance.state": "authorized",
+        "platform.issuance.amount": "CAD 179.50"
+      },
+      "ok": true
+    },
+    {
+      "name": "reentrega do invoice.paid da renovação",
+      "stripe": {
+        "resendForwarded": [
+          200
+        ]
+      },
+      "platform": {
+        "repostStatus": 200,
+        "rowsForInvoice": 1,
+        "issuancesBefore": 3,
+        "issuancesAfter": 3
+      },
+      "expected": {
+        "stripe.resendForwarded.0": 200,
+        "platform.repostStatus": 200,
+        "platform.rowsForInvoice": 1,
+        "platform.issuancesAfter": 3
+      },
+      "ok": true
+    },
+    {
+      "name": "estorno parcial (CAD 50,00)",
+      "platform": {
+        "type": "charge.refunded",
+        "state": "refund",
+        "code": "PARTIAL_REFUND",
+        "reversal": {
+          "kind": "refund",
+          "total": false
+        }
+      },
+      "expected": {
+        "platform.state": "refund",
+        "platform.code": "PARTIAL_REFUND"
+      },
+      "ok": true
+    },
+    {
+      "name": "estorno do restante (total)",
+      "platform": {
+        "refund": {
+          "type": "charge.refunded",
+          "state": "refund",
+          "code": "CANCEL_SUGGESTED",
+          "reversal": {
+            "kind": "refund",
+            "total": true
+          },
+          "issuance": {
+            "state": "authorized",
+            "transport": "simulated",
+            "market": "export",
+            "amount": "CAD 270.00",
+            "serviceBrl": "1076.65",
+            "competence": "2026-11",
+            "dCompet": "2026-11-30",
+            "issueDate": "2026-12-12",
+            "invoiceDate": "2026-11-28",
+            "exchange": {
+              "rule": {
+                "quote": "sale",
+                "reference": "invoice",
+                "rounding": "half-up"
+              },
+              "quoteDate": "2026-11-27",
+              "source": "simulated"
+            },
+            "description": "1 × Plano Ensaio (at $300.00 / month) — cobrança [id:073c7f5d], competência 11/2026",
+            "taker": {
+              "kind": "foreign",
+              "name": "Maple Ledger Ltd.",
+              "email": "billing@maple-ledger.example",
+              "nif": "123456789",
+              "nifAbsence": null,
+              "address": {
+                "city": "Toronto",
+                "complement": "Suite 200",
+                "country": "CA",
+                "district": "N/A",
+                "number": "100",
+                "postalCode": "M5V 0A1",
+                "state": "ON",
+                "street": "Example Street"
+              }
+            },
+            "cancellation": null
+          }
+        },
+        "charge": {
+          "type": "invoice.paid",
+          "state": "issued",
+          "code": null,
+          "charge": {
+            "kind": "invoice",
+            "amount": "CAD 270.00",
+            "reference": "número da fatura",
+            "paymentLinked": true
+          },
+          "refundAction": "suggested",
+          "issuance": {
+            "state": "authorized",
+            "transport": "simulated",
+            "market": "export",
+            "amount": "CAD 270.00",
+            "serviceBrl": "1076.65",
+            "competence": "2026-11",
+            "dCompet": "2026-11-30",
+            "issueDate": "2026-12-12",
+            "invoiceDate": "2026-11-28",
+            "exchange": {
+              "rule": {
+                "quote": "sale",
+                "reference": "invoice",
+                "rounding": "half-up"
+              },
+              "quoteDate": "2026-11-27",
+              "source": "simulated"
+            },
+            "description": "1 × Plano Ensaio (at $300.00 / month) — cobrança [id:073c7f5d], competência 11/2026",
+            "taker": {
+              "kind": "foreign",
+              "name": "Maple Ledger Ltd.",
+              "email": "billing@maple-ledger.example",
+              "nif": "123456789",
+              "nifAbsence": null,
+              "address": {
+                "city": "Toronto",
+                "complement": "Suite 200",
+                "country": "CA",
+                "district": "N/A",
+                "number": "100",
+                "postalCode": "M5V 0A1",
+                "state": "ON",
+                "street": "Example Street"
+              }
+            },
+            "cancellation": null
+          }
+        }
+      },
+      "expected": {
+        "platform.refund.code": "CANCEL_SUGGESTED",
+        "platform.charge.refundAction": "suggested",
+        "platform.charge.issuance.state": "authorized"
+      },
+      "ok": true
+    },
+    {
+      "name": "fatura de valor zero",
+      "stripe": {
+        "amountPaid": 0,
+        "status": "paid"
+      },
+      "platform": {
+        "type": "invoice.paid",
+        "state": "ignored",
+        "code": "ZERO_AMOUNT"
+      },
+      "expected": {
+        "stripe.amountPaid": 0,
+        "stripe.status": "paid",
+        "platform.state": "ignored",
+        "platform.code": "ZERO_AMOUNT"
+      },
+      "ok": true
+    },
+    {
+      "name": "sem NIF com hold, pendência corrigida e liberada",
+      "stripe": {
+        "productPath": "pricing.price_details.product"
+      },
+      "platform": {
+        "held": {
+          "type": "invoice.paid",
+          "state": "pending_data",
+          "code": null,
+          "charge": {
+            "kind": "invoice",
+            "amount": "CAD 120.00",
+            "reference": "número da fatura",
+            "paymentLinked": false
+          },
+          "missing": [
+            "nif"
+          ]
+        },
+        "release": "OK",
+        "released": {
+          "type": "invoice.paid",
+          "state": "issued",
+          "code": null,
+          "charge": {
+            "kind": "invoice",
+            "amount": "CAD 120.00",
+            "reference": "número da fatura",
+            "paymentLinked": true
+          },
+          "issuance": {
+            "state": "authorized",
+            "transport": "simulated",
+            "market": "export",
+            "amount": "CAD 120.00",
+            "serviceBrl": "478.51",
+            "competence": "2026-12",
+            "dCompet": "2026-12-12",
+            "issueDate": "2026-12-12",
+            "invoiceDate": "2026-12-12",
+            "exchange": {
+              "rule": {
+                "quote": "sale",
+                "reference": "invoice",
+                "rounding": "half-up"
+              },
+              "quoteDate": "2026-12-11",
+              "source": "simulated"
+            },
+            "description": "Implantação Ensaio — cobrança [id:acc184e4], competência 12/2026",
+            "taker": {
+              "kind": "foreign",
+              "name": "Maple Ledger Ltd.",
+              "email": "billing@maple-ledger.example",
+              "nif": "123456789",
+              "nifAbsence": null,
+              "address": {
+                "city": "Toronto",
+                "complement": "Suite 200",
+                "country": "CA",
+                "district": "Downtown",
+                "number": "100",
+                "postalCode": "M5V 0A1",
+                "state": "ON",
+                "street": "Example Street"
+              }
+            },
+            "cancellation": null
+          }
+        },
+        "secondRelease": "STRIPE_EVENT_NOT_RELEASABLE",
+        "retryAfterIssued": "STRIPE_EVENT_NOT_RELEASABLE",
+        "newIssuances": 1
+      },
+      "expected": {
+        "stripe.productPath": "pricing.price_details.product",
+        "platform.held.state": "pending_data",
+        "platform.held.missing.0": "nif",
+        "platform.release": "OK",
+        "platform.released.state": "issued",
+        "platform.released.issuance.state": "authorized",
+        "platform.released.issuance.taker.address.complement": "Suite 200",
+        "platform.secondRelease": "STRIPE_EVENT_NOT_RELEASABLE",
+        "platform.retryAfterIssued": "STRIPE_EVENT_NOT_RELEASABLE",
+        "platform.newIssuances": 1
+      },
+      "ok": true
+    },
+    {
+      "name": "sem NIF com not_required",
+      "platform": {
+        "type": "invoice.paid",
+        "state": "issued",
+        "code": null,
+        "charge": {
+          "kind": "invoice",
+          "amount": "CAD 120.00",
+          "reference": "número da fatura",
+          "paymentLinked": false
+        },
+        "issuance": {
+          "state": "authorized",
+          "transport": "simulated",
+          "market": "export",
+          "amount": "CAD 120.00",
+          "serviceBrl": "478.51",
+          "competence": "2026-12",
+          "dCompet": "2026-12-12",
+          "issueDate": "2026-12-12",
+          "invoiceDate": "2026-12-12",
+          "exchange": {
+            "rule": {
+              "quote": "sale",
+              "reference": "invoice",
+              "rounding": "half-up"
+            },
+            "quoteDate": "2026-12-11",
+            "source": "simulated"
+          },
+          "description": "Implantação Ensaio — cobrança [id:ad2b88f0], competência 12/2026",
+          "taker": {
+            "kind": "foreign",
+            "name": "Maple Ledger Ltd.",
+            "email": "billing@maple-ledger.example",
+            "nif": null,
+            "nifAbsence": 2,
+            "address": {
+              "city": "Toronto",
+              "complement": "Suite 200",
+              "country": "CA",
+              "district": "N/A",
+              "number": "100",
+              "postalCode": "M5V 0A1",
+              "state": "ON",
+              "street": "Example Street"
+            }
+          },
+          "cancellation": null
+        }
+      },
+      "expected": {
+        "platform.state": "issued",
+        "platform.issuance.state": "authorized",
+        "platform.issuance.taker.nifAbsence": 2,
+        "platform.issuance.taker.address.complement": "Suite 200"
+      },
+      "ok": true
+    },
+    {
+      "name": "estorno total antes da ligação (fatura avulsa)",
+      "stripe": {
+        "linkAfterPaidSeconds": 28
+      },
+      "platform": {
+        "refundBeforeLink": true,
+        "refundCode": "CANCEL_SUGGESTED",
+        "refundAction": "suggested",
+        "issuanceState": "authorized"
+      },
+      "expected": {
+        "platform.refundBeforeLink": true,
+        "platform.refundCode": "CANCEL_SUGGESTED",
+        "platform.refundAction": "suggested",
+        "platform.issuanceState": "authorized"
+      },
+      "ok": true
+    },
+    {
+      "name": "fatura de produto fora do escopo da conexão",
+      "stripe": {
+        "productPath": "pricing.price_details.product"
+      },
+      "platform": {
+        "type": "invoice.paid",
+        "state": "ignored",
+        "code": "OUT_OF_SCOPE",
+        "charge": {
+          "kind": "invoice",
+          "amount": "CAD 50.00",
+          "reference": "número da fatura",
+          "paymentLinked": false
+        }
+      },
+      "expected": {
+        "stripe.productPath": "pricing.price_details.product",
+        "platform.state": "ignored",
+        "platform.code": "OUT_OF_SCOPE"
+      },
+      "ok": true
+    },
+    {
+      "name": "compra avulsa com só faturas habilitadas",
+      "platform": {
+        "type": "checkout.session.completed",
+        "state": "ignored",
+        "code": "TRIGGER_DISABLED",
+        "charge": {
+          "kind": "checkout",
+          "amount": "USD 30.00",
+          "reference": "id do Stripe",
+          "paymentLinked": true
+        }
+      },
+      "newIssuances": 0,
+      "expected": {
+        "platform.state": "ignored",
+        "platform.code": "TRIGGER_DISABLED",
+        "newIssuances": 0
+      },
+      "ok": true
+    }
+  ],
+  "result": "passed",
+  "authPacing": {
+    "scope": "browser auth routes except the public keys (convex/jwks)",
+    "minIntervalMs": 100,
+    "idleMs": 65000,
+    "defaultBudget": 16,
+    "sensitiveBudget": 2,
+    "scheduledRequests": 61,
+    "idleWindows": 4,
+    "maxDelayMs": 65000
+  }
+}

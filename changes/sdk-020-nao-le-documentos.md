@@ -1,0 +1,1 @@
+- As páginas do SDK, de webhooks, de instalação e para agentes avisaram, até a publicação da 0.3.0, que a 0.2.0 do npm não lê documentos, itens nem capacidades da API no contrato 9.0.0 (#659).

@@ -1,0 +1,281 @@
+import { v } from "convex/values";
+import type { Id } from "./_generated/dataModel";
+import { mutation, query, type MutationCtx } from "./_generated/server";
+import { companyAudit, requireCompany } from "./lib/companyAccess";
+import { nfeVoidingView } from "./lib/nfeEventCore";
+import { canonicalSeries, nfeProfileOf, normalizeNfeProfile } from "./lib/nfeIssuanceCore";
+import {
+  MAX_NFE_NUMBER,
+  nfeIssuanceState,
+  nfeIssuanceView,
+  nfeProfileFields,
+  nfeProfileView,
+  nfeSequenceView,
+  nfeVoidingView as nfeVoidingViewValidator,
+} from "./lib/nfeIssuanceValues";
+import { deny, requireMembership } from "./lib/organizationAccess";
+import { ensureConsoleProject } from "./lib/projectAccess";
+import { requestNfeCancellation, requestNfeVoiding } from "./nfeEvents";
+import { getNfeIssuance, listNfeIssuancePage } from "./nfeIssuance";
+
+/**
+ * Console of the NF-e 55 issuance (ADR 0016, slice 3): the company's NF-e profile, its sandbox
+ * numbering and the issuances of every project. Reading needs access to the company; the profile
+ * and the first number, owner or admin (ADR 0016, §8). Issuing stays with the REST and the SDK in
+ * this delivery; production has no NF-e issuance and is refused by the helpers. Cancelling and
+ * voiding one number (#595): owner, admin or operator; voiding a range, owner or admin. The
+ * console generates the idempotency key per submit attempt.
+ */
+
+const scope = { organizationId: v.id("organizations"), companyId: v.id("companies") };
+
+export const profile = query({
+  args: scope,
+  returns: v.union(v.null(), nfeProfileView),
+  handler: async (ctx, { organizationId, companyId }) => {
+    await requireCompany(ctx, organizationId, companyId);
+    const row = await nfeProfileOf(ctx, companyId);
+    return row
+      ? {
+          stateRegistration: row.stateRegistration,
+          taxRegime: row.taxRegime,
+          series: row.series,
+          cityCode: row.cityCode,
+          phone: row.phone ?? null,
+          version: row.version,
+          updatedAt: row.updatedAt,
+        }
+      : null;
+  },
+});
+
+/** Creates (`expectedVersion` 0) or replaces the profile; owner or admin, never on demonstration. */
+export const saveProfile = mutation({
+  args: { ...scope, ...nfeProfileFields, expectedVersion: v.number() },
+  returns: v.object({ version: v.number(), changed: v.boolean() }),
+  handler: async (ctx, { organizationId, companyId, expectedVersion, ...input }) => {
+    const { user, company } = await requireCompany(ctx, organizationId, companyId, true);
+    if (company.kind === "demonstration") return deny("DEMONSTRATION_READ_ONLY");
+    const current = await nfeProfileOf(ctx, companyId);
+    if ((current?.version ?? 0) !== expectedVersion) return deny("NFE_PROFILE_CHANGED");
+    const fields = normalizeNfeProfile(input, company.address.state);
+    const now = Date.now();
+    if (!current) {
+      await ctx.db.insert("nfeProfiles", {
+        organizationId,
+        companyId,
+        ...fields,
+        version: 1,
+        updatedBy: user._id,
+        createdAt: now,
+        updatedAt: now,
+      });
+      await companyAudit(ctx, company, user._id, "company.nfe_profile_created");
+      return { version: 1, changed: true };
+    }
+    const same =
+      current.stateRegistration === fields.stateRegistration &&
+      current.taxRegime === fields.taxRegime &&
+      current.series === fields.series &&
+      current.cityCode === fields.cityCode &&
+      (current.phone ?? "") === (fields.phone ?? "");
+    if (same) return { version: current.version, changed: false };
+    // `replace` drops the phone when the new profile has none. Issuances already accepted keep
+    // the issuer frozen in their snapshot.
+    await ctx.db.replace("nfeProfiles", current._id, {
+      organizationId,
+      companyId,
+      ...fields,
+      version: current.version + 1,
+      updatedBy: user._id,
+      createdAt: current.createdAt,
+      updatedAt: now,
+    });
+    await companyAudit(ctx, company, user._id, "company.nfe_profile_updated");
+    return { version: current.version + 1, changed: true };
+  },
+});
+
+/** Sandbox numbering: the profile's series plus every series that already has a sequence. */
+export const sequences = query({
+  args: scope,
+  returns: v.array(nfeSequenceView),
+  handler: async (ctx, { organizationId, companyId }) => {
+    await requireCompany(ctx, organizationId, companyId);
+    const current = await nfeProfileOf(ctx, companyId);
+    const rows = (
+      await ctx.db
+        .query("nfeSequences")
+        .withIndex("by_companyId_and_environment_and_series", (q) =>
+          q.eq("companyId", companyId).eq("environment", "sandbox"),
+        )
+        .take(50)
+    ).filter((row) => row.organizationId === organizationId);
+    const views = rows.map((row) => {
+      const start = row.start ?? 1;
+      return {
+        environment: row.environment,
+        series: row.series,
+        start,
+        next: row.last + 1,
+        locked: row.last >= start,
+        startSetAt: row.startSetAt ?? null,
+      };
+    });
+    if (current && !rows.some((row) => row.series === current.series))
+      views.push({
+        environment: "sandbox",
+        series: current.series,
+        start: 1,
+        next: 1,
+        locked: false,
+        startSetAt: null,
+      });
+    return views.sort((a, b) => Number(a.series) - Number(b.series));
+  },
+});
+
+/**
+ * First NF-e number of a series in the sandbox, for a company that already issued with it
+ * elsewhere. Only while no number of the series was reserved: afterwards the numbering never moves.
+ * Owner or admin, never on demonstration; audited (`company.nfe_start_set`).
+ */
+export const setStart = mutation({
+  args: { ...scope, series: v.string(), start: v.number() },
+  returns: v.object({ series: v.string(), start: v.number(), changed: v.boolean() }),
+  handler: async (ctx, { organizationId, companyId, series, start }) => {
+    const { user, company } = await requireCompany(ctx, organizationId, companyId, true);
+    if (company.kind === "demonstration") return deny("DEMONSTRATION_READ_ONLY");
+    const current = await nfeProfileOf(ctx, companyId);
+    if (!current) return deny("NFE_PROFILE_REQUIRED");
+    const normalized = canonicalSeries(series);
+    if (normalized === null) return deny("NFE_PROFILE_INVALID", { field: "series" });
+    if (!Number.isSafeInteger(start) || start < 1 || start > MAX_NFE_NUMBER)
+      return deny("NFE_PROFILE_INVALID", { field: "start" });
+    const row = await ctx.db
+      .query("nfeSequences")
+      .withIndex("by_companyId_and_environment_and_series", (q) =>
+        q.eq("companyId", companyId).eq("environment", "sandbox").eq("series", normalized),
+      )
+      .unique();
+    if (row && row.last >= (row.start ?? 1)) return deny("NFE_START_LOCKED");
+    if ((row?.start ?? 1) === start) return { series: normalized, start, changed: false };
+    // The same row the reservation patches: Convex serializes both, so no number is reserved
+    // under the old start after this commits.
+    const now = Date.now();
+    const fields = {
+      last: start - 1,
+      start,
+      startSetBy: user._id,
+      startSetAt: now,
+      updatedAt: now,
+    };
+    if (row) await ctx.db.patch("nfeSequences", row._id, fields);
+    else
+      await ctx.db.insert("nfeSequences", {
+        organizationId,
+        companyId,
+        environment: "sandbox",
+        series: normalized,
+        ...fields,
+      });
+    await companyAudit(ctx, company, user._id, "company.nfe_start_set");
+    return { series: normalized, start, changed: true };
+  },
+});
+
+/** Issuances of the company in the sandbox, every project's, newest first. */
+export const list = query({
+  args: {
+    ...scope,
+    cursor: v.union(v.string(), v.null()),
+    limit: v.number(),
+    state: v.optional(nfeIssuanceState),
+  },
+  returns: v.object({ page: v.array(nfeIssuanceView), nextCursor: v.union(v.string(), v.null()) }),
+  handler: (ctx, { organizationId, companyId, cursor, limit, state }) =>
+    listNfeIssuancePage(
+      ctx,
+      { organizationId, companyId, environment: "sandbox" },
+      { cursor, limit, ...(state ? { state } : {}) },
+    ),
+});
+
+export const detail = query({
+  args: { ...scope, issuanceId: v.string() },
+  returns: nfeIssuanceView,
+  handler: (ctx, { organizationId, companyId, issuanceId }) =>
+    getNfeIssuance(ctx, { organizationId, companyId, environment: "sandbox" }, issuanceId),
+});
+
+/** The console's requests run under the organization's console project, in the sandbox. */
+async function consoleScope(
+  ctx: MutationCtx,
+  scope: { organizationId: Id<"organizations">; companyId: Id<"companies"> },
+) {
+  const { membership } = await requireMembership(ctx, scope.organizationId);
+  return {
+    ...scope,
+    projectId: await ensureConsoleProject(ctx, membership),
+    environment: "sandbox" as const,
+  };
+}
+
+/** Cancellation (110111) of an authorized issuance of any project of the company. */
+export const cancel = mutation({
+  args: { ...scope, idempotencyKey: v.string(), issuanceId: v.string(), justification: v.string() },
+  returns: v.object({ reused: v.boolean(), issuanceId: v.id("nfeIssuances") }),
+  handler: async (ctx, { idempotencyKey, issuanceId, justification, ...where }) => {
+    const result = await requestNfeCancellation(
+      ctx,
+      await consoleScope(ctx, where),
+      idempotencyKey,
+      {
+        issuanceId,
+        justification,
+      },
+    );
+    return { reused: result.reused, issuanceId: result.issuance.id };
+  },
+});
+
+/** Voiding of one rejected issuance's number (`issuanceId`) or of a range of rejected numbers. */
+export const voidNumbers = mutation({
+  args: {
+    ...scope,
+    idempotencyKey: v.string(),
+    justification: v.string(),
+    target: v.union(
+      v.object({ issuanceId: v.string() }),
+      v.object({ series: v.string(), first: v.number(), last: v.number() }),
+    ),
+  },
+  returns: v.object({ reused: v.boolean(), voidingId: v.id("nfeVoidings") }),
+  handler: async (ctx, { idempotencyKey, justification, target, ...where }) => {
+    const result = await requestNfeVoiding(ctx, await consoleScope(ctx, where), idempotencyKey, {
+      ...target,
+      justification,
+    });
+    return { reused: result.reused, voidingId: result.voidingId };
+  },
+});
+
+/** The company's voidings in the sandbox, newest first, with their range and preserved XML. */
+export const voidings = query({
+  args: scope,
+  returns: v.array(nfeVoidingViewValidator),
+  handler: async (ctx, { organizationId, companyId }) => {
+    await requireCompany(ctx, organizationId, companyId);
+    const rows = await ctx.db
+      .query("nfeVoidings")
+      .withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
+        q
+          .eq("organizationId", organizationId)
+          .eq("companyId", companyId)
+          .eq("environment", "sandbox"),
+      )
+      .order("desc")
+      .take(50);
+    return Promise.all(rows.map((row) => nfeVoidingView(ctx, row)));
+  },
+});

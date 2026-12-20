@@ -1,0 +1,1 @@
+- Ao voltar do Stripe, o painel de cobrança encerra o aviso de conferência assim que a consulta termina. Se ela falhar, o painel indica como consultar o pagamento de novo (#653).

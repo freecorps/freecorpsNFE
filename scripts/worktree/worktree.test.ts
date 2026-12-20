@@ -1,0 +1,225 @@
+/**
+ * O que dá para testar sem tocar em disco, git ou rede: parsing de argumento,
+ * nome de pasta, contenção de caminho e leitura/escrita de arquivo de ambiente.
+ *
+ * O ciclo de vida em si (criar worktree, subir backend local, reservar porta)
+ * não é testado aqui de propósito — ele É efeito colateral, e um teste dele
+ * seria um teste do git e do CLI do Convex. O que protege aquela parte é o
+ * `bun run worktree doctor`, que roda contra o worktree de verdade.
+ */
+import { describe, it, expect } from "vite-plus/test";
+
+import { parseArgs } from "../lib/worktree/cli.mjs";
+import {
+  classifyPruneCandidate,
+  finishedMarkerContent,
+  finishedMarkerCovers,
+  parseBranchTracking,
+  parseMergedPullRequests,
+} from "../lib/worktree/merged.mjs";
+import { pruneEntries } from "../lib/worktree/registry.mjs";
+import { slugifyWorktreeName } from "../lib/worktree/paths.mjs";
+
+describe("parseArgs", () => {
+  // As duas formas explícitas precisam significar o que dizem. Sem normalizar,
+  // `--no-fetch=false` chegaria ao chamador como a string "false" — truthy — e
+  // desligaria o fetch que o operador mandou manter, e `--no-fetch=true`
+  // falharia num `=== true`. As duas leituras erradas em direções opostas.
+  it("converte flag booleana escrita como --chave=valor", () => {
+    expect(parseArgs(["--no-fetch=false"]).flags.get("no-fetch")).toBe(false);
+    expect(parseArgs(["--no-fetch=true"]).flags.get("no-fetch")).toBe(true);
+    expect(parseArgs(["--no-fetch"]).flags.get("no-fetch")).toBe(true);
+  });
+
+  // Sem a lista de flags booleanas, `--force` engoliria o próximo token — e num
+  // `remove <nome> --force <outra-coisa>` isso apaga o worktree errado.
+  it("não deixa flag booleana consumir o próximo token", () => {
+    const { flags, positional } = parseArgs(["feat-x", "--force", "feat-y"]);
+    expect(flags.get("force")).toBe(true);
+    expect(positional).toEqual(["feat-x", "feat-y"]);
+  });
+});
+
+describe("slugifyWorktreeName", () => {
+  // O Windows recusa nome de dispositivo do DOS como pasta, e o `git worktree
+  // add` falharia com um erro que não explica nada.
+  it("desvia dos nomes reservados do Windows", () => {
+    expect(slugifyWorktreeName("con")).toBe("wt-con");
+    expect(slugifyWorktreeName("NUL")).toBe("wt-NUL");
+    expect(slugifyWorktreeName("com1")).toBe("wt-com1");
+    expect(slugifyWorktreeName("LPT9")).toBe("wt-LPT9");
+  });
+});
+
+type ReservaDeWorktree = {
+  path: string;
+  branch?: string | null;
+  port?: number;
+  convexPort?: number;
+};
+const podar = pruneEntries as (
+  entries: Record<string, ReservaDeWorktree>,
+  livePaths: Set<string>,
+) => Record<string, ReservaDeWorktree | undefined>;
+
+describe("pruneEntries", () => {
+  const a = "c:/wt/a";
+  const b = "c:/wt/b";
+  const vivos = new Set([a, b]);
+
+  it("descarta worktree que o git já não conhece", () => {
+    const kept = podar(
+      { [a]: { path: a, port: 5174 }, "c:/wt/morto": { path: "x", port: 5175 } },
+      vivos,
+    );
+    expect(Object.keys(kept)).toEqual([a]);
+  });
+
+  // Os campos caem de forma INDEPENDENTE: um convexPort fora da janela não pode
+  // levar junto uma porta de frontend que continua válida.
+  it("limpa só o campo inválido, preservando o outro", () => {
+    const kept = podar({ [a]: { path: a, port: 5174, convexPort: 3211 } }, vivos);
+    expect(kept[a]!.port).toBe(5174);
+    expect(kept[a]!.convexPort).toBeUndefined();
+  });
+});
+
+// Mesmo motivo do alias acima: `merged.mjs` é JS sem tipos, e o teste precisa
+// descrever o formato dos fatos para não indexar `any`.
+type FatosDeWorktree = {
+  branch?: string | null;
+  detached?: boolean;
+  isMain?: boolean;
+  isCurrent?: boolean;
+  isBaseBranch?: boolean;
+  running?: boolean;
+  dirty?: boolean;
+  merged?: boolean;
+  mergedPullRequest?: number | null;
+  upstream?: string | null;
+  gone?: boolean;
+  fresh?: boolean;
+};
+const lerRastreio = parseBranchTracking as (
+  output: string,
+) => Map<string, { upstream: string | null; gone: boolean }>;
+const lerPrsMergeadas = parseMergedPullRequests as (
+  output: string,
+) => Array<{ number: number; headRefOid: string }>;
+const classificar = classifyPruneCandidate as (
+  facts: FatosDeWorktree,
+  options?: { base?: string },
+) => { prune: boolean; reason: string; canDeleteBranch?: boolean };
+
+describe("parseBranchTracking", () => {
+  // A diferença que sustenta o prune inteiro: sem upstream é branch que nunca
+  // saiu daqui; com upstream e `[gone]` é branch que o servidor apagou.
+  it("separa branch sem upstream de branch com upstream apagado", () => {
+    const branches = lerRastreio(
+      ["local-so-minha\t\t", "feat/x\torigin/feat/x\t[gone]"].join("\n"),
+    );
+    expect(branches.get("local-so-minha")).toEqual({ upstream: null, gone: false });
+    expect(branches.get("feat/x")).toEqual({ upstream: "origin/feat/x", gone: true });
+  });
+});
+
+describe("parseMergedPullRequests", () => {
+  const sha = "a".repeat(40);
+
+  it("descarta PR sem número inteiro ou com SHA malformado", () => {
+    const saida = JSON.stringify([
+      { number: "438", headRefOid: sha },
+      { number: 439, headRefOid: "--all" },
+      null,
+      { number: 440, headRefOid: sha },
+    ]);
+    expect(lerPrsMergeadas(saida)).toEqual([{ number: 440, headRefOid: sha }]);
+  });
+});
+
+describe("classifyPruneCandidate", () => {
+  const base = { base: "origin/main" };
+  const candidato: FatosDeWorktree = {
+    branch: "t3code/resolve-issue-176",
+    detached: false,
+    isMain: false,
+    isCurrent: false,
+    isBaseBranch: false,
+    running: false,
+    dirty: false,
+    merged: false,
+    upstream: "origin/t3code/resolve-issue-176",
+    gone: false,
+  };
+
+  it("poda a branch que a base já contém, e aí a branch pode cair junto", () => {
+    const verdict = classificar({ ...candidato, merged: true }, base);
+    expect(verdict.prune).toBe(true);
+    expect(verdict.canDeleteBranch).toBe(true);
+    expect(verdict.reason).toContain("origin/main");
+  });
+
+  // A assimetria que impede o prune de destruir trabalho: upstream apagado é
+  // indício, não prova. Branch remota some por PR fechada sem merge e por
+  // faxina de servidor, e nesses casos o commit local não está em lugar nenhum.
+  it("não deixa apagar a branch quando o único sinal é o upstream sumido", () => {
+    const verdict = classificar({ ...candidato, gone: true }, base);
+    expect(verdict.canDeleteBranch).toBe(false);
+    expect(verdict.reason).toContain("mantenho a branch");
+  });
+
+  // O squash merge num repositório que não apaga a branch remota no merge: nem
+  // ancestral nem `gone`. A PR mergeada com o commit local no head é a prova
+  // que sobra, e ela basta para a branch cair junto (#440).
+  it("poda e apaga a branch de um squash provado pela PR mergeada", () => {
+    const verdict = classificar({ ...candidato, mergedPullRequest: 438 }, base);
+    expect(verdict).toEqual({
+      prune: true,
+      canDeleteBranch: true,
+      reason: "entrou em origin/main pela PR #438, mergeada com este commit",
+    });
+  });
+
+  it("deixa alteração não commitada e dev rodando vencerem a PR mergeada", () => {
+    const provada = { ...candidato, mergedPullRequest: 438 };
+    expect(classificar({ ...provada, dirty: true }, base).prune).toBe(false);
+    expect(classificar({ ...provada, running: true }, base).prune).toBe(false);
+  });
+
+  // Um worktree recém-criado na ponta da base também "já está na base": sem
+  // esta trava, a limpeza feita por outra tarefa apagaria o trabalho que acabou
+  // de começar.
+  it("mantém o worktree recém-criado sem commits próprios", () => {
+    const novo = { ...candidato, upstream: null, merged: true, fresh: true };
+    expect(classificar(novo, base)).toEqual({
+      prune: false,
+      reason: "foi criado há pouco e ainda não tem commits próprios",
+    });
+    expect(classificar({ ...novo, fresh: false }, base).prune).toBe(true);
+    // `git worktree add -b x origin/main` já deixa a base como upstream.
+    expect(classificar({ ...novo, upstream: "origin/main" }, base).prune).toBe(false);
+    // Publicada e integrada, a branch acabou, por mais nova que seja.
+    expect(classificar({ ...novo, upstream: "origin/x" }, base).prune).toBe(true);
+  });
+
+  it("recusa o checkout principal e o worktree atual", () => {
+    expect(classificar({ ...candidato, merged: true, isMain: true }, base).prune).toBe(false);
+    expect(classificar({ ...candidato, merged: true, isCurrent: true }, base).prune).toBe(false);
+  });
+});
+
+const conteudoDaMarca = finishedMarkerContent as (branch: string, finishedAt: Date) => string;
+const marcaCobre = finishedMarkerCovers as (content: string, branch: string | null) => boolean;
+
+describe("marca freecorps-finished", () => {
+  const concluidoEm = new Date("2026-12-09T12:00:00.000Z");
+
+  it("vale para a branch que o finish concluiu", () => {
+    expect(marcaCobre(conteudoDaMarca("t3/issue-347", concluidoEm), "t3/issue-347")).toBe(true);
+  });
+
+  // O checkout reaproveitado para outra tarefa volta a ter o prazo de sete dias.
+  it("não vale depois que o worktree muda de branch", () => {
+    expect(marcaCobre(conteudoDaMarca("t3/issue-347", concluidoEm), "t3/issue-400")).toBe(false);
+  });
+});

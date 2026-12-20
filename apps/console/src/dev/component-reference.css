@@ -1,0 +1,79 @@
+/*
+ * Referência interna dos componentes (`/console/componentes`), só no desenvolvimento.
+ * `main.tsx` a importa sob `import.meta.env.DEV`, então ela fica fora do `main.css` publicado.
+ * As classes `reference-*` não colidem com nenhuma outra, por isso a ordem não importa.
+ */
+@layer ui {
+  .reference-theme {
+    display: grid;
+    gap: var(--space-6);
+    padding: var(--space-6);
+    border-radius: var(--radius-lg);
+    color: var(--color-text);
+    background: var(--color-bg);
+    box-shadow: 0 0 0 1px var(--ring-strong);
+  }
+  .reference-theme__title {
+    margin: 0;
+    font-size: var(--text-xl);
+    font-weight: var(--weight-semibold);
+    letter-spacing: -0.02em;
+  }
+  .reference-float {
+    padding: var(--space-6);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-float);
+    box-shadow: var(--elevation-2);
+  }
+  .reference-toggle {
+    display: flex;
+    gap: var(--space-1);
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--color-surface-2);
+    box-shadow: inset 0 0 0 1px var(--ring);
+  }
+  @media (max-width: 640px) {
+    .reference-theme {
+      padding: var(--space-4);
+    }
+  }
+  .reference-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+    gap: var(--space-6);
+    align-items: start;
+  }
+  .reference-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .reference-swatches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    gap: var(--space-3);
+  }
+  .reference-swatch {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+  .reference-swatch > span {
+    height: 44px;
+    border-radius: var(--radius-sm);
+    box-shadow: inset 0 0 0 1px var(--ring-strong);
+  }
+  .reference-type {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+  }
+  .reference-type p {
+    margin: 0;
+    line-height: var(--leading-tight);
+  }
+}

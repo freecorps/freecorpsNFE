@@ -1,0 +1,83 @@
+{
+  "console": {
+    "gzipBytes": {
+      "theme.js": 871,
+      "assets/index.js": 474,
+      "assets/console.js": 981,
+      "assets/main.js": 66920,
+      "assets/main.css": 18407,
+      "assets/console-shared.js": 128134,
+      "assets/rolldown-runtime.js": 685,
+      "assets/landing.css": 9300,
+      "assets/landing-below.css": 28591,
+      "total": 953271
+    }
+  },
+  "benchmarks": {
+    "companiesList": {
+      "bytesRead": 16777216,
+      "documentsRead": 32000,
+      "databaseQueries": 4096,
+      "captureDocumentsReadPerCompany": 3,
+      "captureDatabaseQueriesPerCompany": 3
+    },
+    "documentsList": {
+      "positionDocumentsRead": 95,
+      "positionBytesRead": 240000,
+      "positionDatabaseQueries": 105
+    },
+    "consoleHome": {
+      "bytesRead": 3810000,
+      "documentsRead": 3407,
+      "databaseQueries": 109,
+      "alertsBytesRead": 5555000,
+      "alertsDocumentsRead": 4549,
+      "alertsDatabaseQueries": 2362
+    },
+    "consoleHomeInvalidation": {
+      "summaryRunsPerImport": 11,
+      "alertsRunsPerImport": 45,
+      "captureReleaseReadsPerCompany": 1
+    },
+    "exports": {
+      "maxReadRows": 91,
+      "batchedCallsPercentOfBaseline": 50
+    },
+    "capacityContention": {
+      "importAppTransactions": 136,
+      "importTransactionsTouchingTotals": 50,
+      "importTotalsWrites": 185,
+      "captureAppTransactions": 88,
+      "captureTransactionsTouchingTotals": 43,
+      "captureTotalsWrites": 188,
+      "exportTransactionsTouchingTotals": 6,
+      "exportTotalsWrites": 59,
+      "zeroDeltaWrites": 0,
+      "importHottestLane": 11,
+      "captureHottestLane": 8,
+      "exportHottestLane": 3
+    },
+    "captureEnvelopes": {
+      "appTransactions": 6,
+      "envelopeTransactions": 4,
+      "transactionsTouchingTotals": 4,
+      "totalsWrites": 101
+    },
+    "coldTierPassage": {
+      "appTransactions": 11,
+      "bookkeepingTransactions": 4,
+      "dropHotTransactions": 2,
+      "transactionsTouchingTotals": 6,
+      "totalsWrites": 130,
+      "noteBookkeepingTransactions": 2,
+      "sliceRanges": 515,
+      "sliceReads": 355
+    },
+    "consoleSubscriptions": {
+      "overviewSteadyReexecutionsPerMinute": 0,
+      "historyAuditRowsRead": 30,
+      "summaryCountDocumentRowsRead": 0,
+      "summaryCountRowsRead": 27
+    }
+  }
+}

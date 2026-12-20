@@ -1,0 +1,127 @@
+# SDK Freecorps
+
+Cliente TypeScript da API v1 da Freecorps NF-e, publicado no npm:
+
+```sh
+npm install @freecorps/freecorpsnfe-sdk
+```
+
+```ts
+import { FreecorpsClient } from "@freecorps/freecorpsnfe-sdk";
+const client = new FreecorpsClient({
+  baseUrl: process.env.FREECORPS_BASE_URL!,
+  apiKey: process.env.FREECORPS_API_KEY!,
+  environment: "sandbox",
+});
+const documents = await client.documents.list({ companyId, limit: 20 });
+const document = await client.documents.get(documentId, { companyId });
+```
+
+O exemplo pede `documents:read` na chave e na concessão da empresa, os mesmos
+escopos da primeira chamada. Listar empresas (`client.companies.list`) pede
+também `companies:read`.
+
+No serviço hospedado, `baseUrl` é `https://api.nfe.freecorps.com.br`, sem `/v1`.
+
+A 0.3.0 embute o contrato 9.0.0, o que a API responde. A 0.2.0, do contrato
+8.0.0, não lê capacidades, documentos, JSON, versões nem itens de NF-e da API
+atual (`INVALID_RESPONSE`, mesmo com HTTP 200): atualize para a 0.3.0.
+
+Desde a 0.3.0, o SDK descarta das respostas os campos que não conhece, e um
+campo novo da API não quebra mais a leitura. Valor novo num enum (modelo,
+evento, estado) ainda falha com `INVALID_RESPONSE`, e o `detail` do erro diz
+o caminho do campo recusado.
+
+Requer Node 22 ou mais recente, com Fetch, AbortSignal e Web Crypto; os testes
+rodam em Node 22 e 24. O receptor SQLite de referência usa `node:sqlite` e
+requer Node 22.13 ou mais recente. O subpath `@freecorps/freecorpsnfe-sdk/webhooks` usa
+somente Web Crypto; não importa Zod, Convex, React ou bibliotecas de login.
+Outros runtimes não são declarados como testados.
+
+Cada recurso da API é uma propriedade do cliente (`companies`, `documents`,
+`imports`, `issuances`, `webhooks`...), com um método por operação. Os
+parâmetros de path vêm primeiro, na ordem da rota; query e body vêm juntos num
+objeto só, omitido quando a operação não tem nenhum dos dois; por último vêm as
+opções `{ idempotencyKey, signal }`:
+
+```ts
+await client.imports.reserve({ companyId, files }, { idempotencyKey: "lote-42" });
+await client.webhooks.rotateSecret(endpointId, { expectedVersion: 3, overlapMs: 3_600_000 });
+const xml = await client.documents.downloadOriginal(artifactId, { companyId });
+```
+
+Esses métodos são gerados do contrato e chamam `call`, a forma de baixo nível,
+que recebe o nome da operação da referência OpenAPI e `path`, `query` e `body`
+separados: `client.call("listCompanies", { path: {}, query: { limit: 20 }, body: {} })`.
+As duas formas têm a mesma validação, as mesmas retentativas e o mesmo prazo.
+O timeout padrão de 30 segundos cobre todas as tentativas. `timeoutMs` aceita
+inteiros de 1 a 2.147.483.647 ms e `maxRetries`, de 0 a 5; valores fora dessas
+faixas são recusados antes de qualquer chamada. São no máximo dois
+retries por padrão, apenas em leituras JSON e operações classificadas como idempotentes. Escritas
+idempotentes exigem `idempotencyKey`, preservada byte a byte nas tentativas.
+429/502/503/504 e falha de transporte permitem retry; Retry-After é respeitado
+até o prazo total, inclusive se o gateway não retornar JSON. Um erro JSON com
+`retryable=false` impede retry automático. O erro exposto só anuncia `retryable`
+quando a operação permite repetição segura. Upload, confirmação, controles de operação, cadastro/edição e
+rotação de webhook não têm retry automático. `downloadOriginal` faz uma tentativa
+de leitura binária. Inspecione o recurso após timeout.
+
+Na 0.3.1, ainda não publicada, `stripeIssuanceKey` monta a chave da primeira
+emissão usada pela conexão Stripe do mesmo projeto, empresa e ambiente.
+Use o ID do objeto que dispara a emissão. Para faturas de assinatura, use
+o ID da fatura. Para Checkout avulso sem fatura, use o ID da sessão.
+Se o Checkout avulso gerar fatura, confira a modalidade da conexão.
+Em **Só Checkout avulso**, use o ID da sessão mesmo com fatura. Em
+**Todas as faturas** ou **Faturas e Checkout avulso**, use o ID da fatura.
+**Só assinaturas** ignora a compra avulsa. A função não consulta a conexão.
+
+```ts
+import { stripeIssuanceKey } from "@freecorps/freecorpsnfe-sdk";
+await client.issuances.create(pedido, { idempotencyKey: stripeIssuanceKey(fatura.id) });
+```
+
+Use desde a primeira tentativa. Trocar a chave de um pedido já enviado pode
+duplicar a nota. Se os dados divergirem, confira o pedido original antes
+de prosseguir. Mantenha um único emissor por cobrança.
+
+A partir da 0.3.1, ainda não publicada, o cliente tem quatro fluxos prontos,
+feitos das mesmas chamadas:
+
+```ts
+for await (const document of client.paginate("listDocuments", {
+  path: {},
+  query: { companyId },
+  body: {},
+}))
+  console.log(document.id);
+const operation = await client.waitForOperation(operationId);
+const { batch } = await client.importXml(
+  { companyId, files: [{ name: "nota.xml", bytes }] },
+  { idempotencyKey: "pedido-42" },
+);
+for await (const { part, bytes } of client.downloadExport(exportId)) save(part.sequence, bytes);
+```
+
+`paginate` segue o cursor de qualquer lista paginada, nos três formatos de
+página do contrato. `waitForOperation` consulta a operação a partir de 1 s,
+dobrando até 10 s, dentro do limite de 60 chamadas por minuto da chave,
+respeita o `Retry-After` e falha com `WAIT_TIMEOUT` depois de 5 minutos.
+`importXml` reserva, envia, confirma e espera; repetido com a mesma
+`idempotencyKey`, retoma a mesma importação sem segundo envio nem segunda
+operação. Na espera, acompanha até duas operações em paralelo com um prazo
+comum e devolve os resultados na ordem dos arquivos. O envio e a confirmação
+continuam sequenciais. `downloadExport` baixa cada parte de uma exportação pronta com o
+próprio ticket e confere o SHA-256. `FreecorpsError.retryAfterMs` traz o
+`Retry-After` da recusa.
+
+O verificador recebe bytes originais, headers em minúsculas, segredo(s), `now`
+e `toleranceMs` opcional. A tolerância padrão é de cinco minutos. A expiração
+`validUntil` de cada segredo é conferida contra o timestamp e o relógio atual.
+Falha criptográfica é diferente de evento duplicado ou versão antiga; o receptor
+deve persistir esses controles junto do efeito de negócio.
+
+Guia: https://nfe.freecorps.com.br/docs/sdk. Webhooks:
+https://nfe.freecorps.com.br/docs/webhooks. Exemplo:
+https://nfe.freecorps.com.br/developer/quickstart.ts. Não coloque API keys em código,
+URLs ou bundles de navegador. O cliente e os contratos externos incorporados usam MIT. Consulte
+[LICENSING.md](LICENSING.md).

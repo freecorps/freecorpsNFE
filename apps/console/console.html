@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f7f8f4" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#09100d" />
+    <!-- O HTML do painel: as rotas fora de / recebem este arquivo, sem a landing nem landing.css. -->
+    <script src="/theme.js"></script>
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon.png" type="image/png" sizes="48x48" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="Freecorps" />
+    <title>Freecorps Fiscal · Painel</title>
+    <!-- Só o aviso de carregamento, pequeno: o CSS do painel chega depois (console-preload.ts). -->
+    <link rel="stylesheet" href="/src/session/boot-loading.css" />
+  </head>
+  <body>
+    <!--
+      O aviso é a primeira pintura enquanto o código do painel baixa (a única, numa rede lenta);
+      depois vem a moldura com o esqueleto da página, que segue igual até o dado chegar (#565).
+      O React o redesenha igual (BootLoading, em src/session/boot-notice.tsx).
+    -->
+    <div id="root">
+      <div class="boot-loading" role="status" aria-live="polite">
+        <span class="boot-loading__spinner" aria-hidden="true"></span>
+        <p class="boot-loading__label">Carregando o painel…</p>
+      </div>
+    </div>
+    <script type="module" src="/src/console-entry.ts"></script>
+  </body>
+</html>

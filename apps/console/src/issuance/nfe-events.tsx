@@ -1,0 +1,552 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { api } from "../../../../platform/convex/_generated/api";
+import { formatIsoDateTime } from "../../../../packages/fiscal-core/src/display";
+import { useQuery } from "../lib/convex-query";
+import { messageForError } from "../lib/errors";
+import { formatDateTime } from "../lib/format";
+import { codeLabel } from "../operations/operation-codes";
+import type { Organization } from "../organizations/organizations";
+import { Button } from "../ui/button";
+import { FormField, Input, Textarea } from "../ui/form";
+import { Callout, Card, DescriptionList, SkeletonBlock, StatusBadge } from "../ui/layout";
+import type { NfeScope } from "./nfe-profile";
+
+/**
+ * Cancellation (110111) and voiding (inutilização) of the NF-e 55 in the console (#595). The
+ * server decides who may ask, what is cancellable and voidable and when; the screen only hides the
+ * actions that would surely be refused and shows the persisted state, never a success before the
+ * authority's protocol.
+ */
+type View = FunctionReturnType<typeof api.nfeIssuanceConsole.detail>;
+type Cancellation = View["cancellations"][number];
+type Voiding = FunctionReturnType<typeof api.nfeIssuanceConsole.voidings>[number];
+
+/** Mirrors `NFE_CANCEL_DEADLINE_MS` of the server: 24 hours from the authorization protocol. */
+const CANCEL_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** Mirrors `MAX_NFE_VOIDING_RANGE`. */
+const MAX_RANGE = 20;
+
+const eventStates: Record<Cancellation["state"], [string, "neutral" | "success" | "danger"]> = {
+  processing: ["Em andamento", "neutral"],
+  registered: ["Registrado", "success"],
+  rejected: ["Rejeitado", "danger"],
+};
+const EventState = ({ state }: { state: Cancellation["state"] }) => (
+  <StatusBadge tone={eventStates[state][1]}>{eventStates[state][0]}</StatusBadge>
+);
+
+/** Owner, admin or operator ask for one cancellation or voiding; the server checks it again. */
+export const canRequestNfeEvents = (org: Pick<Organization, "role">) =>
+  org.role === "owner" || org.role === "admin" || org.role === "operator";
+/** A range of more than one number is the owner's or the admin's (ADR 0016, §8). */
+export const canVoidNfeRange = (org: Pick<Organization, "role">) =>
+  org.role === "owner" || org.role === "admin";
+
+const eventMessages: Record<string, string> = {
+  NFE_JUSTIFICATION_INVALID:
+    "Descreva a justificativa com 15 a 255 caracteres, sem quebras de linha nem caracteres especiais.",
+  NFE_ISSUANCE_NOT_CANCELLABLE: "Só uma NF-e autorizada pode ser cancelada.",
+  NFE_CANCEL_DEADLINE_EXPIRED:
+    "O prazo de cancelamento acabou: ele é de 24 horas a partir da autorização.",
+  NFE_EVENT_TRANSPORT_UNAVAILABLE:
+    "O autorizador que decidiu esta emissão não atende mais a empresa: ela saiu da homologação da SEFAZ. Fale com a Freecorps para voltar a enviar eventos.",
+  NFE_AUTHORIZER_UF_UNSUPPORTED:
+    "A homologação da SEFAZ desta versão não atende a UF do emitente. Nada foi enviado.",
+  CERTIFICATE_UNAVAILABLE:
+    "A empresa não tem certificado A1 ativo e válido para assinar este pedido na homologação da SEFAZ. Nada foi enviado.",
+  NFE_VOIDING_INVALID: "Informe uma série e uma faixa de números válidas.",
+  NFE_VOIDING_RANGE_TOO_LARGE: `A faixa tem mais de ${MAX_RANGE} números. Divida o pedido.`,
+  NFE_VOIDING_NUMBER_UNKNOWN:
+    "Algum número da faixa não tem emissão rejeitada nesta empresa. Só números de emissões rejeitadas são inutilizados.",
+  NFE_VOIDING_NUMBER_PENDING: "Algum número da faixa já tem uma inutilização em andamento.",
+  NFE_VOIDING_NUMBER_NOT_VOIDABLE:
+    "Só números de emissões rejeitadas são inutilizados. Número autorizado, denegado, cancelado ou já inutilizado não entra.",
+  NFE_VOIDING_RANGE_MIXED:
+    "A faixa mistura emitentes ou autorizadores diferentes. Peça cada parte separadamente.",
+  SCOPE_DENIED: "Seu papel não permite este pedido.",
+  RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
+};
+export function nfeEventError(error: unknown, what: string) {
+  return messageForError(
+    error,
+    eventMessages,
+    `Não foi possível confirmar o pedido de ${what}. Envie de novo: a mesma tentativa não gera dois pedidos.`,
+    `O servidor recusou o pedido de ${what}.`,
+  );
+}
+
+const collapse = (text: string) => text.trim().replace(/\s+/g, " ");
+
+/** The authority's own rejection reasons follow; the internal code is not for the user. */
+export const rejectionLabel = (code: string) =>
+  code === "NFE_AUTHORITY_REJECTED" ? "Recusado pelo autorizador:" : codeLabel(code);
+
+/**
+ * Opening a form unmounts its button, and closing it unmounts the form: without this the focus
+ * falls to the page body. Back to the button, or to the card's title when the button is gone.
+ */
+function useReturnFocus() {
+  const opener = useRef<HTMLButtonElement>(null),
+    title = useRef<HTMLHeadingElement>(null);
+  const restore = () => requestAnimationFrame(() => (opener.current ?? title.current)?.focus());
+  return { opener, title, restore };
+}
+
+/**
+ * The justification asked by both events. The key of the attempt stays while the payload is the
+ * same, so a resend after a lost answer replays the same request instead of a second one.
+ */
+function JustificationForm({
+  id,
+  legend,
+  submitLabel,
+  help,
+  fields,
+  payload,
+  send,
+  onClose,
+}: {
+  id: string;
+  legend: string;
+  submitLabel: string;
+  help: string;
+  fields?: React.ReactNode;
+  payload: Record<string, unknown>;
+  send: (idempotencyKey: string, justification: string) => Promise<string>;
+  onClose: () => void;
+}) {
+  const [justification, setJustification] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const attempt = useRef<{ key: string; payload: string } | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  // Opened by its button: the first field takes the focus the button had.
+  useEffect(() => form.current?.querySelector<HTMLElement>("input, textarea")?.focus(), []);
+  const length = collapse(justification).length;
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    if (length < 15 || length > 255) {
+      setError("Descreva a justificativa com 15 a 255 caracteres.");
+      return;
+    }
+    const text = collapse(justification);
+    const current = JSON.stringify({ ...payload, text });
+    if (attempt.current?.payload !== current)
+      attempt.current = { key: `console-${id}-${crypto.randomUUID()}`, payload: current };
+    setBusy(true);
+    setError("");
+    const failure = await send(attempt.current.key, text);
+    setBusy(false);
+    if (failure) setError(failure);
+    else onClose();
+  }
+  return (
+    <form
+      ref={form}
+      onSubmit={submit}
+      aria-busy={busy}
+      className="ui-form fiscal-cancel-form"
+      noValidate
+    >
+      <fieldset className="fiscal-fieldset" disabled={busy}>
+        <legend className="fiscal-legend">{legend}</legend>
+        {fields}
+        <FormField
+          id={`${id}-justification`}
+          label="Justificativa"
+          help={
+            <>
+              <span className="fiscal-num">{length}/255</span> caracteres, mínimo 15. {help}
+              {/* The same tip as the NFS-e form, inline: importing it would pull that form in. */}
+              <small className="fiscal-simulator-tip">
+                <strong>Dica do simulador:</strong> <code>[simular:rejeicao]</code> na justificativa
+                ensaia uma recusa do autorizador simulado. Na homologação da SEFAZ a justificativa
+                vai como está.
+              </small>
+            </>
+          }
+        >
+          <Textarea
+            id={`${id}-justification`}
+            value={justification}
+            onChange={(e) => setJustification(e.target.value)}
+            maxLength={255}
+            rows={3}
+            aria-describedby={`${id}-justification-help`}
+          />
+        </FormField>
+      </fieldset>
+      {error && (
+        <Callout tone="danger" role="alert">
+          <p>{error}</p>
+        </Callout>
+      )}
+      <div className="ui-actions">
+        <Button
+          type="submit"
+          variant="danger"
+          loading={busy}
+          loadingLabel="Enviando…"
+          disabled={busy}
+        >
+          {submitLabel}
+        </Button>
+        <Button disabled={busy} onClick={onClose}>
+          Voltar
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function protocolText(protocol: Cancellation["protocol"]) {
+  if (!protocol) return "—";
+  return [
+    `cStat ${protocol.status}`,
+    protocol.number ? `nProt ${protocol.number}` : null,
+    protocol.receivedAt ? formatIsoDateTime(protocol.receivedAt) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The cancellation requests of an issuance and, while allowed, the form of a new one. */
+export function NfeCancellationCard({
+  org,
+  scope,
+  view,
+  now = Date.now(),
+}: {
+  org: Pick<Organization, "role">;
+  scope: NfeScope;
+  view: View;
+  now?: number;
+}) {
+  const cancel = useMutation(api.nfeIssuanceConsole.cancel);
+  const [open, setOpen] = useState(false);
+  const focus = useReturnFocus();
+  const pending = view.cancellations.some((c) => c.state === "processing");
+  const authorizedAt = view.protocol?.receivedAt ? Date.parse(view.protocol.receivedAt) : NaN;
+  const deadline = authorizedAt + CANCEL_WINDOW_MS;
+  const inTime = Number.isFinite(deadline) && now <= deadline;
+  const allowed = view.state === "authorized" && !pending && canRequestNfeEvents(org);
+  if (!view.cancellations.length && view.state !== "authorized") return null;
+  return (
+    <Card title="Cancelamento" titleRef={focus.title}>
+      <div className="fiscal-stack">
+        {view.cancellations.length ? (
+          <ul className="company-rows company-rows--inset" aria-label="Pedidos de cancelamento">
+            {view.cancellations.map((item) => (
+              <li key={item.id}>
+                <p className="company-row__title">
+                  Pedido {item.sequence} <EventState state={item.state} />
+                </p>
+                <p className="company-row__meta">
+                  {formatDateTime(item.createdAt)} · {item.justification}
+                </p>
+                {item.protocol ? (
+                  <p className="company-row__meta ui-mono">{protocolText(item.protocol)}</p>
+                ) : null}
+                {item.recoveredByConsult ? (
+                  <p className="company-row__meta">
+                    A resposta do envio não chegou; a consulta ao autorizador encontrou o evento,
+                    sem reenviar.
+                  </p>
+                ) : null}
+                {item.state === "rejected" ? (
+                  <p className="company-row__meta">
+                    {item.code ? rejectionLabel(item.code) : null}{" "}
+                    {item.rejections.map((r) => `${r.code ?? ""} ${r.message}`.trim()).join("; ")}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {pending ? (
+          <p className="ui-help">
+            O pedido foi aceito e aguarda o registro do evento. A NF-e continua autorizada até lá.
+          </p>
+        ) : null}
+        {view.state === "authorized" && !pending ? (
+          inTime ? (
+            <p className="ui-help">
+              O prazo de cancelamento termina em{" "}
+              <span className="ui-mono">{formatDateTime(deadline)}</span>, 24 horas depois da
+              autorização.
+            </p>
+          ) : (
+            <p className="ui-help">
+              O prazo de 24 horas para cancelar esta NF-e terminou. O autorizador recusa o evento.
+            </p>
+          )
+        ) : null}
+        {allowed && inTime ? (
+          open ? (
+            <JustificationForm
+              id="nfe-cancel"
+              legend="Pedir cancelamento"
+              submitLabel="Confirmar cancelamento"
+              help="O cancelamento é um evento fiscal e não pode ser desfeito."
+              payload={{ issuanceId: view.id }}
+              send={async (idempotencyKey, justification) => {
+                try {
+                  await cancel({ ...scope, issuanceId: view.id, justification, idempotencyKey });
+                  return "";
+                } catch (failure) {
+                  return nfeEventError(failure, "cancelamento");
+                }
+              }}
+              onClose={() => {
+                setOpen(false);
+                focus.restore();
+              }}
+            />
+          ) : (
+            <div className="ui-actions">
+              <Button ref={focus.opener} variant="danger" onClick={() => setOpen(true)}>
+                Cancelar esta NF-e
+              </Button>
+            </div>
+          )
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+const voidingStates: Record<NonNullable<View["voiding"]>["state"], string> = {
+  processing: "Inutilização em andamento: aguardando a homologação do autorizador.",
+  registered: "Número inutilizado pelo autorizador.",
+  rejected: "Inutilização rejeitada.",
+};
+
+/** The voiding of a rejected issuance's number, and the form that asks for it. */
+export function NfeVoidingCard({
+  org,
+  scope,
+  view,
+}: {
+  org: Pick<Organization, "role">;
+  scope: NfeScope;
+  view: View;
+}) {
+  const voidNumbers = useMutation(api.nfeIssuanceConsole.voidNumbers);
+  const [open, setOpen] = useState(false);
+  const focus = useReturnFocus();
+  // 539: another NF-e holds this number at the authority; the server refuses its voiding.
+  const occupied = view.rejections.some((item) => item.code === "539");
+  const allowed =
+    view.state === "rejected" && !view.voiding && !occupied && canRequestNfeEvents(org);
+  if (!view.voiding && view.state !== "rejected") return null;
+  return (
+    <Card title="Inutilização do número" titleRef={focus.title}>
+      <div className="fiscal-stack">
+        {view.voiding ? (
+          <DescriptionList
+            items={[
+              {
+                term: "Situação",
+                value: (
+                  <span className="fiscal-situation" aria-live="polite">
+                    <EventState state={view.voiding.state} />
+                    <span className="fiscal-note">{voidingStates[view.voiding.state]}</span>
+                  </span>
+                ),
+              },
+              {
+                term: "Protocolo",
+                value: <span className="ui-mono">{protocolText(view.voiding.protocol)}</span>,
+              },
+            ]}
+          />
+        ) : occupied ? (
+          <p className="ui-help">
+            O autorizador já tem outra NF-e com o número {view.number} da série {view.series}: ele
+            não pode ser inutilizado.
+          </p>
+        ) : (
+          <p className="ui-help">
+            O número {view.number} da série {view.series} ficou consumido pela rejeição. Inutilizar
+            o número avisa o autorizador que ele não será usado.
+          </p>
+        )}
+        {allowed ? (
+          open ? (
+            <JustificationForm
+              id="nfe-void"
+              legend="Pedir inutilização do número"
+              submitLabel="Confirmar inutilização"
+              help="A inutilização não pode ser desfeita."
+              payload={{ issuanceId: view.id }}
+              send={async (idempotencyKey, justification) => {
+                try {
+                  await voidNumbers({
+                    ...scope,
+                    target: { issuanceId: view.id },
+                    justification,
+                    idempotencyKey,
+                  });
+                  return "";
+                } catch (failure) {
+                  return nfeEventError(failure, "inutilização");
+                }
+              }}
+              onClose={() => {
+                setOpen(false);
+                focus.restore();
+              }}
+            />
+          ) : (
+            <div className="ui-actions">
+              <Button ref={focus.opener} variant="danger" onClick={() => setOpen(true)}>
+                Inutilizar este número
+              </Button>
+            </div>
+          )
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+const rangeOf = (row: Pick<Voiding, "series" | "first" | "last">) =>
+  row.first === row.last
+    ? `Série ${row.series} nº ${row.first}`
+    : `Série ${row.series} nº ${row.first} a ${row.last}`;
+
+/** The company's voidings, with the preserved XML, and the range form of the owner and admin. */
+export function NfeVoidings({
+  org,
+  scope,
+  demonstration,
+}: {
+  org: Pick<Organization, "role">;
+  scope: NfeScope;
+  demonstration: boolean;
+}) {
+  const rows = useQuery(api.nfeIssuanceConsole.voidings, scope);
+  const voidNumbers = useMutation(api.nfeIssuanceConsole.voidNumbers);
+  const [open, setOpen] = useState(false);
+  const focus = useReturnFocus();
+  const [series, setSeries] = useState("1");
+  const [first, setFirst] = useState("");
+  const [last, setLast] = useState("");
+  const range = canVoidNfeRange(org) && !demonstration;
+  return (
+    <Card title="Inutilizações" titleRef={focus.title}>
+      <div className="fiscal-stack">
+        {rows === undefined ? (
+          <SkeletonBlock label="Carregando inutilizações…" />
+        ) : rows.length ? (
+          <ul className="company-rows company-rows--inset" aria-label="Inutilizações">
+            {rows.map((row) => (
+              <li key={row.id}>
+                <p className="company-row__title">
+                  {rangeOf(row)} <EventState state={row.state} />
+                </p>
+                <p className="company-row__meta">
+                  {formatDateTime(row.createdAt)} · {row.justification}
+                </p>
+                {row.protocol ? (
+                  <p className="company-row__meta">
+                    <span className="ui-mono">{protocolText(row.protocol)}</span>
+                    {row.duplicate ? " · o autorizador já tinha a faixa" : ""}
+                  </p>
+                ) : null}
+                {row.state === "rejected" ? (
+                  <p className="company-row__meta">
+                    {row.code ? rejectionLabel(row.code) : null}{" "}
+                    {row.rejections.map((r) => `${r.code ?? ""} ${r.message}`.trim()).join("; ")}
+                  </p>
+                ) : null}
+                {row.artifacts.map((artifact) => (
+                  <p key={artifact.id} className="company-row__meta">
+                    {artifact.kind === "void-request"
+                      ? "Pedido de inutilização assinado"
+                      : "ProcInutNFe (inutilização com a homologação do autorizador)"}{" "}
+                    · <span className="ui-mono">SHA-256 {artifact.sha256}</span>
+                  </p>
+                ))}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="ui-help">
+            Nenhuma inutilização pedida. Só números de emissões rejeitadas podem ser inutilizados;
+            número denegado nunca.
+          </p>
+        )}
+        {range ? (
+          open ? (
+            <JustificationForm
+              id="nfe-void-range"
+              legend="Inutilizar uma faixa de números rejeitados"
+              submitLabel="Confirmar inutilização"
+              help={`Até ${MAX_RANGE} números, todos de emissões rejeitadas desta empresa. A inutilização não pode ser desfeita.`}
+              payload={{ series, first, last }}
+              fields={
+                <div className="fiscal-filters">
+                  <FormField id="nfe-void-series" label="Série">
+                    <Input
+                      id="nfe-void-series"
+                      inputMode="numeric"
+                      value={series}
+                      onChange={(e) => setSeries(e.target.value)}
+                    />
+                  </FormField>
+                  <FormField id="nfe-void-first" label="Número inicial">
+                    <Input
+                      id="nfe-void-first"
+                      inputMode="numeric"
+                      value={first}
+                      onChange={(e) => setFirst(e.target.value)}
+                    />
+                  </FormField>
+                  <FormField id="nfe-void-last" label="Número final">
+                    <Input
+                      id="nfe-void-last"
+                      inputMode="numeric"
+                      value={last}
+                      onChange={(e) => setLast(e.target.value)}
+                    />
+                  </FormField>
+                </div>
+              }
+              send={async (idempotencyKey, justification) => {
+                const from = Number(first),
+                  to = Number(last || first);
+                if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from)
+                  return "Informe o número inicial e o final, com o final maior ou igual ao inicial.";
+                try {
+                  await voidNumbers({
+                    ...scope,
+                    target: { series: series.trim(), first: from, last: to },
+                    justification,
+                    idempotencyKey,
+                  });
+                  return "";
+                } catch (failure) {
+                  return nfeEventError(failure, "inutilização");
+                }
+              }}
+              onClose={() => {
+                setOpen(false);
+                focus.restore();
+              }}
+            />
+          ) : (
+            <div className="ui-actions">
+              <Button ref={focus.opener} onClick={() => setOpen(true)}>
+                Inutilizar uma faixa
+              </Button>
+            </div>
+          )
+        ) : null}
+      </div>
+    </Card>
+  );
+}

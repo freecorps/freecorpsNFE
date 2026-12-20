@@ -1,0 +1,938 @@
+[
+  {
+    "target": "membros",
+    "profile": "desktop",
+    "run": 1,
+    "cls": 0.0713,
+    "shifts": [
+      {
+        "t": 191,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 544,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "#text(fiscal) 54→53"
+        ]
+      },
+      {
+        "t": 1771,
+        "value": 0.004,
+        "sources": [
+          "div.app-sidebar__scroll 142→192",
+          "button.app-search 94→98"
+        ]
+      },
+      {
+        "t": 3115,
+        "value": 0.0713,
+        "sources": [
+          "div 498→587",
+          "section.ui-card.ui-card--split 346→359"
+        ]
+      },
+      {
+        "t": 4313,
+        "value": 0.037,
+        "sources": [
+          "div 587→0"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "membros",
+    "profile": "desktop",
+    "run": 2,
+    "cls": 0.0713,
+    "shifts": [
+      {
+        "t": 200,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 602,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "#text(fiscal) 54→53"
+        ]
+      },
+      {
+        "t": 1827,
+        "value": 0.004,
+        "sources": [
+          "div.app-sidebar__scroll 142→192",
+          "button.app-search 94→98"
+        ]
+      },
+      {
+        "t": 3123,
+        "value": 0.0713,
+        "sources": [
+          "div 498→587",
+          "section.ui-card.ui-card--split 346→359"
+        ]
+      },
+      {
+        "t": 4354,
+        "value": 0.037,
+        "sources": [
+          "div 587→0"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "membros",
+    "profile": "desktop",
+    "run": 3,
+    "cls": 0.0713,
+    "shifts": [
+      {
+        "t": 211,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 433,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "#text(fiscal) 54→53"
+        ]
+      },
+      {
+        "t": 1636,
+        "value": 0.004,
+        "sources": [
+          "div.app-sidebar__scroll 142→192",
+          "button.app-search 94→98"
+        ]
+      },
+      {
+        "t": 2934,
+        "value": 0.0713,
+        "sources": [
+          "div 498→587",
+          "section.ui-card.ui-card--split 346→359"
+        ]
+      },
+      {
+        "t": 4117,
+        "value": 0.037,
+        "sources": [
+          "div 587→0"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "membros",
+    "profile": "celular",
+    "run": 1,
+    "cls": 0.2668,
+    "shifts": [
+      {
+        "t": 1547,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "span.ui-skeleton.ui-skeleton--text 116→113"
+        ]
+      },
+      {
+        "t": 4915,
+        "value": 0.2668,
+        "sources": [
+          "section.ui-card.ui-card--split 390→490",
+          "div 518→0"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "membros",
+    "profile": "celular",
+    "run": 2,
+    "cls": 0.2668,
+    "shifts": [
+      {
+        "t": 1080,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "span.ui-skeleton.ui-skeleton--text 116→113"
+        ]
+      },
+      {
+        "t": 3743,
+        "value": 0.2668,
+        "sources": [
+          "section.ui-card.ui-card--split 390→490",
+          "div 518→0"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "membros",
+    "profile": "celular",
+    "run": 3,
+    "cls": 0.2668,
+    "shifts": [
+      {
+        "t": 1000,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "span.ui-skeleton.ui-skeleton--text 116→113"
+        ]
+      },
+      {
+        "t": 3642,
+        "value": 0.2668,
+        "sources": [
+          "section.ui-card.ui-card--split 390→490",
+          "div 518→0"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "membros-sem-empresas",
+    "profile": "desktop",
+    "run": 1,
+    "cls": 0.0713,
+    "shifts": [
+      {
+        "t": 180,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 388,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "#text(fiscal) 54→53"
+        ]
+      },
+      {
+        "t": 1639,
+        "value": 0.004,
+        "sources": [
+          "div.app-sidebar__scroll 142→192",
+          "button.app-search 94→98"
+        ]
+      },
+      {
+        "t": 2960,
+        "value": 0.0713,
+        "sources": [
+          "div 498→587",
+          "section.ui-card.ui-card--split 346→359"
+        ]
+      },
+      {
+        "t": 4189,
+        "value": 0.0016,
+        "sources": [
+          "div 587→570"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "membros-sem-empresas",
+    "profile": "desktop",
+    "run": 2,
+    "cls": 0.0713,
+    "shifts": [
+      {
+        "t": 209,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 398,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "#text(fiscal) 54→53"
+        ]
+      },
+      {
+        "t": 1617,
+        "value": 0.004,
+        "sources": [
+          "div.app-sidebar__scroll 142→192",
+          "button.app-search 94→98"
+        ]
+      },
+      {
+        "t": 2902,
+        "value": 0.0713,
+        "sources": [
+          "div 498→587",
+          "section.ui-card.ui-card--split 346→359"
+        ]
+      },
+      {
+        "t": 4116,
+        "value": 0.0016,
+        "sources": [
+          "div 587→570"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "membros-sem-empresas",
+    "profile": "desktop",
+    "run": 3,
+    "cls": 0.0713,
+    "shifts": [
+      {
+        "t": 193,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 391,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "#text(fiscal) 54→53"
+        ]
+      },
+      {
+        "t": 1616,
+        "value": 0.004,
+        "sources": [
+          "div.app-sidebar__scroll 142→192",
+          "button.app-search 94→98"
+        ]
+      },
+      {
+        "t": 2894,
+        "value": 0.0713,
+        "sources": [
+          "div 498→587",
+          "section.ui-card.ui-card--split 346→359"
+        ]
+      },
+      {
+        "t": 4091,
+        "value": 0.0016,
+        "sources": [
+          "div 587→570"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "membros-sem-empresas",
+    "profile": "celular",
+    "run": 1,
+    "cls": 0.2668,
+    "shifts": [
+      {
+        "t": 996,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "span.ui-skeleton.ui-skeleton--text 116→113"
+        ]
+      },
+      {
+        "t": 3762,
+        "value": 0.2668,
+        "sources": [
+          "section.ui-card.ui-card--split 390→490",
+          "div 518→0"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "membros-sem-empresas",
+    "profile": "celular",
+    "run": 2,
+    "cls": 0.2668,
+    "shifts": [
+      {
+        "t": 1154,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "span.ui-skeleton.ui-skeleton--text 116→113"
+        ]
+      },
+      {
+        "t": 3905,
+        "value": 0.2668,
+        "sources": [
+          "section.ui-card.ui-card--split 390→490",
+          "div 518→0"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "membros-sem-empresas",
+    "profile": "celular",
+    "run": 3,
+    "cls": 0.2668,
+    "shifts": [
+      {
+        "t": 1073,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "span.ui-skeleton.ui-skeleton--text 116→113"
+        ]
+      },
+      {
+        "t": 3953,
+        "value": 0.2668,
+        "sources": [
+          "section.ui-card.ui-card--split 390→490",
+          "div 518→0"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "empresa",
+    "profile": "desktop",
+    "run": 1,
+    "cls": 0.004,
+    "shifts": [
+      {
+        "t": 158,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 387,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "#text(fiscal) 54→53"
+        ]
+      },
+      {
+        "t": 1589,
+        "value": 0.004,
+        "sources": [
+          "div.app-sidebar__scroll 142→192",
+          "button.app-search 94→98"
+        ]
+      },
+      {
+        "t": 2868,
+        "value": 0.0001,
+        "sources": [
+          "span.ui-badge.ui-badge--info 148→148",
+          "#text(12.ABC.345/01DE-35) 151→150"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "empresa",
+    "profile": "desktop",
+    "run": 2,
+    "cls": 0.004,
+    "shifts": [
+      {
+        "t": 187,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 407,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "#text(fiscal) 54→53"
+        ]
+      },
+      {
+        "t": 1604,
+        "value": 0.004,
+        "sources": [
+          "div.app-sidebar__scroll 142→192",
+          "button.app-search 94→98"
+        ]
+      },
+      {
+        "t": 2889,
+        "value": 0.0001,
+        "sources": [
+          "span.ui-badge.ui-badge--info 148→148",
+          "#text(12.ABC.345/01DE-35) 151→150"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "empresa",
+    "profile": "desktop",
+    "run": 3,
+    "cls": 0.0002,
+    "shifts": [
+      {
+        "t": 165,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 781,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "#text(fiscal) 54→53"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "empresa",
+    "profile": "celular",
+    "run": 1,
+    "cls": 0.144,
+    "shifts": [
+      {
+        "t": 992,
+        "value": 0.0003,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 1808,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "span.ui-skeleton.ui-skeleton--text 116→113"
+        ]
+      },
+      {
+        "t": 5060,
+        "value": 0.144,
+        "sources": [
+          "div.company-body 285→314",
+          "span.ui-badge.ui-badge--info 239→268",
+          "#text(12.ABC.345/01DE-35) 242→241"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "empresa",
+    "profile": "celular",
+    "run": 2,
+    "cls": 0.144,
+    "shifts": [
+      {
+        "t": 1208,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "span.ui-skeleton.ui-skeleton--text 116→113"
+        ]
+      },
+      {
+        "t": 3927,
+        "value": 0.144,
+        "sources": [
+          "div.company-body 285→314",
+          "span.ui-badge.ui-badge--info 239→268",
+          "#text(12.ABC.345/01DE-35) 242→241"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "empresa",
+    "profile": "celular",
+    "run": 3,
+    "cls": 0.144,
+    "shifts": [
+      {
+        "t": 1479,
+        "value": 0.0001,
+        "sources": [
+          "span.app-env-banner__message 6→6",
+          "span.ui-skeleton.ui-skeleton--text 116→113"
+        ]
+      },
+      {
+        "t": 4523,
+        "value": 0.144,
+        "sources": [
+          "div.company-body 285→314",
+          "span.ui-badge.ui-badge--info 239→268",
+          "#text(12.ABC.345/01DE-35) 242→241"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "signup",
+    "profile": "desktop",
+    "run": 1,
+    "cls": 0.1512,
+    "shifts": [
+      {
+        "t": 219,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 419,
+        "value": 0.0001,
+        "sources": [
+          "div.ui-actions 31→31",
+          "#text(fiscal) 38→37",
+          "#text(local) 860→860"
+        ]
+      },
+      {
+        "t": 1966,
+        "value": 0.1512,
+        "sources": [
+          "div 385→143"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "signup",
+    "profile": "desktop",
+    "run": 2,
+    "cls": 0.1512,
+    "shifts": [
+      {
+        "t": 175,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 240,
+        "value": 0.0001,
+        "sources": [
+          "div.ui-actions 31→31",
+          "#text(fiscal) 38→37",
+          "#text(local) 860→860"
+        ]
+      },
+      {
+        "t": 1374,
+        "value": 0.1512,
+        "sources": [
+          "div 385→143"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "signup",
+    "profile": "desktop",
+    "run": 3,
+    "cls": 0.1512,
+    "shifts": [
+      {
+        "t": 223,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 308,
+        "value": 0.0001,
+        "sources": [
+          "div.ui-actions 31→31",
+          "#text(fiscal) 38→37",
+          "#text(local) 860→860"
+        ]
+      },
+      {
+        "t": 1437,
+        "value": 0.1512,
+        "sources": [
+          "div 385→143"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "signup",
+    "profile": "celular",
+    "run": 1,
+    "cls": 0.152,
+    "shifts": [
+      {
+        "t": 1056,
+        "value": 0.0002,
+        "sources": [
+          "button#_r_0_-button.ui-button.ui-button--ghost 80→80",
+          "#text(fiscal) 38→37",
+          "#text(local) 772→772"
+        ]
+      },
+      {
+        "t": 2263,
+        "value": 0.152,
+        "sources": [
+          "div 135→135",
+          "footer.auth-footer 772→0"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "signup",
+    "profile": "celular",
+    "run": 2,
+    "cls": 0.152,
+    "shifts": [
+      {
+        "t": 693,
+        "value": 0.0002,
+        "sources": [
+          "button#_r_0_-button.ui-button.ui-button--ghost 80→80",
+          "#text(fiscal) 38→37",
+          "#text(local) 772→772"
+        ]
+      },
+      {
+        "t": 1873,
+        "value": 0.152,
+        "sources": [
+          "div 135→135",
+          "footer.auth-footer 772→0"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "signup",
+    "profile": "celular",
+    "run": 3,
+    "cls": 0.152,
+    "shifts": [
+      {
+        "t": 1059,
+        "value": 0.0002,
+        "sources": [
+          "button#_r_0_-button.ui-button.ui-button--ghost 80→80",
+          "#text(fiscal) 38→37",
+          "#text(local) 772→772"
+        ]
+      },
+      {
+        "t": 2239,
+        "value": 0.152,
+        "sources": [
+          "div 135→135",
+          "footer.auth-footer 772→0"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "forgot-password",
+    "profile": "desktop",
+    "run": 1,
+    "cls": 0.1096,
+    "shifts": [
+      {
+        "t": 253,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 347,
+        "value": 0.0001,
+        "sources": [
+          "div.ui-actions 31→31",
+          "#text(fiscal) 38→37",
+          "#text(local) 860→860"
+        ]
+      },
+      {
+        "t": 1483,
+        "value": 0.1096,
+        "sources": [
+          "div 385→232"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "forgot-password",
+    "profile": "desktop",
+    "run": 2,
+    "cls": 0.1096,
+    "shifts": [
+      {
+        "t": 167,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 227,
+        "value": 0.0001,
+        "sources": [
+          "div.ui-actions 31→31",
+          "#text(fiscal) 38→37",
+          "#text(local) 860→860"
+        ]
+      },
+      {
+        "t": 1377,
+        "value": 0.1096,
+        "sources": [
+          "div 385→232"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "forgot-password",
+    "profile": "desktop",
+    "run": 3,
+    "cls": 0.1096,
+    "shifts": [
+      {
+        "t": 163,
+        "value": 0.0002,
+        "sources": [
+          "body 8→0"
+        ]
+      },
+      {
+        "t": 227,
+        "value": 0.0001,
+        "sources": [
+          "div.ui-actions 31→31",
+          "#text(fiscal) 38→37",
+          "#text(local) 860→860"
+        ]
+      },
+      {
+        "t": 1377,
+        "value": 0.1096,
+        "sources": [
+          "div 385→232"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "forgot-password",
+    "profile": "celular",
+    "run": 1,
+    "cls": 0.1051,
+    "shifts": [
+      {
+        "t": 930,
+        "value": 0.0002,
+        "sources": [
+          "button#_r_0_-button.ui-button.ui-button--ghost 80→80",
+          "#text(fiscal) 38→37",
+          "#text(local) 772→772"
+        ]
+      },
+      {
+        "t": 2140,
+        "value": 0.1051,
+        "sources": [
+          "div 135→135"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "forgot-password",
+    "profile": "celular",
+    "run": 2,
+    "cls": 0.1051,
+    "shifts": [
+      {
+        "t": 936,
+        "value": 0.0002,
+        "sources": [
+          "button#_r_0_-button.ui-button.ui-button--ghost 80→80",
+          "#text(fiscal) 38→37",
+          "#text(local) 772→772"
+        ]
+      },
+      {
+        "t": 2141,
+        "value": 0.1051,
+        "sources": [
+          "div 135→135"
+        ]
+      }
+    ]
+  },
+  {
+    "target": "forgot-password",
+    "profile": "celular",
+    "run": 3,
+    "cls": 0.1051,
+    "shifts": [
+      {
+        "t": 874,
+        "value": 0.0002,
+        "sources": [
+          "button#_r_0_-button.ui-button.ui-button--ghost 80→80",
+          "#text(fiscal) 38→37",
+          "#text(local) 772→772"
+        ]
+      },
+      {
+        "t": 2106,
+        "value": 0.1051,
+        "sources": [
+          "div 135→135"
+        ]
+      }
+    ]
+  }
+]

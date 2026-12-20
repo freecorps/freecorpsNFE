@@ -1,0 +1,38 @@
+[
+  {
+    "at": "2026-12-08T14:07:54Z",
+    "action": "nfse-probe",
+    "result": "authorized",
+    "actor": "operator:freecorps"
+  },
+  {
+    "at": "2026-12-08T14:07:57Z",
+    "action": "nfse-probe",
+    "result": "success",
+    "actor": "operator:freecorps"
+  },
+  {
+    "at": "2026-12-08T14:07:59Z",
+    "action": "nfse-probe",
+    "result": "authorized",
+    "actor": "operator:freecorps"
+  },
+  {
+    "at": "2026-12-08T14:08:01Z",
+    "action": "nfse-probe",
+    "result": "success",
+    "actor": "operator:freecorps"
+  },
+  {
+    "at": "2026-12-08T14:08:02Z",
+    "action": "nfse-probe",
+    "result": "authorized",
+    "actor": "operator:freecorps"
+  },
+  {
+    "at": "2026-12-08T14:08:04Z",
+    "action": "nfse-probe",
+    "result": "success",
+    "actor": "operator:freecorps"
+  }
+]

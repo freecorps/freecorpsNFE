@@ -1,0 +1,219 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import { getFunctionName } from "convex/server";
+import { OrganizationFrame } from "./organization-layout";
+import { OrganizationHome } from "./organization-list";
+import { OrganizationSettingsRoute } from "./organization-settings";
+import { OrganizationEntryProvider, useOpenOrganizationEntry } from "./organization-entry";
+
+/** The shell opens the organization's entry (`organization-entry.tsx`); without it, the test does. */
+function OpenedEntry({ children }: { children: React.ReactNode }) {
+  return (
+    <OrganizationEntryProvider value={useOpenOrganizationEntry(true)}>
+      {children}
+    </OrganizationEntryProvider>
+  );
+}
+
+const state = vi.hoisted(() => ({
+  params: {} as Record<string, string>,
+  context: undefined as unknown,
+  capabilities: undefined as unknown,
+  send: vi.fn(),
+  mutate: vi.fn(),
+  invitations: [] as unknown[],
+  members: [] as unknown[],
+  terms: null as unknown,
+}));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  useParams: () => state.params,
+  useSearch: () => ({}),
+  useLocation: () => "/app/equipe",
+  Link: ({ children, to }: { children: React.ReactNode; to?: string }) => (
+    <a href={to}>{children}</a>
+  ),
+}));
+// The organization's pages read their lists through the query cache, without a Convex client
+// here; one invitation for the revocation dialog, nothing else.
+vi.mock("../lib/convex-query", async (original) => ({
+  ...(await original<typeof import("../lib/convex-query")>()),
+  OrganizationQueryCache: ({ children }: { children: React.ReactNode }) => children,
+  usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0]) => ({
+    results:
+      getFunctionName(fn) === "invitations:list"
+        ? state.invitations
+        : getFunctionName(fn) === "organizations:members"
+          ? state.members
+          : [],
+    status: "Exhausted",
+    loadMore: vi.fn(),
+  }),
+  useQuery: () => undefined,
+}));
+vi.mock("convex/react", () => ({
+  useConvexConnectionState: () => ({ isWebSocketConnected: true, connectionCount: 1 }),
+  usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: vi.fn() }),
+  useMutation: () => state.mutate,
+  useAction: () => state.send,
+  useQuery: (fn: Parameters<typeof getFunctionName>[0]) =>
+    ({
+      "organizations:context": state.context,
+      "account:capabilities": state.capabilities,
+      "termsOfUse:current": state.terms,
+    })[getFunctionName(fn)],
+}));
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  state.params = {};
+  state.context = undefined;
+  state.capabilities = undefined;
+  state.invitations = [];
+  state.mutate.mockReset();
+  state.members = [];
+  state.terms = null;
+});
+
+describe("organização encerrada", () => {
+  it("a exportação sai da tela quando o prazo passa, com a página aberta", () => {
+    vi.useFakeTimers();
+    const now = Date.UTC(2026, 11, 7, 12);
+    vi.setSystemTime(now);
+    state.params = { organizationSlug: "equipe" };
+    state.context = {
+      id: "org",
+      slug: "equipe",
+      name: "Equipe",
+      role: "owner",
+      membershipVersion: 1,
+      closure: {
+        state: "closing",
+        requestedAt: now - 86_400_000,
+        exportUntil: now + 1_000,
+        withoutGuard: false,
+      },
+      termsOfUse: null,
+      custody: null,
+      idleClosure: null,
+      capabilities: {
+        manageMembers: true,
+        manageOrganization: true,
+        manageIntegrations: true,
+        operateDocuments: true,
+        readDocuments: true,
+      },
+    };
+    render(
+      <OpenedEntry>
+        <OrganizationFrame view="overview">
+          <p>Início</p>
+        </OrganizationFrame>
+      </OpenedEntry>,
+    );
+    expect(screen.getByRole("link", { name: "Exportar dados" })).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(2_000);
+    });
+    expect(screen.queryByRole("link", { name: "Exportar dados" })).toBeNull();
+    expect(screen.getByText(/O prazo de exportação terminou\./)).toBeTruthy();
+  });
+});
+
+describe("termos de uso baixados sob demanda (#566)", () => {
+  // The chunk is the module itself here: imported once, before the clock of `findBy` starts.
+  beforeAll(() => import("../terms/terms-of-use"));
+  const pending = { version: "termos-de-uso-2026-12-10", effectiveAt: Date.UTC(2027, 0, 9, 3) };
+  // A version whose text this page has: without it the box stays disabled (see `TermsOfUseText`).
+  const archived = { version: "termos-de-uso-2026-12-12" };
+
+  it("a criação de organização mostra o aceite da versão vigente", async () => {
+    state.terms = archived;
+    render(<OrganizationHome />);
+    expect(
+      await screen.findByRole("checkbox", { name: /Li e aceito os termos de uso/ }),
+    ).toBeTruthy();
+    // The form names the version and keeps the long text out of it (#762).
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Suas organizações",
+      "Criar organização",
+    ]);
+    expect(screen.queryByRole("heading", { name: "Cláusula de operadora" })).toBeNull();
+    expect(screen.getByText("Termos de uso de 12/12/2026")).toBeTruthy();
+    const send = screen.getByRole("button", { name: "Criar organização" }) as HTMLButtonElement;
+    expect(send.disabled).toBe(false);
+    fireEvent.change(screen.getByRole("textbox", { name: "Nome da organização" }), {
+      target: { value: "Equipe Ipê" },
+    });
+    fireEvent.click(send);
+    const box = screen.getByRole("checkbox", { name: /Li e aceito os termos de uso/ });
+    expect(document.activeElement).toBe(box);
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(box.getAttribute("aria-describedby")!)?.textContent).toBe(
+      "Marque o aceite dos termos de uso para criar a organização.",
+    );
+    expect(state.mutate).not.toHaveBeenCalled();
+    // Checking the box takes the message away.
+    fireEvent.click(box);
+    expect(box.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("sem o texto da versão, pede para recarregar em vez de marcar a caixa (#658)", async () => {
+    state.terms = pending;
+    render(<OrganizationHome />);
+    const box = await screen.findByRole("checkbox", { name: /Li e aceito os termos de uso/ });
+    expect((box as HTMLInputElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "Nome da organização" }), {
+      target: { value: "Equipe Ipê" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar organização" }));
+    expect(screen.getByRole("alert").textContent).toContain("Recarregue a página");
+    expect(box.getAttribute("aria-invalid")).toBeNull();
+    expect(state.mutate).not.toHaveBeenCalled();
+  });
+});
+
+it("remover membro pede confirmação e diz que o acesso acaba na hora (#732)", () => {
+  state.params = { organizationSlug: "equipe", section: "members" };
+  state.context = {
+    id: "org",
+    slug: "equipe",
+    name: "Equipe",
+    role: "owner",
+    membershipId: "m",
+    membershipVersion: 1,
+    memberCount: 2,
+    ownerCount: 1,
+    closure: null,
+    termsOfUse: null,
+    custody: null,
+    idleClosure: null,
+    capabilities: {
+      manageMembers: true,
+      manageOrganization: true,
+      manageIntegrations: true,
+      operateDocuments: true,
+      readDocuments: true,
+    },
+  };
+  state.members = [
+    { id: "m2", name: "Bia Operadora", email: "bia@exemplo.invalid", role: "operator", version: 1 },
+  ];
+  render(
+    <OpenedEntry>
+      <OrganizationFrame view="settings">
+        <OrganizationSettingsRoute />
+      </OrganizationFrame>
+    </OpenedEntry>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Remover membro" }));
+  const dialog = screen.getByRole("alertdialog");
+  expect(within(dialog).getByText("Remover Bia Operadora?")).toBeTruthy();
+  expect(
+    within(dialog).getByText(
+      "A pessoa perde o acesso a esta organização na hora, também nas telas que já tem abertas. Os convites pendentes para o e-mail dela são revogados; para voltar, ela precisa de um novo convite.",
+    ),
+  ).toBeTruthy();
+  expect(within(dialog).getByRole("button", { name: "Confirmar remoção" })).toBeTruthy();
+});

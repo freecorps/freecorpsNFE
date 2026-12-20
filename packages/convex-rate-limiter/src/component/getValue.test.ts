@@ -1,0 +1,57 @@
+import { convexTest } from "convex-test";
+import { afterEach, assert, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import component from "../test.js";
+import { api } from "./_generated/api.js";
+
+const { schema, modules } = component;
+const Second = 1_000;
+
+describe.each(["token bucket", "fixed window"] as const)("getValue %s", (kind) => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test("get value for unused rate limit", async () => {
+    const t = convexTest(schema, modules);
+    const name = "unused";
+    const config = { kind, rate: 10, period: Second };
+
+    await t.run(async (ctx) => {
+      const result = await ctx.runQuery(api.lib.getValue, {
+        name,
+        config,
+      });
+
+      expect(result.value).toBe(10);
+      expect(result.ts).toBeDefined();
+      expect(result.config).toMatchObject({
+        ...config,
+        capacity: config.rate,
+        shards: 1,
+      });
+
+      if (kind === "fixed window") {
+        assert(result.config.kind === "fixed window");
+        expect(result.config.start).toBeDefined();
+      } else {
+        expect(result.config).toMatchObject({
+          kind: "token bucket",
+        });
+      }
+    });
+  });
+});
+
+describe("getValue sampleShards", () => {
+  const config = { kind: "token bucket" as const, rate: 10, period: Second, shards: 4 };
+
+  test.each([0, -1, 1.5])("refuses %s with a clear error", async (sampleShards) => {
+    const t = convexTest(schema, modules);
+    await expect(
+      t.query(api.lib.getValue, { name: "sampled", config, sampleShards }),
+    ).rejects.toThrowError("sampleShards must be a positive integer");
+  });
+});

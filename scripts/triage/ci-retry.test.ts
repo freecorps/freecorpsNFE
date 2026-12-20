@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vite-plus/test";
+import { githubClient, type GithubRequestInit } from "../lib/github-api.mjs";
+import { infrastructureFailures, retryInfrastructureFailure } from "./ci-retry.mjs";
+
+type Step = { name: string; number: number; conclusion: string | null };
+type Job = {
+  id: number;
+  name: string;
+  conclusion: string | null;
+  check_run_url?: string;
+  steps: Step[];
+};
+
+// Os nomes que a API dá aos passos de ci.yml: `name:` ou "Run <ação>" quando não há nome.
+const SETUP = [
+  "Set up job",
+  "Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+  "Run voidzero-dev/setup-vp@cab1ab9eaff52d4857875f4f2c016e36af8f2c76",
+  "Classify the change",
+  "Install locked dependencies",
+  "Install pinned age",
+  "Install Chromium for the browser tests",
+  "Build, check and test",
+  "Finish the test areas the failure interrupted",
+  "Summarize suites and pending coverage",
+];
+
+/** Job do Validate em que `failing` reprova e os passos depois dele são pulados ou rodam por always(). */
+function validate(failing?: string, always: Record<string, string> = {}): Job {
+  let reached = false;
+  return {
+    id: 1,
+    name: "Validate",
+    conclusion: failing || Object.keys(always).length ? "failure" : "success",
+    steps: SETUP.map((name, index) => {
+      const step = { name, number: index + 1 };
+      if (name in always) return { ...step, conclusion: always[name]! };
+      if (reached) return { ...step, conclusion: "skipped" };
+      if (name === failing) {
+        reached = true;
+        return { ...step, conclusion: "failure" };
+      }
+      return { ...step, conclusion: "success" };
+    }),
+  };
+}
+
+/** Job reprovado cujo grafo foi cancelado no meio, sem passo reprovado. */
+function interrupted(): Job {
+  const job = validate();
+  job.conclusion = "failure";
+  job.steps[7]!.conclusion = "cancelled";
+  return job;
+}
+
+describe("infrastructureFailures", () => {
+  it("conta como infraestrutura a falha no download do Chromium", () => {
+    const step = "Install Chromium for the browser tests";
+    expect(infrastructureFailures([validate(step)])).toEqual([`Validate: ${step}`]);
+  });
+
+  it("nunca repete falha de teste, lint, tipos ou build, nem a classificação da mudança", () => {
+    expect(infrastructureFailures([validate("Build, check and test")])).toBeNull();
+    expect(infrastructureFailures([validate("Classify the change")])).toBeNull();
+    // O resumo roda por always() e também reprova depois da falha do grafo.
+    const graph = validate("Build, check and test");
+    graph.steps.find((step) => step.name === "Summarize suites and pending coverage")!.conclusion =
+      "failure";
+    expect(infrastructureFailures([graph])).toBeNull();
+  });
+
+  it("reenvia o job sem passo reprovado só com a annotation de runner perdido", () => {
+    const lost = interrupted();
+    for (const message of [
+      "The hosted runner: GitHub Actions 12 lost communication with the server.",
+      "The runner has received a shutdown signal.",
+    ])
+      expect(infrastructureFailures([lost], { 1: [message] })).toEqual([
+        "Validate: runner perdido",
+      ]);
+  });
+
+  it("não reenvia o job que estourou o prazo, nem um sem causa conhecida", () => {
+    // Um teste travado leva o job aos 20 minutos e também termina sem passo reprovado.
+    const timeout = "The job has exceeded the maximum execution time of 20m0s";
+    expect(infrastructureFailures([interrupted()], { 1: [timeout] })).toBeNull();
+    expect(
+      infrastructureFailures([interrupted()], {
+        1: [timeout, "The runner has received a shutdown signal."],
+      }),
+    ).toBeNull();
+    expect(infrastructureFailures([interrupted()], { 1: [] })).toBeNull();
+    expect(infrastructureFailures([interrupted()])).toBeNull();
+  });
+});
+
+type Run = {
+  id: number;
+  path: string;
+  run_attempt: number;
+  status: string;
+  conclusion: string | null;
+  event: string;
+  head_branch: string;
+  head_repository: { full_name: string };
+  workflow_id: number;
+};
+
+/** Um run do CI na API do GitHub, com o run mais novo da mesma branch e evento. */
+function fakeRepository(run: Run, jobs: Job[], newest = run.id, annotations: string[] = []) {
+  const calls: string[] = [];
+  const queries: URLSearchParams[] = [];
+  const request = async (input: string, init?: GithubRequestInit) => {
+    const url = new URL(input);
+    const path = url.pathname.replace(/^\/repos\/dono\/repo/, "");
+    calls.push(`${init?.method ?? "GET"} ${path}`);
+    if (path === `/actions/runs/${run.id}`) return Response.json(run);
+    if (path === `/actions/workflows/${run.workflow_id}/runs`) {
+      queries.push(url.searchParams);
+      // Runs mais novos de um fork com a mesma branch e de outra branch não substituem este.
+      return Response.json({
+        workflow_runs: [
+          { id: 99, head_branch: run.head_branch, head_repository: { full_name: "outro/fork" } },
+          { id: 98, head_branch: "outra", head_repository: run.head_repository },
+          ...(newest
+            ? [{ id: newest, head_branch: run.head_branch, head_repository: run.head_repository }]
+            : []),
+        ],
+      });
+    }
+    if (path === `/actions/runs/${run.id}/attempts/1/jobs`) return Response.json({ jobs });
+    if (/^\/check-runs\/(1|555)\/annotations$/.test(path))
+      return Response.json(annotations.map((message) => ({ message })));
+    if (init?.method === "POST" && path === `/actions/runs/${run.id}/rerun-failed-jobs`)
+      return new Response(null, { status: 201 });
+    return new Response(null, { status: 404 });
+  };
+  const client = githubClient({ token: "t", repository: "dono/repo", request });
+  return { client, calls, queries };
+}
+
+const failed: Run = {
+  id: 77,
+  path: ".github/workflows/ci.yml@refs/pull/12/merge",
+  run_attempt: 1,
+  status: "completed",
+  conclusion: "failure",
+  event: "pull_request",
+  head_branch: "feature/x&y",
+  head_repository: { full_name: "dono/repo" },
+  workflow_id: 5,
+};
+const quiet = () => {};
+
+describe("retryInfrastructureFailure", () => {
+  it("reenvia uma vez os jobs reprovados de um run que perdeu o download do Chromium", async () => {
+    const repo = fakeRepository(failed, [validate("Install Chromium for the browser tests")]);
+    const result = await retryInfrastructureFailure({
+      client: repo.client,
+      runId: 77,
+      log: quiet,
+    });
+    expect(result.retried).toBe(true);
+    expect(repo.calls).toContain("POST /actions/runs/77/rerun-failed-jobs");
+    expect(Object.fromEntries(repo.queries[0]!)).toEqual({
+      branch: "feature/x&y",
+      event: "pull_request",
+      per_page: "100",
+    });
+  });
+
+  it("só lê na simulação", async () => {
+    const repo = fakeRepository(failed, [validate("Install pinned age")]);
+    const lines: string[] = [];
+    const result = await retryInfrastructureFailure({
+      client: repo.client,
+      runId: 77,
+      dryRun: true,
+      log: (line) => lines.push(line),
+    });
+    expect(result.retried).toBe(false);
+    expect(lines.join("\n")).toContain("[simulação]: Validate: Install pinned age");
+    expect(repo.calls.every((call) => call.startsWith("GET "))).toBe(true);
+  });
+
+  it.each([
+    ["segunda tentativa", { ...failed, run_attempt: 2 }, [validate("Install pinned age")], 77],
+    ["run substituído por push novo", failed, [validate("Install pinned age")], 78],
+    // Nenhum run da mesma origem na janela: não dá para saber se há um mais novo.
+    ["run fora da janela", failed, [validate("Install pinned age")], 0],
+  ] as const)("não reenvia: %s", async (_case, run, jobs, newest) => {
+    const repo = fakeRepository(run, [...jobs], newest);
+    const result = await retryInfrastructureFailure({
+      client: repo.client,
+      runId: 77,
+      log: quiet,
+    });
+    expect(result.retried).toBe(false);
+    expect(repo.calls.some((call) => call.startsWith("POST "))).toBe(false);
+  });
+});
