@@ -80,10 +80,21 @@ Um snapshot de antes dessa data pode voltar sem parte desses dados, e o código
 atual não percebe a falta: a contagem sai menor que a tabela. Depois de
 restaurar um deles, refaça as contagens de cada empresa com
 `documentListingRepair:rebuild` e `summaryCountRepair:rebuild`
-([DOCUMENTS.md](../plataforma/DOCUMENTS.md#total-e-página-por-posição-39)). Os
-outros pedem o código de antes da remoção: publique no deployment restaurado o
-commit `6670f78f`, rode `operatorSummary:backfills`, que diz o que falta, e os
-backfills que ela acusar, e só então publique o código atual.
+([DOCUMENTS.md](../plataforma/DOCUMENTS.md#total-e-página-por-posição-39)).
+
+Os outros pedem o código de antes da remoção. O commit `6670f78f` da `main`
+tem todos os backfills e a consulta que diz o que falta. No deployment
+restaurado:
+
+1. Publique esse commit e rode `operatorSummary:backfills`.
+2. Se `nfseBatchesUnmarked` não for zero, rode
+   `unclassifiedMigration:markNfseBatches`; se
+   `organizationsWithoutRetention` não for zero, rode
+   `telemetryRetention:backfillApiUsage`; os dois com `{"cursor":null}`.
+3. Se `documentsUnindexed` não for zero, abra Documentos de cada empresa no
+   painel dessa versão: a primeira leitura indexa as publicações antigas.
+4. Repita a consulta até essas três contagens zerarem e só então publique o
+   código atual.
 
 ## Remover um índice
 

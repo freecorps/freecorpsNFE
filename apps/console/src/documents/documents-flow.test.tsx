@@ -49,7 +49,8 @@ vi.mock("./content", async () => {
   };
 });
 vi.mock("convex/react", () => ({
-  useMutation: () => state.mutate,
+  useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
+    state.mutate(getFunctionName(fn), args),
   usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0]) => ({
     results:
       state.loading || !state.company
@@ -188,6 +189,7 @@ it("exports a production document in its own environment", async () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar exportação" }));
   });
   expect(state.mutate).toHaveBeenCalledWith(
+    "exports:create",
     expect.objectContaining({
       environment: "production",
       selection: { kind: "document", documentId: "document", companyId: "company" },
@@ -206,6 +208,7 @@ it("lets a person rebuild a situation whose projection is still pending (#942)",
   state.mutate.mockClear();
   fireEvent.click(screen.getByRole("button", { name: "Reconstruir a situação pelos originais" }));
   expect(state.mutate).toHaveBeenCalledWith(
+    "documents:rebuild",
     expect.objectContaining({ companyId: "company", documentId: "document" }),
   );
 });
