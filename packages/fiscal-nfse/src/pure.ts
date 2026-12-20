@@ -43,4 +43,5 @@ export {
   type UnsupportedEmitter,
 } from "./route.js";
 export { PIS_COFINS_CST, PIS_COFINS_RETENTION, PIS_COFINS_UNWITHHELD } from "./pisCofins.js";
-export type { NfseEnvironment, NfseTarget, NfseTargetId } from "./targets.js";
+export { cancelReasonsOf } from "./targets.js";
+export type { CancelReason, NfseEnvironment, NfseTarget, NfseTargetId } from "./targets.js";

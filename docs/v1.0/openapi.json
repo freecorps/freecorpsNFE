@@ -17598,7 +17598,7 @@
                   "reasonCode": {
                     "type": "string",
                     "enum": ["1", "2", "9"],
-                    "description": "Motivo do cancelamento: `1` erro na emissão, `2` serviço não prestado, `9` outros."
+                    "description": "Motivo do cancelamento: `1` erro na emissão, `2` serviço não prestado, `9` outros. O canal de Campinas não aceita o `1`."
                   },
                   "reason": {
                     "type": "string",
@@ -42282,7 +42282,7 @@
               "reasonCode": {
                 "type": "string",
                 "enum": ["1", "2", "9"],
-                "description": "Motivo do cancelamento: `1` erro na emissão, `2` serviço não prestado, `9` outros."
+                "description": "Motivo do cancelamento: `1` erro na emissão, `2` serviço não prestado, `9` outros. O canal de Campinas não aceita o `1`."
               },
               "reason": {
                 "type": "string",

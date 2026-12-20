@@ -2709,6 +2709,7 @@ describe("conexão Stripe", () => {
     await f.t.run((ctx) =>
       ctx.db.patch("nfseProfiles", profile._id, {
         municipalityCode: "3509502",
+        municipalRegistration: "1234567",
         campinasDpsSeries: "10001",
         activities: profile.activities.map((activity) => ({
           ...activity,

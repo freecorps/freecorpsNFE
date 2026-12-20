@@ -1770,7 +1770,7 @@ export const fieldDocsByOperation: Partial<
   },
   cancelIssuance: {
     reasonCode:
-      "Motivo do cancelamento: `1` erro na emissão, `2` serviço não prestado, `9` outros.",
+      "Motivo do cancelamento: `1` erro na emissão, `2` serviço não prestado, `9` outros. O canal de Campinas não aceita o `1`.",
     reason: "Justificativa do cancelamento, de 15 a 255 caracteres.",
   },
   downloadOriginal: {

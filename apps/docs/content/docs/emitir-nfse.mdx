@@ -147,7 +147,7 @@ Para o fechamento contábil, o painel exporta de uma vez os XMLs das notas de um
 
 ## Cancelar [#cancelar]
 
-<Op id="cancelIssuance" />, com `Idempotency-Key` e o corpo `{ companyId, reasonCode, reason }`. `reasonCode` é `"1"` para erro na emissão, `"2"` para serviço não prestado ou `"9"` para outros. `reason` tem de 15 a 255 caracteres. Só uma nota `authorized` pode ser cancelada. O resultado chega por `issuance.cancelled` ou `issuance.cancellation_rejected`.
+<Op id="cancelIssuance" />, com `Idempotency-Key` e o corpo `{ companyId, reasonCode, reason }`. `reasonCode` é `"1"` para erro na emissão, `"2"` para serviço não prestado ou `"9"` para outros. Nota emitida pelo canal de Campinas não aceita o `"1"`. `reason` tem de 15 a 255 caracteres. Só uma nota `authorized` pode ser cancelada. O resultado chega por `issuance.cancelled` ou `issuance.cancellation_rejected`.
 
 ## Com o SDK [#sdk]
 

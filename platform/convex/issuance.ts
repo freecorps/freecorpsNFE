@@ -1,4 +1,4 @@
-import { dhBrasilia } from "@freecorps/fiscal-nfse/pure";
+import { cancelReasonsOf, dhBrasilia } from "@freecorps/fiscal-nfse/pure";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { ConvexError, v, type Infer } from "convex/values";
 import { internal } from "./_generated/api";
@@ -321,6 +321,8 @@ export async function requestCancellation(
       : { ...scope, projectId: undefined },
     args.issuanceId,
   );
+  if (!cancelReasonsOf(issuance.target).includes(args.reasonCode))
+    return deny("CANCEL_REASON_NOT_ACCEPTED");
   const current = issuance.cancellationId
     ? await ctx.db.get("issuanceCancellations", issuance.cancellationId)
     : null;

@@ -47,6 +47,7 @@ import { useProductEnvironment } from "../lib/product-environment";
 import { targetLabels, transportLabels, type Transport } from "./issuance-draft";
 import { exchangeRuleText } from "./exchange-rule";
 import type { IssuanceScope } from "./municipality";
+import { cancelReasonsOf, type CancelReason } from "../../../../packages/fiscal-nfse/src/targets";
 import {
   formatBRL,
   formatCnpj,
@@ -1439,6 +1440,7 @@ function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail 
             <CancelForm
               scope={scope}
               issuanceId={detail.issuance.id}
+              target={detail.issuance.target}
               simulated={detail.issuance.transport === "simulated"}
               production={
                 detail.issuance.transport === "producao" ? cancellationSummary(detail) : null
@@ -1483,19 +1485,22 @@ export function cancelError(error: unknown) {
 function CancelForm({
   scope,
   issuanceId,
+  target,
   simulated,
   production,
   onClose,
 }: {
   scope: IssuanceScope;
   issuanceId: Id<"issuances">;
+  target: Detail["issuance"]["target"];
   simulated: boolean;
   /** Summary confirmed before a production cancellation; `null` elsewhere, with no extra step. */
   production: Omit<ProductionSummaryItems, "reason"> | null;
   onClose: () => void;
 }) {
   const cancel = useMutation(api.issuanceConsole.cancel);
-  const [reasonCode, setReasonCode] = useState<"1" | "2" | "9">("1");
+  const reasons = cancelReasonsOf(target);
+  const [reasonCode, setReasonCode] = useState<CancelReason>(reasons[0]!);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1543,15 +1548,24 @@ function CancelForm({
     <form onSubmit={submit} aria-busy={busy} className="ui-form fiscal-cancel-form" noValidate>
       <fieldset className="fiscal-fieldset" disabled={busy}>
         <legend className="fiscal-legend">Pedir cancelamento</legend>
-        <FormField id="cancel-reason-code" label="Motivo">
+        <FormField
+          id="cancel-reason-code"
+          label="Motivo"
+          help={
+            target === "campinas-adn"
+              ? "Para emissão em duplicidade, escolha Outros. Campinas não aceita erro na emissão."
+              : undefined
+          }
+        >
           <Select
             id="cancel-reason-code"
             value={reasonCode}
-            onChange={(e) => setReasonCode(e.target.value as "1" | "2" | "9")}
+            aria-describedby={target === "campinas-adn" ? "cancel-reason-code-help" : undefined}
+            onChange={(e) => setReasonCode(e.target.value as CancelReason)}
           >
-            {Object.entries(cancelReasons).map(([value, label]) => (
+            {reasons.map((value) => (
               <option key={value} value={value}>
-                {label}
+                {cancelReasons[value]}
               </option>
             ))}
           </Select>

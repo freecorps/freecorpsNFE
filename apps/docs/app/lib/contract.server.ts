@@ -213,7 +213,10 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   NFE_ISSUE_TAX_AMOUNT_MISMATCH: [400, "O valor do tributo não confere com base × alíquota."],
   NFE_ISSUE_TOTAL_MISMATCH: [400, "Os totais não conferem com a soma dos itens."],
   NFE_ISSUE_PAYMENT_MISMATCH: [400, "Os pagamentos não somam o valor da nota."],
-  CANCEL_REASON_INVALID: [400, "Motivo do cancelamento com menos de 15 ou mais de 255 caracteres."],
+  CANCEL_REASON_INVALID: [
+    400,
+    "Justificativa com menos de 15 ou mais de 255 caracteres, ou motivo 1 em nota do canal de Campinas.",
+  ],
   ISSUANCE_NOT_CANCELLABLE: [409, "Só uma NFS-e autorizada pode ser cancelada."],
   ISSUANCE_TRANSPORT_CHANGED: [409, "O cancelamento precisa do transporte que autorizou a nota."],
   METHOD_NOT_ALLOWED: [
