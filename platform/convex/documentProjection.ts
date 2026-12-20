@@ -8,7 +8,7 @@ import type { ProcessedNfe } from "@freecorps/fiscal-nfe";
 import type { DocumentModel } from "@freecorps/contracts";
 import schema from "./schema";
 import { documentModel, fiscalView, projectionState } from "./lib/documentValues";
-import { documentAccess, updateListings, type DocumentScope } from "./lib/documentCore";
+import { documentAccess, updateListings } from "./lib/documentCore";
 import { companyScopeFields } from "./lib/operationValues";
 import { runAlive } from "./lib/chainGuard";
 import { documentEvent } from "./lib/webhookOutbox";
@@ -146,18 +146,13 @@ async function startStep(
     projectionState: "pending" as const,
   };
   await patchFiscal(ctx, "fiscalDocuments", doc._id, patch, enforce);
-  const { historyIndexing, evidenceBackfill } = { ...doc, ...fields };
-  const jobId = historyIndexing
-    ? await ctx.scheduler.runAfter(0, internal.documentProjection.backfillVersions, {
+  const { evidenceBackfill } = { ...doc, ...fields };
+  const jobId = evidenceBackfill
+    ? await ctx.scheduler.runAfter(0, internal.documentProjectionWorker.backfill, {
         ...target,
         cursor,
       })
-    : evidenceBackfill
-      ? await ctx.scheduler.runAfter(0, internal.documentProjectionWorker.backfill, {
-          ...target,
-          cursor,
-        })
-      : await ctx.scheduler.runAfter(0, internal.documentProjectionWorker.rebuild, target);
+    : await ctx.scheduler.runAfter(0, internal.documentProjectionWorker.rebuild, target);
   await ctx.scheduler.runAfter(STEP_CHECK, internal.documentProjection.recover, {
     ...target,
     jobId,
@@ -277,78 +272,6 @@ export const finish = internalMutation({
     return null;
   },
 });
-/** Idempotent bounded backfill. The caller must authorize the company before starting it. */
-export async function prepareCompany(ctx: MutationCtx, scope: DocumentScope) {
-  const docs = await ctx.db
-    .query("fiscalDocuments")
-    .withIndex("by_companyId_environment_listedAt", (q) =>
-      q
-        .eq("companyId", scope.companyId)
-        .eq("environment", scope.environment)
-        .eq("listedAt", undefined),
-    )
-    .take(20);
-  for (const doc of docs) {
-    if (doc.publishedVersionId) {
-      await startStep(ctx, doc, {
-        evidenceBackfill: true,
-        historyIndexing: true,
-        projectionRetried: undefined,
-      });
-      await updateListings(ctx, (await ctx.db.get("fiscalDocuments", doc._id))!);
-    } else await patchFiscal(ctx, "fiscalDocuments", doc._id, { listedAt: Date.now() });
-  }
-  if (docs.length === 20)
-    await ctx.scheduler.runAfter(0, internal.documentProjection.prepare, {
-      organizationId: scope.organizationId,
-      companyId: scope.companyId,
-      environment: scope.environment,
-    });
-}
-export const backfillVersions = internalMutation({
-  args: {
-    documentId: v.id("fiscalDocuments"),
-    generation: v.number(),
-    cursor: v.union(v.string(), v.null()),
-  },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const doc = await ctx.db.get("fiscalDocuments", args.documentId);
-    if (!doc?.historyIndexing || doc.projectionGeneration !== args.generation) return null;
-    const page = await ctx.db
-      .query("documentVersions")
-      .withIndex("by_documentId", (q) => q.eq("documentId", args.documentId))
-      .paginate({
-        cursor: args.cursor,
-        numItems: 10,
-        maximumRowsRead: 10,
-        maximumBytesRead: 1_500_000,
-      });
-    for (const version of page.page) {
-      const op = await ctx.db.get("operations", version.operationId);
-      if (
-        version.state === "complete" &&
-        op?.state === "succeeded" &&
-        version.publishedAt === undefined
-      )
-        await patchFiscal(ctx, "documentVersions", version._id, {
-          publishedAt: version.completedAt ?? version.createdAt,
-        });
-    }
-    if (page.isDone) await startStep(ctx, doc, { historyIndexing: false, evidenceBackfill: true });
-    else await startStep(ctx, doc, {}, page.continueCursor);
-    return null;
-  },
-});
-export const prepare = internalMutation({
-  // `projectId` is ignored; it stays optional for jobs scheduled before the console lost it.
-  args: { ...companyScopeFields, projectId: v.optional(v.id("projects")) },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    await prepareCompany(ctx, args);
-    return null;
-  },
-});
 /** One page of the evidence backfill is recorded: on to the next `cursor`, or to the rebuild. */
 export const backfilled = internalMutation({
   args: {
@@ -364,12 +287,16 @@ export const backfilled = internalMutation({
     return null;
   },
 });
+/**
+ * Kept for a console tab opened before #897, which calls it on the documents page and shows an
+ * error in place of the list if it is gone. It prepares nothing: every document is listed by its
+ * own publication.
+ */
 export const initialize = mutation({
   args: companyScopeFields,
   returns: v.null(),
   handler: async (ctx, args) => {
     await documentAccess(ctx, args);
-    await prepareCompany(ctx, args);
     return null;
   },
 });

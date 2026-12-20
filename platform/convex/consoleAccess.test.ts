@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { backfillListingCount } from "../../tests/helpers/listingCount";
+import { drainCountQueue } from "../../tests/helpers/listingCount";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -406,7 +406,7 @@ describe("console sem projeto: matriz de acesso por domínio", () => {
     await matrix(all, READ, (client) => client.query(api.documents.list, { ...scope, ...page }));
     // The total and the page by position (#39) answer to the same roles as the cursor, in the
     // same company and environment; another environment of the same company is refused too.
-    await backfillListingCount(f.t);
+    await drainCountQueue(f.t);
     const position = { cursor: null, limit: 10, page: 2 };
     await matrix(all, READ, (client) =>
       client.query(api.documents.list, { ...scope, ...position }),

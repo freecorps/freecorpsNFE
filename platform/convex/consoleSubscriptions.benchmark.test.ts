@@ -1,5 +1,5 @@
 import { appendFileSync } from "node:fs";
-import { cancelScheduledRuns, drainCountQueue } from "../../tests/helpers/listingCount";
+import { drainCountQueue, rebuildSummaryCount } from "../../tests/helpers/listingCount";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -31,10 +31,9 @@ import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
  * reads in a stream with many more queries, each with a few rows of its own.
  *
  * Captura (#618): `documents.summaryCount` runs again at each summary captured; this counts the
- * rows it reads in two companies, one with few summaries and one with many, before the backfill
- * of its count (the scan) and after it (the aggregate). After it no `fiscalDocuments` row is read,
- * and the reads have a ceiling that holds for any number of summaries: the access check, the
- * backfill marker (its tree and root), and the company's tree, its root and the root's children,
+ * rows it reads in two companies, one with few summaries and one with many. No `fiscalDocuments`
+ * row is read, and the reads have a ceiling that holds for any number of summaries: the access
+ * check and the company's tree, its root and the root's children,
  * at most 17 with the component's 16-item nodes (the root is lazy: it keeps no total, so the
  * count adds its children's).
  *
@@ -298,8 +297,7 @@ it("o resumo da Captura lê linhas com teto, com poucos ou muitos resumos (#618)
     { f, size: SMALL },
     { f: other, size: LARGE },
   ];
-  // Summaries from before the count (written outside the writers), as on a deployment at the
-  // rollout: SMALL in the first company (counting the captured one), LARGE in the second.
+  // Summaries written outside the writers, which the rebuild counts: SMALL in the first company (counting the captured one), LARGE in the second.
   await f.t.run(async (ctx) => {
     const doc = (await ctx.db.query("fiscalDocuments").first())!;
     const { _id, _creationTime, ...fields } = doc;
@@ -342,15 +340,14 @@ it("o resumo da Captura lê linhas com teto, com poucos ou muitos resumos (#618)
       documentRowsRead: read.reads.filter((id) => documentIds.has(id)).length,
     };
   };
-  const before = [await measure(companies[0]!), await measure(companies[1]!)];
-  let cursor: string | null = null;
-  do cursor = (await f.t.mutation(internal.summaryCountBackfill.run, { cursor })).cursor;
-  while (cursor);
-  // The count shows what its queue applied (`lib/countQueue.ts`, #670).
-  await cancelScheduledRuns(f.t, "summaryCountBackfill");
-  await drainCountQueue(f.t);
+  for (const { f: c } of companies)
+    await rebuildSummaryCount(f.t, {
+      organizationId: c.scope.organizationId,
+      companyId: c.scope.companyId,
+      environment: "sandbox",
+    });
   const after = [await measure(companies[0]!), await measure(companies[1]!)];
-  // One more summary through the writers: the count follows it without a new backfill.
+  // One more summary through the writers: the count follows it.
   await f.t.run(async (ctx) => {
     const { _id, _creationTime, ...fields } = (await ctx.db.query("fiscalDocuments").first())!;
     void [_id, _creationTime];
@@ -358,11 +355,9 @@ it("o resumo da Captura lê linhas com teto, com poucos ou muitos resumos (#618)
   });
   await drainCountQueue(f.t);
   expect((await measure(companies[0]!)).answer).toEqual({ count: SMALL + 1, more: false });
-  for (const i of companies.keys()) expect(after[i]!.answer).toEqual(before[i]!.answer);
   expect(after[0]!.answer).toEqual({ count: SMALL, more: false });
   expect(after[1]!.answer).toEqual({ count: 100, more: true });
   const result = {
-    before,
     after,
     summaryCountDocumentRowsRead: Math.max(...after.map((m) => m.documentRowsRead)),
     summaryCountRowsRead: Math.max(...after.map((m) => m.reads)),

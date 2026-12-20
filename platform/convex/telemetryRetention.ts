@@ -2,26 +2,8 @@ import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { armRetention, retentionJob } from "./lib/operationalRetention";
 import { CHAIN_LIMITS, logChainError } from "./lib/chainGuard";
-import { apiUsageExpiresAt, compactApiUsage } from "./lib/apiUsageRetention";
+import { compactApiUsage } from "./lib/apiUsageRetention";
 import { internal } from "./_generated/api";
-
-/** Run once after rollout, including organizations without any future requests. Safe to repeat. */
-export const backfillApiUsage = internalMutation({
-  args: { cursor: v.union(v.string(), v.null()) },
-  returns: v.object({ scanned: v.number(), isDone: v.boolean() }),
-  handler: async (ctx, args) => {
-    const page = await ctx.db
-      .query("apiUsageEvents")
-      .paginate({ cursor: args.cursor, numItems: 100 });
-    for (const row of page.page)
-      await armRetention(ctx, row.organizationId, Math.max(Date.now(), apiUsageExpiresAt(row.day)));
-    if (!page.isDone)
-      await ctx.scheduler.runAfter(1000, internal.telemetryRetention.backfillApiUsage, {
-        cursor: page.continueCursor,
-      });
-    return { scanned: page.page.length, isDone: page.isDone };
-  },
-});
 
 /**
  * One run of an organization's telemetry retention chain. The compaction runs as a subtransaction

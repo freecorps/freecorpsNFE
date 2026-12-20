@@ -1,19 +1,19 @@
 import { nfseXml } from "../../tests/helpers/nfse";
 import { routes } from "../../packages/contracts/src/external";
-import { it, expect, vi } from "vite-plus/test";
+import { it, expect } from "vite-plus/test";
 import { internal, api } from "./_generated/api";
 import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
 import type { Id } from "./_generated/dataModel";
 import { fixture } from "../../tests/helpers/imports";
 
-/** Legacy ABRASF NFS-e batches: still readable, counted and migrated, never imported again. */
+/** Legacy ABRASF NFS-e batches: still readable and counted, never imported again. */
 usePlatformEnvironment({
   siteUrl: "http://localhost:5190",
   convexSiteUrl: "http://127.0.0.1:3239",
   secret: "synthetic-import-secret",
 });
 
-it("um lote NFS-e aceito não conta como arquivo sem documento, e a migração marca os antigos (#44)", async () => {
+it("um lote NFS-e aceito não conta como arquivo sem documento (#44)", async () => {
   const f = await fixture(undefined, true),
     owner = await person(f.t, f.scope.organizationId, "owner");
   const scope = {
@@ -34,7 +34,7 @@ it("um lote NFS-e aceito não conta como arquivo sem documento, e a migração m
   // Published, the batch is marked and leaves the index range of the count and the list.
   expect(await owner.query(api.documents.unclassifiedCount, scope)).toEqual(empty);
   expect(await listed()).toEqual([]);
-  // A refused file beside it is counted and listed, before and after the migration.
+  // A refused file beside it is counted and listed.
   const bytes = Buffer.from('<desconhecido versao="9.99"/>');
   const refused = await f.reserve(bytes, "refused");
   await f.upload(refused, bytes);
@@ -46,26 +46,6 @@ it("um lote NFS-e aceito não conta como arquivo sem documento, e a migração m
   const one = await owner.query(api.documents.unclassifiedCount, scope);
   expect(one).toMatchObject({ count: 1, more: false });
   expect((await listed()).map((file) => file.importedAt)).toEqual([one.latestAt]);
-  // A batch imported before the field has no mark: counted until the migration, never listed.
-  await f.t.run(async (ctx) => {
-    const artifact = (await ctx.db
-      .query("documentArtifacts")
-      .withIndex("by_fileId", (q) => q.eq("fileId", batch.fileIds[0]!))
-      .unique())!;
-    expect(artifact.nfseBatch).toBe(true);
-    await ctx.db.patch("documentArtifacts", artifact._id, { nfseBatch: undefined });
-  });
-  expect((await owner.query(api.documents.unclassifiedCount, scope)).count).toBe(2);
-  expect(await listed()).toHaveLength(1);
-  expect(
-    await f.t.mutation(internal.unclassifiedMigration.markNfseBatches, { cursor: null }),
-  ).toMatchObject({ marked: 1, isDone: true });
-  expect(await owner.query(api.documents.unclassifiedCount, scope)).toEqual(one);
-  expect(await listed()).toHaveLength(1);
-  // Repeating it marks nothing else.
-  expect(
-    await f.t.mutation(internal.unclassifiedMigration.markNfseBatches, { cursor: null }),
-  ).toMatchObject({ marked: 0, isDone: true });
   // Reprocessing a note rereads the batch: the file follows its new operation, as the import
   // page does, while it runs and once it ends.
   const note = await f.t.run(async (ctx) => (await ctx.db.query("fiscalDocuments").first())!._id);
@@ -105,82 +85,6 @@ it("um lote NFS-e aceito não conta como arquivo sem documento, e a migração m
   expect(await owner.query(api.documents.unclassifiedCount, scope)).toEqual(one);
   expect(await listed()).toHaveLength(1);
 });
-it("a migração dos lotes NFS-e percorre várias páginas e pula a organização sob custódia", async () => {
-  const f = await fixture(undefined, true);
-  await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj: "11222333000181" }));
-  const xml = Buffer.from(nfseXml());
-  const batch = await f.reserve(xml);
-  await f.upload(batch, xml);
-  const op = await f.confirm(batch);
-  await f.t.action(internal.operationWorker.run, { operationId: op.operationId, generation: 1 });
-  const unmark = () =>
-    f.t.run(async (ctx) => {
-      const artifact = (await ctx.db
-        .query("documentArtifacts")
-        .withIndex("by_fileId", (q) => q.eq("fileId", batch.fileIds[0]!))
-        .unique())!;
-      await ctx.db.patch("documentArtifacts", artifact._id, { nfseBatch: undefined });
-      return artifact._id;
-    });
-  const batchArtifact = await unmark();
-  // More than a page of files without a document, all inserted after the batch.
-  await f.t.run(async (ctx) => {
-    for (let index = 0; index < 120; index++)
-      await ctx.db.insert("documentArtifacts", {
-        organizationId: f.scope.organizationId,
-        projectId: f.scope.projectId,
-        companyId: f.scope.companyId,
-        environment: "sandbox",
-        sha256: `${index}`.padStart(64, "0"),
-        size: 1,
-        source: "distribution-xml",
-        importedAt: 1_000 + index,
-      });
-  });
-  const mark = async () => {
-    const first = await f.t.mutation(internal.unclassifiedMigration.markNfseBatches, {
-      cursor: null,
-    });
-    await f.t.finishAllScheduledFunctions(vi.runAllTimers);
-    return first;
-  };
-  // In custody, the organization's rows stay as they are, and the chain still reaches the end.
-  const run = await f.t.run((ctx) =>
-    ctx.db.insert("coldArchiveRuns", {
-      organizationId: f.scope.organizationId,
-      key: "synthetic-mark-run",
-      reason: "free_inactive",
-      state: "frozen",
-      version: 1,
-      noticeAt: Date.now(),
-      eligibleAt: Date.now(),
-      retainUntil: Date.now(),
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      phase: 0,
-      cursor: null,
-      rows: 0,
-      files: 0,
-      bytes: 0,
-      digest: "",
-    }),
-  );
-  vi.useFakeTimers();
-  try {
-    expect(await mark()).toMatchObject({ scanned: 100, marked: 0, isDone: false });
-    expect(
-      (await f.t.run((ctx) => ctx.db.get("documentArtifacts", batchArtifact)))!.nfseBatch,
-    ).toBeUndefined();
-    // Restored, it is marked on the next run, whichever page holds the batch.
-    await f.t.run((ctx) => ctx.db.patch("coldArchiveRuns", run, { state: "hot" }));
-    expect(await mark()).toMatchObject({ scanned: 100, isDone: false });
-  } finally {
-    vi.useRealTimers();
-  }
-  const rows = await f.t.run((ctx) => ctx.db.query("documentArtifacts").collect());
-  expect(rows.filter((row) => row.nfseBatch).map((row) => row._id)).toEqual([batchArtifact]);
-});
-
 it("keeps a legacy seven-invoice NFS-e batch readable through HTTP, with separate documents and private originals", async () => {
   const f = await fixture(undefined, true);
   await f.t.run(async (ctx) => {

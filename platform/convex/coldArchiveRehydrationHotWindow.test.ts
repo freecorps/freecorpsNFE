@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { platformTest } from "../../tests/helpers/platform";
-import { backfillListingCount, listingCounts } from "../../tests/helpers/listingCount";
+import { listingCounts, rebuildListingCount } from "../../tests/helpers/listingCount";
 import { ARCHIVE_DAY, assertOrganizationHot } from "./lib/coldArchiveCore";
 import { DOCUMENT_CONTENT_FORMAT, encodeDocumentContent } from "./lib/documentContent";
 import { contentObjectKey, originalObjectKey } from "./lib/coldObjects";
@@ -376,7 +376,7 @@ describe("only the plan's hot window comes back (ADR 0010, decision 5, phase C2)
     const frozen = await addNote(t, org, { createdAt: now - 400 * ARCHIVE_DAY });
     const frozenKeys = await makeCold(t, org, frozen, bucket);
     // The count of the console's list (#39) follows the listings out and back in.
-    await backfillListingCount(t);
+    await rebuildListingCount(t, org.companyId, "sandbox");
     const listed = () => listingCounts(t, org.companyId, "sandbox", ["all"]);
     expect((await listed()).counted.all).toHaveLength(3);
     const before = await snapshot(t, org);

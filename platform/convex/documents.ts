@@ -29,13 +29,8 @@ import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { originalAvailable } from "./lib/documentOriginalRead";
 import { syncNfseBatch, unclassifiedOrigin } from "./lib/unclassifiedArtifacts";
-import { listingCountReady, listingNamespace, listingPage } from "./lib/listingCount";
-import {
-  SUMMARY_COMPLETENESS,
-  summaryCountReady,
-  summaryNamespace,
-  summaryTotal,
-} from "./lib/summaryCount";
+import { listingNamespace, listingPage } from "./lib/listingCount";
+import { SUMMARY_COMPLETENESS, summaryNamespace, summaryTotal } from "./lib/summaryCount";
 
 export type ListFilters = {
   status?: "unknown" | "authorized" | "cancelled" | "denied" | "conflict";
@@ -58,8 +53,9 @@ type ListedRow = { doc: Doc<"fiscalDocuments">; summary: ReturnType<typeof summa
 type Position = { total: number; page: number } | null;
 /** The REST page (v1, frozen): the summaries only, always by cursor. */
 export async function listDocuments(ctx: QueryCtx, args: ListArgs, keyHash?: string) {
-  const { page, nextCursor, indexing } = await listDocumentRows(ctx, args, keyHash);
-  return { page: page.map((row) => row.summary), nextCursor, indexing };
+  const { page, nextCursor } = await listDocumentRows(ctx, args, keyHash);
+  // Every document is listed by its own publication (#897); the published contract keeps the field.
+  return { page: page.map((row) => row.summary), nextCursor, indexing: false };
 }
 /**
  * A page of documents, each with the row it was read from, so the console reads it only once.
@@ -80,7 +76,6 @@ async function listDocumentRows(
 ): Promise<{
   page: ListedRow[];
   nextCursor: string | null;
-  indexing: boolean;
   position: Position;
 }> {
   await documentAccess(ctx, args, keyHash);
@@ -99,15 +94,6 @@ async function listDocumentRows(
       ))
   )
     return deny("INVALID_REQUEST");
-  const unindexed = await ctx.db
-    .query("fiscalDocuments")
-    .withIndex("by_companyId_environment_listedAt", (q) =>
-      q
-        .eq("companyId", args.companyId)
-        .eq("environment", args.environment)
-        .eq("listedAt", undefined),
-    )
-    .take(1);
   const binding = JSON.stringify([
     args.organizationId,
     args.companyId,
@@ -148,7 +134,6 @@ async function listDocumentRows(
     return {
       page: rows,
       nextCursor: null,
-      indexing: unindexed.length > 0,
       position: args.page === undefined ? null : { total: rows.length, page: 1 },
     };
   }
@@ -187,54 +172,48 @@ async function listDocumentRows(
     return {
       page: rows,
       nextCursor: nextBoundCursor(binding, batch),
-      indexing: unindexed.length > 0,
       position: null,
     };
   }
   const filterKey = `${args.status ?? "*"}:${args.source ?? "*"}`;
   if (args.page !== undefined) {
-    if (await listingCountReady(ctx)) {
-      const counted = await listingPage(
-        ctx,
-        listingNamespace({ companyId: args.companyId, environment: args.environment, filterKey }),
-        { from: args.from ?? 0, to: args.to ?? Number.MAX_SAFE_INTEGER },
-        args.page,
-        args.limit,
-      );
-      // A document of the tree that no longer resolves in scope means the count drifted from the
-      // table: the page leaves it out and logs it, so one stray id never breaks the list. The
-      // repair is `documentListingBackfill.rebuild` (DOCUMENTS.md).
-      const rows: ListedRow[] = [];
-      for (const listed of await Promise.all(
-        counted.documentIds.map(async (documentId) => {
-          try {
-            const { doc, version } = await loadScopedDocument(ctx, args, documentId);
-            return { doc, summary: summary(doc, version) };
-          } catch (error) {
-            if (denialCode(error) !== "NOT_FOUND") throw error;
-            console.warn(
-              JSON.stringify({
-                type: "document_listing_drift",
-                companyId: args.companyId,
-                environment: args.environment,
-                filterKey,
-                documentId,
-              }),
-            );
-            return null;
-          }
-        }),
-      ))
-        if (listed) rows.push(listed);
-      return {
-        page: rows,
-        nextCursor: null,
-        indexing: unindexed.length > 0,
-        position: { total: counted.total, page: counted.page },
-      };
-    }
-    // Before the backfill ends a count would miss the older listings: page 1 by cursor.
-    if (args.page > 1) return deny("INVALID_REQUEST");
+    const counted = await listingPage(
+      ctx,
+      listingNamespace({ companyId: args.companyId, environment: args.environment, filterKey }),
+      { from: args.from ?? 0, to: args.to ?? Number.MAX_SAFE_INTEGER },
+      args.page,
+      args.limit,
+    );
+    // A document of the tree that no longer resolves in scope means the count drifted from the
+    // table: the page leaves it out and logs it, so one stray id never breaks the list. The
+    // repair is `documentListingRepair.rebuild` (DOCUMENTS.md).
+    const rows: ListedRow[] = [];
+    for (const listed of await Promise.all(
+      counted.documentIds.map(async (documentId) => {
+        try {
+          const { doc, version } = await loadScopedDocument(ctx, args, documentId);
+          return { doc, summary: summary(doc, version) };
+        } catch (error) {
+          if (denialCode(error) !== "NOT_FOUND") throw error;
+          console.warn(
+            JSON.stringify({
+              type: "document_listing_drift",
+              companyId: args.companyId,
+              environment: args.environment,
+              filterKey,
+              documentId,
+            }),
+          );
+          return null;
+        }
+      }),
+    ))
+      if (listed) rows.push(listed);
+    return {
+      page: rows,
+      nextCursor: null,
+      position: { total: counted.total, page: counted.page },
+    };
   }
   const batch = await ctx.db
     .query("documentListings")
@@ -257,7 +236,6 @@ async function listDocumentRows(
   return {
     page: rows,
     nextCursor: nextBoundCursor(binding, batch),
-    indexing: unindexed.length > 0,
     position: null,
   };
 }
@@ -280,7 +258,6 @@ export const list = query({
   returns: v.object({
     page: v.array(consoleDocumentSummary),
     nextCursor: v.union(v.string(), v.null()),
-    indexing: v.boolean(),
     /** With `page`: the total the list counts and the page served; null where it keeps the cursor. */
     position: v.union(v.null(), v.object({ total: v.number(), page: v.number() })),
   }),
@@ -297,8 +274,6 @@ export const list = query({
 
 /** At most this many summaries are counted; above it the console shows "100+". */
 const SUMMARY_COUNTED = 100;
-/** Rows of the index the scan reads at most: past it the count says there may be others. */
-const SUMMARY_SCANNED = 1_000;
 /**
  * Console (#433): how many documents of the company and environment arrived only as the summary
  * (`resNFe`), without items, for the link of the capture panel. Counted up to `SUMMARY_COUNTED`;
@@ -306,35 +281,15 @@ const SUMMARY_SCANNED = 1_000;
  * The same access as the list.
  *
  * The total comes from the aggregate of `lib/summaryCount.ts` (#618), a fixed number of reads
- * however many summaries the company has. Until its backfill ends on the deployment, the query
- * scans the index as before, skipping hidden rows up to `SUMMARY_SCANNED` rows read.
+ * however many summaries the company has.
  */
 export const summaryCount = query({
   args: companyScopeFields,
   returns: v.object({ count: v.number(), more: v.boolean() }),
   handler: async (ctx, args) => {
     await documentAccess(ctx, args);
-    if (await summaryCountReady(ctx)) {
-      const total = await summaryTotal(ctx, summaryNamespace(args));
-      return { count: Math.min(total, SUMMARY_COUNTED), more: total > SUMMARY_COUNTED };
-    }
-    const rows = ctx.db
-      .query("fiscalDocuments")
-      .withIndex("by_organizationId_and_companyId_and_environment_and_completeness", (q) =>
-        q
-          .eq("organizationId", args.organizationId)
-          .eq("companyId", args.companyId)
-          .eq("environment", args.environment)
-          .eq("completeness", SUMMARY_COMPLETENESS),
-      );
-    let count = 0,
-      scanned = 0;
-    for await (const doc of rows) {
-      if (++scanned > SUMMARY_SCANNED) return { count, more: true };
-      if (!doc.publishedVersionId || doc.direction === "emitted") continue;
-      if (++count > SUMMARY_COUNTED) return { count: SUMMARY_COUNTED, more: true };
-    }
-    return { count, more: false };
+    const total = await summaryTotal(ctx, summaryNamespace(args));
+    return { count: Math.min(total, SUMMARY_COUNTED), more: total > SUMMARY_COUNTED };
   },
 });
 

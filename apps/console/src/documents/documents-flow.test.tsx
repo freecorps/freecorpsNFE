@@ -6,7 +6,7 @@ import { Documents } from "./documents";
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
-  initialize: vi.fn().mockResolvedValue(null),
+  mutate: vi.fn().mockResolvedValue(null),
   search: {} as Record<string, string>,
   loading: false,
   company: true,
@@ -49,7 +49,7 @@ vi.mock("./content", async () => {
   };
 });
 vi.mock("convex/react", () => ({
-  useMutation: () => state.initialize,
+  useMutation: () => state.mutate,
   usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0]) => ({
     results:
       state.loading || !state.company
@@ -77,7 +77,7 @@ vi.mock("convex/react", () => ({
     const name = getFunctionName(fn);
     state.args[name] = args;
     if (name in state.queries) return state.queries[name];
-    return { page: [], indexing: false, nextCursor: null };
+    return { page: [], nextCursor: null };
   },
 }));
 const org = {
@@ -103,22 +103,22 @@ beforeEach(() => {
   state.choose.mockClear();
   state.args = {};
   state.navigate.mockClear();
-  state.initialize.mockClear();
+  state.mutate.mockClear();
 });
 afterEach(cleanup);
 
 describe("o ambiente escolhido na lateral (ADR 0007, §1)", () => {
-  it("prepares no environment while the release status is loading", () => {
+  it("reads no environment while the release status is loading", () => {
     state.environment = "production";
     state.queries["captureRelease:status"] = undefined;
     render(<Documents org={org} contextKey="test" />);
-    expect(state.initialize).not.toHaveBeenCalled();
+    expect(state.args).not.toHaveProperty("documents:list");
   });
   it("an address of the other environment does not move the console: it offers the switch", () => {
     state.queries["captureRelease:status"] = { state: "released" };
     state.search = { company: "company", env: "production", document: "document" };
     render(<Documents org={org} contextKey="test" />);
-    expect(state.initialize).not.toHaveBeenCalled();
+    expect(state.args).not.toHaveProperty("documents:list");
     expect(state.choose).not.toHaveBeenCalled();
     expect(screen.getByText(/Este endereço abre documentos de Produção/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Trocar para Produção" }));
@@ -187,7 +187,7 @@ it("exports a production document in its own environment", async () => {
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar exportação" }));
   });
-  expect(state.initialize).toHaveBeenCalledWith(
+  expect(state.mutate).toHaveBeenCalledWith(
     expect.objectContaining({
       environment: "production",
       selection: { kind: "document", documentId: "document", companyId: "company" },
@@ -203,9 +203,9 @@ it("lets a person rebuild a situation whose projection is still pending (#942)",
   };
   state.queries["documents:canProcess"] = true;
   render(<Documents org={org} contextKey="test" />);
-  state.initialize.mockClear();
+  state.mutate.mockClear();
   fireEvent.click(screen.getByRole("button", { name: "Reconstruir a situação pelos originais" }));
-  expect(state.initialize).toHaveBeenCalledWith(
+  expect(state.mutate).toHaveBeenCalledWith(
     expect.objectContaining({ companyId: "company", documentId: "document" }),
   );
 });

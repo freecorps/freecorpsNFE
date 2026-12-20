@@ -94,6 +94,7 @@ export const importTables = {
     // The current projection already started over once by itself, after a step that died (#942).
     projectionRetried: v.optional(v.boolean()),
     evidenceBackfill: v.optional(v.boolean()),
+    // No longer read or written (#897): rows indexed by the old backfill still carry `false`.
     historyIndexing: v.optional(v.boolean()),
     projectionState: v.optional(projectionState),
     fiscalSituation: v.optional(fiscalView),

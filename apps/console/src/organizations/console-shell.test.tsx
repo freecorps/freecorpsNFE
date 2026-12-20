@@ -289,7 +289,7 @@ describe("Início", () => {
       canWrite: false,
       canManage: false,
     };
-    state.queries["documents:list"] = { page: [], nextCursor: null, indexing: false };
+    state.queries["documents:list"] = { page: [], nextCursor: null };
     render(<OrganizationStart org={org("viewer")} contextKey="k" />);
     const recent = screen.getByRole("region", { name: "Recentes" });
     expect(within(recent).getByText("Nenhum documento recebido nesta empresa ainda.")).toBeTruthy();

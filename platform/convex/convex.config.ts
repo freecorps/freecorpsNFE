@@ -32,6 +32,6 @@ app.use(workpool, { name: "issuancePool" });
 app.use(workpool, { name: "contentPool" });
 // Count and position of the document list (#39): `lib/listingCount.ts`.
 app.use(aggregate, { name: "documentListingCount" });
-// Data migrations (`migrations.ts`; docs/operacao/migracoes.md).
+// Data migrations (docs/operacao/migracoes.md).
 app.use(migrations);
 export default app;

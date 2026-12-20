@@ -1178,7 +1178,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   listDocuments: {
     summary: "Listar documentos",
     description:
-      "Lista os documentos da empresa, com filtros por situação fiscal, origem, período de importação (`from` e `to` em epoch ms) e chave. `indexing: true` indica índice ainda em atualização. Paginação em `data.page` e `data.nextCursor`.",
+      "Lista os documentos da empresa, com filtros por situação fiscal, origem, período de importação (`from` e `to` em epoch ms) e chave. `indexing` é sempre `false` e permanece por compatibilidade. Paginação em `data.page` e `data.nextCursor`.",
     example: {
       request: {
         path: none,

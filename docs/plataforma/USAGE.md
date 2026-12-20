@@ -766,22 +766,15 @@ ou uma aprovação de capacidade. Após um lote, a limpeza continua em outra
 transação com intervalo mínimo de um segundo. Sem recibos ou outras classes
 de telemetria pendentes, não mantém job recorrente.
 
-### Ativação para os recibos existentes
+### Conferência da limpeza
 
-Após publicar no deployment conferido conforme [deploy-producao.md](../operacao/deploy-producao.md), execute
-a mutation interna `telemetryRetention:backfillApiUsage` com `{"cursor":null}`
-nesse mesmo alvo. Ela percorre até 100 recibos por página, agenda a próxima
-página e arma a limpeza de cada organização, inclusive sem tráfego futuro.
-Pode ser repetida; não regrava recibos nem altera totais. Novos recibos já
-armam a limpeza ao serem inseridos. A rotina usa agendamento explícito e não
-depende de crons habilitados.
-
-Confira no deployment o término das páginas, os agendamentos de
+Cada recibo arma a limpeza da organização ao ser inserido, por agendamento
+explícito, sem depender de crons. Confira no deployment os agendamentos de
 `telemetryRetention:sweep`, a ausência de recibos vencidos após drenar os
 lotes e a conservação de `apiUsageTotals.count + quantidade de detalhes` por
-organização/projeto/ambiente/rota. Se o expurgo atrasar, investigue falhas do
-scheduler e reprocesse o backfill; não apague recibos manualmente. Essa ativação
-e o ensaio hospedado de carga permanecem etapas operacionais de publicação.
+organização/projeto/ambiente/rota. Uma cadeia parada é rearmada pelo próximo
+recibo e pela varredura de recuperação (`chainInspection.ts`); se o expurgo
+atrasar, investigue falhas do scheduler e não apague recibos manualmente.
 Histórico fiscal, `usageEvents`, `usageTotals`, planos e outbox não participam
 dessa compactação.
 

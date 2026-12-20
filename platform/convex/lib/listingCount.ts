@@ -19,10 +19,8 @@ import { countSummary } from "./summaryCount";
  * order, once the component's worker applies the queue, and a writer never touches the tree's
  * nodes. The list reads what was applied, so a note published a moment ago reaches its page and
  * total a moment later; the REST list reads the table and does not wait. The writes are idempotent
- * (`insertIfDoesNotExist`, `deleteIfExists`): a row written before the tree existed, and not yet
- * reached by the backfill (`documentListingBackfill.ts`), is simply missing from it.
- * `listingCountReady` says when the backfill ended; until then the list keeps the cursor and shows
- * no total. `listingCount.test.ts` finds every writer of the table.
+ * (`insertIfDoesNotExist`, `deleteIfExists`). A row written outside them drifts the tree, which
+ * `documentListingRepair.ts` rebuilds. `listingCount.test.ts` finds every writer of the table.
  */
 type Listing = Pick<
   Doc<"documentListings">,
@@ -35,11 +33,6 @@ const listings = new DirectAggregate<{
   Id: Id<"fiscalDocuments">;
   Namespace: ListingNamespace;
 }>(components.documentListingCount, { name: "documentListings" });
-/** One item once the backfill went through every listing written before the tree. */
-const backfill = new DirectAggregate<{ Key: number; Id: string }>(components.documentListingCount, {
-  name: "documentListingsBackfill",
-});
-const BACKFILLED = { key: 1, id: "documentListings/1" };
 
 /**
  * Every `filterKey` `updateListings` writes: situation or `*`, source or `*`. A rebuild clears
@@ -116,7 +109,7 @@ export async function listingBefore(ctx: MutationCtx, table: TableNames, id: str
 
 /**
  * Empties the trees of a company and environment, the first step of a rebuild
- * (`documentListingBackfill.rebuild`); the component deletes the old nodes in the background.
+ * (`documentListingRepair.rebuild`); the component deletes the old nodes in the background.
  * False, with nothing cleared, while the queue still holds writes (`clearWhenDrained`).
  */
 export async function clearListingCount(
@@ -132,37 +125,15 @@ export async function clearListingCount(
   });
 }
 /**
- * Brings listings written before the tree into it; repeating it changes nothing. One call queues
+ * Brings listings missing from the tree into it; repeating it changes nothing. One call queues
  * them all, in order: queuing them one by one would rewrite the queue's entry once per listing.
  */
-export async function backfillListings(ctx: MutationCtx, rows: Listing[]) {
+export async function restoreListings(ctx: MutationCtx, rows: Listing[]) {
   if (!rows.length) return;
   await listings.enqueueBatch(
     ctx,
     rows.map((row) => ({ type: "insertIfDoesNotExist" as const, ...item(row) })),
   );
-}
-/** How many of `rows` the tree does not hold, as the queue applied it so far (#897). */
-export async function uncountedListings(ctx: QueryCtx, rows: Listing[]) {
-  if (!rows.length) return 0;
-  const counts = await listings.countBatch(
-    ctx,
-    rows.map((row) => {
-      const { namespace, key, id } = item(row);
-      const at = { key, id, inclusive: true };
-      return { namespace, bounds: { lower: at, upper: at } };
-    }),
-    { stale: true },
-  );
-  return counts.filter((count) => count === 0).length;
-}
-/** Queued after the backfill's last page, so it is applied after every listing that page queued. */
-export async function markListingCountReady(ctx: MutationCtx) {
-  await backfill.insertIfDoesNotExist(ctx, BACKFILLED, QUEUED);
-}
-/** Whether every listing is in the tree: false until the backfill ends on this deployment. */
-export async function listingCountReady(ctx: QueryCtx) {
-  return (await backfill.count(ctx, { stale: true })) > 0;
 }
 
 /**

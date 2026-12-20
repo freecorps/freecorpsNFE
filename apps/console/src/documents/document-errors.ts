@@ -8,13 +8,6 @@ import { REFUSED_FALLBACK, messageForError } from "../lib/errors";
  */
 const writers = "Peça a um proprietário, administrador ou operador.";
 const documentMessages = {
-  /** `documentProjection.initialize`: prepara a leitura da empresa no ambiente. */
-  prepare: {
-    NOT_FOUND: "Empresa indisponível ou seu acesso a ela mudou. Recarregue a página.",
-    // Every role but the developer's reads; a new grant of the company does not change that.
-    SCOPE_DENIED:
-      "Seu papel não lê os documentos fiscais no painel. Um proprietário ou administrador pode mudar seu papel.",
-  },
   /** `documents.rebuild`: dez pedidos por minuto na organização. */
   rebuild: {
     NOT_FOUND: "Empresa ou documento indisponível, ou seu acesso mudou. Recarregue a página.",

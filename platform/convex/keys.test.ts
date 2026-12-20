@@ -4,6 +4,7 @@ import type { Id } from "./_generated/dataModel";
 import type { MembershipRole } from "../../packages/contracts/src/organizations";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { apiUsageExpiresAt } from "./lib/apiUsageRetention";
+import { armRetention } from "./lib/operationalRetention";
 import { signApiRequest } from "../auth-transport";
 import {
   platformTest,
@@ -282,11 +283,10 @@ it("compacta recibos legados em lotes, preserva totais e não mistura organizaç
   await insert(other, 3, oldDay, "companies.list");
   await insert(f, 1, "2026-09-01", "companies.list");
   const beforeDomain = await f.t.run((ctx) => ctx.db.query("organizationAudit").collect());
-  // No expiresAt or prior retention schedule is needed for these old receipts.
-  const migration = await f.t.mutation(internal.telemetryRetention.backfillApiUsage, {
-    cursor: null,
-  });
-  expect(migration).toEqual({ scanned: 100, isDone: false });
+  // Written straight into the table: the receipt's writer arms the retention with each one.
+  const arm = (organizationId: Id<"organizations">) =>
+    f.t.run((ctx) => armRetention(ctx, organizationId, Date.now()));
+  await arm(f.scope.organizationId);
   const sweep = async () => {
     const job = await f.t.run((ctx) =>
       ctx.db
@@ -338,7 +338,7 @@ it("compacta recibos legados em lotes, preserva totais e não mistura organizaç
     )?.count,
   ).toBe(122);
   expect(await f.t.run((ctx) => ctx.db.query("apiUsageTotals").collect())).toHaveLength(2);
-  await f.t.mutation(internal.telemetryRetention.backfillApiUsage, { cursor: null });
+  await arm(other.scope.organizationId);
   await f.t.finishAllScheduledFunctions(vi.runAllTimers);
   const finalTotals = await f.t.run((ctx) => ctx.db.query("apiUsageTotals").collect());
   expect(finalTotals).toHaveLength(3);

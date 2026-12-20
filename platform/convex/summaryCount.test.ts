@@ -1,20 +1,20 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import { distributionXml } from "../../tests/helpers/distribution";
-import { person, stubBuildSha, type PlatformTest } from "../../tests/helpers/platform";
+import { person, stubBuildSha } from "../../tests/helpers/platform";
 import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
 import { fixture, claim, persist } from "../../tests/helpers/captures";
 import type { Claim } from "./lib/operationCore";
 import { patchFiscal } from "./lib/capacityCore";
 import { countedSummary, summaryNamespace, summaryTotal } from "./lib/summaryCount";
-import { cancelScheduledRuns, drainCountQueue } from "../../tests/helpers/listingCount";
+import { drainCountQueue, rebuildSummaryCount } from "../../tests/helpers/listingCount";
 
 /**
  * #618: the capture panel's summary count (`documents.summaryCount`) reads the aggregate of
  * `lib/summaryCount.ts`, queued by every writer of `fiscalDocuments` in the same mutation
  * (`lib/countQueue.ts`). These tests hold it, once its queue drained, against the table itself: after the real capture (publication, retry, a second
  * delivery of the same note, the full XML), after the generic writer (emission, transfer), and
- * through the backfill and the repair of rows written outside the writers.
+ * through the repair of rows written outside the writers.
  */
 stubBuildSha("a".repeat(40));
 beforeEach(() => {
@@ -60,13 +60,6 @@ async function runEnvelopes(f: Fixture) {
     ),
   );
 }
-async function backfill(t: PlatformTest) {
-  let cursor: string | null = null;
-  do cursor = (await t.mutation(internal.summaryCountBackfill.run, { cursor })).cursor;
-  while (cursor);
-  await cancelScheduledRuns(t, "summaryCountBackfill");
-  await drainCountQueue(t);
-}
 /** The aggregate's total against the documents of the table the panel counts. */
 async function counts(f: Fixture) {
   await drainCountQueue(f.t);
@@ -92,7 +85,6 @@ const viewer = (f: Fixture) =>
 
 it("follows the capture through retries, a second delivery and the full XML (#618)", async () => {
   const f = await fixture();
-  await backfill(f.t);
   const read = async () => {
     await drainCountQueue(f.t);
     return (await viewer(f)).query(api.documents.summaryCount, companyScope(f));
@@ -139,7 +131,6 @@ it("follows the capture through retries, a second delivery and the full XML (#61
 
 it("an emission or a transfer through the generic writer moves the document (#618)", async () => {
   const f = await fixture();
-  await backfill(f.t);
   await f.command("activate");
   const token = await claim(f);
   await persist(
@@ -178,7 +169,7 @@ it("an emission or a transfer through the generic writer moves the document (#61
   expect(moved).toBe(1);
 });
 
-it("the backfill brings the rows written before the count, and the rebuild repairs it (#618)", async () => {
+it("the rebuild brings the rows written outside the writers and drops the ones that left (#618)", async () => {
   const f = await fixture();
   await f.command("activate");
   const token = await claim(f);
@@ -207,37 +198,27 @@ it("the backfill brings the rows written before the count, and the rebuild repai
     await drainCountQueue(f.t);
     return (await viewer(f)).query(api.documents.summaryCount, companyScope(f));
   };
-  // Before the backfill, the scan answers.
-  expect(await read()).toEqual({ count: 100, more: true });
+  const rebuild = () => rebuildSummaryCount(f.t, companyScope(f));
+  // The count misses them until the rebuild, which repeated changes nothing.
   expect(await counts(f)).toEqual({ counted: 1, table: 101 });
-  await backfill(f.t);
-  expect(await read()).toEqual({ count: 100, more: true });
-  expect(await counts(f)).toEqual({ counted: 101, table: 101 });
-  // Repeating it changes nothing.
-  await backfill(f.t);
-  expect(await counts(f)).toEqual({ counted: 101, table: 101 });
+  for (let n = 0; n < 2; n++) {
+    await rebuild();
+    expect(await read()).toEqual({ count: 100, more: true });
+    expect(await counts(f)).toEqual({ counted: 101, table: 101 });
+  }
   // Two summaries leave outside the writers: the count drifts until the rebuild.
   await f.t.run(async (ctx) => {
     const rows = (await ctx.db.query("fiscalDocuments").collect()).filter(countedSummary);
     for (const row of rows.slice(0, 2)) await ctx.db.delete("fiscalDocuments", row._id);
   });
   expect(await counts(f)).toEqual({ counted: 101, table: 99 });
-  let cursor: string | null = null;
-  // The rebuild clears only once the queue is empty.
-  await drainCountQueue(f.t);
-  do
-    cursor = (
-      await f.t.mutation(internal.summaryCountBackfill.rebuild, { ...companyScope(f), cursor })
-    ).cursor;
-  while (cursor);
-  await cancelScheduledRuns(f.t, "summaryCountBackfill");
+  await rebuild();
   expect(await counts(f)).toEqual({ counted: 99, table: 99 });
   expect(await read()).toEqual({ count: 99, more: false });
 });
 
 it("the counted read keeps the list's access (#618)", async () => {
   const f = await fixture();
-  await backfill(f.t);
   const developer = await person(f.t, f.scope.organizationId, "developer", {
     companyId: f.scope.companyId,
   });

@@ -6,7 +6,6 @@ import { updateListings } from "./lib/documentCore";
 import { purger } from "./lib/purge";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
 import {
-  backfillListingCount,
   drainCountQueue,
   listingCounts,
   rebuildListingCount,
@@ -110,7 +109,7 @@ async function cancel(f: Awaited<ReturnType<typeof company>>["f"], ids: Id<"fisc
 
 it("counts the list with each filter and opens page N and the last page in list order", async () => {
   const { f, list, documents } = await company(44);
-  await backfillListingCount(f.t);
+  await drainCountQueue(f.t);
   const all = await documents();
   expect(all).toHaveLength(45);
   const first = await list({ page: 1 });
@@ -161,11 +160,11 @@ it("counts the list with each filter and opens page N and the last page in list 
 
 it("follows every write of the listings: import, rebuild, status, purge and fiscal delete", async () => {
   const { f, sourceId, list, documents } = await company(4);
-  // The import and the writer of the copies kept the count before any backfill.
+  // The import and the writer of the copies kept the count.
   const before = await listingCounts(f.t, f.scope.companyId, "sandbox");
   expect(before.counted).toEqual(before.listed);
   expect(before.counted["*:*"]).toHaveLength(5);
-  await backfillListingCount(f.t);
+  await drainCountQueue(f.t);
   const check = async (total: number) => {
     const counts = await listingCounts(f.t, f.scope.companyId, "sandbox");
     expect(counts.counted).toEqual(counts.listed);
@@ -213,7 +212,7 @@ it("follows every write of the listings: import, rebuild, status, purge and fisc
 
 it("skips a document of the count the table lost, and the rebuild brings the count back", async () => {
   const { f, list, documents } = await company(30);
-  await backfillListingCount(f.t);
+  await drainCountQueue(f.t);
   const [, lost] = await documents();
   // A deletion outside the writers (a dashboard edit): the document and its listings go, the
   // count keeps them.
@@ -267,7 +266,7 @@ it("skips a document of the count the table lost, and the rebuild brings the cou
 
 it("waits for an empty count queue before the rebuild clears, then repairs (#670)", async () => {
   const { f, owner, list, documents } = await company(3);
-  await backfillListingCount(f.t);
+  await drainCountQueue(f.t);
   const [first] = await documents();
   // A write of the list, queued and not yet applied: the rebuild must not clear under it.
   await cancel(f, [first!._id]);
@@ -292,20 +291,18 @@ it("waits for an empty count queue before the rebuild clears, then repairs (#670
       .map(([line]) => JSON.parse(String(line)) as Record<string, unknown>)
       .filter((log) => log.type === "document_listing_rebuild");
   const args = { companyId: f.scope.companyId, environment: "sandbox" as const, cursor: null };
-  expect(await f.t.mutation(internal.documentListingBackfill.rebuild, args)).toEqual({
+  expect(await f.t.mutation(internal.documentListingRepair.rebuild, args)).toEqual({
     scanned: 0,
     isDone: false,
     cursor: null,
   });
   expect(rebuildLogs()).toEqual([expect.objectContaining({ waiting: "count_queue" })]);
   // A queue that never drains (a stuck worker) ends the wait after 300 tries, logged.
-  await f.t.mutation(internal.documentListingBackfill.rebuild, { ...args, waited: 299 });
+  await f.t.mutation(internal.documentListingRepair.rebuild, { ...args, waited: 299 });
   expect(rebuildLogs().at(-1)).toMatchObject({ waiting: "count_queue_exhausted" });
   const retries = await f.t.run(async (ctx) =>
     (await ctx.db.system.query("_scheduled_functions").collect())
-      .filter(
-        (job) => job.name.startsWith("documentListingBackfill") && job.state.kind === "pending",
-      )
+      .filter((job) => job.name.startsWith("documentListingRepair") && job.state.kind === "pending")
       .map((job) => (job.args[0] as { waited?: number }).waited),
   );
   expect(retries).toEqual([1]);

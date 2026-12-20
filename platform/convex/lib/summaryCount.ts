@@ -19,9 +19,8 @@ import { clearWhenDrained, QUEUED } from "./countQueue";
  * arrival of the full XML or a transfer moves the document in or out of the tree with the write
  * that changed it, once the queue drains. The writes are idempotent per document id
  * (`insertIfDoesNotExist`, `deleteIfExists`): a retry or a second worker publishing the same
- * logical note never counts it twice. A row written before the tree existed is missing from it
- * until the backfill (`summaryCountBackfill.ts`) reaches it; `summaryCountReady` says when the
- * backfill ended, and until then the query keeps the scan.
+ * logical note never counts it twice. A row written outside the writers drifts
+ * the tree, which `summaryCountRepair.ts` rebuilds.
  */
 type Counted = Pick<
   Doc<"fiscalDocuments">,
@@ -43,11 +42,6 @@ const summaries = new DirectAggregate<{
   Id: Id<"fiscalDocuments">;
   Namespace: SummaryNamespace;
 }>(components.documentListingCount, { name: "captureSummaries" });
-/** One item once the backfill went through every document written before the tree. */
-const backfill = new DirectAggregate<{ Key: number; Id: string }>(components.documentListingCount, {
-  name: "captureSummariesBackfill",
-});
-const BACKFILLED = { key: 1, id: "captureSummaries/1" };
 
 /** Whether the panel counts the document: a published summary that was not emitted. */
 export function countedSummary(doc: Counted) {
@@ -90,10 +84,10 @@ export async function countSummary(
 }
 
 /**
- * Brings the counted documents among `docs`, written before the tree, into it; repeating it
- * changes nothing. One call queues them all (`backfillListings` says why).
+ * Brings the counted documents among `docs` that the tree misses into it; repeating it
+ * changes nothing. One call queues them all (`restoreListings` says why).
  */
-export async function backfillSummaries(ctx: MutationCtx, docs: Counted[]) {
+export async function restoreSummaries(ctx: MutationCtx, docs: Counted[]) {
   const counted = docs.filter(countedSummary);
   if (!counted.length) return;
   await summaries.enqueueBatch(
@@ -101,35 +95,12 @@ export async function backfillSummaries(ctx: MutationCtx, docs: Counted[]) {
     counted.map((doc) => ({ type: "insertIfDoesNotExist" as const, ...item(doc) })),
   );
 }
-/** How many of `docs` the panel counts and the tree does not hold, as applied so far (#897). */
-export async function uncountedSummaries(ctx: QueryCtx, docs: Counted[]) {
-  const counted = docs.filter(countedSummary);
-  if (!counted.length) return 0;
-  const counts = await summaries.countBatch(
-    ctx,
-    counted.map((doc) => {
-      const { namespace, key, id } = item(doc);
-      const at = { key, id, inclusive: true };
-      return { namespace, bounds: { lower: at, upper: at } };
-    }),
-    { stale: true },
-  );
-  return counts.filter((count) => count === 0).length;
-}
 /**
  * Empties the tree of one company and environment, the first step of a rebuild. False, with
  * nothing cleared, while the queue still holds writes (`clearWhenDrained`).
  */
 export async function clearSummaryCount(ctx: MutationCtx, namespace: SummaryNamespace) {
   return await clearWhenDrained(() => summaries.clear(ctx, { namespace }));
-}
-/** Queued after the backfill's last page, so it is applied after every summary that page queued. */
-export async function markSummaryCountReady(ctx: MutationCtx) {
-  await backfill.insertIfDoesNotExist(ctx, BACKFILLED, QUEUED);
-}
-/** Whether every summary is in the tree: false until the backfill ends on this deployment. */
-export async function summaryCountReady(ctx: QueryCtx) {
-  return (await backfill.count(ctx, { stale: true })) > 0;
 }
 /** How many documents of the namespace the panel counts, as the queue applied them so far. */
 export async function summaryTotal(ctx: QueryCtx, namespace: SummaryNamespace) {
