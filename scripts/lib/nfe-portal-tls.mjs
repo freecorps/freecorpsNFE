@@ -44,7 +44,11 @@ yDFx8r7i9vIJU5HS3moZLkYWAOilMaV9N56A9Bgb6dNcHkvg3NoaYA==
 -----END CERTIFICATE-----
 `;
 
-/** `fetch` que confia também no elo acima, com o TLS sempre verificado. */
+/**
+ * `fetch` que conhece também o elo acima, com o TLS sempre verificado. No Node, a primeira chamada
+ * acrescenta o elo à lista padrão do processo inteiro. Isso não aceita emissor novo: quem encadeia
+ * na Root YR já é aceito pela X1 quando o servidor envia o elo.
+ */
 export function portalFetch(url, init) {
   const trusted = tls.getCACertificates("default");
   // O fetch do Node lê a lista padrão do processo; o do Bun a ignora e lê `tls.ca`.

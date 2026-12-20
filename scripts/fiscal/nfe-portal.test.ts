@@ -1,9 +1,9 @@
 import { X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { rootCertificates } from "node:tls";
-import { describe, expect, it } from "vite-plus/test";
+import { getCACertificates, rootCertificates, setDefaultCACertificates } from "node:tls";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { compareSurvey, describeFinding, parseOfficialList } from "../lib/nfe-portal.mjs";
-import { fetchFailure, ROOT_YR_BY_X1 } from "../lib/nfe-portal-tls.mjs";
+import { fetchFailure, portalFetch, ROOT_YR_BY_X1 } from "../lib/nfe-portal-tls.mjs";
 import { repoUrl } from "../lib/repo-root.mjs";
 
 const schemas = new URL("packages/fiscal-nfe/schemas/", repoUrl);
@@ -26,6 +26,23 @@ describe("portal TLS", () => {
       .map((pem) => new X509Certificate(pem))
       .find((root) => root.subject === link.issuer);
     expect(issuer && link.verify(issuer.publicKey)).toBe(true);
+  });
+
+  it("adds the link to the roots fetch reads, keeping the others", async () => {
+    const before = getCACertificates("default");
+    const fetch = vi.fn(() => Promise.resolve(new Response("ok")));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      await portalFetch("https://portal.example/", { redirect: "manual" });
+      await portalFetch("https://portal.example/", { redirect: "manual" });
+      expect(fetch).toHaveBeenCalledWith("https://portal.example/", { redirect: "manual" });
+      const trusted = getCACertificates("default").map((pem) => pem.trim());
+      expect(trusted.filter((pem) => pem === ROOT_YR_BY_X1.trim())).toHaveLength(1);
+      expect(trusted).toHaveLength(before.length + 1);
+    } finally {
+      vi.unstubAllGlobals();
+      setDefaultCACertificates(before);
+    }
   });
 
   it("names the TLS code that fetch hides in its cause", () => {
