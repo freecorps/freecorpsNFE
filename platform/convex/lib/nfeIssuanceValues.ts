@@ -420,3 +420,26 @@ export const nfeIssuanceView = v.object({
   updatedAt: v.number(),
 });
 export type NfeIssuanceView = Infer<typeof nfeIssuanceView>;
+/**
+ * A row of the console's list: what its table shows. It reads no artifact, cancellation, voiding
+ * or document, and the operation only while the label depends on it; the detail and the REST keep
+ * the whole `nfeIssuanceView`.
+ */
+export const nfeIssuanceListView = v.object({
+  id: v.id("nfeIssuances"),
+  state: nfeIssuanceState,
+  /** Only while `processing`: a final state is its own label. */
+  operationState: v.union(v.string(), v.null()),
+  series: v.string(),
+  number: v.number(),
+  issuedAt: v.string(),
+  recipient: v.object({ cnpj: v.string(), name: v.string() }),
+  invoiceAmount: v.string(),
+  /**
+   * As stored on the row, no read. The table shows the first code in every state on purpose: a
+   * denied or voided issuance keeps the code of the answer that ended it. The console of before
+   * this row reads `rejections[0]` too, so it stays.
+   */
+  rejections: v.array(rejectionItem),
+});
+export type NfeIssuanceListView = Infer<typeof nfeIssuanceListView>;

@@ -7,7 +7,12 @@ import { requirePlatformEnvironment } from "../environment";
 import { currentRow } from "./coldArchiveCurrent";
 import { originalId } from "./coldArchiveOrigin";
 import { coveredIssuances } from "./nfeEventCore";
-import type { CompanyIssuanceScope, IssuanceScope } from "./issuanceCore";
+import {
+  operationStateOf,
+  processingOperationState,
+  type CompanyIssuanceScope,
+  type IssuanceScope,
+} from "./issuanceCore";
 import { authenticateKey, keyAccess, memberAccess } from "./operationAccess";
 import { deny, requireMembership } from "./organizationAccess";
 import { projectGrant } from "./projectAccess";
@@ -21,6 +26,7 @@ import {
   nfeIssueTask,
   nfeVoidTask,
   type NfeIssuanceInput,
+  type NfeIssuanceListView,
   type NfeIssuanceView,
   type NfeTransport,
 } from "./nfeIssuanceValues";
@@ -423,6 +429,24 @@ export async function cancellationOriginals(ctx: QueryCtx, issuance: Doc<"nfeIss
   return { cancellations, found };
 }
 
+/** The console list's row (`nfeIssuanceListView`): the fields of `nfeIssuanceView` its table shows. */
+export async function nfeIssuanceListRow(
+  ctx: QueryCtx,
+  issuance: Doc<"nfeIssuances">,
+): Promise<NfeIssuanceListView> {
+  return {
+    id: issuance._id,
+    state: issuance.state,
+    operationState: await processingOperationState(ctx, issuance),
+    series: issuance.series,
+    number: issuance.number,
+    issuedAt: issuance.summary.issuedAt,
+    recipient: { cnpj: issuance.summary.recipientCnpj, name: issuance.summary.recipientName },
+    invoiceAmount: issuance.summary.invoiceAmount,
+    rejections: issuance.rejections ?? [],
+  };
+}
+
 export async function nfeIssuanceView(
   ctx: QueryCtx,
   issuance: Doc<"nfeIssuances">,
@@ -466,7 +490,7 @@ export async function nfeIssuanceView(
     companyId: issuance.companyId,
     environment: issuance.environment,
     operationId: issuance.operationId,
-    operationState: op?.state ?? "failed",
+    operationState: operationStateOf(op),
     state: issuance.state,
     transport: issuance.transport,
     series: issuance.series,

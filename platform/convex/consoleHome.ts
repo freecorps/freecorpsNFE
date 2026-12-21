@@ -200,38 +200,97 @@ export const summary = query({
     let production = false,
       productionReceived = 0;
 
-    for (const company of companies) {
-      const month = await monthIssuancesOf(
-        ctx,
-        organizationId,
-        company._id,
-        environment,
-        monthStart,
-      );
-      if (month.partial) partial = true;
-      for (const issuance of month.rows) issuances[issuance.state] += 1;
+    // Each company's reads run together; their results fold below in the companies' order.
+    const perCompany = await Promise.all(
+      companies.map(async (company) => {
+        const month = await monthIssuancesOf(
+          ctx,
+          organizationId,
+          company._id,
+          environment,
+          monthStart,
+        );
+        const documents = await ctx.db
+          .query("fiscalDocuments")
+          .withIndex("by_companyId_environment_listedAt", (q) =>
+            q
+              .eq("companyId", company._id)
+              .eq("environment", environment)
+              .gte("listedAt", monthStart),
+          )
+          .take(MAX_ROWS + 1);
+        // One read of the release answers the three questions below (#569); a production
+        // deployment serves no other environment and offers no release.
+        const release = environment !== "production" ? await captureRelease(ctx, company) : null;
+        let captured: Doc<"fiscalDocuments">[] | null = null,
+          released = false,
+          started = false;
+        if (
+          environment !== "production" &&
+          (await environmentServed(ctx, company, "production", "documents:read", release))
+        ) {
+          // Released or withdrawn: what was captured in production stays readable (ADR 0007).
+          captured = await ctx.db
+            .query("fiscalDocuments")
+            .withIndex("by_companyId_environment_listedAt", (q) =>
+              q
+                .eq("companyId", company._id)
+                .eq("environment", "production")
+                .gte("listedAt", monthStart),
+            )
+            .take(MAX_ROWS + 1);
+          if (captureReleaseStateOf(release) === "released") {
+            released = true;
+            started = (await captureStarted(ctx, organizationId, company._id)) !== null;
+          }
+        }
+        let declared: DeclaredFacts | null = null;
+        if (company.kind === "declared") {
+          const certificate = await activeCertificate(ctx, company._id);
+          const profile = await nfseProfileOf(ctx, company._id);
+          declared = {
+            companyId: company._id,
+            certificate: !!certificate && ownCertificate(company, certificate, asOf),
+            profile: profile?.organizationId === organizationId,
+            certificateForIssuance:
+              transportModeFor({ environment, companyId: company._id }) !== "simulated",
+            released,
+            // A Freecorps block makes `captureRelease.enable` refuse the release.
+            releaseBlocked: facts.captureAvailable && !released && !!release?.blocked,
+            started,
+          };
+        }
+        return { company, month, documents, captured, declared };
+      }),
+    );
 
-      const documents = await ctx.db
-        .query("fiscalDocuments")
-        .withIndex("by_companyId_environment_listedAt", (q) =>
-          q.eq("companyId", company._id).eq("environment", environment).gte("listedAt", monthStart),
-        )
-        .take(MAX_ROWS + 1);
-      if (documents.length > MAX_ROWS) partial = true;
-      received += documents
+    // Received in the month: the organization's documents, without the company's own emitted ones.
+    const receivedOf = (documents: Doc<"fiscalDocuments">[]) =>
+      documents
         .slice(0, MAX_ROWS)
         .filter(
           (document) =>
             document.organizationId === organizationId && document.direction !== "emitted",
         ).length;
+    for (const { company, month, documents, captured, declared } of perCompany) {
+      if (month.partial) partial = true;
+      for (const issuance of month.rows) issuances[issuance.state] += 1;
+      if (documents.length > MAX_ROWS) partial = true;
+      received += receivedOf(documents);
+      if (captured) {
+        if (captured.length > MAX_ROWS) partial = true;
+        production = true;
+        productionReceived += receivedOf(captured);
+      }
+      if (declared) facts.declared.push(declared);
 
       // Any document of the base environment, not only this month's: the import task asks for a
-      // first one. This month's, already read, answer first; a demonstration company only counts
-      // where it is served, in the sandbox.
+      // first one, of the first company in order that has it. This month's, already read, answer
+      // first; the index is read only while no earlier company answered, as before the reads ran
+      // together. A demonstration company only counts where it is served, in the sandbox.
       const importable = environment === "sandbox" || company.kind !== "demonstration";
+      if (!importable || facts.documentCompanyId) continue;
       if (
-        importable &&
-        !facts.documentCompanyId &&
         documents.some(
           // The same rows the index query below reads: an NFS-e the site issued is not a first
           // received document, published or not.
@@ -242,7 +301,7 @@ export const summary = query({
         )
       )
         facts.documentCompanyId = company._id;
-      if (importable && !facts.documentCompanyId) {
+      else {
         const first = await ctx.db
           .query("fiscalDocuments")
           .withIndex("by_organizationId_companyId_environment_direction_completeness", (q) =>
@@ -255,55 +314,6 @@ export const summary = query({
           )
           .first();
         if (first) facts.documentCompanyId = company._id;
-      }
-
-      // One read of the release answers the three questions below (#569); a production
-      // deployment serves no other environment and offers no release.
-      const release = environment !== "production" ? await captureRelease(ctx, company) : null;
-      let released = false,
-        started = false;
-      if (
-        environment !== "production" &&
-        (await environmentServed(ctx, company, "production", "documents:read", release))
-      ) {
-        // Released or withdrawn: what was captured in production stays readable (ADR 0007).
-        const captured = await ctx.db
-          .query("fiscalDocuments")
-          .withIndex("by_companyId_environment_listedAt", (q) =>
-            q
-              .eq("companyId", company._id)
-              .eq("environment", "production")
-              .gte("listedAt", monthStart),
-          )
-          .take(MAX_ROWS + 1);
-        if (captured.length > MAX_ROWS) partial = true;
-        production = true;
-        productionReceived += captured
-          .slice(0, MAX_ROWS)
-          .filter(
-            (document) =>
-              document.organizationId === organizationId && document.direction !== "emitted",
-          ).length;
-        if (captureReleaseStateOf(release) === "released") {
-          released = true;
-          started = (await captureStarted(ctx, organizationId, company._id)) !== null;
-        }
-      }
-
-      if (company.kind === "declared") {
-        const certificate = await activeCertificate(ctx, company._id);
-        const profile = await nfseProfileOf(ctx, company._id);
-        facts.declared.push({
-          companyId: company._id,
-          certificate: !!certificate && ownCertificate(company, certificate, asOf),
-          profile: profile?.organizationId === organizationId,
-          certificateForIssuance:
-            transportModeFor({ environment, companyId: company._id }) !== "simulated",
-          released,
-          // A Freecorps block makes `captureRelease.enable` refuse the release.
-          releaseBlocked: facts.captureAvailable && !released && !!release?.blocked,
-          started,
-        });
       }
     }
 
@@ -351,7 +361,9 @@ async function monthIssuancesOf(
 
 /** Rejected issuances, and the ones whose operation is reconciling or paused. */
 async function issuancePending(ctx: QueryCtx, rows: Doc<"issuances">[], at: CompanyAt) {
-  // Uma empresa por vez, até MAX_ROWS. A ordem das respostas segue a das emissões.
+  // Uma empresa por vez (`alerts` as percorre em série), até MAX_ROWS leituras em voo, abaixo
+  // das 1000 operações de IO concorrentes que o Convex aceita numa função. A ordem das respostas
+  // segue a das emissões.
   const operations = await Promise.all(
     rows.map(async (row) =>
       row.state === "processing" ? ctx.db.get("operations", row.operationId) : null,
@@ -549,43 +561,59 @@ export const alerts = query({
     let partial = truncated,
       failedImports = 0;
     const pending: PendingItem[] = [];
-    for (const company of companies) {
-      const at = { companyId: company._id, companyName: company.name };
-      const month = await monthIssuancesOf(
-        ctx,
-        organizationId,
-        company._id,
-        environment,
-        monthStart,
-      );
-      if (month.partial) partial = true;
-      pending.push(...(await issuancePending(ctx, month.rows, at)));
-      const failed = await failedImportsOf(
-        ctx,
-        organizationId,
-        company._id,
-        environment,
-        monthStart,
-        at,
-      );
-      if (failed.partial) partial = true;
-      failedImports += failed.items.length;
-      pending.push(...failed.items);
-      if (environment !== "production") {
-        // One read of the release for the access check and the state (#569).
-        const release = await captureRelease(ctx, company);
-        if (
-          (await environmentServed(ctx, company, "production", "documents:read", release)) &&
-          captureReleaseStateOf(release) === "released"
-        ) {
-          const item = await capturePending(ctx, organizationId, company._id, asOf, at);
-          if (item) pending.push(item);
+    // Each company's reads run together, except the operations of its issuances, read below one
+    // company at a time: up to MAX_ROWS reads each, and Convex runs at most 1000 concurrent IO
+    // operations in one function (docs.convex.dev/production/state/limits). The items join in
+    // the companies' order, the order `sortPending` keeps among equals.
+    const perCompany = await Promise.all(
+      companies.map(async (company) => {
+        const at = { companyId: company._id, companyName: company.name };
+        const items: PendingItem[] = [];
+        const month = await monthIssuancesOf(
+          ctx,
+          organizationId,
+          company._id,
+          environment,
+          monthStart,
+        );
+        const failed = await failedImportsOf(
+          ctx,
+          organizationId,
+          company._id,
+          environment,
+          monthStart,
+          at,
+        );
+        items.push(...failed.items);
+        if (environment !== "production") {
+          // One read of the release for the access check and the state (#569).
+          const release = await captureRelease(ctx, company);
+          if (
+            (await environmentServed(ctx, company, "production", "documents:read", release)) &&
+            captureReleaseStateOf(release) === "released"
+          ) {
+            const item = await capturePending(ctx, organizationId, company._id, asOf, at);
+            if (item) items.push(item);
+          }
         }
-      }
-      if (company.kind === "declared") {
-        const item = await certificatePending(ctx, company._id, asOf, at);
-        if (item) pending.push(item);
-      }
+        if (company.kind === "declared") {
+          const item = await certificatePending(ctx, company._id, asOf, at);
+          if (item) items.push(item);
+        }
+        return {
+          at,
+          month,
+          items,
+          failed: failed.items.length,
+          partial: month.partial || failed.partial,
+        };
+      }),
+    );
+    for (const company of perCompany) {
+      if (company.partial) partial = true;
+      failedImports += company.failed;
+      pending.push(...(await issuancePending(ctx, company.month.rows, company.at)));
+      pending.push(...company.items);
     }
     return {
       pending: sortPending(pending).slice(0, MAX_PENDING),

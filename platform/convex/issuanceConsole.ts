@@ -16,6 +16,7 @@ import { issuanceRelease, issuanceReleaseState } from "./lib/issuanceRelease";
 import { environment } from "./lib/projectValues";
 import {
   issuanceAccess,
+  issuanceListRow,
   issuanceView,
   productionRequestAllowed,
   scopedIssuance,
@@ -27,6 +28,7 @@ import {
   cancelReason,
   issuanceEventKind,
   issuanceInput,
+  issuanceListView,
   issuanceState,
   issuanceTaker,
   issuanceView as issuanceViewValidator,
@@ -137,79 +139,81 @@ export const context = query({
 function frozenSnapshot(issuance: Doc<"issuances">) {
   return JSON.parse(issuance.snapshot) as IssuanceSnapshot;
 }
-const listRow = v.object({
-  ...issuanceViewValidator.fields,
-  takerName: v.string(),
-  origin: recordOrigin,
-});
+const listRow = v.object({ ...issuanceListView.fields, origin: recordOrigin });
 
 /** Last step of both company indexes of the list: the request period. */
 type CreatedAtRange = IndexRange &
   Pick<IndexRangeBuilder<Doc<"issuances">, ["createdAt", "_creationTime"]>, "gte" | "lte">;
 
+const listArgs = v.object({
+  ...companyScopeFields,
+  paginationOpts: paginationOptsValidator,
+  state: v.optional(issuanceState),
+  from: v.optional(v.number()),
+  to: v.optional(v.number()),
+});
 /**
  * Newest first, every issuance of the company: from the console and from the integrations.
  * Optional filters: the persisted state and the request period (`createdAt`, inclusive
  * milliseconds), both inside the index range of the company.
  */
 export const list = query({
-  args: {
-    ...companyScopeFields,
-    paginationOpts: paginationOptsValidator,
-    state: v.optional(issuanceState),
-    from: v.optional(v.number()),
-    to: v.optional(v.number()),
-  },
+  args: listArgs.fields,
   returns: paginationResultValidator(listRow),
-  handler: async (ctx, { paginationOpts, state, from, to, ...scope }) => {
-    await readAccess(ctx, scope);
-    const valid = (value: number | undefined) =>
-      value === undefined || (Number.isSafeInteger(value) && value >= 0);
-    if (!valid(from) || !valid(to) || (from !== undefined && to !== undefined && to < from))
-      return deny("INVALID_REQUEST");
-    const period = (range: CreatedAtRange) => {
-      if (from !== undefined && to !== undefined)
-        return range.gte("createdAt", from).lte("createdAt", to);
-      if (from !== undefined) return range.gte("createdAt", from);
-      if (to !== undefined) return range.lte("createdAt", to);
-      return range;
-    };
-    const issuances = ctx.db.query("issuances");
-    // With a state, its own index: a page reads only rows in that state, however many issuances
-    // of other states the company has in the period. That index has no `organizationId`; every
-    // row of a company carries its organization, so the filter keeps the scope without reading
-    // more rows.
-    const query = state
-      ? issuances
-          .withIndex("by_companyId_and_environment_and_state_and_createdAt", (q) =>
-            period(
-              q
-                .eq("companyId", scope.companyId)
-                .eq("environment", scope.environment)
-                .eq("state", state),
-            ),
-          )
-          .filter((q) => q.eq(q.field("organizationId"), scope.organizationId))
-      : issuances.withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
+  handler: (ctx, args) => listConsoleIssuances(ctx, args),
+});
+
+/** The page of `list`; exported for its read benchmark (`issuanceLists.benchmark.test.ts`). */
+export async function listConsoleIssuances(
+  ctx: QueryCtx,
+  { paginationOpts, state, from, to, ...scope }: Infer<typeof listArgs>,
+) {
+  await readAccess(ctx, scope);
+  const valid = (value: number | undefined) =>
+    value === undefined || (Number.isSafeInteger(value) && value >= 0);
+  if (!valid(from) || !valid(to) || (from !== undefined && to !== undefined && to < from))
+    return deny("INVALID_REQUEST");
+  const period = (range: CreatedAtRange) => {
+    if (from !== undefined && to !== undefined)
+      return range.gte("createdAt", from).lte("createdAt", to);
+    if (from !== undefined) return range.gte("createdAt", from);
+    if (to !== undefined) return range.lte("createdAt", to);
+    return range;
+  };
+  const issuances = ctx.db.query("issuances");
+  // With a state, its own index: a page reads only rows in that state, however many issuances
+  // of other states the company has in the period. That index has no `organizationId`; every
+  // row of a company carries its organization, so the filter keeps the scope without reading
+  // more rows.
+  const query = state
+    ? issuances
+        .withIndex("by_companyId_and_environment_and_state_and_createdAt", (q) =>
           period(
             q
-              .eq("organizationId", scope.organizationId)
               .eq("companyId", scope.companyId)
-              .eq("environment", scope.environment),
+              .eq("environment", scope.environment)
+              .eq("state", state),
           ),
-        );
-    const page = await query.order("desc").paginate(boundedPagination(paginationOpts));
-    const origin = originsForPage(ctx);
-    const rows = [];
-    for (const row of page.page)
-      rows.push({
-        ...(await issuanceView(ctx, row)),
-        takerName: frozenSnapshot(row).taker.name,
-        origin: await origin(row),
-      });
-    return { ...page, page: rows };
-  },
-});
+        )
+        .filter((q) => q.eq(q.field("organizationId"), scope.organizationId))
+    : issuances.withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
+        period(
+          q
+            .eq("organizationId", scope.organizationId)
+            .eq("companyId", scope.companyId)
+            .eq("environment", scope.environment),
+        ),
+      );
+  const page = await query.order("desc").paginate(boundedPagination(paginationOpts));
+  const origin = originsForPage(ctx);
+  const rows = await Promise.all(
+    page.page.map(async (row) => ({
+      ...(await issuanceListRow(ctx, row)),
+      origin: await origin(row),
+    })),
+  );
+  return { ...page, page: rows };
+}
 
 /** The frozen (normalized) taker back in the request's shape, without derived fields. */
 function takerInput(taker: IssuanceSnapshot["taker"]): Infer<typeof issuanceTaker> {

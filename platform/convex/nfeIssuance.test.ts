@@ -10,6 +10,7 @@ import {
   usePlatformEnvironment,
 } from "../../tests/helpers/platform";
 import { code, drive } from "../../tests/helpers/issuance";
+import { nfeIssuanceStatus } from "../../apps/console/src/issuance/nfe-issuance-status";
 import {
   nfeFixture,
   nfeInput,
@@ -336,6 +337,90 @@ describe("painel", () => {
     expect(
       await code(operator.query(api.nfeIssuanceConsole.list, { ...mine, cursor: null, limit: 20 })),
     ).not.toBe("OK");
+  });
+
+  it("cada linha da lista diz o que o detalhe diz da emissão", async () => {
+    const f = await nfeFixture();
+    const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
+    const justification = "Pedido cancelado pelo comprador";
+    const issued = async (key: string, input = nfeInput()) =>
+      (await settle(f, (await nfeRequest(f, key, input)).issuance.id)).id;
+    const queued = (await nfeRequest(f, "linha-fila")).issuance.id;
+    const authorized = await issued("linha-autorizada");
+    const rejected = await issued("linha-rejeitada", marker("rejeicao"));
+    const denied = await issued("linha-denegada", marker("denegacao"));
+    const cancelled = await issued("linha-cancelada");
+    await f.owner.mutation(api.nfeIssuanceConsole.cancel, {
+      ...mine,
+      idempotencyKey: "c-linha",
+      issuanceId: cancelled,
+      justification,
+    });
+    await drive(
+      f.t,
+      (await nfeView(f, cancelled)).cancellations[0]!.operationId as Id<"operations">,
+      8,
+    );
+    const voided = await issued("linha-inutilizada", marker("rejeicao"));
+    const { voidingId } = await f.owner.mutation(api.nfeIssuanceConsole.voidNumbers, {
+      ...mine,
+      idempotencyKey: "v-linha",
+      justification,
+      target: { issuanceId: voided },
+    });
+    const voiding = (await f.t.run((ctx) => ctx.db.get("nfeVoidings", voidingId)))!;
+    await drive(f.t, voiding.operationId, 8);
+
+    const rows = (
+      await f.owner.query(api.nfeIssuanceConsole.list, { ...mine, cursor: null, limit: 20 })
+    ).page;
+    const labels = new Map<string, string>();
+    for (const row of rows) {
+      const view = await f.owner.query(api.nfeIssuanceConsole.detail, {
+        ...mine,
+        issuanceId: row.id,
+      });
+      // The label the table shows is the detail's, and so is every field the row copies.
+      // Label and tone, not the note: the row carries no `transport`, which only the note reads.
+      const { label, tone } = nfeIssuanceStatus(view);
+      expect(nfeIssuanceStatus(row)).toMatchObject({ label, tone });
+      expect(row).toMatchObject({
+        id: view.id,
+        state: view.state,
+        series: view.series,
+        number: view.number,
+        issuedAt: view.issuedAt,
+        recipient: view.recipient,
+        invoiceAmount: view.invoiceAmount,
+        rejections: view.rejections,
+      });
+      labels.set(row.id, nfeIssuanceStatus(row).label);
+    }
+    const ids = { queued, authorized, rejected, denied, cancelled, voided };
+    expect(
+      Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, labels.get(id)])),
+    ).toEqual({
+      queued: "Processando · na fila",
+      authorized: "Autorizada",
+      rejected: "Rejeitada",
+      denied: "Denegada",
+      cancelled: "Cancelada",
+      voided: "Inutilizada",
+    });
+    // The console of before this row reads the rejection code the same way, in every state.
+    const shown = new Map(rows.map((row) => [row.id, row.rejections[0]?.code ?? null]));
+    expect(shown.get(rejected)).toBe("SIM100");
+    expect(shown.get(voided)).toBe("SIM100");
+    // Filtered by state, the page reads that state's index and returns the same rows.
+    for (const state of ["processing", "rejected", "voided"] as const) {
+      const filtered = await f.owner.query(api.nfeIssuanceConsole.list, {
+        ...mine,
+        cursor: null,
+        limit: 20,
+        state,
+      });
+      expect(filtered.page).toEqual(rows.filter((row) => row.state === state));
+    }
   });
 
   it("perfil e número inicial só por owner ou admin, e o número trava na primeira reserva", async () => {

@@ -15,6 +15,7 @@ import {
 } from "../../tests/helpers/platform";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import type { IssuanceInput } from "./lib/issuanceValues";
+import { issuanceStatus } from "../../apps/console/src/issuance/issuance-status";
 
 /**
  * Console functions of the NFS-e issuance (session only), over the simulated sandbox transport.
@@ -218,6 +219,92 @@ describe("emissão pelo console", () => {
     expect(cancelled.issuance.state).toBe("cancelled");
     expect(cancelled.events.map((e) => e.kind)).toContain("cancelled");
     expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(1);
+  });
+
+  it("cada linha da lista diz o que o detalhe diz da emissão", async () => {
+    const f = await fixture();
+    const cancel = (issuanceId: string, key: string, reason = "Serviço emitido em duplicidade") =>
+      f.owner.mutation(api.issuanceConsole.cancel, {
+        ...f.where,
+        idempotencyKey: key,
+        issuanceId,
+        reasonCode: "1",
+        reason,
+      });
+    const authorizedOne = async (key: string) => {
+      const { issuanceId } = await request(f.owner, f.where, key);
+      await drive(f.t, issuanceId as Id<"issuances">);
+      return issuanceId;
+    };
+    const queued = (await request(f.owner, f.where, "linha-fila")).issuanceId;
+    const authorized = await authorizedOne("linha-autorizada");
+    const cancelling = await authorizedOne("linha-cancelando");
+    await cancel(cancelling, "c-cancelando");
+    const refused = await authorizedOne("linha-cancelamento-recusado");
+    await cancel(refused, "c-recusado", "Cancelamento sintético [simular:rejeicao]");
+    await drive(f.t, refused as Id<"issuances">, true);
+    const cancelled = await authorizedOne("linha-cancelada");
+    await cancel(cancelled, "c-cancelada");
+    await drive(f.t, cancelled as Id<"issuances">, true);
+    const rejected = (
+      await request(
+        f.owner,
+        f.where,
+        "linha-rejeitada",
+        domestic({ description: "Teste sintético [simular:rejeicao]" }),
+      )
+    ).issuanceId;
+    await drive(f.t, rejected as Id<"issuances">);
+
+    const rows = (await list(f.owner, f.where)).page;
+    const labels = new Map<string, string>();
+    for (const row of rows) {
+      const { issuance, snapshot } = await detail(f.owner, f.where, row.id);
+      // The label the table shows is the detail's, and so is every field the row copies.
+      expect(issuanceStatus(row)).toEqual(issuanceStatus(issuance));
+      expect(row).toMatchObject({
+        id: issuance.id,
+        state: issuance.state,
+        transport: issuance.transport,
+        target: issuance.target,
+        series: issuance.series,
+        number: issuance.number,
+        issueDate: issuance.issueDate,
+        competence: issuance.competence,
+        market: issuance.market,
+        amount: issuance.amount,
+        nfseNumber: issuance.nfseNumber,
+        code: issuance.code,
+        rejections: issuance.rejections,
+        takerName: snapshot.taker.name,
+        origin: { kind: "console", integration: null },
+      });
+      labels.set(row.id, issuanceStatus(row).label);
+    }
+    const ids = { queued, authorized, cancelling, refused, cancelled, rejected };
+    expect(
+      Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, labels.get(id)])),
+    ).toEqual({
+      queued: "Aceita, na fila",
+      authorized: "Autorizada",
+      cancelling: "Cancelamento em andamento",
+      // A rejected cancellation leaves the note authorized; the detail's note says why.
+      refused: "Autorizada",
+      cancelled: "Cancelada",
+      rejected: "Rejeitada",
+    });
+    // The console of before this row reads the rejection code the same way.
+    const shown = rows.find((row) => row.id === rejected)!;
+    expect(shown.rejections[0]?.code).toBe("SIM100");
+    // Filtered by state, the page reads that state's index and returns the same rows.
+    for (const state of ["processing", "authorized", "rejected"] as const) {
+      const filtered = await f.owner.query(api.issuanceConsole.list, {
+        ...f.where,
+        paginationOpts: { numItems: 10, cursor: null },
+        state,
+      });
+      expect(filtered.page).toEqual(rows.filter((row) => row.state === state));
+    }
   });
 });
 

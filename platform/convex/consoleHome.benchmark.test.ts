@@ -443,9 +443,10 @@ it("measures the Início summary at the limits it allows", async () => {
     writeFileSync(".ci-results/285/summary.json", JSON.stringify(results, null, 2) + "\n");
   }
   const { summary, alerts } = results["tudo no limite"]!;
-  // Por empresa, um grupo de emissões e até um por posição nos cinco lotes.
-  expect(alerts.operationReadGroups).toBeLessThanOrEqual(10 * (1 + FILES));
-  expect(results["importações com falha"]!.alerts.operationReadGroups).toBe(10);
+  // As operações das emissões, uma empresa por vez (o teto de 1000 IO concorrentes do Convex):
+  // um grupo por empresa. Os lotes de todas as empresas leem juntos: um grupo por posição.
+  expect(alerts.operationReadGroups).toBeLessThanOrEqual(10 + FILES);
+  expect(results["importações com falha"]!.alerts.operationReadGroups).toBe(1);
   expect(summary.bytesRead).toBeLessThan(LIMITS.bytesRead);
   expect(summary.documentsRead).toBeLessThan(LIMITS.documentsRead);
   expect(summary.databaseQueries).toBeLessThan(LIMITS.databaseQueries);
