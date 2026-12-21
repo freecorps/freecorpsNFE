@@ -1308,12 +1308,22 @@ pedido em vez de consultar.
 
 - **Documento.** Ao autorizar, o checkpoint cria um `fiscalDocuments` com
   `model: "nfse"`, `direction: "emitted"` e `fiscalKey` = chave de acesso de 50
-  dígitos, ligado por `issuances.documentId`. Ele ainda não tem versão
-  publicada em `documents/1`: listagens, detalhe, downloads e onboarding do
-  console e da API não o mostram (`completeness` -1, `listedAt` preenchido).
-  A exportação da organização o inclui como documento sem versão publicada. A
-  API expõe a emissão e seus XML por `/v1/issuances`; o DTO não leva
-  `documentId` até o documento emitido entrar em `documents/1`.
+  dígitos, ligado por `issuances.documentId`, e publica o XML autorizado em
+  `documents/1` pelo mesmo caminho da NF-e emitida (ADR 0018, §5): o XML vira
+  um original `issued-xml` que divide o arquivo com o artefato `nfse` da
+  emissão, e uma continuação da operação (`documents.issue_document`, escopo
+  `documents:issue`, sem certificado) o processa pela importação. O
+  processamento recusa, sem perder o original, o XML cujo `emit` não é a
+  empresa ou cuja DPS declara outro `tpAmb` que o do transporte. O documento
+  aparece na lista, no detalhe, nos downloads e no `document.received` da
+  empresa, com `companyRole: "issuer"` e situação `unknown` até a
+  [#986](https://github.com/freecorps/freecorpsNFE/issues/986). Não conta
+  nota ([USAGE.md](USAGE.md)) nem a tarefa de primeira importação do Início.
+  Emissões autorizadas antes desta publicação, ou cuja continuação terminou
+  sem versão, ganham a versão pela
+  [#985](https://github.com/freecorps/freecorpsNFE/issues/985). O DTO da
+  emissão ainda não leva `documentId`; a nota se acha pela chave em
+  `GET /v1/documents?key=`.
 - **Artefatos.** `issuanceArtifacts`: `dps` (DPS assinada; no simulado, sem
   assinatura, `signed: false`), `nfse` (XML autorizado), `danfse` (PDF),
   `cancel-request` (pedido de evento) e `cancel-event` (XML do evento

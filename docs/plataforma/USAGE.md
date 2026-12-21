@@ -174,10 +174,11 @@ atribuí-lo a um Personalizado, que passa a seguir a mesma regra.
   chave voltam ao mesmo documento e à mesma chave de uso (o id do documento),
   então não somam. A mesma chave em duas empresas da organização conta 2.
   Uma NFS-e ABRASF importada antes da retirada contou pela sua chave, como
-  uma NF-e. Um documento
-  emitido pela plataforma (`issuances`) não conta na emissão; conta só se o
-  mesmo XML for importado depois e o documento for publicado ali pela
-  primeira vez, coerente com "somando importação e captura". A NF-e 55
+  uma NF-e. A NFS-e
+  emitida pela plataforma (`issuances`) não conta na emissão, embora o XML
+  autorizado publique o documento em `documents/1` (ADR 0018, §5): só a versão
+  de outra origem, como a da captura, conta o documento, uma vez, no mês dela,
+  coerente com "somando importação e captura". A NF-e 55
   emitida no sandbox (#593) é diferente: o `nfeProc` autorizado passa pelo
   processamento da importação e publica o documento, que conta 1 nota pela
   chave, além da unidade de emissão; importar o mesmo `nfeProc` depois volta

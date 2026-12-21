@@ -13,11 +13,14 @@ import {
   type IssuanceSnapshot,
 } from "./lib/issuanceCore";
 import { exchangeRuleOf } from "./lib/issuanceExchange";
-import { rejectionItem } from "./lib/issuanceValues";
+import { nfseDocumentTask, rejectionItem } from "./lib/issuanceValues";
+import { PROCESSOR_VERSION } from "./lib/importValues";
+import { insertOriginal, linkOriginal } from "./lib/originalStore";
 import { recordAudit } from "./lib/operationalAudit";
 import {
   abandonBeforeEffect,
   activeClaim,
+  continueOperation,
   executionAllowed,
   type Claim,
 } from "./lib/operationCore";
@@ -514,7 +517,7 @@ export const checkpointIssue = internalMutation({
           model: "nfse",
           direction: "emitted",
           fiscalKey: accessKey,
-          // Not part of `documents/1` yet: no published version, outside listings and onboarding.
+          // Without a version until the continuation below publishes the authorized XML.
           completeness: -1,
           listedAt: now,
           createdAt: now,
@@ -522,6 +525,36 @@ export const checkpointIssue = internalMutation({
         false,
       ));
     await bump(ctx, issuance, { state: "authorized", documentId, authorizedAt: now });
+    // The same path as the NF-e of #593: the authorized XML becomes an original of the documents
+    // (`issued-xml`), sharing the issuance artifact's file (`storageHolders` keeps it while either
+    // row holds it), and the import's processing publishes it in `documents/1` (ADR 0018, §5).
+    const nfse = await artifactOf(ctx, issuance._id, "nfse");
+    if (!nfse) throw new Error("ISSUANCE_NOT_AUTHORIZED");
+    const op = (await ctx.db.get("operations", operationId))!;
+    const artifactId = await insertOriginal(ctx, {
+      organizationId: issuance.organizationId,
+      projectId: issuance.projectId,
+      companyId: issuance.companyId,
+      environment: issuance.environment,
+      documentId,
+      source: "issued-xml",
+      storageId: nfse.storageId,
+      sha256: nfse.sha256,
+      size: nfse.size,
+      // The DPS `tpAmb` the transport implies: only real production is 1. The worker refuses an
+      // XML that declares another one.
+      tpAmb: issuance.transport === "producao" ? "1" : "2",
+      importedAt: now,
+    });
+    const processing = await continueOperation(
+      ctx,
+      op,
+      nfseDocumentTask,
+      JSON.stringify({ artifactId, processorVersion: PROCESSOR_VERSION }),
+      now,
+      false,
+    );
+    await linkOriginal(ctx, artifactId, { processingOperationId: processing });
     // One unit per authorized invoice; replays and reconciliation reuse the same key.
     await recordUsage(
       ctx,

@@ -1711,10 +1711,10 @@ export const fieldDocs: Record<string, string> = {
     "Versão publicada da tabela; sem ela, vale a versão ativa. Uma versão que não existe responde `NOT_FOUND`.",
   status: "Filtra pela situação fiscal do documento.",
   source:
-    "Filtra pela origem do XML: `imported-xml` (importação), `distribution-xml` (captura da distribuição DF-e) ou `issued-xml` (NF-e emitida pela plataforma).",
+    "Filtra pela origem do XML: `imported-xml` (importação), `distribution-xml` (captura da distribuição DF-e) ou `issued-xml` (NF-e ou NFS-e emitida pela plataforma).",
   from: "Início do período, em milissegundos UTC, inclusivo. O período é o da primeira importação do documento, não o da emissão.",
   to: "Fim do período, em milissegundos UTC, inclusivo. O período é o da primeira importação do documento, não o da emissão.",
-  key: "Chave de acesso de 44 posições da NF-e ou do CT-e, ou a identidade `nfse:...` da NFS-e.",
+  key: "Chave de acesso de 44 posições da NF-e ou do CT-e, chave de acesso de 50 dígitos da NFS-e nacional ou a identidade `nfse:...` da NFS-e ABRASF importada.",
   state: "Filtra pelo estado da emissão.",
   expectedVersion:
     "Versão do recurso que o seu sistema leu. Se ele mudou depois da leitura, a escrita é recusada com conflito (409).",

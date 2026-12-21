@@ -15,7 +15,9 @@ importação desses lotes saiu em 02/11/2026: o campo só aparece em arquivos
 importados antes, cujas notas ficam só para leitura.
 Clientes devem tratar essa nova variante; as URLs `/v1/*` permanecem iguais.
 O filtro `key` também aceita a identidade `nfse:...` documentada em
-[IMPORTS.md](../plataforma/IMPORTS.md#lotes-nfs-e-abrasf-retirados). Importação não implica
+[IMPORTS.md](../plataforma/IMPORTS.md#lotes-nfs-e-abrasf-retirados) e, desde
+o 10.0.0, a chave de 50 dígitos da NFS-e nacional emitida pela plataforma
+([DOCUMENTS.md](../plataforma/DOCUMENTS.md#campos-projetados-e-omitidos)). Importação não implica
 autorização fiscal. Capabilities anuncia os dois modelos, sem habilitar
 captura de NFS-e.
 

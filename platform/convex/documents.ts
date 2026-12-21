@@ -1,5 +1,5 @@
 import { v, ConvexError } from "convex/values";
-import { documentModelOfKey } from "@freecorps/contracts";
+import { documentModelOfKey, nfseNationalKeyPattern } from "@freecorps/contracts";
 import { query, type QueryCtx } from "./_generated/server";
 import { companyScopeFields } from "./lib/operationValues";
 import {
@@ -95,6 +95,7 @@ async function listDocumentRows(
     (args.key !== undefined &&
       !(
         /^[0-9A-Z]{44}$/.test(args.key) ||
+        nfseNationalKeyPattern.test(args.key) ||
         /^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$/.test(args.key)
       ))
   )
@@ -130,6 +131,7 @@ async function listDocumentRows(
       const value = summary(doc, (await loadScopedRow(ctx, args, doc)).version);
       if (
         (!args.status || value.fiscalStatus === args.status) &&
+        (!args.source || value.source === args.source) &&
         (!args.completeness || value.completeness === args.completeness) &&
         doc.createdAt >= (args.from ?? 0) &&
         doc.createdAt <= (args.to ?? Number.MAX_SAFE_INTEGER)

@@ -76,8 +76,8 @@ export const importTables = {
     environment: scopeFields.environment,
     model: documentModel,
     // Absent: received (imported or captured). `emitted`: NFS-e authorized by the platform,
-    // linked from `issuances.documentId`. It has no published `documents/1` version yet, so
-    // listings, detail and downloads do not show it until the contract exposes the direction.
+    // linked from `issuances.documentId`, published in `documents/1` from its `issued-xml`
+    // original (ADR 0018, §5). The Início's counts and the summary listing leave it out.
     direction: v.optional(v.literal("emitted")),
     // #108: the `tpAmb` that the note's own XML declares, written by each published version
     // (`importProcessing.publishVersion`); "1" is never replaced. A received note may be real
@@ -121,6 +121,15 @@ export const importTables = {
       "organizationId",
       "companyId",
       "environment",
+      "completeness",
+    ])
+    // The Início's first received document (`consoleHome`): an NFS-e the site issued, published
+    // since ADR 0018, is not one, and the index skips it without reading it.
+    .index("by_organizationId_companyId_environment_direction_completeness", [
+      "organizationId",
+      "companyId",
+      "environment",
+      "direction",
       "completeness",
     ])
     .index("by_organizationId_and_environment", ["organizationId", "environment"])

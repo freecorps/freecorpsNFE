@@ -44,7 +44,7 @@ pelas integrações, não pelo painel.
 JSON usa `{ data, requestId }`; erros usam `{ error, requestId }`. Campos de
 query desconhecidos ou duplicados são rejeitados. Datas `from`/`to` são
 milissegundos UTC inclusivos da primeira importação, não da emissão. A UI
-converte datas de calendário para esse intervalo. `key` aceita os 44 caracteres da chave NF-e ou a identidade `nfse:...`; `source` aceita `imported-xml` ou `distribution-xml` (captura). Status: `unknown`,
+converte datas de calendário para esse intervalo. `key` aceita os 44 caracteres da chave NF-e ou do CT-e, os 50 dígitos da chave da NFS-e nacional ou a identidade `nfse:...` da NFS-e ABRASF; `source` aceita `imported-xml`, `distribution-xml` (captura) ou `issued-xml` (emitida pela plataforma), e vale também com `key`. Status: `unknown`,
 `authorized`, `cancelled`, `denied`, `conflict`. O cursor vincula a consulta;
 acesso é revalidado mesmo ao continuar uma página.
 Na listagem, o escopo é autorizado uma vez por consulta e cada documento é
@@ -182,6 +182,20 @@ prestador/tomador, serviço e valores declarados. Não contém itens de mercador
 nem eventos NF-e. Sua situação fiscal permanece desconhecida. A aba de arquivos
 informa que o download preserva o XML original completo, incluindo todas as
 NFS-e do lote.
+
+A NFS-e nacional emitida pelo site ([ISSUANCE.md](ISSUANCE.md#documento-emitido-artefatos-uso-e-auditoria))
+tem o mesmo `payload.kind: "service-invoice"`, com a chave de acesso de 50
+dígitos em `key` e `verificationCode: null`, porque o leiaute nacional não tem
+código de verificação. O emitente é o grupo `emit` da NFS-e; o município, o
+`cLocEmi` da DPS; o total, o `vServ` declarado; `values` traz só os campos
+decimais de `valores` da NFS-e e da DPS, pelo caminho no leiaute. Tomador no
+exterior, identificado por NIF, sai como `recipient: null` e fica no XML
+original. O resumo e o envelope ganham `companyRole` (`issuer`, `taker` ou
+`intermediary`), o papel da empresa lido do XML, ausente nos demais documentos
+para que a forma deles não mude. A situação fiscal ainda é `unknown`: a regra
+`nfse-status/1` e os eventos da NFS-e entram na
+[#986](https://github.com/freecorps/freecorpsNFE/issues/986). A chave com CNPJ
+alfanumérico da NT 009 ainda não é aceita.
 
 | Representação    | Projeção explícita                                                                                                                                                                                                                                      |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

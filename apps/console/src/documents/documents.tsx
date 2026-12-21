@@ -114,7 +114,7 @@ const sourceLabels = {
 const sourceDescriptions = {
   "imported-xml": "XML importado",
   "distribution-xml": "Distribuição NF-e",
-  "issued-xml": "NF-e emitida",
+  "issued-xml": "Emitido pela plataforma",
 } as const;
 /**
  * An NF-e that arrived only as the distribution summary (`resNFe`): no items, taxes per item,
@@ -389,6 +389,7 @@ function listFilters(search: Search) {
     (!!search.key &&
       !(
         /^[0-9A-Z]{44}$/.test(search.key) ||
+        /^[0-9]{50}$/.test(search.key) ||
         /^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$/.test(search.key)
       ));
   return { status, from, to, invalid };
@@ -546,7 +547,7 @@ function DocumentList({
                 name="key"
                 maxLength={128}
                 defaultValue={search.key}
-                placeholder="Chave NF-e ou identidade nfse:..."
+                placeholder="Chave de acesso ou identidade nfse:..."
                 className="ui-mono"
               />
             </FormField>
@@ -627,7 +628,8 @@ function DocumentList({
         <Callout tone="danger" role="alert">
           <p>
             Confira o intervalo de datas e a identidade do documento. Use a chave de 44 caracteres
-            da NF-e ou a identidade da NFS-e iniciada por nfse:.
+            da NF-e, a chave de 50 dígitos da NFS-e nacional ou a identidade da NFS-e importada
+            iniciada por nfse:.
           </p>
         </Callout>
       ) : !result ? (
@@ -1671,19 +1673,31 @@ function DocumentData({ detail }: { detail: Detail }) {
         ) : null}
         {data.kind === "service-invoice" ? (
           <>
-            <p className="ui-help">
-              Importado sem consulta ao fisco, validação de XSD ou verificação de assinatura. O
-              download preserva o lote original completo.
-            </p>
+            {detail.version.source === "issued-xml" ? (
+              <p className="ui-help">
+                Emitida pela plataforma. A situação fiscal desta NFS-e ainda não é lida dos XML
+                preservados: autorização e cancelamento aparecem em Emissões NFS-e.
+              </p>
+            ) : (
+              <p className="ui-help">
+                Importado sem consulta ao fisco, validação de XSD ou verificação de assinatura. O
+                download preserva o lote original completo.
+              </p>
+            )}
             <DescriptionList
               items={[
                 { key: "competence", term: "Competência", value: data.competence },
                 { key: "municipality", term: "Município emissor", value: data.municipality },
-                {
-                  key: "verification",
-                  term: "Código de verificação",
-                  value: <span className="ui-mono">{data.verificationCode}</span>,
-                },
+                // The national NFS-e has no verification code: its access key plays that role.
+                ...(data.verificationCode === null
+                  ? []
+                  : [
+                      {
+                        key: "verification",
+                        term: "Código de verificação",
+                        value: <span className="ui-mono">{data.verificationCode}</span>,
+                      },
+                    ]),
                 {
                   key: "recipient",
                   term: "Tomador",
@@ -1921,6 +1935,7 @@ function Versions({
                         artifactId={version.artifactId}
                         available={version.originalAvailable}
                         kind={payload.kind}
+                        source={version.source}
                       />
                     ) : null}
                   </li>

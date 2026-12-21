@@ -1,6 +1,7 @@
 import { insertFiscal, patchFiscal, deleteFiscal } from "./capacityCore";
 import { restoreListings } from "./listingCount";
 import {
+  projectCompanyRole,
   projectDocumentPayload,
   type PublicDocumentSummary,
   type DocumentModel,
@@ -113,6 +114,8 @@ export function summary(
           ? ("summary" as const)
           : ("event-only" as const),
     source: card.source,
+    // Only a national NFS-e has the field (ADR 0018, §5): every other envelope keeps its shape.
+    ...(card.companyRole ? { companyRole: card.companyRole } : {}),
     fiscalStatus:
       doc.projectionState === "ready"
         ? (doc.fiscalSituation?.reportedStatus ?? "unknown")
@@ -125,7 +128,7 @@ export function summary(
 }
 export type DocumentCard = Pick<
   PublicDocumentSummary,
-  "kind" | "issuedAt" | "number" | "issuer" | "total" | "source"
+  "kind" | "issuedAt" | "number" | "issuer" | "total" | "source" | "companyRole"
 > & { cancellation?: boolean };
 /**
  * Whether a published version of the model has a DANFE (#402). The console ticket and the download
@@ -189,11 +192,19 @@ export function cardOf(
         ? data.total
         : null,
     source: sourceOf(version),
+    ...companyRoleOf(version),
     // Always present on an event card written since B5. One without it, written before, is read
     // inline instead, and the cleanup keeps its inline copy (`clearInlineContent`). The 07/12/2026
     // reading found none left; the data shows it, not the code.
     ...(data.kind === "event" ? { cancellation: Boolean(data.cancellation && data.receipt) } : {}),
   };
+}
+/** The company's role a national NFS-e version stores beside its document, when it has one. */
+function companyRoleOf(version: Doc<"documentVersions">) {
+  const role = projectCompanyRole(
+    (JSON.parse(version.result!) as { companyRole?: unknown }).companyRole,
+  );
+  return role ? { companyRole: role } : {};
 }
 function sourceOf(version: Doc<"documentVersions">) {
   return (

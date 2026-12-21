@@ -100,7 +100,8 @@ describe("emissão em sandbox", () => {
       audit: await ctx.db.query("operationalAudit").collect(),
       listings: await ctx.db.query("documentListings").collect(),
     }));
-    // The emitted document stays out of `documents/1` until the contract exposes the direction.
+    // The authorization only queues the publication in `documents/1`, a continuation this test
+    // does not run; `issuanceDocument.test.ts` runs it.
     expect(state.document).toMatchObject({
       model: "nfse",
       direction: "emitted",

@@ -136,13 +136,20 @@ export const nfePayload = v.union(
     ),
   }),
 );
+/** Role of the company in a national NFS-e (ADR 0018, §5), as `nfseCompanyRoles` lists them. */
+export const nfseCompanyRole = v.union(
+  v.literal("issuer"),
+  v.literal("taker"),
+  v.literal("intermediary"),
+);
 export const nfsePayload = v.object({
   kind: v.literal("service-invoice"),
   key: v.string(),
   number: v.string(),
   municipality: v.string(),
   municipalRegistration: textOrNull,
-  verificationCode: v.string(),
+  // null in the national NFS-e, which has no verification code (ADR 0018).
+  verificationCode: textOrNull,
   issuedAt: v.string(),
   competence: v.string(),
   issuer: party,
@@ -332,6 +339,7 @@ export const documentSummary = v.object({
     v.literal("distribution-xml"),
     v.literal("issued-xml"),
   ),
+  companyRole: v.optional(nfseCompanyRole),
   fiscalStatus,
   projectionState,
   versionId: v.string(),
@@ -345,7 +353,7 @@ export const documentSummary = v.object({
  * `result`; `total` stays decimal text.
  */
 export const documentCard = documentSummary
-  .pick("kind", "issuedAt", "number", "issuer", "total", "source")
+  .pick("kind", "issuedAt", "number", "issuer", "total", "source", "companyRole")
   // B5: an NF-e event with a cancellation and the SEFAZ reply, the ones the DANFE shows
   // (`documentDanfe.ts`), so the DANFE never needs the content of each event.
   .extend({ cancellation: v.optional(v.boolean()) });
@@ -383,6 +391,7 @@ export const documentDetail = v.object({
   model: documentModel,
   summary: documentSummary,
   payload: documentPayload,
+  companyRole: v.optional(nfseCompanyRole),
   version: versionInfo,
   fiscalSituation: v.union(fiscalView, v.null()),
   previousFiscalSituation: v.union(fiscalView, v.null()),
@@ -427,13 +436,15 @@ export const historyResult = v.array(
  * homologação and none Produção, null without either (a summary, an NFS-e, an unreadable result).
  */
 export function declaredTpAmb(result: string): "1" | "2" | null {
-  let document: unknown;
+  let stored: { document?: unknown; tpAmb?: unknown };
   try {
-    document = (JSON.parse(result) as { document?: unknown }).document;
+    stored = JSON.parse(result) as typeof stored;
   } catch {
     return null;
   }
-  return declaredOf(document);
+  // A national NFS-e (ADR 0018) keeps the DPS `tpAmb` beside the document, which has no field.
+  if (stored.tpAmb === "1" || stored.tpAmb === "2") return stored.tpAmb;
+  return declaredOf(stored.document);
 }
 
 /**

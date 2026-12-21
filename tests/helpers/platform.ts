@@ -243,9 +243,9 @@ export async function person(
   t: PlatformTest,
   organizationId: Id<"organizations">,
   role: Role,
-  options: { companyId?: Id<"companies"> } = {},
+  options: { companyId?: Id<"companies">; sessionExpiresAt?: number } = {},
 ) {
-  const { user, client } = await signedIn(t);
+  const { user, client } = await signedIn(t, { sessionExpiresAt: options.sessionExpiresAt });
   const membershipId = await membership(t, organizationId, user, role);
   if (options.companyId)
     await companyGrant(t, { organizationId, companyId: options.companyId, membershipId });

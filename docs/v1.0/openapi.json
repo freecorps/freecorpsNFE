@@ -12155,7 +12155,7 @@
           {
             "name": "source",
             "in": "query",
-            "description": "Filtra pela origem do XML: `imported-xml` (importação), `distribution-xml` (captura da distribuição DF-e) ou `issued-xml` (NF-e emitida pela plataforma).",
+            "description": "Filtra pela origem do XML: `imported-xml` (importação), `distribution-xml` (captura da distribuição DF-e) ou `issued-xml` (NF-e ou NFS-e emitida pela plataforma).",
             "required": false,
             "schema": {
               "type": "string",
@@ -12187,7 +12187,7 @@
           {
             "name": "key",
             "in": "query",
-            "description": "Chave de acesso de 44 posições da NF-e ou do CT-e, ou a identidade `nfse:...` da NFS-e.",
+            "description": "Chave de acesso de 44 posições da NF-e ou do CT-e, chave de acesso de 50 dígitos da NFS-e nacional ou a identidade `nfse:...` da NFS-e ABRASF importada.",
             "required": false,
             "schema": {
               "anyOf": [
@@ -12199,6 +12199,11 @@
                   "type": "string",
                   "maxLength": 128,
                   "pattern": "^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{50}$",
+                  "description": "Chave de acesso da NFS-e nacional, com 50 dígitos (ADR 0018)."
                 },
                 {
                   "type": "string",
@@ -30328,6 +30333,11 @@
                   },
                   {
                     "type": "string",
+                    "pattern": "^[0-9]{50}$",
+                    "description": "Chave de acesso da NFS-e nacional, com 50 dígitos (ADR 0018)."
+                  },
+                  {
+                    "type": "string",
                     "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(57|67)[0-9]{22}$"
                   }
                 ]
@@ -30385,6 +30395,11 @@
                         },
                         {
                           "type": "string",
+                          "pattern": "^[0-9]{50}$",
+                          "description": "Chave de acesso da NFS-e nacional, com 50 dígitos (ADR 0018)."
+                        },
+                        {
+                          "type": "string",
                           "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(57|67)[0-9]{22}$"
                         }
                       ]
@@ -30426,6 +30441,11 @@
                     "source": {
                       "type": "string",
                       "enum": ["imported-xml", "distribution-xml", "issued-xml"]
+                    },
+                    "companyRole": {
+                      "type": "string",
+                      "enum": ["issuer", "taker", "intermediary"],
+                      "description": "Papel da empresa na NFS-e nacional, lido do XML: issuer (emitente, emit), taker (tomadora, toma) ou intermediary (intermediária, interm). Ausente nos demais documentos, inclusive na NFS-e ABRASF."
                     },
                     "fiscalStatus": {
                       "type": "string",
@@ -30578,6 +30598,11 @@
                       },
                       {
                         "type": "string",
+                        "pattern": "^[0-9]{50}$",
+                        "description": "Chave de acesso da NFS-e nacional, com 50 dígitos (ADR 0018)."
+                      },
+                      {
+                        "type": "string",
                         "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(57|67)[0-9]{22}$"
                       }
                     ]
@@ -30619,6 +30644,11 @@
                   "source": {
                     "type": "string",
                     "enum": ["imported-xml", "distribution-xml", "issued-xml"]
+                  },
+                  "companyRole": {
+                    "type": "string",
+                    "enum": ["issuer", "taker", "intermediary"],
+                    "description": "Papel da empresa na NFS-e nacional, lido do XML: issuer (emitente, emit), taker (tomadora, toma) ou intermediary (intermediária, interm). Ausente nos demais documentos, inclusive na NFS-e ABRASF."
                   },
                   "fiscalStatus": {
                     "type": "string",
@@ -31523,21 +31553,32 @@
                         "const": "service-invoice"
                       },
                       "key": {
-                        "type": "string",
-                        "maxLength": 128,
-                        "pattern": "^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$"
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 128,
+                            "pattern": "^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$"
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^[0-9]{50}$",
+                            "description": "Chave de acesso da NFS-e nacional, com 50 dígitos (ADR 0018)."
+                          }
+                        ]
                       },
                       "number": {
                         "type": "string"
                       },
                       "municipality": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Código IBGE do município emissor: o da identidade nfse:... na ABRASF, infDPS/cLocEmi na NFS-e nacional."
                       },
                       "municipalRegistration": {
                         "type": ["string", "null"]
                       },
                       "verificationCode": {
-                        "type": "string"
+                        "description": "Código de verificação da NFS-e ABRASF. null na NFS-e nacional, que não o tem: a chave de acesso faz esse papel.",
+                        "type": ["string", "null"]
                       },
                       "issuedAt": {
                         "type": "string"
@@ -31590,7 +31631,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "Tomador; null sem tomador ou, na NFS-e nacional, com tomador no exterior identificado por NIF, que fica no XML original."
                       },
                       "total": {
                         "type": "string",
@@ -32477,6 +32519,11 @@
                     "description": "CT-e 57 e CT-e OS 67 importados (#560): transport é o documento, transport-event um evento dele."
                   }
                 ]
+              },
+              "companyRole": {
+                "type": "string",
+                "enum": ["issuer", "taker", "intermediary"],
+                "description": "Papel da empresa na NFS-e nacional, lido do XML: issuer (emitente, emit), taker (tomadora, toma) ou intermediary (intermediária, interm). Ausente nos demais documentos, inclusive na NFS-e ABRASF."
               },
               "version": {
                 "type": "object",
@@ -32867,6 +32914,11 @@
                       },
                       {
                         "type": "string",
+                        "pattern": "^[0-9]{50}$",
+                        "description": "Chave de acesso da NFS-e nacional, com 50 dígitos (ADR 0018)."
+                      },
+                      {
+                        "type": "string",
                         "pattern": "^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(57|67)[0-9]{22}$"
                       }
                     ]
@@ -32908,6 +32960,11 @@
                   "source": {
                     "type": "string",
                     "enum": ["imported-xml", "distribution-xml", "issued-xml"]
+                  },
+                  "companyRole": {
+                    "type": "string",
+                    "enum": ["issuer", "taker", "intermediary"],
+                    "description": "Papel da empresa na NFS-e nacional, lido do XML: issuer (emitente, emit), taker (tomadora, toma) ou intermediary (intermediária, interm). Ausente nos demais documentos, inclusive na NFS-e ABRASF."
                   },
                   "fiscalStatus": {
                     "type": "string",
@@ -33812,21 +33869,32 @@
                         "const": "service-invoice"
                       },
                       "key": {
-                        "type": "string",
-                        "maxLength": 128,
-                        "pattern": "^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$"
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 128,
+                            "pattern": "^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$"
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^[0-9]{50}$",
+                            "description": "Chave de acesso da NFS-e nacional, com 50 dígitos (ADR 0018)."
+                          }
+                        ]
                       },
                       "number": {
                         "type": "string"
                       },
                       "municipality": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "Código IBGE do município emissor: o da identidade nfse:... na ABRASF, infDPS/cLocEmi na NFS-e nacional."
                       },
                       "municipalRegistration": {
                         "type": ["string", "null"]
                       },
                       "verificationCode": {
-                        "type": "string"
+                        "description": "Código de verificação da NFS-e ABRASF. null na NFS-e nacional, que não o tem: a chave de acesso faz esse papel.",
+                        "type": ["string", "null"]
                       },
                       "issuedAt": {
                         "type": "string"
@@ -33879,7 +33947,8 @@
                           {
                             "type": "null"
                           }
-                        ]
+                        ],
+                        "description": "Tomador; null sem tomador ou, na NFS-e nacional, com tomador no exterior identificado por NIF, que fica no XML original."
                       },
                       "total": {
                         "type": "string",
@@ -34766,6 +34835,11 @@
                     "description": "CT-e 57 e CT-e OS 67 importados (#560): transport é o documento, transport-event um evento dele."
                   }
                 ]
+              },
+              "companyRole": {
+                "type": "string",
+                "enum": ["issuer", "taker", "intermediary"],
+                "description": "Papel da empresa na NFS-e nacional, lido do XML: issuer (emitente, emit), taker (tomadora, toma) ou intermediary (intermediária, interm). Ausente nos demais documentos, inclusive na NFS-e ABRASF."
               },
               "version": {
                 "type": "object",
@@ -38247,21 +38321,32 @@
                               "const": "service-invoice"
                             },
                             "key": {
-                              "type": "string",
-                              "maxLength": 128,
-                              "pattern": "^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$"
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "maxLength": 128,
+                                  "pattern": "^nfse:[0-9]{7}:[0-9]{14}:[A-Za-z0-9.%_-]*:[0-9]{1,15}$"
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{50}$",
+                                  "description": "Chave de acesso da NFS-e nacional, com 50 dígitos (ADR 0018)."
+                                }
+                              ]
                             },
                             "number": {
                               "type": "string"
                             },
                             "municipality": {
-                              "type": "string"
+                              "type": "string",
+                              "description": "Código IBGE do município emissor: o da identidade nfse:... na ABRASF, infDPS/cLocEmi na NFS-e nacional."
                             },
                             "municipalRegistration": {
                               "type": ["string", "null"]
                             },
                             "verificationCode": {
-                              "type": "string"
+                              "description": "Código de verificação da NFS-e ABRASF. null na NFS-e nacional, que não o tem: a chave de acesso faz esse papel.",
+                              "type": ["string", "null"]
                             },
                             "issuedAt": {
                               "type": "string"
@@ -38314,7 +38399,8 @@
                                 {
                                   "type": "null"
                                 }
-                              ]
+                              ],
+                              "description": "Tomador; null sem tomador ou, na NFS-e nacional, com tomador no exterior identificado por NIF, que fica no XML original."
                             },
                             "total": {
                               "type": "string",
