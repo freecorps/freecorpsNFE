@@ -1,5 +1,5 @@
 "use node";
-import { createHash } from "node:crypto";
+import { sha256HexSync } from "./lib/sha256Node";
 import {
   NfeError,
   authorizeRequest,
@@ -54,7 +54,6 @@ const CHANGED: Outcome = { kind: "transient", code: "NFE_ISSUANCE_CHANGED" };
 /** `verAplic` of the synthetic protocol: says where it came from. */
 const SIMULATED_APP = "SANDBOX-freecorpsNFE";
 
-const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 const claimOf = (args: Claim): Claim => ({
   operationId: args.operationId,
   generation: args.generation,
@@ -227,13 +226,13 @@ async function storeXml(ctx: ActionCtx, xml: string) {
   const size = Buffer.byteLength(xml, "utf8");
   if (size > MAX_XML_BYTES) return null;
   const storageId = await ctx.storage.store(new Blob([xml], { type: "application/xml" }));
-  return { storageId, sha256: sha256(xml), size };
+  return { storageId, sha256: sha256HexSync(xml), size };
 }
 /** The stored bytes, only if they still hash to what was recorded. */
 async function loadXml(ctx: ActionCtx, stored: { storageId: Id<"_storage">; sha256: string }) {
   const blob = await ctx.storage.get(stored.storageId);
   const xml = blob ? await blob.text() : null;
-  return xml !== null && sha256(xml) === stored.sha256 ? xml : null;
+  return xml !== null && sha256HexSync(xml) === stored.sha256 ? xml : null;
 }
 
 async function reject(

@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from "react";
-import { ConvexError } from "convex/values";
 import type { FunctionReturnType } from "convex/server";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { api } from "../../../../platform/convex/_generated/api";
 import { formatIsoDateTime } from "../../../../packages/fiscal-core/src/display";
 import { useQuery } from "../lib/convex-query";
+import { errorCode } from "../lib/errors";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatBRL, formatCnpj, formatDateTime, formatIsoDate, groupKey } from "../lib/format";
 import { CopyButton } from "../lib/product-components";
@@ -32,6 +32,7 @@ import {
 import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
 import { NfeCancellationCard, NfeVoidingCard, NfeVoidings, rejectionLabel } from "./nfe-events";
 import { NfeNumbering, NfeProfileCard, type NfeScope } from "./nfe-profile";
+import { Rejections } from "./rejections";
 
 export type NfeIssuanceSearch = { company?: string; issuance?: string; state?: string };
 type View = FunctionReturnType<typeof api.nfeIssuanceConsole.detail>;
@@ -263,9 +264,7 @@ function Boundary({
     <ErrorBoundary
       resetKey={resetKey}
       fallback={(error) => {
-        const data: unknown = error instanceof ConvexError ? error.data : null;
-        const missing =
-          !!data && typeof data === "object" && "code" in data && data.code === "NOT_FOUND";
+        const missing = errorCode(error) === "NOT_FOUND";
         return (
           <Callout
             tone="danger"
@@ -500,18 +499,6 @@ function NfeIssuanceList({
       ) : null}
     </>
   );
-}
-
-function Rejections({ items }: { items: View["rejections"] }) {
-  return items.length ? (
-    <ul className="fiscal-rejections">
-      {items.map((item, index) => (
-        <li key={index}>
-          {item.code && <code className="ui-mono">{item.code}</code>} {item.message}
-        </li>
-      ))}
-    </ul>
-  ) : null;
 }
 
 export function NfeIssuanceDetail({

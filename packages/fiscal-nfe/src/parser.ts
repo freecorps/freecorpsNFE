@@ -5,6 +5,7 @@ import {
   checkXml,
   child,
   children,
+  dateTime,
   decodeXml,
   dom,
   DS_NS,
@@ -99,21 +100,7 @@ function optionalDecimal(node: Element | null, name: string): string | null {
   return node && child(node, name, true) ? decimalField(node, name) : null;
 }
 function dateField(node: Element, name: string): string {
-  const result = text(node, name);
-  if (
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(result) ||
-    !Number.isFinite(Date.parse(result))
-  )
-    return fail("XML_FIELD_INVALID", name);
-  const [year, month, day] = result.slice(0, 10).split("-").map(Number);
-  const calendar = new Date(Date.UTC(year!, month! - 1, day!));
-  if (
-    calendar.getUTCFullYear() !== year ||
-    calendar.getUTCMonth() + 1 !== month ||
-    calendar.getUTCDate() !== day
-  )
-    return fail("XML_FIELD_INVALID", name);
-  return result;
+  return dateTime(text(node, name), name);
 }
 /** Official codes keep their declared text; only the shape of a code is checked here. */
 function code(node: Element, name: string, pattern: RegExp): string | null {

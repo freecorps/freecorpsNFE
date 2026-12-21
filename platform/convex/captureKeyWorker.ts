@@ -1,5 +1,5 @@
 "use node";
-import { createHash } from "node:crypto";
+import { sha256HexSync } from "./lib/sha256Node";
 import { ConvexError, v, type Infer } from "convex/values";
 import {
   diagnoseDistribution,
@@ -8,7 +8,7 @@ import {
   NfeError,
   parseDistribution,
 } from "@freecorps/fiscal-nfe/distribution";
-import { internalAction, type ActionCtx } from "./_generated/server";
+import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { claimFields, outcome } from "./lib/operationValues";
@@ -17,34 +17,8 @@ import { distributionResult, httpResult, transportFailure } from "./lib/authorit
 import { recordAuthorityCall } from "./lib/authorityRecord";
 import { requirePlatformEnvironment } from "./environment";
 import { siteCaptureProfile } from "./lib/siteCapture";
-import { CAPTURE_HOUR, CAPTURE_STORE_PARALLELISM } from "./lib/captureValues";
-
-const deleteFiles = async (ctx: ActionCtx, storageIds: Id<"_storage">[]) => {
-  await Promise.allSettled(storageIds.map((storageId) => ctx.storage.delete(storageId)));
-};
-
-/** Stores the envelopes' files in order; if one fails, the ones stored are deleted first. */
-async function storeAll(ctx: ActionCtx, files: Uint8Array[]) {
-  const storageIds: Id<"_storage">[] = [];
-  for (let start = 0; start < files.length; start += CAPTURE_STORE_PARALLELISM) {
-    const stored = await Promise.allSettled(
-      files
-        .slice(start, start + CAPTURE_STORE_PARALLELISM)
-        .map((xml) =>
-          ctx.storage.store(new Blob([Uint8Array.from(xml)], { type: "application/xml" })),
-        ),
-    );
-    for (const result of stored) if (result.status === "fulfilled") storageIds.push(result.value);
-    const failure = stored.find(
-      (result): result is PromiseRejectedResult => result.status === "rejected",
-    );
-    if (failure) {
-      await deleteFiles(ctx, storageIds);
-      throw failure.reason;
-    }
-  }
-  return storageIds;
-}
+import { CAPTURE_HOUR } from "./lib/captureValues";
+import { deleteFiles, storeEnvelopes } from "./lib/captureFiles";
 
 /**
  * The `consChNFe` of a key recovery (#548), executor and reconciler alike. A kept answer is read
@@ -79,8 +53,7 @@ export const execute = internalAction({
       const blob = await ctx.storage.get(input.batch.rawId);
       if (!blob) return fail("BATCH_UNAVAILABLE");
       raw = new Uint8Array(await blob.arrayBuffer());
-      if (createHash("sha256").update(raw).digest("hex") !== input.batch.rawHash)
-        return fail("BATCH_HASH_MISMATCH");
+      if (sha256HexSync(raw) !== input.batch.rawHash) return fail("BATCH_HASH_MISMATCH");
       batchId = input.batch._id;
     } else {
       const platform = requirePlatformEnvironment();
@@ -150,7 +123,7 @@ export const execute = internalAction({
       const saved = await ctx.runMutation(internal.captureKeyProcessing.raw, {
         ...claim,
         rawId,
-        rawHash: createHash("sha256").update(raw).digest("hex"),
+        rawHash: sha256HexSync(raw),
       });
       if (!saved) {
         await ctx.storage.delete(rawId);
@@ -187,7 +160,7 @@ export const execute = internalAction({
       return { kind: "uncertain", code: "CAPTURE_CHANGED" };
     let reused = 0;
     if (result.envelopes.length) {
-      const storageIds = await storeAll(
+      const storageIds = await storeEnvelopes(
         ctx,
         result.envelopes.map((envelope) => envelope.xml),
       );
@@ -262,7 +235,7 @@ export const diagnose = internalAction({
     }
     return JSON.stringify({
       mode: kept.mode,
-      hashMatches: createHash("sha256").update(raw).digest("hex") === kept.rawHash,
+      hashMatches: sha256HexSync(raw) === kept.rawHash,
       parser,
       ...diagnoseDistribution(raw),
     });

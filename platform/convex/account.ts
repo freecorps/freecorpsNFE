@@ -18,6 +18,7 @@ import {
 } from "./lib/organizationAccess";
 import { closureOf } from "./lib/organizationClosure";
 import { membershipRole } from "./lib/organizationValues";
+import { sha256Hex } from "./lib/sha256";
 
 /**
  * What the panel offers without a session, all from the account e-mail (`accountPolicy`).
@@ -80,12 +81,6 @@ function accountName(value: string) {
   )
     deny("INVALID_NAME");
   return name;
-}
-async function digest(value: string) {
-  return Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
 }
 /** Eight uniform digits; bytes of 250 and above are discarded to avoid modulo bias. */
 function emailChangeCode() {
@@ -222,7 +217,7 @@ export const requestEmailChange = action({
     const code = emailChangeCode();
     const send: boolean = await ctx.runMutation(internal.account.reserveEmailChange, {
       email,
-      codeHash: await digest(`${email}:${code}`),
+      codeHash: await sha256Hex(`${email}:${code}`),
     });
     if (send)
       try {
@@ -279,7 +274,7 @@ export const confirmEmailChange = mutation({
     const value = code.trim();
     if (
       !/^\d{8}$/.test(value) ||
-      (await digest(`${pending.email}:${value}`)) !== pending.codeHash
+      (await sha256Hex(`${pending.email}:${value}`)) !== pending.codeHash
     ) {
       const attempts = pending.attempts + 1;
       if (attempts >= EMAIL_CHANGE_ATTEMPTS) {

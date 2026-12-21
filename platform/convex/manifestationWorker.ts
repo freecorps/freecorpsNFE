@@ -1,5 +1,6 @@
 "use node";
-import { createHash, randomInt } from "node:crypto";
+import { randomInt } from "node:crypto";
+import { sha256HexSync } from "./lib/sha256Node";
 import type { FunctionArgs } from "convex/server";
 import { v, type Infer } from "convex/values";
 import { NfeError, parseNfeModel } from "@freecorps/fiscal-nfe";
@@ -141,7 +142,7 @@ async function checkOriginal(ctx: ActionCtx, accessKey: string, source: Original
   } catch {
     return { retry: "MANIFESTATION_ORIGINAL_UNAVAILABLE" };
   }
-  if (!bytes || createHash("sha256").update(bytes).digest("hex") !== source.sha256)
+  if (!bytes || sha256HexSync(bytes) !== source.sha256)
     return { refused: "MANIFESTATION_ORIGINAL_UNAVAILABLE" };
   let document: ReturnType<typeof parseNfeModel>["document"];
   try {
@@ -257,7 +258,7 @@ async function send(
         kind: "answer",
         httpStatus: reply.status,
         body: body.buffer,
-        sha256: createHash("sha256").update(body).digest("hex"),
+        sha256: sha256HexSync(body),
       },
     });
   };

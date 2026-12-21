@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation, internalQuery, internalAction } from "../_generated/server";
 import { internal } from "../_generated/api";
+import { sha256Hex } from "../lib/sha256";
 import { IMPORT_MIME } from "../lib/importValues";
 import { capacityTotal } from "../lib/capacityCore";
 import { confirmFile } from "../imports";
@@ -93,12 +94,9 @@ export const original = internalAction({
     };
     const blob = await ctx.storage.get(proof.artifact.storageId);
     if (!blob) throw new Error("Original unavailable");
-    const bytes = await blob.arrayBuffer(),
-      digest = await crypto.subtle.digest("SHA-256", bytes);
+    const bytes = await blob.arrayBuffer();
     return {
-      sha256: Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join(
-        "",
-      ),
+      sha256: await sha256Hex(new Uint8Array(bytes)),
       size: bytes.byteLength,
     };
   },

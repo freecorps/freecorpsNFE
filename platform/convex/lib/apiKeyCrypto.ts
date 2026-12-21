@@ -4,6 +4,8 @@
  * é suficiente como hash de armazenamento (não precisa de KDF lenta).
  */
 
+import { sha256Hex } from "./sha256";
+
 export const API_KEY_PREFIX = "fnfe_";
 
 const b64url = (bytes: Uint8Array) =>
@@ -18,9 +20,8 @@ export function generateApiKeySecret(): string {
   return API_KEY_PREFIX + b64url(bytes);
 }
 
-export async function hashApiKey(secret: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+export function hashApiKey(secret: string): Promise<string> {
+  return sha256Hex(secret);
 }
 
 export function looksLikeApiKey(secret: string): boolean {

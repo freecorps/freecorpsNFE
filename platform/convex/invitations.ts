@@ -28,6 +28,7 @@ import {
   requireUser,
 } from "./lib/organizationAccess";
 import { closureOf } from "./lib/organizationClosure";
+import { sha256Hex } from "./lib/sha256";
 import { companyAudit } from "./lib/companyAccess";
 import {
   invitationCompany,
@@ -58,12 +59,6 @@ const acceptedValue = v.object({
     v.object({ companyId: v.id("companies"), reason: v.literal("company-unavailable") }),
   ),
 });
-async function digest(value: string) {
-  return Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
-}
 async function issuerActive(ctx: QueryCtx, invitation: Doc<"invitations">) {
   const issuer = await ctx.db.get("memberships", invitation.issuerMembershipId);
   return (
@@ -198,7 +193,7 @@ export const reserve = internalMutation({
     const email = normalizeEmail(inputEmail);
     if (email === normalizeEmail(user.email)) deny("SELF_INVITATION");
     await limitOrganizationAction(ctx, "invite", user._id);
-    await limitOrganizationAction(ctx, "invite-recipient", await digest(email), 3);
+    await limitOrganizationAction(ctx, "invite-recipient", await sha256Hex(email), 3);
     for (const status of ["pending", "sending"] as const) {
       const existing = await ctx.db
         .query("invitations")
@@ -300,7 +295,7 @@ export const send = action({
       role: args.role,
       companyIds: args.companyIds ?? [],
       email,
-      tokenHash: await digest(token),
+      tokenHash: await sha256Hex(token),
     });
     let delivered = false;
     try {
@@ -469,7 +464,7 @@ export const consume = internalMutation({
 });
 async function tokenHash(token: string) {
   if (!/^[a-f0-9]{64}$/.test(token)) return deny("INVITATION_UNAVAILABLE");
-  return digest(token);
+  return sha256Hex(token);
 }
 export const preview = action({
   args: { token: v.string() },

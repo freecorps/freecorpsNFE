@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
-import { ConvexError } from "convex/values";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
+import { errorCode } from "../lib/errors";
 import { formatIsoDate, todayInBrasilia } from "../lib/format";
 import { Button } from "../ui/button";
 import { Callout } from "../ui/layout";
@@ -14,11 +14,7 @@ type Standing = NonNullable<Organization["custody"]>;
 export const archiveDate = (eligibleAt: number) => formatIsoDate(todayInBrasilia(eligibleAt));
 
 function failure(error: unknown) {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  const code =
-    data && typeof data === "object" && "code" in data && typeof data.code === "string"
-      ? data.code
-      : null;
+  const code = errorCode(error);
   if (code === "RATE_LIMITED") return "Muitas tentativas. Aguarde um minuto e tente novamente.";
   if (code === "ACCESS_DENIED")
     return "Só um proprietário ou administrador mantém a organização ativa.";
@@ -69,11 +65,7 @@ export function ArchivedCallout({ standing }: { standing: Standing }) {
 type SandboxStanding = NonNullable<Organization["idleClosure"]>;
 
 function sandboxFailure(error: unknown) {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  const code =
-    data && typeof data === "object" && "code" in data && typeof data.code === "string"
-      ? data.code
-      : null;
+  const code = errorCode(error);
   if (code === "SANDBOX_CLOSURE_NOTICE_NOT_FOUND")
     return "Este aviso já terminou. Recarregue a página para ver a situação atual.";
   if (code === "ORGANIZATION_CLOSED")

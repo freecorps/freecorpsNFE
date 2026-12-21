@@ -1,4 +1,5 @@
-import { canonicalEntries, sha256 } from "../../platform/convex/lib/referenceDataset";
+import { canonicalEntries } from "../../platform/convex/lib/referenceDataset";
+import { sha256Hex } from "../../platform/convex/lib/sha256";
 import {
   referenceCodeLength,
   type ReferenceDataset,
@@ -134,7 +135,7 @@ export async function referenceCorpus(
       ...(details ? { details } : {}),
     };
   });
-  const hash = await sha256(canonicalEntries(entries));
+  const hash = await sha256Hex(canonicalEntries(entries));
   const manifest: ReferenceManifest = {
     dataset,
     version,

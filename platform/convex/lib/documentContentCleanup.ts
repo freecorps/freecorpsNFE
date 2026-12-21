@@ -2,7 +2,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { deleteVersionItems, patchFiscal } from "./capacityCore";
 import { inCustody } from "./coldArchiveCore";
-import { sha256 } from "./documentContent";
+import { sha256Hex } from "./sha256";
 import { storedRef } from "./documentContentPlan";
 import { inlineContentRef, writtenEvidence } from "./documentContentWriter";
 
@@ -15,7 +15,7 @@ export type CleanupOutcome =
   | "corrupt"
   | "changed";
 
-const hashOf = (text: string) => sha256(new TextEncoder().encode(text));
+const hashOf = (text: string) => sha256Hex(new TextEncoder().encode(text));
 
 /**
  * ADR 0010, B8: removes the inline copy of a version whose blob was read back and found equal to

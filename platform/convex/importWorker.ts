@@ -1,5 +1,5 @@
 "use node";
-import { createHash } from "node:crypto";
+import { sha256HexSync } from "./lib/sha256Node";
 import { v, type Infer } from "convex/values";
 import {
   processNfe,
@@ -40,7 +40,7 @@ export const execute = internalAction({
       return { kind: "transient" as const, code: "UNAVAILABLE" };
     }
     if (!bytes) return { kind: "definitive" as const, code: "ORIGINAL_UNAVAILABLE" };
-    if (createHash("sha256").update(bytes).digest("hex") !== input.artifact.sha256)
+    if (sha256HexSync(bytes) !== input.artifact.sha256)
       return { kind: "definitive" as const, code: "ORIGINAL_HASH_MISMATCH" };
     if (!["xml-import/1", "xml-import/2", "xml-import/3"].includes(input.processorVersion))
       return { kind: "definitive" as const, code: "PROCESSOR_UNSUPPORTED" };
@@ -124,9 +124,7 @@ export const execute = internalAction({
       result,
       ...(accepted
         ? {
-            fiscalFingerprint: createHash("sha256")
-              .update(fiscalEvidenceIdentity(processed))
-              .digest("hex"),
+            fiscalFingerprint: sha256HexSync(fiscalEvidenceIdentity(processed)),
             fiscalEvidence: JSON.stringify({
               ...processed,
               normalized: null,
@@ -142,9 +140,7 @@ export const execute = internalAction({
             }),
           }
         : {}),
-      outputHash: createHash("sha256")
-        .update(JSON.stringify({ result, items: itemData }))
-        .digest("hex"),
+      outputHash: sha256HexSync(JSON.stringify({ result, items: itemData })),
       publicHash: publicHashOf(result, itemData, input.processorVersion),
       itemCount: itemData.length,
     });
@@ -178,7 +174,6 @@ export const execute = internalAction({
   },
 });
 
-const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 /**
  * Identifies the public result of a version, to tell whether a reprocessing changed it (#943):
  * everything REST answers from the content (`result` whole, in imports and their history, and the
@@ -188,7 +183,9 @@ const sha256 = (value: string) => createHash("sha256").update(value).digest("hex
 function publicHashOf(result: string, items: string[], processorVersion: string) {
   const { signature, ...rest } = JSON.parse(result) as { signature: { evaluatedAt: unknown } };
   const { evaluatedAt: _evaluatedAt, ...evidence } = signature;
-  return sha256(JSON.stringify({ processorVersion, result: rest, signature: evidence, items }));
+  return sha256HexSync(
+    JSON.stringify({ processorVersion, result: rest, signature: evidence, items }),
+  );
 }
 /**
  * A CT-e 57, CT-e OS 67 or one of their events (#560), staged like an NF-e without items. The
@@ -267,11 +264,11 @@ async function importCte(
     result,
     ...(accepted
       ? {
-          fiscalFingerprint: sha256(cteEvidenceIdentity(processed)),
+          fiscalFingerprint: sha256HexSync(cteEvidenceIdentity(processed)),
           fiscalEvidence: JSON.stringify({ ...processed, normalized: null }),
         }
       : {}),
-    outputHash: sha256(JSON.stringify({ result, items: [] })),
+    outputHash: sha256HexSync(JSON.stringify({ result, items: [] })),
     publicHash: publicHashOf(result, [], input.processorVersion),
     itemCount: 0,
   });
@@ -326,8 +323,8 @@ async function importNfse(
     normalizerVersion: null,
     processorVersion: input.processorVersion,
     result,
-    outputHash: sha256(JSON.stringify({ result, items: [] })),
-    publicHash: sha256(
+    outputHash: sha256HexSync(JSON.stringify({ result, items: [] })),
+    publicHash: sha256HexSync(
       JSON.stringify({ processorVersion: input.processorVersion, result, items: [] }),
     ),
     itemCount: 0,

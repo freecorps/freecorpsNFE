@@ -1,13 +1,11 @@
 "use node";
-import { createHash } from "node:crypto";
+import { sha256HexSync } from "./lib/sha256Node";
 import { v, type Infer } from "convex/values";
 import { DANFE_GENERATOR_VERSION, renderDanfe } from "@freecorps/fiscal-nfe/danfe";
 import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { DANFE_VERSION, MAX_DANFE_BYTES, danfeSources } from "./lib/danfeValues";
 import { readOriginal } from "./lib/documentOriginalRead";
-
-const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
 /**
  * Renders the DANFE of `documentDanfe.resolveDanfe` from the preserved bytes, each one checked
@@ -28,7 +26,7 @@ export const render = internalAction({
     // object is missing or damaged; the request then answers 503 and never renders without it.
     const read = async (file: Infer<typeof danfeSources>["original"]) => {
       const bytes = await readOriginal(ctx.storage, file);
-      return bytes && sha256(bytes) === file.sha256 ? bytes : null;
+      return bytes && sha256HexSync(bytes) === file.sha256 ? bytes : null;
     };
     const xml = await read(sources.original);
     const events: Uint8Array[] = [];
@@ -69,7 +67,7 @@ export const render = internalAction({
       await ctx.runMutation(internal.documentDanfe.record, {
         sources,
         generatorVersion: DANFE_VERSION,
-        result: { kind: "pdf", storageId, pdfSha256: sha256(pdf), size: pdf.byteLength },
+        result: { kind: "pdf", storageId, pdfSha256: sha256HexSync(pdf), size: pdf.byteLength },
       });
     } catch (error) {
       // Nothing holds the file when the record failed: never leave it orphaned.

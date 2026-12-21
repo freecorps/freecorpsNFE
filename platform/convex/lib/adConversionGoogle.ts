@@ -8,6 +8,8 @@
  * so retrying after a timeout sends the same event again instead of a second conversion.
  */
 
+import { sha256Hex } from "./sha256";
+
 export { adClickId } from "../../ad-click";
 
 export type AdConversionCredentials = {
@@ -53,9 +55,7 @@ export type AdConversionOutcome =
 
 /** A stable, opaque id per account: the hash of its id, never the id itself. */
 export async function transactionIdOf(userId: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(userId));
-  const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0"));
-  return `signup-${hex.join("").slice(0, 32)}`;
+  return `signup-${(await sha256Hex(userId)).slice(0, 32)}`;
 }
 
 /** Google's error reason (`ErrorInfo.reason`, else the canonical status), never its message. */

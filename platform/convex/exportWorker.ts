@@ -1,5 +1,5 @@
 "use node";
-import { createHash } from "node:crypto";
+import { sha256HexSync } from "./lib/sha256Node";
 import { gzipSync } from "node:zlib";
 import { v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
@@ -62,10 +62,9 @@ async function resolveRecords(ctx: ActionCtx, records: string, needs: string) {
     })
     .join("\n");
 }
-const sha256Of = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 async function storePart(ctx: ActionCtx, bytes: Uint8Array, type: string) {
   const storageId = await ctx.storage.store(new Blob([Uint8Array.from(bytes)], { type }));
-  return { storageId, sha256: sha256Of(bytes), size: bytes.length };
+  return { storageId, sha256: sha256HexSync(bytes), size: bytes.length };
 }
 /** XML a step carries at most, below the 20 MiB part limit, as declared by each note's files. */
 const NFSE_STEP_BYTES = 16 * 1024 * 1024;
@@ -103,7 +102,8 @@ async function runNfseExport(
         if (file.size > 10 * 1024 * 1024) continue;
         const blob = await ctx.storage.get(file.storageId);
         const content = blob ? new Uint8Array(await blob.arrayBuffer()) : null;
-        if (!content || content.length !== file.size || sha256Of(content) !== file.sha256) continue;
+        if (!content || content.length !== file.size || sha256HexSync(content) !== file.sha256)
+          continue;
         // The request time, so the same notes always give the same ZIP bytes.
         files[file.path] = [content, { mtime: new Date(start.requestedAt) }];
         zipped.push(file.path);
@@ -172,7 +172,7 @@ export async function runExport(
       if (!stored || stored.length !== page.original.source.size)
         throw new Error("EXPORT_ORIGINAL_UNAVAILABLE");
       const original = Buffer.from(stored);
-      const sha256 = createHash("sha256").update(original).digest("hex");
+      const sha256 = sha256HexSync(original);
       if (sha256 !== page.original.source.sha256) throw new Error("EXPORT_ORIGINAL_HASH_MISMATCH");
       const record = JSON.stringify({
         type: "original",
@@ -200,7 +200,7 @@ export async function runExport(
     done,
     part: {
       storageId,
-      sha256: createHash("sha256").update(compressed).digest("hex"),
+      sha256: sha256HexSync(compressed),
       size: compressed.length,
     },
   });

@@ -96,6 +96,23 @@ export function value(node: Element, local: string, optional = false, ns = NFE_N
 export function text(node: Element, local: string, ns = NFE_NS): string {
   return value(node, local, false, ns)!;
 }
+/** A date-time with its zone and a real calendar day, kept as declared; `name` is the refused field. */
+export function dateTime(result: string, name: string): string {
+  if (
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(result) ||
+    !Number.isFinite(Date.parse(result))
+  )
+    return fail("XML_FIELD_INVALID", name);
+  const [year, month, day] = result.slice(0, 10).split("-").map(Number);
+  const calendar = new Date(Date.UTC(year!, month! - 1, day!));
+  if (
+    calendar.getUTCFullYear() !== year ||
+    calendar.getUTCMonth() + 1 !== month ||
+    calendar.getUTCDate() !== day
+  )
+    return fail("XML_FIELD_INVALID", name);
+  return result;
+}
 export function serialize(node: Node): string {
   return new XMLSerializer().serializeToString(node);
 }

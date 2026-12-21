@@ -2,6 +2,7 @@ import { convexToJson, ConvexError } from "convex/values";
 import type { Doc, Id, TableNames } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { deploymentSwitches } from "../environment";
+import { sha256Hex } from "./sha256";
 
 export const ARCHIVE_DAY = 86_400_000;
 export const ARCHIVE_DATABASE_LIMIT = 256 * 1024 * 1024;
@@ -125,10 +126,7 @@ export function stableJson(value: unknown): string {
       .join(",")}}`;
   return JSON.stringify(value);
 }
-export async function archiveHash(value: string) {
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
+export const archiveHash = (value: string) => sha256Hex(value);
 export function archiveRowJson(row: Parameters<typeof convexToJson>[0]) {
   return stableJson(convexToJson(row));
 }

@@ -3,7 +3,7 @@ import { internalQuery, query, type QueryCtx } from "./_generated/server";
 import { documentItems, documentVersions, getDocument } from "./documents";
 import { historyPlan } from "./importHistory";
 import { importDetailPlan } from "./imports";
-import { sha256 } from "./lib/documentContent";
+import { sha256Hex } from "./lib/sha256";
 import type { ContentPlan } from "./lib/documentContentPlan";
 import { readerArgs } from "./contentReadArgs";
 
@@ -31,7 +31,7 @@ const selectors: {
   importDetail: async (ctx, args) => planned(await importDetailPlan(ctx, args)),
   importHistory: async (ctx, args) => planned(await historyPlan(ctx, args.fileId)),
 };
-const token = async (selection: string) => sha256(new TextEncoder().encode(selection));
+const token = async (selection: string) => sha256Hex(new TextEncoder().encode(selection));
 
 export const documentDetail = internalQuery({
   args: readerArgs.documentDetail,

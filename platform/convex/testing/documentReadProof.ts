@@ -9,10 +9,10 @@ import {
 } from "../_generated/server";
 import {
   decodeDocumentContent,
-  sha256,
   type DocumentContent,
   type DocumentContentRef,
 } from "../lib/documentContent";
+import { sha256Hex } from "../lib/sha256";
 import { requireReadProof } from "./operationProof";
 
 async function synthetic(ctx: QueryCtx, versionId: Id<"documentVersions">) {
@@ -63,7 +63,7 @@ export const configure = internalMutation({
         ? {}
         : {
             fiscalEvidence: args.fiscalEvidence,
-            fiscalFingerprint: await sha256(new TextEncoder().encode(args.fiscalEvidence)),
+            fiscalFingerprint: await sha256Hex(new TextEncoder().encode(args.fiscalEvidence)),
           }),
       itemCount: version.itemCount + args.items.length,
       writtenItems: version.itemCount + args.items.length,

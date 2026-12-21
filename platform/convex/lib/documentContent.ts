@@ -1,6 +1,7 @@
 import { ConvexError } from "convex/values";
 import { gunzipSync, gzipSync } from "fflate";
 import { DOCUMENT_CONTENT_FORMAT } from "./documentValues";
+import { sha256Hex } from "./sha256";
 
 /**
  * The blob that holds the heavy content of one document version (ADR 0010, phase B): the
@@ -16,9 +17,9 @@ import { DOCUMENT_CONTENT_FORMAT } from "./documentValues";
  * the default Convex runtime installs `crypto.subtle` and the web streams, but neither
  * `CompressionStream` nor `DecompressionStream`, and https://docs.convex.dev/functions/runtimes
  * does not list them. `crypto.subtle.digest("SHA-256")` already runs there in this repo
- * (`importUpload.ts`, `lib/apiKeyCrypto.ts`). So gzip comes from `fflate`, plain JavaScript
- * without dependencies, and both directions run in the default runtime and in `"use node"`
- * actions. The local backend smoke is reproducible with `content:prove-local`; its receipt in
+ * (`lib/sha256.ts`, the WebCrypto helper that `importRoutes.ts` calls). So gzip comes from
+ * `fflate`, plain JavaScript without dependencies, and both directions run in the default
+ * runtime and in `"use node"` actions. The local backend smoke is reproducible with `content:prove-local`; its receipt in
  * docs/v1.0/evidence/642 covers V8 encode/decode near the cap, without memory measurements.
  *
  * `items` is positional: index i is the item at position i. The writer (B4) must assert that the
@@ -60,12 +61,6 @@ const fail = (code: DocumentContentError["code"], reason: string): never => {
 };
 const corrupt = (reason: string) => fail("DOCUMENT_CONTENT_CORRUPT", reason);
 
-/** Lowercase hex SHA-256 of `bytes`, as the codec writes `contentSha256`. */
-export async function sha256(bytes: Uint8Array) {
-  const digest = await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>);
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 /** Fixed key order; optional fields absent, never `null`. `JSON.stringify` escapes are exact. */
 function canonical(content: DocumentContent) {
   return JSON.stringify({
@@ -85,7 +80,7 @@ export async function documentContentRef(content: DocumentContent): Promise<Docu
   const plain = new TextEncoder().encode(canonical(content));
   if (plain.length > MAX_DOCUMENT_CONTENT_BYTES) fail("DOCUMENT_CONTENT_TOO_LARGE", "content size");
   return {
-    contentSha256: await sha256(plain),
+    contentSha256: await sha256Hex(plain),
     contentSize: plain.length,
     format: DOCUMENT_CONTENT_FORMAT,
   };
@@ -105,9 +100,9 @@ export async function encodeDocumentContent(
   bytes[9] = 0xff;
   return {
     bytes,
-    contentSha256: await sha256(plain),
+    contentSha256: await sha256Hex(plain),
     contentSize: plain.length,
-    storedSha256: await sha256(bytes),
+    storedSha256: await sha256Hex(bytes),
     storedSize: bytes.length,
     format: DOCUMENT_CONTENT_FORMAT,
   };
@@ -159,7 +154,7 @@ export async function decodeDocumentContent(
     return corrupt("deflate");
   }
   if (plain.length !== expected.contentSize) corrupt("inflated size");
-  if ((await sha256(plain)) !== expected.contentSha256) corrupt("sha256");
+  if ((await sha256Hex(plain)) !== expected.contentSha256) corrupt("sha256");
   let text: string;
   try {
     // `ignoreBOM` keeps a BOM in the text, where JSON.parse refuses it.

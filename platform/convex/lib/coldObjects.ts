@@ -1,4 +1,5 @@
 import { ConvexError } from "convex/values";
+import { sha256Hex } from "./sha256";
 
 /**
  * The cold tier of ADR 0010, phase C: a dedicated R2 bucket, reached through its S3 API with a
@@ -55,10 +56,6 @@ export function assertColdKey(key: string) {
 const encoder = new TextEncoder();
 const hex = (bytes: ArrayBuffer) =>
   [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-export async function sha256Hex(data: Uint8Array | string) {
-  const bytes = typeof data === "string" ? encoder.encode(data) : data;
-  return hex(await crypto.subtle.digest("SHA-256", bytes as Uint8Array<ArrayBuffer>));
-}
 async function hmac(key: Uint8Array | string, value: string) {
   const imported = await crypto.subtle.importKey(
     "raw",

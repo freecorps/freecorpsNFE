@@ -7,6 +7,7 @@ import { retryImportAdmission } from "./lib/importAdmission";
 import { IMPORT_MIME, MAX_IMPORT_BYTES } from "./lib/importValues";
 import { deny } from "./lib/organizationAccess";
 import { publicError } from "./lib/publicErrors";
+import { sha256Hex } from "./lib/sha256";
 
 // The HTTP side of the import, apart from its mutations (`importRest.ts`, `importUpload.ts`): the
 // transport validates against the zod contract, and a Convex function evaluates again, on every
@@ -71,10 +72,7 @@ export const uploadRoute = observedAction(async (ctx, request) => {
     const tokenHash = await hashApiKey(token);
     const file = await ctx.runMutation(internal.importUpload.inspect, { tokenHash });
     const bytes = await readLimited(request, MAX_IMPORT_BYTES);
-    const digest = await crypto.subtle.digest("SHA-256", bytes);
-    const sha256 = Array.from(new Uint8Array(digest), (byte) =>
-      byte.toString(16).padStart(2, "0"),
-    ).join("");
+    const sha256 = await sha256Hex(bytes);
     if (bytes.length !== file.size || sha256 !== file.sha256) return deny("INVALID_FILE");
     storageId = await ctx.storage.store(new Blob([bytes], { type: IMPORT_MIME }));
     await ctx.runMutation(internal.importUpload.attach, { tokenHash, storageId, requestId });
