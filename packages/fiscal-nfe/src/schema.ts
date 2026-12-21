@@ -6,7 +6,7 @@ import {
 } from "libxml2-wasm";
 import type { CheckResult } from "@freecorps/fiscal-core";
 import schemas from "./schemas.json" with { type: "json" };
-import { child, dom, NFE_NS, NfeError, parseOptions, required, serialize } from "./xml.js";
+import { child, dom, NFE_NS, NfeError, parseOptions, required, serialize, value } from "./xml.js";
 import type { ParsedNfe } from "./types.js";
 import { eventSchemaPackage } from "./parser.js";
 
@@ -65,12 +65,12 @@ export function validateSchema(xml: string, parsed: ParsedNfe, root: Element): C
     validate(xml, schemaText, path);
     if (parsed.document.kind === "event") {
       const type = parsed.document.type;
-      const group = eventSchemaPackage(type);
+      const event = child(root, "evento", true) ?? root;
+      const detail = required(required(event, "infEvento"), "detEvento");
+      const group = eventSchemaPackage(type, value(detail, "tpAutor", true));
       const detailPath = `${group}/e${type}_v1.00.xsd`;
       if (!group || !catalog[detailPath])
         return { status: "unsupported", code: "XML_SCHEMA_UNSUPPORTED" };
-      const event = child(root, "evento", true) ?? root;
-      const detail = required(required(event, "infEvento"), "detEvento");
       validate(serialize(detail), catalog[detailPath]!, detailPath);
     }
     return { status: "passed", code: "XSD_VALID" };

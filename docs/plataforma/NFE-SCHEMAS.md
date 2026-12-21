@@ -57,10 +57,11 @@ evento continua sem suporte (abaixo).
 Do PL 010i entram a pasta `NFe/` e, da pasta `Evento/`, só o `e112110_v1.00.xsd`
 e o `tiposBasico_v1.03.xsd` que ele inclui, gravados em `nfe-4.00-010i/`. Esse
 `e112110` aceita `tpAutor` 2, o destinatário (NT 2026.011, #958; abaixo, em
-[Autor dos eventos do emitente](#autor-dos-eventos-do-emitente)), e passa a
-exigir o atributo `versao` do detalhe, que o envelope já traz. O `e110001` da
-mesma pasta fica de fora até a #955; os detalhes de 112120 a 112150 continuam
-no `rtc-events-1.40`, que só aceita o emitente.
+[Autor dos eventos do emitente](#autor-dos-eventos-do-emitente)), e valida só o
+112110 com `tpAutor` 2. O do emitente continua validado pelo `rtc-events-1.40`:
+o XSD novo exige `detEvento/@versao`, que o anterior não exigia, e um evento já
+aceito leria diferente ao ser reprocessado. O `e110001` da mesma pasta fica de
+fora até a #955.
 
 ### O que o PL 010i recusa e o PL 010g aceitava
 
@@ -147,20 +148,20 @@ sintética e teste. Os outros tipos retornam `XML_EVENT_UNSUPPORTED` em
 `evento`, `procEventoNFe` e `resEvento`; o original fica preservado, fora do
 histórico de um documento.
 
-| Tipo   | Evento                                                                                | Detalhe validado contra | Efeito na situação relatada   |
-| ------ | ------------------------------------------------------------------------------------- | ----------------------- | ----------------------------- |
-| 110111 | Cancelamento                                                                          | `cancellation-1.01`     | Aceito (135/155): `cancelled` |
-| 110110 | Carta de Correção                                                                     | `correction-1.01`       | Nenhum; entra no histórico    |
-| 210200 | Confirmação da Operação                                                               | `manifestation-1.01`    | Nenhum; entra no histórico    |
-| 210210 | Ciência da Operação                                                                   | `manifestation-1.01`    | Nenhum; entra no histórico    |
-| 210220 | Desconhecimento da Operação                                                           | `manifestation-1.01`    | Nenhum; entra no histórico    |
-| 210240 | Operação não Realizada                                                                | `manifestation-1.01`    | Nenhum; entra no histórico    |
-| 112110 | Informação de efetivo pagamento integral para liberar crédito presumido do adquirente | `nfe-4.00-010i`         | Nenhum; entra no histórico    |
-| 112120 | Importação em ALC/ZFM não convertida em isenção                                       | `rtc-events-1.40`       | Nenhum; entra no histórico    |
-| 112130 | Perecimento, perda, roubo ou furto durante o transporte contratado pelo fornecedor    | `rtc-events-1.40`       | Nenhum; entra no histórico    |
-| 112140 | Fornecimento não realizado com pagamento antecipado                                   | `rtc-events-1.40`       | Nenhum; entra no histórico    |
-| 112150 | Atualização da Data de Previsão de Entrega                                            | `rtc-events-1.40`       | Nenhum; entra no histórico    |
-| 110300 | Vinculação Pagamento                                                                  | `nfe-4.00-010g`         | Nenhum; entra no histórico    |
+| Tipo   | Evento                                                                                | Detalhe validado contra                         | Efeito na situação relatada   |
+| ------ | ------------------------------------------------------------------------------------- | ----------------------------------------------- | ----------------------------- |
+| 110111 | Cancelamento                                                                          | `cancellation-1.01`                             | Aceito (135/155): `cancelled` |
+| 110110 | Carta de Correção                                                                     | `correction-1.01`                               | Nenhum; entra no histórico    |
+| 210200 | Confirmação da Operação                                                               | `manifestation-1.01`                            | Nenhum; entra no histórico    |
+| 210210 | Ciência da Operação                                                                   | `manifestation-1.01`                            | Nenhum; entra no histórico    |
+| 210220 | Desconhecimento da Operação                                                           | `manifestation-1.01`                            | Nenhum; entra no histórico    |
+| 210240 | Operação não Realizada                                                                | `manifestation-1.01`                            | Nenhum; entra no histórico    |
+| 112110 | Informação de efetivo pagamento integral para liberar crédito presumido do adquirente | `rtc-events-1.40`; `tpAutor` 2: `nfe-4.00-010i` | Nenhum; entra no histórico    |
+| 112120 | Importação em ALC/ZFM não convertida em isenção                                       | `rtc-events-1.40`                               | Nenhum; entra no histórico    |
+| 112130 | Perecimento, perda, roubo ou furto durante o transporte contratado pelo fornecedor    | `rtc-events-1.40`                               | Nenhum; entra no histórico    |
+| 112140 | Fornecimento não realizado com pagamento antecipado                                   | `rtc-events-1.40`                               | Nenhum; entra no histórico    |
+| 112150 | Atualização da Data de Previsão de Entrega                                            | `rtc-events-1.40`                               | Nenhum; entra no histórico    |
+| 110300 | Vinculação Pagamento                                                                  | `nfe-4.00-010g`                                 | Nenhum; entra no histórico    |
 
 Os eventos RTC aceitos são os do fornecedor (`tpAutor` 1 no XSD) sobre a
 operação do comprador; o 112110 também do destinatário (`tpAutor` 2). O documento os mostra como os outros eventos: tipo,

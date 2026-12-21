@@ -158,7 +158,8 @@ continua recusado e guardado; importá-lo de novo cria um registro aceito.
 **Autor dos eventos do emitente.** Desde o `nfe-parser/8` (#532), um
 cancelamento, CC-e, evento RTC 112110 a 112150 ou 110300 cujo autor não é o
 emitente da chave de acesso é recusado com `IDENTITY_INVALID`, na importação e
-na captura, com o original guardado e fora do histórico da NF-e. Um
+na captura, com o original guardado e fora do histórico da NF-e. A exceção é o
+112110 do destinatário (`tpAutor` 2, NT 2026.011, #958), aceito desde então. Um
 cancelamento assinado por outro CNPJ não cancela mais a nota. Reprocessar um
 evento desses já aceito marca a divergência de processamento na situação.
 

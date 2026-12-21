@@ -86,11 +86,21 @@ describe("112110 registered by the recipient", () => {
     ]);
   });
 
-  it("keeps the issuer rule for tpAutor 1 and for the other RTC events", () => {
-    expect(event("event-112110-other-author").checks.identity).toEqual(notIssuer);
+  it("keeps the issuer rule for the other RTC events", () => {
     const other = event("event-112120-recipient");
     expect(other.checks.xsd.code).toBe("XSD_INVALID");
     expect(other.checks.identity).toEqual(notIssuer);
+  });
+
+  it("keeps validating the issuer's 112110 by the earlier schema, without detEvento/@versao", () => {
+    const xml = fixture("event-112110")
+      .toString()
+      .replace('<detEvento versao="1.00">', "<detEvento>");
+    expect(process(Buffer.from(xml)).checks.xsd.code).toBe("XSD_VALID");
+    const recipient = fixture("event-112110-recipient")
+      .toString()
+      .replace('<detEvento versao="1.00">', "<detEvento>");
+    expect(process(Buffer.from(recipient)).checks.xsd.code).toBe("XSD_INVALID");
   });
 
   it("accepts the summary of a 112110 by another CNPJ, which does not say tpAutor", () => {

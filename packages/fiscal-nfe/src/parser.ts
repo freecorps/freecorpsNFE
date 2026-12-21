@@ -34,8 +34,7 @@ import {
  * Accepted event types and the pinned package holding each `e<type>_v1.00.xsd` detail schema.
  * The RTC types are the supplier's (`tpAutor` 1) events of NT 2025.002 that concern the buyer;
  * 110300 is the issuer's link of the NF-e to a payment transaction (NT 2026.006), whose detail
- * ships in the Evento/ folder of PL_010g (PL_010i dropped it). 112110 comes from PL_010i's Evento/
- * folder, which also accepts the recipient as author (NT 2026.011). The decision for every other type is in
+ * ships in the Evento/ folder of PL_010g (PL_010i dropped it). The decision for every other type is in
  * docs/plataforma/NFE-SCHEMAS.md.
  */
 export const EVENT_SCHEMAS = {
@@ -45,7 +44,7 @@ export const EVENT_SCHEMAS = {
   "210210": "manifestation-1.01",
   "210220": "manifestation-1.01",
   "210240": "manifestation-1.01",
-  "112110": "nfe-4.00-010i",
+  "112110": "rtc-events-1.40",
   "112120": "rtc-events-1.40",
   "112130": "rtc-events-1.40",
   "112140": "rtc-events-1.40",
@@ -57,8 +56,22 @@ const MANIFESTATIONS: readonly string[] = ["210200", "210210", "210220", "210240
 function supportedEvent(type: string): type is EventType {
   return Object.hasOwn(EVENT_SCHEMAS, type);
 }
-/** Pinned package with the detail schema of an accepted event type; `null` for any other type. */
-export function eventSchemaPackage(type: string): string | null {
+/**
+ * Event types the recipient (`tpAutor` 2) may also register, and the package with the detail
+ * schema that accepts it: 112110 from PL_010i's Evento/ folder (NT 2026.011, #958). The issuer's
+ * keeps its earlier schema, which does not require `detEvento/@versao`, so an event accepted
+ * before reads the same.
+ */
+export const RECIPIENT_EVENT_SCHEMAS: Readonly<Record<string, string>> = {
+  "112110": "nfe-4.00-010i",
+};
+/**
+ * Pinned package with the detail schema of an accepted event type, by its declared `tpAutor`;
+ * `null` for any other type.
+ */
+export function eventSchemaPackage(type: string, author: string | null = null): string | null {
+  if (author === "2" && Object.hasOwn(RECIPIENT_EVENT_SCHEMAS, type))
+    return RECIPIENT_EVENT_SCHEMAS[type]!;
   return supportedEvent(type) ? EVENT_SCHEMAS[type] : null;
 }
 const decimalFields: Record<string, { scale: number; xsdType: string }> = policy.decimalFields;

@@ -7,6 +7,7 @@ import {
 } from "@freecorps/fiscal-core";
 import { child, required, text, value } from "./xml.js";
 import type { ParsedNfe, Party } from "./types.js";
+import { RECIPIENT_EVENT_SCHEMAS } from "./parser.js";
 
 export { accessKeyDigit };
 
@@ -31,7 +32,7 @@ const ISSUER_EVENTS = new Set([
  * is not compared; the SEFAZ checks it against the NF-e when it registers the event. A summary
  * (`resEvento`) does not carry `tpAutor`, so its author is not compared either.
  */
-const RECIPIENT_MAY_AUTHOR = new Set(["112110"]);
+const RECIPIENT_MAY_AUTHOR = new Set(Object.keys(RECIPIENT_EVENT_SCHEMAS));
 /** A registered or unreceipted event; a rejection receipt is the fisco refusing it, kept as is. */
 function authorMustBeIssuer(type: string, status: string | null): boolean {
   return ISSUER_EVENTS.has(type) && (status === null || ["135", "136", "155"].includes(status));
