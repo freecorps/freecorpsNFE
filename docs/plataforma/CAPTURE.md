@@ -1174,7 +1174,14 @@ Essa autorização é só de processamento local:
   pedido (`documents.reprocess_refusals`) é conferido para
   `capture-processing`, então vale com a liberação em vigor e depois de
   retirada, nunca numa empresa que nunca foi liberada;
-  `operations.reserve` a recusa com `INVALID_REQUEST`.
+  `operations.reserve` a recusa com `INVALID_REQUEST`;
+- o reprocessamento, pelo console, de um documento publicado cujo original
+  veio da captura (`documents.reprocess_captured`, #962) segue a mesma regra:
+  pedido por owner, admin ou operator, conferido para `capture-processing` e
+  executado pelo leitor de importação sobre o XML guardado. É a saída para uma
+  nota que um leitor ou XSD anterior interpretou mal. `operations.reserve`
+  recusa essa tarefa vinda de chave ou de conexão Stripe, porque ela abre
+  produção sem a permissão de importação.
 
 As operações que já estavam pausadas com `ACCESS_REVOKED` antes da correção
 voltam uma vez por `captures.resumeStoredDocuments`, chamada pelo

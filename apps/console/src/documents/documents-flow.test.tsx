@@ -213,6 +213,24 @@ it("lets a person rebuild a situation whose projection is still pending (#942)",
   );
 });
 
+it("offers the reprocessing of a captured production document without the import's rebuild (#962)", () => {
+  state.environment = "production";
+  state.queries["captureRelease:status"] = { state: "withdrawn" };
+  state.search = { company: "company", env: "production", document: "document" };
+  state.queries["documents:detail"] = detailFixture;
+  state.queries["documents:canProcess"] = false;
+  state.queries["documents:canReprocess"] = true;
+  render(<Documents org={org} contextKey="test" />);
+  expect(state.args["documents:canReprocess"]).toMatchObject({
+    environment: "production",
+    documentId: "document",
+  });
+  expect(screen.getByRole("button", { name: "Reprocessar XML atual" })).toBeTruthy();
+  expect(
+    screen.queryByRole("button", { name: "Reconstruir a situação pelos originais" }),
+  ).toBeNull();
+});
+
 const invoice = (payload: Record<string, unknown>) => ({
   ...detailFixture,
   payload: {
@@ -311,9 +329,16 @@ describe("NF-e purpose and declared totals in the document data", () => {
       declaredTotals: { vNF: "150.00", vNFTot: null },
       purpose: null,
     });
+    state.queries["documents:canReprocess"] = true;
     render(<Documents org={org} contextKey="test" />);
     expect(value("Valor total da NF-e com IBS/CBS/IS")).toBe("Não informado no XML");
     expect(value("Finalidade")).toMatch(/^Não extraída nesta versão\. Reprocesse/);
+    cleanup();
+    // Who cannot reprocess this document is not told to (#962).
+    state.queries["documents:canReprocess"] = false;
+    render(<Documents org={org} contextKey="test" />);
+    expect(value("Finalidade")).toBe("Não extraída nesta versão.");
+    expect(screen.queryByRole("button", { name: "Reprocessar XML atual" })).toBeNull();
     cleanup();
     state.queries["documents:detail"] = invoice({
       purpose: {

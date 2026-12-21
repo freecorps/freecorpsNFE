@@ -98,6 +98,7 @@ const knownTasks = [
   "documents.import",
   "documents.issue",
   "documents.reprocess",
+  "documents.reprocess_captured",
   "documents.reprocess_refusals",
   "nfe.cancel",
   "nfe.cancel_document",

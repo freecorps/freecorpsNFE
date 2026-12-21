@@ -80,11 +80,12 @@ original, sem campo tipado no contrato: os de `imposto` e `total` aparecem em
 `unsupportedFields`.
 
 Uma nota recusada no XSD pelo 010g é lida de novo ao ser reprocessada, e a
-interpretação nova substitui a anterior. A nota capturada em produção não tem
-esse caminho: o reprocessamento de documento usa a permissão de importação, que
-não existe em produção, e "Reprocessar recusas técnicas" só alcança arquivo
-recusado, não nota publicada. Ela continua `unknown`, com o original
-preservado.
+interpretação nova substitui a anterior. A nota capturada em produção também,
+mas só pelo painel: o reprocessamento de um original capturado
+(`documents.reprocess_captured`, #962) vale como processamento da captura, não
+como importação, que segue fechada em produção. Pela API o reprocessamento
+continua pedindo `documents:import`, então uma chave de produção no site não o
+alcança.
 
 O ZIP dos eventos RTC publica `e112120_v1.00 .xsd`, com espaço antes da
 extensão. O sincronizador grava o arquivo como `e112120_v1.00.xsd`, com os

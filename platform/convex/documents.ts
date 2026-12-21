@@ -16,14 +16,19 @@ import { documentSummary, filters, originalIdField } from "./lib/documentValues"
 import { contentNeed, ITEMS_PAGE_BYTES, type ContentPlan } from "./lib/documentContentPlan";
 import type { DetailData, ItemsData, VersionsData } from "./lib/documentRender";
 import { originalId } from "./lib/coldArchiveOrigin";
-import { denialCode, deny } from "./lib/organizationAccess";
+import { denialCode, deny, requireMembership } from "./lib/organizationAccess";
 import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { requestProjection } from "./documentProjection";
 import { mutation } from "./_generated/server";
 import { limitOrganizationAction } from "./lib/organizationAccess";
 import { keyAccess, memberAccess } from "./lib/operationAccess";
-import { importTask, PROCESSOR_VERSION, reprocessTask } from "./lib/importValues";
+import {
+  capturedReprocessTask,
+  importTask,
+  PROCESSOR_VERSION,
+  reprocessTask,
+} from "./lib/importValues";
 import { internal } from "./_generated/api";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -427,18 +432,55 @@ export const canProcess = query({
     }
   },
 });
+/**
+ * The original a reprocessing rereads and the task it runs under, after the access check. A person
+ * reprocesses a captured original as `capturedReprocessTask` (#962), whose purpose a production
+ * capture serves, released or withdrawn; an imported one, and anything a key asks, keeps the
+ * import's scope, which production never opens on the site.
+ */
+async function reprocessTarget(
+  ctx: QueryCtx,
+  args: DocumentScope & { documentId: string },
+  keyHash?: string,
+) {
+  const { version } = await loadDocument(ctx, args, args.documentId, keyHash);
+  const selected = (await ctx.db.get("documentArtifacts", version.artifactId))!;
+  const artifact = selected.parentArtifactId
+    ? (await ctx.db.get("documentArtifacts", selected.parentArtifactId))!
+    : selected;
+  const task =
+    !keyHash && artifact.source === "distribution-xml" ? capturedReprocessTask : reprocessTask;
+  if (keyHash) {
+    if (!args.projectId) return deny("NOT_FOUND");
+    await keyAccess(ctx, keyHash, { ...args, projectId: args.projectId, task: importTask });
+  } else await memberAccess(ctx, { ...args, task }, true);
+  return { artifact, task };
+}
 export async function reprocessDocument(
   ctx: MutationCtx,
   args: DocumentScope & { projectId: Id<"projects">; documentId: string; key: string },
   keyHash?: string,
 ): Promise<{ operationId: Id<"operations">; reused: boolean }> {
-  const { version } = await loadDocument(ctx, args, args.documentId, keyHash);
-  if (keyHash) await keyAccess(ctx, keyHash, { ...args, task: importTask });
-  else await memberAccess(ctx, { ...args, task: importTask }, true);
-  const selectedArtifact = (await ctx.db.get("documentArtifacts", version.artifactId))!;
-  const artifact = selectedArtifact.parentArtifactId
-    ? (await ctx.db.get("documentArtifacts", selectedArtifact.parentArtifactId))!
-    : selectedArtifact;
+  const target = await reprocessTarget(ctx, args, keyHash);
+  const { artifact } = target;
+  let { task } = target;
+  if (!keyHash) {
+    // A person's key names one request whatever task it got: if the published original changed
+    // source between two attempts (a captured summary replaced by the imported XML), the retry
+    // finds the first reservation instead of opening a second operation.
+    const other = task === capturedReprocessTask ? reprocessTask : capturedReprocessTask;
+    const earlier = await ctx.db
+      .query("idempotencyRecords")
+      .withIndex("by_organizationId_and_projectId_and_name_and_key", (q) =>
+        q
+          .eq("organizationId", args.organizationId)
+          .eq("projectId", args.projectId)
+          .eq("name", other.name)
+          .eq("key", args.key),
+      )
+      .unique();
+    if (earlier) task = other;
+  }
   const result = await ctx.runMutation(internal.operations.reserve, {
     organizationId: args.organizationId,
     companyId: args.companyId,
@@ -446,7 +488,7 @@ export async function reprocessDocument(
     environment: args.environment,
     key: args.key,
     ...(keyHash ? { keyHash } : {}),
-    task: reprocessTask,
+    task,
     // The ID exactly as the caller sent it (ADR 0009, §6): a repetition after a rehydration with
     // the ID of before keeps the hash of before. Without a rehydration it is `doc._id`.
     idempotencyRequest: JSON.stringify({ documentId: args.documentId }),
@@ -462,16 +504,34 @@ export async function reprocessDocument(
   }
   return result;
 }
-/** Console reprocessing: the operation and its idempotency key belong to the console project. */
+/**
+ * Console reprocessing: the operation and its idempotency key belong to the console project.
+ * `reprocessDocument` checks the access for the document's own task.
+ */
 export const reprocess = mutation({
   args: { ...companyScopeFields, documentId: v.string(), key: v.string() },
   returns: v.object({ operationId: v.id("operations"), reused: v.boolean() }),
   handler: async (ctx, args) => {
-    const { membership } = await memberAccess(ctx, { ...args, task: importTask }, true);
+    const { membership } = await requireMembership(ctx, args.organizationId);
     return reprocessDocument(ctx, {
       ...args,
       projectId: await ensureConsoleProject(ctx, membership),
     });
+  },
+});
+/** Whether `reprocess` would admit this person for this document: the same access check. */
+export const canReprocess = query({
+  args: { ...companyScopeFields, documentId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    try {
+      await reprocessTarget(ctx, args);
+      return true;
+    } catch (error) {
+      if (error instanceof ConvexError && ["NOT_FOUND", "SCOPE_DENIED"].includes(error.data?.code))
+        return false;
+      throw error;
+    }
   },
 });
 export const unclassifiedValue = v.object({

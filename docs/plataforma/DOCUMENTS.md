@@ -14,7 +14,12 @@ query e concessão vigente `documents:read`; o reprocessamento exige também
 fiscal liberada, ou já desativada, para ler o que foi capturado
 ([liberação fiscal](CAPTURE.md#liberação-fiscal-no-site)); outra empresa
 responde `NOT_FOUND`. Importação não roda em `production` no site, então o
-reprocessamento também não, nem pela API nem pelo console. A identidade do
+reprocessamento pela API também não. Pelo console, owner, admin e operator
+reprocessam ali o documento cujo original veio da captura, com a liberação em
+vigor ou já retirada: a operação `documents.reprocess_captured` só relê o XML
+guardado, como a [continuação da captura](CAPTURE.md#liberação-fiscal-no-site),
+e o painel pergunta a `documents.canReprocess` antes de oferecer a ação ou de
+mandar reprocessar um campo não extraído. A identidade do
 projeto vem da chave. Os IDs públicos identificam documento, versão, artefato
 e operação; não são IDs internos de storage nem concedem acesso por si mesmos.
 O painel usa sessão Better Auth, vínculo ativo, acesso à empresa e papel, sem
