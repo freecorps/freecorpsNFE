@@ -89,8 +89,9 @@ it("tabela ainda não publicada é um aviso, sem erro no console do navegador", 
     "references:search": { unavailable: true, dataset: "ncm", date: "2026-12-10" },
   };
   render(<References org={org("a")} contextKey="k" />);
-  const notice = screen.getByRole("status");
-  expect(notice.textContent).toContain("Tabela ainda indisponível");
+  // The company field keeps its own live region, empty while its list is closed.
+  const notice = screen.getByText(/Tabela ainda indisponível/).closest('[role="status"]');
+  expect(notice).not.toBeNull();
   // The query follows the table: no retry to press, and nothing reads as a failure.
   expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
