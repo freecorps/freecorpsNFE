@@ -489,7 +489,9 @@ nunca promete uma data que o R2 ainda não garante. Só estende, é
 idempotente, e uma retenção legal não o impede. Como a guarda conta por ano
 civil, o prazo só anda na virada do ano: rode `due` e `renew` ao menos uma
 vez por ano para cada run arquivado. Os manifestos continuam com a data do
-selo.
+selo. Sem pacote selado, `renew` recusa com `ARCHIVE_NOT_SEALED`. Após a
+reidratação (`hot`), recusa com `ARCHIVE_ORGANIZATION_HOT` e a regra do R2
+mantém a última data garantida.
 
 Retirar a regra exige uma credencial com Workers R2 Storage Edit; o lock não
 é WORM de conformidade, e a proteção depende de quem guarda esse token.

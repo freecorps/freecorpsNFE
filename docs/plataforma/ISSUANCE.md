@@ -295,7 +295,9 @@ pedido, se a empresa pode emitir no ambiente da chave e com quais atividades.
 O acesso é o do `POST /v1/issuances`: quem não tem acesso recebe a mesma
 recusa do pedido, e `production` de empresa nunca liberada responde `404` como
 ele. Nada do cofre, do certificado, do CNPJ ou da classificação IBS/CBS sai
-nessa leitura. `blockers` vem na ordem em que o pedido recusa, e cada `code` é
+nessa leitura. O contrato da resposta está em
+[`issuanceReadiness`](../../packages/contracts/src/external.ts).
+`blockers` vem na ordem em que o pedido recusa, e cada `code` é
 o erro público que o `POST` responderia:
 
 | `cause`                       | `code`                          | Quando                                                                                                                                           |
@@ -1254,10 +1256,10 @@ leitura.
 ## Códigos de erro
 
 Na API REST, campos do pedido respondem `400`; estado da empresa, do perfil, da
-nota ou da numeração, `409`; liberação de produção, `403`. Os códigos comuns a
-toda a REST (chave, ambiente, idempotência) estão na
-[referência](../v1.0/API-REFERENCE.md). O status de cada código
-está em `publicErrorStatus` (`packages/contracts/src/errors.ts`), e
+nota ou da numeração, `409`; liberação de produção, `403`. Chave ausente,
+inválida ou revogada recebe `401 INVALID_API_KEY` e ambiente negado recebe
+`403 ENVIRONMENT_DENIED`. Consulte os demais códigos comuns em
+[`publicErrorStatus`](../../packages/contracts/src/errors.ts).
 `error.field` acompanha os erros de campo.
 
 | Código                                           | Quando                                                                                                                                                                                                                                                                                  |

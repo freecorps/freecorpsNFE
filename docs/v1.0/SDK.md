@@ -165,7 +165,14 @@ Pela política conservadora, a ampliação de enums de origem, eventos e erros
 também pediu major. Enquanto um major não foi publicado, ele recebeu mudanças
 sem outro major (decisão de 28/10/2026 para o 8.0.0, #600); por isso o mesmo
 número 8.0.0 descreve pacotes diferentes antes e depois de cada mudança, e só o
-tarball do registro publicado vale. O DTO documental segue em `documents/1`
+tarball do registro publicado vale. Por exemplo, um SDK gerado antes da
+#602 recusa `sourceMaxNsu` com `INVALID_RESPONSE`. O 8.0.0 também recebeu
+`ORGANIZATION_ARCHIVED` e `originalId`
+([ADR 0009](../adr/0009-custodia-fria-de-organizacoes-abertas.md), §§ 3 e 6)
+e `downloadDanfe` (#402). O 9.0.0 recebeu `error.reason` e
+`METHOD_NOT_ALLOWED` antes da publicação (#660).
+
+O DTO documental segue em `documents/1`
 porque as majors só acrescentaram campos, sem mudar o significado de nenhum.
 Consumidores com enum fechado devem
 atualizar o SDK ou o schema antes de ativar a captura ou assinar um evento novo.

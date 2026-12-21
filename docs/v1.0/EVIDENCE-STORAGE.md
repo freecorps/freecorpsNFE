@@ -80,7 +80,7 @@ prova de um aceite humano, de produção ou fiscal, ela vai à custódia privada
 
 Até o bucket existir, mídia acima do orçamento não tem guarda durável. Se uma
 prova depender dela, a exceção é decidida pelo mantenedor no PR e entra em
-`storage-baseline.json`, visível no diff.
+[`media-allowlist.txt`](evidence/media-allowlist.txt), visível no diff.
 
 ## Evidência restrita
 
