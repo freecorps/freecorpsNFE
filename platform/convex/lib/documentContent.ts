@@ -17,9 +17,9 @@ import { sha256Hex } from "./sha256";
  * the default Convex runtime installs `crypto.subtle` and the web streams, but neither
  * `CompressionStream` nor `DecompressionStream`, and https://docs.convex.dev/functions/runtimes
  * does not list them. `crypto.subtle.digest("SHA-256")` already runs there in this repo
- * (`importUpload.ts`, `lib/sha256.ts`). So gzip comes from `fflate`, plain JavaScript
- * without dependencies, and both directions run in the default runtime and in `"use node"`
- * actions. The local backend smoke is reproducible with `content:prove-local`; its receipt in
+ * (`lib/sha256.ts`, the WebCrypto helper that `importRoutes.ts` calls). So gzip comes from
+ * `fflate`, plain JavaScript without dependencies, and both directions run in the default
+ * runtime and in `"use node"` actions. The local backend smoke is reproducible with `content:prove-local`; its receipt in
  * docs/v1.0/evidence/642 covers V8 encode/decode near the cap, without memory measurements.
  *
  * `items` is positional: index i is the item at position i. The writer (B4) must assert that the
