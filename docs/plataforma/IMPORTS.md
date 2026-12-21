@@ -344,9 +344,10 @@ histórico sem mudar a situação. Divergências entre evidências viram
 `conflict`, como na NF-e. Nada consulta a SEFAZ.
 
 Ficam fora o DACTE ([ADR 0015](../adr/0015-documentos-fiscais-alem-da-nfe-55.md),
-decisão 4), a captura do tomador
-([#542](https://github.com/freecorps/freecorpsNFE/issues/542)), a recuperação
-pela chave e a emissão.
+decisão 4), a captura do tomador em produção
+([#542](https://github.com/freecorps/freecorpsNFE/issues/542); no sandbox, ver
+[CAPTURE.md](CAPTURE.md#captura-de-ct-e-no-sandbox-542)), a recuperação pela
+chave e a emissão.
 
 As NFS-e já importadas ficam só para leitura. Continuam na lista, na consulta,
 no download do lote original e na exportação, como `model: nfse` e

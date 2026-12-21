@@ -254,7 +254,8 @@ async function operatorClosureRefusal(ctx: MutationCtx, organizationId: Id<"orga
         .first(),
       ctx.db
         .query("captureStreams")
-        .withIndex("by_companyId_environment", (q) =>
+        // Any service: a CT-e stream in production would count too (#542).
+        .withIndex("by_companyId_and_environment_and_service", (q) =>
           q.eq("companyId", companyId).eq("environment", "production"),
         )
         .first(),

@@ -229,8 +229,11 @@ export async function supervisionFindings(
   const findings: CaptureFinding[] = [];
   const stream = await ctx.db
     .query("captureStreams")
-    .withIndex("by_companyId_environment", (q) =>
-      q.eq("companyId", company._id).eq("environment", "production"),
+    .withIndex("by_companyId_and_environment_and_service", (q) =>
+      q
+        .eq("companyId", company._id)
+        .eq("environment", "production")
+        .eq("service", "nfe-distribution"),
     )
     .first();
   if (stream && stream.organizationId === company.organizationId) {

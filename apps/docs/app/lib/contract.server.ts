@@ -127,6 +127,10 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
   ],
   CERTIFICATE_UNAVAILABLE: [409, "Não há certificado ativo e válido para a captura ou a emissão."],
   CAPTURE_DEMONSTRATION_DENIED: [400, "Empresas de demonstração não usam captura autorizada."],
+  CAPTURE_COMPANY_UNSUPPORTED: [
+    400,
+    "A captura de CT-e precisa de CNPJ numérico e da UF no endereço da empresa.",
+  ],
   ISSUANCE_PRODUCTION_DISABLED: [403, "A emissão em produção não foi liberada para a empresa."],
   ISSUANCE_DEMONSTRATION_DENIED: [400, "Empresas de demonstração não emitem NFS-e nem NF-e."],
   NFSE_PROFILE_REQUIRED: [409, "A empresa ainda não tem perfil NFS-e."],

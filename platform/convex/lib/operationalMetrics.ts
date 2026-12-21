@@ -96,16 +96,21 @@ export async function operationalMetrics(
     }),
   );
   const worstSource = [...sources].sort((a, b) => b.count - a.count)[0]!;
-  const stream = await ctx.db
+  // One stream per service (NF-e and CT-e, #542): the cursor that lags most is the target.
+  const streams = await ctx.db
     .query("captureStreams")
-    .withIndex("by_companyId_environment", (q) =>
+    .withIndex("by_companyId_and_environment_and_service", (q) =>
       q.eq("companyId", scope.companyId).eq("environment", scope.environment),
     )
-    .unique();
+    .take(2);
   const ownedStream =
-    stream?.projectId === scope.projectId && stream.organizationId === scope.organizationId
-      ? stream
-      : null;
+    streams
+      .filter(
+        (stream) =>
+          stream.projectId === scope.projectId && stream.organizationId === scope.organizationId,
+      )
+      .sort((a, b) => (a.lastSuccessAt ?? a.createdAt) - (b.lastSuccessAt ?? b.createdAt))[0] ??
+    null;
   // The project's active destinations, the ones that deliver: at most MAX_ENDPOINTS per company
   // and environment. An inactive or deleted one sends nothing, and its paused deliveries would
   // otherwise crowd out an active destination with stuck deliveries.

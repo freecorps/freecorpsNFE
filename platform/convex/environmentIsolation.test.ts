@@ -640,6 +640,40 @@ describe("project grants and keys", () => {
   });
 });
 
+describe("CT-e capture (#542)", () => {
+  it("never opens production for the CT-e, even with the NF-e capture released", async () => {
+    const f = await fixture();
+    await productionKey(f);
+    await f.t.run(async (ctx) => {
+      const scopes = ["connections:read", "connections:write"] as const;
+      const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+      await ctx.db.patch("apiKeys", key._id, { scopes: [...key.scopes, ...scopes] });
+      const grant = (await ctx.db
+        .query("projectCompanies")
+        .withIndex("by_projectId_and_companyId", (q) =>
+          q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+        )
+        .unique())!;
+      await ctx.db.patch("projectCompanies", grant._id, { scopes: [...grant.scopes, ...scopes] });
+    });
+    await release(f, true);
+    // The NF-e release serves the key's production connections...
+    expect(await served(f, "production", "connections:write")).toBe(true);
+    // ...but the CT-e has no release of its own: activation is refused before any write.
+    const activate = await call(f, "/v1/connections/cte", "production", "POST", {
+      companyId: f.scope.companyId,
+      action: "activate",
+    });
+    expect([activate.status, (await activate.json()).error.code]).toEqual([
+      403,
+      "ENVIRONMENT_DENIED",
+    ]);
+    const read = await call(f, `/v1/connections/cte?companyId=${f.scope.companyId}`, "production");
+    expect([read.status, (await read.json()).data]).toEqual([200, null]);
+    expect(await f.t.run((ctx) => ctx.db.query("captureStreams").take(5))).toEqual([]);
+  });
+});
+
 describe("workers and exports", () => {
   it("stops a production operation at the worker until its company is released", async () => {
     const f = await fixture();

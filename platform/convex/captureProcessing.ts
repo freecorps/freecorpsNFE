@@ -20,6 +20,7 @@ import {
   captureClaim,
   captureAudit,
   captureAttention,
+  captureServiceOpen,
   rejectedProbeReachedEnd,
 } from "./lib/captureCore";
 import {
@@ -31,6 +32,7 @@ import {
   ZERO_NSU,
   attemptUsageKey,
   CAPTURE_RESERVED_BYTES,
+  cteAuthorUf,
 } from "./lib/captureValues";
 import {
   abandonBeforeEffect,
@@ -174,6 +176,8 @@ export const prepare = internalMutation({
       batch: v.union(schema.doc("captureBatches"), v.null()),
       nsu: v.string(),
       mode: v.union(v.literal("distNSU"), v.literal("consNSU")),
+      /** `cUFAutor` of a CT-e stream (#542); null for the NF-e. */
+      uf: v.union(v.string(), v.null()),
       waitUntil: v.number(),
     }),
   ),
@@ -229,8 +233,24 @@ export const prepare = internalMutation({
           ? probe
           : nsuAfter(stream.checkpoint)
         : stream.checkpoint);
+    // The CT-e query names the author's state (`cUFAutor`), from the company's current address.
+    const company =
+      stream.service === "cte-distribution"
+        ? await ctx.db.get("companies", stream.companyId)
+        : null;
+    const uf = company ? cteAuthorUf(company.address.state) : null;
     if (!batch && stream.nextAllowedAt <= Date.now()) {
       const platform = requirePlatformEnvironment();
+      // The CT-e has only the local synthetic answer (#542): elsewhere (the hosted sandbox, the
+      // #50 proof) it stops here, before the quota, the window or the vault, and never meets the
+      // NF-e's fiscal proof policy.
+      if (
+        stream.service === "cte-distribution" &&
+        !(platform.local && platform.fiscalEnv === "disabled")
+      ) {
+        await abandonBeforeEffect(ctx, op, "FISCAL_TRANSPORT_DISABLED");
+        return null;
+      }
       if (platform.fiscalEnv !== "disabled") {
         const certificate = op.certificate
           ? await ctx.db.get("certificates", op.certificate.id)
@@ -254,6 +274,7 @@ export const prepare = internalMutation({
             batch: null,
             mode,
             nsu,
+            uf,
             waitUntil: Math.max(stream.nextAllowedAt, decision.deferUntil),
           };
         }
@@ -270,7 +291,7 @@ export const prepare = internalMutation({
         if (slot > Date.now()) {
           await ctx.db.patch("captureStreams", stream._id, { nextAllowedAt: slot });
           await captureAudit(ctx, stream, "recovery_deferred");
-          return { stream, batch: null, mode, nsu, waitUntil: slot };
+          return { stream, batch: null, mode, nsu, uf, waitUntil: slot };
         }
       }
       const previous = request.previousOperationId
@@ -323,7 +344,7 @@ export const prepare = internalMutation({
         mode === "consNSU" ? "reconciliation_started" : "query_started",
       );
     }
-    return { stream, batch, mode, nsu, waitUntil: batch ? 0 : stream.nextAllowedAt };
+    return { stream, batch, mode, nsu, uf, waitUntil: batch ? 0 : stream.nextAllowedAt };
   },
 });
 
@@ -914,7 +935,13 @@ export const published = internalMutation({
     if (!op || op.state !== "succeeded") return null;
     const request = JSON.parse(op.request) as { streamId: Id<"captureStreams"> };
     const stream = await ctx.db.get("captureStreams", request.streamId);
-    if (!stream || stream.operationId !== op._id || stream.state !== "active") return null;
+    if (
+      !stream ||
+      stream.operationId !== op._id ||
+      stream.state !== "active" ||
+      !captureServiceOpen(stream)
+    )
+      return null;
     if (!(await executionAllowed(ctx, op))) {
       await captureAttention(ctx, stream, "ACCESS_REVOKED");
       return null;
@@ -1005,7 +1032,8 @@ export const resumeEligible = internalMutation({
       stream.version !== version ||
       stream.state !== "attention" ||
       !stream.code ||
-      !RESUMABLE_PAUSES.includes(stream.code)
+      !RESUMABLE_PAUSES.includes(stream.code) ||
+      !captureServiceOpen(stream)
     )
       return null;
     const op = stream.operationId ? await ctx.db.get("operations", stream.operationId) : null;

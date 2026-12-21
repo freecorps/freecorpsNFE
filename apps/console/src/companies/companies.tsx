@@ -9,7 +9,7 @@ import type { Organization } from "../organizations/organizations";
 import { Registry } from "./registry";
 import { CreateCompany } from "./company-create";
 import { Certificates } from "./certificates";
-import { Captures } from "../captures/captures";
+import { Captures, CteCaptures } from "../captures/captures";
 import { NfseProfile } from "../issuance/nfse-profile";
 import { ErrorSummary, focusField } from "../lib/field";
 import {
@@ -754,20 +754,27 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
         );
       case "captura":
         return (
-          <Captures
-            key={`capture:${company.id}:${contextKey}`}
-            org={org}
-            companyId={company.id}
-            recovery={search.recuperacao}
-            onRecovery={(recuperacao) =>
-              void navigate({
-                to: "/app/$organizationSlug/companies/$companyId",
-                params: { organizationSlug: org.slug, companyId: company.id },
-                search: { ...tabSearch("captura"), ...(recuperacao ? { recuperacao } : {}) },
-                replace: true,
-              })
-            }
-          />
+          <>
+            <Captures
+              key={`capture:${company.id}:${contextKey}`}
+              org={org}
+              companyId={company.id}
+              recovery={search.recuperacao}
+              onRecovery={(recuperacao) =>
+                void navigate({
+                  to: "/app/$organizationSlug/companies/$companyId",
+                  params: { organizationSlug: org.slug, companyId: company.id },
+                  search: { ...tabSearch("captura"), ...(recuperacao ? { recuperacao } : {}) },
+                  replace: true,
+                })
+              }
+            />
+            <CteCaptures
+              key={`capture-cte:${company.id}:${contextKey}`}
+              org={org}
+              companyId={company.id}
+            />
+          </>
         );
       case "acesso":
         return <Grants org={org} company={company} contextKey={contextKey} />;

@@ -210,6 +210,8 @@ async function importCte(
           (party) => party?.document,
         )
       : [doc.author.document, doc.key.slice(6, 20)];
+  // A captured CT-e (#542) passes the same party check as an imported one: the distribution also
+  // serves `autXML` third parties, whose CT-e is not the company's.
   let matches = parties.includes(input.company.cnpj);
   // The taker signs none of the issuer's events: an event of a CT-e the company already holds in
   // this environment belongs to it, as the CT-e itself did.

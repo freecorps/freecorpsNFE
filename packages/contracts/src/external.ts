@@ -1315,6 +1315,26 @@ export const routes = {
     captureConnection.nullable(),
     "connections:read",
   ),
+  // The CT-e of the taker (#542): the same connection, its own stream; sandbox only for now.
+  controlCteCapture: w(
+    "/v1/connections/cte",
+    post(
+      {},
+      object({
+        companyId: id,
+        action: z.enum(["activate", "sync", "pause", "resume"]),
+        expectedVersion: positive.optional(),
+      }),
+    ),
+    captureConnection,
+    "connections:write",
+  ),
+  getCteCapture: r(
+    "/v1/connections/cte",
+    get({}, companyQuery),
+    captureConnection.nullable(),
+    "connections:read",
+  ),
   getRegistry: r(
     "/v1/registry/cnpj/{cnpj}",
     get({ cnpj: z.string().regex(/^[A-Z0-9]{12}[0-9]{2}$/) }, companyQuery),

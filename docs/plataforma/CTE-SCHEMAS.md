@@ -99,9 +99,9 @@ CNPJ só numérico (`TCnpj` `[0-9]{14}`; um CNPJ alfanumérico falha com
 `DISTRIBUTION_CNPJ_INVALID` antes do envio) e `dhResp` sem fuso. A leitura dos
 `docZip` (limites, base64, gzip, NSU repetido, fora de ordem ou acima do
 `ultNSU`) é a mesma, num módulo compartilhado. O tipo do evento sai de
-`procEventoCTe/eventoCTe/infEvento/tpEvento`. A plataforma ainda não usa o
-conector: a captura no sandbox é a
-[#689](https://github.com/freecorps/freecorpsNFE/issues/689).
+`procEventoCTe/eventoCTe/infEvento/tpEvento`. A plataforma usa o conector só
+na [captura de CT-e no sandbox](CAPTURE.md#captura-de-ct-e-no-sandbox-542);
+nenhuma rodada real o exercitou.
 
 ## O que a leitura entrega
 

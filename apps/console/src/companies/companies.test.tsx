@@ -69,7 +69,10 @@ vi.mock("./registry", () => ({
   Registry: () => <section>Consulta stub</section>,
 }));
 vi.mock("./certificates", () => ({ Certificates: () => <section>Certificado stub</section> }));
-vi.mock("../captures/captures", () => ({ Captures: () => <section>Captura stub</section> }));
+vi.mock("../captures/captures", () => ({
+  Captures: () => <section>Captura stub</section>,
+  CteCaptures: () => <section>Captura CT-e stub</section>,
+}));
 vi.mock("../issuance/nfse-profile", () => ({ NfseProfile: () => <section>Fiscal stub</section> }));
 
 type Org = Parameters<typeof Companies>[0]["org"];

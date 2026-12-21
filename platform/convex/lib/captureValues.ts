@@ -1,4 +1,5 @@
 import { v } from "convex/values";
+import { accessKeyStates } from "@freecorps/fiscal-core";
 import type { Doc } from "../_generated/dataModel";
 import { importTask } from "./importValues";
 import { scopeFields } from "./operationValues";
@@ -19,6 +20,24 @@ export const CAPTURE_STORE_PARALLELISM = 8;
  */
 export const releaseIntervalHours = (minIntervalHours: number | undefined) =>
   Math.min(24, Math.max(1, Math.trunc(minIntervalHours ?? 1) || 1));
+/**
+ * The distribution a stream reads (#542): NF-e 55 or the CT-e and CT-e OS of the taker. Each
+ * service is its own stream, cursor and identity (CNPJ + environment + service); a CT-e stream
+ * has no production release yet, so it only runs in the sandbox.
+ */
+export const captureService = v.union(v.literal("nfe-distribution"), v.literal("cte-distribution"));
+export type CaptureService = "nfe-distribution" | "cte-distribution";
+/**
+ * `cUFAutor` of a CT-e distribution query (NT 2015.002): the IBGE code of the company's state,
+ * from the address it declared, or null when the address has no valid state.
+ */
+export function cteAuthorUf(state: string): string | null {
+  const uf = state.trim().toUpperCase();
+  return Object.entries(accessKeyStates).find(([, name]) => name === uf)?.[0] ?? null;
+}
+/** Whether the CT-e distribution can ask for this company: a numeric CNPJ and a valid state. */
+export const cteCompanySupported = (company: { cnpj: string; address: { state: string } }) =>
+  /^\d{14}$/.test(company.cnpj) && cteAuthorUf(company.address.state) !== null;
 export const captureState = v.union(
   v.literal("active"),
   v.literal("paused"),

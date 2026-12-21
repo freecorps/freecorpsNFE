@@ -105,8 +105,11 @@ async function stopProductionStream(
 ) {
   const stream = await ctx.db
     .query("captureStreams")
-    .withIndex("by_companyId_environment", (q) =>
-      q.eq("companyId", company._id).eq("environment", "production"),
+    .withIndex("by_companyId_and_environment_and_service", (q) =>
+      q
+        .eq("companyId", company._id)
+        .eq("environment", "production")
+        .eq("service", "nfe-distribution"),
     )
     .first();
   if (!stream || stream.organizationId !== company.organizationId) return;
@@ -471,8 +474,11 @@ async function postponeAtEndOfQueue(
 ) {
   const stream = await ctx.db
     .query("captureStreams")
-    .withIndex("by_companyId_environment", (q) =>
-      q.eq("companyId", company._id).eq("environment", "production"),
+    .withIndex("by_companyId_and_environment_and_service", (q) =>
+      q
+        .eq("companyId", company._id)
+        .eq("environment", "production")
+        .eq("service", "nfe-distribution"),
     )
     .first();
   if (

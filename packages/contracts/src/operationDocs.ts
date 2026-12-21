@@ -884,6 +884,28 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
       response: ok(captureConnection),
     },
   },
+  controlCteCapture: {
+    summary: "Controlar captura de CT-e",
+    description:
+      "Comanda a captura de CT-e 57 e CT-e OS 67 em que a empresa é tomadora ou outra parte, num stream próprio. As ações e a conexão são as de `controlCapture`. Só no sandbox: em produção responde `ENVIRONMENT_DENIED` até a liberação própria do CT-e. A consulta usa o CNPJ numérico e a UF do endereço da empresa; sem eles, `CAPTURE_COMPANY_UNSUPPORTED`. Não há recuperação pela chave.",
+    example: {
+      request: {
+        path: none,
+        query: none,
+        body: { companyId: v.companyId, action: "activate" },
+      },
+      response: ok({ ...captureConnection, environment: "sandbox" }),
+    },
+  },
+  getCteCapture: {
+    summary: "Consultar captura de CT-e",
+    description:
+      "Devolve a conexão da captura de CT-e do projeto da chave, no mesmo formato de `getCapture`. `data` é `null` quando o projeto não tem captura de CT-e para a empresa.",
+    example: {
+      request: { path: none, query: company, body: none },
+      response: ok({ ...captureConnection, environment: "sandbox" }),
+    },
+  },
   getRegistry: {
     summary: "Consultar cadastro de CNPJ",
     description:
@@ -1740,6 +1762,12 @@ export const fieldDocsByOperation: Partial<
     expectedVersion:
       "Versão da conexão que o seu sistema leu; obrigatória em `sync`, `pause` e `resume`. Se ela mudou, a ação é recusada com `OPERATION_CONFLICT`.",
   },
+  controlCteCapture: {
+    action:
+      "`activate` liga a captura de CT-e da empresa, `sync` pede uma consulta agora, `pause` pausa e `resume` retoma.",
+    expectedVersion:
+      "Versão da conexão que o seu sistema leu; obrigatória em `sync`, `pause` e `resume`. Se ela mudou, a ação é recusada com `OPERATION_CONFLICT`.",
+  },
   getCompany: {
     companyId: "ID da empresa, entre as concedidas à chave.",
     cursor: "Aceito e validado como na lista de empresas, sem efeito na leitura de uma empresa.",
@@ -1845,7 +1873,7 @@ export const operationTags: { name: string; description: string; segments: strin
   {
     name: "Captura",
     description:
-      "Captura de NF-e da distribuição DF-e, por empresa: controle, estado e recuperação pela chave.",
+      "Captura da distribuição DF-e, por empresa: NF-e com controle, estado e recuperação pela chave; CT-e com controle e estado, só no sandbox.",
     segments: ["connections"],
   },
   {

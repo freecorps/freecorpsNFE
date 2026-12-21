@@ -327,8 +327,11 @@ export const survey = internalMutation({
           .take(SURVEY_ALERTS);
         stream = await ctx.db
           .query("captureStreams")
-          .withIndex("by_companyId_environment", (q) =>
-            q.eq("companyId", company._id).eq("environment", "production"),
+          .withIndex("by_companyId_and_environment_and_service", (q) =>
+            q
+              .eq("companyId", company._id)
+              .eq("environment", "production")
+              .eq("service", "nfe-distribution"),
           )
           .first();
         op = stream?.operationId ? await ctx.db.get("operations", stream.operationId) : null;

@@ -7,6 +7,7 @@ import {
   captureAlertKind,
   captureBatchMode,
   captureMode,
+  captureService,
   captureState,
 } from "./captureValues";
 export const captureTables = {
@@ -19,7 +20,8 @@ export const captureTables = {
   captureStreams: defineTable({
     ...scopeFields,
     identity: v.string(),
-    service: v.literal("nfe-distribution"),
+    /** NF-e 55 (`NFeDistribuicaoDFe`) or CT-e of the taker (`CTeDistribuicaoDFe`, #542). */
+    service: captureService,
     state: captureState,
     version: v.number(),
     checkpoint: v.string(),
@@ -72,7 +74,7 @@ export const captureTables = {
     createdAt: v.number(),
   })
     .index("by_identity_environment_service", ["identity", "environment", "service"])
-    .index("by_companyId_environment", ["companyId", "environment"])
+    .index("by_companyId_and_environment_and_service", ["companyId", "environment", "service"])
     .index("by_organizationId", ["organizationId"])
     .index("by_organizationId_and_environment", ["organizationId", "environment"]),
   captureBatches: defineTable({

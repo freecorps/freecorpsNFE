@@ -655,8 +655,11 @@ it("mede seis sinais, falhas por fonte e recuperação sem alterar cursor ou jan
   const stream = await f.t.run((ctx) =>
     ctx.db
       .query("captureStreams")
-      .withIndex("by_companyId_environment", (q) =>
-        q.eq("companyId", f.args.companyId).eq("environment", "sandbox"),
+      .withIndex("by_companyId_and_environment_and_service", (q) =>
+        q
+          .eq("companyId", f.args.companyId)
+          .eq("environment", "sandbox")
+          .eq("service", "nfe-distribution"),
       )
       .unique(),
   );

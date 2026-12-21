@@ -2,6 +2,10 @@
 import { createHash } from "node:crypto";
 import { ConvexError, v, type Infer } from "convex/values";
 import { distributionRequest, parseDistribution } from "@freecorps/fiscal-nfe/distribution";
+import {
+  cteDistributionRequest,
+  parseCteDistribution,
+} from "@freecorps/fiscal-nfe/cte-distribution";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -97,7 +101,9 @@ export const execute = internalAction({
       // The hosted site: only production streams, whose operation `prepare` and the vault
       // authorize against the company's release (`lib/siteCapture.ts`).
       const siteTransport = siteCaptureProfile() && input.stream.environment === "production";
-      if (synthetic === null && !proofTransport && !siteTransport) {
+      // The CT-e has no release nor fiscal proof yet (#542): only the local synthetic answer.
+      const cte = input.stream.service === "cte-distribution";
+      if (synthetic === null && (cte || (!proofTransport && !siteTransport))) {
         // Whether it was the Freecorps cut is read now, with the variables that refused the
         // transport: `failed` runs later and they may be back by then (#601).
         await ctx.runMutation(internal.captureProcessing.failed, {
@@ -107,12 +113,25 @@ export const execute = internalAction({
         });
         return { kind: "definitive", code: "FISCAL_TRANSPORT_DISABLED" };
       }
-      const request = distributionRequest({
+      // The company's address lost its state since the activation: the query cannot be built.
+      if (cte && !input.uf) {
+        await ctx.runMutation(internal.captureProcessing.failed, {
+          ...claim,
+          code: "CAPTURE_COMPANY_UNSUPPORTED",
+        });
+        return { kind: "definitive", code: "CAPTURE_COMPANY_UNSUPPORTED" };
+      }
+      // Built even for a synthetic answer: a CNPJ or state the source refuses fails here, as it
+      // would before a real send. Only the NF-e request ever reaches the transport.
+      const query = {
         cnpj: input.stream.identity,
         environment: input.stream.environment,
         nsu: input.nsu,
         mode: input.mode,
-      });
+      };
+      const request = cte
+        ? cteDistributionRequest({ ...query, uf: input.uf ?? "" })
+        : distributionRequest(query);
       if (synthetic !== null) raw = new TextEncoder().encode(synthetic);
       else
         try {
@@ -185,7 +204,11 @@ export const execute = internalAction({
     }
     let result: ReturnType<typeof parseDistribution>;
     try {
-      result = parseDistribution(raw, input.stream.environment);
+      // A stored batch is read again by its stream's service.
+      result =
+        input.stream.service === "cte-distribution"
+          ? parseCteDistribution(raw, input.stream.environment)
+          : parseDistribution(raw, input.stream.environment);
     } catch {
       // An answer we cannot read may be our parser's fault, not the SEFAZ's: not counted.
       await ctx.runMutation(internal.captureProcessing.failed, {

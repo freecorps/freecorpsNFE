@@ -309,16 +309,26 @@ export async function waitOperation(
  * when the operation itself succeeded but the source refused, like the 656 of the distribution.
  */
 export async function recordSourceFailure(ctx: MutationCtx, op: Doc<"operations">, code: string) {
+  // A stream query reads its stream's service (#542); a key recovery is always NF-e.
+  const stream =
+    op.task.name === "connections.sync"
+      ? await ctx.db.get(
+          "captureStreams",
+          (JSON.parse(op.request) as { streamId: Id<"captureStreams"> }).streamId,
+        )
+      : null;
   const source: OperationSource =
-    op.task.name === "connections.sync" || isCaptureKey(op.task)
-      ? "nfe-distribution"
-      : op.task.name === "registry.lookup"
-        ? "opencnpj"
-        : op.task.workload === "issuance"
-          ? "nfse-issuance"
-          : op.task.workload === "import"
-            ? "xml-processing"
-            : "other";
+    stream?.service === "cte-distribution"
+      ? "cte-distribution"
+      : op.task.name === "connections.sync" || isCaptureKey(op.task)
+        ? "nfe-distribution"
+        : op.task.name === "registry.lookup"
+          ? "opencnpj"
+          : op.task.workload === "issuance"
+            ? "nfse-issuance"
+            : op.task.workload === "import"
+              ? "xml-processing"
+              : "other";
   await ctx.db.insert("operationalFailures", {
     organizationId: op.organizationId,
     projectId: op.projectId,

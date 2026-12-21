@@ -76,7 +76,10 @@ existente mudou de significado. Os valores novos de enum fazem a 0.3.0 recusar c
 documentos ou de originais que traz uma NF-e emitida, a lista de destinos de webhook que
 assina um evento `nfe_issuance.*` e a chave ou o projeto com os escopos novos. Quem não
 emite NF-e não recebe nenhum desses valores. Um `switch` exaustivo sobre `source`,
-evento ou escopo precisa do caso novo ou de um ramo padrão.
+evento ou escopo precisa do caso novo ou de um ramo padrão. A #542 acrescenta a
+captura de CT-e e CT-e OS no sandbox (`GET` e `POST /v1/connections/cte`), com a
+mesma conexão da captura de NF-e e o erro `CAPTURE_COMPANY_UNSUPPORTED`; em
+produção ela responde `ENVIRONMENT_DENIED` até a liberação própria do CT-e.
 
 **NFS-e emitida em `documents/1` (#980), ainda no 10.0.0.** A NFS-e que o site
 emite passa a aparecer na lista, no detalhe, nos downloads e no webhook
