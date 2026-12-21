@@ -27,7 +27,7 @@ import {
   writeBlockedRuntimeEnv,
   writeRuntimeEnv,
 } from "./env-file.mjs";
-import { commandResult, fail, stopWorktreeNodeExecutors, waitForExit } from "./exec.mjs";
+import { commandResult, fail, stopWorktreeNodeExecutors, tryGit, waitForExit } from "./exec.mjs";
 import {
   assertPrivateDirectories,
   ownsOperation,
@@ -521,8 +521,21 @@ export async function cleanup(options = {}) {
     await stopDevRecord(currentPaths, options.quiet);
     await stopOrphanBackends(currentPaths, options.quiet);
     stopWorktreeNodeExecutors(currentPaths.nodeExecutable);
-    if (options.settle) releasePort(currentPaths.root, currentPaths.root);
-    else reapDeletedWorktrees(currentPaths.root, { quiet: options.quiet });
+    if (options.settle) {
+      releasePort(currentPaths.root, currentPaths.root);
+      const marker = join(currentPaths.convexDir, "worktree-settled.json");
+      rmSync(marker, { force: true });
+      const cwd = currentPaths.root;
+      const branch = tryGit(["symbolic-ref", "--quiet", "HEAD"], { cwd });
+      const head = tryGit(["rev-parse", "HEAD"], { cwd });
+      if (branch.ok && head.ok && branch.stdout.startsWith("refs/heads/")) {
+        writeFileSync(
+          marker,
+          JSON.stringify({ branch: branch.stdout.slice(11), head: head.stdout }),
+          { flag: "wx" },
+        );
+      }
+    } else reapDeletedWorktrees(currentPaths.root, { quiet: options.quiet });
   }
   const sweep = () => sweepLocal(worktreePaths(paths.root));
   // `remove` já possui exclusão nesta mesma execução. Não libera nem readquire.

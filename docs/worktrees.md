@@ -472,8 +472,8 @@ chama `ci:prove`. `Estado do worktree` consulta a preparação e `Aguardar setup
 espera seu resultado com prazo.
 
 O T3 cria a branch e o checkout e dispara `Instalar dependências`
-(`bun run worktree install`), o único gatilho de criação: só instala as
-dependências, sem banco Convex, para que testes, tipos e build funcionem logo.
+(`bun run worktree install`), o único gatilho de criação. Ele instala as
+dependências sem banco Convex e depois verifica os checkouts encerrados na mesma pasta pai.
 A instalação segura o lock do worktree; setup e sync recusam enquanto ela roda,
 e o Dev a aguarda. O `preinstall` da raiz (`scripts/worktree/install-guard.mjs`)
 recusa `bun install` e `vp install` manuais enquanto ela ou um setup instalam:
@@ -489,17 +489,26 @@ Ao encerrar a thread, `stopOnSettle` para o terminal da ação Dev e
 `runOnSettle` chama `bun run worktree settle`. Esse comando recupera o lock de
 Dev interrompido, limpa processos locais e libera a reserva sem varrer outros
 checkouts, apagar o banco ou exigir merge. Se houver operação ativa, confira
-`worktree status` e repita `Liberar portas` após a parada. Se o estado do lock
+`worktree status` e repita `Encerrar e marcar para limpeza` após a parada. Se o estado do lock
 for indeterminado, a limpeza preserva processos e reservas. Um Dev iniciado
 fora da ação pode continuar ativo.
 
-`Concluir worktree` confere o merge com `worktree:finish --no-sweep`. A
-exclusão automática é uma configuração separada em Settings → Worktrees →
-Cleanup. Antes de ativá-la, valide o encerramento em checkouts descartáveis.
-Prefira PR integrada e threads encerradas sem commits próprios, sem expiração
-por inatividade. Proteja arquivos locais, inclusive ignorados, se precisar
-conservar bancos. Confira as
-[regras do T3](https://t3.codes/docs/project-settings).
+`Concluir worktree` confere o merge com `worktree:finish --no-sweep`.
+O `settle` registra a branch e o commit para a próxima instalação em outro
+worktree. Isso também vale para a ação manual de encerramento. O `install`
+confere a integração após atualizar o remoto, mantém a branch e só remove o
+checkout marcado se continuar na mesma revisão, limpo, sem bloqueio e sem
+operação ou Dev ativo. A ausência do upstream sozinha não basta. Falha de
+rede adia a limpeza. Instalar, preparar, sincronizar ou iniciar Dev no
+checkout invalida a marca. Sessões antigas sem marca ficam fora da coleta.
+
+**A remoção inclui os arquivos ignorados pelo Git, como o banco local.**
+Para conservar um checkout, use `git worktree lock <caminho>` antes de
+encerrar e `git worktree unlock <caminho>` quando puder liberá-lo.
+A opção Settings → Worktrees → Cleanup do T3 é independente dessa rotina.
+No Windows, se o Git desregistrar o checkout e deixar arquivos, o script
+tenta remover a mesma pasta enquanto ela ainda tem a identidade original
+e não contém outro `.git`. Ele não varre diretórios sem registro.
 
 ## Origem e validação
 

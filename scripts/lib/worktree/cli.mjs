@@ -120,7 +120,7 @@ export function usage() {
     "  setup           Prepara o deployment local vazio do Convex",
     "                  --app platform  --port <n>  --no-install",
     "  dev             Prepara o primeiro uso e sobe Convex e Vite",
-    "  settle          Limpa só este worktree e libera portas sem apagar arquivos",
+    "  settle          Libera portas e marca este checkout para limpeza no próximo install",
     "  status          Observa operação, resultado do setup e configuração (--json)",
     "  wait            Aguarda setup com prazo; não inicia nem encerra serviços",
     "                  --timeout-ms <n>  --json",

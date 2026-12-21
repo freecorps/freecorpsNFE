@@ -118,6 +118,14 @@ try {
       const { installDependencies } = await import("./lib/worktree/install.mjs");
       const paths = worktreePaths(currentRoot);
       await withOperation(paths, "install", () => installDependencies(paths));
+      try {
+        await (await import("./lib/worktree/lifecycle.mjs")).prune({ settledOnly: true });
+      } catch (error) {
+        console.warn(
+          "Limpeza automática adiada:",
+          error instanceof Error ? error.message : String(error),
+        );
+      }
       break;
     }
     case "setup": {
