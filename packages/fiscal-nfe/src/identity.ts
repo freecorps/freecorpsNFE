@@ -102,9 +102,14 @@ export function validateIdentity(root: Element, parsed: ParsedNfe): CheckResult 
         const found = node ? children(node, local) : [];
         return found.length === 1 ? found[0] : undefined;
       };
+      // Só conteúdo simples: textContent juntaria o texto de elementos filhos.
+      const simpleText = (node: Element | undefined) =>
+        node && Array.from(node.childNodes).every((n) => n.nodeType === 3)
+          ? node.textContent
+          : null;
       const byRecipient =
         RECIPIENT_MAY_AUTHOR.has(doc.type) &&
-        only(only(only(event, "infEvento"), "detEvento"), "tpAutor")?.textContent === "2";
+        simpleText(only(only(only(event, "infEvento"), "detEvento"), "tpAutor")) === "2";
       if (
         !byRecipient &&
         authorMustBeIssuer(doc.type, doc.receipt?.status ?? null) &&
