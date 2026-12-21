@@ -304,3 +304,93 @@ it("never reads an NF-e answer as CT-e, nor the other way around", async () => {
   });
   expect(await f.t.run((ctx) => ctx.db.query("captureEnvelopes").take(5))).toEqual([]);
 });
+
+/** Runs one import operation through the real worker once its next attempt is due. */
+async function runImport(f: CteFixture, operationId: Id<"operations">) {
+  const op = (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
+  vi.setSystemTime(Math.max(Date.now(), op.nextAttemptAt));
+  await f.t.action(internal.operationWorker.run, { operationId, generation: op.generation });
+  return (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
+}
+const envelopeOps = async (f: CteFixture) =>
+  (await f.t.run((ctx) => ctx.db.query("captureEnvelopes").take(20))).map((e) => e.operationId!);
+
+it("a cancellation processed before its CT-e waits for it, and alone ends refused", async () => {
+  const f = await cteFixture();
+  const view = await f.cte("activate");
+  await answer(f, view.id, round());
+  await runStream(f);
+  const [cteOp, , eventOp] = await envelopeOps(f);
+  // The event first: no attempt spent, no failure, just a later time.
+  const waiting = await runImport(f, eventOp!);
+  expect(waiting).toMatchObject({ code: "DOCUMENT_PENDING" });
+  expect(waiting.state).not.toBe("succeeded");
+  expect(resultCode(await runImport(f, cteOp!))).toBe("IMPORTED");
+  expect(resultCode(await runImport(f, eventOp!))).toBe("IMPORTED");
+  const failures = await f.t.run((ctx) => ctx.db.query("operationalFailures").take(10));
+  expect(failures.filter((row) => row.code === "DOCUMENT_PENDING")).toEqual([]);
+
+  // An event whose CT-e never comes is judged by the party check once the wait ends.
+  const g = await cteFixture();
+  const alone = await g.cte("activate");
+  await answer(
+    g,
+    alone.id,
+    cteDistributionXml({
+      envelopes: [{ nsu: 1, xml: event(), schema: "procEventoCTe_v4.00.xsd" }],
+    }),
+  );
+  await runStream(g);
+  const [only] = await envelopeOps(g);
+  let op = await runImport(g, only!);
+  for (let n = 0; n < 20 && op.state !== "succeeded"; n++) op = await runImport(g, only!);
+  expect(resultCode(op)).toBe("COMPANY_MISMATCH");
+});
+
+it("refuses an NF-e carried inside a CT-e answer and keeps its original", async () => {
+  const f = await cteFixture();
+  const view = await f.cte("activate");
+  await answer(
+    f,
+    view.id,
+    cteDistributionXml({
+      envelopes: [{ nsu: 1, xml: corpus("invoice-authorized"), schema: "procNFe_v4.00.xsd" }],
+    }),
+  );
+  await runStream(f);
+  const [op] = await envelopeOps(f);
+  expect(resultCode(await runImport(f, op!))).toBe("XML_NAMESPACE_UNSUPPORTED");
+  expect(await f.t.run((ctx) => ctx.db.query("fiscalDocuments").take(5))).toEqual([]);
+  const artifacts = await f.t.run((ctx) => ctx.db.query("documentArtifacts").take(5));
+  expect(artifacts.map((a) => a.source)).toEqual(["distribution-xml"]);
+});
+
+it("never transfers a CT-e stream between organizations", async () => {
+  const f = await cteFixture();
+  const view = await f.cte("activate");
+  const manager = await human(f.t, f.scope.organizationId, "admin");
+  const scope = {
+    organizationId: f.scope.organizationId,
+    companyId: f.scope.companyId,
+    environment: "sandbox" as const,
+  };
+  // The transfer has no service: it pauses and releases the NF-e stream only.
+  await expect(
+    manager.client.mutation(api.captures.release, {
+      ...scope,
+      service: "cte-distribution",
+      expectedVersion: view.version,
+    } as never),
+  ).rejects.toThrow();
+  await expect(
+    manager.client.mutation(api.captures.activate, {
+      ...scope,
+      service: "cte-distribution",
+      transferToken: "x".repeat(72),
+    }),
+  ).rejects.toThrow(/STREAM_CONFLICT/);
+  expect(await f.t.run((ctx) => ctx.db.get("captureStreams", view.id))).toMatchObject({
+    state: "active",
+    version: view.version,
+  });
+});

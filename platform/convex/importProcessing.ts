@@ -20,6 +20,7 @@ import { deny, requireMembership } from "./lib/organizationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { getFile } from "./lib/importCore";
 import { PROCESSOR_VERSION, reprocessTask } from "./lib/importValues";
+import { captureService } from "./lib/captureValues";
 import schema from "./schema";
 import { requestProjection, recordEvidence } from "./documentProjection";
 import { documentEvent } from "./lib/webhookOutbox";
@@ -57,6 +58,8 @@ export const load = internalMutation({
       company: schema.doc("companies"),
       evaluatedAt: v.string(),
       processorVersion: v.string(),
+      // The service of the capture that brought the original, or null for an imported file.
+      captureService: v.union(captureService, v.null()),
     }),
   ),
   handler: async (ctx, args) => {
@@ -75,11 +78,15 @@ export const load = internalMutation({
     )
       return deny("NOT_FOUND");
     const company = (await ctx.db.get("companies", op.companyId))!;
+    const stream = artifact.captureStreamId
+      ? await ctx.db.get("captureStreams", artifact.captureStreamId)
+      : null;
     return {
       artifact,
       company,
       evaluatedAt: new Date(op.createdAt).toISOString(),
       processorVersion: request.processorVersion,
+      captureService: stream?.service ?? null,
     };
   },
 });

@@ -143,7 +143,11 @@ numérico; sem os dois, a ativação recusa com `CAPTURE_COMPANY_UNSUPPORTED`.
 Os envelopes `procCTe`, `procCTeOS` e `procEventoCTe` passam pela importação
 da #560 com a mesma conferência de parte: um CT-e em que a empresa só aparece
 em `autXML` fica recusado, porque a distribuição também atende terceiros
-autorizados.
+autorizados. Como a rodada admite os envelopes juntos, o cancelamento do
+emitente pode chegar à importação antes do CT-e que cancela: ele espera o CT-e
+por alguns minutos, sem gastar tentativa, e depois passa pela mesma
+conferência. Uma NF-e dentro de um envelope do CT-e fica recusada com
+`XML_NAMESPACE_UNSUPPORTED`, com o original guardado.
 
 ## Coordenação e recuperação
 

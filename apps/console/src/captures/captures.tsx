@@ -386,7 +386,7 @@ function Capture({
           ...(transferToken !== undefined ? { transferToken } : {}),
         });
       else if (stream && action === "release")
-        setToken((await release({ ...scope, ...service, expectedVersion: stream.version })).token);
+        setToken((await release({ ...scope, expectedVersion: stream.version })).token);
       else if (stream && action !== "release")
         await control({ ...scope, ...service, action, expectedVersion: stream.version });
       return null;

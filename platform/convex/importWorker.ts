@@ -22,6 +22,7 @@ import { internal } from "./_generated/api";
 import { claimFields, outcome } from "./lib/operationValues";
 import { originalSourceOf, readOriginal } from "./lib/documentOriginalRead";
 import { declaredOf, scannedTpAmb } from "./lib/documentValues";
+import type { CaptureService } from "./lib/captureValues";
 
 export const execute = internalAction({
   args: { ...claimFields, request: v.string() },
@@ -74,13 +75,17 @@ export const execute = internalAction({
     // Summaries omit the recipient; carrier/autXML may also be absent from the public projection.
     const matches =
       input.artifact.source === "distribution-xml" || parties.includes(input.company.cnpj);
+    // The CT-e distribution (#542) answers for the CT-e actors: an NF-e inside one of its envelopes
+    // is outside the service, and never takes the distribution's waiver above. The original stays.
     let code = !doc
       ? processed.checks.parsing.code
-      : !matches
-        ? "COMPANY_MISMATCH"
-        : processed.checks.identity.status !== "passed"
-          ? "IDENTITY_INVALID"
-          : "IMPORTED";
+      : input.captureService === "cte-distribution"
+        ? "XML_NAMESPACE_UNSUPPORTED"
+        : !matches
+          ? "COMPANY_MISMATCH"
+          : processed.checks.identity.status !== "passed"
+            ? "IDENTITY_INVALID"
+            : "IMPORTED";
     const accepted = code === "IMPORTED";
     const products = accepted && doc?.kind === "invoice" ? doc.products : [];
     const itemData = products.map((product) => JSON.stringify(product));
@@ -174,6 +179,8 @@ export const execute = internalAction({
   },
 });
 
+/** How long a captured CT-e event waits for its CT-e from the same round (#542). */
+const CTE_EVENT_WAIT_MS = 2 * 60_000;
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 /**
  * Identifies the public result of a version, to tell whether a reprocessing changed it (#943):
@@ -198,6 +205,8 @@ async function importCte(
     artifact: Doc<"documentArtifacts">;
     company: Doc<"companies">;
     processorVersion: string;
+    evaluatedAt: string;
+    captureService: CaptureService | null;
   },
   bytes: Uint8Array,
   processed: ProcessedCte,
@@ -220,6 +229,21 @@ async function importCte(
       ...claim,
       fiscalKey: doc.key,
     });
+  // The CT-e capture (#542) admits a round's envelopes together: the issuer's cancellation may run
+  // before the CT-e it cancels is published. It waits for it (a wait spends no attempt and is no
+  // failure) until a bound from the operation's creation, then is judged as above.
+  const waitUntil = Date.parse(input.evaluatedAt) + CTE_EVENT_WAIT_MS;
+  if (
+    doc?.kind === "event" &&
+    !matches &&
+    input.captureService === "cte-distribution" &&
+    Date.now() < waitUntil
+  )
+    return {
+      kind: "wait" as const,
+      code: "DOCUMENT_PENDING",
+      notBefore: Math.min(waitUntil, Date.now() + 15_000),
+    };
   const code = !doc
     ? processed.checks.parsing.code
     : !matches
