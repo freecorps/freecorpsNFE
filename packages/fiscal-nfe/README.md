@@ -445,7 +445,8 @@ archives diferentes dos hashes revisados. Os bytes originais permanecem
 intactos; o catálogo runtime converte somente encoding para UTF-8. Dois
 entrypoints (`nfeProc` e `evento`) são wrappers locais dos tipos oficiais;
 o schema de assinatura ausente no ZIP de distribuição vem do PL 010i. Do
-PL 010i, o script copia para `nfe-4.00-010i` só a pasta `NFe/`; do PL 010g,
+PL 010i, o script copia para `nfe-4.00-010i` a pasta `NFe/`, o
+`Evento/e112110_v1.00.xsd` e o `tiposBasico_v1.03.xsd` que ele inclui; do PL 010g,
 para `nfe-4.00-010g`, só o `e110300_v1.00.xsd` e o `tiposBasico_v1.03.xsd` que
 ele inclui.
 O envelope de eventos vem da pasta `Evento/` do PL 010d_v1.03, e o arquivo
