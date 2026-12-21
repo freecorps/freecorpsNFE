@@ -233,14 +233,27 @@ it("a página de emissões NF-e lê só o que a tabela mostra", async () => {
     }
   });
   const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
-  const page = await f.owner.run(async (ctx) => {
-    const rows = (await listConsoleNfeIssuances(ctx, { ...mine, cursor: null, limit: ROWS })).page;
-    return { rows, metrics: await measured(ctx) };
+  const read = (state?: "processing") =>
+    f.owner.run(async (ctx) => {
+      const args = { ...mine, cursor: null, limit: ROWS, ...(state ? { state } : {}) };
+      const rows = (await listConsoleNfeIssuances(ctx, args)).page;
+      return { rows, metrics: await measured(ctx) };
+    });
+  // The newest page and the page of the state's own index (#987).
+  const newest = await read();
+  const processing = await read("processing");
+  for (const page of [newest, processing]) {
+    expect(page.rows).toHaveLength(ROWS);
+    expect(page.rows.every((row) => row.operationState !== null)).toBe(true);
+  }
+  report("issuance-list-nfe", {
+    rows: ROWS,
+    newest: newest.metrics,
+    processing: processing.metrics,
   });
-  expect(page.rows).toHaveLength(ROWS);
-  expect(page.rows.every((row) => row.operationState !== null)).toBe(true);
-  report("issuance-list-nfe", { rows: ROWS, ...page.metrics });
-  expect(page.metrics.documentsRead).toBeLessThanOrEqual(LIMITS.nfeDocumentsRead);
-  expect(page.metrics.bytesRead).toBeLessThanOrEqual(LIMITS.nfeBytesRead);
-  expect(page.metrics.databaseQueries).toBeLessThanOrEqual(LIMITS.nfeDatabaseQueries);
+  for (const { metrics } of [newest, processing]) {
+    expect(metrics.documentsRead).toBeLessThanOrEqual(LIMITS.nfeDocumentsRead);
+    expect(metrics.bytesRead).toBeLessThanOrEqual(LIMITS.nfeBytesRead);
+    expect(metrics.databaseQueries).toBeLessThanOrEqual(LIMITS.nfeDatabaseQueries);
+  }
 });

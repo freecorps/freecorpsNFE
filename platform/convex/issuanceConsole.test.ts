@@ -296,6 +296,15 @@ describe("emissão pelo console", () => {
     // The console of before this row reads the rejection code the same way.
     const shown = rows.find((row) => row.id === rejected)!;
     expect(shown.rejections[0]?.code).toBe("SIM100");
+    // Filtered by state, the page reads that state's index and returns the same rows.
+    for (const state of ["processing", "authorized", "rejected"] as const) {
+      const filtered = await f.owner.query(api.issuanceConsole.list, {
+        ...f.where,
+        paginationOpts: { numItems: 10, cursor: null },
+        state,
+      });
+      expect(filtered.page).toEqual(rows.filter((row) => row.state === state));
+    }
   });
 });
 

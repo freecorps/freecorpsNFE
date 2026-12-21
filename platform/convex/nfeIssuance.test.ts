@@ -411,6 +411,16 @@ describe("painel", () => {
     const shown = new Map(rows.map((row) => [row.id, row.rejections[0]?.code ?? null]));
     expect(shown.get(rejected)).toBe("SIM100");
     expect(shown.get(voided)).toBe("SIM100");
+    // Filtered by state, the page reads that state's index and returns the same rows.
+    for (const state of ["processing", "rejected", "voided"] as const) {
+      const filtered = await f.owner.query(api.nfeIssuanceConsole.list, {
+        ...mine,
+        cursor: null,
+        limit: 20,
+        state,
+      });
+      expect(filtered.page).toEqual(rows.filter((row) => row.state === state));
+    }
   });
 
   it("perfil e número inicial só por owner ou admin, e o número trava na primeira reserva", async () => {
