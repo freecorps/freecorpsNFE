@@ -28,7 +28,7 @@ pacotes fixados continuam com o SHA-256 do manifesto.
 | `nfe-4.00-010i`            | PL 010i v1.02, pasta `NFe/` e dois XSDs de `Evento/`, NT 2025.002 v1.60 e NT 2026.011 (07/12/2026) | `NFe` e `nfeProc` 4.00; detalhe do evento 112110     |
 | `nfe-4.00-010g`            | PL 010g v1.03, dois XSDs da pasta `Evento/` (26/10/2026)                                           | Detalhe do evento 110300                             |
 | `events-1.00-alphanumeric` | PL 010d_v1.03, pasta `Evento/`, CNPJ alfanumérico (10/07/2026)                                     | Envelope `evento`/`procEventoNFe` 1.00               |
-| `rtc-events-1.40`          | Eventos da NT 2025.002 v1.40, RTC (27/07/2026)                                                     | Detalhe dos eventos 112120 a 112150                  |
+| `rtc-events-1.40`          | Eventos da NT 2025.002 v1.40, RTC (27/07/2026)                                                     | Detalhe do 112110 do emitente e de 112120 a 112150   |
 | `cancellation-1.01`        | Evento Cancelamento (21/12/2018)                                                                   | Detalhe do 110111                                    |
 | `correction-1.01`          | Evento CC-e v1.01 (30/05/2014)                                                                     | Detalhe do 110110                                    |
 | `manifestation-1.01`       | Evento Manifestação do Destinatário v1.01 (30/05/2014)                                             | Detalhe de 210200, 210210, 210220 e 210240           |

@@ -5,7 +5,7 @@ import {
   validCpf,
   type CheckResult,
 } from "@freecorps/fiscal-core";
-import { child, required, text, value } from "./xml.js";
+import { child, children, required, text } from "./xml.js";
 import type { ParsedNfe, Party } from "./types.js";
 import { RECIPIENT_EVENT_SCHEMAS } from "./parser.js";
 
@@ -96,9 +96,15 @@ export function validateIdentity(root: Element, parsed: ParsedNfe): CheckResult 
     } else if (doc.kind === "event") {
       if (!validParty(doc.author)) return invalid("NFE_PARTICIPANT_INVALID");
       const event = child(root, "evento", true) ?? root;
+      // Leitura tolerante: tpAutor ausente ou malformado não muda o desfecho de
+      // identidade de antes da #958; o XSD do detalhe é quem o diagnostica.
+      const only = (node: Element | undefined, local: string) => {
+        const found = node ? children(node, local) : [];
+        return found.length === 1 ? found[0] : undefined;
+      };
       const byRecipient =
         RECIPIENT_MAY_AUTHOR.has(doc.type) &&
-        value(required(required(event, "infEvento"), "detEvento"), "tpAutor", true) === "2";
+        only(only(only(event, "infEvento"), "detEvento"), "tpAutor")?.textContent === "2";
       if (
         !byRecipient &&
         authorMustBeIssuer(doc.type, doc.receipt?.status ?? null) &&

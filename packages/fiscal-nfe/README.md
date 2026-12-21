@@ -103,7 +103,9 @@ não é usada como data de emissão da nota. Erros de componentes retornam
 emitente registra (110111, 110110, 112110 a 112150 e 110300), sem retorno ou
 registrado, e o `resEvento` desses tipos precisam ter como autor o emitente
 da chave; outro CNPJ ou CPF retorna `NFE_EVENT_AUTHOR_NOT_ISSUER`
-(`docs/plataforma/NFE-SCHEMAS.md`). A normalização continua em `nfe-normalizer/1`;
+(`docs/plataforma/NFE-SCHEMAS.md`). A exceção é o 112110 com `tpAutor` 2, que
+o destinatário registra desde a NT 2026.011, e o `resEvento` 112110, que não
+diz quem é o autor. A normalização continua em `nfe-normalizer/1`;
 resultados históricos do parser anterior conservam sua versão e precisam
 ser reprocessados a partir do XML para receber as novas verificações.
 

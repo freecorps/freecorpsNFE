@@ -103,6 +103,15 @@ describe("112110 registered by the recipient", () => {
     expect(process(Buffer.from(recipient)).checks.xsd.code).toBe("XSD_INVALID");
   });
 
+  it("leaves a malformed tpAutor to the XSD, as before the recipient was accepted", () => {
+    const xml = fixture("event-112110")
+      .toString()
+      .replace(/<tpAutor>[^<]*<\/tpAutor>/, "<tpAutor/>");
+    const result = process(Buffer.from(xml));
+    expect(result.checks.xsd.code).toBe("XSD_INVALID");
+    expect(result.checks.identity.code).toBe("NFE_IDENTITY_VALID");
+  });
+
   it("accepts the summary of a 112110 by another CNPJ, which does not say tpAutor", () => {
     const summary = event("event-summary-112110-other-author");
     expect(summary.checks.identity.code).toBe("NFE_IDENTITY_VALID");
