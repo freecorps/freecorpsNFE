@@ -121,6 +121,18 @@ describe("112110 registered by the recipient", () => {
     expect(result.checks.identity).toEqual(notIssuer);
   });
 
+  it.each(["<![CDATA[2]]>", "2<!-- nota -->"])(
+    "reads the recipient's tpAutor %s as the XSD does",
+    (content) => {
+      const xml = fixture("event-112110-recipient")
+        .toString()
+        .replace(/<tpAutor>[^<]*<\/tpAutor>/, `<tpAutor>${content}</tpAutor>`);
+      const result = process(Buffer.from(xml));
+      expect(result.checks.xsd.code).toBe("XSD_VALID");
+      expect(result.checks.identity.code).toBe("NFE_IDENTITY_VALID");
+    },
+  );
+
   it("accepts the summary of a 112110 by another CNPJ, which does not say tpAutor", () => {
     const summary = event("event-summary-112110-other-author");
     expect(summary.checks.identity.code).toBe("NFE_IDENTITY_VALID");

@@ -102,9 +102,10 @@ export function validateIdentity(root: Element, parsed: ParsedNfe): CheckResult 
         const found = node ? children(node, local) : [];
         return found.length === 1 ? found[0] : undefined;
       };
-      // Só conteúdo simples: textContent juntaria o texto de elementos filhos.
+      // Mesmo critério de value(): elemento filho invalida (textContent juntaria
+      // o texto dele); CDATA e comentário valem, como no XSD.
       const simpleText = (node: Element | undefined) =>
-        node && Array.from(node.childNodes).every((n) => n.nodeType === 3)
+        node && Array.from(node.childNodes).every((n) => n.nodeType !== 1)
           ? node.textContent
           : null;
       const byRecipient =
