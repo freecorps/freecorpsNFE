@@ -77,7 +77,7 @@ opened, finding answered, merged, blocked) before moving on.
    order. With several agents on the machine, have them set `VITEST_MAX_WORKERS=2`.
 
 3. **Review the diff as the review scale says.** The scale in
-   [full-stop step 4](../full-stop/SKILL.md#régua-de-revisão) decides: no reviewer for a docs-only diff or one of
+   [orchestrate](../orchestrate/SKILL.md#régua-de-revisão) decides: no reviewer for a docs-only diff or one of
    about 50 lines that touches no fiscal, access, `platform/convex/` or Worker code and nothing the user sees;
    otherwise [sol-loop](../sol-loop/SKILL.md), up to three rounds, or five for fiscal, access, idempotency,
    concurrency or production Convex or Worker changes. Give the reviewer the diff (`git diff origin/main...HEAD`), the acceptance
