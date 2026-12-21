@@ -102,7 +102,12 @@ type Row = FunctionReturnType<typeof api.issuanceConsole.list>["page"][number];
 
 /** Tone of the `StatusBadge`; the label always says the state, the color only reinforces it. */
 type StatusTone = "success" | "warning" | "danger" | "neutral";
-export function issuanceStatus(view: Pick<View, "state" | "operationState" | "cancellation">): {
+/** What the label reads: the detail's view or a list row, whose operation state is null once final. */
+type StatusFacts = Pick<View, "state"> & {
+  operationState: string | null;
+  cancellation: Pick<NonNullable<View["cancellation"]>, "state"> | null;
+};
+export function issuanceStatus(view: StatusFacts): {
   label: string;
   tone: StatusTone;
   note: string;
@@ -741,7 +746,7 @@ const integrationNote = (origin: Row["origin"]) =>
   origin.kind === "integration" ? originLabel(origin) : null;
 function rejectionCode(row: Row) {
   if (row.state !== "rejected") return null;
-  return row.rejections[0]?.code ?? (row.code ? codeLabel(row.code) : null);
+  return row.rejectionCode ?? (row.code ? codeLabel(row.code) : null);
 }
 
 function IssuanceList({

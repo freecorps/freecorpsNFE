@@ -43,6 +43,7 @@ import {
   cancelTask,
   issueTask,
   type IssuanceInput,
+  type IssuanceListView,
   type IssuanceView,
   type TransportMode,
 } from "./issuanceValues";
@@ -1050,6 +1051,38 @@ export async function issuanceView(
     version: issuance.version,
     createdAt: issuance.createdAt,
     updatedAt: issuance.updatedAt,
+  };
+}
+
+/** The console list's row (`issuanceListView`): the fields of `issuanceView` its table shows. */
+export async function issuanceListRow(
+  ctx: QueryCtx,
+  issuance: Doc<"issuances">,
+): Promise<IssuanceListView> {
+  const snapshot = JSON.parse(issuance.snapshot) as IssuanceSnapshot;
+  const op =
+    issuance.state === "processing" ? await ctx.db.get("operations", issuance.operationId) : null;
+  const cancellation =
+    issuance.state === "authorized" && issuance.cancellationId
+      ? await ctx.db.get("issuanceCancellations", issuance.cancellationId)
+      : null;
+  return {
+    id: issuance._id,
+    state: issuance.state,
+    operationState: issuance.state === "processing" ? (op?.state ?? "failed") : null,
+    cancellation: cancellation ? { state: cancellation.state } : null,
+    transport: issuance.transport,
+    target: issuance.target,
+    series: issuance.series,
+    number: issuance.number,
+    issueDate: snapshot.issueDate,
+    competence: snapshot.competence,
+    market: snapshot.market,
+    amount: snapshot.amount,
+    nfseNumber: issuance.nfseNumber ?? null,
+    code: issuance.code ?? null,
+    rejectionCode: issuance.state === "rejected" ? (issuance.rejections?.[0]?.code ?? null) : null,
+    takerName: snapshot.taker.name,
   };
 }
 

@@ -338,6 +338,43 @@ describe("painel", () => {
     ).not.toBe("OK");
   });
 
+  it("cada linha da lista diz o que o detalhe diz da emissão", async () => {
+    const f = await nfeFixture();
+    const queued = await nfeRequest(f, "linha-fila");
+    const authorized = await settle(f, (await nfeRequest(f, "linha-autorizada")).issuance.id);
+    const rejected = await settle(
+      f,
+      (await nfeRequest(f, "linha-rejeitada", marker("rejeicao"))).issuance.id,
+    );
+    const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
+    const rows = (
+      await f.owner.query(api.nfeIssuanceConsole.list, { ...mine, cursor: null, limit: 20 })
+    ).page;
+    expect(rows.map((row) => row.id).sort()).toEqual(
+      [queued.issuance.id, authorized.id, rejected.id].sort(),
+    );
+    for (const row of rows) {
+      const view = await f.owner.query(api.nfeIssuanceConsole.detail, {
+        ...mine,
+        issuanceId: row.id,
+      });
+      // The operation only while the label reads it.
+      expect(row).toEqual({
+        id: view.id,
+        state: view.state,
+        operationState: view.state === "processing" ? view.operationState : null,
+        series: view.series,
+        number: view.number,
+        issuedAt: view.issuedAt,
+        recipient: view.recipient,
+        invoiceAmount: view.invoiceAmount,
+        rejectionCode: view.rejections[0]?.code ?? null,
+      });
+    }
+    expect(rows.find((row) => row.id === queued.issuance.id)?.operationState).toBe("queued");
+    expect(rows.find((row) => row.id === rejected.id)?.rejectionCode).toBe("SIM100");
+  });
+
   it("perfil e número inicial só por owner ou admin, e o número trava na primeira reserva", async () => {
     const f = await nfeFixture(platformTest(), { profile: false });
     const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };

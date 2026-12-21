@@ -109,7 +109,7 @@ export const wrappers = {
   "lib/nfeIssuanceCore": ["nfeIssuanceAccess"],
   "lib/importCore": ["importAccess", "getFile"],
   documents: ["getDocument", "documentItems", "documentVersions"],
-  nfeIssuance: ["getNfeIssuance", "listNfeIssuancePage"],
+  nfeIssuance: ["getNfeIssuance", "listNfeIssuancePage", "nfeIssuanceRows"],
   imports: ["importDetailPlan"],
   importHistory: ["historyPlan"],
 };

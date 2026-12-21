@@ -219,6 +219,63 @@ describe("emissão pelo console", () => {
     expect(cancelled.events.map((e) => e.kind)).toContain("cancelled");
     expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(1);
   });
+
+  it("cada linha da lista diz o que o detalhe diz da emissão", async () => {
+    const f = await fixture();
+    const queued = await request(f.owner, f.where, "linha-fila");
+    const authorized = await request(f.owner, f.where, "linha-autorizada");
+    await drive(f.t, authorized.issuanceId);
+    const cancelling = await request(f.owner, f.where, "linha-cancelando");
+    await drive(f.t, cancelling.issuanceId);
+    await f.owner.mutation(api.issuanceConsole.cancel, {
+      ...f.where,
+      idempotencyKey: "linha-cancelamento",
+      issuanceId: cancelling.issuanceId,
+      reasonCode: "1",
+      reason: "Serviço emitido em duplicidade",
+    });
+    const rejected = await request(
+      f.owner,
+      f.where,
+      "linha-rejeitada",
+      domestic({ description: "Teste sintético [simular:rejeicao]" }),
+    );
+    await drive(f.t, rejected.issuanceId);
+    const rows = (await list(f.owner, f.where)).page;
+    expect(rows).toHaveLength(4);
+    for (const row of rows) {
+      const { issuance, snapshot } = await detail(f.owner, f.where, row.id);
+      // The operation and the cancellation only where the label reads them.
+      expect(row).toEqual({
+        id: issuance.id,
+        state: issuance.state,
+        operationState: issuance.state === "processing" ? issuance.operationState : null,
+        cancellation:
+          issuance.state === "authorized" && issuance.cancellation
+            ? { state: issuance.cancellation.state }
+            : null,
+        transport: issuance.transport,
+        target: issuance.target,
+        series: issuance.series,
+        number: issuance.number,
+        issueDate: issuance.issueDate,
+        competence: issuance.competence,
+        market: issuance.market,
+        amount: issuance.amount,
+        nfseNumber: issuance.nfseNumber,
+        code: issuance.code,
+        rejectionCode:
+          issuance.state === "rejected" ? (issuance.rejections[0]?.code ?? null) : null,
+        takerName: snapshot.taker.name,
+        origin: { kind: "console", integration: null },
+      });
+    }
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    expect(byId.get(queued.issuanceId)).toMatchObject({ operationState: "queued" });
+    expect(byId.get(authorized.issuanceId)).toMatchObject({ state: "authorized" });
+    expect(byId.get(cancelling.issuanceId)?.cancellation).toEqual({ state: "processing" });
+    expect(byId.get(rejected.issuanceId)?.rejectionCode).toEqual(expect.any(String));
+  });
 });
 
 describe("permissões e isolamento", () => {

@@ -56,7 +56,8 @@ type Tone = "success" | "warning" | "danger" | "neutral";
  * persisted; while the operation runs, the label says what is pending, never success.
  */
 export function nfeIssuanceStatus(
-  view: Pick<View, "state" | "operationState"> & Partial<Pick<View, "transport">>,
+  // A list row's operation state is null once the issuance's state is final.
+  view: Pick<View, "state"> & { operationState: string | null } & Partial<Pick<View, "transport">>,
 ): {
   label: string;
   tone: Tone;
@@ -150,7 +151,7 @@ export function nfeIssuanceStatus(
       };
   }
 }
-function StatusLabel({ view }: { view: Pick<View, "state" | "operationState"> }) {
+function StatusLabel({ view }: { view: Parameters<typeof nfeIssuanceStatus>[0] }) {
   const status = nfeIssuanceStatus(view);
   return <StatusBadge tone={status.tone}>{status.label}</StatusBadge>;
 }
@@ -424,8 +425,8 @@ function NfeIssuanceList({
       cell: (row) => (
         <>
           <StatusLabel view={row} />
-          {row.rejections[0]?.code ? (
-            <span className="fiscal-note ui-mono">{row.rejections[0].code}</span>
+          {row.rejectionCode ? (
+            <span className="fiscal-note ui-mono">{row.rejectionCode}</span>
           ) : null}
         </>
       ),

@@ -21,6 +21,7 @@ import {
   nfeIssueTask,
   nfeVoidTask,
   type NfeIssuanceInput,
+  type NfeIssuanceListView,
   type NfeIssuanceView,
   type NfeTransport,
 } from "./nfeIssuanceValues";
@@ -421,6 +422,26 @@ export async function cancellationOriginals(ctx: QueryCtx, issuance: Doc<"nfeIss
       found.push({ cancellation: row, original });
   }
   return { cancellations, found };
+}
+
+/** The console list's row (`nfeIssuanceListView`): the fields of `nfeIssuanceView` its table shows. */
+export async function nfeIssuanceListRow(
+  ctx: QueryCtx,
+  issuance: Doc<"nfeIssuances">,
+): Promise<NfeIssuanceListView> {
+  const op =
+    issuance.state === "processing" ? await ctx.db.get("operations", issuance.operationId) : null;
+  return {
+    id: issuance._id,
+    state: issuance.state,
+    operationState: issuance.state === "processing" ? (op?.state ?? "failed") : null,
+    series: issuance.series,
+    number: issuance.number,
+    issuedAt: issuance.summary.issuedAt,
+    recipient: { cnpj: issuance.summary.recipientCnpj, name: issuance.summary.recipientName },
+    invoiceAmount: issuance.summary.invoiceAmount,
+    rejectionCode: issuance.rejections?.[0]?.code ?? null,
+  };
 }
 
 export async function nfeIssuanceView(

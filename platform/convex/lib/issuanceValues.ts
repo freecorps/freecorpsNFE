@@ -262,3 +262,30 @@ export const issuanceView = v.object({
   updatedAt: v.number(),
 });
 export type IssuanceView = Infer<typeof issuanceView>;
+/**
+ * A row of the console's list: what its table shows. It reads no artifact, and the operation and
+ * the cancellation only where the state label depends on them; the detail and the REST keep the
+ * whole `issuanceView`.
+ */
+export const issuanceListView = v.object({
+  id: v.id("issuances"),
+  state: issuanceState,
+  /** Only while `processing`: a final state is its own label. */
+  operationState: v.union(v.string(), v.null()),
+  /** Of the last cancellation, only for an authorized issuance. */
+  cancellation: v.union(v.object({ state: cancellationState }), v.null()),
+  transport: transportMode,
+  target: v.string(),
+  series: v.string(),
+  number: v.number(),
+  issueDate: v.string(),
+  competence: v.string(),
+  market: v.union(v.literal("domestic"), v.literal("export")),
+  amount: v.object({ currency: v.string(), value: v.string() }),
+  nfseNumber: v.union(v.string(), v.null()),
+  code: v.union(v.string(), v.null()),
+  /** The first code returned by the tax authority, only for a rejected issuance. */
+  rejectionCode: v.union(v.string(), v.null()),
+  takerName: v.string(),
+});
+export type IssuanceListView = Infer<typeof issuanceListView>;

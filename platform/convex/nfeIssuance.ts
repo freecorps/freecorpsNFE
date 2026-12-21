@@ -205,14 +205,30 @@ export async function requestNfeIssuance(
   return { reused: false, issuance: await nfeIssuanceView(ctx, issuance) };
 }
 
-/**
- * Page of the project's NF-e issuances (REST), newest first. The cursor is bound to the scope
- * and the filter; with a state, the page reads that state's own index.
- */
+type PageArgs = { cursor: string | null; limit: number; state?: NfeIssuanceState };
+
+/** Page of the project's NF-e issuances (REST), newest first, each with its whole view. */
 export async function listNfeIssuancePage(
   ctx: QueryCtx,
   scope: CompanyIssuanceScope,
-  args: { cursor: string | null; limit: number; state?: NfeIssuanceState },
+  args: PageArgs,
+  keyHash?: string,
+) {
+  const { rows, nextCursor } = await nfeIssuanceRows(ctx, scope, args, keyHash);
+  const page: NfeIssuanceView[] = [];
+  for (const row of rows) page.push(await nfeIssuanceView(ctx, row));
+  return { page, nextCursor };
+}
+
+/**
+ * The rows of a page of NF-e issuances, newest first, for the REST view or the console's list
+ * row. The cursor is bound to the scope and the filter; with a state, the page reads that state's
+ * own index.
+ */
+export async function nfeIssuanceRows(
+  ctx: QueryCtx,
+  scope: CompanyIssuanceScope,
+  args: PageArgs,
   keyHash?: string,
 ) {
   await nfeIssuanceAccess(ctx, scope, "read", keyHash);
@@ -235,7 +251,7 @@ export async function listNfeIssuancePage(
   const issuances = ctx.db.query("nfeIssuances");
   // A key lists its project's issuances; the console (no project), every project's of the company.
   // With a state, an index with it: a page reads only rows in that state. The console's has no
-  // `organizationId`; the loop below keeps the organization, a company never changes it.
+  // `organizationId`; the filter below keeps the organization, a company never changes it.
   const query = projectId
     ? state
       ? issuances.withIndex("by_projectId_and_companyId_and_environment_and_state", (q) =>
@@ -267,10 +283,10 @@ export async function listNfeIssuancePage(
   const batch = await query
     .order("desc")
     .paginate({ cursor, numItems: args.limit, maximumRowsRead: 100 });
-  const page: NfeIssuanceView[] = [];
-  for (const row of batch.page)
-    if (row.organizationId === scope.organizationId) page.push(await nfeIssuanceView(ctx, row));
-  return { page, nextCursor: nextBoundCursor(binding, batch) };
+  return {
+    rows: batch.page.filter((row) => row.organizationId === scope.organizationId),
+    nextCursor: nextBoundCursor(binding, batch),
+  };
 }
 
 /** One issuance of the scope; without a project (console), any project's of the company. */

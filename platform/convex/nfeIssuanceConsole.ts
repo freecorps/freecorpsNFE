@@ -1,11 +1,17 @@
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import type { Id } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { companyAudit, requireCompany } from "./lib/companyAccess";
 import { nfeVoidingView } from "./lib/nfeEventCore";
-import { canonicalSeries, nfeProfileOf, normalizeNfeProfile } from "./lib/nfeIssuanceCore";
+import {
+  canonicalSeries,
+  nfeIssuanceListRow,
+  nfeProfileOf,
+  normalizeNfeProfile,
+} from "./lib/nfeIssuanceCore";
 import {
   MAX_NFE_NUMBER,
+  nfeIssuanceListView,
   nfeIssuanceState,
   nfeIssuanceView,
   nfeProfileFields,
@@ -16,7 +22,7 @@ import {
 import { deny, requireMembership } from "./lib/organizationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { requestNfeCancellation, requestNfeVoiding } from "./nfeEvents";
-import { getNfeIssuance, listNfeIssuancePage } from "./nfeIssuance";
+import { getNfeIssuance, nfeIssuanceRows } from "./nfeIssuance";
 
 /**
  * Console of the NF-e 55 issuance (ADR 0016, slice 3): the company's NF-e profile, its sandbox
@@ -184,22 +190,34 @@ export const setStart = mutation({
   },
 });
 
+const listArgs = v.object({
+  ...scope,
+  cursor: v.union(v.string(), v.null()),
+  limit: v.number(),
+  state: v.optional(nfeIssuanceState),
+});
 /** Issuances of the company in the sandbox, every project's, newest first. */
 export const list = query({
-  args: {
-    ...scope,
-    cursor: v.union(v.string(), v.null()),
-    limit: v.number(),
-    state: v.optional(nfeIssuanceState),
-  },
-  returns: v.object({ page: v.array(nfeIssuanceView), nextCursor: v.union(v.string(), v.null()) }),
-  handler: (ctx, { organizationId, companyId, cursor, limit, state }) =>
-    listNfeIssuancePage(
-      ctx,
-      { organizationId, companyId, environment: "sandbox" },
-      { cursor, limit, ...(state ? { state } : {}) },
-    ),
+  args: listArgs.fields,
+  returns: v.object({
+    page: v.array(nfeIssuanceListView),
+    nextCursor: v.union(v.string(), v.null()),
+  }),
+  handler: (ctx, args) => listConsoleNfeIssuances(ctx, args),
 });
+
+/** The page of `list`; exported for its read benchmark (`issuanceLists.benchmark.test.ts`). */
+export async function listConsoleNfeIssuances(
+  ctx: QueryCtx,
+  { organizationId, companyId, cursor, limit, state }: Infer<typeof listArgs>,
+) {
+  const { rows, nextCursor } = await nfeIssuanceRows(
+    ctx,
+    { organizationId, companyId, environment: "sandbox" },
+    { cursor, limit, ...(state ? { state } : {}) },
+  );
+  return { page: await Promise.all(rows.map((row) => nfeIssuanceListRow(ctx, row))), nextCursor };
+}
 
 export const detail = query({
   args: { ...scope, issuanceId: v.string() },
