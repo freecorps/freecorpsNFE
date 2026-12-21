@@ -566,4 +566,28 @@ describe("ambientes do seletor do console (ADR 0013)", () => {
     vi.stubEnv("FNFE_ISSUANCE_FISCAL", "disabled");
     expect(await offered(viewer)).toEqual(["sandbox", "production"]);
   });
+
+  it("uma liberação sem releasedBefore, das linhas antigas, não abre Produção", async () => {
+    const f = await released();
+    vi.stubEnv("FNFE_CAPTURE_FISCAL", "disabled");
+    vi.stubEnv("FNFE_ISSUANCE_FISCAL", "disabled");
+    const viewer = await person(f.t, f.ids.organizationId, "viewer");
+    const offered = () =>
+      viewer.query(api.deployment.environments, { organizationId: f.ids.organizationId });
+    // The shape of a row of the retired separate deployment (ADR 0004 §8): no `releasedBefore`.
+    const gateId = await f.t.run((ctx) =>
+      ctx.db.insert("issuanceGates", {
+        organizationId: f.ids.organizationId,
+        companyId: f.ids.companyId,
+        production: false,
+        actor: "operator:freecorps",
+        reason: "linha antiga",
+        version: 1,
+        updatedAt: 0,
+      }),
+    );
+    expect(await offered()).toEqual(["sandbox"]);
+    await f.t.run((ctx) => ctx.db.patch("issuanceGates", gateId, { releasedBefore: true }));
+    expect(await offered()).toEqual(["sandbox", "production"]);
+  });
 });

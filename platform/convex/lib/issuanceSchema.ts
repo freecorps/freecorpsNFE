@@ -86,6 +86,14 @@ export const issuanceTables = {
       "environment",
       "createdAt",
     ])
+    // The REST list filtered by state. `createdAt` would pass Convex's 64-character limit; the
+    // implicit `_creationTime` orders the same, since the row is inserted with `createdAt: now`.
+    .index("by_projectId_and_companyId_and_environment_and_state", [
+      "projectId",
+      "companyId",
+      "environment",
+      "state",
+    ])
     .index("by_organizationId_and_environment", ["organizationId", "environment"]),
   /**
    * Last DPS number handed out per company, environment and series. Never decreases once a
@@ -201,7 +209,10 @@ export const issuanceTables = {
     blocked: v.optional(v.boolean()),
   })
     .index("by_companyId", ["companyId"])
-    .index("by_organizationId", ["organizationId"]),
+    .index("by_organizationId", ["organizationId"])
+    // `deployment.environments`, as on `captureReleases`; an absent `releasedBefore` is never
+    // `true`, so it stays out of the range, as never released.
+    .index("by_organizationId_and_releasedBefore", ["organizationId", "releasedBefore"]),
   /**
    * Append-only history of the fiscal issuance release: the company's manager who released or
    * withdrew it in the console, with the accepted terms, or the Freecorps person who withdrew or

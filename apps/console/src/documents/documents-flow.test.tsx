@@ -362,3 +362,23 @@ describe("NF-e purpose and declared totals in the document data", () => {
     expect(screen.queryByText(/saldo/)).toBeNull();
   });
 });
+
+describe("uma página vazia do filtro de resumos que ainda tem próxima", () => {
+  it("oferece continuar a busca em vez de dizer que nada foi encontrado", () => {
+    state.search = { company: "company", completeness: "summary", to: "2026-10-10" };
+    state.queries["documents:list"] = { page: [], nextCursor: "mais-antigos", position: null };
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("Nenhum documento nesta página")).toBeTruthy();
+    expect(screen.queryByText("Nenhum documento encontrado")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Continuar a busca" }));
+    expect(state.args["documents:list"]).toEqual(
+      expect.objectContaining({ completeness: "summary", cursor: "mais-antigos" }),
+    );
+    // At the end of the summaries, an empty page is the plain "none found".
+    cleanup();
+    state.queries["documents:list"] = { page: [], nextCursor: null, position: null };
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("Nenhum documento encontrado")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continuar a busca" })).toBeNull();
+  });
+});

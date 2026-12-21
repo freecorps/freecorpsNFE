@@ -207,8 +207,7 @@ export async function requestNfeIssuance(
 
 /**
  * Page of the project's NF-e issuances (REST), newest first. The cursor is bound to the scope
- * and the filter; the state filter runs inside the bounded read, so a page may hold fewer items
- * than `limit` and still have a next cursor.
+ * and the filter; with a state, the page reads that state's own index.
  */
 export async function listNfeIssuancePage(
   ctx: QueryCtx,
@@ -226,33 +225,48 @@ export async function listNfeIssuancePage(
     scope.companyId,
     scope.environment,
     args.state ?? null,
+    // As in `listIssuancePage`: a state cursor from the chronological index answers
+    // `INVALID_CURSOR`.
+    ...(args.state ? ["state-index"] : []),
   ]);
   const cursor = decodeBoundCursor(args.cursor, binding);
   const state = args.state;
   const projectId = scope.projectId;
+  const issuances = ctx.db.query("nfeIssuances");
   // A key lists its project's issuances; the console (no project), every project's of the company.
-  const indexed = (
-    projectId
-      ? ctx.db
-          .query("nfeIssuances")
-          .withIndex("by_projectId_and_companyId_and_environment_and_createdAt", (q) =>
-            q
-              .eq("projectId", projectId)
-              .eq("companyId", scope.companyId)
-              .eq("environment", scope.environment),
-          )
-      : ctx.db
-          .query("nfeIssuances")
-          .withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
-            q
-              .eq("organizationId", scope.organizationId)
-              .eq("companyId", scope.companyId)
-              .eq("environment", scope.environment),
-          )
-  ).order("desc");
-  const batch = await (
-    state ? indexed.filter((q) => q.eq(q.field("state"), state)) : indexed
-  ).paginate({ cursor, numItems: args.limit, maximumRowsRead: 100 });
+  // With a state, an index with it: a page reads only rows in that state. The console's has no
+  // `organizationId`; the loop below keeps the organization, a company never changes it.
+  const query = projectId
+    ? state
+      ? issuances.withIndex("by_projectId_and_companyId_and_environment_and_state", (q) =>
+          q
+            .eq("projectId", projectId)
+            .eq("companyId", scope.companyId)
+            .eq("environment", scope.environment)
+            .eq("state", state),
+        )
+      : issuances.withIndex("by_projectId_and_companyId_and_environment_and_createdAt", (q) =>
+          q
+            .eq("projectId", projectId)
+            .eq("companyId", scope.companyId)
+            .eq("environment", scope.environment),
+        )
+    : state
+      ? issuances.withIndex("by_companyId_and_environment_and_state_and_createdAt", (q) =>
+          q
+            .eq("companyId", scope.companyId)
+            .eq("environment", scope.environment)
+            .eq("state", state),
+        )
+      : issuances.withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
+          q
+            .eq("organizationId", scope.organizationId)
+            .eq("companyId", scope.companyId)
+            .eq("environment", scope.environment),
+        );
+  const batch = await query
+    .order("desc")
+    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 100 });
   const page: NfeIssuanceView[] = [];
   for (const row of batch.page)
     if (row.organizationId === scope.organizationId) page.push(await nfeIssuanceView(ctx, row));

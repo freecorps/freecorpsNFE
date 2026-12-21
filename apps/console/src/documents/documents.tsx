@@ -636,7 +636,29 @@ function DocumentList({
         <SkeletonBlock label="Carregando documentos…" lines={4} />
       ) : (
         <div className="fiscal-stack">
-          {!result.page.length ? (
+          {!result.page.length && result.nextCursor ? (
+            // The summaries filter reads a bounded slice of the company's summaries and applies
+            // period, origin and status to it (`documents.list`): an empty slice says nothing of
+            // the older ones, so the list offers to keep reading instead of "none found".
+            <EmptyState
+              icon="search"
+              title="Nenhum documento nesta página"
+              description="Os resumos são lidos aos poucos, do mais recente ao mais antigo, e nenhum dos lidos nesta página atende aos filtros. Continue a busca para ler os mais antigos."
+              actions={
+                <Button
+                  variant="primary"
+                  onClick={() =>
+                    setCursor({
+                      current: result.nextCursor,
+                      previous: [...cursor.previous, cursor.current],
+                    })
+                  }
+                >
+                  Continuar a busca
+                </Button>
+              }
+            />
+          ) : !result.page.length ? (
             <EmptyState
               icon={hasFilters ? "search" : "document"}
               title={

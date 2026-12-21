@@ -418,6 +418,39 @@ describe("REST /v1/nfe-issuances", () => {
       ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     });
 
+  it("o filtro por estado acha a emissão atrás de mais de cem em outro estado", async () => {
+    const f = await nfeFixture();
+    const done = await settle(f, (await nfeRequest(f, "nfe-esparsa")).issuance.id);
+    // More than one bounded read (100 rows) of newer issuances in another state, written straight
+    // to the table: only the index reads them, the page never shows them.
+    await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(
+        "nfeIssuances",
+        done.id as Id<"nfeIssuances">,
+      ))!;
+      for (let index = 0; index < 120; index++)
+        await ctx.db.insert("nfeIssuances", {
+          ...row,
+          state: "processing",
+          createdAt: row.createdAt + 1 + index,
+        });
+    });
+    const rest = await call(f, `/v1/nfe-issuances?companyId=${f.scope.companyId}&state=authorized`);
+    const page = ((await rest.json()) as { data: { page: { id: string }[]; nextCursor: unknown } })
+      .data;
+    expect(page.page.map((row) => row.id)).toEqual([done.id]);
+    expect(page.nextCursor).toBeNull();
+    const consolePage = await f.owner.query(api.nfeIssuanceConsole.list, {
+      organizationId: f.where.organizationId,
+      companyId: f.where.companyId,
+      cursor: null,
+      limit: 20,
+      state: "authorized",
+    });
+    expect(consolePage.page.map((row) => row.id)).toEqual([done.id]);
+    expect(consolePage.nextCursor).toBeNull();
+  });
+
   it("aceita, lista, consulta e baixa os XML; reimportar o nfeProc converge ao mesmo documento", async () => {
     const f = await nfeFixture();
     const body = { companyId: f.scope.companyId, ...nfeInput() };

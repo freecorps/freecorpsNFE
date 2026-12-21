@@ -62,15 +62,17 @@ export const environments = query({
     // One row per company, read until the first released one: no cap may hide Produção.
     const released = await ctx.db
       .query("captureReleases")
-      .withIndex("by_organizationId", (q) => q.eq("organizationId", args.organizationId))
-      .filter((q) => q.eq(q.field("releasedBefore"), true))
+      .withIndex("by_organizationId_and_releasedBefore", (q) =>
+        q.eq("organizationId", args.organizationId).eq("releasedBefore", true),
+      )
       .first();
     const issued = released
       ? null
       : await ctx.db
           .query("issuanceGates")
-          .withIndex("by_organizationId", (q) => q.eq("organizationId", args.organizationId))
-          .filter((q) => q.eq(q.field("releasedBefore"), true))
+          .withIndex("by_organizationId_and_releasedBefore", (q) =>
+            q.eq("organizationId", args.organizationId).eq("releasedBefore", true),
+          )
           .first();
     const manager = membership.role === "owner" || membership.role === "admin";
     return released || issued || (manager && (fiscalCaptureEnabled() || fiscalIssuanceEnabled()))

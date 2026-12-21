@@ -239,3 +239,41 @@ it("the counted read keeps the list's access (#618)", async () => {
     more: false,
   });
 });
+
+it("the summaries filter by period finds a document past an empty first page", async () => {
+  const f = await fixture();
+  await f.command("activate");
+  const token = await claim(f);
+  await persist(
+    f,
+    token,
+    distributionXml({ envelopes: [{ nsu: 1, xml: corpus("summary-authorized") }] }),
+  );
+  await publishAll(f, token);
+  // More newer summaries outside the period than one page (20): the first page reads only them
+  // and comes back empty, with the cursor to the older ones.
+  const target = await f.t.run(async (ctx) => {
+    const doc = (await ctx.db.query("fiscalDocuments").first())!;
+    const { _id, _creationTime, ...fields } = doc;
+    void _creationTime;
+    for (let n = 0; n < 25; n++)
+      await ctx.db.insert("fiscalDocuments", { ...fields, createdAt: doc.createdAt + 1 + n });
+    return { id: _id as string, createdAt: doc.createdAt };
+  });
+  const list = (cursor: string | null) =>
+    viewer(f).then((who) =>
+      who.query(api.documents.list, {
+        ...companyScope(f),
+        completeness: "summary",
+        to: target.createdAt,
+        cursor,
+        limit: 20,
+      }),
+    );
+  const first = await list(null);
+  expect(first.page).toEqual([]);
+  expect(first.nextCursor).toBeTruthy();
+  const second = await list(first.nextCursor);
+  expect(second.page.map((row) => row.id)).toEqual([target.id]);
+  expect(second.nextCursor).toBeNull();
+});

@@ -276,8 +276,8 @@ cancelamento, um pedido em andamento ou já registrado também volta como
 `reused`.
 
 O DTO público ainda não leva `documentId`; a nota emitida se acha pela chave em
-`GET /v1/documents?key=`. A lista filtra por `state` dentro da leitura limitada, então
-uma página pode vir com menos itens e ainda ter cursor. O download confere
+`GET /v1/documents?key=`. A lista filtrada por `state` lê um índice com o
+estado, então uma página só lê emissões naquele estado. O download confere
 acesso, a emissão no escopo da chave e o artefato daquela emissão, e confere
 de novo depois de ler os bytes; outra emissão, empresa, projeto ou organização
 responde `404`.
