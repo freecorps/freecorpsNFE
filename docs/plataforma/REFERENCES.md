@@ -37,37 +37,17 @@ Municípios e NCM não têm colunas além de código, descrição e vigência, e
 hashes de conteúdo não mudaram. As demais tabelas guardam as colunas da fonte
 em `details`, com `kind` igual ao dataset. A importação recusa a tabela sem
 `details`, `details` de outro `kind`, `details` em municípios ou NCM e valor
-fora do domínio declarado abaixo. A planilha não declara o significado de cada
-indicador além do nome da coluna; a plataforma repete nomes e valores sem
-interpretá-los.
+fora do domínio declarado no schema (`packages/contracts/src/references.ts` e
+`platform/convex/lib/referenceDataset.ts`). A planilha não declara o
+significado de cada indicador além do nome da coluna; a plataforma repete nomes
+e valores sem interpretá-los, e as transcrições da lei e dos regulamentos ficam
+na fonte. No cCredPres, a alíquota de cada tributo é percentual quando a
+planilha dá um número e texto quando dá uma regra ou fórmula, nunca os dois; o
+início de vigência da linha é o primeiro dos dois tributos, e o fim só existe
+quando os dois terminaram. A importação confere essa regra.
 
-- **CFOP:** a nota explicativa (ou `null`) e os indicadores `indNFe`,
-  `indComunica`, `indTransp`, `indDevol`, `indRetor`, `indAnula`, `indRemes`,
-  `indComb` e `indExcIBSCBS` (0 ou 1; `indComb` também 2).
-- **CST do IBS e da CBS:** `ind_gIBSCBS`, `ind_gIBSCBSMono`, `ind_gRed`,
-  `ind_gDif`, `ind_gTransfCred`, `ind_gCredPresIBSZFM` (na planilha, `ind_
-  gCredPresIBSZFM`), `ind_gAjusteCompet` e `ind_RedutorBC`, 0 ou 1.
-- **cClassTrib:** `cst`, `note` (descrição), `legalBasis` (coluna "LC 214/25")
-  e `link`, `rateType` ("Tipo de Alíquota"), `pRedIBS` e `pRedCBS`, os grupos
-  `ind_gTribRegular` a `ind_gEstornoCred`, `tpRBSN` e `tpDoacao` (um dígito),
-  `annex`, `updatedOn` ("DataAtualização") e os indicadores de documento
-  `indNFeABI` a `indDUIMP` (a coluna "indNFSe Via" vira `indNFSeVia`). As
-  transcrições da lei e dos regulamentos ficam na fonte.
-- **cCredPres:** `apropriaViaNF` e `apropriaViaEvento`, `indDeduzCredPres`,
-  `ind_gCBSCredPres` e `ind_gIBSCredPres` (`null` quando a célula está vazia),
-  `aliquotaCBS`/`aliquotaIBS` (o tipo, como "Alíquota fixa"),
-  `pAliqCredPresCBS`/`pAliqCredPresIBS` quando a planilha dá um número,
-  `pAliqCredPresCBSText`/`pAliqCredPresIBSText` quando dá uma regra ou fórmula
-  ("pAliqEfet \* 50%", os percentuais por ano), `pRedTransicaoIBS`,
-  `cClassTribNota` (um código ou uma frase como "Com incidência de CBS",
-  como escrito), as datas `dIniVigCBS` a `dFimVigIBS` e `indDecPag`, `indNFe`,
-  `indNFCe`, `indCTe` e `indNFSe`. A alíquota de cada tributo é percentual ou
-  texto, nunca os dois. O início de vigência da linha é o primeiro dos dois
-  tributos; o fim só existe quando os dois terminaram. A importação confere
-  essa regra.
-
-Percentual é texto decimal exato e canônico de 0 a 100, com até seis casas e
-sem zero à esquerda: `"60"` é 60%; `"05"` é recusado. A célula numérica é lida como o Excel a exibe, com 15 algarismos
+Percentual é texto decimal exato e canônico de 0 a 100, sem zero à esquerda:
+`"60"` é 60%; `"05"` é recusado. A célula numérica é lida como o Excel a exibe, com 15 algarismos
 significativos (o binário `7.0000000000000007E-2` vira `0.07`), por conversão
 de texto e `@freecorps/fiscal-core`, nunca por `float`. No cCredPres a célula
 vem formatada como %, e o coletor multiplica por 100; número sem o formato %
@@ -126,9 +106,9 @@ imutáveis por versão; `referenceActive` seleciona a versão visível; `referen
 preserva cada troca e seu motivo. O arquivo normalizado fica no storage privado.
 
 1. O operador obtém uma URL de upload por `referenceImport:uploadUrl`, interna.
-2. `referenceLoad:stage` lê o blob, limita a 8 MB e 30 mil linhas, confere
+2. `referenceLoad:stage` lê o blob, com teto de tamanho e de linhas, e confere
    formato, datas, códigos, ordem, duplicidades, contagem e hash. Só depois cria
-   a candidata e grava lotes de até 100 linhas.
+   a candidata e grava as linhas em lotes.
 3. A candidata só fica `ready` ao completar a contagem esperada. Nenhum leitor
    externo recebe candidatas ou versões prontas ainda não publicadas.
 4. `referenceImport:publish` troca o ponteiro em uma mutation, exigindo a
@@ -144,46 +124,26 @@ Retenção de versões e limpeza de candidatos devem considerar os cursores em u
 esta entrega conserva as versões para permitir reprodução e rollback.
 
 Reprodução **somente no Convex local desta worktree**, com `bun run dev` ativo:
-
-```powershell
-bunx bun@1.4.0 scripts/fiscal/fetch-references.ts
-bunx bun@1.4.0 scripts/fiscal/reference-local.mjs stage .reference-data/ncm.json
-bunx bun@1.4.0 scripts/fiscal/reference-local.mjs current ncm   # ou municipalities, cfop, cst-ibs-cbs, cclasstrib, ccredpres
-# Use o versionId retornado e a geração lida, sem adivinhá-los:
-bunx bun@1.4.0 scripts/fiscal/reference-local.mjs publish <versionId> <geracao> "Atualiza NCM"
-# Para rollback, repita publish com o ID anterior e a nova geração corrente.
-```
-
-O utilitário recusa checkout principal, perfil legado e alvo remoto. Publicação
-remota continua seguindo `DEPLOY.md` e autorização contextual. Em produção não
-há tabela preenchida por esta entrega nem migração automática de datasets.
+`scripts/fiscal/fetch-references.ts` coleta as tabelas em `.reference-data/`, e
+`scripts/fiscal/reference-local.mjs` faz `stage <arquivo>`, `current <dataset>`
+e `publish <versionId> <geracao> "<motivo>"`, com o `versionId` e a geração
+lidos da saída, sem adivinhá-los. Rollback é outro `publish` com o ID anterior e
+a geração corrente. O utilitário recusa checkout principal, perfil legado e
+alvo remoto. Publicação remota segue
+[deploy-producao.md](../operacao/deploy-producao.md) e autorização contextual;
+não há migração automática de datasets.
 
 ## Contrato e acesso
 
-| Operação SDK                   | Endpoint GET                                        |
-| ------------------------------ | --------------------------------------------------- |
-| `listMunicipalities`           | `/v1/references/municipalities`                     |
-| `getMunicipality`              | `/v1/references/municipalities/{code}`              |
-| `listNcm`                      | `/v1/references/ncm`                                |
-| `getNcm`                       | `/v1/references/ncm/{code}`                         |
-| `listCfop`                     | `/v1/references/cfop`                               |
-| `getCfop`                      | `/v1/references/cfop/{code}`                        |
-| `listCstIbsCbs`                | `/v1/references/cst-ibs-cbs`                        |
-| `getCstIbsCbs`                 | `/v1/references/cst-ibs-cbs/{code}`                 |
-| `listCstIbsCbsClassifications` | `/v1/references/cst-ibs-cbs/{code}/classifications` |
-| `listCClassTrib`               | `/v1/references/cclasstrib`                         |
-| `getCClassTrib`                | `/v1/references/cclasstrib/{code}`                  |
-| `listCCredPres`                | `/v1/references/ccredpres`                          |
-| `getCCredPres`                 | `/v1/references/ccredpres/{code}`                   |
-
-Todos exigem Bearer, `X-Environment`, escopo `references:read` e `companyId`
+As rotas `GET /v1/references/...` e as operações do SDK estão na
+[referência REST](../v1.0/API-REFERENCE.md). Todas exigem Bearer, `X-Environment`, escopo `references:read` e `companyId`
 com concessão válida naquele projeto/ambiente. Os catálogos são compartilhados;
 a empresa determina a autorização, não uma cópia particular da tabela.
 Revogação, expiração, projeto inativo, mudança de concessão e empresa alheia são
 reconferidos em cada chamada. A sessão humana usa membership e acesso à empresa,
 sem fingir uma chave de integração. Escritas são exclusivamente internas.
 
-Listas recebem `q`, `limit` de 1 a 50 e `cursor`. Busca é por prefixo do código
+Listas recebem `q`, `limit` e `cursor`. Busca é por prefixo do código
 ou da descrição normalizada, sem acentos e sem distinguir maiúsculas. São índices
 por versão+código e versão+descrição/código, sem varredura integral do catálogo.
 `date` é `AAAA-MM-DD`, com calendário validado; o padrão REST é a data UTC da
@@ -232,15 +192,7 @@ distribuível com payloads oficiais. Uma extração futura depende de consumo
 independente demonstrado e da revisão de distribuição.
 
 `platform/convex/references.test.ts` cobre domínio, HTTP, SDK, concorrência,
-rollback e autorização, além da relação, dos percentuais e da consulta por CST
-das tabelas do IBS/CBS. `scripts/lib/cfop-sheet.test.ts` e
-`scripts/lib/rtc-sheets.test.ts` cobrem a leitura das planilhas, com XLSX
-sintético. `tests/referenceCorpus.test.ts` verifica os hashes e
-resultados do corpus. `apps/console/e2e/references.mjs` exercita Convex nativo,
-datasets completos, API/SDK, navegação direta, pesquisa, paginação e mobile.
-Veja os recibos e limites em evidence/75.
-
-A conferência conjunta de referências e CNPJ
-registra fontes, versões e disponibilidade no Convex local em 30/09/2026.
-As condições de redistribuição foram
-transferidas explicitamente para #83, com responsável e condição de saída.
+rollback e autorização das tabelas; `scripts/lib/cfop-sheet.test.ts` e
+`scripts/lib/rtc-sheets.test.ts`, a leitura das planilhas, com XLSX sintético;
+`tests/referenceCorpus.test.ts`, os hashes e resultados do corpus. As
+condições de redistribuição seguem na #83.

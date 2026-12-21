@@ -7,7 +7,7 @@ lê a distribuição de NF-e: não emite, não cancela e não manifesta. A
 está em [CAPTURE.md](../plataforma/CAPTURE.md#liberação-fiscal-no-site) e na
 [ADR 0007](../adr/0007-captura-fiscal-no-site.md).
 
-**Ligada em 22/10/2026** pelo mantenedor: `FNFE_CAPTURE_FISCAL=enabled` e
+**Ligada desde 22/10/2026**: `FNFE_CAPTURE_FISCAL=enabled` e
 `FNFE_CAPTURE_TRANSPORT=sefaz`. Conferir a qualquer momento no resumo do
 deployment, com a deploy key do site
 ([`operatorSummary:deployment`](deploy-producao.md#perfil-e-chaves-fiscais-do-site));
@@ -34,6 +34,22 @@ muda nada.
 | `unblock`            | Tira o bloqueio de uma empresa      | `company`, `organization_id` opcional, `reason` |
 | `halt`               | Para a captura de todas as empresas | `reason`                                        |
 | `resume`             | Desfaz a parada geral               | `reason`                                        |
+
+## Preparar o deployment
+
+Para montar a captura num deployment do site do zero (já feito no site atual):
+
+1. Criar no GitHub o environment `capture-fiscal-emergency`, limitado à
+   branch `main`, e gravar nele `FNFE_SITE_DEPLOY_KEY`, uma deploy key de
+   produção do deployment do site (`deploy/platform-release.json`), nunca no
+   repositório.
+2. Gravar `FNFE_CAPTURE_FISCAL=enabled` para que a seção apareça no console e
+   as empresas possam ligar.
+3. Gravar `FNFE_CAPTURE_TRANSPORT=sefaz` só quando a primeira empresa estiver
+   pronta, e conferir `captureFiscal: "enabled"` no resumo do deployment.
+4. Gravar `FNFE_CAPTURE_ALERT_EMAIL` com os endereços operacionais e provar a
+   chegada pelo [teste do e-mail](#testar-o-e-mail-dos-alertas).
+5. [Ensaiar os workflows](#ensaio-dos-workflows).
 
 ## Desligar tudo agora
 
@@ -222,19 +238,14 @@ resumo do deployment: `halted` é a parada geral; `disabled` é o corte por vari
    cartão Captura fiscal (Produção), e clica em **Retomar captura**. A
    Freecorps não tem workflow que retome por ela. Com as duas variáveis de
    volta, o console já diz à empresa que a Freecorps pausou a captura e que
-   basta retomar (#601), no cartão e no Início; não é preciso explicar o
-   corte a ela. O código continua o mesmo na lista e na API. Se a captura foi
-   criada por um projeto, quem retoma é o sistema desse projeto, com
-   `POST /v1/connections/nfe` e a ação `resume`, e o painel diz isso à
-   empresa no cartão e no Início (#607). A API não diz que foi o corte, então
-   avise quem mantém o projeto.
+   basta retomar (#601); não é preciso explicar o corte a ela. Se a captura
+   foi criada por um projeto, quem retoma é o sistema desse projeto, com
+   `POST /v1/connections/nfe` e a ação `resume` (#607). A API não diz que foi
+   o corte, então avise quem mantém o projeto.
 5. Rode a lista de novo. Esperado: `stream: "active"` e `code` vazio nas
    empresas retomadas. A primeira consulta pede o NSU do checkpoint, sem
    pular nem repetir nada; se a consulta em voo ficou incerta, ela confere
    antes o que a Receita respondeu.
-
-Esse comportamento está em `platform/convex/lib/siteCaptureCutoff.test.ts`,
-bloco "corte geral por variável e religar (#425)".
 
 ## Captura em atenção
 
@@ -306,17 +317,12 @@ de alerta e o console já dizem qual dos dois casos é (#274):
    `operation` em `list`, sem outras entradas. Só quem está em
    `deploy/issuance-gate.json` dispara.
 2. No log do passo "Check the run, the authorized person and the inputs,
-   then act", a
-   primeira linha é o resumo do deployment: `captureFiscal`, `transport`,
-   `halted`, o número de empresas e `armed`. Depois vem uma linha por empresa
-   que já teve liberação, com `organizationId`, `companyId`, `release`,
-   `minIntervalHours`, `stream`, `code`, `operation`, `lastSuccessAt`,
-   `recovering`, `certificateDays`, `certificateOwn`, `supervised`,
-   `supervisionFailing`, `error` e `lastAlert`. Num stream em atenção, a
-   linha também traz `mode`, `checkpoint`, `sourceEnd` e `lastBatch`, o
-   último lote da operação (`mode`, `status`, `requestNsu`, `lastNsu` e
-   `maxNsu`), que separam um [589](#589-consulta-além-do-último-documento)
-   inofensivo de uma lacuna.
+   then act", a primeira linha é o resumo do deployment (chaves, parada
+   geral, número de empresas e `armed`). Depois vem uma linha por empresa que
+   já teve liberação, com ids, liberação, stream, código, operação,
+   certificado e supervisão; num stream em atenção, também `mode`,
+   `checkpoint`, `sourceEnd` e `lastBatch`, que separam um
+   [589](#589-consulta-além-do-último-documento) inofensivo de uma lacuna.
 3. As liberadas são as linhas com `release: "released"`. `withdrawn` é
    desativada; `blocked`, suspensa pela emergência. A lista lê o registro de
    cada empresa: sem `FNFE_CAPTURE_FISCAL`, as liberadas continuam
@@ -333,9 +339,8 @@ confirma o site. A lista recusa sem essa confirmação; nesse caso, leia direto 
 do Convex, abaixo.
 
 A lista não consulta a Receita nem muda captura, liberação ou registro de
-cliente. A única escrita é armar a verificação de 6 em 6 horas de uma empresa
-liberada que ainda não a tenha (`armed` no resumo). Depois do primeiro deploy
-da #422, rode-a uma vez e confira `supervised: true` em cada liberada.
+cliente. A única escrita é armar a verificação periódica de uma empresa
+liberada que ainda não a tenha (`armed` no resumo).
 
 **Sem escrita nenhuma, pelo painel do Convex.** No deployment
 `elated-possum-295`, em **Data**, abra a tabela `captureReleases` e filtre
@@ -349,21 +354,16 @@ A Freecorps recebe um alerta de cada atenção de uma captura em produção e do
 que a verificação de cada empresa liberada encontra a cada 6 horas
 ([supervisão](../plataforma/CAPTURE.md#supervisão-e-alertas-422)). Um alerta
 chega uma vez, por e-mail em `FNFE_CAPTURE_ALERT_EMAIL` (no site, a
-[caixa de operação](email.md#caixas) no Ember Mail, e o
-[endereço de plantão](operacao-email.md#aviso-fora-do-console)), e sempre como linha
-`capture_alert` no log do Convex do site. A situação de todas as empresas
-está na [lista](#listar-as-empresas-liberadas).
+[caixa de operação](email.md#caixas) no Ember Mail e um endereço de
+plantão), e sempre como linha `capture_alert` no log do Convex do site. A
+situação de todas as empresas está na [lista](#listar-as-empresas-liberadas).
 
 O e-mail abre com o que aconteceu, nas palavras que a empresa lê no painel
 para o mesmo código, e diz se algum documento corre risco, quem age, o que
 fazer e a partir de quando, no horário de Brasília. O assunto traz o motivo e
-o código entre parênteses, como
-`Captura em atenção: A Receita bloqueou por cerca de uma hora as consultas deste CNPJ (SOURCE_CONSUMPTION_BLOCKED)`.
-Seguem o link da seção deste runbook para o código e o do workflow da lista.
-No fim, em "Detalhes técnicos", vêm o código cru, os ids da organização, da
-empresa e do stream e, lidos no envio, o modo, o checkpoint, a próxima
-consulta permitida, a última consulta respondida e o último lote (modo,
-cStat, NSU pedido, `ultNSU` e `maxNSU`). Sem CNPJ nem nome da empresa.
+o código entre parênteses. Seguem o link da seção deste runbook para o código
+e o do workflow da lista e, no fim, os detalhes técnicos, sem CNPJ nem nome
+da empresa.
 
 **O que fazer com cada alerta:**
 
@@ -387,14 +387,14 @@ reenviado, porque o provedor pode tê-lo aceitado. Nos dois casos o alerta
 continua na lista. Sem `FNFE_CAPTURE_ALERT_EMAIL`, os alertas ficam
 `unconfigured`, só no log e na lista.
 
-**Alertas suprimidos.** Com 20 e-mails de alerta entregues ao provedor na
-última hora, os alertas seguintes ficam `suppressed`: nenhum e-mail sai para
-eles, nem depois, e não há resumo. Eles ficam só no log do Convex (a linha
-`capture_alert` e uma `capture_alert_delivery` com `delivery: "suppressed"`)
-e na lista. Quando chegar um e-mail de alerta numa hora agitada, ou a cada
-evento em massa, rode a lista: o resumo traz `suppressed`, a contagem dos
-últimos 30 dias, e o recibo cifrado traz cada alerta com a entrega, entre os 10 mais
-recentes da empresa.
+**Alertas suprimidos.** Acima do teto de e-mails por hora, os alertas
+seguintes ficam `suppressed`: nenhum e-mail sai para eles, nem depois, e não
+há resumo. Eles ficam só no log do Convex (a linha `capture_alert` e uma
+`capture_alert_delivery` com `delivery: "suppressed"`) e na lista. Quando
+chegar um e-mail de alerta numa hora agitada, ou a cada evento em massa, rode
+a lista: o resumo traz `suppressed`, a contagem dos últimos 30 dias, e o
+recibo cifrado traz cada alerta com a entrega, entre os 10 mais recentes da
+empresa.
 
 ### Testar o e-mail dos alertas
 
@@ -414,9 +414,8 @@ real. Não expire certificado nem provoque consulta à Receita para gerar um.
 3. Na caixa `nfe-operacao` do Ember Mail (ou em cada caixa de `FNFE_CAPTURE_ALERT_EMAIL`), procure o assunto
    `[Freecorps Fiscal] Teste do alerta da captura: run <run>/<tentativa>` e
    anote o horário de chegada.
-4. Registre na issue da mudança (a #463 na ativação, a #126 no endereço de
-   plantão) o run, o `sentAt`, o horário de chegada em cada caixa e o
-   resultado, sem os endereços.
+4. Registre na issue da mudança o run, o `sentAt`, o horário de chegada em
+   cada caixa e o resultado, sem os endereços.
 5. Grave o recibo e atualize a entrada `capture-alert` de
    `deploy/receipts.json`, como em [Recibos](recibos.md#registrar-um-recibo).
 
@@ -430,9 +429,9 @@ vier vermelho, o recibo diz por quê:
 - `delivery: "uncertain"`: sem resposta legível; o provedor pode ter aceitado.
   Olhe as caixas antes de disparar de novo.
 
-O teste não é um alerta: não aparece na lista, não conta no teto de 20 por
-hora e não muda captura, liberação ou registro de cliente. No log do Convex,
-ele é a linha `capture_alert_test`, com o run e o número de endereços.
+O teste não é um alerta: não aparece na lista, não conta no teto por hora e
+não muda captura, liberação ou registro de cliente. No log do Convex, ele é a
+linha `capture_alert_test`, com o run e o número de endereços.
 
 ## 656 e esperas
 
@@ -441,26 +440,18 @@ consumo indevido. O bloqueio vale para todos os sistemas que consultam esse
 CNPJ, inclusive o ERP e o contador da empresa. Quase sempre a causa é outro
 sistema consultando a distribuição do mesmo CNPJ.
 
-**Como ele aparece.**
-
-- E-mail de alerta `attention` com o código `SOURCE_CONSUMPTION_BLOCKED`, e a
-  linha `capture_alert` no log do Convex do site.
-- Na [lista](#listar-as-empresas-liberadas): `stream: "attention"` e
-  `code: "SOURCE_CONSUMPTION_BLOCKED"`.
-- No console da empresa: "Captura precisa de atenção", com o motivo "A
-  Receita bloqueou por cerca de uma hora as consultas deste CNPJ", e o botão
-  **Retomar captura** desabilitado, com "A Receita só aceita uma nova
-  consulta deste CNPJ a partir de" e o horário.
-- Sai o webhook `connection.attention_required` para os destinos do projeto
-  dono da captura.
+**Como ele aparece.** Alerta `attention` com `SOURCE_CONSUMPTION_BLOCKED`; na
+[lista](#listar-as-empresas-liberadas), `stream: "attention"` com esse
+código; no console, "Captura precisa de atenção" com **Retomar captura**
+desabilitado até o horário; e o webhook `connection.attention_required` para
+os destinos do projeto dono da captura.
 
 O que a captura já fez sozinha: parou sem nova tentativa, guardou checkpoint,
 cursor e modo como estavam
 ([656 e `ultNSU`](../plataforma/CAPTURE.md#coordenação-e-recuperação)),
 marcou a próxima consulta para uma hora depois da resposta e contou o 656
 como falha da fonte nos monitores. Por 24 h, a recuperação de lacunas usa
-metade do teto, 3 consultas pontuais por hora (`recovery_backoff` em
-`captureAudit`).
+metade do teto (`recovery_backoff` em `captureAudit`).
 
 **O que fazer.**
 
@@ -470,17 +461,14 @@ metade do teto, 3 consultas pontuais por hora (`recovery_backoff` em
    [ADR 0007](../adr/0007-captura-fiscal-no-site.md), §4, e consultar antes
    arrisca outro bloqueio para todos os sistemas do CNPJ.
 2. Enquanto espera, procure o outro consumidor do CNPJ:
-   - **O alvo da #50.** O de 20 e 22/10 foi
-     apagado em 26/10/2026. Se houver um alvo novo, abra-o no painel do
-     Convex, **Settings → Environment Variables**, e confira
-     `FNFE_CAPTURE_TRANSPORT` = `disabled`. Pergunte ao mantenedor
-     se há rodada da #50 aberta para esse CNPJ. Se o
-     transporte estiver `sefaz` ou houver rodada, o conflito é esse: quem
-     tem a pasta privada da rodada roda
-     `node scripts/fiscal/fiscal-proof.mjs pause C:\CAMINHO\PRIVADO`, o
-     desligamento de emergência da
-     [#50](../plataforma/CAPTURE.md#roteiro-do-operador), e registra na
-     autorização da rodada que ela quebrou a
+   - **Um alvo da #50.** Se houver um, abra-o no painel do Convex,
+     **Settings → Environment Variables**, e confira
+     `FNFE_CAPTURE_TRANSPORT` = `disabled`. Pergunte ao mantenedor se há
+     rodada da #50 aberta para esse CNPJ. Se o transporte estiver `sefaz` ou
+     houver rodada, o conflito é esse: quem tem a pasta privada da rodada
+     roda `node scripts/fiscal/fiscal-proof.mjs pause C:\CAMINHO\PRIVADO`, o
+     desligamento de emergência da [rodada](#rodada-fiscal-manual-da-50), e
+     registra na autorização da rodada que ela quebrou a
      [regra](#dois-consumidores-do-mesmo-cnpj).
    - **Outro stream do site para o mesmo CNPJ** não existe: `STREAM_CONFLICT`
      garante um só por CNPJ no deployment.
@@ -498,18 +486,12 @@ metade do teto, 3 consultas pontuais por hora (`recovery_backoff` em
    resolver e o 656 se repetir, a Freecorps pode suspender a captura dela
    pela [emergência](#desligar-só-uma-empresa) até a conversa terminar.
 
-Esse comportamento está em `platform/convex/lib/siteCapture.test.ts`, nos testes
-de 656 de "agenda, 656 e retirada".
+**Streams de antes da #421**, que um 656 tinha posto em recuperação
+`consNSU`, voltam sozinhos a `distNSU` a partir do checkpoint (auditoria
+`blocked_cursor_cleared`). Não edite cursor nem modo.
 
-**Streams de antes da #421.** Até a #421, um 656 com `ultNSU` acima do
-checkpoint mudava o stream para recuperação `consNSU`, um NSU por hora, até
-esse NSU. Desde a #419 a próxima consulta desses streams reconhece o cursor
-do 656 e volta sozinha a `distNSU` a partir do checkpoint (auditoria
-`blocked_cursor_cleared` em `captureAudit`). Nada a fazer à mão; não edite
-cursor nem modo.
-
-**Esperas não são falhas.** A janela da fonte, o teto de 120 consultas por
-hora e a parada geral só adiam a consulta (`SOURCE_COOLDOWN`): não contam
+**Esperas não são falhas.** A janela da fonte, o teto de consultas por hora
+do site e a parada geral só adiam a consulta (`SOURCE_COOLDOWN`): não contam
 como falha da fonte nos monitores nem esgotam a operação. O monitor de cursor
 em Produção só alerta depois do intervalo mínimo da empresa mais uma hora
 sem sucesso (com 24 h, a partir de 25 h).
@@ -525,145 +507,87 @@ Na [lista](#listar-as-empresas-liberadas), `certificateDays` traz os dias
 que faltam no A1 ativo; `null` é empresa sem A1 ativo, e `certificateOwn:
 false`, um A1 ativo de outro CNPJ. Avise a empresa no primeiro alerta.
 
-**O que a empresa faz no console.** Proprietário ou Administrador:
-
-1. Abre a empresa, aba **Certificado**, cartão **Enviar certificado A1**.
-2. Escolhe o arquivo `.pfx` ou `.p12`, de até 256 KB, digita a senha e
-   clica em **Enviar para validação**.
-3. Espera a lista de versões. Esperado: a versão nova passa de "Em
-   validação" a "Validado para uso no serviço", e a anterior fica
-   "Substituído".
-4. Se a versão nova ficar "Rejeitado", a mensagem diz o motivo: senha ou
-   arquivo errado, outro CNPJ, vencido ou ainda fora da validade. A versão
-   anterior continua ativa, e a captura segue com ela. Envie o arquivo certo.
-
-Não use **Desativar versão** no A1 ativo antes de a versão nova estar
-validada: a empresa fica sem A1, e a próxima consulta para em atenção.
+**O que a empresa faz.** Proprietário ou Administrador envia o A1 novo na aba
+**Certificado** da empresa e espera a versão nova passar a "Validado para uso
+no serviço"; a anterior fica "Substituído". Se a nova ficar "Rejeitado", a
+anterior continua ativa e a captura segue com ela. Não use **Desativar
+versão** no A1 ativo antes de a versão nova estar validada: a empresa fica
+sem A1, e a próxima consulta para em atenção.
 
 **O que acontece com a captura.**
 
 - **Durante o envio e a validação**, nada muda: as consultas usam o A1
   ativo.
-- **Depois da validação**, a próxima consulta já usa o A1 novo. O stream não
-  muda de versão, não sai webhook nem alerta, e o checkpoint segue de onde
-  estava. O log do Convex registra `operation.certificate_current` nessa
-  consulta.
-- **Se a troca cair no meio de uma consulta**, há dois casos. Antes do envio
-  à Receita, a consulta espera um segundo (`CERTIFICATE_CHANGED`) e segue
-  com o A1 novo, sem atenção. Com a consulta já enviada, a resposta é
+- **Depois da validação**, a próxima consulta já usa o A1 novo, sem webhook
+  nem alerta, e o checkpoint segue de onde estava.
+- **Se a troca cair no meio de uma consulta já enviada**, a resposta é
   descartada como incerta, e a captura entra em atenção com `ACCESS_REVOKED`,
-  webhook e alerta. Nesse caso, alguém com acesso clica em **Retomar
-  captura**; a primeira consulta confere o que a Receita respondeu, já com o
-  A1 novo.
-- **Se o A1 venceu antes da renovação**, a consulta que chegou à vez parou em
-  atenção com `CERTIFICATE_UNAVAILABLE`, com webhook e alerta `attention`;
-  a verificação seguinte da empresa manda também o alerta `certificate` com
-  `0`. Quando a versão nova fica "Validado para uso no serviço", a captura
-  volta sozinha, sem **Retomar captura**, e a consulta respeita a janela da
-  fonte.
+  webhook e alerta. Alguém com acesso clica em **Retomar captura**; a
+  primeira consulta confere o que a Receita respondeu, já com o A1 novo.
+  Antes do envio, a troca só atrasa a consulta, sem atenção.
+- **Se o A1 venceu antes da renovação**, a captura parou em atenção com
+  `CERTIFICATE_UNAVAILABLE`, e a verificação seguinte manda também o alerta
+  `certificate` com `0`. Quando a versão nova é validada, a captura volta
+  sozinha, sem **Retomar captura**.
 
 **Conferir depois.** Rode a lista: `certificateDays` com a validade nova,
 `certificateOwn: true` e `stream: "active"`. Se ficar `attention` com
 `CERTIFICATE_UNAVAILABLE`, a empresa continua sem A1 próprio válido; com
 `ACCESS_REVOKED`, retome como acima.
 
-Esse comportamento está em
-`platform/convex/lib/siteCaptureContinuity.test.ts` (o A1 renovado, de outro
-CNPJ ou vencido, a retomada sozinha e o A1 renovado com a consulta já
-enviada), em `platform/convex/lib/siteCaptureAuthorize.test.ts` (o A1
-trocado ou vencido entre `prepare` e `authorize`) e em
-`platform/convex/certificates.test.ts`.
-
 ## Lacuna na captura (#419)
 
 Uma captura que fica sem consultar a Receita por mais de 90 dias volta com
-uma lacuna: a Receita só guarda cada registro da fila (uma nota, um resumo
-ou um evento, cada um com seu NSU) por 90 dias. A captura busca
-sozinha o que ainda existe, até 6 consultas pontuais por hora (3 por hora no
-dia seguinte a um 656), e localiza o
-trecho que saiu da Receita. Então o painel mostra "Captura precisa de
-atenção" com "Parte do histórico não está mais na Receita", o período sem
-consulta, até quantas notas ou eventos saíram e a referência na fila (NSU de
-a), e o webhook
-`connection.attention_required` sai.
+uma lacuna: a Receita só guarda cada registro da fila por 90 dias. A captura
+busca sozinha o que ainda existe e localiza o trecho que saiu da Receita.
+Então o painel mostra "Captura precisa de atenção" com "Parte do histórico
+não está mais na Receita", o período sem consulta e até quantas notas ou
+eventos saíram, e o webhook `connection.attention_required` sai.
 
 - **Quem decide** é só o Proprietário da organização, no console, em
-  **Aceitar a perda e continuar**, e precisa escrever o motivo (até 500
-  caracteres). A Freecorps não aceita pelo cliente. Administrador, Operador e
-  Leitura veem a explicação e "Somente o Proprietário decide aceitar a perda
-  e continuar.", sem a ação (decisão do dono em 26/10/2026,
-  [ADR 0008](../adr/0008-perda-fiscal-em-captura-de-integracao.md)).
-- **O que muda**: a captura volta a ler do primeiro registro que a
-  Receita ainda tem. As notas e os eventos do trecho não chegam pela captura
-  e não entram em Produção, que guarda só o que a captura recebe da Receita;
-  não há outro caminho para trazê-los a Produção. A decisão não pode ser
-  desfeita, fica registrada com o nome, a data, o intervalo e o motivo, e
-  aparece no painel depois.
+  **Aceitar a perda e continuar**, com um motivo escrito. A Freecorps não
+  aceita pelo cliente
+  ([ADR 0008](../adr/0008-perda-fiscal-em-captura-de-integracao.md)).
+- **O que muda**: a captura volta a ler do primeiro registro que a Receita
+  ainda tem. As notas e os eventos do trecho não entram em Produção, e não há
+  outro caminho para trazê-los. A decisão não pode ser desfeita e fica
+  registrada com o nome, a data, o intervalo e o motivo.
 - Com o limite confirmado pelo 137, consultar de novo não muda nada, e o
   painel não oferece outra tentativa.
-- Uma captura ativada por integração nesse estado também é decidida no
-  console, pelo Proprietário, com motivo; a ação não existe na API
-  (#442). Depois, a captura continua na integração, com a chave dela, e os
-  destinos dela que assinaram `connection.history_limited` recebem o
-  intervalo perdido e `decidedBy: "owner"`, sem o motivo nem o nome de quem
-  decidiu. Se a integração diz que não recebeu, confira em Webhooks, no
-  projeto dela, se o destino assina o evento e o histórico de entregas; o
-  reenvio manual repete o mesmo evento. Aceitar de novo não reenvia: a
-  repetição devolve a captura como está. Se a integração perdeu o acesso
-  (chave revogada ou vencida, concessão mudada), o painel recusa, nada é
-  enviado, e ela precisa retomar a captura com uma chave válida antes.
+- Uma captura ativada por integração também é decidida no console, pelo
+  Proprietário; a ação não existe na API (#442). Depois, a captura continua
+  na integração, e os destinos dela que assinaram
+  `connection.history_limited` recebem o intervalo perdido. Se a integração
+  diz que não recebeu, confira em Webhooks, no projeto dela, se o destino
+  assina o evento e o histórico de entregas; o reenvio manual repete o mesmo
+  evento. Aceitar de novo não reenvia. Se a integração perdeu o acesso, o
+  painel recusa, e ela precisa retomar a captura com uma chave válida antes.
 - Sem o limite localizado (captura que entrou em atenção antes da #419), o
   painel pede **Retomar captura**; a recuperação localiza o limite e o
   painel passa a oferecer a ação.
 
-### Empresa piloto: destravar depois do deploy da #419
-
-A empresa piloto da captura está pausada desde 22/10/2026. Nada abaixo foi executado; é o
-roteiro depois que a #419 estiver publicada no site.
-
-1. Conferir no resumo do deployment `captureFiscal: "enabled"` e o SHA
-   publicado com a #419.
-2. Pedir ao Proprietário ou Administrador da empresa piloto que abra a aba
-   Captura, cartão Captura fiscal (Produção). Se estiver "Captura pausada", clicar
-   **Retomar captura**. A captura segue sozinha:
-   - sem lacuna, lê a fila com `distNSU`;
-   - com lacuna recuperável, busca o que falta e segue;
-   - com trecho perdido, para em atenção com a explicação.
-3. Se aparecer "Parte do histórico não está mais na Receita", conferir com a
-   empresa o período e a quantidade e deixar que o Proprietário dela decida
-   **Aceitar a perda e continuar**, com o motivo. Depois, a captura lê a fila a partir do primeiro
-   registro disponível.
-4. Para acompanhar, só leitura no painel do Convex do site: o
-   `captureStreams` de `production` da empresa (`mode`, `checkpoint`,
-   `recovery`) e, em `captureAudit`, as linhas `history_limited` e
-   `checkpoint_committed`. Não edite cursor, modo nem `recovery`.
-5. Se vier 656, seguir [656 e esperas](#656-e-esperas): outro sistema
-   consulta o CNPJ.
+Para acompanhar, só leitura no painel do Convex do site: o `captureStreams`
+de `production` da empresa (`mode`, `checkpoint`, `recovery`) e, em
+`captureAudit`, as linhas `history_limited` e `checkpoint_committed`. Não
+edite cursor, modo nem `recovery`.
 
 ## Ensaio dos workflows
 
-**Ensaiado em 23/10/2026**, passos 1 e 3 a 7
-(evidência). A conferência
-visual do console, passos 1, 3 e 7, foi feita no site em 28/10/2026
-(evidência). O passo 8 foi dispensado em
-26/10/2026: as duas contas do repositório estão em `authorizedActors`, e a
-recusa fica provada por teste e pelo ensaio local de 25/10
+O ensaio no site foi feito em 23/10/2026 e a conferência visual do console em
+28/10/2026; o passo 7 está dispensado enquanto o repositório tiver só as
+duas contas de `authorizedActors`
 ([ADR 0007](../adr/0007-captura-fiscal-no-site.md#decisões-da-424-em-26102026)).
-Repita-o quando uma terceira pessoa tiver escrita no repositório.
-
-O site não tem empresa de ensaio que possa ser liberada, então o ensaio de
-23/10 não parou nenhuma captura em andamento. Isso foi ensaiado em
-25/10/2026 num Convex local de worktree, com empresa e A1 sintéticos e a
-fonte sintética no lugar da Receita: parar uma empresa liberada com a
-captura agendada, repetir a parada, desbloquear, repetir o desbloqueio,
-liberar de novo e retomar pelo console, e o desbloqueio indevido de uma
-empresa liberada (evidência).
-As chamadas passam pelas mesmas funções do runner dos workflows, mas o run
-do GitHub é sintético; esse ensaio não substitui o do site. Repita o
-ensaio depois de mudar os workflows, `scripts/deploy/capture-release.mjs` ou
-`scripts/lib/sealed-receipt.mjs`. Os
+Repita o ensaio depois de mudar os workflows,
+`scripts/deploy/capture-release.mjs` ou `scripts/lib/sealed-receipt.mjs`, e
+o passo 7 quando uma terceira pessoa tiver escrita no repositório. Os
 workflows rodam da `main` e as funções precisam estar no site. Quem dispara
 precisa estar em `deploy/issuance-gate.json`.
+
+O site não tem empresa de ensaio que possa ser liberada, então o ensaio não
+para uma captura em andamento. Esse caminho (parar uma empresa liberada com a
+captura agendada, repetir, desbloquear, liberar de novo e retomar) se ensaia
+num Convex local de worktree, com empresa e A1 sintéticos e a fonte
+sintética; ele não substitui o do site.
 
 **Preparação.** Numa organização de ensaio da Freecorps no site, uma
 empresa sem certificado, de demonstração ou declarada com um CNPJ que nenhum
@@ -697,21 +621,17 @@ empresas de ensaio e registre o estado deixado.
 
 ## Dois consumidores do mesmo CNPJ
 
-O alvo dedicado da [#50](../plataforma/CAPTURE.md#execução-fiscal-manual-da-50)
-e o site são deployments diferentes. O alvo de 20 e 22/10
-foi apagado em 26/10/2026; uma rodada nova cria
-outro.
-`STREAM_CONFLICT` garante um único stream por CNPJ só dentro de um
-deployment, então nada impede os dois de consultarem o mesmo CNPJ e somarem
-consultas até um 656, que bloqueia a distribuição para todos. O mesmo vale
-para um deployment restaurado de backup; por isso ele sobe sem as variáveis
-da captura ([restauração](backup.md#recuperação-após-perda-do-host)).
+Um alvo dedicado da [#50](#rodada-fiscal-manual-da-50) e o site são
+deployments diferentes. `STREAM_CONFLICT` garante um único stream por CNPJ só
+dentro de um deployment, então nada impede os dois de consultarem o mesmo
+CNPJ e somarem consultas até um 656, que bloqueia a distribuição para todos.
+O mesmo vale para um deployment restaurado de backup; por isso ele sobe sem
+as variáveis da captura ([restauração](backup.md#recuperação-após-perda-do-host)).
 
 **Regra.** O alvo da #50 não consulta um CNPJ enquanto ele estiver liberado
-no site. Isso vale para a empresa piloto desde 22/10/2026. Antes de uma rodada da
-#50, confira no painel do Convex do site, só para leitura, que nenhuma
-empresa daquele CNPJ (`companies`, campo `cnpj`, em qualquer organização)
-tem `released: true` em `captureReleases`. Se tiver, a
+no site. Antes de uma rodada da #50, confira no painel do Convex do site, só
+para leitura, que nenhuma empresa daquele CNPJ (`companies`, campo `cnpj`, em
+qualquer organização) tem `released: true` em `captureReleases`. Se tiver, a
 rodada não acontece até a empresa desativar ou a Freecorps usar a
 emergência, e a primeira consulta da rodada espera a janela de uma hora da
 fonte desde a última consulta do site. Registre a conferência na
@@ -721,51 +641,113 @@ Uma trava automática exigiria que o runner da #50 lesse o banco do site, com
 a deploy key do site, e misturaria os dois alvos que a #50 mantém
 separados. Por isso ela não existe; a regra acima é a proteção.
 
-## Depois do deploy da #420: documentos presos
+## Rodada fiscal manual da #50
 
-Antes da #420, desligar a captura, a emergência ou o corte geral logo depois
-de uma consulta com notas pausava o processamento delas com `ACCESS_REVOKED`.
-O XML ficou guardado, mas a nota não aparece em Documentos, e nenhuma
-consulta seguinte a traz de novo. Uma vez, depois que o deploy com a #420
-estiver no site (`/health` com o SHA da `main` que a contém):
+A prova fiscal da #50 roda `scripts/fiscal/fiscal-proof.mjs` à mão, num
+deployment `dev` dedicado, fora do site e do CI; as travas do runner estão em
+[CAPTURE.md](../plataforma/CAPTURE.md#execução-fiscal-manual-da-50). Em
+produção, só lê a distribuição: emissão, cancelamento e manifestação não são
+autorizados por este roteiro.
 
-```sh
-cd platform
-bunx convex run captures:resumeStoredDocuments '{}' --deployment elated-possum-295
-```
+1. **Autorização.** O mantenedor registra, em local restrito, quem autoriza,
+   quando e a referência do registro; a empresa e o CNPJ; o serviço
+   `nfe-distribution`; o ambiente fiscal, `homologation` ou `production`; o
+   SHA aprovado, um commit com CI verde (em produção, com a liberação de
+   produção da prova); o deployment dedicado; a janela de até três horas; e o
+   orçamento de uma ou duas consultas.
+2. **Concorrência na fonte.** Antes da janela, confirmar com a empresa que
+   nenhum outro software (ERP, contador, outro integrador) consulta a
+   distribuição do mesmo CNPJ no ambiente, ou registrar que o risco foi
+   aceito. Um CNPJ liberado no site não entra na rodada
+   ([regra](#dois-consumidores-do-mesmo-cnpj)). Conferir também se a NT e o
+   pacote de schemas fixados em
+   [CAPTURE.md](../plataforma/CAPTURE.md#fonte-e-cobertura) continuam vigentes.
+3. **Em produção**, registrar também, em custódia restrita, pelo menos uma
+   NF-e 55 autorizada nos últimos 90 dias com o CNPJ como destinatário ou em
+   `autXML`, conferida pela chave na consulta pública do portal, sem chamar a
+   distribuição; a janela precisa começar antes de essa nota sair dos 90
+   dias. O A1 precisa valer além da janela.
+4. **Deployment dedicado.** Criar um deployment `dev` novo, com a referência
+   `dev/issue-50-fiscal-proof` e um sufixo da rodada (por exemplo
+   `dev/issue-50-fiscal-proof-20261020`), e uma deploy key só para ele. Não
+   reaproveitar alvo anterior: a marca do ambiente fiscal não muda depois da
+   primeira publicação.
+5. **Pasta privada** fora de qualquer checkout, com acesso só do usuário
+   Windows do operador:
+   - `deployment.env` com `CONVEX_DEPLOY_KEY=dev:NOME|...`;
+   - o PFX/P12 recebido da empresa, conferido por hash com o original;
+   - `password.dpapi`, gerado na própria pasta, sem a senha passar pelo
+     histórico do shell:
+     `Read-Host -AsSecureString | ConvertFrom-SecureString | Set-Content -NoNewline -Encoding ascii password.dpapi`;
+   - `plan.json`, sem valores padrão (`approvedAt`, `startsAt` e `expiresAt`
+     em milissegundos UTC; `maxRequests` 2 numa rodada de produção):
 
-Ela não consulta a Receita nem abre certificado: só retenta o processamento
-de `documents.capture` de produção pausado com `ACCESS_REVOKED`, se a origem
-ainda tiver acesso, e continua sozinha, de 50 em 50 envelopes, até o fim. A
-resposta é a da primeira página; o total sai no log do deployment
-(**Logs**, `captures.resumeStoredDocuments: N resumed, M refused, stillPaused
-{...}`). Repetir não faz mal: o que já voltou não é tocado e nenhuma nota é
-duplicada. Pode rodar durante a parada geral: ela não corta esse
-processamento. Registre a linha do log na issue #420.
+   ```json
+   {
+     "approvedSha": "SHA_COMPLETO_DE_40_CARACTERES",
+     "target": {
+       "name": "NOME-DO-DEPLOYMENT-123",
+       "type": "dev",
+       "reference": "dev/issue-50-fiscal-proof"
+     },
+     "service": "nfe-distribution",
+     "fiscalEnvironment": "homologation",
+     "authorization": {
+       "approvedBy": "RESPONSAVEL",
+       "approvedAt": 0,
+       "reference": "REGISTRO_RESTRITO"
+     },
+     "company": { "cnpj": "CNPJ_COM_14_DIGITOS", "name": "RAZAO_SOCIAL", "address": {} },
+     "pfxFile": "certificado.pfx",
+     "startsAt": 0,
+     "expiresAt": 0,
+     "maxRequests": 1
+   }
+   ```
 
-- `resumed`: saiu de `paused` e vai virar documento; nada a fazer.
-- `refused`: continua cortada de propósito pela origem, com `ACCESS_REVOKED`:
-  organização encerrada, empresa fora da organização, projeto ou concessão
-  revogados, chave revogada ou, nas filhas criadas antes da #418, a pessoa
-  que iniciou a captura sem acesso.
-- `stillPaused`: foi retentada, mas pausou de novo, com o código ao lado
-  (por exemplo `RECOVERY_BUDGET_EXHAUSTED` ou `ATTEMPTS_EXHAUSTED`). Rodar de
-  novo não a pega: o código já não é `ACCESS_REVOKED`.
+6. **Checkout no SHA aprovado**, limpo, com `git switch --detach SHA` e
+   `vp install --frozen-lockfile`. Um processo interrompido deixa `run.lock`
+   na pasta privada; removê-lo só depois de `inspect`.
+7. **Execução**, nesta ordem, com o caminho absoluto da pasta privada:
 
-**Se `refused` ou `stillPaused` vierem acima de zero**, liste essas
-operações só lendo, página por página, passando o `continueCursor` da
-resposta até `isDone: true`:
+   ```powershell
+   bun scripts/fiscal/fiscal-proof.mjs validate-local C:\CAMINHO\PRIVADO
+   node scripts/fiscal/fiscal-proof.mjs publish C:\CAMINHO\PRIVADO
+   node scripts/fiscal/fiscal-proof.mjs provision C:\CAMINHO\PRIVADO
+   node scripts/fiscal/fiscal-proof.mjs step C:\CAMINHO\PRIVADO
+   node scripts/fiscal/fiscal-proof.mjs inspect C:\CAMINHO\PRIVADO
+   node scripts/fiscal/fiscal-proof.mjs receipt C:\CAMINHO\PRIVADO
+   node scripts/fiscal/fiscal-proof.mjs stop C:\CAMINHO\PRIVADO
+   ```
 
-```sh
-cd platform
-bunx convex run captures:pausedStoredDocuments '{}' --deployment elated-possum-295
-bunx convex run captures:pausedStoredDocuments '{"cursor":"<continueCursor>"}' --deployment elated-possum-295
-```
+   - Num alvo com ambiente de produto `production`, depois de `provision` e
+     antes de `step`, atribuir à organização um plano vigente com cotas
+     finitas de capturas e bytes (`usage:assignPlan`), que comporte as
+     consultas autorizadas; o runner não concede plano.
+   - Cada `step` faz no máximo uma consulta e desliga o transporte ao
+     terminar. A segunda consulta exige novo `step`, janela da fonte vencida
+     e orçamento restante; rodar `inspect` e guardar o recibo antes dela.
+   - Se vier 656, 589 ou resultado incerto, parar com `stop`. Não gastar a
+     segunda consulta para contornar o problema, não editar NSU nem
+     antecipar a janela.
+   - `pause` desliga o transporte e pausa o stream a qualquer momento, mesmo
+     com outro SHA publicado; é o desligamento de emergência.
 
-Cada linha traz só ids, o código e o tipo de origem (`release`,
-`membership`, `key`, `stripe`), sem dado fiscal. A query não muda nada.
-Não retome à mão nem mude a origem de uma operação: a decisão é do
-mantenedor, registrada na issue #420 com a lista. Um
-`refused` é corte de acesso e, em regra, fica como está; um `stillPaused` ou
-uma filha antiga com `membership` pede uma decisão de código, numa PR, antes
-de qualquer escrita no deployment.
+8. **Recibo sanitizado.** `receipt` grava `public-receipt.json` na pasta
+   privada, sem CNPJ, razão social, IDs, XML nem segredo. O operador revisa
+   o arquivo, guarda-o com os recibos da #50 pela regra de
+   [evidência restrita](../v1.0/EVIDENCE-STORAGE.md#evidência-restrita) e
+   escreve o README da rodada com o que foi e o que não foi comprovado,
+   inclusive se cada envelope é resumo, evento ou XML completo. Sem
+   `source.status`, não houve resposta fiscal persistida.
+9. **Desligamento e revogação.** `stop` desliga o transporte, pausa a captura e
+   revoga o certificado. Gerar `receipt` de novo depois de `stop` registra o
+   desligamento efetivo. Em seguida, revogar a deploy key no painel,
+   confirmar que o servidor a rejeita e registrar o horário no README.
+10. **Dados.** Apagar da pasta privada o PFX e `password.dpapi` depois do
+    `stop`; o original fica com a empresa. Manter em acesso restrito
+    `plan.json`, `run-state.json`, `local-validation.json`, os recibos
+    privados e, se a auditoria exigir, o snapshot exportado do deployment com
+    seu SHA-256. Os envelopes são documentos fiscais reais: XML fiscal e
+    snapshot nunca entram no Git nem no CI. Apagar o deployment depende de
+    decisão do mantenedor, registrada no README da rodada.

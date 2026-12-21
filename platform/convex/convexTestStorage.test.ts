@@ -12,8 +12,7 @@ afterEach(() => {
  * the lock: an action storing while another function ran wrote into that function's transaction,
  * and failed with "Write outside of transaction" once that one committed before the file was
  * hashed. Two concurrent deliveries in the tests of the former e-mail inbox met it in the CI. Since
- * 0.0.69 the package asks the caller's own context instead, and the local patch left with #450
- * (patches/README.md).
+ * 0.0.69 the package asks the caller's own context instead, and the local patch left with #450.
  */
 it("an action stores a file in a transaction of its own while another function holds the lock", async () => {
   const t = platformTest();

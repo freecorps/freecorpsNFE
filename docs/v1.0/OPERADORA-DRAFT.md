@@ -1,23 +1,15 @@
 # Cláusula de operadora: fontes e decisões
 
-> **Publicada em 01/11/2026 (#428), como parte dos termos de uso 1.0.** O
-> texto em vigor, com o anexo técnico, está no fim do arquivo dos termos em
-> vigor, [`termos-de-uso-2026-12-13.md`](../termos/arquivo/termos-de-uso-2026-12-13.md),
-> aceito no console por um Proprietário de cada organização, com versão e
-> SHA-256 registrados ([Termos](../termos/README.md#termos-de-uso)). Até a
-> versão 1.4, a [guarda D01](../plataforma/RETENTION.md#guarda-após-o-encerramento-d01)
-> exigia essa cláusula para guardar XML fiscal depois do encerramento. Desde a
-> 1.5, de 09/12/2026, os itens 1 e 11 não têm essa guarda
-> ([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)). A 1.6, de
-> 11/12/2026, põe a emissão e o cancelamento de NFS-e nos itens 2 e 3, a DPS
-> e o DANFSe no item 4, a conexão Stripe nos itens 3 e 4, os modelos 65, 57 e 67 no item 2, e a emissão na
-> auditoria do item 12 e no anexo (#703;
-> [decisão](TERMS-DRAFT.md#versão-16-de-11122026)). A 1.7, de 12/12/2026, não
-> muda a cláusula ([versão 1.7](TERMS-DRAFT.md#versão-17-de-12122026)). A 1.8, de 13/12/2026, diz
-> "painel" no anexo, "painel de administração do Convex" no item 5 e no anexo
-> e "projetos" no lugar de "integrações" no item 11, sem mudar o que a
-> cláusula promete ([versão 1.8](TERMS-DRAFT.md#versão-18-de-13122026)). Este documento guarda a
-> origem de cada afirmação e as decisões.
+A cláusula e o anexo técnico ficam no fim de cada versão dos termos de uso,
+aceita no console por um Proprietário de cada organização, com versão e
+SHA-256 registrados; as versões estão em
+[Termos](../termos/README.md#versões-arquivadas), e o que cada uma mudou na
+cláusula, nas decisões de [TERMS-DRAFT.md](TERMS-DRAFT.md). Até a 1.4, a
+[guarda D01](../plataforma/RETENTION.md#guarda-após-o-encerramento-d01) exigia
+esta cláusula para guardar XML fiscal depois do encerramento; desde a 1.5, os
+itens 1 e 11 não têm essa guarda
+([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)). Este documento guarda
+a origem de cada afirmação e as decisões.
 
 ## Conferência do anexo técnico
 
@@ -65,8 +57,3 @@ D03 que nenhum dado de cliente passa por ele.
 | 10, incidente             | 48 horas                                         | Qive, §9: "em até 48 (quarenta e oito) horas"; o controlador tem 3 dias úteis pela Resolução CD/ANPD nº 15/2024 |
 | 11, apagamento antecipado | A pedido, com a guarda assumida pelo cliente     | Qive, §12: o que não pode ser excluído fica bloqueado                                                           |
 | 12, auditoria             | Documentação; auditoria anual a custo do cliente | Nenhuma plataforma lida prevê; prática usual de mercado                                                         |
-
-## Pendências para decisão
-
-Nenhuma desde 29/10/2026: as regiões e o HTTPS do anexo foram conferidos no
-adendo de D03.

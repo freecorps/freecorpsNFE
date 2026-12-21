@@ -131,7 +131,7 @@ de magic link, OAuth proxy e device authorization, que a plataforma não liga
 schema do componente 0.13.1 deixa de declarar as tabelas `oauthApplication`,
 `oauthAccessToken` e `oauthConsent`, do plugin de provedor OAuth, que a
 plataforma nunca ligou. O patch do componente saiu na mesma mudança
-([patches/README.md](../patches/README.md#better-auth-retirado)).
+(#142).
 
 Na mesma data, `overrides.ws = "8.23.2"` passou a valer para todo o
 repositório. `convex` 1.49.0 e o Miniflare do Wrangler fixam `ws` 8.21.0, e o

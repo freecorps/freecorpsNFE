@@ -17,7 +17,7 @@ import { currentTermsOfUse, termsOfUseAcceptance } from "./lib/termsOfUse";
 /**
  * The e-mail notice of a new version of the terms of use (#594), promised by section 11: once per
  * open organization that has not accepted the version, to its active owners and admins, through the
- * account e-mail channel (`ACCOUNT-EMAIL.md`). `start` runs after each publication of every profile
+ * account e-mail channel (`docs/operacao/email.md`). `start` runs after each publication of every profile
  * that holds organizations (hosted sandbox, NFS-e fiscal production, validation and self-host) and
  * does nothing while no version is current, while account e-mail is disabled or once the sweep of
  * the current version is done.

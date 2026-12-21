@@ -1,19 +1,16 @@
 # Publicação da plataforma
 
-A decisão de transição substitui o backend/backoffice
-legado por `platform/convex` e `apps/console`, com Better Auth e banco vazio.
-O destino continua sendo `elated-possum-295` e o Worker
-`freecorpsnfe-backoffice`, em `https://nfe.freecorps.com.br`; o mesmo Worker
-atende a API em `https://api.nfe.freecorps.com.br`.
+A plataforma (`platform/convex` e `apps/console`, com Better Auth) publica no
+deployment Convex `elated-possum-295` e no Worker `freecorpsnfe-backoffice`,
+em `https://nfe.freecorps.com.br`; o mesmo Worker atende a API em
+`https://api.nfe.freecorps.com.br`.
 
 A configuração publicada é gerada por `releaseWorker`
 (`scripts/lib/platform-release.mjs`), com `deploy/selfhost/worker.ts`. Os
 assets usam `not_found_handling: "none"`: o Worker responde aos endereços sem
-arquivo pelas regras de `apps/console/asset-fallback.ts` (rotas do painel,
-não encontrado da documentação e 404 sem cache), descritas em
-[PUBLIC.md](../plataforma/PUBLIC.md#endereços-ausentes-favicon-e-cache). O
-backoffice legado e seu Worker de dry-run saíram do repositório na #345. As caixas
-de e-mail ficam no [Ember Mail](email.md), fora deste repositório. A
+arquivo pelas regras de `apps/console/asset-fallback.ts`, descritas em
+[PUBLIC.md](../plataforma/PUBLIC.md#endereços-ausentes-favicon-e-cache). As
+caixas de e-mail ficam no [Ember Mail](email.md), fora deste repositório. A
 [emissão NFS-e real](#emissão-nfs-e-real) roda neste mesmo deployment.
 `bun run build` compila a plataforma e o console.
 
@@ -22,8 +19,8 @@ A validação é o `Validate` da PR; o push não roda o CI de novo
 ([CI](../desenvolvimento/ci.md#produção-sem-nova-validação)). O CI do push
 na `main` não segura o deploy; quando ele termina vermelho, o
 [alerta de CI](monitoramento.md#ci-vermelho-na-main) abre uma issue. Backend e
-frontend recebem o mesmo SHA.
-A limpeza inicial não faz parte do deploy e nunca se repete em um retry.
+frontend recebem o mesmo SHA. A limpeza inicial não faz parte do deploy e nunca
+se repete em um retry.
 
 Um push que não muda nada do que é publicado termina depois do preflight,
 sem build e sem escrita, com recibo `state: "unchanged"` e `publishedSha`. A
@@ -34,27 +31,22 @@ acumulam. Só pulam os caminhos de `undeployedPaths`
 `docs/v1.0/` e os Markdown de colaboração da raiz. Mover um arquivo publicado
 para um deles também publica, porque os dois lados da renomeação contam. Na
 dúvida, publica: serviços com SHAs diferentes, revisão publicada que não é
-ancestral do commit, histórico ausente, mais de 300 arquivos ou
-`/health` sem resposta. O preflight continua conferindo o ambiente de
-produção a cada push. Só o `release` automático de push pula; um
-`workflow_dispatch`, o `--operator` e o `bootstrap` sempre publicam. O
-environment `production` do GitHub registra o job como sucesso mesmo quando
-pula; o SHA servido é o de `publishedSha`. O pipeline continua sequencial
-(build, backend, frontend): a publicação inteira leva cerca de 30 s, e
-rodar o build ao lado do push do Convex trocaria uma falha sem efeito por um
-estado parcial para ganhar poucos segundos.
+ancestral do commit, histórico ausente, diff grande demais ou `/health` sem
+resposta. O preflight continua conferindo o ambiente de produção a cada push.
+Só o `release` automático de push pula; um `workflow_dispatch`, o `--operator`
+e o `bootstrap` sempre publicam. O environment `production` do GitHub registra
+o job como sucesso mesmo quando pula; o SHA servido é o de `publishedSha`. O
+pipeline continua sequencial (build, backend, frontend): rodar o build ao lado
+do push do Convex trocaria uma falha sem efeito por um estado parcial para
+ganhar poucos segundos.
 
 ## Sem gate humano
 
-Desde 03/11/2026, por decisão do dono do projeto, a publicação não tem gate
-humano: o merge na `main` publica sozinho, como nos outros projetos da
-Freecorps. Até então, o preflight do `release` e do `bootstrap` exigia,
-para cada commit que tocasse um caminho do `.github/CODEOWNERS`, a
-aprovação de outro dono por PR ou o `workflow_dispatch` do dono
-(`scripts/lib/owner-review.mjs`), a compensação escolhida na #424 (ADR 0007,
-decisões de 26/10/2026). Com um dono só, autor dos commits, nenhum push
-passava, e toda publicação dependia do dispatch manual. A nota de 03/11/2026
-da ADR 0007 registra a retirada e o que ela deixa de cobrir.
+Por decisão do dono do projeto, a publicação não tem gate humano: o merge na
+`main` publica sozinho, como nos outros projetos da Freecorps. O gate por
+aprovação de outro dono do `CODEOWNERS`, escolhido na #424, saiu porque, com um
+dono só, nenhum push passava; a nota de 03/11/2026 da ADR 0007 registra a
+retirada e o que ela deixa de cobrir.
 
 O `CODEOWNERS` continua pedindo a revisão do dono nas PRs, sem impedir o
 merge nem a publicação. O ruleset da `main` exige PR, os checks `Validate` e
@@ -78,57 +70,44 @@ ficam fora dessas regras.
 | Secret   | `CLOUDFLARE_API_TOKEN`  | Publicação do Worker na conta aprovada    |
 | Variable | `CLOUDFLARE_ACCOUNT_ID` | Conta já registrada no plano              |
 
-As credenciais existentes podem ser reutilizadas. A variável
-`VITE_CLERK_PUBLISHABLE_KEY`, do legado, saiu do repositório em 03/11/2026,
-e o build do console a recusa (`consoleEnvironment`). Better Auth, proxy assinado e e-mail são
-configurados no backend e no Worker conforme [instalacao-propria.md](instalacao-propria.md).
-O segredo `AUTH_PROXY_SECRET` precisa ser igual nos dois serviços.
-O Worker de produção também tem o Cron Trigger de 5 minutos que dispara o
-`Uptime monitor`, com a variável `UPTIME_REPOSITORY` e o segredo opcional
-`UPTIME_DISPATCH_TOKEN`, que o deploy não exige nem apaga
+O build do console recusa `VITE_CLERK_PUBLISHABLE_KEY`, do legado
+(`consoleEnvironment`). Better Auth, proxy assinado e e-mail são configurados
+no backend e no Worker conforme [instalacao-propria.md](instalacao-propria.md).
+O segredo `AUTH_PROXY_SECRET` precisa ser igual nos dois serviços. O Worker de
+produção também tem o Cron Trigger que dispara o `Uptime monitor`, com a
+variável `UPTIME_REPOSITORY` e o segredo opcional `UPTIME_DISPATCH_TOKEN`, que
+o deploy não exige nem apaga
 ([monitoramento.md](monitoramento.md#disparo-pelo-worker)); os dois também
 alimentam o `/status.json` da página pública de status, que lê ainda os
 autorizadores fiscais do Convex por `BACKEND_SITE_URL`
 ([monitoramento.md](monitoramento.md#página-de-status)). Os "crons
-desligados" abaixo são os do Convex.
-O workflow não cria contas humanas nem configura secrets. A operação
-`bootstrap` cria somente a sonda sintética de persistência, de forma idempotente,
-e, como o `release`, chama o aviso dos termos de uso descrito abaixo.
+desligados" abaixo são os do Convex. O workflow não cria contas humanas nem
+configura secrets. A operação `bootstrap` cria somente a sonda sintética de
+persistência, de forma idempotente, e, como o `release`, chama o aviso dos
+termos de uso descrito abaixo.
 
 O perfil hospedado é sandbox com transporte fiscal desativado e crons
-desligados. A exceção é a captura de NF-e das empresas que a ligaram no
-console (ADR 0007): com `FNFE_CAPTURE_FISCAL=enabled` e
-`FNFE_CAPTURE_TRANSPORT=sefaz` no deployment, ela consulta a produção fiscal,
-agendada por stream e sem cron; o preflight aceita `FNFE_CAPTURE_TRANSPORT`
-vazio, `disabled` ou `sefaz` e não grava nenhuma das duas. Ligar, desligar e
-conferir estão em [captura-fiscal.md](captura-fiscal.md). O corte foi
-publicado com webhooks desativados; a ativação posterior está registrada
-abaixo. O tipo `prod` do Convex não altera o ambiente sandbox do produto.
+desligados. O tipo `prod` do Convex não altera o ambiente sandbox do produto.
+A exceção é a captura de NF-e das empresas que a ligaram no console (ADR
+0007): com `FNFE_CAPTURE_FISCAL=enabled` e `FNFE_CAPTURE_TRANSPORT=sefaz` no
+deployment, ela consulta a produção fiscal, agendada por stream e sem cron; o
+preflight não grava nenhuma das duas. Ligar, desligar e conferir estão em
+[captura-fiscal.md](captura-fiscal.md).
 
-Atualização operacional de 07/10/2026: por autorização do mantenedor,
-`WEBHOOK_MODE` foi alterado para `https` em `elated-possum-295`, para continuar
-o piloto acompanhado. Fiscal permanece desativado e crons permanecem desligados.
-O recibo identifica
-o SHA publicado e a releitura das variáveis. O mantenedor confirmou HTTP 204
-no piloto e a leitura do receptor
-confirmou eventos e conteúdo documental persistidos. A
-conferência posterior comprovou
-o reenvio duplicado sem novo efeito no receptor e a publicação `79f2d08`
-com `WEBHOOK_MODE=https`, recibo validado e sonda de persistência preservada.
-Na mesma data, o mantenedor autorizou o merge da PR #168 mantendo os webhooks
-ativados. O preflight de `scripts/deploy/deploy-platform.mjs` exige `https` na operação
-`release` e conserva `disabled` somente no `bootstrap`. Ele verifica a configuração
-existente, sem alterar variáveis do backend. As atualizações preservam esse envio;
-fiscal desativado, sandbox e crons desligados continuam obrigatórios. Após publicar,
-conferir `WEBHOOK_MODE=https` no deployment e os SHAs dos dois serviços.
+Os webhooks estão ligados (`WEBHOOK_MODE=https`), por autorização do
+mantenedor. O preflight de `scripts/deploy/deploy-platform.mjs` exige `https`
+na operação `release` e conserva `disabled` somente no `bootstrap`; ele
+verifica a configuração existente, sem alterar variáveis do backend. Fiscal
+desativado, sandbox e crons desligados continuam obrigatórios. Após publicar,
+confira `WEBHOOK_MODE=https` no deployment e os SHAs dos dois serviços.
 
-A prova da emissão NFS-e em produção restrita (fase 3, #197) abre, por janela
+A prova da emissão NFS-e em produção restrita (#197) abre, por janela
 autorizada pelo mantenedor, `FNFE_NFSE_SANDBOX_TRANSPORT=producao-restrita` e
 `FNFE_NFSE_RESTRICTED_COMPANIES` só com a empresa da prova, sem tocar
 `FISCAL_ENV`, `PRODUCT_ENV` nem crons. O preflight não confere essas duas
 variáveis: publicações durante a janela as preservam. Passos, evidência e
-reversão no [runbook](emissao-nfse.md).
-Até a janela ser aberta e registrada, as duas ficam ausentes.
+reversão no [runbook](emissao-nfse.md). Fora da janela, as duas ficam
+ausentes.
 
 A homologação da SEFAZ para a emissão NF-e 55 (#594) segue o mesmo molde, com
 variáveis próprias: `FNFE_NFE_SANDBOX_TRANSPORT=sefaz-homologacao` e
@@ -139,17 +118,17 @@ em [emissao-nfe-homologacao.md](emissao-nfe-homologacao.md).
 
 O preflight também recusa `FNFE_ISSUANCE_ENV` e
 `FNFE_NFSE_PRODUCTION_COMPANIES`, marcas do deployment de produção fiscal que
-saiu (ADR 0013), e `FNFE_FISCAL_PROOF`, com qualquer valor, e
-aceita `FNFE_CAPTURE_TRANSPORT` só ausente, `disabled` ou `sefaz`, o adaptador
-da [captura fiscal no site](../plataforma/CAPTURE.md#liberação-fiscal-no-site).
+saiu (ADR 0013), e `FNFE_FISCAL_PROOF`, com qualquer valor, e aceita
+`FNFE_CAPTURE_TRANSPORT` só ausente, `disabled` ou `sefaz`, o adaptador da
+[captura fiscal no site](../plataforma/CAPTURE.md#liberação-fiscal-no-site).
 Publicar preserva `FNFE_CAPTURE_FISCAL`, `FNFE_CAPTURE_TRANSPORT`,
 `FNFE_MANIFEST_FISCAL` ([ciência](captura-fiscal.md#ciência-da-operação)) e
 `FNFE_CAPTURE_ALERT_EMAIL`, o endereço dos
 [alertas da captura](../plataforma/CAPTURE.md#supervisão-e-alertas-422) e dos
-[erros inesperados](monitoramento.md#erro-inesperado). A
-emissão NFS-e real roda neste deployment, liberada por empresa, com
-`FNFE_ISSUANCE_FISCAL=enabled` como chave geral
-([ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site), ADR 0013).
+[erros inesperados](monitoramento.md#erro-inesperado). A emissão NFS-e real
+roda neste deployment, liberada por empresa, com `FNFE_ISSUANCE_FISCAL=enabled`
+como chave geral ([ISSUANCE.md](../plataforma/ISSUANCE.md#chave-geral-do-site),
+ADR 0013).
 
 A [conversão dos anúncios](../plataforma/PUBLIC.md#conversão-dos-anúncios-425)
 fica desligada sem `FNFE_AD_CONVERSIONS=enabled`; as credenciais
@@ -196,14 +175,10 @@ O plano separa o destino, conferido em toda publicação, do bloco
 história; uma atualização não o altera nem acrescenta aceites a ele. A única
 exceção é um novo reset (#525): o commit que o registra tira o recibo
 `authBootstrap` e troca `legacyReset` e `consumerTransition` pelos recibos
-versionados do novo corte. Só então o `bootstrap` volta a valer.
-
-Em 03/11/2026 o bloco passou a apontar cópias sanitizadas dos três recibos,
-em `docs/v1.0/evidence/84/publico/`, as únicas da pasta de recibos que vão
-para o repositório público (decisão 6 do [registro de 26–29/10](../v1.0/EVIDENCE.md#decisões-do-mantenedor-de-2629102026)).
-Cada cópia registra em `sanitizedFrom` o SHA-256 do original, que continua no
-repositório arquivado, e o gate da pausa do app consumidor passou a se chamar
-`consumerTransition`. Os resultados registrados não mudaram.
+versionados do novo corte. Só então o `bootstrap` volta a valer. Os recibos
+apontados são cópias sanitizadas em `docs/v1.0/evidence/84/publico/`, cada uma
+com o SHA-256 do original em `sanitizedFrom`
+([decisão 6](../v1.0/EVIDENCE.md#decisões-do-mantenedor-de-2629102026)).
 
 Push aceita somente a operação `release` (`releasePreconditions`): exige a
 instalação concluída, com os três recibos íntegros, e a sonda persistente;
@@ -232,62 +207,58 @@ Depois que a revisão serve, inclusive sem mudança publicada e no bootstrap, o
 publicador chama `termsOfUseNotice:start`, o aviso por e-mail de versão nova
 dos termos de uso e da política de privacidade
 ([ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md#termos-de-uso)),
-e grava o desfecho em `termsOfUseNotice` no recibo (`none`, `disabled`,
-`started`, `resumed`, `done` ou `failed`), com o da política em
-`termsOfUseNotice.privacyPolicy`. `failed` não reprova a publicação
-nem a desfaz: a próxima publicação chama de novo, e a chamada é idempotente.
+e grava o desfecho em `termsOfUseNotice` no recibo. `failed` não reprova a
+publicação nem a desfaz: a próxima publicação chama de novo, e a chamada é
+idempotente.
 
-O smoke da plataforma consulta backend, frontend e API até seis vezes, com três
-segundos entre leituras, somente quando uma revisão válida ainda difere do
-SHA esperado. Não repete o deploy. HTTP inválido, timeout, ambiente incorreto,
-HTML/CSP inválidos e falha na leitura de crons interrompem a verificação.
-O recibo parcial identifica fase, serviço, código, status HTTP e revisões
-quando disponíveis, sem copiar respostas remotas ou credenciais. A leitura
-final da sonda pertence à fase `persistence`, inclusive no bootstrap.
+O smoke da plataforma relê backend, frontend e API algumas vezes somente
+quando uma revisão válida ainda difere do SHA esperado. Não repete o deploy.
+HTTP inválido, timeout, ambiente incorreto, HTML/CSP inválidos e falha na
+leitura de crons interrompem a verificação. O recibo parcial identifica fase,
+serviço, código, status HTTP e revisões quando disponíveis, sem copiar
+respostas remotas ou credenciais. A leitura final da sonda pertence à fase
+`persistence`, inclusive no bootstrap.
 
 Em caso de `partial`, conferir o diagnóstico e os dois SHAs públicos antes
-de reexecutar. `SHA_MISMATCH` após as seis leituras continua sendo falha;
-`UNKNOWN` não é aprovação nem evidência de perda de dados. A recuperação da
-falha da #51 está em evidence/51-publication.
-O smoke do workflow verifica publicação e sonda; login e consultas com a
-sessão humana precisam de evidência própria após publicar.
-Passos manuais pós-publicação de uma entrega ficam no roteiro do domínio.
+de reexecutar. `SHA_MISMATCH` depois das releituras continua sendo falha;
+`UNKNOWN` não é aprovação nem evidência de perda de dados. O smoke do workflow
+verifica publicação e sonda; login e consultas com a sessão humana precisam de
+evidência própria após publicar. Passos manuais pós-publicação de uma entrega
+ficam no roteiro do domínio.
 
 ### Domínio novo do Worker
 
 Um domínio acrescentado às `routes` de `releaseWorker` só passa a existir
-durante o próprio deploy. O runner self-hosted usado anteriormente podia guardar a resposta
-NXDOMAIN de uma consulta anterior à criação por até 1800 s, o TTL negativo da
-zona `freecorps.com.br`. Como o smoke não repete falhas de transporte, o
-primeiro deploy termina `partial` com `phase: "revision"`, o serviço do domínio
-e `code: "UNAVAILABLE"` sem `httpStatus`. Foi o que ocorreu com
-`api.nfe.freecorps.com.br` na #171.
+durante o próprio deploy. Um runner que consultou o nome antes da criação pode
+guardar a resposta NXDOMAIN pelo TTL negativo da zona, e o smoke, que não
+repete falhas de transporte, termina `partial` com `phase: "revision"`, o
+serviço do domínio e `code: "UNAVAILABLE"` sem `httpStatus` (#171).
 
 Para evitar a falha, crie o domínio personalizado no Worker pelo painel da
 Cloudflare antes do merge e confirme no runner que o nome resolve
 (`getent hosts <domínio>`). Se a falha já ocorreu, confira o `sha` do domínio
 por outra rede e reexecute o job com `gh run rerun <run> --failed` depois de
-30 minutos.
+expirar o TTL negativo.
 
 ### Web Analytics da Cloudflare
 
 A coleta de métricas da Cloudflare não é necessária neste ambiente (decisão
-do mantenedor, #454). A injeção automática do Web Analytics está desligada
-desde 24/10/2026 no site `freecorps.com.br` do painel, que cobre a zona
-inteira, `nfe.freecorps.com.br` incluído: Web Analytics, **Manage site** e,
-em automatic setup, **Disable**. O site não foi apagado. A CSP de
-`public/_headers` não libera `static.cloudflareinsights.com` nem
-`cloudflareinsights.com` e não deve ser afrouxada para isso: se a injeção for
-religada, o navegador bloqueia o beacon e registra erro de CSP em cada
-página. Para conferir, buscar `/`, `/login`, `/signup` e `/docs/` com user
-agent de navegador e `Accept: text/html`; o HTML não pode conter
-`cloudflareinsights`. O token OAuth do Wrangler não tem acesso à API
-`rum/site_info`, que exige `Account Settings`; a mudança é feita no painel.
+do mantenedor, #454). A injeção automática do Web Analytics está desligada no
+site `freecorps.com.br` do painel, que cobre a zona inteira,
+`nfe.freecorps.com.br` incluído: Web Analytics, **Manage site** e, em automatic
+setup, **Disable**. A CSP de `public/_headers` não libera
+`static.cloudflareinsights.com` nem `cloudflareinsights.com` e não deve ser
+afrouxada para isso: se a injeção for religada, o navegador bloqueia o beacon
+e registra erro de CSP em cada página. Para conferir, buscar `/`, `/login`,
+`/signup` e `/docs/` com user agent de navegador e `Accept: text/html`; o HTML
+não pode conter `cloudflareinsights`. O token OAuth do Wrangler não tem acesso
+à API `rum/site_info`, que exige `Account Settings`; a mudança é feita no
+painel.
 
 ### Versão mínima de TLS
 
-Desde 12/12/2026 a zona `freecorps.com.br` aceita só TLS 1.2 e 1.3, inclusive
-em `nfe.freecorps.com.br`. A configuração fica no painel da Cloudflare, em
+A zona `freecorps.com.br` aceita só TLS 1.2 e 1.3, inclusive em
+`nfe.freecorps.com.br`. A configuração fica no painel da Cloudflare, em
 SSL/TLS, **Edge Certificates**, **Minimum TLS Version** = **TLS 1.2**, e vale
 para a zona inteira. Para conferir,
 `curl --tlsv1.1 --tls-max 1.1 https://nfe.freecorps.com.br/` deve falhar na
@@ -296,33 +267,27 @@ deve responder 200.
 
 ## Backup externo
 
-O workflow `Offsite backup` lê a produção, mas não publica nada. Dispara de
-hora em hora e, quando a cópia mais nova tem 11 horas, uma VM do GitHub
-exporta `elated-possum-295` com uma chave de deploy própria, guardada no
-environment `offsite-backup`, e envia a cópia cifrada ao R2. Outra VM do
-GitHub confere a cópia logo depois. Ele usa o grupo de concorrência
-`offsite-backup`, nunca `production`, para não cancelar uma publicação
-pendente. Um snapshot que coincide com uma publicação falha e é repetido no
-disparo seguinte, uma hora depois. Configuração, alerta e recuperação estão
-em [Backup externo](backup.md).
+O workflow `Offsite backup` lê a produção, mas não publica nada. Uma VM do
+GitHub exporta `elated-possum-295` com uma chave de deploy própria, guardada no
+environment `offsite-backup`, e envia a cópia cifrada ao R2; outra VM confere a
+cópia logo depois. Ele usa o grupo de concorrência `offsite-backup`, nunca
+`production`, para não cancelar uma publicação pendente. Um snapshot que
+coincide com uma publicação falha e é repetido no disparo seguinte.
+Configuração, alerta e recuperação estão em [Backup externo](backup.md).
 
 ## Primeira instalação e reexecução manual
 
-1. Executar o corte descrito em transicao-legado.md.
-   A limpeza e a pausa do app consumidor estão registradas nos recibos da #84.
-   O bloco `installation` de `deploy/platform-release.json` guarda seus hashes
-   e o recibo da prova de login executada no endereço definitivo.
-2. Registrar `legacyReset` e `consumerTransition` em `installation.receipts`,
-   com caminho e hash dos recibos.
-   Configurar ambiente e secrets Better Auth/proxy/e-mail. Para a primeira
-   instalação, escolher operação `bootstrap`: ela publica os dois serviços e
-   cria a sonda, sem exigir login ou funções da plataforma antes de publicá-las.
-   O recibo termina em `awaiting-auth-proof`. Após provar o login no endereço
-   final, registrar `authBootstrap`; as publicações seguintes usam `release`,
-   exigindo os três recibos e a sonda prévia. Com `authBootstrap` registrado,
-   o `bootstrap` é recusado antes do build; um novo reset exige antes um novo
-   registro de instalação, sem `authBootstrap` e com os recibos do novo
-   corte.
+1. O corte do legado já foi executado e está registrado nos recibos da #84. O
+   bloco `installation` de `deploy/platform-release.json` guarda seus hashes e
+   o recibo da prova de login executada no endereço definitivo.
+2. Um novo reset registra `legacyReset` e `consumerTransition` em
+   `installation.receipts`, com caminho e hash dos recibos, e configura
+   ambiente e secrets Better Auth/proxy/e-mail. A operação `bootstrap` publica
+   os dois serviços e cria a sonda, sem exigir login ou funções da plataforma
+   antes de publicá-las. O recibo termina em `awaiting-auth-proof`. Após provar
+   o login no endereço final, registre `authBootstrap`; as publicações
+   seguintes usam `release`, exigindo os três recibos e a sonda prévia. Com
+   `authBootstrap` registrado, o `bootstrap` é recusado antes do build.
 3. Abrir `Deploy production` no GitHub Actions, escolher `main` e informar
    a operação, seu SHA completo e o SHA-256 do plano versionado. O workflow usa o
    environment `production`, que pode receber as proteções do mantenedor.
@@ -337,57 +302,17 @@ em [Backup externo](backup.md).
 
 PRs continuam executando CI sem credenciais de produção. O workflow separado
 `Deploy validation` publica o ambiente de validação só por disparo manual na
-`main` ([deploy-validacao.md](deploy-validacao.md)); ele não é uma etapa da atualização
-automática do endereço definitivo.
-Os limites de runner estão em [runners e custo](../desenvolvimento/ci.md#runners-e-custo).
-
-## Histórico do corte antes do merge principal
-
-O mantenedor autorizou concluir a #84 com emissão indisponível e deixou a
-escolha da branch de publicação ao executor. Enquanto a #54 estava em rascunho,
-o corte usou um candidato integrado em `feat/fiscal-platform-v1`. O procedimento
-abaixo registra essa transição; não deve ser repetido em atualizações da `main`.
-
-Para essa exceção operacional, desabilitar o workflow `Deploy production`
-no GitHub e conferir que não existe execução antiga em andamento. Ele deve
-permanecer desabilitado enquanto a `main` ainda contiver o publicador legado.
-Só reativar depois que a configuração nova estiver integrada na `main`.
-
-Usar Node 24.22.1, a mesma versão do CI.
-`node scripts/deploy/deploy-platform.mjs --operator` exige checkout limpo, SHA atual
-da integração, `Deploy validation` aprovado para esse SHA, workflow antigo
-desabilitado, plano com recibos e credenciais dos destinos fixos. Recebe
-`RELEASE_APPROVED_SHA`, `RELEASE_PLAN_HASH` e `RELEASE_OPERATION` por ambiente,
-junto das credenciais privadas. Executa o mesmo bootstrap/release e grava
-no recibo a origem e o run conferidos. Não usar variáveis GitHub fictícias.
-
-A limpeza foi separada e já terminou. `scripts/publish-maintenance.mjs`
-publicou a aplicação temporária de manutenção de `deploy/cutover`, sem crons,
-autenticação ou endpoints de negócio, e `scripts/reset-legacy.mjs` limpou o
-backend antigo em lotes, com segredo descartável, manifesto de tabelas e
-recibo `reset.json` emitido só com tabelas, storage e jobs vazios. Esses
-executores, a aplicação de manutenção, `scripts/prove-cutover.mjs`,
-`scripts/inventory-legacy.mjs` e a prova `tests/convex.cutover.test.ts` saíram
-do repositório na #345 e ficam no histórico do Git. Os recibos `legacyReset`,
-`consumerTransition` e `authBootstrap` continuam versionados e exigidos pelo
-release.
-
-Cada recibo integrado altera o candidato: repetir o CI do novo SHA antes do
-bootstrap e, após a prova de login, antes do release. A manutenção termina
-com o bootstrap; a emissão permanece desativada durante e após a prova de login.
-Não restaurar o backend legado nesse intervalo.
+`main` ([validacao.md](validacao.md)); ele não é uma etapa da atualização
+automática do endereço definitivo. Os limites de runner estão em
+[runners e custo](../desenvolvimento/ci.md#runners-e-custo).
 
 ## Emissão NFS-e real
 
-Não há segundo alvo de publicação. Desde a
+Não há segundo alvo de publicação: desde a
 [ADR 0013](../adr/0013-emissao-fiscal-no-site.md), a emissão real da NFS-e
-acontece no próprio site, o deployment que o `Deploy production` publica, e o
-dono ou administrador de cada empresa a libera no console. O deployment
-separado de produção fiscal nunca foi criado. Seu plano
-(`deploy/issuance-production.json`), o workflow de publicação, o backup e os
-cinco environments do GitHub que só ele usava saíram na fase 3 da ADR
-([lista](emissao-nfse.md#proteções-do-github)). A chave geral `FNFE_ISSUANCE_FISCAL` e as operações da Freecorps
-estão em [emissao-nfse.md](emissao-nfse.md).
+acontece neste deployment, liberada por empresa no console. A chave geral
+`FNFE_ISSUANCE_FISCAL` e as operações da Freecorps estão em
+[emissao-nfse.md](emissao-nfse.md).
 
 ## Falhas de publicação
 
@@ -397,27 +322,27 @@ reexecutar o candidato vigente após corrigir a causa. O recibo não declara
 sucesso para uma publicação parcial.
 
 Quando um comando do provedor falha (`convex deploy`, `wrangler deploy` ou um
-build), o log do job mostra as últimas 40 linhas do stderr e do stdout dele,
-com credenciais mascaradas, logo antes do erro. O recibo e a mensagem final
-guardam só `failure`: `kind`, `script`, `status` e `signal`
+build), o log do job mostra o fim do stderr e do stdout dele, com credenciais
+mascaradas, logo antes do erro. O recibo e a mensagem final guardam só
+`failure`: `kind`, `script`, `status` e `signal`
 (`scripts/lib/publication-subprocess.mjs`). `exit` é qualquer código de saída
 diferente de zero, seja recusa de schema, autenticação ou rede: o motivo só
-está no log. `timeout` são os 5 minutos esgotados, `output-limit` é saída
-acima de 20 MB, `signal` é processo encerrado de fora e `spawn` é comando que
-nem iniciou.
+está no log. `timeout` é o prazo esgotado, `output-limit` é saída acima do
+limite, `signal` é processo encerrado de fora e `spawn` é comando que nem
+iniciou.
 
 `state: "partial"` com `phase: "backend"` significa que o push do Convex
 falhou e o Worker não foi tocado. Compare o `sha` do `/health` da API com o
 do `/build.json`: os dois na versão anterior, nada foi publicado; o `/health`
-no SHA novo e o `/build.json` no anterior, o backend entrou e falta o Worker. Leia a causa no log do passo "Publish the
-approved replacement platform". Recusa de schema ou de função pede correção
-para frente; falha de rede, autenticação ou `timeout` admite reexecutar o run
-uma vez, porque o publicador republica o candidato inteiro.
+no SHA novo e o `/build.json` no anterior, o backend entrou e falta o Worker.
+Leia a causa no log do passo "Publish the approved replacement platform".
+Recusa de schema ou de função pede correção para frente; falha de rede,
+autenticação ou `timeout` admite reexecutar o run uma vez, porque o publicador
+republica o candidato inteiro.
 
-O deploy não limpa dados. Após a abertura, preservar os registros novos e
-ensaiar mudanças incompatíveis antes de publicar. Reverter código não restaura
-o banco descartado no corte nem desfaz efeitos externos. Enquanto a emissão
-legada estiver desativada, o app consumidor precisa mostrar essa indisponibilidade.
+O deploy não limpa dados. Preserve os registros novos e ensaie mudanças
+incompatíveis antes de publicar. Reverter código não restaura o banco
+descartado no corte nem desfaz efeitos externos.
 
 ## Reverter uma publicação
 

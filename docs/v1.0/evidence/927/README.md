@@ -1,15 +1,15 @@
 # Arquitetura da importação de NF-e: mantida (#927)
 
 A importação continua com `processNfe` em TypeScript numa action Node do Convex. Nenhuma
-candidata chegou a esta etapa: a [#925](../925/README.md) dispensou a otimização em TypeScript
-e a [#926](../926/README.md), a etapa em WebAssembly, as duas porque nem o custo zero alcança o
+candidata chegou a esta etapa: a #925 dispensou a otimização em TypeScript
+e a #926, a etapa em WebAssembly, as duas porque nem o custo zero alcança o
 ganho mínimo fixado na [#924](../924/README.md#critérios). O protótipo em Rust do #922 já estava
 descartado, porque muda o resultado fiscal. Não havia, portanto, candidata em que simular
 falhas. O que segue confere as garantias na arquitetura mantida, com os testes que já existiam e
 dois novos.
 
 Dentro da operação de cada arquivo, o custo dominante são as transações do Convex
-([custo residual](../925/README.md#custo-residual)); no lote de 20, o envio sequencial dos
+(custo residual medido na #925); no lote de 20, o envio sequencial dos
 arquivos ocupa quase todo o tempo ([#924](../924/README.md#resultado)). Reduzir as transações é outro trabalho, fora do mapa
 #922, e não passa por trocar o motor fiscal.
 

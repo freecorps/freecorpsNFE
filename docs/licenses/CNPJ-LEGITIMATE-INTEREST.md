@@ -131,7 +131,7 @@ procedimento exige examinar a relação e o escopo em pedidos ou abuso.
 
 O [procedimento CNPJ](../operacao/cnpj-direitos.md) define correção, oposição,
 expurgo de histórico e reaplicação após restore. A caixa está operacional,
-conforme o [ensaio existente](../operacao/privacidade-email.md#ensaio-pelo-console-em-21102026-1647-utc).
+conforme o [ensaio existente](../operacao/email.md).
 O aviso em `apps/docs/content/docs/privacidade-cnpj.mdx` informa finalidade,
 campos, origem, papéis, destinatários, prazos e direitos sem exigir login.
 Os testes exercitam os controles com dados sintéticos. A publicação desse
@@ -165,12 +165,8 @@ O mantenedor confirmou a ampliação em 31/10/2026, no PR #679.
 
 ## Conferência desta rodada
 
-Foram lidos o contrato em `packages/contracts/src/registry.ts`, o adapter
-`platform/convex/lib/registryProvider.ts`, as entradas `registry.ts` e
-`registryRest.ts`, a criação de empresa em `companies.ts` e o controle de
-acesso em `lib/companyAccess.ts`, além das políticas vinculadas. A pesquisa
-não consultou CNPJ real nem acessou produção. A implementação
-foi exercitada por testes sintéticos de restrição, fila, concorrência e expurgo
-do histórico. O ensaio externo da caixa é a prova anterior vinculada acima;
-não foi repetido nem estendido por inferência ao novo código. As evidências
-antigas de runtime conservam suas próprias datas e limites.
+A análise leu o contrato, o adapter do provedor, as entradas da consulta, a
+criação de empresa, o controle de acesso e as políticas vinculadas, sem
+consultar CNPJ real nem acessar produção. Os controles foram exercitados só
+por testes sintéticos; o ensaio externo da caixa de privacidade é anterior e
+não se estende por inferência ao código novo.

@@ -48,39 +48,29 @@ Passos no console (Projeto → Stripe):
    - `invoice_payment.paid` (liga a fatura ao pagamento; a partir da API
      2025-03-31 o `invoice.paid` não traz mais o `payment_intent`)
 
-   Endpoint criado antes deste evento entrar na lista: quando chega uma fatura
-   sem o pagamento ligado e nenhum `invoice_payment.paid`, a conexão guarda
-   `unlinkedInvoiceAt` e o guia do console avisa ("Falta o evento
-   invoice_payment.paid no endpoint") até o primeiro `invoice_payment.paid`
-   (`paymentLinkAt`). Selecione o evento no endpoint e, para faturas já
-   reembolsadas, reenvie os `invoice_payment.paid` delas pelo painel do Stripe.
+   Num endpoint criado antes de `invoice_payment.paid` entrar na lista, o guia
+   do console avisa que falta o evento. Selecione-o no endpoint e, para
+   faturas já reembolsadas, reenvie os `invoice_payment.paid` delas pelo
+   painel do Stripe.
 
 3. Copiar o "Signing secret" (`whsec_…`) do endpoint e colar no console. O
    segredo fica cifrado (`FNFE_WEBHOOK_MASTER_KEY`, contexto `stripe:{id}`) e
    não volta a aparecer.
 4. No Sandbox, pagar uma cobrança de teste da modalidade escolhida e conferir
-   a DPS em **Eventos recebidos**. “Emissão solicitada” indica que o pedido
-   foi criado. “Simulação autorizada” indica sucesso sem validade fiscal.
+   a DPS em **Eventos recebidos**. “Simulação autorizada” indica sucesso sem
+   validade fiscal.
 5. Para operar em Produção, criar outra conexão, conferir empresa, início,
    modalidade e produtos e usar o endpoint e o segredo do modo real. Eventos
    de teste são ignorados. Acompanhar a autorização da primeira venda real
-   pela DPS. O Painel pede confirmação ao salvar o primeiro segredo de uma
-   conexão ativa de Produção ou marcar “Conexão ativa” em uma conexão
-   desativada que já tem segredo. A confirmação é local ao formulário.
-   Sem concessão da empresa ao projeto, o Painel substitui o guia de
-   ativação por um aviso. O teste no Sandbox é recomendado e
-   as condições de emissão da empresa continuam valendo no servidor.
+   pela DPS. A confirmação que o Painel pede ao ativar uma conexão de Produção
+   é só do formulário: as condições de emissão da empresa valem no servidor.
 
-   O guia considera apenas entregas e falhas desde a configuração do segredo
-   atual para indicar o estado do webhook. A troca limpa os indicadores do
-   guia e preserva o histórico de eventos. A primeira entrega válida de um
-   tipo acompanhado atualiza o guia de imediato, mesmo em reenvio, sem
-   repetir a emissão. Chamadas em andamento com o segredo anterior não
-   alteram os indicadores da nova configuração. Depois da primeira entrega,
-   a conexão só regrava o horário depois de um minuto ou quando há falha mais
-   recente, para que eventos simultâneos não disputem o mesmo documento (#396).
-   Chamada sem `Stripe-Signature`, ou com o cabeçalho malformado, recebe 400 e
-   não entra no guia: o Stripe sempre assina, então ela vem de terceiros.
+   O guia mostra o estado do webhook só com as entregas e falhas desde o
+   segredo atual. Chamada sem `Stripe-Signature`, ou com o cabeçalho
+   malformado, recebe 400 e não entra no guia: o Stripe sempre assina, então
+   ela vem de terceiros. Depois da primeira entrega, a conexão só regrava o
+   horário do guia a cada minuto ou com falha mais recente, para que eventos
+   simultâneos não disputem o mesmo documento (#396).
 
 Salvar a conexão grava as épocas do projeto e da concessão em vigor. Revogar a
 concessão ou desativar o projeto para a conexão; conceder de novo só a reativa
@@ -128,40 +118,33 @@ e atualize os eventos do endpoint conforme o guia da conexão.
 
 ### Configuração
 
-| Campo                                        | Efeito                                                                                                                                                   |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `market`                                     | `domestic`, `export` ou `both`. Com `both`, o país do endereço do cliente decide: `BR` é nacional. Cliente fora do mercado é ignorado (`OUT_OF_MARKET`). |
-| `domesticActivityCode`, `exportActivityCode` | Atividade do perfil NFS-e de cada mercado; o `cIndOp` vem dela.                                                                                          |
-| `description`                                | Texto da nota. `{itens}`: descrições das linhas da fatura; `{cobranca}`: número da fatura ou id do Stripe; `{periodo}`: competência `MM/AAAA`.           |
-| `issRate`                                    | Alíquota de ISS das notas nacionais de empresa fora do Simples. Nunca vai na exportação.                                                                 |
-| `invoices`, `checkouts`, `subscriptionsOnly` | [Modalidade de cobrança](#modalidade-de-cobrança). Checkout que gera fatura emite uma vez só ([Um pagamento, uma nota](#um-pagamento-uma-nota)).         |
-| `foreignWithoutNif`                          | Cliente estrangeiro sem tax id: `hold` segura o evento; `not_required` emite com `nifAbsence` 2.                                                         |
-| `refundPolicy`                               | `notify` marca "cancelamento sugerido"; `cancel` pede o cancelamento sozinha.                                                                            |
-| `products`                                   | Ids `prod_…` (até 50) das cobranças desta conexão, para a conta Stripe compartilhada por mais de uma aplicação ([Escopo](#escopo-por-produto)).          |
+Os campos da conexão estão em `platform/convex/lib/stripeSchema.ts`. O que não
+se lê no schema: com o mercado `both`, o país do endereço do cliente decide
+(`BR` é nacional) e o cliente fora do mercado é ignorado (`OUT_OF_MARKET`); o
+`cIndOp` vem da atividade do perfil NFS-e escolhida para cada mercado; a
+alíquota de ISS (`issRate`) só vale para nota nacional de empresa fora do
+Simples e nunca vai na exportação. Cliente estrangeiro sem tax id segue
+`foreignWithoutNif`: `hold` segura o evento e `not_required` emite com
+`nifAbsence` 2. No reembolso, `refundPolicy` `notify` só marca "cancelamento
+sugerido"; `cancel` pede o cancelamento sozinha.
 
 ### Dispensa de NIF por cliente
 
 Com **Segurar o evento** (`hold`, padrão do Painel), um proprietário ou
-administrador pode confirmar o motivo 2 em **Clientes dispensados de NIF**.
-Em `nifExceptions`, cada linha é uma entrada, até 50 distintas por conexão.
-Use `cus_ABC real` para o modo real do Stripe ou `cus_ABC teste` para o de
-teste. Em conta conectada, acrescente a conta, como em `cus_ABC real acct_XYZ`.
-Produção só admite o modo real. No sandbox os dois modos são separados.
+administrador pode confirmar o motivo 2 para clientes específicos em
+**Clientes dispensados de NIF**, uma linha por cliente, com o modo do Stripe
+(`cus_ABC real` ou `cus_ABC teste`) e, em conta conectada, a conta
+(`cus_ABC real acct_XYZ`). Produção só admite o modo real. A dispensa casa com o
+`customer`, o modo e a conta do evento assinado; sem `account`, vale só a conta
+direta do endpoint, e eventos com `context` não usam dispensas individuais. Um
+NIF informado prevalece.
 
-A conexão usa o `customer` da fatura ou sessão assinada (ID ou objeto expandido),
-o modo e a conta do evento. Sem `account`, vale só a conta direta do endpoint.
-Eventos com `context` não usam dispensas individuais. Um NIF informado prevalece.
-Sem correspondência, o evento aguarda dados. A regra geral `not_required`
-continua disponível e dispensa todos os clientes estrangeiros sem NIF.
-
-Salvar a lista só vale para eventos novos. O histórico continua disponível para
-revisão manual. Para revogar, apague a linha e salve. A troca do segredo de um
-endpoint configurado revoga a lista, pois a conta pode mudar. Salvar o mercado
-Nacional ou a regra geral `not_required` também revoga a lista. O Painel avisa
-antes de salvar essa mudança. Uma revogação
-impede novos envios automáticos que dependam daquela confirmação, mesmo após
-reinclusão. Não desfaz um envio já realizado. A auditoria liga inclusão e
-remoção pelo identificador da confirmação, sem gravar o cliente no log.
+Salvar a lista só vale para eventos novos. A troca do segredo do endpoint
+revoga a lista, pois a conta pode mudar, e salvar o mercado Nacional ou a regra
+geral `not_required` também. Uma revogação impede novos envios automáticos que
+dependam daquela confirmação, mesmo após reinclusão, e não desfaz um envio já
+feito. A auditoria liga inclusão e remoção pelo identificador da confirmação,
+sem gravar o cliente no log.
 
 ### Escopo por produto
 
@@ -227,38 +210,21 @@ crédito de um ajuste manual funciona como desconto; o de um downgrade ou de uma
 nota de crédito vem de uma cobrança que já teve nota pelo valor cheio, e
 tributá-lo de novo dobraria a base.
 
-O valor vem em unidades mínimas do Stripe e é gravado na unidade da moeda:
-centésimos na maioria, unidade inteira nas moedas sem casas decimais (JPY,
-KRW, CLP e as demais da lista do Stripe, exceto UGX, que a API manda em
-centésimos) e milésimos em BHD, JOD, KWD, OMR e TND. Um checkout de 1000 JPY
-aparece como "JPY 1.000" e falha com `STRIPE_CURRENCY_UNSUPPORTED`: só emitem
-BRL no nacional e USD, CAD, EUR ou GBP na exportação.
+O valor vem em unidades mínimas do Stripe e é gravado na unidade da moeda,
+que nem sempre tem duas casas (a lista do Stripe tem exceções, como UGX). Só
+emitem BRL no nacional e USD, CAD, EUR ou GBP na exportação; outra moeda falha
+com `STRIPE_CURRENCY_UNSUPPORTED`.
 
-Exportação exige nome, linha 1, cidade, CEP/postal code e país; o estado fica
-`N/A` quando falta. A linha 2 (unidade, sala, andar) vai para o complemento
-(`xCpl`), com os espaços repetidos reduzidos a um, e o bairro (`xBairro`,
-obrigatório na DPS) fica `N/A`, porque o endereço do exterior no Stripe não tem
-bairro (#744). Linha 2 com mais de 156 caracteres, o limite de `xCpl`, deixa o
-evento pendente com `complement` em `missing`, sem cortar a unidade. O NIF é o
-primeiro tax id não brasileiro. Moeda USD, CAD, EUR ou GBP.
-
-Nacional exige nome, CPF ou CNPJ (`br_cpf` ou `br_cnpj`), linha 1, CEP, cidade e
-UF. O CPF ou CNPJ chega como foi digitado no Stripe; a emissão automática tira a
-máscara e passa as letras do CNPJ alfanumérico para maiúsculas, como o console,
-e o servidor valida o resultado. Dígitos que não conferem falham o evento com
-`ISSUANCE_TAKER_DOCUMENT_INVALID`. O município sai da tabela de municípios pela cidade e UF; sem um resultado
-único, o evento fica pendente. Moeda BRL. Bairro vem da linha 2 ou fica "Não
-informado".
-
-O número sai da linha 1: "Rua das Flores, 120" e "548 Market St" separam; sem
-número, o pedido automático usa `S/N`. A tela de completar o tomador usa a mesma
-regra (`platform/convex/lib/stripeAddress.ts`), mas deixa o número em branco
-para a pessoa preencher. A tela traz o complemento, opcional nos dois mercados:
-no exterior, vem preenchido com a linha 2 e o bairro em branco, que a nota leva
-como `N/A`; no Brasil, a linha 2 segue no bairro. Um tomador já completado
-reabre com o complemento salvo. O CPF ou CNPJ digitado nessa tela aceita o CNPJ
-alfanumérico: o console tira a pontuação e passa as letras para maiúsculas, como
-no formulário de emissão, e o servidor valida o resultado.
+Na exportação, a linha 2 do endereço vai para o complemento (`xCpl`) e o
+bairro, obrigatório na DPS, fica `N/A`, porque o endereço do exterior no Stripe
+não tem bairro (#744). Uma linha 2 maior que o limite de `xCpl` deixa o evento
+pendente, sem cortar a unidade. O NIF é o primeiro tax id não brasileiro. No
+nacional, o CPF ou CNPJ (`br_cpf` ou `br_cnpj`) chega como foi digitado no
+Stripe; a emissão tira a máscara e o servidor valida o resultado. O município
+sai da tabela pela cidade e UF; sem um resultado único, o evento fica
+pendente. O número sai da linha 1 (`platform/convex/lib/stripeAddress.ts`);
+sem número, o pedido automático usa `S/N`, mas a tela de completar o tomador
+deixa o número em branco para a pessoa preencher.
 
 No app que cobra:
 
@@ -297,18 +263,10 @@ modo `subscription`.
 
 Cada evento com assinatura válida vira uma linha de `stripeEvents`,
 deduplicada pelo id do Stripe. A resposta é 200 depois do registro, seja qual
-for o resultado; 400 para assinatura ou corpo inválido; 404 para conexão sem
-segredo ou inexistente; 413 (`EVENT_TOO_LARGE`) para corpo acima de 1 MB
-(`MAX_EVENT_BYTES`), contado nos bytes lidos: a leitura para no limite, com ou
-sem `Content-Length`, antes de conferir a assinatura ou registrar falha no
-guia. Tipos fora da lista recebem 200 e não são gravados.
-
-A tabela em `platform/convex/lib/stripeValues.ts` limita as transições do
-evento. O registro nasce em `queued`, `ignored` ou `refund`. Da fila pode ir
-para `issued`, `pending_data`, `failed` ou `ignored`. Uma pendência ou falha
-pode voltar à fila por intervenção do usuário ou passar a `ignored` por
-estorno. De `issued`, o usuário só pode devolver o evento à fila se a NFS-e
-vinculada foi rejeitada. Os estados `ignored` e `refund` são finais.
+for o resultado. Os estados,
+as transições permitidas e o limite de tamanho do corpo estão em
+`platform/convex/lib/stripeValues.ts`; o corpo grande é recusado antes de
+conferir a assinatura.
 
 O registro agenda, na mesma transação, a etapa que emite ou cancela
 (`stripe.processEvent`). A etapa é uma mutation agendada, que o Convex garante
@@ -320,43 +278,16 @@ gravou e deixa a linha `failed` (ou `refundAction: failed`) com o `code`
 (`STRIPE_PROCESSING_FAILED` quando o erro não traz um), visível no console.
 Esse erro não se repete sozinho, porque repetir uma recusa só a repetiria.
 
-| Estado         | Significado                                                 |
-| -------------- | ----------------------------------------------------------- |
-| `queued`       | Registrado, a caminho da emissão.                           |
-| `issued`       | Virou emissão; o estado fiscal é o da emissão.              |
-| `pending_data` | Falta dado do tomador (`missing`). Nenhum número reservado. |
-| `ignored`      | Não gera nota (`code`).                                     |
-| `failed`       | A emissão recusou o pedido (`code`).                        |
-| `refund`       | Reembolso ou disputa, com o que foi feito (`code`).         |
+O que os códigos não dizem sozinhos:
 
-Códigos de `ignored`: `BEFORE_START`, `ZERO_AMOUNT`, `NOT_PAID`, `CHECKOUT_NOT_PAYMENT` (o
-checkout de assinatura gera a nota pela fatura), `CHECKOUT_INVOICED` (o
-checkout também gera fatura, que emite), `OUT_OF_MARKET`, `LIVEMODE_MISMATCH`,
-`TRIGGER_DISABLED`, `OUT_OF_SCOPE` (as linhas são todas de produtos fora do
-[escopo](#escopo-por-produto)), `DUPLICATE_CHARGE`, `CONNECTION_DISABLED`,
-`EVENT_MALFORMED`, `PAYMENT_LINKED` (o `invoice_payment.paid` guardou a ligação
-fatura → PaymentIntent), `PAYMENT_NOT_LINKED` (fatura paga fora do Stripe),
-`CHARGE_REVERSED` (reembolso total ou disputa perdida chegou antes da emissão;
-liberar a cobrança depois é recusado com `STRIPE_CHARGE_REVERSED`).
-
-Códigos de `failed`: `STRIPE_ACTIVITY_MISSING`, `STRIPE_CURRENCY_UNSUPPORTED`,
-`STRIPE_SCOPE_MIXED` e `STRIPE_SCOPE_UNKNOWN` ([escopo](#escopo-por-produto)),
-`NOT_FOUND` (conexão sem a concessão em dia) e qualquer código da emissão
-([ISSUANCE.md](ISSUANCE.md#códigos-de-erro)).
-
-Códigos de `refund`: `PARTIAL_REFUND`, `DISPUTE_NOT_LOST`, `DISPUTE_PARTIAL`
-(disputa perdida com `amount` menor que o valor da cobrança: fica registrada,
-como o reembolso parcial, e não cancela nem retém a nota),
-`NO_ISSUANCE`,
-`ISSUANCE_STOPPED` (a cobrança estava retida e não será emitida),
-`CANCEL_SUGGESTED`, `CANCEL_WAITING` (a nota ainda está em processamento; o
-cancelamento é pedido quando ela for autorizada), `CANCEL_QUEUED`,
-`CANCEL_REQUESTED`, `ISSUANCE_REJECTED` (o fisco rejeitou a nota, não há o que
-cancelar), `ALREADY_CANCELLED` ou o código da recusa do cancelamento. A linha
-da cobrança ganha `refundAction`: `suggested`, `waiting`, `requested` ou
-`failed`; a do reembolso ganha `failed` quando o cancelamento é recusado, e a
-nota segue válida até alguém cancelá-la pela emissão. Uma sugestão ou espera
-vira `ISSUANCE_REJECTED` se a nota for rejeitada depois.
+- Um reembolso total ou uma disputa perdida que chega antes da emissão impede
+  a nota (`CHARGE_REVERSED`), e liberar a cobrança depois é recusado.
+- Uma disputa perdida com `amount` menor que o da cobrança fica registrada
+  como o reembolso parcial (`DISPUTE_PARTIAL`) e não cancela nem retém a
+  nota.
+- Com a nota ainda em processamento, o cancelamento espera a autorização
+  (`CANCEL_WAITING`). Recusado o cancelamento, a nota segue válida até alguém
+  cancelá-la pela emissão.
 
 ### Um pagamento, uma nota
 
@@ -464,8 +395,7 @@ um modo por vez; para os dois, crie duas conexões.
 O [Stripe CLI](https://docs.stripe.com/stripe-cli) entrega eventos reais de uma
 conta de teste ao backend local do worktree. Use só conta ou sandbox de teste.
 
-1. Instale (`winget install Stripe.StripeCli`, `brew install stripe/stripe-cli/stripe`
-   ou `scoop install stripe`) e entre na conta de teste com `stripe login`.
+1. Instale o CLI e entre na conta de teste com `stripe login`.
 2. Suba a plataforma com `bun run dev` e anote a URL do site do Convex local
    (`VITE_CONVEX_SITE_URL`, um endereço `http://127.0.0.1:…`).
 3. No console, crie a conexão Stripe no ambiente Sandbox e copie o id dela da
@@ -516,61 +446,31 @@ ou sandbox de teste (`stripe login`):
 bun scripts/proofs/prove-stripe-sandbox.mjs
 ```
 
-O roteiro cadastra uma conta local, cria a organização, a empresa fictícia
-(Simples, ME/EPP), o perfil NFS-e com a cotação pela data da fatura, o projeto
-e a conexão de exportação (`invoices` ligado, `checkouts` desligado,
-`refundPolicy` `notify`, escopo com os produtos do ensaio). Ele passa o
-segredo da escuta direto a `stripe.setSigningSecret`. No Stripe, cria
-clientes fictícios em CAD, preços, cupons e um relógio de teste que começa 45
-dias atrás, para a renovação não ter data de fatura no futuro. As chamadas ao
-Stripe passam pelo CLI, que usa o próprio login: o roteiro não lê chave. O
-relatório `.ci-results/747/report.json` guarda estados, códigos, valores e
-versões, sem ids do Stripe, número de fatura ou segredo. A liberação da
-pendência chama `stripe.completeEvent`, a mesma função da tela, sem clicar
-nela. Cada cenário afirma o resultado esperado, e um desvio encerra o ensaio
-com `failed` e código de saída 1. Cada execução cria outra organização local
-e outros objetos no Stripe de teste; o relógio de teste, com os clientes
-dele, é apagado no fim.
-
-Resultado de 12/12/2026, contra a `main` com a #775 e a #776, API
-`2026-11-18.endive` na escuta e nos eventos conferidos, Stripe CLI 1.56.1
-([evidência](../v1.0/evidence/747/2026-12-12/README.md)):
-
-| Cenário                                                                                                | Cobrança na plataforma                                                              | Emissão simulada                                                                                                          |
-| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Assinatura, CAD 300 com 10% recorrente                                                                 | `issued`, CAD 270.00, ligada ao pagamento                                           | `authorized`, competência da fatura, cotação do dia útil anterior à data da fatura, linha 2 no complemento e bairro `N/A` |
-| Renovação pelo relógio de teste                                                                        | `issued`, CAD 270.00, desconto mantido                                              | `authorized`, competência do mês seguinte                                                                                 |
-| Troca de plano com `always_invoice`                                                                    | `issued`, CAD 179.50, valor líquido das duas linhas                                 | `authorized`                                                                                                              |
-| Reentrega da renovação (`stripe events resend` pela escuta e o evento relido da API, assinado de novo) | 200, uma linha só                                                                   | nenhuma emissão nova                                                                                                      |
-| Estorno parcial e depois o restante                                                                    | `PARTIAL_REFUND`, depois `CANCEL_SUGGESTED`                                         | segue `authorized`, marcada "cancelamento sugerido"                                                                       |
-| Fatura zerada por cupom de 100%                                                                        | `ignored`, `ZERO_AMOUNT`                                                            | nenhuma                                                                                                                   |
-| Sem tax id, `hold`                                                                                     | `pending_data` (`nif`); completada, `issued`; segunda liberação recusada            | uma só, `authorized`, com o complemento e o bairro digitados                                                              |
-| Sem tax id, `not_required`                                                                             | `issued`                                                                            | `authorized`, `nifAbsence` 2                                                                                              |
-| Fatura de produto fora do escopo                                                                       | `ignored`, `OUT_OF_SCOPE`                                                           | nenhuma                                                                                                                   |
-| Estorno total de fatura avulsa antes da ligação                                                        | recebido antes da ligação; `CANCEL_SUGGESTED` quando o `invoice_payment.paid` chega | segue `authorized`, "cancelamento sugerido"                                                                               |
-| Checkout avulso com só faturas                                                                         | `ignored`, `TRIGGER_DISABLED`                                                       | nenhuma                                                                                                                   |
+O roteiro cria uma organização local, uma empresa fictícia do Simples e uma
+conexão de exportação, e no Stripe de teste clientes fictícios em CAD e um
+relógio de teste, apagado no fim. As chamadas ao Stripe passam pelo CLI, que
+usa o próprio login: o roteiro não lê chave. O relatório
+`.ci-results/747/report.json` guarda estados, códigos, valores e versões, sem
+ids do Stripe nem segredo. Cada cenário afirma o resultado esperado, e um
+desvio encerra o ensaio com código de saída 1. A rodada de 12/12/2026 está na
+#747.
 
 O que o ensaio mostrou do Stripe:
 
 - Na assinatura, o `invoice_payment.paid` sai no mesmo segundo do
   `invoice.paid`. Na fatura avulsa paga por `/pay`, sai dezenas de segundos
-  depois (de 18 a 60 s nas execuções de 12/12/2026), e um estorno logo depois
-  do pagamento chega antes da ligação. A ordem varia: numa execução a ligação
-  chegou primeiro. O roteiro afirma a ordem (`refundBeforeLink`): nesse caso
-  ele termina `failed` e basta rodar de novo.
+  depois, e um estorno logo depois do pagamento chega antes da ligação. A
+  ordem varia: o roteiro afirma a ordem (`refundBeforeLink`) e, quando a
+  ligação chega primeiro, termina `failed`; basta rodar de novo.
 - A linha da fatura traz o produto em `pricing.price_details.product` na
-  assinatura, na renovação, no ajuste proporcional e no item avulso criado
-  por `pricing[price]`.
-- A data da fatura que vai à emissão é a do relógio de teste, e a competência
-  é o mês dela. No ensaio, `effective_at`, `finalized_at` e `created` caem no
-  mesmo dia, então ele não distingue qual dos três a leitura usou.
-- Na exportação automática, a linha 2 do endereço (`Suite 200`) vai ao
-  complemento e o bairro fica `N/A` (#775). Nas execuções anteriores à #775,
-  ela ia para o bairro (#744).
-- Empresa fora do Simples com atividade do subitem 1.05 tem a exportação de
-  dezembro recusada com `ISSUANCE_EXPORT_IBSCBS_UNSUPPORTED` (Ato Conjunto
-  4/2026, [ISSUANCE.md](ISSUANCE.md#códigos-de-erro)); por isso a empresa
-  fictícia é do Simples.
+  assinatura, na renovação, no ajuste proporcional e no item avulso.
+- No ensaio, `effective_at`, `finalized_at` e `created` caem no mesmo dia, então
+  ele não distingue qual dos três a leitura da [data da fatura](#data-da-fatura)
+  usou.
+- Empresa fora do Simples com atividade do subitem 1.05 tem a exportação
+  recusada com `ISSUANCE_EXPORT_IBSCBS_UNSUPPORTED` (Ato Conjunto 4/2026,
+  [ISSUANCE.md](ISSUANCE.md#códigos-de-erro)); por isso a empresa fictícia é
+  do Simples.
 
 ## Retenção
 

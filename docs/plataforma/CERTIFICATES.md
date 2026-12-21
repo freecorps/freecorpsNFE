@@ -16,30 +16,28 @@ certificados de empresas declaradas. Metadados exigem acesso atual à empresa,
 inclusive em assinaturas abertas. Demonstração não recebe credenciais. API
 keys não administram o cofre; operações consumidoras usam suas concessões.
 
-O console envia PFX/senha à action autenticada. Limites no servidor: 256 KiB
-de PFX, 1024 bytes de senha e cinco reservas por minuto por organização. O
-envio exige login por senha nos últimos 15 minutos (`RECENT_LOGIN_REQUIRED`,
-[Organizações](ORGANIZATIONS.md)).
+O console envia PFX/senha à action autenticada. O servidor limita o tamanho
+do PFX e da senha e a taxa de reservas por organização, e o envio exige login
+por senha recente (`RECENT_LOGIN_REQUIRED`, [Organizações](ORGANIZATIONS.md)).
 Persistência contém apenas envelope cifrado e metadados; nenhuma URL de
 storage expõe PFX. Tarefas agendadas recebem somente IDs. Arquivo/senha saem
 do formulário ao enviar ou sair, sem localStorage/sessionStorage.
 
 `uploading` passa a `validating` após cifrar. A action Node confere senha,
 chave privada correspondente, prazo, uso de assinatura/autenticação de
-cliente, RSA de pelo menos 2048 bits e CNPJ completo no OID `2.16.76.1.3.3`.
-O valor desse `otherName` é aceito como `OCTET STRING` ou `PrintableString`,
-os tipos do DOC-ICP-04, e também como `UTF8String` ou `IA5String`.
-CN não prova identidade. Cada derivação de chave no PFX, inclusive a dos
-bags que só aparecem depois de decifrar o conteúdo, é limitada a 100 mil
-iterações, e as cifras dos bags somam no máximo 300 mil.
+cliente, tamanho mínimo da chave RSA e CNPJ completo no OID `2.16.76.1.3.3`.
+O valor desse `otherName` é aceito nos tipos do DOC-ICP-04 e também como
+`UTF8String` ou `IA5String`. CN não prova identidade. As iterações de
+derivação de chave do PFX têm teto, inclusive nos bags que só aparecem depois
+de decifrar o conteúdo, para que um PFX hostil não prenda a action.
 Validação offline não comprova cadeia ICP-Brasil nem consulta CRL/OCSP.
 Ativação fiscal real continua na validação fiscal real e captura NF-e.
 
 Uma validação aceita torna o certificado `active` e o anterior `replaced`.
 Um envio inválido mantém o anterior ativo. Versões são crescentes; só o
 envio mais recente pode ativar. Validação atrasada ou perda da permissão do
-autor resulta em `rejected`. Após cinco minutos, envio incompleto é rejeitado
-e seu envelope removido. Expiração materializa `expired`; desativação produz
+autor resulta em `rejected`. Envio incompleto é rejeitado depois de um prazo
+curto e seu envelope removido. Expiração materializa `expired`; desativação produz
 `revoked`, remove o envelope e preserva metadados/auditoria. Envelopes
 substituídos ficam retidos até desativação explícita. Backups anteriores
 conservam cópias conforme a retenção operacional.
@@ -57,9 +55,8 @@ ao envio e é guardado mesmo sem a geração corrente. Reconciliação fiscal pe
 
 O HTTPS recebe destino/CA do servidor, exige origem permitida, DNS público
 fixado ao socket, identidade TLS do host, TLS 1.2 ou superior e certificado
-de cliente. Não segue redirects. Limites padrão: headers de 16 KiB, resposta
-de 1 MiB, duração total de 15 segundos incluindo DNS. Máximos configuráveis:
-2 MiB e 30 segundos. Erros são sanitizados. Buffers controlados são zerados
+de cliente. Não segue redirects. Headers, resposta e duração total, DNS
+incluído, têm limite padrão e máximo configurável. Erros são sanitizados. Buffers controlados são zerados
 em `finally`; strings/copias internas do V8/OpenSSL não têm apagamento garantido.
 
 PFX com cifras antigas pode passar na validação e ser recusado pelo leitor
@@ -139,4 +136,4 @@ Recusa produção/validação compartilhada, exige árvore
 limpa, publica o SHA e desliga a origem da prova ao terminar. Descritor
 `hosted-target.json`, deploy key `hosted.env`, arquivo `known_hosts` e
 ambiente ficam em `.ci-results/77`, ignorada pelo Git. Não copiar a pasta
-inteira para evidências. Matriz e recibos.
+inteira para evidências.

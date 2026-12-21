@@ -6,89 +6,39 @@ Este guia descreve a passagem do conteúdo das notas para a camada fria da
 está ligada em produção** (`elated-possum-295`) desde 02/11/2026, por
 autorização do dono registrada na #689, com o bucket
 `freecorpsnfe-cold-documents` e regras de lock até 2033. A extensão anual das
-regras está na [#739](https://github.com/freecorps/freecorpsNFE-arquivo/issues/739). As provas em caminho real
-(passagem, leitura, backup, expurgo e reidratação só da janela) estão em
-docs/v1.0/evidence/689.
+regras está na [#739](https://github.com/freecorps/freecorpsNFE-arquivo/issues/739).
 
 ## O que a passagem faz
 
 Uma nota fica quente por 3 meses no plano `free` (o Sandbox, desde a #708) e
-por 12 meses em qualquer outro plano, inclusive o Essencial, o personalizado e
-a organização sem plano. A contagem começa
-na entrada da nota na plataforma (`fiscalDocuments.createdAt`), e vale o plano
-em vigor no momento da varredura. Passado esse prazo, o blob de cada versão
-publicada (o gzip da fase B) vai, byte a byte, para o bucket da camada fria e
-sai do armazenamento de arquivos do Convex.
+por 12 meses em qualquer outro plano, inclusive a organização sem plano. A
+contagem começa na entrada da nota na plataforma (`fiscalDocuments.createdAt`),
+e vale o plano em vigor no momento da varredura. Passado esse prazo, o blob de
+cada versão publicada (o gzip da fase B) e o XML original da nota vão, byte a
+byte, para o bucket da camada fria e saem do armazenamento de arquivos do
+Convex.
 
 Ficam no banco a linha da nota, a listagem, o cartão e a chave de
-deduplicação. A listagem do console e da REST continua igual. O detalhe, os
-itens, as versões e os eventos são lidos do bucket, e o SHA-256 do conteúdo é
-conferido em toda leitura. Um objeto ausente ou divergente responde
-`UNAVAILABLE` (503), e a leitura nunca cai para outra cópia.
+deduplicação. O detalhe, os itens, as versões, os eventos e o original são lidos
+do bucket, com o SHA-256 conferido em toda leitura. Um objeto ausente ou
+divergente responde `UNAVAILABLE` (503), e a leitura nunca cai para outra
+cópia. Um objeto indisponível na projeção fiscal ou no reprocessamento é falha
+temporária, repetida, e não original perdido.
 
-Uma nota não passa enquanto:
+Uma nota não passa enquanto a organização tem um run da ADR 0009 fora de
+`hot` ou uma retenção legal ativa, nem enquanto a nota tem versão em
+processamento, versão publicada sem blob ou blob que o escritor não conseguiu
+reler e verificar (veja [Encontrar e reparar](#encontrar-e-reparar)). A
+varredura seguinte confere de novo.
 
-- a organização tem um run da ADR 0009 em qualquer estado diferente de
-  `hot`;
-- a organização tem uma retenção legal ativa;
-- a nota tem uma versão em processamento (`staging`), uma versão publicada sem
-  blob, ou um blob que o escritor não conseguiu reler e verificar.
-
-Nesses casos, a nota fica quente e a varredura seguinte confere de novo.
-
-## O XML original
-
-O XML original da nota vai junto para o bucket (ADR 0010, item 8 da seção
-Decisão). Depois das versões, a action grava cada original da nota como o
-gzip dos bytes do XML, sempre os mesmos bytes para o mesmo original, relê o
-objeto, compara o hash e só então aponta o artefato para ele
-(`documentArtifacts.objectKey`). A chave segue o lock das versões:
-
-- `documents/production/guard-<ano>/<organização>/<artefato>/original-<sha256>.gz`
-  para Produção;
-- `documents/sandbox/<organização>/<artefato>/original-<sha256>.gz` para
-  Sandbox.
-
-O `<sha256>` é o do XML, o mesmo de `documentArtifacts.sha256`. O ano de
-guarda é o maior entre as versões que leem o original. O artefato frio guarda
-também o SHA-256 e o tamanho do objeto (`objectSha256` e `objectSize`) e fica
-sem `storageId`: o original está em exatamente um lugar. O arquivo do import
-deixa de apontar para o mesmo arquivo, e o arquivo quente sai uma hora depois,
-como o das versões.
-
-Vai para o bucket só o original que é da nota: o artefato de uma versão da
-nota, cujo `documentId` é a própria nota, que nenhuma versão de outro
-documento lê e cujo arquivo nenhuma outra linha segura. O lote de NFS-e e as
-suas entradas, que dividem o arquivo do lote, ficam quentes, assim como
-qualquer original compartilhado. Esses não impedem a nota de ficar fria.
-
-A nota só fica `cold` quando todas as versões publicadas e todos os seus
-originais estão no bucket. Um original cujo ano de guarda ainda não tem regra
-de lock confirmada fica quente, e a nota continua em `moving` até a varredura
-que o move.
-
-Quando a nota fica fria, o PDF guardado do DANFE sai (a linha na hora, o
-arquivo uma hora depois). O próximo download gera o DANFE de novo a partir do
-original no bucket. Uma recusa guardada do gerador fica.
-
-A leitura do original passa por `lib/documentOriginalRead.ts`, que confere o
-SHA-256 e o tamanho do objeto, descompacta e confere o SHA-256 e o tamanho do
-XML. Um objeto ausente ou divergente responde `UNAVAILABLE` (503), e a leitura
-nunca cai para outra cópia. Leem por esse caminho:
-
-- o download do original pela REST
-  (`/v1/document-artifacts/{id}/original`) e pelo ticket do console, com os
-  mesmos bytes e cabeçalhos da nota quente; o consumo de download conta o
-  tamanho do XML, como antes;
-- a geração do DANFE;
-- a exportação, que leva o original no registro `original`;
-- o worker de projeção fiscal e o reprocessamento (`importWorker`), em que um
-  objeto indisponível vira falha temporária, repetida, e não original perdido.
-
-A listagem de arquivos do documento mostra o original frio como disponível.
-As notas que ficaram frias antes desta mudança mantêm o original quente; uma
-nota assim volta à passagem se for posta em `moving` com `coldClaimedAt: 0`.
-Em 02/11/2026 não havia nota fria em produção.
+Vai para o bucket só o original que é da nota. O lote de NFS-e e as suas
+entradas, que dividem o arquivo do lote, ficam quentes, assim como qualquer
+original compartilhado, sem impedir a nota de ficar fria. O original frio fica
+em exatamente um lugar, sem `storageId`. Quando a nota fica fria, o PDF guardado
+do DANFE sai, e o próximo download o gera de novo a partir do original no
+bucket. As notas que ficaram frias antes de o original passar a ir junto
+mantêm o original quente; uma nota assim volta à passagem se for posta em
+`moving` com `coldClaimedAt: 0`.
 
 ## Configuração
 
@@ -120,74 +70,31 @@ A resposta é `started`, `running` (já há uma varredura em curso) ou `disabled
 a seguinte para um dia depois. Rodar `start` à mão cancela a próxima varredura
 agendada, e assim só existe uma cadeia.
 
-Cada passo lê 16 notas, e há um minuto entre os passos. Para cada nota
-elegível, o passo agenda uma action, com 2 segundos entre elas. A action
-grava o objeto, relê do bucket, compara os bytes e só então aponta a versão
-para o objeto (`documentVersions.contentObjectKey`). O arquivo quente sai uma
-hora depois, para os leitores que já tinham selecionado a versão.
-
-A action trata os objetos da nota (as versões, depois os originais) em fatias
-de até 32 (`COLD_SLICE`, #163). Para cada fatia, uma transação registra as
-intenções de todos os objetos (`coldTier.intendMany`), a action grava e relê
-cada objeto, um de cada vez, e outra transação aponta as linhas para os
-objetos gravados (`coldTier.attachMany`). Os arquivos quentes da fatia saem
-juntos, uma hora depois (`coldTier.dropHotMany`). Uma nota de 64 objetos usa
-4 transações de intenção e vínculo, em vez de 128, e 2 de exclusão do arquivo
-quente, em vez de 64. O vínculo decide os originais da nota uma vez por
-fatia, só para os artefatos dela.
+Para cada nota elegível, uma action registra a intenção de cada objeto, grava,
+relê do bucket, compara os bytes e só então aponta a linha para o objeto. O
+arquivo quente sai uma hora depois, para os leitores que já tinham selecionado
+a versão. A nota só fica `cold` quando todas as versões publicadas e todos os
+seus originais estão no bucket; até lá fica em `moving`, que conta como quente.
 
 Antes de gravar, a action lê a chave. Se o objeto já está lá com o mesmo
 SHA-256 e o mesmo tamanho, ela não grava de novo e só confere a releitura.
 Isso importa em Produção: o lock do ano de guarda recusa sobrescrever a
 chave, e um objeto gravado e não vinculado por uma passagem anterior fica no
-bucket até o fim do lock.
+bucket até o fim do lock. Uma falha deixa a nota em `moving`, e a varredura
+retoma depois; o que já foi vinculado fica.
 
-Uma falha devolve a nota ao estado anterior. Se uma versão da nota já tiver
-passado, a nota fica em `moving` e a próxima varredura retoma depois de 6
-horas. Como todos os objetos da fatia são gravados antes do vínculo único,
-uma falha pode deixar mais objetos gravados e não vinculados do que a
-passagem de um objeto por vez deixava:
-
-- a reivindicação mudou antes do vínculo: nada da fatia é vinculado, e todos
-  os objetos gravados nela ficam só com a intenção;
-- uma chave da fatia está em coleta: nenhuma intenção da fatia é gravada, e a
-  nota volta para a varredura seguinte;
-- o vínculo recusa um objeto: os anteriores ficam vinculados; ele e os
-  seguintes, já gravados, ficam só com a intenção;
-- a gravação ou a releitura falha no objeto k: os objetos antes de k são
-  vinculados, e k e os seguintes ficam só com a intenção;
-- um erro depois do commit de uma fatia: o que ela vinculou fica, e a
-  varredura seguinte move o resto, sem gravar de novo os objetos vinculados.
-
-Um objeto que ficou só com a intenção é apagado pela coleta de órfãos fora do
-lock. Sob o lock, ele espera. Quando é o objeto que a action gravaria, com o
-mesmo SHA-256 e o mesmo tamanho, a próxima passagem da nota o encontra no
-lugar e o vincula sem gravar de novo.
-
-Fora desse caso, a passagem não converge antes do fim do lock, como já
-acontecia antes das fatias:
-
-- um objeto diferente na chave (a releitura que de fato não confere) recebe
-  409 do bucket em cada varredura de Produção, e a nota fica em `moving` até
-  o fim do lock, o que impede o arquivo econômico do ADR 0009
-  (`ARCHIVE_COLD_TIER_MOVING`);
-- um vínculo recusado porque a linha mudou (o conteúdo ganhou outra chave)
-  deixa o objeto antigo esperando o fim do lock para a coleta.
-
-Repetir uma fatia já vinculada não grava nada além de apagar a intenção
-repetida: a linha que já aponta para o mesmo objeto, com o mesmo SHA-256 e o
-mesmo tamanho, conta como vinculada.
-
-Uma organização com nota em `moving` não recebe aviso nem é congelada pela
-ADR 0009 (`ARCHIVE_COLD_TIER_MOVING`). Com notas só `cold`, ela é arquivada
-como qualquer outra: o pacote referencia os objetos frios pelo hash
+Dois casos não convergem antes do fim do lock: um objeto diferente na chave
+recebe 409 do bucket em cada varredura de Produção, e um vínculo recusado
+porque o conteúdo ganhou outra chave deixa o objeto antigo esperando a coleta.
+No primeiro, a nota fica em `moving`, e uma organização com nota em `moving`
+não recebe aviso nem é congelada pela ADR 0009 (`ARCHIVE_COLD_TIER_MOVING`).
+Com notas só `cold`, ela é arquivada como qualquer outra: o pacote referencia
+os objetos frios pelo hash
 ([arquivo econômico](arquivo-economico.md#documentos-frios-no-pacote)).
 
-O estado da varredura fica em `coldTierSweeps`, com contagens por motivo
-(`claimed`, `hotWindow`, `archive`, `legalHold`). Uma nota reclamada que não
-está pronta (versão em processamento, sem blob ou com blob não verificado) é
-devolvida pela action, que registra o motivo no log da função; a varredura
-seguinte a lê de novo.
+O estado da varredura fica em `coldTierSweeps`, com contagens por motivo. Uma
+nota reclamada que não está pronta é devolvida pela action, que registra o
+motivo no log da função.
 
 ## Desligar
 
@@ -205,14 +112,9 @@ o objeto em `coldObjectDeletions`, na mesma transação. A próxima varredura ag
 
 ## Backup
 
-Os objetos frios ficam fora do export do Convex. Cada versão fria guarda no
-banco a chave, o SHA-256 e o tamanho do objeto (`contentObjectSha256` e
-`contentObjectSize`), e cada original frio, os campos `objectKey`,
-`objectSha256` e `objectSize` de `documentArtifacts`. O banco cifrado vai no
-snapshot. O backup e o pacote da ADR 0009 reconhecem os originais frios por
-esses campos na [#740](https://github.com/freecorps/freecorpsNFE-arquivo/pull/740). O manifesto do
-formato 2 amarra a lista ordenada desses objetos em `coldDocuments`, com o
-bucket, a contagem e um digest
+Os objetos frios ficam fora do export do Convex. O banco guarda a chave, o
+SHA-256 e o tamanho de cada objeto frio e vai cifrado no snapshot, e o
+manifesto do backup amarra a lista desses objetos
 ([backup.md](backup.md#documentos-frios-da-adr-0010)).
 
 Antes de ligar o gate:
@@ -237,13 +139,12 @@ Antes de ligar o gate:
 O R2 não tem prazo de retenção por objeto, só regras por prefixo. Por isso, a
 chave leva o que o lock precisa:
 
-- `documents/production/guard-<ano>/<organização>/<versão>/content-<hash>.gz`
-  para Produção. O ano é aquele em que termina a guarda da nota pela D01:
-  31/12 do quinto ano depois da emissão, em Brasília, ou da entrada na
-  plataforma quando o cartão não tem data.
-- `documents/sandbox/<organização>/<versão>/content-<hash>.gz` para Sandbox,
-  sem lock, para não impedir o expurgo antecipado da organização sem
-  Produção.
+- `documents/production/guard-<ano>/<organização>/…` para Produção. O ano é
+  aquele em que termina a guarda da nota pela D01: 31/12 do quinto ano depois
+  da emissão, em Brasília, ou da entrada na plataforma quando o cartão não tem
+  data. O original usa o maior ano entre as versões que o leem.
+- `documents/sandbox/<organização>/…` para Sandbox, sem lock, para não impedir
+  o expurgo antecipado da organização sem Produção.
 
 Cada ano de guarda tem uma regra de lock por data, que vence em 01/01 do ano
 seguinte, às 00:00 de Brasília. Para gravar as regras, use um token da API do
@@ -269,23 +170,20 @@ executor usa o mesmo `CLOUDFLARE_API_TOKEN`.
 
 A REST e o SDK não mudam: o contrato v1 já foi publicado, e o gate de
 compatibilidade recusa qualquer campo novo num schema existente sem uma
-versão major. As rotas, a listagem e o conteúdo são os mesmos nas duas
-camadas. Só o console mostra "Na camada fria" na listagem; a nota em passagem
-(`moving`) conta como quente.
+versão major. Só o console mostra "Na camada fria" na listagem.
 
 ## Objetos órfãos
 
-Antes de gravar um objeto, a action registra a intenção em
-`coldObjectUploads`, junto com as dos outros objetos da fatia, e o vínculo da
-versão a apaga. Uma intenção que sobra por mais de um dia, porque a action
-caiu, o vínculo foi recusado ou a fatia parou antes de gravar o objeto, entra
-na coleta junto com a fila de expurgo. Apagar a chave de um objeto que nunca
-foi gravado não apaga nada:
+A intenção registrada em `coldObjectUploads` antes de gravar é apagada pelo
+vínculo. Uma intenção que sobra por mais de um dia (a action caiu, o vínculo
+foi recusado ou a passagem parou antes de gravar) entra na coleta junto com a fila de
+expurgo:
 
 - se uma versão ou um original aponta para a chave, só a intenção sai;
 - se a chave ainda está no lock do seu ano de guarda, a coleta espera o fim
-  do lock;
-- senão, a intenção é marcada em coleta, o objeto é apagado e a intenção sai.
+  do lock; se a próxima passagem da nota encontra ali o mesmo objeto que
+  gravaria, ela o vincula sem gravar de novo;
+- senão, o objeto é apagado e a intenção sai.
 
 Enquanto a coleta apaga uma chave, uma nova gravação da mesma chave é
 recusada, e a nota volta para a varredura seguinte. Uma exclusão que o bucket
@@ -296,28 +194,71 @@ recusa volta para a fila depois do lock.
 Quando uma organização arquivada pela ADR 0009 é reidratada, só a janela
 quente do plano volta ao armazenamento de arquivos do Convex (ADR 0010,
 decisão 5, fase C2). As notas mais antigas voltam com o resíduo inteiro no
-banco (nota, listagem, versões, artefatos e demais linhas) e com o conteúdo e
-o original no bucket frio, em `cold`. A janela é a mesma da varredura
-(`coldTier.hotWindowCutoff`), com o plano em vigor no começo da reidratação.
+banco e com o conteúdo e o original no bucket frio, em `cold`. A janela é a
+mesma da varredura, com o plano em vigor no começo da reidratação.
 
-O executor do arquivo econômico não grava no bucket frio. Ele deixa os
-arquivos dessas notas fora da etapa de arquivos e, depois das linhas, sobe
-cada lote ao Convex. Cada nota do lote passa por esta mesma passagem,
-reivindicada pelo run da reidratação: intenção em `coldObjectUploads`,
-gravação, releitura, chave com o ano de guarda e espera pelo lock do ano. O
-arquivo quente sai na hora, porque a organização continua fora de alcance
-até o fim da reidratação. O próximo lote só sobe depois disso.
-
-Nessa etapa, valem as mesmas condições da varredura:
-
-- com retenção legal ativa no começo, não há etapa fria e tudo volta quente;
-  uma retenção criada durante a etapa devolve ao quente as notas que ainda
-  não passaram;
-- a nota de Produção cujo ano de guarda passa de `FNFE_COLD_LOCKED_THROUGH`
-  volta quente, e a admissão já a conta como quente;
-- com o gate desligado ou sem bucket, não há etapa fria.
+O executor do arquivo econômico não grava no bucket frio: depois das linhas,
+cada lote sobe ao Convex e passa por esta mesma passagem, reivindicada pelo
+run da reidratação. O arquivo quente sai na hora, porque a organização
+continua fora de alcance até o fim da reidratação. Valem as mesmas condições
+da varredura: com retenção legal ativa, o gate desligado ou sem bucket, tudo
+volta quente, e a nota de Produção cujo ano de guarda passa de
+`FNFE_COLD_LOCKED_THROUGH` volta quente.
 
 A varredura diária não toca na organização enquanto o run não voltar a
 `hot`. Depois disso, ela move as notas que a reidratação deixou quentes,
 quando puderem passar. O procedimento está em
 [arquivo-economico.md](arquivo-economico.md#etapa-fria-adr-0010-c2).
+
+## Encontrar e reparar
+
+A migração da fase B (o blob `document-content/1`) rodou uma vez em cada
+deployment e saiu do código em 07/12/2026 (#62). Hoje o escritor de cada versão
+publicada grava o blob, relê pelo codec, marca `contentVerifiedAt` e retira a
+cópia em linha (`lib/documentContentCleanup.ts`). Uma versão publicada sem
+blob (grande demais, com itens fora de posição ou depois de três falhas do
+escritor) guarda a cópia em linha e é lida dela: é estado normal, não
+pendência.
+
+Uma versão com blob vinculado e sem `contentVerifiedAt` guarda a cópia em linha
+e fica quente: a camada fria não move blob sem verificação. A nova tentativa do
+escritor repara esse caso, e a cópia só sai se ainda codificar para o hash do
+blob. Não têm nova tentativa automática o escritor que morre entre o vínculo e
+a verificação, a versão de nota grande gravada antes da correção da #940 e a
+versão de organização sob custódia do arquivo econômico (o log registra
+`not verified: organization in custody`).
+
+Confira o alvo antes de cada comando. Execute em `platform/`, com `<arquivo>`
+contendo a linha `CONVEX_DEPLOY_KEY=...` do alvo, fora de qualquer
+repositório. Em produção, use só a chave de deploy de produção, por
+`--env-file`, nunca por variável do terminal.
+
+A consulta `importProcessing:unverifiedContent` só lê e lista as versões
+publicadas com blob vinculado, sem `contentVerifiedAt` e com a cópia em linha:
+
+```sh
+bunx convex run --env-file <arquivo> importProcessing:unverifiedContent '{"paginationOpts":{"cursor":null,"numItems":100}}'
+```
+
+Uma página pode voltar com menos entradas, ou nenhuma. Repita com o
+`continueCursor` devolvido no lugar de `null` até `isDone` ser `true`. Uma
+versão substituída por reprocessamento continua listada, com `current: false`;
+repará-la só libera a cópia em linha.
+
+Para cada versão listada, rode o escritor de novo:
+
+```sh
+bunx convex run --env-file <arquivo> importProcessing:storeContent '{"versionId":"<versão>","attempt":1}'
+```
+
+Numa versão com `inCustody: true`, espere a restauração da organização. A
+restauração recria as linhas com `_id` novo e guarda o antigo só em
+`originId`, e `storeContent` com o id antigo não faz nada. Depois da
+restauração, rode a consulta de novo e use os ids que ela listar.
+
+Para confirmar, rode a consulta de novo: a versão não deve mais aparecer. Se a
+releitura falhou, as tentativas 2 e 3 do escritor ainda podem estar na fila
+por alguns segundos. Repetir a execução numa versão já verificada não muda
+nada. Se o blob não ler ou diferir da referência em toda execução, reprocesse o
+documento a partir do XML original: o reprocessamento publica uma versão nova,
+com o seu próprio blob.

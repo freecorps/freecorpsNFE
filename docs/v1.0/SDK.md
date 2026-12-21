@@ -7,158 +7,43 @@ por artefato estão no arquivo `LICENSING.md` da raiz do repositório.
 
 ## Fonte e atualização
 
-A versão 3.0.0 do contrato, descrita em OpenAPI 3.1.0, amplia as respostas
-documentais para `model: nfse` e `payload.kind: service-invoice`, além da NF-e
-55 existente. O campo opcional
-`documents[]` no resultado por arquivo lista as notas de um lote ABRASF. A
-importação desses lotes saiu em 02/11/2026: o campo só aparece em arquivos
-importados antes, cujas notas ficam só para leitura.
-Clientes devem tratar essa nova variante; as URLs `/v1/*` permanecem iguais.
-O filtro `key` também aceita a identidade `nfse:...` documentada em
-[IMPORTS.md](../plataforma/IMPORTS.md#lotes-nfs-e-abrasf-retirados) e, desde
-o 10.0.0, a chave de 50 dígitos da NFS-e nacional emitida pela plataforma
-([DOCUMENTS.md](../plataforma/DOCUMENTS.md#campos-projetados-e-omitidos)). Importação não implica
-autorização fiscal. Capabilities anuncia os dois modelos, sem habilitar
-captura de NFS-e.
+O contrato é descrito em OpenAPI 3.1.0, e as URLs `/v1/*` não mudam entre
+versões. As mudanças dos pacotes ficam no [CHANGELOG.md](../../CHANGELOG.md);
+os campos dos documentos fiscais estão descritos em [DOCUMENTS.md](../plataforma/DOCUMENTS.md).
 
-A versão 4.0.0 acrescenta a emissão NFS-e em sandbox (`/v1/issuances`), os
-escopos `documents:issue` e `documents:cancel`, os eventos `issuance.*`, os
-códigos de erro da emissão e o campo opcional `error.field`. As rotas
-anteriores continuam com os mesmos campos; o major vem dos enums ampliados de
-eventos e erros.
+Até a 0.2.0, o SDK valida as respostas em modo estrito: um campo ou valor de
+enum novo que o servidor passe a mandar chega como `INVALID_RESPONSE`, por isso
+cada major abaixo pediu atualizar o SDK antes de ler pela versão nova. A partir
+da 0.3.0, a [leitura tolerante](#leitura-tolerante-a-campo-novo) descarta o
+campo desconhecido, mas modelo, evento ou estado novo ainda exige atualizar. Os
+enums `model` e `payload.kind` crescem de forma aditiva: um `switch` exaustivo
+sobre eles precisa de um ramo padrão.
 
-A versão 5.0.0 torna obrigatório todo o endereço do tomador no exterior em
-`createIssuance` (`taker.address.postalCode`, `state`, `street`, `number` e
-`district`), que o XSD da DPS exige; um pedido sem eles seria recusado pelo
-fisco. Sem bairro no endereço, informe a região, o distrito ou `N/A`. A
-alíquota continua aceitando até 4 casas, mas a 3ª e a 4ª só podem ser zero. As
-demais rotas não mudam.
+| Major | O que mudou                                                                                                                                                                                                                                                                                                                                                              |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 3.0.0 | `model: nfse` e `payload.kind: service-invoice`; `documents[]` dos lotes ABRASF, que só aparece em arquivos importados antes de 02/11/2026                                                                                                                                                                                                                               |
+| 4.0.0 | Emissão NFS-e em sandbox (`/v1/issuances`), escopos `documents:issue` e `documents:cancel`, eventos `issuance.*` e `error.field`                                                                                                                                                                                                                                         |
+| 5.0.0 | Endereço completo obrigatório do tomador no exterior em `createIssuance`, que o XSD da DPS exige (sem bairro, informe a região, o distrito ou `N/A`)                                                                                                                                                                                                                     |
+| 6.0.0 | Evento `connection.release_withdrawn` (#422)                                                                                                                                                                                                                                                                                                                             |
+| 7.0.0 | `declaredTotals`, `purpose` e `nt2026008` na NF-e completa e nos itens                                                                                                                                                                                                                                                                                                   |
+| 8.0.0 | Evento `connection.history_limited` (#442), `nfe-status/2`, `nt2026006`, `SOURCE_COOLDOWN` e `sourceMaxNsu`, `ORGANIZATION_ARCHIVED` (409), `originalId` e `downloadDanfe`; publicado em 01/11/2026 como `@freecorps/sdk` 0.1.0. Um tarball 8.0.0 gerado antes da #602 não conhece `sourceMaxNsu`; só o gerado depois dela vale como 8.0.0                               |
+| 9.0.0 | `invoiceDate` e `exchangeRule` na emissão, `taker.address.complement`, referências CFOP e IBS/CBS, modelos `65`, `57` e `67`, `gtin` nos itens, `payment` na NF-e, `error.reason` e `METHOD_NOT_ALLOWED` (405); publicado em 12/12/2026 com o SDK 0.3.0. O SDK 0.2.0 recusa como `INVALID_RESPONSE` toda NF-e completa, emissão em moeda estrangeira e erro com `reason` |
 
-A versão 6.0.0 acrescenta o evento `connection.release_withdrawn` (#422): o
-último evento de uma captura em Produção cuja liberação fiscal foi retirada,
-no console ou pela emergência da Freecorps. As rotas e os campos não mudam; o
-major vem do enum de eventos ampliado, como na 4.0.0. Um destino que não
-assina o evento não recebe nada novo.
+Depois da publicação, o 9.0.0 ganhou as operações `deleteWebhookEndpoint` e
+`getIssuanceReadiness`: operação nova cabe no major publicado, e os métodos
+ficam no SDK 0.4.0, ainda não publicado; com a 0.3.0, chame a rota por
+`fetch`. O cadastro de destino de webhook passou a aceitar `Idempotency-Key`
+opcional, e uma chave fora do formato, antes ignorada, agora é recusada com 400
+`INVALID_REQUEST` e `reason` `IDEMPOTENCY_KEY_INVALID`, sem criar o destino.
 
-A versão 7.0.0 acrescenta à NF-e completa (`payload.kind: "invoice"`) os campos
-`declaredTotals` (`vNF` e `vNFTot`) e `purpose` (finalidade e tipos de nota de
-crédito e débito), descritos em [DOCUMENTS.md](../plataforma/DOCUMENTS.md#totais-e-finalidade-da-nf-e).
-`total` continua sendo `ICMSTot/vNF`. Como os objetos de resposta são
-estritos, um SDK anterior recusa a resposta nova com `INVALID_RESPONSE`;
-atualize o SDK antes de ler documentos pela 7.0.0.
-
-A mesma 7.0.0 acrescenta `nt2026008` à NF-e completa (`vProdLiqTot`) e aos
-itens (`vUnComLiq`, `vProdLiq` e `vICMSPrevisto`), os campos da NT 2026.008
-descritos em [DOCUMENTS.md](../plataforma/DOCUMENTS.md#campos-da-nt-2026008).
-As duas entregas chegam à `main` juntas, numa só versão major: o integrador
-atualiza o SDK uma vez.
-
-A versão 8.0.0 acrescenta o evento `connection.history_limited` (#442): o
-Proprietário aceitou no console a perda de um trecho da fila que a Receita
-não tem mais, numa captura ativada pela integração. É o único evento com
-`data` (`lost.from`, `lost.to` e `decidedBy`), descrito em
-[WEBHOOKS.md](../plataforma/WEBHOOKS.md); o SDK exporta o tipo
-`HistoryLimitedData`. As rotas e os campos das respostas não mudam; o major
-vem do enum de eventos ampliado, como na 4.0.0 e na 6.0.0. Um destino que
-não assina o evento não recebe nada novo, e o envelope continua na versão
-`1`.
-
-A mesma 8.0.0 aceita `nfe-status/2` em `fiscalSituation.ruleVersion` (#395),
-além de `nfe-status/1`. A regra nova deixa a interpretação de um catálogo de
-schemas mais novo substituir uma recusa apenas no XSD por um catálogo mais
-antigo ([DOCUMENTS.md](../plataforma/DOCUMENTS.md#catálogo-de-schemas-mais-novo)).
-Uma situação gravada antes continua com `nfe-status/1` até a próxima
-reconstrução do documento.
-
-A mesma 8.0.0 acrescenta `nt2026006` à NF-e completa (#501): o grupo
-`gPgtoVinc` da NT 2026.006, um item por pagamento vinculado (`nPag`,
-`idTransacao`, `tpMeioPgto`, `CNPJReceb` e `CNPJBasePSP`, todos em texto,
-mais `tpMeioPgtoLabel`, a descrição do meio de pagamento no IT DFe 2026.001
-v1.01 ou `null` fora da tabela),
-descrito em [DOCUMENTS.md](../plataforma/DOCUMENTS.md#vinculação-com-a-transação-de-pagamento-nt-2026006).
-Como nenhum contrato foi publicado, a mudança fica na 8.0.0
-([Versionamento](#versionamento)); um SDK gerado antes dela recusa a resposta
-nova com `INVALID_RESPONSE`.
-
-A versão 9.0.0 deixa a exportação converter pela PTAX da data da fatura
-(#381). `createIssuance` aceita o campo opcional `invoiceDate` (`AAAA-MM-DD`,
-não futura), exigido quando a regra de câmbio do perfil NFS-e usa a data da
-fatura e recusado nos demais pedidos, com os erros
-`ISSUANCE_INVOICE_DATE_REQUIRED` e `ISSUANCE_INVOICE_DATE_NOT_ALLOWED` (400).
-A emissão ganha os campos opcionais `exchangeRule` (`quote`, `rounding` e
-`reference`, a regra congelada no aceite, presente em moeda estrangeira) e
-`invoiceDate` (presente quando a regra usa a data da fatura), descritos em
-[ISSUANCE.md](../plataforma/ISSUANCE.md#regra-de-câmbio). Como os objetos de
-resposta são estritos, o SDK 0.2.0 recusa com `INVALID_RESPONSE` toda emissão
-em moeda estrangeira, inclusive as anteriores à 9.0.0, que passam a trazer a
-regra, e a página de `listIssuances` que contém uma delas; os dois códigos de
-erro novos também chegam a ele como `INVALID_RESPONSE`, e `invoiceDate` é
-recusada antes do envio com `INVALID_REQUEST`. A emissão em reais não traz os
-campos e continua legível. Atualize para o SDK 0.3.0, que
-embute o contrato 9.0.0, antes de emitir ou ler exportações pela 9.0.0. As
-demais rotas não mudam. Ainda na 9.0.0, `createIssuance` aceita
-o complemento opcional do endereço do tomador, nacional ou no exterior
-(`taker.address.complement`, até 156 caracteres, #473), que a DPS leva em
-`xCpl`; o SDK 0.2.0 o recusa antes do envio com `INVALID_REQUEST`. O 9.0.0
-também acrescenta `listCfop` e `getCfop`, em `/v1/references/cfop` (#545),
-e `listCstIbsCbs`, `getCstIbsCbs`, `listCstIbsCbsClassifications`,
-`listCClassTrib`, `getCClassTrib`, `listCCredPres` e `getCCredPres` (#546),
-que só existem a partir do SDK 0.3.0; as respostas de municípios, NCM e CFOP
-não mudam. Também no 9.0.0, o enum `model` ganha `"65"`, da NFC-e importada
-(#540), com o mesmo `payload.kind: "invoice"` e o mesmo formato da NF-e 55, e
-a chave do payload aceita o modelo 65 nas posições 21 e 22; `getCapabilities`
-lista o `"65"` em `models` onde a importação existe, nunca na produção de uma
-empresa liberada só para a captura. O SDK 0.2.0
-recusa com `INVALID_RESPONSE` o documento, as versões e a página da lista que
-trazem uma NFC-e, e a resposta de `getCapabilities`. Um `switch` exaustivo sobre `model` precisa de um caso
-para `"65"` ou de um ramo padrão; o enum continua crescendo de forma aditiva.
-Ainda no 9.0.0, o enum ganha `"57"` e `"67"`, do CT-e e do CT-e OS importados
-(#560), com payload próprio: `payload.kind: "transport"` para o documento e
-`"transport-event"` para os eventos dele, com chave de modelo 57 ou 67.
-`fiscalSituation.ruleVersion` aceita `cte-status/1`, e
-`GET /v1/documents/{id}/events` devolve, num CT-e, os `transport-event` com o
-filtro padrão. O SDK 0.2.0 recusa com `INVALID_RESPONSE` o documento, as
-versões, os eventos e a página da lista que trazem um CT-e, e a resposta de
-`getCapabilities`; um `switch` exaustivo sobre `model` ou `payload.kind`
-precisa dos casos novos ou de um ramo padrão.
-Ainda no 9.0.0, cada item de NF-e ganha `gtin` (#10), com `commercial`
-(`cEAN`) e `tributary` (`cEANTrib`) como texto declarado, `null` no objeto
-para uma versão processada antes do `nfe-parser/10`
-([DOCUMENTS.md](../plataforma/DOCUMENTS.md#gtin-dos-itens)). Como o objeto do
-item é estrito, o SDK 0.2.0 recusa com `INVALID_RESPONSE` toda página de
-`documents.items`; leia os itens pelo SDK 0.3.0.
-
-Ainda na 9.0.0, a NF-e completa ganha `payment` (#13): o grupo `pag`, com um
-item por `detPag` (`indPag`, `tPag`, `tPagLabel`, `xPag`, `vPag`, `dPag`,
-`CNPJPag`, `UFPag` e `card`) e o `vTroco`. `vPag` e `vTroco` são decimais
-exatos em texto, como os demais valores; `payment: null` indica versão
-processada antes do `nfe-parser/9`
-([DOCUMENTS.md](../plataforma/DOCUMENTS.md#informações-de-pagamento-pag)). Como
-os objetos de resposta são estritos, o SDK 0.2.0 recusa com
-`INVALID_RESPONSE` toda resposta que traz o payload de uma NF-e ou NFC-e
-completa, inclusive de versões anteriores, que passam a trazer
-`payment: null`; o SDK 0.3.0 embute o campo.
-
-Depois da publicação, o 9.0.0 ganhou a operação `deleteWebhookEndpoint`
-(`POST /v1/webhook-endpoints/{endpointId}/delete`), que exclui um destino de
-webhook ([WEBHOOKS.md](../plataforma/WEBHOOKS.md#exclusão)). Operação nova
-cabe no major publicado; nenhuma operação existente mudou. O método
-`client.webhooks.deleteEndpoint` está no SDK 0.4.0, ainda não publicado, e o
-`sdk:compat` classifica a mudança como aditiva; com a 0.3.0, chame a rota por
-`fetch`. O cadastro de destino passou a aceitar `Idempotency-Key` opcional,
-sem mudar o OpenAPI publicado: a 0.3.0 já a envia quando recebe
-`{ idempotencyKey }` nas opções. Mudança de comportamento: uma chave fora do
-formato (8 a 128 caracteres alfanuméricos, `_` ou `-`), antes ignorada no
-cadastro, agora é recusada com 400 `INVALID_REQUEST` e `reason`
-`IDEMPOTENCY_KEY_INVALID`, sem criar o destino.
-
-O 9.0.0 também ganhou a operação `getIssuanceReadiness`
-(`GET /v1/issuance-readiness`), que diz antes do pedido se a empresa pode
-emitir NFS-e no ambiente da chave e lista as atividades do perfil
-([ISSUANCE.md](../plataforma/ISSUANCE.md#prontidão-da-emissão)). O método
-`client.issuances.getReadiness` está no mesmo SDK 0.4.0, ainda não publicado;
-o `sdk:compat` a classifica como aditiva. Com a 0.3.0, chame a rota por
-`fetch`.
+No 10.0.0, ainda não publicado, a NFS-e que o site emite entra em
+`documents/1` (#980), com `source: "issued-xml"`, a chave nacional de 50
+dígitos em `key` (também no filtro), `payload.verificationCode: null` e
+`companyRole` no resumo e no envelope
+([DOCUMENTS.md](../plataforma/DOCUMENTS.md#campos-projetados-e-omitidos)).
+NF-e, CT-e e NFS-e ABRASF não mudam de forma. A 0.3.0 descarta `companyRole`,
+mas recusa com `INVALID_RESPONSE` o documento e a página que trazem essa NFS-e,
+porque a chave de 50 dígitos e o código nulo não cabem nos tipos dela.
 
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os
@@ -220,12 +105,11 @@ ou credenciais. O check recusa artefatos desatualizados. Os downloads de
 Desde a decisão do mantenedor de 26/10/2026, o gate compara o contrato com o
 **último contrato publicado**, e não com a base da PR. Um major ainda não
 publicado aceita mudanças. A fonte de verdade é
-[`packages/contracts/published.json`](../../packages/contracts/published.json):
-`published: null` registrava que nada tinha sido publicado. Desde a
-publicação de 12/12/2026, o registro guarda a versão 9.0.0, o commit do merge
-de onde saiu o SDK 0.3.0 (#784) e o SHA-256 de `docs/v1.0/openapi.json`
-naquele commit; o 8.0.0, de 01/11/2026, tinha o commit no repositório
-arquivado e deixou a cópia em `packages/contracts/published/openapi-8.0.0.json`. O gate lê esse arquivo pelo Git e recusa commit, hash ou versão
+[`packages/contracts/published.json`](../../packages/contracts/published.json),
+com a versão, o commit do merge de onde saiu o SDK e o SHA-256 de
+`docs/v1.0/openapi.json` naquele commit. O 8.0.0 tinha o commit no repositório
+arquivado, que a cópia pública não tem, e por isso deixou a cópia em
+`packages/contracts/published/openapi-8.0.0.json`. O gate lê o registro pelo Git e recusa commit, hash ou versão
 que não batam com o registro. O CI não consulta o npm.
 
 | Situação                                              | Gate                                                                       |
@@ -277,16 +161,14 @@ Um incremento major não substitui a revisão
 de migração/versionamento da API pelo mantenedor. A versão do contrato é 9.0.0, publicada em 12/12/2026 com o SDK 0.3.0;
 documentos usam `documents/1`, e o envelope webhook usa `1`.
 
-A captura NF-e amplia enums de origem com `distribution-xml`, de eventos com
-`connection.attention_required` e de erros da captura. O snapshot OpenAPI
-recebeu major 2 conforme essa política conservadora; o suporte documental a
-NFS-e ABRASF elevou o contrato para major 3, a emissão NFS-e, para major 4, o endereço obrigatório do tomador no exterior, para major 5, o evento
-`connection.release_withdrawn`, para major 6, os totais, a finalidade e
-os campos da NT 2026.008 da NF-e, para major 7, o evento `connection.history_limited`, para major 8, e a data da fatura na emissão, para major 9. Antes de publicado, o 8.0.0 também recebeu o erro `SOURCE_COOLDOWN` com `error.nextAllowedAt` e o campo `sourceMaxNsu` da conexão NF-e (decisão de 28/10/2026, #600, PR #602), sem outro major. Um tarball 8.0.0 gerado antes da #602 não conhece `sourceMaxNsu` e recusa `getCapture` e `controlCapture` com `INVALID_RESPONSE`; só o pacote gerado depois dela vale como 8.0.0. O 8.0.0 recebeu ainda o erro `ORGANIZATION_ARCHIVED` (409), da organização em custódia fria (ADR 0009, §3), que antes chegava como `SCOPE_DENIED` (403), também sem outro major, pela mesma regra de major não publicado; um tarball anterior recebe essa resposta como `INVALID_RESPONSE`. Pela mesma regra, o 8.0.0 recebeu o campo opcional `originalId` nos documentos, versões, arquivos, importações, operações, emissões e artefatos de emissão e em `resource` do envelope de webhook (ADR 0009, §6, [IDs depois da reativação](#ids-depois-da-reativação)); só um recurso reidratado o traz, e um tarball anterior recusa essa resposta com `INVALID_RESPONSE`, enquanto o verificador de webhook anterior aceita o envelope. Também sem outro major, o 8.0.0 recebeu a rota `downloadDanfe` (`GET /v1/documents/{documentId}/danfe`, #402) e o erro `DANFE_UNAVAILABLE` (409); um tarball anterior recebe esse erro como `INVALID_RESPONSE`. Ainda não publicado, o 9.0.0 recebeu o campo opcional `error.reason`, a causa da recusa, o código `METHOD_NOT_ALLOWED` (405) do método que o endereço público não encaminha e `error.field` com dígitos e `_` (`files.0.sha256`) (#660). O efeito vale para quem chama a API publicada, não só para o pacote: o SDK 0.2.0 valida o corpo de erro em modo estrito e recebe essas recusas como `INVALID_RESPONSE`, com o status original; o SDK do 9.0.0 trata uma causa que ainda não conhece como ausente. As rotas existentes continuam em `/v1`. O DTO documental
-segue em `documents/1`, porque a 7.0.0 só acrescenta campos e não muda o
-significado de nenhum; o envelope de webhook não muda de versão. Consumidores com enum fechado devem atualizar
-o SDK/schema antes de ativar captura ou assinar o novo evento. O 8.0.0
-foi publicado com `@freecorps/sdk` 0.1.0, nome anterior do SDK, no npm em 01/11/2026 (#83); desde então o gate recusa mudança incompatível nesse major.
+Pela política conservadora, a ampliação de enums de origem, eventos e erros
+também pediu major. Enquanto um major não foi publicado, ele recebeu mudanças
+sem outro major (decisão de 28/10/2026 para o 8.0.0, #600); por isso o mesmo
+número 8.0.0 descreve pacotes diferentes antes e depois de cada mudança, e só o
+tarball do registro publicado vale. O DTO documental segue em `documents/1`
+porque as majors só acrescentaram campos, sem mudar o significado de nenhum.
+Consumidores com enum fechado devem
+atualizar o SDK ou o schema antes de ativar a captura ou assinar um evento novo.
 
 ### Versão do SDK
 
@@ -373,21 +255,14 @@ regrava `published.json`. A cópia da versão anterior pode sair na mesma PR.
 Uma versão acima da aceita sai privada até o aceite dela: `sdk:build` grava
 `private: true`, sem `publishConfig`, no manifesto do tarball, e a prova de
 distribuição recusa um tarball público numa versão que o registro de aceite em
-`scripts/lib/distribution.mjs` não tem. Foi o caso da 0.2.0, com os
-[métodos por recurso](#chamar-a-api-pelo-sdk) (#149), preparada privada depois
-da 0.1.0 publicada. A 0.2.0 entrou nesse registro para o aceite do
-mantenedor na #149 e foi publicada em 08/12/2026; o lote, o hash do tarball e o
-recibo estão em `docs/v1.0/evidence/149/2026-12-08`. A 0.3.0, com o
-contrato 9.0.0 e a [leitura tolerante](#leitura-tolerante-a-campo-novo) (#659),
-entrou no registro para o aceite do mantenedor na #659 e foi publicada em
-12/12/2026; o lote, o hash do tarball e o recibo estão em
-`docs/v1.0/evidence/659/2026-12-12`.
+`scripts/lib/distribution.mjs` não tem. A versão entra nesse registro para o
+aceite do mantenedor na issue da entrega, e o lote, o hash do tarball e o
+recibo ficam em `docs/v1.0/evidence/<issue>/<data>/`.
 
 ## Chamar a API pelo SDK
 
-Cada recurso da API é uma propriedade do cliente, com um método por operação
-do contrato, desde a 0.2.0, publicada em 08/12/2026; a 0.1.0 chamava cada
-operação só por `call`:
+Desde a 0.2.0, cada recurso da API é uma propriedade do cliente, com um
+método por operação do contrato:
 
 ```ts
 const companies = await client.companies.list({ limit: 20 });
@@ -545,12 +420,9 @@ Num projeto consumidor, instale pelo npm:
 npm install @freecorps/freecorpsnfe-sdk
 ```
 
-Os bytes de `@freecorps/sdk` 0.1.0 são os aceitos na #83; o SHA-256 de cada tarball e a prova
-de instalação pelo registry estão em `docs/v1.0/evidence/83/2026-11-01`. Os do pacote com o
-nome novo, publicado em 03/11/2026, estão em `docs/v1.0/evidence/73/2026-11-03`. Os da
-0.2.0, publicada em 08/12/2026, e o consumidor limpo instalado do registry estão em
-`docs/v1.0/evidence/149/2026-12-08`; os da 0.3.0, publicada em 12/12/2026, em
-`docs/v1.0/evidence/659/2026-12-12`.
+O SHA-256 de cada tarball publicado e a prova de instalação pelo registry
+ficam no recibo da entrega que o publicou, como
+`docs/v1.0/evidence/659/2026-12-12` para a 0.3.0.
 
 O roteiro completo para o consumidor fica em `/docs/` da instalação,
 com downloads, PowerShell, Bash e diagnósticos. A geração abaixo é para
@@ -905,9 +777,8 @@ O SDK já deve estar instalado para executar o receptor ou o exemplo TypeScript.
 | Avisos Type Stripping ou SQLite            | No Node 22 do ensaio, não impediram a conclusão. Confira o resultado final ou a mensagem de início do receptor.                                                          |
 | `MODULE_TYPELESS_PACKAGE_JSON`             | No projeto novo e exclusivo do teste, `npm pkg set type=module` declara ESM e remove esse aviso. Não é necessário para interpretar um resultado já concluído.            |
 
-O envio depende da configuração de cada instalação. No piloto hospedado de
-07/10/2026, o operador ativou o transporte antes dos reenvios bem-sucedidos.
-Isso não configura outros ambientes nem substitui a prova no destino escolhido.
+O envio depende da configuração de cada instalação: o operador ativa o
+transporte no deployment, e isso não substitui a prova no destino escolhido.
 
 ## Prova e limites
 

@@ -7,9 +7,8 @@ A exportação do cliente está documentada em [EXPORTS.md](../plataforma/EXPORT
 
 Para servidor Docker próprio e recuperação de contas junto da jornada pública,
 consulte [instalacao-propria.md](instalacao-propria.md). Cada ensaio conserva seu SHA e escopo.
-A revalidação de 05/10/2026
-repete banco, arquivos e certificados no código integrado e acrescenta
-recuperação de sete NFS-e ABRASF, instalação limpa e atualização compatível.
+A restauração da cópia hospedada da produção está em
+[Backup externo](backup.md#recuperação-após-perda-do-host).
 
 ## Pré-condições e custódia
 
@@ -79,57 +78,21 @@ registrados fora do banco, conforme
 `scripts/backup/prove-closure-restore.mjs` ensaia esse fluxo em destino vazio, com
 `prepare` e `restore <worktree-destino>` como acima, com um encerramento D01
 e um [sem guarda](../plataforma/RETENTION.md#encerramento-sem-guarda-adr-0014).
-O recibo de 07/10 está na evidência de D05.
 
 As caixas de privacidade, segurança, suporte e operação ficam no
 [Ember Mail](email.md), fora do snapshot do Convex: um restore não as toca nem
 precisa reter originais. Um snapshot anterior à troca ainda traz as tabelas
 `privacy*`, que o schema atual não tem. Restaure-o com o código da revisão
 dele, ou esvazie essas tabelas depois de exportá-las para o registro restrito
-([troca](email.md#troca)).
+([e-mail](email.md)).
 
 ## Arquivo econômico na restauração
 
-Este roteiro restaura o deployment inteiro e não reidrata organizações. A
-reidratação de uma organização aberta arquivada, com IDs novos na própria
-origem, é um procedimento do
-[arquivo econômico](arquivo-economico.md#reidratação-com-ids-novos). O backup
-recusa um snapshot com run em `deleting` ou `restoring`, então um snapshot
-nunca traz uma reidratação pela metade. Depois de restaurar, um run em
-`archived` continua dependendo do pacote e do catálogo no R2, e as intenções
-de upload (`coldArchiveUploads`) de reidratações anteriores voltam com o
-snapshot; uma coleta de órfãos repetida (`cold-archive.mjs orphans`) não apaga
-arquivo que alguma tabela guarda.
-
-O deployment restaurado traz o run, o mapa de IDs (`coldArchiveIdMap`) e a
-cerca (`dpsSequences`, `nfeSequences`, `captureStreams`) como estavam no snapshot. O pacote e
-o catálogo no R2 não fazem parte do snapshot; o lock os conserva. Conforme o
-estado do run no snapshot:
-
-- **`archived`**, de organização encerrada ou aberta: a
-  [restauração isolada](arquivo-economico.md#recuperação-isolada-e-exportação-assistida)
-  (`cold-archive.mjs restore`) atende a exportação assistida a partir do
-  deployment restaurado. Ela só lê origem e R2. Se o deployment restaurado
-  passar a ser a origem, a organização aberta é reidratada por ele.
-- **`archived`, com reidratação concluída depois do snapshot:** o
-  deployment volta com a organização arquivada, sem as linhas reidratadas.
-  Uma nova reidratação gera IDs novos, diferentes dos que a integração viu
-  depois do snapshot. Os IDs anteriores ao arquivamento continuam resolvendo
-  pelo mapa; os da reidratação perdida, não. Registre isso no incidente,
-  junto com o resto da perda da janela de recuperação.
-- **`sealed` ou `verified`:** os dados ainda estão quentes, e o pacote
-  selado está no R2. `archive` refaz a prova e continua.
-- **`frozen`:** os dados ainda estão quentes. Se o pacote e o manifesto
-  foram publicados no R2 depois do snapshot, `archive` não os sobrescreve. Ele
-  só sela com aquele manifesto se o resumo, a contagem e os bytes forem iguais
-  aos da varredura gravada no run (`coldArchive:seal`). Se não forem, para, e
-  o caso exige revisão administrativa, sem apagar o objeto, que o lock
-  protege.
-
-Num deployment restaurado só para ensaio, use apenas `restore`. `archive` e
-`compact` gravam no mesmo prefixo `cold/` do R2 que a produção usa, e
-`rehydrate` e `orphans` gravam no próprio deployment, o que tira o ensaio do
-estado do snapshot.
+Este roteiro restaura o deployment inteiro. Um run do arquivo econômico no
+snapshot depende do pacote e do catálogo no R2, que o snapshot não traz; o
+que fazer conforme o estado do run está em
+[backup e recuperação da plataforma](arquivo-economico.md#backup-e-recuperação-da-plataforma).
+Num deployment restaurado só para ensaio, use apenas `cold-archive.mjs restore`.
 
 ### Exportação assistida e destino isolado
 
@@ -174,12 +137,12 @@ uma chave aleatória sob o mesmo identificador. Se o conteúdo divergir, preserv
 os recibos, descartar o destino pelo ciclo de worktrees e repetir em outro
 banco vazio. O runner recusa sobrescrever um destino que já recebeu dados.
 
-O ensaio reproduziu uma referência antiga de `env` no runtime Node aquecido
-após trocar as variáveis. O cofre lê agora `process.env` a cada operação por
-`currentCertificateKeyring`, preservando os arquivos gerados. O recibo compara
-apenas nomes de versões, sem valores secretos. O runner tolera até 30 segundos
-de indisponibilidade da chave; erros criptográficos e testes negativos não
-recebem essa tolerância.
+O runtime Node aquecido guardava uma referência antiga de `env` depois da
+troca das variáveis; por isso o cofre lê `process.env` a cada operação
+(`currentCertificateKeyring`), e o runner tolera uma indisponibilidade curta
+da chave logo depois de repô-la. Erros criptográficos e testes negativos não
+recebem essa tolerância. O recibo compara apenas nomes de versões, sem
+valores secretos.
 
 Rotação do certificado cria nova versão fiscal e preserva a anterior conforme
 o contrato da proteção de certificados. Rotação da mestra reempacota a chave de dados sem mudar o

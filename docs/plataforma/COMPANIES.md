@@ -116,47 +116,35 @@ REST nem SDK para o perfil nesta fase.
 Cada empresa declarada tem no máximo um perfil (`nfseProfiles`, função
 `platform/convex/nfseProfiles.ts`). O servidor normaliza e valida todos os
 campos em `platform/convex/lib/nfseProfile.ts`; o formulário repete as regras
-só como orientação.
+só como orientação. O que as regras não deixam claro:
 
-| Campo                    | Regra                                                                                                                                                                                                                              |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Inscrição municipal      | Opcional no cadastro; o canal de Campinas a exige para emitir. Pontos, traços, barras e espaços são removidos; restam até 15 letras ou números. Vai na DPS só pelo canal de Campinas (IMA); a Sefin Nacional não a recebe (E0120). |
-| Código IBGE do município | Sete dígitos, com prefixo de UF válido e da mesma UF do endereço da empresa.                                                                                                                                                       |
-| `opSimpNac`              | 1 não optante, 2 MEI, 3 ME/EPP.                                                                                                                                                                                                    |
-| `regApTribSN`            | Obrigatório apenas para ME/EPP (`opSimpNac` 3) e recusado nos demais: 1 tudo pelo Simples, 2 federais pelo Simples e ISSQN fora, 3 tudo fora.                                                                                      |
-| `formerSimples`          | Só para não optante de São Paulo capital: saiu do Simples e continua no Emissor Nacional. Recusado nos demais (`INVALID_FORMER_SIMPLES`) e gravado só quando marcado; muda apenas a [rota](ISSUANCE.md#são-paulo-capital).         |
-| `regEspTrib`             | 0 nenhum, 1 ato cooperado, 2 estimativa, 3 microempresa municipal, 4 notário ou registrador, 5 profissional autônomo, 6 sociedade de profissionais.                                                                                |
-| Série da DPS             | Um a cinco dígitos, diferente de zero, gravada sem zeros à esquerda. É a série da Sefin Nacional.                                                                                                                                  |
-| Série da DPS em Campinas | Opcional, de 10001 a 49999 (faixa de integração da Prefeitura, L0022). Usada no canal `campinas-adn`; sem ela, vale a série acima se estiver na faixa.                                                                             |
-| E-mail do prestador      | Opcional, até 80 caracteres. Vai em `prest/email` quando o pedido de emissão não traz `issuerEmail`.                                                                                                                               |
-| Regra de câmbio          | Opcional (`exchangeRule`): cotação PTAX de venda ou de compra, valor em reais arredondado ao centavo ou truncado e data de referência, a da emissão ou a da fatura. Ausente, vale venda, arredondado, data da emissão.             |
-| Atividades               | Uma a 50 atividades.                                                                                                                                                                                                               |
-
-Cada atividade tem código interno (até 40 letras, números, `.`, `_` ou `-`,
-único na lista sem diferenciar maiúsculas), rótulo (até 80 caracteres), CNAE
-(sete dígitos, `6202-3/00` vira `6202300`), item da LC 116 (`01.05`; `1.05` e
-`0105` também são aceitos), código de tributação nacional `cTribNac` (seis
-dígitos, que precisam começar pelo item e subitem da LC 116), NBS opcional
-(nove dígitos), código de tributação municipal `cTribMun` opcional (três
-dígitos: o sufixo que o município acrescenta ao `cTribNac`, como `001` em
-`010501001`; o código de nove dígitos é recusado), a opção de enviar o
-`cTribMun` também à Sefin Nacional (`cTribMunAtSefin`, gravada só quando
-marcada e recusada sem o código, com `CTRIBMUN_REQUIRED`), duas opções que
-valem só na exportação e ficam gravadas só quando marcadas (local da prestação
-no país do tomador, `cPaisPrestacaoFromTaker`, e DPS sem `cPaisResult`,
-`cPaisResultOmitted`), o grupo de exportação `comExt` opcional (o formulário
-mostra essas opções e o grupo em "Só na exportação"), classificação IBS/CBS
-opcional, percentuais opcionais de tributos aproximados federais e estaduais
-(`approxTaxRates`, Lei 12.741: de 0 a 100 com até duas casas, gravados com
-duas casas e só quando um deles passa de zero; fora disso, recusados com
-`INVALID_APPROX_TAX_FEDERAL` ou `INVALID_APPROX_TAX_STATE`; o console aceita
-vírgula e lê o campo em branco como zero), PIS/COFINS opcional (`pisCofins`: o `cst` de dois dígitos da tabela
-do XSD, recusado fora dela com `INVALID_PISCOFINS_CST`, e o tipo de retenção
-`tpRetPisCofins` opcional, só `0` ou `2`, os tipos sem retenção, recusado nos
-demais com `INVALID_PISCOFINS_RETENTION`) e descrição padrão opcional (até
-1000 caracteres). Duas atividades
-com a mesma classificação (CNAE, item, `cTribNac`, NBS e `cTribMun`) também
-são recusadas. O erro indica o código e a posição da atividade.
+- **Inscrição municipal.** Opcional no cadastro, mas o canal de Campinas a
+  exige para emitir. Vai na DPS só pelo canal de Campinas (IMA); a Sefin
+  Nacional não a recebe (E0120).
+- **Regime.** `regApTribSN` só existe para ME/EPP (`opSimpNac` 3) e é recusado
+  nos demais. `formerSimples` só vale para não optante de São Paulo capital,
+  que saiu do Simples e continua no Emissor Nacional, e muda apenas a
+  [rota](ISSUANCE.md#são-paulo-capital).
+- **Séries.** A série da DPS é a da Sefin Nacional. A de Campinas é opcional,
+  na faixa de integração da Prefeitura (L0022), e vale só no canal
+  `campinas-adn`; sem ela, vale a série principal se estiver na faixa.
+- **Padrões gravados como ausência.** A regra de câmbio padrão (venda,
+  arredondada, data da emissão) e o `comExt` padrão (`COM_EXT_DEFAULTS`) são
+  gravados como ausência, e `reference` só quando é a data da fatura: o perfil
+  salvo de novo com os padrões ou com a regra de antes da #381 não ganha
+  versão. A emissão congela a regra em vigor no aceite
+  ([regra de câmbio](ISSUANCE.md#regra-de-câmbio)).
+- **`cTribMun`.** São os três dígitos que o município acrescenta ao
+  `cTribNac`, como `001` em `010501001`; o código de nove dígitos é recusado.
+  O `cTribNac` precisa começar pelo item e subitem da LC 116 da atividade.
+  Duas atividades com a mesma classificação são recusadas.
+- **Opções de exportação.** O local da prestação no país do tomador, a DPS sem
+  `cPaisResult` e o grupo `comExt` só valem na DPS de exportação e ficam
+  gravados só quando diferem do padrão. O `comExt` aceita só os códigos das
+  enumerações dos dois XSD, sem os de "desconhecido", que o leiaute reserva ao
+  compartilhamento municipal, e sem o `mdPrestacao` 5, que só o leiaute da
+  produção restrita conhece. Veja
+  [campos configuráveis da DPS](ISSUANCE.md#campos-configuráveis-da-dps).
 
 Um `cTribMun` que a leitura dos parâmetros municipais de produção, guardada
 pelo probe do operador, diz não parametrizado no município do perfil é
@@ -165,100 +153,53 @@ código e a data da leitura (#815). Sem leitura do código, o perfil é salvo
 como antes; a regra está em
 [ISSUANCE.md](ISSUANCE.md#conferência-pelos-parâmetros-municipais).
 
-O grupo `comExt` só vai na DPS de exportação (tomador no exterior); a
-nacional o ignora. Ele tem os seis códigos que a empresa escolhe por serviço:
-modo de prestação (`mdPrestacao`), vínculo com o tomador (`vincPrest`),
-mecanismo de apoio ao comércio exterior do prestador (`mecAFComexP`) e do
-tomador (`mecAFComexT`), movimentação temporária de bens (`movTempBens`) e
-envio ao MDIC (`mdic`). O servidor aceita só os códigos das enumerações dos
-dois XSD, sem os de "desconhecido", que o leiaute reserva ao compartilhamento
-municipal, e sem o `mdPrestacao` 5, que só o leiaute da produção restrita
-conhece. Fora disso, recusa com `INVALID_COMEXT` e a posição da atividade. O
-padrão é `COM_EXT_DEFAULTS` (transfronteiriço, sem vínculo, nenhum mecanismo,
-sem movimentação temporária de bens, sem envio ao MDIC), gravado como ausência
-do grupo: o perfil salvo de novo com os padrões não ganha versão. O
-formulário mostra os códigos num trecho recolhível do grupo "Só na
-exportação" de cada atividade, fechado enquanto seguem o padrão. Veja
-[ISSUANCE.md](ISSUANCE.md#campos-configuráveis-da-dps).
-
 A classificação IBS/CBS é o mínimo do grupo `IBSCBS` da DPS 1.01 (NT 005/2025):
-indicador da operação `cIndOp` (seis dígitos, Anexo VII), `CST` (três dígitos)
-e `cClassTrib` (seis dígitos, Anexo VI), os três juntos. A plataforma escreve
-`finNFSe` 0 e `indDest` 0 (o destinatário é o tomador) e não declara valores
-de IBS/CBS. Os códigos são decisão da contabilidade; os exemplos do formulário
-(`100501`, `000`, `000001`) são os que o legado usou na homologação de
-Campinas e não foram conferidos para cada regime.
+`cIndOp` (Anexo VII), `CST` e `cClassTrib` (Anexo VI), os três juntos. A
+plataforma escreve `finNFSe` 0 e `indDest` 0 (o destinatário é o tomador) e
+não declara valores de IBS/CBS. Os códigos são decisão da contabilidade; os
+exemplos do formulário (`100501`, `000`, `000001`) são os que o legado usou na
+homologação de Campinas e não foram conferidos para cada regime.
 
-A classificação IBS/CBS continua opcional ao salvar o perfil, mas a emissão a
-exige em qualquer canal quando o Ato Conjunto RFB/CGIBS 4/2026, na redação do
-Ato Conjunto RFB/CGIBS 7/2026, torna o grupo obrigatório para o fato gerador da
-nota: não optante desde 01/10/2026; optante do Simples Nacional, MEI incluído,
-desde 01/01/2027; os dois, desde 01/03/2027 nos subitens 1.03, 1.05, 1.09 e
-16.01. Sem ela, o pedido é recusado com
-`NFSE_ROUTE_PROFILE_INCOMPLETE` e `missing: ["ibsCbs"]`. O formulário mostra,
-para o regime escolhido, a competência a partir da qual a classificação é
-exigida, montada da mesma tabela do servidor (`IBSCBS_RULES`), e avisa da
-exportação recusada só quando alguma já seria. Como `dCompet` cai sempre no
+A classificação continua opcional ao salvar o perfil, mas a emissão a exige
+em qualquer canal quando o Ato Conjunto RFB/CGIBS 4/2026 torna o grupo
+obrigatório para o fato gerador da nota; sem ela, o pedido é recusado com
+`NFSE_ROUTE_PROFILE_INCOMPLETE` e `missing: ["ibsCbs"]`
+([Grupo IBSCBS](ISSUANCE.md#grupo-ibscbs)). O formulário mostra, para o regime
+escolhido, a competência a partir da qual a classificação é exigida, montada
+da mesma tabela do servidor (`IBSCBS_RULES`). Como `dCompet` cai sempre no
 mês da competência e as datas do Ato começam no dia 1º, a competência dá a
-mesma resposta que o fato gerador. Veja
-[ISSUANCE.md](ISSUANCE.md#grupo-ibscbs).
+mesma resposta que o fato gerador.
 
 O canal de Campinas (`campinas-adn`) exige a inscrição municipal, `cTribMun`,
 NBS e IBS/CBS na atividade e uma série na faixa de integração, também antes
-dessas datas. A Sefin Nacional ignora a série de Campinas e só recebe o
-`cTribMun` da atividade com `cTribMunAtSefin`. Veja
-[ISSUANCE.md](ISSUANCE.md#canal-de-campinas) e, para as opções de exportação,
-[campos configuráveis da DPS](ISSUANCE.md#campos-configuráveis-da-dps).
-
-A regra de câmbio vale só para serviço em moeda estrangeira, com a PTAX do dia
-útil anterior à data de referência: a da emissão ou, por escolha da empresa, a
-da fatura, que cada pedido de exportação então informa (`invoiceDate`). O
-servidor grava a regra padrão (venda, arredondada, data da emissão) como
-ausência de regra e grava `reference` só quando é a data da fatura: o perfil
-salvo de novo com a regra de antes da #381 não ganha versão. A emissão congela
-a regra em vigor no aceite. Veja [ISSUANCE.md](ISSUANCE.md#regra-de-câmbio).
+dessas datas ([canal de Campinas](ISSUANCE.md#canal-de-campinas)).
 
 ### Número inicial da DPS
 
 Se a empresa já emitiu DPS com uma série fora da plataforma, o Id da DPS
 (município, CNPJ, série e número) coincidiria com o de uma nota alheia. Por
 isso, owner ou admin define o primeiro número de cada série do perfil em cada
-ambiente (`nfseProfiles.setDpsStart`, de 1 a 999999999999999). A mudança só é
-aceita enquanto a plataforma não reservou nenhum número daquela série e
-ambiente; depois, `DPS_START_LOCKED`. Cada definição grava quem e quando em
-`dpsSequences` e registra `company.nfse_dps_start_set` no histórico e na
-auditoria. `nfseProfiles.sequences` lista, para quem lê o perfil, o início, o
-próximo número e se a numeração já está em uso. Série fora do perfil é
-`INVALID_DPS_SERIES`; sem perfil, `NFSE_PROFILE_REQUIRED`; empresa de
-demonstração, `DEMONSTRATION_READ_ONLY`.
+ambiente (`nfseProfiles.setDpsStart`). A mudança só é aceita enquanto a
+plataforma não reservou nenhum número daquela série e ambiente; depois,
+`DPS_START_LOCKED`. Cada definição grava quem e quando em `dpsSequences` e
+registra `company.nfse_dps_start_set` no histórico e na auditoria.
 
-A alíquota de ISS não fica no perfil: ela virá por competência em cada pedido
+A alíquota de ISS não fica no perfil: ela vem por competência em cada pedido
 de emissão. O ambiente também não: o perfil vale para a empresa e o gate de
 ambiente pertence à emissão.
 
 Leem o perfil os membros com acesso à empresa, pela mesma regra da página da
 empresa. Criar e alterar exige owner ou admin, a mesma regra do cadastro e dos
-certificados; developer, operator e viewer veem o resumo somente leitura. A
-empresa de demonstração não recebe perfil (`DEMONSTRATION_READ_ONLY`) e a
-seção não aparece para ela. Cada gravação exige a versão atual
-(`NFSE_PROFILE_CHANGED` quando outra sessão salvou antes), incrementa
-`version` e registra `company.nfse_profile_created` ou
-`company.nfse_profile_updated` no histórico da empresa e na auditoria
-operacional. Salvar o mesmo conteúdo não cria versão nem evento. O perfil sai
-com a empresa no [encerramento da organização](RETENTION.md#encerramento-implementado-d01).
+certificados; os demais papéis veem o resumo somente leitura. A empresa de
+demonstração não recebe perfil (`DEMONSTRATION_READ_ONLY`). Cada gravação
+exige a versão atual (`NFSE_PROFILE_CHANGED` quando outra sessão salvou
+antes), incrementa `version` e registra o evento no histórico da empresa e na
+auditoria operacional. Salvar o mesmo conteúdo não cria versão nem evento. O
+perfil sai com a empresa no
+[encerramento da organização](RETENTION.md#encerramento-implementado-d01).
 
-No console, o perfil fica na aba Fiscal da empresa (`?aba=fiscal`), em modo
-resumo; owner e admin abrem o formulário por "Criar perfil de emissão" ou
-"Editar perfil". O formulário confere as regras acima em todos os campos antes
-de enviar e mostra cada erro junto ao campo, com um resumo no topo; um erro do
-servidor que indica a atividade marca o campo correspondente dela. O número
-inicial da DPS é o passo 2 da mesma aba: antes do perfil salvo, a aba explica
-que ele vem depois; com o perfil, cada série diz se ainda pode mudar ou se já
-travou, e o seletor de série lista só as livres, avisando que as travadas não
-aparecem. As duas séries dizem no formulário e no resumo em qual canal valem:
-a Série da DPS na Sefin Nacional e a de Campinas só no canal `campinas-adn`.
-O código IBGE pode ser preenchido pela busca por nome na tabela de municípios
-(`references.search`), sem função nova no backend.
+No console, o perfil fica na aba Fiscal da empresa (`?aba=fiscal`); o número
+inicial da DPS é o passo seguinte da mesma aba, depois do perfil salvo.
 
 ## Onboarding
 

@@ -96,110 +96,17 @@ empresas do deployment:
 - `FISCAL_ENV` e `FNFE_CRONS` não mudam: a emissão tem chave própria
   (`FNFE_ISSUANCE_FISCAL`), como a captura tem `FNFE_CAPTURE_FISCAL`.
 
-## O que muda no código e nos documentos
-
-Levantamento de 06/12/2026 de tudo o que pressupõe o deployment separado.
-Cada item muda na fase que o implementa.
-
-**Perfil e gate (`platform/convex`)**
-
-- `environment.ts` e `lib/issuanceProduction.ts`: `issuanceEnv`,
-  `productionCompanies`, `FNFE_ISSUANCE_ENV`, `FNFE_NFSE_PRODUCTION_COMPANIES`
-  e a lista de variáveis proibidas saem; entra `FNFE_ISSUANCE_FISCAL`.
-- `issuance.ts` (`requireProductionGate`, `setProductionGate`),
-  `lib/issuanceCore.ts` (`productionTransportAllowed`,
-  `productionResendAllowed`), `issuanceConsole.ts` (`context`),
-  `certificateUse.ts` (política do certificado e do probe) e
-  `issuanceProbe.ts`: passam a ler a liberação da empresa.
-- `deployment.ts` e `http.ts`: `fiscalProduction` e o `issuanceEnv` do
-  `/health` saem ou passam a dizer se o corte geral está aberto.
-- `lib/issuanceSchema.ts`: `issuanceGates` e `issuanceGateEvents` dão lugar
-  à liberação e ao seu histórico. O histórico existente fica pela retenção de
-  `lib/retentionClasses.ts`; `companies.ts`, `fiscalGuard.ts`,
-  `organizationClosure.ts`, `sandboxClosure.ts`, `lib/companyAccess.ts` e
-  `lib/coldArchiveReferences.ts` acompanham as tabelas novas.
-- `lib/planCore.ts`: o plano ativo vira condição de liberar, além da de usar
-  o certificado.
-- Testes que fixam o modelo antigo: `lib/issuanceProduction*.test.ts`,
-  `lib/issuanceGate.test.ts`, `environmentIsolation.test.ts`,
-  `installation.test.ts`, `issuanceAccess.test.ts`, `issuanceRest.test.ts`,
-  `closure*.test.ts`, `hostedReadProof.test.ts`, `moduleLayers.test.ts` e
-  `tests/helpers/issuanceProduction.ts`.
-
-**Console (`apps/console`)**
-
-- `issuances.tsx`, `issuance-form.tsx` e `issuance-production.tsx`: a
-  emissão passa a seguir o seletor de modo, com a liberação e o aviso de
-  validade fiscal; `dev/component-reference.tsx` acompanha. Feito na fase 3:
-  `issuance-release.tsx` traz a liberação para dentro de Emissão NFS-e em
-  Produção, `deployment.environments` oferece Produção a quem ativa, e
-  `fiscalProduction` sai de `deployment.current`.
-
-**Deploy, backup e CI**
-
-- Saem `deploy/issuance-production.json`, `deploy-issuance-production.yml`,
-  `nfse-gate-enable.yml`, `scripts/deploy/deploy-issuance-production.mjs`,
-  `scripts/lib/issuance-release.mjs` e seus testes.
-- `nfse-gate-emergency.yml` e `nfse-production-probe.yml` passam a apontar o
-  site; `scripts/deploy/issuance-gate.mjs` e `scripts/lib/issuance-gate.mjs`
-  acompanham. Feito na fase 3 como um workflow só, `nfse-fiscal.yml`
-  (`probe`, `verify_issued`, `emergency_withdraw` e `unblock`), no molde do
-  `capture-fiscal.yml`, com o runner `scripts/deploy/nfse-fiscal.mjs` e as
-  verificações em `scripts/lib/nfse-fiscal.mjs`.
-- `offsite-backup.yml` e `scripts/lib/offsite-backup.mjs`: o alvo
-  `issuance` e o environment `offsite-backup-issuance` saem; o backup do site
-  passa a cobrir as notas reais.
-- `scripts/lib/platform-release.mjs`, `scripts/lib/hosted-read-proof.mjs`,
-  `deploy/receipts.json` e `.github/workflows/ci.yml` deixam de conferir o
-  plano do segundo alvo.
-- `deploy/issuance-gate.json` (pessoas autorizadas) e
-  `scripts/lib/issuance-gate.mjs` também servem a captura
-  (`scripts/deploy/capture-release.test.ts`): ficam, sem as entradas do
-  segundo alvo.
-- Testes de ferramentas que fixam o segundo alvo:
-  `scripts/deploy/issuance-gate.test.ts`,
-  `issuance-production-plan.test.ts`, `issuance-release.test.ts`,
-  `sealed-receipt.test.ts`, `repository.test.ts`, `platform-smoke.test.ts`
-  (o `issuanceEnv` do `/health`), `scripts/backup/offsite-backup.test.ts` e
-  `scripts/repo/receipts.test.ts`.
-- `.github/CODEOWNERS`: os caminhos que saem saem também dele, e os novos da
-  liberação entram.
-- Environments do GitHub: `nfse-production-release`, `nfse-production-gate`
-  e `offsite-backup-issuance` deixam de ser usados e podem ser apagados depois
-  da fase 3; `nfse-production-emergency` e `nfse-production-read` passam a
-  usar a chave de deploy do site. Na fase 3, o `nfse-fiscal.yml` passou a
-  usar o `capture-fiscal-emergency`, que já guarda essa chave, e os cinco
-  environments do segundo alvo foram apagados em 06/12/2026.
-
-**Documentos e skills**
-
-- `AGENTS.md` (abertura e regra 5), `docs/plataforma/ISSUANCE.md`,
-  `CERTIFICATES.md`, `ORGANIZATIONS.md`, `RETENTION.md`, `USAGE.md`,
-  `arquitetura-backend.md`, `docs/operacao/emissao-nfse.md`,
-  `deploy-producao.md`, `recibos.md`, `docs/desenvolvimento/ci.md`,
-  `docs/v1.0/EVIDENCE-STORAGE.md` e a ADR 0007, §3, que mantinha a emissão
-  fora do site.
-- Skills `fiscal-review` (`regras-por-area.md`), `full-stop`, `full-send` e
-  `manager`, que citam `deploy/issuance-production.json` como caminho de
-  produção fiscal: passam a citar a liberação da emissão e
-  `FNFE_ISSUANCE_FISCAL`.
-- Termos de uso: a versão dos termos da emissão fiscal que a liberação
-  aceita.
-
 Nenhum outro fluxo depende do deployment separado: a captura, a importação,
-os webhooks, o uso e a cobrança já são por ambiente e não leem `issuanceEnv`.
+os webhooks, o uso e a cobrança já são por ambiente.
 
 ## Fases
 
 1. Esta ADR e a atualização das issues #5 e #6.
-2. Liberação por empresa no backend: tabela, histórico, funções do console,
-   corte geral, workflows de emergência, e a troca de `issuanceEnv` e da
-   lista de empresas pela liberação em todas as entradas, com testes de
-   isolamento entre `sandbox` e `production` e os casos negados.
-3. Console: seletor na emissão, tela de liberação com confirmação e termos,
-   aviso de validade fiscal. Retirada do segundo alvo (plano, workflows,
-   backup, CI e documentos). Feita em duas PRs: a retirada (#301) e o
-   console.
+2. Liberação por empresa no backend, com testes de isolamento entre `sandbox`
+   e `production` e os casos negados.
+3. Console (seletor na emissão, liberação com confirmação e termos, aviso de
+   validade fiscal) e a retirada do segundo alvo (#301): plano, workflows,
+   backup, CI, environments do GitHub e documentos.
 4. Primeira nota real da Freecorps no site (#6), depois das confirmações da
    Prefeitura e do contador.
 

@@ -16,14 +16,9 @@ Substitui:
 A camada fria por idade da nota, da ADR 0010, continua valendo para
 organizações ativas.
 
-Esta ADR registra a decisão. O código e os termos vêm nas sub-issues da #492.
-Já saíram os [termos de uso 1.5](../termos/arquivo/termos-de-uso-2026-12-09.md)
-(#495), os planos sem aporte na fase widen (#496), a seção 3 e o encerramento
-sem guarda da seção 4 para o Gratuito parado
-([#498](https://github.com/freecorps/freecorpsNFE/issues/498),
-[ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md#gratuito-parado)) e a
-inadimplência da seção 2, com o encerramento sem guarda no 70º dia (#497).
-Até cada outra ser publicada, valem o código e os documentos como estão.
+O código e os termos vêm nas sub-issues da #492, listadas em
+[Entrega](#entrega); até cada uma ser publicada, valem o código e os
+documentos como estão.
 
 ## Contexto
 
@@ -154,27 +149,21 @@ banco, o subsídio mensal do Gratuito e a janela de admissão.
   dele.
 - O arquivo econômico e a custódia fria (`coldArchive.ts`,
   `archiveNotice.ts`, `coldArchiveRehydration*`) perdem a função de guarda
-  depois do encerramento e de organização aberta parada. Na
-  [#498](https://github.com/freecorps/freecorpsNFE/issues/498), saiu o
-  aviso de arquivamento de organização aberta, e o arquivo passou a recusá-la;
-  ficaram, sem caminho novo que os alcance, a custódia e a reidratação de um
-  run aberto antigo, que nunca existiu no hospedado
+  depois do encerramento e de organização aberta parada. O arquivo recusa
+  organização aberta; a custódia e a reidratação de um run aberto antigo, que
+  nunca existiu no hospedado, ficam sem caminho novo que as alcance
   ([arquivo econômico](../operacao/arquivo-economico.md)).
 - Aplicar a regra a quem já encerrou é risco jurídico aceito pelo dono
   (seção 5).
 
 ## Entrega
 
-| Sub-issue                                                    | O que entrega                            | Depois de |
-| ------------------------------------------------------------ | ---------------------------------------- | --------- |
-| [#494](https://github.com/freecorps/freecorpsNFE/issues/494) | Esta ADR e os documentos que a citam     | —         |
-| [#495](https://github.com/freecorps/freecorpsNFE/issues/495) | Termos de uso 1.5                        | #494      |
-| [#496](https://github.com/freecorps/freecorpsNFE/issues/496) | Planos sem aporte, fase widen            | #494      |
-| [#497](https://github.com/freecorps/freecorpsNFE/issues/497) | Inadimplência e 70 dias de exportação    | #495      |
-| [#498](https://github.com/freecorps/freecorpsNFE/issues/498) | Gratuito parado                          | #495      |
-| [#499](https://github.com/freecorps/freecorpsNFE/issues/499) | Expurgo dos encerrados sob a D01         | #497      |
-| [#500](https://github.com/freecorps/freecorpsNFE/issues/500) | Migração e fase narrow de `custodyCents` | #496      |
-| [#501](https://github.com/freecorps/freecorpsNFE/issues/501) | `PLATFORM-COSTS.md` sem o aporte         | #496      |
+Sub-issues da #492: #494 (esta ADR), #495
+([termos de uso 1.5](../termos/arquivo/termos-de-uso-2026-12-09.md)), #496 e
+#500 (planos sem aporte, widen e narrow de `custodyCents`), #497
+(inadimplência), #498 ([Gratuito parado](../plataforma/ORGANIZATIONS.md#gratuito-parado)),
+#499 (expurgo dos encerrados sob a D01) e #501 (`PLATFORM-COSTS.md` sem o
+aporte).
 
 ## Alternativas recusadas pelo dono
 

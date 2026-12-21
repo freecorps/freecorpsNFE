@@ -185,8 +185,8 @@ Nos dois, configure `ACCOUNT_EMAIL_FROM` e
 `ACCOUNT_EMAIL_RECIPIENTS`, de um a dez destinatários autorizados, ou `*`
 para escrever a qualquer endereço, com cadastro aberto a quem verificar o
 e-mail. O modo desabilitado não conserva credenciais do provedor. Não há SMTP
-genérico. Consulte [ACCOUNT-EMAIL.md](../plataforma/ACCOUNT-EMAIL.md)
-para respostas uniformes, limites e prova de recebimento real.
+genérico. Consulte [e-mail](email.md#destinatários-e-respostas-uniformes)
+para as respostas uniformes, o proxy assinado e os limites.
 
 Depois de conferir o alvo, na pasta `platform`, usando caminhos absolutos:
 

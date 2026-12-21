@@ -14,7 +14,7 @@ chega a quem usa o console:
 | [Aba antiga](#aba-antiga)                   | O próprio console, ao voltar à aba e a cada 15 minutos         | Faixa no rodapé do console, para quem está nele     |
 
 Todos usam só o que já existe: o e-mail de operação dos alertas da captura
-([operacao-email.md](operacao-email.md)), o Convex, o Worker e o GitHub
+([e-mail](email.md#aviso-fora-do-console)), o Convex, o Worker e o GitHub
 Actions. Nenhuma conta ou serviço novo. O cliente vê o mesmo monitor na
 [página de status](#página-de-status).
 
@@ -243,7 +243,7 @@ autorizadores fiscais têm fonte própria, descrita abaixo (#900).
 Em 18/12/2026 o mantenedor decidiu que a página não publica meta de
 disponibilidade nem prazo de primeira resposta do suporte: o monitor tem
 poucas semanas de histórico, e o suporte segue "sem prazo garantido"
-([suporte-email.md](suporte-email.md)). A decisão volta quando houver 90 dias
+([e-mail](email.md#caixas)). A decisão volta quando houver 90 dias
 de verificações para medir a disponibilidade real.
 
 ## Deploy vermelho

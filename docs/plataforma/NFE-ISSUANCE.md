@@ -11,20 +11,10 @@ importação antes de qualquer envio. O cancelamento e a inutilização (#595)
 saem pelo autorizador que decidiu a emissão, o simulado ou a homologação da
 SEFAZ ([Cancelamento e inutilização](#cancelamento-e-inutilização)).
 
-## Versões conferidas em 18/12/2026
-
-A ADR 0016 deixou para esta fatia a conferência do MOC e das NTs no
-[Portal da NF-e](https://www.nfe.fazenda.gov.br/portal/). Lidas em 18/12/2026:
-
-| Documento                                 | Versão vigente                                    | Efeito na montagem                                                                                                                                                                |
-| ----------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MOC, Anexo I (leiaute e regras)           | 7.0                                               | Regras de chave, `cNF` (897), nome do destinatário em homologação (598), totais (531 a 610) e a tolerância de R$ 0,01 nas multiplicações                                          |
-| NT 2025.002 (RTC)                         | v1.61, 09/12/2026                                 | Grupo `IBSCBS` e `IBSCBSTot` como a importação os lê. `vItem` e `vNFTot` passam a ser exigidos em 29/03/2027 (homologação) e 26/04/2027 (produção): ficam fora da montagem até lá |
-| NT 2026.004 (CNPJ alfanumérico)           | v1.01, 08/06/2026                                 | Nenhum: `accessKeyDigit` já segue o cálculo, e o teste emite com o CNPJ alfanumérico do manual da RFB                                                                             |
-| NT 2026.007 (contribuintes só de IBS/CBS) | v1.11, 30/10/2026                                 | Nenhum: trata de quem não é contribuinte do ICMS, fora do CRT 3                                                                                                                   |
-| Esquemas XML                              | PL 010i v1.02, 07/12/2026 (e PL 010h, 13/11/2026) | A montagem valida pelo PL 010i fixado, como a importação. O que ele exige a mais que o 010g fica fora do recorte ([NFE-SCHEMAS.md](NFE-SCHEMAS.md))                               |
-
-Nenhuma divergência muda o recorte da ADR 0016.
+A montagem segue o MOC 7.0 e valida pelo PL 010i fixado, como a importação
+([NFE-SCHEMAS.md](NFE-SCHEMAS.md)). `vItem` e `vNFTot` da NT 2025.002 (RTC)
+ficam fora da montagem até passarem a ser exigidos, em 29/03/2027 na
+homologação e 26/04/2027 na produção.
 
 ## Pedido e numeração
 

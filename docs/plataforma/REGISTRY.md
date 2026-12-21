@@ -30,18 +30,14 @@ foi usada como licença dos dados. Não foi encontrada política separada com pr
 de retenção do consumidor; 30 dias é a minimização adotada pelo produto.
 Mudança dos termos exige reavaliar o adapter. Não existe SLA contratado.
 
-A [pesquisa documental de 21/10/2026](../licenses/DATA-SOURCES.md) revalidou
-FAQ, limites e origem na revisão `57a3cbef3f5ecdfd7f974f82eb4b1c8f48f58674`
-do OpenCNPJ. Define fundamento de reuso e atribuição à Receita, ao catálogo
-e ao provedor. Após o 401 dos metadados, a captura fornecida pelo mantenedor
-confirmou o rótulo Creative Commons Attribution, sem versão identificada.
-O [teste de legítimo interesse](../licenses/CNPJ-LEGITIMATE-INTEREST.md) cobre
-nome/endereço de pessoas naturais, cache e cadastro confirmado. A avaliação
-enquadra consulta/cache como tratamento da Freecorps e cadastro confirmado
-como tratamento em nome do cliente. O canal já foi ativado e ensaiado; o
-[procedimento CNPJ](../operacao/cnpj-direitos.md), as funções de restrição e o
-aviso público acompanham esta entrega. O fundamento de dados abertos não
-substitui o atendimento dos direitos.
+As [fontes de dados](../licenses/DATA-SOURCES.md) registram o fundamento de
+reuso e a atribuição à Receita, ao catálogo e ao provedor (Creative Commons
+Attribution, sem versão identificada). O
+[teste de legítimo interesse](../licenses/CNPJ-LEGITIMATE-INTEREST.md) cobre
+nome e endereço de pessoas naturais, cache e cadastro confirmado: consulta e
+cache são tratamento da Freecorps, e o cadastro confirmado, tratamento em nome
+do cliente. O fundamento de dados abertos não substitui o atendimento dos
+direitos ([abaixo](#direitos-dos-titulares)).
 
 CNPJá pública foi considerada, mas limita cinco consultas/minuto por IP e o
 material examinado não comprovou formato alfanumérico. NFE.io documenta alfa
@@ -74,8 +70,6 @@ marcador para inferir o resultado desta consulta. Consumidores usam `getRegistry
 o console usa a query cadastral atual. Remover o marcador ou ampliar seu enum
 exige migração major, separada desta entrega.
 
-O resultado contém origem, `status`, `freshness`, dados, `sourceUpdatedAt`,
-`consultedAt`, `lastAttemptAt`, `expiresAt`, `refreshAfter` e `version`.
 `not_consulted` significa ausência de cache. `not_found` significa ausência
 na base publicada, nunca inexistência comprovada na Receita. `unavailable` e
 `unsupported_format` são explícitos, sem sucesso vazio.
@@ -95,9 +89,8 @@ Expiração/stale e expurgo usam mutations agendadas, sem cron ou polling na UI.
 Expurgo durante uma chamada apaga os dados antigos no prazo e conserva somente
 a reserva até o fim da lease, impedindo outra consulta simultânea ao mesmo CNPJ.
 
-Reutiliza B05, com autorização, geração, lease, fencing e idempotência. Compartilha
-`capturePool`, duas execuções simultâneas, com limite adicional global de 30
-chamadas/minuto e dez solicitações de atualização por organização/minuto.
+Reutiliza B05, com autorização, geração, lease, fencing e idempotência, e
+compartilha o `capturePool`, com limites próprios por organização e global.
 São limites locais conservadores, não cotas prometidas pelo provedor.
 
 `registryCalls` tem um recibo por operação que reservou chamada externa, custo
@@ -126,20 +119,12 @@ permanece com a empresa; não é cache descartável.
 
 ## Provas
 
-`platform/convex/registry.test.ts` e, para a consulta antes do cadastro,
-`platform/convex/companies.test.ts` simulam o transporte. O runner
-`node --experimental-strip-types apps/console/e2e/registry.mjs` exige worktree
-platform ativo, usa dados sintéticos e exercita operação nativa com cache hit.
-Não chama provedor. `bun scripts/fiscal/prove-registry-provider.mjs` é prova online
-separada, só leitura, com os CNPJs públicos do Banco do Brasil numérico e alfa.
-Guarda metadados/hashes sanitizados, sem semear banco ou salvar resposta bruta.
-Não executar como teste offline ou em loop. Evidências.
-
-A conferência de 30/09/2026 repetiu as consultas
-públicas numérica e alfanumérica, conferiu cache/confirmação no Convex local
-com dados sintéticos e registrou a revisão atual dos documentos do provedor.
-As condições de redistribuição seguem na
-#83; a viabilidade da consulta não autoriza publicar a base nem os payloads.
+Os testes simulam o transporte e nunca chamam o provedor.
+`bun scripts/fiscal/prove-registry-provider.mjs` é a prova online, só leitura,
+com CNPJs públicos numérico e alfanumérico; guarda só metadados e hashes, sem
+semear banco nem salvar a resposta bruta. Não a execute como teste offline nem
+em loop. As condições de redistribuição seguem na #83: a viabilidade da
+consulta não autoriza publicar a base nem os payloads.
 
 ## Consulta antes do cadastro
 
@@ -150,19 +135,16 @@ idempotência do cliente. O ambiente é o do deployment (`PRODUCT_ENV`), nunca
 o do chamador: sem empresa, não há liberação que sirva produção num
 deployment sandbox. Se a organização já tem empresa com esse CNPJ, responde
 `{kind:"existing",companyId}` sem consultar a fonte. Caso contrário grava uma
-consulta em `registryLookups` (organização, CNPJ, autor, chave, ambiente e
-datas, sem dado cadastral) e responde `{kind:"lookup",lookupId,reused}`. A
-mesma chave devolve a mesma consulta, sem outra chamada nem outra cobrança,
-enquanto a consulta existe (24 horas); depois disso a chave abre uma consulta
-nova. A mesma chave com outro CNPJ é `IDEMPOTENCY_CONFLICT`.
+consulta em `registryLookups`, sem dado cadastral. A mesma chave devolve a
+mesma consulta, sem outra chamada nem outra cobrança, enquanto a consulta
+existe; depois disso a chave abre uma consulta nova. A mesma chave com outro
+CNPJ é `IDEMPOTENCY_CONFLICT`.
 
-Valem as regras da atualização: limite de dez solicitações por organização e
-minuto (`registry-refresh`), cache vigente sem chamada, uma chamada por CNPJ
-de cada vez, limite global de 30 chamadas/minuto e cota `registry` do plano
-no ambiente do deployment, cobrada só quando a fonte é chamada. A chamada sai
-por uma action agendada com reserva de 30 segundos no cache. Uma falha
-inesperada da action é gravada como `unavailable`, com o mesmo intervalo de
-um minuto de qualquer erro. Quando uma reserva vence sem resposta, seja da
+Valem as regras da atualização: os mesmos limites, cache vigente sem chamada,
+uma chamada por CNPJ de cada vez e cota `registry` do plano no ambiente do
+deployment, cobrada só quando a fonte é chamada. A chamada sai por uma action
+agendada com reserva no cache. Uma falha inesperada da action é gravada como
+`unavailable`, com o mesmo intervalo de qualquer erro. Quando uma reserva vence sem resposta, seja da
 consulta ou de uma operação que ela aguardava, a mutation agendada `settle`
 a libera, aplica esse intervalo e descarta uma resposta posterior; uma reserva
 mais nova ainda em curso fica intacta e é conferida no seu próprio prazo. O
@@ -170,10 +152,7 @@ estado da chamada fica na própria consulta, não em `registryCalls`, que
 pertence às operações.
 
 `registry.lookupStatus` mostra o estado a owner e admin da organização dona da
-consulta: `pending`, `found`, `expired`, `not_found`, `unavailable`,
-`unsupported_format` ou `quota`. Só `found` traz nome, endereço, situação,
-`consultedAt`, `sourceUpdatedAt`, `expiresAt` e `cacheVersion`. `expired`
-significa que o cache encontrado passou das 24 horas: a tela pede nova
+consulta; só `found` traz dados cadastrais. `expired` significa que o cache encontrado passou das 24 horas: a tela pede nova
 consulta. A query não lê o relógio; `pending` e `expired` vêm de campos que
 as mutations agendadas atualizam. O cache continua global; este caminho só o
 mostra pela consulta da própria organização, e o ID de uma consulta alheia é
@@ -193,22 +172,12 @@ independentemente da idade do cache que ela mostra, e sai também no expurgo
 de encerramento da organização (classe `closure`). Ela não guarda dado
 cadastral, então a restrição e o expurgo do cache já cobrem o que ela
 mostraria. O [teste de legítimo interesse](../licenses/CNPJ-LEGITIMATE-INTEREST.md)
-e o aviso público registram a consulta feita por gestor antes do cadastro,
-confirmada pelo mantenedor em 31/10/2026.
+e o aviso público cobrem a consulta feita por gestor antes do cadastro.
 
 ## Direitos dos titulares
 
-O [procedimento CNPJ](../operacao/cnpj-direitos.md) usa a caixa de privacidade
-já existente. Uma decisão deferida executada por administrador em
-`registryStore:restrict` remove o cache e grava `registryRestrictions` por
-CNPJ, fora do prazo descartável do cache. Leitura retorna `unavailable` sem
-dados, atualização e aplicação são negadas, fila não consulta a fonte e
-resposta em trânsito não repovoa o cache. Uma liberação exige nova decisão;
-não restaura dados nem dispara consulta. Os estados do contrato REST não mudam.
-
-Correção do cadastro confirmado continua com o cliente controlador. A função
-administrativa `eraseApplicationHistory` remove em lotes somente o histórico
-da empresa/CNPJ/organização conferidos, quando houver restrição ativa e versão
-de empresa correspondente. Não altera cadastro atual nem documentos fiscais.
-Ambas são internas, sem endpoint de cliente. O aviso público está em
-`/docs/privacidade-cnpj` e acompanha o mesmo deploy das funções.
+A restrição por CNPJ (`registryRestrictions`), o expurgo do histórico
+confirmado e a liberação seguem o [procedimento CNPJ](../operacao/cnpj-direitos.md);
+o atendimento em geral, [Atendimento a direitos](RIGHTS.md). As funções são
+internas, sem endpoint de cliente, e não mudam os estados do contrato REST.
+Correção do cadastro confirmado continua com o cliente controlador.

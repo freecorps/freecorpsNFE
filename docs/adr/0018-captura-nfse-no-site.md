@@ -206,18 +206,13 @@ como a de NF-e.
 
 ## Fases
 
-1. Esta ADR.
-2. Contrato: chave nacional em `documentKey`, papel da empresa, eventos e
-   `nfse-status/1`; publicação do documento NFS-e emitido em `documents/1`
-   ([#980](https://github.com/freecorps/freecorpsNFE/issues/980)).
-3. Backend: liberação, histórico, corte geral, workflows de emergência,
-   stream, adaptador e agenda, com transporte simulado e os testes de
-   isolamento entre ambientes, empresas e serviços
-   ([#981](https://github.com/freecorps/freecorpsNFE/issues/981)).
-4. Console e REST: liberação com termos, conexão NFS-e, documentos
-   ([#982](https://github.com/freecorps/freecorpsNFE/issues/982)).
-5. Primeira captura real na empresa da Freecorps, com recibo sanitizado
-   ([#983](https://github.com/freecorps/freecorpsNFE/issues/983)).
+(1) Esta ADR; (2) contrato
+([#980](https://github.com/freecorps/freecorpsNFE/issues/980)); (3) backend
+com transporte simulado e os testes de isolamento entre ambientes, empresas e
+serviços ([#981](https://github.com/freecorps/freecorpsNFE/issues/981)); (4)
+console e REST ([#982](https://github.com/freecorps/freecorpsNFE/issues/982));
+(5) primeira captura real na empresa da Freecorps, com recibo sanitizado
+([#983](https://github.com/freecorps/freecorpsNFE/issues/983)).
 
 ## Consequências
 

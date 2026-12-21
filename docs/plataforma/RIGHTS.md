@@ -1,25 +1,23 @@
 # Atendimento a direitos dos titulares, D02
 
-Procedimento manual de D02, aprovado para implementação em 06/10/2026 e com
-canal e substituto decididos em 07/10, conforme
-[Retenção](RETENTION.md#decisões-de-07102026). O substituto aceitou a função
-em 19/10. A caixa foi ativada e o responsável concluiu o ensaio pelo console em
-21/10, conforme [roteiro operacional](../operacao/privacidade-email.md#ensaio-pelo-console-em-21102026-1647-utc).
-O primeiro acesso do substituto ainda não foi comprovado. Este documento
-descreve a execução; não é parecer jurídico e não substitui a revisão
-fiscal/privacidade de D06.
+Procedimento manual de D02, com canal e substituto decididos em
+[Retenção](RETENTION.md#decisões-de-07102026). Este documento descreve a
+execução; não é parecer jurídico e não substitui a revisão fiscal/privacidade
+de D06.
 
 O modelo escolhido é o menor que atende D02: um canal dedicado, um registro
 restrito de decisões recuperável fora do snapshot e os fluxos que o produto
 já tem. A caixa e as notas restritas ficam no [Ember Mail](../operacao/email.md#caixas);
 correção e exclusão da conta são feitas pelo próprio titular em **Minha conta**.
+Pedidos sobre a consulta CNPJ seguem o
+[procedimento CNPJ](../operacao/cnpj-direitos.md).
 
 ## Papéis e responsáveis
 
 | Função                  | Quem                                                                                        |
 | ----------------------- | ------------------------------------------------------------------------------------------- |
-| Responsável pelo pedido | O mantenedor, que assumiu atendimento a direitos e fiscal/privacidade em 06/10              |
-| Substituto              | O outro sócio, designado em 07/10; aceite registrado em 19/10                               |
+| Responsável pelo pedido | O mantenedor, que responde por atendimento a direitos e fiscal/privacidade                  |
+| Substituto              | O outro sócio ([substituto](RETENTION.md#substituto-d02-e-d04))                             |
 | Executor no deployment  | Quem opera a instalação, com acesso ao painel do Convex do alvo conferido em `../DEPLOY.md` |
 
 A Freecorps tem papéis diferentes por classe, conforme as decisões de 07/10:
@@ -36,22 +34,21 @@ A Freecorps tem papéis diferentes por classe, conforme as decisões de 07/10:
   Freecorps define. Confirmar essa classificação na revisão de D06.
 - **Controladora da consulta e do cache CNPJ**, pois define fonte, finalidade,
   campos, prazo e reuso entre clientes. O cadastro confirmado permanece sob
-  instruções do cliente. Veja [o procedimento CNPJ](../operacao/cnpj-direitos.md).
+  instruções do cliente.
 
 ## Canal
 
-O canal decidido é `privacidade@nfe.freecorps.com.br`, restrito ao responsável e
-ao substituto. Ele é configurado no Worker de e-mail e no console; o
-repositório não guarda credenciais.
-A ativação e o ensaio do responsável estão comprovados no roteiro. Os passos
-de conferência são:
+O canal é `privacidade@nfe.freecorps.com.br`, lido só pelo responsável e pelo
+substituto ([canal de atendimento](RETENTION.md#canal-de-atendimento-d02)).
+Papéis das organizações clientes não concedem acesso. O canal é publicado
+junto com a identificação do encarregado
+([LGPD, art. 41](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm)),
+no texto de D06.
 
-1. Criar a caixa ou o alias e limitar o acesso às duas pessoas acima.
-2. Enviar uma mensagem de teste de fora da organização e registrar o
-   recebimento por ambas, com data, sem copiar o conteúdo para issues.
-3. Publicar o canal junto com a identificação do encarregado
-   ([LGPD, art. 41](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm)),
-   no texto de D06.
+O remetente de uma mensagem não é considerado verificado, e a conversa reunida
+pelos cabeçalhos não substitui a verificação de identidade do fluxo abaixo.
+Aceitação da resposta pelo serviço não comprova leitura nem entrega final; a
+entrega e os bounces aparecem na própria conversa.
 
 Trocar o canal exige atualizar este documento, [Retenção](RETENTION.md) e a
 política pública na mesma mudança. Pedido recebido por outro meio (suporte,
@@ -60,14 +57,14 @@ conteúdo. Issues públicas continuam vedadas para pedidos e evidências.
 
 ## Registro restrito
 
-As notas da caixa constituem o registro restrito do atendimento. Conservar
-também as decisões de exclusão e restrição em registro privado fora do
-snapshot do Convex, acessível só ao responsável e ao substituto. Essa cópia
-permite reaplicar decisões depois de um restore (D05). Ela guarda as decisões de
-encerramento exportadas por `organizationClosure:decisions` e as linhas
-`organization.purged`, `organization.guard-expired` e
-`organization.decision-expired` do log, conforme
-[Retenção](RETENTION.md#encerramento-implementado-d01).
+As notas da caixa constituem o registro restrito do atendimento; não são
+enviadas ao titular. Conservar também as decisões de exclusão e restrição em
+registro privado fora do snapshot do Convex, acessível só ao responsável e ao
+substituto. Essa cópia permite reaplicar decisões depois de um restore (D05).
+Ela guarda as decisões de encerramento exportadas por
+`organizationClosure:decisions` e as linhas `organization.purged`,
+`organization.guard-expired` e `organization.decision-expired` do log,
+conforme [Retenção](RETENTION.md#encerramento-implementado-d01).
 
 Cada pedido tem uma entrada com estes campos. Use ids internos e referências;
 não anexe PFX, senha, XML, documento de identidade nem cópia de dados do
@@ -139,21 +136,17 @@ titular.
 | Eliminação, bloqueio ou anonimização (art. 18, IV e VI) | Dados de uma organização                        | [Encerramento](ORGANIZATIONS.md#encerramento) pelo owner; classes excluídas saem em até 37 dias. Desde 08/01/2027 os documentos fiscais saem com elas ([sem guarda](RETENTION.md#encerramento-sem-guarda-adr-0014)); no encerramento anterior, as conservadas saem ao fim da guarda | Registros comerciais ficam até o fim da guarda, e documentos fiscais também no encerramento pedido antes de 08/01/2027; registros de acesso, 184 dias                  |
 | Eliminação de membro                                    | Membership e concessões                         | Remoção do membro por owner ou admin no console                                                                                                                                                                                                                                     | A remoção marca o membership como removido; não apaga a linha nem a conta                                                                                              |
 | Eliminação da conta                                     | Conta e sessões Better Auth                     | [Minha conta](#exclusão-de-conta) no console, pelo titular                                                                                                                                                                                                                          | Espera a saída de todas as organizações; memberships removidos ficam anonimizados                                                                                      |
-| Informação sobre compartilhamento (art. 18, VII)        | Todas                                           | Lista de provedores e destinos do inventário de D03                                                                                                                                                                                                                                 | Inventário de D03 ainda não conferido na instalação                                                                                                                    |
+| Informação sobre compartilhamento (art. 18, VII)        | Todas                                           | Lista de provedores e destinos do inventário de D03                                                                                                                                                                                                                                 | [Inventário de D03](OBSERVABILITY.md#logs-dos-provedores-d03), com as exceções a rever                                                                                 |
 | Dados em XML de terceiros                               | CPF/CNPJ de destinatários, tomadores, endereços | [Encaminhar ao cliente controlador](#dados-de-pessoas-físicas-em-documentos-fiscais); executar a decisão dele pelos fluxos acima                                                                                                                                                    | Não há busca por CPF dentro dos documentos; o cliente localiza pelo console                                                                                            |
 
-Correção e oposição relativas à consulta CNPJ seguem o
-[procedimento específico](../operacao/cnpj-direitos.md), com restrição global
-da fonte e expurgo de histórico por empresa. Nos demais domínios, revogação
-de consentimento, oposição e revisão de decisão automatizada não têm fluxo
-próprio no produto. Se um pedido chegar, registre-o e leve a base
-legal da classe à revisão de D06 antes de responder com mérito; a resposta de
-recebimento e o prazo seguem normalmente.
+Nos domínios fora da consulta CNPJ, revogação de consentimento, oposição e
+revisão de decisão automatizada não têm fluxo próprio no produto. Se um pedido
+chegar, registre-o e leve a base legal da classe à revisão de D06 antes de
+responder com mérito; a resposta de recebimento e o prazo seguem normalmente.
 
 ## Dados de pessoas físicas em documentos fiscais
 
-Acrescentado em 25/10/2026 (#428) e aprovado pelo mantenedor em 28/10/2026,
-sem revisão jurídica (#586), com as três respostas marcadas abaixo. Nada
+Aprovado pelo mantenedor em 28/10/2026, sem revisão jurídica (#586). Nada
 nesta seção mudou o produto.
 
 ### Que dados são
@@ -223,11 +216,9 @@ encerramento (decisão de 28/10/2026).
 
 ## Correção e exclusão de conta
 
-Em 19/10/2026, o mantenedor decidiu atender correção e exclusão de conta
-por procedimento manual do operador até o fluxo existir no produto. A #254
-implementou o fluxo e aposentou o procedimento: o titular corrige e exclui
-a própria conta em **Minha conta** (`/account`), pelas funções de
-`platform/convex/account.ts`. Só o próprio titular, autenticado e com e-mail
+O titular corrige e exclui a própria conta em **Minha conta** (`/account`),
+pelas funções de `platform/convex/account.ts`; o procedimento manual do
+operador foi aposentado. Só o próprio titular, autenticado e com e-mail
 verificado, chega a essas funções; nenhuma recebe um id de conta. Login sem
 membership também pode excluir a própria conta. Um pedido recebido pelo
 canal é respondido com o caminho no console, dentro do prazo, e registrado
@@ -242,21 +233,17 @@ nenhum caminho altere o nome sem as cópias.
 
 ### Correção
 
-- **Nome:** `account:rename` grava o nome, de 2 a 100 caracteres, em `user`
-  e nos `memberships`.
-- **E-mail:** o e-mail é o login. `account:requestEmailChange` envia ao novo
-  endereço um código de oito dígitos, guardado só como hash em
-  `emailChanges`, válido por dez minutos e por três tentativas. Um endereço
-  já usado por outra conta não recebe código, e a resposta é a mesma de um
-  endereço livre. `account:confirmEmailChange` confere o código, recusa de
-  novo um endereço que outra conta passou a usar e, na mesma transação,
-  grava o novo endereço em minúsculas em `user` e nos `memberships`, mantém
-  `emailVerified`, apaga as linhas `verification` dos dois endereços e as
-  linhas `session` da conta. A pessoa entra de novo com o novo e-mail.
-  Convites pendentes para o endereço antigo deixam de servir à conta,
-  porque o aceite compara o e-mail; a organização convida o novo endereço.
-  Sem e-mail de contas (`EMAIL_MODE=disabled`), o console não oferece a troca
-  de e-mail.
+- **Nome:** `account:rename` grava o nome em `user` e nos `memberships`.
+- **E-mail:** o e-mail é o login. `account:requestEmailChange` envia um
+  código ao novo endereço, guardado só como hash. Um endereço já usado por
+  outra conta não recebe código, e a resposta é a mesma de um endereço livre.
+  `account:confirmEmailChange` confere o código, recusa de novo um endereço
+  que outra conta passou a usar e, na mesma transação, grava o novo endereço
+  em `user` e nos `memberships`, mantém `emailVerified` e apaga as
+  verificações dos dois endereços e as sessões da conta. A pessoa entra de
+  novo com o novo e-mail. Convites pendentes para o endereço antigo deixam de
+  servir à conta, porque o aceite compara o e-mail; a organização convida o
+  novo endereço.
 
 ### Exclusão de conta
 
@@ -272,18 +259,17 @@ nenhum caminho altere o nome sem as cópias.
    `account:remove` relista os memberships ativos na mesma transação que
    apaga, então um aceite de convite concorrente conflita em vez de passar.
    Na mesma transação:
-   - revoga os convites `pending` ou `sending` ao e-mail em todas as
-     organizações, com `invitation.revoked` na auditoria de cada uma: um
-     convite válido serviria a quem recadastrasse o mesmo e-mail;
-   - apaga o e-mail dos convites já encerrados ao endereço (aceitos,
-     revogados ou sem entrega), que ficam com estado, papel e datas na
-     organização; a lista de convites mostra `Conta excluída`;
+   - revoga os convites ainda abertos ao e-mail em todas as organizações,
+     com `invitation.revoked` na auditoria de cada uma: um convite válido
+     serviria a quem recadastrasse o mesmo e-mail;
+   - apaga o e-mail dos convites já encerrados ao endereço, que ficam com
+     estado, papel e datas na organização; a lista de convites mostra
+     `Conta excluída`;
    - grava `name` como `Conta excluída` e `email` vazio em cada membership
      do `authUserId`. Papel, datas, estado e o próprio `authUserId` ficam:
      são o histórico da organização, e a auditoria aponta para eles por id;
-   - apaga no componente `betterAuth` as linhas `session`, `account` e
-     `twoFactor` da conta, as `verification` do e-mail e por último a linha
-     `user`; apaga também `validationAccess`, `emailChanges` e a
+   - apaga no componente `betterAuth` as linhas da conta e por último a linha
+     `user`, e também `validationAccess`, `emailChanges` e a
      [conversão de anúncio](PUBLIC.md#conversão-dos-anúncios-425) do
      `authUserId`.
 3. **Registrar.** A exclusão escreve no log uma linha `account.deleted`, com
@@ -291,9 +277,9 @@ nenhum caminho altere o nome sem as cópias.
    para o registro restrito: é a decisão que um restore reaplica.
 4. **O que fica.** Os `memberships` anonimizados e o `actorUserId` de
    `organizationAudit` ficam com a organização até o encerramento dela;
-   `accessRecords` seguem os 184 dias. Um token Convex já emitido vale até expirar, mas sem a
-   conta nenhuma função o aceita. A conta continua nas cópias de
-   [backup](../operacao/backup.md) até elas expirarem.
+   `accessRecords` seguem os 184 dias. Um token Convex já emitido vale até
+   expirar, mas sem a conta nenhuma função o aceita. A conta continua nas
+   cópias de [backup](../operacao/backup.md) até elas expirarem.
 
 ### Depois de um restore
 
@@ -306,33 +292,3 @@ e o restante segue o passo 2. O único owner de uma organização não
 encerrada responde `blocked`, com a organização, e nada muda: resolver a
 propriedade pelo registro antes de repetir. Repetir depois de aplicado
 responde `unchanged`.
-
-## Caixa implantada e acompanhamento
-
-A decisão de 21/10/2026 substituiu o alias externo por uma caixa própria, no
-endereço `privacidade@nfe.freecorps.com.br`. A caixa começou no console e
-passou para o [Ember Mail](../operacao/email.md), o serviço de e-mail da
-Freecorps, sem mudar o endereço. Ela recebe mensagens, registra notas
-internas e permite responder. Só as contas do serviço com acesso à caixa a
-leem: os admins, que são o responsável e o substituto. Papéis das
-organizações clientes não concedem acesso.
-
-O serviço guarda o original `.eml` e os anexos de cada mensagem. O remetente
-não é considerado verificado. A conversa reúne as respostas pelos cabeçalhos,
-mas isso não substitui a verificação de identidade exigida neste roteiro.
-Notas internas registram os campos de atendimento acima e não são enviadas
-ao titular. Conversas encerradas são apagadas cinco anos depois da última
-mudança de status ou mensagem, junto dos originais, mensagens e notas.
-
-Aceitação da resposta pelo serviço não comprova leitura nem entrega final; a
-entrega e os bounces aparecem na própria conversa. A configuração e a troca
-estão em [E-mail pelo Ember Mail](../operacao/email.md); o registro da caixa
-anterior, em [E-mail de privacidade](../operacao/privacidade-email.md).
-
-- Canal e ensaio do responsável concluídos no roteiro operacional de 21/10.
-  Registrar o primeiro acesso do substituto quando ele criar e verificar sua conta.
-- Para CNPJ, executar e registrar a decisão conforme o procedimento específico;
-  as novas funções só estarão hospedadas depois do deploy desta entrega.
-- O aviso específico CNPJ acompanha esta PR em `/docs/privacidade-cnpj`.
-  A revisão geral de D06 e a identificação formal do encarregado continuam
-  no escopo de lançamento, sem declarar todo o produto revisado por este aviso.

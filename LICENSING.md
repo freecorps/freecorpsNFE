@@ -3,24 +3,24 @@
 A plataforma e o motor fiscal usam a Licença de Código Disponível Freecorps 1.0.
 O cliente SDK usa MIT. Titular: FREECORPS TECNOLOGIA DA INFORMACAO LTDA, CNPJ
 63.113.119/0001-90. [LICENSE](LICENSE) contém os termos próprios;
-[decisões aprovadas](docs/licenses/DECISOES.md) registra os oito pontos.
-[NOTICE](NOTICE) preserva as exclusões. Em 20/10/2026 o mantenedor decidiu manter o texto sem parecer jurídico,
-assumindo o risco ([decisões](docs/licenses/DISTRIBUTION.md#decisões-do-mantenedor-em-20102026));
-a identificação do titular não substitui a conferência de autoria de
-componentes e contribuições.
-Em 01/11/2026 o mantenedor aceitou e publicou no npm `@freecorps/sdk`,
-`@freecorps/fiscal-core`, `@freecorps/fiscal-nfe` e `@freecorps/fiscal-nfse`
-0.1.0, por pacote, versão e hash (recibo). O SDK saiu em 03/11/2026 com o
-nome `@freecorps/freecorpsnfe-sdk` (#73) e na 0.2.0 em 08/12/2026 (#149).
-Os demais manifests continuam `private: true`, inclusive `@freecorps/contracts`.
-Em 03/11/2026 o código passou ao repositório público
-https://github.com/freecorps/freecorpsNFE, sem o histórico anterior, que fica
-num repositório arquivado e privado. A única tag e release são as do SDK
-0.2.0, de 09/12/2026, autorizadas pelo mantenedor na #4.
+[decisões aprovadas](docs/licenses/DECISOES.md) registra os oito pontos, e
+[NOTICE](NOTICE) preserva as exclusões. Em 20/10/2026 o mantenedor decidiu
+manter o texto sem parecer jurídico, assumindo o risco
+([decisões](docs/licenses/DISTRIBUTION.md#decisões-do-mantenedor-em-20102026)).
 
-Esta revisão distingue o código próprio dos materiais incorporados. A licença
-do projeto não concede direitos sobre dependências, schemas, dados, marcas ou
-software de infraestrutura. Um download público não comprova redistribuição.
+No npm estão `@freecorps/fiscal-core`, `@freecorps/fiscal-nfe` e
+`@freecorps/fiscal-nfse` 0.1.0 (01/11/2026) e o SDK
+`@freecorps/freecorpsnfe-sdk` (`@freecorps/sdk` até 03/11/2026, #73), hoje na
+0.3.0 (12/12/2026, #659), cada um aceito por pacote, versão e hash. Os demais
+manifests continuam `private: true`, inclusive `@freecorps/contracts`. O código
+está no repositório público https://github.com/freecorps/freecorpsNFE desde
+03/11/2026, sem o histórico anterior, que fica num repositório arquivado e
+privado. A única tag e release do GitHub são as do SDK 0.2.0, de 09/12/2026,
+autorizadas pelo mantenedor na #4; a 0.3.0 saiu só no npm.
+
+A licença do projeto não concede direitos sobre dependências, schemas, dados,
+marcas ou software de infraestrutura. Um download público não comprova
+redistribuição.
 
 ## Matriz por artefato
 
@@ -28,11 +28,7 @@ A [avaliação por artefato de 05/10/2026](docs/licenses/DISTRIBUTION.md)
 registra a decisão de manter bloqueados os itens sem evidência, os responsáveis
 e as condições de saída. SDK e core têm aceites independentes dos
 XSDs/datasets; o SDK depende só da revisão de seu escopo MIT e direitos, não
-da minuta Freecorps do motor. Cada pacote publicado teve aceite por pacote,
-versão e hash: os quatro 0.1.0 em 01/11/2026, o SDK com o nome novo em
-03/11/2026 e a 0.2.0 do SDK em 08/12/2026. A matriz detalha as evidências
-faltantes, responsáveis funcionais e condições de saída, incluindo
-site/downloads. Não há parecer jurídico novo.
+da minuta Freecorps do motor. Não há parecer jurídico novo.
 
 | Artefato                                                             | Versão e licença                                                       | Conteúdo e condição de distribuição                                                                                                                                                                                                                                                                                                                  |
 | -------------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -40,7 +36,7 @@ site/downloads. Não há parecer jurídico novo.
 | `@freecorps/fiscal-core`                                             | 0.1.0, Freecorps 1.0                                                   | Sem dependências de runtime; publicado no npm em 01/11/2026.                                                                                                                                                                                                                                                                                         |
 | `@freecorps/fiscal-nfe`                                              | 0.1.0, `SEE LICENSE IN LICENSING.md`                                   | Código próprio Freecorps 1.0; inclui XSDs de terceiros em `dist/schemas.json`, redistribuídos por decisão de 20/10/2026 com atribuição e aviso W3C. Publicado no npm em 01/11/2026.                                                                                                                                                                  |
 | `@freecorps/fiscal-nfse`                                             | 0.1.0, `SEE LICENSE IN LICENSING.md`                                   | Código próprio Freecorps 1.0; inclui XSDs NFS-e nacionais em `dist/schemas.json`, sem datasets; runtime xmldom, xml-crypto e libxml2-wasm. XSDs sob CC BY-ND 3.0 com atribuição, por decisão de 20/10/2026. Publicado no npm em 01/11/2026.                                                                                                          |
-| @freecorps/freecorpsnfe-sdk e export /webhooks                       | 0.2.0, MIT                                                             | Cliente e quatro contratos externos explicitamente MIT, incluindo JS e tipos incorporados; Zod MIT externo. Não incorpora fiscal-core nem fiscal-nfe. Publicado no npm em 01/11/2026 como `@freecorps/sdk`, em 03/11/2026 com o nome novo (#73) e na 0.2.0 em 08/12/2026 (#149).                                                                     |
+| @freecorps/freecorpsnfe-sdk e export /webhooks                       | 0.3.0, MIT                                                             | Cliente e quatro contratos externos explicitamente MIT, incluindo JS e tipos incorporados; Zod MIT externo. Não incorpora fiscal-core nem fiscal-nfe. Publicado no npm em 01/11/2026 como `@freecorps/sdk`, em 03/11/2026 com o nome novo (#73), na 0.2.0 em 08/12/2026 (#149) e na 0.3.0 em 12/12/2026 (#659).                                      |
 | @freecorps/contracts                                                 | 0.1.0, licenças por arquivo                                            | Freecorps 1.0 por padrão; errors.ts, external.ts, labels.ts, references.ts, registry.ts e webhooks.ts em MIT para integração. Tarball privado próprio, com `LICENSE` e `LICENSE-MIT`, por `contracts:build`.                                                                                                                                         |
 | Dependências npm                                                     | Versões e integridades do `bun.lock`                                   | [Inventário completo](docs/licenses/dependencies.json), inclusive ferramentas e plataformas opcionais; condições por família abaixo. Não se distribui `node_modules`.                                                                                                                                                                                |
 | Servidor Convex                                                      | Revisão `0cf49cbf8c4b7e22e631ceda9b5111f6cccbcd49`, FSL-1.1-Apache-2.0 | Imagem e digest em `deploy/selfhost/versions.json`. Não está incorporado nos tarballs. Não é apresentado como Apache-2.0 hoje nem como parte de uma stack inteiramente FOSS.                                                                                                                                                                         |
@@ -189,7 +185,7 @@ a atribuição dos datasets, sem alterar o aceite de release.
 | Cadeia de direitos por artefato                             | Mantenedor, documentar origem e autorização dos arquivos incorporados; os pareceres foram substituídos pela decisão de 20/10/2026                                                                                                                                                                                                       | Bloqueia cada artefato sem evidência. A relação dos quatro pacotes publicados foi registrada em 01/11/2026.                                                    |
 | Redistribuição de datasets IBGE/NCM/CNPJ                    | Mantenedor e responsável pelas fontes, incorporar os [créditos definidos](docs/licenses/DATA-SOURCES.md) à futura entrega; seguir o [teste LGPD](docs/licenses/CNPJ-LEGITIMATE-INTEREST.md) e o procedimento de atendimento. A página do catálogo não vincula um texto legal ao rótulo CC; o serviço usa o fundamento legal documentado | Payloads continuam excluídos; não bloqueia SDK/core sem dados.                                                                                                 |
 | Procedência completa das skills/importações e binários Yuku | Mantenedor e responsáveis pelas ferramentas, confirmar origens e concessões                                                                                                                                                                                                                                                             | O repositório é público desde 03/11/2026, por decisão da #267. Continua bloqueando anunciar uma imagem com ferramentas como distribuição revisada.             |
-| Aceite de release, nomes no registry, suporte e publicação  | Mantenedor; feito em 01/11/2026 para sdk, fiscal-core, fiscal-nfe e fiscal-nfse, e em 08/12/2026 para o SDK 0.2.0 (#149), por pacote, versão e hash                                                                                                                                                                                     | Os demais artefatos permanecem privados. A tag e a release do SDK 0.2.0 saíram em 09/12/2026 por autorização do mantenedor (#4); não há publicação automática. |
+| Aceite de release, nomes no registry, suporte e publicação  | Mantenedor; feito em 01/11/2026 para sdk, fiscal-core, fiscal-nfe e fiscal-nfse, em 08/12/2026 para o SDK 0.2.0 (#149) e em 12/12/2026 para a 0.3.0 (#659), por pacote, versão e hash                                                                                                                                                   | Os demais artefatos permanecem privados. A tag e a release do SDK 0.2.0 saíram em 09/12/2026 por autorização do mantenedor (#4); não há publicação automática. |
 
 Essas pendências bloqueiam a distribuição dos artefatos indicados, mesmo com
 as verificações técnicas aprovadas. A documentação pública deve distinguir

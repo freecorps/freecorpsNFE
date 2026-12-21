@@ -307,7 +307,7 @@ export const routines = {
   "scripts/console/measure-console-bundle.mjs": [
     "plataforma",
     "nenhum",
-    "Mede JS e CSS do console com gzip depois de console:build (docs/v1.0/PILOT.md)",
+    "Mede JS e CSS do console com gzip depois de console:build (docs/desenvolvimento/navegador.md)",
   ],
   "scripts/contracts/prove-contract-drift.mjs": [
     "plataforma",
@@ -457,7 +457,7 @@ export const routines = {
   "scripts/validation/prove-smoke-diagnostics.mjs": [
     "plataforma",
     "local",
-    "Ensaia o smoke e o registro de publicação com transporte controlado (docs/operacao/deploy-validacao.md)",
+    "Ensaia o smoke e o registro de publicação com transporte controlado (docs/operacao/validacao.md)",
   ],
 };
 

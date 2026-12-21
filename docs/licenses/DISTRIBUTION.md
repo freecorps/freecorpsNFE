@@ -1,31 +1,14 @@
 # Condições de distribuição por artefato
 
-Avaliação da #83 atualizada em 05/10/2026. O mantenedor determinou nesta
-rodada: "mantenha bloqueado no momento e registre exatamente o que ha pendente".
-Todos os artefatos continuam bloqueados para nova distribuição externa.
-Não foi apresentado parecer jurídico adicional nem comprovação nova de
-direitos. A política Freecorps 1.0
-para plataforma/motor e MIT para o cliente permanece conforme
-[DECISOES.md](DECISOES.md). Não há nova concessão ou autorização de publicação.
-
-Desde 31/10/2026, a [ADR 0011](../adr/0011-entregas-graduais.md) define
-aceite por artefato na #83, com versão/hash e SHA escolhido por lote.
-Os gates `rights` e `release-acceptance` continuam obrigatórios. A #267
-trata apenas da árvore pública correspondente; não há último merge global
-a esperar. Npm/2FA e nomes foram conferidos em 29/10, e a #636 entregou
-empacotamento e avisos; os bytes finais ainda exigem prova e aceite.
-
-O inventário e os textos estão em [LICENSING.md](../../LICENSING.md).
-Esta avaliação conclui o recorte técnico das condições e exclusões; a #83
-registra os aceites abaixo. Em 01/11/2026 o mantenedor selecionou, aceitou
-por pacote, versão e hash e publicou no npm sdk, fiscal-core, fiscal-nfe e
-fiscal-nfse, e manteve contracts privado
-([decisões de 01/11](#decisões-do-mantenedor-em-01112026),
-recibo).
-Só os manifests desses quatro deixam de ter `private: true`; os demais o conservam.
-O registro desta rodada fixa o
-código conferido, as provas técnicas e seus limites. A decisão não altera
-o serviço hospedado existente nem revoga concessões das licenças já adotadas.
+A #83 registra o aceite por artefato, com versão, hash e SHA escolhido por
+lote, conforme a [ADR 0011](../adr/0011-entregas-graduais.md); os gates
+`rights` e `release-acceptance` continuam obrigatórios. A política Freecorps
+1.0 para plataforma e motor e MIT para o cliente segue
+[DECISOES.md](DECISOES.md), e o inventário e os textos estão em
+[LICENSING.md](../../LICENSING.md). Todo artefato sem aceite registrado
+continua bloqueado para distribuição externa: só os manifests dos pacotes
+aceitos deixam de ter `private: true`. Uma decisão daqui não altera o serviço
+hospedado nem revoga concessões das licenças já adotadas.
 
 ## Decisão por artefato
 
@@ -68,36 +51,22 @@ outro pacote, versão, formato ou origem.
 
 ## Pendências abertas em 05/10/2026
 
-O quadro abaixo preserva a avaliação daquela data. Para IBGE, NCM e OpenCNPJ,
-a [pesquisa de 21/10/2026](DATA-SOURCES.md) substitui a pendência de obter
-termos pelo Fala.BR e registra fundamento, atribuição e limites. Consulte a
-seção de dados abaixo para as condições que ainda faltam.
+A avaliação de 05/10/2026 listou as pendências por material; as decisões
+de 20/10 e 01/11, abaixo, e a [pesquisa de 21/10/2026](DATA-SOURCES.md)
+resolveram os pareceres, os XSDs, os materiais reaproveitados e o
+fornecimento de IBGE, NCM e OpenCNPJ só por consulta. O que ainda falta para
+cada artefato está na coluna "Condições que faltam" da
+[decisão por artefato](#decisão-por-artefato): a cadeia de direitos dos
+artefatos ainda sem aceite, a composição das imagens de instalação (inclusive
+os bindings Yuku 0.5.48 de artefatos antigos), os direitos e as promessas do
+site e dos downloads e o aceite da release de cada lote. Os responsáveis são
+funcionais; executor nominal, custodiante das evidências restritas e prazo
+não são inferidos da autoria de commits nem desta documentação.
 
-As linhas abaixo detalham o que ainda precisa ser entregue. Nenhuma foi
-concluída nesta rodada. Os responsáveis são funcionais; ainda falta designar
-executor nominal, custodiante das evidências restritas e prazo. Esses dados
-não são inferidos da autoria de commits nem da existência desta documentação.
-
-| Pendência                                            | Escopo bloqueado                                                                                | O que existe e o que falta                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Responsável e próxima ação                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Cadeia de direitos, `rights`                         | Cada pacote, aplicação e conteúdo próprio selecionado                                           | Existem cabeçalhos, histórico e titular declarado. Falta relacionar os arquivos/revisões efetivamente incorporados aos titulares, origens, concessões e aceites de contribuição com poderes suficientes. O comprovante de CNPJ não supre essa relação.                                                                                                                                                                                                                                                              | Mantenedor e responsáveis pelo código: produzir a relação por arquivo/revisão, obter autorizações e excluir material sem direitos suficientes.                                                                                                                                                                                                                                                                                                                                       |
-| Parecer do cliente, `sdk-legal-review`               | SDK 0.1.0 e seus quatro contratos MIT incorporados                                              | Resolvido pela decisão do mantenedor de 20/10/2026, sem parecer jurídico.                                                                                                                                                                                                                                                                                                                                                                                                                                           | Rever o texto por nova decisão, se necessário.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Parecer da licença própria, `freecorps-legal-review` | Core, motor, aplicação e demais arquivos Freecorps 1.0                                          | Resolvido pela decisão do mantenedor de 20/10/2026, sem parecer jurídico.                                                                                                                                                                                                                                                                                                                                                                                                                                           | Rever o texto por nova decisão, se necessário.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| Permissão dos XSDs, `xsd-permission`                 | Fiscal-nfe, fiscal-nfse e bundles/snapshots com schemas                                         | Resolvido pela decisão de 20/10/2026, com atribuição, aviso W3C e, no NFS-e, CC BY-ND 3.0 nos `LICENSING.md` de fiscal-nfe e fiscal-nfse.                                                                                                                                                                                                                                                                                                                                                                           | Nenhuma.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Dataset IBGE                                         | Republicação de `2026-09-30-66817c020c86e184`, 5.571 registros                                  | Origem/hash e consulta técnica estão registrados. Faltam termos aplicáveis ao snapshot, atribuição e avisos aprovados. Payload permanece excluído.                                                                                                                                                                                                                                                                                                                                                                  | Mantenedor e responsável pela fonte: documentar concessão/fundamento e condições da versão exata antes de republicar.                                                                                                                                                                                                                                                                                                                                                                |
-| Dataset NCM                                          | Republicação de `2026-09-30-6f0485d0b173a795`, 10.515 códigos                                   | Coleta e vigência em 30/09/2026 estão registradas. Falta revisar a concessão do JSON, sem estender automaticamente a licença do portal ao download. NESH e alíquotas estão excluídos.                                                                                                                                                                                                                                                                                                                               | Mantenedor e responsável pela fonte: registrar termos, atribuições e restrições do arquivo de origem.                                                                                                                                                                                                                                                                                                                                                                                |
-| Dados OpenCNPJ                                       | Redistribuição de base/cache/respostas e aceite jurídico da projeção oferecida aos consumidores | Dataset `receita`; versão individual desconhecida. FAQ e limites fixados não são licença dos dados. Falta avaliar condições da origem Receita e da exposição da projeção, inclusive minimização e retenção.                                                                                                                                                                                                                                                                                                         | Mantenedor e responsável pela fonte, com assessoria jurídica: registrar o escopo autorizado e os limites; a exclusão dos pacotes não conclui a análise do serviço. Não muda a consulta/cache existente.                                                                                                                                                                                                                                                                              |
-| Materiais reaproveitados                             | Snapshot integral, bundles e ferramentas que incorporem esses materiais                         | Projeto de origem e skills: decisão de 20/10, o projeto de origem é do mantenedor e as skills de terceiros creditam os autores, com as licenças em `.agents/skills/licencas/`. UI e patches resolvidos pela decisão de 20/10/2026. Os achados de 25/10 sobre a skill da Vercel e o shadcn foram resolvidos em 28/10 (#83): o texto MIT da skill da Vercel está em `.agents/skills/licencas/vercel-agent-skills-LICENSE`, e `NOTICE` e `LICENSING.md` dizem que o código do shadcn só existe no histórico do legado. | Decidido em 28/10 (#267): o código vai para um repositório novo, sem histórico e sem `docs/historico/`; o aviso do shadcn não acompanha a cópia pública.                                                                                                                                                                                                                                                                                                                             |
-| Segredos, PII e histórico                            | Abertura do repositório e qualquer formato externo selecionado                                  | Varredura de 25/10 da árvore `bfb2a94` e de todas as refs (70 branches, 311 refs de PR): nenhuma credencial viva. Na árvore, dois clientes reais num plano histórico, o nome da empresa piloto da captura, nomes e e-mails corporativos dos mantenedores e nomes de deployment. Só no histórico, o segredo de uma chave do Convex local em quatro PNGs, um tomador real num teste legado, o endereço da Freecorps e dois e-mails pessoais nos metadados de commit.                                                  | Formato decidido em 28/10 e revisto em 03/11: desenvolvimento aberto num repositório público novo, sem o histórico deste, que é arquivado. A árvore pública de 28/10 monta a seleção com manifesto, aplica as decisões de 28/10 (mantenedores pelo papel; sem e-mails pessoais, deployments de teste, `docs/historico/` e recibos) e varre os bytes, sem bloqueio. Mantenedor: desligar ou isolar os deployments de teste, revisar a lista e repetir a montagem no commit publicado. |
-| Binários, imagens e infraestrutura                   | Imagens de instalação e ferramentas redistribuídas                                              | Convex tem revisão/digest e licença próprios. Faltam revisão da composição de cada imagem/digest, avisos/fontes exigidos e correspondência dos bindings Yuku 0.5.48 em artefatos antigos com a concessão aplicável. O lock atual usa 0.9.5 com declaração MIT. Dependências de build MPL/LGPL têm condições próprias.                                                                                                                                                                                               | Responsável por instalação e mantenedor: inventariar cada imagem, conferir fontes/avisos e revisar o uso pretendido do servidor; MIT do cliente Convex não resolve essa pendência.                                                                                                                                                                                                                                                                                                   |
-| Site, guias, exemplos e fontes                       | Nova divulgação do site/downloads e distribuição do bundle                                      | Os dois textos OFL acompanham as 5 fontes Geist do bundle, os WOFF2 de `public/fonts/`, servidos ali e em cópias com hash em `/assets/` para a landing, os guias e o painel (#574; o `@fontsource` saiu); o XML é cópia de fixture sintética. Falta aceite dos arquivos/hashes efetivamente servidos, direitos e atribuições dos textos/assets e das promessas contra a cobertura comprovada.                                                                                                                       | Responsáveis pelo console/material #85 e mantenedor: revisar `public/`, HTML e bundle final; conferir MIT dos exemplos de código, Freecorps dos demais arquivos próprios e OFL das fontes.                                                                                                                                                                                                                                                                                           |
-| Aceite da release, `release-acceptance`              | Todos os artefatos selecionados, inclusive SDK/core sem schemas/dados                           | Há preparo técnico, SECURITY, CONTRIBUTING, changelog e checklist. Faltam resolver as pendências aplicáveis, fixar bytes finais, confirmar propriedade/nomes/versões no registry, matriz de runtimes/suporte e autorização explícita. O canal privado de segurança está publicado no SECURITY.md desde 21/10/2026.                                                                                                                                                                                                  | Mantenedor e responsável pela release: registrar pacote/versão/hash, dependências aceitas, condições resolvidas e destino de publicação. Fiscal-nfe e fiscal-nfse exigem aceite de fiscal-core.                                                                                                                                                                                                                                                                                      |
-
-IBGE/NCM/OpenCNPJ, skills e imagens não entram nos cinco tarballs e não
-acrescentam condições ao aceite isolado de SDK/core. Continuam com bloqueios
-próprios. A revisão de conteúdo dos tarballs é necessária mesmo quando
-nenhum desses materiais estiver presente. Desde 20/10, `distribution:prove` emite só `rights` e `release-acceptance`;
-os identificadores dos pareceres e dos XSDs ficam na tabela como histórico.
+IBGE/NCM/OpenCNPJ, skills e imagens não entram nos tarballs e não acrescentam
+condições ao aceite isolado de SDK/core, mas a revisão de conteúdo dos
+tarballs continua necessária. Desde 20/10, `distribution:prove` emite só
+`rights` e `release-acceptance`.
 
 Para encerrar uma linha, registrar data, decisor autorizado, escopo exato,
 versões/hashes, referência e custodiante da evidência, conclusão e ressalvas.
@@ -105,26 +74,7 @@ Para exclusão, registrar quais bytes foram retirados e repetir a inspeção do
 formato afetado. Uma pendência obrigatória conserva a #83 aberta; transferi-la
 exige issue vinculada e decisão explícita de escopo, não apenas editar o status.
 
-## Rodada de 20/10/2026
-
-As minutas preparatórias sobre SDK MIT e Freecorps 1.0
-respondem às 20 perguntas dessa rodada e registram as premissas informadas
-pelos sócios. Foram elaboradas com assistência de IA, sem revisão ou
-assinatura de advogado; não substituem a decisão do mantenedor abaixo,
-não comprovam a cadeia de direitos e não liberam artefatos. A recomendação
-prioritária é formalizar os direitos sobre o código dos dois fundadores.
-
-O registro de 20/10 levantou
-insumos dos pareceres, direitos dos materiais reaproveitados, termos das
-fontes, as demais refs e o ensaio local da demonstração. Nenhuma pendência
-acima foi removida: o que faltava depende de parecer, autorização ou decisão
-do mantenedor. Esta rodada acrescentou só avisos que as licenças exigem e
-corrigiu contagens e caminhos. O mantenedor decidiu em 20/10 que o material
-copiado de outro projeto dele não precisa de justificativa de procedência;
-as skills de terceiros só creditam os autores, nos
-[créditos](../../.agents/skills/EXTERNAS.md#créditos).
-
-### Decisões do mantenedor em 20/10/2026
+## Decisões do mantenedor em 20/10/2026
 
 A Freecorps não tem assessoria jurídica. O mantenedor decidiu substituir os
 pareceres por decisão própria, assumindo o risco, e registrou:
@@ -135,6 +85,13 @@ pareceres por decisão própria, assumindo o risco, e registrou:
 - **`freecorps-legal-review`:** o texto atual de `LICENSE` e
   `CONTRIBUICOES.md` fica como está, sem parecer. Uma revisão futura pode
   alterá-lo por nova decisão. A pendência sai dos artefatos Freecorps 1.0.
+- **Materiais reaproveitados:** o material copiado de outro projeto do
+  mantenedor não precisa de justificativa de procedência; as skills de
+  terceiros só creditam os autores, nos
+  [créditos](../../.agents/skills/EXTERNAS.md#créditos). As minutas sobre SDK
+  MIT e Freecorps 1.0, feitas com assistência de IA e sem advogado, não
+  substituem esta decisão nem comprovam a cadeia de direitos; a recomendação
+  delas é formalizar os direitos dos dois fundadores sobre o código.
 - **Contribuições:** o mantenedor declara que o segundo autor humano do
   projeto aceitou os termos de `CONTRIBUICOES.md`.
 - **Histórico e refs:** o repositório público começa sem o histórico
@@ -157,13 +114,13 @@ pareceres por decisão própria, assumindo o risco, e registrou:
   foi publicado. A conferência pela conta fica no aceite da release.
 - **Canal de segurança:** `seguranca@nfe.freecorps.com.br` foi ativado e
   ensaiado com mensagem externa em 21/10/2026 e está no `SECURITY.md`
-  ([roteiro](../operacao/seguranca-email.md#ensaio-externo-em-21102026),
+  ([roteiro](../operacao/email.md),
   [#266](https://github.com/freecorps/freecorpsNFE-arquivo/issues/266)).
 - **Lançamento:** sem data. O lançamento ocorre quando o mantenedor
   considerar o produto pronto, então sujeito à #51. Essa organização foi
   substituída em 31/10 pela ADR 0011; a decisão de licença permanece.
 
-### Decisões do mantenedor em 01/11/2026
+## Decisões do mantenedor em 01/11/2026
 
 Na #83, ao preparar o lote de publicação, o mantenedor decidiu:
 
@@ -216,15 +173,8 @@ Decisões e ações que continuam com pessoas:
 | Servidor Convex `0cf49cbf8c4b7e22e631ceda9b5111f6cccbcd49`                                                                                                 | Dependência de infraestrutura externa aos tarballs                                                                     | FSL-1.1-Apache-2.0 no [texto fixado](https://github.com/get-convex/convex-backend/blob/0cf49cbf8c4b7e22e631ceda9b5111f6cccbcd49/LICENSE.md); não presumir conversão para Apache hoje. Digest em [versions.json](../../deploy/selfhost/versions.json).                                                                                                                                                                                                           |
 
 O [fundamento e a atribuição atuais](DATA-SOURCES.md) foram pesquisados em
-21/10/2026. As fontes de consulta, hashes e os limites de IBGE/NCM/OpenCNPJ estão no
-repasse das #75/#76.
-Na avaliação anterior, de 30/09/2026, foram reconsultados a
-[API IBGE](https://servicodados.ibge.gov.br/api/docs/localidades), o
-[download NCM](https://www.gov.br/receitafederal/pt-br/assuntos/aduana-e-comercio-exterior/classificacao-fiscal-de-mercadorias/download-ncm-nomenclatura-comum-do-mercosul),
-o [FAQ OpenCNPJ fixado](https://github.com/Hitmasu/OpenCNPJ/blob/7576e9fa57e2abd6a48a86bc957bb0188626b067/src/Page/src/pages/FaqPage.tsx)
-e a licença fixada do servidor. Não foi obtida autorização nova de
-redistribuição dos dados ou XSDs. A rodada de 05/10 registra suas próprias
-consultas e limites no recibo vinculado acima. Não houve coleta de dados pessoais.
+21/10/2026. Não foi obtida autorização nova de redistribuição dos dados ou
+XSDs, e não houve coleta de dados pessoais.
 
 ## Conteúdo publicável e aceite parcial
 

@@ -2,7 +2,7 @@
 
 Procedimento de D02 para a projeção OpenCNPJ, complementando
 [RIGHTS.md](../plataforma/RIGHTS.md). O canal já foi ativado e ensaiado pelo
-responsável, conforme [registro de 21/10](privacidade-email.md#ensaio-pelo-console-em-21102026-1647-utc).
+responsável, em 21/10; a caixa hoje fica no [Ember Mail](email.md#caixas).
 O primeiro acesso do substituto permanece distinto do ensaio do responsável.
 
 ## Triagem e decisão
