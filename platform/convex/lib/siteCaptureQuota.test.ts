@@ -288,23 +288,28 @@ describe("continuidade da captura em Produção", () => {
       expect(docs).toHaveLength(2);
       expect(await notes(f)).toBe(101);
       // The completion of each processing delivered again (the workpool's callback is at least
-      // once) publishes nothing new and counts no note. Reprocessing a captured document is an
-      // import purpose, which the site never serves in Production (`environmentServed`).
+      // once) publishes nothing new and counts no note, and neither does reprocessing a captured
+      // document from its stored original (#962): the note is counted once, by document.
       for (const envelope of await f.t.run((ctx) => ctx.db.query("captureEnvelopes").collect()))
         await f.t.mutation(internal.importProcessing.published, {
           operationId: envelope.operationId!,
         });
       expect(await notes(f)).toBe(101);
       const owner = await person(f.t, f.scope.organizationId, "owner");
-      await expect(
-        owner.mutation(api.documents.reprocess, {
-          organizationId: f.scope.organizationId,
-          companyId: f.scope.companyId,
-          environment: "production",
-          documentId: docs[0]!._id,
-          key: "reprocess-captured",
-        }),
-      ).rejects.toThrow("NOT_FOUND");
+      const reprocessed = await owner.mutation(api.documents.reprocess, {
+        organizationId: f.scope.organizationId,
+        companyId: f.scope.companyId,
+        environment: "production",
+        documentId: docs[0]!._id,
+        key: "reprocess-captured",
+      });
+      const op = await opOf(f, reprocessed.operationId);
+      vi.setSystemTime(Math.max(Date.now(), op.nextAttemptAt));
+      await f.t.action(internal.operationWorker.run, {
+        operationId: op._id,
+        generation: op.generation,
+      });
+      expect(await opOf(f, op._id)).toMatchObject({ state: "succeeded" });
       expect(await notes(f)).toBe(101);
       // Still active: the console knows the plan counts notes, but nothing stopped on them yet.
       const active = (await shown(f)).stream;

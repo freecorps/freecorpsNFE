@@ -7,7 +7,7 @@ import { canManageProject, isConsoleProject, projectGrant } from "./projectAcces
 import { requirePlatformEnvironment } from "../environment";
 import { environmentServed, type EnvironmentPurpose } from "./environmentAccess";
 import { isCaptureProcessing } from "./captureValues";
-import { isRefusalReprocess } from "./importValues";
+import { isCapturedReprocess, isRefusalReprocess } from "./importValues";
 import { closureOf } from "./organizationClosure";
 import { clockOf } from "./clock";
 import { assertOrganizationHot } from "./coldArchiveCore";
@@ -51,9 +51,12 @@ export function requiredScope(task: Scope["task"]): Task["scope"] {
  * Every other task uses its scope.
  */
 export function environmentPurpose(op: TaskScope): EnvironmentPurpose {
-  // The reprocessing of technical refusals (#499) is the same kind of work: stored originals
-  // only, so it follows what was received after a withdrawal (`refusalTask`).
-  return (isCaptureProcessing(op.task) || isRefusalReprocess(op.task)) && !op.certificate
+  // The reprocessing of technical refusals (#499) and of a captured document (#962) are the same
+  // kind of work: stored originals only, so they follow what was received after a withdrawal.
+  return (isCaptureProcessing(op.task) ||
+    isRefusalReprocess(op.task) ||
+    isCapturedReprocess(op.task)) &&
+    !op.certificate
     ? "capture-processing"
     : requiredScope(op.task);
 }

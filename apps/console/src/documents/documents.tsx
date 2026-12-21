@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { ExportDocument } from "../exports/exports";
 import { useMutation } from "convex/react";
 import { useQuery } from "../lib/convex-query";
@@ -860,6 +868,9 @@ function DocumentDetail({
   const [tab, setTab] = useState<TabId>("dados");
   useFiscalRead(scope.organizationId, detail !== undefined);
   const canProcess = useQuery(api.documents.canProcess, scope);
+  // Per document: a captured NF-e is reprocessed in production too, where imports stay closed.
+  const canReprocess =
+    useQuery(api.documents.canReprocess, { ...scope, documentId: search.document! }) === true;
   const rebuild = useMutation(api.documents.rebuild),
     [rebuildError, setRebuildError] = useState("");
   // Opened from the list (whose row the screen hid) or on another version: the focus goes to the
@@ -934,7 +945,7 @@ function DocumentDetail({
             scope={scope}
             documentId={detail.summary.id}
           />
-          {canProcess ? (
+          {canProcess || canReprocess ? (
             <span className="fiscal-record-actions__divider" aria-hidden="true" />
           ) : null}
           {canProcess && modelDetail[detail.model].rebuild ? (
@@ -964,7 +975,9 @@ function DocumentDetail({
               ) : null}
             </div>
           ) : null}
-          {canProcess ? <Reprocess org={org} scope={scope} documentId={detail.summary.id} /> : null}
+          {canReprocess ? (
+            <Reprocess org={org} scope={scope} documentId={detail.summary.id} />
+          ) : null}
         </div>
         {/* Below the whole row: under the button alone it broke into narrow lines (#647). */}
         {danfe ? (
@@ -1022,26 +1035,28 @@ function DocumentDetail({
           receivedAt={detail.payload.kind === "summary" ? detail.payload.receivedAt : null}
         />
       ) : null}
-      <Tabs
-        label="Detalhes do documento"
-        value={tab}
-        onValueChange={(id) => setTab(id as TabId)}
-        tabs={[
-          { id: "dados", label: "Dados", content: <DocumentData detail={detail} /> },
-          { id: "itens", label: "Itens", content: <Items scope={scope} detail={detail} /> },
-          {
-            id: "eventos",
-            label: "Eventos",
-            content: <Versions scope={scope} detail={detail} events select={select} />,
-          },
-          {
-            id: "arquivos",
-            label: "Arquivos e histórico",
-            content: <Versions scope={scope} detail={detail} select={select} />,
-          },
-          { id: "json", label: "JSON", content: <PublicJson detail={detail} /> },
-        ]}
-      />
+      <ReprocessAvailable.Provider value={canReprocess}>
+        <Tabs
+          label="Detalhes do documento"
+          value={tab}
+          onValueChange={(id) => setTab(id as TabId)}
+          tabs={[
+            { id: "dados", label: "Dados", content: <DocumentData detail={detail} /> },
+            { id: "itens", label: "Itens", content: <Items scope={scope} detail={detail} /> },
+            {
+              id: "eventos",
+              label: "Eventos",
+              content: <Versions scope={scope} detail={detail} events select={select} />,
+            },
+            {
+              id: "arquivos",
+              label: "Arquivos e histórico",
+              content: <Versions scope={scope} detail={detail} select={select} />,
+            },
+            { id: "json", label: "JSON", content: <PublicJson detail={detail} /> },
+          ]}
+        />
+      </ReprocessAvailable.Provider>
     </>
   );
 }
@@ -1224,6 +1239,17 @@ function declaredValues(
         ],
   );
 }
+/** Whether the person can reprocess the open document: only then a missing field asks for it. */
+const ReprocessAvailable = createContext(false);
+function NotExtracted({ absent, reread }: { absent: string; reread: string }) {
+  const available = useContext(ReprocessAvailable);
+  return (
+    <span className="fiscal-absent">
+      {absent}
+      {available ? ` Reprocesse o documento para ${reread} do XML original.` : null}
+    </span>
+  );
+}
 type Item = FunctionReturnType<typeof api.documentContentNode.documentItemsRead>["page"][number];
 /**
  * `cEAN` and `cEANTrib` as declared, never checked against the Cadastro Centralizado de GTIN.
@@ -1236,11 +1262,7 @@ function gtinFields(gtin: Item["gtin"]) {
       {
         key: "gtin",
         term: <FieldTerm label="GTIN" tag="cEAN · cEANTrib" />,
-        value: (
-          <span className="fiscal-absent">
-            Não extraído nesta versão. Reprocesse o documento para lê-lo do XML original.
-          </span>
-        ),
+        value: <NotExtracted absent="Não extraído nesta versão." reread="lê-lo" />,
       },
     ];
   const code = (value: string | null) =>
@@ -1278,9 +1300,7 @@ function invoiceFields(data: Invoice) {
       key: "purpose",
       term: <FieldTerm label="Finalidade" tag="finNFe" />,
       value: !purpose ? (
-        <span className="fiscal-absent">
-          Não extraída nesta versão. Reprocesse o documento para lê-la do XML original.
-        </span>
+        <NotExtracted absent="Não extraída nesta versão." reread="lê-la" />
       ) : purpose.code === null ? (
         missing
       ) : (
@@ -1333,11 +1353,7 @@ function invoiceFields(data: Invoice) {
           {
             key: "payment",
             term: <FieldTerm label="Informações de pagamento" tag="pag" />,
-            value: (
-              <span className="fiscal-absent">
-                Não extraídas nesta versão. Reprocesse o documento para lê-las do XML original.
-              </span>
-            ),
+            value: <NotExtracted absent="Não extraídas nesta versão." reread="lê-las" />,
           },
         ]
       : []),
@@ -1348,11 +1364,7 @@ function invoiceFields(data: Invoice) {
           {
             key: "payment-link",
             term: <FieldTerm label="Vinculação com a transação de pagamento" tag="gPgtoVinc" />,
-            value: (
-              <span className="fiscal-absent">
-                Não extraída nesta versão. Reprocesse o documento para lê-la do XML original.
-              </span>
-            ),
+            value: <NotExtracted absent="Não extraída nesta versão." reread="lê-la" />,
           },
         ]
       : []),

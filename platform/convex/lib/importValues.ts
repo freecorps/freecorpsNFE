@@ -37,6 +37,25 @@ export const importTask = {
 /** Reprocessing of a stored original: the import's functions under its own name. */
 export const reprocessTask = { ...importTask, name: "documents.reprocess" } as const;
 /**
+ * Reprocessing, asked by a person in the console, of a document whose original the capture
+ * received (#962). Its environment purpose is `capture-processing` (`environmentPurpose`), like
+ * the refusals below: it rereads the stored XML, never the source nor a certificate, so a
+ * captured NF-e in production can be read again by a newer parser while imports stay closed
+ * there. An integration never asks for it (`operations.reserve`).
+ */
+export const capturedReprocessTask = {
+  ...importTask,
+  name: "documents.reprocess_captured",
+} as const;
+/** Whether `task` is exactly `capturedReprocessTask`, every field. */
+export function isCapturedReprocess(
+  task: Partial<Record<keyof typeof capturedReprocessTask, unknown>>,
+) {
+  return (Object.keys(capturedReprocessTask) as (keyof typeof capturedReprocessTask)[]).every(
+    (field) => task[field] === capturedReprocessTask[field],
+  );
+}
+/**
  * Reprocessing of the technical refusals of a company and environment (#499), asked in the
  * console. Its environment purpose is `capture-processing` (`environmentPurpose`): it only reads
  * stored originals and turns what was already received into documents, which a withdrawn capture

@@ -49,6 +49,7 @@ import {
 } from "./lib/operationRecovery";
 import { isSiteCaptureQuery, siteCapturePin } from "./lib/siteCapture";
 import { isCaptureProcessing } from "./lib/captureValues";
+import { isCapturedReprocess } from "./lib/importValues";
 import { isManifestTask } from "./lib/manifestationValues";
 import { manifestManager, reservesCheck } from "./lib/manifestation";
 // Usage keys use the operation's first ID (ADR 0009, §5, item 5): the same after a rehydration.
@@ -79,6 +80,9 @@ export const reserve = internalMutation({
       deny("INVALID_REQUEST");
     // The awareness is asked by a person in the console, never by an integration (#590).
     if (isManifestTask(args.task) && (args.keyHash || args.connectionId)) deny("INVALID_REQUEST");
+    // So is the reprocessing of a captured document, whose purpose opens production (#962).
+    if (isCapturedReprocess(args.task) && (args.keyHash || args.connectionId))
+      deny("INVALID_REQUEST");
     const key = args.keyHash ? await keyAccess(ctx, args.keyHash, args) : null;
     const connection = args.connectionId
       ? await connectionAccess(ctx, args.connectionId, args)
