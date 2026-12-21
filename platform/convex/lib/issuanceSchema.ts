@@ -87,7 +87,9 @@ export const issuanceTables = {
       "createdAt",
     ])
     // The REST list filtered by state. `createdAt` would pass Convex's 64-character limit; the
-    // implicit `_creationTime` orders the same, since the row is inserted with `createdAt: now`.
+    // implicit `_creationTime` orders the same, since the row is inserted with `createdAt: now`,
+    // up to ties in the same millisecond. A `createdAt` written later (a backfill, a migration)
+    // would break that: the list by state would no longer follow it.
     .index("by_projectId_and_companyId_and_environment_and_state", [
       "projectId",
       "companyId",

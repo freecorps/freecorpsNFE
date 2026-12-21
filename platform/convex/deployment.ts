@@ -59,7 +59,8 @@ export const environments = query({
     }
     const base = baseEnvironment();
     if (base === "production") return [base];
-    // One row per company, read until the first released one: no cap may hide Produção.
+    // Only rows released at least once are in the range: the first one found opens Produção,
+    // however many companies the organization has.
     const released = await ctx.db
       .query("captureReleases")
       .withIndex("by_organizationId_and_releasedBefore", (q) =>

@@ -240,7 +240,7 @@ it("the counted read keeps the list's access (#618)", async () => {
   });
 });
 
-it("the summaries filter by period finds a document past an empty first page", async () => {
+it("the summaries filter by period reaches a document behind newer ones outside the period", async () => {
   const f = await fixture();
   await f.command("activate");
   const token = await claim(f);
@@ -250,30 +250,26 @@ it("the summaries filter by period finds a document past an empty first page", a
     distributionXml({ envelopes: [{ nsu: 1, xml: corpus("summary-authorized") }] }),
   );
   await publishAll(f, token);
-  // More newer summaries outside the period than one page (20): the first page reads only them
-  // and comes back empty, with the cursor to the older ones.
+  // More newer summaries outside the period than one page (20).
   const target = await f.t.run(async (ctx) => {
-    const doc = (await ctx.db.query("fiscalDocuments").first())!;
-    const { _id, _creationTime, ...fields } = doc;
-    void _creationTime;
+    const { _id, _creationTime, ...fields } = (await ctx.db.query("fiscalDocuments").first())!;
     for (let n = 0; n < 25; n++)
-      await ctx.db.insert("fiscalDocuments", { ...fields, createdAt: doc.createdAt + 1 + n });
-    return { id: _id as string, createdAt: doc.createdAt };
+      await ctx.db.insert("fiscalDocuments", { ...fields, createdAt: fields.createdAt + 1 + n });
+    return { id: _id as string, createdAt: fields.createdAt };
   });
-  const list = (cursor: string | null) =>
-    viewer(f).then((who) =>
-      who.query(api.documents.list, {
-        ...companyScope(f),
-        completeness: "summary",
-        to: target.createdAt,
-        cursor,
-        limit: 20,
-      }),
+  const who = await viewer(f);
+  // Following the cursor reaches it, however the pages split the rows read.
+  const found: string[] = [];
+  let cursor: string | null = null;
+  for (let pages = 0; pages < 10; pages++) {
+    const page: { page: { id: string }[]; nextCursor: string | null } = await who.query(
+      api.documents.list,
+      { ...companyScope(f), completeness: "summary", to: target.createdAt, cursor, limit: 20 },
     );
-  const first = await list(null);
-  expect(first.page).toEqual([]);
-  expect(first.nextCursor).toBeTruthy();
-  const second = await list(first.nextCursor);
-  expect(second.page.map((row) => row.id)).toEqual([target.id]);
-  expect(second.nextCursor).toBeNull();
+    found.push(...page.page.map((row) => row.id));
+    cursor = page.nextCursor;
+    if (!cursor) break;
+  }
+  expect(cursor).toBeNull();
+  expect(found).toEqual([target.id]);
 });

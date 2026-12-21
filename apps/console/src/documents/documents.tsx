@@ -492,6 +492,18 @@ function DocumentList({
   useFiscalRead(scope.organizationId, result !== undefined);
   // The new page starts at its first row, not where the last one was scrolled.
   const toTop = () => tableTop.current?.scrollIntoView?.({ block: "start" });
+  // "Continuar a busca" leaves with the page it was on: when the next one arrives, the focus goes
+  // to its own "Continuar a busca", or to the first document found.
+  const listed = useRef<HTMLDivElement>(null);
+  const continued = useRef(false);
+  useEffect(() => {
+    if (!continued.current || !result) return;
+    continued.current = false;
+    if (!focusLost()) return;
+    listed.current
+      ?.querySelector<HTMLElement>("[data-continue-search], [data-document-row]")
+      ?.focus({ preventScroll: true });
+  }, [result]);
   const perPageChoice = (
     <>
       <label htmlFor="documents-per-page">Por página</label>
@@ -635,27 +647,34 @@ function DocumentList({
       ) : !result ? (
         <SkeletonBlock label="Carregando documentos…" lines={4} />
       ) : (
-        <div className="fiscal-stack">
-          {!result.page.length && result.nextCursor ? (
+        <div className="fiscal-stack" ref={listed}>
+          {!result.page.length && result.nextCursor && search.completeness === "summary" ? (
             // The summaries filter reads a bounded slice of the company's summaries and applies
             // period, origin and status to it (`documents.list`): an empty slice says nothing of
             // the older ones, so the list offers to keep reading instead of "none found".
             <EmptyState
               icon="search"
-              title="Nenhum documento nesta página"
-              description="Os resumos são lidos aos poucos, do mais recente ao mais antigo, e nenhum dos lidos nesta página atende aos filtros. Continue a busca para ler os mais antigos."
+              title={`Nenhum documento na página ${cursor.previous.length + 1}`}
+              description={`Os resumos são lidos do mais recente ao mais antigo, uma página por vez, e nenhum da página ${cursor.previous.length + 1} atende aos filtros. Continue a busca para ler os mais antigos.`}
               actions={
-                <Button
-                  variant="primary"
-                  onClick={() =>
-                    setCursor({
-                      current: result.nextCursor,
-                      previous: [...cursor.previous, cursor.current],
-                    })
-                  }
-                >
-                  Continuar a busca
-                </Button>
+                <>
+                  <Button
+                    variant="primary"
+                    data-continue-search
+                    onClick={() => {
+                      continued.current = true;
+                      setCursor({
+                        current: result.nextCursor,
+                        previous: [...cursor.previous, cursor.current],
+                      });
+                    }}
+                  >
+                    Continuar a busca
+                  </Button>
+                  <Button variant="ghost" onClick={clearFilters}>
+                    Limpar filtros
+                  </Button>
+                </>
               }
             />
           ) : !result.page.length ? (
