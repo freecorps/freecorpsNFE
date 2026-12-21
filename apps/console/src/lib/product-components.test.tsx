@@ -46,14 +46,14 @@ it("with several deadlines, turns at each one in order, past ones and the order 
   const deadlines = [MINUTE_START + 20_000, MINUTE_START - 1, MINUTE_START + 5_000];
   render(<NowHarness deadlines={deadlines} />);
   expect(screen.getByRole("status").textContent).toBe("0");
+  // Each timer fires 50 ms after its deadline.
   await advance(5_100);
-  const first = screen.getByRole("status").textContent;
-  expect(Number(first)).toBeGreaterThan(5_000);
+  expect(screen.getByRole("status").textContent).toBe("5050");
   // Nothing between the two deadlines turns the clock.
   await advance(10_000);
-  expect(screen.getByRole("status").textContent).toBe(first);
+  expect(screen.getByRole("status").textContent).toBe("5050");
   await advance(5_000);
-  expect(Number(screen.getByRole("status").textContent)).toBeGreaterThan(20_000);
+  expect(screen.getByRole("status").textContent).toBe("20050");
 });
 
 afterEach(() => {

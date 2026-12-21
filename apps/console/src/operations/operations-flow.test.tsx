@@ -274,6 +274,25 @@ it("a página aberta por mais de um dia leva o período padrão à hora atual; o
   });
 });
 
+it("voltar no histórico para outro período leva os quatro campos à URL, também com rascunho", () => {
+  state.search = { from: "2026-12-01", until: "2026-12-02", actor: "user:u1" };
+  const view = render(<Operations org={org} contextKey="ctx" />);
+  const value = (label: RegExp | string) => screen.getByLabelText<HTMLInputElement>(label).value;
+  // Drafts not filtered yet: another start, another actor and an action.
+  fireEvent.change(screen.getByLabelText("De, no horário de Brasília"), {
+    target: { value: "2026-11-20" },
+  });
+  fireEvent.change(screen.getByLabelText(/Ator/), { target: { value: "user:u9" } });
+  fireEvent.change(screen.getByLabelText(/Ação/), { target: { value: "export.requested" } });
+  // The history goes to a URL with another period and the same actor, on the same page.
+  state.search = { from: "2026-12-05", until: "2026-12-06", actor: "user:u1" };
+  view.rerender(<Operations org={org} contextKey="ctx" />);
+  expect(value("De, no horário de Brasília")).toBe("2026-12-05");
+  expect(value("Até, no horário de Brasília")).toBe("2026-12-06");
+  expect(value(/Ator/)).toBe("user:u1");
+  expect(value(/Ação/)).toBe("");
+});
+
 it("leituras da API: totais por chave e rota no período da auditoria, vazio, carregando e limite (#641)", () => {
   const now = Date.UTC(2026, 11, 13, 15, 40);
   vi.useFakeTimers({ toFake: ["Date"] });

@@ -528,6 +528,15 @@ it("a exportação por id segue a regra da lista: só a do próprio membro, nest
   await expect(stranger.query(api.exports.get, args)).rejects.toThrow();
   // Without a session, refused.
   await expect(f.t.query(api.exports.get, args)).rejects.toThrow();
+  // The original authorization revoked (the project's access epoch moved): `null`, as the list
+  // leaves it out.
+  await f.t.run(async (ctx) => {
+    const exported = (await ctx.db.get("documentExports", job.id))!;
+    if (exported.selection.kind !== "document") throw new Error("document export expected");
+    const project = (await ctx.db.get("projects", exported.selection.projectId))!;
+    await ctx.db.patch("projects", project._id, { accessEpoch: project.accessEpoch + 1 });
+  });
+  expect(await owner.client.query(api.exports.get, args)).toBeNull();
   // A removed member no longer reads their own export.
   await f.t.run((ctx) =>
     ctx.db.patch("memberships", owner.membershipId, { state: "removed", version: 2 }),

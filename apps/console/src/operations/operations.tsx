@@ -792,6 +792,9 @@ function useAudit(org: Organization, contextKey: string, search: Record<string, 
   const [anchor, setAnchor] = useState(asOf);
   if (asOf >= defaultAuditFilters(anchor).until) setAnchor(asOf);
   const filters = auditFiltersFrom(search, anchor);
+  // The URL carries no period (or one refused): the dates are the default, moved by the clock.
+  const defaults = defaultAuditFilters(anchor);
+  const defaultPeriod = filters.from === defaults.from && filters.until === defaults.until;
   const navigate = useNavigate();
   const ref = referenceFrom(search);
   function setFilters(next: AuditSearch) {
@@ -805,7 +808,7 @@ function useAudit(org: Organization, contextKey: string, search: Record<string, 
   const page = usePaginatedQuery(api.observability.audit, auditArgs({ org, contextKey }, filters), {
     initialNumItems: AUDIT_PAGE_SIZE,
   });
-  return { filters, setFilters, page };
+  return { filters, defaultPeriod, setFilters, page };
 }
 type AuditSearch = { actor?: string; action?: string; from?: string; until?: string };
 /** The audit's parameters present in the URL, to carry them when the investigation changes. */
@@ -820,7 +823,7 @@ function auditSearch(search: Record<string, unknown>): AuditSearch {
 function Audit({
   org,
   contextKey,
-  audit: { filters, setFilters, page },
+  audit: { filters, defaultPeriod, setFilters, page },
 }: {
   org: Organization;
   contextKey: string;
@@ -831,28 +834,33 @@ function Audit({
   // written in place, without remounting the form, so the focus stays on "Filtrar auditoria".
   const form = useRef<HTMLFormElement>(null);
   const { actor, action, from, until } = filters;
-  // What the fields were last given. Only a value that changed is written again: the default
-  // period moving with the clock (`useAudit`) moves the dates and keeps an actor or action being
-  // typed, and a date the person changed without filtering yet stays as typed.
-  const shown = useRef<Record<string, string> | null>(null);
+  // The one exception: the default period moving with the clock (`useAudit`), with the same
+  // actor and action, is not a change of the URL. It moves only the dates still showing the
+  // previous default, so an actor, an action or a date being typed stays as typed.
+  const shown = useRef<{ values: Record<string, string>; defaultPeriod: boolean } | null>(null);
   useEffect(() => {
     const fields = form.current?.elements;
     const previous = shown.current;
-    const next: Record<string, string> = {
+    const values: Record<string, string> = {
       actor,
       action,
       from: todayInBrasilia(from),
       until: todayInBrasilia(until),
     };
-    const datesOnly = previous !== null && previous.actor === actor && previous.action === action;
-    for (const [name, value] of Object.entries(next)) {
+    const clockTurn =
+      previous !== null &&
+      previous.defaultPeriod &&
+      defaultPeriod &&
+      previous.values.actor === actor &&
+      previous.values.action === action;
+    for (const [name, value] of Object.entries(values)) {
       const field = fields?.namedItem(name);
-      if (!(field instanceof HTMLInputElement) || previous?.[name] === value) continue;
-      if (datesOnly && field.value !== previous[name]) continue;
+      if (!(field instanceof HTMLInputElement)) continue;
+      if (clockTurn && field.value !== previous.values[name]) continue;
       field.value = value;
     }
-    shown.current = next;
-  }, [actor, action, from, until]);
+    shown.current = { values, defaultPeriod };
+  }, [actor, action, from, until, defaultPeriod]);
   return (
     <Card
       title="Auditoria"
