@@ -437,7 +437,7 @@ await withLocalBrowser(root, "imports", async () => {
     await page
       .locator(".fiscal-recent-imports > li")
       .filter({ hasText: "2 arquivos · 1 importado · 1 recusado" })
-      .filter({ hasText: "Console" })
+      .filter({ hasText: "Painel" })
       .waitFor();
     report.scenarios.push("refresh-recovers-results", "recent-imports-readable");
     await page.setViewportSize({ width: 390, height: 844 });
