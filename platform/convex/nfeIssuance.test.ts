@@ -381,7 +381,9 @@ describe("painel", () => {
         issuanceId: row.id,
       });
       // The label the table shows is the detail's, and so is every field the row copies.
-      expect(nfeIssuanceStatus(row).label).toBe(nfeIssuanceStatus(view).label);
+      // Label and tone, not the note: the row carries no `transport`, which only the note reads.
+      const { label, tone } = nfeIssuanceStatus(view);
+      expect(nfeIssuanceStatus(row)).toMatchObject({ label, tone });
       expect(row).toMatchObject({
         id: view.id,
         state: view.state,

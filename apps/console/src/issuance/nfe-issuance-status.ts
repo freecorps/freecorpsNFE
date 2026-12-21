@@ -7,7 +7,8 @@ type View = FunctionReturnType<typeof api.nfeIssuanceConsole.detail>;
 type Tone = "success" | "warning" | "danger" | "neutral";
 /**
  * The state shown to the person. "Autorizada" only once the simulated authority's answer was
- * persisted; while the operation runs, the label says what is pending, never success.
+ * persisted; while the operation runs, the label says what is pending, never success. Without
+ * `transport` (a list row), the note assumes the simulated authorizer.
  */
 export function nfeIssuanceStatus(
   // A list row's operation state is null once the issuance's state is final.

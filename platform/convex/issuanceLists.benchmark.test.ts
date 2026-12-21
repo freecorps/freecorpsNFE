@@ -21,11 +21,12 @@ import {
 import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
 
 /**
- * Reads of a page of the console's issuance lists (Emissões NFS-e and NF-e), 20 rows on the path
- * that reads the most: half in `processing`, whose label reads the operation, and, in the NFS-e,
- * the other half authorized with a cancellation, whose label reads it. The row is a projection
- * of what the table shows (`issuanceListView`, `nfeIssuanceListView`); the numbers of before it,
- * with the whole view of the detail on each row, are in the PR that introduced it (#988).
+ * Reads of a page of the console's issuance lists (Emissões NFS-e and NF-e), 20 rows, on the paths
+ * that read the most: every row in `processing`, whose label reads its operation, and, in the
+ * NFS-e, every row authorized with a cancellation, whose label reads it. Each row has its own
+ * operation and cancellation, as real rows do. The row is a projection of what the table shows
+ * (`issuanceListView`, `nfeIssuanceListView`); the numbers of before it, with the whole view of
+ * the detail on each row, are in the PR that introduced it (#988).
  */
 const ROWS = 20;
 // Tetos em budget.json: aumentar um pede a label budget-increase na PR.
@@ -116,24 +117,48 @@ it("a página de emissões NFS-e lê só o que a tabela mostra", async () => {
     reasonCode: "1",
     reason: "Serviço emitido em duplicidade",
   });
-  // One issuance through the simulator; the other rows copy it and its artifacts, every other
-  // one back in `processing`.
+  // One issuance through the simulator; the other rows copy it and its artifacts: ROWS in
+  // `processing` and ROWS authorized with a cancellation still processing, each with its own
+  // operation and cancellation.
   await t.run(async (ctx) => {
     const { _id, _creationTime, ...row } = (await ctx.db.get("issuances", template))!;
     void _creationTime;
     expect(row.state).toBe("authorized");
+    const {
+      _id: opId,
+      _creationTime: opTime,
+      ...op
+    } = (await ctx.db.get("operations", row.operationId))!;
+    const {
+      _id: cancelId,
+      _creationTime: cancelTime,
+      ...cancellation
+    } = (await ctx.db.get("issuanceCancellations", row.cancellationId!))!;
+    void [opId, opTime, cancelId, cancelTime];
     const artifacts = await ctx.db
       .query("issuanceArtifacts")
       .withIndex("by_issuanceId_and_kind", (q) => q.eq("issuanceId", _id))
       .collect();
     expect(artifacts.length).toBeGreaterThan(0);
-    for (let i = 1; i < ROWS; i++) {
+    for (let i = 1; i <= 2 * ROWS; i++) {
+      const processing = i <= ROWS;
+      const operationId = await ctx.db.insert("operations", op);
       const id = await ctx.db.insert("issuances", {
         ...row,
-        ...(i % 2 ? { state: "processing" as const, cancellationId: undefined } : {}),
+        state: processing ? "processing" : "authorized",
+        operationId,
+        cancellationId: undefined,
         number: row.number + i,
         createdAt: row.createdAt + i,
       });
+      if (!processing) {
+        const cancellationId = await ctx.db.insert("issuanceCancellations", {
+          ...cancellation,
+          issuanceId: id,
+          operationId: await ctx.db.insert("operations", op),
+        });
+        await ctx.db.patch("issuances", id, { cancellationId });
+      }
       for (const { _id: artifactId, _creationTime: time, ...artifact } of artifacts) {
         void [artifactId, time];
         await ctx.db.insert("issuanceArtifacts", { ...artifact, issuanceId: id });
@@ -141,19 +166,27 @@ it("a página de emissões NFS-e lê só o que a tabela mostra", async () => {
     }
   });
   const paginationOpts = { numItems: ROWS, cursor: null };
-  const page = await owner.run(async (ctx) => {
-    const rows = (await listConsoleIssuances(ctx, { ...where, paginationOpts })).page;
-    return { rows, metrics: await measured(ctx) };
+  const read = (state: "processing" | "authorized") =>
+    owner.run(async (ctx) => {
+      const rows = (await listConsoleIssuances(ctx, { ...where, paginationOpts, state })).page;
+      return { rows, metrics: await measured(ctx) };
+    });
+  const processing = await read("processing");
+  const cancelling = await read("authorized");
+  expect(processing.rows).toHaveLength(ROWS);
+  expect(processing.rows.every((row) => row.operationState !== null)).toBe(true);
+  expect(cancelling.rows).toHaveLength(ROWS);
+  expect(cancelling.rows.every((row) => row.cancellation?.state === "processing")).toBe(true);
+  report("issuance-list-nfse", {
+    rows: ROWS,
+    processing: processing.metrics,
+    cancelling: cancelling.metrics,
   });
-  expect(page.rows).toHaveLength(ROWS);
-  expect(page.rows.filter((row) => row.operationState !== null)).toHaveLength(ROWS / 2);
-  expect(page.rows.filter((row) => row.cancellation?.state === "processing")).toHaveLength(
-    ROWS / 2,
-  );
-  report("issuance-list-nfse", { rows: ROWS, ...page.metrics });
-  expect(page.metrics.documentsRead).toBeLessThanOrEqual(LIMITS.nfseDocumentsRead);
-  expect(page.metrics.bytesRead).toBeLessThanOrEqual(LIMITS.nfseBytesRead);
-  expect(page.metrics.databaseQueries).toBeLessThanOrEqual(LIMITS.nfseDatabaseQueries);
+  for (const { metrics } of [processing, cancelling]) {
+    expect(metrics.documentsRead).toBeLessThanOrEqual(LIMITS.nfseDocumentsRead);
+    expect(metrics.bytesRead).toBeLessThanOrEqual(LIMITS.nfseBytesRead);
+    expect(metrics.databaseQueries).toBeLessThanOrEqual(LIMITS.nfseDatabaseQueries);
+  }
 });
 
 it("a página de emissões NF-e lê só o que a tabela mostra", async () => {
@@ -176,10 +209,18 @@ it("a página de emissões NF-e lê só o que a tabela mostra", async () => {
       .withIndex("by_nfeIssuanceId_and_kind", (q) => q.eq("nfeIssuanceId", _id))
       .collect();
     expect(artifacts.length).toBeGreaterThan(0);
-    for (let i = 1; i < ROWS; i++) {
+    const {
+      _id: opId,
+      _creationTime: opTime,
+      ...op
+    } = (await ctx.db.get("operations", row.operationId))!;
+    void [opId, opTime];
+    // ROWS copies in `processing`, the newest page, each with its own operation.
+    for (let i = 1; i <= ROWS; i++) {
       const copy: Omit<Doc<"nfeIssuances">, "_id" | "_creationTime"> = {
         ...row,
-        ...(i % 2 ? { state: "processing" as const } : {}),
+        state: "processing",
+        operationId: await ctx.db.insert("operations", op),
         number: row.number + i,
         createdAt: row.createdAt + i,
       };
@@ -196,7 +237,7 @@ it("a página de emissões NF-e lê só o que a tabela mostra", async () => {
     return { rows, metrics: await measured(ctx) };
   });
   expect(page.rows).toHaveLength(ROWS);
-  expect(page.rows.filter((row) => row.operationState !== null)).toHaveLength(ROWS / 2);
+  expect(page.rows.every((row) => row.operationState !== null)).toBe(true);
   report("issuance-list-nfe", { rows: ROWS, ...page.metrics });
   expect(page.metrics.documentsRead).toBeLessThanOrEqual(LIMITS.nfeDocumentsRead);
   expect(page.metrics.bytesRead).toBeLessThanOrEqual(LIMITS.nfeBytesRead);
