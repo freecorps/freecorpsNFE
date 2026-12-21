@@ -662,7 +662,8 @@ Freecorps, depois a com menos etapas abertas, e no empate a primeira.
 - `import`: empresa alcançada → papel que importa (owner, admin, operator) →
   primeiro documento publicado (`completeness` a partir de 0) no ambiente base
   do deployment (o sandbox, no perfil hospedado); a NFS-e emitida pela
-  plataforma, ainda sem versão publicada, e o documento de Produção não contam.
+  plataforma (`direction: "emitted"`), publicada ou não, e o documento de
+  Produção não contam.
   Traz `demonstrationCompanyId`, só num
   deployment sandbox e quando o membro alcança a empresa de demonstração; fora
   do sandbox, ela não conta para a tarefa. Sem certificado, perfil ou projeto:

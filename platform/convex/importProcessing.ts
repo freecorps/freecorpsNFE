@@ -420,24 +420,27 @@ async function publishVersion(
     let code = version.code;
     if (version.documentId) {
       const doc = (await ctx.db.get("fiscalDocuments", version.documentId))!;
+      const artifact = (await ctx.db.get("documentArtifacts", version.artifactId))!;
       // One unit per document, by its first ID (ADR 0009, §5, item 5): a document rehydrated
-      // under a new ID that publishes again is not counted twice.
-      await recordUsage(
-        ctx,
-        operation.organizationId,
-        operation.environment,
-        "documents",
-        firstId(doc),
-        1,
-        true,
-      );
+      // under a new ID that publishes again is not counted twice. The NFS-e the site issued is
+      // not a note (USAGE.md): only its XML of the issuance skips the unit, so a later original of
+      // another source, such as the capture's, still counts the document once.
+      if (!(doc.model === "nfse" && artifact.source === "issued-xml"))
+        await recordUsage(
+          ctx,
+          operation.organizationId,
+          operation.environment,
+          "documents",
+          firstId(doc),
+          1,
+          true,
+        );
       const current = doc.publishedVersionId
         ? await ctx.db.get("documentVersions", doc.publishedVersionId)
         : null;
       const oldArtifact = current
         ? await ctx.db.get("documentArtifacts", current.artifactId)
         : null;
-      const artifact = (await ctx.db.get("documentArtifacts", version.artifactId))!;
       // #108: every version marks the note, published or not: a conflicting or duplicate original
       // that says Produção is still a real note the organization holds.
       const declared = version.result === undefined ? null : declaredTpAmb(version.result);

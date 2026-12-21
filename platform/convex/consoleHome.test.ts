@@ -748,6 +748,21 @@ describe("prontidão por tarefa", () => {
     // An NFS-e the platform issued this month, not yet published (`issuanceProcessing`).
     await insert({ fiscalKey: "emitida", environment: "sandbox", completeness: -1, emitted: true });
     expect(await document()).toEqual(["document", "todo", companyId, null]);
+    // Published in `documents/1` (#980), this month and in an earlier one, read by the index.
+    await insert({
+      fiscalKey: "publicada",
+      environment: "sandbox",
+      completeness: 2,
+      emitted: true,
+    });
+    await insert({
+      fiscalKey: "antiga",
+      environment: "sandbox",
+      completeness: 2,
+      emitted: true,
+      listedAt: NOW - 62 * 24 * 3600_000,
+    });
+    expect(await document()).toEqual(["document", "todo", companyId, null]);
     // A document received in production does not import anything in the sandbox.
     await insert({ fiscalKey: "producao", environment: "production", completeness: 1 });
     expect(await document()).toEqual(["document", "todo", companyId, null]);

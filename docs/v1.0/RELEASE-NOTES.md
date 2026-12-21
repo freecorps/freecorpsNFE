@@ -78,6 +78,21 @@ assina um evento `nfe_issuance.*` e a chave ou o projeto com os escopos novos. Q
 emite NF-e não recebe nenhum desses valores. Um `switch` exaustivo sobre `source`,
 evento ou escopo precisa do caso novo ou de um ramo padrão.
 
+**NFS-e emitida em `documents/1` (#980), ainda no 10.0.0.** A NFS-e que o site
+emite passa a aparecer na lista, no detalhe, nos downloads e no webhook
+`document.received` dos documentos, com `model: "nfse"`,
+`payload.kind: "service-invoice"` e `source: "issued-xml"`. Quem trata `key`
+como 44 caracteres ou como `nfse:...` precisa aceitar a chave de acesso
+nacional, de 50 dígitos, também no filtro `key`. Nesse documento,
+`payload.verificationCode` é `null` (o leiaute nacional não tem código de
+verificação; na NFS-e ABRASF o campo continua com o valor), e o resumo e o
+envelope trazem `companyRole`, o papel da empresa na nota (`issuer`, `taker`
+ou `intermediary`). NF-e, CT-e e NFS-e ABRASF não mudam de forma: o campo
+novo não aparece neles. A 0.3.0 descarta `companyRole`, mas recusa com
+`INVALID_RESPONSE` o documento e a página que trazem a NFS-e emitida, porque
+a chave de 50 dígitos e o `verificationCode` nulo não cabem nos tipos dela. A situação fiscal dessa NFS-e
+fica `unknown` até a regra `nfse-status/1` (#986).
+
 **Contrato 9.0.0, publicado com o SDK 0.3.0 em 12/12/2026.** A API no ar responde pelo 9.0.0,
 que acrescentou à emissão NFS-e os campos `exchangeRule` e `invoiceDate` e o
 complemento do endereço do tomador ([SDK.md](SDK.md)). O SDK 0.2.0 embute o

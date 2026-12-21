@@ -1,0 +1,220 @@
+/// <reference types="vite/client" />
+import { describe, expect, it, vi } from "vite-plus/test";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import {
+  ISSUANCE_SCOPES,
+  issuerScope,
+  nfseProfile,
+  platformTest,
+  syntheticApiKey,
+  usePlatformEnvironment,
+  type PlatformTest,
+} from "../../tests/helpers/platform";
+import { hashApiKey } from "./lib/apiKeyCrypto";
+import { routes } from "../../packages/contracts/src/external";
+
+/**
+ * The NFS-e the site issues, published in `documents/1` with the national key (ADR 0018, §5;
+ * #980). Sandbox with the simulated transport: every company, CNPJ, taker and key is synthetic,
+ * and nothing here proves an authorization by the tax authority.
+ */
+const NOW = Date.UTC(2026, 9, 8, 15);
+usePlatformEnvironment({
+  siteUrl: "http://localhost:5199",
+  convexSiteUrl: "http://127.0.0.1:3263",
+  secret: "synthetic-issuance-document",
+  now: NOW,
+});
+
+/** A company with an issuing key; the key reads documents only when `read` is true. */
+async function issuer(t: PlatformTest, read = true) {
+  const secret = syntheticApiKey("d");
+  const scope = await issuerScope(t, {
+    keyHash: await hashApiKey(secret),
+    kind: "declared",
+    grantScopes: [...ISSUANCE_SCOPES, "documents:read"],
+    keyScopes: read ? [...ISSUANCE_SCOPES, "documents:read"] : ISSUANCE_SCOPES,
+  });
+  await nfseProfile(t, scope);
+  const call = (path: string, init: { method?: string; body?: unknown; key?: string } = {}) =>
+    t.fetch(path, {
+      method: init.method ?? "GET",
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        "X-Environment": "sandbox",
+        "Content-Type": "application/json",
+        ...(init.key ? { "Idempotency-Key": init.key } : {}),
+      },
+      ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
+    });
+  return { t, scope, call };
+}
+type Issuer = Awaited<ReturnType<typeof issuer>>;
+
+async function drive(t: PlatformTest, operationId: Id<"operations">) {
+  for (let i = 0; i < 6; i++) {
+    const op = (await t.run((ctx) => ctx.db.get("operations", operationId)))!;
+    if (!["queued", "retry_wait", "reconciling"].includes(op.state)) return op;
+    vi.setSystemTime(Math.max(Date.now(), op.nextAttemptAt));
+    await t.action(internal.operationWorker.run, { operationId, generation: op.generation });
+  }
+  return (await t.run((ctx) => ctx.db.get("operations", operationId)))!;
+}
+/** Issues one NFS-e and runs its operation and the publication it continues. */
+async function issueAndPublish(f: Issuer) {
+  const response = await f.call("/v1/issuances", {
+    method: "POST",
+    key: "nfse-documento-1",
+    body: {
+      companyId: f.scope.companyId,
+      activityCode: "licenca",
+      competence: "2026-10",
+      issuerEmail: "fiscal@prestador.example",
+      market: "domestic",
+      taker: {
+        kind: "national",
+        document: "11.444.777/0001-61",
+        name: "Tomador Sintético Ltda",
+        address: {
+          municipalityCode: "3550308",
+          postalCode: "01001-000",
+          street: "Praça da Sé",
+          number: "100",
+          district: "Sé",
+        },
+      },
+      description: "Licença de uso de software, outubro de 2026",
+      amount: { currency: "BRL", value: "1000" },
+      issRate: "2.5",
+      issWithheld: false,
+    },
+  });
+  expect(response.status).toBe(202);
+  const { data } = routes.createIssuance.output.parse(await response.json());
+  await drive(f.t, data.issuance.operationId as Id<"operations">);
+  const issuance = (await f.t.run((ctx) =>
+    ctx.db.get("issuances", data.issuance.id as Id<"issuances">),
+  ))!;
+  expect(issuance.state).toBe("authorized");
+  const artifact = await f.t.run((ctx) =>
+    ctx.db
+      .query("documentArtifacts")
+      .withIndex("by_storageId")
+      .collect()
+      .then((rows) => rows.find((row) => row.documentId === issuance.documentId)!),
+  );
+  expect(artifact.processingOperationId).toBeDefined();
+  expect((await drive(f.t, artifact.processingOperationId!)).state).toBe("succeeded");
+  return { issuance, artifact };
+}
+
+describe("NFS-e emitida em documents/1", () => {
+  it("publica a nota autorizada com a chave nacional, o papel da empresa e o XML da emissão", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const { issuance, artifact } = await issueAndPublish(f);
+    const key = issuance.accessKey!;
+    expect(key).toMatch(/^\d{50}$/);
+
+    const list = await f.call(`/v1/documents?companyId=${f.scope.companyId}&key=${key}`);
+    expect(list.status).toBe(200);
+    const listed = routes.listDocuments.output.parse(await list.json()).data.page;
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({
+      id: issuance.documentId,
+      model: "nfse",
+      key,
+      kind: "service-invoice",
+      completeness: "full-xml",
+      source: "issued-xml",
+      companyRole: "issuer",
+      fiscalStatus: "unknown",
+      projectionState: "ready",
+    });
+    // The import source filter does not show a note the site issued.
+    const imported = await f.call(
+      `/v1/documents?companyId=${f.scope.companyId}&key=${key}&source=imported-xml`,
+    );
+    expect(routes.listDocuments.output.parse(await imported.json()).data.page).toEqual([]);
+
+    const detail = await f.call(
+      `/v1/documents/${issuance.documentId}?companyId=${f.scope.companyId}`,
+    );
+    expect(detail.status).toBe(200);
+    const document = routes.getDocument.output.parse(await detail.json()).data;
+    expect(document).toMatchObject({
+      contractVersion: "documents/1",
+      model: "nfse",
+      companyRole: "issuer",
+      fiscalSituation: null,
+      payload: {
+        kind: "service-invoice",
+        key,
+        number: issuance.nfseNumber,
+        verificationCode: null,
+        competence: "2026-10-08",
+        total: "1000.00",
+        serviceCode: "010501",
+      },
+      version: { source: "issued-xml", originalAvailable: true },
+    });
+
+    const state = await t.run(async (ctx) => ({
+      nfse: (await ctx.db.query("issuanceArtifacts").collect()).find((a) => a.kind === "nfse")!,
+      artifacts: await ctx.db.query("documentArtifacts").collect(),
+      doc: (await ctx.db.get("fiscalDocuments", issuance.documentId!))!,
+      usage: await ctx.db.query("usageEvents").collect(),
+      events: (await ctx.db.query("outboxEvents").collect()).filter((e) =>
+        e.type.startsWith("document."),
+      ),
+    }));
+    // One original, the same file the issuance preserved.
+    expect(state.artifacts).toHaveLength(1);
+    expect(artifact).toMatchObject({
+      storageId: state.nfse.storageId,
+      sha256: state.nfse.sha256,
+      size: state.nfse.size,
+      tpAmb: "2",
+    });
+    expect(document.version.sha256).toBe(state.nfse.sha256);
+    expect(state.doc).toMatchObject({ direction: "emitted", completeness: 2, tpAmb: "2" });
+    // The issuance counts once; the issued NFS-e is not a note (USAGE.md).
+    expect(state.usage.filter((u) => u.metric === "issuances")).toHaveLength(1);
+    expect(state.usage.filter((u) => u.metric === "documents")).toEqual([]);
+    expect(state.events.map((e) => `${e.type}:${e.resourceId}`)).toEqual([
+      `document.received:${issuance.documentId}`,
+    ]);
+
+    // A repeated checkpoint of the authorized issuance changes nothing.
+    await t.mutation(internal.issuanceProcessing.checkpointIssue, {
+      operationId: issuance.operationId,
+      response: "{}",
+    });
+    const after = await t.run(async (ctx) => ({
+      artifacts: (await ctx.db.query("documentArtifacts").collect()).length,
+      operations: (await ctx.db.query("operations").collect()).length,
+      versions: (await ctx.db.query("documentVersions").collect()).length,
+    }));
+    expect(after).toEqual({ artifacts: 1, operations: 2, versions: 1 });
+  });
+
+  it("não aparece para outra organização nem para chave sem documents:read", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const { issuance } = await issueAndPublish(f);
+    const other = await issuer(t);
+    const foreign = await other.call(
+      `/v1/documents/${issuance.documentId}?companyId=${f.scope.companyId}`,
+    );
+    expect(foreign.status).toBeGreaterThanOrEqual(400);
+    const own = await other.call(
+      `/v1/documents?companyId=${other.scope.companyId}&key=${issuance.accessKey}`,
+    );
+    expect(routes.listDocuments.output.parse(await own.json()).data.page).toEqual([]);
+
+    const blind = await issuer(t, false);
+    const denied = await blind.call(`/v1/documents?companyId=${blind.scope.companyId}`);
+    expect(denied.status).toBe(403);
+  });
+});

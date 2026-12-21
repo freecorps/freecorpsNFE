@@ -619,7 +619,11 @@ async function fixture(options: { cancelScope?: boolean } = {}) {
       updatedAt: Date.now(),
     });
   });
-  const owner = await person(t, scope.organizationId, "owner");
+  // A day of session: each delivery runs the pending timers, and the publication of every
+  // authorized NFS-e in `documents/1` (#980) adds some, so a long test passes the helper's hour.
+  const owner = await person(t, scope.organizationId, "owner", {
+    sessionExpiresAt: Date.now() + 24 * 3600_000,
+  });
   const where = {
     organizationId: scope.organizationId,
     projectId: scope.projectId,

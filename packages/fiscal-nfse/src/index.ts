@@ -101,6 +101,14 @@ export {
   type NfseTargetId,
 } from "./targets.js";
 export {
+  NFSE_PARSER_VERSION,
+  parseNfse,
+  type NationalNfse,
+  type NfseParty,
+  type NfseRole,
+  type ParsedNfse,
+} from "./document.js";
+export {
   EMPTY_QUEUE_CODES,
   distributionPath,
   dpsIdOf,

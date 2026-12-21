@@ -47,6 +47,8 @@ const renderers = {
     model: data.model,
     summary: data.summary,
     payload: payloadOf(part(parts, "v", "result")),
+    // The card carries the national NFS-e's role (ADR 0018, §5); other documents omit it.
+    ...(data.summary.companyRole ? { companyRole: data.summary.companyRole } : {}),
     version: data.version,
     fiscalSituation: data.fiscalSituation,
     previousFiscalSituation: data.previousFiscalSituation,

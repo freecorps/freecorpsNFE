@@ -8,7 +8,7 @@ import { CodeBlock } from "../ui/code-block";
 
 export const kindLabels: Record<string, string> = {
   invoice: "NF-e completa",
-  "service-invoice": "NFS-e importada",
+  "service-invoice": "NFS-e",
   summary: "Resumo",
   event: "Evento",
   "event-summary": "Resumo de evento",
@@ -24,11 +24,14 @@ export function Original({
   artifactId,
   available,
   kind,
+  source,
 }: {
   scope: CompanyScope;
   artifactId: string;
   available: boolean;
   kind: string;
+  /** The version's origin: an NFS-e the site issued is one note, not an ABRASF batch. */
+  source?: string;
 }) {
   const ticket = useMutation(api.documentDownloads.ticket);
   const download = useTicketDownload();
@@ -49,6 +52,10 @@ export function Original({
       {kind === "unknown" ? (
         <p className="ui-help">
           XML sem documento reconhecido. O original foi preservado sem presumir situação fiscal.
+        </p>
+      ) : kind === "service-invoice" && source === "issued-xml" ? (
+        <p className="ui-help">
+          O download preserva o XML da NFS-e autorizada, o mesmo da emissão.
         </p>
       ) : kind === "service-invoice" ? (
         <p className="ui-help">

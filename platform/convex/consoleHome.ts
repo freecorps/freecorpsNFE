@@ -233,20 +233,24 @@ export const summary = query({
         importable &&
         !facts.documentCompanyId &&
         documents.some(
-          // The same rows the index query below reads: an issued NFS-e not yet published
-          // (`completeness: -1`) is not a first document.
-          (document) => document.organizationId === organizationId && document.completeness >= 0,
+          // The same rows the index query below reads: an NFS-e the site issued is not a first
+          // received document, published or not.
+          (document) =>
+            document.organizationId === organizationId &&
+            document.direction !== "emitted" &&
+            document.completeness >= 0,
         )
       )
         facts.documentCompanyId = company._id;
       if (importable && !facts.documentCompanyId) {
         const first = await ctx.db
           .query("fiscalDocuments")
-          .withIndex("by_organizationId_and_companyId_and_environment_and_completeness", (q) =>
+          .withIndex("by_organizationId_companyId_environment_direction_completeness", (q) =>
             q
               .eq("organizationId", organizationId)
               .eq("companyId", company._id)
               .eq("environment", environment)
+              .eq("direction", undefined)
               .gte("completeness", 0),
           )
           .first();

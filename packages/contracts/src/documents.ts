@@ -15,7 +15,14 @@ import type {
   nfeItem,
   documentModel,
 } from "./external.js";
-import { nfePaymentMeansLabels, nfePaymentTypeLabels, nfseKeyPattern } from "./labels.js";
+import {
+  nfePaymentMeansLabels,
+  nfePaymentTypeLabels,
+  nfseCompanyRoles,
+  nfseKeyPattern,
+  nfseNationalKeyPattern,
+  type NfseCompanyRole,
+} from "./labels.js";
 export {
   documentModels,
   fiscalStatuses,
@@ -23,7 +30,10 @@ export {
   nfePaymentMeansLabelsSource,
   nfePaymentTypeLabels,
   nfePaymentTypeLabelsSource,
+  nfseCompanyRoles,
+  nfseNationalKeyPattern,
   type FiscalStatus,
+  type NfseCompanyRole,
 } from "./labels.js";
 export type DocumentModel = z.infer<typeof documentModel>;
 /**
@@ -31,7 +41,8 @@ export type DocumentModel = z.infer<typeof documentModel>;
  * in positions 21 and 22 (#540). Index lookups by key ask here, never assume 55.
  */
 export function documentModelOfKey(key: string): DocumentModel {
-  if (key.startsWith("nfse:")) return "nfse";
+  // The national NFS-e key (ADR 0018) has 50 digits; its positions 21 and 22 are not a model.
+  if (key.startsWith("nfse:") || nfseNationalKeyPattern.test(key)) return "nfse";
   const model = key.slice(20, 22);
   // CT-e 57 and CT-e OS 67 carry the model in the same positions (#560).
   return model === "65" || model === "57" || model === "67" ? model : "55";
@@ -531,6 +542,13 @@ function matching(value: unknown, pattern: RegExp, maximum = Infinity) {
 }
 const decimalText = /^-?\d+(?:\.\d+)?$/;
 /**
+ * The company's role stored with a national NFS-e version (ADR 0018, §5), or `undefined` for
+ * every other document: their envelope does not change shape.
+ */
+export function projectCompanyRole(value: unknown): NfseCompanyRole | undefined {
+  return value === undefined ? undefined : choice(value, nfseCompanyRoles);
+}
+/**
  * A stored NFS-e: what `nfsePayload` of `external.ts` accepts, without zod, since the import
  * writes its card inside a mutation (#947). `documents.test.ts` compares the two.
  */
@@ -563,13 +581,17 @@ export function projectNfsePayload(value: unknown): PublicNfsePayload {
     };
   };
   if (!Array.isArray(doc.values)) throw new Error("DOCUMENT_INVALID");
+  const key = text(doc.key, 128);
+  if (!nfseNationalKeyPattern.test(key) && !nfseKeyPattern.test(key))
+    throw new Error("DOCUMENT_INVALID");
   return {
     kind: choice(doc.kind, ["service-invoice"]),
-    key: matching(doc.key, nfseKeyPattern, 128),
+    key,
     number: long(doc.number),
     municipality: long(doc.municipality),
     municipalRegistration: longOrNull(doc.municipalRegistration),
-    verificationCode: long(doc.verificationCode),
+    // Only the ABRASF layout has a verification code; the national one stores null.
+    verificationCode: longOrNull(doc.verificationCode),
     issuedAt: long(doc.issuedAt),
     competence: long(doc.competence),
     issuer: person(doc.issuer),

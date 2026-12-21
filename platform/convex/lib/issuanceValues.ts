@@ -20,6 +20,20 @@ export const issueTask = {
   reconciler: "issuanceWorker:reconcileIssue",
   checkpoint: "issuanceProcessing:checkpointIssue",
 } as const;
+/**
+ * Publication of the authorized NFS-e XML in `documents/1`, by the import's own functions, as the
+ * NF-e of #593 (`nfeDocumentTask`). Only `issuanceProcessing.checkpointIssue` creates it, as a
+ * continuation of the issuance, under the issuance's scope; `operations.reserve` never does.
+ */
+export const nfseDocumentTask = {
+  name: "documents.issue_document",
+  workload: "import",
+  scope: ISSUE_SCOPE,
+  executor: "importWorker:execute",
+  reconciler: "importWorker:execute",
+  checkpoint: "importProcessing:checkpoint",
+  onSucceeded: "importProcessing:published",
+} as const;
 export const cancelTask = {
   name: "documents.cancel",
   workload: "issuance",

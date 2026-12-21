@@ -13,7 +13,13 @@ import {
   referenceVersion,
 } from "./references.js";
 import { registryLookup } from "./registry.js";
-import { documentModels, fiscalStatuses, nfseKeyPattern } from "./labels.js";
+import {
+  documentModels,
+  fiscalStatuses,
+  nfseCompanyRoles,
+  nfseKeyPattern,
+  nfseNationalKeyPattern,
+} from "./labels.js";
 import { publicErrorReasons, publicErrorStatus } from "./errors.js";
 
 export {
@@ -341,17 +347,34 @@ export const nfeItem = object({
   taxes: z.array(tax),
 });
 export const nfseKey = z.string().regex(nfseKeyPattern).max(128);
+export const nfseNationalKey = z
+  .string()
+  .regex(nfseNationalKeyPattern)
+  .describe("Chave de acesso da NFS-e nacional, com 50 dígitos (ADR 0018).");
+export const nfseCompanyRole = z
+  .enum(nfseCompanyRoles)
+  .describe(
+    "Papel da empresa na NFS-e nacional, lido do XML: issuer (emitente, emit), taker (tomadora, toma) ou intermediary (intermediária, interm). Ausente nos demais documentos, inclusive na NFS-e ABRASF.",
+  );
 export const nfsePayload = object({
   kind: z.literal("service-invoice"),
-  key: nfseKey,
+  key: z.union([nfseKey, nfseNationalKey]),
   number: text,
-  municipality: text,
+  municipality: text.describe(
+    "Código IBGE do município emissor: o da identidade nfse:... na ABRASF, infDPS/cLocEmi na NFS-e nacional.",
+  ),
   municipalRegistration: nullableText,
-  verificationCode: text,
+  verificationCode: nullableText.describe(
+    "Código de verificação da NFS-e ABRASF. null na NFS-e nacional, que não o tem: a chave de acesso faz esse papel.",
+  ),
   issuedAt: text,
   competence: text,
   issuer: party,
-  recipient: party.nullable(),
+  recipient: party
+    .nullable()
+    .describe(
+      "Tomador; null sem tomador ou, na NFS-e nacional, com tomador no exterior identificado por NIF, que fica no XML original.",
+    ),
   total: exactDecimal,
   serviceCode: text,
   description: text,
@@ -474,7 +497,7 @@ export const ctePayload = z
     "CT-e 57 e CT-e OS 67 importados (#560): transport é o documento, transport-event um evento dele.",
   );
 export const documentPayload = z.union([nfePayload, nfsePayload, ctePayload]);
-export const documentKey = z.union([key, nfseKey, cteKey]);
+export const documentKey = z.union([key, nfseKey, nfseNationalKey, cteKey]);
 export const documentModel = z
   .enum(documentModels)
   .describe(
@@ -507,6 +530,7 @@ export const documentSummary = object({
     ),
   completeness: z.enum(["full-xml", "summary", "event-only"]),
   source: z.enum(["imported-xml", "distribution-xml", "issued-xml"]),
+  companyRole: nfseCompanyRole.optional(),
   fiscalStatus,
   projectionState: z.enum(["pending", "ready", "unavailable", "limit-exceeded"]),
   versionId: id,
@@ -551,6 +575,7 @@ export const document = object({
   model: documentModel,
   summary: documentSummary,
   payload: documentPayload,
+  companyRole: nfseCompanyRole.optional(),
   version: documentVersion,
   fiscalSituation: fiscalSituation.nullable(),
   previousFiscalSituation: fiscalSituation.nullable(),

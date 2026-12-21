@@ -141,7 +141,11 @@ async function drive(f: Fixture, operationId: Id<"operations">) {
 async function fiscalState(t: PlatformTest) {
   return t.run(async (ctx) => ({
     sequences: await ctx.db.query("dpsSequences").collect(),
-    operations: await ctx.db.query("operations").collect(),
+    // The issuance's own operations: the authorization's publication in `documents/1` (#980)
+    // is a continuation that sends nothing to the authority.
+    operations: (await ctx.db.query("operations").collect()).filter(
+      (op) => op.task.name !== "documents.issue_document",
+    ),
     issuances: await ctx.db.query("issuances").collect(),
     simulations: await ctx.db.query("issuanceSimulations").collect(),
     documents: await ctx.db.query("fiscalDocuments").collect(),
