@@ -22,6 +22,7 @@ código, não pelo tipo TypeScript.
 | [`require-suppression-reason`](#require-suppression-reason)                               | Toda supressão diz por quê                                 | Todo arquivo                                 |
 | [`require-disposable-render`](#require-disposable-render)                                 | [testes.md](testes.md#jsdom-ou-navegador), tela desmontada | `*.browser.test.*`                           |
 | [`no-unreasoned-state-sync`](#no-unreasoned-state-sync)                                   | [frontend.md](frontend.md#efeitos), efeito com motivo      | `apps/console/src/`                          |
+| [`no-fetch-redirect-error`](#no-fetch-redirect-error)                                     | `fetch` aceito pelo workerd                                | Worker do console e `packages/sdk/src/`      |
 
 Desligar uma dessas regras numa linha exige motivo, como qualquer supressão:
 `// oxlint-disable-next-line freecorps/<regra> -- <motivo>`.
@@ -316,6 +317,22 @@ função tira o efeito da regra: ela não tenta adivinhar a intenção desses.
 Ao ser ligada (#166), a regra achou três efeitos no console, todos cópias de
 valor para o estado; os três viraram cálculo no render na mesma PR, sem lista
 de exceções.
+
+## no-fetch-redirect-error
+
+O workerd recusa `fetch` com `redirect: "error"` sem a flag de compatibilidade
+`fetch_redirect_error`, com um `TypeError` antes de abrir a conexão. Os fakes
+de `fetch` dos testes aceitam o modo, então o defeito só aparece em produção:
+derrubou o Worker de e-mail, o SDK no Workers (#472) e a página de status com
+o disparo do monitor (#975). Use `redirect: "manual"` e trate o 3xx como
+falha, como o `api-proxy.ts` e o SDK fazem.
+
+A regra reprova a propriedade `redirect` com o texto `"error"`, num objeto ou
+numa atribuição. Vale no Worker do console (os arquivos da raiz de
+`apps/console/`; `src/` roda no navegador, que aceita o modo) e em
+`packages/sdk/src/`. Os scripts e o Convex não rodam no workerd e seguem com
+`"error"`. Limite: a regra não segue o valor por variável
+(`const mode = "error"; fetch(url, { redirect: mode })` passa).
 
 ## Ciclo de imports no backend
 

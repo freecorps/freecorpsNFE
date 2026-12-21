@@ -2,6 +2,7 @@
 // Registrado em `lint.jsPlugins` do vite.config.ts; cada regra tem o seu teste
 // ao lado e a sua seção em docs/desenvolvimento/lint.md.
 import { definePlugin } from "vite-plus/lint/plugins";
+import noFetchRedirectError from "./rules/no-fetch-redirect-error.mjs";
 import noFindByTimeout from "./rules/no-find-by-timeout.mjs";
 import noFloatFiscalValues from "./rules/no-float-fiscal-values.mjs";
 import noProcessEnv from "./rules/no-process-env.mjs";
@@ -15,6 +16,7 @@ import requireSuppressionReason from "./rules/require-suppression-reason.mjs";
 export default definePlugin({
   meta: { name: "freecorps" },
   rules: {
+    "no-fetch-redirect-error": noFetchRedirectError,
     "no-find-by-timeout": noFindByTimeout,
     "no-float-fiscal-values": noFloatFiscalValues,
     "no-process-env": noProcessEnv,
