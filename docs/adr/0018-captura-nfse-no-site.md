@@ -1,9 +1,9 @@
 # Captura de NFS-e no site hospedado
 
-Data: 18/12/2026 · Status: **Proposta** na
+Data: 18/12/2026 · Status: **Aceita** pelo dono do projeto em 21/12/2026, na
 [#17](https://github.com/freecorps/freecorpsNFE/issues/17), com as
-recomendações publicadas na issue; aguarda o aceite do dono do projeto e as
-respostas dos [pontos em aberto](#pontos-em-aberto).
+recomendações publicadas na issue para as chaves de API (§2) e os termos
+(§6).
 
 Esta ADR define como uma empresa libera a leitura das próprias NFS-e na
 distribuição do ADN e o contrato que essa leitura publica. Ela não liga
@@ -92,6 +92,13 @@ gestão liga, desliga ou aceita termos. Como na NF-e, iniciar a consulta
 depois de ligar é um comando separado de quem opera documentos (Operador,
 Administrador ou Proprietário), e Leitura vê a situação sem agir.
 
+**Chaves de API ao ligar.** Diferente da captura de NF-e, que revoga as chaves
+de produção que alcançam a empresa
+([CAPTURE.md](../plataforma/CAPTURE.md#liberação-fiscal-no-site)), ligar a
+captura NFS-e não revoga nenhuma: revogar quebraria a integração de emissão
+NFS-e da empresa. Para controlar a conexão NFS-e, a chave de produção precisa
+do escopo `connections:write`, que a emissão sozinha não usa.
+
 ### 3. Efeito da retirada
 
 Retirada pela empresa, pela Freecorps ou pelo corte geral barra consultas
@@ -177,6 +184,10 @@ plataforma e o histórico desde o início do ADN, que a nota ausente pode ser
 compartilhamento municipal pendente e não inexistência, e que a retirada
 conserva a leitura do que foi capturado.
 
+O texto segue o padrão dos termos da captura de NF-e: o dono do projeto o
+aprova antes da fase 4, e a revisão jurídica fica para antes de anunciar a
+abertura ampla.
+
 ### 7. Uso e custo
 
 Sem medidor novo: cada consulta lógica conta em `captures`, cada NFS-e nova
@@ -193,30 +204,20 @@ como a de NF-e.
 - início por data (`GET /DFe/PrimeiroNSU/{data}`);
 - qualquer emissão, cancelamento ou manifestação disparada pela captura.
 
-## Pontos em aberto
-
-Decisões que esta proposta não toma e que o aceite precisa fechar:
-
-1. **Chaves de API ao ligar.** Ligar a captura de NF-e revoga as chaves de
-   produção que alcançam a empresa ([CAPTURE.md](../plataforma/CAPTURE.md#liberação-fiscal-no-site)).
-   Repetir isso aqui quebraria a integração de emissão NFS-e da empresa.
-   Recomendação: não revogar, e exigir na chave de produção o escopo
-   `connections:write` para controlar a conexão NFS-e, que só a emissão não
-   usa.
-2. **Revisão jurídica dos termos.** Recomendação: o mesmo padrão dos termos
-   da captura de NF-e, com texto aprovado pelo dono; a revisão jurídica só
-   antes de anunciar a abertura ampla.
-
 ## Fases
 
 1. Esta ADR.
 2. Contrato: chave nacional em `documentKey`, papel da empresa, eventos e
-   `nfse-status/1`; publicação do documento NFS-e emitido em `documents/1`.
+   `nfse-status/1`; publicação do documento NFS-e emitido em `documents/1`
+   ([#980](https://github.com/freecorps/freecorpsNFE/issues/980)).
 3. Backend: liberação, histórico, corte geral, workflows de emergência,
    stream, adaptador e agenda, com transporte simulado e os testes de
-   isolamento entre ambientes, empresas e serviços.
-4. Console e REST: liberação com termos, conexão NFS-e, documentos.
-5. Primeira captura real na empresa da Freecorps, com recibo sanitizado.
+   isolamento entre ambientes, empresas e serviços
+   ([#981](https://github.com/freecorps/freecorpsNFE/issues/981)).
+4. Console e REST: liberação com termos, conexão NFS-e, documentos
+   ([#982](https://github.com/freecorps/freecorpsNFE/issues/982)).
+5. Primeira captura real na empresa da Freecorps, com recibo sanitizado
+   ([#983](https://github.com/freecorps/freecorpsNFE/issues/983)).
 
 ## Consequências
 
