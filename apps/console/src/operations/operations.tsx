@@ -26,9 +26,11 @@ import {
   auditFiltersFrom,
   auditPeriod,
   auditReference,
+  defaultAuditFilters,
   operationsOverviewArgs,
   readTotalsArgs,
 } from "../lib/page-queries";
+import { useHourClock, useKept } from "../organizations/pending-items";
 import { Button } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
 import { Checkbox, FormField, Input, Select } from "../ui/form";
@@ -781,11 +783,18 @@ function AuditItem({
  * instead of after the overview answered: both answers arrive in the same round trip.
  */
 function useAudit(org: Organization, contextKey: string, search: Record<string, unknown>) {
-  // The filters live in the URL, so a reload keeps them. Without a period there, the default
-  // one moves by the hour from the page's opening, not by the millisecond: coming back within
-  // the hour asks the same query, which the organization's query cache still holds.
-  const [opened] = useState(() => Date.now());
-  const filters = auditFiltersFrom(search, opened);
+  // The filters live in the URL, so a reload keeps them. Without a period there, the default one
+  // follows the console's hour (`useHourClock`), not the millisecond: coming back within the hour
+  // asks the same query, which the organization's query cache still holds. A page left open keeps
+  // its period, and the list its loaded pages, while the period still reaches the current hour;
+  // past its end, the period moves to the current hour.
+  const { asOf } = useHourClock();
+  const [anchor, setAnchor] = useState(asOf);
+  if (asOf >= defaultAuditFilters(anchor).until) setAnchor(asOf);
+  const filters = auditFiltersFrom(search, anchor);
+  // The URL carries no period (or one refused): the dates are the default, moved by the clock.
+  const defaults = defaultAuditFilters(anchor);
+  const defaultPeriod = filters.from === defaults.from && filters.until === defaults.until;
   const navigate = useNavigate();
   const ref = referenceFrom(search);
   function setFilters(next: AuditSearch) {
@@ -799,7 +808,7 @@ function useAudit(org: Organization, contextKey: string, search: Record<string, 
   const page = usePaginatedQuery(api.observability.audit, auditArgs({ org, contextKey }, filters), {
     initialNumItems: AUDIT_PAGE_SIZE,
   });
-  return { filters, setFilters, page };
+  return { filters, defaultPeriod, setFilters, page };
 }
 type AuditSearch = { actor?: string; action?: string; from?: string; until?: string };
 /** The audit's parameters present in the URL, to carry them when the investigation changes. */
@@ -814,7 +823,7 @@ function auditSearch(search: Record<string, unknown>): AuditSearch {
 function Audit({
   org,
   contextKey,
-  audit: { filters, setFilters, page },
+  audit: { filters, defaultPeriod, setFilters, page },
 }: {
   org: Organization;
   contextKey: string;
@@ -825,17 +834,33 @@ function Audit({
   // written in place, without remounting the form, so the focus stays on "Filtrar auditoria".
   const form = useRef<HTMLFormElement>(null);
   const { actor, action, from, until } = filters;
+  // The one exception: the default period moving with the clock (`useAudit`), with the same
+  // actor and action, is not a change of the URL. It moves only the dates still showing the
+  // previous default, so an actor, an action or a date being typed stays as typed.
+  const shown = useRef<{ values: Record<string, string>; defaultPeriod: boolean } | null>(null);
   useEffect(() => {
     const fields = form.current?.elements;
-    const show = (name: string, value: string) => {
-      const field = fields?.namedItem(name);
-      if (field instanceof HTMLInputElement) field.value = value;
+    const previous = shown.current;
+    const values: Record<string, string> = {
+      actor,
+      action,
+      from: todayInBrasilia(from),
+      until: todayInBrasilia(until),
     };
-    show("actor", actor);
-    show("action", action);
-    show("from", todayInBrasilia(from));
-    show("until", todayInBrasilia(until));
-  }, [actor, action, from, until]);
+    const clockTurn =
+      previous !== null &&
+      previous.defaultPeriod &&
+      defaultPeriod &&
+      previous.values.actor === actor &&
+      previous.values.action === action;
+    for (const [name, value] of Object.entries(values)) {
+      const field = fields?.namedItem(name);
+      if (!(field instanceof HTMLInputElement)) continue;
+      if (clockTurn && field.value !== previous.values[name]) continue;
+      field.value = value;
+    }
+    shown.current = { values, defaultPeriod };
+  }, [actor, action, from, until, defaultPeriod]);
   return (
     <Card
       title="Auditoria"
@@ -972,12 +997,15 @@ function ReadTotals({
   contextKey: string;
   filters: ReturnType<typeof useAudit>["filters"];
 }) {
-  const answer = useQuery(
-    api.observability.readTotals,
-    readTotalsArgs({ org, contextKey }, filters),
+  // The console's hour, so the closed hours to sum move when it turns, with the page open too.
+  const args = readTotalsArgs({ org, contextKey }, filters, useHourClock().asOf);
+  // The turn of the hour asks again: the last answer of the same period stays meanwhile.
+  const answer = useKept(
+    useQuery(api.observability.readTotals, args),
+    `${org.id}:${contextKey}:${filters.from}:${filters.until}`,
   );
   // A period that starts in the current hour has no closed hour to sum yet.
-  const thisHourOnly = filters.from > readTotalsArgs({ org, contextKey }, filters).until;
+  const thisHourOnly = filters.from > args.until;
   const names = useNames(org, contextKey, {
     actors: answer?.totals.map((row) => `key:${row.keyId}`),
     projectIds: answer?.totals.map((row) => row.projectId),

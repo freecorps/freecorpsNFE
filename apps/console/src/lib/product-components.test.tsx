@@ -6,6 +6,7 @@ import {
   DOWNLOAD_TICKET_TIMEOUT,
   DownloadFeedback,
   useMinute,
+  useNow,
   useSettled,
   useTicketDownload,
 } from "./product-components";
@@ -33,6 +34,26 @@ it("keeps turning the minute after the clock is set back before the timer fires 
   expect(screen.getByRole("status").textContent).toBe("2026-12-10T10:01:00.000Z");
   await advance(60_000);
   expect(screen.getByRole("status").textContent).toBe("2026-12-10T10:02:00.000Z");
+});
+
+function NowHarness({ deadlines }: { deadlines: number[] }) {
+  return <output>{useNow(deadlines) - MINUTE_START}</output>;
+}
+
+it("with several deadlines, turns at each one in order, past ones and the order given aside", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+  vi.setSystemTime(MINUTE_START);
+  const deadlines = [MINUTE_START + 20_000, MINUTE_START - 1, MINUTE_START + 5_000];
+  render(<NowHarness deadlines={deadlines} />);
+  expect(screen.getByRole("status").textContent).toBe("0");
+  // Each timer fires 50 ms after its deadline.
+  await advance(5_100);
+  expect(screen.getByRole("status").textContent).toBe("5050");
+  // Nothing between the two deadlines turns the clock.
+  await advance(10_000);
+  expect(screen.getByRole("status").textContent).toBe("5050");
+  await advance(5_000);
+  expect(screen.getByRole("status").textContent).toBe("20050");
 });
 
 afterEach(() => {

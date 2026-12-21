@@ -51,10 +51,18 @@ export function useListPosition(listVisible: boolean) {
 
 /**
  * The current time, refreshed when `deadline` passes, so a button waiting for a server date
- * (next allowed consultation) enables itself without polling the server.
+ * (next allowed consultation) enables itself without polling the server. With several deadlines,
+ * it waits for the next one still ahead, then for the one after it.
  */
-export function useNow(deadline: number | null | undefined) {
+export function useNow(deadlines: number | readonly number[] | null | undefined) {
   const [now, setNow] = useState(Date.now);
+  const deadline =
+    typeof deadlines === "object" && deadlines !== null
+      ? deadlines.reduce<number | null>(
+          (next, each) => (each > now && (next === null || each < next) ? each : next),
+          null,
+        )
+      : deadlines;
   useEffect(() => {
     if (deadline === null || deadline === undefined || deadline <= now) return;
     // A deadline that arrives already past (the page was open before it) shows at once, not

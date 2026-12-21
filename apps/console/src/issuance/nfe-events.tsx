@@ -6,6 +6,7 @@ import { formatIsoDateTime } from "../../../../packages/fiscal-core/src/display"
 import { useQuery } from "../lib/convex-query";
 import { messageForError } from "../lib/errors";
 import { formatDateTime } from "../lib/format";
+import { useNow } from "../lib/product-components";
 import { codeLabel } from "../operations/operation-codes";
 import type { Organization } from "../organizations/organizations";
 import { Button } from "../ui/button";
@@ -218,12 +219,10 @@ export function NfeCancellationCard({
   org,
   scope,
   view,
-  now = Date.now(),
 }: {
   org: Pick<Organization, "role">;
   scope: NfeScope;
   view: View;
-  now?: number;
 }) {
   const cancel = useMutation(api.nfeIssuanceConsole.cancel);
   const [open, setOpen] = useState(false);
@@ -231,6 +230,8 @@ export function NfeCancellationCard({
   const pending = view.cancellations.some((c) => c.state === "processing");
   const authorizedAt = view.protocol?.receivedAt ? Date.parse(view.protocol.receivedAt) : NaN;
   const deadline = authorizedAt + CANCEL_WINDOW_MS;
+  // The window closes with the page open too, and takes the form with it if it is open.
+  const now = useNow(Number.isFinite(deadline) ? deadline + 1 : null);
   const inTime = Number.isFinite(deadline) && now <= deadline;
   const allowed = view.state === "authorized" && !pending && canRequestNfeEvents(org);
   if (!view.cancellations.length && view.state !== "authorized") return null;

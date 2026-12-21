@@ -1,7 +1,7 @@
 import { messageForError } from "../lib/errors";
 import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { useAction, useMutation } from "convex/react";
-import { useServerClock, useSettled } from "../lib/product-components";
+import { useNow, useServerClock, useSettled } from "../lib/product-components";
 import { plansOverviewArgs, usageAsOf } from "../lib/page-queries";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -228,7 +228,10 @@ function PlanCatalog({ org, data }: { org: Organization; data: PlansOverview }) 
       ? upgradable?.upgrades.find((item) => item.tier === selection.tier)
       : undefined;
   // Each upgrade carries its own window and months: nothing assumes they match.
-  const closed = (item: { closesAt: number }) => Date.now() >= item.closesAt;
+  // The page's clock moves as each window closes, so a window that closes with the page open
+  // turns its button off, and the dialog's confirmation with it.
+  const now = useNow(data.terms.flatMap((term) => term.upgrades.map((item) => item.closesAt)));
+  const closed = (item: { closesAt: number }) => now >= item.closesAt;
   const chosenClosed = !!chosen && closed(chosen);
   async function confirm() {
     if (!canManage) return failure(new ConvexError({ code: "ACCESS_DENIED" }));

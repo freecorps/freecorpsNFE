@@ -510,7 +510,9 @@ dele, em `convex/react`. Mutations e actions não passam pelo cache; segredos de
 API key e de webhook chegam só na resposta da action ou mutation que os gera,
 nunca numa consulta, então o cache não guarda segredo. Um padrão que depende do
 relógio (como o período da auditoria) anda por hora, para a mesma consulta
-servir à volta. O fechamento imediato lê o registro interno de
+servir à volta. Com a página aberta, o da auditoria só anda quando deixa de
+alcançar a hora atual, para a lista não perder as páginas carregadas. O
+fechamento imediato lê o registro interno de
 `convex-helpers`; o que ele usa e como conferir uma atualização estão em
 [patches/README.md](../../patches/README.md#cache-do-console).
 

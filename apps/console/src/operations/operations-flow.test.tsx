@@ -142,6 +142,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   state.navigate.mockReset();
+  vi.useRealTimers();
 });
 
 it("lê ?ref= da URL e abre a investigação sem copiar e colar", () => {
@@ -219,6 +220,79 @@ it("remover um monitor pausado pede confirmação antes de apagar (#732)", async
   });
 });
 
+it("a página aberta por mais de um dia leva o período padrão à hora atual; o da URL fica", () => {
+  vi.useFakeTimers({
+    toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+  });
+  const opened = Date.UTC(2026, 11, 13, 15, 40);
+  vi.setSystemTime(opened);
+  const HOUR = 3600_000;
+  const auditAt = () =>
+    state.paginated.filter((call) => call.name === "observability:audit").at(-1)!.args as {
+      from: number;
+      until: number;
+    };
+  const totalsAt = () =>
+    state.calls.filter((call) => call.name === "observability:readTotals").at(-1)!.args as {
+      until: number;
+    };
+  state.queries["observability:readTotals"] = { capped: false, totals: [] };
+  const view = render(<Operations org={org} contextKey="ctx" />);
+  const hour = Date.UTC(2026, 11, 13, 15);
+  expect(auditAt()).toMatchObject({ from: hour - 7 * 24 * HOUR, until: hour + 24 * HOUR });
+  // An actor typed and not filtered yet; the next hour's API reads are still loading.
+  const actorField = screen.getByLabelText<HTMLInputElement>(/Ator/);
+  fireEvent.change(actorField, { target: { value: "user:u9" } });
+  state.queries["observability:readTotals"] = undefined;
+  // Within the period, the list keeps its query (and its loaded pages); the API reads move on,
+  // showing the last answer while the new one loads.
+  act(() => {
+    vi.advanceTimersByTime(23 * HOUR);
+  });
+  expect(auditAt()).toMatchObject({ until: hour + 24 * HOUR });
+  expect(totalsAt().until).toBe(hour + 23 * HOUR - 1);
+  expect(screen.queryByText("Carregando leituras da API…")).toBeNull();
+  expect(screen.getByText("Nenhuma leitura neste período")).toBeTruthy();
+  // Past the period's end, it moves to the current hour: the dates follow, the actor stays.
+  act(() => {
+    vi.advanceTimersByTime(HOUR);
+  });
+  expect(auditAt()).toMatchObject({ from: hour - 6 * 24 * HOUR, until: hour + 48 * HOUR });
+  expect(actorField.value).toBe("user:u9");
+  expect(screen.getByLabelText<HTMLInputElement>("De, no horário de Brasília").value).toBe(
+    "2026-12-07",
+  );
+  view.unmount();
+  state.search = { from: "2026-12-01", until: "2026-12-02" };
+  render(<Operations org={org} contextKey="ctx" />);
+  act(() => {
+    vi.advanceTimersByTime(3 * 24 * HOUR);
+  });
+  expect(auditAt()).toMatchObject({
+    from: Date.UTC(2026, 11, 1, 3),
+    until: Date.UTC(2026, 11, 3, 3) - 1,
+  });
+});
+
+it("voltar no histórico para outro período leva os quatro campos à URL, também com rascunho", () => {
+  state.search = { from: "2026-12-01", until: "2026-12-02", actor: "user:u1" };
+  const view = render(<Operations org={org} contextKey="ctx" />);
+  const value = (label: RegExp | string) => screen.getByLabelText<HTMLInputElement>(label).value;
+  // Drafts not filtered yet: another start, another actor and an action.
+  fireEvent.change(screen.getByLabelText("De, no horário de Brasília"), {
+    target: { value: "2026-11-20" },
+  });
+  fireEvent.change(screen.getByLabelText(/Ator/), { target: { value: "user:u9" } });
+  fireEvent.change(screen.getByLabelText(/Ação/), { target: { value: "export.requested" } });
+  // The history goes to a URL with another period and the same actor, on the same page.
+  state.search = { from: "2026-12-05", until: "2026-12-06", actor: "user:u1" };
+  view.rerender(<Operations org={org} contextKey="ctx" />);
+  expect(value("De, no horário de Brasília")).toBe("2026-12-05");
+  expect(value("Até, no horário de Brasília")).toBe("2026-12-06");
+  expect(value(/Ator/)).toBe("user:u1");
+  expect(value(/Ação/)).toBe("");
+});
+
 it("leituras da API: totais por chave e rota no período da auditoria, vazio, carregando e limite (#641)", () => {
   const now = Date.UTC(2026, 11, 13, 15, 40);
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -272,5 +346,4 @@ it("leituras da API: totais por chave e rota no período da auditoria, vazio, ca
   state.queries["observability:readTotals"] = undefined;
   render(<Operations org={org} contextKey="ctx" />);
   expect(screen.getByText("Carregando leituras da API…")).toBeTruthy();
-  vi.useRealTimers();
 });

@@ -218,7 +218,7 @@ export function auditPeriod(from: string, until: string) {
  * an actor or action outside `auditReference` to none. The router may hand a number for a value
  * of digits only.
  */
-export function auditFiltersFrom(search: Record<string, unknown>, now = Date.now()): AuditFilters {
+export function auditFiltersFrom(search: Record<string, unknown>, now: number): AuditFilters {
   const text = (key: string) => {
     const value = search[key];
     return typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
@@ -237,11 +237,7 @@ export function auditFiltersFrom(search: Record<string, unknown>, now = Date.now
  * period that stops at the hour keeps those writes out of the subscription, so the page does not
  * run the query again on each read, and the arguments move only by the hour.
  */
-export function readTotalsArgs(
-  { org, contextKey }: Scope,
-  filters: AuditFilters,
-  now = Date.now(),
-) {
+export function readTotalsArgs({ org, contextKey }: Scope, filters: AuditFilters, now: number) {
   const until = Math.min(filters.until, Math.floor(now / HOUR) * HOUR - 1);
   return { organizationId: org.id, contextKey, from: Math.min(filters.from, until), until };
 }

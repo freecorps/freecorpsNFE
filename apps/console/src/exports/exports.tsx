@@ -168,7 +168,7 @@ export function ExportDocument({
     </div>
   );
 }
-/** What happened to the request just made, from the live list: queued, ready or failed. */
+/** What happened to the request just made, live: queued, ready or failed. */
 export function DocumentExportFeedback({
   exportId,
   organizationId,
@@ -181,14 +181,17 @@ export function DocumentExportFeedback({
   /** Nome da exportação no retorno, para quem troca de empresa ou pede outro mês na mesma tela. */
   label?: string;
 }) {
-  const { results } = usePaginatedQuery(
-    api.exports.list,
-    { organizationId },
-    { initialNumItems: EXPORTS_PAGE_SIZE },
-  );
-  const job = results.find((row) => row.id === exportId);
+  // Only the request just made, by id: the page does not subscribe to the whole list for it.
+  const job = useQuery(api.exports.get, { organizationId, exportId });
   // The package expires while the page is open: the clock turns at `expiresAt`.
   const now = useNow(job?.expiresAt);
+  // `null`: the export is no longer readable here (access lost or revoked authorization).
+  if (job === null)
+    return (
+      <p role="status" className="ui-help">
+        {label ? `${label}: não` : "Esta exportação não"} está mais disponível.
+      </p>
+    );
   const state = job ? stateOf(job, now) : "queued";
   const link = (
     <Link className="ui-link" to="/app/$organizationSlug/exports" params={{ organizationSlug }}>

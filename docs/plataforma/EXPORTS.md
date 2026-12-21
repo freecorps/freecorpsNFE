@@ -74,11 +74,16 @@ Para outra tentativa após falha ou expiração, use uma nova chave.
 
 O console gera a chave de idempotência e só troca por uma nova depois que o
 servidor confirma o pedido anterior: uma falha de transporte preserva a chave,
-e a nova tentativa devolve o pedido já aceito. Depois do pedido, a tela
-acompanha o estado pela assinatura da lista. A lista (`exports.list`)
-acrescenta `description` ao resumo, lida depois de `exportAllowed`; o REST não
-muda. Quando a organização tem Produção, o diálogo de exportar a organização
-escolhe o ambiente, e cada exportação da lista diz o dela.
+e a nova tentativa devolve o pedido já aceito. Depois do pedido, a página
+Exportações acompanha o estado pela assinatura da lista; o detalhe do
+documento e o lote de NFS-e da competência leem só a exportação pedida, pelo
+id (`exports.get`, com as regras da lista). Na página Exportações, uma nova
+tentativa depois de uma resposta perdida, com mais de uma página de
+exportações pedidas no meio, devolve um pedido que a tela só mostra depois de
+"Carregar mais". A lista (`exports.list`) acrescenta `description` ao resumo,
+lida depois de `exportAllowed`; o REST não muda. Quando a organização tem
+Produção, o diálogo de exportar a organização escolhe o ambiente, e cada
+exportação da lista diz o dela.
 
 ## Formato e consistência
 
