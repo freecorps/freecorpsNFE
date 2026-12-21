@@ -21,10 +21,11 @@ import {
 import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
 
 /**
- * Reads of a page of the console's issuance lists (Emissões NFS-e and NF-e), 20 rows, on the paths
- * that read the most: every row in `processing`, whose label reads its operation, and, in the
- * NFS-e, every row authorized with a cancellation, whose label reads it. Each row has its own
- * operation and cancellation, as real rows do. The row is a projection of what the table shows
+ * Reads of a page of the console's issuance lists (Emissões NFS-e and NF-e), 20 rows, where each
+ * row reads one document besides itself: every row in `processing`, whose label reads its
+ * operation, and, in the NFS-e, every row authorized with a cancellation, whose label reads it.
+ * Each row has its own operation and cancellation. Rows of many projects (one origin read each)
+ * are not measured. The row is a projection of what the table shows
  * (`issuanceListView`, `nfeIssuanceListView`); the numbers of before it, with the whole view of
  * the detail on each row, are in the PR that introduced it (#988).
  */
