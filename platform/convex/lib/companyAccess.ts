@@ -160,7 +160,7 @@ export async function reachableCompaniesPage(
 }
 /**
  * Grants a member without the manager role has their companies searched through, at most. Past
- * it the answer says it may miss companies (`more`), and the picker asks to refine the search.
+ * it the answer says the search did not read them all (`partial`), and the picker says so.
  */
 export const companySearchScan = 200;
 /** The search's terms, split like the full text tokenizer (letters and digits), at most 16. */
@@ -171,15 +171,16 @@ function searchTerms(text: string) {
     .slice(0, 16);
 }
 /**
- * Letters and digits with a digit, after the CNPJ punctuation: maybe the start of a CNPJ,
- * numeric or alphanumeric. A name like "3M" fits too, so the name is searched as well.
+ * Maybe the start of a CNPJ, after its punctuation: the alphanumeric CNPJ has twelve letters or
+ * digits and two check digits, so a prefix of letters alone ("AB") may be one. A name like "3M"
+ * or "Loja" fits too, so the name is searched as well.
  */
 function cnpjPrefix(text: string) {
   const cnpj = text
     .trim()
     .replace(/[.\-/]/g, "")
     .toUpperCase();
-  return /^[0-9A-Z]{2,14}$/.test(cnpj) && /\d/.test(cnpj) ? cnpj : null;
+  return /^(?=.{2,14}$)[0-9A-Z]{1,12}\d{0,2}$/.test(cnpj) ? cnpj : null;
 }
 const folded = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
@@ -222,13 +223,13 @@ export async function searchReachableCompanies(
       const words = searchTerms(folded(company.name));
       return typed.every((term) => words.some((word) => word.startsWith(term)));
     });
-    // A whole CNPJ is one company: by the index, whatever the number of grants.
-    const exact =
-      cnpj?.length === 14
-        ? await companyByCnpj(ctx, organizationId, cnpj).then((company) =>
-            company ? findCompany(ctx, membership, company._id) : null,
-          )
-        : null;
+    // A whole valid CNPJ is one company: by the index, whatever the number of grants.
+    const whole = cnpj?.length === 14 ? normalizeCnpj(cnpj) : null;
+    const exact = whole
+      ? await companyByCnpj(ctx, organizationId, whole).then((company) =>
+          company ? findCompany(ctx, membership, company._id) : null,
+        )
+      : null;
     if (exact && !found.some((company) => company._id === exact.company._id))
       found.unshift(exact.company);
     // The CNPJ matches first, as for a manager.
@@ -237,8 +238,8 @@ export async function searchReachableCompanies(
     return {
       companies: ordered.slice(0, companySearchLimit),
       more: ordered.length > companySearchLimit,
-      // A whole CNPJ found by the index needs no scan; one not found was looked up whole too.
-      partial: reached.truncated && cnpj?.length !== 14,
+      // A whole valid CNPJ was looked up by the index, found or not: the scan missed nothing.
+      partial: reached.truncated && !whole,
     };
   }
   // One more than the answer, to tell a full answer from a cut one.

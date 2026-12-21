@@ -110,7 +110,8 @@ export function Combobox({
           if (open) close();
         }}
         onKeyDown={(event) => {
-          // The first key typed on the closed field starts a search, never edits the label.
+          // The first key typed on the closed field starts a search, never edits the label,
+          // wherever the caret was moved in it.
           if (
             !open &&
             !event.ctrlKey &&
@@ -118,8 +119,9 @@ export function Combobox({
             !event.altKey &&
             (event.key.length === 1 || event.key === "Backspace" || event.key === "Delete")
           ) {
-            setOpen(true);
-            setActive(0);
+            event.preventDefault();
+            onQueryChange(event.key.length === 1 ? event.key : "");
+            show(0);
             return;
           }
           if (event.key === "ArrowDown") {

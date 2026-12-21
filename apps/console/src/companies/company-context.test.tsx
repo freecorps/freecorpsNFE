@@ -205,7 +205,9 @@ it("não escolhe a resposta de um texto anterior enquanto a do texto atual carre
   // As opções antigas ficam à vista, marcadas como ocupadas, e não se escolhem.
   expect(list.getAttribute("aria-busy")).toBe("true");
   expect(within(list).getByRole("option").textContent).toContain("Ótica Sul");
-  expect(screen.getByRole("status").textContent).toBe("Buscando empresas…");
+  // A espera aparece na tela; a região viva só anuncia a resposta final.
+  expect(screen.getByText("Buscando empresas…")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("");
   fireEvent.keyDown(field, { key: "Enter" });
   fireEvent.click(within(list).getByRole("option"));
   expect(onSelect).not.toHaveBeenCalled();
@@ -215,6 +217,35 @@ it("não escolhe a resposta de um texto anterior enquanto a do texto atual carre
   expect(list.getAttribute("aria-busy")).toBeNull();
   fireEvent.keyDown(field, { key: "Enter" });
   expect(onSelect).toHaveBeenLastCalledWith("c");
+});
+
+it("a mesma busca repetida espera a resposta nova, sem escolher a que já foi mostrada", () => {
+  const c = { id: "c", name: "Ótica Sul", cnpj: "55666777000100" };
+  state.search = { otica: { companies: [c], more: false, partial: false } };
+  const onSelect = view(manager, "a");
+  const field = screen.getByRole("combobox", { name: "Empresa" });
+  fireEvent.change(field, { target: { value: "otica" } });
+  expect(screen.getByRole("status").textContent).toBe("1 empresa encontrada.");
+  fireEvent.change(field, { target: { value: "otic" } });
+  // Volta ao mesmo texto com a assinatura dele ainda pendente.
+  delete state.search.otica;
+  fireEvent.change(field, { target: { value: "otica" } });
+  const list = screen.getByRole("listbox", { name: "Empresas" });
+  expect(list.getAttribute("aria-busy")).toBe("true");
+  expect(within(list).getByRole("option").textContent).toContain("Ótica Sul");
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+it("a primeira tecla no campo fechado começa a busca onde quer que esteja o cursor", () => {
+  view(manager, "a");
+  const field = screen.getByRole("combobox", { name: "Empresa" }) as HTMLInputElement;
+  field.focus();
+  field.setSelectionRange(3, 3);
+  fireEvent.keyDown(field, { key: "o" });
+  expect(field.value).toBe("o");
+  expect(field.getAttribute("aria-expanded")).toBe("true");
+  expect(state.searched.at(-1)).toMatchObject({ text: "o" });
 });
 
 it("entrar pelo Tab e digitar começa uma busca, sem somar ao nome da empresa em uso", async () => {
@@ -247,6 +278,6 @@ it("busca que não cobriu todas as concessões não diz que a empresa não exist
     target: { value: "farol" },
   });
   expect(screen.getByRole("status").textContent).toBe(
-    "Nenhuma empresa encontrada. A busca não cobriu todas as empresas liberadas para você: digite o CNPJ inteiro ou use “Carregar mais empresas”.",
+    "Nenhuma empresa encontrada entre as consultadas. Digite o CNPJ inteiro ou apague a busca e percorra a lista.",
   );
 });

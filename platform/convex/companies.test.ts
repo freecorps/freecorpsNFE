@@ -1358,14 +1358,14 @@ it("busca de quem tem mais concessões que a varredura diz que não cobriu todas
     const farol = await ctx.db.insert("companies", {
       ...base,
       name: "Farol Azul",
-      cnpj: "44555666000177",
+      cnpj: "12345678000195",
     });
     await grant(farol);
     // Da organização, mas sem concessão para a pessoa.
     const fora = await ctx.db.insert("companies", {
       ...base,
       name: "Farol Sem Acesso",
-      cnpj: "44555666000258",
+      cnpj: "11111111000191",
     });
     return { farol, fora };
   });
@@ -1378,12 +1378,49 @@ it("busca de quem tem mais concessões que a varredura diz que não cobriu todas
   // Pelo nome, a varredura não chega à 201ª: a resposta diz que não cobriu todas.
   expect(await search("farol")).toEqual({ companies: [], more: false, partial: true });
   // O CNPJ inteiro vai ao índice e à conferência de acesso, além da varredura.
-  expect(await search("44.555.666/0001-77")).toEqual({
-    companies: [{ id: farol, name: "Farol Azul", cnpj: "44555666000177" }],
+  expect(await search("12.345.678/0001-95")).toEqual({
+    companies: [{ id: farol, name: "Farol Azul", cnpj: "12345678000195" }],
     more: false,
     partial: false,
   });
+  // Catorze caracteres que não formam um CNPJ válido não dispensam o aviso da varredura.
+  expect(await search("12345678000177")).toMatchObject({ companies: [], partial: true });
   // O CNPJ inteiro de uma empresa sem concessão não aparece.
-  expect(await search("44555666000258")).toEqual({ companies: [], more: false, partial: false });
-  expect((await search("44555666000258", owner.client)).companies.map((c) => c.id)).toEqual([fora]);
+  expect(await search("11111111000191")).toEqual({ companies: [], more: false, partial: false });
+  expect((await search("11111111000191", owner.client)).companies.map((c) => c.id)).toEqual([fora]);
+});
+
+it("o início de um CNPJ alfanumérico só com letras também busca pelo CNPJ", async () => {
+  const { t, owner, scope } = await fixture();
+  const operator = await member(t, scope.organizationId, "operator");
+  // Dígitos verificadores de propósito errados: a busca por prefixo não os confere, e o
+  // repositório público só aceita os CNPJs válidos da lista de sintéticos.
+  const zeta = await t.run(async (ctx) => {
+    const { _id, _creationTime, ...base } = (await ctx.db.get("companies", scope.companyId))!;
+    return ctx.db.insert("companies", { ...base, name: "Zeta Serviços", cnpj: "AB123456000199" });
+  });
+  const search = (text: string, client = owner.client) =>
+    client.query(api.companies.searchReachable, {
+      organizationId: scope.organizationId,
+      contextKey,
+      text,
+    });
+  expect((await search("ab")).companies.map((company) => company.id)).toEqual([zeta]);
+  // Sem concessão, o operador não a acha; com ela, acha pelas mesmas letras.
+  expect((await search("ab.12", operator.client)).companies).toEqual([]);
+  await owner.client.mutation(api.companies.setGrant, {
+    organizationId: scope.organizationId,
+    companyId: zeta,
+    membershipId: operator.membershipId,
+    allowed: true,
+    expectedMembershipVersion: 1,
+    expectedGrantVersion: 0,
+  });
+  expect((await search("ab.12", operator.client)).companies.map((company) => company.id)).toEqual([
+    zeta,
+  ]);
+  // O nome continua buscado junto.
+  expect((await search("zeta", operator.client)).companies.map((company) => company.id)).toEqual([
+    zeta,
+  ]);
 });

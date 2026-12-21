@@ -1,6 +1,7 @@
 import { useDeferredValue, useEffect, useState, type ReactNode } from "react";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { ConvexError } from "convex/values";
+import { useQuery as useLiveQuery } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { membershipRoleLabels } from "@freecorps/contracts/organizations";
@@ -349,29 +350,28 @@ function CompanySearch({
   const [text, setText] = useState("");
   const wanted = text.trim();
   const typed = useDeferredValue(wanted);
-  const found = useQuery(
+  // Straight from `convex/react`, outside the organization's query cache: each text typed is its
+  // own subscription, and keeping them idle would fill the cache the pages share.
+  const found = useLiveQuery(
     api.companies.searchReachable,
     typed ? { organizationId: org.id, contextKey, text: typed } : "skip",
   );
-  // Each answer is kept with the text that asked for it. The last one stays on screen while the
-  // next loads, so the list does not blink at each key, but it is only chosen when its text is
-  // the one in the field (`busy` otherwise).
-  const [last, setLast] = useState<{ org: string; text: string; answer: typeof found } | null>(
-    null,
-  );
-  if (found !== undefined && (last?.org !== org.id || last.text !== typed || last.answer !== found))
-    setLast({ org: org.id, text: typed, answer: found });
-  const answer = last?.org === org.id ? last : null;
-  const fresh = !!wanted && answer?.text === wanted ? answer.answer : undefined;
+  // Only the answer to the text in the field, as the server gave it now, is chosen. The last
+  // answer stays on screen while the next one loads, so the list does not blink at each key, but
+  // only for display (`busy`): an answer kept from an earlier search of the same text is not
+  // chosen until the subscription answers again.
+  const fresh = wanted && wanted === typed ? found : undefined;
+  const [last, setLast] = useState<{ org: string; answer: NonNullable<typeof found> } | null>(null);
+  if (found !== undefined && (last?.org !== org.id || last.answer !== found))
+    setLast({ org: org.id, answer: found });
+  const shown = fresh ?? (last?.org === org.id ? last.answer : undefined);
   const busy = !!wanted && !fresh;
   const listed = wanted
-    ? (answer?.answer?.companies ?? [])
+    ? (shown?.companies ?? [])
     : current && !companies.some((row) => row.id === current.id)
       ? [current, ...companies]
       : companies;
   const count = `${listed.length} ${plural(listed.length, "empresa encontrada", "empresas encontradas")}.`;
-  const partial =
-    "A busca não cobriu todas as empresas liberadas para você: digite o CNPJ inteiro ou use “Carregar mais empresas”.";
   const status = !wanted
     ? listComplete
       ? null
@@ -379,13 +379,16 @@ function CompanySearch({
     : !fresh
       ? "Buscando empresas…"
       : fresh.partial
-        ? `${listed.length ? count : "Nenhuma empresa encontrada."} ${partial}`
+        ? listed.length
+          ? `${count} A busca não leu todas as empresas liberadas para você: digite o CNPJ inteiro para achar outra.`
+          : "Nenhuma empresa encontrada entre as consultadas. Digite o CNPJ inteiro ou apague a busca e percorra a lista."
         : !listed.length
           ? "Nenhuma empresa encontrada com esse nome ou CNPJ."
           : fresh.more
             ? `Mostrando ${plural(listed.length, "a primeira", `as ${listed.length} primeiras`)}. Refine a busca para achar outra.`
             : null;
-  const announcement = status ?? (wanted ? count : undefined);
+  // Read out once the answer came, not at each key while it loads.
+  const announcement = busy ? "" : (status ?? (wanted ? count : undefined));
   return (
     <Combobox
       id={id}
