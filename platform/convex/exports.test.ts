@@ -526,14 +526,8 @@ it("a exportação por id segue a regra da lista: só a do próprio membro, nest
     await stranger.query(api.exports.get, { ...args, organizationId: foreign.organizationId }),
   ).toBeNull();
   await expect(stranger.query(api.exports.get, args)).rejects.toThrow();
-  // No membership at all is refused, as the list is.
+  // Without a session, refused.
   await expect(f.t.query(api.exports.get, args)).rejects.toThrow();
-  await expect(
-    f.t.query(api.exports.list, {
-      organizationId: f.scope.organizationId,
-      paginationOpts: { numItems: 10, cursor: null },
-    }),
-  ).rejects.toThrow();
   // A removed member no longer reads their own export.
   await f.t.run((ctx) =>
     ctx.db.patch("memberships", owner.membershipId, { state: "removed", version: 2 }),

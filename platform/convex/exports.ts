@@ -341,9 +341,9 @@ export const list = query({
   },
 });
 /**
- * One export of the list, by id, for the feedback of the request just made: a deduplicated
- * request answers an older export, which may be past the list's first page. Under the list's
- * rules: another member's, another organization's or one no longer allowed reads `null`.
+ * One export of the list, by id, for the feedback of the request just made, without
+ * subscribing to the whole list. Under the list's rules: another member's, another
+ * organization's or one no longer allowed reads `null`.
  */
 export const get = query({
   args: { organizationId: v.id("organizations"), exportId: v.id("documentExports") },

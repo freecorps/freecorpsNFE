@@ -30,7 +30,7 @@ import {
   operationsOverviewArgs,
   readTotalsArgs,
 } from "../lib/page-queries";
-import { useHourClock } from "../organizations/pending-items";
+import { useHourClock, useKept } from "../organizations/pending-items";
 import { Button } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
 import { Checkbox, FormField, Input, Select } from "../ui/form";
@@ -831,16 +831,27 @@ function Audit({
   // written in place, without remounting the form, so the focus stays on "Filtrar auditoria".
   const form = useRef<HTMLFormElement>(null);
   const { actor, action, from, until } = filters;
+  // What the fields were last given. Only a value that changed is written again: the default
+  // period moving with the clock (`useAudit`) moves the dates and keeps an actor or action being
+  // typed, and a date the person changed without filtering yet stays as typed.
+  const shown = useRef<Record<string, string> | null>(null);
   useEffect(() => {
     const fields = form.current?.elements;
-    const show = (name: string, value: string) => {
-      const field = fields?.namedItem(name);
-      if (field instanceof HTMLInputElement) field.value = value;
+    const previous = shown.current;
+    const next: Record<string, string> = {
+      actor,
+      action,
+      from: todayInBrasilia(from),
+      until: todayInBrasilia(until),
     };
-    show("actor", actor);
-    show("action", action);
-    show("from", todayInBrasilia(from));
-    show("until", todayInBrasilia(until));
+    const datesOnly = previous !== null && previous.actor === actor && previous.action === action;
+    for (const [name, value] of Object.entries(next)) {
+      const field = fields?.namedItem(name);
+      if (!(field instanceof HTMLInputElement) || previous?.[name] === value) continue;
+      if (datesOnly && field.value !== previous[name]) continue;
+      field.value = value;
+    }
+    shown.current = next;
   }, [actor, action, from, until]);
   return (
     <Card
@@ -980,7 +991,11 @@ function ReadTotals({
 }) {
   // The console's hour, so the closed hours to sum move when it turns, with the page open too.
   const args = readTotalsArgs({ org, contextKey }, filters, useHourClock().asOf);
-  const answer = useQuery(api.observability.readTotals, args);
+  // The turn of the hour asks again: the last answer of the same period stays meanwhile.
+  const answer = useKept(
+    useQuery(api.observability.readTotals, args),
+    `${org.id}:${contextKey}:${filters.from}:${filters.until}`,
+  );
   // A period that starts in the current hour has no closed hour to sum yet.
   const thisHourOnly = filters.from > args.until;
   const names = useNames(org, contextKey, {

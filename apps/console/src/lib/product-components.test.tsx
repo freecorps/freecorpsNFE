@@ -47,9 +47,11 @@ it("with several deadlines, turns at each one in order, past ones and the order 
   render(<NowHarness deadlines={deadlines} />);
   expect(screen.getByRole("status").textContent).toBe("0");
   await advance(5_100);
-  expect(Number(screen.getByRole("status").textContent)).toBeGreaterThan(5_000);
+  const first = screen.getByRole("status").textContent;
+  expect(Number(first)).toBeGreaterThan(5_000);
+  // Nothing between the two deadlines turns the clock.
   await advance(10_000);
-  expect(Number(screen.getByRole("status").textContent)).toBeLessThan(20_000);
+  expect(screen.getByRole("status").textContent).toBe(first);
   await advance(5_000);
   expect(Number(screen.getByRole("status").textContent)).toBeGreaterThan(20_000);
 });

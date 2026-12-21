@@ -225,8 +225,8 @@ it("lote de NFS-e: pede a competência escolhida e propõe o mês anterior em Br
   );
 });
 
-it("o retorno do pedido segue a exportação pelo id, também a deduplicada fora da primeira página", async () => {
-  // The list's first page does not have it: the request answered an older export.
+it("o retorno do pedido lê só a exportação pedida, pelo id", async () => {
+  // The list does not answer it: the feedback reads the export asked for, not the list.
   state.results = [job({ id: "exp-new" })];
   state.mutate.mockResolvedValue(job({ id: "exp-old", selection: { kind: "nfse-competence" } }));
   // Each answer of `exports.get` on its own request: the mock is not a live subscription.
@@ -253,7 +253,9 @@ it("o retorno do pedido segue a exportação pelo id, também a deduplicada fora
   await request(job({ id: "exp-old", state: "succeeded", parts: 1 }));
   expect(screen.getByRole("status").textContent).toContain("pronta para baixar");
   expect(screen.getByRole("link", { name: "Baixar em Exportações" })).toBeTruthy();
-  // No longer readable (access lost): the feedback says nothing rather than "na fila" forever.
+  // No longer readable (access lost): it says so, rather than "na fila" forever.
   await request(null);
-  expect(screen.queryByRole("status")).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe(
+    "Exportação de setembro de 2026: não está mais disponível.",
+  );
 });
