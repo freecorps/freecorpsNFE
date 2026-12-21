@@ -35,8 +35,9 @@ teste preserva o comportamento. Uma segunda opinião termina no parecer.
   próprias etapas e quantidade de agentes. O conselho recomenda e o dev
   decide. A arena compara candidatos. Preserve as invocações explícitas.
 - `manager`, `full-stop` e `full-send` governam a entrega quando aplicáveis,
-  com a revisão definida pela régua do full-stop, sem perguntar o modo ao
-  dev. Não os inicie por escolher equipe ou crítico. Aproveite revisões já
+  sem perguntar o modo ao dev: `manager` revisa pela
+  [régua de revisão](#régua-de-revisão), e `full-stop` e `full-send` deixam
+  a revisão ao bot da PR. Não os inicie por escolher equipe ou crítico. Aproveite revisões já
   previstas para o mesmo objeto. Em `code-review`, preserve os dois eixos
   e a opção de revisão direta. Um pedido de análise não dispara edições.
 
@@ -65,7 +66,7 @@ teste preserva o comportamento. Uma segunda opinião termina no parecer.
    rejeições relevantes e teste premissas incertas. Faça no máximo uma
    réplica ao plano se restar um bloqueio técnico. Leve ao dev decisões
    de produto em aberto. Implemente apenas o escopo autorizado.
-5. Para o resultado aplique a [régua de revisão](../full-stop/SKILL.md#régua-de-revisão),
+5. Para o resultado aplique a [régua de revisão](#régua-de-revisão),
    inclusive dispensas, limites de rodadas e lentes de domínio, sem iniciar
    o fluxo de PR. Use um revisor novo com requisitos, diff completo e
    critérios, sem a justificativa do autor. Se houver dispensa, confira
@@ -76,3 +77,19 @@ de provedor ou modelo por conta própria. Continue o trabalho independente
 permitido, marcando a revisão própria como tal. Se o dev condicionou uma
 ação à revisão externa, aguarde essa revisão antes da ação. Entregue uma
 síntese das decisões, divergências relevantes, testes e lacunas.
+
+## Régua de revisão
+
+Conte as linhas alteradas sem os gerados e o `bun.lock`.
+
+| O diff | Revisão |
+| --- | --- |
+| Só documentação, ou até cerca de 50 linhas sem código fiscal, de acesso, `platform/convex/`, Worker ou tela | Sua leitura do diff inteiro; os bots da PR completam |
+| Caso comum | [sol-loop](../sol-loop/SKILL.md), até 3 rodadas |
+| Fiscal, acesso, idempotência, concorrência, Convex ou Worker de produção | [sol-loop](../sol-loop/SKILL.md), até 5 rodadas |
+
+Ponha no brief do revisor a lente do domínio tocado:
+[fiscal-review](../fiscal-review/SKILL.md) para XML, valores, chaves,
+emissão, captura, eventos ou guarda; `platform/convex/_generated/ai/guidelines.md`
+e `convex-reviewer` para `platform/convex/`. Correção vinda da revisão passa
+de novo pela prova.

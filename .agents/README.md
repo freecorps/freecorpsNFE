@@ -138,7 +138,8 @@ concentra essas opções. Os atalhos existentes de conselho e arena continuam
 disponíveis por invocação explícita.
 
 Com `/full-send #123` ou `/full-stop #123`, o agente lê a issue e segue sem
-perguntar o modo: a [régua do full-stop](skills/full-stop/SKILL.md#régua-de-revisão)
+perguntar o modo e sem chamar revisor: a revisão é a do bot de review da PR.
+No `manager` e no `orchestrate`, a [régua](skills/orchestrate/SKILL.md#régua-de-revisão)
 decide entre a leitura própria e o [sol-loop](skills/sol-loop/SKILL.md). O
 [conselho](skills/council/SKILL.md) fica para quando o dev o chama.
 

@@ -400,7 +400,7 @@ cópia integral.
 
 | Skill | Origem | Adaptação |
 | --- | --- | --- |
-| `full-stop` | Redefinida | Mantém o enquadramento por issue, `ready-for-human`, `to-tickets` e as paradas de produção fiscal. A revisão passa ao `sol-loop` pela régua de tamanho e risco. Ganha o WIP quando o dev contesta e o caminho da issue `bug`, do teste que falha à conferência depois da publicação. |
+| `full-stop` | Redefinida | Mantém o enquadramento por issue, `ready-for-human`, `to-tickets` e as paradas de produção fiscal. Não chama revisor: a revisão é a do bot de review da PR (a régua de tamanho e risco, que levava ao `sol-loop`, ficou no `orchestrate`). Ganha o WIP quando o dev contesta e o caminho da issue `bug`, do teste que falha à conferência depois da publicação. |
 | `full-send` | Redefinida | Perde a pergunta sobre o modo de revisão (par, equipe, crítico, conselho). Mantém o gate de produção fiscal, o deploy por merge, a conferência do SHA servido e o `worktree:finish`. |
 | `council` | Redefinida | Três modelos de provedores diferentes, com nota por rodada e tabela na PR. Também dá parecer sobre decisão cara de reverter. Sai o formato de cadeiras por lente. |
 | `file-pr` | Redefinida | Título em pt-BR sem prefixo, `Closes #<n>`, varredura de texto público e atribuição do modelo. Créditos em [file-pr/CREDITS.md](file-pr/CREDITS.md). |

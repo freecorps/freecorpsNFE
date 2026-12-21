@@ -23,9 +23,8 @@ e não dispara `Deploy production` à mão.
 
 ## Passos
 
-1. **Entregue a PR:** faça os passos 1 a 5 do [full-stop](../full-stop/SKILL.md),
-   com a revisão que a régua dele define. Não pergunte que tipo de revisão o
-   dev quer: a régua decide.
+1. **Entregue a PR:** faça os passos 1 a 4 do [full-stop](../full-stop/SKILL.md).
+   A revisão é a do bot da PR, como lá.
 2. **Confira o gate**, abaixo, no último commit.
 3. **Mergeie:** `gh pr merge <n> --squash`, nunca `--admin`. Depois de
    timeout ou resposta ambígua, leia `gh pr view <n> --json state,mergeCommit`

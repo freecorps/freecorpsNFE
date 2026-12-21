@@ -1,6 +1,6 @@
 ---
 name: sol-loop
-description: "Revisar uma mudança com um segundo modelo, em rodadas, até os dois concordarem. Use quando o dev disser 'sol loop' ou quando a régua do full-stop pedir revisão."
+description: "Revisar uma mudança com um segundo modelo, em rodadas, até os dois concordarem. Use quando o dev disser 'sol loop' ou quando a régua de revisão do orchestrate pedir."
 ---
 
 # Sol loop
@@ -87,7 +87,7 @@ ou `ainda aberto: <motivo>`.
 - **Travado ou sem rodadas:** resuma os dois lados em 2 ou 3 linhas cada e
   deixe o dev decidir. Esgotar as rodadas não é aprovação.
 
-Não faça push durante o loop. Chamado pelo `full-stop`, o push segue o fluxo
+Não faça push durante o loop. Chamado pelo `manager`, o push segue o fluxo
 dele; fora disso, só com pedido. Ao atualizar uma PR, acrescente ao corpo,
 antes da linha de atribuição:
 

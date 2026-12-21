@@ -1,6 +1,6 @@
 ---
 name: full-stop
-description: "Levar uma mudança até uma PR provada, revisada e pronta para merge, e parar antes do merge. Use quando o dev disser 'full stop' (mesmo como um 'Full stop.' de ênfase), em briefs de subagente que pedem PR pronta, ou quando o dev quer mergear ele mesmo."
+description: "Levar uma mudança até uma PR provada e pronta para merge, e parar antes do merge. Use quando o dev disser 'full stop' (mesmo como um 'Full stop.' de ênfase), em briefs de subagente que pedem PR pronta, ou quando o dev quer mergear ele mesmo."
 ---
 
 # Full stop
@@ -43,7 +43,7 @@ pessoa faz (decisão que ADRs e contratos não resolvem, conta externa, teste
 manual), não implemente. Publique na issue um comentário com as perguntas,
 cada uma com a sua recomendação, e o material de apoio (tabelas, evidência,
 links para o código), via [leaving-pr-comments](../leaving-pr-comments/SKILL.md).
-Aplique `ready-for-human` se faltar e termine com o relatório do passo 6.
+Aplique `ready-for-human` se faltar e termine com o relatório do passo 5.
 
 ### Issue de bug
 
@@ -56,7 +56,7 @@ Com a label `bug`, a PR parte do defeito reproduzido:
    [diagnosing-bugs](../diagnosing-bugs/SKILL.md).
 2. Não reproduziu com os passos da issue: não corrija às cegas. Comente na
    issue o que tentou (comando, ambiente, resultado), aplique
-   `needs-more-info` e termine com o relatório do passo 6.
+   `needs-more-info` e termine com o relatório do passo 5.
 3. A PR leva o teste, a correção e o bloco de
    [test-and-verify](../test-and-verify/SKILL.md) com a execução vermelha e a
    verde, e responde à seção "Correção repetida" do modelo de PR.
@@ -91,25 +91,7 @@ repro antes e depois, checks do repositório e, para o que o usuário vê,
 temporários que não passam na régua de [testes.md](../../../docs/desenvolvimento/testes.md).
 O bloco de verificação entra no corpo da PR e no relatório.
 
-## 4. Revise
-
-### Régua de revisão
-
-Conte as linhas alteradas sem os gerados e o `bun.lock`.
-
-| O diff | Revisão |
-| --- | --- |
-| Só documentação, ou até cerca de 50 linhas sem código fiscal, de acesso, `platform/convex/`, Worker ou tela | Sua leitura do diff inteiro; os bots da PR completam |
-| Caso comum | [sol-loop](../sol-loop/SKILL.md), até 3 rodadas |
-| Fiscal, acesso, idempotência, concorrência, Convex ou Worker de produção | [sol-loop](../sol-loop/SKILL.md), até 5 rodadas |
-
-Ponha no brief do revisor a lente do domínio tocado:
-[fiscal-review](../fiscal-review/SKILL.md) para XML, valores, chaves,
-emissão, captura, eventos ou guarda; `platform/convex/_generated/ai/guidelines.md`
-e `convex-reviewer` para `platform/convex/`. Correção vinda da revisão passa
-de novo pelo passo 3.
-
-## 5. Abra a PR e acompanhe
+## 4. Abra a PR e acompanhe
 
 Commit em pt-BR por arquivo (`git commit -F`), rebase sobre a `origin/main` e
 PR pronta (não draft) com [file-pr](../file-pr/SKILL.md). A PR que resolve a
@@ -118,10 +100,12 @@ parcial traz `Relacionado a #<n>` e abre a issue de continuação no formato de
 [to-tickets](../to-tickets/SKILL.md).
 
 Acompanhe com [babysit-pr](../babysit-pr/SKILL.md) (`watch_pull_request` no
-T3). Prove cada correção antes do push. **Subagente delegado** não registra
+T3). A revisão é a do bot de review da PR: não chame revisor nem
+[sol-loop](../sol-loop/SKILL.md), salvo pedido do dev. Prove cada correção
+antes do push. **Subagente delegado** não registra
 watch: termina depois do push e de responder ao que já chegou.
 
-## 6. Pare no gate
+## 5. Pare no gate
 
 Confira no GitHub ao vivo: PR aberta, atualizada com a `main` e mergeável,
 sem draft nem `WIP:`, auto-merge desligado, checks obrigatórios (`Validate`)
@@ -131,7 +115,7 @@ watch e relate, em pt-BR:
 - link e título da PR, SHA do head, estado (pronta, esperando pessoa ou
   bloqueada);
 - o bloco de verificação, com o que ficou sem prova;
-- a revisão: rodadas, achados aplicados e recusados com motivo;
+- os achados dos bots e de pessoas, aplicados e recusados com motivo;
 - se toca caminho de `.github/CODEOWNERS`;
 - confirmação de que a PR está aberta, não mergeada, e se está em draft.
 
@@ -147,7 +131,7 @@ mudança, questiona o diff), antes de investigar ou editar:
 2. Confirme que o auto-merge está desligado. Se já foi mergeada ou fechada,
    pare e relate.
 3. Itere em draft. Resolvido e enviado, tire o `WIP:`, marque pronta
-   (`gh pr ready`) para CI e bots rodarem e volte ao passo 6.
+   (`gh pr ready`) para CI e bots rodarem e volte ao passo 5.
 
 ## Pare e pergunte
 
