@@ -7,6 +7,8 @@ function github(status: number | "down" | "slow") {
   const calls: { url: string; init: RequestInit }[] = [];
   const request = (async (url: string, init: RequestInit) => {
     calls.push({ url, init });
+    // Como o workerd sem a flag fetch_redirect_error: a produção recusava todo disparo assim.
+    if (init.redirect === "error") throw new TypeError("Invalid redirect value.");
     if (status === "down") throw new TypeError("network");
     if (status === "slow") throw new DOMException("timed out", "TimeoutError");
     return new Response(status === 204 ? null : '{"message":"Bad credentials"}', { status });

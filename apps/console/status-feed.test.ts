@@ -38,6 +38,8 @@ function github({
   const calls: { url: URL; headers: Headers }[] = [];
   const backend: URL[] = [];
   const request = (async (input: string, init: RequestInit) => {
+    // Como o workerd sem a flag fetch_redirect_error: a produção recusava toda leitura assim.
+    if (init.redirect === "error") throw new TypeError("Invalid redirect value.");
     const url = new URL(input);
     if (url.host === "backend.example.invalid") {
       backend.push(url);
