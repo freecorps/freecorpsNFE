@@ -230,6 +230,52 @@ export const holdsDocument = internalMutation({
     return doc?.publishedVersionId !== undefined;
   },
 });
+/**
+ * Whether the company holds the document of an event's key, and, for an envelope of a CT-e
+ * capture (#542), whether a document of the same round is still being imported: the issuer's
+ * cancellation may run before the CT-e it cancels, admitted together.
+ */
+export const eventDocument = internalMutation({
+  args: { ...claimFields, fiscalKey: v.string() },
+  returns: v.union(v.literal("held"), v.literal("pending"), v.literal("absent")),
+  handler: async (ctx, args) => {
+    const op = await activeClaim(ctx, args);
+    if (!op || !(await executionAllowed(ctx, op))) return "absent" as const;
+    const doc = await ctx.db
+      .query("fiscalDocuments")
+      .withIndex("by_organizationId_companyId_environment_model_fiscalKey", (q) =>
+        q
+          .eq("organizationId", op.organizationId)
+          .eq("companyId", op.companyId)
+          .eq("environment", op.environment)
+          .eq("model", documentModelOfKey(args.fiscalKey))
+          .eq("fiscalKey", args.fiscalKey),
+      )
+      .unique();
+    if (doc?.publishedVersionId !== undefined) return "held" as const;
+    const { artifactId } = JSON.parse(op.request) as { artifactId: Id<"documentArtifacts"> };
+    const envelope = await ctx.db
+      .query("captureEnvelopes")
+      .withIndex("by_artifactId", (q) => q.eq("artifactId", artifactId))
+      .first();
+    if (!envelope) return "absent" as const;
+    // A round has at most 50 envelopes (the distribution's limit).
+    const entries = await ctx.db
+      .query("captureBatchEntries")
+      .withIndex("by_batchId_position", (q) => q.eq("batchId", envelope.batchId))
+      .take(64);
+    for (const entry of entries) {
+      const sibling = await ctx.db.get("captureEnvelopes", entry.envelopeId);
+      // Events wait on documents, never on each other.
+      if (!sibling?.operationId || sibling.eventType !== undefined || sibling._id === envelope._id)
+        continue;
+      const other = await ctx.db.get("operations", sibling.operationId);
+      if (other && other.state !== "succeeded" && other.state !== "failed")
+        return "pending" as const;
+    }
+    return "absent" as const;
+  },
+});
 export const items = internalMutation({
   args: {
     ...claimFields,

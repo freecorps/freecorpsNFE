@@ -120,7 +120,10 @@ export const captureTables = {
      */
     eventType: v.optional(v.string()),
     operationId: v.optional(v.id("operations")),
-  }).index("by_streamId_nsu", ["streamId", "nsu"]),
+  })
+    .index("by_streamId_nsu", ["streamId", "nsu"])
+    // The envelope of a captured original: a CT-e event finds its round by it (#542).
+    .index("by_artifactId", ["artifactId"]),
   captureBatchEntries: defineTable({
     ...archiveOriginFields,
     batchId: v.id("captureBatches"),

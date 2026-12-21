@@ -26,6 +26,7 @@ import {
   captureAccess,
   captureAudit,
   captureView,
+  captureServiceOpen,
   scopedStream,
   streamSituation,
   rejectedProbeReachedEnd,
@@ -191,6 +192,8 @@ export async function controlCapture(
   // People see the company's stream, but control only one the console activated or received.
   if (keyHash === undefined) await requireConsoleRecord(ctx, stream);
   if (stream.version !== expectedVersion) return deny("OPERATION_CONFLICT");
+  // A CT-e stream outside the Sandbox (one restored, say) only pauses: nothing starts it (#542).
+  if (action !== "pause" && !captureServiceOpen(stream)) return deny("ENVIRONMENT_DENIED");
   const op = stream.operationId ? await ctx.db.get("operations", stream.operationId) : null;
   if (action === "pause") {
     if (op && !["succeeded", "failed", "paused"].includes(op.state))
@@ -722,6 +725,8 @@ export const acceptGap = mutation({
     await captureAccess(ctx, args, true);
     const stream = await scopedStream(ctx, args, service);
     if (!stream) return deny("NOT_FOUND");
+    // Accepting a loss restarts the stream: never a CT-e one outside the Sandbox (#542).
+    if (!captureServiceOpen(stream)) return deny("ENVIRONMENT_DENIED");
     if (stream.version !== expectedVersion) {
       const last = await ctx.db
         .query("captureAudit")

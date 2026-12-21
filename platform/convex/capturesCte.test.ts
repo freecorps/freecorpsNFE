@@ -315,22 +315,25 @@ async function runImport(f: CteFixture, operationId: Id<"operations">) {
 const envelopeOps = async (f: CteFixture) =>
   (await f.t.run((ctx) => ctx.db.query("captureEnvelopes").take(20))).map((e) => e.operationId!);
 
-it("a cancellation processed before its CT-e waits for it, and alone ends refused", async () => {
+it("a cancellation processed before its CT-e waits for it, however late, and alone ends refused", async () => {
   const f = await cteFixture();
   const view = await f.cte("activate");
   await answer(f, view.id, round());
   await runStream(f);
   const [cteOp, , eventOp] = await envelopeOps(f);
-  // The event first: no attempt spent, no failure, just a later time.
-  const waiting = await runImport(f, eventOp!);
-  expect(waiting).toMatchObject({ code: "DOCUMENT_PENDING" });
-  expect(waiting.state).not.toBe("succeeded");
+  // The queue ran late: the event runs first, long after the round was admitted.
+  vi.setSystemTime(Date.now() + 60 * 60_000);
+  for (let n = 0; n < 3; n++) {
+    const waiting = await runImport(f, eventOp!);
+    expect(waiting).toMatchObject({ code: "DOCUMENT_PENDING", attempts: 0 });
+    expect(waiting.state).not.toBe("succeeded");
+  }
   expect(resultCode(await runImport(f, cteOp!))).toBe("IMPORTED");
   expect(resultCode(await runImport(f, eventOp!))).toBe("IMPORTED");
   const failures = await f.t.run((ctx) => ctx.db.query("operationalFailures").take(10));
   expect(failures.filter((row) => row.code === "DOCUMENT_PENDING")).toEqual([]);
 
-  // An event whose CT-e never comes is judged by the party check once the wait ends.
+  // An event whose round brings no CT-e is judged by the party check right away.
   const g = await cteFixture();
   const alone = await g.cte("activate");
   await answer(
@@ -342,9 +345,7 @@ it("a cancellation processed before its CT-e waits for it, and alone ends refuse
   );
   await runStream(g);
   const [only] = await envelopeOps(g);
-  let op = await runImport(g, only!);
-  for (let n = 0; n < 20 && op.state !== "succeeded"; n++) op = await runImport(g, only!);
-  expect(resultCode(op)).toBe("COMPANY_MISMATCH");
+  expect(resultCode(await runImport(g, only!))).toBe("COMPANY_MISMATCH");
 });
 
 it("refuses an NF-e carried inside a CT-e answer and keeps its original", async () => {
@@ -393,4 +394,42 @@ it("never transfers a CT-e stream between organizations", async () => {
     state: "active",
     version: view.version,
   });
+});
+
+it("a production CT-e stream only pauses: no resume, sync nor accepted loss starts it", async () => {
+  const f = await siteFixture();
+  const view = await f.command("production", "activate");
+  await f.t.run((ctx) =>
+    ctx.db.patch("captureStreams", view.id, { service: "cte-distribution", state: "paused" }),
+  );
+  const before = (await f.t.run((ctx) => ctx.db.get("captureStreams", view.id)))!;
+  const operations = await f.t.run((ctx) => ctx.db.query("operations").take(20));
+  const dispatch = (action: "sync" | "resume" | "pause") =>
+    f.t.mutation(internal.captureRest.dispatch, {
+      keyHash: f.keyHash,
+      environment: "production",
+      companyId: f.scope.companyId,
+      service: "cte-distribution",
+      action,
+      expectedVersion: before.version,
+    });
+  for (const action of ["resume", "sync"] as const)
+    await expect(dispatch(action)).rejects.toThrow(/ENVIRONMENT_DENIED/);
+  const owner = await human(f.t, f.scope.organizationId, "owner");
+  await expect(
+    owner.client.mutation(api.captures.acceptGap, {
+      organizationId: f.scope.organizationId,
+      companyId: f.scope.companyId,
+      environment: "production",
+      service: "cte-distribution",
+      expectedVersion: before.version,
+      from: nsu(1),
+      to: nsu(2),
+      reason: "Perda sintética conferida para o teste da captura de CT-e.",
+    }),
+  ).rejects.toThrow(/ENVIRONMENT_DENIED/);
+  expect(await f.t.run((ctx) => ctx.db.get("captureStreams", view.id))).toEqual(before);
+  expect(await f.t.run((ctx) => ctx.db.query("operations").take(20))).toEqual(operations);
+  // The way out stays open.
+  expect(JSON.parse(await dispatch("pause"))).toMatchObject({ state: "paused" });
 });
