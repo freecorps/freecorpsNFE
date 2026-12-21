@@ -111,7 +111,7 @@ não os 990 do leiaute.
 Corrigido depois desta medição, na #940: o dono é lido uma vez por versão, e a nota
 de 990 itens termina verificada e sem a cópia, com 3,4 MiB lidos no Convex local. As
 versões que ficaram presas antes disso são reparadas pelo
-[procedimento](../../../operacao/compactacao-documentos.md#encontrar-e-reparar).
+[procedimento](../../../operacao/camada-fria.md#encontrar-e-reparar).
 
 ## O que a medição não cobre
 

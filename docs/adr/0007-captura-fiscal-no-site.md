@@ -179,15 +179,10 @@ correspondente:
 
 ## Fases
 
-1. Esta ADR e a evidência de 22/10.
-2. Ambiente por pedido no backend, com testes de isolamento entre `sandbox`
-   e `production` em cada entrada (console, API, SDK, workers e webhooks).
-3. Liberação por empresa: tabela, função interna, workflows de ligar e de
-   emergência, corte geral e intervalo mínimo.
-4. Transporte real e agendamento no site, com o tratamento do 656 e alertas.
-5. Seletor no console e atualização de CAPTURE.md, AGENTS.md, ISSUANCE.md e
-   dos runbooks.
-6. Primeira empresa liberada, com evidência em produção no site.
+Seis fases, todas cumpridas no [aceite](#aceite-de-26102026): ADR,
+ambiente por pedido com testes de isolamento em cada entrada, liberação por
+empresa, transporte real e agenda no site, seletor no console e primeira
+empresa liberada com evidência em produção.
 
 ## Consequências
 
@@ -208,67 +203,12 @@ correspondente:
 
 ## Nota de 23/10/2026: a `main` sem proteção e o `CODEOWNERS` sem efeito
 
-Registrada pelo mantenedor na #424. Não muda a decisão; expõe uma
-divergência entre ela e o repositório.
-
-As Consequências exigem environments limitados à branch padrão protegida,
-revisão obrigatória na `main` e `CODEOWNERS` em `.github/workflows`. A
-organização `freecorps` está no plano **Free** do GitHub, e o repositório é
-privado. Em 23/10/2026, `gh api repos/freecorps/freecorpsNFE/branches/main/protection`
-e `gh api repos/freecorps/freecorpsNFE/rulesets` responderam 403, "Upgrade to
-GitHub Pro or make this repository public to enable this feature". Sem
-proteção de branch nem ruleset:
-
-- o `CODEOWNERS` só pede a revisão dos donos; não impede o merge sem ela;
-- nenhum check do CI é obrigatório: uma PR mescla com o CI vermelho;
-- o push na `main` publica o site (`deploy.yml`), inclusive os arquivos que
-  abrem o transporte fiscal.
-
-Os revisores obrigatórios dos environments também faltam, como a emenda de
-22/10/2026 já registra. Por isso a parada geral da #424 religa por workflow
-sem aprovação, como o desbloqueio; a ADR 0004, §8 pediria a aprovação de
-outra pessoa.
-
-O que já existe. O `CODEOWNERS` cobre os arquivos que abrem o transporte do
-site (`lib/siteCapture.ts`, `lib/fiscalCaptureRelease.ts`,
-`lib/environmentAccess.ts`, `captureProcessing.ts`, `captureWorker.ts`,
-`captures.ts`, `captureRelease.ts`, `certificateUse.ts`, os workflows e
-`deploy/issuance-gate.json`). `scripts/deploy/capture-release.test.ts` falha se um
-deles sair da lista ou se um caminho da lista deixar de existir. Isso mantém
-a lista correta, mas não obriga ninguém a revisar.
-
-Compensação proposta, para decisão dos sócios:
-
-1. **Assinar o GitHub Team** para a organização, com dois membros, e ligar
-   na `main` a proteção com revisão obrigatória de code owner e os checks do
-   CI. É o que faz valer a revisão que esta ADR e a ADR 0004 pedem para o
-   código. Os revisores obrigatórios de environment em repositório privado,
-   pela documentação do GitHub, ficam no Enterprise; com o Team, a aprovação
-   no run continua indisponível, e a emenda de 22/10/2026 continua valendo.
-   Verificação: a chamada de proteção acima passa a responder 200, com
-   `required_pull_request_reviews.require_code_owner_reviews: true`.
-2. **Enquanto isso, um gate na publicação.** Antes de `deploy-platform.mjs`
-   publicar, um passo lista os commits entre o SHA publicado (`/health.sha`)
-   e o novo, e, para cada commit que toque um caminho do `CODEOWNERS`, exige
-   pela API do GitHub uma PR mesclada com revisão `APPROVED` de um code owner
-   que não seja o autor. Sem isso, nada é publicado e o run falha com o
-   commit e o caminho. Verificação: o log do `deploy.yml` nomeia PR e
-   aprovador de cada commit protegido; testes com dados sintéticos da API. O
-   limite é conhecido: o gate roda na versão do workflow que chegou à
-   `main`, então um commit sem revisão que altere o próprio gate o desliga.
-   Ele reduz o risco, não o elimina; por isso a opção 1 vem primeiro.
-
-Nenhuma das duas foi implementada nesta nota.
-
-> Nota de 03/11/2026: o código passou ao repositório público, e as chamadas
-> acima respondem 200. A `main` tem um ruleset, sem bypass, que exige PR, os
-> checks `Validate` e `Public scan` e conversas resolvidas, e recusa
-> force-push e exclusão. Ele exige 0 aprovações, então o `CODEOWNERS` ainda
-> não impede o merge sem revisão. `nfse-production-gate` e
-> `nfse-production-release` têm revisores obrigatórios com _Prevent
-> self-review_; os environments da captura não têm, e todos aceitam só a
-> `main`. O estado conferido está em
-> [emissao-nfse.md](../operacao/emissao-nfse.md#proteções-do-github).
+Registrada na #424: no plano Free com repositório privado, a `main` não
+tinha proteção nem ruleset, o `CODEOWNERS` não impedia merge sem revisão e
+os environments não tinham revisores obrigatórios, por isso a parada geral
+religa sem aprovação; a nota propôs assinar o GitHub Team ou um gate na
+publicação. Desde 03/11/2026 o repositório é público e a `main` tem ruleset
+([estado conferido](../operacao/emissao-nfse.md#proteções-do-github)).
 
 ## Adendo de 23/10/2026: lacunas, recuperação em lote e perda aceita
 
@@ -307,67 +247,56 @@ O restante do §4 continua: 656 em atenção sem nova tentativa, fim da fila
 com o intervalo da empresa, agendamento por stream sem cron. Detalhes em
 [CAPTURE.md](../plataforma/CAPTURE.md#lacunas-e-histórico-limitado-419).
 
-### Situação em 26/10/2026
-
-> Dois pontos da Divergência 2 acima mudaram pela
-> [ADR 0008](0008-perda-fiscal-em-captura-de-integracao.md), aceita em
-> 26/10/2026. "Só Proprietário ou Administrador" passou a ser só o
-> Proprietário, com motivo obrigatório gravado no `history_limited`, em toda
-> captura. E a ação vale também na captura ativada por uma integração, ainda
-> só no console: a captura continua da integração, e ela recebe o evento
-> `connection.history_limited`. A ação continua fora da API, pelo mesmo
-> motivo. O adendo acima registra a decisão de 23/10/2026 e não foi
-> reescrito.
+_Em 26/10/2026, a [ADR 0008](0008-perda-fiscal-em-captura-de-integracao.md)
+mudou dois pontos da Divergência 2: só o Proprietário aceita, com motivo
+obrigatório gravado no `history_limited`, em toda captura; e a ação vale
+também na captura de integração, ainda só no console, com o evento
+`connection.history_limited` para a integração. A ação continua fora da API._
 
 ## Aceite de 26/10/2026
 
 Registrado pelo dono do projeto na #430. A decisão acima
 não muda; esta seção diz em que estado ela foi aceita.
 
-**As seis fases estão cumpridas.** A fase 6 tem
-recibo lido do deployment:
-liberação pelo console, quatro consultas `138` do NSU 0 ao 2551, 184
-envelopes com hash, 69 documentos e a nota indicada pela empresa conferida
-pela chave. A tabela fase a fase, com os PRs, está nesse recibo. Desde
-23/10 o site consulta a mesma empresa sozinho, a cada 12 horas, sem 656.
+**As seis fases estão cumpridas.** A fase 6 tem recibo lido do deployment:
+liberação pelo console, captura do NSU 0 ao 2551, 69 documentos e a nota
+indicada pela empresa conferida pela chave.
 
 **Ressalvas aceitas com a decisão:**
 
 - **Governança.** As Consequências pedem a `main` protegida, revisão
-  obrigatória e `CODEOWNERS` com efeito, e a nota de 23/10/2026 mostra que o
-  plano atual do GitHub não oferece nada disso. A decisão foi aceita sem esse
-  requisito cumprido. A compensação escolhida em 26/10/2026 está em
-  [Decisões da #424](#decisões-da-424-em-26102026). A emenda de 22/10/2026
+  obrigatória e `CODEOWNERS` com efeito, e o plano do GitHub de então não
+  oferecia nada disso (nota de 23/10/2026). A emenda de 22/10/2026
   continua: os workflows de emergência e de desbloqueio rodam sem aprovação
   no run.
-- **Forma do seletor.** O §1 descreve um seletor "Sandbox" / "Fiscal". Até
-  02/11/2026, o console teve abas "Sandbox" / "Produção" por tela e um selo
-  que seguia a página (#451). Desde então, tem o seletor único do §1, na
-  lateral, com o nome "Produção" no lugar de "Fiscal", escolhido pelo dono do
-  projeto ([frontend.md](../desenvolvimento/frontend.md#shell-paleta-e-menu)). O comportamento pedido, ver e operar um
-  ambiente por vez sem mudar o ambiente de nenhum registro, é o mesmo.
+- **Forma do seletor.** Desde 02/11/2026 o console tem o seletor único do
+  §1, na lateral, com o nome "Produção" no lugar de "Fiscal", escolhido pelo
+  dono do projeto
+  ([frontend.md](../desenvolvimento/frontend.md#shell-paleta-e-menu)); antes
+  teve abas por tela (#451). O comportamento pedido, ver e operar um ambiente
+  por vez sem mudar o ambiente de nenhum registro, é o mesmo.
 - **Caminhos sem prova real.** O 656, a recuperação de lacuna e o alerta por
   e-mail estão provados com transporte simulado, não em produção no site.
 
-O aceite da #50, que usa a captura no site para a nota de chave conhecida, é
-do mesmo dia e está na [matriz de aceite](../v1.0/ACCEPTANCE.md).
+**Processamento depois da retirada (#420, #499), divergência aberta.** O §2
+diz que, ao desligar, "sobra a leitura do que foi capturado". Em Produção do
+site, a #420 manteve depois da retirada o processamento automático dos
+envelopes já recebidos (`capture-processing` em
+`platform/convex/lib/environmentAccess.ts`), que sem ele ficariam escondidos
+para sempre atrás do checkpoint; e a #499 deixa owner, admin ou operator
+iniciar o reprocessamento de recusas técnicas dos originais já guardados,
+que viram documentos e podem gerar `document.event_received`. Nenhum dos dois
+consulta a fonte, abre o cofre ou vale para empresa nunca liberada. Manter
+isso, ou restringir o pedido a enquanto a liberação vale, é decisão do dono
+do projeto.
 
 ## Decisões da #424 em 26/10/2026
 
-Registradas pelo dono do projeto. Fecham as duas pendências
-de governança da nota de 23/10/2026.
+Registradas pelo dono do projeto.
 
-1. **Compensação: o gate na publicação (opção 2).** O `deploy.yml` não
-   publica um commit que toque um caminho do `CODEOWNERS` sem a aprovação de
-   outro dono (`scripts/lib/owner-review.mjs`). Vale a aprovação `APPROVED`
-   numa PR mesclada na `main`, no último commit dela, por um dono do caminho
-   que não seja o autor da PR nem do commit. Vale também o `workflow_dispatch`
-   do outro dono, que aprova o SHA inteiro e é a saída para um commit que
-   entrou sem PR aprovada. O GitHub Team (opção 1) não foi assinado. O limite
-   da opção 2 continua: um commit sem revisão que altere o próprio gate o
-   desliga na publicação seguinte, e ele não impede o merge, só a
-   publicação. Um workflow alterado também passa a valer no merge, sem
-   publicação.
+1. **Compensação: o gate na publicação.** O `deploy.yml` não publicaria um
+   commit que tocasse um caminho do `CODEOWNERS` sem a aprovação de outro
+   dono. Retirada em 03/11/2026 (abaixo).
 2. **Passo 8 do ensaio, dispensado.** O repositório tem só duas contas, as
    duas em `authorizedActors`. Não há ator real fora da lista para disparar
    os workflows. A recusa `ACTOR_NOT_AUTHORIZED` fica provada pelo teste de
@@ -377,62 +306,10 @@ de governança da nota de 23/10/2026.
 
 ## Nota de 26/10/2026: um dono só no gate da publicação
 
-Registrada por decisão do dono do projeto, no mesmo dia: a aprovação do
-`CODEOWNERS` depende só da dele, sem o outro sócio. Vale até ele decidir outra coisa. A decisão 1 acima continua, com
-esta mudança:
-
-- O `.github/CODEOWNERS` lista só o dono do projeto; o outro sócio deixa de
-  ser dono e aprovador do gate da publicação.
-- Os commits são feitos com a identidade Git do dono do projeto, inclusive os
-  dos agentes, e o gate exigia um dono que não fosse o autor. Com um dono só,
-  nenhuma publicação passaria. Por isso o `workflow_dispatch` do
-  `Deploy production` por um dono aprova o SHA inteiro, inclusive os commits
-  de que ele é autor: o dispatch explícito é o passo humano de aprovação,
-  e só vale quando quem dispara é quem disparou a tentativa, não quem repete
-  o run de outra pessoa.
-- A aprovação por dispatch quer dizer "um dispatch feito com as credenciais
-  do GitHub do dono do projeto", não que ele viu a mudança. Os agentes rodam
-  o `gh` com a conta dele, e um dispatch deles valeria como a aprovação dele;
-  por isso a skill `manager` proíbe que um agente dispare o
-  `Deploy production` ou aprove (`gh pr review --approve`) uma PR que toque
-  um caminho do `CODEOWNERS`: a aprovação do agente também valeria como a
-  dele. Essa confiança no uso da conta é o que resta da
-  revisão por outra pessoa.
-- Por PR ou por dispatch, só aprova quem é dono do caminho em cada versão do
-  `CODEOWNERS` que o protege, a publicada e a nova. Ninguém se aprova
-  pondo-se como dono no próprio commit, e o outro sócio deixa de aprovar já na
-  publicação que traz esta troca. Trocar o dono de um caminho numa
-  publicação só a bloqueia; a troca se faz em duas, somando antes o novo
-  dono. Com o `CODEOWNERS` da revisão publicada ilegível, o gate recusa.
-- Um push na `main` continua sem aprovar nada: um commit que toque um caminho
-  do `CODEOWNERS` fica na `main` sem ir para a produção até o dispatch do
-  dono. A PR aprovada por um dono que não seja o autor continua aceita; com
-  um dono só, ela não ocorre.
-
-A mudança tira a segunda pessoa da publicação. A revisão deixa de ser de
-outra pessoa e passa a ser o dispatch deliberado do dono, como ele decidiu.
-Não muda o gate da emissão NFS-e de produção (ADR 0004, §8), cujos
-`authorizedActors` e environment continuam pedindo outra pessoa, nem a
-custódia do backup externo.
-
-Limites conhecidos, anteriores a esta nota e não alterados por ela: com a
-revisão publicada desconhecida, o gate lê só o `CODEOWNERS` novo e o dispatch
-de um dono dele publica sem conferir commit a commit; o
-`operation: bootstrap` não passa pelo gate
-([#525](https://github.com/freecorps/freecorpsNFE-arquivo/issues/525)); e o
-`--operator`, rodado localmente com as credenciais de produção, também não.
-
-Atualização de 26/10/2026
-([#525](https://github.com/freecorps/freecorpsNFE-arquivo/issues/525)): o
-`operation: bootstrap` deixou de ser um desses limites. O preflight do
-`bootstrap` roda o mesmo gate do `release`, com a mesma regra do dispatch, e
-o `bootstrap` só vale numa instalação que ainda aguarda a prova de login,
-sem o recibo `authBootstrap`. Concluída a instalação, só o `release`
-publica. Um novo `bootstrap`, depois de um novo reset, exige antes um novo
-registro de instalação no `deploy/`, caminho do `CODEOWNERS`. Com a revisão
-publicada desconhecida, como depois de um reset, só o dispatch de um dono
-publica. Os dois outros limites continuam: o dispatch de um dono com a
-revisão publicada desconhecida e o `--operator`.
+Por decisão do dono do projeto, o `CODEOWNERS` passou a listar só ele, e o
+`workflow_dispatch` dele no `Deploy production` passou a aprovar o SHA
+inteiro; como os agentes usam a conta dele, um dispatch de agente valeria
+como a aprovação dele.
 
 ## Nota de 03/11/2026: a publicação sem gate humano
 
@@ -452,33 +329,6 @@ que altere o transporte da captura, o runner ou o publicador chega à
 produção no merge, sem outra pessoa ver a mudança. Os workflows que abrem a
 captura e o gate fiscal da emissão continuam com as próprias travas
 (`authorizedActors`, revisores obrigatórios dos environments da NFS-e).
-
-## Situação em 26/10/2026: processamento depois da retirada (#420, #499)
-
-Registrada para expor uma divergência, sem reescrever a decisão acima. O §2
-diz que, ao desligar, "sobra a leitura do que foi capturado". Duas mudanças
-foram além disso em Produção do site:
-
-- A [#420](https://github.com/freecorps/freecorpsNFE-arquivo/issues/420) manteve,
-  depois da retirada, o processamento automático dos envelopes que a captura
-  já tinha recebido (`capture-processing` em
-  `platform/convex/lib/environmentAccess.ts`): sem ele, o que estava atrás do
-  checkpoint ficaria escondido para sempre. Nenhuma consulta à fonte, nenhum
-  certificado.
-- A [#499](https://github.com/freecorps/freecorpsNFE-arquivo/issues/499) acrescenta
-  uma ação de pessoa no mesmo propósito: owner, admin ou operator pede no
-  console "Reprocessar recusas técnicas" (`documents.reprocess_refusals`),
-  que `environmentPurpose` confere como `capture-processing`. Com a liberação
-  retirada, uma pessoa ainda pode **iniciar** o reprocessamento dos originais
-  já guardados da empresa em Produção, que viram documentos e podem gerar
-  `document.event_received`. Continua sem consultar a fonte nem abrir o
-  cofre, e nunca vale para uma empresa que nunca foi liberada.
-
-A decisão sobre manter isso, ou restringir o pedido a enquanto a liberação
-vale, é do dono do projeto. O comentário de `EnvironmentPurpose` em
-`environmentAccess.ts` ainda descreve `capture-processing` como só a
-continuação `documents.capture`; o arquivo está no `CODEOWNERS` e não foi
-alterado nesta mudança.
 
 ## Emenda de 10/12/2026: Ciência da Operação pelo console (#14)
 
@@ -551,22 +401,12 @@ assinada com o A1 dela, nestas condições:
 - **Sandbox.** No ambiente `sandbox` o transporte é simulado e nada chega ao
   fisco, como na captura.
 
-**Divergências com regras atuais.** Mudam na PR que implementar o envio
-(#590):
-
-- **AGENTS.md, regra 5**: a captura de NF-e liberada passa a incluir a
-  ciência, por pedido de uma pessoa.
-- **CAPTURE.md**: diz que a ciência se registra "fora do sistema" e que a
-  plataforma não envia manifestação.
-- **Termos da captura** (`captura-fiscal-2026-10-22`): dizem que a consulta
-  não manifesta. Continua verdade para a consulta; a ciência tem termos
-  próprios.
-- **`captura-fiscal.md`**: o runbook ganha o corte `FNFE_MANIFEST_FISCAL`.
-
-**Entrega.** A emenda (#588), o evento no pacote fiscal (#589), o envio pelo
-console (#590) e a prova real numa nota escolhida pelo dono (#591). Até a
-#590 entrar e o dono ligar `FNFE_MANIFEST_FISCAL`, o site não envia nenhum
-evento.
+**Divergências e entrega.** A #590 ajustou AGENTS.md (regra 5), CAPTURE.md e
+o runbook (corte `FNFE_MANIFEST_FISCAL`); os termos da captura
+(`captura-fiscal-2026-10-22`) continuam dizendo que a consulta não manifesta,
+o que segue verdade, e a ciência tem termos próprios. Enquanto o dono não
+ligar `FNFE_MANIFEST_FISCAL`, o site não envia nenhum evento; a prova real
+numa nota escolhida por ele é a #591.
 
 **Rejeição definitiva, decidida em 19/12/2026.** Depois que o fisco rejeita o
 evento, a mesma nota não aceita novo pedido.

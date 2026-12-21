@@ -2,10 +2,6 @@
 
 Data: 28/10/2026 · Status: **Aceita** pelo dono do projeto
 em 28/10/2026, na [#549](https://github.com/freecorps/freecorpsNFE-arquivo/issues/549).
-Esta ADR registra a decisão e as regras da implementação; o código vem em PRs
-seguintes. Até a implementação ser publicada e provada, organizações abertas
-conservam todos os registros e originais quentes, como descreve o
-[arquivo econômico](../operacao/arquivo-economico.md).
 
 Em 09/12/2026, a [ADR 0014](0014-guarda-so-com-a-conta-ativa.md) substituiu a
 custódia fria de organizações abertas e o financiamento pelo aporte (§8):
@@ -32,21 +28,16 @@ deleted` (recibo).
 Desde então, organizações abertas, inclusive o Gratuito inativo e o plano pago
 sem renovação, conservam todo o estoque quente.
 
-Esse estoque não tem receita. No modelo
-`paid-plans.mjs`, cenário
-`openOrganizationRetention`, manter quente por 72 meses o estoque de uma
-organização sem novas operações custa R$ 660,55 no Gratuito, R$ 1.282,65 no
-Intermediário e R$ 5.009,12 no Grande, só de infraestrutura ociosa em
-estresse. Os aportes da Freecorps antes da admissão são R$ 60, R$ 108 e
-R$ 280. Por isso o catálogo de planos pagos continua desligado
+Esse estoque não tem receita. No modelo de custos (cenário
+`openOrganizationRetention`), manter quente por 72 meses o estoque de uma
+organização sem novas operações custava de 11 a 18 vezes o aporte que a
+Freecorps reservava na admissão, conforme o plano. Por isso o catálogo de
+planos pagos continuava desligado
 ([PLATFORM-COSTS.md](../plataforma/PLATFORM-COSTS.md)).
 
 O próprio catálogo frio pesa. `coldArchiveEntries` guarda uma entrada por
-registro e arquivo arquivados. No exemplo de 100 mil registros e 5 mil
-arquivos, são 35.421.356 bytes quentes; com o backup recorrente de um bucket,
-custam R$ 647,47 em 72 meses
-([Catálogo quente por 72 meses](https://github.com/freecorps/freecorpsNFE/blob/ba4a29268826c19b9693ce877e788c8150398fde/docs/plataforma/PLATFORM-COSTS.md#catálogo-quente-por-72-meses)).
-É a mesma ordem da guarda quente que o arquivo deveria evitar.
+registro e arquivo arquivados; numa organização de 100 mil registros, ele
+custa em 72 meses a mesma ordem da guarda quente que o arquivo deveria evitar.
 
 A #549 listou três caminhos: aporte maior, revisão de preço ou estoque, e
 custódia fria que não dependa de recriar IDs na origem. Uma reserva mensal
@@ -93,18 +84,13 @@ legal ativa impede o arquivamento. A guarda fiscal de
 [RETENTION.md](../plataforma/RETENTION.md) nunca encurta: o horizonte de 72
 meses do modelo é orçamento, não prazo de exclusão.
 
-O executor recusa hoje pacotes acima de 100 mil registros fiscais, 256 MiB de
-JSON fiscal ou 2 GiB de arquivos (`ARCHIVE_ROW_LIMIT`,
-`ARCHIVE_DATABASE_LIMIT` e `ARCHIVE_FILE_LIMIT` em `lib/coldArchiveCore.ts`).
-Com o banco lógico cheio, ficar em 100 mil registros exige média por linha de
-cerca de 2.684 bytes ou mais no Grande (256 MiB), 671 bytes no Intermediário
-(64 MiB) e 335 bytes no Gratuito (32 MiB). É condição necessária, não
-suficiente: `databaseBytes` conta só as seis tabelas de documentos
-(`fiscalDocuments`, `documentArtifacts`, `documentVersions`, `documentItems`,
-`documentListings` e `documentFiscalEvidence`; `capacityCore.ts` e
-[USAGE.md](../plataforma/USAGE.md)), enquanto o executor conta as 25 tabelas
-de `ARCHIVE_TABLES`, inclusive operações, tentativas, auditorias e envelopes,
-que a cota não mede. O JSON serializado também pode passar do banco lógico.
+O executor recusa pacotes acima dos limites de registros, de JSON fiscal e de
+arquivos de `lib/coldArchiveCore.ts`. A cota do plano não basta para prever
+isso: `databaseBytes` conta só as tabelas de documentos
+([USAGE.md](../plataforma/USAGE.md)), enquanto o executor conta todas as de
+`ARCHIVE_TABLES`, inclusive operações, tentativas, auditorias e envelopes, e
+o JSON serializado pode passar do banco lógico. Com o banco cheio e linhas
+pequenas, qualquer plano passa do limite de registros.
 Uma organização acima de qualquer limite não é arquivada e fica no caminho
 quente, sem financiamento por esta decisão, até os limites subirem com prova
 ([O que continua em aberto](#o-que-continua-em-aberto)).
@@ -441,53 +427,19 @@ reidratação. Formato, canal e custo da entrega foram decididos em
 
 ### 8. Financiamento
 
-O aporte de cada organização passa a financiar este caminho: pacote frio,
-que já inclui uma reidratação, mais um mês de transição quente e a linha do
-run quente por 72 meses. O modelo publica o cenário
-`openOrganizationColdCustody`; a memória está em
-[PLATFORM-COSTS.md](https://github.com/freecorps/freecorpsNFE/blob/ba4a29268826c19b9693ce877e788c8150398fde/docs/plataforma/PLATFORM-COSTS.md#custódia-fria-de-organizações-abertas).
+O aporte de cada organização, reservado na entrada do plano, financiaria
+este caminho: o pacote frio, que já inclui uma reidratação, um mês de
+transição quente e a linha do run quente por 72 meses (cenário
+`openOrganizationColdCustody` do modelo de custos). A conta só fechava na
+aritmética, com folga de R$ 0,30 no Intermediário e R$ 1,27 no Grande, dentro dos
+limites do executor e sem contar as linhas `closure` e `commercial` que ficam
+quentes durante a custódia, as tabelas fiscais que a cota não mede, as
+exportações assistidas e o rearquivamento. Ficavam fora do financiamento a
+janela sem receita do plano pago e as organizações abertas só com Sandbox,
+quentes sem prazo.
 
-| R$ por organização, 72 meses, arredondado ao centavo | Gratuito | Intermediário |   Grande |
-| ---------------------------------------------------- | -------: | ------------: | -------: |
-| Antes: estoque quente ocioso                         |   660,55 |      1.282,65 | 5.009,12 |
-| Custódia fria com catálogo compactado                |    44,10 |        107,70 |   278,73 |
-| Aporte atual                                         |       60 |           108 |      280 |
-| Folga do aporte                                      |    15,90 |          0,30 |     1,27 |
-| Sem compactar o catálogo: déficit                    |   631,54 |        647,14 |   646,17 |
-
-O aporte cobre essa soma só na aritmética e com três ressalvas. Vale apenas
-para organizações dentro dos limites do executor da seção 1; com o banco
-cheio e linhas pequenas, qualquer plano passa do limite de registros, e o
-Grande é o mais exposto. Não inclui as linhas `closure` e
-`commercial` que continuam quentes durante a custódia (idempotência, recibos,
-consumo, entregas e tentativas de webhook, outbox, downloads e auditorias),
-que crescem com cada operação da vida ativa e não foram medidas. A folga do
-Intermediário, R$ 0,30, paga cerca de 16 mil bytes quentes e dificilmente as
-absorve. Também não inclui as exportações assistidas da seção 7 nem o
-rearquivamento depois de uma reativação.
-
-O pacote frio do modelo usa o estoque de banco do plano, que conta só as
-tabelas de documentos. O pacote real carrega também as tabelas fiscais não
-rastreadas (operações, tentativas, auditorias, envelopes). Cada 64 MiB extras
-custam cerca de R$ 1,63 em 72 meses, com duas cópias. A folga paga cerca de
-12 MiB extras no Intermediário e 50 MiB no Grande; o veredito "cobre" desses
-planos depende do tamanho dessas tabelas, que não foi medido.
-
-Organizações abertas e inativas que só usaram Sandbox não são elegíveis
-(seção 1) e ficam quentes sem prazo, fora deste financiamento. Num Gratuito
-com o estoque cheio, isso custa até R$ 660,55 em 72 meses, o mesmo valor do
-caminho quente de `openOrganizationRetention`. O tratamento delas é decisão
-pendente do dono do projeto.
-
-O mês de transição financia um dos meses quentes antes do congelamento. No
-Gratuito, esses meses vêm do subsídio mensal, e a transição fica como folga
-conservadora, sem ser contada duas vezes.
-
-Na janela sem receita do plano pago, a conta não fecha. Entre o fim do
-período pago e o congelamento passam no mínimo dois meses quentes, e o aporte
-financia um. Só o segundo mês já deixa um déficit de R$ 17,52 no
-Intermediário e R$ 68,30 no Grande; o tempo de prova e remoção depois do
-aviso também fica fora do modelo. Fechar essa diferença fica em aberto.
+A [ADR 0014](0014-guarda-so-com-a-conta-ativa.md) substituiu esta seção e
+tirou o aporte por organização.
 
 ## Consequências
 
@@ -524,34 +476,21 @@ valem estas.
    dias depois do aviso. Antes eram 30 dias depois de `endsAt` e mais os 30
    do aviso, dois meses quentes. O mês que sobra é o do aviso, que o aporte
    financia como mês de transição. Com isso fecha o déficit da janela sem
-   receita da seção 8: não há mais um segundo mês quente sem financiamento.
-   Recalculado no modelo
-   (`paid-plans.mjs`,
-   `paidExpiryWindow`), o aporte exigido até o congelamento passa de
-   R$ 125,52 para R$ 107,70 no Intermediário e de R$ 348,30 para R$ 278,73 no
-   Grande, igual à custódia fria da tabela da seção 8. O déficit de R$ 17,52
-   e R$ 68,30 vira folga de R$ 0,30 e R$ 1,27, e a checagem diagnóstica da
-   janela passa. A folga é tão pequena que o tempo de prova e remoção depois
-   do aviso, ainda fora do modelo, volta a ser déficit se atrasar o
-   congelamento. O Gratuito não muda: 90 dias sem atividade e depois o aviso
-   de 30 dias.
+   receita da seção 8: não há mais um segundo mês quente sem financiamento
+   (cenário `paidExpiryWindow` do modelo). A folga é tão pequena que o tempo
+   de prova e remoção depois do aviso, fora do modelo, volta a ser déficit se
+   atrasar o congelamento. O Gratuito não muda: 90 dias sem atividade e
+   depois o aviso de 30 dias.
 2. **Organização aberta só com Sandbox.** Continua inelegível ao arquivo:
    `coldArchive:notice` recusa com `ARCHIVE_SANDBOX_ONLY`, pelo mesmo critério
    de `sandboxOnly` (`fiscalGuard.ts`), e nenhum run é criado. Depois de 90
    dias sem atividade, ela recebe um aviso de 30 dias e, sem resposta, a
    Freecorps a encerra. O encerramento segue o caminho de hoje, com o expurgo
-   antecipado do Sandbox (`fiscalGuard:early`). A implementação desse aviso e
-   do encerramento fica numa PR própria, ainda pendente.
+   antecipado do Sandbox (`fiscalGuard:early`).
 
-   **Implementada** na PR seguinte à primeira: aviso em
-   `sandboxClosureNotices`, fora de `coldArchiveRuns`, criado e encerrado
-   pelo operador (`sandboxClosure:notice` e `sandboxClosure:close`, atrás de
-   `FNFE_COLD_ARCHIVE`), com e-mail único e "Manter ativa" no console. O
-   encerramento passa pelo mesmo caminho do owner, com `requestedBy`
-   `freecorps:sandbox-inactive`. Uma escolha da implementação, fora do texto
-   da decisão: organização com plano pago em vigor, pedido aguardando
-   pagamento ou cartão renovando não recebe aviso nem é encerrada, como no
-   encerramento pelo operador
+   Uma escolha da implementação, fora do texto da decisão: organização com
+   plano pago em vigor, pedido aguardando pagamento ou cartão renovando não
+   recebe aviso nem é encerrada, como no encerramento pelo operador
    ([arquivo econômico](../operacao/arquivo-economico.md#encerramento-de-organização-só-com-sandbox)).
 
 ### Emendas tomadas com a ADR 0010
@@ -566,23 +505,19 @@ das seções 4 e 5 continua como foi aceito; onde diverge, valem estas.
    janela quente do plano: 3 meses no Gratuito e 12 meses nos planos pagos.
    O resto vai direto para a camada fria da ADR 0010, sem apagar nada. A
    checagem de capacidade da reidratação conta a janela quente mais o
-   resíduo de todas as notas. **Ordem mudada pelo dono do projeto:** a PR 6
-   desta ADR reidrata o histórico inteiro no quente, como dizia o item 7 da
-   seção 5, porque a camada fria da ADR 0010 (objeto no R2 e índice
-   compacto) só existe depois da fase C dela, que vem depois da fase B, que
-   depende da PR 6. Esta emenda entra na fase C2 da ADR 0010, depois da fase C.
-   Até lá não há custo real: o catálogo e o arquivamento continuam
-   desligados. A C2 foi implementada na
-   [#689](https://github.com/freecorps/freecorpsNFE-arquivo/issues/689), com o desenho
-   na [ADR 0010](0010-guarda-em-camadas-e-custo-dos-planos.md#fases).
+   resíduo de todas as notas. Por ordem do dono do projeto, a reidratação
+   começou com o histórico inteiro no quente, porque a camada fria da ADR
+   0010 só existe depois da fase C dela; a emenda veio na fase C2
+   ([#689](https://github.com/freecorps/freecorpsNFE-arquivo/issues/689),
+   [ADR 0010](0010-guarda-em-camadas-e-custo-dos-planos.md#fases)).
 2. **Pacote por referência** (emenda ao empacotamento das seções 4 e 5). O
    pacote desta ADR referencia por hash os objetos que já estão na camada
    fria da ADR 0010, sem copiá-los, e o lock do R2 segue o mais longo dos
    dois prazos. Por consequência, a camada fria da ADR 0010 fica no R2, fora
    do deployment. Pela ADR 0010, o XML original de uma nota fria também fica
    no R2, então os objetos referenciados incluem o original. A referência
-   por hash entra na fase C da ADR 0010, e não nas PRs 4 e 6 desta ADR:
-   antes da fase C não há objeto frio a referenciar.
+   por hash entra na fase C da ADR 0010: antes dela não há objeto frio a
+   referenciar.
 
 ## Decisões de 30/10/2026
 
@@ -609,319 +544,33 @@ PR 8 deixou em aberto:
 
 ## O que continua em aberto
 
-- **Implementação e prova.** Estado arquivado para organização aberta,
-  código público, exceção da atribuição de plano, cerca mínima, compactação
-  do catálogo, reidratação com IDs novos, teste de cobertura das referências,
-  conferência canônica, mapa de IDs antigos e sua contabilização como
-  estoque, versão do schema no manifesto e migrações de pacote testadas
-  contra pacotes anteriores, caminho próprio para desligar e rotacionar
-  endpoints, ajuste da restauração isolada para organizações abertas e
-  limpeza de uploads órfãos de uma queda entre o envio e a gravação na
-  intenção, com testes de isolamento entre organizações, repetição e
-  retomada. Os PRs que implementarem atualizam,
-  cada um na parte que mudar:
-  [arquivo-economico.md](../operacao/arquivo-economico.md),
-  [RETENTION.md](../plataforma/RETENTION.md),
-  [DOCUMENTS.md](../plataforma/DOCUMENTS.md),
-  [OPERATIONS.md](../plataforma/OPERATIONS.md),
-  [IMPORTS.md](../plataforma/IMPORTS.md),
-  [CAPTURE.md](../plataforma/CAPTURE.md),
-  [ISSUANCE.md](../plataforma/ISSUANCE.md),
-  [WEBHOOKS.md](../plataforma/WEBHOOKS.md),
-  [ORGANIZATIONS.md](../plataforma/ORGANIZATIONS.md),
-  [USAGE.md](../plataforma/USAGE.md), [RIGHTS.md](../plataforma/RIGHTS.md),
-  [restauracao.md](../operacao/restauracao.md), o contrato em
-  `packages/contracts` e o SDK.
+A série de PRs do plano da #549 e a #691 implementaram as seções 1 a 7 e as
+decisões de 29/10 e 30/10, atrás de `FNFE_COLD_ARCHIVE`. O que resta no
+código e as escolhas da implementação onde esta ADR é omissa estão no
+[arquivo econômico](../operacao/arquivo-economico.md). Depois da ADR 0014,
+nada novo chega à custódia, e o que segue em aberto vale só para os runs que
+já existem:
 
-  **Entregue na primeira PR (estado aberto até o aviso):** a elegibilidade
-  com as decisões de 29/10/2026, o aviso de organização aberta
-  (`coldArchive:notice`) com um único e-mail a proprietários e
-  administradores, o aviso no console, "manter ativa" no Gratuito
-  (`archiveNotice.keepActive`) e o fim do aviso em qualquer novo plano
-  (`activateCatalogPlan`). Congelamento, remoção e o executor continuam
-  recusando organização aberta com `ARCHIVE_REACTIVATION_UNPROVEN` até a
-  reidratação ([arquivo econômico](../operacao/arquivo-economico.md)).
-
-  **Entregue na segunda PR:** a decisão 2 de 29/10/2026, o aviso e o
-  encerramento pela Freecorps da organização aberta só com Sandbox.
-
-  **Entregue antes da PR 6 do plano
-  ([#641](https://github.com/freecorps/freecorpsNFE-arquivo/issues/641)):** a
-  leitura de documentos e emissões no console, na lista ou no detalhe, conta
-  como atividade de qualquer membro ativo. Como as queries não gravam, o
-  console chama `archiveNotice.markFiscalRead` depois da leitura, que move
-  `organizations.updatedAt` no máximo uma vez por dia por organização.
-
-  **Entregue na PR 2 do plano (o que continua permitido com a organização
-  arquivada):** as ações da tabela da seção 2 em cada estado do run, a
-  exceção da atribuição de plano (`ORGANIZATION_ARCHIVING`), o caminho
-  próprio para listar, desligar e rotacionar endpoints de webhook, a espera
-  do expurgo do encerramento em `deleting` e `restoring`, o código público
-  `ORGANIZATION_ARCHIVED` (HTTP 409) no contrato 8.0.0 e o estado arquivado no
-  console. O pedido da exportação assistida pelo console continua aberto: não
-  há fluxo de pedido, e o atendimento é pelo suporte.
-
-  **Entregue na PR 3 do plano (cerca mínima):** as linhas de `dpsSequences`
-  e `captureStreams` (`ARCHIVE_FENCE_TABLES`, em `lib/coldArchiveCore.ts`)
-  entram no pacote com entrada no catálogo, hash e a cópia lida na varredura,
-  que é o que o pacote leva. A remoção não as apaga nem tira o inventário de
-  capacidade delas, e elas ficam com os IDs originais. Uma linha fiscal
-  gravada em custódia depois da varredura, como a `captureAudit` da retirada
-  da liberação da captura, fica fora do pacote e continua quente, e a
-  varredura do ciclo seguinte a leva
-  ([arquivo econômico](../operacao/arquivo-economico.md#a-cerca-de-numeração-e-captura)).
-  Hoje só organização encerrada chega à remoção.
-
-  **Entregue na PR 4 do plano (catálogo compactado, seção 4):** depois de
-  `archived`, o executor (`scripts/cold-tier/cold-archive.mjs compact`, também no fim
-  de `archive`) grava as entradas do run como um objeto JSONL canônico
-  cifrado com age para os custodiantes do pacote, ao lado dele no R2, com
-  manifesto próprio e imutável, ambos por escrita condicional. Baixa, decifra
-  e compara o objeto com cada entrada quente antes de gravar o hash do
-  manifesto no run (`coldArchive:catalogVerified`); só então
-  `coldArchive:compactCatalogBatch` apaga as entradas em lotes retomáveis,
-  conferindo a contagem. A restauração isolada de um run compactado baixa e
-  decifra o catálogo e confere o pacote com ele; os diagnósticos antigos que
-  liam as entradas do banco recusam com `ARCHIVE_CATALOG_COMPACTED`. O backup
-  passa a conferir o objeto do catálogo como dependência permanente
-  ([arquivo econômico](../operacao/arquivo-economico.md#catálogo-compactado)).
-  O pacote por referência à camada fria da ADR 0010 não faz parte desta PR.
-
-  **Entregue na PR 5 do plano (base da reidratação, §5, itens 5 e 6, e §6):**
-  o inventário das referências sai do schema (`archiveReferences`, em
-  `lib/coldArchiveReferences.ts`), com cada `v.id` para tabela arquivada ou
-  `_storage` classificado como reescrito, mantido ou recriado, e a lista
-  explícita dos campos de texto com ID de tabela arquivada; o teste de
-  cobertura falha com um campo sem classe. O par "primeiro ID / primeira
-  criação" (`originId`, `originCreationTime`) existe, opcional, nas tabelas
-  arquivadas fora da cerca, com `firstId` e `firstCreation`; listagens e
-  ordenação passam a usá-lo na PR 6. O mapa de IDs (`coldArchiveIdMap`, classe
-  `fiscal`) existe, com a gravação idempotente na transação da linha nova e a
-  contabilização como estoque. `ARCHIVE_STORAGE_FIELDS` passou a tabela →
-  lista de campos. O manifesto do pacote registra a versão do schema fiscal
-  (`schemaVersion`, ausente = 1); as migrações de pacote ficam para a PR 6
-  ([arquivo econômico](../operacao/arquivo-economico.md#base-da-reidratação-referências-mapa-de-ids-e-versão-do-schema)).
-  Levar o mapa no pacote ou compactá-lo num novo arquivamento continua aberto.
-
-  **Entregue na PR 6 do plano (reidratação com IDs novos, §5, itens 1 a 9):**
-  a organização aberta passa por congelamento, remoção e reidratação, sempre
-  atrás de `FNFE_COLD_ARCHIVE`; `ARCHIVE_REACTIVATION_UNPROVEN` fica só na
-  restauração isolada, ainda restrita a organizações encerradas. O executor
-  (`scripts/cold-tier/cold-archive.mjs rehydrate`, funções em
-  `coldArchiveRehydration.ts`) baixa e decifra pacote e catálogo e os confere,
-  admite (plano pago ativo, estoque no plano atual) e trabalha em duas
-  passagens retomáveis, com progresso no run: primeiro os arquivos, por
-  intenções de upload (`coldArchiveUploads`), e as linhas, inseridas com ID
-  novo, par de origem e entrada do mapa na mesma transação, na ordem do
-  catálogo e com o hash encadeado até o `digest` da varredura; depois as
-  referências, nas linhas reidratadas e nas quentes da organização. A
-  conferência canônica reconstrói cada linha e cada arquivo como o pacote os
-  trazia, e só então o run volta a `hot`. Os uploads órfãos são coletados.
-  As chaves de uso e de idempotência compostas com IDs de linhas que voltam
-  usam o primeiro ID. O histórico da captura ordena pela primeira criação.
-  Testes de ida e volta, queda e retomada, repetição, duas organizações e
-  órfãos em `convex-test`
-  ([arquivo econômico](../operacao/arquivo-economico.md#reidratação-com-ids-novos)).
-
-  Escolhas da implementação onde esta ADR é omissa: a margem da admissão é
-  de 10%, sobre a medida das seis tabelas de documentos e do mapa feita pelo
-  executor, e a recusa indica o menor plano do catálogo que comporta; a
-  reidratação exige o catálogo compactado; um pacote de outra versão do
-  schema fiscal é recusado (`ARCHIVE_SCHEMA_MIGRATION_REQUIRED`), porque só
-  existe a versão 1 e nenhuma migração de pacote; a intenção cujo arquivo
-  gravado sumiu ou mudou para a reidratação (`ARCHIVE_UPLOAD_LOST`) em vez de
-  enviar de novo, porque o mapa já nomeia esse arquivo; um arquivo só é aceito
-  na intenção se foi criado na janela da tentativa (70 minutos) e nada o
-  guarda; o órfão é o arquivo com o hash, o tamanho e o tipo do original,
-  criado na janela de uma tentativa não concluída e que nada guarda, e só é
-  julgado uma hora depois dessa janela; a ordem implícita pelo
-  `_creationTime` se mantém porque as linhas entram na ordem de criação
-  original, e só a linha fiscal gravada em custódia precisa ordenar pela
-  primeira criação; a `captureAudit` gravada em custódia não é lida pela
-  segunda passagem, porque não tem índice da organização e só aponta para a
-  cerca; e `registryCache.pendingOperationId` passou a mantido, porque só
-  vale durante o lease de uma operação, impossível numa organização
-  congelada.
-
-  **Entregue na PR 7 do plano (IDs antigos na REST e `originalId`, §6):** as
-  rotas que recebem ID de documento, versão (`versionId`), original,
-  importação, arquivo de lote, operação, emissão e artefato de emissão, e o
-  `documentId` de `POST /v1/exports`, procuram primeiro a linha e, sem ela, o
-  mapa da organização da chave (`currentRow`, em `lib/coldArchiveCurrent.ts`),
-  seguindo a cadeia de ciclos até a linha atual; acesso, escopo e concessão
-  são conferidos sobre a linha encontrada, e um ID anterior de outra
-  organização responde `NOT_FOUND`. Documentos (`summary`), versões,
-  arquivos e originais não classificados, operações, lotes e arquivos de
-  importação, emissões e artefatos de emissão trazem `originalId`, o
-  `originId` da linha, só quando ela foi reidratada; o envelope de webhook
-  ganhou `resource.originalId`, nos eventos de documento, importação e
-  emissão emitidos depois da reativação. O contrato 8.0.0 recebeu esses
-  campos opcionais sem outro major, pela regra do major não publicado
-  ([SDK.md](../v1.0/SDK.md#versionamento)); o envelope continua na versão
-  `1`. Testes em `convex-test` com o ciclo simulado no banco
-  ([arquivo econômico](../operacao/arquivo-economico.md#ids-anteriores-na-rest)).
-
-  Escolhas da PR 7 onde esta ADR é omissa: só `originalId`, sem a cadeia
-  opcional de IDs anteriores; o campo aparece no recurso cujo próprio `id`
-  uma rota aceita ou um webhook nomeia, não no cancelamento de emissão nem
-  nas referências internas (`operationId`, `artifactId`, `versionId`,
-  `documentId`), que já saem com o ID novo; a cadeia segue até 32 saltos; o
-  reprocessamento de documento passou a calcular o hash pelo `documentId`
-  como foi enviado, igual ao `_id` sem reidratação, e o de arquivo de lote,
-  que o chamador nomeia pelo arquivo, compara o artefato pelo primeiro ID; a
-  exportação guarda o ID atual na seleção, porque a reidratação reescreve
-  `selection.documentId` e a repetição com o ID antigo precisa achar a mesma
-  exportação; e os eventos já gravados no outbox antes do arquivamento são
-  entregues como estavam, sem `originalId`.
-
-  **Entregue na PR 8 do plano (restauração isolada de organização aberta,
-  §7):** `scripts/cold-tier/cold-archive.mjs restore` passa a servir a organizações
-  encerradas e abertas, pela mesma função (`restoreIsolated`, em
-  `scripts/lib/cold-archive.mjs`). Ela lê o run, baixa e decifra o pacote
-  selado e, se o run tiver, o catálogo compactado, confere os dois com seus
-  manifestos e um com o outro, importa no destino isolado e compara a
-  reexportação com o pacote. Não grava nada na origem nem no R2: não registra
-  prova, não usa a cerca de versão e pode ser repetida quantas vezes for
-  preciso, inclusive durante o arquivamento ou a reidratação do mesmo run. O
-  destino recebe o pacote como foi selado: no primeiro ciclo, com os IDs
-  originais; num ciclo seguinte, com os IDs do ciclo anterior e o primeiro ID
-  em `originId`. A cerca vai como a varredura a leu, e o mapa de IDs fica na
-  origem. O recibo informa `reason`, o estado do run e quantas linhas vieram
-  de uma reidratação (`rehydratedRows`). A limpeza de uploads órfãos já estava
-  completa na PR 6 (`cold-archive.mjs orphans`). Esta PR não acrescentou
-  coleta nova; documentou como ela se comporta depois de restaurar um backup.
-  Testes em `convex-test` com as funções reais e em `scripts/` com age real:
-  organização aberta em `archived` e em `restoring`, no meio de uma
-  reidratação que depois termina, recusa em `hot` antes de ler o R2, duas
-  organizações sem vazamento entre os destinos, repetição com o mesmo
-  resultado e segundo ciclo com `originId`
-  ([arquivo econômico](../operacao/arquivo-economico.md#recuperação-isolada-e-exportação-assistida)).
-
-  Escolhas da PR 8 onde esta ADR é omissa:
-  - A restauração aceita os estados de `sealed` a `restoring`. Ela recusa
-    `notice` e `frozen` com `ARCHIVE_NOT_SEALED`, porque ainda não há pacote
-    selado e os dados estão quentes. Também recusa `hot` com
-    `ARCHIVE_ORGANIZATION_HOT`, porque a organização reidratada tem a
-    exportação normal. Antes, um `restore` sem manifesto chegava a varrer,
-    publicar e selar o pacote, alterando a origem; agora isso fica só com
-    `archive`.
-  - Um pacote de outra versão do schema fiscal é recusado
-    (`ARCHIVE_SCHEMA_MIGRATION_REQUIRED`), como na reidratação.
-  - O mapa de IDs não vai ao destino. As linhas de um ciclo seguinte já
-    trazem o primeiro ID, e os IDs intermediários continuam resolvendo na
-    origem, pelo mapa quente e pela REST.
-  - A linha fiscal gravada em custódia depois da varredura, como a
-    `captureAudit` da retirada da liberação, não está no pacote e continua
-    quente na origem. Isso não afeta a exportação do cliente
-    ([EXPORTS.md](../plataforma/EXPORTS.md)), que não inclui auditorias.
-  - Num deployment restaurado de um backup para ensaio, só se usa o
-    `restore`, que é somente leitura. `archive` e `compact` gravam no mesmo
-    prefixo `cold/` do R2 que a produção usa, e `rehydrate` e `orphans`
-    gravam na origem. A regra fica só documentada: o executor não tem como
-    reconhecer um deployment restaurado.
-
-  As três decisões que a PR 8 deixou para o dono do projeto (formato,
-  canal e custo da exportação assistida) foram tomadas em 30/10/2026
-  ([Decisões de 30/10/2026](#decisões-de-30102026)).
-
-  **Entregue na PR 9 do plano (exportação assistida,
-  [#658](https://github.com/freecorps/freecorpsNFE-arquivo/issues/658)):**
-  `scripts/cold-tier/cold-archive.mjs export` aplica as três decisões. Grava o pedido na
-  origem (`assistedExport:request`, tabela `assistedExports`, classe
-  `closure`) antes de ler o R2. Aceita só o Proprietário ativo, achado pela
-  conta do e-mail de onde o pedido veio e com e-mail verificado, e no máximo
-  um pedido `owner` a cada 30 dias por organização; o pedido `rights`, de
-  titular por RIGHTS.md, leva a referência do registro restrito e não conta
-  nem é limitado. Depois restaura o pacote no destino isolado (`restore`, sem
-  mudança) e gera ali, com o gerador da exportação normal (`exportSource`,
-  `exportWorker`), a mesma exportação da organização, com o ID, o corte e o
-  prazo de uma exportação criada na origem em nome do Proprietário. Como o
-  pacote só leva a classe `fiscal`, as empresas vêm da origem, com o ambiente
-  servido a cada uma. O comando publica as partes nessa exportação da origem
-  por upload, conferidas por hash, tamanho e MIME. O Proprietário baixa pelo
-  ticket normal, com as mesmas 24 horas; com a organização arquivada, só essa
-  exportação passa pela lista, pelas partes e pelo ticket. Testes em
-  `convex-test`: a geração com só a classe `fiscal` dá os mesmos bytes e
-  hashes da exportação normal da mesma organização quente, sem campo interno;
-  recusa de quem não é Proprietário (admin, viewer, conta sem membro, membro
-  removido); limite de 30 dias e exceção de titular; publicação e download
-  com a organização arquivada; repetição e retomada
-  ([arquivo econômico](../operacao/arquivo-economico.md#exportação-assistida)).
-
-  Escolhas da PR 9 onde esta ADR é omissa:
-  - O pedido cobre um ou dois ambientes, como o diálogo do console; cada um
-    vira uma exportação, e o pedido conta uma vez no limite.
-  - As 24 horas contam da preparação da exportação na origem, não do pedido;
-    o comando gera e publica logo em seguida. Depois do prazo de uma exportação
-    publicada, o mesmo pedido recusa com `ASSISTED_EXPORT_DELIVERED`; é
-    preciso outro pedido, sujeito ao limite.
-  - A Freecorps paga a exportação assistida pela decisão 3: as partes e o
-    download ficam fora da capacidade e da cota da organização.
-  - A geração no destino recusa com `ASSISTED_EXPORT_NOT_ISOLATED` onde a
-    organização existe ou sem os controles de `coldArchive:restoreSafety`.
-    O destino não usa Workpool: o comando conduz cada etapa.
-  - O comando não apaga o destino isolado, um processo local do operador;
-    o passo fica em [restauracao.md](../operacao/restauracao.md#exportação-assistida-e-destino-isolado).
-  - Não houve ensaio fora de `convex-test`: nem import real no Convex
-    isolado nem upload real à origem.
-
-  **Entregue na #691 (prazo do pacote e ensaio):** cada run tem uma regra
-  de lock com data no prefixo próprio do R2, criada antes do pacote existir;
-  `scripts/cold-tier/cold-archive.mjs renew` estende a regra e depois o `retainUntil`
-  do run para a guarda contada de hoje, ou do encerramento, só para frente e
-  só enquanto o pacote está selado e a organização arquivada; `due` lista os
-  runs a renovar. Os manifestos guardam a data do selo. Escolha onde esta ADR
-  é omissa: uma regra por run, com o teto de 1.000 regras por bucket do R2. O
-  ensaio rodou o ciclo inteiro com R2 real,
-  import isolado real e upload real numa origem de nuvem descartável, com
-  uma cópia só e identidades age sintéticas.
-
-  Continua aberto depois da PR 8 e da #691:
-  - levar o mapa no pacote ou compactá-lo num novo arquivamento. Hoje um
-    segundo arquivamento funciona, coberto pelo teste da PR 8, mas o mapa do
-    ciclo anterior fica quente por inteiro durante a custódia, contra a seção
-    6;
-  - as migrações de pacote, quando houver a versão 2 do schema fiscal;
-  - os botões "reativar" e "pedir exportação assistida" no console;
-  - duas cópias independentes do pacote e a decifração com as identidades
-    dos custodiantes reais, que o ensaio da #691 não cobriu.
-
-  **Emendas da ADR 0010** ([#642](https://github.com/freecorps/freecorpsNFE-arquivo/issues/642)):
-  a PR 6 reidrata o histórico inteiro no quente; a reidratação só da janela
-  quente (emenda 1) veio na fase C2 da ADR 0010, depois da fase C; o pacote
-  por referência à camada fria (emenda 2) vem na fase C da ADR 0010. Na PR 5,
-  `ARCHIVE_STORAGE_FIELDS` passou de tabela → campo para tabela → lista de
-  campos, para cobrir os campos de arquivo (`v.id("_storage")`) da ADR 0010.
-
-- **Limites do executor.** Antes de uma organização acima de 100 mil
-  registros usar este caminho, os limites de registros e de JSON do pacote
-  precisam subir com prova. Com o banco cheio, isso acontece com média por
-  linha abaixo de cerca de 2.684 bytes no Grande, 671 no Intermediário e
-  335 no Gratuito. Até lá ela fica no caminho quente.
-- **Janela sem receita do plano pago.** Fechada pela decisão 1 de
-  29/10/2026, já implementada: o aviso começa no fim do período pago, e só o mês do aviso fica
-  quente, financiado pelo aporte.
-- **Custos não medidos.** Linhas `closure` e `commercial` quentes durante a
-  custódia, organizações abertas só com Sandbox até o operador encerrá-las, cerca de numeração e captura,
-  objeto do catálogo no R2, mapa de IDs após a reidratação (cerca de 33 MiB
-  por 100 mil linhas pela medida do catálogo), pacotes de ciclos anteriores
-  até o `retainUntil`, exportações assistidas durante o arquivo, execução do
-  arquivo, reidratações repetidas, rearquivamento após reativação e guarda
-  além de 72 meses.
-- **Limite de reativações do Gratuito.** Decisão pendente do dono do projeto.
-- **Organizações abertas só com Sandbox.** Decidido em 29/10/2026 (decisão 2)
-  e implementado: aviso de 30 dias depois de 90 dias sem atividade e
-  encerramento pela Freecorps, com o expurgo antecipado. Sem cron, o operador
-  dispara aviso e encerramento; até isso acontecer, uma organização assim
-  fica quente, até R$ 660,55 em 72 meses num Gratuito cheio.
-- **Duas cópias independentes.** O R2 real com lock por run foi ensaiado na
-  #691; o pacote ainda tem uma cópia só.
-- **Backup integral do Grande**: o incremental recusa conjuntos acima de
+- levar o mapa de IDs no pacote ou compactá-lo num novo arquivamento; hoje o
+  mapa do ciclo anterior fica quente por inteiro durante a custódia, contra a
+  seção 6;
+- as migrações de pacote, quando houver a versão 2 do schema fiscal; até lá
+  um pacote de outra versão é recusado (`ARCHIVE_SCHEMA_MIGRATION_REQUIRED`);
+- duas cópias independentes do pacote e a decifração com as identidades dos
+  custodiantes reais, que o ensaio da #691 não cobriu;
+- os limites do executor da seção 1, que precisam subir com prova antes de
+  uma organização acima deles usar este caminho;
+- o backup integral do Grande: o incremental recusa conjuntos acima de
   1 GiB, incluindo arquivos, e o Grande admite 2 GiB de arquivos.
-- **Textos jurídicos** de aviso, arquivamento e reativação
-  ([#428](https://github.com/freecorps/freecorpsNFE-arquivo/issues/428)).
-- **Margem medida e fundos reais** configurados e conciliados.
-- **Aceite final** e ligar o catálogo
-  ([#51](https://github.com/freecorps/freecorpsNFE-arquivo/issues/51)).
+
+Num deployment restaurado de um backup para ensaio, só se usa `restore`, que
+é somente leitura: `archive` e `compact` gravam no mesmo prefixo `cold/` do
+R2 que a produção usa, e `rehydrate` e `orphans` gravam na origem. O executor
+não tem como reconhecer um deployment restaurado.
+
+Os demais itens que ficaram em aberto (custos não medidos da custódia, limite
+de reativações do Gratuito, textos jurídicos de aviso e reativação, margem e
+fundos reais, aceite final para ligar o catálogo) tratavam do financiamento e
+da custódia de organizações abertas, que a ADR 0014 substituiu.
 
 Nada desta decisão foi medido em produção.

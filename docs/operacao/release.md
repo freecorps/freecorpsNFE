@@ -1,13 +1,11 @@
 # Preparar uma publicação por entrega
 
 Não existe publicação automática de pacotes. Um pacote só deixa de ser
-privado por aceite explícito do mantenedor na #83. Em 01/11/2026 foram
-selecionados sdk, fiscal-core, fiscal-nfe e fiscal-nfse, versão 0.1.0;
-contracts continua privado ([decisões](../licenses/DISTRIBUTION.md#decisões-do-mantenedor-em-01112026)). O workflow de PR apenas valida e
-guarda artefatos internos. A aplicação segue [deploy-producao.md](deploy-producao.md): push na
-`main` publica atualizações validadas pelo CI da PR; bootstrap continua manual. Esse fluxo
-não publica pacotes npm nem abre o repositório. Distribuição de fontes,
-tarballs e imagens exige os aceites específicos abaixo.
+privado por aceite explícito do mantenedor na #83; contracts continua privado
+([decisões](../licenses/DISTRIBUTION.md#decisões-do-mantenedor-em-01112026)).
+O workflow de PR apenas valida e guarda artefatos internos. A aplicação segue
+[deploy-producao.md](deploy-producao.md), que não publica pacotes npm.
+Distribuição de fontes, tarballs e imagens exige os aceites específicos abaixo.
 
 ## Escopo e aceite
 
@@ -32,11 +30,12 @@ usam patch. O contrato REST/OpenAPI tem versão própria e gate de compatibilida
 não deduza sua versão de `0.1.0` do SDK. O SDK também tem gate: `sdk:compat`
 exige o incremento quando a API TypeScript muda ou o contrato sobe de major
 ([Versão do SDK](../v1.0/SDK.md#versão-do-sdk)). Quem publica é o mantenedor,
-por entrega aceita, sem cadência fixa (#135). O contrato está na versão 10.0.0 (#593), ainda não publicada no SDK; a 9.0.0 foi publicada com o SDK 0.3.0 em 12/12/2026, e a 8.0.0 foi
-publicada com o SDK em 01/11/2026. Cada major desde a 2.0.0 ampliou enums, variantes ou
-campos obrigatórios. Consumidores com enums fechados precisam seguir a
-migração documentada em [SDK.md](../v1.0/SDK.md#versionamento) e nas
-[notas da versão](../v1.0/RELEASE-NOTES.md).
+por entrega aceita, sem cadência fixa (#135). A versão publicada do contrato
+fica em `packages/contracts/published.json`. Cada major do contrato ampliou
+enums, variantes ou campos obrigatórios: consumidores com enums fechados
+precisam seguir a migração documentada em
+[SDK.md](../v1.0/SDK.md#versionamento) e no
+[CHANGELOG](../../CHANGELOG.md).
 
 Não se promete LTS, SLA ou suporte a outros runtimes. fiscal-nfe declara Node
 `>=20.20.2`; o SDK empacotado declara Node `>=22`. Os recibos identificam as
@@ -46,8 +45,7 @@ dessas provas e do aceite do mantenedor.
 
 ## Checklist do mantenedor
 
-O [material de lançamento](../v1.0/LAUNCH.md) permanece em revisão. O
-[site estático](../plataforma/PUBLIC.md) usa `noindex` por padrão; sua preparação não
+O [site estático](../plataforma/PUBLIC.md) usa `noindex` por padrão; sua preparação não
 publica pacotes nem constitui anúncio de disponibilidade geral.
 
 - [ ] Fixar escopo, issue e commit candidato; conferir base, revisão e CI desse commit.
@@ -68,11 +66,8 @@ publica pacotes nem constitui anúncio de disponibilidade geral.
       O CNPJ identifica o titular declarado, mas não prova a autoria do código.
 - [ ] Conferir o escopo MIT do SDK e o grafo JS/tipos produzido pelo build.
       Não adicionar arquivos ao escopo MIT apenas para contornar uma falha.
-- [ ] Conferir as versões finais no registry. Npm/2FA e nomes foram conferidos
-      pelo mantenedor em 29/10 na #83; repetir essa conferência se houver mudança.
-      Os nomes preparados são `@freecorps/freecorpsnfe-sdk` (até 03/11/2026, `@freecorps/sdk`), `@freecorps/contracts`,
-      `@freecorps/fiscal-core`, `@freecorps/fiscal-nfe` e `@freecorps/fiscal-nfse`
-      (decisão 5 de 28/10).
+- [ ] Conferir as versões finais, os nomes e o npm/2FA no registry; os nomes
+      dos pacotes são os dos manifests (decisão 5 de 28/10 na #83).
 - [ ] Regerar pacotes do candidato limpo (`packages:build`, `contracts:build`,
       `sdk:build`); executar `licenses:check`, `contracts:check`, `sdk:prove`, `xml:prove`,
       `distribution:prove` e `ci:boundaries`.
@@ -104,9 +99,7 @@ publica pacotes nem constitui anúncio de disponibilidade geral.
       após essa conferência. Só `scripts/distribution/publish-packages.mjs`, rodado pelo mantenedor
       com 2FA, publica no registry; com um token que só prepara publicações,
       o mantenedor prepara e aprova o mesmo tarball (passo 4 de
-      [Publicar um lote aceito](#publicar-um-lote-aceito)). O primeiro lote, de 01/11/2026, está em
-      evidence/83/2026-11-01; o do SDK com o nome novo, em evidence/73/2026-11-03; o do
-      SDK 0.2.0, em evidence/149/2026-12-08; o do SDK 0.3.0, em evidence/659/2026-12-12.
+      [Publicar um lote aceito](#publicar-um-lote-aceito)).
 - [ ] Na mudança que registra o recibo da publicação, gravar em
       `packages/contracts/published.json` a versão do contrato publicado, o commit
       dos bytes publicados e o SHA-256 de `docs/v1.0/openapi.json` nesse commit,
@@ -146,8 +139,7 @@ publica pacotes nem constitui anúncio de disponibilidade geral.
    `npx npm@11 stage publish .ci-results/83/<tarball> --access public --tag latest`,
    e aprove cada publicação preparada em npmjs.com com 2FA. O npm publica o
    tarball preparado, então os bytes são os aceitos; o recibo registra esse
-   caminho e confere o SHA-256 do tarball baixado do registry. Foi o caminho
-   do SDK 0.2.0 (evidence/149/2026-12-08).
+   caminho e confere o SHA-256 do tarball baixado do registry.
 
 5. Ainda no mesmo SHA, `bun scripts/distribution/prove-distribution.mjs --registry` confere
    que o registry tem os bytes refeitos nesta revisão e repete os consumidores
@@ -169,8 +161,7 @@ publica pacotes nem constitui anúncio de disponibilidade geral.
    gh release create freecorpsnfe-sdk-v0.2.0 --verify-tag --title "@freecorps/freecorpsnfe-sdk 0.2.0" --notes-file docs/v1.0/releases/freecorpsnfe-sdk-0.2.0.md
    ```
 
-   Os lotes de 01/11/2026 e 03/11/2026 não têm tag; a primeira é a do SDK
-   0.2.0.
+   Os dois primeiros lotes não têm tag; a primeira é a do SDK 0.2.0.
 
 Os tarballs não fixam a resolução futura das dependências transitivas.
 `distribution:prove` recusa versões/integridades fora do inventário; um

@@ -6,13 +6,10 @@ um dos sócios em 08/10/2026)
 ## Situação em 21/10/2026
 
 > O motor legado de `convex/engine/`, descrito abaixo como existente e
-> congelado, foi removido pela PR [#373](https://github.com/freecorps/freecorpsNFE-arquivo/pull/373), no commit [`e1156c5`](https://github.com/freecorps/freecorpsNFE-arquivo/commit/e1156c58a126bcc664403163e63bd69c17e3b611), junto com
-> o restante de `src/` e `convex/`. O porte para `packages/fiscal-nfse` é o
-> único motor NFS-e do repositório. As divergências com o legado registradas
-> abaixo continuam como histórico do porte.
-> O código histórico continua no Git: `git show e1156c5^:<caminho>` mostra
-> cada arquivo como era antes da remoção. O texto abaixo registra a decisão
-> como foi tomada e não foi reescrito.
+> congelado, foi removido pela PR [#373](https://github.com/freecorps/freecorpsNFE-arquivo/pull/373)
+> (commit `e1156c5`; `git show e1156c5^:<caminho>` mostra cada arquivo antes
+> da remoção). O porte para `packages/fiscal-nfse` é o único motor NFS-e do
+> repositório. O texto abaixo registra a decisão como foi tomada.
 
 A Freecorps é optante do Simples Nacional, tem sede em Campinas/SP (IBGE 3509502) e precisa emitir NFS-e, inclusive de exportação de serviço (ISS não
 incidente, LC 116/2003, art. 2º, I). A contabilidade atual não emite nota para
@@ -185,79 +182,58 @@ Envio em `POST {base}`, consulta por DPS em `GET {base}/dps/{id}`, NFS-e em
 `GET {base}/{chave}` e cancelamento em `POST {base}/{chave}/eventos`.
 Substituição ainda não foi publicada.
 
-Divergência com o legado: `convex/engine/sefin.ts` usa
-`novanfse.campinas.sp.gov.br`/`preprod-nfse.ima.sp.gov.br` com
-`/notafiscal-ws/api/adn` e envio em `/dps`, sondados em 29/08/2026. Esses
-endereços estão desatualizados. O legado continua congelado; o adaptador novo
-usa os endereços do guia, revalidados na Fase 3.
+O legado usava endereços anteriores da IMA, sondados em 29/08/2026 e já
+desatualizados; o adaptador novo usa os do guia, revalidados na Fase 3.
 
 Particularidades conhecidas do validador IMA, todas observadas em homologação
 no legado e a reconfirmar no endpoint novo:
 
-- assinatura RSA-SHA1/SHA1 (E0714 com SHA-256 em 29/08/2026); a biblioteca de
-  terceiros `4success/nfse-campinas` também assina com SHA-1;
+- assinatura RSA-SHA1/SHA1 (E0714 com SHA-256 em 29/08/2026);
 - `cTribMun` obrigatório (sufixo de 3 dígitos), `cNBS` obrigatório, grupo
   `dest` e grupo `IBSCBS` exigidos;
 - séries de integração entre 10001 e 49999 (L0022);
 - alíquota mínima de 2% vinda do cadastro mobiliário do prestador;
 - em 25/09–07/10/2026, notas do subitem 1.05 eram rejeitadas na produção nova
-  com L0001 (código municipal não vinculado ao cadastro); segundo relato de
-  usuário no grupo técnico, a Prefeitura reconheceu o defeito sem dar prazo.
+  com L0001 (código municipal não vinculado ao cadastro).
 
-O endpoint IMA aceitou DPS de optante do Simples em homologação (a exportação
-da Freecorps foi autorizada e cancelada em 29/08/2026). Isso não muda a regra
-C6: a partir de 01/11, o Simples não usa o canal municipal.
-
-Referência para um adaptador `abrasf` futuro: ABRASF 2.03 SOAP, homologação em
-`https://homol-rps.ima.sp.gov.br/notafiscal-abrasfv203-ws/NotaFiscalSoap?wsdl`
-(conforme a biblioteca `4success/nfse-campinas` 2.x). O endereço de produção
-não foi confirmado em fonte oficial nesta pesquisa.
+O endpoint IMA aceitou DPS de optante do Simples em homologação. Isso não muda
+a regra C6: a partir de 01/11, o Simples não usa o canal municipal. Um
+adaptador `abrasf` futuro partiria do ABRASF 2.03 SOAP da IMA, cujo endereço
+de produção não foi confirmado em fonte oficial.
 
 **Acréscimo de 20/12/2026 (#966): o canal segue bloqueado em produção.**
 As regras C2 e C4 continuam valendo: o não optante de Campinas vai a
 `campinas-adn`, e a plataforma recusa esse alvo em `production` antes de
 reservar número. Levar o não optante à Sefin Nacional não é alternativa:
+Campinas não aderiu ao Emissor Nacional (`aderenteEmissorNacional` 0 no ADN de
+produção e `Não` na
+[planilha oficial](https://www.gov.br/nfse/pt-br/municipios/monitoramento-adesoes)),
+e a Prefeitura manteve o emissor municipal obrigatório para o não optante,
+desde 01/12/2026 também nos subitens da regra C4.
 
-- Campinas não aderiu ao Emissor Nacional. O convênio no ADN de produção
-  respondia `aderenteEmissorNacional` 0 na última leitura, de
-  [07/12/2026](../v1.0/evidence/6/2026-12-07/README.md), e a
-  [planilha oficial](https://www.gov.br/nfse/pt-br/municipios/monitoramento-adesoes)
-  de 24/11/2026, a mais recente em 20/12/2026, traz `AderenteEmissorNacional`
-  `Não`.
-- A Prefeitura manteve o emissor municipal obrigatório para o não optante, e
-  desde 01/12/2026 ele alcança também os subitens da regra C4
-  ([imprensa](https://portalhortolandia.com.br/noticias/campinas/novo-emissor-da-nfs-e-sera-obrigatorio-para-mais-atividades-em-campinas-a-partir-de-1o-de-dezembro-245575/);
-  o comunicado municipal não foi localizado).
-
-O canal municipal está em uso por outros emissores. O que falta é prova da
-plataforma, com as mudanças que a equipe da Prefeitura informou no grupo
-técnico em dezembro:
-
-| O que falta                                                                                           | Por quê                                                                                                                                                                                                                                                                      | Quem fornece                                             |
-| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Empresa não optante de Campinas, com A1, inscrição municipal ativa e acesso ao emissor municipal      | Toda nota autorizada no canal foi de optante do Simples, e só em homologação                                                                                                                                                                                                 | A empresa interessada; o dono escolhe qual               |
-| Códigos IBS/CBS do não optante e se o validador exige valores                                         | O perfil só guarda a classificação, sem valores                                                                                                                                                                                                                              | A contabilidade da empresa; a homologação confirma       |
-| Acesso do IP de saída da plataforma                                                                   | A Prefeitura bloqueia com 403 acessos que julga suspeitos, inclusive de servidores fora do Brasil, e libera por pedido ([17/12/2026](https://groups.google.com/g/wsnfsecampinas/c/TrXdiUYiq9Y)); o probe de 07/12/2026 recebeu 403 na homologação, de causa não identificada | O dono pede a liberação à Prefeitura                     |
-| Emissão, consulta e cancelamento autorizados na homologação e depois em produção, com a mesma empresa | É o critério para retirar a recusa (seção 8 e [ADR 0013](0013-emissao-fiscal-no-site.md))                                                                                                                                                                                    | O dono libera a produção, com a evidência da homologação |
+O canal municipal está em uso por outros emissores. Para retirar a recusa
+falta prova da plataforma: uma empresa não optante de Campinas, com A1,
+inscrição municipal ativa e acesso ao emissor municipal (toda nota autorizada
+no canal foi de optante do Simples, e só em homologação); os códigos IBS/CBS do
+não optante e se o validador exige valores; a liberação do IP de saída da
+plataforma, que a Prefeitura bloqueia com 403 quando julga o acesso suspeito;
+e emissão, consulta e cancelamento autorizados na homologação e depois em
+produção, com a mesma empresa (seção 8 e [ADR 0013](0013-emissao-fiscal-no-site.md)).
+A empresa e a liberação da produção são escolha do dono.
 
 Duas diferenças já foram corrigidas na #970: o perfil sem inscrição municipal é
 recusado neste canal antes de reservar número, porque a IMA passou a rejeitar a
-DPS sem `IM` (E0116,
-[16/12/2026](https://groups.google.com/g/wsnfsecampinas/c/LfvC0h9X06U)), e o
-cancelamento com o motivo 1 é recusado antes do envio, porque Campinas só
-registra o 2 (serviço não prestado) e o 9 (duplicidade) e recusa o 1 com L5
-([15/12/2026](https://groups.google.com/g/wsnfsecampinas/c/kxltWW7MGUE)).
-
-O leiaute não é pendência: Campinas segue a NT 007, sem previsão para a NT 009
-(mesma resposta de 17/12/2026), e a plataforma já manda a esse canal o
+DPS sem `IM` (E0116), e o cancelamento com o motivo 1 é recusado antes do
+envio, porque Campinas só registra o 2 (serviço não prestado) e o 9
+(duplicidade) e recusa o 1 com L5. O leiaute não é pendência: Campinas segue a
+NT 007, sem previsão para a NT 009, e a plataforma já manda a esse canal o
 v1.01-20260209, que a homologação aceitou em 09/10/2026.
 
-O trabalho está na #970. Se `aderenteEmissorNacional` de Campinas virar 1
-antes disso, confirme com a Prefeitura que o não optante pode usar o Emissor
-Nacional: a adesão sozinha não basta, como mostrou São Paulo (#963). Confirmado,
-uma regra nova com vigência leva o não optante à Sefin, o canal `campinas-adn`
-deixa de receber notas novas e continua consultando e cancelando as que já
-emitiu.
+Se `aderenteEmissorNacional` de Campinas virar 1, confirme com a Prefeitura
+que o não optante pode usar o Emissor Nacional: a adesão sozinha não basta,
+como mostrou São Paulo (#963). Confirmado, uma regra nova com vigência leva o
+não optante à Sefin, o canal `campinas-adn` deixa de receber notas novas e
+continua consultando e cancelando as que já emitiu.
 
 ### 7. Integração na plataforma
 
@@ -368,21 +344,19 @@ O contrato e os limites de cada parte estão em
 ## Fases
 
 Acompanhamento na épica
-[#194](https://github.com/freecorps/freecorpsNFE-arquivo/issues/194); fases 1 a 5 em
-[#195](https://github.com/freecorps/freecorpsNFE-arquivo/issues/195),
-[#196](https://github.com/freecorps/freecorpsNFE-arquivo/issues/196),
-[#197](https://github.com/freecorps/freecorpsNFE-arquivo/issues/197),
-[#198](https://github.com/freecorps/freecorpsNFE-arquivo/issues/198) e
-[#199](https://github.com/freecorps/freecorpsNFE-arquivo/issues/199).
-
-| Fase | Entrega                                                                                      | Critério de aceite resumido                                                                                                               |
-| ---- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Esta ADR e as issues                                                                         | ADR aceita pelos sócios                                                                                                                   |
-| 1    | `packages/fiscal-nfse`: núcleo + adaptador `nacional` (dois destinos) + tabela de roteamento | DPS 1.01 válida no XSD oficial, assinatura verificável nas duas políticas, outcomes classificados, testes offline                         |
-| 2    | Plataforma em sandbox: perfil fiscal, numeração, operações, REST, webhooks, console, uso     | Fluxos de emissão, timeout/reconciliação e cancelamento com provedor simulado, incluindo casos negados                                    |
-| 3    | Produção restrita com o certificado A1 novo                                                  | NFS-e de exportação autorizada e cancelada na produção restrita; flag de adesão de Campinas consultado                                    |
-| 4    | Primeira nota real                                                                           | Fatura de exportação de um app consumidor da Freecorps, de 28/11/2026, emitida pelo Emissor Nacional, com gate ligado só para a Freecorps |
-| 5    | Adaptador `abrasf` de Campinas, se ainda necessário                                          | Só se uma regra vigente da tabela exigir ABRASF para um cliente da plataforma                                                             |
+[#194](https://github.com/freecorps/freecorpsNFE-arquivo/issues/194). A
+entrega seguiu a ordem: esta ADR (fase 0); o núcleo `packages/fiscal-nfse`
+com o adaptador `nacional` e a tabela de roteamento, provado offline
+([#195](https://github.com/freecorps/freecorpsNFE-arquivo/issues/195)); a
+plataforma em sandbox com o provedor simulado
+([#196](https://github.com/freecorps/freecorpsNFE-arquivo/issues/196)); a
+produção restrita, com uma exportação autorizada e cancelada
+([#197](https://github.com/freecorps/freecorpsNFE-arquivo/issues/197)); a
+primeira nota real pelo Emissor Nacional, com o gate ligado só para a
+Freecorps ([#198](https://github.com/freecorps/freecorpsNFE-arquivo/issues/198));
+e o adaptador `abrasf` de Campinas só se uma regra vigente da tabela o exigir
+para um cliente da plataforma
+([#199](https://github.com/freecorps/freecorpsNFE-arquivo/issues/199)).
 
 ## Consequências
 
@@ -397,30 +371,17 @@ Acompanhamento na épica
   Nacional. Se ela não acontecer até a data da fatura, a nota real é adiada ou
   emitida manualmente pelo canal que a Prefeitura indicar, fora da plataforma.
 
-## Fontes consultadas em 08/10/2026
+## Fontes
 
-- [Ato Conjunto RFB/CGIBS nº 4, de 30/07/2026 (PDF no CGIBS)](https://www.cgibs.gov.br/upload/arquivos/202607/31091735-20260730-16h30-ato-conjunto-rfb-cgibs-na-c2-ba-4-260731-090909.pdf),
+- [Ato Conjunto RFB/CGIBS nº 4, de 30/07/2026](https://www.cgibs.gov.br/upload/arquivos/202607/31091735-20260730-16h30-ato-conjunto-rfb-cgibs-na-c2-ba-4-260731-090909.pdf),
   art. 1º, III, "a" a "h", e § 1º.
-- [RFB: NFS-e Nacional obrigatória para ME e EPP a partir de 01/11/2026 (14/08/2026)](https://www.gov.br/receitafederal/pt-br/assuntos/noticias/2026/agosto/simples-nacional-nfs-e-nacional-sera-obrigatoria-para-me-e-epp-a-partir-de-1o-de-novembro-de-2026).
-- [Portal NFS-e: CGSN prorroga a obrigatoriedade do Emissor Nacional (11/08/2026)](https://www.gov.br/nfse/pt-br/noticias/comite-gestor-do-simples-nacional-prorroga-a-obrigatoriedade-de-emissao-de-notas-fiscais-de-servico-pelo-emissor-nacional-da-nfs-e).
 - Res. CGSN nº 191/2026 (DOU de 10/08/2026), que dá nova redação ao art. 59,
-  § 1º, da Res. CGSN 140/2018 e revoga a Res. CGSN 189/2026. O texto foi lido
-  em reprodução de terceiros; o texto oficial em `normas.receita.fazenda.gov.br`
-  não foi aberto nesta pesquisa.
-- Guia "Reforma Tributária – NFSe Campinas Padrão Nacional", atualizado em
-  18/09/2026, fixado no grupo técnico indicado pela Prefeitura:
-  <https://groups.google.com/g/wsnfsecampinas/c/oQOKosJ7n-Y/m/177VueC0AQAJ>.
-- Resposta da equipe `wsnfsecampinas` sobre a escolha de modelo para Simples e
-  itens 1.03/1.05/1.09/16.01 (01/10/2026):
-  <https://groups.google.com/g/wsnfsecampinas/c/P0lJ13d4PmU/m/CyOs1nN4AQAJ>.
-- Relatos de L0001 no subitem 1.05 na produção nova:
-  <https://groups.google.com/g/wsnfsecampinas/c/fei0mi7uHIw/m/qE9XykTaAQAJ>.
-- Cronograma municipal divulgado pela Secretaria Municipal de Finanças, na
-  imprensa: [ACidade ON, 24/09/2026](https://www.acidadeon.com/campinas/economia/nota-fiscal-em-campinas-veja-o-que-ja-mudou-e-os-proximos-prazos/)
-  e [ACidade ON, 18/06/2026 (Comunicado 02/2026, datas superadas)](https://www.acidadeon.com/campinas/economia/campinas-divulga-cronograma-para-adaptacao-da-nfs-e-a-reforma-tributaria-veja-prazos/).
-- [Comunicado DRM 001/2026 da Prefeitura de Campinas](https://portal-adm.campinas.sp.gov.br/sites/default/files/anexos_avulsos/PMC%20%20SMF%20%20DRM%20%20Comunicado%20001-2026.pdf),
-  que remete ao portal `campinas.sp.gov.br/sites/reformatributaria`.
-- Biblioteca de terceiros [4success/nfse-campinas](https://github.com/4success/nfse-campinas)
-  (PR #8, 23/09/2026, endereços novos; linha 2.x, ABRASF 2.03).
-- Evidência própria em homologação: PESQUISA-FISCAL.md
-  e [ADR 0001](0001-runtime-do-motor.md).
+  § 1º, da Res. CGSN 140/2018. Em 08/10/2026 o texto foi lido em reprodução de
+  terceiros, não no oficial.
+- Guia técnico "Reforma Tributária – NFSe Campinas Padrão Nacional" da
+  Prefeitura, de 18/09/2026, e o
+  [Comunicado DRM 001/2026](https://portal-adm.campinas.sp.gov.br/sites/default/files/anexos_avulsos/PMC%20%20SMF%20%20DRM%20%20Comunicado%20001-2026.pdf).
+  O cronograma municipal de 01/10–01/12 só foi localizado na imprensa e no
+  grupo técnico `wsnfsecampinas` indicado pela Prefeitura.
+- Evidência própria em homologação: PESQUISA-FISCAL.md e
+  [ADR 0001](0001-runtime-do-motor.md).

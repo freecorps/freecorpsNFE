@@ -169,20 +169,17 @@ O segredo é a string UTF-8 completa, incluindo `whsec_`. O timestamp é gerado
 a cada tentativa. Os headers identificadores também ficam autenticados. Na
 rotação, o header carrega até duas entradas `k=...,v1=...`, separadas por `;`.
 Cada uma inclui sua própria versão no prefixo assinado.
-O assinador exige uma ou duas chaves ativas, com versões inteiras distintas
-de 1 a 999.999.999; conjuntos fora desse contrato são recusados antes do HMAC.
+O assinador exige uma ou duas chaves ativas, com versões distintas; conjuntos
+fora desse contrato são recusados antes do HMAC.
 
-`verifyWebhook({ body, headers, secrets, now, toleranceMs })` recebe
-`Uint8Array`, nomes de headers em minúsculas, segredos com versão e
-`validUntil` opcional, e relógio do consumidor em milissegundos. Retorna
-resultado tipado: sucesso ou `HEADERS_INVALID`, `TIMESTAMP_INVALID`,
-`SIGNATURE_INVALID`, `BODY_INVALID`. Não faz rede, consulta Convex nem controla
-fila. A comparação criptográfica usa Web Crypto. Node 22.15 com
-`--experimental-strip-types` e Node 24 executam o exemplo; a função usa APIs
-Web Crypto/TextEncoder, sem dependência de Node no contrato.
+`verifyWebhook({ body, headers, secrets, now, toleranceMs })` recebe os bytes
+do corpo, os headers, segredos com versão e `validUntil` opcional, e o relógio
+do consumidor, e devolve um resultado tipado. Não faz rede, consulta Convex nem
+controla fila, e usa só Web Crypto e TextEncoder, sem dependência de Node no
+contrato.
 
-A tolerância padrão é 300.000 ms para passado **e** futuro. O consumidor deve
-manter o relógio sincronizado. Uma assinatura velha é rejeitada. Uma
+A tolerância vale para passado **e** futuro, e o consumidor deve manter o
+relógio sincronizado. Uma assinatura velha é rejeitada. Uma
 retentativa legítima leva timestamp novo e o mesmo evento; depois de verificar
 a assinatura, o receptor reconhece o evento e responde 2xx sem repetir o
 efeito. Verificação criptográfica não substitui deduplicação.
@@ -230,18 +227,18 @@ antes de cada envio. Revogar e conceder novamente não ressuscita um destino
 antigo automaticamente; a edição autorizada atualiza suas concessões. Um envio
 já em trânsito não pode ser recolhido depois de uma revogação.
 
-São permitidos até 20 destinos ativos e 50 não excluídos (ativos ou
+Há um limite de destinos ativos e outro de destinos não excluídos (ativos ou
 desativados) por empresa e ambiente; passar de um deles, no cadastro ou ao
-reativar um destino, responde `ENDPOINT_LIMIT` (409). O limite de 20 é o custo
+reativar um destino, responde `ENDPOINT_LIMIT` (409). O de ativos é o custo
 da entrega: a transação do evento lê só os destinos ativos, pelo índice
 `by_companyId_and_environment_and_deletedAt_and_active`, e um destino
-desativado não gera entrega nem conta nele. O de 50 limita o que a listagem
-lê, inclusive os desativados. A métrica de webhook do monitor
+desativado não gera entrega nem conta nele. O de não excluídos limita o que a
+listagem lê. A métrica de webhook do monitor
 ([OBSERVABILITY.md](OBSERVABILITY.md)) lê só os destinos ativos do projeto,
 os que entregam: um desativado ou excluído não esconde a entrega presa de um
-ativo. Excluir um destino libera a vaga nos dois limites. Listagens de entregas são paginadas, com até
-50 por página. Cadastro, edição, exclusão, rotação, teste e reenvio usam o
-rate limiter existente. Não há contador global por entrega.
+ativo. Excluir um destino libera a vaga nos dois limites. Cadastro, edição,
+exclusão, rotação, teste e reenvio usam o rate limiter existente. Não há
+contador global por entrega.
 
 ### Exclusão
 
@@ -273,14 +270,14 @@ destino ainda não excluído responde `ENDPOINT_CHANGED`. A exclusão exige
 fora da concessão recebem `NOT_FOUND`. Em custódia fria ela responde
 `ORGANIZATION_ARCHIVED`.
 
-Segredos aleatórios de 256 bits aparecem somente na resposta de criação ou
-rotação. O banco guarda AES-GCM, com ID do destino e versão como dados
-autenticados. `FNFE_WEBHOOK_MASTER_KEY` é uma chave hexadecimal de 32 bytes
-do deployment, diferente do segredo de autenticação. O setup gera uma chave
-local exclusiva; operações remotas precisam configurar a chave no cofre/env.
-Trocar essa chave sem recifrar os registros torna os segredos indisponíveis.
+Segredos aleatórios aparecem somente na resposta de criação ou rotação. O
+banco guarda AES-GCM, com ID do destino e versão como dados autenticados.
+`FNFE_WEBHOOK_MASTER_KEY` é uma chave do deployment, diferente do segredo de
+autenticação. O setup gera uma chave local exclusiva; operações remotas
+precisam configurar a chave no cofre/env. Trocar essa chave sem recifrar os
+registros torna os segredos indisponíveis.
 
-Rotação permite coexistência de zero a 24 horas. Outra rotação é recusada
+Rotação permite uma coexistência limitada. Outra rotação é recusada
 enquanto houver coexistência. Após o prazo, a chave antiga não assina, e uma
 mutation agendada remove seu ciphertext. No receptor, configure também
 `validUntil`; conservar um segredo antigo sem prazo amplia sua confiança.
@@ -288,24 +285,23 @@ O painel descarta o segredo ao fechar ou trocar de contexto.
 
 ## Transporte e recuperação
 
-Cadastro aceita URL HTTPS de até 2048 caracteres, com nome DNS público de
-pelo menos dois rótulos e porta 443. Recusa IP literal, `localhost` e os
-sufixos `.localhost`, `.local` e `.internal`, credenciais, query string e
-fragmento. Uma URL em texto fora dessas regras, no cadastro ou na edição,
-responde `400 INVALID_REQUEST` com `error.field` igual a `url` (#314). Um
-`url` que não é texto, recusado pelo contrato antes do domínio, e nome ou
-eventos inválidos respondem o mesmo código sem `field`. O SDK expõe o campo
-em `FreecorpsError.field`, e o console mostra a recusa no próprio campo
-"URL HTTPS" e leva o foco a ele. Cadastro valida sintaxe; o resultado da
-conexão aparece no teste/histórico. Cada conexão resolve o nome novamente e
-recusa qualquer resposta DNS privada, reservada, loopback, link-local ou
-metadata, em IPv4 e IPv6. O endereço aprovado é fixado no `lookup` do socket. SNI e validação TLS
-permanecem ativos. Não há pool de sockets reutilizados ou redirects seguidos.
-O teste sintético percorre exatamente esse transporte.
+A URL do destino é escolhida pelo cliente, e a plataforma faz a requisição de
+dentro da própria rede: sem defesa, um destino apontado para um endereço
+interno ou de metadata da nuvem viraria um SSRF. Por isso o cadastro aceita só
+HTTPS para um nome DNS público, sem IP literal, nomes locais, credenciais,
+query string nem fragmento (as regras ficam em `lib/webhookNetwork.ts`); a
+recusa responde `400 INVALID_REQUEST` com `error.field` igual a `url` (#314).
+O cadastro valida só a sintaxe, porque o DNS pode mudar depois: cada conexão
+resolve o nome de novo e recusa qualquer resposta privada, reservada,
+loopback, link-local ou metadata, em IPv4 e IPv6, e o endereço aprovado é
+fixado no `lookup` do socket. Sem essa fixação, um DNS que responde um IP
+público na conferência e um interno na conexão (DNS rebinding) passaria. SNI e
+validação TLS permanecem ativos, não há pool de sockets reutilizados nem
+redirect seguido, e o teste sintético percorre exatamente esse transporte.
 
-DNS e requisição compartilham prazo de 15 segundos. Corpo remoto nunca é
-persistido: o histórico conserva HTTP, duração e uma mensagem fixa. Isso
-evita guardar XML, segredos ou dados pessoais devolvidos por terceiros.
+DNS e requisição compartilham um prazo. Corpo remoto nunca é persistido: o
+histórico conserva HTTP, duração e uma mensagem fixa. Isso evita guardar XML,
+segredos ou dados pessoais devolvidos por terceiros.
 
 | Resultado                                  | Decisão                                          |
 | ------------------------------------------ | ------------------------------------------------ |
@@ -316,45 +312,39 @@ evita guardar XML, segredos ou dados pessoais devolvidos por terceiros.
 | Envio desativado ou concessão revogada     | Pausa visível antes da rede                      |
 | Lease vencida ou resposta perdida          | Nova tentativa do mesmo evento, com geração nova |
 
-Cada ciclo permite até 16 tentativas, com base de backoff de 5 segundos,
-duplicada por tentativa, jitter de até 25% e teto de seis horas: um destino
-sem resposta é tentado por cerca de um dia (23 horas mais o jitter), o que
-cobre um deploy longo ou uma queda de horas sem reenvio manual. Uma entrega
-tolera até seis respostas perdidas ou leases vencidas (`DELIVERY_UNCERTAIN`).
-`Retry-After` aceita segundos ou data HTTP, limitado a 24 horas. Datas futuras
-são persistidas e respeitadas nas tentativas automáticas, sem action
-dormindo. Lease é de 60 segundos. Resultado tardio de geração antiga ou lease
-vencida não altera a entrega atual. Recuperação de fila também tem orçamento:
-seis respostas perdidas ou leases vencidas (`DELIVERY_UNCERTAIN`) encerram a
-entrega. A entrega que só espera vaga no Workpool não conta: dois minutos depois
-do despacho, a recuperação pergunta ao Workpool pelo trabalho, e enquanto ele
-está pendente ou rodando apenas confere de novo dois minutos depois, sem
-limite de vezes (#802). Só o
+O backoff dobra a cada tentativa, com jitter e teto, e um ciclo dura cerca de
+um dia, o que cobre um deploy longo ou uma queda de horas sem reenvio manual
+(os números estão em `lib/webhook*` e no roteiro abaixo). `Retry-After` é
+respeitado, com teto, e a data futura é persistida, sem action dormindo.
+Resultado tardio de geração antiga ou lease vencida não altera a entrega
+atual. A recuperação de fila também tem orçamento: um número pequeno de
+respostas perdidas ou leases vencidas encerra a entrega com
+`DELIVERY_UNCERTAIN`. A entrega que só espera vaga no Workpool não conta: a
+recuperação pergunta ao Workpool pelo trabalho, e enquanto ele está pendente
+ou rodando apenas confere de novo depois, sem limite de vezes (#802). Só o
 trabalho que terminou sem reivindicar a entrega conta como perdido e volta a
 ser agendado.
 
-O Workpool executa até quatro entregas simultâneas no deployment. Cada destino
-cadastrado pode ter até duas entregas com reserva, incluindo as que ainda
-aguardam execução no Workpool (#810). As demais esperam fora dele, sem consumir tentativa
-nem recuperação. Quando uma vaga é liberada, entra a entrega do destino que
-está pronta há mais tempo. A reserva termina quando o envio é concluído ou
-descartado, mesmo que o Workpool ainda esteja encerrando o trabalho.
+O Workpool tem poucas vagas no deployment, e cada destino cadastrado tem um
+teto próprio de entregas com reserva, contando as que ainda aguardam no
+Workpool (#810): um destino lento não ocupa todas as vagas. As demais esperam
+fora do Workpool, sem consumir tentativa nem recuperação, e entra primeiro a
+entrega pronta há mais tempo. O teto vale por cadastro, inclusive quando
+vários apontam para a mesma URL; não há reserva por organização, então dois
+destinos lentos da mesma organização podem ocupar as vagas globais.
 
-Um único destino lento deixa duas vagas para os demais, mesmo que cada
-tentativa leve 15 segundos. O limite vale por cadastro, inclusive quando
-vários apontam para a mesma URL. Não há reserva por organização. Dois
-destinos lentos da mesma organização podem ocupar as quatro vagas. Nesse
-caso, uma entrega de um terceiro destino que ainda tem vaga no seu limite
-entra no Workpool e aguarda uma vaga global para executar.
-
-Há até três reenvios manuais, cada um auditado e idempotente pela chave e
+Os reenvios manuais são poucos, cada um auditado e idempotente pela chave e
 geração esperada. Podem reenviar inclusive uma entrega confirmada, avisando
 ao operador que o efeito no consumidor precisa ser deduplicado.
 
 `WEBHOOK_MODE=disabled` continua sendo o padrão dos worktrees e da validação.
-Habilitar `https` é uma decisão operacional explícita para aquele deployment.
-O runner da entrega de webhooks habilita apenas seu banco local sintético, usa receptor
-temporário e restaura `disabled` no `finally`. Não altera os gates fiscais.
+Habilitar `https` é uma decisão operacional explícita para aquele deployment;
+o publicador hospedado exige `https` nas atualizações (`release`) e `disabled`
+somente no `bootstrap` ([deploy-producao.md](../operacao/deploy-producao.md)).
+O runner da entrega de webhooks habilita apenas seu banco local sintético, usa
+receptor temporário e restaura `disabled` no `finally`. Não altera os gates
+fiscais. Um teste com transporte desativado fica pausado com
+`DELIVERY_DISABLED`; não comprova entrega.
 
 ### Destino fora por dias
 
@@ -435,37 +425,12 @@ não reenvia nem edita entregas pelo cliente: o reenvio é uma ação auditada d
 projeto. No suporte, o cliente informa a referência de suporte da entrega
 (`deliveryId`), que o console mostra em cada item do histórico.
 
-O aceite funcional consolidado distingue
-a entrega comprovada ao receptor HTTPS de teste da ativação no serviço
-hospedado. O release registrado na #84 manteve webhooks desativados. Em
-07/10/2026, por autorização do mantenedor, o serviço hospedado passou a
-`WEBHOOK_MODE=https`, com entrega e reenvio comprovados.
-Em 21/10/2026, rotação de segredo e isolamento
-foram comprovados no mesmo serviço, pelo Worker público, sem alterar o gate.
-O publicador exige `https` nas atualizações (`release`) e `disabled` somente
-no `bootstrap`; veja [deploy-producao.md](../operacao/deploy-producao.md). Outras instalações continuam
-exigindo decisão operacional e prova de entrega no deployment escolhido.
-Um teste com transporte desativado fica pausado com `DELIVERY_DISABLED`;
-não comprova entrega. O aceite da #73, sozinho, não habilita um ambiente.
-
 ## REST e painel
 
-Todas as rotas exigem `Authorization: Bearer ...` e `X-Environment` igual ao
-ambiente da chave (`sandbox` ou `production`); outro valor responde
-`ENVIRONMENT_DENIED`. O destino nasce no ambiente da chave.
-Erros e respostas carregam `requestId`, com `Cache-Control: no-store`.
-
-| Rota                                                            | Entrada                                                                     |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `POST /v1/webhook-endpoints`                                    | `{ companyId, name, url, events }`; resposta contém destino e segredo único |
-| `GET /v1/webhook-endpoints?companyId=...`                       | Destinos do projeto e empresa, sem segredos                                 |
-| `GET /v1/webhook-endpoints/:id`                                 | Metadados do destino autorizado                                             |
-| `PATCH /v1/webhook-endpoints/:id`                               | `{ expectedVersion, name, url, events, active }`                            |
-| `POST /v1/webhook-endpoints/:id/delete`                         | `{ expectedVersion }`; devolve o destino excluído, também ao repetir        |
-| `POST /v1/webhook-endpoints/:id/rotate-secret`                  | `{ expectedVersion, overlapMs }`; segredo único                             |
-| `POST /v1/webhook-endpoints/:id/test`                           | `{}` e `Idempotency-Key`, de 8 a 128 caracteres alfanuméricos, `_` ou `-`   |
-| `GET /v1/webhook-deliveries?endpointId=...&limit=20&cursor=...` | `{ items, nextCursor }`, com estado, tentativa, duração, próxima data e IDs |
-| `POST /v1/webhook-deliveries/:id/retry`                         | `{ expectedGeneration }` e `Idempotency-Key`                                |
+As rotas estão na [referência REST](../v1.0/API-REFERENCE.md). Todas exigem
+`Authorization: Bearer ...` e `X-Environment` igual ao ambiente da chave
+(`sandbox` ou `production`); outro valor responde `ENVIRONMENT_DENIED`. O
+destino nasce no ambiente da chave.
 
 Teste e reenvio exigem `Idempotency-Key`. O cadastro aceita a chave como
 opcional, no mesmo formato, para não quebrar quem já cadastra sem ela; a
@@ -490,24 +455,13 @@ reenvio mantêm a identidade quando repetidos. Alterar a URL muda as próximas
 conexões. A seleção de eventos vale para novos eventos; entregas existentes preservam o corpo e o destino lógico
 escolhido ao criar a outbox. Desativar o destino pausa entregas pendentes.
 
-No console, abra `/app/:organizacao/developer/webhooks/:projeto` e escolha a
-empresa. O seletor lista todas as empresas concedidas ao projeto; as que não
-têm `webhooks:manage` ou o ambiente escolhido aparecem marcadas e,
-selecionadas, explicam o que falta, com link para Empresas e acesso. Sem nenhum
-evento assinável, "Novo destino" fica indisponível e o motivo indica os
-escopos dos eventos (documentos, emissão ou captura). Desativar e excluir um
-destino pedem confirmação; depois da exclusão o detalhe fecha e a lista diz
-que o destino foi excluído. O segredo de criação ou rotação tem botão Copiar e aviso de
-uso único. Para uma empresa com a captura fiscal liberada, o campo "Ambiente"
-escolhe Sandbox ou Produção (`?env=`), com os mesmos nomes das outras telas, e
-o selo do cartão diz o ambiente dos destinos mostrados.
-`?company=...&endpoint=...` preserva o detalhe no reload e no acesso
-direto. IDs inválidos ou de outro contexto mostram indisponibilidade. As
-queries são assinaturas Convex; o histórico muda quando o servidor persiste
-tentativa, backoff, pausa ou confirmação.
-O formulário conserva a versão do destino no momento em que a edição começa.
-Se outra pessoa alterar o destino, salvar o rascunho antigo retorna conflito;
-feche e reabra a edição para trabalhar com os dados atuais.
+No console, `/app/:organizacao/developer/webhooks/:projeto` guarda empresa,
+ambiente e destino na URL (`?company=...&env=...&endpoint=...`). IDs inválidos
+ou de outro contexto mostram indisponibilidade. As queries são assinaturas
+Convex; o histórico muda quando o servidor persiste tentativa, backoff, pausa
+ou confirmação. O formulário conserva a versão do destino no momento em que a
+edição começa: se outra pessoa alterar o destino, salvar o rascunho antigo
+retorna conflito.
 
 ### Organização arquivada
 
@@ -555,16 +509,10 @@ um [Quick Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/conn
 somente para o receptor sintético. Não publica o console ou o backend. O
 receptor recusa assinaturas inválidas e não serve arquivos locais.
 
-Recibos da entrega e limitações ficam em evidence/73.
-
 Os vetores sintéticos versionados de produtor/consumidor estão em
 `packages/contracts/fixtures/webhooks.json`. O runner do receptor também
-confere a persistência da deduplicação após reabrir o SQLite. Node 22.15 com
-`--experimental-strip-types` foi usado na prova; o receptor de referência
-requer `node:sqlite`. O verificador usa somente WebCrypto e UTF-8.
-
-A integração pelo SDK exporta esse mesmo verificador em `@freecorps/freecorpsnfe-sdk/webhooks`, com prova
-dos vetores a partir do pacote instalado fora do repositório. O receptor
-`examples/sdk-webhook-receiver.mjs` acrescenta consulta documental autenticada
-antes de persistir o efeito e guarda o intervalo de `connection.history_limited`. Veja [instalação e quickstart](../v1.0/SDK.md) e
-evidências M3-SDK.
+confere a persistência da deduplicação após reabrir o SQLite; o receptor de
+referência requer `node:sqlite`. O SDK exporta o mesmo verificador
+([SDK.md](../v1.0/SDK.md)), e `examples/sdk-webhook-receiver.mjs` acrescenta
+consulta documental autenticada antes de persistir o efeito e guarda o
+intervalo de `connection.history_limited`.

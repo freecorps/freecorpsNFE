@@ -16,10 +16,9 @@ memória gerado deste manifesto; nada é baixado em tempo de execução
 ## Levantamento de 20/12/2026
 
 Fonte: [lista de esquemas XML](https://www.nfe.fazenda.gov.br/portal/listaConteudo.aspx?tipoConteudo=BMPFMBoln3w=),
-seção "VERSÕES OFICIAIS (em uso)", lida em 20/12/2026 com 27 pacotes. As
-seções "VERSÕES PARA TESTES" e "VERSÕES ANTERIORES (em desuso)" não entram no
-levantamento. `bun run xml:portal --hashes` conferiu na mesma data que os oito
-pacotes fixados continuam com o SHA-256 do manifesto.
+só a seção "VERSÕES OFICIAIS (em uso)" (27 pacotes); as de testes e as
+anteriores não entram. A data e a decisão de cada pacote ficam em
+`portal-survey.json`.
 
 ### Pacotes fixados
 
@@ -34,25 +33,19 @@ pacotes fixados continuam com o SHA-256 do manifesto.
 | `manifestation-1.01`       | Evento Manifestação do Destinatário v1.01 (30/05/2014)                                             | Detalhe de 210200, 210210, 210220 e 210240           |
 | `distribution-1.04`        | Distribuição de DF-e v1.04 (03/07/2026)                                                            | `distDFeInt`, `retDistDFeInt`, `resNFe`, `resEvento` |
 
-O envelope de eventos vinha do PL 010d_v1.01 (08/06/2026). No 010d_v1.03, os
-arquivos da pasta `Evento/` têm os mesmos bytes, exceto `tiposBasico_v1.03.xsd`,
-que perdeu o histórico em comentário e mudou o texto de uma documentação
-(`TCnpjVar`). Os tipos, padrões e elementos são os mesmos: a comparação dos dois
-XSDs sem comentários e anotações dá igualdade. Os eventos já aceitos validam
-igual e mantêm o fingerprint da evidência fiscal. Fora da pasta `Evento/`, o
-pacote traz o leiaute da NF-e, que vem do PL 010i, e o cadastro CCC sem mudança; por
-isso só a pasta `Evento/` entra.
+Do PL 010d_v1.03 entra só a pasta `Evento/`; o resto do pacote é leiaute da
+NF-e (que vem do PL 010i) e cadastro CCC. Em relação ao 010d_v1.01, só o
+`tiposBasico_v1.03.xsd` mudou, em comentários e anotações: os eventos já
+aceitos validam igual e mantêm o fingerprint da evidência fiscal.
 
 Da pasta `Evento/` do PL 010g entram só `e110300_v1.00.xsd` e o
-`tiposBasico_v1.03.xsd` que ele inclui, gravados em `nfe-4.00-010g/`. O PL 010i não
-traz mais o 110300, e por isso o 010g continua fixado só para ele. Esse `tiposBasico_v1.03.xsd` difere das
-outras cópias fixadas: entre outras diferenças, acrescenta `TCnpjBase` (oito
-posições), usado em `CNPJBasePSP`; cada detalhe de evento inclui o `tiposBasico` da própria pasta,
-então os eventos já aceitos continuam validados como antes. O envelope
-`evento`/`procEventoNFe` do 110300 é o mesmo dos outros eventos
-(`events-1.00-alphanumeric`): a pasta não traz envelope próprio. O
-`e110001_v1.00.xsd` da mesma pasta fica de fora, porque o cancelamento de
-evento continua sem suporte (abaixo).
+`tiposBasico_v1.03.xsd` que ele inclui, em `nfe-4.00-010g/`. O PL 010i não
+traz mais o 110300, e por isso o 010g continua fixado só para ele. Esse
+`tiposBasico` difere das outras cópias (acrescenta `TCnpjBase`, usado em
+`CNPJBasePSP`); como cada detalhe de evento inclui o `tiposBasico` da própria
+pasta, os eventos já aceitos continuam validados como antes. O envelope do
+110300 é o de `events-1.00-alphanumeric`. O `e110001_v1.00.xsd` fica de fora,
+porque o cancelamento de evento continua sem suporte (abaixo).
 
 Do PL 010i entram a pasta `NFe/` e, da pasta `Evento/`, só o `e112110_v1.00.xsd`
 e o `tiposBasico_v1.03.xsd` que ele inclui, gravados em `nfe-4.00-010i/`. Esse
@@ -71,9 +64,9 @@ opcionais, com duas exceções:
 - **`gTransfCred` exige `competApur`.** Uma nota de transferência de crédito
   (CST 800) autorizada antes do 010i pode não ter o elemento. Importada agora,
   ela falha no XSD, com o original preservado e a situação `unknown`; se já
-  tinha sido aceita, reprocessá-la marca `PROCESSING_DISAGREEMENT`. Nenhum caso
-  real foi observado; aceitá-la pediria escolher o pacote pela data da nota, o
-  mesmo custo dos leiautes anteriores (abaixo).
+  tinha sido aceita, reprocessá-la marca `PROCESSING_DISAGREEMENT`. Aceitá-la
+  pediria escolher o pacote pela data da nota, o mesmo custo dos leiautes
+  anteriores (abaixo).
 - **`gPgtoVinc` não admite `nPag` nem `idTransacao` repetidos.** O `xs:unique`
   do 010g não alcançava os elementos; o do 010i alcança. Uma nota assim,
   aceita pelo 010g, marca `PROCESSING_DISAGREEMENT` quando é reprocessada. Se o
@@ -115,16 +108,13 @@ bytes intactos, e o manifesto conserva o nome original em `archivePath`.
 | Consulta GTIN, Consulta Situação                               | Excluir | São serviços de consulta, não documentos nem eventos recebidos.                                                                                                                                                                                                                                                                                                       |
 | NFC-e (modelo 65), EPEC NFC-e e Cancelamento por Substituição  | Excluir | A plataforma 1.0 trata NF-e modelo 55.                                                                                                                                                                                                                                                                                                                                |
 
-**Prioridade.** A rodada real de 22/10/2026
-recebeu como destinatário 25 `resEvento` e um `procEventoNFe`, mas o recibo
-sanitizado guarda só o schema de cada envelope, sem o tipo do evento. Por isso
-a escolha dos eventos aceitos vem do autor declarado em cada XSD (`tpAutor`),
-não de uma contagem observada. Desde a #29 a captura grava o `tpEvento` de cada
-envelope de evento, inclusive dos não aceitos, e o recibo
-`freecorps.fiscal-proof-receipt/2` traz a contagem por tipo, sem dado de
-contribuinte ([CAPTURE.md](CAPTURE.md#coordenação-e-recuperação)). A próxima
-rodada real autorizada decide, por essa contagem, o próximo evento a aceitar;
-até lá não há observação real do tipo.
+**Prioridade.** A escolha dos eventos aceitos vem do autor declarado em cada
+XSD (`tpAutor`), não de uma contagem observada: o recibo da rodada real de
+22/10/2026 não guardava o tipo do evento. Desde a #29 a captura grava o
+`tpEvento` de cada envelope, inclusive dos não aceitos, e o recibo traz a
+contagem por tipo, sem dado de contribuinte
+([CAPTURE.md](CAPTURE.md#coordenação-e-recuperação)). A próxima rodada real
+autorizada decide, por essa contagem, o próximo evento a aceitar.
 
 ### Outros pacotes da lista oficial
 
@@ -175,10 +165,9 @@ para eles no contrato. O resumo `resEvento` desses tipos também é aceito.
 
 O evento 110300, "Evento de Vinculação da Transação de Pagamento no DF-e" (NT
 2026.006 v1.00, seção 4), é aceito desde o `nfe-parser/7`. Só o emitente da
-NF-e o registra (`tpAutor` 1 no XSD), com `cOrgaoAutor`, `tpAutor`, `verAplic`,
-o protocolo de autorização da NF-e (`nProt`) e um grupo `gPgto` com
-`idTransacao`, `tpMeioPgto`, `CNPJReceb` e `CNPJBasePSP`. A v1.02 da NT pôs o
-evento em produção em 14/12/2026, sem exigir o uso em 2026. A plataforma só lê
+NF-e o registra (`tpAutor` 1 no XSD), com o protocolo da NF-e e um grupo
+`gPgto` que identifica a transação. A v1.02 da NT pôs o evento em produção em
+14/12/2026, sem exigir o uso em 2026. A plataforma só lê
 o evento; o que ela afirma e o que falta para transmitir estão na
 [ADR 0019](../adr/0019-split-payment-so-leitura.md). O leiaute foi conferido na
 v1.00 ([arquivo do portal](https://www.nfe.fazenda.gov.br/portal/exibirArquivo.aspx?conteudo=k7zG06n5M6I%3D),
@@ -188,13 +177,12 @@ SHA-256 `47a65abde315fed1e6a8c6085a67ca483935cb57877ae5715d365377a725e05d`).
 identidade compara o CNPJ do autor com o emitente da chave de acesso (regra
 abaixo, desde o `nfe-parser/8`).
 
-Ele entra no histórico da NF-e pela chave de acesso, como os eventos RTC, com
-`document.event_received`, e o `resEvento` desse tipo também é aceito. O
-detalhe é validado contra o `e110300_v1.00.xsd`: outro `tpAutor`, um detalhe
-sem `gPgto` ou fora dos formatos do XSD recusa a etapa XSD, e a situação
-relatada o exclui como falha técnica. Mesmo recusado no XSD, o evento completo
-entra no histórico e dispara `document.event_received`, como qualquer evento
-(o `resEvento` não dispara esse webhook). O webhook avisa que há uma evidência
+Ele entra no histórico da NF-e pela chave de acesso, como os eventos RTC, e o
+`resEvento` desse tipo também é aceito. Um detalhe fora do
+`e110300_v1.00.xsd` recusa a etapa XSD, e a situação relatada o exclui como
+falha técnica. Mesmo recusado no XSD, o evento completo entra no histórico e
+dispara `document.event_received`, como qualquer evento (o `resEvento` não
+dispara esse webhook). O webhook avisa que há uma evidência
 nova, não que ela vale, e sai antes de a situação ser recalculada. Antes de
 agir, consulte o documento quando `summary.projectionState` for `ready`, ou
 depois do `document.updated` que a projeção envia ao concluir com a situação
@@ -248,18 +236,16 @@ qualquer autor, sem supor qual dos dois o registrou. A NT põe a atualização e
 produção em 05/04/2027, e a regra P01-01 só libera o uso em produção a partir
 de 2028; em homologação não há essa restrição.
 
-A conferência vale para `evento`, para `procEventoNFe` registrado (`cStat`
-135, 136 ou 155) e para `resEvento`, cópia da distribuição de um evento
-registrado. Um `procEventoNFe` com retorno de rejeição não passa por ela: o
-retorno já é o fisco recusando o evento, e a situação o exclui como evento que
-não muda a nota (`EVENT_DOES_NOT_CHANGE_FISCAL_STATUS`).
+A conferência vale para `evento`, `procEventoNFe` registrado e `resEvento`. Um
+`procEventoNFe` com retorno de rejeição não passa por ela: o fisco já recusou o
+evento, e a situação o exclui como evento que não muda a nota.
 
 O desfecho de uma divergência é recusa técnica, `NFE_EVENT_AUTHOR_NOT_ISSUER`
-na etapa de identidade, mesmo com o XSD aceito. A importação e a captura
-gravam a versão com `IDENTITY_INVALID`, fora do histórico da NF-e, e
-preservam o original como artefato, listado e baixável como qualquer recusa;
-o evento não dispara `document.event_received`. Um cancelamento assinado por
-outro CNPJ, ainda que com retorno 135, não cancela a nota.
+na etapa de identidade, mesmo com o XSD aceito: a versão fica com
+`IDENTITY_INVALID`, fora do histórico da NF-e, o original fica preservado como
+qualquer recusa e o evento não dispara `document.event_received`. Um
+cancelamento assinado por outro CNPJ, ainda que com retorno 135, não cancela a
+nota.
 
 A etapa de identidade faz parte do fingerprint da evidência fiscal, então a
 divergência o altera. Um evento já aceito por um parser anterior continua
@@ -336,15 +322,11 @@ reproduzir uma conferência.
   validação prova o leiaute publicado, não a aceitação pela SEFAZ nem o que a
   distribuição entrega de fato.
 - Um evento recusado com `XML_EVENT_UNSUPPORTED`, por importação ou captura,
-  conserva o original: bytes no storage, SHA-256 no artefato (e no envelope da
-  captura), listagem em `GET /v1/document-artifacts` e download em
-  `/original`. Ele não pertence a um documento, então o reprocessamento de
-  documento não o alcança. Quando o tipo passa a ser aceito, "Reprocessar
-  recusas técnicas" (console, por empresa e ambiente, #499) reprocessa as
-  recusas `XML_EVENT_UNSUPPORTED` e `XML_SCHEMA_UNSUPPORTED` de um parser
-  anterior: a interpretação nova substitui a recusa e as duas ficam no
-  histórico (regra da #395). A recusa não registra catálogo, então só um novo
-  `PARSER_VERSION` as reabre; regras em
+  conserva o original como artefato, listado e baixável. Ele não pertence a um
+  documento, então o reprocessamento de documento não o alcança. Quando o tipo
+  passa a ser aceito, "Reprocessar recusas técnicas" (#499) relê as recusas de
+  um parser anterior e as duas interpretações ficam no histórico. A recusa não
+  registra catálogo, então só um novo `PARSER_VERSION` as reabre; regras em
   [IMPORTS.md](IMPORTS.md#recusas-técnicas-de-um-leitor-anterior).
   Um 110300 recusado antes do `nfe-parser/7` fica recusado e preservado até
   esse pedido; importar os mesmos bytes de novo cria outro artefato, aceito e

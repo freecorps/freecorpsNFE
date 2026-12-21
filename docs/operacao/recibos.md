@@ -8,42 +8,10 @@ torna velha e qual foi o último recibo (#127).
 
 `scripts/repo/receipts.test.ts`, no projeto `repository` do Vitest, confere a
 tabela em toda PR. Erro de registro reprova. Prazo vencido só avisa: refazer a
-prova é trabalho do dono, não da PR.
-
-## A tabela
-
-| Campo            | O que é                                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `id`             | Nome da prova, em minúsculas com hífens. O recibo repete este valor.                                                           |
-| `title`          | O que a prova demonstra, numa frase.                                                                                           |
-| `issue`          | Onde a prova é discutida e registrada, como `freecorps/freecorpsNFE#126`.                                                      |
-| `owner`          | Login do GitHub de quem refaz a prova.                                                                                         |
-| `everyDays`      | Validade do recibo em dias, contada de `provedAt`.                                                                             |
-| `riskPaths`      | Arquivos ou pastas cuja mudança depois do `codeSha` deixa o recibo velho. Todos precisam existir.                              |
-| `applicableWhen` | `always`. O antigo `issuanceProduction` saiu com o deployment de produção fiscal (ADR 0013).                                   |
-| `last`           | `null` enquanto não há recibo neste repositório; `{ path, sha256 }` para um arquivo; `{ run, provedAt, codeSha }` para um run. |
-
-Dono, cadência e caminhos de cada prova estão no próprio JSON. Na abertura da
-tabela (#127), o estado do último recibo era este:
-
-- `restore-second-custodian` e `d03-provider-logs`: sem recibo aqui. O ensaio
-  de 02/11/2026 e o inventário de 21/10/2026 estão no repositório arquivado,
-  e o commit deles não existe nesta história. O `d03-provider-logs` ganhou
-  recibo aqui com o inventário de 09/12/2026
-  ([recibo](../v1.0/evidence/d03-provider-logs/2026-12-09/inventory.json),
-  #129).
-- `nfse-producao-restrita`: não se aplicava, porque
-  `deploy/issuance-production.json` tinha `deployment: null`. Desde a fase 3
-  da ADR 0013, sem esse plano, vale sempre, e o teste avisa enquanto não há
-  recibo.
-- `capture-alert`: o teste de 09/11/2026
-  ([recibo](../v1.0/evidence/126/2026-11-09/alert-test.json)), ainda pelo
-  Email Sending. O teste avisa que `platform/convex/lib/accountMail.ts`,
-  `platform/account-policy.mjs` e `platform/convex/captureSupervisor.ts`
-  mudaram desde ele; os dois primeiros, na troca para o Ember Mail (#220). O
-  `alert_test` de 11/11/2026 às 00:31 UTC (run 42931956665) já saiu pelo Ember
-  Mail com `delivery: "sent"`, mas a chegada na caixa `nfe-operacao` não foi
-  registrada. Sem ela, não conta como recibo.
+prova é trabalho do dono, não da PR. Dono, cadência, caminhos de risco e
+último recibo de cada prova estão no próprio JSON; o formato de cada campo, no
+teste. Um recibo feito no repositório arquivado não conta aqui, porque o commit
+dele não existe nesta história.
 
 ## O que reprova e o que avisa
 

@@ -7,42 +7,12 @@ e como se confere. Ela complementa as regras de registro do
 [registro de 26–29/10](EVIDENCE.md#decisões-do-mantenedor-de-2629102026)): todo recibo versionado é público, e o que não pode
 ser segue a [evidência restrita](#evidência-restrita).
 
-## Inventário de 20/10/2026
-
-O inventário, a linha de base e os testes que conferem os recibos são do
-repositório anterior, hoje `freecorps/freecorpsNFE-arquivo`, onde os recibos
-ficaram (decisão 6 do [registro de 26–29/10](EVIDENCE.md#decisões-do-mantenedor-de-2629102026)); a cópia pública não traz
-nenhum deles.
-
-Medido sobre `d2c29bd` com `git ls-tree -l` (tamanho dos blobs, sem blocos
-do sistema de arquivos) e `git cat-file --batch-check` sobre os objetos
-alcançáveis da `main`.
-
-| Classe                               | Arquivos |        MiB | Uso                                                            |
-| ------------------------------------ | -------: | ---------: | -------------------------------------------------------------- |
-| Capturas de tela (`.png`)            |      645 |      99,99 | Revisão visual; 76 MiB em `console-*` e `issuance-console`     |
-| Dados brutos (`.jsonl`)              |       20 |      21,57 | Carga hospedada                                                |
-| Recibos e resumos (`.json`)          |      594 |       8,06 | Resultado verificável; inclui os recibos de gate do publicador |
-| Vídeos (`.webm`, `.mp4`)             |        8 |       7,77 | Jornadas de #71, #72, #81 e console                            |
-| Texto, tabelas e roteiros de captura |      218 |       1,12 | README, `.txt`, `.tsv`, `.mjs`                                 |
-| **Total em `docs/v1.0/evidence`**    | **1485** | **138,51** | De 154,13 MiB do checkout inteiro                              |
-
-Três medidas diferentes respondem a perguntas diferentes:
-
-- **Checkout.** As evidências são 90% dos bytes do checkout. Só sair da
-  árvore reduz esse número, e não reduz o histórico.
-- **Histórico.** A `main` alcança 1.913 blobs de evidência, 163,02 MiB brutos
-  e 118,13 MiB comprimidos no pack, de 127,85 MiB de todos os blobs. Esses
-  bytes ficam em todo clone completo enquanto o histórico não for reescrito.
-  Duplicatas idênticas somam cerca de 0,91 MiB; o peso vem do volume.
-- **Retenção.** O Git guarda para sempre o que entrou. Artefatos do GitHub
-  Actions expiram em 14 ou 30 dias (`retention-days` dos workflows) e por
-  isso nunca são a única prova.
-
-Os 29 arquivos acima de 512 KiB (36,98 MiB) e os 14 diretórios com mais de
-2 MiB de mídia (81,07 MiB) estão em
-`storage-baseline.json`, no arquivo: cada arquivo com seu
-SHA-256 e cada diretório com o total de mídia em bytes.
+O inventário de 20/10/2026, a linha de base (`storage-baseline.json`) e os
+recibos anteriores à publicação ficaram no repositório arquivado,
+`freecorps/freecorpsNFE-arquivo` (decisão 6); a cópia pública não traz nenhum
+deles. O Git guarda para sempre o que entrou, enquanto os artefatos do GitHub
+Actions expiram (`retention-days` dos workflows) e por isso nunca são a única
+prova.
 
 ## Classes e destino
 
@@ -110,7 +80,7 @@ prova de um aceite humano, de produção ou fiscal, ela vai à custódia privada
 
 Até o bucket existir, mídia acima do orçamento não tem guarda durável. Se uma
 prova depender dela, a exceção é decidida pelo mantenedor no PR e entra em
-`storage-baseline.json`, visível no diff.
+[`media-allowlist.txt`](evidence/media-allowlist.txt), visível no diff.
 
 ## Evidência restrita
 
@@ -151,21 +121,10 @@ respeitado. O mantenedor, que assumiu a operação em 06/10/2026, custodia
 o repositório e, quando existir, o bucket de evidências; aprova exceções ao
 orçamento, envios e exclusões.
 
-## Migração das evidências existentes
+## Mídia já removida da árvore
 
-Em 17/12/2026 o mantenedor tirou da árvore as 85 capturas e vídeos de
-revisão (cerca de 10 MiB) que o repositório público tinha acumulado desde
-03/11. Nenhum recibo exigido, teste ou `deploy/platform-release.json` os
-citava. O histórico público é a guarda deles: o README de cada diretório
-aponta para o commit `dca2026b`, que ainda os contém, e `media.sha256`
-confere qualquer cópia. A única sem README,
-`764/sandbox-ativo-1440.png`, tem SHA-256
-`13aa881b789aef8b534290e7b25c911360bccf25ea12ea6d5ce10eee2f50a3d4`.
-
-A remoção da árvore reduz o checkout; o histórico continua com os blobs e
-os commits antigos continuam íntegros. A mídia do inventário de 20/10,
-anterior à publicação, nunca entrou no histórico público: fica no arquivo
-privado (decisão 6 do
-[registro de 26–29/10](EVIDENCE.md#decisões-do-mantenedor-de-2629102026)). Enquanto isso, quem precisa de um clone
-menor pode usar `git clone --filter=blob:limit=512k` e baixar os blobs sob
-demanda.
+As capturas e vídeos de revisão tirados da árvore continuam no histórico
+público, que é a guarda deles: o README de cada diretório aponta o commit que
+ainda os contém, e `media.sha256` confere qualquer cópia. Tirar da árvore
+reduz o checkout, não o histórico; quem precisa de um clone menor pode usar
+`git clone --filter=blob:limit=512k` e baixar os blobs sob demanda.

@@ -1,12 +1,9 @@
 # Período por aniversário nas assinaturas e nas cotas pagas
 
 Data: 03/11/2026 · Status: **Aceita** pelo dono do projeto em 03/11/2026.
-**Implementada** nas fatias 0 a 2b de [Implementação](#implementação),
-descritas em [BILLING.md](../plataforma/BILLING.md) e
-[USAGE.md](../plataforma/USAGE.md), e nos
-[termos de uso 1.2](../termos/arquivo/termos-de-uso-2026-11-04.md), de
-04/11/2026. Ligar o catálogo ou o anual ainda espera a
-[prova hospedada](../plataforma/BILLING.md#prova-hospedada-e-ativação-do-anual-35).
+**Implementada** ([Implementação](#implementação)), com o comportamento em
+[BILLING.md](../plataforma/BILLING.md) e [USAGE.md](../plataforma/USAGE.md)
+e nos [termos de uso 1.2](../termos/arquivo/termos-de-uso-2026-11-04.md).
 Esta ADR substitui pontos da
 [decisão 9 da ADR 0010](0010-guarda-em-camadas-e-custo-dos-planos.md#9-anual-reembolso-e-ciclo)
 e das políticas mensais da #556, listados em [Consequências](#consequências).
@@ -247,7 +244,7 @@ Invariantes:
   na renovação, dão lugar a "espera o fim do plano em vigor": o mensal no
   cartão só é vendido depois que o plano Pix termina.
 - Cada termo anual precisa conhecer a âncora da sua cadeia, gravada ou
-  derivada; as fatias 1b e 2b decidem como.
+  derivada.
 - Os planos internos que já existem não têm âncora e continuam no mês civil.
   O esquema não exige migração.
 - O contrato público da REST, do SDK e do OpenAPI não muda, porque não expõe
@@ -264,49 +261,21 @@ Invariantes:
   vira reembolso manual. Ligar o catálogo ou o anual passa a esperar a
   implementação desta ADR e uma versão nova dos termos no console: a 1.2,
   de 04/11/2026.
-- Só a prova mensal da
-  [#668](https://github.com/freecorps/freecorpsNFE-arquivo/issues/668),
-  contratada em 10/10/2026 com renovação ancorada no dia 1, e a matriz de
-  sandbox de BILLING.md, também ancorada no dia 1, foram executadas e
-  precisam ser refeitas
-  ([ADR 0011](0011-entregas-graduais.md)). O roteiro da #35, em
-  [Prova hospedada e ativação do anual](../plataforma/BILLING.md#prova-hospedada-e-ativação-do-anual-35),
-  foi reescrito para este modelo na fatia 2b e ainda não rodou. As
-  provas novas usam relógios de teste em 31/01, 31/03 e 29/02 para confirmar
-  que o Stripe ajusta o dia e renova os anos da âncora como esta ADR.
+- As provas de cobrança anteriores a esta ADR (a mensal da
+  [#668](https://github.com/freecorps/freecorpsNFE-arquivo/issues/668) e a
+  matriz de sandbox de BILLING.md) estavam ancoradas no dia 1 e precisam ser
+  refeitas ([ADR 0011](0011-entregas-graduais.md)), pelo roteiro da
+  [prova hospedada](../plataforma/BILLING.md#prova-hospedada-e-ativação-do-anual-35).
+  As provas novas usam relógios de teste em 31/01, 31/03 e 29/02 para
+  confirmar que o Stripe ajusta o dia e renova os anos da âncora como esta
+  ADR.
 
 ## Implementação
 
-As fatias 0 a 2b estão implementadas no código. Ligar o catálogo ou o anual
-espera a prova hospedada; a fatia 8, os termos de uso 1.2, entrou no console
-em 04/11/2026. A ordem das
-fatias:
-
-1. Fatia 0: esta ADR, só documentação.
-2. Fatia 1a: aritmética de aniversário nos termos anuais, sem mudar
-   comportamento. Num início no dia 1 às 00:00 UTC, o aniversário coincide
-   com o mês civil, e os termos gravados continuam válidos.
-3. Fatia Q: modelo do período de cota (`periodAnchor`, chaves canônicas,
-   `quotaPeriod`) nas cotas de uso, nas de capacidade (`capacityCore`) e na
-   retomada da captura (`captureProcessing`), sem mudar comportamento. Os
-   termos anuais passam a âncora; os caminhos mensais ainda não. A regra do
-   Personalizado começa a valer: a guarda de `usage:assignPlan` que hoje
-   recusa com `INVALID_REQUEST` um `endsAt` depois de
-   `nextUsagePeriodStart(now)` muda para que um Personalizado comercial
-   termine num aniversário da sua âncora.
-4. Fatia 1b: anual pelo Pix a partir da confirmação, âncora da cadeia nos
-   termos e guardas de termo por instante.
-5. Fatia 1c: mensal pelo Pix nos aniversários; as concessões mensais pelo Pix
-   ganham âncora. Até a fatia 2a, as concessões mensais do cartão continuam
-   no mês civil.
-6. Fatia 2a: mensal no cartão renovado no aniversário, sem âncora no dia 1
-   nem item avulso, com as invariantes 4 e 6.
-7. Fatia 2b: anual no cartão cobrado na contratação, nos anos da âncora, sem
-   o Checkout ancorado no dia 1.
-8. Nova versão dos termos de uso.
-
-Cada fatia aplica a regra de um plano pago por vez (invariante 7) aos
-caminhos de venda que muda e atualiza BILLING.md e USAGE.md na mesma PR.
+Implementada em fatias, da aritmética de aniversário (1a) e do modelo do
+período de cota (Q) ao mensal e ao anual no cartão (2a e 2b), com os termos
+de uso 1.2 em 04/11/2026; cada fatia aplicou a invariante 7 aos caminhos de
+venda que mudou. Ligar o catálogo ou o anual espera a prova hospedada.
 
 ## Alternativas recusadas pelo dono
 

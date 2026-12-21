@@ -56,27 +56,15 @@ fatia Q da ADR implementou o modelo do período em
   Confirmação, liberação e estorno usam o período gravado no evento. Vale
   para todas as unidades de `usageTotals` e para as de capacidade por período
   (leituras REST, downloads, exportações e bytes de exportação).
-- **Quem tem âncora.** As linhas concedidas por um termo anual levam a
-  âncora da cadeia do termo (`platformPlanTerms.anchor`, ou o início dele),
-  truncada ao segundo. O anual no cartão começa na contratação desde a
-  fatia 2b, e a âncora da cadeia é o `billing_cycle_anchor` da assinatura:
-  assinado em 31/01/2027 às 10:00:07 UTC, tem os períodos
-  `2027-01-31T10:00:07.000Z`, `2027-02-28T10:00:07.000Z`,
-  `2027-03-31T10:00:07.000Z` e assim por diante, e os termos renovados
-  mantêm essa âncora ([BILLING.md](BILLING.md#fatura-anual-do-cartão)):
-  numa cadeia de 29/02/2028, o termo renovado começa em 28/02/2029, porque
-  fevereiro não tem dia 29, e o período seguinte começa em 29/03/2029, não
-  em 28/03. Um anual no cartão anterior à 2b começa no dia 1 às 00:00 UTC, e
-  as chaves dele continuam `AAAA-MM`. O mensal no cartão tem âncora desde a
-  fatia 2a: o `billing_cycle_anchor` da assinatura, que o Stripe põe na
-  contratação, e cada fatura concede só um mês exato dela
-  ([BILLING.md](BILLING.md#período-da-fatura-mensal)); a assinatura de
-  31/01/2027 às 10:00:07 UTC tem os mesmos períodos do exemplo do anual. Uma
-  assinatura do cartão anterior à 2a tem a âncora no dia 1 às 00:00 UTC, e as
-  linhas que ela concede ficam nas chaves `AAAA-MM`. As ativações mensais do
-  cartão concedidas antes da 2a não têm âncora e seguem no mês civil até o
-  fim delas. O Sandbox nunca tem. O
-  Personalizado segue
+- **Quem tem âncora.** A linha concedida pelo cartão leva o
+  `billing_cycle_anchor` da assinatura, no mensal
+  ([BILLING.md](BILLING.md#período-da-fatura-mensal)) e no anual, em que a
+  âncora é a da cadeia de termos
+  ([BILLING.md](BILLING.md#fatura-anual-do-cartão)): numa cadeia de
+  29/02/2028, o termo renovado começa em 28/02/2029 e o período seguinte em
+  29/03/2029, não em 28/03. Assinaturas anteriores às fatias 2a e 2b têm a
+  âncora no dia 1 às 00:00 UTC e ficam nas chaves `AAAA-MM`. O Sandbox nunca
+  tem âncora; o Personalizado segue
   [Plano e autorização](#plano-e-autorização). Uma linha que substitui outra
   não herda a âncora dela; os contadores já gravados ficam na chave antiga.
 
@@ -92,22 +80,18 @@ contador global compartilhado entre clientes. A disputa pela última unidade de
 uma organização é serializada pelo controle transacional do Convex, inclusive
 quando há duas chaves de API.
 
-Desde a #559, o total de cada ambiente é dividido em 8 faixas
-(`USAGE_LANES`, campo `lane`; a linha sem `lane` é a faixa 0 e guarda os totais
-anteriores). O saldo é a soma das faixas; `usage:overview` e a conferência de
-cota somam todas. Cada evento grava a sua faixa, e confirmação, liberação e
+Desde a #559, o total de cada ambiente é dividido em faixas (`lane`; a linha
+sem `lane` é a faixa 0 e guarda os totais anteriores), para que admissões
+simultâneas da mesma organização disputem documentos diferentes. O saldo é a
+soma das faixas. Cada evento grava a sua faixa, e confirmação, liberação e
 estorno voltam a ela. Uma faixa pode guardar uma parcela do limite do plano
 (`allowance`), válida só para o plano, a versão e o limite que a concederam
-(`grant`). Uma reserva que cabe na parcela da sua faixa a consome e lê e grava
-só essa faixa; assim, admissões simultâneas da mesma organização disputam
-documentos diferentes. Quando a parcela não basta, a reserva lê todas as
-faixas do ambiente, recusa só se o consumo contado mais a
-quantidade passar do limite e reparte o que sobra, até um oitavo do limite por
-faixa. Em qualquer momento, o consumo contado mais as parcelas válidas não
-passa do limite, então nenhuma faixa admite além dele. Um plano novo, outra
-versão ou outro limite anula as parcelas anteriores. Unidades só medidas nunca
-são recusadas e gastam primeiro as parcelas, para que nenhuma sobra admita
-além do limite. A prova está em `platform/convex/usageLanes.test.ts`.
+(`grant`); a reserva que cabe na parcela lê e grava só a sua faixa, e a que não
+cabe lê todas, recusa se passar do limite e reparte o que sobra. O invariante
+é que o consumo contado mais as parcelas válidas nunca passa do limite, então
+nenhuma faixa admite além dele; unidades só medidas gastam primeiro as
+parcelas pelo mesmo motivo. A prova está em
+`platform/convex/usageLanes.test.ts`.
 
 Os campos novos são opcionais, mas o schema anterior às faixas não os
 declara: depois que um documento os grava, publicar o código anterior falha na
@@ -197,15 +181,11 @@ atribuí-lo a um Personalizado, que passa a seguir a mesma regra.
   provisória até o fim do mês dela, o que só reduz o saldo. Repetir a admissão
   com a mesma chave de idempotência devolve o lote existente e não reserva de
   novo.
-- **O lote NFS-e ABRASF conferia as notas na leitura
-  ([#649](https://github.com/freecorps/freecorpsNFE-arquivo/issues/649)).** Até a
+- **`NOTES_QUOTA_EXCEEDED`.** Só aparece em lotes NFS-e ABRASF antigos
+  ([#649](https://github.com/freecorps/freecorpsNFE-arquivo/issues/649)), que
+  podiam publicar várias notas e falhavam inteiros acima da cota. Desde a
   [retirada da importação ABRASF](IMPORTS.md#lotes-nfs-e-abrasf-retirados),
-  em 02/11/2026, um lote reservava só a nota provisória, mas podia publicar
-  até 20. Em Produção e num plano com `notes`, o processamento conferia a cota
-  quando o lote era lido, contando só as NFS-e novas. Se elas passassem do
-  limite, o lote falhava inteiro com `NOTES_QUOTA_EXCEEDED`, sem publicar
-  nenhuma nota. Hoje a importação aceita só NF-e, que publica no máximo uma
-  nota, e não emite mais esse código. Arquivos antigos ainda podem mostrá-lo.
+  um arquivo publica no máximo uma nota, e o código não é mais emitido.
 - **O que recusa.** Uma nova consulta de captura ou um novo arquivo de
   importação em Produção é recusado com `QUOTA_EXCEEDED`
   (`metric: "documents"`) quando as notas publicadas e as pendentes do mês já
@@ -243,13 +223,12 @@ Plano fora da vigência continua recusado; limite zero é uma cota explícita
 que bloqueia o consumo. A decisão não exige plano para testar a captura no
 Sandbox nem altera a política das outras unidades sem plano.
 
-O [catálogo e suas hipóteses comerciais](PLATFORM-PLAN-PROPOSAL.md) define
-Sandbox sem custo, Essencial de R$ 50/mês, Intermediário de R$ 149/mês, Grande
-de R$ 499/mês e Personalizado por orçamento. A política começa desligada. O
-console permite ativar o Sandbox ou contratar um plano pago quando o operador habilita
-admissões com inventário e orçamento da empresa. Os planos pagos são vendidos
-só pelo cartão, pelo Stripe ([cobrança](BILLING.md)); o Pix assistido saiu do
-código em 09/11/2026 (#125). Não há atribuição automática no cadastro.
+O catálogo, com preços e cotas, está em
+[`planCatalog.ts`](../../platform/convex/lib/planCatalog.ts), e suas decisões
+comerciais em [BILLING.md](BILLING.md). O console permite ativar o Sandbox ou
+contratar um plano pago quando o operador habilita admissões com inventário e
+orçamento. Os planos pagos são vendidos só pelo cartão, pelo Stripe. Não há
+atribuição automática no cadastro.
 
 O Checkout não muda o plano atual nem reserva o orçamento global. O servidor
 confere disponibilidade, a mensalidade integral e a diferença de upgrade, e o
@@ -314,29 +293,17 @@ fiscal regravado do mesmo tamanho, não lê nem regrava o total nem a conta
 gravações, não conflitos; os conflitos caem com as faixas abaixo. A medida
 está em `platform/convex/capacityContention.benchmark.test.ts`.
 
-Cada total de capacidade fica dividido em até 16 faixas (`lane`) de
-`capacityTotals` (#579; eram 8 até a #671), como os totais de uso, que seguem
-em 8. Com 16, um limite menor que 16 não tem parcela por faixa e toda reserva
-dele lê todas as faixas. A faixa 0 é a linha sem `lane`, inclusive as gravadas
-antes das faixas, e o total é a soma delas.
-Cada transação sorteia uma faixa e faz nela os seus movimentos de capacidade;
-a reserva guarda a faixa no evento, e a confirmação, a liberação e o arquivo
-que consome a reserva voltam a ela. Assim, projeção, checkpoint e as etapas de importação e captura
-da mesma organização gravam linhas diferentes, e só disputam uma linha quando
-sorteiam a mesma faixa. A exatidão do limite segue a regra das faixas de uso:
-uma faixa pode guardar uma parcela do limite (`allowance`), válida só sob a
-concessão que a criou (`grant`: versão da política de planos e plano, versão e
-limite). O consumo contado mais as parcelas válidas não passa do limite, então
-uma checagem ou um acréscimo que cabe na parcela da faixa lê e grava só ela.
-Quando não cabe, a transação lê todas as faixas, recusa se o contado mais a
-quantidade passa do limite e reparte o que sobra, até 1/16 do limite por faixa.
-A checagem (`checkCapacity`) e o movimento ficam na mesma transação, na mesma
-faixa. Estoque só medido, como a resposta fiscal já admitida, nunca é
-recusado e gasta primeiro as parcelas, de modo que nenhuma sobra admite além do
-limite. Outra versão da política ou do plano, ou outro limite, anula as parcelas
-anteriores. Com a política desligada não há parcela, e o movimento lê e grava
-só a sua faixa, salvo a liquidação de uma reserva que a faixa do evento já não
-guarda (abaixo).
+Cada total de capacidade também fica dividido em faixas (`lane`) de
+`capacityTotals` (#579, #671), com a mesma regra de exatidão das faixas de
+uso: parcela por concessão (`grant`, que inclui a versão da política de
+planos) e o contado mais as parcelas válidas nunca acima do limite. Cada
+transação sorteia uma faixa e faz nela os seus movimentos; a reserva guarda a
+faixa no evento, e a confirmação, a liberação e o arquivo que consome a reserva
+voltam a ela. Assim, projeção, checkpoint e as etapas de importação e captura
+da mesma organização só disputam uma linha quando sorteiam a mesma faixa. A
+checagem (`checkCapacity`) e o movimento ficam na mesma transação, na mesma
+faixa. Um limite menor que o número de faixas não tem parcela por faixa, e
+toda reserva dele lê todas as faixas.
 
 O estoque que sai (arquivo apagado, registro que diminui) sai da faixa sorteada
 pela transação, mesmo que outra faixa o tenha recebido. Por isso o `committed`
@@ -403,22 +370,13 @@ O mapa de IDs de uma organização reidratada do arquivo econômico
 fiscais: cada entrada é gravada com a linha nova, em modo de inventário, e
 entra em `capacity:inventory`.
 
-A reidratação (ADR 0009, §5) só começa se o estoque couber no plano atual,
-com plano pago ativo. O executor mede com `getDocumentSize` as linhas das seis
-tabelas de documentos que voltam, já com o par de origem, e as entradas do
-mapa; o servidor soma uma margem de segurança de **10%**
-(`REHYDRATION_MARGIN`, em `lib/coldArchiveRehydration.ts`) e compara com
-`databaseBytes` do plano, e os bytes de arquivos do manifesto com
-`filesBytes`. Com a camada fria ligada (ADR 0010, decisão 5), só a janela
-quente volta ao armazenamento de arquivos: `filesBytes` conta os arquivos que
-voltam quentes mais o maior lote da etapa fria, e `databaseBytes` conta todas
-as linhas, o resíduo de toda nota, mais o que cada nota fria ganha. Sem
-caber, recusa antes de gravar com `QUOTA_EXCEEDED` e o menor plano do
-catálogo que comporta. Admitida, a reidratação grava linhas, arquivos e mapa
-em modo de inventário, sem falhar no meio por cota, e não conta consumo
-mensal. A exceção é o arquivo adiado que precisa voltar quente porque a nota
-deixou de poder passar no meio da etapa fria: cada envio confere o estoque e
-para com `QUOTA_EXCEEDED` antes de passar do plano.
+A reidratação (ADR 0009, §5) só começa se o estoque medido, com margem de
+segurança (`lib/coldArchiveRehydration.ts`), couber no plano pago ativo; senão,
+recusa antes de gravar com `QUOTA_EXCEEDED` e o menor plano do catálogo que
+comporta. Admitida, ela grava em modo de inventário, sem falhar no meio por
+cota, e não conta consumo mensal. A exceção é o arquivo adiado que precisa
+voltar quente no meio da etapa fria: cada envio confere o estoque e para antes
+de passar do plano.
 
 A restauração isolada de uma organização arquivada, base da exportação
 assistida (ADR 0009, §7), não passa por essa admissão. Ela não grava na
@@ -474,19 +432,9 @@ A recusa de cota leva `{ code: "QUOTA_EXCEEDED", metric, environment, period }`
 nos dados internos. O REST conserva o código público `RATE_LIMITED` e a mesma
 mensagem; a chave já define o ambiente da requisição.
 
-### Registros anteriores à separação
-
-Eventos e totais gravados antes da #429 não tinham ambiente. Uma migração
-atribuiu cada um ao ambiente do registro que a sua chave nomeia, e foi
-removida depois de concluída. Em 06/12/2026 o recibo de leitura achou zero
-eventos e zero totais sem ambiente no hospedado (`elated-possum-295`) e na
-validação (`modest-seal-118`). Com esse recibo, `environment` passou a ser
-obrigatório em `usageEvents` e `usageTotals`, e a cota de um ambiente lê só os
-totais dele.
-O deployment da produção fiscal da NFS-e ainda não existe e nasce com o schema
-estreito. Outra instalação com uso de antes da #429 publica e migra primeiro
-uma revisão que ainda tem `usageMigration`; com registro sem ambiente, o
-schema desta recusa a publicação.
+`environment` é obrigatório em `usageEvents` e `usageTotals`. Uma instalação
+com uso anterior à #429, sem ambiente, publica e migra primeiro uma revisão
+que ainda tem `usageMigration`; senão, o schema atual recusa a publicação.
 
 ## Admissão e recuperação
 
@@ -511,41 +459,24 @@ a 18 MiB impede nova consulta mesmo se a próxima resposta pudesse ser pequena.
 Resultado externo incerto conserva a reserva até reconciliação. Não libere
 essa reserva por timeout nem avance o NSU sem persistência.
 A reserva sai do saldo de `bytes` do ambiente da captura, que no site é
-`production`. Importações e capturas do sandbox não consomem mais a margem de
-18 MiB de que a captura fiscal precisa para a próxima consulta. Nos lotes
-sintéticos dos testes, o que fica confirmado vai de 298 bytes (resposta 137,
-sem documentos) a 376.531 bytes (50 NF-e completas de
-`tests/fixtures/nfe/4.00/invoice-authorized.xml`), 0,002% a 2% da reserva.
-A revisão técnica da #429 recomenda manter a reserva, que corresponde ao
-teto aceito pelo conector. A [proposta comercial](PLATFORM-PLAN-PROPOSAL.md#limites-técnicos-e-condições-de-lançamento)
-explica o efeito no saldo e mantém o teto técnico de 120 consultas autorizadas
-por empresa em qualquer hora. Esses limites não aumentam com o preço do plano.
+`production`. Importações e capturas do sandbox não consomem a margem de
+18 MiB de que a captura fiscal precisa para a próxima consulta. O confirmado
+costuma ser uma fração pequena da reserva, mas a revisão técnica da #429
+manteve a reserva no teto aceito pelo conector. Ela e o teto de 120 consultas
+autorizadas por empresa em qualquer hora não aumentam com o preço do plano.
 
-O componente `@freecorps/convex-rate-limiter` existente aplica 120 admissões/minuto
-por organização e 60 por chave, além dos limites específicos de cada domínio.
-Os orçamentos REST e de uso dividem o saldo em oito partições, sem renovar
-a cota na transição. A recusa consulta todo o saldo disponível e não consome
-o outro orçamento. A reposição dividida pode ser mais conservadora sob consumo
-desigual; os tetos totais permanecem os mesmos. A migração e as restrições
-de rollback estão descritas em [patches/README.md](../../patches/README.md).
-Desde a #559, uma chamada pode indicar a partição a ler primeiro
-(`partitionLane`): todos os orçamentos cobrados juntos começam por ela, e uma
-partição curta continua buscando saldo nas outras, então a escolha não muda
-saldo nem recusa. A admissão de importação sorteia uma única faixa
-(`pickLane`) e a usa nos totais de uso e nos três orçamentos de
-`rateUsage`; a proteção REST faz o mesmo com os seus dois. Duas admissões
-simultâneas da mesma organização só disputam documentos quando sorteiam a
-mesma faixa, 1 em 8, em vez de sempre que qualquer das faixas sorteadas
-independentemente coincide.
-Importações conservam o limite específico de 20 admissões/minuto por organização.
-Esse orçamento mantém sua janela fixa e participa do mesmo consumo atômico
-dos limites de uso, inclusive quando a entrada é o console.
-O CNPJ conserva 30 chamadas/minuto por provedor. A captura conserva o cooldown
-da identidade fiscal, que não pode ser encurtado pelo plano ou retry manual.
-Workpool mantém os limites de cada fila. Leases limitam adicionalmente a
-concorrência de execução por organização, de 1 a 32, padrão 8 sem plano.
-Saturação adia o claim sem consumir tentativa técnica; a recuperação mantém
-os fences e regras de reconciliação existentes.
+O componente `@freecorps/convex-rate-limiter` aplica orçamentos de admissão
+por organização e por chave, além dos limites específicos de cada domínio. Os
+orçamentos REST e de uso dividem o saldo em partições, sem renovar a cota na
+transição; a recusa consulta todo o saldo disponível e não consome o outro
+orçamento. A migração e as restrições de rollback estão em
+[patches/README.md](../../patches/README.md). Desde a #559, a admissão de
+importação sorteia uma única faixa (`pickLane`) e a usa nos totais de uso e
+em todos os orçamentos cobrados juntos, e a proteção REST faz o mesmo: duas
+admissões simultâneas da mesma organização só disputam documentos quando
+sorteiam a mesma faixa. A captura conserva o cooldown da identidade fiscal,
+que não pode ser encurtado pelo plano ou retry manual. Saturação dos leases
+adia o claim sem consumir tentativa técnica.
 
 A admissão de importações agrupa pedidos de limpeza de storage em janelas
 de um minuto, evitando regravar o mesmo registro global a cada pedido.
@@ -566,66 +497,21 @@ para a orientação. `PLAN_REQUIRED` indica falta de plano com cotas de captura
 e bytes para Produção; pedir o plano à Freecorps é a ação disponível.
 
 A tela Uso e plano é só de proprietários e administradores, então a
-orientação depende do papel (`apps/console/src/billing/usage-errors.tsx`):
-`usageErrorMessage(error, "manager")` e `UsageErrorNotice` levam o gestor à
-tela, com link; para os demais papéis, a mensagem pede para falar com um
-gestor da organização. Sem o papel, `usageMessages` usa um texto neutro que
-serve aos dois públicos. As métricas da tela têm descrição em linguagem de
-usuário e o critério técnico de contagem em "Como conta".
-A tela tem dois blocos: "Plano e cobrança" primeiro (o plano numa faixa, com
-nome, situação, vigência, concorrência e última agregação lado a lado; a
-cobrança; os planos à venda) e depois "Consumo no período", um cartão com uma
-linha por unidade (ícone, nome e reservado, barra quando há limite, número e
-"Como conta", que abre o que a unidade conta e o critério técnico). Uma unidade
-perto do limite muda a cor do ícone, e o limite atingido ou a captura sem cota
-aparece abaixo da linha. A tela mostra o
-consumo do ambiente escolhido no seletor da lateral, com o saldo próprio contra
-os mesmos limites do plano, dito na descrição da seção. Com limite
-atingido no outro ambiente, um aviso diz isso e aponta o seletor. Num plano
-com `notes`, Produção diz que
-importações e consultas contam pelas notas novas, mostra a unidade Documento
-como "Notas novas", com o limite e a barra, e põe "na cota de notas" no lugar
-do limite de arquivos importados e de capturas. Na comparação de planos, o
-Essencial lista as notas novas em Produção e, à parte, as cotas de teste do
-Sandbox. Na captura, o painel de Produção desse plano diz que cada nota nova
-recebida conta no limite, não cada consulta (`captures.get`, `countsNotes`), e,
-quando a pausa veio dela, que a organização chegou ao limite de notas novas do
-mês (`notesQuota`, também no Início). Os dois campos chegam a quem lê a
-captura, não só aos gestores. A recusa de uma importação pela cota de notas
-traz `metric: "documents"` e `limit`, e o console diz "A organização chegou ao
-limite de 100 notas novas do mês em Produção." antes da orientação pelo papel.
-Em "Como conta", a unidade explica que os reservados são arquivos de
-importação aguardando processamento.
-
-Em cada unidade, o número grande, a barra e o percentual contam o mesmo que a
-cota: confirmados mais reservados. A linha abaixo separa as duas partes
-("4 confirmados e 1 reservado") ou diz "Nada reservado". O percentual é
-arredondado para baixo, então "100% usado" só aparece com o limite atingido,
-e a barra fica vazia em 0%. O volume aparece em unidades binárias com uma
-casa decimal ("9,6 KiB de 1 MiB"), calculado com inteiros
-(`apps/console/src/billing/usage-format.ts`); o número exato de bytes fica em
-"Como conta". `usage:overview` devolve `environments.sandbox`
-e `environments.production`, um saldo por ambiente. `rows`, a soma dos dois,
-fica só para o console publicado antes desta entrega, que uma aba aberta ainda
-executa; o console atual não o lê, e o campo sai numa entrega seguinte.
+orientação de um erro de uso depende do papel
+(`apps/console/src/billing/usage-errors.tsx`): o gestor é levado à tela; os
+demais papéis são orientados a falar com um gestor. A tela mostra o consumo do
+ambiente escolhido no seletor da lateral, e o número, a barra e o percentual
+contam o mesmo que a cota: confirmados mais reservados. Os campos de captura
+que dizem que o plano conta notas (`countsNotes`, `notesQuota`) chegam a quem
+lê a captura, não só aos gestores. `rows`, a soma dos dois ambientes em
+`usage:overview`, fica só para o console publicado antes da #429, que uma aba
+aberta ainda executa; o console atual não o lê.
 
 O console não calcula a chave do período. `usage:overview` recebe `period`,
-uma chave canônica, ou `asOf`, um instante em milissegundos, e exige ao menos
-um deles, porque a query não lê o relógio. Sem `period`, o servidor usa o
-período de cota do plano que contém `asOf`. A resposta traz `period`, com
-`key`, `startsAt` e `endsAt`, e `recent`, até 12 períodos do mais novo ao mais
-antigo: os que têm consumo gravado, o que contém `asOf` e o pedido. `endsAt` é
-`null` numa chave ancorada cuja âncora o plano atual não guarda mais, como a
-de uma linha substituída. Uma chave fora das duas formas canônicas, ou um
-`asOf` que não é instante até o fim de 9999, responde `INVALID_REQUEST`. A
-resposta traz também `current`, o período que contém `asOf`, ou `null` sem
-ele. A tela pede `asOf` na hora cheia, a mesma do pré-carregamento da rota, e
-o adianta quando um instante entre ele e o relógio muda o período: o fim do
-período corrente, ou a âncora ou o início do plano. Um período anterior é
-pedido pela chave listada em `recent`, e escolher o `current` volta a seguir
-o período corrente. Diferente do campo de mês de antes, a lista só alcança
-esses 12 períodos; um mais antigo continua acessível pela chave, chamando a
-função diretamente.
+uma chave canônica, ou `asOf`, e exige ao menos um deles, porque a query não
+lê o relógio. A tela pede `asOf` na hora cheia e o adianta quando um instante
+entre ele e o relógio muda o período. A lista de períodos recentes só alcança
+os 12 mais novos; um mais antigo continua acessível pela chave.
 
 ## Proteção das requisições REST
 
@@ -760,12 +646,9 @@ registros por projeto para as duas rotas e os dois ambientes atuais.
 Não há novo endpoint público para esses totais.
 
 O detalhe cresce com o tráfego admitido durante a janela, não com todas as
-tentativas. No teto sustentado de 120/min por organização, o limite conservador
-para 31 dias é 5.356.920 recibos, incluindo a rajada inicial, mais eventual
-atraso do expurgo. Isso é um limite de cardinalidade, não uma medição de custo
-ou uma aprovação de capacidade. Após um lote, a limpeza continua em outra
-transação com intervalo mínimo de um segundo. Sem recibos ou outras classes
-de telemetria pendentes, não mantém job recorrente.
+tentativas, e o teto da proteção REST limita a cardinalidade, sem medir custo.
+Sem recibos ou outras classes de telemetria pendentes, a limpeza não mantém
+job recorrente.
 
 ### Conferência da limpeza
 
@@ -781,99 +664,26 @@ dessa compactação.
 
 ## Provas
 
-A rodada hospedada de 05/10/2026
-acompanha a republicação da validação e a contenção na admissão REST.
 Uma chamada ao componente confere e consome os dois orçamentos REST na mesma
-transação. O `rateLimitMany` do componente reutiliza os contadores existentes e também
-atende os limites de uso por organização/chave. Recusa continua sem consumir
-qualquer orçamento, e os limites não mudam.
+transação, e a recusa não consome nenhum. A admissão da importação reserva
+arquivos e bytes em paralelo por arquivo, pois são métricas distintas, e
+consome o limite técnico ao final da mesma mutation, para reduzir a janela de
+conflito dos contadores; se recusar, a transação inteira desfaz lote,
+arquivos, reservas e agendamentos.
 
-A admissão da importação reserva arquivos e bytes em paralelo por arquivo,
-pois são métricas distintas; arquivos do mesmo lote continuam sequenciais.
-O limite técnico é consumido ao final da mesma mutation, para reduzir a
-janela de conflito dos contadores. Se recusar, a transação inteira desfaz
-lote, arquivos, reservas e agendamentos. Uma cota comercial insuficiente
-pode ser recusada antes do limite técnico; nenhum dos orçamentos é ampliado.
+Para o piloto privado, o mantenedor fixou p95 de até 1.200 ms nas leituras e
+2.500 ms nas admissões, com 20 clientes em duas organizações; o perfil com
+plano e leituras concorrentes foi aceito em 29/10 na #79. Os 800 ms/1 s
+continuam alvos de otimização. Nenhum desses critérios é SLA público. A
+retenção dos contadores e do layout de partições está em
+[RETENTION.md](RETENTION.md).
 
-Para o piloto privado, o mantenedor selecionou p95 de até 1.200 ms nas leituras
-e 2.500 ms nas admissões, com 20 clientes concentrados em duas organizações,
-três rodadas e somente respostas 200. A prova de 100 mil metadados e suas
-reprovações anteriores estão no recibo de 05/10. Os 800 ms/1 s continuam alvos
-de otimização; nenhum desses critérios constitui SLA público. O
-aceite da carga privada foi consolidado
-em 06/10, sem nova execução. Retenção e decisões operacionais seguem nas
-issues das entregas, conforme a ADR 0011. Em 06/10, os prazos foram aprovados para implementação e o mantenedor
-assumiu operação e fiscal/privacidade; aplicação e aceite
-público final continuam pendentes. A retenção dos
-contadores e do layout de partições está em [RETENTION.md](RETENTION.md).
-
-`platform/convex/usage.test.ts` cobre cotas, reversão, expiração, vigência,
-auditoria, separação entre organizações, permissões e leases. Da #429, cobre
-saldos separados por ambiente pelo REST e pelo núcleo, a conservação do ambiente
-do evento, a leitura por papel e por organização.
-`platform/convex/lib/quotaPeriod.test.ts` prova o [período de cota](#período-de-cota):
-as chaves canônicas e a recusa das outras escritas, `quotaPeriod` nas viradas
-ao milissegundo, no dia 31 e no 29/02, o plano ancorado que vira no
-aniversário com a liquidação no período da reserva, o Sandbox no mês civil,
-a capacidade no período ancorado e o estoque em `stock`, a âncora das linhas
-dos termos anuais, as regras de `usage:assignPlan` com a política ligada e
-desligada e `usage:overview` com e sem `period` e `asOf`.
-`platform/convex/lib/siteCaptureQuota.test.ts` prova que a captura de um plano ancorado,
-parada pela cota, retoma no aniversário da âncora, e que a cota esgotada no sandbox não
-pausa a captura em produção e que a esgotada em produção não bloqueia o sandbox.
-Na cota de notas do Essencial, prova que a consulta sai com 99 notas, pausa com
-100 e volta no mês seguinte, e que uma consulta admitida com 99 notas entra
-inteira, com resumo, XML completo e evento da mesma chave contando uma nota.
-A conclusão do processamento entregue de novo não conta nota, e `captures.get`
-devolve `countsNotes` e, só quando as notas do mês da pausa chegaram ao
-limite, `notesQuota`; o Início (`consoleHome.alerts`) devolve `notesQuota` no
-item `capture-attention`. Uma pausa do Essencial por `bytes` não leva `notesQuota`.
-`platform/convex/freeNotes.test.ts` prova o mesmo na importação em Produção,
-além da mesma chave em duas empresas, do reenvio e do reprocessamento sem nova
-nota, das notas pendentes (reservas sem envio
-recusadas ao passar de 100, lote recusado inteiro, vaga devolvida na expiração,
-no parser e na falha definitiva), do código `QUOTA_EXCEEDED` com
-`metric: "documents"`, do Sandbox fora da conta, dos planos pagos sem `notes`,
-do isolamento entre organizações e da virada do mês UTC.
-Também cobre ausência de plano, cotas não definidas, vigência, isolamento de
-organizações, pausa e retomada por atribuição, reconciliação sem nova cobrança
-e recusa antes do envio quando o plano muda depois da reserva.
-A jornada `imports.mjs --usage` grava, pela mutation local
-`testing/usageProof:record`, consumo de produção; troca o ambiente pelo
-seletor da lateral, de Sandbox para Produção e de volta, conferindo o saldo de
-cada um, e fotografa cada estado em 1440 e 390 px com axe. O seletor só
-oferece Produção a uma organização com empresa já liberada na captura ou na
-emissão, ou ao proprietário ou administrador enquanto o deployment oferece a
-captura fiscal ou a emissão fiscal (`deployment.environments`); o Convex local
-não oferece nenhuma das duas. A mutation local
-`testing/usageProof:offerProduction` marca a empresa de demonstração da
-própria jornada como liberada e retirada, sem tocar nas chaves fiscais do
-deployment; localmente ela lê como cortada (`issuanceReleaseState` devolve
-`cut`), sem emissão, cancelamento nem consulta. Na mesma jornada, o painel reserva dois XMLs, segura o
-envio do primeiro e cancela: o segundo nunca é enviado, o aviso conta os dois
-cancelamentos e recebe o foco, e a cota é liberada (#506). O estado com o envio
-em curso passa pelo axe inteiro, área de envio incluída, em 1440 e 390 px e nos
-temas Claro e Escuro: a área indisponível troca a borda tracejada por uma
-contínua e diz "Aguarde o fim do envio." com o texto em contraste pleno (#526).
-A jornada nativa usa
-`node --experimental-strip-types apps/console/e2e/imports.mjs --usage`. Massa,
-latências, versão, recursos e limitações ficam em `docs/v1.0/evidence/79`. Metas
-de p95 são critérios de ensaio, não SLA comercial. O ensaio hospedado de
-30/09/2026 mede 10 mil e 100 mil metadados,
-identifica contenção e compara a candidata. Mantém as metas de 800 ms para
-leitura e 1 s para admissão; o baseline não recebeu aceite.
-
-`platform/convex/keys.test.ts` reproduz as 130 chamadas da #126: 60 sucessos,
-70 recusas, 60 recibos, as 60 leituras somadas em `restReadTotals` (#641) e
-um registro HTTP, o diagnóstico amostrado.
-Cobre chamadas concorrentes no `convex-test`, orçamento compartilhado entre
-projetos, isolamento de organizações, reposição, erros, revogação, plano
-vencido e compactação de recibos antigos em lotes. As suítes de documentos e
-exportações verificam tickets e recusa antes do storage. Essas provas locais
-não medem contenção, latência ou custo do deployment hospedado. A carga
-hospedada tem aceite próprio no perfil privado acima; o perfil com plano e
-leituras concorrentes foi aceito em 29/10 na #79
-(parecer).
-A aplicação das decisões operacionais de retenção segue as issues das
-entregas, incluindo #80, #178 e #692, conforme a
-[ADR 0011](../adr/0011-entregas-graduais.md).
+As provas locais estão em `platform/convex/usage.test.ts`,
+`usageLanes.test.ts`, `lib/quotaPeriod.test.ts`,
+`lib/siteCaptureQuota.test.ts`, `freeNotes.test.ts` e `keys.test.ts`, e a
+jornada do console em `apps/console/e2e/imports.mjs --usage`. Elas não medem
+contenção, latência ou custo do deployment hospedado. O Convex local não
+oferece Produção no seletor do console; a jornada a libera para a própria
+empresa de demonstração com a mutation local
+`testing/usageProof:offerProduction`, sem tocar nas chaves fiscais do
+deployment.

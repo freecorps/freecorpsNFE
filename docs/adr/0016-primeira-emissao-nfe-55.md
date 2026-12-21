@@ -219,19 +219,14 @@ produção são provas diferentes; uma não substitui a seguinte.
 ## Fatias
 
 1. Esta ADR e as issues das fatias seguintes.
-2. Montagem, chave e assinatura em `packages/fiscal-nfe`, com corpus
-   sintético ([#592](https://github.com/freecorps/freecorpsNFE/issues/592)).
-3. Emissão no sandbox simulado: perfil NF-e da empresa, tabelas, reserva,
-   worker, provedor simulado, REST, SDK, webhooks e console
+2. Montagem, chave e assinatura em `packages/fiscal-nfe`
+   ([#592](https://github.com/freecorps/freecorpsNFE/issues/592)).
+3. Emissão no sandbox simulado
    ([#593](https://github.com/freecorps/freecorpsNFE/issues/593)).
-4. Transporte de homologação da SEFAZ da UF escolhida, atrás da lista de
-   empresas ([#594](https://github.com/freecorps/freecorpsNFE/issues/594)).
-5. Cancelamento e inutilização, no simulado e na homologação
+4. Transporte de homologação da SEFAZ
+   ([#594](https://github.com/freecorps/freecorpsNFE/issues/594)).
+5. Cancelamento e inutilização
    ([#595](https://github.com/freecorps/freecorpsNFE/issues/595)).
-
-A fatia 2 não depende de nenhuma outra; a 3 depende da 2; a 4 depende da 3,
-do emitente escolhido, do seu A1 e do seu credenciamento; a 5 depende da 3 e,
-na parte de homologação, da 4.
 
 ## Consequências
 
@@ -247,5 +242,6 @@ na parte de homologação, da 4.
   entrega usa o A1 do cofre.
 - As versões vigentes do MOC e das NTs 2025.002, 2026.004 (CNPJ alfanumérico)
   e 2026.007 (contribuintes exclusivos de IBS/CBS) não foram conferidas nesta
-  decisão; a fatia 2 confere cada uma no portal da NF-e antes de começar, e
-  divergência que mude o recorte volta a esta ADR como "Situação" datada.
+  decisão; a fatia 2 as conferiu no portal da NF-e em 18/12/2026, sem
+  divergência que mude o recorte
+  ([NFE-ISSUANCE.md](../plataforma/NFE-ISSUANCE.md)).

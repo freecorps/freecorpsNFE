@@ -44,13 +44,9 @@ As NT 2026.004 v1.02 e NT 2026.005 v1.01, publicadas em 03/12/2026, ainda não
 têm pacote de esquemas no portal. Quando ele sair, um levantamento novo decide
 se substitui o fixado.
 
-O ZIP fixado tem SHA-256
-`9e0610eacbe5d83d61fead11582c3d33a70ce204db9465221b1de6832992424c`. Dele entram
-22 XSDs: `cte`, `cteOS` e os `proc` de cada um; os tipos básicos
-(`cteTiposBasico`, `tiposGeralCTe`, `DFeTiposBasicos`, XMLDSig); os sete
-modais; o envelope de eventos (`eventoCTe`, `procEventoCTe`,
-`eventoCTeTiposBasico`); e o detalhe dos quatro eventos aceitos. GTV-e, CT-e
-simplificado, mensagens de web service e os demais eventos ficam de fora.
+Do ZIP fixado (hashes no manifesto) entram só o CT-e, o CT-e OS, os modais, o
+envelope de eventos e o detalhe dos eventos aceitos. GTV-e, CT-e simplificado,
+mensagens de web service e os demais eventos ficam de fora.
 
 ## Distribuição DF-e do CT-e (#688)
 
@@ -110,75 +106,40 @@ leitura protegida do XML, XSD, identidade, assinatura e normalização, sem
 consulta ao fisco. Os códigos de recusa são os da NF-e, mais os de identidade
 próprios (`CTE_*`).
 
-| Raiz                         | Modelo   | Esquema                                          |
-| ---------------------------- | -------- | ------------------------------------------------ |
-| `CTe`, `cteProc`             | 57       | `cte_v4.00.xsd`, `procCTe_v4.00.xsd`             |
-| `CTeOS`, `cteOSProc`         | 67       | `cteOS_v4.00.xsd`, `procCTeOS_v4.00.xsd`         |
-| `eventoCTe`, `procEventoCTe` | da chave | `eventoCTe_v4.00.xsd`, `procEventoCTe_v4.00.xsd` |
+Ficam aceitas as raízes `CTe`, `CTeOS`, `eventoCTe` e seus `proc`, na versão
+4.00; outra versão ou raiz (GTV-e, CT-e simplificado) dá
+`XML_SCHEMA_UNSUPPORTED`, um `ide/mod` que não bate com a raiz dá
+`XML_MODEL_UNSUPPORTED`, e evento fora da lista aceita, `XML_EVENT_UNSUPPORTED`.
 
 O leiaute deixa `infModal` e `detEvento` abertos (`xs:any`). Como no manual, o
 elemento do modal é o que `ide/modal` declara para o modelo e é validado contra
-o seu `cteModal*`; o detalhe do evento, contra o XSD do tipo.
-
-| `ide/modal` | CT-e 57      | CT-e OS 67  |
-| ----------- | ------------ | ----------- |
-| 01          | `rodo`       | `rodoOS`    |
-| 02          | `aereo`      | sem esquema |
-| 03          | `aquav`      | sem esquema |
-| 04          | `ferrov`     | sem esquema |
-| 05          | `duto`       | —           |
-| 06          | `multimodal` | —           |
-
-Outro elemento, mais de um, código fora da tabela ou `versaoModal` fora de
-4.00 dá `XSD_INVALID`. O pacote fixado só traz o esquema rodoviário do CT-e OS;
-o `infModal` dos modais 02 a 04 do CT-e OS fica sem validação, e o resto do
-documento segue validado.
-
-Recusas antes das outras etapas:
-
-- `infCte/@versao`, `CTeOS/@versao`, `cteProc`, `cteOSProc`, `eventoCTe` ou
-  `procEventoCTe` fora de 4.00, e raiz fora da tabela (GTV-e, CT-e
-  simplificado): `XML_SCHEMA_UNSUPPORTED`;
-- `ide/mod` diferente do modelo da raiz, ou evento cuja chave não é 57 nem 67:
-  `XML_MODEL_UNSUPPORTED`;
-- evento de tipo fora da lista aceita: `XML_EVENT_UNSUPPORTED`.
+o seu `cteModal*`; o detalhe do evento, contra o XSD do tipo. Elemento errado
+ou repetido dá `XSD_INVALID`. Armadilha: o pacote fixado só traz o esquema
+rodoviário do CT-e OS, então o `infModal` dos modais aéreo, aquaviário e
+ferroviário do CT-e OS fica sem validação, e o resto do documento segue
+validado.
 
 ### Documento
 
-O payload normalizado (`kind: "transport"`) traz chave, ambiente, número,
-série, emissão, CFOP, natureza, `tpCTe`, modal, `tpServ`, início e fim da
-prestação, emitente, remetente, expedidor, recebedor, destinatário e tomador,
-os valores de `vPrest` com cada componente, as chaves de NF-e de
-`infDoc/infNFe`, as chaves complementadas (`infCteComp`) e o protocolo. Nota
-em papel (`infNF`), outros documentos (`infOutros`) e DC-e (`infDCe`) ficam no
-XML e aparecem em `unsupportedFields`.
+O payload normalizado (`kind: "transport"`) segue o critério da NF-e
+([DOCUMENTS.md](DOCUMENTS.md#campos-projetados-e-omitidos)): campos tipados
+para identificação, partes, `vPrest`, chaves de NF-e referenciadas e
+complementadas e protocolo; o que não tem campo tipado (nota em papel, outros
+documentos, DC-e) fica no XML e em `unsupportedFields`. O tomador do CT-e vem
+de `toma3` (aponta uma das partes) ou de `toma4` (dados próprios); no CT-e OS,
+o grupo `toma` é o tomador.
 
-O tomador do CT-e vem de `toma3` (aponta o remetente, expedidor, recebedor ou
-destinatário, códigos 0 a 3) ou de `toma4` (código 4, com os dados próprios).
-No CT-e OS, o grupo `toma` é o tomador, sem código.
-
-Os impostos ficam em dois lugares:
-
-- `taxes`: cada folha de `imp` com o caminho (`ICMS.ICMS00.vBC`,
-  `IBSCBS.gIBSCBS.gCBS.pCBS`), inclusive `gTribSN`, `gTribRegular`,
-  `gTribCompraGov` e `infTribFed`;
-- `ibsCbs` e `documentTotal`: o resumo de IBS e CBS do documento (`CST`,
-  `cClassTrib`, `vBC`, `vIBSUF`, `vIBSMun`, `vIBS`, `vCBS`, e `vIBSSN` e
-  `vCBSSN` do `gTribSN` em `simpleNational`) e `vTotDFe`. Sem o grupo
-  `IBSCBS`, `ibsCbs` é `null`; sem `gIBSCBS`, os campos dele são `null`.
-
-Todo valor decimal sai como `ExactDecimal` de `@freecorps/fiscal-core`, com o
-texto declarado e a escala do XSD (2 em valores, 4 em alíquotas do RTC). Valor
-com mais casas que o XSD admite falha no XSD e na normalização
-(`NORMALIZATION_INVALID`); nenhum caminho usa ponto flutuante.
+Os impostos ficam em `taxes`, cada folha de `imp` pelo caminho, e num resumo
+de IBS e CBS do documento (`ibsCbs`, `null` sem o grupo `IBSCBS`). Todo valor
+decimal sai como `ExactDecimal` de `@freecorps/fiscal-core`, com o texto
+declarado e a escala do XSD; valor com mais casas que o XSD admite falha no XSD
+e na normalização (`NORMALIZATION_INVALID`).
 
 ### Identidade
 
-A chave tem o desenho da NF-e com modelo 57 ou 67 e os `tpEmis` do XSD fixado:
-1, 2, 3, 4, 7 e 8 no CT-e; 1, 2, 7 e 8 no CT-e OS. A etapa confere dígito, UF,
-mês, número, o CNPJ (ou o CPF depois de três zeros) da chave, a montagem a partir de
-`cUF`, `dhEmi`, emitente, modelo, série, `nCT`, `tpEmis` e `cCT`, e o protocolo
-(mesma chave, mesmo ambiente, `digVal` igual ao `DigestValue` da assinatura do
+A chave tem o desenho da NF-e com modelo 57 ou 67 e os `tpEmis` do XSD fixado.
+A etapa confere a chave contra os campos do documento e o protocolo (mesma
+chave, mesmo ambiente, `digVal` igual ao `DigestValue` da assinatura do
 documento). A assinatura procurada é a do `CTe`/`CTeOS`; a do fisco no
 `protCTe` não entra na conta.
 

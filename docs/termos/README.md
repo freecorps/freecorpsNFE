@@ -11,10 +11,8 @@ afirmação e as decisões ficam em `docs/v1.0/`:
 [cláusula de operadora](../v1.0/OPERADORA-DRAFT.md) e
 [política de privacidade](../v1.0/PRIVACY-DRAFT.md).
 
-| Caminho                                                  | O que é                                                                        |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| [`arquivo/`](arquivo/)                                   | Cada versão oferecida no console, com o texto exato que a pessoa leu e aceitou |
-| [`captura-fiscal-proxima.md`](captura-fiscal-proxima.md) | Próxima versão, aprovada sem jurídico em 28/10/2026 (#586); não vigente        |
+Cada versão oferecida no console fica em `arquivo/`, com o texto exato que a
+pessoa leu e aceitou.
 
 ## Versões arquivadas
 
@@ -117,12 +115,12 @@ e o hash. O link leva o endereço de onde foi aberto
 formulário de ativação mostra o texto da versão que o servidor pede; uma
 página aberta antes de uma versão nova, sem esse texto, não deixa marcar o
 aceite.
-Evidência no navegador.
 
 ## Publicar uma versão nova
 
-Nada disso foi feito. O mantenedor aprovou o texto da próxima versão em
-28/10/2026, sem revisão jurídica (#586); falta o plano e o preço da captura.
+A próxima versão foi aprovada pelo mantenedor em 28/10/2026, sem revisão
+jurídica, e ainda não está no console: falta o plano e o preço da captura
+(#586).
 
 1. Fechar o texto com o dono, sem marcadores "a definir".
 2. Criar `arquivo/captura-fiscal-AAAA-MM-DD.md` no subconjunto aceito pelo
@@ -157,120 +155,37 @@ confere arquivo, versão, hash, LF e ausência de BOM.
 
 ## Termos de uso
 
-A primeira versão, `termos-de-uso-2026-11-01` (versão 1.0, com a cláusula
-de operadora), entrou no console em 01/11/2026 (#428). As organizações
-criadas desde então a aceitam na criação; as que já existiam têm até
-01/12/2026, meia-noite de Brasília, para aceitar, e depois disso não criam
-operações novas até o aceite. A data não depende de uma release global
-([ADR 0011](../adr/0011-entregas-graduais.md)). O mantenedor aprovou o texto,
-inclusive o anual da seção 5A e a custódia fria da seção 9, sem revisão
-jurídica ([decisões de 01/11](../v1.0/TERMS-DRAFT.md#decisões-de-01112026)).
-O registro da publicação está em
-evidence/428/publicacao-2026-11-01.md.
+A primeira versão, `termos-de-uso-2026-11-01` (1.0, com a cláusula de
+operadora), entrou no console em 01/11/2026 (#428). As organizações criadas
+desde então a aceitam na criação; as que já existiam tiveram 30 dias para
+aceitar e, depois disso, não criam operações novas até o aceite. A data não
+depende de uma release global ([ADR 0011](../adr/0011-entregas-graduais.md)).
+O mantenedor aprovou cada texto sem revisão jurídica
+([decisões de 01/11](../v1.0/TERMS-DRAFT.md#decisões-de-01112026)). Cada
+versão nova é aceita até 30 dias depois do seu `since`, inclusive pelas
+organizações que ainda não tinham aceitado a anterior. O que cada versão
+mudou e a fonte de cada mudança:
 
-A versão 1.1, `termos-de-uso-2026-11-02`, entrou no console em 02/11/2026. Ela
-só tira da seção 1 a importação de lotes NFS-e ABRASF, retirada da plataforma
-no mesmo dia (#142), e diz que as NFS-e já importadas continuam para leitura,
-download e exportação; o resto do texto é o da 1.0. O mantenedor decidiu
-publicá-la na hora, com o aviso e os 30 dias da seção 11: as organizações
-aceitam a 1.1 até 02/12/2026, meia-noite de Brasília, inclusive as que ainda
-não tinham aceitado a 1.0.
-
-A versão 1.2, `termos-de-uso-2026-11-04`, entrou no console em 04/11/2026. Ela
-leva a cobrança ao aniversário da contratação
-([ADR 0012](../adr/0012-periodo-por-aniversario.md)): o primeiro parágrafo da
-seção 5 diz que as cotas do Gratuito seguem o mês civil UTC e as dos planos
-pagos, o mês da assinatura, e a seção 5A é nova inteira. Nela, os planos
-pagos são só por cartão, cada mês da assinatura vai da data e hora da
-contratação ao mesmo dia e hora do mês seguinte, o mensal e o anual são
-cobrados na contratação e renovam no aniversário, e o reembolso do anual
-conta os meses da assinatura. O Pix, a escolha do meio de pagamento e a
-contratação recusada antes do dia 1 saem. O resto do texto é o da 1.1. O dono
-aprovou o texto em 03/11/2026
-([decisão](../v1.0/TERMS-DRAFT.md#decisão-de-03112026)); as organizações
-aceitam a 1.2 até 04/12/2026, meia-noite de Brasília, inclusive as que ainda
-não tinham aceitado a 1.1.
-
-A versão 1.3, `termos-de-uso-2026-11-05`, entra no console em 05/11/2026. Ela
-alinha os termos à guarda da NF-e real importada no Sandbox (#108, #169): a
-seção 2 diz que o Sandbox tira o efeito fiscal da emissão simulada, não da
-NF-e importada; a seção 9 e o item 11 da cláusula de operadora dizem que uma
-nota recebida conta como dado de Produção, mesmo guardada no Sandbox, salvo
-quando o XML a declara emitida em homologação; e o parágrafo "Organização só
-com Sandbox" segue esse critério. O resto do texto é o da 1.2
-([decisão](../v1.0/TERMS-DRAFT.md#decisão-de-04112026)). As organizações
-aceitam a 1.3 até 05/12/2026, meia-noite de Brasília, inclusive as que ainda
-não tinham aceitado a 1.2.
-
-A versão 1.4, `termos-de-uso-2026-11-09`, entra no console em 09/11/2026. Ela
-troca a Blacksmith pelo GitHub como suboperador que executa os jobs de
-integração contínua, publicação e backup, nos itens 7 e 8 da cláusula de
-operadora, porque todos os workflows passaram para o runner do GitHub. O
-resto do texto é o da 1.3. O item 7 promete aviso de 30 dias antes de trocar
-um suboperador; o mantenedor decidiu em 09/11/2026 fazer a troca de imediato
-porque o serviço não tem clientes, só organizações da própria Freecorps. As
-organizações existentes aceitam a 1.4 até 09/12/2026, meia-noite de Brasília.
-
-A versão 1.5, `termos-de-uso-2026-12-09`, entra no console em 09/12/2026. Ela
-traz a guarda só com a conta ativa da
-[ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md) (#495): a seção 4 diz
-que a guarda exigida por lei é do emitente e do destinatário, pelo prazo da
-legislação aplicável, com o CTN, art. 173, como exemplo; a falha de pagamento
-da seção 5A bloqueia entradas e operações novas no vencimento, mantém leitura
-e exportação até o 70º dia e então encerra a organização; a seção 8 separa a
-suspensão da falta de pagamento; a seção 9 guarda o XML e o PDF por 5 anos da
-emissão só enquanto a organização está ativa, apaga os documentos fiscais ao
-fim da janela de exportação, encerra o Gratuito parado por 12 meses depois de
-aviso e 60 dias e tira o arquivamento com custódia fria; e os itens 1 e 11 da
-cláusula de operadora deixam a guarda depois do encerramento. O resto do texto
-é o da 1.4. O mantenedor aprovou o texto na PR. As organizações existentes
-aceitam a 1.5 até 08/01/2027, meia-noite de Brasília. Até o código da
-[#492](https://github.com/freecorps/freecorpsNFE/issues/492) ser publicado,
-a plataforma faz menos do que o texto permite: nada é encerrado por
-inadimplência nem por inatividade do Gratuito, e o encerramento ainda guarda
-os documentos fiscais.
-
-A versão 1.6, `termos-de-uso-2026-12-11`, entra no console em 11/12/2026
-(#703). Ela descreve o serviço de hoje, sem mudar prazos, preços, guarda nem
-cobrança: a emissão real de NFS-e em Produção, pela Sefin Nacional, para a
-empresa que a libera no console, inclusive a pedida pela conexão Stripe, com a suspensão dela na seção 8; a
-importação de NFC-e 65, CT-e 57 e CT-e OS 67; o canal de segurança; o nome
-Freecorps Fiscal; e, na cláusula de operadora, a emissão, a DPS e o DANFSe.
-As fontes de cada mudança estão em
-[TERMS-DRAFT.md](../v1.0/TERMS-DRAFT.md#versão-16-de-11122026). O dono
-aprova o texto na PR. As organizações existentes aceitam a 1.6 até
-10/01/2027, meia-noite de Brasília, inclusive as que ainda não tinham
-aceitado a 1.5; as regras que a 1.5 trouxe continuam valendo a partir de
-08/01/2027, como ela anunciou.
-
-A versão 1.7, `termos-de-uso-2026-12-12`, entra no console em 12/12/2026
-(#719). Ela acompanha a troca do plano de entrada da #708: o antigo Gratuito
-passa a se chamar plano Sandbox, sem custo e só para teste, sem importação,
-captura nem emissão novas em Produção, e a Produção passa a pedir um plano
-pago, a partir do Essencial. A proibição de multiplicar o plano gratuito vale
-para o Sandbox, e o encerramento por 12 meses sem atividade vale para a
-organização com dados de Produção no plano Sandbox ou sem plano. O
-preço continua fora do texto: é o que o console mostra. O resto do texto é o
-da 1.6, e as fontes de cada mudança estão em
-[TERMS-DRAFT.md](../v1.0/TERMS-DRAFT.md#versão-17-de-12122026). O dono aprova
-o texto na PR. As organizações existentes aceitam a 1.7 até 11/01/2027,
-meia-noite de Brasília, inclusive as que ainda não tinham aceitado a 1.6.
-
-A versão 1.8, `termos-de-uso-2026-12-13`, entra no console em 13/12/2026
-(#724, #736). Ela acompanha a PR #724: na seção 5A, o anual sobe para
-qualquer plano anual maior, o Essencial para o Intermediário ou o Grande e o
-Intermediário para o Grande, mais de uma vez no mesmo período, pela diferença
-dos anuais a partir do plano do mês em curso; cada mudança se desfaz nos 7
-dias do próprio pagamento, da última para a primeira, e volta ao plano
-anterior a ela. Ela também aplica os nomes da #672: "painel" no lugar de
-"console" e "projeto" no lugar de "integração"; na seção 9, o encerramento
-desativa os projetos, os webhooks e as conexões Stripe e revoga as chaves,
-como o código faz. O resto do texto é o da 1.7
-([fontes](../v1.0/TERMS-DRAFT.md#versão-18-de-13122026)). A 1.7 entrou no
-console em 12/12/2026, e a 1.8 leva a data do dia seguinte: a PR é mergeada
-e publicada em 13/12/2026. O dono aprova o texto na PR. As organizações
-existentes aceitam a 1.8 até 12/01/2027, meia-noite de Brasília, inclusive as
-que ainda não tinham aceitado a 1.7.
+- 1.1 (#142): tira da seção 1 a importação de lotes NFS-e ABRASF.
+- 1.2 (ADR 0012): leva a cobrança ao aniversário da contratação
+  ([decisão](../v1.0/TERMS-DRAFT.md#decisão-de-03112026)).
+- 1.3 (#108, #169): a NF-e real importada no Sandbox conta como Produção
+  ([decisão](../v1.0/TERMS-DRAFT.md#decisão-de-04112026)).
+- 1.4: troca a Blacksmith pelo GitHub como suboperador nos itens 7 e 8 da
+  cláusula. O item 7 promete aviso de 30 dias antes de trocar um suboperador;
+  o mantenedor decidiu em 09/11/2026 trocar de imediato porque o serviço não
+  tinha clientes, só organizações da própria Freecorps.
+- 1.5 (#495): a guarda só com a conta ativa da
+  [ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md)
+  ([decisão](../v1.0/TERMS-DRAFT.md#decisão-de-09122026)); as regras novas
+  valem a partir de 08/01/2027, também nas versões seguintes.
+- 1.6 (#703): descreve a emissão real de NFS-e, os modelos novos da importação
+  e o canal de segurança, sem mudar prazos, preços, guarda nem cobrança
+  ([fontes](../v1.0/TERMS-DRAFT.md#versão-16-de-11122026)).
+- 1.7 (#719): o antigo Gratuito vira o plano Sandbox, e a Produção pede plano
+  pago ([fontes](../v1.0/TERMS-DRAFT.md#versão-17-de-12122026)).
+- 1.8 (#724, #736): o anual sobe para qualquer anual maior, e o texto diz
+  "painel" e "projeto" ([fontes](../v1.0/TERMS-DRAFT.md#versão-18-de-13122026)).
 
 Cada versão é um arquivo `arquivo/termos-de-uso-AAAA-MM-DD.md`, imutável, no
 subconjunto aceito pelo console, e o servidor guarda a versão, o SHA-256 e a
@@ -299,7 +214,7 @@ Para publicar uma versão nova:
 3. No perfil com clientes, o e-mail de contas precisa estar ligado com
    `ACCOUNT_EMAIL_RECIPIENTS=*`, que tira a allowlist só no perfil
    `installation`; senão o aviso não chega a todos. O mantenedor decidiu em
-   29/10/2026 (#428) tirá-la ([e-mail de contas](../plataforma/ACCOUNT-EMAIL.md#caminho-da-requisição-e-limites)).
+   29/10/2026 (#428) tirá-la ([e-mail de contas](../operacao/email.md)).
 4. Acrescentar a versão, o hash e a data (`since`) a `TERMS_OF_USE_ARCHIVE`
    e trocar `TERMS_OF_USE_VERSION`, no mesmo PR, e a linha da tabela acima.
 5. Publicar a plataforma no mesmo dia. O aviso por e-mail aos proprietários e
@@ -330,55 +245,35 @@ versão mais nova, a que `/privacidade` mostra. A linha "Situação" de cada
 versão e a lista de versões dizem, pela data de Brasília no carregamento da
 página, qual vale hoje, a partir de quando vale uma versão publicada e quando
 uma versão foi substituída (#703). `apps/console/src/terms/privacy-policy.test.tsx` falha nas mesmas
-condições dos termos. A primeira versão, `politica-de-privacidade-2026-11-01`,
-vale desde 01/11/2026 (#428). A 1.1, `politica-de-privacidade-2026-11-09`,
-vale desde 09/11/2026: o GitHub passa a executar os jobs, inclusive o backup,
-no lugar da Blacksmith, que continua listada só pelos logs dos jobs que
-executou. Sem clientes, o mantenedor dispensou o aviso de 30 dias da seção 9. A 1.2,
-`politica-de-privacidade-2026-12-09`, foi publicada em 09/12/2026 e vale a
-partir de 08/01/2027, com os termos de uso 1.5
-([ADR 0014](../adr/0014-guarda-so-com-a-conta-ativa.md), #505): os documentos
-fiscais ficam guardados só enquanto a organização está ativa e são excluídos
-no fim do prazo para exportar (30 dias no encerramento, 70 dias do vencimento
-na falta de pagamento, 60 dias do aviso no Gratuito sem atividade); depois do
-encerramento ficam só os registros da própria Freecorps. Como na 1.1, sem
-clientes, o mantenedor dispensou o aviso de 30 dias da seção 9 em
-09/12/2026; a vigência continua em 08/01/2027, a mesma dos termos 1.5 para
-as organizações que já existiam. Desde a publicação, `/privacidade` mostra a
-1.2 como versão atual, com a data de publicação e a de vigência no
-cabeçalho, e a 1.1 no histórico: a página serve de aviso, e até 08/01/2027
-vale a 1.1. Uma versão nova que mude o tratamento exige o
-aviso de 30 dias da seção 9, por e-mail e no painel. Até a #753, o aviso
-automático cobria só os termos de uso, e o e-mail da política era feito à
-parte; o fluxo de hoje está em [Publicar uma versão nova da
-política](#publicar-uma-versão-nova-da-política). No
-painel, desde a #788, as páginas da organização mostram a todo membro cada
-versão publicada que ainda não vale e o dia em que passa a valer, com o link
-para `/privacidade`, até a vigência da última
-(`apps/console/src/terms/privacy-policy-notice.tsx`). Ninguém aceita a
-política, então o aviso não pede nada e pode ser fechado; fechado, fica assim
-no navegador até sair uma versão mais nova.
+condições dos termos.
 
-A 1.3, `politica-de-privacidade-2026-12-11`, foi publicada em 11/12/2026 e
-vale a partir de 10/01/2027 (#703). Ela descreve dados que o serviço já
-trata e a 1.2 não citava: as NFS-e emitidas, com a DPS, o DANFSe e os dados
-do tomador, enviados à Sefin Nacional; a conexão Stripe e os avisos de pagamento que ela guarda; a liberação da emissão pelo console;
-e o segundo fator da verificação em duas etapas. Os prazos, as bases legais
-e os provedores são os da 1.2
-([fontes](../v1.0/PRIVACY-DRAFT.md#versão-13-de-11122026)). Com isso, a 1.1
-vale até 07/01/2027, a 1.2 em 08 e 09/01/2027, e a 1.3 em 10 e 11/01/2027, até a 1.4. O
-prazo do aviso por e-mail de 30 dias antes da vigência terminou em 11/12/2026
-sem envio; como na 1.1 e na 1.2, sem clientes afetados, o dono dispensou em
-14/12/2026 o e-mail da 1.3 e da 1.4 (#788). O aviso no painel mostra a 1.2,
-a 1.3 e a 1.4, cada uma até a véspera da sua vigência, e some em 12/01/2027.
+Uma versão nova que mude o tratamento exige o aviso de 30 dias da seção 9,
+por e-mail e no painel; o fluxo está em [Publicar uma versão nova da
+política](#publicar-uma-versão-nova-da-política). No painel, desde a #788, as
+páginas da organização mostram a todo membro cada versão publicada que ainda
+não vale e o dia em que passa a valer, com o link para `/privacidade`, até a
+vigência da última (`apps/console/src/terms/privacy-policy-notice.tsx`).
+Ninguém aceita a política, então o aviso não pede nada e pode ser fechado;
+fechado, fica assim no navegador até sair uma versão mais nova.
 
-A 1.4, `politica-de-privacidade-2026-12-13`, foi publicada em 13/12/2026 e
-vale a partir de 12/01/2027 (#736). Ela só diz "painel" no lugar de
-"console" e "projeto" no lugar de "integração", com os termos de uso 1.8, sem
-mudar o tratamento
-([fontes](../v1.0/PRIVACY-DRAFT.md#versão-14-de-13122026)). Como repete as
-mudanças da 1.3, que esperam 10/01/2027, ela não vale antes: a 1.3 vale em 10
-e 11/01/2027, e a 1.4 desde 12/01/2027.
+O que cada versão mudou, com as fontes em
+[PRIVACY-DRAFT.md](../v1.0/PRIVACY-DRAFT.md):
+
+- 1.0 vale desde 01/11/2026 (#428).
+- 1.1, desde 09/11/2026: o GitHub executa os jobs, inclusive o backup, no lugar
+  da Blacksmith, que continua listada só pelos logs dos jobs que executou.
+- 1.2, a partir de 08/01/2027, com os termos de uso 1.5 (ADR 0014, #505): os
+  documentos fiscais ficam guardados só enquanto a organização está ativa, e
+  depois do encerramento ficam só os registros da própria Freecorps.
+- 1.3, a partir de 10/01/2027 (#703): descreve dados que o serviço já tratava e
+  a 1.2 não citava ([fontes](../v1.0/PRIVACY-DRAFT.md#versão-13-de-11122026)).
+- 1.4, a partir de 12/01/2027 (#736): só a troca de nomes dos termos 1.8; como
+  repete as mudanças da 1.3, ela não vale antes da 1.3
+  ([fontes](../v1.0/PRIVACY-DRAFT.md#versão-14-de-13122026)).
+
+Sem clientes afetados, o mantenedor dispensou o aviso de 30 dias da 1.1 e da
+1.2 e, em 14/12/2026, o e-mail da 1.3 e da 1.4 (#788); a página `/privacidade`
+serviu de aviso. Até a #753, o aviso automático cobria só os termos de uso.
 
 ### Publicar uma versão nova da política
 
@@ -420,7 +315,7 @@ sai na publicação que põe a versão no console, os 30 dias da seção 11 cont
 dela; por isso `since` é o dia dessa publicação, e o PR que muda
 `TERMS_OF_USE_VERSION` não deve esperar para ser publicado.
 
-O envio usa o canal do [e-mail de contas](../plataforma/ACCOUNT-EMAIL.md), com
+O envio usa o canal do [e-mail de contas](../operacao/email.md), com
 as mesmas regras: no perfil de desenvolvimento (`APP_ENV=development`), que
 inclui os worktrees e a instalação própria local de `scripts/selfhost.mjs`,
 as mensagens ficam no coletor; nos demais, inclusive a instalação hospedada

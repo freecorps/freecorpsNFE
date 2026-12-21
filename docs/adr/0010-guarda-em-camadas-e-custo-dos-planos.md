@@ -19,14 +19,11 @@ janela; esta ADR substitui esses dois pontos (decisão 5). Ela substitui
 também a atribuição às PRs 4 e 6 da referência por hash aos objetos frios
 (decisão 6). O texto da 0009 será alinhado pela
 [#644](https://github.com/freecorps/freecorpsNFE-arquivo/pull/644), PR da série da
-0009 (acesso com organização arquivada). Da ADR, estão implementadas as 5
-empresas do Intermediário (decisão 4, item 1) e, na fase D2, a cota de notas
-do Gratuito (decisão 4, item 3, e decisões 10 e 11); o resto não está
-implementado. Até cada fase ser publicada e provada, valem
+0009 (acesso com organização arquivada). O estado de cada fase está em
+[Fases](#fases). Até cada fase ser publicada e provada, valem
 [RETENTION.md](../plataforma/RETENTION.md), [backup.md](../operacao/backup.md),
-[PLATFORM-PLAN-PROPOSAL.md](../plataforma/PLATFORM-PLAN-PROPOSAL.md) e
-[PLATFORM-COSTS.md](../plataforma/PLATFORM-COSTS.md) como estão, e o catálogo
-de planos continua desligado.
+[BILLING.md](../plataforma/BILLING.md) e
+[PLATFORM-COSTS.md](../plataforma/PLATFORM-COSTS.md) como estão.
 
 ## Contexto
 
@@ -143,8 +140,8 @@ Decorrência, como invariante: a reidratação sempre recria o resíduo quente
 de toda nota (`fiscalDocuments`, o índice e as linhas que ficam no banco),
 para preservar a listagem e a deduplicação.
 
-Implementada na fase C2 ([#689](https://github.com/freecorps/freecorpsNFE-arquivo/issues/689)),
-com o desenho descrito no fim da seção [Fases](#fases).
+Implementada na fase C2 ([#689](https://github.com/freecorps/freecorpsNFE-arquivo/issues/689));
+veja [Fases](#fases).
 
 ### 6. Pacote da 0009 e camada fria no R2
 
@@ -326,403 +323,90 @@ Toda fase prova, na PR que a implementa:
 | D    | Catálogo e cobrança: 5 empresas; anual por Stripe e Pix; Gratuito com 100 notas por mês em Produção; termos (seções 5A e 9) e BILLING | Corre em paralelo a B e C                                                |
 | E    | Modelo de custo com os cenários de 100% de uso e de uso P75                                                                           | B e C medidas; formato 2 ligado para medir a economia; liga o anual de D |
 
-A fase B:
+Cada fase abaixo diz o objetivo, o estado e onde está o procedimento. O
+desenho de cada uma está no código e na PR que a entregou.
 
-- muda o formato de `ARCHIVE_STORAGE_FIELDS`, que a PR 5 ou 6 da série da
-  0009 converte de um campo por tabela para uma lista de campos;
-- muda `lib/storageHolders.ts`, o `STORAGE_FIELDS` e o teste do backup
-  incremental;
-- muda todos os leitores dos campos movidos, levantados por inventário na
-  própria fase. Entre eles: a listagem (`summary()`), o detalhe, `/items`,
-  `/events`, `/versions` e `/json?versionId=`, o histórico do console, os
-  exports, o resultado de importação, o worker de projeção e a conferência
-  de repetição do processamento (`PROCESSING_CHANGED`), que não pode dar
-  falso positivo nem deixar passar divergência;
-- inclui um recibo de medição gerado por script, sem dado real, e a contagem
-  de órfãos.
+**B, compactação do banco.** Objetivo: tirar do banco quente os derivados do
+XML (`result`, evidência fiscal, itens e `snapshot`) para um blob gzip
+imutável por versão, conferido por hash na leitura (decisão 2 e pendências 1,
+2, 10 e 11). Estado: entregue. As versões já gravadas migraram no hospedado e
+na validação em 07/12/2026, e o código da migração saiu (#62). Restrições que
+ficam:
 
-A medição de antes da compactação (B1) está no
-recibo da #642, com a comparação com a
-leitura de produção desta ADR. A contagem de órfãos é
-`backupInventory:storageAudit`, ainda não executada em produção.
+- O gzip vem do `fflate`, com saída determinística, porque o runtime padrão
+  do Convex não tem `CompressionStream` (`lib/documentContent.ts`). A
+  identidade do blob é o SHA-256 do conteúdo sem compressão.
+- Uma query não lê arquivos, então cada leitor confere o acesso numa query,
+  lê o blob numa action Node e só responde se a query seguinte devolver o
+  mesmo plano. Os leitores rodam em Node porque o critério do dono pede ler
+  3× o limite do blob, e o V8 não alcançou na prova de margem de 01/11/2026.
+- Uma versão com blob é sempre lida dele; blob ausente ou divergente
+  responde `UNAVAILABLE` e nunca cai para a cópia em linha.
+- Toda versão nova grava o blob, relê-o e retira a cópia em linha. A que não
+  consegue (conteúdo acima do limite, itens fora de posição ou organização em
+  custódia) guarda a cópia em linha para sempre e é lida dela.
+- Para o escritor que morre entre o vínculo e a verificação, os mantenedores
+  escolheram uma consulta de detecção só de leitura
+  (`importProcessing.unverifiedContent`) em vez de um reconciliador: o
+  operador repara cada versão rodando `storeContent` para ela
+  ([camada-fria.md](../operacao/camada-fria.md)). Sem a auditoria da
+  migração, nada mais tira `contentVerifiedAt` de um blob que deixe de ler.
 
-O formato do blob (B2) é `document-content/1`, em
-`platform/convex/lib/documentContent.ts`, ainda sem escritor nem leitor: um
-JSON com a etiqueta do formato e, nesta ordem, `result`, `fiscalEvidence`
-(opcional), o `data` dos itens em ordem de posição e o `snapshot` (opcional),
-cada um a string exata do banco, sem reinterpretar valores. A identidade é o
-SHA-256 do JSON sem compressão (`contentSha256`), conferido com o tamanho e a
-etiqueta em toda leitura; o SHA-256 do gzip só casa o upload. O runtime
-padrão do Convex tem `crypto.subtle`, mas não `CompressionStream` nem
-`DecompressionStream`, conforme o código aberto do runtime em 30/10/2026.
-Por isso o gzip vem do `fflate`, JavaScript puro sem dependências, que roda
-nos dois runtimes: nível 9, mtime 0 e sistema 255, com saída determinística
-para a mesma versão do `fflate`. Nada disso foi executado num backend
-Convex. O conteúdo acima de 8 MiB é recusado na escrita e na leitura. A
-leitura recusa também bytes fora da forma canônica, mesmo com hash certo. Os
-itens valem pela posição na lista: o escritor da B4 confere que as posições
-de `documentItems` da versão vão de 0 em diante, sem lacunas, antes de
-codificar.
+**C, camada fria no R2.** Objetivo: depois da janela quente do plano, o
+conteúdo e o XML original da nota vão para um bucket R2 próprio (decisões 3,
+6 e 8), e a linha, a listagem, o cartão e a chave de deduplicação ficam no
+banco. Estado: entregue atrás de `FNFE_COLD_TIER=enabled`
+([#689](https://github.com/freecorps/freecorpsNFE-arquivo/issues/689),
+[#740](https://github.com/freecorps/freecorpsNFE-arquivo/pull/740)). O
+procedimento está em [camada-fria.md](../operacao/camada-fria.md). Escolhas
+do desenho que o código não explica:
 
-A B3 só alarga o schema, sem escritor, leitor nem backfill. O escritor é a
-B4, descrita no fim desta seção.
-`documentVersions` ganha os campos opcionais e planos `contentStorageId`
-(índice `by_contentStorageId`), `contentSha256`, `contentSize`,
-`contentFormat` e `card`: tipo, emissão, número, emitente, total em texto e
-origem, como `summary()` os devolve. O número pode vir da chave de acesso
-(`fiscalKey`), não de `result`, e o escritor da B4 grava a saída de
-`summary()`.
-`documentFiscalEvidence` ganha `snapshotSha256` opcional. `result`,
-`documentItems.data` e `snapshot` continuam obrigatórios. O blob entra em
-todos os inventários de arquivo: `storageHolders`, o `STORAGE_FIELDS` do
-backup incremental, `ARCHIVE_STORAGE_FIELDS`, a classificação
-`rewritten` de `coldArchiveReferences.ts` (os IDs dentro do blob ficam
-como estão, então o hash continua válido), o inventário de capacidade, pelo
-tamanho comprimido, e o expurgo da guarda, que apaga o blob com a versão e
-acha o dono pela operação, porque no caminho das operações o artefato já
-saiu.
+- Não há cifra na aplicação: o R2 cifra em repouso, e toda leitura confere o
+  SHA-256 pelo codec da fase B. Todo leitor do original passa por
+  `lib/documentOriginalRead.ts` e responde `UNAVAILABLE` sem cair para outra
+  cópia.
+- Não há cron, porque o smoke da publicação exige zero crons: o operador
+  inicia o job uma vez, e cada varredura agenda a seguinte.
+- Passagem e run da ADR 0009 nunca correm juntos na mesma organização
+  (`ARCHIVE_COLD_TIER_MOVING`).
+- A REST e o SDK não indicam a camada: o contrato v1 está publicado e não
+  aceita campo novo num schema existente sem versão major. Só o console
+  mostra a camada na listagem.
+- Lock do bucket frio, decidido pelo dono em 02/11/2026: o R2 só trava por
+  prefixo, então a chave da nota de Produção leva o ano em que termina a sua
+  guarda, com uma regra por ano, e o Sandbox fica sem lock. A passagem só
+  move a nota cujo ano tem regra confirmada, e o pacote da 0009 estende o
+  lock até o seu `retainUntil`, o maior prazo da decisão 6
+  ([camada-fria.md](../operacao/camada-fria.md#lock)).
+- Só vai ao frio o original que é da nota; lote NFS-e e original
+  compartilhado ficam quentes e não seguram a nota (`coldTier.noteOriginals`).
+- A coleta de órfãos usa uma intenção gravada antes de cada objeto
+  ([camada-fria.md](../operacao/camada-fria.md#objetos-órfãos)).
+- O pacote da 0009 e o backup referenciam os objetos frios pelo hash, sem
+  copiá-los ([backup.md](../operacao/backup.md#documentos-frios-da-adr-0010)).
 
-A B4 é a escrita dupla, sem leitor nem backfill. Toda versão criada passa
-por `importProcessing.stage` e é publicada por `importProcessing.published`,
-inclusive a NFS-e, a captura e o reprocessamento de recusas. Ao publicar a
-versão, essa mutation agenda `importProcessing.storeContent`, uma action do
-runtime padrão que lê o conteúdo, confere que as posições dos itens vão de 0
-em diante, codifica e grava o blob com o MIME
-`application/vnd.freecorps.document-content+gzip`. Em seguida,
-`importProcessing.attachContent` relê a versão e recalcula o `contentSha256`
-a partir dos campos em linha. A mutation confere o hash e o tamanho do
-arquivo e grava os campos e o `card`, a saída de `summary()`, só se a versão
-ainda não tiver blob. Também grava o `snapshotSha256` da evidência que a
-versão escreveu e conta o arquivo na cota pelo tamanho comprimido, sem
-recusar. Repetir com o mesmo blob não faz nada. Um segundo blob da mesma
-versão é apagado, e um blob de outra versão é recusado sem ser apagado. Se o
-conteúdo mudou depois da codificação, o blob é apagado e a codificação se
-repete até três vezes. Conteúdo acima de 8 MiB, ou com lacuna nos itens,
-fica só em linha, com aviso no log, e a importação não muda de resultado.
-Uma queda entre a gravação e o vínculo deixa um órfão com esse MIME. A
-varredura de `importUpload.ts` apaga esse órfão depois da janela de upload,
-se nenhuma versão o tiver e nenhuma intenção de `coldArchiveUploads` o
-segurar. Uma reidratação pausada não perde o blob que já subiu. Cada gravação
-pede essa janela à varredura logo antes de gravar, porque a captura não pede
-outra e a action pode rodar atrasada. Numa organização já em custódia do
-arquivo, o vínculo devolve `archived` sem gravar nada, e a varredura recolhe o
-blob. A conferência
-`PROCESSING_CHANGED` continua comparando o texto em linha. Quando a B8 limpar
-esses campos, ela terá de comparar pelo hash.
-
-Uma versão publicada pode ficar sem blob: falha passageira da action,
-organização arquivada no momento do vínculo, conteúdo acima de 8 MiB ou
-lacuna nos itens. A B5 e a B8 tratam "publicada sem blob" como estado
-normal, lido em linha. O backfill da B7 cobre essas versões. O consumo de
-memória perto do limite de 8 MiB não foi medido num backend Convex real, só
-no Node dos testes. O smoke B4 local
-agora comprova o caminho no backend Convex local com fixtures após o parser,
-inclusive perto de 8 MiB e a recusa acima do limite. Não mede memória: essa
-métrica não foi fornecida pelo runtime. Não é prova em produção nem migra B5.
-Este smoke satisfaz apenas a prova funcional local da escrita B4. O parágrafo
-acima descreve o estado antes da prova de margem: a avaliação de memória
-exigida antes da B5 terminou em 01/11/2026, pelo critério do dono:
-os leitores rodam em actions Node e precisam ler 3× o limite. Num preview
-descartável, com conteúdo sintético incompressível, o leitor Node leu 24 MiB e
-falhou a 32 MiB, e quatro leituras simultâneas no limite passaram. O V8 leu
-16 MiB. O recibo está em margin-hosted.md.
-
-A B5 muda os leitores para o blob. Uma query não lê arquivos, então cada
-leitor de conteúdo trabalha em três passos (`lib/documentContentPlan.ts`):
-
-1. Uma query confere o acesso, pagina e devolve um plano. O plano traz os
-   metadados da resposta e, para cada versão, a referência do blob ou, sem
-   blob, as partes lidas em linha.
-2. Uma action Node (`documentContentNode.ts`) lê cada blob inteiro pelo codec,
-   uma versão por vez, e guarda só as partes pedidas.
-3. Uma função pura (`lib/documentRender.ts`) monta a resposta. Em seguida, a
-   query roda de novo, e a resposta só sai se o segundo plano for igual ao
-   primeiro. Depois de três divergências seguidas, a resposta é
-   `UNAVAILABLE`.
-
-Uma versão com blob é sempre lida dele, mesmo com a cópia em linha ainda
-gravada. Um blob ausente, com hash errado ou com referência parcial responde
-`UNAVAILABLE` (503) e nunca cai para a cópia em linha. Esse caminho atende:
-
-- a REST de detalhe, `json`, `items`, `events` e `versions`;
-- o resumo e o histórico de importação na REST;
-- a exportação, em que a query emite registros `$content` e o worker os
-  preenche;
-- o worker de projeção fiscal, inclusive o `snapshot` da evidência, conferido
-  por `snapshotSha256` quando a linha não o tiver.
-
-Nota de 11/12/2026 (#650): o resumo de importação na REST não exige mais o
-segundo plano igual. Ele muda a cada arquivo que o lote processa, e as três
-divergências respondiam 503 a quem acompanhava o lote. A
-resposta sai quando o segundo plano ainda pede, com a mesma chave, cada versão
-e blob que o primeiro leu (`sameNeeds` em `documentContentNode.ts`); dados e
-versões novas podem divergir, e a resposta é o lote como a primeira seleção o
-viu. A segunda query continua conferindo o acesso, e uma recusa ali vence o
-retrato. Os demais leitores mantêm o plano igual.
-
-Nota de 11/12/2026 (#640): na REST de documentos e de importação, o passo 2
-só existe quando o plano pede um blob. Sem blob, a própria query monta a
-resposta com as partes que leu em linha, na mesma transação que conferiu o
-acesso (`selection` em `lib/documentRender.ts`), e a rota responde sem
-chamar a action Node. Com blob, a rota paga uma seleção a mais antes da
-action, que ainda seleciona, lê, monta e confirma com a segunda seleção como
-antes. A seleção da rota não vai à action como argumento: num plano misto,
-as partes em linha podem passar do limite de argumentos. Página sem
-conteúdo, como os eventos de uma nota sem eventos, e versão sem blob deixam
-de pagar a action. Conteúdo em linha acima de `QUERY_RENDER_CHARS` vai à
-action, como antes.
-
-A listagem e o número das notas de um lote vêm do `card`. O DANFE sabe pelo
-`card.cancellation` quais eventos são cancelamentos com resposta da SEFAZ.
-Um card sem esse campo, gravado antes da B5, é lido de novo em linha. O
-cursor de `/items` passa a ser a próxima posição, com no máximo `limit`
-itens e cerca de 400 KB por página. Um cursor emitido antes da B5 é recusado
-com `INVALID_CURSOR`, e uma exportação em andamento com cursor antigo de
-itens falha e precisa ser pedida de novo.
-
-A B6 leva o console ao mesmo caminho. Cada leitor de conteúdo do console
-(detalhe, itens, versões e eventos de um documento, resultado e histórico de
-um arquivo importado) tem duas entradas com os mesmos argumentos
-(`contentRead.ts`):
-
-- uma query de token, reativa, que devolve o SHA-256 da seleção;
-- uma action Node pública (`documentContentNode.ts`), que lê e monta a resposta
-  com a identidade de quem chama.
-
-O hook `useContent` do console assina o token e chama a action de novo quando
-o token muda. Até a resposta nova chegar, a tela mostra a anterior. As queries
-públicas que liam em linha (`documents.detail`, `documents.items`,
-`documents.versions`, `imports.detail` e `importHistory.get`) saíram. O
-resumo de importação do console (`imports.get` e `imports.selected`) não traz
-mais `result`, e o argumento `includeResults` é aceito e ignorado. A REST
-continua trazendo o resultado no resumo.
-
-A B7 é a migração dos dados já gravados (`contentMigration.ts`, procedimento em
-[compactacao-documentos.md](../operacao/compactacao-documentos.md)). O
-`backfill` agenda o escritor da B4 para cada versão publicada sem blob e
-regrava o cartão de evento sem `cancellation`. A `audit` lê cada blob pelo
-codec numa action Node e compara o hash com o do conteúdo em linha codificado
-naquele momento. Se forem iguais, marca `contentVerifiedAt`. Um blob ausente,
-danificado ou diferente bloqueia a B8. Cada passo é uma transação limitada que
-grava o cursor e as contagens em `contentMigrations` e agenda o seguinte. Uma
-etapa interrompida retoma do cursor, e um passo repetido não avança nada.
-
-A B8 retira a cópia em linha (`lib/documentContentCleanup.ts`). Uma versão a
-perde quando tem blob verificado e, se tiver documento, um cartão completo.
-Saem `result` e `fiscalEvidence` (o hash da evidência fica em
-`fiscalEvidenceSha256`), as linhas de `documentItems` da versão e o `snapshot`
-da evidência que ela escreveu, este só quando confere com `snapshotSha256`. Em
-uma versão nova, o escritor relê o blob pelo codec logo depois do vínculo,
-marca `contentVerifiedAt` e retira a cópia na mesma hora. As versões gravadas
-antes passam pela etapa `cleanup` de `contentMigration.ts`, que só começa com
-a auditoria da B7 concluída e sem bloqueio. Uma versão sem blob (acima de
-8 MiB, com itens fora de posição ou arquivada quando escrita) guarda a cópia
-em linha para sempre. O `PROCESSING_CHANGED` passa a comparar por
-`outputHash` e `fiscalEvidenceSha256` (`stagedVersionChanged`), e uma versão
-sem a cópia não recebe evidência tardia. A auditoria tira `contentVerifiedAt`
-de um blob que deixou de ler ou que diverge. Medido em convex-test, o banco
-de uma NF-e cai de 22,7 KB para 5,9 KB por nota
-(recibo).
-
-Nota de 07/12/2026: a B7 e a etapa `cleanup` da B8 rodaram no hospedado e na
-validação, sem bloqueio, e todas as versões publicadas ficaram com blob e sem
-cópia em linha
-([registro](../operacao/compactacao-documentos.md#resultado-em-07122026)).
-`contentMigration.ts`, `contentMigrationNode.ts` e a tabela
-`contentMigrations` saíram do código (#62). O escritor da B4 continua
-verificando o blob e retirando a cópia de cada versão nova. A auditoria
-também reparava a versão com blob vinculado e não verificado, quando a
-releitura falhava ou a verificação não chegava a gravar. Esse reparo passou
-para o próprio escritor: a nova tentativa de `importProcessing.storeContent`
-relê o blob vinculado sem codificá-lo de novo, marca `contentVerifiedAt` e
-retira a cópia, que só sai se ainda codificar para o hash do blob. As
-tentativas são as mesmas três do escritor. Depois da última, a versão guarda
-a cópia em linha, com aviso no log, e fica quente.
-
-Não há nova tentativa automática para um escritor que morre entre o vínculo
-e a verificação (limite de tempo, reinício ou publicação) nem para uma versão
-de organização sob custódia da ADR 0009, em que nada é lido nem gravado e o
-log registra o aviso. Os mantenedores escolheram uma consulta de detecção, só
-de leitura, em vez de um reconciliador: o operador acha essas versões com
-`importProcessing.unverifiedContent` e repara cada uma rodando
-`storeContent` para ela. No caso da custódia, o reparo vem depois da
-restauração, que recria as linhas com `_id` novo (o antigo fica só em
-`originId`): o operador roda a consulta de novo e usa os ids novos, porque
-`storeContent` com o id antigo não faz nada
-([procedimento](../operacao/compactacao-documentos.md#encontrar-e-reparar)).
-Sem a auditoria, nada mais tira `contentVerifiedAt` de um blob que deixe de
-ler.
-
-A fase C entra em PRs pela
-[#689](https://github.com/freecorps/freecorpsNFE-arquivo/issues/689). A C1 move o
-conteúdo da versão (o blob da fase B) para um bucket R2 próprio da camada
-fria e lê dali (`coldTier.ts`, `coldTierWorker.ts`, `lib/coldObjects.ts`).
-O procedimento está em [camada-fria.md](../operacao/camada-fria.md).
-
-- O Convex fala com o bucket pela API S3, com um token restrito a ele no
-  ambiente do deployment. Não há cifra na aplicação: o R2 cifra em repouso,
-  e toda leitura confere o SHA-256 do conteúdo pelo codec da fase B. O
-  objeto é o mesmo gzip, byte a byte, com a chave
-  `documents/<organização>/<versão>/content-<contentSha256>.gz`.
-- `documentVersions` ganha `contentObjectKey`; a versão tem o blob em
-  exatamente um lugar, `contentStorageId` (quente) ou `contentObjectKey`
-  (frio). `fiscalDocuments` ganha `coldState` (`moving` ou `cold`),
-  `coldClaimedAt` e `coldAt`. A linha, a listagem, o cartão e a chave de
-  deduplicação ficam no banco.
-- A passagem é um job com gate (`FNFE_COLD_TIER=enabled` e o bucket
-  configurado). O operador o inicia uma vez, e cada varredura agenda a
-  seguinte um dia depois. Não há cron registrado, porque o smoke da
-  publicação exige zero crons. A varredura lê, 16 por passo e com um minuto
-  entre os passos, as notas quentes que saíram da janela do plano (3 meses no
-  Gratuito, 12 nos demais e sem plano; a leitura começa nas mais antigas que
-  3 meses, a menor janela). Uma nota passa quando sai da janela e todas as versões publicadas têm blob
-  verificado (B7). A action grava o objeto, relê e compara os bytes, e só
-  então aponta a versão para ele. O arquivo quente sai uma hora depois, para
-  os leitores que já tinham selecionado a versão.
-- Nunca correm juntos uma passagem e um run da ADR 0009: a varredura pula a
-  organização com run, e o aviso e o congelamento da 0009 recusam a
-  organização com nota em passagem (`ARCHIVE_COLD_TIER_MOVING`).
-- O expurgo da guarda enfileira o objeto frio da versão apagada
-  (`coldObjectDeletions`), e o job o apaga do bucket.
-
-A C2 está descrita depois desta lista. A REST e o SDK não indicam a camada: o contrato v1 está
-publicado e não aceita campo novo num schema existente sem versão major; uma
-indicação pública fica para o próximo major ou para uma rota nova. O console
-mostra a camada na listagem, e a leitura não muda. A coleta de órfãos usa uma intenção gravada antes de cada objeto
-(`coldObjectUploads`) e respeita o lock do ano de guarda
-([camada-fria.md](../operacao/camada-fria.md#objetos-órfãos)).
-
-Nota de 07/12/2026 (#163): a intenção e o vínculo passam a ser gravados em
-fatias de até 32 objetos da nota, numa transação para as intenções da fatia
-(`intendMany`) e outra para os vínculos (`attachMany`), com as mesmas
-conferências de cada objeto. A ordem não muda: toda intenção vem antes da
-gravação do seu objeto, e todo vínculo vem depois da releitura. As regras de
-falha dentro da fatia estão em
-[camada-fria.md](../operacao/camada-fria.md#como-a-passagem-roda).
-
-Lock do bucket frio, decidido pelo dono em 02/11/2026: o R2 só trava por
-prefixo, e a chave da nota de Produção leva o ano em que termina a sua guarda
-(`documents/production/guard-<ano>/...`). Uma regra por data trava cada ano
-até 01/01 do ano seguinte, e o Sandbox (`documents/sandbox/...`) fica sem
-lock. A passagem só move a nota cujo ano tem regra confirmada
-(`FNFE_COLD_LOCKED_THROUGH`). O pacote da 0009 estende o lock até o seu
-`retainUntil` com uma regra por organização e ano, o maior prazo da decisão 6
-([camada-fria.md](../operacao/camada-fria.md#lock)).
-
-O pacote da 0009 referencia os objetos frios pelo hash (decisão 6), sem
-copiá-los. O executor tira a lista das linhas de `documentVersions` do
-próprio pacote, relê cada objeto no bucket frio e confere o SHA-256 antes de
-selar. A lista (`chave sha256 tamanho`, uma por linha) fica imutável ao lado
-do pacote, em `cold-documents.txt`. O manifesto do pacote leva
-`coldDocuments`, com o bucket, a contagem e o SHA-256 da lista. O backup
-confere esses objetos junto com o pacote: por HEAD na publicação e pelo hash
-na recuperação. Uma organização com nota fria entra no arquivo como qualquer
-outra, e a reidratação recria a versão com a mesma chave do objeto.
-
-Os objetos frios entram no manifesto do formato 2 em `coldDocuments`
-([backup.md](../operacao/backup.md#documentos-frios-da-adr-0010)). A versão
-fria guarda o SHA-256 e o tamanho do objeto, e o manifesto amarra a lista
-ordenada pela contagem e por um digest. A publicação confere existência e
-tamanho de cada objeto por HEAD, e a recuperação relê cada um e confere o
-hash.
-
-O XML original da nota fria (decisão 8) vai ao mesmo bucket, na mesma
-passagem, depois das versões. O objeto é o gzip determinístico dos bytes do
-XML, com a chave
-`documents/<production/guard-<ano> | sandbox>/<organização>/<artefato>/original-<sha256>.gz`,
-em que o `<sha256>` é o do XML (`documentArtifacts.sha256`) e o ano de guarda
-é o maior entre as versões que leem o original. `documentArtifacts` ganha
-`objectKey` (índice `by_objectKey`), `objectSha256` e `objectSize`, os dois
-últimos do objeto; `storageId` passa a opcional, e o original fica em
-exatamente um lugar. O arquivo do import solta o mesmo arquivo, que sai do
-armazenamento uma hora depois. Vai só o original que é da nota: o artefato de
-uma versão dela, com o `documentId` dela, que nenhuma versão de outro
-documento lê e cujo arquivo nenhuma outra linha segura. O lote de NFS-e, as
-suas entradas e qualquer original compartilhado ficam quentes e não seguram a
-nota. Uma regra só (`coldTier.noteOriginals`) decide isso para o plano, o
-vínculo e o fim da passagem: a nota fica fria quando todas as versões
-publicadas e todos esses originais estão no bucket, e o original espera o
-lock do seu ano como as versões. Ao ficar fria, a nota perde o PDF guardado
-do DANFE, que é gerado de novo do original frio no próximo download. Todo
-leitor dos bytes do original passa por `lib/documentOriginalRead.ts`, que
-confere hash e tamanho do objeto e do XML e responde `UNAVAILABLE` sem cair
-para outra cópia: o download pela REST e pelo ticket do console (mesmos
-bytes e cabeçalhos, consumo pelo tamanho do XML), o DANFE, a exportação, a
-projeção fiscal e o reprocessamento. O expurgo da guarda enfileira o objeto
-em `coldObjectDeletions`, e a coleta de órfãos trata a chave de um original
-como segura. A REST e o SDK não mudam. O backup e o pacote da 0009 leem os
-mesmos campos e a mesma chave
-([#740](https://github.com/freecorps/freecorpsNFE-arquivo/pull/740)).
-
-A C2 reidrata só a janela quente (decisão 5, na
-[#689](https://github.com/freecorps/freecorpsNFE-arquivo/issues/689)). O executor da
-ADR 0009 não grava no bucket frio e não recebe credencial nova, por decisão
-do dono: os arquivos passam por lotes no Convex. O executor deixa fora da
-etapa de arquivos os arquivos das notas fora da janela. Depois das linhas e
-das referências, sobe esses arquivos ao Convex em lotes. A passagem da fase C
-(`coldTierWorker.move`) move cada lote para o bucket e apaga os arquivos
-quentes antes do lote seguinte. É a mesma passagem da varredura, com a
-intenção em `coldObjectUploads`, a releitura com comparação de hash, a chave
-com o ano de guarda e a regra do lock (`lockPending`). O procedimento está em
+**C2, reidratação só da janela quente.** Objetivo: a decisão 5. Estado:
+implementada
+([#689](https://github.com/freecorps/freecorpsNFE-arquivo/issues/689)), mas,
+desde a [ADR 0014](0014-guarda-so-com-a-conta-ativa.md), nenhuma organização
+aberta é arquivada, então nenhum caminho novo a alcança. Por decisão do dono,
+o executor da ADR 0009 não grava no bucket frio nem recebe credencial nova:
+os arquivos das notas fora da janela sobem ao Convex em lotes e passam pela
+mesma passagem da fase C. A regra da janela é uma só para a varredura e a
+reidratação (`coldTier.hotWindowCutoff`). A nota que deixa de poder passar
+durante a etapa volta inteira ao quente; com retenção legal ativa no começo,
+tudo volta quente (pendência 6). Nada é apagado, e nenhuma guarda fica mais
+curta. O procedimento está em
 [arquivo-economico.md](../operacao/arquivo-economico.md#reidratação-com-ids-novos)
 e em [camada-fria.md](../operacao/camada-fria.md#na-reidratação).
 
-- **Ordem.** A etapa fria (`cold`) fica entre a reescrita das referências e
-  a conferência (`coldArchiveRehydration.coldBatch` e `coldStep`). As linhas
-  já existem com os IDs novos. Por isso a chave do objeto leva o ID novo da
-  versão ou do artefato, e o ano de guarda sai das linhas reidratadas. O
-  vínculo (`attach` e `attachOriginal`) confere a chave com `objectPlace` e
-  `noteOriginals`, como na varredura. Até a etapa fria, as linhas que guardam
-  um arquivo adiado ficam com o ID de storage anterior, sem entrada no mapa.
-  `recordUpload` grava o mapa e aponta essas linhas para o arquivo novo na
-  mesma transação.
-- **Regra.** A janela é a da varredura, num helper só
-  (`coldTier.hotWindowCutoff`): 3 meses no Gratuito e 12 nos demais, contados
-  da entrada da nota (`createdAt`), pelo plano em vigor no `begin`, que grava
-  o corte no run. A nota passa quando `coldTier.notePlan`, a mesma regra do
-  `movePlan` da varredura, a aceita: nenhuma versão em processamento, ao
-  menos uma publicada, todo blob verificado e o ano de guarda com lock
-  confirmado. As linhas já frias no pacote voltam como estavam, com a mesma
-  chave (decisão 6).
-- **Admissão.** O executor lê `coldPolicy` (gate, retenção legal, corte e
-  `FNFE_COLD_LOCKED_THROUGH`), aplica a mesma regra às linhas do pacote
-  (`coldRehydrationPlan`) e conta como quente toda nota que não passaria. O
-  `begin` recusa o plano feito com outra regra
-  (`ARCHIVE_REHYDRATE_COLD_POLICY`) e confere que os arquivos quentes e os
-  adiados somam os do manifesto. A capacidade conta, no banco, todas as
-  linhas do pacote (o resíduo de toda nota), mais o que a nota fria ganha
-  (320 bytes por arquivo e 64 por nota), com a margem de 10%. Nos arquivos,
-  conta os quentes mais o maior lote (`batchBytes`). Se não couber, o `begin`
-  recusa antes de gravar.
-- **Falha fechada.** A nota que deixa de poder passar depois do `begin`
-  (retenção legal nova, ano de lock retirado, gate desligado) tem os arquivos
-  devolvidos ao quente. Cada envio dessa etapa confere a capacidade antes da
-  URL de upload e, sem espaço, para com `QUOTA_EXCEEDED`. A organização com
-  retenção legal ativa no `begin` não tem etapa fria e volta inteira quente
-  (pendência 6). Nada é apagado, e nenhuma guarda fica mais curta.
-- **Retomada.** O lote em curso fica no run (`rehydration.cold.batch`), com
-  a sua reivindicação. Cada passo lê o resultado das notas e do mapa, e
-  repetir ou atrasar uma chamada não faz nada duas vezes. A nota que não
-  ficou fria (bucket recusou, reivindicação vencida) é reivindicada de novo
-  no passo seguinte. O executor desiste depois de três tentativas do mesmo
-  lote (`ARCHIVE_REHYDRATE_COLD_STALLED`), e a execução seguinte retoma esse
-  lote. O objeto órfão segue a coleta da fase C, e o upload órfão, a da ADR 0009.
-- **Passagem do servidor.** Depois dos lotes do executor, o servidor percorre
-  todas as notas da organização e move a nota que o plano deixou quente e que
-  já pode passar. A etapa só termina com todos os arquivos do pacote enviados
-  e nenhuma nota em `moving` (`ARCHIVE_REHYDRATE_COLD_INCOMPLETE` e
-  `ARCHIVE_REHYDRATE_COLD_MOVING`).
-- **Conferência.** O `check` reconstrói cada linha como o pacote a levava. A
-  versão ou o original movido nesta etapa volta a ter o arquivo no lugar do
-  objeto, depois de a chave, o SHA-256 e o tamanho do objeto conferirem com a
-  intenção do upload, que os guarda junto com o arquivo do import liberado. A
-  nota com `coldAt` depois do `begin` volta quente. O arquivo movido é
-  conferido pelo hash e pelo tamanho que `recordUpload` comparou com o
-  pacote.
-- **Isolamento da passagem.** `organizationBlock` só libera a organização em
-  `restoring` para a passagem que leva o próprio run, na etapa fria; a
-  varredura continua bloqueada. Na reidratação, o arquivo quente sai na hora,
-  sem a hora de espera, porque as leituras continuam recusadas até o fim.
+**D, catálogo e cobrança.** Estão implementadas as 5 empresas do
+Intermediário (decisão 4, item 1) e, na fase D2, a cota de notas (decisões 10
+e 11), que a [emenda da #708](#emenda-de-11122026-708) passou ao Essencial. O
+anual segue a decisão 9, a [ADR 0012](0012-periodo-por-aniversario.md) e as
+emendas abaixo.
+
+**E, modelo de custo.** Sem entrega registrada nesta ADR.
 
 O desenho técnico de cada fase é decidido na PR da própria fase e revisado
 com o código, sem nova decisão do dono, salvo se tocar um invariante ou uma
