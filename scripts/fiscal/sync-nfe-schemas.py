@@ -27,10 +27,14 @@ LAYOUT_FOLDER = "PL_010i_v1.02/NFe/"
 # NF-e and CCC layouts, which are not the events package. A rename fixes only a file name
 # the portal published with a typo; the bytes stay intact and `archivePath` keeps the original.
 # `folder` may be a tuple of prefixes. PL_010g remains only for the 110300 detail and the
-# tiposBasico_v1.03.xsd it includes (it adds TCnpjBase): PL_010i dropped that event. No file of
-# PL_010i's Evento/ enters; the reasons are in docs/plataforma/NFE-SCHEMAS.md.
+# tiposBasico_v1.03.xsd it includes (it adds TCnpjBase): PL_010i dropped that event. From
+# PL_010i's Evento/ only the 112110 detail enters, with the tiposBasico_v1.03.xsd it includes: it
+# accepts the recipient as author (NT 2026.011, #958). The reasons are in
+# docs/plataforma/NFE-SCHEMAS.md.
 SOURCES = [
-    ("PL_010i_v1.02", "DPdtd5rxWgs=", None, LAYOUT, LAYOUT_FOLDER, {}),
+    ("PL_010i_v1.02", "DPdtd5rxWgs=", None, LAYOUT,
+     (LAYOUT_FOLDER, "PL_010i_v1.02/Evento/e112110_v1.00.xsd",
+      "PL_010i_v1.02/Evento/tiposBasico_v1.03.xsd"), {}),
     ("PL_010g_v1.03", "EQhOQMgipXY=", None, "nfe-4.00-010g",
      ("PL_010g_v1.03/Evento/e110300_v1.00.xsd",
       "PL_010g_v1.03/Evento/tiposBasico_v1.03.xsd"), {}),

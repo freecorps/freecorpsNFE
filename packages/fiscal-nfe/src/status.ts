@@ -122,6 +122,12 @@ export const SCHEMA_CATALOGS: ReadonlyArray<{
       "total.IBSCBSTot.gTribSN.vIBSSN",
     ],
   },
+  {
+    catalogSha256: "61a52aaf52e0627f82824f5d898e40d56ce89ce3bedd9f2d512e436ed45c5013",
+    package: "nfe-4.00-010i",
+    note: "PL_010i Evento/: detail of event 112110 with the recipient as author, NT 2026.011 (#958); same decimal policy",
+    decimalFieldsAdded: [],
+  },
 ];
 function catalogRank(item: ProcessedNfe): number {
   const sha = item.metadata?.versions.schema?.catalogSha256;

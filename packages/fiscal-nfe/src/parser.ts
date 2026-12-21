@@ -56,8 +56,22 @@ const MANIFESTATIONS: readonly string[] = ["210200", "210210", "210220", "210240
 function supportedEvent(type: string): type is EventType {
   return Object.hasOwn(EVENT_SCHEMAS, type);
 }
-/** Pinned package with the detail schema of an accepted event type; `null` for any other type. */
-export function eventSchemaPackage(type: string): string | null {
+/**
+ * Event types the recipient (`tpAutor` 2) may also register, and the package with the detail
+ * schema that accepts it: 112110 from PL_010i's Evento/ folder (NT 2026.011, #958). The issuer's
+ * keeps its earlier schema, which does not require `detEvento/@versao`, so an event accepted
+ * before reads the same.
+ */
+export const RECIPIENT_EVENT_SCHEMAS: Readonly<Record<string, string>> = {
+  "112110": "nfe-4.00-010i",
+};
+/**
+ * Pinned package with the detail schema of an accepted event type, by its declared `tpAutor`;
+ * `null` for any other type.
+ */
+export function eventSchemaPackage(type: string, author: string | null = null): string | null {
+  if (author === "2" && Object.hasOwn(RECIPIENT_EVENT_SCHEMAS, type))
+    return RECIPIENT_EVENT_SCHEMAS[type]!;
   return supportedEvent(type) ? EVENT_SCHEMAS[type] : null;
 }
 const decimalFields: Record<string, { scale: number; xsdType: string }> = policy.decimalFields;

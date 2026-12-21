@@ -103,7 +103,9 @@ não é usada como data de emissão da nota. Erros de componentes retornam
 emitente registra (110111, 110110, 112110 a 112150 e 110300), sem retorno ou
 registrado, e o `resEvento` desses tipos precisam ter como autor o emitente
 da chave; outro CNPJ ou CPF retorna `NFE_EVENT_AUTHOR_NOT_ISSUER`
-(`docs/plataforma/NFE-SCHEMAS.md`). A normalização continua em `nfe-normalizer/1`;
+(`docs/plataforma/NFE-SCHEMAS.md`). A exceção é o 112110 com `tpAutor` 2, que
+o destinatário registra desde a NT 2026.011, e o `resEvento` 112110, que traz
+o CNPJ ou CPF do autor, mas não o `tpAutor` que diria em que papel ele agiu. A normalização continua em `nfe-normalizer/1`;
 resultados históricos do parser anterior conservam sua versão e precisam
 ser reprocessados a partir do XML para receber as novas verificações.
 
@@ -443,7 +445,8 @@ archives diferentes dos hashes revisados. Os bytes originais permanecem
 intactos; o catálogo runtime converte somente encoding para UTF-8. Dois
 entrypoints (`nfeProc` e `evento`) são wrappers locais dos tipos oficiais;
 o schema de assinatura ausente no ZIP de distribuição vem do PL 010i. Do
-PL 010i, o script copia para `nfe-4.00-010i` só a pasta `NFe/`; do PL 010g,
+PL 010i, o script copia para `nfe-4.00-010i` a pasta `NFe/`, o
+`Evento/e112110_v1.00.xsd` e o `tiposBasico_v1.03.xsd` que ele inclui; do PL 010g,
 para `nfe-4.00-010g`, só o `e110300_v1.00.xsd` e o `tiposBasico_v1.03.xsd` que
 ele inclui.
 O envelope de eventos vem da pasta `Evento/` do PL 010d_v1.03, e o arquivo
