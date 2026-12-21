@@ -528,8 +528,11 @@ describe("console sem projeto: matriz de acesso por domínio", () => {
       f.t.run(async (ctx) => {
         const existing = await ctx.db
           .query("captureStreams")
-          .withIndex("by_companyId_environment", (q) =>
-            q.eq("companyId", f.scope.companyId).eq("environment", "sandbox"),
+          .withIndex("by_companyId_and_environment_and_service", (q) =>
+            q
+              .eq("companyId", f.scope.companyId)
+              .eq("environment", "sandbox")
+              .eq("service", "nfe-distribution"),
           )
           .unique();
         if (existing) await ctx.db.delete("captureStreams", existing._id);

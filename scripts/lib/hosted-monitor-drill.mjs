@@ -445,8 +445,8 @@ export async function monitorDrill(h, state, save, sampleMode) {
       state.syntheticStream = (
         await h.rows(
           "captureStreams",
-          "by_companyId_environment",
-          { companyId: s.companyId, environment: "sandbox" },
+          "by_companyId_and_environment_and_service",
+          { companyId: s.companyId, environment: "sandbox", service: "nfe-distribution" },
           1,
         )
       )[0]._id;

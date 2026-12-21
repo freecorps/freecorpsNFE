@@ -305,9 +305,12 @@ function Capture({
   quiet = false,
   followed = null,
   onFollow = () => undefined,
+  cte = false,
 }: {
   scope: Scope;
   stream: Stream | null;
+  /** The CT-e capture (#542): its own stream, no key recovery and no summaries. */
+  cte?: boolean;
   writable: boolean;
   manager: boolean;
   /** Only the owner accepts a fiscal loss (#442, owner's decision of 26/10/2026). */
@@ -332,6 +335,8 @@ function Capture({
   onFollow?: (operationId: Id<"operations"> | null) => void;
 }) {
   const production = scope.environment === "production";
+  // Only the capture functions take the service; the other reads keep the company's scope.
+  const service = cte ? { service: "cte-distribution" as const } : {};
   const main = quiet ? "secondary" : "primary";
   // Sandbox and production share the page: ids per instance.
   const id = useId();
@@ -375,11 +380,15 @@ function Capture({
     try {
       if (action === "activate")
         // Any code goes to the server, even an empty one: it refuses, never starts a capture.
-        await activate({ ...scope, ...(transferToken !== undefined ? { transferToken } : {}) });
+        await activate({
+          ...scope,
+          ...service,
+          ...(transferToken !== undefined ? { transferToken } : {}),
+        });
       else if (stream && action === "release")
         setToken((await release({ ...scope, expectedVersion: stream.version })).token);
       else if (stream && action !== "release")
-        await control({ ...scope, action, expectedVersion: stream.version });
+        await control({ ...scope, ...service, action, expectedVersion: stream.version });
       return null;
     } catch (e) {
       return e;
@@ -406,7 +415,13 @@ function Capture({
   async function acceptGap(lost: { from: string; to: string }) {
     if (!stream) return "";
     try {
-      await accept({ ...scope, expectedVersion: stream.version, ...lost, reason: reason.trim() });
+      await accept({
+        ...scope,
+        ...service,
+        expectedVersion: stream.version,
+        ...lost,
+        reason: reason.trim(),
+      });
       return "";
     } catch (e) {
       // The role may have changed while the dialog was open: here the denial is the owner's rule.
@@ -435,13 +450,17 @@ function Capture({
               ? writable
                 ? "Falta um passo: Iniciar captura fiscal"
                 : "A captura fiscal está ativada, mas ainda não começou"
-              : "A captura ainda não foi ativada para esta empresa"
+              : cte
+                ? "A captura de CT-e ainda não foi ativada para esta empresa"
+                : "A captura ainda não foi ativada para esta empresa"
           }
           description={
             writable
               ? production
                 ? "Ao iniciar, a captura consulta a Receita com o certificado A1 da empresa e lê as NF-e destinadas a ela. A Receita guarda cada nota por 90 dias: as mais antigas podem não chegar. O resultado da primeira consulta aparece aqui quando a Receita responder."
-                : "Ative a consulta no sandbox. A empresa precisa de um certificado A1 ativo."
+                : cte
+                  ? "Ative a consulta de CT-e no sandbox. A empresa precisa de um certificado A1 ativo e da UF no endereço."
+                  : "Ative a consulta no sandbox. A empresa precisa de um certificado A1 ativo."
               : production
                 ? "Quem opera documentos (Operador, Administrador ou Proprietário) inicia a captura."
                 : "Quem opera documentos (Operador, Administrador ou Proprietário) ativa a captura."
@@ -455,7 +474,11 @@ function Capture({
                 loadingLabel={production ? "Iniciando…" : "Ativando…"}
                 onClick={() => void act("activate")}
               >
-                {production ? "Iniciar captura fiscal" : "Ativar captura no sandbox"}
+                {production
+                  ? "Iniciar captura fiscal"
+                  : cte
+                    ? "Ativar captura de CT-e no sandbox"
+                    : "Ativar captura no sandbox"}
               </Button>
             ) : null
           }
@@ -463,7 +486,8 @@ function Capture({
         <ActionFailure failure={failure?.transfer ? null : failure}>
           {notice(failure)}
         </ActionFailure>
-        {manager && (
+        {/* The transfer between organizations stays with the NF-e capture for now (#542). */}
+        {manager && !cte && (
           <ReceiveTransfer
             id={`${id}-transfer`}
             busy={busy}
@@ -605,7 +629,9 @@ function Capture({
         </CaptureGroup>
         <CaptureGroup
           title="Volume"
-          footer={<DocumentLinks scope={scope} org={org} production={production} />}
+          footer={
+            <DocumentLinks scope={scope} org={org} production={production} summaries={!cte} />
+          }
         >
           <DescriptionList
             items={[
@@ -649,6 +675,7 @@ function Capture({
         <CaptureGroup title="Últimas consultas" className="capture-history">
           <QueryHistory
             scope={scope}
+            cte={cte}
             org={org}
             production={production}
             notes={!!stream.countsNotes}
@@ -657,7 +684,8 @@ function Capture({
         </CaptureGroup>
         {/* Only the console's capture asks by key (`INTEGRATION_RECORD` on an integration's); a
             followed recovery is read by anyone the server lets read it. */}
-        {(writable && controlled) || followed ? (
+        {/* The CT-e distribution has no query by key (NT 2015.002). */}
+        {!cte && ((writable && controlled) || followed) ? (
           <CaptureGroup title="Recuperar NF-e pela chave" className="capture-recovery">
             <KeyRecovery
               scope={scope}
@@ -739,7 +767,7 @@ function Capture({
           ]}
         />
       </Disclosure>
-      {writable && controlled && manager ? (
+      {writable && controlled && manager && !cte ? (
         <CaptureTransfer
           paused={paused}
           token={token}
@@ -759,12 +787,15 @@ function DocumentLinks({
   scope,
   org,
   production,
+  summaries: withSummaries,
 }: {
   scope: Scope;
   org: UsageOrg;
   production: boolean;
+  /** NF-e summaries (`resNFe`); the CT-e has none. */
+  summaries: boolean;
 }) {
-  const summaries = useQuery(api.documents.summaryCount, scope);
+  const summaries = useQuery(api.documents.summaryCount, withSummaries ? scope : "skip");
   const search = { company: scope.companyId, env: scope.environment };
   return (
     <ul className="capture-links">
@@ -800,19 +831,24 @@ function DocumentLinks({
  */
 function QueryHistory({
   scope,
+  cte,
   org,
   production,
   notes,
   now,
 }: {
   scope: Scope;
+  cte: boolean;
   org: UsageOrg;
   production: boolean;
   /** The plan counts new notes, not queries (`countsNotes`). */
   notes: boolean;
   now: number;
 }) {
-  const history = useQuery(api.captures.history, scope);
+  const history = useQuery(api.captures.history, {
+    ...scope,
+    ...(cte ? { service: "cte-distribution" as const } : {}),
+  });
   // The newest query answers "is it working?"; the earlier ones open on request.
   const [all, setAll] = useState(false);
   // Not a live region: the page keeps one, for the situation (#432).
@@ -1506,6 +1542,66 @@ export function Captures({
         />
       </Card>
     </>
+  );
+}
+
+/**
+ * The CT-e and CT-e OS of the company (#542), beside the NF-e capture: its own stream, in the
+ * Sandbox only, since the CT-e has no production release yet. In Produção it says so.
+ */
+export function CteCaptures({ org, companyId }: { org: Organization; companyId: Id<"companies"> }) {
+  const canRead = org.role !== "developer";
+  const deployment = useDeployment();
+  const { environment: chosen } = useProductEnvironment();
+  const inProduction = deployment.environment === "production" || chosen === "production";
+  const stream = useStreamClock(
+    useQuery(
+      api.captures.get,
+      canRead && !inProduction
+        ? { organizationId: org.id, companyId, environment: "sandbox", service: "cte-distribution" }
+        : "skip",
+    ),
+  );
+  const message = useSituationAnnouncement([
+    stream !== undefined && !inProduction
+      ? { label: "Captura de CT-e (Sandbox)", stream, production: false }
+      : null,
+  ]);
+  // Without the reading role, the NF-e card above already says who reads the captures.
+  if (!canRead) return null;
+  if (inProduction)
+    return (
+      <Card title="Captura de CT-e (Produção)">
+        <Callout tone="info">
+          A captura de CT-e ainda não está disponível em Produção. No Sandbox, ela pode ser testada
+          sem validade fiscal.
+        </Callout>
+      </Card>
+    );
+  return (
+    <Card
+      title="Captura de CT-e de teste (Sandbox)"
+      description="Consulta de teste dos CT-e e CT-e OS em que a empresa é tomadora ou outra parte do documento, sem validade fiscal. A consulta usa o CNPJ numérico da empresa e a UF do endereço dela. Não há recuperação pela chave."
+    >
+      <p role="status" className="ui-visually-hidden">
+        {message}
+      </p>
+      {stream === undefined ? (
+        <SkeletonBlock label="Carregando captura de CT-e…" />
+      ) : (
+        <Capture
+          key={`sandbox-cte-${companyId}`}
+          scope={{ organizationId: org.id, companyId, environment: "sandbox" }}
+          stream={stream}
+          writable={org.capabilities.operateDocuments}
+          manager={org.capabilities.manageOrganization}
+          owner={org.role === "owner"}
+          org={org}
+          quiet
+          cte
+        />
+      )}
+    </Card>
   );
 }
 

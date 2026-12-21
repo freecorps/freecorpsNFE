@@ -204,15 +204,18 @@ export async function resumeCompanyCapture(
 ) {
   const stream = await ctx.db
     .query("captureStreams")
-    .withIndex("by_companyId_environment", (q) =>
-      q.eq("companyId", companyId).eq("environment", "production"),
+    .withIndex("by_companyId_and_environment_and_service", (q) =>
+      q
+        .eq("companyId", companyId)
+        .eq("environment", "production")
+        .eq("service", "nfe-distribution"),
     )
     .unique();
   if (stream?.state === "attention" && stream.code && codes.includes(stream.code))
     await scheduleResume(ctx, stream, Date.now());
 }
 
-/** Upper bound of streams read when a plan changes: two per company, far above real use. */
+/** Upper bound of production streams read when a plan changes, far above real use. */
 const ORGANIZATION_STREAMS = 500;
 /** The organization's production streams in attention for one of `codes` are checked again now. */
 export async function resumeOrganizationCaptures(
@@ -220,13 +223,17 @@ export async function resumeOrganizationCaptures(
   organizationId: Id<"organizations">,
   codes: readonly string[],
 ) {
+  // Production only, before the bound: the sandbox streams (NF-e and CT-e, #542) never take the
+  // place of a production one.
   const streams = await ctx.db
     .query("captureStreams")
-    .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+    .withIndex("by_organizationId_and_environment", (q) =>
+      q.eq("organizationId", organizationId).eq("environment", "production"),
+    )
     .take(ORGANIZATION_STREAMS);
   for (const stream of streams)
     if (
-      stream.environment === "production" &&
+      stream.service === "nfe-distribution" &&
       stream.state === "attention" &&
       stream.code &&
       codes.includes(stream.code)

@@ -47,6 +47,16 @@ export interface ConnectionsResource {
     params: Params<"recoverCapture">,
     options?: CallOptions,
   ) => Promise<ResponseOf<"recoverCapture">>;
+  /** `POST /v1/connections/cte` · `controlCteCapture` · retry never */
+  readonly controlCteCapture: (
+    params: Params<"controlCteCapture">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"controlCteCapture">>;
+  /** `GET /v1/connections/cte` · `getCteCapture` · retry read */
+  readonly getCteCapture: (
+    params: Params<"getCteCapture">,
+    options?: CallOptions,
+  ) => Promise<ResponseOf<"getCteCapture">>;
 }
 export interface DocumentsResource {
   /** `GET /v1/documents` · `listDocuments` · retry read */
@@ -455,6 +465,20 @@ export const resourceOperations = {
       operation: "recoverCapture",
       path: [],
       query: [],
+      params: true,
+      transfer: false,
+    },
+    controlCteCapture: {
+      operation: "controlCteCapture",
+      path: [],
+      query: [],
+      params: true,
+      transfer: false,
+    },
+    getCteCapture: {
+      operation: "getCteCapture",
+      path: [],
+      query: ["companyId"],
       params: true,
       transfer: false,
     },

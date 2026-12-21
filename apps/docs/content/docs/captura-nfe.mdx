@@ -22,7 +22,8 @@ A fonte não garante o XML completo de toda nota nem o histórico inteiro. Ela g
 | `sandbox`    | Não consulta a Receita: a consulta para com `FISCAL_TRANSPORT_DISABLED`, sem documento. Serve para ensaiar comandos e permissões. |
 | `production` | Consulta a Receita com o certificado A1 da empresa, depois que ela ativa a captura fiscal.                                        |
 
-A captura de NFS-e, NFC-e e CT-e não faz parte da 1.0.
+A captura de NFS-e e NFC-e não faz parte da 1.0. A de CT-e e CT-e OS existe só no `sandbox`, em
+`/v1/connections/cte`; em `production` ela responde `ENVIRONMENT_DENIED`.
 
 ## Requisitos [#requisitos]
 

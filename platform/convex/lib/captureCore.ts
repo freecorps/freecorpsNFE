@@ -4,7 +4,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { keyAccess, memberAccess, READ_ROLES } from "./operationAccess";
 import { deny } from "./organizationAccess";
 import { activeClaim, executionAllowed, type Claim } from "./operationCore";
-import { captureTask } from "./captureValues";
+import { captureTask, type CaptureService } from "./captureValues";
 import { certificateHead } from "./certificateAccess";
 import { clockOf } from "./clock";
 import { requirePlatformEnvironment } from "../environment";
@@ -100,11 +100,22 @@ export async function captureClaim(ctx: MutationCtx, claim: Claim) {
     stream.state !== "active" ||
     stream.organizationId !== op.organizationId ||
     stream.companyId !== op.companyId ||
-    stream.projectId !== op.projectId
+    stream.projectId !== op.projectId ||
+    stream.environment !== op.environment ||
+    !captureServiceOpen(stream)
   )
     return null;
   return { op, stream };
 }
+/**
+ * The CT-e has no production release yet (#542, #690): a CT-e stream runs only in the sandbox.
+ * `startCapture` never creates one elsewhere, and every query of a stream goes through
+ * `captureClaim`, so a CT-e stream outside the sandbox (restored, or a future release withdrawn)
+ * claims nothing: no usage, no window, no certificate.
+ */
+export const captureServiceOpen = (
+  stream: Pick<Doc<"captureStreams">, "service" | "environment">,
+) => stream.service !== "cte-distribution" || stream.environment === "sandbox";
 /** The stream's company deadline to accept new terms (#428), or `null` with current terms. */
 async function termsDeadlineFor(ctx: QueryCtx, stream: Doc<"captureStreams">) {
   const company = await ctx.db.get("companies", stream.companyId);
@@ -186,12 +197,22 @@ export async function captureView(
     certificateExpiresAt: cert?.metadata?.notAfter ?? null,
   };
 }
-/** Without a project (the console), the company's stream; with one, only that project's. */
-export async function scopedStream(ctx: QueryCtx, scope: StreamScope) {
+/**
+ * Without a project (the console), the company's stream of `service`; with one, only that
+ * project's. NF-e unless the caller names the CT-e (#542).
+ */
+export async function scopedStream(
+  ctx: QueryCtx,
+  scope: StreamScope,
+  service: CaptureService = "nfe-distribution",
+) {
   const stream = await ctx.db
     .query("captureStreams")
-    .withIndex("by_companyId_environment", (q) =>
-      q.eq("companyId", scope.companyId).eq("environment", scope.environment),
+    .withIndex("by_companyId_and_environment_and_service", (q) =>
+      q
+        .eq("companyId", scope.companyId)
+        .eq("environment", scope.environment)
+        .eq("service", service),
     )
     .unique();
   if (

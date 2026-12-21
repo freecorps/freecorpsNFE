@@ -429,8 +429,11 @@ async function productionStream(
 ) {
   const stream = await ctx.db
     .query("captureStreams")
-    .withIndex("by_companyId_environment", (q) =>
-      q.eq("companyId", companyId).eq("environment", "production"),
+    .withIndex("by_companyId_and_environment_and_service", (q) =>
+      q
+        .eq("companyId", companyId)
+        .eq("environment", "production")
+        .eq("service", "nfe-distribution"),
     )
     .first();
   return stream?.organizationId === organizationId ? stream : null;

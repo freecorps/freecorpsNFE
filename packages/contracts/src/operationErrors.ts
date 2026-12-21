@@ -71,6 +71,17 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
     add: ["CAPTURE_DEMONSTRATION_DENIED", "CERTIFICATE_UNAVAILABLE", "IDEMPOTENCY_CONFLICT"],
   },
   getCapture: {},
+  controlCteCapture: {
+    add: [
+      "CAPTURE_DEMONSTRATION_DENIED",
+      "CAPTURE_COMPANY_UNSUPPORTED",
+      "CERTIFICATE_UNAVAILABLE",
+      "STREAM_CONFLICT",
+      "OPERATION_CONFLICT",
+      "CAPTURE_PAUSED",
+    ],
+  },
+  getCteCapture: {},
   getRegistry: {},
   // A restricted CNPJ uses the same NOT_FOUND already declared by the path selector.
   refreshRegistry: idempotent,

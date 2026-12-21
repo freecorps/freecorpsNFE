@@ -94,7 +94,7 @@ de qualquer reenvio. As mutations importam só o subcaminho
 action de captura importa só `@freecorps/fiscal-nfe/distribution` (XML
 protegido e XSD, sem a verificação de assinatura) e a do DANFE só
 `@freecorps/fiscal-nfe/danfe`; `@freecorps/fiscal-nfe/cte-distribution` monta e lê a
-distribuição DF-e do CT-e, ainda sem consumidor na plataforma (#689);
+distribuição DF-e do CT-e, usada só por `captureWorker` na captura de CT-e do sandbox (#542);
 `@freecorps/fiscal-nfe/manifestation` monta, assina e lê a Ciência da Operação,
 usada só por `manifestationWorker` ([CAPTURE.md](plataforma/CAPTURE.md#ciência-da-operação-590)); importação, reprocessamento e projeção usam a
 entrada principal, porque `processNfe` reúne parsing, XSD e assinatura.

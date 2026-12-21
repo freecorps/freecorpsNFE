@@ -13,6 +13,8 @@ export const publicErrorStatus = {
   SOURCE_COOLDOWN: 409,
   CERTIFICATE_UNAVAILABLE: 409,
   CAPTURE_DEMONSTRATION_DENIED: 400,
+  // #542: the CT-e distribution asks with a numeric CNPJ and the state of the company's address.
+  CAPTURE_COMPANY_UNSUPPORTED: 400,
   INVALID_API_KEY: 401,
   NOT_FOUND: 404,
   SCOPE_DENIED: 403,

@@ -156,8 +156,11 @@ async function xmlState(
     return "searching" as const;
   const stream = await ctx.db
     .query("captureStreams")
-    .withIndex("by_companyId_environment", (q) =>
-      q.eq("companyId", row.companyId).eq("environment", row.environment),
+    .withIndex("by_companyId_and_environment_and_service", (q) =>
+      q
+        .eq("companyId", row.companyId)
+        .eq("environment", row.environment)
+        .eq("service", "nfe-distribution"),
     )
     .first();
   const project = stream ? await ctx.db.get("projects", stream.projectId) : null;

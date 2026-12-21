@@ -16,13 +16,17 @@ import {
   captureTask,
   captureSummary,
   captureControl,
+  captureService,
+  cteCompanySupported,
   isCaptureProcessing,
   ZERO_NSU,
+  type CaptureService,
 } from "./lib/captureValues";
 import {
   captureAccess,
   captureAudit,
   captureView,
+  captureServiceOpen,
   scopedStream,
   streamSituation,
   rejectedProbeReachedEnd,
@@ -63,6 +67,7 @@ export async function startCapture(
   scope: OwnedScope,
   keyHash?: string,
   transferToken?: string,
+  service: CaptureService = "nfe-distribution",
 ) {
   scope = {
     organizationId: scope.organizationId,
@@ -71,8 +76,19 @@ export async function startCapture(
     environment: scope.environment,
   };
   const actor = await captureAccess(ctx, scope, true, keyHash);
+  // The CT-e has no production release yet (#542): its stream never exists in production, so no
+  // gate of the NF-e (release, vault, supervisor) is ever asked about it. Refused before any write,
+  // even when the company released the NF-e capture.
+  if (service === "cte-distribution" && scope.environment !== "sandbox")
+    return deny("ENVIRONMENT_DENIED");
+  // Nor does it change hands between organizations: the transfer is the NF-e capture's only.
+  if (service === "cte-distribution" && transferToken !== undefined) return deny("STREAM_CONFLICT");
   const company = (await ctx.db.get("companies", scope.companyId))!;
   if (company.kind !== "declared") return deny("CAPTURE_DEMONSTRATION_DENIED");
+  // The CT-e query names the author's state (`cUFAutor`), from the company's address, and its
+  // schema takes only a numeric CNPJ: an alphanumeric one cannot be asked (`cteDistributionRequest`).
+  if (service === "cte-distribution" && !cteCompanySupported(company))
+    return deny("CAPTURE_COMPANY_UNSUPPORTED");
   const head = await certificateHead(ctx, company._id);
   const cert = head?.activeId ? await ctx.db.get("certificates", head.activeId) : null;
   if (
@@ -83,10 +99,7 @@ export async function startCapture(
   const existing = await ctx.db
     .query("captureStreams")
     .withIndex("by_identity_environment_service", (q) =>
-      q
-        .eq("identity", company.cnpj)
-        .eq("environment", scope.environment)
-        .eq("service", "nfe-distribution"),
+      q.eq("identity", company.cnpj).eq("environment", scope.environment).eq("service", service),
     )
     .unique();
   if (
@@ -142,7 +155,7 @@ export async function startCapture(
   const id = await ctx.db.insert("captureStreams", {
     ...scope,
     identity: company.cnpj,
-    service: "nfe-distribution",
+    service,
     version: 1,
     state: "paused",
     checkpoint: ZERO_NSU,
@@ -152,7 +165,7 @@ export async function startCapture(
     createdAt: Date.now(),
   });
   await captureAudit(ctx, (await ctx.db.get("captureStreams", id))!, "activated", actor);
-  return controlCapture(ctx, scope, "resume", 1, keyHash);
+  return controlCapture(ctx, scope, "resume", 1, keyHash, service);
 }
 /** The new operation runs in the actor's project: the key's, or the console project for people. */
 export async function controlCapture(
@@ -161,6 +174,7 @@ export async function controlCapture(
   action: "sync" | "pause" | "resume",
   expectedVersion: number,
   keyHash?: string,
+  service: CaptureService = "nfe-distribution",
 ) {
   scope = {
     organizationId: scope.organizationId,
@@ -172,11 +186,14 @@ export async function controlCapture(
   const stream = await scopedStream(
     ctx,
     keyHash !== undefined ? scope : { ...scope, projectId: undefined },
+    service,
   );
   if (!stream) return deny("NOT_FOUND");
   // People see the company's stream, but control only one the console activated or received.
   if (keyHash === undefined) await requireConsoleRecord(ctx, stream);
   if (stream.version !== expectedVersion) return deny("OPERATION_CONFLICT");
+  // A CT-e stream outside the Sandbox (one restored, say) only pauses: nothing starts it (#542).
+  if (action !== "pause" && !captureServiceOpen(stream)) return deny("ENVIRONMENT_DENIED");
   const op = stream.operationId ? await ctx.db.get("operations", stream.operationId) : null;
   if (action === "pause") {
     if (op && !["succeeded", "failed", "paused"].includes(op.state))
@@ -465,8 +482,10 @@ function gapReason(value: string) {
  * queries by new notes (ADR 0010), and `notesQuota` that its `QUOTA_EXCEEDED` is that limit, so the
  * console names it. None is part of the REST connection, whose `code` stays the stream's.
  */
+/** The console's capture functions name the service; absent, the NF-e (#542). */
+const serviceArg = { service: v.optional(captureService) };
 export const get = query({
-  args: companyScopeFields,
+  args: { ...companyScopeFields, ...serviceArg },
   returns: v.union(
     v.object({
       ...captureSummary.fields,
@@ -490,9 +509,9 @@ export const get = query({
     }),
     v.null(),
   ),
-  handler: async (ctx, scope) => {
+  handler: async (ctx, { service, ...scope }) => {
     await captureAccess(ctx, scope, false);
-    const stream = await scopedStream(ctx, scope);
+    const stream = await scopedStream(ctx, scope, service);
     if (!stream) return null;
     const situation = await streamSituation(ctx, stream);
     const view = await captureView(ctx, stream, situation);
@@ -553,11 +572,11 @@ const historyEntry = v.object({
  * show the queries of the organization it came from. The same access as `get`.
  */
 export const history = query({
-  args: companyScopeFields,
+  args: { ...companyScopeFields, ...serviceArg },
   returns: v.array(historyEntry),
-  handler: async (ctx, scope) => {
+  handler: async (ctx, { service, ...scope }) => {
     await captureAccess(ctx, scope, false);
-    const stream = await scopedStream(ctx, scope);
+    const stream = await scopedStream(ctx, scope, service);
     if (!stream) return [];
     // Newest first, back to the `HISTORY_SHOWN`th query start (#571): every row read belongs to
     // a query the panel shows. A row of another organization ends the reading, as the rows
@@ -645,16 +664,28 @@ async function consoleScope(ctx: MutationCtx, scope: DocumentScope): Promise<Own
   return { ...scope, projectId: await ensureConsoleProject(ctx, membership) };
 }
 export const activate = mutation({
-  args: { ...companyScopeFields, transferToken: v.optional(v.string()) },
+  args: { ...companyScopeFields, ...serviceArg, transferToken: v.optional(v.string()) },
   returns: captureSummary,
-  handler: async (ctx, { transferToken, ...scope }) =>
-    startCapture(ctx, await consoleScope(ctx, scope), undefined, transferToken),
+  handler: async (ctx, { transferToken, service, ...scope }) =>
+    startCapture(ctx, await consoleScope(ctx, scope), undefined, transferToken, service),
 });
 export const control = mutation({
-  args: { ...companyScopeFields, action: captureControl, expectedVersion: v.number() },
+  args: {
+    ...companyScopeFields,
+    ...serviceArg,
+    action: captureControl,
+    expectedVersion: v.number(),
+  },
   returns: captureSummary,
-  handler: async (ctx, { action, expectedVersion, ...scope }) =>
-    controlCapture(ctx, await consoleScope(ctx, scope), action, expectedVersion),
+  handler: async (ctx, { action, expectedVersion, service, ...scope }) =>
+    controlCapture(
+      ctx,
+      await consoleScope(ctx, scope),
+      action,
+      expectedVersion,
+      undefined,
+      service,
+    ),
 });
 /**
  * "Aceitar a perda e continuar" (#419): the owner of the organization, with access to
@@ -679,20 +710,23 @@ export const control = mutation({
 export const acceptGap = mutation({
   args: {
     ...companyScopeFields,
+    ...serviceArg,
     expectedVersion: v.number(),
     from: v.string(),
     to: v.string(),
     reason: v.string(),
   },
   returns: captureSummary,
-  handler: async (ctx, { expectedVersion, from, to, reason: given, ...args }) => {
+  handler: async (ctx, { expectedVersion, from, to, reason: given, service, ...args }) => {
     const { membership } = await requireMembership(ctx, args.organizationId);
     requireOwner(membership);
     const reason = gapReason(given);
     const actor = `member:${membership._id}`;
     await captureAccess(ctx, args, true);
-    const stream = await scopedStream(ctx, args);
+    const stream = await scopedStream(ctx, args, service);
     if (!stream) return deny("NOT_FOUND");
+    // Accepting a loss restarts the stream: never a CT-e one outside the Sandbox (#542).
+    if (!captureServiceOpen(stream)) return deny("ENVIRONMENT_DENIED");
     if (stream.version !== expectedVersion) {
       const last = await ctx.db
         .query("captureAudit")
@@ -784,6 +818,7 @@ export const acceptGap = mutation({
     return captureView(ctx, accepted);
   },
 });
+// The transfer between organizations is the NF-e capture's only (#542): no `service` here.
 export const release = mutation({
   args: { ...companyScopeFields, expectedVersion: v.number() },
   returns: v.object({ token: v.string(), expiresAt: v.number() }),
@@ -796,7 +831,7 @@ export const release = mutation({
       environment: args.environment,
     };
     await controlCapture(ctx, await consoleScope(ctx, scope), "pause", args.expectedVersion);
-    const stream = (await scopedStream(ctx, args))!;
+    const stream = (await scopedStream(ctx, scope))!;
     const op = stream.operationId ? await ctx.db.get("operations", stream.operationId) : null;
     const batch = op
       ? await ctx.db

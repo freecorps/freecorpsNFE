@@ -173,6 +173,8 @@ const restRoutes: Record<string, string> = {
   controlCapture: "Captura controlada pelo seu sistema",
   recoverCapture: "Recuperação por chave de acesso pedida pelo seu sistema",
   getCapture: "Consulta da captura pelo seu sistema",
+  controlCteCapture: "Captura de CT-e controlada pelo seu sistema",
+  getCteCapture: "Consulta da captura de CT-e pelo seu sistema",
   getRegistry: "Consulta cadastral da empresa pelo seu sistema",
   refreshRegistry: "Atualização cadastral da empresa pedida pelo seu sistema",
   listMunicipalities: "Consulta de municípios pelo seu sistema",

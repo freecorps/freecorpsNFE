@@ -67,8 +67,8 @@ ser suspensa após 60 dias sem consulta. Nenhuma consulta manifesta; a
 [Ciência da Operação](#ciência-da-operação-590) é outra operação, pedida por uma
 pessoa.
 NFC-e, NFS-e e CT-e não são adicionados por este conector; o CT-e tem
-conector próprio, ainda sem captura na plataforma
-([fronteira](#fronteira-do-pacote)).
+conector e stream próprios, só no sandbox
+([captura de CT-e](#captura-de-ct-e-no-sandbox-542)).
 
 Um evento capturado (`procEventoNFe` ou `resEvento`) entra no histórico da NF-e
 quando o tipo é aceito: cancelamento, CC-e, as quatro manifestações e, desde
@@ -119,9 +119,37 @@ recusado e fica em atenção sem inferir cursor.
 Convex. A leitura dos envelopes e os limites acima são os mesmos, num módulo
 compartilhado com o conector de NF-e. Fonte, diferenças e o que falta
 conferir na primeira rodada real estão em
-[CTE-SCHEMAS.md](CTE-SCHEMAS.md#distribuição-df-e-do-ct-e-688). A plataforma
-ainda não consulta CT-e: o stream no sandbox é a #689, e a liberação própria
-em produção, a #690.
+[CTE-SCHEMAS.md](CTE-SCHEMAS.md#distribuição-df-e-do-ct-e-688).
+
+### Captura de CT-e no sandbox (#542)
+
+O CT-e e o CT-e OS em que a empresa é tomadora ou outra parte chegam por um
+stream próprio (`service: "cte-distribution"`), separado do stream de NF-e da
+mesma empresa e ambiente: cursor, recibo por rodada, `consNSU`, supervisão,
+cota `captures` e pausa são os mesmos, mas um não move o outro. Painel e REST
+(`/v1/connections/cte`) usam as permissões e escopos da captura de NF-e. Ficam
+de fora a recuperação por chave (`consChNFe` é só NF-e) e a transferência.
+
+Só o sandbox existe. Ativar em produção responde `ENVIRONMENT_DENIED`, e um
+stream de CT-e em produção que apareça por outro caminho não é reivindicado,
+publicado nem retomado (`captureServiceOpen`). Sem transporte sintético
+local, a rodada para com `FISCAL_TRANSPORT_DISABLED` antes da cota, do cofre e
+da prova fiscal: o perfil hospedado nunca chega ao fisco pelo CT-e, mesmo com
+a captura de NF-e liberada. A liberação em produção, com termos próprios, é a
+#690.
+
+O `cUFAutor` sai da UF do endereço da empresa, e o XSD só aceita CNPJ
+numérico; sem os dois, a ativação recusa com `CAPTURE_COMPANY_UNSUPPORTED`.
+Os envelopes `procCTe`, `procCTeOS` e `procEventoCTe` passam pela importação
+da #560 com a mesma conferência de parte: um CT-e em que a empresa só aparece
+em `autXML` fica recusado, porque a distribuição também atende terceiros
+autorizados. Como a rodada admite os envelopes juntos, o cancelamento do
+emitente pode chegar à importação antes do CT-e que cancela: ele espera,
+sem gastar tentativa, enquanto um documento da mesma rodada ainda importa, e
+depois passa pela mesma conferência. Um stream de CT-e fora do sandbox (de um
+backup restaurado, por exemplo) só aceita pausa: retomar, sincronizar e aceitar
+perda respondem `ENVIRONMENT_DENIED`. Uma NF-e dentro de um envelope do CT-e fica recusada com
+`XML_NAMESPACE_UNSUPPORTED`, com o original guardado.
 
 ## Coordenação e recuperação
 

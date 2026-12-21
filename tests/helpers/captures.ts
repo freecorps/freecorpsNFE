@@ -200,8 +200,11 @@ export async function moveStream(
   await f.t.run(async (ctx) => {
     const stream = (await ctx.db
       .query("captureStreams")
-      .withIndex("by_companyId_environment", (q) =>
-        q.eq("companyId", f.scope.companyId).eq("environment", "sandbox"),
+      .withIndex("by_companyId_and_environment_and_service", (q) =>
+        q
+          .eq("companyId", f.scope.companyId)
+          .eq("environment", "sandbox")
+          .eq("service", "nfe-distribution"),
       )
       .unique())!;
     await ctx.db.patch("captureStreams", stream._id, { projectId });

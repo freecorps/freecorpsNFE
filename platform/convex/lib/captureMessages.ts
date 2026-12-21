@@ -386,6 +386,12 @@ function messages(
       action: "none",
       reason: "Empresas de demonstração não usam a captura.",
     },
+    CAPTURE_COMPANY_UNSUPPORTED: {
+      action: "none",
+      reason:
+        "A consulta de CT-e exige o CNPJ numérico da empresa e a UF no endereço dela. CNPJ alfanumérico ainda não é aceito por esse serviço.",
+      todo: "Confira a UF no cadastro da empresa e tente de novo.",
+    },
     ORGANIZATION_CLOSED: { action: "none", reason: "A organização está em encerramento." },
     RATE_LIMITED: {
       action: "wait",

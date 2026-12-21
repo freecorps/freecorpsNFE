@@ -74,13 +74,17 @@ export const execute = internalAction({
     // Summaries omit the recipient; carrier/autXML may also be absent from the public projection.
     const matches =
       input.artifact.source === "distribution-xml" || parties.includes(input.company.cnpj);
+    // The CT-e distribution (#542) answers for the CT-e actors: an NF-e inside one of its envelopes
+    // is outside the service, and never takes the distribution's waiver above. The original stays.
     let code = !doc
       ? processed.checks.parsing.code
-      : !matches
-        ? "COMPANY_MISMATCH"
-        : processed.checks.identity.status !== "passed"
-          ? "IDENTITY_INVALID"
-          : "IMPORTED";
+      : input.captureService === "cte-distribution"
+        ? "XML_NAMESPACE_UNSUPPORTED"
+        : !matches
+          ? "COMPANY_MISMATCH"
+          : processed.checks.identity.status !== "passed"
+            ? "IDENTITY_INVALID"
+            : "IMPORTED";
     const accepted = code === "IMPORTED";
     const products = accepted && doc?.kind === "invoice" ? doc.products : [];
     const itemData = products.map((product) => JSON.stringify(product));
@@ -210,14 +214,21 @@ async function importCte(
           (party) => party?.document,
         )
       : [doc.author.document, doc.key.slice(6, 20)];
+  // A captured CT-e (#542) passes the same party check as an imported one: the distribution also
+  // serves `autXML` third parties, whose CT-e is not the company's.
   let matches = parties.includes(input.company.cnpj);
   // The taker signs none of the issuer's events: an event of a CT-e the company already holds in
-  // this environment belongs to it, as the CT-e itself did.
-  if (doc?.kind === "event" && !matches)
-    matches = await ctx.runMutation(internal.importProcessing.holdsDocument, {
+  // this environment belongs to it, as the CT-e itself did. A captured one whose round still
+  // imports a document waits for it (a wait spends no attempt and is no failure), then is judged.
+  if (doc?.kind === "event" && !matches) {
+    const found = await ctx.runMutation(internal.importProcessing.eventDocument, {
       ...claim,
       fiscalKey: doc.key,
     });
+    if (found === "pending")
+      return { kind: "wait" as const, code: "DOCUMENT_PENDING", notBefore: Date.now() + 15_000 };
+    matches = found === "held";
+  }
   const code = !doc
     ? processed.checks.parsing.code
     : !matches

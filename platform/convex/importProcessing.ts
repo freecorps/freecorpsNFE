@@ -20,6 +20,7 @@ import { deny, requireMembership } from "./lib/organizationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { getFile } from "./lib/importCore";
 import { PROCESSOR_VERSION, reprocessTask } from "./lib/importValues";
+import { captureService } from "./lib/captureValues";
 import schema from "./schema";
 import { requestProjection, recordEvidence } from "./documentProjection";
 import { documentEvent } from "./lib/webhookOutbox";
@@ -57,6 +58,8 @@ export const load = internalMutation({
       company: schema.doc("companies"),
       evaluatedAt: v.string(),
       processorVersion: v.string(),
+      // The service of the capture that brought the original, or null for an imported file.
+      captureService: v.union(captureService, v.null()),
     }),
   ),
   handler: async (ctx, args) => {
@@ -75,11 +78,15 @@ export const load = internalMutation({
     )
       return deny("NOT_FOUND");
     const company = (await ctx.db.get("companies", op.companyId))!;
+    const stream = artifact.captureStreamId
+      ? await ctx.db.get("captureStreams", artifact.captureStreamId)
+      : null;
     return {
       artifact,
       company,
       evaluatedAt: new Date(op.createdAt).toISOString(),
       processorVersion: request.processorVersion,
+      captureService: stream?.service ?? null,
     };
   },
 });
@@ -221,6 +228,52 @@ export const holdsDocument = internalMutation({
       )
       .unique();
     return doc?.publishedVersionId !== undefined;
+  },
+});
+/**
+ * Whether the company holds the document of an event's key, and, for an envelope of a CT-e
+ * capture (#542), whether a document of the same round is still being imported: the issuer's
+ * cancellation may run before the CT-e it cancels, admitted together.
+ */
+export const eventDocument = internalMutation({
+  args: { ...claimFields, fiscalKey: v.string() },
+  returns: v.union(v.literal("held"), v.literal("pending"), v.literal("absent")),
+  handler: async (ctx, args) => {
+    const op = await activeClaim(ctx, args);
+    if (!op || !(await executionAllowed(ctx, op))) return "absent" as const;
+    const doc = await ctx.db
+      .query("fiscalDocuments")
+      .withIndex("by_organizationId_companyId_environment_model_fiscalKey", (q) =>
+        q
+          .eq("organizationId", op.organizationId)
+          .eq("companyId", op.companyId)
+          .eq("environment", op.environment)
+          .eq("model", documentModelOfKey(args.fiscalKey))
+          .eq("fiscalKey", args.fiscalKey),
+      )
+      .unique();
+    if (doc?.publishedVersionId !== undefined) return "held" as const;
+    const { artifactId } = JSON.parse(op.request) as { artifactId: Id<"documentArtifacts"> };
+    const envelope = await ctx.db
+      .query("captureEnvelopes")
+      .withIndex("by_artifactId", (q) => q.eq("artifactId", artifactId))
+      .first();
+    if (!envelope) return "absent" as const;
+    // A round has at most 50 envelopes (the distribution's limit).
+    const entries = await ctx.db
+      .query("captureBatchEntries")
+      .withIndex("by_batchId_position", (q) => q.eq("batchId", envelope.batchId))
+      .take(64);
+    for (const entry of entries) {
+      const sibling = await ctx.db.get("captureEnvelopes", entry.envelopeId);
+      // Events wait on documents, never on each other.
+      if (!sibling?.operationId || sibling.eventType !== undefined || sibling._id === envelope._id)
+        continue;
+      const other = await ctx.db.get("operations", sibling.operationId);
+      if (other && other.state !== "succeeded" && other.state !== "failed")
+        return "pending" as const;
+    }
+    return "absent" as const;
   },
 });
 export const items = internalMutation({
