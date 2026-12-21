@@ -435,7 +435,11 @@ export const nfeIssuanceListView = v.object({
   issuedAt: v.string(),
   recipient: v.object({ cnpj: v.string(), name: v.string() }),
   invoiceAmount: v.string(),
-  /** The first code returned by the authorizer, if any. */
-  rejectionCode: v.union(v.string(), v.null()),
+  /**
+   * As stored on the row, no read. The table shows the first code in every state on purpose: a
+   * denied or voided issuance keeps the code of the answer that ended it. The console of before
+   * this row reads `rejections[0]` too, so it stays.
+   */
+  rejections: v.array(rejectionItem),
 });
 export type NfeIssuanceListView = Infer<typeof nfeIssuanceListView>;

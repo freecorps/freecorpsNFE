@@ -361,7 +361,9 @@ async function monthIssuancesOf(
 
 /** Rejected issuances, and the ones whose operation is reconciling or paused. */
 async function issuancePending(ctx: QueryCtx, rows: Doc<"issuances">[], at: CompanyAt) {
-  // Uma empresa por vez, até MAX_ROWS. A ordem das respostas segue a das emissões.
+  // Uma empresa por vez (`alerts` as percorre em série), até MAX_ROWS leituras em voo, abaixo
+  // das 1000 operações de IO concorrentes que o Convex aceita numa função. A ordem das respostas
+  // segue a das emissões.
   const operations = await Promise.all(
     rows.map(async (row) =>
       row.state === "processing" ? ctx.db.get("operations", row.operationId) : null,
@@ -559,8 +561,10 @@ export const alerts = query({
     let partial = truncated,
       failedImports = 0;
     const pending: PendingItem[] = [];
-    // Each company's reads run together; their items join in the companies' order, the order
-    // `sortPending` keeps among equals.
+    // Each company's reads run together, except the operations of its issuances, read below one
+    // company at a time: up to MAX_ROWS reads each, and Convex runs at most 1000 concurrent IO
+    // operations in one function (docs.convex.dev/production/state/limits). The items join in
+    // the companies' order, the order `sortPending` keeps among equals.
     const perCompany = await Promise.all(
       companies.map(async (company) => {
         const at = { companyId: company._id, companyName: company.name };
@@ -572,7 +576,6 @@ export const alerts = query({
           environment,
           monthStart,
         );
-        items.push(...(await issuancePending(ctx, month.rows, at)));
         const failed = await failedImportsOf(
           ctx,
           organizationId,
@@ -597,12 +600,19 @@ export const alerts = query({
           const item = await certificatePending(ctx, company._id, asOf, at);
           if (item) items.push(item);
         }
-        return { items, failed: failed.items.length, partial: month.partial || failed.partial };
+        return {
+          at,
+          month,
+          items,
+          failed: failed.items.length,
+          partial: month.partial || failed.partial,
+        };
       }),
     );
     for (const company of perCompany) {
       if (company.partial) partial = true;
       failedImports += company.failed;
+      pending.push(...(await issuancePending(ctx, company.month.rows, company.at)));
       pending.push(...company.items);
     }
     return {

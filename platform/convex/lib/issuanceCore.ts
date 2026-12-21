@@ -983,6 +983,22 @@ export async function scopedIssuance(ctx: QueryCtx, scope: CompanyIssuanceScope,
   return issuance;
 }
 
+/** A missing operation shows as failed: no outcome was recorded for it. */
+export const operationStateOf = (op: Doc<"operations"> | null) => op?.state ?? "failed";
+
+/**
+ * The operation's state for a list row: read only while the issuance is processing, the one
+ * state whose label depends on it; null once the state is final.
+ */
+export async function processingOperationState(
+  ctx: QueryCtx,
+  issuance: { state: string; operationId: Id<"operations"> },
+) {
+  return issuance.state === "processing"
+    ? operationStateOf(await ctx.db.get("operations", issuance.operationId))
+    : null;
+}
+
 export async function issuanceView(
   ctx: QueryCtx,
   issuance: Doc<"issuances">,
@@ -1004,7 +1020,7 @@ export async function issuanceView(
     companyId: issuance.companyId,
     environment: issuance.environment,
     operationId: issuance.operationId,
-    operationState: op?.state ?? "failed",
+    operationState: operationStateOf(op),
     state: issuance.state,
     transport: issuance.transport,
     target: issuance.target,
@@ -1060,8 +1076,6 @@ export async function issuanceListRow(
   issuance: Doc<"issuances">,
 ): Promise<IssuanceListView> {
   const snapshot = JSON.parse(issuance.snapshot) as IssuanceSnapshot;
-  const op =
-    issuance.state === "processing" ? await ctx.db.get("operations", issuance.operationId) : null;
   const cancellation =
     issuance.state === "authorized" && issuance.cancellationId
       ? await ctx.db.get("issuanceCancellations", issuance.cancellationId)
@@ -1069,7 +1083,7 @@ export async function issuanceListRow(
   return {
     id: issuance._id,
     state: issuance.state,
-    operationState: issuance.state === "processing" ? (op?.state ?? "failed") : null,
+    operationState: await processingOperationState(ctx, issuance),
     cancellation: cancellation ? { state: cancellation.state } : null,
     transport: issuance.transport,
     target: issuance.target,
@@ -1081,7 +1095,7 @@ export async function issuanceListRow(
     amount: snapshot.amount,
     nfseNumber: issuance.nfseNumber ?? null,
     code: issuance.code ?? null,
-    rejectionCode: issuance.state === "rejected" ? (issuance.rejections?.[0]?.code ?? null) : null,
+    rejections: issuance.rejections ?? [],
     takerName: snapshot.taker.name,
   };
 }

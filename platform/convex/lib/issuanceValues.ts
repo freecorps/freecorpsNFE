@@ -284,8 +284,11 @@ export const issuanceListView = v.object({
   amount: v.object({ currency: v.string(), value: v.string() }),
   nfseNumber: v.union(v.string(), v.null()),
   code: v.union(v.string(), v.null()),
-  /** The first code returned by the tax authority, only for a rejected issuance. */
-  rejectionCode: v.union(v.string(), v.null()),
+  /**
+   * As stored on the row, no read: the table shows the first code of a rejected one. The console
+   * of before this row reads `rejections[0]` too, so it stays.
+   */
+  rejections: v.array(rejectionItem),
   takerName: v.string(),
 });
 export type IssuanceListView = Infer<typeof issuanceListView>;

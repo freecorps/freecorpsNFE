@@ -2,7 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
-import { getFunctionName } from "convex/server";
+import { getFunctionName, type FunctionReturnType } from "convex/server";
+import type { api } from "../../../../platform/convex/_generated/api";
 import type { Organization } from "../organizations/organizations";
 import {
   NfeIssuanceDetail,
@@ -88,13 +89,26 @@ const issuance = {
   createdAt: Date.UTC(2026, 11, 10, 13),
   updatedAt: Date.UTC(2026, 11, 10, 13),
 };
+/** A row of the list as the server sends it: only what the table shows. */
+type ListRow = FunctionReturnType<typeof api.nfeIssuanceConsole.list>["page"][number];
+const listRow: ListRow = {
+  id: issuance.id as ListRow["id"],
+  state: "processing",
+  operationState: "queued",
+  series: issuance.series,
+  number: issuance.number,
+  issuedAt: issuance.issuedAt,
+  recipient: issuance.recipient,
+  invoiceAmount: issuance.invoiceAmount,
+  rejections: [],
+};
 beforeEach(() => {
   state.queries = {
     "nfeIssuanceConsole:profile": profile,
     "nfeIssuanceConsole:sequences": [
       { environment: "sandbox", series: "1", start: 1, next: 1, locked: false, startSetAt: null },
     ],
-    "nfeIssuanceConsole:list": { page: [issuance], nextCursor: null },
+    "nfeIssuanceConsole:list": { page: [listRow], nextCursor: null },
     "nfeIssuanceConsole:voidings": [],
   };
 });
@@ -146,6 +160,34 @@ it("lista com dados: processing nunca parece sucesso, valores e datas em pt-BR",
   expect(within(table).getByText("10/12/2026")).toBeTruthy();
   expect(within(table).getByText("R$ 1.234,50")).toBeTruthy();
   expect(within(table).getByText("11.444.777/0001-61")).toBeTruthy();
+});
+
+it("a lista mostra o primeiro código do autorizador, também na emissão inutilizada", () => {
+  state.queries["nfeIssuanceConsole:list"] = {
+    page: [
+      {
+        ...listRow,
+        state: "rejected",
+        operationState: null,
+        rejections: [{ code: "SIM100", message: "Rejeição simulada" }],
+      },
+      {
+        ...listRow,
+        id: "nfe-2" as ListRow["id"],
+        number: 8,
+        state: "voided",
+        operationState: null,
+        rejections: [{ code: "225", message: "Rejeição: falha no schema XML" }],
+      },
+    ] satisfies ListRow[],
+    nextCursor: null,
+  };
+  work();
+  const table = screen.getByRole("table", { name: "Emissões NF-e" });
+  expect(within(table).getByText("Rejeitada")).toBeTruthy();
+  expect(within(table).getByText("SIM100")).toBeTruthy();
+  expect(within(table).getByText("Inutilizada")).toBeTruthy();
+  expect(within(table).getByText("225")).toBeTruthy();
 });
 
 it("carregando, vazio e erro têm cada um a sua mensagem", () => {

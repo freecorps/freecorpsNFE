@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import { getFunctionName } from "convex/server";
+import { getFunctionName, type FunctionReturnType } from "convex/server";
+import type { api } from "../../../../platform/convex/_generated/api";
 import type { IssuanceScope } from "./municipality";
 import type { Organization } from "../organizations/organizations";
 import { IssuanceWork, type IssuanceSearch } from "./issuances";
@@ -21,13 +22,15 @@ const lookup = (fn: Fn, args: unknown) => {
   state.asked.push({ name, args });
   return state.queries[name];
 };
-const row = {
-  id: "issuance-1",
+/** A row of the list as the server sends it: only what the table shows. */
+type Row = FunctionReturnType<typeof api.issuanceConsole.list>["page"][number];
+const authorized: Row = {
+  id: "issuance-1" as Row["id"],
   state: "authorized",
-  operationState: "succeeded",
+  operationState: null,
   cancellation: null,
   series: "1",
-  number: "7",
+  number: 7,
   nfseNumber: null,
   market: "domestic",
   target: "producao-restrita",
@@ -36,15 +39,16 @@ const row = {
   competence: "2026-10",
   transport: "simulated",
   amount: { value: "100.00", currency: "BRL" },
+  code: null,
   rejections: [],
-  origin: { kind: "console" },
-  createdAt: Date.UTC(2026, 9, 9, 15),
+  origin: { kind: "console", integration: null },
 };
+const rows = vi.hoisted(() => ({ page: [] as unknown[] }));
 vi.mock("../lib/convex-query", () => ({
   useQuery: (fn: Fn, args: unknown) => lookup(fn, args),
   usePaginatedQuery: (fn: Fn, args: unknown) => {
     lookup(fn, args);
-    return { results: [row], status: "Exhausted", loadMore: vi.fn(), isLoading: false };
+    return { results: rows.page, status: "Exhausted", loadMore: vi.fn(), isLoading: false };
   },
 }));
 vi.mock("convex/react", () => ({
@@ -60,6 +64,7 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 beforeEach(() => {
+  rows.page = [authorized];
   window.scrollTo = vi.fn() as typeof window.scrollTo;
   state.queries = {
     "deployment:current": { environment: "sandbox" },
@@ -138,4 +143,31 @@ it("voltar de uma emissão leva os filtros de volta à lista", () => {
     { company: "company", state: "authorized" },
     { resetScroll: false },
   );
+});
+
+it("a tabela mostra o primeiro código do fisco na emissão rejeitada", () => {
+  rows.page = [
+    authorized,
+    {
+      ...authorized,
+      id: "issuance-2" as Row["id"],
+      number: 8,
+      state: "rejected",
+      code: "ADN_REJECTED",
+      rejections: [{ code: "E0312", message: "Rejeição sintética" }],
+    },
+    {
+      ...authorized,
+      id: "issuance-3" as Row["id"],
+      number: 9,
+      state: "rejected",
+      code: "DPS_SCHEMA_INVALID",
+      rejections: [],
+    },
+  ] satisfies Row[];
+  work({ company: "company" });
+  const table = screen.getByRole("table", { name: "Emissões" });
+  expect(within(table).getByText("E0312")).toBeTruthy();
+  // Without a code from the tax authority, the platform's own code, by its label.
+  expect(within(table).getByText("DPS fora do XSD oficial, não enviada")).toBeTruthy();
 });

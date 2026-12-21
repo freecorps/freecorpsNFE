@@ -7,7 +7,12 @@ import { requirePlatformEnvironment } from "../environment";
 import { currentRow } from "./coldArchiveCurrent";
 import { originalId } from "./coldArchiveOrigin";
 import { coveredIssuances } from "./nfeEventCore";
-import type { CompanyIssuanceScope, IssuanceScope } from "./issuanceCore";
+import {
+  operationStateOf,
+  processingOperationState,
+  type CompanyIssuanceScope,
+  type IssuanceScope,
+} from "./issuanceCore";
 import { authenticateKey, keyAccess, memberAccess } from "./operationAccess";
 import { deny, requireMembership } from "./organizationAccess";
 import { projectGrant } from "./projectAccess";
@@ -429,18 +434,16 @@ export async function nfeIssuanceListRow(
   ctx: QueryCtx,
   issuance: Doc<"nfeIssuances">,
 ): Promise<NfeIssuanceListView> {
-  const op =
-    issuance.state === "processing" ? await ctx.db.get("operations", issuance.operationId) : null;
   return {
     id: issuance._id,
     state: issuance.state,
-    operationState: issuance.state === "processing" ? (op?.state ?? "failed") : null,
+    operationState: await processingOperationState(ctx, issuance),
     series: issuance.series,
     number: issuance.number,
     issuedAt: issuance.summary.issuedAt,
     recipient: { cnpj: issuance.summary.recipientCnpj, name: issuance.summary.recipientName },
     invoiceAmount: issuance.summary.invoiceAmount,
-    rejectionCode: issuance.rejections?.[0]?.code ?? null,
+    rejections: issuance.rejections ?? [],
   };
 }
 
@@ -487,7 +490,7 @@ export async function nfeIssuanceView(
     companyId: issuance.companyId,
     environment: issuance.environment,
     operationId: issuance.operationId,
-    operationState: op?.state ?? "failed",
+    operationState: operationStateOf(op),
     state: issuance.state,
     transport: issuance.transport,
     series: issuance.series,

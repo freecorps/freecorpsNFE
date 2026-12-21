@@ -6,10 +6,6 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
 import { listConsoleIssuances } from "./issuanceConsole";
 import { hashApiKey } from "./lib/apiKeyCrypto";
-import { issuanceAccess, issuanceView, type IssuanceSnapshot } from "./lib/issuanceCore";
-import { originsForPage } from "./lib/operationAccess";
-import { boundedPagination } from "./lib/organizationAccess";
-import { listNfeIssuancePage } from "./nfeIssuance";
 import { listConsoleNfeIssuances } from "./nfeIssuanceConsole";
 import { drive } from "../../tests/helpers/issuance";
 import { nfeFixture, nfeRequest } from "../../tests/helpers/nfeIssuance";
@@ -25,24 +21,21 @@ import {
 import { benchmarkLimits } from "../../scripts/lib/budget.mjs";
 
 /**
- * Reads of a page of the console's issuance lists (Emissões NFS-e and NF-e), 20 authorized rows,
- * before and after the list row became a projection of what the table shows. Before, each row was
- * the whole view of the detail and the REST (the operation, the artifacts, the cancellations and,
- * for the NF-e, the voiding and the published document); "before" builds that row with the same
- * functions the detail and the REST still use, over the same page.
- *
- * Measured in this change, before → after, documents / bytes / queries: NFS-e 106 / 91 885 / 49 →
- * 26 / 41 805 / 9; NF-e 129 / 109 075 / 134 → 29 / 52 435 / 14. The subscription runs again as
- * often as before: every write of an issuance's flow also writes the issuance's own row, which
- * both pages read.
+ * Reads of a page of the console's issuance lists (Emissões NFS-e and NF-e), 20 rows on the path
+ * that reads the most: half in `processing`, whose label reads the operation, and, in the NFS-e,
+ * the other half authorized with a cancellation, whose label reads it. The row is a projection
+ * of what the table shows (`issuanceListView`, `nfeIssuanceListView`); the numbers of before it,
+ * with the whole view of the detail on each row, are in the PR that introduced it (#988).
  */
 const ROWS = 20;
 // Tetos em budget.json: aumentar um pede a label budget-increase na PR.
 const LIMITS = benchmarkLimits("issuanceLists", [
   "nfseDocumentsRead",
   "nfseBytesRead",
+  "nfseDatabaseQueries",
   "nfeDocumentsRead",
   "nfeBytesRead",
+  "nfeDatabaseQueries",
 ] as const);
 
 usePlatformEnvironment({
@@ -53,14 +46,13 @@ usePlatformEnvironment({
 });
 
 type Metrics = { documentsRead: number; bytesRead: number; databaseQueries: number };
-async function measured(ctx: QueryCtx, rows: number) {
+async function measured(ctx: QueryCtx): Promise<Metrics> {
   const used = await ctx.meta.getTransactionMetrics();
-  const metrics: Metrics = {
+  return {
     documentsRead: used.documentsRead.used,
     bytesRead: used.bytesRead.used,
     databaseQueries: used.databaseQueries.used,
   };
-  return { rows, metrics };
 }
 function report(name: string, value: object) {
   if (process.env.FNFE_BENCHMARK_WRITE) {
@@ -116,7 +108,16 @@ it("a página de emissões NFS-e lê só o que a tabela mostra", async () => {
     async (ctx) => (await ctx.db.get("issuances", template))!.operationId,
   );
   await drive(t, operationId, 4);
-  // One issuance through the simulator; the other rows copy it and its artifacts.
+  // A cancellation still processing: the label of an authorized row reads it.
+  await owner.mutation(api.issuanceConsole.cancel, {
+    ...where,
+    idempotencyKey: "cancelamento",
+    issuanceId: template,
+    reasonCode: "1",
+    reason: "Serviço emitido em duplicidade",
+  });
+  // One issuance through the simulator; the other rows copy it and its artifacts, every other
+  // one back in `processing`.
   await t.run(async (ctx) => {
     const { _id, _creationTime, ...row } = (await ctx.db.get("issuances", template))!;
     void _creationTime;
@@ -129,6 +130,7 @@ it("a página de emissões NFS-e lê só o que a tabela mostra", async () => {
     for (let i = 1; i < ROWS; i++) {
       const id = await ctx.db.insert("issuances", {
         ...row,
+        ...(i % 2 ? { state: "processing" as const, cancellationId: undefined } : {}),
         number: row.number + i,
         createdAt: row.createdAt + i,
       });
@@ -139,39 +141,19 @@ it("a página de emissões NFS-e lê só o que a tabela mostra", async () => {
     }
   });
   const paginationOpts = { numItems: ROWS, cursor: null };
-  // The page as `issuanceConsole.list` built it before its own row.
-  const before = await owner.run(async (ctx) => {
-    await issuanceAccess(ctx, where, "read");
-    const page = await ctx.db
-      .query("issuances")
-      .withIndex("by_organizationId_and_companyId_and_environment_and_createdAt", (q) =>
-        q
-          .eq("organizationId", where.organizationId)
-          .eq("companyId", where.companyId)
-          .eq("environment", where.environment),
-      )
-      .order("desc")
-      .paginate(boundedPagination(paginationOpts));
-    const origin = originsForPage(ctx);
-    const rows = [];
-    for (const row of page.page)
-      rows.push({
-        ...(await issuanceView(ctx, row)),
-        takerName: (JSON.parse(row.snapshot) as IssuanceSnapshot).taker.name,
-        origin: await origin(row),
-      });
-    return measured(ctx, rows.length);
+  const page = await owner.run(async (ctx) => {
+    const rows = (await listConsoleIssuances(ctx, { ...where, paginationOpts })).page;
+    return { rows, metrics: await measured(ctx) };
   });
-  const after = await owner.run(async (ctx) =>
-    measured(ctx, (await listConsoleIssuances(ctx, { ...where, paginationOpts })).page.length),
+  expect(page.rows).toHaveLength(ROWS);
+  expect(page.rows.filter((row) => row.operationState !== null)).toHaveLength(ROWS / 2);
+  expect(page.rows.filter((row) => row.cancellation?.state === "processing")).toHaveLength(
+    ROWS / 2,
   );
-  expect(before.rows).toBe(ROWS);
-  expect(after.rows).toBe(ROWS);
-  report("issuance-list-nfse", { rows: ROWS, before: before.metrics, after: after.metrics });
-  expect(after.metrics.documentsRead).toBeLessThan(before.metrics.documentsRead);
-  expect(after.metrics.bytesRead).toBeLessThan(before.metrics.bytesRead);
-  expect(after.metrics.documentsRead).toBeLessThanOrEqual(LIMITS.nfseDocumentsRead);
-  expect(after.metrics.bytesRead).toBeLessThanOrEqual(LIMITS.nfseBytesRead);
+  report("issuance-list-nfse", { rows: ROWS, ...page.metrics });
+  expect(page.metrics.documentsRead).toBeLessThanOrEqual(LIMITS.nfseDocumentsRead);
+  expect(page.metrics.bytesRead).toBeLessThanOrEqual(LIMITS.nfseBytesRead);
+  expect(page.metrics.databaseQueries).toBeLessThanOrEqual(LIMITS.nfseDatabaseQueries);
 });
 
 it("a página de emissões NF-e lê só o que a tabela mostra", async () => {
@@ -197,6 +179,7 @@ it("a página de emissões NF-e lê só o que a tabela mostra", async () => {
     for (let i = 1; i < ROWS; i++) {
       const copy: Omit<Doc<"nfeIssuances">, "_id" | "_creationTime"> = {
         ...row,
+        ...(i % 2 ? { state: "processing" as const } : {}),
         number: row.number + i,
         createdAt: row.createdAt + i,
       };
@@ -208,22 +191,14 @@ it("a página de emissões NF-e lê só o que a tabela mostra", async () => {
     }
   });
   const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
-  const page = { cursor: null, limit: ROWS };
-  // Before its own row, the console's page was the REST's, without a project.
-  const before = await f.owner.run(async (ctx) =>
-    measured(
-      ctx,
-      (await listNfeIssuancePage(ctx, { ...mine, environment: "sandbox" }, page)).page.length,
-    ),
-  );
-  const after = await f.owner.run(async (ctx) =>
-    measured(ctx, (await listConsoleNfeIssuances(ctx, { ...mine, ...page })).page.length),
-  );
-  expect(before.rows).toBe(ROWS);
-  expect(after.rows).toBe(ROWS);
-  report("issuance-list-nfe", { rows: ROWS, before: before.metrics, after: after.metrics });
-  expect(after.metrics.documentsRead).toBeLessThan(before.metrics.documentsRead);
-  expect(after.metrics.bytesRead).toBeLessThan(before.metrics.bytesRead);
-  expect(after.metrics.documentsRead).toBeLessThanOrEqual(LIMITS.nfeDocumentsRead);
-  expect(after.metrics.bytesRead).toBeLessThanOrEqual(LIMITS.nfeBytesRead);
+  const page = await f.owner.run(async (ctx) => {
+    const rows = (await listConsoleNfeIssuances(ctx, { ...mine, cursor: null, limit: ROWS })).page;
+    return { rows, metrics: await measured(ctx) };
+  });
+  expect(page.rows).toHaveLength(ROWS);
+  expect(page.rows.filter((row) => row.operationState !== null)).toHaveLength(ROWS / 2);
+  report("issuance-list-nfe", { rows: ROWS, ...page.metrics });
+  expect(page.metrics.documentsRead).toBeLessThanOrEqual(LIMITS.nfeDocumentsRead);
+  expect(page.metrics.bytesRead).toBeLessThanOrEqual(LIMITS.nfeBytesRead);
+  expect(page.metrics.databaseQueries).toBeLessThanOrEqual(LIMITS.nfeDatabaseQueries);
 });

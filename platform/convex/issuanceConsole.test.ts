@@ -15,6 +15,7 @@ import {
 } from "../../tests/helpers/platform";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import type { IssuanceInput } from "./lib/issuanceValues";
+import { issuanceStatus } from "../../apps/console/src/issuance/issuance-status";
 
 /**
  * Console functions of the NFS-e issuance (session only), over the simulated sandbox transport.
@@ -222,38 +223,48 @@ describe("emissão pelo console", () => {
 
   it("cada linha da lista diz o que o detalhe diz da emissão", async () => {
     const f = await fixture();
-    const queued = await request(f.owner, f.where, "linha-fila");
-    const authorized = await request(f.owner, f.where, "linha-autorizada");
-    await drive(f.t, authorized.issuanceId);
-    const cancelling = await request(f.owner, f.where, "linha-cancelando");
-    await drive(f.t, cancelling.issuanceId);
-    await f.owner.mutation(api.issuanceConsole.cancel, {
-      ...f.where,
-      idempotencyKey: "linha-cancelamento",
-      issuanceId: cancelling.issuanceId,
-      reasonCode: "1",
-      reason: "Serviço emitido em duplicidade",
-    });
-    const rejected = await request(
-      f.owner,
-      f.where,
-      "linha-rejeitada",
-      domestic({ description: "Teste sintético [simular:rejeicao]" }),
-    );
-    await drive(f.t, rejected.issuanceId);
+    const cancel = (issuanceId: string, key: string, reason = "Serviço emitido em duplicidade") =>
+      f.owner.mutation(api.issuanceConsole.cancel, {
+        ...f.where,
+        idempotencyKey: key,
+        issuanceId,
+        reasonCode: "1",
+        reason,
+      });
+    const authorizedOne = async (key: string) => {
+      const { issuanceId } = await request(f.owner, f.where, key);
+      await drive(f.t, issuanceId as Id<"issuances">);
+      return issuanceId;
+    };
+    const queued = (await request(f.owner, f.where, "linha-fila")).issuanceId;
+    const authorized = await authorizedOne("linha-autorizada");
+    const cancelling = await authorizedOne("linha-cancelando");
+    await cancel(cancelling, "c-cancelando");
+    const refused = await authorizedOne("linha-cancelamento-recusado");
+    await cancel(refused, "c-recusado", "Cancelamento sintético [simular:rejeicao]");
+    await drive(f.t, refused as Id<"issuances">, true);
+    const cancelled = await authorizedOne("linha-cancelada");
+    await cancel(cancelled, "c-cancelada");
+    await drive(f.t, cancelled as Id<"issuances">, true);
+    const rejected = (
+      await request(
+        f.owner,
+        f.where,
+        "linha-rejeitada",
+        domestic({ description: "Teste sintético [simular:rejeicao]" }),
+      )
+    ).issuanceId;
+    await drive(f.t, rejected as Id<"issuances">);
+
     const rows = (await list(f.owner, f.where)).page;
-    expect(rows).toHaveLength(4);
+    const labels = new Map<string, string>();
     for (const row of rows) {
       const { issuance, snapshot } = await detail(f.owner, f.where, row.id);
-      // The operation and the cancellation only where the label reads them.
-      expect(row).toEqual({
+      // The label the table shows is the detail's, and so is every field the row copies.
+      expect(issuanceStatus(row)).toEqual(issuanceStatus(issuance));
+      expect(row).toMatchObject({
         id: issuance.id,
         state: issuance.state,
-        operationState: issuance.state === "processing" ? issuance.operationState : null,
-        cancellation:
-          issuance.state === "authorized" && issuance.cancellation
-            ? { state: issuance.cancellation.state }
-            : null,
         transport: issuance.transport,
         target: issuance.target,
         series: issuance.series,
@@ -264,17 +275,27 @@ describe("emissão pelo console", () => {
         amount: issuance.amount,
         nfseNumber: issuance.nfseNumber,
         code: issuance.code,
-        rejectionCode:
-          issuance.state === "rejected" ? (issuance.rejections[0]?.code ?? null) : null,
+        rejections: issuance.rejections,
         takerName: snapshot.taker.name,
         origin: { kind: "console", integration: null },
       });
+      labels.set(row.id, issuanceStatus(row).label);
     }
-    const byId = new Map(rows.map((row) => [row.id, row]));
-    expect(byId.get(queued.issuanceId)).toMatchObject({ operationState: "queued" });
-    expect(byId.get(authorized.issuanceId)).toMatchObject({ state: "authorized" });
-    expect(byId.get(cancelling.issuanceId)?.cancellation).toEqual({ state: "processing" });
-    expect(byId.get(rejected.issuanceId)?.rejectionCode).toEqual(expect.any(String));
+    const ids = { queued, authorized, cancelling, refused, cancelled, rejected };
+    expect(
+      Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, labels.get(id)])),
+    ).toEqual({
+      queued: "Aceita, na fila",
+      authorized: "Autorizada",
+      cancelling: "Cancelamento em andamento",
+      // A rejected cancellation leaves the note authorized; the detail's note says why.
+      refused: "Autorizada",
+      cancelled: "Cancelada",
+      rejected: "Rejeitada",
+    });
+    // The console of before this row reads the rejection code the same way.
+    const shown = rows.find((row) => row.id === rejected)!;
+    expect(shown.rejections[0]?.code).toBe("SIM100");
   });
 });
 
