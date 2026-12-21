@@ -99,7 +99,7 @@ resposta.
 | Operação em estresse                                |      16,80* |    16,80* |         87,70 | 296,93 |
 | Receita após 15% de deduções                        | Sem receita |     42,50 |        126,65 | 424,15 |
 | Saldo em estresse                                   |      -16,80 |     25,70 |         38,95 | 127,22 |
-| Margem em estresse                                  | Sem receita |     51,4% |         26,1% |  25,5% |
+| Margem em estresse sobre a receita bruta            | Sem receita |     51,4% |         26,1% |  25,5% |
 
 *O custo exato é R$ 16,8030583304. O catálogo reserva R$ 17,00 de subsídio
 mensal ao Sandbox, e o script compara antes de arredondar. O Essencial tem o

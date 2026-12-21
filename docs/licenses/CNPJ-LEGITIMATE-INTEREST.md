@@ -130,8 +130,9 @@ A declaração de empresa pelo cliente não prova representação, por isso o
 procedimento exige examinar a relação e o escopo em pedidos ou abuso.
 
 O [procedimento CNPJ](../operacao/cnpj-direitos.md) define correção, oposição,
-expurgo de histórico e reaplicação após restore. A caixa está operacional,
-conforme o [ensaio existente](../operacao/email.md).
+expurgo de histórico e reaplicação após restore. Os pedidos chegam à caixa
+`privacidade@nfe.freecorps.com.br`, no Ember Mail
+([email.md](../operacao/email.md)).
 O aviso em `apps/docs/content/docs/privacidade-cnpj.mdx` informa finalidade,
 campos, origem, papéis, destinatários, prazos e direitos sem exigir login.
 Os testes exercitam os controles com dados sintéticos. A publicação desse

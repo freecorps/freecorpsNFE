@@ -954,7 +954,8 @@ deploy key do site.
 
 **Visão interna.** `captureSupervisor.survey`, pela operação `list`, lista
 cada empresa com registro de liberação, com a situação do stream, o
-certificado, a supervisão e os alertas recentes. Um registro inesperado de uma
+certificado, a supervisão e os alertas recentes. A lista tem teto, e `truncated`
+avisa quando há mais empresas do que ela traz. Um registro inesperado de uma
 empresa não derruba a lista: o que não pôde ser lido fica vazio e `error`
 traz o motivo. O log do run traz ids e estados; o nome da empresa fica só no
 recibo cifrado; o CNPJ não sai do Convex. É uma mutation só porque arma a
