@@ -1,5 +1,5 @@
 ﻿"use node";
-import { createHash } from "node:crypto";
+import { sha256HexSync } from "./lib/sha256Node";
 import { v } from "convex/values";
 import {
   deriveFiscalSituation,
@@ -51,14 +51,14 @@ function interpret(
     return {
       processed,
       snapshot: JSON.stringify({ ...processed, normalized: null }),
-      fingerprint: sha256(cteEvidenceIdentity(processed)),
+      fingerprint: sha256HexSync(cteEvidenceIdentity(processed)),
     };
   }
   const processed = processNfe(bytes, options);
   return {
     processed,
     snapshot: JSON.stringify(compact(processed)),
-    fingerprint: sha256(fiscalEvidenceIdentity(processed)),
+    fingerprint: sha256HexSync(fiscalEvidenceIdentity(processed)),
   };
 }
 async function original(
@@ -71,8 +71,7 @@ async function original(
   const source = artifact ? originalSourceOf(artifact) : null;
   const bytes = source ? await readOriginal(ctx.storage, source) : null;
   if (!artifact || !bytes) throw new Error("ORIGINAL_UNAVAILABLE");
-  if (createHash("sha256").update(bytes).digest("hex") !== artifact.sha256)
-    throw new Error("ORIGINAL_HASH_MISMATCH");
+  if (sha256HexSync(bytes) !== artifact.sha256) throw new Error("ORIGINAL_HASH_MISMATCH");
   const preserved = JSON.parse((await versionContent(ctx.storage, version)).result) as {
     signature: { evaluatedAt: string };
   };
@@ -81,7 +80,6 @@ async function original(
     evaluatedAt: preserved.signature.evaluatedAt,
   });
 }
-const sha256 = (identity: string) => createHash("sha256").update(identity).digest("hex");
 const identity = { documentId: v.id("fiscalDocuments"), generation: v.number() };
 export const rebuild = internalAction({
   args: { ...identity, originals: v.optional(v.boolean()) },
@@ -174,7 +172,7 @@ export const rebuild = internalAction({
         for (const fingerprint of replacedInterpretations(
           current.processed as ProcessedNfe,
           others,
-          sha256,
+          sha256HexSync,
         ))
           group.delete(fingerprint);
       }

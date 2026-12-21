@@ -7,7 +7,8 @@ import { requireLocalProof, requireReadProof } from "./operationProof";
 import { countListing } from "../lib/listingCount";
 import { readStoredContent } from "../lib/documentContentRead";
 import { originalSourceOf, readOriginal } from "../lib/documentOriginalRead";
-import { coldObjects, sha256Hex } from "../lib/coldObjects";
+import { coldObjects } from "../lib/coldObjects";
+import { sha256Hex } from "../lib/sha256";
 import { storedRef } from "../lib/documentContentPlan";
 
 /**

@@ -1,12 +1,12 @@
 "use node";
-import { createHash } from "node:crypto";
+import { sha256HexSync } from "./lib/sha256Node";
 import { ConvexError, v, type Infer } from "convex/values";
 import { distributionRequest, parseDistribution } from "@freecorps/fiscal-nfe/distribution";
 import {
   cteDistributionRequest,
   parseCteDistribution,
 } from "@freecorps/fiscal-nfe/cte-distribution";
-import { internalAction, type ActionCtx } from "./_generated/server";
+import { internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { claimFields, outcome } from "./lib/operationValues";
@@ -17,41 +17,8 @@ import { requirePlatformEnvironment } from "./environment";
 import { productEnvironmentOf } from "./lib/fiscalProof";
 import { siteCaptureProfile } from "./lib/siteCapture";
 import { cutByVariable } from "./lib/captureAttention";
-import { CAPTURE_ENVELOPE_SLICE, CAPTURE_STORE_PARALLELISM } from "./lib/captureValues";
-
-/**
- * Deletes files no record holds. A failed delete leaves an orphan file, never a wrong record, so
- * it does not replace the result or the error the caller is about to return.
- */
-const deleteFiles = async (ctx: ActionCtx, storageIds: Id<"_storage">[]) => {
-  await Promise.allSettled(storageIds.map((storageId) => ctx.storage.delete(storageId)));
-};
-
-/**
- * Stores a slice's envelopes, `CAPTURE_STORE_PARALLELISM` at a time, and returns their ids in
- * order. If one store fails, the files already stored are deleted before the error escapes.
- */
-async function storeSlice(ctx: ActionCtx, files: Uint8Array[]) {
-  const storageIds: Id<"_storage">[] = [];
-  for (let start = 0; start < files.length; start += CAPTURE_STORE_PARALLELISM) {
-    const stored = await Promise.allSettled(
-      files
-        .slice(start, start + CAPTURE_STORE_PARALLELISM)
-        .map((xml) =>
-          ctx.storage.store(new Blob([Uint8Array.from(xml)], { type: "application/xml" })),
-        ),
-    );
-    for (const result of stored) if (result.status === "fulfilled") storageIds.push(result.value);
-    const failure = stored.find(
-      (result): result is PromiseRejectedResult => result.status === "rejected",
-    );
-    if (failure) {
-      await deleteFiles(ctx, storageIds);
-      throw failure.reason;
-    }
-  }
-  return storageIds;
-}
+import { CAPTURE_ENVELOPE_SLICE } from "./lib/captureValues";
+import { deleteFiles, storeEnvelopes } from "./lib/captureFiles";
 
 export const execute = internalAction({
   args: { ...claimFields, request: v.string() },
@@ -76,7 +43,7 @@ export const execute = internalAction({
         return { kind: "definitive", code: "BATCH_UNAVAILABLE" };
       }
       raw = new Uint8Array(await blob.arrayBuffer());
-      if (createHash("sha256").update(raw).digest("hex") !== input.batch.rawHash) {
+      if (sha256HexSync(raw) !== input.batch.rawHash) {
         await ctx.runMutation(internal.captureProcessing.failed, {
           ...claim,
           code: "BATCH_HASH_MISMATCH",
@@ -192,7 +159,7 @@ export const execute = internalAction({
       const saved = await ctx.runMutation(internal.captureProcessing.raw, {
         ...claim,
         rawId,
-        rawHash: createHash("sha256").update(raw).digest("hex"),
+        rawHash: sha256HexSync(raw),
         nsu: input.nsu,
         mode: input.mode,
       });
@@ -239,7 +206,7 @@ export const execute = internalAction({
     // `saved`: the slices before it find their entries and only delete the repeated files.
     for (let from = 0; from < result.envelopes.length; from += CAPTURE_ENVELOPE_SLICE) {
       const slice = result.envelopes.slice(from, from + CAPTURE_ENVELOPE_SLICE);
-      const storageIds = await storeSlice(
+      const storageIds = await storeEnvelopes(
         ctx,
         slice.map((envelope) => envelope.xml),
       );

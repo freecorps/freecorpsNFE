@@ -2,7 +2,8 @@ import { afterAll, afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
 import { internal } from "./_generated/api";
 import { referenceCorpus } from "../../tests/helpers/reference-corpus";
 import { hashApiKey } from "./lib/apiKeyCrypto";
-import { canonicalEntries, sha256 } from "./lib/referenceDataset";
+import { canonicalEntries } from "./lib/referenceDataset";
+import { sha256Hex } from "./lib/sha256";
 import { FreecorpsClient } from "../../packages/sdk/src/index";
 import { referenceLookup, referencePage } from "../../packages/contracts/src/references";
 import { platformTest } from "../../tests/helpers/platform";
@@ -109,7 +110,7 @@ it("publica uma só geração concorrente, fixa páginas e comprova rollback", a
   const altered = changed.entries[2];
   if (!altered) throw new Error("Corpus without a third entry");
   altered.description = "Descrição alterada na nova versão";
-  changed.manifest.contentSha256 = await sha256(canonicalEntries(changed.entries));
+  changed.manifest.contentSha256 = await sha256Hex(canonicalEntries(changed.entries));
   const second = await f.load(changed);
   changed.manifest.version = "v3";
   const third = await f.load(changed);
@@ -209,7 +210,7 @@ it("tabelas da RTC recusam relação quebrada, duplicidade, vigência invertida 
   type Corpus = Awaited<ReturnType<typeof referenceCorpus>>;
   const rehash = async (c: Corpus) => {
     c.manifest.count = c.entries.length;
-    c.manifest.contentSha256 = await sha256(canonicalEntries(c.entries));
+    c.manifest.contentSha256 = await sha256Hex(canonicalEntries(c.entries));
   };
   // A CST version without 902, and one from another collection (other source bytes).
   const partial = await referenceCorpus("cst-ibs-cbs", "partial");

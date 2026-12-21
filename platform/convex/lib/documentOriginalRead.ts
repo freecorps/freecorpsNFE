@@ -2,7 +2,8 @@ import { ConvexError } from "convex/values";
 import { gunzipSync, gzipSync } from "fflate";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { coldObjects, sha256Hex } from "./coldObjects";
+import { coldObjects } from "./coldObjects";
+import { sha256Hex } from "./sha256";
 import type { ColdOriginalSource, OriginalSource } from "./documentValues";
 
 /**

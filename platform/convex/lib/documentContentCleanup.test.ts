@@ -204,11 +204,11 @@ describe("PROCESSING_CHANGED after the cleanup", () => {
     expect(await stagedVersionChanged(staged({}), { ...output, result: "{}" })).toBe(true);
   });
   it("compares by hash once the inline copy went, never an absent field with the new text", async () => {
-    const { sha256 } = await import("./documentContent");
+    const { sha256Hex } = await import("./sha256");
     const cleared = staged({
       result: undefined,
       fiscalEvidence: undefined,
-      fiscalEvidenceSha256: await sha256(new TextEncoder().encode(output.fiscalEvidence)),
+      fiscalEvidenceSha256: await sha256Hex(new TextEncoder().encode(output.fiscalEvidence)),
     });
     expect(await stagedVersionChanged(cleared, output)).toBe(false);
     expect(await stagedVersionChanged(cleared, { ...output, fiscalEvidence: '{"e":2}' })).toBe(

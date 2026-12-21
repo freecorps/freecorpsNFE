@@ -17,7 +17,8 @@ import {
 } from "./lib/stripeEvent";
 import { processEvent, stepLimits } from "./stripe";
 import { normalizeIssuanceInput } from "./lib/issuanceCore";
-import { canonicalEntries, sha256 } from "./lib/referenceDataset";
+import { canonicalEntries } from "./lib/referenceDataset";
+import { sha256Hex } from "./lib/sha256";
 import {
   MAX_EVENT_BYTES,
   nextStripeState,
@@ -1420,7 +1421,7 @@ describe("conexão Stripe", () => {
         validTo: null,
       },
     ];
-    const hash = await sha256(canonicalEntries(entries));
+    const hash = await sha256Hex(canonicalEntries(entries));
     const storageId = await f.t.run((ctx) =>
       ctx.storage.store(
         new Blob(

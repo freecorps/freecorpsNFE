@@ -5,6 +5,7 @@ import {
   checkXml,
   children as anyChildren,
   child as anyChild,
+  dateTime,
   decodeXml,
   DS_NS,
   dom,
@@ -98,21 +99,7 @@ function optionalDecimal(node: Element | null, name: string): string | null {
   return node && child(node, name, true) ? decimalField(node, name) : null;
 }
 function dateField(node: Element, name: string): string {
-  const result = text(node, name);
-  if (
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/.test(result) ||
-    !Number.isFinite(Date.parse(result))
-  )
-    return fail("XML_FIELD_INVALID", name);
-  const [year, month, day] = result.slice(0, 10).split("-").map(Number);
-  const calendar = new Date(Date.UTC(year!, month! - 1, day!));
-  if (
-    calendar.getUTCFullYear() !== year ||
-    calendar.getUTCMonth() + 1 !== month ||
-    calendar.getUTCDate() !== day
-  )
-    return fail("XML_FIELD_INVALID", name);
-  return result;
+  return dateTime(text(node, name), name);
 }
 /** CNPJ or CPF of a participant. A foreign one (`TCnpjOpc` empty) keeps the empty text. */
 function party(node: Element): Party {

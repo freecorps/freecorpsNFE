@@ -5,7 +5,7 @@ import { internalMutation, type ActionCtx, type MutationCtx } from "./_generated
 import { chargeDownload } from "./lib/capacityCore";
 import { inCustody } from "./lib/coldArchiveCore";
 import { cardOf, modelHasDanfe, type DocumentScope } from "./lib/documentCore";
-import { sha256 } from "./lib/documentContent";
+import { sha256Hex } from "./lib/sha256";
 import { originalAvailable, originalSourceOf } from "./lib/documentOriginalRead";
 import {
   DANFE_ORIGIN,
@@ -102,7 +102,7 @@ async function sources(
     original: originalFile,
     events: sorted,
     origin,
-    evidenceSha256: await sha256(new TextEncoder().encode(evidence)),
+    evidenceSha256: await sha256Hex(new TextEncoder().encode(evidence)),
   };
 }
 

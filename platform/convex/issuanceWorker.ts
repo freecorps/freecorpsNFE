@@ -1,5 +1,5 @@
 "use node";
-import { createHash } from "node:crypto";
+import { sha256HexSync } from "./lib/sha256Node";
 import {
   MAX_XML_BYTES,
   NfseError,
@@ -56,7 +56,6 @@ type Outcome = Infer<typeof outcome>;
 /** `mark`: the test marks of the DANFSe ("NFS-e SEM VALIDADE JURÍDICA"); only real production goes without them. */
 type Io = NfseQueryContext & { signer: SignerKeys | null; mark: DanfseMark | null };
 
-const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 const claimOf = (args: Claim): Claim => ({
   operationId: args.operationId,
   generation: args.generation,
@@ -246,7 +245,7 @@ async function storeXml(ctx: ActionCtx, xml: string) {
   // The caller knows whether the XML is a local request or evidence of a fiscal effect.
   if (Buffer.byteLength(xml, "utf8") > MAX_XML_BYTES) return null;
   const storageId = await ctx.storage.store(new Blob([xml], { type: "application/xml" }));
-  return { storageId, sha256: sha256(xml), size: Buffer.byteLength(xml, "utf8") };
+  return { storageId, sha256: sha256HexSync(xml), size: Buffer.byteLength(xml, "utf8") };
 }
 async function loadXml(
   ctx: ActionCtx,
@@ -254,7 +253,7 @@ async function loadXml(
 ): Promise<string | null> {
   const blob = await ctx.storage.get(stored.storageId);
   const xml = blob ? await blob.text() : null;
-  return xml !== null && sha256(xml) === stored.sha256 ? xml : null;
+  return xml !== null && sha256HexSync(xml) === stored.sha256 ? xml : null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -333,7 +332,7 @@ async function storeDanfse(ctx: ActionCtx, nfseXml: string, mark: DanfseMark | n
     return {
       danfse: {
         storageId,
-        sha256: createHash("sha256").update(pdf).digest("hex"),
+        sha256: sha256HexSync(pdf),
         size: pdf.byteLength,
       },
     };

@@ -14,6 +14,7 @@ import {
 } from "@freecorps/fiscal-nfse";
 import { ConvexError, v, type Infer } from "convex/values";
 import { createHash } from "node:crypto";
+import { sha256HexSync } from "./lib/sha256Node";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction } from "./_generated/server";
@@ -832,8 +833,6 @@ const distributionResult = v.object({
 });
 type DistributionRead = Infer<typeof distributionRead>;
 
-const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
-
 /**
  * Title, version, servers and the paths of an OpenAPI document, each with its methods and the
  * parameters as `in:name`, `*` when required (`$ref` to `components.parameters` resolved); nothing
@@ -965,7 +964,7 @@ export const distribution = internalAction({
         });
         openapi.httpStatus = response.status;
         openapi.bytes = Buffer.byteLength(response.body, "utf8");
-        openapi.sha256 = sha256(response.body);
+        openapi.sha256 = sha256HexSync(response.body);
         if (response.status >= 200 && response.status < 300)
           Object.assign(openapi, openapiOutline(response.body));
       } catch {
@@ -1042,7 +1041,7 @@ export const distribution = internalAction({
               documentType: doc.documentType,
               eventType: doc.eventType,
               generatedAt: doc.generatedAt,
-              xmlSha256: doc.xml === null ? null : sha256(doc.xml),
+              xmlSha256: doc.xml === null ? null : sha256HexSync(doc.xml),
               xmlBytes: doc.xml === null ? null : Buffer.byteLength(doc.xml, "utf8"),
               xmlError: doc.xmlError,
               roles: doc.xml ? rolesOf(doc.xml, cnpj) : [],

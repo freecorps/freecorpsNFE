@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from "react";
-import { ConvexError } from "convex/values";
+import { errorCode } from "./errors";
 import { Button, buttonClass } from "../ui/button";
 import { Page, PageHeader } from "../ui/layout";
 import { reportError } from "./error-report";
@@ -13,14 +13,7 @@ import { reportError } from "./error-report";
  */
 const accessCodes = new Set(["UNAUTHENTICATED", "EMAIL_UNVERIFIED", "ACCESS_DENIED"]);
 export function isAccessFailure(error: unknown) {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  return (
-    !!data &&
-    typeof data === "object" &&
-    "code" in data &&
-    typeof data.code === "string" &&
-    accessCodes.has(data.code)
-  );
+  return accessCodes.has(errorCode(error));
 }
 
 /** A screen that could not open, with what to do next. One heading, announced on arrival. */
@@ -46,8 +39,7 @@ export function Notice({
 
 /** What a failed page shows: the access check, or an in-place retry. */
 export function ErrorNotice({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  if (data && typeof data === "object" && "code" in data && data.code === "ORGANIZATION_ARCHIVED")
+  if (errorCode(error) === "ORGANIZATION_ARCHIVED")
     return (
       <Notice
         title="Organização em arquivo econômico"
@@ -71,7 +63,7 @@ export function ErrorNotice({ error, onRetry }: { error: unknown; onRetry: () =>
       </Notice>
     );
   // A record that is gone and one outside the person's organizations answer alike (NOT_FOUND).
-  if (data && typeof data === "object" && "code" in data && data.code === "NOT_FOUND")
+  if (errorCode(error) === "NOT_FOUND")
     return (
       <Notice
         title="Registro não encontrado"

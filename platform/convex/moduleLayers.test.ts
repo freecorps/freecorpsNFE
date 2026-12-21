@@ -27,6 +27,8 @@ const domains: [name: string, modules: string[]][] = [
       "lib/manifestationTerms",
       "lib/publicAddress",
       "lib/publicErrors",
+      "lib/sha256",
+      "lib/sha256Node",
     ],
   ],
   // Auditoria operacional, registros de acesso e sua guarda.

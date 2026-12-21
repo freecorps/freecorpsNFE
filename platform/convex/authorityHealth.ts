@@ -12,16 +12,14 @@ import {
   callResult,
   stateOf,
 } from "./lib/authorityHealth";
+import { sha256Hex } from "./lib/sha256";
 
 // Old sums removed per new row: a few at a time keeps the write small.
 const CLEANUP_BATCH = 10;
 
 /** The company, as a key that names it nowhere else. */
 async function sourceOf(companyId: Id<"companies">) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(companyId));
-  return [...new Uint8Array(digest).slice(0, 8)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
+  return (await sha256Hex(companyId)).slice(0, 16);
 }
 
 /**

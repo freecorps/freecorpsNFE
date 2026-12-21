@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ErrorBoundary } from "../lib/route-errors";
-import { messageForError } from "../lib/errors";
+import { errorCode, messageForError } from "../lib/errors";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { ConvexError } from "convex/values";
@@ -32,6 +32,7 @@ import {
 } from "../lib/page-queries";
 import { IssuanceForm, SimulatorTip } from "./issuance-form";
 import { CompetenceExport } from "./competence-export";
+import { Rejections } from "./rejections";
 import {
   ProductionNote,
   ProductionSummary,
@@ -310,9 +311,7 @@ function ScopeBoundary({
     <ErrorBoundary
       resetKey={resetKey}
       fallback={(error) => {
-        const data: unknown = error instanceof ConvexError ? error.data : null;
-        const missing =
-          !!data && typeof data === "object" && "code" in data && data.code === "NOT_FOUND";
+        const missing = errorCode(error) === "NOT_FOUND";
         return (
           <Callout
             tone="danger"
@@ -976,18 +975,6 @@ function IssuanceList({
 
 const nfsePending = (state: View["state"]) =>
   state === "rejected" ? "Não emitida: a DPS foi rejeitada" : "Aguardando autorização";
-function Rejections({ items }: { items: View["rejections"] }) {
-  return items.length ? (
-    <ul className="fiscal-rejections">
-      {items.map((item, index) => (
-        <li key={index}>
-          {item.code && <code className="ui-mono">{item.code}</code>} {item.message}
-        </li>
-      ))}
-    </ul>
-  ) : null;
-}
-
 /** A section of the issuance page: a card with its anchor, the target of the section index. */
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (

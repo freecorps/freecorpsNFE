@@ -7,9 +7,9 @@ import { patchFiscal, trackStoredFile } from "./capacityCore";
 import {
   documentContentRef,
   MAX_DOCUMENT_CONTENT_BYTES,
-  sha256,
   type DocumentContent,
 } from "./documentContent";
+import { sha256Hex } from "./sha256";
 import { cardOf } from "./documentCore";
 import { requestCleanup } from "./importCore";
 import { inCustody } from "./coldArchiveCore";
@@ -316,7 +316,7 @@ export async function attachVersionContent(
       ctx,
       "documentFiscalEvidence",
       read.evidence._id,
-      { snapshotSha256: await sha256(new TextEncoder().encode(read.evidence.snapshot!)) },
+      { snapshotSha256: await sha256Hex(new TextEncoder().encode(read.evidence.snapshot!)) },
       false,
     );
   return "attached";

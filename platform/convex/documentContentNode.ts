@@ -1,5 +1,5 @@
 "use node";
-import { createHash } from "node:crypto";
+import { sha256HexSync } from "./lib/sha256Node";
 import { ConvexError, v, type Infer } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { DocumentContent } from "./lib/documentContent";
@@ -158,7 +158,7 @@ export async function evidenceSnapshot(
   if (
     snapshot === undefined ||
     !row.snapshotSha256 ||
-    createHash("sha256").update(snapshot).digest("hex") !== row.snapshotSha256
+    sha256HexSync(snapshot) !== row.snapshotSha256
   )
     throw new ConvexError({ code: "DOCUMENT_CONTENT_CORRUPT", reason: "snapshot" });
   return snapshot;

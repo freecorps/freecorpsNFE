@@ -96,7 +96,7 @@ describe.each(["token bucket", "fixed window"] as const)("rateLimit %s", (kind) 
         .withIndex("name", (q) => q.eq("name", "simple"))
         .unique();
     });
-    expect(one).toBeDefined();
+    expect(one).not.toBeNull();
     if (kind === "token bucket") {
       vi.setSystemTime(one!.ts + 6 * Second);
     } else {
@@ -115,7 +115,7 @@ describe.each(["token bucket", "fixed window"] as const)("rateLimit %s", (kind) 
         .withIndex("name", (q) => q.eq("name", "simple"))
         .unique();
     });
-    expect(two).toBeDefined();
+    expect(two).not.toBeNull();
     if (kind === "token bucket") {
       expect(two!.value).toBe(0);
     } else {
@@ -137,7 +137,7 @@ describe.each(["token bucket", "fixed window"] as const)("rateLimit %s", (kind) 
         .withIndex("name", (q) => q.eq("name", "simple"))
         .unique();
     });
-    expect(three).toBeDefined();
+    expect(three).not.toBeNull();
     expect(three!.value).toBe(two!.value);
     expect(three!.ts).toBe(two!.ts);
   });
@@ -159,7 +159,7 @@ describe.each(["token bucket", "fixed window"] as const)("rateLimit %s", (kind) 
         .withIndex("name", (q) => q.eq("name", name))
         .unique();
     });
-    expect(one).toBeDefined();
+    expect(one).not.toBeNull();
     expect(one!.value).toBe(5);
     if (kind === "token bucket") {
       vi.setSystemTime(one!.ts + 6 * Second);
@@ -180,7 +180,7 @@ describe.each(["token bucket", "fixed window"] as const)("rateLimit %s", (kind) 
         .withIndex("name", (q) => q.eq("name", name))
         .unique();
     });
-    expect(two).toBeDefined();
+    expect(two).not.toBeNull();
     if (kind === "token bucket") {
       expect(two!.value).toBe(-10);
     } else {
@@ -205,7 +205,7 @@ describe.each(["token bucket", "fixed window"] as const)("rateLimit %s", (kind) 
         .withIndex("name", (q) => q.eq("name", name))
         .unique();
     });
-    expect(three).toBeDefined();
+    expect(three).not.toBeNull();
     if (kind === "token bucket") {
       expect(three!.value).toBe(-10);
     } else {

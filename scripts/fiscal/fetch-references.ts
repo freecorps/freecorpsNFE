@@ -2,9 +2,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   canonicalEntries,
-  sha256,
   parseReferencePayload,
 } from "../../platform/convex/lib/referenceDataset";
+import { sha256Hex } from "../../platform/convex/lib/sha256";
 import type {
   ReferenceDataset,
   ReferenceEntry,
@@ -173,7 +173,7 @@ for (const [name, source] of Object.entries(sources)) {
   for (const table of tables) {
     const { dataset, entries } = table;
     entries.sort((a, b) => a.code.localeCompare(b.code));
-    const contentSha256 = await sha256(canonicalEntries(entries));
+    const contentSha256 = await sha256Hex(canonicalEntries(entries));
     const parentVersion = dataset === "cclasstrib" ? versions.get("cst-ibs-cbs") : undefined;
     const manifest: ReferenceManifest = {
       dataset,

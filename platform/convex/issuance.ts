@@ -56,6 +56,7 @@ import { recordAudit } from "./lib/operationalAudit";
 import { scopeFields } from "./lib/operationValues";
 import { boundedPagination, deny } from "./lib/organizationAccess";
 import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
+import { sha256Hex } from "./lib/sha256";
 
 /**
  * Internal API of the NFS-e issuance (ADR 0004, phase 2). The REST routes (`issuanceRest.ts`)
@@ -71,11 +72,6 @@ const keyArg = (keyHash?: string, connectionId?: Id<"stripeConnections">) => ({
   ...(keyHash !== undefined ? { keyHash } : {}),
   ...(connectionId !== undefined ? { connectionId } : {}),
 });
-
-async function sha256(text: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
 
 /**
  * Closed for every company unless its manager released the fiscal issuance in the console
@@ -249,7 +245,7 @@ export async function requestIssuance(
     number,
     dpsId,
     snapshot: frozen,
-    snapshotSha256: await sha256(frozen),
+    snapshotSha256: await sha256Hex(frozen),
     submissions: 0,
     version: 1,
     createdAt: now,

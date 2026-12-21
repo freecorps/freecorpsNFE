@@ -7,11 +7,8 @@ import {
   type ReferenceEntry,
   type ReferenceManifest,
 } from "../../../packages/contracts/src/references";
+import { sha256Hex } from "./sha256";
 
-export async function sha256(value: string) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 /** `details` in the order its schema declares, so the hash ignores the source's key order. */
 function canonicalDetails(details: ReferenceDetails) {
   const keys = Object.keys(referenceDetailsByDataset[details.kind].shape);
@@ -108,7 +105,7 @@ export async function parseReferencePayload(payload: string) {
     throw new Error("INVALID_REFERENCE_PAYLOAD");
   const manifest = referenceManifest.parse(raw.manifest);
   const entries = validateEntries(manifest, raw.entries);
-  if ((await sha256(canonicalEntries(entries))) !== manifest.contentSha256)
+  if ((await sha256Hex(canonicalEntries(entries))) !== manifest.contentSha256)
     throw new Error("REFERENCE_HASH_MISMATCH");
   return { manifest, entries };
 }

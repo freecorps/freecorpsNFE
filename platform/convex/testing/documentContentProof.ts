@@ -3,7 +3,8 @@ import { decimal } from "@freecorps/fiscal-core";
 import type { DocumentModel } from "@freecorps/contracts";
 import { internalAction, internalMutation, internalQuery } from "../_generated/server";
 import { requireLocalProof, requireReadProof } from "./operationProof";
-import { decodeDocumentContent, sha256 } from "../lib/documentContent";
+import { decodeDocumentContent } from "../lib/documentContent";
+import { sha256Hex } from "../lib/sha256";
 import { documentModel } from "../lib/documentValues";
 import { internal } from "../_generated/api";
 
@@ -234,7 +235,7 @@ export const inspect = internalQuery({
       original: await ctx.storage.getUrl(artifact.storageId!),
       itemBytes: items.reduce((sum, item) => sum + item.data.length, 0),
       itemCount: items.length,
-      inlineSha256: await sha256(
+      inlineSha256: await sha256Hex(
         new TextEncoder().encode(
           JSON.stringify({ result: version.result, items: items.map((item) => item.data) }),
         ),
@@ -271,7 +272,7 @@ export const verify = internalAction({
       contentSha256: version.contentSha256,
       contentSize: version.contentSize,
       storedSize: bytes.length,
-      storedSha256: await sha256(bytes),
+      storedSha256: await sha256Hex(bytes),
       items: decoded.items.length,
     });
   },
