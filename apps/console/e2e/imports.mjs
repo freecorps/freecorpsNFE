@@ -21,6 +21,7 @@ import { processNfe } from "../../../packages/fiscal-nfe/dist/index.js";
 import { usageJourney } from "./usage.mjs";
 import { termsAcceptance } from "../../../scripts/lib/organization-terms.mjs";
 import { allowTypeScriptSourceImports } from "./ts-source-imports.mjs";
+import { chooseCompany, chosenCompany } from "./company-picker.mjs";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 await withLocalBrowser(root, "imports", async () => {
@@ -182,7 +183,7 @@ await withLocalBrowser(root, "imports", async () => {
   }
   /** Console sem projeto: the screen works on the company; no project is chosen. */
   async function selectScope(scope) {
-    await page.getByLabel("Empresa participante do XML").selectOption(scope.companyId);
+    await chooseCompany(page, "Empresa participante do XML", scope.companyId);
   }
   try {
     browser = await chromium.launch({ headless: true });
@@ -283,7 +284,7 @@ await withLocalBrowser(root, "imports", async () => {
     await page.goto(`${site}/app/${org.slug}/imports?company=invalid&batch=invalid`);
     await page.getByRole("heading", { name: "Importar XML", exact: true }).waitFor();
     await page.getByRole("heading", { name: "Empresa indisponível", exact: true }).waitFor();
-    assert.equal(await page.getByLabel("Empresa participante do XML").inputValue(), "");
+    assert.equal(await chosenCompany(page, "Empresa participante do XML"), "");
     await page.goto(`${site}/app/${org.slug}/imports?company=${companyId}&batch=invalid`);
     await page.getByLabel("Arraste os XMLs aqui ou escolha os arquivos").waitFor();
     await page.getByRole("button", { name: "Importar arquivos", exact: true }).waitFor();

@@ -1,5 +1,11 @@
 import { recordAudit } from "./operationalAudit";
-import { companyCapabilities, normalizeCnpj, type CompanyAddress } from "@freecorps/contracts";
+import {
+  companyCapabilities,
+  companySearchLimit,
+  companySearchMaxLength,
+  normalizeCnpj,
+  type CompanyAddress,
+} from "@freecorps/contracts";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { PaginationOptions, PaginationResult } from "convex/server";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
@@ -151,6 +157,92 @@ export async function reachableCompaniesPage(
   ).paginate(boundedPagination(paginationOpts));
   const page = await Promise.all(result.page.map((row) => reachedCompany(ctx, membership, row)));
   return { ...result, page: page.filter((company) => company !== null) };
+}
+/**
+ * Grants a member without the manager role has their companies searched through, at most. Past
+ * it the answer says it may miss companies (`more`), and the picker asks to refine the search.
+ */
+export const companySearchScan = 200;
+/** The search's terms, split like the full text tokenizer (letters and digits), at most 16. */
+function searchTerms(text: string) {
+  return text
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .slice(0, 16);
+}
+/**
+ * Letters and digits with a digit, after the CNPJ punctuation: maybe the start of a CNPJ,
+ * numeric or alphanumeric. A name like "3M" fits too, so the name is searched as well.
+ */
+function cnpjPrefix(text: string) {
+  const cnpj = text
+    .trim()
+    .replace(/[.\-/]/g, "")
+    .toUpperCase();
+  return /^[0-9A-Z]{2,14}$/.test(cnpj) && /\d/.test(cnpj) ? cnpj : null;
+}
+const folded = (text: string) =>
+  text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
+type FoundCompanies = { companies: Doc<"companies">[]; more: boolean };
+/**
+ * Companies by name or by the start of the CNPJ among those the member reaches, cut at
+ * `companySearchLimit`; `more` when the answer may leave out a match. A manager reaches every
+ * company: the CNPJ index and the name's search index read the organization. The other roles
+ * reach only their live grants: up to `companySearchScan` of them are read and matched here, so
+ * a company of the organization outside the grants never enters the answer.
+ */
+export async function searchReachableCompanies(
+  ctx: QueryCtx,
+  membership: Doc<"memberships">,
+  text: string,
+): Promise<FoundCompanies> {
+  if (text.length > companySearchMaxLength) deny("INVALID_SEARCH");
+  const terms = searchTerms(text);
+  if (!terms.length) return { companies: [], more: false };
+  const cnpj = cnpjPrefix(text);
+  if (!companyCapabilities(membership.role).manage) {
+    const reached = await reachableCompanies(ctx, membership, companySearchScan);
+    // Each term starts a word of the name, as the search index matches a term by its prefix.
+    const typed = terms.map(folded);
+    const found = reached.companies.filter((company) => {
+      if (cnpj !== null && company.cnpj.startsWith(cnpj)) return true;
+      const words = searchTerms(folded(company.name));
+      return typed.every((term) => words.some((word) => word.startsWith(term)));
+    });
+    // The CNPJ matches first, as for a manager.
+    const byCnpj = found.filter((company) => cnpj !== null && company.cnpj.startsWith(cnpj));
+    const ordered = [...byCnpj, ...found.filter((company) => !byCnpj.includes(company))];
+    return {
+      companies: ordered.slice(0, companySearchLimit),
+      more: reached.truncated || ordered.length > companySearchLimit,
+    };
+  }
+  const organizationId = membership.organizationId;
+  const byCnpj = cnpj
+    ? await ctx.db
+        .query("companies")
+        .withIndex("by_organizationId_and_cnpj", (q) =>
+          // "~" sorts after every digit and capital letter: the range is the prefix.
+          q.eq("organizationId", organizationId).gte("cnpj", cnpj).lt("cnpj", `${cnpj}~`),
+        )
+        .take(companySearchLimit)
+    : [];
+  const byName = await ctx.db
+    .query("companies")
+    .withSearchIndex("search_name", (q) =>
+      q.search("name", terms.join(" ")).eq("organizationId", organizationId),
+    )
+    .take(companySearchLimit);
+  const seen = new Set(byCnpj.map((company) => company._id));
+  const all = [...byCnpj, ...byName.filter((company) => !seen.has(company._id))];
+  return {
+    companies: all.slice(0, companySearchLimit),
+    // A full read of either index may stop before the rest of the matches.
+    more:
+      byCnpj.length >= companySearchLimit ||
+      byName.length >= companySearchLimit ||
+      all.length > companySearchLimit,
+  };
 }
 export async function requireCompany(
   ctx: QueryCtx,

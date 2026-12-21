@@ -61,6 +61,7 @@ import { chromium } from "playwright";
 import { startDelayProxy } from "./latency-proxy.mjs";
 import { startConsoleServer } from "./console-static-server.mjs";
 import { termsAcceptance } from "../../../scripts/lib/organization-terms.mjs";
+import { chooseCompany } from "./company-picker.mjs";
 
 const selfRoot = fileURLToPath(new URL("../../..", import.meta.url));
 const round = (value) => Math.round(value * 10) / 10;
@@ -842,15 +843,15 @@ async function scenarioRun(profile) {
         sidebarLink(page, "Documentos").click(),
       );
       result.documents["escolher empresa"] = await measure(page, sockets, list, () =>
-        page.getByLabel("Empresa dos documentos").selectOption(company),
+        chooseCompany(page, "Empresa dos documentos", company),
       );
       await page.getByText("Mais filtros", { exact: true }).click();
-      await page.getByLabel("Origem", { exact: true }).selectOption("imported-xml");
+      // A choice in a list applies at once: the filter is measured from the choice.
       result.documents["aplicar filtro"] = await measure(
         page,
         sockets,
-        { ...list, url: `${list.url}.*` },
-        () => page.getByRole("button", { name: "Aplicar filtros", exact: true }).click(),
+        { ...list, url: `${list.url}.*source=imported-xml` },
+        () => page.getByLabel("Origem", { exact: true }).selectOption("imported-xml"),
       );
       result.documents["abrir documento"] = await measure(
         page,

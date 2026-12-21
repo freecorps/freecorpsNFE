@@ -6,6 +6,7 @@ import { processNfe, deriveFiscalSituation } from "../../../packages/fiscal-nfe/
 import { currentOrganization, switchOrganization } from "./shell.mjs";
 import { allowTypeScriptSourceImports } from "./ts-source-imports.mjs";
 import { termsAcceptance } from "../../../scripts/lib/organization-terms.mjs";
+import { chosenCompany } from "./company-picker.mjs";
 
 allowTypeScriptSourceImports();
 const { projectNfePayload, projectNfeItem } =
@@ -68,15 +69,22 @@ export async function documentsJourney({
   assert.ok(!firstCompanies.page.some((row) => row.id === selected.companyId));
   // Console sem projeto: the deep link carries only the company.
   await page.goto(`${base}?company=${selected.companyId}`);
-  await page.getByRole("option", { name: /^Empresa paginada 21/ }).waitFor({ state: "attached" });
-  assert.equal(await page.getByLabel("Empresa dos documentos").inputValue(), selected.companyId);
+  await page
+    .getByLabel("Empresa dos documentos", { exact: true })
+    .and(page.locator(`[data-value="${selected.companyId}"]`))
+    .waitFor();
+  assert.match(
+    await page.getByLabel("Empresa dos documentos").inputValue(),
+    /^Empresa paginada 21/,
+  );
+  assert.equal(await chosenCompany(page, "Empresa dos documentos"), selected.companyId);
   assert.equal(await page.getByLabel("Projeto com acesso de leitura").count(), 0);
   await capture("documents-deep-link-outside-first-page");
   report.scenarios.push("documents-deep-linked-company-outside-first-page");
   await page.goto(`${base}?company=invalid`);
   await page.getByRole("heading", { name: "Documentos fiscais", exact: true }).waitFor();
   await page.getByRole("heading", { name: "Empresa indisponível", exact: true }).waitFor();
-  assert.equal(await page.getByLabel("Empresa dos documentos").inputValue(), "");
+  assert.equal(await chosenCompany(page, "Empresa dos documentos"), "");
   await page.goto(`${base}?company=${scope.companyId}`);
   await page.getByRole("button", { name: "NF-e 69", exact: true }).waitFor();
   await capture("documents-list-desktop");

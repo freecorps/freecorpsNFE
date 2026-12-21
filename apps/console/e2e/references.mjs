@@ -14,6 +14,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { referenceLocal } from "../../../scripts/lib/reference-local.mjs";
 import { FreecorpsClient } from "../../../packages/sdk/dist/index.js";
 import { termsAcceptance } from "../../../scripts/lib/organization-terms.mjs";
+import { chooseCompany } from "./company-picker.mjs";
 
 const root = fileURLToPath(new URL("../../..", import.meta.url));
 await withLocalBrowser(root, "references", async () => {
@@ -162,7 +163,7 @@ await withLocalBrowser(root, "references", async () => {
     });
     const query = { companyId: company.companyId, date: "2026-09-22" };
     await page.goto(`${site}/app/${org.slug}/references`);
-    await page.getByLabel("Empresa da consulta").selectOption(company.companyId);
+    await chooseCompany(page, "Empresa da consulta", company.companyId);
     const initial = await rpc("query", "referenceImport:current", { dataset: "municipalities" });
     if (!initial.version) {
       await page.getByRole("heading", { name: "Tabela ainda indisponível" }).waitFor();
@@ -263,7 +264,7 @@ await withLocalBrowser(root, "references", async () => {
     );
     report.scenarios.push("native-pagination-pins-version", "native-publication-and-rollback");
     await page.reload();
-    await page.getByLabel("Empresa da consulta").selectOption(company.companyId);
+    await chooseCompany(page, "Empresa da consulta", company.companyId);
     await page.getByLabel("Tabela", { exact: true }).selectOption("ncm");
     await page.getByLabel("Data de referência").fill(query.date);
     await page.getByRole("button", { name: "Pesquisar", exact: true }).click();
@@ -308,7 +309,7 @@ await withLocalBrowser(root, "references", async () => {
     // Mobile before the search, so the capture does not catch the sidebar mid-transition.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
-    await page.getByLabel("Empresa da consulta").selectOption(company.companyId);
+    await chooseCompany(page, "Empresa da consulta", company.companyId);
     await page.getByLabel("Tabela", { exact: true }).selectOption("ccredpres");
     await page.getByLabel("Data de referência").fill(query.date);
     await page.getByRole("button", { name: "Pesquisar", exact: true }).click();

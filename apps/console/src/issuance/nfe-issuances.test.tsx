@@ -589,3 +589,45 @@ it("a emissão da homologação oferece o cancelamento e diz quem registrou", ()
     }).note,
   ).toContain("homologação da SEFAZ");
 });
+
+it("voltar do detalhe devolve a mesma página da lista e o foco à linha aberta", () => {
+  state.queries["nfeIssuanceConsole:list"] = { page: [issuance], nextCursor: "cursor-2" };
+  state.queries["nfeIssuanceConsole:detail"] = issuance;
+  // jsdom has no scroll: the position the list returns to is the browser's.
+  const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  const change = vi.fn();
+  const view = (search: NfeIssuanceSearch) => (
+    <NfeIssuanceWork
+      org={org}
+      company={company(true)}
+      scope={scope}
+      search={search}
+      change={change}
+    />
+  );
+  const { rerender } = render(view({ company: "company", state: "processing" }));
+  fireEvent.click(screen.getByRole("button", { name: "Próxima página" }));
+  expect(listArgs()).toMatchObject({ cursor: "cursor-2", state: "processing" });
+  fireEvent.click(screen.getByRole("button", { name: "NF-e série 1 nº 7" }));
+  expect(change).toHaveBeenLastCalledWith({
+    company: "company",
+    issuance: "nfe-1",
+    state: "processing",
+  });
+  rerender(view({ company: "company", state: "processing", issuance: "nfe-1" }));
+  expect(screen.getByRole("heading", { level: 1, name: "NF-e série 1 nº 7" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Voltar à lista de emissões NF-e" }));
+  expect(change).toHaveBeenLastCalledWith(
+    { company: "company", state: "processing" },
+    { resetScroll: false },
+  );
+  (document.activeElement as HTMLElement | null)?.blur();
+  rerender(view({ company: "company", state: "processing" }));
+  // The list kept its page: the same cursor, not the first page again.
+  expect(listArgs()).toMatchObject({ cursor: "cursor-2", state: "processing" });
+  expect(document.activeElement?.getAttribute("data-nfe-issuance-row")).toBe("nfe-1");
+  // Another filter is another list, from the first page.
+  rerender(view({ company: "company", state: "authorized" }));
+  expect(listArgs()).toMatchObject({ cursor: null, state: "authorized" });
+  scroll.mockRestore();
+});

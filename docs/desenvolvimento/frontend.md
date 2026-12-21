@@ -457,6 +457,19 @@ servidor e devolve `canRead`, `canWrite` e `canManage`, que orientam a tela;
 cada função confere o acesso de novo. `contextKey` entra nos argumentos sem ser
 lido, para que cada contexto abra uma assinatura nova.
 
+O campo da empresa é um `Combobox` (`ui/combobox.tsx`): sem texto, lista a
+página carregada de `companies.list`; com texto, mostra
+`companies.searchReachable`, por nome ou início do CNPJ, só entre as empresas
+que o membro alcança. Para gestor, a busca usa os índices da organização; para
+os demais papéis, a query lê até 200 concessões vivas e compara na memória,
+porque o índice de texto da organização devolveria empresas fora da concessão
+e cortaria a resposta antes de achar as dele. O CNPJ inteiro vai também ao
+índice, conferido por `findCompany`, e alcança a empresa além da 200ª
+concessão. `more` diz que a resposta parou no limite de 20 (o campo pede para
+refinar); `partial`, que a varredura não leu todas as concessões (o campo diz
+isso em vez de "nenhuma encontrada"). Uma resposta só é escolhida junto do
+texto que a pediu. `companies.search` continua só de gestor, para o convite.
+
 As mensagens dizem o que falta: nenhuma empresa liberada, empresa da URL sem
 acesso ou papel sem permissão, com o papel necessário. Registros criados pela
 API de um projeto mostram a origem (`recordOrigin`), e a tela não oferece as
