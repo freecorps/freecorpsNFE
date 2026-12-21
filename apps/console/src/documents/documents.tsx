@@ -548,8 +548,9 @@ function DocumentList({
       perPage: search.perPage,
     });
   }
-  // A choice in a list applies at once, with the rest of the form as it stands; the text and the
-  // dates wait for "Aplicar filtros", so a half-typed key or day is not searched.
+  // A choice in a list applies at once by submitting the whole form, so a key or dates already
+  // typed go along with it, as with "Aplicar filtros". Typing alone never filters: a half-typed key
+  // or day waits for the button or for the next choice.
   function applyChoice(event: ChangeEvent<HTMLSelectElement>) {
     event.currentTarget.form?.requestSubmit();
   }

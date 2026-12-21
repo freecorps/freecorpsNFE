@@ -5,9 +5,12 @@ export type ComboboxOption = { id: string; label: string; detail?: string };
 
 /**
  * Campo de texto com uma lista de opções que a pessoa filtra digitando (combobox WAI-ARIA, com
- * `aria-activedescendant`): setas percorrem, Enter escolhe, Esc fecha e devolve o texto da
- * escolha. Quem filtra é quem chama (`onQueryChange`), no servidor ou na memória; `status` diz o
- * que a lista mostra (carregando, vazia, cortada), numa região lida pelo leitor de tela.
+ * `aria-activedescendant`): setas, Home e End percorrem, Enter escolhe, Esc fecha e devolve o
+ * texto da escolha. Quem filtra é quem chama (`onQueryChange`), no servidor ou na memória.
+ * `busy` diz que as opções ainda são de outro texto: elas ficam à vista, mas não se escolhem.
+ * `status` aparece sob as opções; `announcement` (o mesmo aviso, ou a contagem) vai para uma
+ * região viva que fica sempre no DOM, fora da lista escondida: uma região criada junto com o
+ * texto não seria lida.
  */
 export function Combobox({
   id,
@@ -17,10 +20,13 @@ export function Combobox({
   query,
   onQueryChange,
   onSelect,
+  busy = false,
   status,
+  announcement,
   disabled,
   placeholder,
   maxLength,
+  listLabel,
   toggleLabel,
 }: {
   id: string;
@@ -31,10 +37,14 @@ export function Combobox({
   query: string;
   onQueryChange: (text: string) => void;
   onSelect: (id: string) => void;
+  busy?: boolean;
   status?: ReactNode;
+  announcement?: string;
   disabled?: boolean;
   placeholder?: string;
   maxLength?: number;
+  /** Nome da lista de opções, como "Empresas". */
+  listLabel: string;
   /** Nome do botão que abre a lista, como "Mostrar empresas". */
   toggleLabel: string;
 }) {
@@ -60,7 +70,9 @@ export function Combobox({
     setActive(-1);
     onQueryChange("");
   };
-  const choose = (option: ComboboxOption) => {
+  const choose = (option: ComboboxOption | undefined) => {
+    // Options of an earlier text are not what the field asks for now.
+    if (!option || busy) return;
     close();
     onSelect(option.id);
   };
@@ -85,6 +97,8 @@ export function Combobox({
         placeholder={placeholder}
         maxLength={maxLength}
         value={open ? query : selectedLabel}
+        // Coming in by Tab, the label of the choice is selected: typing replaces it.
+        onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => {
           onQueryChange(event.target.value);
           show(0);
@@ -96,6 +110,18 @@ export function Combobox({
           if (open) close();
         }}
         onKeyDown={(event) => {
+          // The first key typed on the closed field starts a search, never edits the label.
+          if (
+            !open &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.altKey &&
+            (event.key.length === 1 || event.key === "Backspace" || event.key === "Delete")
+          ) {
+            setOpen(true);
+            setActive(0);
+            return;
+          }
           if (event.key === "ArrowDown") {
             event.preventDefault();
             if (!open) show(Math.max(selectedIndex, 0));
@@ -104,10 +130,12 @@ export function Combobox({
             event.preventDefault();
             if (!open) show(Math.max(selectedIndex, 0));
             else setActive(Math.max(current - 1, 0));
+          } else if ((event.key === "Home" || event.key === "End") && open && options.length) {
+            event.preventDefault();
+            setActive(event.key === "Home" ? 0 : options.length - 1);
           } else if (event.key === "Enter" && open) {
             event.preventDefault();
-            const option = options[current];
-            if (option) choose(option);
+            choose(options[current]);
           } else if (event.key === "Escape" && open) {
             event.preventDefault();
             close();
@@ -132,8 +160,20 @@ export function Combobox({
       >
         <Icon name="chevronDown" />
       </button>
-      <div className="ui-combobox__popup" hidden={!open}>
-        <ul ref={list} id={listId} role="listbox" aria-label={toggleLabel}>
+      {/* A press anywhere on the list keeps the focus in the field, so it does not close first. */}
+      <div
+        className="ui-combobox__popup"
+        hidden={!open}
+        onMouseDown={(event) => event.preventDefault()}
+      >
+        <ul
+          ref={list}
+          id={listId}
+          role="listbox"
+          aria-label={listLabel}
+          aria-busy={busy || undefined}
+          className={busy ? "ui-combobox__list ui-combobox__list--busy" : "ui-combobox__list"}
+        >
           {options.map((option, index) => (
             <li
               key={option.id}
@@ -142,13 +182,12 @@ export function Combobox({
               data-value={option.id}
               role="option"
               aria-selected={option.id === selectedId}
+              aria-disabled={busy || undefined}
               className={
                 index === current
                   ? "ui-combobox__option ui-combobox__option--active"
                   : "ui-combobox__option"
               }
-              // A click chooses without taking the focus from the field first.
-              onMouseDown={(event) => event.preventDefault()}
               onClick={() => choose(option)}
             >
               <span className="ui-combobox__label">{option.label}</span>
@@ -161,10 +200,16 @@ export function Combobox({
             </li>
           ))}
         </ul>
-        <p className="ui-combobox__status" role="status">
-          {open ? status : null}
-        </p>
+        {status ? (
+          // Read out by the live region below, not twice.
+          <p className="ui-combobox__status" aria-hidden="true">
+            {status}
+          </p>
+        ) : null}
       </div>
+      <p className="ui-visually-hidden" role="status">
+        {open ? (announcement ?? "") : ""}
+      </p>
     </div>
   );
 }

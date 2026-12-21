@@ -69,6 +69,7 @@ export async function documentsJourney({
   assert.ok(!firstCompanies.page.some((row) => row.id === selected.companyId));
   // Console sem projeto: the deep link carries only the company.
   await page.goto(`${base}?company=${selected.companyId}`);
+  // The field waits for the company of the URL, outside the first page of the list.
   await page
     .getByLabel("Empresa dos documentos", { exact: true })
     .and(page.locator(`[data-value="${selected.companyId}"]`))
@@ -77,7 +78,6 @@ export async function documentsJourney({
     await page.getByLabel("Empresa dos documentos").inputValue(),
     /^Empresa paginada 21/,
   );
-  assert.equal(await chosenCompany(page, "Empresa dos documentos"), selected.companyId);
   assert.equal(await page.getByLabel("Projeto com acesso de leitura").count(), 0);
   await capture("documents-deep-link-outside-first-page");
   report.scenarios.push("documents-deep-linked-company-outside-first-page");

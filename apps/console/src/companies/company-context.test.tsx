@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { CompanyContext, rememberedCompany } from "./company-context";
@@ -20,7 +21,7 @@ const state = vi.hoisted(() => ({
   /** deployment.current; `undefined` while the server has not answered. */
   deployment: undefined as { environment: string } | undefined,
   /** companies.searchReachable by text; absent text is still on its way. */
-  search: {} as Record<string, { companies: Company[]; more: boolean }>,
+  search: {} as Record<string, { companies: Company[]; more: boolean; partial: boolean }>,
   searched: [] as unknown[],
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -140,14 +141,17 @@ it("sem a resposta do deployment, espera: nenhuma tela parte com o ambiente da d
 
 it("busca a empresa por nome ou CNPJ no servidor e escolhe pelo teclado", () => {
   const c = { id: "c", name: "Ótica Sul", cnpj: "55666777000100" };
-  state.search = { otica: { companies: [c], more: false }, nada: { companies: [], more: false } };
+  state.search = {
+    otica: { companies: [c], more: false, partial: false },
+    nada: { companies: [], more: false, partial: false },
+  };
   const onSelect = view(manager, "a");
   const field = screen.getByRole("combobox", { name: "Empresa" });
   // Fora da edição, o campo mostra a empresa em uso.
   expect((field as HTMLInputElement).value).toBe("Empresa A · 11.222.333/0001-81");
   expect(field.getAttribute("aria-expanded")).toBe("false");
   fireEvent.keyDown(field, { key: "ArrowDown" });
-  const list = screen.getByRole("listbox", { name: "Mostrar empresas" });
+  const list = screen.getByRole("listbox", { name: "Empresas" });
   expect(
     within(list)
       .getAllByRole("option")
@@ -176,7 +180,7 @@ it("busca a empresa por nome ou CNPJ no servidor e escolhe pelo teclado", () => 
 });
 
 it("avisa quando a busca cortou a resposta e quando a lista carregada não é a inteira", () => {
-  state.search = { filial: { companies: [a, b], more: true } };
+  state.search = { filial: { companies: [a, b], more: true, partial: false } };
   view(manager, "a");
   const field = screen.getByRole("combobox", { name: "Empresa" });
   fireEvent.change(field, { target: { value: "filial" } });
@@ -186,4 +190,63 @@ it("avisa quando a busca cortou a resposta e quando a lista carregada não é a 
   // Um clique escolhe a opção.
   fireEvent.click(screen.getByRole("option", { name: /Empresa B/ }));
   expect(screen.getByRole("combobox").getAttribute("aria-expanded")).toBe("false");
+});
+
+it("não escolhe a resposta de um texto anterior enquanto a do texto atual carrega", () => {
+  const c = { id: "c", name: "Ótica Sul", cnpj: "55666777000100" };
+  // "oticax" ainda não respondeu: o mock devolve undefined, como a assinatura pendente.
+  state.search = { otica: { companies: [c], more: false, partial: false } };
+  const onSelect = view(manager, "a");
+  const field = screen.getByRole("combobox", { name: "Empresa" });
+  fireEvent.change(field, { target: { value: "otica" } });
+  expect(screen.getByRole("status").textContent).toBe("1 empresa encontrada.");
+  fireEvent.change(field, { target: { value: "oticax" } });
+  const list = screen.getByRole("listbox", { name: "Empresas" });
+  // As opções antigas ficam à vista, marcadas como ocupadas, e não se escolhem.
+  expect(list.getAttribute("aria-busy")).toBe("true");
+  expect(within(list).getByRole("option").textContent).toContain("Ótica Sul");
+  expect(screen.getByRole("status").textContent).toBe("Buscando empresas…");
+  fireEvent.keyDown(field, { key: "Enter" });
+  fireEvent.click(within(list).getByRole("option"));
+  expect(onSelect).not.toHaveBeenCalled();
+  // A resposta do texto atual chega: agora a escolha vale.
+  state.search.oticax = { companies: [c], more: false, partial: false };
+  fireEvent.change(field, { target: { value: "oticax " } });
+  expect(list.getAttribute("aria-busy")).toBeNull();
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(onSelect).toHaveBeenLastCalledWith("c");
+});
+
+it("entrar pelo Tab e digitar começa uma busca, sem somar ao nome da empresa em uso", async () => {
+  const user = userEvent.setup();
+  view(manager, "a");
+  const field = screen.getByRole("combobox", { name: "Empresa" }) as HTMLInputElement;
+  // A região viva existe antes de a lista abrir, vazia.
+  expect(screen.getByRole("status").textContent).toBe("");
+  await user.tab();
+  expect(document.activeElement).toBe(field);
+  await user.keyboard("ot");
+  expect(field.value).toBe("ot");
+  expect(state.searched.at(-1)).toMatchObject({ text: "ot" });
+  // Home e End vão à primeira e à última opção; Esc devolve o nome da empresa em uso.
+  await act(async () => {
+    await user.keyboard("{Escape}{ArrowDown}{End}");
+  });
+  const options = screen.getAllByRole("option");
+  expect(field.getAttribute("aria-activedescendant")).toBe(options.at(-1)!.id);
+  await user.keyboard("{Home}");
+  expect(field.getAttribute("aria-activedescendant")).toBe(options[0]!.id);
+  await user.keyboard("{Escape}");
+  expect(field.value).toBe("Empresa A · 11.222.333/0001-81");
+});
+
+it("busca que não cobriu todas as concessões não diz que a empresa não existe", () => {
+  state.search = { farol: { companies: [], more: false, partial: true } };
+  view(role("viewer"), "a");
+  fireEvent.change(screen.getByRole("combobox", { name: "Empresa" }), {
+    target: { value: "farol" },
+  });
+  expect(screen.getByRole("status").textContent).toBe(
+    "Nenhuma empresa encontrada. A busca não cobriu todas as empresas liberadas para você: digite o CNPJ inteiro ou use “Carregar mais empresas”.",
+  );
 });

@@ -1264,17 +1264,26 @@ it("busca do seletor de empresa responde só as empresas que cada papel alcança
   expect(await search("otica", operator.client)).toEqual({
     companies: [{ id: ids.otica, name: "Ótica Sul", cnpj: "55666777000100" }],
     more: false,
+    partial: false,
   });
   expect(await names("55666", operator.client)).toEqual(["Ótica Sul"]);
   expect(await names("sul ot", operator.client)).toEqual(["Ótica Sul"]);
   expect(await names("tica", operator.client)).toEqual([]);
-  expect(await search("filial", operator.client)).toEqual({ companies: [], more: false });
+  expect(await search("filial", operator.client)).toEqual({
+    companies: [],
+    more: false,
+    partial: false,
+  });
   expect(await names("22333444", operator.client)).toEqual([]);
   expect(await names("Empresa", operator.client)).toEqual([]);
 
   // Leitura sem concessão não acha nada; desenvolvedor acha só a concedida.
   const viewer = await member(t, scope.organizationId, "viewer");
-  expect(await search("filial", viewer.client)).toEqual({ companies: [], more: false });
+  expect(await search("filial", viewer.client)).toEqual({
+    companies: [],
+    more: false,
+    partial: false,
+  });
   const developer = await member(t, scope.organizationId, "developer");
   await owner.client.mutation(api.companies.setGrant, {
     organizationId: scope.organizationId,
@@ -1286,23 +1295,28 @@ it("busca do seletor de empresa responde só as empresas que cada papel alcança
   });
   expect(await names("filial norte", developer.client)).toEqual(["Filial Norte 2"]);
 
-  // Mais concessões que a resposta: as primeiras 20 e o aviso de que há mais.
-  await t.run(async (ctx) => {
-    for (const companyId of ids.filiais.slice(1))
-      if (companyId !== ids.filiais[2])
-        await ctx.db.insert("companyGrants", {
-          organizationId: scope.organizationId,
-          companyId,
-          membershipId: developer.membershipId,
-          membershipEpoch: 0,
-          active: true,
-          version: 1,
-          updatedAt: 0,
-        });
-  });
+  // Exatamente 20 encontradas cabem na resposta; a 21ª a corta e avisa que há mais.
+  const grant = (companyId: Id<"companies">) =>
+    t.run((ctx) =>
+      ctx.db.insert("companyGrants", {
+        organizationId: scope.organizationId,
+        companyId,
+        membershipId: developer.membershipId,
+        membershipEpoch: 0,
+        active: true,
+        version: 1,
+        updatedAt: 0,
+      }),
+    );
+  for (const companyId of ids.filiais.slice(1, 21))
+    if (companyId !== ids.filiais[2]) await grant(companyId);
+  const twenty = await search("filial", developer.client);
+  expect(twenty.companies).toHaveLength(20);
+  expect(twenty).toMatchObject({ more: false, partial: false });
+  await grant(ids.filiais[21]!);
   const many = await search("filial", developer.client);
   expect(many.companies).toHaveLength(20);
-  expect(many.more).toBe(true);
+  expect(many).toMatchObject({ more: true, partial: false });
 
   // Login sem membership e membro de outra organização são recusados.
   const outsider = await signedIn(t);
@@ -1314,5 +1328,62 @@ it("busca do seletor de empresa responde só as empresas que cada papel alcança
   });
   await expect(search("filial", stranger.client)).rejects.toThrow();
   await expect(search("x".repeat(161))).rejects.toThrow("INVALID_SEARCH");
-  expect(await search("   ")).toEqual({ companies: [], more: false });
+  expect(await search("   ")).toEqual({ companies: [], more: false, partial: false });
+});
+
+it("busca de quem tem mais concessões que a varredura diz que não cobriu todas e acha o CNPJ inteiro", async () => {
+  const { t, owner, scope } = await fixture();
+  const viewer = await member(t, scope.organizationId, "viewer");
+  const { farol, fora } = await t.run(async (ctx) => {
+    const { _id, _creationTime, ...base } = (await ctx.db.get("companies", scope.companyId))!;
+    const grant = (companyId: Id<"companies">) =>
+      ctx.db.insert("companyGrants", {
+        organizationId: scope.organizationId,
+        companyId,
+        membershipId: viewer.membershipId,
+        membershipEpoch: 0,
+        active: true,
+        version: 1,
+        updatedAt: 0,
+      });
+    // 200 concessões lidas pela varredura; a 201ª, de "Farol Azul", fica além dela.
+    for (let i = 0; i < 200; i += 1)
+      await grant(
+        await ctx.db.insert("companies", {
+          ...base,
+          name: `Loja ${i}`,
+          cnpj: `3300000000${String(i).padStart(4, "0")}`,
+        }),
+      );
+    const farol = await ctx.db.insert("companies", {
+      ...base,
+      name: "Farol Azul",
+      cnpj: "44555666000177",
+    });
+    await grant(farol);
+    // Da organização, mas sem concessão para a pessoa.
+    const fora = await ctx.db.insert("companies", {
+      ...base,
+      name: "Farol Sem Acesso",
+      cnpj: "44555666000258",
+    });
+    return { farol, fora };
+  });
+  const search = (text: string, client = viewer.client) =>
+    client.query(api.companies.searchReachable, {
+      organizationId: scope.organizationId,
+      contextKey,
+      text,
+    });
+  // Pelo nome, a varredura não chega à 201ª: a resposta diz que não cobriu todas.
+  expect(await search("farol")).toEqual({ companies: [], more: false, partial: true });
+  // O CNPJ inteiro vai ao índice e à conferência de acesso, além da varredura.
+  expect(await search("44.555.666/0001-77")).toEqual({
+    companies: [{ id: farol, name: "Farol Azul", cnpj: "44555666000177" }],
+    more: false,
+    partial: false,
+  });
+  // O CNPJ inteiro de uma empresa sem concessão não aparece.
+  expect(await search("44555666000258")).toEqual({ companies: [], more: false, partial: false });
+  expect((await search("44555666000258", owner.client)).companies.map((c) => c.id)).toEqual([fora]);
 });

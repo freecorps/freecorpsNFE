@@ -91,18 +91,24 @@ export const search = query({
 /**
  * The company picker of the fiscal screens: by name or by the start of the CNPJ, only among the
  * companies the member reaches (`searchReachableCompanies`), for every role. `more` when the
- * answer may leave out a match: the screen asks to refine the search.
+ * answer stopped at its limit (the screen asks to refine); `partial` when the member's grants
+ * were not all read (the screen says so and points to the full list).
  */
 export const searchReachable = query({
   args: { organizationId: v.id("organizations"), contextKey: v.string(), text: v.string() },
   returns: v.object({
     companies: v.array(companySummary.pick("id", "cnpj", "name")),
     more: v.boolean(),
+    partial: v.boolean(),
   }),
   handler: async (ctx, { organizationId, text }) => {
     const { membership } = await requireMembership(ctx, organizationId, { archived: "allowed" });
-    const { companies, more } = await searchReachableCompanies(ctx, membership, text);
-    return { companies: companies.map(({ _id, cnpj, name }) => ({ id: _id, cnpj, name })), more };
+    const { companies, more, partial } = await searchReachableCompanies(ctx, membership, text);
+    return {
+      companies: companies.map(({ _id, cnpj, name }) => ({ id: _id, cnpj, name })),
+      more,
+      partial,
+    };
   },
 });
 export const get = query({

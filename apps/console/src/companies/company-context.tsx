@@ -9,8 +9,8 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { useDeployment, type ProductEnvironment } from "../lib/deployment";
-import { projectName, useSettled } from "../lib/product-components";
-import { formatCnpj } from "../lib/format";
+import { projectName } from "../lib/product-components";
+import { formatCnpj, plural } from "../lib/format";
 import { Button, buttonClass } from "../ui/button";
 import { Combobox } from "../ui/combobox";
 import { FormField } from "../ui/form";
@@ -347,30 +347,45 @@ function CompanySearch({
   onSelect: (companyId: Id<"companies">) => void;
 }) {
   const [text, setText] = useState("");
-  const typed = useDeferredValue(text.trim());
+  const wanted = text.trim();
+  const typed = useDeferredValue(wanted);
   const found = useQuery(
     api.companies.searchReachable,
     typed ? { organizationId: org.id, contextKey, text: typed } : "skip",
   );
-  // The last answer stays while the next one loads, so the list does not blink at each key.
-  const settled = useSettled(found, org.id);
-  const searching = !!typed && found === undefined;
-  const listed = typed
-    ? (settled?.companies ?? [])
+  // Each answer is kept with the text that asked for it. The last one stays on screen while the
+  // next loads, so the list does not blink at each key, but it is only chosen when its text is
+  // the one in the field (`busy` otherwise).
+  const [last, setLast] = useState<{ org: string; text: string; answer: typeof found } | null>(
+    null,
+  );
+  if (found !== undefined && (last?.org !== org.id || last.text !== typed || last.answer !== found))
+    setLast({ org: org.id, text: typed, answer: found });
+  const answer = last?.org === org.id ? last : null;
+  const fresh = !!wanted && answer?.text === wanted ? answer.answer : undefined;
+  const busy = !!wanted && !fresh;
+  const listed = wanted
+    ? (answer?.answer?.companies ?? [])
     : current && !companies.some((row) => row.id === current.id)
       ? [current, ...companies]
       : companies;
-  const status = typed
-    ? searching && !settled
-      ? "Buscando empresas…"
-      : !listed.length
-        ? "Nenhuma empresa encontrada com esse nome ou CNPJ."
-        : settled?.more
-          ? `Mostrando as ${listed.length} primeiras. Refine a busca para achar outra.`
-          : null
-    : listComplete
+  const count = `${listed.length} ${plural(listed.length, "empresa encontrada", "empresas encontradas")}.`;
+  const partial =
+    "A busca não cobriu todas as empresas liberadas para você: digite o CNPJ inteiro ou use “Carregar mais empresas”.";
+  const status = !wanted
+    ? listComplete
       ? null
-      : "Digite o nome ou o início do CNPJ para buscar entre todas as empresas.";
+      : "Digite o nome ou o início do CNPJ para buscar entre todas as empresas."
+    : !fresh
+      ? "Buscando empresas…"
+      : fresh.partial
+        ? `${listed.length ? count : "Nenhuma empresa encontrada."} ${partial}`
+        : !listed.length
+          ? "Nenhuma empresa encontrada com esse nome ou CNPJ."
+          : fresh.more
+            ? `Mostrando ${plural(listed.length, "a primeira", `as ${listed.length} primeiras`)}. Refine a busca para achar outra.`
+            : null;
+  const announcement = status ?? (wanted ? count : undefined);
   return (
     <Combobox
       id={id}
@@ -384,10 +399,13 @@ function CompanySearch({
       query={text}
       onQueryChange={setText}
       onSelect={(companyId) => onSelect(companyId as Id<"companies">)}
+      busy={busy}
       status={status}
+      announcement={announcement}
       disabled={disabled}
       placeholder="Buscar por nome ou CNPJ"
       maxLength={companySearchMaxLength}
+      listLabel="Empresas"
       toggleLabel="Mostrar empresas"
     />
   );

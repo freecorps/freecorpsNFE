@@ -183,13 +183,25 @@ function cnpjPrefix(text: string) {
 }
 const folded = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pt-BR");
-type FoundCompanies = { companies: Doc<"companies">[]; more: boolean };
+type FoundCompanies = {
+  companies: Doc<"companies">[];
+  /** The matches passed `companySearchLimit`: the answer stops there; refining finds the rest. */
+  more: boolean;
+  /** Only for a member with grants: more than `companySearchScan`, and the rest went unread. */
+  partial: boolean;
+};
 /**
  * Companies by name or by the start of the CNPJ among those the member reaches, cut at
- * `companySearchLimit`; `more` when the answer may leave out a match. A manager reaches every
- * company: the CNPJ index and the name's search index read the organization. The other roles
- * reach only their live grants: up to `companySearchScan` of them are read and matched here, so
- * a company of the organization outside the grants never enters the answer.
+ * `companySearchLimit`. A manager reaches every company: the CNPJ index and the name's search
+ * index read the organization. The other roles reach only their live grants: up to
+ * `companySearchScan` of them are read and matched here, so a company of the organization outside
+ * the grants never enters the answer. A whole CNPJ is also looked up by the index and checked by
+ * `findCompany`, so it finds the company past the scan too.
+ *
+ * The name matches differ a little by role, on purpose: the search index of a manager matches
+ * terms by its own tokenizer (the last one as a prefix, the others fuzzy), and the grants of the
+ * other roles match each term as the start of a word of the name, without accents. Both find a
+ * company by the start of each word of its name, which is what the picker asks.
  */
 export async function searchReachableCompanies(
   ctx: QueryCtx,
@@ -198,8 +210,9 @@ export async function searchReachableCompanies(
 ): Promise<FoundCompanies> {
   if (text.length > companySearchMaxLength) deny("INVALID_SEARCH");
   const terms = searchTerms(text);
-  if (!terms.length) return { companies: [], more: false };
+  if (!terms.length) return { companies: [], more: false, partial: false };
   const cnpj = cnpjPrefix(text);
+  const organizationId = membership.organizationId;
   if (!companyCapabilities(membership.role).manage) {
     const reached = await reachableCompanies(ctx, membership, companySearchScan);
     // Each term starts a word of the name, as the search index matches a term by its prefix.
@@ -209,15 +222,26 @@ export async function searchReachableCompanies(
       const words = searchTerms(folded(company.name));
       return typed.every((term) => words.some((word) => word.startsWith(term)));
     });
+    // A whole CNPJ is one company: by the index, whatever the number of grants.
+    const exact =
+      cnpj?.length === 14
+        ? await companyByCnpj(ctx, organizationId, cnpj).then((company) =>
+            company ? findCompany(ctx, membership, company._id) : null,
+          )
+        : null;
+    if (exact && !found.some((company) => company._id === exact.company._id))
+      found.unshift(exact.company);
     // The CNPJ matches first, as for a manager.
     const byCnpj = found.filter((company) => cnpj !== null && company.cnpj.startsWith(cnpj));
     const ordered = [...byCnpj, ...found.filter((company) => !byCnpj.includes(company))];
     return {
       companies: ordered.slice(0, companySearchLimit),
-      more: reached.truncated || ordered.length > companySearchLimit,
+      more: ordered.length > companySearchLimit,
+      // A whole CNPJ found by the index needs no scan; one not found was looked up whole too.
+      partial: reached.truncated && cnpj?.length !== 14,
     };
   }
-  const organizationId = membership.organizationId;
+  // One more than the answer, to tell a full answer from a cut one.
   const byCnpj = cnpj
     ? await ctx.db
         .query("companies")
@@ -225,23 +249,20 @@ export async function searchReachableCompanies(
           // "~" sorts after every digit and capital letter: the range is the prefix.
           q.eq("organizationId", organizationId).gte("cnpj", cnpj).lt("cnpj", `${cnpj}~`),
         )
-        .take(companySearchLimit)
+        .take(companySearchLimit + 1)
     : [];
   const byName = await ctx.db
     .query("companies")
     .withSearchIndex("search_name", (q) =>
       q.search("name", terms.join(" ")).eq("organizationId", organizationId),
     )
-    .take(companySearchLimit);
+    .take(companySearchLimit + 1);
   const seen = new Set(byCnpj.map((company) => company._id));
   const all = [...byCnpj, ...byName.filter((company) => !seen.has(company._id))];
   return {
     companies: all.slice(0, companySearchLimit),
-    // A full read of either index may stop before the rest of the matches.
-    more:
-      byCnpj.length >= companySearchLimit ||
-      byName.length >= companySearchLimit ||
-      all.length > companySearchLimit,
+    more: all.length > companySearchLimit,
+    partial: false,
   };
 }
 export async function requireCompany(

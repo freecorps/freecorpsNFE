@@ -983,10 +983,17 @@
   .ui-combobox__popup[hidden] {
     display: none;
   }
-  .ui-combobox__popup > ul {
+  .ui-combobox__list {
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+  /* Options of an earlier text, while the answer to the current one loads: seen, not chosen. */
+  .ui-combobox__list--busy {
+    opacity: 0.55;
+  }
+  .ui-combobox__list--busy .ui-combobox__option {
+    cursor: progress;
   }
   .ui-combobox__option {
     display: flex;
