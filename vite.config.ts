@@ -654,6 +654,11 @@ export default defineConfig({
         files: ["apps/console/src/**/*.{ts,tsx}"],
         rules: { "freecorps/no-unreasoned-state-sync": "error" },
       },
+      // O que roda no workerd: o Worker do console e o SDK, que roda no Workers sem adaptador.
+      {
+        files: ["apps/console/*.{ts,mts,js,mjs}", "packages/sdk/src/**/*.ts"],
+        rules: { "freecorps/no-fetch-redirect-error": "error" },
+      },
       // O render dos testes de navegador desmonta por `await using` (apps/console/test/render.tsx).
       {
         files: ["**/*.browser.test.{ts,tsx}"],
