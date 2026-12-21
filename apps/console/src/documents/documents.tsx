@@ -493,7 +493,8 @@ function DocumentList({
   // The new page starts at its first row, not where the last one was scrolled.
   const toTop = () => tableTop.current?.scrollIntoView?.({ block: "start" });
   // "Continuar a busca" leaves with the page it was on: when the next one arrives, the focus goes
-  // to its own "Continuar a busca", or to the first document found.
+  // to its own "Continuar a busca", to the first document found or, at the end with none, to the
+  // empty state's "Limpar filtros".
   const listed = useRef<HTMLDivElement>(null);
   const continued = useRef(false);
   useEffect(() => {
@@ -501,7 +502,9 @@ function DocumentList({
     continued.current = false;
     if (!focusLost()) return;
     listed.current
-      ?.querySelector<HTMLElement>("[data-continue-search], [data-document-row]")
+      ?.querySelector<HTMLElement>(
+        "[data-continue-search], [data-document-row], [data-empty-clear]",
+      )
       ?.focus({ preventScroll: true });
   }, [result]);
   const perPageChoice = (
@@ -695,7 +698,11 @@ function DocumentList({
               actions={
                 hasFilters || (importable && org.role !== "developer") ? (
                   <>
-                    {hasFilters && <Button onClick={clearFilters}>Limpar filtros</Button>}
+                    {hasFilters && (
+                      <Button data-empty-clear onClick={clearFilters}>
+                        Limpar filtros
+                      </Button>
+                    )}
                     {importable && org.role !== "developer" && (
                       <Link
                         className={buttonClass({ variant: hasFilters ? "ghost" : "primary" })}

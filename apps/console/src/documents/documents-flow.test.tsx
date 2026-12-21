@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { Documents } from "./documents";
@@ -389,9 +389,28 @@ describe("uma página vazia do filtro de resumos que ainda tem próxima", () => 
     state.search = summaries;
     state.queries["documents:list"] = { page: [], nextCursor: "mais-antigos", position: null };
     render(<Documents org={org} contextKey="test" />);
-    const clear = screen.getAllByRole("button", { name: "Limpar filtros" });
-    fireEvent.click(clear.at(-1)!);
+    const empty = screen.getByRole("heading", {
+      name: "Nenhum documento na página 1",
+    }).parentElement!;
+    fireEvent.click(within(empty).getByRole("button", { name: "Limpar filtros" }));
     expect(state.navigate).toHaveBeenCalled();
+  });
+  it("ao continuar até o fim sem resultado, o foco vai para o limpar filtros do vazio", () => {
+    state.search = summaries;
+    state.queries["documents:list"] = { page: [], nextCursor: "ultima", position: null };
+    const view = render(<Documents org={org} contextKey="test" />);
+    const more = screen.getByRole("button", { name: "Continuar a busca" });
+    more.focus();
+    state.queries["documents:list"] = undefined;
+    fireEvent.click(more);
+    state.queries["documents:list"] = { page: [], nextCursor: null, position: null };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    const empty = screen.getByRole("heading", {
+      name: "Nenhum documento encontrado",
+    }).parentElement!;
+    expect(document.activeElement).toBe(
+      within(empty).getByRole("button", { name: "Limpar filtros" }),
+    );
   });
   it("no fim dos resumos, a página vazia diz que nada foi encontrado", () => {
     state.search = summaries;
