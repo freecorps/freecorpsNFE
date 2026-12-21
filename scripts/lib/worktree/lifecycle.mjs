@@ -3,7 +3,16 @@
  * worktrees nascem. São os comandos que rodam de qualquer checkout.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { worktreeConvexPorts } from "../worktree-local.ts";
@@ -27,6 +36,7 @@ import {
   bunExecutable,
   currentRoot,
   displayPath,
+  isWindows,
   normalizePath,
   slugifyWorktreeName,
   worktreePaths,
@@ -309,18 +319,51 @@ export function config(options = {}) {
  * diretório, desregistrar o worktree e ainda assim sair com erro ao apagar a
  * raiz. Deixar a exceção subir aí abandonaria a reserva de porta de um worktree
  * que o git já não conhece — órfã no registro para sempre. Se o worktree sumiu
- * do registro, o trabalho continua; só a pasta vazia é reportada.
+ * do registro, o trabalho continua. No Windows podem sobrar dependências
+ * inteiras, inclusive junções do Bun.
  */
 function detachWorktree(entry, cwd) {
+  const before = isWindows ? directoryIdentity(entry.path) : null;
   try {
-    git(["worktree", "remove", "--force", entry.path], { cwd });
-    return { leftover: false };
+    git(
+      [
+        ...(isWindows ? ["-c", "core.longpaths=true"] : []),
+        "worktree",
+        "remove",
+        "--force",
+        entry.path,
+      ],
+      { cwd },
+    );
+    if (!existsSync(entry.path)) return { leftover: false };
   } catch (error) {
     const stillRegistered = listGitWorktrees(cwd).some(
       (other) => normalizePath(other.path) === normalizePath(entry.path),
     );
     if (stillRegistered) throw error;
-    return { leftover: true };
+  }
+  return { leftover: !removeDetachedDirectory(entry.path, before) };
+}
+
+export function directoryIdentity(root) {
+  const info = lstatSync(root, { bigint: true });
+  if (
+    !info.isDirectory() ||
+    !info.ino ||
+    normalizePath(realpathSync.native(root)) !== normalizePath(root)
+  )
+    return null;
+  return `${info.dev}:${info.ino}`;
+}
+
+export function removeDetachedDirectory(root, before) {
+  try {
+    if (!before || directoryIdentity(root) !== before) return false;
+    if (lstatSync(join(root, ".git"), { throwIfNoEntry: false })) return false;
+    rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+    return !existsSync(root);
+  } catch (error) {
+    return error.code === "ENOENT" && !existsSync(root);
   }
 }
 
@@ -343,7 +386,22 @@ export async function remove(nameOrPath, options = {}) {
   const paths = worktreePaths(entry.path);
   assertPrivateDirectories(paths);
   return withOperation(paths, "remove", async () => {
-    const dirty = tryGit(["status", "--porcelain"], { cwd: entry.path });
+    function checkSettled() {
+      if (!options.settled) return;
+      const latest = resolveTarget(entry.path);
+      if (
+        !settledCandidate(latest) ||
+        latest.head !== options.settled.head ||
+        latest.branch !== options.settled.branch ||
+        devIsRunning(paths)
+      )
+        fail("O worktree mudou ou voltou a ser usado.");
+    }
+    checkSettled();
+    const dirty = tryGit(
+      ["status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"],
+      { cwd: entry.path },
+    );
     if (!dirty.ok) fail("Não consegui verificar alterações; remoção recusada.");
     if (dirty.stdout && !options.force) {
       fail(
@@ -355,12 +413,16 @@ export async function remove(nameOrPath, options = {}) {
     // que senão travariam a remoção do diretório no Windows.
     await cleanup({ root: entry.path, quiet: true });
 
+    if (options.settled) {
+      checkSettled();
+      if (worktreeIsDirty(entry.path)) fail("O worktree mudou durante a limpeza.");
+    }
     const { leftover } = detachWorktree(entry, currentRoot);
     releasePort(entry.path, currentRoot);
     console.log(`Removi o worktree ${displayPath(entry.path)}.`);
     if (leftover) {
       console.warn(
-        `A pasta ${displayPath(entry.path)} ficou para trás: o git já a desregistrou, mas algo segura um handle dentro dela — quase sempre um shell aberto ali. Feche e apague a pasta.`,
+        `O Git desregistrou ${displayPath(entry.path)}, mas a pasta ficou no disco. Confira os arquivos e processos antes de removê-la.`,
       );
     }
 
@@ -399,8 +461,32 @@ function branchIsMerged(branch, base, cwd) {
   }).ok;
 }
 
+export function settledCandidate(entry, root = currentRoot) {
+  if (
+    entry.locked ||
+    entry.detached ||
+    !entry.head ||
+    !entry.branch ||
+    normalizePath(entry.path) === normalizePath(root) ||
+    normalizePath(dirname(entry.path)) !== normalizePath(dirname(root))
+  )
+    return false;
+  try {
+    const marker = join(entry.path, ".convex", "worktree-settled.json");
+    if (!existsSync(marker) || !lstatSync(marker).isFile() || !directoryIdentity(entry.path))
+      return false;
+    const saved = JSON.parse(readFileSync(marker, "utf8"));
+    return saved.branch === entry.branch && saved.head === entry.head;
+  } catch {
+    return false;
+  }
+}
+
 function worktreeIsDirty(root) {
-  const status = tryGit(["status", "--porcelain"], { cwd: root });
+  const status = tryGit(
+    ["status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"],
+    { cwd: root },
+  );
   // Worktree que o git nem consegue ler não é candidato seguro a remoção
   // automática: conta como sujo, e quem decide é o operador.
   return !status.ok || status.stdout !== "";
@@ -498,8 +584,13 @@ function remoteState(options) {
  * nele por uma rede que caiu.
  */
 export async function prune(options = {}) {
+  const entries = listGitWorktrees(currentRoot);
+  const candidates = options.settledOnly
+    ? entries.slice(1).filter((entry) => settledCandidate(entry))
+    : entries;
+  if (options.settledOnly && !candidates.length) return { failed: [], kept: [], pruned: [] };
   const dryRun = options.dryRun === true;
-  const deleteBranch = options.keepBranch !== true;
+  const deleteBranch = !options.settledOnly && options.keepBranch !== true;
   const mainRoot = mainWorktreePath(currentRoot);
 
   const { base, baseBranch, tracking } = remoteState(options);
@@ -511,7 +602,7 @@ export async function prune(options = {}) {
   const pruned = [];
   const failed = [];
 
-  for (const entry of listGitWorktrees(currentRoot)) {
+  for (const entry of candidates) {
     // O checkout principal não é candidato nem informação útil aqui: listá-lo a
     // cada rodada seria só ruído.
     if (normalizePath(entry.path) === normalizePath(mainRoot)) continue;
@@ -543,13 +634,14 @@ export async function prune(options = {}) {
           : null,
         upstream: track?.upstream ?? null,
         gone: track?.gone ?? false,
-        fresh: structural ? false : worktreeIsFresh(entry.path, entry.branch),
+        fresh:
+          structural || options.settledOnly ? false : worktreeIsFresh(entry.path, entry.branch),
       },
       { base },
     );
 
     const name = basename(entry.path);
-    if (!verdict.prune) {
+    if (!verdict.prune || (options.settledOnly && !verdict.canDeleteBranch)) {
       kept.push(`${name} — ${verdict.reason}`);
       continue;
     }
@@ -575,7 +667,10 @@ export async function prune(options = {}) {
     try {
       // Sem `force`: a trava de alteração não commitada do `remove` é a última
       // rede, e em lote ela nunca deve ser desarmada.
-      await remove(entry.path, { deleteBranch: removeBranch });
+      await remove(entry.path, {
+        deleteBranch: removeBranch,
+        settled: options.settledOnly ? entry : null,
+      });
       pruned.push(name);
     } catch (error) {
       failed.push(name);
@@ -608,7 +703,7 @@ export async function prune(options = {}) {
     console.log(
       `${failed.length === 1 ? "1 falhou" : `${failed.length} falharam`}: ${failed.join(", ")}.`,
     );
-    process.exitCode = 1;
+    if (!options.settledOnly) process.exitCode = 1;
   }
   return { failed, kept, pruned };
 }

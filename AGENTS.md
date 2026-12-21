@@ -174,8 +174,8 @@ existem"). Regras para agentes:
   `origin/main`. `node_modules` nunca é compartilhado por junction ou symlink.
   Depois do merge, `bun run worktree:finish --no-sweep` no T3.
 - **Dependências.** O T3 roda `bun run worktree install` ao criar o worktree
-  (prova: `scripts/repo/commands.test.ts` › "T3 só instala ao criar o worktree
-  e encerra a thread sem concluir nem excluir worktrees"). Enquanto ela ou um
+  e marca o checkout para limpeza ao encerrar a thread
+  (prova: `scripts/repo/commands.test.ts` › "T3 chama install ao criar o worktree e settle ao encerrar a thread"). Enquanto a instalação ou um
   setup instalam, o `preinstall` recusa `bun install` e `vp install` manuais
   (prova: `scripts/worktree/worktree-readiness.test.ts` › "preinstall recusa
   instalação de fora durante install ou setup e deixa passar a marcada");

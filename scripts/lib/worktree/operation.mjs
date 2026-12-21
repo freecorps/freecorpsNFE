@@ -167,6 +167,10 @@ export async function withOperation(paths, command, action) {
   owned.set(normalizePath(paths.root), record.runId);
   let canRelease = command !== "setup";
   try {
+    if (["install", "setup", "dev", "sync"].includes(command)) {
+      const marker = join(paths.convexDir, "worktree-settled.json");
+      if (existsSync(marker)) unlinkSync(marker);
+    }
     if (command === "setup") writeSetupResult(paths, record);
     const result = await action();
     if (command === "setup")

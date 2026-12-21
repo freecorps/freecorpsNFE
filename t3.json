@@ -15,7 +15,7 @@
     },
     { "name": "Dev", "command": "bun run dev", "icon": "play", "stopOnSettle": true },
     {
-      "name": "Liberar portas",
+      "name": "Encerrar e marcar para limpeza",
       "command": "bun run worktree settle",
       "icon": "configure",
       "runOnSettle": true
