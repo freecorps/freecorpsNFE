@@ -67,3 +67,34 @@ describe("author of an event only the NF-e issuer registers", () => {
     );
   });
 });
+
+// #958: NT 2026.011 lets the recipient (tpAutor 2) register 112110; the key does not carry it.
+describe("112110 registered by the recipient", () => {
+  it("accepts it into the history without changing the situation", () => {
+    const result = event("event-112110-recipient");
+    expect(result.checks.xsd.code).toBe("XSD_VALID");
+    expect(result.checks.identity.code).toBe("NFE_IDENTITY_VALID");
+    expect(result.normalized?.document).toMatchObject({
+      type: "112110",
+      author: { document: "00000000000191" },
+    });
+    const situation = deriveFiscalSituation([event("invoice-authorized"), result]);
+    expect(situation).toMatchObject({ reportedStatus: "authorized", conflicts: [] });
+    // The same as the issuer's 112110: kept, without a status of its own.
+    expect(situation.excluded).toEqual([
+      { id: result.metadata!.originalSha256, reason: "EVENT_DOES_NOT_CHANGE_FISCAL_STATUS" },
+    ]);
+  });
+
+  it("keeps the issuer rule for tpAutor 1 and for the other RTC events", () => {
+    expect(event("event-112110-other-author").checks.identity).toEqual(notIssuer);
+    const other = event("event-112120-recipient");
+    expect(other.checks.xsd.code).toBe("XSD_INVALID");
+    expect(other.checks.identity).toEqual(notIssuer);
+  });
+
+  it("accepts the summary of a 112110 by another CNPJ, which does not say tpAutor", () => {
+    const summary = event("event-summary-112110-other-author");
+    expect(summary.checks.identity.code).toBe("NFE_IDENTITY_VALID");
+  });
+});

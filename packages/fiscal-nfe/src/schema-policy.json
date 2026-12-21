@@ -1,5 +1,5 @@
 {
-  "catalogSha256": "4dc3f5885f305cbf40102f44b62c8caafea9decdde9298b094e4b0acf582fa25",
+  "catalogSha256": "61a52aaf52e0627f82824f5d898e40d56ce89ce3bedd9f2d512e436ed45c5013",
   "decimalFields": {
     "imposto.COFINS.COFINSAliq.pCOFINS": {
       "scale": 4,

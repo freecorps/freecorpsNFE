@@ -5,7 +5,7 @@ import {
   validCpf,
   type CheckResult,
 } from "@freecorps/fiscal-core";
-import { child, required, text } from "./xml.js";
+import { child, required, text, value } from "./xml.js";
 import type { ParsedNfe, Party } from "./types.js";
 
 export { accessKeyDigit };
@@ -25,6 +25,13 @@ const ISSUER_EVENTS = new Set([
   "112150",
   "110300",
 ]);
+/**
+ * Issuer events the recipient may register too: 112110 by the recipient (`tpAutor` 2) of NT
+ * 2026.011, rules 2P21-30 and 2P21-40 (#958). The key does not carry the recipient, so its author
+ * is not compared; the SEFAZ checks it against the NF-e when it registers the event. A summary
+ * (`resEvento`) does not carry `tpAutor`, so its author is not compared either.
+ */
+const RECIPIENT_MAY_AUTHOR = new Set(["112110"]);
 /** A registered or unreceipted event; a rejection receipt is the fisco refusing it, kept as is. */
 function authorMustBeIssuer(type: string, status: string | null): boolean {
   return ISSUER_EVENTS.has(type) && (status === null || ["135", "136", "155"].includes(status));
@@ -87,12 +94,16 @@ export function validateIdentity(root: Element, parsed: ParsedNfe): CheckResult 
       }
     } else if (doc.kind === "event") {
       if (!validParty(doc.author)) return invalid("NFE_PARTICIPANT_INVALID");
+      const event = child(root, "evento", true) ?? root;
+      const byRecipient =
+        RECIPIENT_MAY_AUTHOR.has(doc.type) &&
+        value(required(required(event, "infEvento"), "detEvento"), "tpAutor", true) === "2";
       if (
+        !byRecipient &&
         authorMustBeIssuer(doc.type, doc.receipt?.status ?? null) &&
         doc.author.document.padStart(14, "0") !== key.slice(6, 20)
       )
         return invalid("NFE_EVENT_AUTHOR_NOT_ISSUER");
-      const event = child(root, "evento", true) ?? root;
       if (
         required(event, "infEvento").getAttribute("Id") !==
         "ID" + doc.type + key + doc.sequence.padStart(2, "0")
@@ -121,6 +132,7 @@ export function validateIdentity(root: Element, parsed: ParsedNfe): CheckResult 
       // A summary is the distribution's copy of a registered event.
       if (
         authorMustBeIssuer(doc.type, null) &&
+        !RECIPIENT_MAY_AUTHOR.has(doc.type) &&
         doc.author.document.padStart(14, "0") !== key.slice(6, 20)
       )
         return invalid("NFE_EVENT_AUTHOR_NOT_ISSUER");

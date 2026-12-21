@@ -23,16 +23,16 @@ pacotes fixados continuam com o SHA-256 do manifesto.
 
 ### Pacotes fixados
 
-| Pacote local               | Pacote do portal                                                          | Usado para                                           |
-| -------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `nfe-4.00-010i`            | PL 010i v1.02, pasta `NFe/`, NT 2025.002 v1.60 e NT 2026.011 (07/12/2026) | `NFe` e `nfeProc` 4.00                               |
-| `nfe-4.00-010g`            | PL 010g v1.03, dois XSDs da pasta `Evento/` (26/10/2026)                  | Detalhe do evento 110300                             |
-| `events-1.00-alphanumeric` | PL 010d_v1.03, pasta `Evento/`, CNPJ alfanumérico (10/07/2026)            | Envelope `evento`/`procEventoNFe` 1.00               |
-| `rtc-events-1.40`          | Eventos da NT 2025.002 v1.40, RTC (27/07/2026)                            | Detalhe dos eventos 112110 a 112150                  |
-| `cancellation-1.01`        | Evento Cancelamento (21/12/2018)                                          | Detalhe do 110111                                    |
-| `correction-1.01`          | Evento CC-e v1.01 (30/05/2014)                                            | Detalhe do 110110                                    |
-| `manifestation-1.01`       | Evento Manifestação do Destinatário v1.01 (30/05/2014)                    | Detalhe de 210200, 210210, 210220 e 210240           |
-| `distribution-1.04`        | Distribuição de DF-e v1.04 (03/07/2026)                                   | `distDFeInt`, `retDistDFeInt`, `resNFe`, `resEvento` |
+| Pacote local               | Pacote do portal                                                                                   | Usado para                                           |
+| -------------------------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `nfe-4.00-010i`            | PL 010i v1.02, pasta `NFe/` e dois XSDs de `Evento/`, NT 2025.002 v1.60 e NT 2026.011 (07/12/2026) | `NFe` e `nfeProc` 4.00; detalhe do evento 112110     |
+| `nfe-4.00-010g`            | PL 010g v1.03, dois XSDs da pasta `Evento/` (26/10/2026)                                           | Detalhe do evento 110300                             |
+| `events-1.00-alphanumeric` | PL 010d_v1.03, pasta `Evento/`, CNPJ alfanumérico (10/07/2026)                                     | Envelope `evento`/`procEventoNFe` 1.00               |
+| `rtc-events-1.40`          | Eventos da NT 2025.002 v1.40, RTC (27/07/2026)                                                     | Detalhe dos eventos 112120 a 112150                  |
+| `cancellation-1.01`        | Evento Cancelamento (21/12/2018)                                                                   | Detalhe do 110111                                    |
+| `correction-1.01`          | Evento CC-e v1.01 (30/05/2014)                                                                     | Detalhe do 110110                                    |
+| `manifestation-1.01`       | Evento Manifestação do Destinatário v1.01 (30/05/2014)                                             | Detalhe de 210200, 210210, 210220 e 210240           |
+| `distribution-1.04`        | Distribuição de DF-e v1.04 (03/07/2026)                                                            | `distDFeInt`, `retDistDFeInt`, `resNFe`, `resEvento` |
 
 O envelope de eventos vinha do PL 010d_v1.01 (08/06/2026). No 010d_v1.03, os
 arquivos da pasta `Evento/` têm os mesmos bytes, exceto `tiposBasico_v1.03.xsd`,
@@ -54,8 +54,13 @@ então os eventos já aceitos continuam validados como antes. O envelope
 `e110001_v1.00.xsd` da mesma pasta fica de fora, porque o cancelamento de
 evento continua sem suporte (abaixo).
 
-Do PL 010i entra só a pasta `NFe/`. Da pasta `Evento/` nada entra: o `e110001`
-depende da #955, e o `e112110`, que passa a aceitar `tpAutor` 2, da #958.
+Do PL 010i entram a pasta `NFe/` e, da pasta `Evento/`, só o `e112110_v1.00.xsd`
+e o `tiposBasico_v1.03.xsd` que ele inclui, gravados em `nfe-4.00-010i/`. Esse
+`e112110` aceita `tpAutor` 2, o destinatário (NT 2026.011, #958; abaixo, em
+[Autor dos eventos do emitente](#autor-dos-eventos-do-emitente)), e passa a
+exigir o atributo `versao` do detalhe, que o envelope já traz. O `e110001` da
+mesma pasta fica de fora até a #955; os detalhes de 112120 a 112150 continuam
+no `rtc-events-1.40`, que só aceita o emitente.
 
 ### O que o PL 010i recusa e o PL 010g aceitava
 
@@ -150,7 +155,7 @@ histórico de um documento.
 | 210210 | Ciência da Operação                                                                   | `manifestation-1.01`    | Nenhum; entra no histórico    |
 | 210220 | Desconhecimento da Operação                                                           | `manifestation-1.01`    | Nenhum; entra no histórico    |
 | 210240 | Operação não Realizada                                                                | `manifestation-1.01`    | Nenhum; entra no histórico    |
-| 112110 | Informação de efetivo pagamento integral para liberar crédito presumido do adquirente | `rtc-events-1.40`       | Nenhum; entra no histórico    |
+| 112110 | Informação de efetivo pagamento integral para liberar crédito presumido do adquirente | `nfe-4.00-010i`         | Nenhum; entra no histórico    |
 | 112120 | Importação em ALC/ZFM não convertida em isenção                                       | `rtc-events-1.40`       | Nenhum; entra no histórico    |
 | 112130 | Perecimento, perda, roubo ou furto durante o transporte contratado pelo fornecedor    | `rtc-events-1.40`       | Nenhum; entra no histórico    |
 | 112140 | Fornecimento não realizado com pagamento antecipado                                   | `rtc-events-1.40`       | Nenhum; entra no histórico    |
@@ -158,7 +163,7 @@ histórico de um documento.
 | 110300 | Vinculação Pagamento                                                                  | `nfe-4.00-010g`         | Nenhum; entra no histórico    |
 
 Os eventos RTC aceitos são os do fornecedor (`tpAutor` 1 no XSD) sobre a
-operação do comprador. O documento os mostra como os outros eventos: tipo,
+operação do comprador; o 112110 também do destinatário (`tpAutor` 2). O documento os mostra como os outros eventos: tipo,
 descrição oficial (`descEvento`), autor, sequência, instante, ambiente e
 recibo, com o webhook `document.event_received`. Os campos próprios de cada
 evento (itens, valores de IBS e CBS, quantidades, data prevista de entrega)
@@ -230,6 +235,18 @@ da NF-e"), comparando o documento inteiro, não a raiz do CNPJ. As
 manifestações 210200 a 210240 são do destinatário, que a chave não traz, e
 continuam sem essa comparação.
 
+O 112110 com `tpAutor` 2 também fica sem ela (#958). A NT 2026.011 v1.00, seção
+2.3, regras 2P21-30 e 2P21-40, faz do emitente o autor numa nota de saída
+(`tpNF` 1) e do destinatário numa nota de entrada (`tpNF` 0); com `tpAutor` 1 o
+autor continua precisando ser o emitente da chave. O autor de `tpAutor` 2 não é
+comparado com a NF-e, nem quando ela está na plataforma: quem decide se ele é
+a parte certa é a SEFAZ, ao registrar o evento, e a plataforma não tem como
+refazer essa conferência para um evento cuja nota ainda não chegou. O
+`resEvento` não traz `tpAutor`, então o resumo de um 112110 é aceito com
+qualquer autor, sem supor qual dos dois o registrou. A NT põe a atualização em
+produção em 05/04/2027, e a regra P01-01 só libera o uso em produção a partir
+de 2028; em homologação não há essa restrição.
+
 A conferência vale para `evento`, para `procEventoNFe` registrado (`cStat`
 135, 136 ou 155) e para `resEvento`, cópia da distribuição de um evento
 registrado. Um `procEventoNFe` com retorno de rejeição não passa por ela: o
@@ -248,8 +265,14 @@ divergência o altera. Um evento já aceito por um parser anterior continua
 como estava até ser reprocessado; reprocessá-lo grava a versão nova ao lado
 da antiga, e a reconstrução da situação, que vê duas interpretações dos
 mesmos bytes, marca `PROCESSING_DISAGREEMENT` em vez de manter o efeito do
-evento. As fixtures (`event-*-other-author`) são sintéticas, com CNPJs
-fictícios.
+evento. As fixtures (`event-*-other-author` e `event-*-recipient`) são
+sintéticas, com CNPJs fictícios.
+
+Um 112110 do destinatário importado antes da #958 ficou como recusa
+(`IDENTITY_INVALID`, com o XSD também recusado), fora do histórico, e não volta
+por "Reprocessar recusas técnicas", que só relê recusas do leitor: reenvie o
+XML, que entra como importação nova. Pela captura ele não chega antes disso,
+porque a captura real do site é de produção, onde o evento só vale a partir de 2028.
 
 ### NF-e emitida por PAA
 

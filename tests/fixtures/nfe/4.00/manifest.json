@@ -1325,6 +1325,90 @@
       }
     },
     {
+      "id": "event-112110-recipient",
+      "path": "event-112110-recipient.xml",
+      "sha256": "de0264636f0c594e15a71445a1874c101db1aa494091f518c73444a960b5f1d7",
+      "origin": "scripts/fiscal/generate-nfe-corpus.mjs",
+      "expected": {
+        "parsing": "passed",
+        "xsd": "passed",
+        "signature": "passed",
+        "identity": "passed",
+        "normalization": "passed",
+        "certificateTrust": "not_checked",
+        "originTrust": "not_checked",
+        "certificateTime": "passed",
+        "fiscalEvidence": "passed"
+      },
+      "expectedCodes": {
+        "parsing": "XML_PARSED",
+        "xsd": "XSD_VALID",
+        "identity": "NFE_IDENTITY_VALID",
+        "normalization": "NORMALIZATION_VALID",
+        "signature": "SIGNATURE_INTEGRITY_VALID",
+        "certificateTrust": "CERTIFICATE_CHAIN_NOT_CHECKED",
+        "certificateTime": "CERTIFICATE_VALID_AT_EVALUATION",
+        "originTrust": "FISCAL_ORIGIN_NOT_AUTHENTICATED",
+        "fiscalEvidence": "PRESERVED_FISCAL_CLAIM_CONSISTENT"
+      }
+    },
+    {
+      "id": "event-112120-recipient",
+      "path": "event-112120-recipient.xml",
+      "sha256": "a6e757b841957a9237698bb017ea4d81d6723356d0a8f65479f493189287da9c",
+      "origin": "scripts/fiscal/generate-nfe-corpus.mjs",
+      "expected": {
+        "parsing": "passed",
+        "xsd": "failed",
+        "signature": "passed",
+        "identity": "failed",
+        "normalization": "passed",
+        "certificateTrust": "not_checked",
+        "originTrust": "not_checked",
+        "certificateTime": "passed",
+        "fiscalEvidence": "failed"
+      },
+      "expectedCodes": {
+        "parsing": "XML_PARSED",
+        "xsd": "XSD_INVALID",
+        "identity": "NFE_EVENT_AUTHOR_NOT_ISSUER",
+        "normalization": "NORMALIZATION_VALID",
+        "signature": "SIGNATURE_INTEGRITY_VALID",
+        "certificateTrust": "CERTIFICATE_CHAIN_NOT_CHECKED",
+        "certificateTime": "CERTIFICATE_VALID_AT_EVALUATION",
+        "originTrust": "FISCAL_ORIGIN_NOT_AUTHENTICATED",
+        "fiscalEvidence": "FISCAL_EVIDENCE_INCONSISTENT"
+      }
+    },
+    {
+      "id": "event-summary-112110-other-author",
+      "path": "event-summary-112110-other-author.xml",
+      "sha256": "598c0b0dc90944d6602e39855dbcfd8b21e3b22158a95280fb408a0dfa1c3ea6",
+      "origin": "scripts/fiscal/generate-nfe-corpus.mjs",
+      "expected": {
+        "parsing": "passed",
+        "xsd": "passed",
+        "signature": "not_applicable",
+        "identity": "passed",
+        "normalization": "passed",
+        "certificateTrust": "not_checked",
+        "originTrust": "not_checked",
+        "certificateTime": "not_checked",
+        "fiscalEvidence": "passed"
+      },
+      "expectedCodes": {
+        "parsing": "XML_PARSED",
+        "xsd": "XSD_VALID",
+        "identity": "NFE_IDENTITY_VALID",
+        "normalization": "NORMALIZATION_VALID",
+        "signature": "SUMMARY_HAS_NO_DOCUMENT_SIGNATURE",
+        "certificateTrust": "CERTIFICATE_CHAIN_NOT_CHECKED",
+        "certificateTime": "CERTIFICATE_TIME_NOT_CHECKED",
+        "originTrust": "FISCAL_ORIGIN_NOT_AUTHENTICATED",
+        "fiscalEvidence": "PRESERVED_FISCAL_CLAIM_CONSISTENT"
+      }
+    },
+    {
       "id": "event-rejected-other-identity",
       "path": "event-rejected-other-identity.xml",
       "sha256": "d34adc9767af95c4b9af13ec542b84922c2a7ee478eb38089c91d594b3df98b7",

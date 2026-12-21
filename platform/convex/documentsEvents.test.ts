@@ -283,3 +283,23 @@ it("refuses an issuer's event signed by another CNPJ and keeps its original (#53
   const events = (await (await f.get(`/v1/documents/${documentId}/events`)).json()).data;
   expect(events.page).toEqual([]);
 });
+
+it("attaches a 112110 registered by the recipient and still refuses tpAutor 1 by another CNPJ (#958)", async () => {
+  const f = await documentsFixture();
+  const invoice = await f.importXml(xmlFixture("invoice-authorized"));
+  const documentId = invoice.file.documentId!;
+  const recipient = await f.importXml(xmlFixture("event-112110-recipient"));
+  expect(recipient.file).toMatchObject({ code: "IMPORTED", documentId });
+  const issuerOnly = await f.importXml(xmlFixture("event-112110-other-author"));
+  expect(issuerOnly.file).toMatchObject({ code: "IDENTITY_INVALID", documentId: null });
+  const detail = (await (await f.get(`/v1/documents/${documentId}`)).json()).data;
+  expect(detail.summary.fiscalStatus).toBe("authorized");
+  expect(detail.fiscalSituation.conflicts).toEqual([]);
+  const events = (await (await f.get(`/v1/documents/${documentId}/events`)).json()).data;
+  expect(events.page.map((item: { payload: unknown }) => item.payload)).toEqual([
+    expect.objectContaining({
+      type: "112110",
+      author: expect.objectContaining({ document: "00000000000191" }),
+    }),
+  ]);
+});

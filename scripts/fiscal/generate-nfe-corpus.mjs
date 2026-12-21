@@ -385,6 +385,22 @@ const cases = [
     checks("passed", "passed", "not_applicable", "failed"),
   ],
   ["event-210200-other-author", event("210200", "135", otherAuthor), checks()],
+  // #958: NT 2026.011 lets the recipient (tpAutor 2) register 112110, whose CNPJ the key does
+  // not carry; the other RTC events keep only the issuer, whose schema refuses tpAutor 2.
+  ...["112110", "112120"].map((type) => [
+    `event-${type}-recipient`,
+    event(type, "135", (xml) =>
+      otherAuthor(xml).replace("<tpAutor>1</tpAutor>", "<tpAutor>2</tpAutor>"),
+    ),
+    type === "112110" ? checks() : checks("passed", "failed", "passed", "failed"),
+  ]),
+  [
+    "event-summary-112110-other-author",
+    otherAuthor(eventSummary())
+      .replace("<tpEvento>110111</tpEvento>", "<tpEvento>112110</tpEvento>")
+      .replace("<xEvento>Cancelamento</xEvento>", "<xEvento>Pagamento integral</xEvento>"),
+    checks("passed", "passed", "not_applicable"),
+  ],
   [
     "event-rejected-other-identity",
     event("110111", "573", (xml) =>
@@ -566,7 +582,7 @@ for (const [id, xml, expected] of cases) {
           ? "NFE_PROTOCOL_MISMATCH"
           : id === "summary-issued-at-mismatch"
             ? "NFE_KEY_ISSUED_AT_MISMATCH"
-            : id.includes("-other-author")
+            : id.includes("-other-author") || id === "event-112120-recipient"
               ? "NFE_EVENT_AUTHOR_NOT_ISSUER"
               : "NFE_KEY_COMPONENT_INVALID"
       : "NOT_CHECKED",
