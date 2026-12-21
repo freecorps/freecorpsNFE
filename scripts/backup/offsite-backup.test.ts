@@ -734,9 +734,12 @@ describe("monitor", () => {
     it("names the snapshot and check jobs as the workflow does", () => {
       const workflow = parse(
         readFileSync(`${repoRoot}/.github/workflows/offsite-backup.yml`, "utf8"),
-      ) as { jobs: Record<string, { name: string }> };
+      ) as { permissions: unknown; jobs: Record<string, { name: string; permissions?: unknown }> };
       expect(workflow.jobs.snapshot!.name).toBe(SNAPSHOT_JOB_NAME);
       expect(workflow.jobs.check!.name).toBe(CHECK_JOB_NAME);
+      // The due job only gains read access to the run history, to space out attempts.
+      expect(workflow.jobs.due!.permissions).toEqual({ contents: "read", actions: "read" });
+      expect(workflow.permissions).toEqual({ contents: "read" });
     });
   });
   describe("capacity", () => {
