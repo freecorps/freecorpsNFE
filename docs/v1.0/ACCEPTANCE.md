@@ -233,10 +233,11 @@ Alguns deixam uma decisão que continua valendo:
   por dispensa, sem paginação do histórico legado; retomar o fluxo exige reabrir
   a issue.
 - [#424](https://github.com/freecorps/freecorpsNFE-arquivo/issues/424): o gate na
-  publicação compensa a falta de proteção da `main` (#503), e o passo 8 do
+  publicação compensa a falta de proteção da `main` (#503), e o passo 7 do
   runbook volta quando uma terceira pessoa tiver escrita no repositório.
 - [#79](https://github.com/freecorps/freecorpsNFE-arquivo/issues/79): perfil de
-  carga, cotas e migração aceitos com os limites da decisão 12; a disputa entre
+  carga, cotas e migração aceitos com os limites da
+  [decisão 12](EVIDENCE.md#decisões-do-mantenedor-de-2629102026); a disputa entre
   ambientes fica só em `convex-test`, e a soma observada igual não é prova de
   conservação.
 

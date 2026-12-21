@@ -269,7 +269,7 @@ SDK; `xml:check` e o `check` de `fiscal-nfe` e `fiscal-nfse` também ficam no
 
 `budget.json`, na raiz, guarda dois tipos de teto: o gzip dos chunks
 principais do console (`PRINCIPAL_CHUNKS` em `scripts/lib/budget.mjs`, o que a
-primeira visita carrega, mais `total`, que soma todo JS e CSS de `assets/`) e
+primeira visita carrega, mais `total`, que soma todo JS e CSS de `assets/` e o `theme.js`) e
 os limites que os benchmarks da plataforma afirmam. Cada número é um teto:
 maior afrouxa. Os nomes saem sem o hash de conteúdo, e cada nome com hash
 citado no texto vira o nome estável antes do gzip, para que o hash novo de uma
