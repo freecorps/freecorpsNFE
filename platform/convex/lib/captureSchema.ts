@@ -191,7 +191,10 @@ export const captureTables = {
     termsEventId: v.optional(v.id("captureReleaseEvents")),
   })
     .index("by_companyId", ["companyId"])
-    .index("by_organizationId", ["organizationId"]),
+    .index("by_organizationId", ["organizationId"])
+    // `deployment.environments`, on every session: a released company found without reading
+    // the organization's other rows.
+    .index("by_organizationId_and_releasedBefore", ["organizationId", "releasedBefore"]),
   /**
    * Append-only history of the fiscal capture release: the company's manager who released or
    * withdrew it in the console, with the accepted terms, or the Freecorps person who withdrew or

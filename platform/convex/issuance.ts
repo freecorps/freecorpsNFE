@@ -483,8 +483,8 @@ const keyArgs = { ...scopeFields, keyHash: v.optional(v.string()) };
 
 /**
  * REST page of the project's issuances, newest first. The cursor is bound to the scope and the
- * filter, like the document listings; the state filter runs inside the bounded read, so a page
- * may hold fewer items than `limit` and still have a next cursor.
+ * filter, like the document listings. With a state, its own index: a page reads only rows in
+ * that state, however many of other states the project has.
  */
 export async function listIssuancePage(
   ctx: QueryCtx,
@@ -502,21 +502,31 @@ export async function listIssuancePage(
     scope.companyId,
     scope.environment,
     args.state ?? null,
+    // A cursor from before the state's own index (a filter over the chronological one) answers
+    // `INVALID_CURSOR`, not a cursor of another index.
+    ...(args.state ? ["state-index"] : []),
   ]);
   const cursor = decodeBoundCursor(args.cursor, binding);
   const state = args.state;
-  const indexed = ctx.db
-    .query("issuances")
-    .withIndex("by_projectId_and_companyId_and_environment_and_createdAt", (q) =>
-      q
-        .eq("projectId", scope.projectId)
-        .eq("companyId", scope.companyId)
-        .eq("environment", scope.environment),
-    )
-    .order("desc");
+  const issuances = ctx.db.query("issuances");
   const batch = await (
-    state ? indexed.filter((q) => q.eq(q.field("state"), state)) : indexed
-  ).paginate({ cursor, numItems: args.limit, maximumRowsRead: 100 });
+    state
+      ? issuances.withIndex("by_projectId_and_companyId_and_environment_and_state", (q) =>
+          q
+            .eq("projectId", scope.projectId)
+            .eq("companyId", scope.companyId)
+            .eq("environment", scope.environment)
+            .eq("state", state),
+        )
+      : issuances.withIndex("by_projectId_and_companyId_and_environment_and_createdAt", (q) =>
+          q
+            .eq("projectId", scope.projectId)
+            .eq("companyId", scope.companyId)
+            .eq("environment", scope.environment),
+        )
+  )
+    .order("desc")
+    .paginate({ cursor, numItems: args.limit, maximumRowsRead: 100 });
   const page: IssuanceView[] = [];
   for (const row of batch.page)
     if (row.organizationId === scope.organizationId) page.push(await issuanceView(ctx, row));

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { Documents } from "./documents";
@@ -360,5 +360,70 @@ describe("NF-e purpose and declared totals in the document data", () => {
     // The rule is a secondary reference; the platform has no balance to speak of.
     expect(screen.getByText(/Referência: regra B25\.2-10 da NT 2025\.002\./)).toBeTruthy();
     expect(screen.queryByText(/saldo/)).toBeNull();
+  });
+});
+
+describe("uma página vazia do filtro de resumos que ainda tem próxima", () => {
+  const summaries = { company: "company", completeness: "summary", to: "2026-10-10" };
+  it("oferece continuar a busca, diz a página lida e devolve o foco à próxima", () => {
+    state.search = summaries;
+    state.queries["documents:list"] = { page: [], nextCursor: "mais-antigos", position: null };
+    const view = render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("Nenhum documento na página 1")).toBeTruthy();
+    expect(screen.queryByText("Nenhum documento encontrado")).toBeNull();
+    const more = screen.getByRole("button", { name: "Continuar a busca" });
+    more.focus();
+    // The page is read: the button leaves with it while the next one loads.
+    state.queries["documents:list"] = undefined;
+    fireEvent.click(more);
+    expect(state.args["documents:list"]).toEqual(
+      expect.objectContaining({ completeness: "summary", cursor: "mais-antigos" }),
+    );
+    expect(screen.queryByRole("button", { name: "Continuar a busca" })).toBeNull();
+    state.queries["documents:list"] = { page: [], nextCursor: "ainda-mais", position: null };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("Nenhum documento na página 2")).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Continuar a busca" }));
+  });
+  it("oferece limpar os filtros ao lado de continuar", () => {
+    state.search = summaries;
+    state.queries["documents:list"] = { page: [], nextCursor: "mais-antigos", position: null };
+    render(<Documents org={org} contextKey="test" />);
+    const empty = screen.getByRole("heading", {
+      name: "Nenhum documento na página 1",
+    }).parentElement!;
+    fireEvent.click(within(empty).getByRole("button", { name: "Limpar filtros" }));
+    expect(state.navigate).toHaveBeenCalled();
+  });
+  it("ao continuar até o fim sem resultado, o foco vai para o limpar filtros do vazio", () => {
+    state.search = summaries;
+    state.queries["documents:list"] = { page: [], nextCursor: "ultima", position: null };
+    const view = render(<Documents org={org} contextKey="test" />);
+    const more = screen.getByRole("button", { name: "Continuar a busca" });
+    more.focus();
+    state.queries["documents:list"] = undefined;
+    fireEvent.click(more);
+    state.queries["documents:list"] = { page: [], nextCursor: null, position: null };
+    view.rerender(<Documents org={org} contextKey="test" />);
+    const empty = screen.getByRole("heading", {
+      name: "Nenhum documento encontrado",
+    }).parentElement!;
+    expect(document.activeElement).toBe(
+      within(empty).getByRole("button", { name: "Limpar filtros" }),
+    );
+  });
+  it("no fim dos resumos, a página vazia diz que nada foi encontrado", () => {
+    state.search = summaries;
+    state.queries["documents:list"] = { page: [], nextCursor: null, position: null };
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("Nenhum documento encontrado")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continuar a busca" })).toBeNull();
+  });
+  it("fora do filtro de resumos, uma página vazia com próxima tem o vazio comum", () => {
+    state.search = { company: "company", status: "authorized" };
+    state.queries["documents:list"] = { page: [], nextCursor: "seguinte", position: null };
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByText("Nenhum documento encontrado")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Continuar a busca" })).toBeNull();
   });
 });

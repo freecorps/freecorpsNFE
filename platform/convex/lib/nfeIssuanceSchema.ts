@@ -124,6 +124,23 @@ export const nfeIssuanceTables = {
       "environment",
       "createdAt",
     ])
+    // The lists filtered by state, as on `issuances`: a key's (project) and the console's (every
+    // project of the company, without `organizationId` for the 64-character limit). In the first,
+    // the implicit `_creationTime` orders the same as `createdAt`, written as `Date.now()` on
+    // insert, up to ties in the same millisecond. A `createdAt` written later (a backfill, a
+    // migration) would break that: the key's list by state would no longer follow it.
+    .index("by_projectId_and_companyId_and_environment_and_state", [
+      "projectId",
+      "companyId",
+      "environment",
+      "state",
+    ])
+    .index("by_companyId_and_environment_and_state_and_createdAt", [
+      "companyId",
+      "environment",
+      "state",
+      "createdAt",
+    ])
     .index("by_organizationId_and_environment", ["organizationId", "environment"]),
   /**
    * Cancellation (event 110111) of an authorized NF-e, one row per request (#595). `sequence` is

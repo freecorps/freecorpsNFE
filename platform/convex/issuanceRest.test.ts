@@ -542,6 +542,30 @@ describe("leitura, lista e artefatos", () => {
     ).toBe("400:INVALID_REQUEST");
   });
 
+  it("o filtro por estado acha a emissão atrás de mais de cem em outro estado", async () => {
+    const f = await fixture();
+    const rejected = await issue(f, "esparsa", { description: "Outro serviço [simular:rejeicao]" });
+    await drive(f.t, rejected.issuance.operationId);
+    // More than one bounded read (100 rows) of newer issuances in another state, written straight
+    // to the table: only the index reads them, the page never shows them.
+    await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.get(
+        "issuances",
+        rejected.issuance.id as Id<"issuances">,
+      ))!;
+      for (let index = 0; index < 120; index++)
+        await ctx.db.insert("issuances", {
+          ...row,
+          state: "authorized",
+          createdAt: row.createdAt + 1 + index,
+        });
+    });
+    const response = await f.call(`/v1/issuances?companyId=${f.scope.companyId}&state=rejected`);
+    const page = routes.listIssuances.output.parse(await response.json()).data;
+    expect(page.page.map((row) => row.id)).toEqual([rejected.issuance.id]);
+    expect(page.nextCursor).toBeNull();
+  });
+
   it("baixa a DPS e a NFS-e preservadas e recusa artefato de outra emissão", async () => {
     const f = await fixture();
     const a = await issue(f, "xml-a");

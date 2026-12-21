@@ -239,3 +239,37 @@ it("the counted read keeps the list's access (#618)", async () => {
     more: false,
   });
 });
+
+it("the summaries filter by period reaches a document behind newer ones outside the period", async () => {
+  const f = await fixture();
+  await f.command("activate");
+  const token = await claim(f);
+  await persist(
+    f,
+    token,
+    distributionXml({ envelopes: [{ nsu: 1, xml: corpus("summary-authorized") }] }),
+  );
+  await publishAll(f, token);
+  // More newer summaries outside the period than one page (20).
+  const target = await f.t.run(async (ctx) => {
+    const { _id, _creationTime, ...fields } = (await ctx.db.query("fiscalDocuments").first())!;
+    for (let n = 0; n < 25; n++)
+      await ctx.db.insert("fiscalDocuments", { ...fields, createdAt: fields.createdAt + 1 + n });
+    return { id: _id as string, createdAt: fields.createdAt };
+  });
+  const who = await viewer(f);
+  // Following the cursor reaches it, however the pages split the rows read.
+  const found: string[] = [];
+  let cursor: string | null = null;
+  for (let pages = 0; pages < 10; pages++) {
+    const page: { page: { id: string }[]; nextCursor: string | null } = await who.query(
+      api.documents.list,
+      { ...companyScope(f), completeness: "summary", to: target.createdAt, cursor, limit: 20 },
+    );
+    found.push(...page.page.map((row) => row.id));
+    cursor = page.nextCursor;
+    if (!cursor) break;
+  }
+  expect(cursor).toBeNull();
+  expect(found).toEqual([target.id]);
+});
