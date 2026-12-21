@@ -44,7 +44,9 @@ export async function dispatchUptimeMonitor(
           "X-GitHub-Api-Version": "2022-11-28",
         },
         body: JSON.stringify({ ref: "main" }),
-        redirect: "error",
+        // Not "error": workerd rejects it without the fetch_redirect_error flag, and every call
+        // failed as unreachable. A 3xx is not ok and is logged as refused.
+        redirect: "manual",
         // A hung GitHub must not hold the cron invocation; the next one comes in 5 minutes.
         signal: AbortSignal.timeout(15_000),
       },

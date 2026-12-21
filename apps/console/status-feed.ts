@@ -105,7 +105,8 @@ async function read(
   const get = async <T>(path: string): Promise<T> => {
     const response = await fetcher(`https://api.github.com/repos/${repository}${path}`, {
       headers,
-      redirect: "error",
+      // Not "error": workerd rejects it without the fetch_redirect_error flag. A 3xx is not ok.
+      redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new Error(`github status=${response.status}`);
@@ -156,7 +157,7 @@ async function readAuthorities(
   try {
     const response = await fetcher(new URL("/status/authorities", backend.trim()).href, {
       headers: { Accept: "application/json" },
-      redirect: "error",
+      redirect: "manual",
       signal: AbortSignal.timeout(5_000),
     });
     if (!response.ok) throw new Error(`backend status=${response.status}`);
