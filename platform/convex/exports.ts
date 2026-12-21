@@ -292,41 +292,67 @@ async function describeExport(ctx: QueryCtx, job: Doc<"documentExports">) {
     return null;
   return { companyName: company.name, model: document.model, fiscalKey: document.fiscalKey };
 }
+const listedExport = exportSummary.extend({
+  description: exportDescription,
+  conference: v.union(nfseConference, v.null()),
+});
+/**
+ * The console's row of an export, only while its original authorization still holds: no private
+ * metadata survives revocation, and the caller reads `null`.
+ */
+async function listedRow(ctx: QueryCtx, job: Doc<"documentExports">) {
+  try {
+    await exportAllowed(ctx, job);
+    return {
+      ...summarizeExport(job, null),
+      description: await describeExport(ctx, job),
+      conference: job.conference ?? null,
+    };
+  } catch {
+    return null; // fail closed
+  }
+}
+/** The console's exports are the member's own, as `create` records them. */
+async function consoleActor(ctx: QueryCtx, organizationId: Id<"organizations">) {
+  const { membership } = await requireMembership(ctx, organizationId, {
+    closed: "export",
+    archived: "allowed",
+  });
+  return `member:${membership._id}`;
+}
 export const list = query({
   args: { organizationId: v.id("organizations"), paginationOpts: paginationOptsValidator },
-  returns: paginationResultValidator(
-    exportSummary.extend({
-      description: exportDescription,
-      conference: v.union(nfseConference, v.null()),
-    }),
-  ),
+  returns: paginationResultValidator(listedExport),
   handler: async (ctx, args) => {
-    const { membership } = await requireMembership(ctx, args.organizationId, {
-      closed: "export",
-      archived: "allowed",
-    });
+    const actor = await consoleActor(ctx, args.organizationId);
     const result = await ctx.db
       .query("documentExports")
       .withIndex("by_organizationId_and_actor", (q) =>
-        q.eq("organizationId", args.organizationId).eq("actor", `member:${membership._id}`),
+        q.eq("organizationId", args.organizationId).eq("actor", actor),
       )
       .order("desc")
       .paginate(boundedPagination(args.paginationOpts));
-    // Keep only exports whose original authorization still holds. No private metadata survives revocation.
     const page = [];
     for (const job of result.page) {
-      try {
-        await exportAllowed(ctx, job);
-        page.push({
-          ...summarizeExport(job, null),
-          description: await describeExport(ctx, job),
-          conference: job.conference ?? null,
-        });
-      } catch {
-        /* fail closed */
-      }
+      const row = await listedRow(ctx, job);
+      if (row) page.push(row);
     }
     return { ...result, page };
+  },
+});
+/**
+ * One export of the list, by id, for the feedback of the request just made: a deduplicated
+ * request answers an older export, which may be past the list's first page. Under the list's
+ * rules: another member's, another organization's or one no longer allowed reads `null`.
+ */
+export const get = query({
+  args: { organizationId: v.id("organizations"), exportId: v.id("documentExports") },
+  returns: v.union(listedExport, v.null()),
+  handler: async (ctx, args) => {
+    const actor = await consoleActor(ctx, args.organizationId);
+    const job = await ctx.db.get("documentExports", args.exportId);
+    if (!job || job.organizationId !== args.organizationId || job.actor !== actor) return null;
+    return listedRow(ctx, job);
   },
 });
 export const parts = query({

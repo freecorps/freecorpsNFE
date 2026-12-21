@@ -416,6 +416,24 @@ it("cancelar: fora do prazo não oferece a ação; o pedido em andamento não pa
   expect(screen.queryByText("Cancelada")).toBeNull();
 });
 
+it("cancelar: o prazo que termina com a página aberta tira o formulário aberto", () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.setSystemTime(Date.parse("2026-12-11T09:59:00-03:00"));
+  state.queries["nfeIssuanceConsole:detail"] = authorized;
+  render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar esta NF-e" }));
+  expect(screen.getByRole("button", { name: "Confirmar cancelamento" })).toBeTruthy();
+  act(() => {
+    vi.advanceTimersByTime(60_000);
+  });
+  expect(screen.getByRole("button", { name: "Confirmar cancelamento" })).toBeTruthy();
+  act(() => {
+    vi.advanceTimersByTime(5_100);
+  });
+  expect(screen.queryByRole("button", { name: "Confirmar cancelamento" })).toBeNull();
+  expect(screen.getByText(/prazo de 24 horas para cancelar esta NF-e terminou/)).toBeTruthy();
+});
+
 it("inutilizar: o número rejeitado tem a ação; denegada não; o estado vem do servidor", async () => {
   const rejected = {
     ...issuance,

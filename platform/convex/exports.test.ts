@@ -10,7 +10,7 @@ import { runExport } from "./exportWorker";
 import { readBatch } from "./exportSource";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { keepInline, writeContent } from "../../tests/helpers/document-footprint";
-import { platformTest } from "../../tests/helpers/platform";
+import { person, platformTest } from "../../tests/helpers/platform";
 import { cte, processed, signedCte } from "../../packages/fiscal-nfe/tests/cteFixtures";
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 beforeEach(() => {
@@ -496,6 +496,49 @@ it("a lista do console descreve empresa e documento só da exportação autoriza
     paginationOpts: { numItems: 10, cursor: null },
   });
   expect(foreign.page).toEqual([]);
+});
+it("a exportação por id segue a regra da lista: só a do próprio membro, nesta organização", async () => {
+  const f = await fixture(),
+    owner = await actor(f);
+  const job = await owner.client.mutation(api.exports.create, {
+    organizationId: f.scope.organizationId,
+    selection: { kind: "document", documentId: f.documentId, companyId: f.scope.companyId },
+    key: "by-id",
+  });
+  const args = { organizationId: f.scope.organizationId, exportId: job.id };
+  const listed = await owner.client.query(api.exports.list, {
+    organizationId: f.scope.organizationId,
+    paginationOpts: { numItems: 10, cursor: null },
+  });
+  expect(await owner.client.query(api.exports.get, args)).toEqual(listed.page[0]);
+  // Another member of the same organization, viewer or owner, reads nothing.
+  for (const role of ["viewer", "owner"] as const) {
+    const other = await actor(f, role);
+    expect(await other.client.query(api.exports.get, args)).toBeNull();
+  }
+  // Another organization's id under this one, or this one's under another, reads nothing.
+  const foreign = await f.t.mutation(internal.testing.operationProof.prepare, {
+    keyHash: await hashApiKey(`fnfe_${"c".repeat(43)}`),
+    suffix: crypto.randomUUID(),
+  });
+  const stranger = await person(f.t, foreign.organizationId, "owner");
+  expect(
+    await stranger.query(api.exports.get, { ...args, organizationId: foreign.organizationId }),
+  ).toBeNull();
+  await expect(stranger.query(api.exports.get, args)).rejects.toThrow();
+  // No membership at all is refused, as the list is.
+  await expect(f.t.query(api.exports.get, args)).rejects.toThrow();
+  await expect(
+    f.t.query(api.exports.list, {
+      organizationId: f.scope.organizationId,
+      paginationOpts: { numItems: 10, cursor: null },
+    }),
+  ).rejects.toThrow();
+  // A removed member no longer reads their own export.
+  await f.t.run((ctx) =>
+    ctx.db.patch("memberships", owner.membershipId, { state: "removed", version: 2 }),
+  );
+  await expect(owner.client.query(api.exports.get, args)).rejects.toThrow();
 });
 it("requires manager for organization export and removal invalidates a human ticket", async () => {
   const f = await fixture(),

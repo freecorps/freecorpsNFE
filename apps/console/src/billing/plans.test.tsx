@@ -208,13 +208,10 @@ const upgrade = (patch: Partial<Term["upgrades"][number]> = {}) => ({
   closesAt: END - 72 * 3600_000,
   ...patch,
 });
-function clock() {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(NOW);
-}
-
 it("upgrades a card term in the Stripe Checkout, and closes it in the last 72 hours", async () => {
-  clock();
+  // The page's clock is a timer: the window closes with the page open, without a render.
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  vi.setSystemTime(NOW);
   const assign = vi.fn();
   vi.stubGlobal("location", { search: "", assign });
   state.data = {
@@ -226,7 +223,7 @@ it("upgrades a card term in the Stripe Checkout, and closes it in the last 72 ho
       }),
     ],
   };
-  const view = show();
+  show();
   expect(screen.getByText(/Grande por R\$\s291,66, pelo último mês/)).toBeTruthy();
   await click("Mudar para Grande anual");
   expect(screen.getByRole("alertdialog").textContent).toContain("Você será levado ao Stripe");
@@ -246,8 +243,12 @@ it("upgrades a card term in the Stripe Checkout, and closes it in the last 72 ho
     start: "upgrade",
   });
   expect(assign).toHaveBeenCalledWith("https://checkout.stripe.com/c/pay/cs_up");
-  vi.setSystemTime(NOW + 1);
-  view.rerender(<Plans org={org} contextKey="entry-one" />);
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Mudar para Grande anual" }).disabled,
+  ).toBe(false);
+  act(() => {
+    vi.advanceTimersByTime(100);
+  });
   expect(
     screen.getByRole<HTMLButtonElement>("button", { name: "Mudar para Grande anual" }).disabled,
   ).toBe(true);

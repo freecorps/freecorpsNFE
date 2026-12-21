@@ -7,6 +7,9 @@ import { CompetenceExport, previousCompetence } from "../issuance/competence-exp
 
 const state = vi.hoisted(() => ({
   results: [] as unknown[],
+  /** `exports.get` by id, and the arguments it was asked with. */
+  byId: undefined as unknown,
+  asked: [] as unknown[],
   mutate: vi.fn(),
   environments: undefined as string[] | undefined,
   /** The environment chosen in the shell. */
@@ -35,10 +38,14 @@ vi.mock("convex/react", () => ({
   useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
     state.mutate(getFunctionName(fn), args),
   usePaginatedQuery: () => ({ results: state.results, status: "Exhausted", loadMore: vi.fn() }),
-  useQuery: (fn: Parameters<typeof getFunctionName>[0], args?: unknown) =>
-    args !== "skip" && getFunctionName(fn) === "exports:environments"
-      ? state.environments
-      : undefined,
+  useQuery: (fn: Parameters<typeof getFunctionName>[0], args?: unknown) => {
+    if (args === "skip") return undefined;
+    if (getFunctionName(fn) === "exports:get") {
+      state.asked.push(args);
+      return state.byId;
+    }
+    return getFunctionName(fn) === "exports:environments" ? state.environments : undefined;
+  },
 }));
 const NOW = Date.UTC(2026, 9, 9, 15);
 const org = (manageOrganization: boolean) =>
@@ -65,6 +72,8 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
   state.results = [];
+  state.byId = undefined;
+  state.asked = [];
   state.environments = undefined;
   state.environment = "sandbox";
   state.mutate.mockReset();
@@ -214,4 +223,37 @@ it("lote de NFS-e: pede a competência escolhida e propõe o mês anterior em Br
   expect(screen.getByRole("status").textContent).toContain(
     "Exportação de outubro de 2026 solicitada",
   );
+});
+
+it("o retorno do pedido segue a exportação pelo id, também a deduplicada fora da primeira página", async () => {
+  // The list's first page does not have it: the request answered an older export.
+  state.results = [job({ id: "exp-new" })];
+  state.mutate.mockResolvedValue(job({ id: "exp-old", selection: { kind: "nfse-competence" } }));
+  // Each answer of `exports.get` on its own request: the mock is not a live subscription.
+  const request = async (answer: unknown) => {
+    cleanup();
+    state.byId = answer;
+    render(
+      <CompetenceExport
+        scope={{
+          organizationId: "org" as never,
+          companyId: "empresa" as never,
+          environment: "sandbox",
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Exportar XMLs da competência" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Confirmar exportação" }));
+    });
+  };
+  await request(undefined);
+  expect(state.asked.at(-1)).toEqual({ organizationId: "org", exportId: "exp-old" });
+  expect(screen.getByRole("status").textContent).toContain("solicitada: na fila");
+  await request(job({ id: "exp-old", state: "succeeded", parts: 1 }));
+  expect(screen.getByRole("status").textContent).toContain("pronta para baixar");
+  expect(screen.getByRole("link", { name: "Baixar em Exportações" })).toBeTruthy();
+  // No longer readable (access lost): the feedback says nothing rather than "na fila" forever.
+  await request(null);
+  expect(screen.queryByRole("status")).toBeNull();
 });

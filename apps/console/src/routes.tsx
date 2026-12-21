@@ -517,10 +517,11 @@ const operationsRoute = createRoute({
   loader: organizationLoader((scope, search) => {
     if (!scope.org.capabilities.manageOrganization) return;
     prewarm(api.observability.overview, operationsOverviewArgs(scope));
-    // The audit's filters of the URL, as the page reads them.
-    const filters = auditFiltersFrom(search);
+    // The audit's filters of the URL, on the console's hour, as the page reads them.
+    const { asOf } = hourClock();
+    const filters = auditFiltersFrom(search, asOf);
     prewarm(api.observability.audit, firstPageArgs(auditArgs(scope, filters), AUDIT_PAGE_SIZE));
-    prewarm(api.observability.readTotals, readTotalsArgs(scope, filters));
+    prewarm(api.observability.readTotals, readTotalsArgs(scope, filters, asOf));
   }),
 });
 const usageRoute = createRoute({

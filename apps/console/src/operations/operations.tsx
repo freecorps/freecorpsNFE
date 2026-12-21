@@ -26,9 +26,11 @@ import {
   auditFiltersFrom,
   auditPeriod,
   auditReference,
+  defaultAuditFilters,
   operationsOverviewArgs,
   readTotalsArgs,
 } from "../lib/page-queries";
+import { useHourClock } from "../organizations/pending-items";
 import { Button } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
 import { Checkbox, FormField, Input, Select } from "../ui/form";
@@ -781,11 +783,15 @@ function AuditItem({
  * instead of after the overview answered: both answers arrive in the same round trip.
  */
 function useAudit(org: Organization, contextKey: string, search: Record<string, unknown>) {
-  // The filters live in the URL, so a reload keeps them. Without a period there, the default
-  // one moves by the hour from the page's opening, not by the millisecond: coming back within
-  // the hour asks the same query, which the organization's query cache still holds.
-  const [opened] = useState(() => Date.now());
-  const filters = auditFiltersFrom(search, opened);
+  // The filters live in the URL, so a reload keeps them. Without a period there, the default one
+  // follows the console's hour (`useHourClock`), not the millisecond: coming back within the hour
+  // asks the same query, which the organization's query cache still holds. A page left open keeps
+  // its period, and the list its loaded pages, while the period still reaches the current hour;
+  // past its end, the period moves to the current hour.
+  const { asOf } = useHourClock();
+  const [anchor, setAnchor] = useState(asOf);
+  if (asOf >= defaultAuditFilters(anchor).until) setAnchor(asOf);
+  const filters = auditFiltersFrom(search, anchor);
   const navigate = useNavigate();
   const ref = referenceFrom(search);
   function setFilters(next: AuditSearch) {
@@ -972,12 +978,11 @@ function ReadTotals({
   contextKey: string;
   filters: ReturnType<typeof useAudit>["filters"];
 }) {
-  const answer = useQuery(
-    api.observability.readTotals,
-    readTotalsArgs({ org, contextKey }, filters),
-  );
+  // The console's hour, so the closed hours to sum move when it turns, with the page open too.
+  const args = readTotalsArgs({ org, contextKey }, filters, useHourClock().asOf);
+  const answer = useQuery(api.observability.readTotals, args);
   // A period that starts in the current hour has no closed hour to sum yet.
-  const thisHourOnly = filters.from > readTotalsArgs({ org, contextKey }, filters).until;
+  const thisHourOnly = filters.from > args.until;
   const names = useNames(org, contextKey, {
     actors: answer?.totals.map((row) => `key:${row.keyId}`),
     projectIds: answer?.totals.map((row) => row.projectId),
