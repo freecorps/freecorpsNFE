@@ -11,12 +11,13 @@ import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { Feedback } from "./project-sections";
 import { useAsyncAction } from "../lib/async-action";
 import { ScopePicker, scopeSummary } from "./integration-controls";
-import { More } from "../lib/load-more";
+import { More, useFilledPage } from "../lib/load-more";
 import { Button } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
 import { Checkbox, FormField, Select, invalidFields, useFieldErrors } from "../ui/form";
 import { Callout, Card, DisabledReason, EmptyState } from "../ui/layout";
+import { ArchivedBadge } from "../companies/archived-notice";
 import {
   type Props,
   type Project,
@@ -78,10 +79,12 @@ export function CompanyGrants({
   grants,
   selection,
 }: Props & { project: Project; grants: Grant[]; selection: GrantSelection }) {
-  const companies = usePaginatedQuery(
-    api.companies.list,
-    { organizationId: org.id, contextKey },
-    { initialNumItems: 50 },
+  const companies = useFilledPage(
+    usePaginatedQuery(
+      api.companies.list,
+      { organizationId: org.id, contextKey },
+      { initialNumItems: 50 },
+    ),
   );
   const revoke = useMutation(api.projects.revokeCompany);
   const [revoking, setRevoking] = useState<Grant | null>(null);
@@ -117,7 +120,17 @@ export function CompanyGrants({
   const editReason =
     project.state === "active" ? "" : "Reative o projeto para alterar o acesso das empresas.";
   const columns: Array<Column<Grant>> = [
-    { key: "name", header: "Empresa", primary: true, cell: (g) => g.name },
+    {
+      key: "name",
+      header: "Empresa",
+      primary: true,
+      cell: (g) => (
+        <span className="company-list-name">
+          {g.name}
+          {g.archived ? <ArchivedBadge /> : null}
+        </span>
+      ),
+    },
     { key: "scopes", header: "O que o projeto pode fazer", cell: (g) => scopeSummary(g.scopes) },
     {
       key: "environments",
@@ -130,21 +143,24 @@ export function CompanyGrants({
       cell: (g) => (
         <div className="ui-stack">
           <div className="ui-actions">
-            <Button
-              size="sm"
-              disabled={Boolean(editReason)}
-              aria-describedby={editReason ? `grant-edit-${g.companyId}` : undefined}
-              onClick={() => edit(g)}
-            >
-              {"Editar acesso "}
-              <span className="ui-visually-hidden">a {g.name}</span>
-            </Button>
+            {/* The access of an archived company (#1040) is only revoked. */}
+            {g.archived ? null : (
+              <Button
+                size="sm"
+                disabled={Boolean(editReason)}
+                aria-describedby={editReason ? `grant-edit-${g.companyId}` : undefined}
+                onClick={() => edit(g)}
+              >
+                {"Editar acesso "}
+                <span className="ui-visually-hidden">a {g.name}</span>
+              </Button>
+            )}
             <Button size="sm" variant="ghost" onClick={() => setRevoking(g)}>
               {"Revogar acesso "}
               <span className="ui-visually-hidden">a {g.name}</span>
             </Button>
           </div>
-          {editReason ? (
+          {editReason && !g.archived ? (
             <DisabledReason id={`grant-edit-${g.companyId}`}>{editReason}</DisabledReason>
           ) : null}
         </div>

@@ -130,7 +130,16 @@ export function eventCodeText(code: string) {
   return eventCodes[code] ?? errorMessages[code] ?? `A plataforma recusou o pedido (${code}).`;
 }
 
-export function EventList({ org, connection }: { org: Organization; connection: Connection }) {
+export function EventList({
+  org,
+  connection,
+  archived = false,
+}: {
+  org: Organization;
+  connection: Connection;
+  /** Archived company (#1040): a held charge is not released. */
+  archived?: boolean;
+}) {
   const [state, setState] = useState<EventState | "">("");
   const [open, setOpen] = useState<string>();
   const { results, status, loadMore } = usePaginatedQuery(
@@ -170,6 +179,7 @@ export function EventList({ org, connection }: { org: Organization; connection: 
               key={e.id}
               org={org}
               connection={connection}
+              archived={archived}
               event={e}
               completing={open === e.id}
               setCompleting={(on) => setOpen(on ? e.id : undefined)}
@@ -200,12 +210,14 @@ export function EventList({ org, connection }: { org: Organization; connection: 
 function EventRow({
   org,
   connection,
+  archived,
   event: e,
   completing,
   setCompleting,
 }: {
   org: Organization;
   connection: Connection;
+  archived: boolean;
   event: StripeEvent;
   completing: boolean;
   setCompleting: (on: boolean) => void;
@@ -221,8 +233,12 @@ function EventRow({
   // Held by the connection's product scope: only an explicit retry vouches for the charge (#745).
   const scopeHeld = e.state === "failed" && Boolean(e.code?.startsWith("STRIPE_SCOPE_"));
   const canComplete =
-    Boolean(e.charge) && !scopeHeld && (e.state === "pending_data" || e.state === "failed");
-  const canRetry = Boolean(e.charge) && !e.reversed && (e.state === "failed" || rejected);
+    !archived &&
+    Boolean(e.charge) &&
+    !scopeHeld &&
+    (e.state === "pending_data" || e.state === "failed");
+  const canRetry =
+    !archived && Boolean(e.charge) && !e.reversed && (e.state === "failed" || rejected);
   const about = `${eventTypeLabels[e.type] ?? e.type}, ${e.charge?.reference ?? e.charge?.id ?? e.id}, ${formatDateTime(e.receivedAt)}`;
   function runRetry() {
     return run(() => retry({ eventId: e.id }));
@@ -305,11 +321,13 @@ function EventRow({
           {connection.environment === "sandbox"
             ? "O simulador rejeitou a nota."
             : "O fisco rejeitou a nota."}{" "}
-          Corrija o motivo e use “Tentar novamente”: sai um novo pedido, com outro número de DPS.
+          {archived
+            ? null
+            : "Corrija o motivo e use “Tentar novamente”: sai um novo pedido, com outro número de DPS."}
         </Callout>
       ) : null}
       <Feedback error={error} />
-      {completing && e.charge ? (
+      {completing && !archived && e.charge ? (
         <TakerForm org={org} connection={connection} event={e} close={() => setCompleting(false)} />
       ) : null}
       <ConfirmDialog

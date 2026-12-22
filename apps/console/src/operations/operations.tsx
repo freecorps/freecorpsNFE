@@ -197,24 +197,32 @@ export function groupAuditRows(rows: AuditRow[]): AuditGroup[] {
 }
 /**
  * Why the evaluation turned a monitor off by itself (#422): it no longer stops in silence. A
- * production monitor stops with the withdrawal of the company's fiscal capture; any other loss of
- * access (owner, project, grant) is revoked. Neither comes back by itself.
+ * production monitor stops with the withdrawal of the company's fiscal capture, and any monitor
+ * once its company is archived (#1040); any other loss of access (owner, project, grant) is
+ * revoked. None comes back by itself.
  */
 function MonitorStopped({
   stopped,
 }: {
   stopped: NonNullable<Doc<"operationalMonitors">["stopped"]>;
 }) {
-  const withdrawn = stopped.code === "CAPTURE_RELEASE_WITHDRAWN";
+  const withdrawn = stopped.code === "CAPTURE_RELEASE_WITHDRAWN",
+    archived = stopped.code === "COMPANY_ARCHIVED";
   return (
-    <Callout tone="warning">
+    <Callout tone={archived ? "info" : "warning"}>
       <h4 className="gestao-callout-heading">
-        {withdrawn ? "Monitor parado: captura fiscal retirada" : "Monitor parado: acesso revogado"}
+        {archived
+          ? "Monitor parado: empresa arquivada"
+          : withdrawn
+            ? "Monitor parado: captura fiscal retirada"
+            : "Monitor parado: acesso revogado"}
       </h4>
       <p>
-        {withdrawn
-          ? `Parou em ${formatDateTime(stopped.at)}, quando a captura fiscal da empresa deixou de estar liberada. Os documentos já capturados continuam disponíveis. Para voltar a monitorar Produção, a captura fiscal precisa estar liberada de novo; depois, salve o monitor.`
-          : `Parou em ${formatDateTime(stopped.at)}: o responsável, o projeto ou a concessão da empresa perdeu o acesso. Escolha um responsável com acesso e salve o monitor de novo.`}
+        {archived
+          ? `Parou em ${formatDateTime(stopped.at)}, porque a empresa está arquivada e não recebe operações novas. O monitor não volta sozinho: com a empresa ativa de novo, salve-o para voltar a acompanhar.`
+          : withdrawn
+            ? `Parou em ${formatDateTime(stopped.at)}, quando a captura fiscal da empresa deixou de estar liberada. Os documentos já capturados continuam disponíveis. Para voltar a monitorar Produção, a captura fiscal precisa estar liberada de novo; depois, salve o monitor.`
+            : `Parou em ${formatDateTime(stopped.at)}: o responsável, o projeto ou a concessão da empresa perdeu o acesso. Escolha um responsável com acesso e salve o monitor de novo.`}
       </p>
     </Callout>
   );
@@ -1173,7 +1181,12 @@ function MonitorForm({
     { initialNumItems: 20 },
   );
   // What the selectors offer is also what "Carregar mais" counts.
-  const offeredCompanies = companies.results.filter((c) => c.environments.includes(environment));
+  const offeredCompanies = companies.results.filter(
+    (c) => !c.archived && c.environments.includes(environment),
+  );
+  const current = companies.results.find((c) => c.companyId === companyId);
+  // An archived company (#1040) keeps the monitor it has, and none is turned on for it.
+  const staysOff = !!current?.archived && !existing?.enabled;
   const owners = members.results.filter((m) => ["owner", "admin"].includes(m.role));
   const configure = useMutation(api.observability.configure);
   const [busy, setBusy] = useState(false),
@@ -1284,7 +1297,10 @@ function MonitorForm({
               >
                 <option value="">Selecione</option>
                 {companyId && !offeredCompanies.some((c) => c.companyId === companyId) ? (
-                  <option value={companyId}>Empresa atual</option>
+                  <option value={companyId}>
+                    {current?.name ?? "Empresa atual"}
+                    {current?.archived ? " · arquivada" : ""}
+                  </option>
                 ) : null}
                 {offeredCompanies.map((c) => (
                   <option key={c.companyId} value={c.companyId}>
@@ -1357,7 +1373,9 @@ function MonitorForm({
           <Checkbox
             name="enabled"
             defaultChecked={existing?.enabled ?? true}
+            disabled={staysOff}
             label="Monitor ativo"
+            help={staysOff ? "O monitor de uma empresa arquivada não pode ser ativado." : undefined}
           />
           <Checkbox
             name="notify"

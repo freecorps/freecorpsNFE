@@ -65,11 +65,12 @@ export function StripeConnections({
   const [selectedId, setSelectedId] = useState<string>(),
     [creating, setCreating] = useState(false);
   const manager = MANAGERS.includes(org.role);
-  const issuing = grants.filter((g) => g.scopes.includes("documents:issue"));
+  // An archived company (#1040) takes no new connection.
+  const issuing = grants.filter((g) => !g.archived && g.scopes.includes("documents:issue"));
   const createReason = !manager
     ? "Só proprietários e administradores criam conexões Stripe, porque a conexão emite nota sozinha."
     : !issuing.length
-      ? `Nenhuma empresa deste projeto tem ${scopeLabels["documents:issue"]} (documents:issue).`
+      ? `Nenhuma empresa ${grants.some((g) => g.archived) ? "ativa " : ""}deste projeto tem ${scopeLabels["documents:issue"]} (documents:issue).`
       : "";
   const selected = creating
     ? undefined
@@ -294,10 +295,22 @@ function ConnectionDetail({
   manager: boolean;
 }) {
   const update = useMutation(api.stripe.updateConnection);
+  const archived = !!grant?.archived;
   return (
     <div className="gestao-stack">
+      {archived ? (
+        <Callout tone="info" title="Empresa arquivada">
+          As cobranças desta conexão não viram nota enquanto a empresa estiver arquivada.
+          {manager && connection.active ? " A conexão ainda pode ser desativada abaixo." : ""}
+        </Callout>
+      ) : null}
       {grant ? (
-        <SetupGuide connection={connection} manager={manager} companyName={grant.name} />
+        <SetupGuide
+          connection={connection}
+          manager={manager}
+          companyName={grant.name}
+          archived={archived}
+        />
       ) : (
         <Callout tone="warning">
           A empresa desta conexão não está mais concedida ao projeto. A conexão não emite até a
@@ -314,7 +327,7 @@ function ConnectionDetail({
           </StatusBadge>
         }
       >
-        {connection.state === "needs_confirmation" ? (
+        {connection.state === "needs_confirmation" && !archived ? (
           <Callout tone="warning" title="Conexão parada">
             O acesso do projeto a esta empresa foi revogado e concedido de novo, ou o projeto foi
             desativado e reativado. Nenhuma nota sai até{" "}
@@ -336,6 +349,7 @@ function ConnectionDetail({
             connection={connection}
             grantScopes={grant?.scopes ?? []}
             editable={manager}
+            archived={archived}
             submitLabel="Salvar configuração"
             onSubmit={async (d) => {
               await update({
@@ -358,7 +372,7 @@ function ConnectionDetail({
           </Callout>
         }
       >
-        <EventList org={org} connection={connection} />
+        <EventList org={org} connection={connection} archived={archived} />
       </ErrorBoundary>
     </div>
   );

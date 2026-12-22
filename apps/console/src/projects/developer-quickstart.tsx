@@ -41,11 +41,18 @@ export const quickstartScopes = [
  * The demonstration company comes first; only its synthetic XML is accepted.
  */
 export function quickstartCompanies<
-  G extends { kind: string; scopes: readonly string[]; environments: readonly string[] },
+  G extends {
+    kind: string;
+    scopes: readonly string[];
+    environments: readonly string[];
+    archived?: true;
+  },
 >(grants: readonly G[]) {
   return grants
     .filter(
       (g) =>
+        // An archived company (#1040) refuses the import the example starts with.
+        !g.archived &&
         g.environments.includes(quickstartEnvironment) &&
         quickstartScopes.every((s) => g.scopes.includes(s)),
     )

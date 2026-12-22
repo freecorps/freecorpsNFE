@@ -51,10 +51,13 @@ export function SetupGuide({
   connection,
   manager,
   companyName,
+  archived = false,
 }: {
   connection: Connection;
   manager: boolean;
   companyName: string;
+  /** Archived company (#1040): the secret is replaced, never set for the first time. */
+  archived?: boolean;
 }) {
   const status = connectionStatus(connection);
   const url = stripeWebhookUrl(connection.id);
@@ -115,7 +118,13 @@ export function SetupGuide({
             <strong>Signing secret</strong> (começa com <code>whsec_</code>) e cole aqui. Ele fica
             cifrado e não volta a aparecer.
           </p>
-          <SecretForm connection={connection} manager={manager} />
+          {archived && !connection.secretSet ? (
+            <p className="gestao-help">
+              Uma empresa arquivada não recebe o primeiro segredo da conexão.
+            </p>
+          ) : (
+            <SecretForm connection={connection} manager={manager} />
+          )}
         </div>
       </li>
       <li>

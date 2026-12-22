@@ -367,6 +367,7 @@
   }
   .ui-card__header > .ui-actions {
     flex: none;
+    max-width: 100%;
   }
   .ui-card--flush > .ui-card__header {
     margin: 0;

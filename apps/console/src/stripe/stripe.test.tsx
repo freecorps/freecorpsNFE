@@ -109,9 +109,14 @@ const profile = {
     },
   ],
 };
-function page(events: unknown[] = [], as: Props["org"] = org, listed: Connection = connection) {
+function page(
+  events: unknown[] = [],
+  as: Props["org"] = org,
+  listed: Connection | null = connection,
+  granted = grants,
+) {
   state.queries = {
-    "stripe:listConnections": [listed],
+    "stripe:listConnections": listed ? [listed] : [],
     "nfseProfiles:get": profile,
   };
   state.events = events;
@@ -120,10 +125,11 @@ function page(events: unknown[] = [], as: Props["org"] = org, listed: Connection
       org={as}
       projectId={"p1" as Props["projectId"]}
       contextKey="k"
-      grants={grants}
+      grants={granted}
     />,
   );
 }
+const archivedGrants = grants.map((g) => ({ ...g, archived: true as const }));
 
 describe("passo a passo do Stripe", () => {
   it("exige confirmação para salvar o primeiro segredo ativo de Produção", async () => {
@@ -381,6 +387,22 @@ describe("eventos recebidos", () => {
     expect(screen.queryByRole("button", { name: "Liberar a emissão" })).toBeNull();
   });
 
+  it("de empresa arquivada, a cobrança parada não oferece completar nem repetir (#1040)", () => {
+    page([pending, { ...pending, id: "ev2", state: "failed", code: "VALIDATION_ERROR" }]);
+    expect(screen.getAllByRole("button", { name: /^Completar dados/ }).length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /^Tentar novamente/ })).toBeTruthy();
+    cleanup();
+    page(
+      [pending, { ...pending, id: "ev2", state: "failed", code: "VALIDATION_ERROR" }],
+      org,
+      connection,
+      archivedGrants,
+    );
+    expect(screen.queryByRole("button", { name: /^Completar dados/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Tentar novamente/ })).toBeNull();
+    expect(screen.getAllByText("Pendente de dados").length).toBeGreaterThan(0);
+  });
+
   // Synthetic documents: the alphanumeric CNPJ example of the Receita, a valid numeric CNPJ and a
   // valid CPF.
   it("envia o NIF do tomador estrangeiro como digitado", async () => {
@@ -465,4 +487,49 @@ it("outra situação dos eventos, já em cache, não herda o pedido da anterior 
   fireEvent.change(screen.getByLabelText("Situação"), { target: { value: "failed" } });
   expect(screen.getByRole("button", { name: "Carregar mais eventos" })).toBeTruthy();
   expect(screen.getByRole("status").textContent).toBe("");
+});
+
+describe("empresa arquivada (#1040)", () => {
+  it("não recebe conexão nova", () => {
+    page([], org, null, archivedGrants);
+    expect(screen.getAllByText(/Nenhuma empresa ativa deste/).length).toBeGreaterThan(0);
+    const create = screen.queryByRole<HTMLButtonElement>("button", { name: /Nova conexão/ });
+    expect(create?.disabled ?? true).toBe(true);
+  });
+
+  it("a conexão ativa ainda se desativa, e não pede o primeiro segredo", async () => {
+    state.mutate.mockResolvedValue({});
+    page([], org, connection, archivedGrants);
+    expect(screen.getByText("Empresa arquivada")).toBeTruthy();
+    expect(screen.queryByLabelText("Signing secret")).toBeNull();
+    const active = screen.getByLabelText<HTMLInputElement>(/Conexão ativa/);
+    expect([active.checked, active.disabled]).toEqual([true, false]);
+    fireEvent.click(active);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Salvar configuração" }));
+    });
+    expect(state.mutate).toHaveBeenCalledWith(
+      "stripe:updateConnection",
+      expect.objectContaining({ active: false }),
+    );
+  });
+
+  it("a desligada ou parada não volta: a caixa fica desmarcada e sem confirmação", () => {
+    for (const stopped of [
+      { active: false, state: "disabled" },
+      { active: true, state: "needs_confirmation" },
+    ] as const) {
+      page(
+        [],
+        org,
+        { ...connection, ...stopped, environment: "production", secretSet: true },
+        archivedGrants,
+      );
+      const active = screen.getByLabelText<HTMLInputElement>(/Conexão ativa/);
+      expect([active.checked, active.disabled]).toEqual([false, true]);
+      expect(screen.queryByLabelText(/Entendo que reativar/)).toBeNull();
+      expect(screen.queryByText("Conexão parada")).toBeNull();
+      cleanup();
+    }
+  });
 });

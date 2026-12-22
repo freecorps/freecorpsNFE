@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { Operations, referenceFrom } from "./operations";
 
@@ -427,4 +427,55 @@ it("no monitor, o aviso conta só o que o seletor oferece, e outro projeto recom
   fireEvent.change(project, { target: { value: "p2" } });
   expect(screen.queryByText(/^Lista de empresas agora com/)).toBeNull();
   expect(screen.getByText("Lista de responsáveis agora com 2 itens.")).toBeTruthy();
+});
+
+describe("monitor de empresa arquivada (#1040)", () => {
+  const company = (companyId: string, name: string, archived?: true) => ({
+    companyId,
+    name,
+    environments: ["sandbox"],
+    ...(archived ? { archived } : {}),
+  });
+  beforeEach(() => {
+    state.pages["projects:list"] = () => ({
+      results: [{ id: "p1", name: "ERP Sintético" }],
+      status: "Exhausted",
+    });
+    state.pages["projects:companies"] = () => ({
+      results: [company("c1", "Padaria Sintética", true), company("c2", "Oficina Sintética")],
+      status: "Exhausted",
+    });
+  });
+
+  it("parado pelo arquivamento, tem texto próprio e não religa enquanto a empresa está arquivada", () => {
+    const overview = state.queries["observability:overview"] as { monitors: object[] };
+    state.queries["observability:overview"] = {
+      ...overview,
+      monitors: [
+        {
+          ...overview.monitors[0],
+          enabled: false,
+          stopped: { at: Date.UTC(2026, 9, 9, 12), code: "COMPANY_ARCHIVED" },
+        },
+      ],
+    };
+    render(<Operations org={org} contextKey="ctx" />);
+    expect(screen.getByText("Monitor parado: empresa arquivada")).toBeTruthy();
+    expect(screen.queryByText(/acesso revogado|captura fiscal retirada/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Editar monitor/ }));
+    const enabled = screen.getByLabelText<HTMLInputElement>(/Monitor ativo/);
+    expect([enabled.checked, enabled.disabled]).toEqual([false, true]);
+    expect(
+      screen.getByText("O monitor de uma empresa arquivada não pode ser ativado."),
+    ).toBeTruthy();
+  });
+
+  it("o monitor novo não oferece a arquivada", () => {
+    render(<Operations org={org} contextKey="ctx" />);
+    fireEvent.click(screen.getByRole("button", { name: "Configurar monitoramento" }));
+    fireEvent.change(screen.getByLabelText("Projeto"), { target: { value: "p1" } });
+    const options = within(screen.getByLabelText("Empresa")).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toContain("Oficina Sintética");
+    expect(options.map((option) => option.textContent).join()).not.toContain("Padaria");
+  });
 });

@@ -307,7 +307,7 @@ export function connectPlan(input: {
             ? `${beyondRole.target.name} tem permissões que só um proprietário ou administrador pode alterar. Desmarque a empresa ou peça a um deles.`
             : unknown
               ? input.companiesSettled
-                ? `Você não tem mais acesso a ${unknown.target.name}, ou a concessão foi removida. Desmarque a empresa para continuar.`
+                ? `Você não tem mais acesso a ${unknown.target.name}, a concessão foi removida ou a empresa foi arquivada. Desmarque a empresa para continuar.`
                 : `Carregue mais empresas abaixo para conferir ${unknown.target.name}, ou desmarque a empresa.`
               : withdrawn && pending.some((s) => s.target.companyId === withdrawn.companyId)
                 ? unavailable(withdrawn)
@@ -742,7 +742,9 @@ function ConnectAccess({
     <ConnectSteps
       org={org}
       project={project}
-      grants={settled.grants.results}
+      // An archived company (#1040) takes no grant nor key; it still counts for the limit.
+      grants={settled.grants.results.filter((g) => !g.archived)}
+      activeGrants={settled.grants.results.length}
       keys={settled.keys}
       candidates={settled.candidates}
       arrived={arrived}
@@ -754,6 +756,7 @@ function ConnectSteps({
   org,
   project,
   grants,
+  activeGrants,
   keys,
   candidates,
   arrived,
@@ -761,6 +764,7 @@ function ConnectSteps({
   org: Organization;
   project: Project;
   grants: Grant[];
+  activeGrants: number;
   keys: Paged<Key>;
   candidates: Paged<Candidate>;
   arrived: boolean;
@@ -815,7 +819,7 @@ function ConnectSteps({
     key,
     keysPending: keys.status !== "Exhausted",
     secretShown: Boolean(secret.secret),
-    activeGrants: grants.length,
+    activeGrants,
     companiesSettled: candidates.status === "Exhausted",
   });
   // Further key pages are read only while no matching key has been found.
