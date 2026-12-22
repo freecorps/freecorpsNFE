@@ -10,6 +10,7 @@ import { insertTerm } from "./lib/planTerms";
 import {
   person,
   platformTest,
+  signedIn,
   usePlatformEnvironment,
   type PlatformTest,
 } from "../../tests/helpers/platform";
@@ -488,5 +489,113 @@ describe("Inadimplência de plano pago", () => {
     expect(await closure(t, organizationId)).toMatchObject({
       requestedBy: DELINQUENCY_CLOSURE_REQUESTER,
     });
+  });
+});
+
+describe("O prazo no contexto da organização (#1041)", () => {
+  const reader = (slug: string) => async (client: Awaited<ReturnType<typeof signedIn>>["client"]) =>
+    (await client.query(api.organizations.context, { slug, contextKey: "k" }))?.delinquency;
+  const slugOf = (t: PlatformTest, organizationId: Id<"organizations">) =>
+    t.run(async (ctx) => (await ctx.db.get("organizations", organizationId))!.slug);
+  const pay = (t: PlatformTest, organizationId: Id<"organizations">, endsAt: number) =>
+    t.run(async (ctx) => {
+      const plan = (await ctx.db
+        .query("usagePlans")
+        .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+        .unique())!;
+      await ctx.db.patch("usagePlans", plan._id, {
+        endsAt,
+        version: plan.version + 1,
+        updatedAt: Date.now(),
+      });
+    });
+
+  it("owner e admin leem as datas gravadas; os outros papéis, só a quem recorrer; quem é de fora, nada", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const read = reader(await slugOf(t, organizationId));
+    const before = await person(t, organizationId, "owner");
+    expect(await read(before)).toBeNull();
+    const dueAt = await due(t, organizationId);
+
+    const dates = { canAct: true, dueAt, closeAt: dueAt + 70 * DAY };
+    for (const role of ["owner", "admin"] as const)
+      expect(await read(await person(t, organizationId, role))).toEqual(dates);
+    for (const role of ["developer", "operator", "viewer"] as const)
+      expect(await read(await person(t, organizationId, role))).toEqual({ canAct: false });
+
+    // Another organization's owner and a login without membership read no context at all; the
+    // other organization, up to date, has no deadline of its own.
+    const other = await organization(t, { endsIn: 300 * DAY });
+    const outsider = await person(t, other, "owner");
+    const query = { slug: await slugOf(t, organizationId), contextKey: "k" };
+    expect(await outsider.query(api.organizations.context, query)).toBeNull();
+    expect(await reader(await slugOf(t, other))(outsider)).toBeNull();
+    const { client: stranger } = await signedIn(t);
+    expect(await stranger.query(api.organizations.context, query)).toBeNull();
+  });
+
+  it("o pagamento tira o prazo na hora, antes da próxima verificação da linha", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const read = reader(await slugOf(t, organizationId));
+    const dueAt = await due(t, organizationId);
+    const owner = await person(t, organizationId, "owner");
+    await pay(t, organizationId, dueAt + 30 * DAY);
+    expect((await rows(t, organizationId))[0]!.state).toBe("open");
+    expect(await read(owner)).toBeNull();
+    // A plan undone the same day (a rescission) leaves the closure due, so the deadline is back.
+    await pay(t, organizationId, Date.now());
+    expect(await read(owner)).toEqual({ canAct: true, dueAt, closeAt: dueAt + 70 * DAY });
+    // Recovered, the row no longer counts.
+    await pay(t, organizationId, dueAt + 30 * DAY);
+    await pass(t, 8 * DAY);
+    expect((await rows(t, organizationId))[0]!.state).toBe("recovered");
+    expect(await read(await person(t, organizationId, "owner"))).toBeNull();
+  });
+
+  it("um termo anual pago também tira o prazo", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    await due(t, organizationId);
+    const firstPeriod = Date.now();
+    await t.run((ctx) =>
+      insertTerm(ctx, {
+        organizationId,
+        tier: "intermediate",
+        firstPeriod,
+        endsAt: termEndsAt(firstPeriod),
+        segments: [],
+        state: "active",
+        source: "stripe",
+        references: ["synthetic-delinquency-notice-term"],
+        paidCents: 149_000,
+        purchasedAt: firstPeriod,
+      }),
+    );
+    const owner = await person(t, organizationId, "owner");
+    expect(await reader(await slugOf(t, organizationId))(owner)).toBeNull();
+  });
+
+  it("com o encerramento adiado, o prazo vencido segue como gravado; encerrada, sai", async () => {
+    const t = platformTest();
+    const organizationId = await organization(t);
+    const read = reader(await slugOf(t, organizationId));
+    const dueAt = await due(t, organizationId);
+    // The card subscription still being charged postpones the closure a day at a time.
+    await pass(t, dueAt + 72 * DAY - Date.now());
+    expect(await closure(t, organizationId)).toBeNull();
+    const owner = await person(t, organizationId, "owner");
+    expect(await read(owner)).toEqual({ canAct: true, dueAt, closeAt: dueAt + 70 * DAY });
+
+    await subscription(t, organizationId, "canceled");
+    vi.advanceTimersByTime(DAY + 1);
+    await t.finishInProgressScheduledFunctions();
+    expect(await closure(t, organizationId)).not.toBeNull();
+    const context = await owner.query(api.organizations.context, {
+      slug: await slugOf(t, organizationId),
+      contextKey: "k",
+    });
+    expect(context?.delinquency ?? null).toBeNull();
   });
 });

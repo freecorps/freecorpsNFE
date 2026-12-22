@@ -211,6 +211,7 @@ const domains: [name: string, modules: string[]][] = [
       "retentionRecovery",
       "sandboxClosure",
       "lib/closureSchema",
+      "lib/delinquencyCore",
       "lib/delinquencySchema",
       "lib/sandboxClosureSchema",
       "lib/unguardedClosure",

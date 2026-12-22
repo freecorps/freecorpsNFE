@@ -160,6 +160,7 @@ const context = (slug: string, name: string, role: string) => ({
   termsOfUse: null,
   custody: null,
   idleClosure: null,
+  delinquency: null,
   capabilities: {
     manageOrganization: role === "owner",
     manageMembers: role === "owner",

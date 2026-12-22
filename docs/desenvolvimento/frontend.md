@@ -235,8 +235,8 @@ O menu da organização e a paleta seguem o papel pela mesma lista
 negando. A organização vem da rota: o shell abre a entrada do endereço
 (`organization-entry.tsx`), assina `organizations.context` e a entrega ao
 layout da organização, e os dois desenham a mesma resposta no mesmo render, sem
-efeito que a empurre de volta. Os avisos acima das páginas (termos, custódia e
-encerramento por inatividade) vêm nessa resposta, sem assinatura por página,
+efeito que a empurre de volta. Os avisos acima das páginas (termos, custódia,
+encerramento por inatividade e plano vencido sem pagamento) vêm nessa resposta, sem assinatura por página,
 para aparecer no primeiro desenho e não empurrar o conteúdo depois (#621).
 Enquanto o servidor não autorizou, e ao trocar, sair ou perder a conexão, o
 seletor e o menu somem junto com o conteúdo.

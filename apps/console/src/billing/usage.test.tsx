@@ -241,3 +241,16 @@ describe("período de consumo", () => {
     expect(state.args.at(-1)).toMatchObject({ asOf: anchor });
   });
 });
+
+it("plano vencido sem pagamento tem um aviso só, o do topo da organização (#1041)", () => {
+  const ended = { plan: { ...plan, endsAt: Date.UTC(2026, 0, 2) } };
+  const view = overview({}, {}, ended);
+  expect(screen.getByRole("alert").textContent).toContain("Plano fora da vigência");
+  const delinquency = {
+    canAct: true as const,
+    dueAt: ended.plan.endsAt,
+    closeAt: Date.UTC(2100, 0, 1),
+  };
+  view.rerender(<Usage org={{ ...org, delinquency }} contextKey="test" />);
+  expect(screen.queryByRole("alert")).toBeNull();
+});

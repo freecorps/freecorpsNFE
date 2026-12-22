@@ -184,7 +184,8 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
   return (
     <Page>
       {header}
-      {inactive ? (
+      {/* An unpaid plan has its own notice above every page, with the deadline (#1041). */}
+      {inactive && !org.delinquency ? (
         <Callout tone="danger" role="alert" title="Plano fora da vigência">
           Novas operações estão bloqueadas. Documentos e exportações autorizadas continuam
           disponíveis.

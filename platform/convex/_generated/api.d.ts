@@ -135,6 +135,7 @@ import type * as lib_consoleTasks from "../lib/consoleTasks.js";
 import type * as lib_convexDeployment from "../lib/convexDeployment.js";
 import type * as lib_countQueue from "../lib/countQueue.js";
 import type * as lib_danfeValues from "../lib/danfeValues.js";
+import type * as lib_delinquencyCore from "../lib/delinquencyCore.js";
 import type * as lib_delinquencySchema from "../lib/delinquencySchema.js";
 import type * as lib_documentContent from "../lib/documentContent.js";
 import type * as lib_documentContentCleanup from "../lib/documentContentCleanup.js";
@@ -471,6 +472,7 @@ declare const fullApi: ApiFromModules<{
   "lib/convexDeployment": typeof lib_convexDeployment;
   "lib/countQueue": typeof lib_countQueue;
   "lib/danfeValues": typeof lib_danfeValues;
+  "lib/delinquencyCore": typeof lib_delinquencyCore;
   "lib/delinquencySchema": typeof lib_delinquencySchema;
   "lib/documentContent": typeof lib_documentContent;
   "lib/documentContentCleanup": typeof lib_documentContentCleanup;

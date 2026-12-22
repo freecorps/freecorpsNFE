@@ -15,6 +15,7 @@ import {
   requireUser,
   withdrawMembership,
 } from "./lib/organizationAccess";
+import { delinquencyStanding, delinquencyStandingOf } from "./lib/delinquencyCore";
 import { closureOf, summarizeClosure } from "./lib/organizationClosure";
 import {
   custodyStanding,
@@ -124,11 +125,12 @@ export const context = query({
       /**
        * The notices above every page of an open organization (#621): the custody of ADR 0009, §3
        * and the pending idle closure, as `archiveNotice.status` and `sandboxClosure.status` answer
-       * them. Once the organization is closed both are `null`, where those queries refuse with
-       * `ORGANIZATION_CLOSED`: the closure notice takes their place.
+       * them, and the unpaid plan (#1041). Once the organization is closed all are `null`, where
+       * those queries refuse with `ORGANIZATION_CLOSED`: the closure notice takes their place.
        */
       custody: v.union(v.null(), custodyStanding),
       idleClosure: v.union(v.null(), idleClosureStanding),
+      delinquency: v.union(v.null(), delinquencyStanding),
     }),
   ),
   handler: async (ctx, { slug }) => {
@@ -157,6 +159,7 @@ export const context = query({
         : null,
       custody: closure ? null : await custodyStandingOf(ctx, org._id),
       idleClosure: closure ? null : await idleClosureStandingOf(ctx, org._id, member.role),
+      delinquency: closure ? null : await delinquencyStandingOf(ctx, org._id, member.role),
     };
   },
 });

@@ -24,6 +24,7 @@ import {
 } from "./organization-entry";
 import { useNow } from "../lib/product-components";
 import { ArchivedCallout, SandboxClosureCallout } from "./archive-notice";
+import { DelinquencyCallout } from "./delinquency-notice";
 import { claimDrafts, discardDrafts, useHasDrafts } from "../lib/form-drafts";
 import { Pending } from "./organization-forms";
 import type { Organization } from "./organizations";
@@ -158,6 +159,9 @@ function OrganizationContext({
       {!org.closure && org.custody && <ArchivedCallout standing={org.custody} />}
       {!org.closure && org.idleClosure && (
         <SandboxClosureCallout organizationId={org.id} standing={org.idleClosure} />
+      )}
+      {!org.closure && org.delinquency && (
+        <DelinquencyCallout slug={org.slug} standing={org.delinquency} view={view} />
       )}
       <OrganizationQueryCache>
         <OrganizationScopeProvider value={scope}>{children}</OrganizationScopeProvider>

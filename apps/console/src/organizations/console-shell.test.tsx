@@ -130,6 +130,7 @@ function org(role: Organization["role"]): Organization {
     termsOfUse: null,
     custody: null,
     idleClosure: null,
+    delinquency: null,
     capabilities: {
       manageOrganization: manager,
       manageMembers: manager,

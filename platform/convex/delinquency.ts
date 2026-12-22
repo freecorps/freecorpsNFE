@@ -12,11 +12,11 @@ import { sendNoticeMail, STUCK_LIST } from "./archiveNotice";
 import { paidPlanInForce, requestClosure } from "./organizationClosure";
 import { brasiliaDate } from "./termsOfUseNotice";
 import { archiveNoticeMailState } from "./lib/coldArchiveSchema";
+import { delinquencyEnd } from "./lib/delinquencyCore";
 import { FREECORPS_OPERATOR } from "./lib/issuanceGate";
 import { DAY } from "./lib/operationalAudit";
 import { closureOf } from "./lib/organizationClosure";
 import { needsPerson, renews } from "./lib/billingCore";
-import { activeTerm } from "./lib/planTerms";
 import { planFor } from "./lib/usageCore";
 import { planEnded } from "./lib/usageValues";
 
@@ -59,23 +59,6 @@ const PAID_TIERS = new Set(["essential", "intermediate", "large"]);
 const mails = ["due", "reminder"] as const;
 type Mail = (typeof mails)[number];
 const mailField = { due: "dueMail", reminder: "reminderMail" } as const;
-
-/**
- * How the delinquency ended, or null while it holds: the organization closed or gone, or a plan
- * in force or a paid term that covers now.
- */
-async function endOf(ctx: QueryCtx, organizationId: Id<"organizations">, now: number) {
-  const closure = await closureOf(ctx, organizationId);
-  if (closure) return { state: "closed" as const, closureId: closure._id };
-  if (!(await ctx.db.get("organizations", organizationId))) return { state: "closed" as const };
-  const plan = await planFor(ctx, organizationId);
-  if (
-    (plan && plan.startsAt <= now && !planEnded(plan, now)) ||
-    (await activeTerm(ctx, organizationId, now))
-  )
-    return { state: "recovered" as const };
-  return null;
-}
 
 async function arm(ctx: MutationCtx, row: Doc<"delinquencies">, at: number) {
   const now = Date.now();
@@ -128,7 +111,7 @@ export const open = internalMutation({
     if (plan?.version !== version) return null;
     if (!plan.catalogTier || !PAID_TIERS.has(plan.catalogTier) || !planEnded(plan, now))
       return null;
-    if (await endOf(ctx, organizationId, now)) return null;
+    if (await delinquencyEnd(ctx, organizationId, now)) return null;
     const accounts = await ctx.db
       .query("billingAccounts")
       .withIndex("by_organizationId_and_livemode", (q) => q.eq("organizationId", organizationId))
@@ -195,7 +178,7 @@ export const check = internalMutation({
     const row = await ctx.db.get("delinquencies", args.delinquencyId);
     if (!row || row.state !== "open" || row.generation !== args.generation) return null;
     const now = Date.now();
-    const ended = await endOf(ctx, row.organizationId, now);
+    const ended = await delinquencyEnd(ctx, row.organizationId, now);
     if (ended) {
       await end(ctx, row, ended);
       return null;
@@ -285,7 +268,7 @@ export const claim = internalMutation({
       row.state !== "open" ||
       !organization ||
       (await closureOf(ctx, row.organizationId)) ||
-      (await endOf(ctx, row.organizationId, Date.now()))
+      (await delinquencyEnd(ctx, row.organizationId, Date.now()))
     ) {
       await ctx.db.patch("delinquencies", row._id, {
         [field]: { ...row[field], state: "skipped", finishedAt: Date.now() },
