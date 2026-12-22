@@ -5,9 +5,9 @@ import { plural } from "./format";
 /**
  * "Carregar mais" de uma assinatura paginada (`usePaginatedQuery`). É um botão comum, então não
  * envia o formulário em que estiver; some quando não há mais páginas. O nome acessível diz a
- * lista, porque uma página tem mais de uma, e o leitor de tela ouve quantos itens chegaram: a
- * região de status nasce no pedido e fica depois que o botão some, para anunciar também a última
- * página.
+ * lista, porque uma página tem mais de uma, e o leitor de tela ouve com quantos itens ela ficou. A
+ * região de status existe vazia desde o início, porque o leitor pode ignorar a que já nasce com
+ * texto, e continua depois que o botão some, para anunciar também a última página.
  */
 export function More({
   list,
@@ -25,19 +25,19 @@ export function More({
   count?: number;
 }) {
   const loaded = results.length;
-  // Quantos itens a lista tinha quando a pessoa pediu mais; `null` sem pedido em aberto.
-  const before = useRef<number | null>(null);
-  const [arrived, setArrived] = useState<string | null>(null);
+  // Só a página que a pessoa pediu é anunciada; uma lista que cresce sozinha não diz nada.
+  const asked = useRef(false);
+  const [said, setSaid] = useState("");
   useEffect(() => {
     // Outro filtro ou escopo: a lista recomeçou, e o aviso era da anterior.
-    if (status === "LoadingFirstPage") setArrived(null);
-    else if (status !== "LoadingMore" && before.current !== null) {
-      const added = loaded - before.current;
-      setArrived(
-        `${added} ${plural(added, "item novo", "itens novos")} na lista de ${list}.${status === "Exhausted" ? " Não há mais itens." : ""}`,
+    if (status === "LoadingFirstPage") setSaid("");
+    else if (status !== "LoadingMore" && asked.current)
+      // O total, não o que chegou: a lista é reativa e pode ganhar ou perder itens na espera.
+      setSaid(
+        `Lista de ${list} agora com ${loaded} ${plural(loaded, "item", "itens")}.${status === "Exhausted" ? " Não há mais itens." : ""}`,
       );
-    } else return;
-    before.current = null;
+    else return;
+    asked.current = false;
   }, [status, loaded, list]);
   return (
     <>
@@ -47,8 +47,9 @@ export function More({
           loading={status === "LoadingMore"}
           loadingLabel="Carregando…"
           onClick={() => {
-            before.current = loaded;
-            setArrived("");
+            asked.current = true;
+            // Vazio entre dois pedidos, para o mesmo texto ser anunciado de novo.
+            setSaid("");
             loadMore(count);
           }}
         >
@@ -56,11 +57,9 @@ export function More({
           <span className="ui-visually-hidden">{list}</span>
         </Button>
       ) : null}
-      {arrived !== null && (
-        <span role="status" className="ui-visually-hidden">
-          {arrived}
-        </span>
-      )}
+      <span role="status" className="ui-visually-hidden">
+        {said}
+      </span>
     </>
   );
 }

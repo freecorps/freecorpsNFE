@@ -148,14 +148,18 @@ it("revogar exige confirmação e descreve o documento exportado", async () => {
   expect(screen.getByRole("heading", { name: "NF-e e histórico" })).toBeTruthy();
   expect(screen.getByText("Padaria Sintética, chave 3526.")).toBeTruthy();
   fireEvent.click(
-    screen.getByRole("button", { name: /^Revogar exportação de NF-e e histórico, solicitada em / }),
+    screen.getByRole("button", {
+      name: /^Revogar exportação de NF-e e histórico, Padaria Sintética, chave 3526, solicitada em /,
+    }),
   );
   expect(state.mutate).not.toHaveBeenCalled();
   expect(screen.getByRole("alertdialog", { name: "Revogar esta exportação?" })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
   expect(state.mutate).not.toHaveBeenCalled();
   fireEvent.click(
-    screen.getByRole("button", { name: /^Revogar exportação de NF-e e histórico, solicitada em / }),
+    screen.getByRole("button", {
+      name: /^Revogar exportação de NF-e e histórico, Padaria Sintética, chave 3526, solicitada em /,
+    }),
   );
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar revogação" }));

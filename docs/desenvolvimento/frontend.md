@@ -796,7 +796,8 @@ consulta deve esquecer a falha, um `resetKey`.
   linha pode se repetir, entra o que a distingue: o e-mail do membro, o evento
   da entrega.
 - "Carregar mais" diz a lista no nome acessível, e o `More` de
-  `lib/load-more.tsx` anuncia quantos itens chegaram (#1027). Não o monte só
+  `lib/load-more.tsx` anuncia com quantos itens a lista ficou, não quantos
+  chegaram: ela é reativa e muda durante a espera (#1027). Não o monte só
   enquanto há mais páginas: o aviso da última sairia junto com o botão.
 - Linha com a versão do registro na `key` remonta quando a ação dá certo: o
   aviso e a devolução do foco ficam no componente da lista, não na linha, como

@@ -141,7 +141,7 @@ it("destino parado pela concessão revogada e concedida de novo não aparece com
       events: ["document.received"],
     },
   ]);
-  expect(screen.getByRole("status").textContent).toContain("Destino confirmado.");
+  expect(screen.getByText(/^Destino confirmado\./).closest('[role="status"]')).toBeTruthy();
 });
 async function confirmRemoval() {
   fireEvent.click(screen.getByRole("button", { name: "Excluir destino" }));

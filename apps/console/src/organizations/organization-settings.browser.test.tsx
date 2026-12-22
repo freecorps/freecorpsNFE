@@ -102,3 +102,48 @@ it("a recusa não anuncia sucesso e mantém o foco no botão", async () => {
   await expect.element(save).toHaveFocus();
   expect(screen.container.textContent).not.toContain("Papel atualizado");
 });
+
+it("a recusa de uma linha não tira o foco devido à outra, salva ao mesmo tempo", async () => {
+  const convex = server();
+  const answers = new Map<unknown, { accept: () => void; refuse: () => void }>();
+  convex.handle(
+    api.organizations.changeRole,
+    ({ membershipId }) =>
+      new Promise((resolve, reject) => {
+        answers.set(membershipId, {
+          accept: () => resolve(null),
+          refuse: () => reject(new Error("rede")),
+        });
+      }),
+  );
+  await using screen = await render(membersPage, { convex });
+  for (const email of ["bia@exemplo.invalid", "souza@exemplo.invalid"]) {
+    await screen.getByLabelText(`Papel de Bia Souza, ${email}`).selectOptions("developer");
+    const save = screen.getByRole("button", { name: `Salvar papel de Bia Souza, ${email}` });
+    (save.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+  }
+  await expect.poll(() => answers.size).toBe(2);
+  answers.get("m2")?.refuse();
+  await expect.element(screen.getByRole("alert")).toBeVisible();
+  const saved = members("operator", 1);
+  convex.answer(
+    api.organizations.members,
+    page(
+      saved.page.map((member) =>
+        member.id === "m3" ? { ...member, role: "developer", version: 2 } : member,
+      ),
+    ),
+  );
+  answers.get("m3")?.accept();
+  await expect
+    .element(screen.getByLabelText("Papel de Bia Souza, souza@exemplo.invalid"))
+    .toHaveFocus();
+});
+
+it("sem mais páginas, o rodapé das listas não ocupa espaço nem desenha borda", async () => {
+  await using screen = await render(membersPage, { convex: server() });
+  await expect.element(screen.getByLabelText(/^Papel de Bia Souza, bia/)).toBeVisible();
+  const footers = [...screen.container.querySelectorAll<HTMLElement>(".gestao-footer")];
+  expect(footers.map((footer) => footer.offsetHeight)).toEqual([0, 0]);
+});

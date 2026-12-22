@@ -164,7 +164,8 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
       });
       setSaved(`Papel atualizado: ${personOf(member)}, agora ${labels[role]}.`);
     } catch (error) {
-      saving.current = null;
+      // Another row may be saving too, and its focus is still due.
+      if (saving.current?.id === member.id) saving.current = null;
       throw error;
     }
   }
