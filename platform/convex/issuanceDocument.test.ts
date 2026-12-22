@@ -61,8 +61,32 @@ async function drive(t: PlatformTest, operationId: Id<"operations">) {
   }
   return (await t.run((ctx) => ctx.db.get("operations", operationId)))!;
 }
+/** Rebuilds the situation the publication asked for, as its scheduled job would. */
+async function project(t: PlatformTest, documentId: Id<"fiscalDocuments">) {
+  const doc = (await t.run((ctx) => ctx.db.get("fiscalDocuments", documentId)))!;
+  expect(doc.projectionState).toBe("pending");
+  await t.action(internal.documentProjectionWorker.rebuild, {
+    documentId,
+    generation: doc.projectionGeneration!,
+  });
+}
+/** The `issued-xml` originals of a document, in the order they were preserved. */
+async function originals(t: PlatformTest, documentId: Id<"fiscalDocuments">) {
+  return t.run((ctx) =>
+    ctx.db
+      .query("documentArtifacts")
+      .collect()
+      .then((rows) => rows.filter((row) => row.documentId === documentId)),
+  );
+}
 /** Issues one NFS-e and runs its operation and the publication it continues. */
 async function issueAndPublish(f: Issuer) {
+  const { issuance, artifact } = await issue(f);
+  expect((await drive(f.t, artifact.processingOperationId!)).state).toBe("succeeded");
+  return { issuance, artifact };
+}
+/** Issues one NFS-e and runs its operation, leaving the publication it continues queued. */
+async function issue(f: Issuer) {
   const response = await f.call("/v1/issuances", {
     method: "POST",
     key: "nfse-documento-1",
@@ -105,8 +129,31 @@ async function issueAndPublish(f: Issuer) {
       .then((rows) => rows.find((row) => row.documentId === issuance.documentId)!),
   );
   expect(artifact.processingOperationId).toBeDefined();
-  expect((await drive(f.t, artifact.processingOperationId!)).state).toBe("succeeded");
   return { issuance, artifact };
+}
+/** Cancels the issuance and runs the cancellation, leaving the publication of its event queued. */
+async function cancel(f: Issuer, issuance: { _id: Id<"issuances">; documentId?: unknown }) {
+  const response = await f.call(`/v1/issuances/${issuance._id}/cancellation`, {
+    method: "POST",
+    key: `cancelar-${issuance._id}`,
+    body: {
+      companyId: f.scope.companyId,
+      reasonCode: "2",
+      reason: "Serviço não prestado ao tomador sintético",
+    },
+  });
+  expect(response.status).toBe(202);
+  const cancellation = await f.t.run((ctx) =>
+    ctx.db
+      .query("issuanceCancellations")
+      .withIndex("by_issuanceId", (q) => q.eq("issuanceId", issuance._id))
+      .unique(),
+  );
+  expect((await drive(f.t, cancellation!.operationId)).state).toBe("succeeded");
+  const documentId = issuance.documentId as Id<"fiscalDocuments">;
+  const event = (await originals(f.t, documentId)).at(-1)!;
+  expect(event.processingOperationId).toBeDefined();
+  return { event, documentId };
 }
 
 describe("NFS-e emitida em documents/1", () => {
@@ -116,6 +163,7 @@ describe("NFS-e emitida em documents/1", () => {
     const { issuance, artifact } = await issueAndPublish(f);
     const key = issuance.accessKey!;
     expect(key).toMatch(/^\d{50}$/);
+    await project(t, issuance.documentId!);
 
     const list = await f.call(`/v1/documents?companyId=${f.scope.companyId}&key=${key}`);
     expect(list.status).toBe(200);
@@ -129,7 +177,7 @@ describe("NFS-e emitida em documents/1", () => {
       completeness: "full-xml",
       source: "issued-xml",
       companyRole: "issuer",
-      fiscalStatus: "unknown",
+      fiscalStatus: "authorized",
       projectionState: "ready",
     });
     // The import source filter does not show a note the site issued.
@@ -147,7 +195,13 @@ describe("NFS-e emitida em documents/1", () => {
       contractVersion: "documents/1",
       model: "nfse",
       companyRole: "issuer",
-      fiscalSituation: null,
+      fiscalSituation: {
+        ruleVersion: "nfse-status/1",
+        key,
+        reportedStatus: "authorized",
+        evidenceIds: [artifact.sha256],
+        conflicts: [],
+      },
       payload: {
         kind: "service-invoice",
         key,
@@ -182,8 +236,10 @@ describe("NFS-e emitida em documents/1", () => {
     // The issuance counts once; the issued NFS-e is not a note (USAGE.md).
     expect(state.usage.filter((u) => u.metric === "issuances")).toHaveLength(1);
     expect(state.usage.filter((u) => u.metric === "documents")).toEqual([]);
+    // The situation the projection read is the update after the publication.
     expect(state.events.map((e) => `${e.type}:${e.resourceId}`)).toEqual([
       `document.received:${issuance.documentId}`,
+      `document.updated:${issuance.documentId}`,
     ]);
 
     // A repeated checkpoint of the authorized issuance changes nothing.
@@ -216,5 +272,112 @@ describe("NFS-e emitida em documents/1", () => {
     const blind = await issuer(t, false);
     const denied = await blind.call(`/v1/documents?companyId=${blind.scope.companyId}`);
     expect(denied.status).toBe(403);
+  });
+
+  it("o cancelamento registrado vira evento do documento e a situação passa a cancelada (#986)", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const { issuance } = await issueAndPublish(f);
+    const documentId = issuance.documentId!;
+    await project(t, documentId);
+    const { event } = await cancel(f, issuance);
+    expect(event).toMatchObject({ source: "issued-xml", tpAmb: "2" });
+    expect((await drive(t, event.processingOperationId!)).state).toBe("succeeded");
+    await project(t, documentId);
+
+    const detail = await f.call(`/v1/documents/${documentId}?companyId=${f.scope.companyId}`);
+    const document = routes.getDocument.output.parse(await detail.json()).data;
+    // The NFS-e stays the published version; the event joins the evidence.
+    expect(document).toMatchObject({
+      summary: { kind: "service-invoice", fiscalStatus: "cancelled", companyRole: "issuer" },
+      fiscalSituation: { ruleVersion: "nfse-status/1", reportedStatus: "cancelled" },
+    });
+    expect(document.fiscalSituation!.evidenceIds).toHaveLength(2);
+
+    const events = await f.call(
+      `/v1/documents/${documentId}/events?companyId=${f.scope.companyId}`,
+    );
+    expect(events.status).toBe(200);
+    const page = routes.documentEvents.output.parse(await events.json()).data.page;
+    expect(page.map(({ payload }) => payload)).toEqual([
+      {
+        kind: "service-invoice-event",
+        key: issuance.accessKey,
+        environment: "2",
+        author: expect.objectContaining({ kind: "CNPJ", name: null }),
+        type: "101101",
+        sequence: "1",
+        occurredAt: expect.any(String),
+        registeredAt: expect.any(String),
+        description: "Cancelamento de NFS-e",
+        reason: { code: "2", text: "Serviço não prestado ao tomador sintético" },
+        replacementKey: null,
+      },
+    ]);
+    expect(page[0]!.version).toMatchObject({ source: "issued-xml", kind: "service-invoice-event" });
+
+    const state = await t.run(async (ctx) => ({
+      eventArtifact: (await ctx.db.query("issuanceArtifacts").collect()).find(
+        (a) => a.kind === "cancel-event",
+      )!,
+      usage: await ctx.db.query("usageEvents").collect(),
+      webhooks: (await ctx.db.query("outboxEvents").collect())
+        .filter((e) => e.type.startsWith("document."))
+        .map((e) => e.type),
+    }));
+    // The original is the file the issuance preserved; the event is not a note either.
+    expect(event).toMatchObject({
+      storageId: state.eventArtifact.storageId,
+      sha256: state.eventArtifact.sha256,
+    });
+    expect(state.usage.filter((u) => u.metric === "documents")).toEqual([]);
+    expect(state.webhooks).toEqual([
+      "document.received",
+      "document.updated",
+      "document.event_received",
+      "document.updated",
+    ]);
+  });
+
+  it("o evento publicado antes da nota cria o documento só por ele, e a nota completa depois", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const { issuance, artifact } = await issue(f);
+    const documentId = issuance.documentId!;
+    const { event } = await cancel(f, issuance);
+    expect((await drive(t, event.processingOperationId!)).state).toBe("succeeded");
+    await project(t, documentId);
+    const early = await f.call(
+      `/v1/documents?companyId=${f.scope.companyId}&key=${issuance.accessKey}`,
+    );
+    expect(routes.listDocuments.output.parse(await early.json()).data.page[0]).toMatchObject({
+      id: documentId,
+      kind: "service-invoice-event",
+      completeness: "event-only",
+      fiscalStatus: "cancelled",
+    });
+
+    expect((await drive(t, artifact.processingOperationId!)).state).toBe("succeeded");
+    await project(t, documentId);
+    const late = await f.call(
+      `/v1/documents?companyId=${f.scope.companyId}&key=${issuance.accessKey}`,
+    );
+    expect(routes.listDocuments.output.parse(await late.json()).data.page).toEqual([
+      expect.objectContaining({
+        id: documentId,
+        kind: "service-invoice",
+        completeness: "full-xml",
+        companyRole: "issuer",
+        fiscalStatus: "cancelled",
+      }),
+    ]);
+    // Repeating the cancellation's checkpoint publishes nothing again.
+    const cancellation = (await t.run((ctx) => ctx.db.query("issuanceCancellations").first()))!;
+    const before = (await originals(t, documentId)).length;
+    await t.mutation(internal.issuanceProcessing.checkpointCancel, {
+      operationId: cancellation.operationId,
+      response: "{}",
+    });
+    expect(await originals(t, documentId)).toHaveLength(before);
   });
 });

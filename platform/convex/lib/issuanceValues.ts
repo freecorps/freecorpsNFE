@@ -42,6 +42,21 @@ export const cancelTask = {
   reconciler: "issuanceWorker:reconcileCancel",
   checkpoint: "issuanceProcessing:checkpointCancel",
 } as const;
+/**
+ * Publication of the registered cancellation event in `documents/1`, as `nfseDocumentTask` does
+ * for the authorized XML (#986). Under `documents:cancel`, the scope of the operation it
+ * continues: a key that only cancels still publishes its event. Only
+ * `issuanceProcessing.checkpointCancel` creates it.
+ */
+export const nfseCancelDocumentTask = {
+  name: "documents.cancel_document",
+  workload: "import",
+  scope: CANCEL_SCOPE,
+  executor: "importWorker:execute",
+  reconciler: "importWorker:execute",
+  checkpoint: "importProcessing:checkpoint",
+  onSucceeded: "importProcessing:published",
+} as const;
 
 /**
  * Application version written in `verAplic` of the DPS and of the events. The XSD (TSVerAplic)

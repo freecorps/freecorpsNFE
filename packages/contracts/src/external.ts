@@ -380,6 +380,27 @@ export const nfsePayload = object({
   description: text,
   values: z.array(object({ name: text, value: exactDecimal })),
 });
+export const nfseEventPayload = object({
+  kind: z.literal("service-invoice-event"),
+  key: nfseNationalKey.describe("chNFSe: a chave da NFS-e nacional a que o evento pertence."),
+  environment: fiscalEnvironment.describe("tpAmb do pedido do evento."),
+  author: party.describe(
+    "CNPJAutor ou CPFAutor do pedido. O pedido não traz nome nem inscrição: name e stateRegistration vêm null.",
+  ),
+  type: text.describe(
+    "Código do tipo do evento, como no grupo e{tipo} do pedido: 101101 cancelamento pelo emitente, 105102 cancelamento por substituição, 105104 cancelamento deferido por análise fiscal e 305101 cancelamento por ofício cancelam a nota; os demais não mudam a situação.",
+  ),
+  sequence: text.describe("nSeqEvento, como declarado."),
+  occurredAt: text.describe("dhEvento do pedido."),
+  registeredAt: text.describe("dhProc: quando o ambiente gerador registrou o evento."),
+  description: text.describe("xDesc do grupo do tipo."),
+  reason: object({ code: nullableText, text: nullableText })
+    .nullable()
+    .describe("cMotivo e xMotivo do grupo do tipo; null quando o grupo não traz nenhum dos dois."),
+  replacementKey: nfseNationalKey
+    .nullable()
+    .describe("chSubstituta do cancelamento por substituição (105102); null nos demais tipos."),
+});
 /** CT-e 57 and CT-e OS 67 share the NF-e key layout with their own model (#560). */
 export const cteKey = z.string().regex(/^[0-9]{6}[A-Z0-9]{12}[0-9]{2}(57|67)[0-9]{22}$/);
 const ctePlace = object({
@@ -496,7 +517,7 @@ export const ctePayload = z
   .describe(
     "CT-e 57 e CT-e OS 67 importados (#560): transport é o documento, transport-event um evento dele.",
   );
-export const documentPayload = z.union([nfePayload, nfsePayload, ctePayload]);
+export const documentPayload = z.union([nfePayload, nfsePayload, nfseEventPayload, ctePayload]);
 export const documentKey = z.union([key, nfseKey, nfseNationalKey, cteKey]);
 export const documentModel = z
   .enum(documentModels)
@@ -557,11 +578,11 @@ export const documentVersion = object({
 });
 export const fiscalSituation = object({
   ruleVersion: z
-    .enum(["nfe-status/1", "nfe-status/2", "cte-status/1"])
+    .enum(["nfe-status/1", "nfe-status/2", "cte-status/1", "nfse-status/1"])
     .describe(
-      "Regra que produziu a situação. nfe-status/2 deixa a interpretação de um catálogo de schemas mais novo substituir a recusa apenas na etapa XSD por um catálogo mais antigo; uma situação gravada antes continua com nfe-status/1 até a próxima reconstrução. cte-status/1 é a do CT-e e do CT-e OS (#560): protocolo e evento de cancelamento preservados.",
+      "Regra que produziu a situação. nfe-status/2 deixa a interpretação de um catálogo de schemas mais novo substituir a recusa apenas na etapa XSD por um catálogo mais antigo; uma situação gravada antes continua com nfe-status/1 até a próxima reconstrução. cte-status/1 é a do CT-e e do CT-e OS (#560): protocolo e evento de cancelamento preservados. nfse-status/1 é a da NFS-e nacional (ADR 0018): a NFS-e preservada a autoriza e um evento que cancela a cancela, sem conferir a assinatura. A lista cresce; trate um valor desconhecido sem falhar.",
     ),
-  key: z.union([key, cteKey]).nullable(),
+  key: z.union([key, cteKey, nfseNationalKey]).nullable(),
   reportedStatus: fiscalStatus,
   basis: z.literal("preserved-claims"),
   assurance: z.literal("unverified-origin"),
@@ -1618,10 +1639,15 @@ export const routes = {
         .enum(["event", "event-summary"])
         .optional()
         .describe(
-          "event (padrão) traz os eventos completos; num CT-e ou CT-e OS, os de payload.kind transport-event. event-summary só existe na NF-e 55.",
+          "event (padrão) traz os eventos completos; num CT-e ou CT-e OS, os de payload.kind transport-event, e numa NFS-e nacional os de payload.kind service-invoice-event. event-summary só existe na NF-e 55.",
         ),
     }),
-    page(object({ version: documentVersion, payload: z.union([nfePayload, ctePayload]) })),
+    page(
+      object({
+        version: documentVersion,
+        payload: z.union([nfePayload, nfseEventPayload, ctePayload]),
+      }),
+    ),
   ),
   documentVersions: r(
     "/v1/documents/{documentId}/versions",

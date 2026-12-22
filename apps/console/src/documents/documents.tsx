@@ -1737,8 +1737,8 @@ function DocumentData({ detail }: { detail: Detail }) {
           <>
             {detail.version.source === "issued-xml" ? (
               <p className="ui-help">
-                Emitida pela plataforma. A situação fiscal desta NFS-e ainda não é lida dos XML
-                preservados: autorização e cancelamento aparecem em Emissões NFS-e.
+                Emitida pela plataforma. A situação fiscal vem dos XML preservados da emissão, a
+                NFS-e autorizada e o evento de cancelamento registrado, sem nova consulta ao fisco.
               </p>
             ) : (
               <p className="ui-help">
@@ -1773,6 +1773,32 @@ function DocumentData({ detail }: { detail: Detail }) {
               ]}
             />
           </>
+        ) : null}
+        {data.kind === "service-invoice-event" ? (
+          <DescriptionList
+            items={[
+              { key: "description", term: "Evento", value: data.description },
+              { key: "registered", term: "Registro no fisco", value: data.registeredAt },
+              ...(data.reason
+                ? [
+                    {
+                      key: "reason",
+                      term: "Motivo declarado",
+                      value: [data.reason.code, data.reason.text].filter(Boolean).join(" · "),
+                    },
+                  ]
+                : []),
+              ...(data.replacementKey
+                ? [
+                    {
+                      key: "replacement",
+                      term: "NFS-e substituta",
+                      value: <span className="ui-mono">{data.replacementKey}</span>,
+                    },
+                  ]
+                : []),
+            ]}
+          />
         ) : null}
         {/* Null: not consulted, or the projection is not ready; the header already says which. */}
         {detail.fiscalSituation ? (
@@ -1985,7 +2011,8 @@ function Versions({
                     />
                     {payload.kind === "event" ||
                     payload.kind === "event-summary" ||
-                    payload.kind === "transport-event" ? (
+                    payload.kind === "transport-event" ||
+                    payload.kind === "service-invoice-event" ? (
                       <p>
                         Evento {payload.type}, sequência {payload.sequence}, ocorrido em{" "}
                         {payload.occurredAt}.

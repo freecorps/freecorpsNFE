@@ -375,11 +375,16 @@ export async function documentVersions(
     (args.kind && !["event", "event-summary"].includes(args.kind))
   )
     return deny("INVALID_REQUEST");
-  // A CT-e's full events are stored as `transport-event` (#560); the `event` filter brings them.
+  // A CT-e's full events are stored as `transport-event` (#560), and a national NFS-e's as
+  // `service-invoice-event` (ADR 0018); the `event` filter brings them.
   const kind =
-    args.kind === "event" && (doc.model === "57" || doc.model === "67")
-      ? "transport-event"
-      : args.kind;
+    args.kind !== "event"
+      ? args.kind
+      : doc.model === "57" || doc.model === "67"
+        ? "transport-event"
+        : doc.model === "nfse"
+          ? "service-invoice-event"
+          : args.kind;
   const binding = `${doc._id}:${args.kind ?? "*"}`;
   const cursor = decodeBoundCursor(args.cursor, binding);
   const query = kind

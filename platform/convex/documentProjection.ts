@@ -5,7 +5,7 @@ import { internalMutation, internalQuery, mutation, type MutationCtx } from "./_
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { ProcessedNfe } from "@freecorps/fiscal-nfe";
-import type { DocumentModel } from "@freecorps/contracts";
+import { nfseNationalKeyPattern } from "@freecorps/contracts";
 import schema from "./schema";
 import { documentModel, fiscalView, projectionState } from "./lib/documentValues";
 import { documentAccess, updateListings } from "./lib/documentCore";
@@ -20,6 +20,7 @@ export async function recordEvidence(
   fingerprint: string,
 ) {
   if (!version.documentId) return;
+  // Every evidence names its original the same way: NF-e, CT-e and the national NFS-e.
   const evidence = JSON.parse(snapshot) as ProcessedNfe;
   const originalSha256 = evidence.metadata!.originalSha256;
   const existing = await ctx.db
@@ -41,7 +42,11 @@ export async function recordEvidence(
       snapshot,
       versionId: version._id,
     });
-    if (version.kind === "event" || version.kind === "transport-event") {
+    if (
+      version.kind === "event" ||
+      version.kind === "transport-event" ||
+      version.kind === "service-invoice-event"
+    ) {
       const doc = (await ctx.db.get("fiscalDocuments", version.documentId))!;
       await documentEvent(
         ctx,
@@ -112,16 +117,13 @@ export const evidencePage = internalQuery({
 });
 
 /**
- * Whether the model's fiscal situation is rebuilt from preserved evidence. An NFS-e has no
- * situation consulted, so its projection is ready as soon as a version is published.
+ * Whether the document's fiscal situation is rebuilt from preserved evidence. The national NFS-e
+ * has one (`nfse-status/1`, ADR 0018); the ABRASF NFS-e, read-only, has none, so its projection is
+ * ready as soon as a version is published.
  */
-const projectsSituation: Record<DocumentModel, boolean> = {
-  "55": true,
-  "65": true,
-  "57": true,
-  "67": true,
-  nfse: false,
-};
+function projectsSituation(doc: Doc<"fiscalDocuments">) {
+  return doc.model !== "nfse" || nfseNationalKeyPattern.test(doc.fiscalKey);
+}
 /** Between two looks of `recover` at a step: how long a dead one waits to be taken up again. */
 const STEP_CHECK = 5 * 60_000;
 
@@ -166,7 +168,7 @@ export async function requestProjection(
 ) {
   const doc = await ctx.db.get("fiscalDocuments", documentId);
   if (!doc?.publishedVersionId) return;
-  if (!projectsSituation[doc.model]) {
+  if (!projectsSituation(doc)) {
     await patchFiscal(ctx, "fiscalDocuments", doc._id, { projectionState: "ready" });
     await updateListings(ctx, { ...doc, projectionState: "ready" });
     return;

@@ -9,6 +9,7 @@ import { CodeBlock } from "../ui/code-block";
 export const kindLabels: Record<string, string> = {
   invoice: "NF-e completa",
   "service-invoice": "NFS-e",
+  "service-invoice-event": "Evento da NFS-e",
   summary: "Resumo",
   event: "Evento",
   "event-summary": "Resumo de evento",

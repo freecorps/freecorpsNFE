@@ -5,9 +5,10 @@ import {
   projectCtePayload,
   projectDocumentPayload,
   projectNfsePayload,
+  projectNfseEventPayload,
   documentModelOfKey,
 } from "./src/documents";
-import { ctePayload, nfeItem, nfePayload, nfsePayload } from "./src/external";
+import { ctePayload, nfeItem, nfePayload, nfseEventPayload, nfsePayload } from "./src/external";
 import { processCte } from "../fiscal-nfe/src/cte";
 import { cte, cteKey, event, processed, signedCte } from "../fiscal-nfe/tests/cteFixtures";
 import { processNfe } from "../fiscal-nfe/src/index";
@@ -320,4 +321,60 @@ describe("NF-e payment group (pag) in the public projection", () => {
       }),
     ).toThrow("DOCUMENT_INVALID");
   });
+});
+
+/** The national NFS-e event (ADR 0018, §5): the projection without zod answers as its schema. */
+it("the NFS-e event projection answers as its public schema, valid or not", () => {
+  const key = "35503082112223330001810000000000000042260800000001";
+  const author = { kind: "CNPJ", document: "11222333000181", name: null, stateRegistration: null };
+  const stored = {
+    kind: "service-invoice-event",
+    key,
+    environment: "2",
+    author,
+    type: "101101",
+    sequence: "1",
+    occurredAt: "2026-08-30T09:00:00-03:00",
+    registeredAt: "2026-08-30T09:00:02-03:00",
+    description: "Cancelamento de NFS-e",
+    reason: { code: "1", text: "Erro na emissão" },
+    replacementKey: null,
+  };
+  const odd = [undefined, null, "", "x", "3", key.slice(1), `${key}\n`, 1, {}, [], [null]];
+  const places: ((value: unknown) => unknown)[] = [
+    ...["extra", ...Object.keys(stored)].map((field) => (value: unknown) => ({
+      ...stored,
+      [field]: value,
+    })),
+    ...["extra", ...Object.keys(author)].map((field) => (value: unknown) => ({
+      ...stored,
+      author: { ...author, [field]: value },
+    })),
+    ...["extra", "code", "text"].map((field) => (value: unknown) => ({
+      ...stored,
+      reason: { ...stored.reason, [field]: value },
+    })),
+  ];
+  const cases = [
+    stored,
+    { ...stored, reason: null, replacementKey: key, type: "105102" },
+    ...places.flatMap((place) => odd.map(place)),
+    ...Object.keys(stored).map((gone) =>
+      Object.fromEntries(Object.entries(stored).filter(([field]) => field !== gone)),
+    ),
+  ];
+  let accepted = 0;
+  for (const value of cases) {
+    const expected = nfseEventPayload.safeParse(value);
+    if (expected.success) {
+      accepted++;
+      expect(projectNfseEventPayload(value)).toEqual(expected.data);
+    } else
+      expect(() => projectNfseEventPayload(value), JSON.stringify(value)).toThrow(
+        "DOCUMENT_INVALID",
+      );
+  }
+  expect(accepted).toBeGreaterThan(20);
+  expect(accepted).toBeLessThan(cases.length / 2);
+  expect(projectDocumentPayload(stored)).toEqual(nfseEventPayload.parse(stored));
 });
