@@ -1,5 +1,5 @@
 {
-  "reviewedCommit": "0a4c77e452253823fdbd537b0b43582048d94998",
+  "reviewedCommit": "aba27e0ec10478ef289c9cb4f363e6a12ccff243",
   "functions": [
     {
       "file": "platform/convex/operations.ts",
@@ -65,7 +65,7 @@
       "file": "platform/convex/operations.ts",
       "name": "controlOperation",
       "actions": ["Pause", "Resume"],
-      "sha256": "abe04c76c7196314b8f256e1a6c063111a045cf244f5a04d39e032016bea43cc"
+      "sha256": "eaed496bf74f13a2b3a06e3508ed6de08c11269383b3190f29ba8df8d884a50a"
     },
     {
       "file": "platform/convex/lib/operationCore.ts",
