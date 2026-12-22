@@ -91,10 +91,8 @@ await withLocalBrowser(root, "issuances", async () => {
   }
   // Rows of the issuance list; on the phone the same rows are shown as cards.
   const issuanceRows = () => page.getByRole("table", { name: "Emissões" }).locator("tbody tr");
-  const status = (label) =>
-    page.locator("[data-issuance-status]").filter({ hasText: label }).waitFor({
-      timeout: 60_000,
-    });
+  const status = (label, timeout = 60_000) =>
+    page.locator("[data-issuance-status]").filter({ hasText: label }).waitFor({ timeout });
 
   try {
     browser = await chromium.launch({ headless: true });
@@ -329,7 +327,10 @@ await withLocalBrowser(root, "issuances", async () => {
       await capture("9-reconciliacao");
       report.scenarios.push("reconciliation-shown-without-success");
     }
-    await status("Autorizada");
+    // The reconciliation waits the issuance backoff on purpose: the first one runs after twice
+    // `ISSUANCE_BACKOFF_BASE_MS` (platform/convex/lib/operationValues.ts) plus up to 25 % jitter.
+    // The limit leaves slack over that ceiling for scheduling, the simulator and the subscription.
+    await status("Autorizada", 120_000);
     report.scenarios.push(
       reconciling ? "reconciliation-resolved" : "timeout-resolved-before-capture",
     );
