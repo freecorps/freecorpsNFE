@@ -24,6 +24,8 @@ import {
 } from "./organization-entry";
 import { useNow } from "../lib/product-components";
 import { ArchivedCallout, SandboxClosureCallout } from "./archive-notice";
+import { DelinquencyCallout } from "./delinquency-notice";
+import { useDelinquency } from "./use-delinquency";
 import { claimDrafts, discardDrafts, useHasDrafts } from "../lib/form-drafts";
 import { Pending } from "./organization-forms";
 import type { Organization } from "./organizations";
@@ -116,7 +118,11 @@ function OrganizationContext({
       claimDrafts({ membershipId, membershipVersion });
   }, [membershipId, membershipVersion]);
   const key = org ? pageContextKey(contextKey, org) : contextKey;
-  const scope = useMemo(() => (org ? { org, contextKey: key } : null), [org, key]);
+  const delinquency = useDelinquency(org);
+  const scope = useMemo(
+    () => (org ? { org: { ...org, delinquency }, contextKey: key } : null),
+    [org, key, delinquency],
+  );
   // The route loaders ask for a page's first queries with this scope while its code arrives.
   useShownOrganizationScope(leaving || org?.closure ? null : scope);
   if (leaving || org === undefined) return <Pending />;
@@ -158,6 +164,9 @@ function OrganizationContext({
       {!org.closure && org.custody && <ArchivedCallout standing={org.custody} />}
       {!org.closure && org.idleClosure && (
         <SandboxClosureCallout organizationId={org.id} standing={org.idleClosure} />
+      )}
+      {!org.closure && delinquency && (
+        <DelinquencyCallout slug={org.slug} standing={delinquency} view={view} />
       )}
       <OrganizationQueryCache>
         <OrganizationScopeProvider value={scope}>{children}</OrganizationScopeProvider>

@@ -97,6 +97,7 @@ describe("organização encerrada", () => {
       termsOfUse: null,
       custody: null,
       idleClosure: null,
+      delinquency: null,
       capabilities: {
         manageMembers: true,
         manageOrganization: true,
@@ -189,6 +190,7 @@ it("remover membro pede confirmação e diz que o acesso acaba na hora (#732)", 
     termsOfUse: null,
     custody: null,
     idleClosure: null,
+    delinquency: null,
     capabilities: {
       manageMembers: true,
       manageOrganization: true,

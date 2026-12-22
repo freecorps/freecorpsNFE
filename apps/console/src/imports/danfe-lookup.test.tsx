@@ -85,6 +85,7 @@ function makeOrganization() {
     termsOfUse: null,
     custody: null,
     idleClosure: null,
+    delinquency: null,
     capabilities: {
       manageOrganization: manager,
       manageMembers: manager,

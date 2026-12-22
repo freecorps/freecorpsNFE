@@ -110,6 +110,10 @@ export const planFields = {
 export function planEnded(plan: { endsAt: number | null }, now: number) {
   return plan.endsAt !== null && plan.endsAt <= now;
 }
+/** Whether `now` is inside the plan's term. */
+export function planInForce(plan: { startsAt: number; endsAt: number | null }, now: number) {
+  return plan.startsAt <= now && !planEnded(plan, now);
+}
 /**
  * The first of `marks` after `asOf`, or null. A query that reads the console's `asOf` (#45)
  * answers it as `changesAt`: until then, the passing of time alone does not change its answer,

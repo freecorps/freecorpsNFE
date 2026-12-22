@@ -496,8 +496,9 @@ export function Billing({
       {data.account?.openInvoice ? (
         <Callout tone="warning" title="Pagamento recusado">
           A cobrança de {price(data.account.openInvoice.amountDueCents)} não foi aprovada. Sem
-          carência: o plano vence no fim do mês pago e volta quando o pagamento for aprovado. Os
-          documentos continuam guardados.{" "}
+          carência: o plano vence no fim do mês pago. Um pagamento feito depois do fim do período
+          cobrado fica em análise e não reativa o plano: nesse caso, antes de pagar, fale com o
+          suporte em <SupportLink />.{" "}
           {data.account.openInvoice.url ? (
             <a href={data.account.openInvoice.url} target="_blank" rel="noreferrer">
               Pagar fatura no Stripe

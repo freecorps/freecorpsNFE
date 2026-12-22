@@ -374,9 +374,18 @@ termos de uso 1.5, seção 5A). Não há carência:
 
 Cada passo é refeito a partir do estado gravado; repetir ou atrasar um passo
 não muda o resultado. `delinquency:overdue '{"before":<epoch em ms>}'` lista as
-linhas abertas com `closeAt` vencido. O console ainda não mostra o prazo; ele
-mostra o plano vencido e a fatura em aberto
-([Cobrança](BILLING.md#políticas-decididas-em-28102026)).
+linhas abertas com `closeAt` vencido.
+
+O console mostra o prazo em todas as páginas da organização, pelo campo
+`delinquency` de `organizations.context`. Só owner e admin, que leem a cobrança
+e recebem os e-mails, veem as datas e o caminho até Cobrança; os outros papéis
+leem que o plano está fora da vigência e a quem recorrer. A linha só vira
+`recovered` na próxima verificação; até lá, o servidor manda em `covered` a
+vigência do plano e do termo anual posteriores ao vencimento, e o console
+esconde o aviso enquanto uma delas vale, para qualquer papel. Uma fatura paga
+depois do período cobrado fica em análise (`LATE_PAYMENT`) e não tira o aviso.
+Passado `closeAt` com o encerramento adiado, o aviso diz que o prazo terminou e
+que a organização continua aberta.
 
 ## Termos de uso
 

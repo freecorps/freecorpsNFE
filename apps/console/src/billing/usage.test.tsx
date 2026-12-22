@@ -79,7 +79,8 @@ const plan = {
 const october = { key: "2026-10", startsAt: Date.UTC(2026, 9, 1), endsAt: Date.UTC(2026, 10, 1) };
 const september = { key: "2026-09", startsAt: Date.UTC(2026, 8, 1), endsAt: Date.UTC(2026, 9, 1) };
 type Period = { key: string; startsAt: number; endsAt: number | null };
-function overview(
+/** What the server answers to the page. */
+function answer(
   sandbox: Totals,
   production: Totals,
   options: {
@@ -97,6 +98,9 @@ function overview(
     environments: { sandbox: rows(sandbox), production: rows(production) },
     rows: rows(sandbox),
   };
+}
+function overview(...args: Parameters<typeof answer>) {
+  answer(...args);
   return render(<Usage org={org} contextKey="test" />);
 }
 const card = (name: string) => screen.getByRole("article", { name });
@@ -240,4 +244,41 @@ describe("período de consumo", () => {
     );
     expect(state.args.at(-1)).toMatchObject({ asOf: anchor });
   });
+});
+
+it("plano vencido sem pagamento tem um aviso só, o do topo da organização (#1041)", () => {
+  const ended = { plan: { ...plan, endsAt: Date.UTC(2026, 0, 2) } };
+  const view = overview({}, {}, ended);
+  expect(screen.getByRole("alert").textContent).toContain("Plano fora da vigência");
+  const delinquency = {
+    canAct: true as const,
+    dueAt: ended.plan.endsAt,
+    closeAt: Date.UTC(2100, 0, 1),
+    covered: [],
+  };
+  view.rerender(<Usage org={{ ...org, delinquency }} contextKey="test" />);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("vindo do aviso de inadimplência, rola até Plano e cobrança quando a seção monta, uma vez (#1041)", () => {
+  const scrolled = vi.fn();
+  // jsdom does not implement it.
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    configurable: true,
+    value(this: Element) {
+      scrolled(this.id);
+    },
+  });
+  window.location.hash = "#usage-plans";
+  try {
+    const view = render(<Usage org={org} contextKey="test" />);
+    expect(scrolled).not.toHaveBeenCalled();
+    answer({}, {});
+    view.rerender(<Usage org={{ ...org }} contextKey="test" />);
+    view.rerender(<Usage org={{ ...org }} contextKey="test" />);
+    expect(scrolled.mock.calls).toEqual([["usage-plans"]]);
+  } finally {
+    window.location.hash = "";
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  }
 });

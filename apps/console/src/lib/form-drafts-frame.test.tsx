@@ -91,6 +91,7 @@ const context = (slug: string, membershipId: string, membershipVersion = 1) => (
   termsOfUse: null,
   custody: null,
   idleClosure: null,
+  delinquency: null,
   capabilities: { manageMembers: true, manageOrganization: true, operateDocuments: true },
 });
 const company = {

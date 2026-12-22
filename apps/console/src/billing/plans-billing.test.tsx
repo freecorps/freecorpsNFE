@@ -284,3 +284,23 @@ it("a term in force holds the annual card until it ends", () => {
     expect(screen.getByRole<HTMLButtonElement>("button", { name }).disabled).toBe(true);
   expect(screen.getByText(/só pode ser assinado depois que ele terminar/)).toBeTruthy();
 });
+
+it("a fatura recusada não promete que pagar reativa o plano, mesmo com a assinatura cancelada (#1041)", () => {
+  const openInvoice = { id: "in_1", amountDueCents: 14_900, url: "https://invoice.stripe.com/i/1" };
+  const active = subscribed({ openInvoice });
+  const canceled = subscribed({
+    openInvoice,
+    subscription: { ...active.account!.subscription!, status: "canceled" },
+  });
+  for (const data of [active, { ...canceled, plan: null }]) {
+    state.data = data;
+    const { container } = show();
+    expect(container.textContent).toContain("o plano vence no fim do mês pago");
+    expect(container.textContent).toContain("fica em análise e não reativa o plano");
+    expect(container.textContent).not.toContain("volta quando o pagamento for aprovado");
+    expect(screen.getByRole("link", { name: "Pagar fatura no Stripe" }).getAttribute("href")).toBe(
+      openInvoice.url,
+    );
+    cleanup();
+  }
+});

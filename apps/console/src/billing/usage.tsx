@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { useQuery } from "../lib/convex-query";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -132,6 +132,16 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
     api.usage.overview,
     usageArgs({ org, contextKey }, asOf, chosen ?? undefined),
   );
+  // The notice of an unpaid plan links here (#1041): the section shows only after the answer, so
+  // the router's own jump to the anchor may come too early. Once, on arrival.
+  const plans = useRef<HTMLHeadingElement>(null),
+    arrived = useRef(false);
+  const loaded = !!data;
+  useEffect(() => {
+    if (!loaded || arrived.current || window.location.hash !== "#usage-plans") return;
+    arrived.current = true;
+    plans.current?.scrollIntoView?.({ block: "start" });
+  }, [loaded]);
   // The current period ended, or a plan started or was anchored after `asOf`: ask at that instant.
   // Ajustado durante o render; `follow` só existe depois de `asOf`, então a troca termina.
   const follow = data ? followAsOf(data, asOf, clock) : null;
@@ -184,7 +194,8 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
   return (
     <Page>
       {header}
-      {inactive ? (
+      {/* An unpaid plan has its own notice above every page, with the deadline (#1041). */}
+      {inactive && !org.delinquency ? (
         <Callout tone="danger" role="alert" title="Plano fora da vigência">
           Novas operações estão bloqueadas. Documentos e exportações autorizadas continuam
           disponíveis.
@@ -192,7 +203,7 @@ export function Usage({ org, contextKey }: { org: Organization; contextKey: stri
       ) : null}
       <section className="ui-section" aria-labelledby="usage-plans">
         <div className="ui-section__header">
-          <h2 id="usage-plans" className="ui-section__title">
+          <h2 ref={plans} id="usage-plans" className="ui-section__title app-anchor">
             Plano e cobrança
           </h2>
           <p className="ui-section__description">

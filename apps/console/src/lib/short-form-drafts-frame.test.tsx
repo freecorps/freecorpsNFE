@@ -90,6 +90,7 @@ const context = (name = "Equipe Sintética", membershipVersion = 1) => ({
   termsOfUse: null,
   custody: null,
   idleClosure: null,
+  delinquency: null,
   capabilities: {
     manageMembers: true,
     manageOrganization: true,
