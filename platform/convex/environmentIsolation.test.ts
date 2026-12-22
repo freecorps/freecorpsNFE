@@ -15,6 +15,7 @@ import { integrationScopes, releasedProductionScopes } from "../../packages/cont
 import { actor, fixture } from "../../tests/helpers/export-fixture";
 import { CAPTURE_TERMS_VERSION } from "./lib/fiscalCaptureRelease";
 import { sources } from "../../tests/helpers/convex-sources";
+import { archiveCompany, issuerScope, person } from "../../tests/helpers/platform";
 import { production as hostedIssuance } from "../../tests/helpers/issuanceProduction";
 
 /**
@@ -572,7 +573,8 @@ describe("project grants and keys", () => {
     await grant(["sandbox", "production"]);
     vi.advanceTimersByTime(60_000);
     await expect(key("depois")).rejects.toThrow("ENVIRONMENT_DENIED");
-    await expect(webhooks()).rejects.toThrow("NOT_FOUND");
+    // The listing stays, to switch off and delete what was left on (#1040).
+    expect(await webhooks()).toEqual([]);
     // Produção dropped from the grant cannot come back while the capture is off.
     await grant(["sandbox"]);
     await expect(grant(["sandbox", "production"])).rejects.toThrow("ENVIRONMENT_DENIED");
@@ -689,11 +691,22 @@ describe("project grants and keys", () => {
             updatedAt: Date.now(),
           });
       });
-    // Each answer is the listing's own: "served" lists, anything else is refused.
-    const expectServed = async (served: boolean) =>
-      served
-        ? expect(await webhooks()).toEqual([])
-        : await expect(webhooks()).rejects.toThrow("NOT_FOUND");
+    const create = () =>
+      owner.client.mutation(api.webhooks.create, {
+        ...project,
+        companyId: f.scope.companyId,
+        environment: "production",
+        name: "Destino sintético",
+        url: "https://receiver.example.com/webhook",
+        events: [],
+      });
+    // "served" also creates (here refused only by the empty list of events); the listing alone
+    // stays after the capture is withdrawn (#1040).
+    const expectServed = async (served: boolean, listed = served) => {
+      if (listed) expect(await webhooks()).toEqual([]);
+      else await expect(webhooks()).rejects.toThrow("NOT_FOUND");
+      await expect(create()).rejects.toThrow(served ? "INVALID_REQUEST" : "NOT_FOUND");
+    };
     expect(await availability()).toBe("demonstration");
     await expectServed(false);
     await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { kind: "declared" }));
@@ -702,10 +715,10 @@ describe("project grants and keys", () => {
     await release(f, true);
     expect(await availability()).toBe("served");
     await expectServed(true);
-    // The withdrawn capture keeps reading what it captured, not the webhooks.
+    // The withdrawn capture keeps reading what it captured; of the webhooks, only the listing.
     await release(f, false);
     expect(await availability()).toBe("capture_withdrawn");
-    await expectServed(false);
+    await expectServed(false, true);
     // Issuance without capture, and after it is withdrawn or cut: still served, though no longer
     // offered to a new grant.
     await issuance(true);
@@ -724,6 +737,113 @@ describe("project grants and keys", () => {
     expect(await availability()).toBe("served");
     await expectServed(true);
   });
+});
+
+describe("destinos de webhook sem uso novo (#1040)", () => {
+  /** A destination of Produção, created while the capture was released. */
+  async function destination(kind: "withdrawn" | "archived") {
+    const f = await fixture();
+    vi.stubEnv("FNFE_WEBHOOK_MASTER_KEY", "ab".repeat(32));
+    await productionKey(f);
+    await f.t.run(async (ctx) => {
+      const grant = (await ctx.db
+        .query("projectCompanies")
+        .withIndex("by_projectId_and_companyId", (q) =>
+          q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+        )
+        .unique())!;
+      await ctx.db.patch("projectCompanies", grant._id, {
+        scopes: [...new Set([...grant.scopes, "documents:read", "webhooks:manage"] as const)],
+      });
+    });
+    await release(f, true);
+    const owner = await person(f.t, f.scope.organizationId, "owner");
+    const where = {
+      organizationId: f.scope.organizationId,
+      projectId: f.scope.projectId,
+      companyId: f.scope.companyId,
+      environment: "production" as const,
+    };
+    const fields = {
+      name: "Destino sintético",
+      url: "https://receiver.example.com/webhook",
+      events: ["document.received" as const],
+    };
+    const created = await owner.mutation(api.webhooks.create, { ...where, ...fields });
+    const endpointId = created.endpoint.id;
+    if (kind === "withdrawn") await release(f, false);
+    else await archiveCompany(f.t, f.scope.companyId);
+    return { f, owner, where, fields, endpointId };
+  }
+
+  it.each(["withdrawn", "archived"] as const)(
+    "lista, desliga e exclui, sem criar nem religar (%s)",
+    async (kind) => {
+      const { owner, where, fields, endpointId } = await destination(kind);
+      expect(await owner.query(api.webhooks.list, where)).toMatchObject([
+        { id: endpointId, active: true },
+      ]);
+      const refused = kind === "archived" ? "COMPANY_ARCHIVED" : "NOT_FOUND";
+      await expect(owner.mutation(api.webhooks.create, { ...where, ...fields })).rejects.toThrow(
+        refused,
+      );
+      const save = (active: boolean, expectedVersion: number) =>
+        owner.mutation(api.webhooks.update, { ...fields, endpointId, active, expectedVersion });
+      expect(await save(false, 1)).toMatchObject({ active: false });
+      await expect(save(true, 2)).rejects.toThrow(refused);
+      expect(await owner.query(api.webhooks.list, where)).toMatchObject([{ active: false }]);
+      await owner.mutation(api.webhooks.remove, { endpointId, expectedVersion: 2 });
+      expect(await owner.query(api.webhooks.list, where)).toEqual([]);
+    },
+  );
+
+  it("com a captura retirada, editar ligado, testar, rotacionar e ler entregas seguem recusados", async () => {
+    const { owner, fields, endpointId } = await destination("withdrawn");
+    const history = { endpointId, paginationOpts: { numItems: 5, cursor: null } };
+    for (const run of [
+      () =>
+        owner.mutation(api.webhooks.update, {
+          ...fields,
+          name: "Outro nome",
+          endpointId,
+          active: true,
+          expectedVersion: 1,
+        }),
+      () => owner.mutation(api.webhooks.test, { endpointId, key: "teste-retirada" }),
+      () => owner.mutation(api.webhooks.rotate, { endpointId, expectedVersion: 1, overlapMs: 0 }),
+      () => owner.query(api.webhooks.deliveries, history),
+    ])
+      await expect(run()).rejects.toThrow("NOT_FOUND");
+  });
+
+  it.each(["withdrawn", "archived"] as const)(
+    "papel sem integrações, login sem vínculo e outra organização não listam (%s)",
+    async (kind) => {
+      const { f, where } = await destination(kind);
+      const other = await issuerScope(f.t, {
+        keyHash: "f".repeat(64),
+        kind: "declared",
+        grantScopes: ["webhooks:manage"],
+        keyScopes: [],
+      });
+      const outsider = await person(f.t, other.organizationId, "owner");
+      for (const client of [
+        f.t,
+        await person(f.t, f.scope.organizationId, "viewer"),
+        await person(f.t, f.scope.organizationId, "operator"),
+        await person(f.t, f.scope.organizationId, "developer"),
+        outsider,
+      ])
+        await expect(client.query(api.webhooks.list, where)).rejects.toThrow();
+      // Nor by naming its own organization over the project and company of the other.
+      await expect(
+        outsider.query(api.webhooks.list, {
+          ...where,
+          organizationId: other.organizationId,
+        }),
+      ).rejects.toThrow();
+    },
+  );
 });
 
 describe("CT-e capture (#542)", () => {

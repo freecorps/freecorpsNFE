@@ -107,10 +107,12 @@ criação repetida com a mesma `Idempotency-Key` ainda responde o destino e o
 segredo dele, que o receptor usa para conferir a assinatura (#1040; prova:
 `platform/convex/withdrawnReleaseOff.test.ts` › "o console desliga e exclui, sem
 renovar épocas nem agendar trabalho"). Só o ambiente é conferido com menos
-(`SWITCH_OFF`): papel, projeto, concessão e escopos são os de sempre. Listar,
-ler, criar, ligar, editar, trocar o segredo, testar e reenviar continuam
-`NOT_FOUND` até uma nova liberação. O Painel não lista os destinos nesse estado
-([PROJECTS.md](PROJECTS.md)), então ali a ação ainda não aparece.
+(`SWITCH_OFF`): papel, projeto, concessão e escopos são os de sempre. A
+listagem do Painel também responde nesse estado, para a pessoa achar o destino
+que vai desligar ou excluir (prova: `platform/convex/environmentIsolation.test.ts`
+› "lista, desliga e exclui, sem criar nem religar (%s)"). Listar e ler pela REST, ler
+as entregas, criar, ligar, editar, trocar o segredo, testar e reenviar continuam
+`NOT_FOUND` até uma nova liberação.
 
 `connection.history_limited` (contrato 8.0.0, #442) sai quando o Proprietário
 aceita no console a perda de um trecho que a Receita não tem mais, numa
@@ -262,7 +264,8 @@ nenhum comando grava ainda (#1040), destino novo é recusado com
 espera confirmação: o `active` gravado já é `true`, mas salvar é o que o faria
 entregar. Assinar mais um evento também é. O resto da edição de um destino que
 entrega, desligar, trocar o segredo, testar, reenviar e excluir seguem, porque a integração ainda recebe o fim do trabalho
-já aceito.
+já aceito. O painel oferece menos que o servidor: na empresa arquivada, só
+desativar e excluir.
 
 Há um limite de destinos ativos e outro de destinos não excluídos (ativos ou
 desativados) por empresa e ambiente; passar de um deles, no cadastro ou ao
