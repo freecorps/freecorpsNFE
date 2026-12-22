@@ -28,6 +28,7 @@ const org: Organization = {
   termsOfUse: null,
   custody: null,
   idleClosure: null,
+  delinquency: null,
   capabilities: {
     manageOrganization: true,
     manageMembers: true,
