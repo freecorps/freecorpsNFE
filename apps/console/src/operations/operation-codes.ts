@@ -48,6 +48,7 @@ export const codes: Record<string, string> = {
   TERMS_OF_USE_REQUIRED: "Termos de uso em vigor ainda não aceitos",
   CAPACITY_INVENTORY_REQUIRED: "Inventário de capacidade pendente",
   ORGANIZATION_ARCHIVED: "Organização em arquivo econômico",
+  COMPANY_ARCHIVED: "Empresa arquivada",
   TASK_FAILED: "Falha definitiva da tarefa",
   INVALID_FILE: "Arquivo inválido",
   DUPLICATE: "Documento já importado",
