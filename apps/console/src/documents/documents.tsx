@@ -2051,7 +2051,11 @@ function Versions({
                         {kindLabels[payload.kind]} · {version.processorVersion}
                       </h3>
                       <Button size="sm" onClick={() => select(version.id)}>
-                        Consultar esta versão
+                        {"Consultar esta versão "}
+                        <span className="ui-visually-hidden">
+                          de {kindLabels[payload.kind]}, {version.processorVersion}, publicada em{" "}
+                          {formatDateTime(version.publishedAt)}
+                        </span>
                       </Button>
                     </div>
                     <DescriptionList

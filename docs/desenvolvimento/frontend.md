@@ -792,7 +792,15 @@ consulta deve esquecer a falha, um `resetKey`.
   destino. `navigation.test.tsx` confere que cada tela marca só o próprio
   destino.
 - Nomes repetidos (#658): ação que se repete por linha leva a linha no nome
-  acessível, começando pelo texto visível ("Revogar <chave>").
+  acessível, começando pelo texto visível ("Revogar <chave>"). Quando o nome da
+  linha pode se repetir, entra o que a distingue: o e-mail do membro, o evento
+  da entrega.
+- "Carregar mais" diz a lista no nome acessível, e o `More` de
+  `lib/load-more.tsx` anuncia quantos itens chegaram (#1027). Não o monte só
+  enquanto há mais páginas: o aviso da última sairia junto com o botão.
+- Linha com a versão do registro na `key` remonta quando a ação dá certo: o
+  aviso e a devolução do foco ficam no componente da lista, não na linha, como
+  a troca de papel em Membros (#1027).
 - Formulário envia e aponta o que falta, sem botão desabilitado sem motivo
   (#658).
 - Cores forçadas (alto contraste do Windows) apagam `box-shadow` e fundos: o

@@ -340,7 +340,9 @@ describe("eventos recebidos", () => {
     expect(within(list).getByText("Pendente de dados")).toBeTruthy();
     expect(within(list).getByText(/Faltou do Stripe: município \(cidade e UF\)/)).toBeTruthy();
     expect(within(list).getByText(/R\$\s149,90/)).toBeTruthy();
-    fireEvent.click(within(list).getByRole("button", { name: "Completar dados" }));
+    fireEvent.click(
+      within(list).getByRole("button", { name: /^Completar dados de .+, A1B2C3-0001, / }),
+    );
     // Preenchido com o que veio do Stripe; só falta o município.
     expect((screen.getByLabelText("CPF ou CNPJ") as HTMLInputElement).value).toBe(
       "11.444.777/0001-61",
@@ -376,7 +378,7 @@ describe("eventos recebidos", () => {
   it("envia o NIF do tomador estrangeiro como digitado", async () => {
     state.mutate.mockResolvedValue(null);
     page([pending]);
-    fireEvent.click(screen.getByRole("button", { name: "Completar dados" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Completar dados de .+, A1B2C3-0001, / }));
     fireEvent.click(screen.getByLabelText("Tomador no exterior"));
     expect(screen.queryByLabelText("CPF ou CNPJ")).toBeNull();
     fireEvent.change(screen.getByLabelText("NIF (tax ID)"), { target: { value: "ab-12.345/6" } });

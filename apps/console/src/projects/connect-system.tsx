@@ -988,7 +988,7 @@ function ConnectSteps({
                 um gestor da organização.
               </Callout>
             )}
-            <More status={candidates.status} loadMore={candidates.loadMore} />
+            <More list="empresas" {...candidates} />
           </fieldset>
           {changes.length && plan.confirmable ? (
             <Callout tone="warning" title="Alterações em concessões salvas">

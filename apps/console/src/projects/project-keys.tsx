@@ -214,7 +214,7 @@ export function Keys({
             />
           )}
           <div className="gestao-footer">
-            <More status={keys.status} loadMore={keys.loadMore} />
+            <More list="chaves de API" {...keys} />
           </div>
         </Card>
       </div>

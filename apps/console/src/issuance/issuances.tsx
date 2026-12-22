@@ -213,7 +213,8 @@ function More({ status, loadMore }: { status: string; loadMore: (n: number) => v
         loadingLabel="Carregando…"
         onClick={() => loadMore(20)}
       >
-        Carregar mais
+        {"Carregar mais "}
+        <span className="ui-visually-hidden">emissões</span>
       </Button>
     </div>
   ) : null;

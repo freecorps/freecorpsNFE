@@ -380,7 +380,7 @@ try {
     { ...secrets[0], validUntil: Date.now() + 3600000 },
   ];
   await page.getByRole("button", { name: "Já guardei o segredo", exact: true }).click();
-  await page.getByRole("button", { name: "Reenviar entrega", exact: true }).first().click();
+  await page.getByRole("button", { name: "Reenviar entrega" }).first().click();
   await page.getByRole("button", { name: "Confirmar reenvio", exact: true }).click();
   for (let n = 0; n < 60 && report.received.length < 3; n++) await delay(500);
   assert.deepEqual(report.received[2].signatureVersions, ["k=2", "k=1"]);
@@ -388,7 +388,7 @@ try {
   assert.equal(report.received[2].result, "DUPLICATE");
   report.scenarios.push("ui-rotation-both-signatures-and-audited-resend");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("button", { name: "Ver tentativas", exact: true }).first().click();
+  await page.getByRole("button", { name: "Ver tentativas" }).first().click();
   await page.getByText("Tentativa 3", { exact: false }).waitFor();
   await capture("webhooks-mobile-history");
   await page.setViewportSize({ width: 1440, height: 1000 });

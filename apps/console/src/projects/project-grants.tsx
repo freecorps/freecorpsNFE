@@ -334,7 +334,7 @@ function GrantForm({
         </Select>
       </FormField>
       <div>
-        <More status={companies.status} loadMore={companies.loadMore} />
+        <More list="empresas" {...companies} />
       </div>
       {companies.status === "Exhausted" && !companies.results.length && (
         <Callout tone="info">

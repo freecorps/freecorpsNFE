@@ -239,7 +239,7 @@ await withLocalBrowser(root, "operations", async () => {
       expectedGeneration: beforeEdit.generation,
     });
     await page.getByText("Monitor pausado", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "Editar monitor", exact: true }).click();
+    await page.getByRole("button", { name: "Editar monitor" }).click();
     assert.equal(
       await page.getByLabel("Responsável", { exact: true }).inputValue(),
       scope.lateOwnerId,
@@ -252,10 +252,10 @@ await withLocalBrowser(root, "operations", async () => {
       (await human("query", "observability:overview", overviewArgs)).monitors[0].ownerMembershipId,
       scope.lateOwnerId,
     );
-    await page.getByRole("button", { name: "Editar monitor", exact: true }).click();
+    await page.getByRole("button", { name: "Editar monitor" }).click();
     await page
       .getByRole("form", { name: "Configuração do monitor" })
-      .getByRole("button", { name: "Carregar mais", exact: true })
+      .getByRole("button", { name: "Carregar mais responsáveis", exact: true })
       .click();
     await page.getByRole("heading", { name: "Configuração do monitor", exact: true }).waitFor();
     await page.getByRole("button", { name: "Fechar configuração", exact: true }).click();

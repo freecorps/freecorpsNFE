@@ -209,7 +209,9 @@ it("remover membro pede confirmação e diz que o acesso acaba na hora (#732)", 
       </OrganizationFrame>
     </OpenedEntry>,
   );
-  fireEvent.click(screen.getByRole("button", { name: "Remover membro" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Remover membro Bia Operadora, bia@exemplo.invalid" }),
+  );
   const dialog = screen.getByRole("alertdialog");
   expect(within(dialog).getByText("Remover Bia Operadora?")).toBeTruthy();
   expect(

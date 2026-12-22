@@ -381,11 +381,16 @@ export function Exports({ org }: { org: Organization }) {
               />
             ))}
           </ul>
-          {status === "CanLoadMore" || status === "LoadingMore" ? (
-            <div>
-              <More status={status} loadMore={loadMore} count={10} />
-            </div>
-          ) : null}
+          {/* Fora do fluxo sem botão, para não abrir um espaço vazio; o aviso da última página fica. */}
+          <div className={status === "Exhausted" ? "ui-visually-hidden" : undefined}>
+            <More
+              list="exportações"
+              status={status}
+              results={results}
+              loadMore={loadMore}
+              count={10}
+            />
+          </div>
         </div>
       )}
     </Page>
@@ -461,6 +466,7 @@ function ExportRow({
   const state = stateOf(job, clock);
   const available = state === "succeeded";
   const { title, detail } = describeExport(job, org.name);
+  const about = `${title}, solicitada em ${formatDateTime(job.createdAt)}`;
   return (
     // The row takes the focus back when the revoked export loses its buttons.
     <li ref={row} tabIndex={-1} className="fiscal-export">
@@ -524,11 +530,13 @@ function ExportRow({
             <div className="ui-actions">
               {available ? (
                 <Button icon="download" onClick={onToggle} aria-expanded={opened}>
-                  {opened ? "Ocultar arquivos" : "Ver arquivos para download"}
+                  {opened ? "Ocultar arquivos " : "Ver arquivos para download "}
+                  <span className="ui-visually-hidden">de {about}</span>
                 </Button>
               ) : null}
               <Button variant="ghost" onClick={() => setConfirming(true)}>
-                Revogar exportação
+                {"Revogar exportação "}
+                <span className="ui-visually-hidden">de {about}</span>
               </Button>
             </div>
           ) : null}
@@ -627,11 +635,13 @@ function Parts({ exportId }: { exportId: Id<"documentExports"> }) {
             </li>
           ))}
         </ul>
-        {status === "CanLoadMore" || status === "LoadingMore" ? (
-          <div>
-            <More status={status} loadMore={loadMore} />
-          </div>
-        ) : null}
+        <div
+          className={
+            status === "CanLoadMore" || status === "LoadingMore" ? undefined : "ui-visually-hidden"
+          }
+        >
+          <More list="arquivos" status={status} results={results} loadMore={loadMore} />
+        </div>
       </div>
     </Card>
   );

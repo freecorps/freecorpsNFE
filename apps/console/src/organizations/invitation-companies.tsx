@@ -200,7 +200,7 @@ export function InvitationCompanyPicker({
                       : `${counted(answer.length, "empresa encontrada", "empresas encontradas")}.`}
                 </p>
               ) : (
-                <More status={status} loadMore={loadMore} />
+                <More list="empresas" status={status} results={results} loadMore={loadMore} />
               )}
             </>
           ) : (

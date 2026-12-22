@@ -1404,7 +1404,8 @@ function ImportResults({
                         document: file.documentId,
                       }}
                     >
-                      Consultar documento
+                      {"Consultar documento "}
+                      <span className="ui-visually-hidden">de {file.name}</span>
                     </Link>
                   ) : null}
                   <StatusBadge tone={badgeTone(outcome.tone)}>{outcome.title}</StatusBadge>

@@ -220,7 +220,7 @@ it("entrega aceita com 2xx mostra o código HTTP como dado, sem aviso (#1013)", 
   expect(row.querySelector(".ui-callout")).toBeNull();
   expect(row.textContent).toContain("HTTP 204");
   expect(row.textContent).not.toContain("Corpo remoto omitido");
-  fireEvent.click(screen.getByRole("button", { name: "Ver tentativas" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Ver tentativas de .+, evento evt_/ }));
   expect(screen.getByRole("list", { name: "Tentativas" }).textContent).toContain(
     "Aceita (HTTP 204)",
   );
@@ -269,7 +269,7 @@ it("tentativas em falha e em andamento aparecem traduzidas", () => {
     { number: 3, startedAt: 4, finishedAt: null, code: null, httpStatus: null, durationMs: null },
   ];
   delivery({ state: "running" });
-  fireEvent.click(screen.getByRole("button", { name: "Ver tentativas" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Ver tentativas de .+, evento evt_/ }));
   const list = screen.getByRole("list", { name: "Tentativas" }).textContent;
   expect(list).toContain("Sem resposta do destino");
   expect(list).toContain("Falhou (HTTP 500)");

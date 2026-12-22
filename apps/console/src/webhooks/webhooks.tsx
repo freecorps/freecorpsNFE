@@ -990,7 +990,7 @@ function DeliveryHistory({
         />
       )}
       <div className="gestao-footer">
-        <More status={status} loadMore={loadMore} />
+        <More list="entregas" status={status} results={results} loadMore={loadMore} />
       </div>
     </Card>
   );
@@ -1032,13 +1032,14 @@ export function DeliveryRow({
   }
   const [tone, state] = states[d.state];
   const blocked = retryBlocker(d, endpointState);
+  const kind = d.type === "webhook.test" ? "Teste sintético" : labels[d.type as WebhookEventType];
+  // Two deliveries may share the type and the second they were created; never the event.
+  const about = `${kind}, ${date(d.createdAt)}, evento ${d.eventId}`;
   return (
     <li ref={row} tabIndex={-1}>
       <div className="gestao-row">
         <p className="gestao-row__title">
-          <span>
-            {d.type === "webhook.test" ? "Teste sintético" : labels[d.type as WebhookEventType]}
-          </span>
+          <span>{kind}</span>
           <StatusBadge tone={tone}>{state}</StatusBadge>
         </p>
         <div className="ui-actions">
@@ -1048,11 +1049,13 @@ export function DeliveryRow({
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
           >
-            {expanded ? "Ocultar tentativas" : "Ver tentativas"}
+            {expanded ? "Ocultar tentativas " : "Ver tentativas "}
+            <span className="ui-visually-hidden">de {about}</span>
           </Button>
           {d.canRetry ? (
             <Button size="sm" onClick={() => setConfirm(true)}>
-              Reenviar entrega
+              {"Reenviar entrega "}
+              <span className="ui-visually-hidden">de {about}</span>
             </Button>
           ) : null}
         </div>

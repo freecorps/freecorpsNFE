@@ -197,7 +197,7 @@ function ProjectList({ org, contextKey, section }: Props & { section: string }) 
             />
           )}
           <div className="gestao-footer">
-            <More status={status} loadMore={loadMore} />
+            <More list="projetos" status={status} results={results} loadMore={loadMore} />
           </div>
         </Card>
         <Card title="Criar projeto" description="Um projeto por sistema que chama a API.">
@@ -422,7 +422,7 @@ function ProjectDetail({
             complete={grants.status === "Exhausted"}
           />
         )}
-        <More status={grants.status} loadMore={grants.loadMore} />
+        <More list="empresas concedidas" {...grants} />
       </div>
     </Page>
   );

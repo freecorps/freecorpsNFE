@@ -191,7 +191,7 @@ export function EventList({ org, connection }: { org: Organization; connection: 
         />
       )}
       <div className="gestao-footer">
-        <More status={status} loadMore={loadMore} />
+        <More list="eventos" status={status} results={results} loadMore={loadMore} />
       </div>
     </Card>
   );
@@ -223,6 +223,7 @@ function EventRow({
   const canComplete =
     Boolean(e.charge) && !scopeHeld && (e.state === "pending_data" || e.state === "failed");
   const canRetry = Boolean(e.charge) && !e.reversed && (e.state === "failed" || rejected);
+  const about = `${eventTypeLabels[e.type] ?? e.type}, ${e.charge?.reference ?? e.charge?.id ?? e.id}, ${formatDateTime(e.receivedAt)}`;
   function runRetry() {
     return run(() => retry({ eventId: e.id }));
   }
@@ -242,7 +243,8 @@ function EventRow({
         <div className="ui-actions">
           {canComplete ? (
             <Button size="sm" aria-expanded={completing} onClick={() => setCompleting(!completing)}>
-              Completar dados
+              {"Completar dados "}
+              <span className="ui-visually-hidden">de {about}</span>
             </Button>
           ) : null}
           {canRetry ? (
@@ -251,7 +253,8 @@ function EventRow({
               disabled={busy}
               onClick={() => (rejected || scopeHeld ? setConfirm(true) : void runRetry())}
             >
-              Tentar novamente
+              {"Tentar novamente "}
+              <span className="ui-visually-hidden">{about}</span>
             </Button>
           ) : null}
         </div>

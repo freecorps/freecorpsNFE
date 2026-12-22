@@ -117,6 +117,7 @@ beforeEach(() => {
           projectId: "p1",
           ownerMembershipId: "m1",
           enabled: true,
+          environment: "sandbox",
           generation: 1,
           metrics: [],
           thresholds: {},
@@ -200,7 +201,9 @@ it("remover um monitor pausado pede confirmação antes de apagar (#732)", async
   state.mutate.mockReset();
   state.mutate.mockResolvedValue(null);
   render(<Operations org={org} contextKey="ctx" />);
-  fireEvent.click(screen.getByRole("button", { name: "Remover monitor pausado" }));
+  const monitor = "de Padaria Sintética no projeto ERP Sintético, Sandbox";
+  expect(screen.getByRole("button", { name: `Editar monitor ${monitor}` })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: `Remover monitor pausado ${monitor}` }));
   // Nada sai antes da confirmação.
   expect(state.mutate).not.toHaveBeenCalled();
   const dialog = screen.getByRole("alertdialog");
