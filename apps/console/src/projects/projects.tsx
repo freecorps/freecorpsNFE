@@ -14,12 +14,13 @@ import { More } from "../lib/load-more";
 import { Button, buttonClass } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
-import { FormField, Input, controlProps } from "../ui/form";
+import { FormField, Input, invalidFields, useFieldErrors } from "../ui/form";
 import { Card, EmptyState, Page, PageHeader, StatusBadge } from "../ui/layout";
 import { TabNav, tabLinkClass } from "../ui/tabs";
 import { CompanyGrants, type GrantSelection } from "./project-grants";
 import { Keys } from "./project-keys";
 import { useAsyncAction } from "../lib/async-action";
+import { errorCode } from "../lib/errors";
 import {
   organizationDraftScope,
   sendDraft,
@@ -91,6 +92,10 @@ export function Projects({
   );
 }
 const noProject: DraftValues<"project-create"> = { name: "", externalReference: "" };
+const missingProject = {
+  "project-name": "Informe o nome do projeto.",
+  "project-reference": "Informe a referência do sistema.",
+};
 function ProjectList({ org, contextKey, section }: Props & { section: string }) {
   const { results, status, loadMore } = usePaginatedQuery(
     api.projects.list,
@@ -99,7 +104,13 @@ function ProjectList({ org, contextKey, section }: Props & { section: string }) 
   );
   const create = useMutation(api.projects.create),
     navigate = useNavigate();
-  const { busy, error, run } = useAsyncAction(errorText);
+  const { busy, error, run } = useAsyncAction((failure) =>
+    fields.place(
+      errorCode(failure) === "PROJECT_CONFLICT" ? "project-reference" : undefined,
+      errorText(failure),
+    ),
+  );
+  const fields = useFieldErrors(busy);
   // What the person typed survives a drop that unmounts the form (#673), only in this tab.
   const draft = useFormDraft("project-create", organizationDraftScope(org), {
     version: 0,
@@ -109,7 +120,8 @@ function ProjectList({ org, contextKey, section }: Props & { section: string }) 
   const waiting = draft.saving && !busy;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || draft.saving) return;
+    if (busy || draft.saving || fields.refuse(invalidFields(event.currentTarget, missingProject)))
+      return;
     const values = draft.values,
       page = window.location.pathname;
     await run(async () => {
@@ -201,14 +213,25 @@ function ProjectList({ org, contextKey, section }: Props & { section: string }) 
           </div>
         </Card>
         <Card title="Criar projeto" description="Um projeto por sistema que chama a API.">
-          <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting}>
+          <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting} {...fields.props}>
             <ShortDraftNotices
-              draft={draft}
+              draft={{
+                ...draft,
+                // The fields get other values without a change of their own.
+                discard: () => {
+                  fields.refuse({});
+                  draft.discard();
+                },
+              }}
               waiting={waiting ? "Aguardando o servidor confirmar a criação do projeto." : null}
             />
-            <FormField id="project-name" label="Nome do projeto">
+            <FormField
+              id="project-name"
+              label="Nome do projeto"
+              error={fields.errors["project-name"]}
+            >
               <Input
-                id="project-name"
+                {...fields.control("project-name")}
                 name="name"
                 required
                 maxLength={100}
@@ -222,9 +245,10 @@ function ProjectList({ org, contextKey, section }: Props & { section: string }) 
               id="project-reference"
               label="Referência do sistema"
               help="Texto livre de até 80 caracteres, único nesta organização, como erp-loja ou Portal de compras. Não muda depois de criada; criar de novo com a mesma referência e o mesmo nome reaproveita o projeto."
+              error={fields.errors["project-reference"]}
             >
               <Input
-                {...controlProps("project-reference", undefined, true)}
+                {...fields.control("project-reference", true)}
                 name="reference"
                 required
                 maxLength={80}
@@ -430,7 +454,8 @@ function ProjectDetail({
 function ProjectSettings({ org, project }: { org: Organization; project: Project }) {
   const update = useMutation(api.projects.update);
   const { busy, error, run } = useAsyncAction(errorText),
-    change = useAsyncAction(errorText);
+    change = useAsyncAction(errorText),
+    fields = useFieldErrors(busy);
   const [confirming, setConfirming] = useState(false);
   const stateArea = useRef<HTMLDivElement>(null);
   // The new name survives a drop (#673); another session's rename meanwhile is a conflict. The
@@ -443,6 +468,8 @@ function ProjectSettings({ org, project }: { org: Organization; project: Project
   async function rename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || draft.saving || draft.conflict) return;
+    const missing = { "edit-project-name": missingProject["project-name"] };
+    if (fields.refuse(invalidFields(event.currentTarget, missing))) return;
     const { name } = draft.values;
     await run(() =>
       sendDraft(
@@ -477,9 +504,20 @@ function ProjectSettings({ org, project }: { org: Organization; project: Project
   return (
     <div className="gestao-grid gestao-grid--even">
       <Card title="Configuração do projeto">
-        <form className="ui-form" onSubmit={rename} aria-busy={busy || waiting}>
+        <form className="ui-form" onSubmit={rename} aria-busy={busy || waiting} {...fields.props}>
           <ShortDraftNotices
-            draft={draft}
+            draft={{
+              ...draft,
+              // The fields get other values without a change of their own.
+              discard: () => {
+                fields.refuse({});
+                draft.discard();
+              },
+              takeTheirs: () => {
+                fields.refuse({});
+                draft.takeTheirs();
+              },
+            }}
             subject="o nome do projeto"
             field={{ key: "name", label: "Nome do projeto" }}
             waiting={waiting ? "Aguardando o servidor salvar o nome do projeto." : null}
@@ -492,9 +530,10 @@ function ProjectSettings({ org, project }: { org: Organization; project: Project
                 Referência <code>{project.externalReference}</code>, fixa desde a criação.
               </>
             }
+            error={fields.errors["edit-project-name"]}
           >
             <Input
-              {...controlProps("edit-project-name", undefined, true)}
+              {...fields.control("edit-project-name", true)}
               name="name"
               value={draft.values.name}
               onChange={(event) => draft.edit({ name: event.target.value })}

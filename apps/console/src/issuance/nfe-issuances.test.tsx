@@ -849,7 +849,9 @@ it("inutilização retida mostra o motivo; só proprietário ou administrador en
     fireEvent.click(screen.getByRole("button", { name: "Confirmar encerramento" }));
   });
   expect(state.mutate).not.toHaveBeenCalled();
-  expect(screen.getByRole("alert").textContent).toContain("20 a 1000");
+  expect(document.activeElement).toBe(
+    screen.getByRole("textbox", { description: /Descreva a evidência com 20 a 1000 caracteres/ }),
+  );
   fill("Evidência conferida no autorizador", "Consulta no portal da SEFAZ-SP: numero livre");
   state.mutate.mockResolvedValueOnce({ reused: false });
   await act(async () => {

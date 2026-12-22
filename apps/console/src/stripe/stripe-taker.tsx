@@ -7,13 +7,23 @@ import {
   FOREIGN_DISTRICT_DEFAULT,
   splitStreet,
 } from "../../../../platform/convex/lib/stripeAddress";
+import { validEmail } from "../../../../platform/convex/lib/nfseProfileRules";
 import type { Organization } from "../organizations/organizations";
 import { Feedback } from "../projects/project-sections";
-import { takerDocumentOf } from "../issuance/issuance-draft";
+import { issuanceError, takerDocumentOf } from "../issuance/issuance-draft";
 import { useAsyncAction } from "../lib/async-action";
+import { errorCode, errorField } from "../lib/errors";
 import { MunicipalityName, MunicipalitySearch, type IssuanceScope } from "../issuance/municipality";
 import { Button } from "../ui/button";
-import { Checkbox, FormField, Input, Select, controlProps } from "../ui/form";
+import {
+  Checkbox,
+  FormField,
+  Input,
+  Select,
+  controlProps,
+  invalidFields,
+  useFieldErrors,
+} from "../ui/form";
 import { Card } from "../ui/layout";
 import { stripeError, type Config, type Connection, type StripeEvent } from "./stripe-shared";
 
@@ -166,6 +176,24 @@ export function takerOf(d: TakerDraft): Taker {
   };
 }
 
+/** What each field asks for, when the screen or the server refuses it. */
+const fieldMessages: Partial<Record<keyof TakerDraft, string>> = {
+  document: "Informe o CPF ou CNPJ do tomador.",
+  nif: "Confira o NIF do tomador.",
+  nifAbsence: "Escolha o motivo da ausência do NIF.",
+  name: "Informe o nome do tomador.",
+  email: "Confira o e-mail. Use o formato nome@empresa.com.br.",
+  municipalityCode: "Informe o código IBGE do município, com sete dígitos.",
+  country: "Informe o país com duas letras, como US.",
+  city: "Informe a cidade.",
+  state: "Informe o estado ou a província.",
+  postalCode: "Informe o código postal.",
+  street: "Informe o logradouro.",
+  number: "Informe o número do endereço.",
+  complement: "Confira o complemento.",
+  district: "Informe o bairro.",
+};
+
 export function TakerForm({
   org,
   connection,
@@ -179,8 +207,19 @@ export function TakerForm({
 }) {
   const complete = useMutation(api.stripe.completeEvent);
   const [draft, setDraft] = useState(() => takerDraftOf(event, connection.config.market));
-  const { busy, error, run } = useAsyncAction(stripeError);
   const id = `stripe-taker-${event.id}`;
+  const { busy, error, run } = useAsyncAction((failure) => {
+    // `taker.address.city` → `city`: the draft names its fields as the request does.
+    const [group, ...path] = errorField(failure).split(".");
+    const key = path.at(-1) as keyof TakerDraft | undefined;
+    const asked = key && messages[key];
+    if (group !== "taker" || !asked) return fields.place(undefined, stripeError(failure));
+    return fields.place(
+      `${id}-${key}`,
+      errorCode(failure) === "ISSUANCE_FIELD_INVALID" ? asked : issuanceError(failure).message,
+    );
+  });
+  const fields = useFieldErrors(busy);
   // The municipality search reads only the company's reference tables; the environment is unused.
   const scope = {
     organizationId: org.id,
@@ -190,6 +229,8 @@ export function TakerForm({
   function set<K extends keyof TakerDraft>(key: K, value: TakerDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
   }
+  const national = draft.kind === "national";
+  const messages = national ? { ...fieldMessages, postalCode: "Informe o CEP." } : fieldMessages;
   // `maxLength` stops typing, not a line 2 prefilled from Stripe: say so before the server does.
   const complementError =
     clean(draft.complement).length > TAKER_COMPLEMENT_MAX
@@ -197,10 +238,15 @@ export function TakerForm({
       : undefined;
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (complementError) {
-      document.getElementById(`${id}-complement`)?.focus();
-      return;
-    }
+    const { email, ...required } = messages;
+    const missing = invalidFields(
+      e.currentTarget,
+      Object.fromEntries(Object.entries(required).map(([key, text]) => [`${id}-${key}`, text])),
+    );
+    // The optional e-mail follows the server's rule, not the browser's.
+    if (draft.email.trim() && !validEmail(draft.email.trim())) missing[`${id}-email`] = email!;
+    if (complementError) missing[`${id}-complement`] = complementError;
+    if (fields.refuse(missing)) return;
     await run(() => complete({ eventId: event.id, taker: takerOf(draft) }), { done: close });
   }
   const field = (
@@ -208,7 +254,7 @@ export function TakerForm({
     label: string,
     extra: Record<string, unknown> = {},
     help?: ReactNode,
-    error?: string,
+    error: string | undefined = fields.errors[`${id}-${key}`],
   ) => (
     <FormField id={`${id}-${key}`} label={label} help={help} error={error}>
       <Input
@@ -219,10 +265,9 @@ export function TakerForm({
       />
     </FormField>
   );
-  const national = draft.kind === "national";
   return (
     <Card title="Completar dados do tomador" headingLevel={3} flat>
-      <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+      <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
         <p className="gestao-help">
           Os dados preenchidos aqui valem só para esta cobrança e substituem o que veio do Stripe.
           Para as próximas, corrija o cliente no Stripe.
@@ -233,15 +278,17 @@ export function TakerForm({
             <Checkbox
               label="Tomador no exterior"
               checked={!national}
-              onChange={(e) =>
+              onChange={(e) => {
+                // Each kind asks for other fields.
+                fields.refuse({});
                 setDraft((current) =>
                   withKind(
                     current,
                     e.target.checked ? "foreign" : "national",
                     event.charge?.customer.line2 ?? "",
                   ),
-                )
-              }
+                );
+              }}
             />
           </div>
           <div className="gestao-grid gestao-grid--even">
@@ -259,9 +306,13 @@ export function TakerForm({
                   "Deixe em branco se o cliente não tem NIF.",
                 )}
             {!national && !draft.nif.trim() ? (
-              <FormField id={`${id}-nifAbsence`} label="Motivo da ausência do NIF">
+              <FormField
+                id={`${id}-nifAbsence`}
+                label="Motivo da ausência do NIF"
+                error={fields.errors[`${id}-nifAbsence`]}
+              >
                 <Select
-                  id={`${id}-nifAbsence`}
+                  {...fields.control(`${id}-nifAbsence`)}
                   required
                   value={draft.nifAbsence}
                   onChange={(e) => set("nifAbsence", e.target.value as TakerDraft["nifAbsence"])}
@@ -285,7 +336,10 @@ export function TakerForm({
                 <MunicipalitySearch
                   scope={scope}
                   code={draft.municipalityCode}
-                  onPick={(code) => set("municipalityCode", code)}
+                  onPick={(code) => {
+                    set("municipalityCode", code);
+                    fields.forget(`${id}-municipalityCode`);
+                  }}
                 />
               </div>
             ) : (
@@ -311,7 +365,7 @@ export function TakerForm({
               "Complemento",
               { maxLength: TAKER_COMPLEMENT_MAX },
               undefined,
-              complementError,
+              complementError ?? fields.errors[`${id}-complement`],
             )}
             {national
               ? field("district", "Bairro", { required: true, maxLength: 60 })

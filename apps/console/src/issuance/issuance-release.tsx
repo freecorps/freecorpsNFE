@@ -1,4 +1,4 @@
-import { commonMessages, messageForError } from "../lib/errors";
+import { commonMessages, errorCode, messageForError } from "../lib/errors";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -8,7 +8,8 @@ import { ISSUANCE_TERMS_ARCHIVE } from "../../../../platform/convex/lib/issuance
 import { TermsText } from "../terms/capture-terms";
 import { formatDateTime, formatIsoDate } from "../lib/format";
 import { ActionFailure } from "../lib/product-components";
-import { Button, Callout, Checkbox, ConfirmDialog } from "../ui";
+import { Button, Callout, Checkbox, ConfirmDialog, DisabledReason } from "../ui";
+import { errorText, useFieldErrors } from "../ui/form";
 import {
   RECENT_LOGIN_MESSAGE,
   RECENT_LOGIN_REQUIRED,
@@ -116,6 +117,7 @@ export function IssuanceRelease({
     // A new object per refusal: the same message twice still takes the focus again.
     [failure, setFailure] = useState<{ message: string } | null>(null),
     [disabling, setDisabling] = useState(false);
+  const fields = useFieldErrors(busy);
   const termsShown = issuanceTerms[status.terms] !== undefined;
   // Terms that change while the box is ticked must be accepted again.
   const [acceptedTerms, setAcceptedTerms] = useState(status.terms);
@@ -130,7 +132,11 @@ export function IssuanceRelease({
       await guard(() => enable({ organizationId, companyId, terms: status.terms }));
       setAccepted(false);
     } catch (e) {
-      setFailure({ message: errorMessage(e) });
+      const message = fields.place(
+        errorCode(e) === "ISSUANCE_RELEASE_TERMS_REQUIRED" ? "issuance-release-terms" : undefined,
+        errorMessage(e),
+      );
+      if (message) setFailure({ message });
     } finally {
       setBusy(false);
     }
@@ -259,8 +265,13 @@ export function IssuanceRelease({
         aria-label="Ativar emissão real"
         onSubmit={(e) => {
           e.preventDefault();
+          // Nothing is asked of the server without the terms on screen and their acceptance.
+          if (!termsShown) return;
+          const missing = "Marque o aceite dos termos para ativar a emissão real.";
+          if (fields.refuse(accepted ? {} : { "issuance-release-terms": missing })) return;
           void activate();
         }}
+        {...fields.props}
       >
         <Callout tone="warning" title="Notas com validade fiscal">
           Com a emissão real ativa, cada nota pedida em Produção é assinada com o certificado A1 da
@@ -269,12 +280,16 @@ export function IssuanceRelease({
           contador antes de emitir.
         </Callout>
         <Terms version={status.terms} />
-        <Checkbox
-          checked={accepted && termsShown}
-          disabled={!termsShown}
-          onChange={(e) => setAccepted(e.target.checked)}
-          label="Li e aceito os termos da emissão fiscal"
-        />
+        <div className="ui-field">
+          <Checkbox
+            {...fields.control("issuance-release-terms")}
+            checked={accepted && termsShown}
+            disabled={!termsShown}
+            onChange={(e) => setAccepted(e.target.checked)}
+            label="Li e aceito os termos da emissão fiscal"
+          />
+          {errorText("issuance-release-terms", fields.errors["issuance-release-terms"])}
+        </div>
         <Callout tone="warning">
           Ao ativar, as chaves de API de produção desta empresa que podem emitir ou cancelar são
           revogadas; crie chaves novas depois.
@@ -283,12 +298,18 @@ export function IssuanceRelease({
           <Button
             type="submit"
             variant="primary"
-            disabled={!accepted || !termsShown}
+            disabled={!termsShown}
+            aria-describedby={termsShown ? undefined : "issuance-release-blocker"}
             loading={busy}
             loadingLabel="Ativando…"
           >
             Ativar emissão real
           </Button>
+          {termsShown ? null : (
+            <DisabledReason id="issuance-release-blocker">
+              Recarregue a página para ler os termos: sem o texto, não dá para aceitar.
+            </DisabledReason>
+          )}
         </div>
         <ActionFailure failure={failure}>
           <Callout tone="danger">{failure?.message}</Callout>

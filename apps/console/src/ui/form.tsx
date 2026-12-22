@@ -6,6 +6,8 @@ export {
   describedBy,
   ErrorSummary,
   focusField,
+  invalidFields,
+  useFieldErrors,
   type FieldErrors,
 } from "../lib/field";
 
@@ -40,15 +42,22 @@ export function FormField({
           {help}
         </p>
       )}
-      {error && (
-        <p id={`${id}-error`} className="ui-error-text">
-          <Icon name="danger" />
-          <span>{error}</span>
-        </p>
-      )}
+      {errorText(id, error)}
     </div>
   );
 }
+
+/**
+ * A mensagem de um controle; à mão só fora do `FormField`, como o aceite que falta num `Checkbox`.
+ * Função, e não componente: o React Compiler dobraria o tamanho dela no chunk que toda página baixa.
+ */
+export const errorText = (id: string, error?: string) =>
+  error && (
+    <p id={`${id}-error`} className="ui-error-text">
+      <Icon name="danger" />
+      <span>{error}</span>
+    </p>
+  );
 
 export function Input({ className, ...props }: ComponentPropsWithRef<"input">) {
   return <input {...props} className={className ? `ui-input ${className}` : "ui-input"} />;

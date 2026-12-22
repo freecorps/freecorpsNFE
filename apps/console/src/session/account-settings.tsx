@@ -1,4 +1,4 @@
-import { REFUSED_FALLBACK, messageForError } from "../lib/errors";
+import { REFUSED_FALLBACK, errorCode, messageForError } from "../lib/errors";
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useAction, useConvex, useMutation, useQuery } from "convex/react";
@@ -7,7 +7,8 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { authClient } from "./auth";
 import { forgetOrganization } from "./session-handoff";
 import { Button } from "../ui/button";
-import { FormField, Input, controlProps } from "../ui/form";
+import { FormField, Input, invalidFields, useFieldErrors } from "../ui/form";
+import { checkFields } from "./account-validation";
 import { Callout, Card, Page, PageHeader, SkeletonBlock } from "../ui/layout";
 import { discardDrafts } from "../lib/form-drafts";
 import { TwoFactorCard } from "./two-factor";
@@ -111,27 +112,35 @@ function NameCard({ name }: { name: string }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
+  const fields = useFieldErrors(busy);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || unchanged) return;
-    setBusy(true);
     setError("");
     setMessage("");
+    const refused = checkFields({ name: draft.value }).name;
+    if (fields.refuse(refused ? { "account-name": refused } : {})) return;
+    setBusy(true);
     try {
       await rename({ name: draft.value });
       setMessage("Nome atualizado na conta e nas organizações de que você participa.");
     } catch (error) {
-      setError(failure(error));
+      setError(
+        fields.place(
+          errorCode(error) === "INVALID_NAME" ? "account-name" : undefined,
+          failure(error),
+        ),
+      );
     } finally {
       setBusy(false);
     }
   }
   return (
     <Card title="Nome" description="Aparece para os membros das suas organizações.">
-      <form className="ui-form" onSubmit={submit} aria-busy={busy}>
-        <FormField id="account-name" label="Nome">
+      <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
+        <FormField id="account-name" label="Nome" error={fields.errors["account-name"]}>
           <Input
-            {...controlProps("account-name", undefined, false)}
+            {...fields.control("account-name")}
             name="name"
             value={draft.value}
             onChange={(event) => {
@@ -178,11 +187,19 @@ function EmailCard({ email }: { email: string }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
+  const fields = useFieldErrors(busy);
   async function ask(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
     setError("");
     setMessage("");
+    const refused = checkFields({ email: next }).email;
+    if (
+      fields.refuse(
+        refused ? { "account-email": next.trim() ? refused : "Informe o novo e-mail." } : {},
+      )
+    )
+      return;
+    setBusy(true);
     try {
       await request({ email: next });
       setSent(true);
@@ -191,16 +208,25 @@ function EmailCard({ email }: { email: string }) {
         "Se o endereço puder ser usado, ele recebe um código de oito dígitos, válido por dez minutos.",
       );
     } catch (error) {
-      setError(failure(error));
+      setError(
+        fields.place(
+          ["INVALID_EMAIL", "EMAIL_UNCHANGED"].includes(errorCode(error))
+            ? "account-email"
+            : undefined,
+          failure(error),
+        ),
+      );
     } finally {
       setBusy(false);
     }
   }
   async function verify(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
     setError("");
     setMessage("");
+    const refused = checkFields({ otp: code }).otp;
+    if (fields.refuse(refused ? { "account-email-code": refused } : {})) return;
+    setBusy(true);
     try {
       const outcome = await confirm({ code });
       if (outcome === "changed") {
@@ -208,7 +234,9 @@ function EmailCard({ email }: { email: string }) {
         return;
       }
       if (outcome !== "invalid") setSent(false);
-      setError(outcomes[outcome]);
+      setError(
+        fields.place(outcome === "invalid" ? "account-email-code" : undefined, outcomes[outcome]),
+      );
     } catch (error) {
       setError(failure(error));
     } finally {
@@ -236,14 +264,15 @@ function EmailCard({ email }: { email: string }) {
             e-mails de conta.
           </Callout>
         ) : sent ? (
-          <form className="ui-form" onSubmit={verify} aria-busy={busy} noValidate>
+          <form className="ui-form" onSubmit={verify} aria-busy={busy} {...fields.props}>
             <FormField
               id="account-email-code"
               label={`Código enviado para ${next.trim().toLowerCase()}`}
               help="Depois da troca, entre novamente com o novo e-mail. Convites pendentes para o endereço anterior deixam de valer."
+              error={fields.errors["account-email-code"]}
             >
               <Input
-                {...controlProps("account-email-code", undefined, true)}
+                {...fields.control("account-email-code", true)}
                 className="ui-mono"
                 inputMode="numeric"
                 autoComplete="one-time-code"
@@ -273,10 +302,14 @@ function EmailCard({ email }: { email: string }) {
             </div>
           </form>
         ) : (
-          <form className="ui-form" onSubmit={ask} aria-busy={busy}>
-            <FormField id="account-email" label="Novo e-mail">
+          <form className="ui-form" onSubmit={ask} aria-busy={busy} {...fields.props}>
+            <FormField
+              id="account-email"
+              label="Novo e-mail"
+              error={fields.errors["account-email"]}
+            >
               <Input
-                {...controlProps("account-email", undefined, false)}
+                {...fields.control("account-email")}
                 type="email"
                 autoComplete="email"
                 maxLength={254}
@@ -305,16 +338,24 @@ function DeleteCard({ email }: { email: string }) {
     leave = useLeave();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const fields = useFieldErrors(busy);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    setBusy(true);
     setError("");
+    const missing = { "account-delete-confirmation": "Digite o e-mail da conta para confirmar." };
+    if (fields.refuse(invalidFields(event.currentTarget, missing))) return;
+    setBusy(true);
     try {
       await remove({ confirmation: text(form, "confirmation") });
       await leave();
     } catch (error) {
-      setError(failure(error));
+      setError(
+        fields.place(
+          errorCode(error) === "CONFIRMATION_MISMATCH" ? "account-delete-confirmation" : undefined,
+          failure(error),
+        ),
+      );
       setBusy(false);
     }
   }
@@ -353,7 +394,7 @@ function DeleteCard({ email }: { email: string }) {
           {deletion.more && <p className="ui-help">Há mais organizações além destas.</p>}
         </div>
       ) : (
-        <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+        <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
           <FormField
             id="account-delete-confirmation"
             label={
@@ -361,9 +402,10 @@ function DeleteCard({ email }: { email: string }) {
                 Para confirmar, digite o e-mail da conta: <span className="ui-mono">{email}</span>
               </>
             }
+            error={fields.errors["account-delete-confirmation"]}
           >
             <Input
-              id="account-delete-confirmation"
+              {...fields.control("account-delete-confirmation")}
               name="confirmation"
               className="ui-mono"
               autoComplete="off"

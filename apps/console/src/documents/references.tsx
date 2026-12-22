@@ -27,6 +27,7 @@ import {
   StatusBadge,
   controlProps,
 } from "../ui";
+import { invalidFields, useFieldErrors } from "../ui/form";
 
 const labels = {
   valid: "Vigente na data consultada",
@@ -344,8 +345,11 @@ function Search(scope: Scope) {
   });
   const [cursor, setCursor] = useState<string | undefined>();
   const [retry, setRetry] = useState(0);
+  const fields = useFieldErrors();
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const missing = { "reference-date": "Informe a data de referência." };
+    if (fields.refuse(invalidFields(event.currentTarget, missing))) return;
     const form = new FormData(event.currentTarget);
     const date = form.get("date"),
       text = form.get("q");
@@ -360,7 +364,12 @@ function Search(scope: Scope) {
   return (
     <>
       <Card label="Consulta">
-        <form className="fiscal-filters reference-search" onSubmit={submit} key={dataset}>
+        <form
+          className="fiscal-filters reference-search"
+          onSubmit={submit}
+          key={dataset}
+          {...fields.props}
+        >
           <FormField id="reference-dataset" label="Tabela">
             <Select
               id="reference-dataset"
@@ -369,6 +378,8 @@ function Search(scope: Scope) {
                 setDataset(e.target.value as ReferenceDataset);
                 setSearch({ ...search, text: "", exact: false });
                 setCursor(undefined);
+                // The form is drawn again, with the last date searched.
+                fields.forget("reference-date");
               }}
             >
               {Object.entries(tables).map(([value, table]) => (
@@ -394,9 +405,13 @@ function Search(scope: Scope) {
               />
             </FormField>
           </div>
-          <FormField id="reference-date" label="Data de referência">
+          <FormField
+            id="reference-date"
+            label="Data de referência"
+            error={fields.errors["reference-date"]}
+          >
             <Input
-              id="reference-date"
+              {...fields.control("reference-date")}
               name="date"
               type="date"
               defaultValue={search.date}

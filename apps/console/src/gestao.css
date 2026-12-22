@@ -114,6 +114,17 @@
   .gestao-inline-form > .ui-field {
     flex: 1 1 220px;
   }
+  /* A message under one field would push the others down: align the row by the labels. */
+  :is(.gestao-inline-form, .fiscal-filters):has(.ui-error-text) {
+    align-items: flex-start;
+  }
+  @media (min-width: 641px) {
+    /* The height of a label and its gap (`.ui-field`): the button stays beside the controls. */
+    .gestao-inline-form:has(.ui-error-text) > .ui-actions,
+    .fiscal-filters:has(.ui-error-text) > .fiscal-filters__actions {
+      margin-top: calc(var(--text-sm) * 1.4 + 6px);
+    }
+  }
   .gestao-inline-form > .gestao-narrow {
     flex: 0 1 200px;
   }

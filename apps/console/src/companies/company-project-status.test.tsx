@@ -35,7 +35,11 @@ describe("motivo do botão Salvar concessão", () => {
   });
   it("explica cada bloqueio na ordem em que a pessoa resolve", () => {
     expect(grantBlocker({ ...ready, projectActive: false, companyId: "" })).toMatch(/Reative/);
-    expect(grantBlocker({ ...ready, companyId: "" })).toBe("Escolha uma empresa para continuar.");
+    const choosing = { ...ready, companyId: "", existingLoaded: false };
+    expect(grantBlocker({ ...choosing, companiesLoading: true })).toMatch(/Carregando/);
+    expect(grantBlocker({ ...choosing, noCompany: true })).toMatch(/Nenhuma empresa/);
+    // Choosing the company is up to the field, which the submit points at (#1028).
+    expect(grantBlocker(choosing)).toBe("");
     expect(grantBlocker({ ...ready, existingLoaded: false })).toMatch(/Conferindo/);
     expect(grantBlocker({ ...ready, savedValuesMissing: true })).toMatch(/Carregue mais/);
     expect(grantBlocker({ ...ready, scopes: 0 })).toBe("Marque pelo menos um escopo.");

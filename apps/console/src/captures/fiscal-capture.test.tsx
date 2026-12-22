@@ -17,6 +17,12 @@ vi.mock("convex/react", () => ({
   useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
     state.mutate(getFunctionName(fn), args),
 }));
+/** The archive has one version; a change of terms needs a second one with its text. */
+const olderTerms = vi.hoisted(() => "captura-fiscal-2026-10-01");
+vi.mock("../terms/capture-terms", async (original) => {
+  const terms = await original<typeof import("../terms/capture-terms")>();
+  return { ...terms, archivedTerms: { ...terms.archivedTerms, [olderTerms]: "Texto anterior." } };
+});
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   // The router's location is the address bar's here.
@@ -89,7 +95,14 @@ describe("Captura fiscal (Produção): a liberação", () => {
     state.mutate.mockResolvedValue({ version: 1, revokedKeys: 0 });
     const { onEnabled } = show();
     const button = screen.getByRole("button", { name: "Ativar captura fiscal" });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    // Without the acceptance, the submit points at the box and asks nothing of the server (#1028).
+    fireEvent.click(button);
+    expect(state.mutate).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(
+      screen.getByRole("checkbox", {
+        description: "Marque o aceite dos termos para ativar a captura fiscal.",
+      }),
+    );
     fireEvent.change(screen.getByLabelText("Intervalo mínimo entre consultas"), {
       target: { value: "4" },
     });
@@ -112,6 +125,23 @@ describe("Captura fiscal (Produção): a liberação", () => {
     expect(state.mutate).toHaveBeenCalledTimes(1);
     expect(onEnabled).toHaveBeenCalledTimes(1);
   });
+  it("termos novos com a caixa marcada pedem outro aceite", async () => {
+    const { rerender, props } = show({ terms: olderTerms });
+    const box = () =>
+      screen.getByRole<HTMLInputElement>("checkbox", {
+        name: "Li e aceito os termos da captura fiscal",
+      });
+    fireEvent.click(box());
+    expect(box().checked).toBe(true);
+    rerender(<FiscalCapture {...props} status={status() as never} />);
+    expect(box().checked).toBe(false);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Ativar captura fiscal" }));
+    });
+    expect(state.mutate).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(box());
+    expect(box().getAttribute("aria-invalid")).toBe("true");
+  });
   it("mostra a recusa do servidor em português, sem passar ao passo seguinte", async () => {
     state.mutate.mockRejectedValue(
       new ConvexError({ code: "CAPTURE_RELEASE_CERTIFICATE_REQUIRED" }),
@@ -122,15 +152,40 @@ describe("Captura fiscal (Produção): a liberação", () => {
     expect((await screen.findByText(/certificado A1 da própria empresa/)).textContent).toBeTruthy();
     expect(onEnabled).not.toHaveBeenCalled();
   });
+  it("termos que o servidor não aceita mais: a recusa aparece na caixa do aceite", async () => {
+    state.mutate.mockRejectedValue(new ConvexError({ code: "CAPTURE_RELEASE_TERMS_REQUIRED" }));
+    const { rerender, props } = show();
+    const refused = async (name: string, send: string) => {
+      const box = screen.getByRole("checkbox", { name });
+      fireEvent.click(box);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: send }));
+      });
+      expect(document.getElementById(`${box.id}-error`)?.textContent).toMatch(
+        /Leia e aceite os termos atuais/,
+      );
+      expect(screen.getAllByText(/Leia e aceite os termos atuais/)).toHaveLength(1);
+      expect(document.activeElement).toBe(box);
+    };
+    await refused("Li e aceito os termos da captura fiscal", "Ativar captura fiscal");
+    const termsUpdate = { version: "captura-fiscal-2026-10-22", deadline: Date.UTC(2026, 10, 21) };
+    const released = status({ state: "released", termsUpdate }) as never;
+    rerender(<FiscalCapture {...props} status={released} />);
+    await refused("Li e aceito os novos termos da captura fiscal", "Aceitar os novos termos");
+  });
   it("sem o texto da versão que o servidor pede, não deixa aceitar", () => {
     show({ terms: "captura-fiscal-2099-01-01" });
     expect(screen.getByText(/Recarregue a página para ler os termos antes de ativar/)).toBeTruthy();
     const accept = screen.getByLabelText("Li e aceito os termos da captura fiscal");
     expect((accept as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(accept);
-    expect(
-      (screen.getByRole("button", { name: "Ativar captura fiscal" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    const button = screen.getByRole("button", {
+      name: "Ativar captura fiscal",
+      description: /Recarregue a página para ler os termos/,
+    }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.submit(button.closest("form")!);
+    expect(state.mutate).not.toHaveBeenCalled();
   });
   it("Esc e Cancelar fecham sem desativar; uma recusa fica no diálogo", async () => {
     show({ state: "released" });
@@ -199,9 +254,14 @@ describe("novos termos para quem já liberou (#428)", () => {
     fireEvent.click(screen.getByText("Ler e aceitar os novos termos"));
     const button = screen.getByRole("button", {
       name: "Aceitar os novos termos",
-    }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText("Li e aceito os novos termos da captura fiscal"));
+    });
+    fireEvent.click(button);
+    expect(state.mutate).not.toHaveBeenCalled();
+    const accept = screen.getByRole("checkbox", {
+      description: "Marque o aceite para continuar com os novos termos.",
+    });
+    expect(document.activeElement).toBe(accept);
+    fireEvent.click(accept);
     await act(async () => {
       fireEvent.click(button);
     });
@@ -209,6 +269,27 @@ describe("novos termos para quem já liberou (#428)", () => {
       ...(ids as object),
       terms: "captura-fiscal-2026-10-22",
     });
+  });
+  it("uma versão mais nova com a caixa marcada pede outro aceite", async () => {
+    const { rerender, props } = show({
+      state: "released",
+      termsUpdate: { version: olderTerms, deadline },
+    });
+    fireEvent.click(screen.getByText("Ler e aceitar os novos termos"));
+    const box = () =>
+      screen.getByRole<HTMLInputElement>("checkbox", {
+        name: "Li e aceito os novos termos da captura fiscal",
+      });
+    fireEvent.click(box());
+    expect(box().checked).toBe(true);
+    rerender(<FiscalCapture {...props} status={status(update()) as never} />);
+    expect(box().checked).toBe(false);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Aceitar os novos termos" }));
+    });
+    expect(state.mutate).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(box());
+    expect(box().getAttribute("aria-invalid")).toBe("true");
   });
   afterEach(() => {
     vi.useRealTimers();

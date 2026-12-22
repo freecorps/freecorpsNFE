@@ -15,7 +15,7 @@ import { More } from "../lib/load-more";
 import { Button } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
-import { Checkbox, FormField, Select } from "../ui/form";
+import { Checkbox, FormField, Select, invalidFields, useFieldErrors } from "../ui/form";
 import { Callout, Card, DisabledReason, EmptyState } from "../ui/layout";
 import {
   type Props,
@@ -35,10 +35,17 @@ export function defaultGrantScopes(allowed: readonly IntegrationScope[]) {
   ];
   return allowed.filter((s) => defaults.includes(s));
 }
-/** Why "Salvar concessão" is unavailable, in the order the person can fix it. */
+/**
+ * Why "Salvar concessão" is unavailable, in the order the person can fix it. A company still to
+ * choose is not one of the reasons: the submit points at the field (#1028).
+ */
 export function grantBlocker(input: {
   projectActive: boolean;
   companyId: string;
+  /** The first page of companies is still loading. */
+  companiesLoading?: boolean;
+  /** The organization has no company this person can grant. */
+  noCompany?: boolean;
   existingLoaded: boolean;
   /** The server has an active grant whose saved values are not in the loaded list. */
   savedValuesMissing?: boolean;
@@ -46,8 +53,10 @@ export function grantBlocker(input: {
   environments: number;
 }) {
   if (!input.projectActive) return "Reative o projeto para conceder acesso a empresas.";
-  if (!input.companyId) return "Escolha uma empresa para continuar.";
-  if (!input.existingLoaded) return "Conferindo a concessão atual desta empresa…";
+  if (!input.companyId && input.companiesLoading) return "Carregando as empresas…";
+  if (!input.companyId && input.noCompany) return "Nenhuma empresa disponível para conceder.";
+  if (input.companyId && !input.existingLoaded)
+    return "Conferindo a concessão atual desta empresa…";
   // Saving defaults here would silently replace the saved scopes and environments.
   if (input.savedValuesMissing)
     return "Carregue mais concessões abaixo para editar esta empresa com os valores salvos.";
@@ -246,6 +255,8 @@ function GrantForm({
       current?.environments ?? [project.deploymentEnvironment],
     );
   const { busy, error, run } = useAsyncAction(errorText);
+  const fields = useFieldErrors(busy);
+  const noCompany = companies.status === "Exhausted" && !companies.results.length;
   const existing = useQuery(
     api.projects.companyGrant,
     companyId
@@ -260,6 +271,8 @@ function GrantForm({
   const blocker = grantBlocker({
     projectActive: project.state === "active",
     companyId,
+    companiesLoading: companies.status === "LoadingFirstPage",
+    noCompany,
     existingLoaded: existing !== undefined,
     savedValuesMissing: Boolean(existing?.active) && !current,
     scopes: scopes.length,
@@ -292,7 +305,8 @@ function GrantForm({
   );
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (blocker) return;
+    const missing = { "grant-company": "Escolha uma empresa." };
+    if (blocker || fields.refuse(invalidFields(event.currentTarget, missing))) return;
     selection.setSaved("");
     await run(async () => {
       await grant({
@@ -309,10 +323,10 @@ function GrantForm({
     });
   }
   return (
-    <form className="ui-form" onSubmit={save} aria-busy={busy}>
-      <FormField id="grant-company" label="Empresa">
+    <form className="ui-form" onSubmit={save} aria-busy={busy} {...fields.props}>
+      <FormField id="grant-company" label="Empresa" error={fields.errors["grant-company"]}>
         <Select
-          id="grant-company"
+          {...fields.control("grant-company")}
           value={companyId}
           required
           disabled={busy || project.state !== "active"}
@@ -336,7 +350,7 @@ function GrantForm({
       <div>
         <More list="empresas" {...companies} />
       </div>
-      {companies.status === "Exhausted" && !companies.results.length && (
+      {noCompany && (
         <Callout tone="info">
           Nenhuma empresa disponível para conceder. Cadastre uma empresa na página Empresas.
         </Callout>

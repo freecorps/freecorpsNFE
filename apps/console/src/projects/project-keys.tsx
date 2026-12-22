@@ -13,12 +13,21 @@ import type { Organization } from "../organizations/organizations";
 import { Feedback, SectionLink } from "./project-sections";
 import { OneTimeSecret, ScopePicker, scopeNames } from "./integration-controls";
 import { useAsyncAction, useSecretOnce } from "../lib/async-action";
+import { errorCode } from "../lib/errors";
 import { formatDateTime, plural } from "../lib/format";
 import { More } from "../lib/load-more";
 import { Button } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
-import { Checkbox, FormField, Input, Select, controlProps } from "../ui/form";
+import {
+  Checkbox,
+  FormField,
+  Input,
+  Select,
+  controlProps,
+  invalidFields,
+  useFieldErrors,
+} from "../ui/form";
 import { Card, DisabledReason, EmptyState, StatusBadge, type Tone } from "../ui/layout";
 import {
   type Props,
@@ -325,7 +334,13 @@ export function KeyForm({
   });
   const [scopes, setScopes] = useState<IntegrationScope[]>(initial.scopes),
     [companyIds, setCompanyIds] = useState<Id<"companies">[]>(initial.companyIds);
-  const { busy, error, run } = useAsyncAction(errorText);
+  const { busy, error, run } = useAsyncAction((failure) =>
+    fields.place(
+      errorCode(failure) === "INVALID_EXPIRATION" ? "key-expires" : undefined,
+      errorText(failure),
+    ),
+  );
+  const fields = useFieldErrors(busy);
   const offered = offeredFor(environment);
   const chosen = listed
     .filter((g) => companyIds.includes(g.companyId))
@@ -337,7 +352,13 @@ export function KeyForm({
   });
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (blocker) return;
+    const missing = {
+      "key-name": "Informe o nome da chave.",
+      "key-expires": previous
+        ? "Informe quando a chave expira, sem passar da validade da chave anterior."
+        : "Informe quando a chave expira, com data e hora.",
+    };
+    if (blocker || fields.refuse(invalidFields(event.currentTarget, missing))) return;
     const form = new FormData(event.currentTarget);
     const args = {
       organizationId: org.id,
@@ -389,11 +410,11 @@ export function KeyForm({
           }}
         />
       ) : (
-        <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+        <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
           <div className="gestao-grid gestao-grid--even">
-            <FormField id="key-name" label="Nome da chave">
+            <FormField id="key-name" label="Nome da chave" error={fields.errors["key-name"]}>
               <Input
-                id="key-name"
+                {...fields.control("key-name")}
                 name="name"
                 required
                 maxLength={100}
@@ -476,9 +497,9 @@ export function KeyForm({
             )}
           </fieldset>
           <div className="gestao-grid gestao-grid--even">
-            <FormField id="key-expires" label="Expira em">
+            <FormField id="key-expires" label="Expira em" error={fields.errors["key-expires"]}>
               <Input
-                id="key-expires"
+                {...fields.control("key-expires")}
                 name="expires"
                 type="datetime-local"
                 required

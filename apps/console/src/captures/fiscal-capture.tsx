@@ -15,10 +15,12 @@ import {
   ConfirmDialog,
   CopyButton,
   DescriptionList,
+  DisabledReason,
   Disclosure,
   FormField,
   Select,
 } from "../ui";
+import { errorText, useFieldErrors } from "../ui/form";
 
 export type ReleaseStatus = FunctionReturnType<typeof api.captureRelease.status>;
 /** Sem texto da captura para o código, sessão e plano vêm da tabela comum. */
@@ -62,6 +64,13 @@ export function FiscalCaptureTerms({ version }: { version: string }) {
   );
 }
 
+/** Why a button that needs the terms waits, when this page does not have their text. */
+const TermsMissing = ({ id }: { id: string }) => (
+  <DisabledReason id={id}>
+    Recarregue a página para ler os termos: sem o texto, não dá para aceitar.
+  </DisabledReason>
+);
+
 /**
  * The company's release of the fiscal capture, at the top of the Produção card (#432). Off, the
  * form that turns it on; on, one summary line ("Captura fiscal ativa · intervalo mínimo 1 h"),
@@ -97,9 +106,16 @@ export function FiscalCapture({
     // A new object per refusal: the same message twice still takes the focus again.
     [failure, setFailure] = useState<{ message: string } | null>(null),
     [disabling, setDisabling] = useState(false);
+  const fields = useFieldErrors(busy);
   const released = status.state === "released";
   const ready = status.requirements.declared && status.requirements.certificate;
   const termsShown = archivedTerms[status.terms] !== undefined;
+  // Terms that change while the box is ticked must be accepted again.
+  const [acceptedTerms, setAcceptedTerms] = useState(status.terms);
+  if (acceptedTerms !== status.terms) {
+    setAcceptedTerms(status.terms);
+    setAccepted(false);
+  }
   async function activate() {
     setBusy(true);
     setFailure(null);
@@ -108,7 +124,11 @@ export function FiscalCapture({
       setAccepted(false);
       onEnabled();
     } catch (e) {
-      setFailure({ message: errorMessage(e) });
+      const message = fields.place(
+        errorCode(e) === "CAPTURE_RELEASE_TERMS_REQUIRED" ? "fiscal-capture-terms" : undefined,
+        errorMessage(e),
+      );
+      if (message) setFailure({ message });
     } finally {
       setBusy(false);
     }
@@ -194,8 +214,13 @@ export function FiscalCapture({
       className="ui-form"
       onSubmit={(e) => {
         e.preventDefault();
+        // Nothing is asked of the server without the terms on screen and their acceptance.
+        if (!termsShown) return;
+        const missing = "Marque o aceite dos termos para ativar a captura fiscal.";
+        if (fields.refuse(accepted ? {} : { "fiscal-capture-terms": missing })) return;
         void activate();
       }}
+      {...fields.props}
     >
       <FiscalCaptureTerms version={status.terms} />
       <FormField
@@ -216,12 +241,16 @@ export function FiscalCapture({
           ))}
         </Select>
       </FormField>
-      <Checkbox
-        checked={accepted && termsShown}
-        disabled={!termsShown}
-        onChange={(e) => setAccepted(e.target.checked)}
-        label="Li e aceito os termos da captura fiscal"
-      />
+      <div className="ui-field">
+        <Checkbox
+          {...fields.control("fiscal-capture-terms")}
+          checked={accepted && termsShown}
+          disabled={!termsShown}
+          onChange={(e) => setAccepted(e.target.checked)}
+          label="Li e aceito os termos da captura fiscal"
+        />
+        {errorText("fiscal-capture-terms", fields.errors["fiscal-capture-terms"])}
+      </div>
       <Callout tone="warning">
         Ao ativar, chaves de API de produção desta empresa criadas antes são revogadas; emita chaves
         novas depois.
@@ -230,12 +259,14 @@ export function FiscalCapture({
         <Button
           type="submit"
           variant="primary"
-          disabled={!accepted || !termsShown}
+          disabled={!termsShown}
+          aria-describedby={termsShown ? undefined : "fiscal-capture-blocker"}
           loading={busy}
           loadingLabel="Ativando…"
         >
           Ativar captura fiscal
         </Button>
+        {termsShown ? null : <TermsMissing id="fiscal-capture-blocker" />}
       </div>
       <ActionFailure failure={failure}>
         <Callout tone="danger">{failure?.message}</Callout>
@@ -292,7 +323,14 @@ function TermsUpdate({
   const [accepted, setAccepted] = useState(false),
     [busy, setBusy] = useState(false),
     [failure, setFailure] = useState<{ message: string } | null>(null);
+  const fields = useFieldErrors(busy);
   const termsShown = archivedTerms[update.version] !== undefined;
+  // As in the activation: a newer version must be accepted again.
+  const [acceptedTerms, setAcceptedTerms] = useState(update.version);
+  if (acceptedTerms !== update.version) {
+    setAcceptedTerms(update.version);
+    setAccepted(false);
+  }
   // The deadline is the midnight in Brasília that ends its last day, whatever the reader's zone.
   const deadline = formatBrasiliaDate(update.deadline - 1);
   // The server returns the deadline, not whether it passed: its query never reads the clock.
@@ -303,7 +341,11 @@ function TermsUpdate({
     try {
       await accept({ organizationId, companyId, terms: update.version });
     } catch (e) {
-      setFailure({ message: errorMessage(e) });
+      const message = fields.place(
+        errorCode(e) === "CAPTURE_RELEASE_TERMS_REQUIRED" ? "fiscal-capture-new-terms" : undefined,
+        errorMessage(e),
+      );
+      if (message) setFailure({ message });
     } finally {
       setBusy(false);
     }
@@ -335,26 +377,36 @@ function TermsUpdate({
           className="ui-form"
           onSubmit={(e) => {
             e.preventDefault();
+            if (!termsShown) return;
+            const missing = "Marque o aceite para continuar com os novos termos.";
+            if (fields.refuse(accepted ? {} : { "fiscal-capture-new-terms": missing })) return;
             void submit();
           }}
+          {...fields.props}
         >
           <FiscalCaptureTerms version={update.version} />
-          <Checkbox
-            checked={accepted && termsShown}
-            disabled={!termsShown}
-            onChange={(e) => setAccepted(e.target.checked)}
-            label="Li e aceito os novos termos da captura fiscal"
-          />
+          <div className="ui-field">
+            <Checkbox
+              {...fields.control("fiscal-capture-new-terms")}
+              checked={accepted && termsShown}
+              disabled={!termsShown}
+              onChange={(e) => setAccepted(e.target.checked)}
+              label="Li e aceito os novos termos da captura fiscal"
+            />
+            {errorText("fiscal-capture-new-terms", fields.errors["fiscal-capture-new-terms"])}
+          </div>
           <div>
             <Button
               type="submit"
               variant="primary"
-              disabled={!accepted || !termsShown}
+              disabled={!termsShown}
+              aria-describedby={termsShown ? undefined : "fiscal-capture-new-terms-blocker"}
               loading={busy}
               loadingLabel="Aceitando…"
             >
               Aceitar os novos termos
             </Button>
+            {termsShown ? null : <TermsMissing id="fiscal-capture-new-terms-blocker" />}
           </div>
           <ActionFailure failure={failure}>
             <Callout tone="danger">{failure?.message}</Callout>

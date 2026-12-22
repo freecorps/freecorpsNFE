@@ -19,7 +19,7 @@ import { codeLabel } from "../operations/operation-codes";
 import type { Organization } from "../organizations/organizations";
 import { Button } from "../ui/button";
 import { ConfirmDialog } from "../ui/dialog";
-import { FormField, Input, Textarea } from "../ui/form";
+import { FormField, Input, Textarea, useFieldErrors } from "../ui/form";
 import { Callout, Card, DescriptionList, SkeletonBlock, StatusBadge } from "../ui/layout";
 import { refusedField, type NfeScope } from "./nfe-profile";
 
@@ -482,25 +482,25 @@ function EvidenceForm({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const fields = useFieldErrors(busy);
   // Opened by its button: the field takes the focus the button had.
   useEffect(() => field.current?.focus(), []);
   const length = collapse(evidence).length;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    if (length < 20 || length > 1000) {
-      setError("Descreva a evidência com 20 a 1000 caracteres.");
-      return;
-    }
-    setBusy(true);
     setError("");
+    const refused = length < 20 || length > 1000;
+    const missing = "Descreva a evidência com 20 a 1000 caracteres.";
+    if (fields.refuse(refused ? { [`${id}-evidence`]: missing } : {})) return;
+    setBusy(true);
     const failure = await release(collapse(evidence));
     setBusy(false);
     if (failure) setError(failure);
     else onClose();
   }
   return (
-    <form onSubmit={submit} aria-busy={busy} className="ui-form" noValidate>
+    <form onSubmit={submit} aria-busy={busy} className="ui-form" {...fields.props}>
       <fieldset className="fiscal-fieldset" disabled={busy}>
         <legend className="fiscal-legend">Encerrar a retenção</legend>
         <FormField
@@ -512,15 +512,15 @@ function EvidenceForm({
               consultou, quando e o que o autorizador mostrou.
             </>
           }
+          error={fields.errors[`${id}-evidence`]}
         >
           <Textarea
+            {...fields.control(`${id}-evidence`, true)}
             ref={field}
-            id={`${id}-evidence`}
             value={evidence}
             onChange={(e) => setEvidence(e.target.value)}
             maxLength={1000}
             rows={3}
-            aria-describedby={`${id}-evidence-help`}
           />
         </FormField>
       </fieldset>

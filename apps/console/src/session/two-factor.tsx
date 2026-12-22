@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { authClient } from "./auth";
 import { secondFactorMessage } from "./second-factor";
 import { Button } from "../ui/button";
-import { FormField, Input } from "../ui/form";
+import { FormField, Input, useFieldErrors } from "../ui/form";
 import { Callout, Card } from "../ui/layout";
 
 type Stage =
@@ -30,10 +30,12 @@ function codesFor(userId: string): CodesStage | null {
   return stage;
 }
 
+/** The refusal is about what was typed, not about the limit or the connection. */
+const refusedInput = (status: number | undefined) =>
+  status === 400 || status === 401 || status === 403;
 function passwordError(status: number | undefined) {
   if (status === 429) return "Muitas tentativas. Aguarde alguns minutos e tente novamente.";
-  if (status === 400 || status === 401 || status === 403)
-    return "Senha incorreta. Confira e tente novamente.";
+  if (refusedInput(status)) return "Senha incorreta. Confira e tente novamente.";
   return "Não foi possível concluir agora. Tente novamente em instantes.";
 }
 
@@ -78,6 +80,11 @@ export function TwoFactorCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const fields = useFieldErrors(busy);
+  const refusedPassword = (status: number | undefined) =>
+    setError(
+      fields.place(refusedInput(status) ? "two-factor-password" : undefined, passwordError(status)),
+    );
   // The session may arrive after the remount, or belong to someone else: show only their codes.
   useEffect(() => {
     if (!userId) return;
@@ -97,19 +104,22 @@ export function TwoFactorCard() {
     setPassword("");
     setCode("");
     setError("");
+    fields.refuse({});
   }
 
   async function submitPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (stage.kind !== "password" || !password) return;
-    setBusy(true);
+    if (stage.kind !== "password") return;
     setError("");
     setMessage("");
+    if (fields.refuse(password ? {} : { "two-factor-password": "Informe a senha da conta." }))
+      return;
+    setBusy(true);
     try {
       if (stage.purpose === "enable") {
         const result = await authClient.twoFactor.enable({ password });
         if (result.error || !result.data || !("totpURI" in result.data))
-          return setError(passwordError(result.error?.status));
+          return refusedPassword(result.error?.status);
         const secret = new URL(result.data.totpURI).searchParams.get("secret") ?? "";
         reset({
           kind: "scan",
@@ -119,11 +129,11 @@ export function TwoFactorCard() {
         });
       } else if (stage.purpose === "codes") {
         const result = await authClient.twoFactor.generateBackupCodes({ password });
-        if (result.error || !result.data) return setError(passwordError(result.error?.status));
+        if (result.error || !result.data) return refusedPassword(result.error?.status);
         reset({ kind: "codes", backupCodes: result.data.backupCodes, after: "codes" });
       } else {
         const result = await authClient.twoFactor.disable({ password });
-        if (result.error) return setError(passwordError(result.error.status));
+        if (result.error) return refusedPassword(result.error.status);
         reset();
         setMessage("Verificação em duas etapas desativada. O login volta a pedir só a senha.");
       }
@@ -136,12 +146,26 @@ export function TwoFactorCard() {
 
   async function confirmApp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (stage.kind !== "scan" || !code) return;
-    setBusy(true);
+    if (stage.kind !== "scan") return;
     setError("");
+    if (
+      fields.refuse(
+        code.trim() ? {} : { "two-factor-code": "Informe o código do aplicativo autenticador." },
+      )
+    )
+      return;
+    setBusy(true);
     try {
       const result = await authClient.twoFactor.verifyTotp({ code: code.replace(/\s/g, "") });
-      if (result.error) return setError(secondFactorMessage(result.error.status));
+      if (result.error)
+        return setError(
+          fields.place(
+            result.error.status === 400 || result.error.status === 401
+              ? "two-factor-code"
+              : undefined,
+            secondFactorMessage(result.error.status),
+          ),
+        );
       reset({ kind: "codes", backupCodes: stage.backupCodes, after: "enable" });
     } catch {
       setError("Não foi possível conectar. Verifique sua conexão e tente novamente.");
@@ -189,7 +213,7 @@ export function TwoFactorCard() {
           </div>
         ) : null}
         {stage.kind === "password" ? (
-          <form className="ui-form" onSubmit={submitPassword} aria-busy={busy} noValidate>
+          <form className="ui-form" onSubmit={submitPassword} aria-busy={busy} {...fields.props}>
             <FormField
               id="two-factor-password"
               label="Senha da conta"
@@ -198,9 +222,10 @@ export function TwoFactorCard() {
                   ? "Os códigos de recuperação anteriores deixam de valer."
                   : undefined
               }
+              error={fields.errors["two-factor-password"]}
             >
               <Input
-                id="two-factor-password"
+                {...fields.control("two-factor-password", stage.purpose === "codes")}
                 type="password"
                 autoComplete="current-password"
                 value={password}
@@ -214,7 +239,6 @@ export function TwoFactorCard() {
                 variant={stage.purpose === "disable" ? "danger" : "primary"}
                 loading={busy}
                 loadingLabel="Confirmando…"
-                disabled={!password}
               >
                 {stage.purpose === "enable"
                   ? "Continuar"
@@ -229,7 +253,7 @@ export function TwoFactorCard() {
           </form>
         ) : null}
         {stage.kind === "scan" ? (
-          <form className="ui-form" onSubmit={confirmApp} aria-busy={busy} noValidate>
+          <form className="ui-form" onSubmit={confirmApp} aria-busy={busy} {...fields.props}>
             <p>
               Leia o QR code no aplicativo autenticador ou digite a chave. Depois, informe o código
               que ele mostrar para concluir.
@@ -238,9 +262,13 @@ export function TwoFactorCard() {
             <p>
               Chave: <code className="two-factor__secret">{stage.secret}</code>
             </p>
-            <FormField id="two-factor-code" label="Código do aplicativo autenticador">
+            <FormField
+              id="two-factor-code"
+              label="Código do aplicativo autenticador"
+              error={fields.errors["two-factor-code"]}
+            >
               <Input
-                id="two-factor-code"
+                {...fields.control("two-factor-code")}
                 autoComplete="one-time-code"
                 inputMode="numeric"
                 maxLength={8}
@@ -250,13 +278,7 @@ export function TwoFactorCard() {
               />
             </FormField>
             <div className="ui-actions">
-              <Button
-                type="submit"
-                variant="primary"
-                loading={busy}
-                loadingLabel="Confirmando…"
-                disabled={!code}
-              >
+              <Button type="submit" variant="primary" loading={busy} loadingLabel="Confirmando…">
                 Concluir ativação
               </Button>
               <Button variant="secondary" disabled={busy} onClick={() => reset()}>

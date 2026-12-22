@@ -9,10 +9,12 @@ import { CopyButton } from "../projects/integration-controls";
 import { formatBrasiliaInstant, formatDateTime } from "../lib/format";
 import { Button } from "../ui/button";
 import { Disclosure } from "../ui/disclosure";
-import { Checkbox, FormField, Input, controlProps } from "../ui/form";
+import { errorCode } from "../lib/errors";
+import { Checkbox, errorText, FormField, Input, invalidFields, useFieldErrors } from "../ui/form";
 import { Callout, Card, StatusBadge } from "../ui/layout";
 import {
   connectionStatus,
+  errorMessages,
   modeLabel,
   stripeError,
   type Config,
@@ -180,11 +182,23 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
   const setSecret = useMutation(api.stripe.setSigningSecret);
   const [value, setValue] = useState(""),
     [notice, setNotice] = useState("");
-  const { busy, error, run } = useAsyncAction(stripeError);
+  const secretId = `stripe-secret-${connection.id}`,
+    acceptId = `stripe-accept-${connection.id}`;
+  const { busy, error, run } = useAsyncAction((failure) =>
+    fields.place(
+      errorCode(failure) === "STRIPE_SECRET_INVALID" ? secretId : undefined,
+      stripeError(failure),
+    ),
+  );
+  const fields = useFieldErrors(busy);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!event.currentTarget.reportValidity()) return;
     setNotice("");
+    const missing = {
+      [acceptId]: "Marque a confirmação para salvar o segredo e ativar a conexão.",
+      [secretId]: errorMessages.STRIPE_SECRET_INVALID!,
+    };
+    if (fields.refuse(invalidFields(event.currentTarget, missing))) return;
     await run(() => setSecret({ connectionId: connection.id, secret: value }), {
       done: () => {
         setValue("");
@@ -208,24 +222,28 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
       <p className="gestao-help">{state} Só proprietários e administradores trocam o segredo.</p>
     );
   return (
-    <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+    <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
       {activating ? (
         <Callout tone="warning" title="Antes de ativar em Produção">
           <p>
             Teste primeiro no Sandbox. Confira a empresa, os produtos do modo real e a data de
             início. Verifique se outro sistema já emite essas notas.
           </p>
-          <Checkbox
-            required
-            disabled={busy}
-            label="Entendo que, ao salvar o segredo, cobranças reais poderão gerar NFS-e automaticamente."
-          />
+          <div className="ui-field">
+            <Checkbox
+              {...fields.control(acceptId)}
+              required
+              disabled={busy}
+              label="Entendo que, ao salvar o segredo, cobranças reais poderão gerar NFS-e automaticamente."
+            />
+            {errorText(acceptId, fields.errors[acceptId])}
+          </div>
         </Callout>
       ) : null}
-      <FormField id={`stripe-secret-${connection.id}`} label="Signing secret" help={state}>
+      <FormField id={secretId} label="Signing secret" help={state} error={fields.errors[secretId]}>
         <div className="gestao-secret">
           <Input
-            {...controlProps(`stripe-secret-${connection.id}`, undefined, true)}
+            {...fields.control(secretId, true)}
             name="secret"
             type="password"
             autoComplete="off"

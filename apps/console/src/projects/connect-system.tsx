@@ -11,6 +11,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { useAsyncAction, useSecretOnce } from "../lib/async-action";
+import { errorCode } from "../lib/errors";
 import {
   organizationDraftScope,
   sendDraft,
@@ -32,7 +33,15 @@ import { useProductEnvironment } from "../lib/product-environment";
 import { More } from "../lib/load-more";
 import { Button } from "../ui/button";
 import { RadioCard } from "../ui/choice";
-import { Checkbox, FormField, Input, Select, controlProps } from "../ui/form";
+import {
+  Checkbox,
+  FormField,
+  Input,
+  Select,
+  controlProps,
+  invalidFields,
+  useFieldErrors,
+} from "../ui/form";
 import { Icon } from "../ui/icons";
 import { Callout, Card, DisabledReason, Page, PageHeader, StatusBadge } from "../ui/layout";
 import {
@@ -391,9 +400,17 @@ function useNow() {
 /** Projects just created (false) or reopened (true) in this tab, read once after navigating. */
 const arrivals = new Map<string, boolean>();
 
-/** Failure of a step: plan and quota refusals get the usage notice, others the console text. */
-function useStepAction(org: Organization) {
-  const action = useAsyncAction(errorText);
+/**
+ * Failure of a step: plan and quota refusals get the usage notice, others the console text.
+ * `conflictField` receives the refusal of a reference already in use.
+ */
+function useStepAction(org: Organization, conflictField?: string) {
+  const action = useAsyncAction((failure) =>
+    fields.place(
+      errorCode(failure) === "PROJECT_CONFLICT" ? conflictField : undefined,
+      errorText(failure),
+    ),
+  );
   const [failure, setFailure] = useState<unknown>(null);
   function run(work: (current: () => boolean) => Promise<unknown>) {
     return action.run(async (current) => {
@@ -405,10 +422,11 @@ function useStepAction(org: Organization) {
       }
     });
   }
+  const fields = useFieldErrors(action.busy);
   const notice = action.error ? (
     <UsageErrorNotice error={failure} org={org} fallback={action.error} />
   ) : null;
-  return { busy: action.busy, run, notice };
+  return { busy: action.busy, run, notice, fields };
 }
 type StepAction = ReturnType<typeof useStepAction>;
 
@@ -519,7 +537,7 @@ const noProject: DraftValues<"connect-project"> = {
 function ProjectStep({ org }: { org: Organization }) {
   const create = useMutation(api.projects.create),
     navigate = useNavigate();
-  const { busy, run, notice } = useStepAction(org);
+  const { busy, run, notice, fields } = useStepAction(org, "connect-reference");
   // What the person typed survives a drop that unmounts the step (#673), only in this tab. The
   // reference follows the suggestion from the name until the person edits it.
   const draft = useFormDraft("connect-project", organizationDraftScope(org), {
@@ -532,7 +550,11 @@ function ProjectStep({ org }: { org: Organization }) {
   const waiting = draft.saving && !busy;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || draft.saving) return;
+    const missing = {
+      "connect-name": "Informe o nome do projeto.",
+      "connect-reference": "Informe a referência do sistema.",
+    };
+    if (busy || draft.saving || fields.refuse(invalidFields(event.currentTarget, missing))) return;
     const page = window.location.pathname;
     await run(async () => {
       // The same reference and name reopen the existing project instead of a duplicate.
@@ -561,29 +583,41 @@ function ProjectStep({ org }: { org: Organization }) {
       title="1. Projeto"
       description="Um projeto por sistema que chama a API. As chaves pertencem a ele."
     >
-      <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting}>
+      <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting} {...fields.props}>
         <ShortDraftNotices
-          draft={draft}
+          draft={{
+            ...draft,
+            // The fields get other values without a change of their own.
+            discard: () => {
+              fields.refuse({});
+              draft.discard();
+            },
+          }}
           waiting={waiting ? "Aguardando o servidor confirmar a criação do projeto." : null}
         />
-        <FormField id="connect-name" label="Nome do projeto">
+        <FormField id="connect-name" label="Nome do projeto" error={fields.errors["connect-name"]}>
           <Input
-            id="connect-name"
+            {...fields.control("connect-name")}
             name="name"
             required
             maxLength={100}
             value={name}
             disabled={busy || waiting}
-            onChange={(e) => draft.edit({ ...draft.values, name: e.target.value })}
+            onChange={(e) => {
+              draft.edit({ ...draft.values, name: e.target.value });
+              // The suggested reference follows the name.
+              if (!draft.values.referenceEdited) fields.forget("connect-reference");
+            }}
           />
         </FormField>
         <FormField
           id="connect-reference"
           label="Referência do sistema"
           help="Sugerida pelo nome; ajuste antes de criar. Ela não muda depois. A mesma referência com o mesmo nome reabre o projeto existente, sem criar outro."
+          error={fields.errors["connect-reference"]}
         >
           <Input
-            {...controlProps("connect-reference", undefined, true)}
+            {...fields.control("connect-reference", true)}
             name="reference"
             required
             maxLength={80}
@@ -1166,7 +1200,7 @@ function KeyStep({
 }) {
   const create = useAction(api.keys.create);
   const { guard, dialog } = useRecentLogin();
-  const { busy, run, notice } = action;
+  const { busy, run, notice, fields } = action;
   const [another, setAnother] = useState(false);
   const [name, setName] = useState<string | null>(null);
   const nameField = useRef<HTMLInputElement>(null);
@@ -1180,7 +1214,8 @@ function KeyStep({
   }, [another]);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (blocker) return;
+    const missing = { "connect-key-name": "Informe o nome da chave." };
+    if (blocker || fields.refuse(invalidFields(event.currentTarget, missing))) return;
     const form = new FormData(event.currentTarget);
     const failed = await run(() =>
       secret.receive(async () => {
@@ -1261,15 +1296,19 @@ function KeyStep({
           </Callout>
         ) : null}
         {showForm ? (
-          <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+          <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
             <p className="gestao-help">
               {environmentLabel[environment]} · {chosen.map((c) => c.name).join(", ")}
             </p>
             <ScopeList label="Permissões exatas da chave" scopes={scopes} />
             <div className="gestao-grid gestao-grid--even">
-              <FormField id="connect-key-name" label="Nome da chave">
+              <FormField
+                id="connect-key-name"
+                label="Nome da chave"
+                error={fields.errors["connect-key-name"]}
+              >
                 <Input
-                  id="connect-key-name"
+                  {...fields.control("connect-key-name")}
                   ref={nameField}
                   name="name"
                   required
