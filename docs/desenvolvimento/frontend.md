@@ -318,7 +318,10 @@ nunca acesso: a prontidão (`tasks`) vem do servidor, calculada nas mesmas
 empresas e papéis (`lib/consoleTasks.ts`), e cada função confere o acesso de
 novo. A tela mostra o primeiro `todo`; `blocked` diz por quê (papel, falta de
 empresa, bloqueio da Freecorps ou etapa anterior) e `unavailable` diz que o
-deployment não oferece a tarefa. Uma tarefa concluída sai do Início, e a
+deployment não oferece a tarefa. A etapa da chave de API segue a regra da REST
+(`keyReachesCompany`, #1011), não os campos gravados: uma chave sem concessão
+vigente de empresa, de uma época anterior do projeto ou vencida não a conclui.
+Uma tarefa concluída sai do Início, e a
 escolha oferece só as que ainda têm etapa, para que escolher uma nunca esconda
 o cartão. A emissão aparece sempre como sandbox simulado, sem validade fiscal.
 

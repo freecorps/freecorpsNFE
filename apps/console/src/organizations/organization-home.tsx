@@ -145,8 +145,9 @@ function stepCopy(task: ConsoleTask, key: Step["key"]): StepCopy {
     case "key":
       return {
         title: "Criar uma chave de API",
-        done: "O projeto tem uma chave válida.",
-        todo: "Seu sistema chama a API com uma chave do projeto.",
+        // Done only for a key a REST call would accept now (`keyReachesCompany`, #1011).
+        done: "Uma chave do projeto acessa uma empresa.",
+        todo: "Seu sistema chama a API com uma chave do projeto; ela só funciona nas empresas que o projeto acessa.",
         role: integrators,
       };
   }

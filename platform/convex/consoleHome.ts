@@ -20,7 +20,13 @@ import { importFileOutcome, needsAttention } from "./lib/importOutcome";
 import { MAX_IMPORT_FILES } from "./lib/importValues";
 import { transportModeFor } from "./lib/issuanceCore";
 import { nfseProfileOf } from "./lib/nfseProfile";
-import { originOf, READ_ROLES, recordOrigin, WRITE_ROLES } from "./lib/operationAccess";
+import {
+  keyReachesCompany,
+  originOf,
+  READ_ROLES,
+  recordOrigin,
+  WRITE_ROLES,
+} from "./lib/operationAccess";
 import { deny, requireMembership } from "./lib/organizationAccess";
 import { notesQuotaStop, planFor } from "./lib/usageCore";
 import { noteLimit } from "./lib/usageValues";
@@ -45,7 +51,10 @@ const MAX_COMPANIES = 10;
 const MAX_ROWS = 100;
 const MAX_IMPORTS = 5;
 const MAX_PENDING = 10;
+/** Projects read before the filter by state and manager, and the ones checked after it. */
+const MAX_SCANNED_PROJECTS = 200;
 const MAX_PROJECTS = 20;
+const MAX_GRANTS = 50;
 const MAX_KEYS = 20;
 const EXPIRY_WINDOW = 30 * 86_400_000;
 /**
@@ -120,8 +129,10 @@ const summaryValue = v.object({
 const urgent = (kind: PendingKind) => kind.startsWith("certificate") || kind.startsWith("capture");
 
 /**
- * Whether an active integration this member manages exists, and whether one has a key that still
- * works; `null` for a role that does not manage integrations.
+ * Whether an active integration this member manages exists, and whether one has a key that a
+ * REST call would accept now (`keyReachesCompany`, #1011); `null` for a role that does not manage
+ * integrations. The projects are filtered before the MAX_PROJECTS cut, and the keys come from the
+ * index of the ones still in force, so neither disabled projects nor old keys hide a new one.
  */
 async function integrationState(ctx: QueryCtx, membership: Doc<"memberships">, asOf: number) {
   if (!organizationCapabilities(membership.role).manageIntegrations) return null;
@@ -129,23 +140,37 @@ async function integrationState(ctx: QueryCtx, membership: Doc<"memberships">, a
     await ctx.db
       .query("projects")
       .withIndex("by_organizationId", (q) => q.eq("organizationId", membership.organizationId))
-      .take(MAX_PROJECTS)
-  ).filter((project) => project.state === "active" && canManageProject(membership, project));
+      .take(MAX_SCANNED_PROJECTS)
+  )
+    .filter((project) => project.state === "active" && canManageProject(membership, project))
+    .slice(0, MAX_PROJECTS);
   if (!projects.length) return { project: false, key: false };
   for (const project of projects) {
     const keys = await ctx.db
       .query("apiKeys")
-      .withIndex("by_projectId", (q) => q.eq("projectId", project._id))
-      .take(MAX_KEYS);
-    if (
-      keys.some(
-        (key) =>
-          key.revokedAt === null &&
-          key.expiresAt > asOf &&
-          key.projectEpoch === project.accessEpoch,
+      .withIndex("by_projectId_and_projectEpoch_and_revokedAt_and_expiresAt", (q) =>
+        q
+          .eq("projectId", project._id)
+          .eq("projectEpoch", project.accessEpoch)
+          .eq("revokedAt", null)
+          .gt("expiresAt", asOf),
       )
-    )
-      return { project: true, key: true };
+      .order("desc")
+      .take(MAX_KEYS);
+    if (!keys.length) continue;
+    // A project has at most 50 active grants (`grantCompany`, PROJECT_COMPANY_LIMIT).
+    const grants = new Map(
+      (
+        await ctx.db
+          .query("projectCompanies")
+          .withIndex("by_projectId_and_active", (q) =>
+            q.eq("projectId", project._id).eq("active", true),
+          )
+          .take(MAX_GRANTS)
+      ).map((grant) => [grant.companyId, grant]),
+    );
+    for (const key of keys)
+      if (await keyReachesCompany(ctx, key, asOf, grants)) return { project: true, key: true };
   }
   return { project: true, key: false };
 }
