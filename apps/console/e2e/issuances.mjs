@@ -327,9 +327,10 @@ await withLocalBrowser(root, "issuances", async () => {
       await capture("9-reconciliacao");
       report.scenarios.push("reconciliation-shown-without-success");
     }
-    // The reconciliation waits the issuance backoff on purpose (`ISSUANCE_BACKOFF_BASE_MS`: 30 s
-    // doubled after the first attempt, plus up to 25 % jitter, so 60 to 75 s); 90 s covers it.
-    await status("Autorizada", 90_000);
+    // The reconciliation waits the issuance backoff on purpose: the first one runs after twice
+    // `ISSUANCE_BACKOFF_BASE_MS` (platform/convex/lib/operationValues.ts) plus up to 25 % jitter.
+    // The limit leaves slack over that ceiling for scheduling, the simulator and the subscription.
+    await status("Autorizada", 120_000);
     report.scenarios.push(
       reconciling ? "reconciliation-resolved" : "timeout-resolved-before-capture",
     );
