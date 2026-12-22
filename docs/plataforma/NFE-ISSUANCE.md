@@ -211,7 +211,7 @@ prova (ADR 0016, §9).
 Entradas: `POST /v1/nfe-issuances/{issuanceId}/cancellation` e
 `.../voiding` (REST e `client.nfes.cancelIssuance` e `voidIssuance` no SDK,
 escopo `nfe:cancel`), e no painel o detalhe da emissão e a lista de
-inutilizações. Os dois pedidos criam uma operação, como a emissão, e passam
+inutilizações, com um diálogo de confirmação antes do envio. Os dois pedidos criam uma operação, como a emissão, e passam
 pelo mesmo ponto de troca: `withEventIo` escolhe o autorizador pelo
 transporte congelado da emissão, o simulado ou a homologação da SEFAZ. Um
 pedido cujo transporte o deployment não serve mais à empresa é recusado

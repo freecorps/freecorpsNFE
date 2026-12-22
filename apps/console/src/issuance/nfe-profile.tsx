@@ -44,8 +44,8 @@ const startMessages: Record<string, string> = {
   NFE_PROFILE_REQUIRED: "Salve o perfil NF-e antes de definir a numeração.",
   NFE_PROFILE_INVALID: nfeFieldMessages.start,
 };
-/** The refused field of an `NFE_PROFILE_INVALID`, when the server named one. */
-function refusedField(error: unknown): string {
+/** The field a refusal of the server names, or "" when it names none. */
+export function refusedField(error: unknown): string {
   const data: unknown = error instanceof ConvexError ? error.data : null;
   return data && typeof data === "object" && "field" in data && typeof data.field === "string"
     ? data.field

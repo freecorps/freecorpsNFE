@@ -695,6 +695,11 @@ Ficam aqui as regras que a tela não deixa ver:
   escolher, nunca escolhidas pela tela. Os testes de componente substituem
   `danfe-photo.ts`; `danfe-photo.test.ts` roda o leitor de verdade sobre
   imagens sintéticas.
+- **Cancelar e inutilizar NF-e (#1030).** O formulário na página coleta e
+  valida; só o `ConfirmDialog` envia, também no Sandbox, porque o evento não se
+  desfaz. A recusa fecha o diálogo e volta ao formulário: a de um campo o marca
+  e recebe o foco, e as demais ficam no resumo, que recebe o foco. Fechar o
+  diálogo preserva o que foi digitado.
 - **Recusa sem diálogo.** A recusa de uma ação sem diálogo aparece junto dos
   botões e recebe o foco (`ActionFailure`); se o botão sumiu com a ação, o foco
   vai ao item anterior.
