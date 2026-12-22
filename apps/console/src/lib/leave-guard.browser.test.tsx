@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { page, userEvent, type Locator } from "vite-plus/test/browser";
+import { Link, trimPathRight, useRouterState } from "@tanstack/react-router";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render, type Rendered } from "../../test/render";
 import { Companies } from "../companies/companies";
 import { Issuances } from "../issuance/issuances";
-import { EnvironmentBadge } from "../organizations/app-shell";
+import { AppShell, EnvironmentBadge } from "../organizations/app-shell";
 import type { Organization } from "../organizations/organizations";
 import { ProductEnvironmentProvider } from "./product-environment";
 
@@ -88,7 +88,7 @@ function server() {
 const deployment = { environment: "sandbox", confirmed: true } as const;
 /** The pages around the forms: each address shows its own, as the router's tree does. */
 function Console() {
-  const path = useRouterState({ select: (state) => state.location.pathname });
+  const path = useRouterState({ select: (state) => trimPathRight(state.location.pathname) });
   return (
     <ProductEnvironmentProvider organizationId={owner.id} deployment={deployment} enabled>
       <EnvironmentBadge version="abcdef1234" deployment={deployment} />
@@ -104,6 +104,26 @@ function Console() {
         <h1>Outra página</h1>
       )}
     </ProductEnvironmentProvider>
+  );
+}
+/** The same form inside the real shell, whose palette, menus and drawer open over it. */
+function InShell() {
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  return (
+    <AppShell
+      account={{ name: "Gestora sintética", role: "Conta" }}
+      tools={{ diagnostics: false, prototype: false, components: false }}
+      deployment={deployment}
+      version="abcdef1234"
+      onSignOut={() => undefined}
+      signingOut={false}
+    >
+      {path.endsWith("/issuances") ? (
+        <Issuances org={owner} contextKey="k" />
+      ) : (
+        <h1>Outra página</h1>
+      )}
+    </AppShell>
   );
 }
 const question = page.getByRole("alertdialog");
@@ -250,6 +270,71 @@ describe("pedido de emissão NFS-e", () => {
     expect(window.history.state.__TSR_index).toBe(2);
     expect(address(screen).search).toEqual({ company: ipe.id, view: "new" });
     await expect.element(taker).toHaveValue("Tomador Sintético Ltda");
+  });
+
+  describe("com outra camada do painel aberta, o Voltar", () => {
+    const { innerWidth, innerHeight } = window;
+    beforeEach(() => page.viewport(1280, 900));
+    afterEach(() => page.viewport(innerWidth, innerHeight));
+    /** The altered form in the shell, one step after another page. */
+    async function altered(screen: Rendered) {
+      // As in the page: what is outside the open modal layer is inert.
+      screen.container.id = "root";
+      await screen.router.navigate({ href: at().path });
+      await openForm();
+      await taker.fill("Tomador Sintético Ltda");
+      return window.location.href;
+    }
+    /** Back asks, the layer is gone and only the dialog answers; staying keeps the address. */
+    async function asksAlone(layer: Locator, href: string) {
+      window.history.back();
+      await asks();
+      await expect.element(layer).not.toBeInTheDocument();
+      await expect
+        .element(question.getByRole("button", { name: "Continuar preenchendo" }))
+        .toHaveFocus();
+      await stay();
+      await expect.poll(() => window.location.href).toBe(href);
+      await expect.element(taker).toHaveValue("Tomador Sintético Ltda");
+    }
+    const from = () => ({ ...at(), path: "/app/equipe/documents" });
+
+    it("fecha a paleta, e o foco volta ao campo", async () => {
+      await using screen = await render(<InShell />, from());
+      const href = await altered(screen);
+      await userEvent.keyboard("{Control>}k{/Control}");
+      const palette = page.getByRole("dialog", { name: "Buscar ou ir para" });
+      await expect.element(palette).toBeVisible();
+      await asksAlone(palette, href);
+      await expect.element(taker).toHaveFocus();
+    });
+
+    it("fecha o menu aberto, e o foco volta ao botão dele", async () => {
+      await using screen = await render(<InShell />, from());
+      const href = await altered(screen);
+      // At the top already: a scroll made by Back would close the menu by itself.
+      window.scrollTo(0, 0);
+      const button = page.getByRole("button", { name: /menu da conta/ });
+      await button.click();
+      const menu = page.getByRole("menu");
+      await expect.element(menu).toBeVisible();
+      await asksAlone(menu, href);
+      await expect.element(button).toHaveFocus();
+    });
+
+    it("deixa a gaveta do celular inerte até a resposta", async () => {
+      await page.viewport(375, 812);
+      await using screen = await render(<InShell />, from());
+      const href = await altered(screen);
+      await page.getByRole("button", { name: "Abrir menu" }).click();
+      const destination = page.getByRole("link", { name: "Organizações" });
+      await expect.element(destination).toBeVisible();
+      window.history.back();
+      await asks();
+      expect(destination.element().closest("[inert]")).toBe(screen.container);
+      await stay();
+      await expect.poll(() => window.location.href).toBe(href);
+    });
   });
 
   it("alterado, trocar de ambiente pergunta e só troca depois da confirmação", async () => {
@@ -453,20 +538,26 @@ describe("cadastro de empresa", () => {
     await expect.element(question).not.toBeInTheDocument();
   });
 
-  it("trocar de ambiente mantém o cadastro aberto: não pergunta, e ele continua protegido", async () => {
-    const convex = server();
-    convex.handle(api.companies.create, () => ({ companyId: "c9", reused: false }));
-    await using screen = await render(<Console />, at(convex));
-    await openForm();
-    await fillValid();
-    await page.getByRole("radio", { name: "Produção" }).click();
-    await expect.element(question).not.toBeInTheDocument();
-    await expect.element(page.getByRole("button", { name: "Entendi" })).toBeVisible();
-    vi.setSystemTime(Date.now() + 500);
-    await page.getByRole("button", { name: "Entendi" }).click();
-    await expect.element(cnpj).toHaveValue("11.222.333/0001-81");
-    expect(closingAsks()).toBe(true);
-    await page.getByRole("button", { name: "Salvar empresa" }).click();
-    await expect.poll(() => address(screen).pathname).toBe("/app/equipe/companies/c9");
-  });
+  it.each([
+    ["", "/app/equipe/companies"],
+    [" com barra final no endereço", "/app/equipe/companies/"],
+  ])(
+    "trocar de ambiente%s mantém o cadastro aberto, sem perguntar, e protegido",
+    async (_, path) => {
+      const convex = server();
+      convex.handle(api.companies.create, () => ({ companyId: "c9", reused: false }));
+      await using screen = await render(<Console />, { ...at(convex), path });
+      await openForm();
+      await fillValid();
+      await page.getByRole("radio", { name: "Produção" }).click();
+      await expect.element(question).not.toBeInTheDocument();
+      await expect.element(page.getByRole("button", { name: "Entendi" })).toBeVisible();
+      vi.setSystemTime(Date.now() + 500);
+      await page.getByRole("button", { name: "Entendi" }).click();
+      await expect.element(cnpj).toHaveValue("11.222.333/0001-81");
+      expect(closingAsks()).toBe(true);
+      await page.getByRole("button", { name: "Salvar empresa" }).click();
+      await expect.poll(() => address(screen).pathname).toBe("/app/equipe/companies/c9");
+    },
+  );
 });

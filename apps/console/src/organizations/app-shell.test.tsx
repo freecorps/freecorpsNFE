@@ -43,7 +43,8 @@ const state = vi.hoisted(() => ({
     partial: boolean;
   },
 }));
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  trimPathRight: (await importOriginal<typeof import("@tanstack/react-router")>()).trimPathRight,
   Link: ({
     children,
     to,

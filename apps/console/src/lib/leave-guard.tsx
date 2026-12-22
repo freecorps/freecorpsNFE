@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useBlocker } from "@tanstack/react-router";
+import { trimPathRight, useBlocker } from "@tanstack/react-router";
 import { ConfirmDialog } from "../ui/dialog";
+import { closePopups } from "../ui/focus";
 
 /** An exit waiting for the person's answer. */
 type Exit = {
@@ -27,6 +28,9 @@ export function leaveForm(run: () => void, samePage = false) {
   if (current) current({ go: run, stay: nothing, drop: nothing, samePage });
   else run();
 }
+
+/** Same page: the router opens it with or without the slash at the end of the address. */
+export const samePath = (a: string, b: string) => trimPathRight(a) === trimPathRight(b);
 
 /** Same content, whatever the order of the keys. */
 function same(a: unknown, b: unknown): boolean {
@@ -92,6 +96,7 @@ export function useLeaveGuard<T>({
     if (!altered() || stays) return exit.go();
     // A newer exit (Back pressed twice) takes the place of the one waiting.
     waiting.current = exit;
+    closePopups();
     setOpen(true);
   }
   function answer(leave: boolean) {
@@ -109,7 +114,7 @@ export function useLeaveGuard<T>({
     enableBeforeUnload: altered,
     shouldBlockFn: ({ current: from, next }) => {
       if (
-        from.pathname === next.pathname &&
+        samePath(from.pathname, next.pathname) &&
         latest.current.stays(next.search as Record<string, unknown>)
       ) {
         // Also Forward, back to this page, with the question open: there is no exit anymore.

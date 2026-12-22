@@ -60,6 +60,23 @@ export function holdModalLayer() {
   };
 }
 
+/** The palette and the menus open now, by what closes each. */
+const popups = new Set<() => void>();
+/** Keeps `close` within reach of `closePopups` while the layer is open; returns the release. */
+export function holdPopup(close: () => void) {
+  popups.add(close);
+  return () => void popups.delete(close);
+}
+/**
+ * Closes the palette or menu open over the console, for a question that no click or key asked, as
+ * the browser's Back: one of their commands would take the place of the exit waiting for the
+ * answer. Call it together with opening the dialog, so the focus goes back to whoever opened the
+ * layer before the dialog takes it.
+ */
+export function closePopups() {
+  for (const close of popups) close();
+}
+
 /**
  * Trava a rolagem da página enquanto uma camada cobre o console (gaveta, diálogo, paleta): sem
  * isso, o arrasto no fundo rola o conteúdo atrás, sobretudo no iOS. Conta as travas como

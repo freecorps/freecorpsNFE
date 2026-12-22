@@ -38,11 +38,11 @@ import { Skeleton } from "../ui/layout";
 import { QUERY_CACHE_EXPIRATION_MS } from "../lib/convex-query";
 import { Menu, MenuGroup, MenuHeader, MenuItem, MenuRadioItem, MenuSeparator } from "../ui/menu";
 import { themeLabels, useTheme } from "../ui/theme";
-import { focusableIn, lockDocumentScroll, trapTab } from "../ui/focus";
+import { focusableIn, holdPopup, lockDocumentScroll, trapTab } from "../ui/focus";
 import { HomeLink } from "./home-link";
 import { themeIcon } from "../ui/theme-icons";
 import { preloadInTurn, preloadWhenIdle } from "../lib/when-idle";
-import { leaveForm } from "../lib/leave-guard";
+import { leaveForm, samePath } from "../lib/leave-guard";
 import { menuPageChunks } from "./menu-preload";
 
 /**
@@ -106,11 +106,14 @@ export function EnvironmentBadge({
   function select(next: ProductEnvironment, chosen?: () => void) {
     if (next === environment) return;
     const root = sectionRoot(pathname);
-    leaveForm(() => {
-      choose(next);
-      if (root) void navigate({ href: root });
-      chosen?.();
-    }, root === pathname);
+    leaveForm(
+      () => {
+        choose(next);
+        if (root) void navigate({ href: root });
+        chosen?.();
+      },
+      !!root && samePath(root, pathname),
+    );
   }
   if (!selectable)
     return (
@@ -649,6 +652,7 @@ export function AppShell({
   const closure = organization?.org.closure ?? null;
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
+  useEffect(() => (palette ? holdPopup(() => setPalette(false)) : undefined), [palette]);
   // A paleta continua montada depois de fechar, até a saída terminar (`onExited`).
   const [paletteMounted, setPaletteMounted] = useState(false);
   if (palette && !paletteMounted) setPaletteMounted(true);
