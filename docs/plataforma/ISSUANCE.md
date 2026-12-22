@@ -316,7 +316,7 @@ o erro público que o `POST` responderia:
 
 | `cause`                       | `code`                          | Quando                                                                                                                                           |
 | ----------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `COMPANY_ARCHIVED`            | `COMPANY_ARCHIVED`              | Empresa arquivada, estado que nenhum comando grava ainda ([OPERATIONS.md](OPERATIONS.md#empresa-arquivada))                                      |
+| `COMPANY_ARCHIVED`            | `COMPANY_ARCHIVED`              | Empresa arquivada ([OPERATIONS.md](OPERATIONS.md#empresa-arquivada)); um gestor a reativa no painel                                              |
 | `PRODUCTION_NOT_RELEASED`     | `ISSUANCE_PRODUCTION_DISABLED`  | `production` com a liberação retirada pela empresa                                                                                               |
 | `PRODUCTION_BLOCKED`          | `ISSUANCE_PRODUCTION_DISABLED`  | `production` bloqueada pela Freecorps                                                                                                            |
 | `FISCAL_ISSUANCE_DISABLED`    | `ISSUANCE_PRODUCTION_DISABLED`  | `production` com a [chave geral](#chave-geral-do-site) desligada                                                                                 |

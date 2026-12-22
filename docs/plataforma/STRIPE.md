@@ -296,9 +296,9 @@ O que os códigos não dizem sozinhos:
 
 ### Empresa arquivada
 
-Nenhum comando arquiva empresa ainda (#1040), mas a conexão já trata o estado
-([OPERATIONS.md](OPERATIONS.md#empresa-arquivada)). Ela continua recebendo e
-deduplicando os eventos, para nenhum pagamento se perder:
+[Arquivar a empresa](COMPANIES.md#arquivar-e-reativar) (#1040) não desliga a
+conexão. Ela continua recebendo e deduplicando os eventos, para nenhum pagamento
+se perder:
 
 | Pagamento                    | Resultado                                           | Depois de reativar a empresa           |
 | ---------------------------- | --------------------------------------------------- | -------------------------------------- |
@@ -308,6 +308,13 @@ deduplicando os eventos, para nenhum pagamento se perder:
 | Com dado faltando            | `pending_data`, com o que falta                     | Uma pessoa completa                    |
 | Reembolsado antes da nota    | `ignored` com `CHARGE_REVERSED`                     | Nunca emite (`STRIPE_CHARGE_REVERSED`) |
 | Reembolsado com nota emitida | Cancela ou sugere cancelar, conforme `refundPolicy` | Igual                                  |
+
+Reativar a empresa desliga as conexões dela, com `stripe.connection_disabled` na
+auditoria: ligadas, voltariam a emitir sem ninguém decidir. Entre reativar e
+ligar a conexão, um pagamento novo fica `ignored` com `CONNECTION_DISABLED` e não
+gera nota, e o painel avisa. Tentar de novo os que esperavam também exige a
+conexão ligada (prova: `platform/convex/stripe.test.ts` › "reativada, a conexão
+volta desligada: nada sai até alguém ligá-la e tentar de novo").
 
 Completar e tentar de novo são recusados com `COMPANY_ARCHIVED` antes de mexer
 no evento. Se a recusa viesse só da emissão, a nova tentativa de uma nota

@@ -254,6 +254,9 @@ organização aberta.
 
 ## Organização arquivada
 
+Não é a [empresa arquivada](COMPANIES.md#arquivar-e-reativar), que um gestor
+arquiva e reativa no painel, com o histórico sempre legível.
+
 Desde a ADR 0014, nenhuma organização aberta chega a esses estados: a seção
 descreve o que o código ainda faz com um run aberto criado antes, o que não
 aconteceu no hospedado, onde `FNFE_COLD_ARCHIVE` nunca foi ligado. A

@@ -244,7 +244,8 @@ Cada ativação de plano de catálogo (`activateCatalogPlan`, em
 `platform/convex/lib/planCore.ts`) copia para `usagePlans` as cotas e a
 capacidade de `planCatalog.ts` daquele momento, e os limites de empresas,
 membros e integrações leem essa cópia. Uma mudança no catálogo chega a uma
-organização na ativação seguinte: o mês pago seguinte ou um upgrade. O mês já ativado mantém o que foi vendido. Por exemplo, um
+organização na ativação seguinte: o mês pago seguinte ou um upgrade. O mês já ativado mantém o que foi vendido. A empresa arquivada conta como
+qualquer outra ([BILLING.md](BILLING.md)). Por exemplo, um
 Intermediário ativado com 3 empresas passa a 5 no mês seguinte. O Sandbox não
 vence e não é reativado, então mantém a cópia até outra ativação. A ativação
 que vem de um termo anual também grava `termId`. Quando um termo anual se

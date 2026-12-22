@@ -64,10 +64,8 @@ Na mesma transação saem concessões de membros, histórico da empresa,
 tentativas de certificado rejeitadas com sua trilha, perfil NFS-e, sugestões
 cadastrais aplicadas e o gate da empresa; a seleção do onboarding que apontava
 para ela fica vazia. O CNPJ volta a ficar livre na organização. A trilha
-operacional da organização registra `company.deleted`. Uma empresa com
-histórico continua cadastrada; o painel já mostra a
-[empresa arquivada](OPERATIONS.md#empresa-arquivada), mas ainda não há comando
-para arquivar (#1040).
+operacional da organização registra `company.deleted`. Para deixar de usar uma
+empresa com histórico, o caminho é [arquivar](#arquivar-e-reativar).
 
 O tipo `CompanySuggestion` preparou B08 com nome/URL da fonte, data da consulta,
 data de atualização da fonte quando conhecida e campos sugeridos. A
@@ -76,6 +74,38 @@ selecionar e confirmar os campos. Os comandos não aceitam origem externa
 enviada pelo cliente. A ausência de consulta não bloqueia cadastro manual.
 No REST de empresas, `registryStatus: not-consulted` e
 `fiscalAccess: not-configured` continuam marcadores fixos de compatibilidade.
+
+## Arquivar e reativar
+
+`companyArchive.archive` e `companyArchive.reactivate` (#1040) são só do painel
+e só de gestor; a demonstração não é arquivada. O que a empresa arquivada recusa
+e o que continua está em
+[OPERATIONS.md](OPERATIONS.md#empresa-arquivada). O que o código não diz:
+
+- **O comando fica fora de `companies.ts`.** Ele chama `stopCompany`, que é do
+  domínio `closure`, e `companies.ts` não pode importar esse domínio (prova:
+  `platform/convex/moduleLayers.test.ts` › "nem internal.* nem import da mesma
+  altura sobem de domínio").
+- **Repetir é inofensivo, em qualquer versão.** Pedir o estado em que a empresa
+  já está responde `changed: false` sem gravar nada, porque é o que uma resposta
+  perdida provoca. Mudar o estado exige a versão atual: um "arquivar" atrasado
+  não desfaz a reativação feita depois dele (prova:
+  `platform/convex/companyArchive.test.ts` › "em sequência, a repetição atrasada do arquivamento não arquiva de novo").
+- **Nada volta sozinho.** Arquivar retira as liberações, pausa as capturas e
+  para os monitores; reativar não religa nenhum deles, nem com a volta de uma
+  chave geral. As conexões Stripe seguem o caminho inverso: ficam ligadas na
+  arquivada, para registrar os pagamentos, e é reativar que as desliga
+  ([STRIPE.md](STRIPE.md#empresa-arquivada)). O diálogo lista o que está ligado,
+  e o aviso depois de reativar diz onde ligar cada coisa.
+- **A vaga do plano continua ocupada.** Por isso reativar não confere limite nem
+  plano ativo, e nunca fica impossível por causa deles.
+- **Ligar de novo custa caro.** Uma parada longa pode perder notas, e liberar de
+  novo revoga chaves de produção que podem atender outras empresas
+  ([CAPTURE.md](CAPTURE.md#empresa-arquivada)). Quem só quer parar de emitir
+  desliga a emissão, sem arquivar.
+
+Arquivar tira a empresa da seleção dos primeiros passos, e reativar não a
+devolve. A auditoria registra `company.archived` e `company.reactivated`.
 
 ## Permissões
 

@@ -257,8 +257,8 @@ salva o destino de novo (#1008). A REST devolve o `active` gravado: expor o
 estado ali muda o schema do contrato publicado. Um envio já em trânsito não
 pode ser recolhido depois de uma revogação.
 
-Para uma [empresa arquivada](OPERATIONS.md#empresa-arquivada), estado que
-nenhum comando grava ainda (#1040), destino novo é recusado com
+Para uma [empresa arquivada](OPERATIONS.md#empresa-arquivada) (#1040), destino
+novo é recusado com
 `COMPANY_ARCHIVED` (409), depois da resposta à criação repetida. Salvar com
 `active: true` um destino que não está entregando também é, e isso inclui o que
 espera confirmação: o `active` gravado já é `true`, mas salvar é o que o faria

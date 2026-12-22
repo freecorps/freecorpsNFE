@@ -497,7 +497,9 @@ página lida assim é mais uma assinatura; a aba que não está aberta lê só a
 primeira. Pelo mesmo
 motivo, `sole` fica assinado até a lista terminar, enquanto nada foi escolhido.
 
-A empresa arquivada ainda abre pela URL, com `archived` na resposta e um aviso
+Arquivar e reativar ficam na aba Resumo da empresa
+([COMPANIES.md](../plataforma/COMPANIES.md#arquivar-e-reativar)). A arquivada
+abre pela URL, com `archived` na resposta e um aviso
 acima da tela, mas não é lembrada nem vira a padrão, e a lembrada que foi
 arquivada é esquecida. A tela deixa de oferecer o que o servidor recusa com
 `COMPANY_ARCHIVED`; uma ação nova sobre a empresa decide também esse caso. Nos

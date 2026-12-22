@@ -52,9 +52,9 @@ estão em `platform/convex/imports.test.ts`, em
 
 ### Empresa arquivada
 
-O backend e o painel já tratam uma empresa com `companies.archivedAt`, mas
-nenhum comando nem tela grava esse campo ainda (#1040). A regra fica em
-`lib/companyArchive.ts` e separa duas perguntas:
+Uma empresa está arquivada enquanto `companies.archivedAt` existe, e só
+[arquivar e reativar](COMPANIES.md#arquivar-e-reativar) (#1040) gravam o campo.
+A regra fica em `lib/companyArchive.ts` e separa duas perguntas:
 
 - **Admitir trabalho novo.** `reserve` recusa com `COMPANY_ARCHIVED` (409),
   depois do acesso e da resposta idempotente. Passam a importação cujo lote já
@@ -77,8 +77,9 @@ nenhum comando nem tela grava esse campo ainda (#1040). A regra fica em
   registrada. A próxima consulta da captura não confere nada, porque arquivar
   pausa os streams.
 - **Desligar o que rodaria sozinho.** `stopCompany` (`companyStop.ts`), que o
-  comando de arquivar vai chamar na mesma transação, retira as três liberações
-  fiscais e pausa todos os streams da empresa. O critério é a liberação gravada,
+  comando de arquivar chama na mesma transação, retira as três liberações
+  fiscais, pausa todos os streams e para os monitores da empresa. Não confere
+  acesso: quem a chama confere antes. O critério é a liberação gravada,
   não a que vale na hora: num corte geral ela já lê como retirada, e deixá-la
   gravada religaria a arquivada na volta da chave (prova:
   `platform/convex/companyStop.test.ts` › "com as chaves gerais desligadas,
@@ -88,8 +89,10 @@ nenhum comando nem tela grava esse campo ainda (#1040). A regra fica em
   `import`, que só lê originais guardados: o reprocessamento de recusas espera
   em `ready` entre páginas, com cursor e filhos já gravados. Consulta à fonte ou
   emissão pausada em `ready` sem incerteza sairia pela primeira vez, e a
-  retomada é recusada. Uma tarefa nova que consulte a fonte ou o fisco não pode
-  usar a carga `import`; ler o original já guardado, inclusive no R2, pode.
+  retomada é recusada. `observability.operation` responde `resumeRefused` pela
+  mesma regra, e o painel não oferece "Retomar operação" nesse caso. Uma
+  tarefa nova que consulte a fonte ou o fisco não pode usar a carga `import`;
+  ler o original já guardado, inclusive no R2, pode.
 
 A operação incerta consulta antes de tudo e, se a consulta provar a ausência,
 pode reenviar os mesmos bytes: é o fim do pedido já aceito, não um pedido novo.

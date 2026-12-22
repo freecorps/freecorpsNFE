@@ -778,6 +778,24 @@ uma sondagem local da cadeia, sem o certificado A1 e fora do Convex hospedado.
 Uma cadeia nova que não feche falha com o código do TLS; uma que feche passa sem
 aviso. O primeiro evento real é a #591.
 
+### Empresa arquivada
+
+[Arquivar a empresa](COMPANIES.md#arquivar-e-reativar) (#1040) retira as
+liberações de captura e pausa todos os streams dela, inclusive os de sandbox, de
+CT-e e os iniciados por uma integração. Reativar não libera nem retoma: a pessoa
+libera de novo, com os termos vigentes, e retoma do checkpoint. Três
+consequências, que o diálogo avisa quando se aplicam:
+
+- **Lacuna.** Valem os limites da [fonte](#fonte-e-cobertura): 90 dias de guarda
+  e a suspensão possível após 60 dias sem consulta. A retirada também encerra os
+  alertas de captura parada, então o aviso do arquivamento é o único.
+- **Chaves.** Liberar a captura de NF-e de novo revoga toda chave de produção que
+  inclui a empresa, mesmo a que atende outras.
+- **Transferência.** Com a liberação retirada, a origem não autoriza mais a
+  [transferência](#transferência-e-ambiente) de produção. Conclua-a antes de
+  arquivar; um código já emitido vale até vencer. Se já arquivou: reative,
+  libere, pause, autorize, conclua no destino e arquive de novo.
+
 ### Continuidade da captura em Produção
 
 Uma captura de produção no site não para em silêncio (#418).
