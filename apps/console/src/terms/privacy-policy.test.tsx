@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   PRIVACY_POLICY_ARCHIVE,
   PRIVACY_POLICY_VERSION,
@@ -32,6 +32,8 @@ vi.mock("@tanstack/react-router", async (original) => ({
     <a href={props.to}>{props.children}</a>
   ),
 }));
+// The text of a replaced version is read from its file, here never answered.
+beforeEach(() => void vi.stubGlobal("fetch", () => new Promise(() => {})));
 afterEach(cleanup);
 
 /** The repository root, from the root or from `apps/console` (its `test` script). */
@@ -48,7 +50,6 @@ describe("Política de privacidade arquivada (#428)", () => {
       .filter((name) => name.startsWith("politica-de-privacidade-") && name.endsWith(".md"))
       .map((name) => name.slice(0, -3));
     expect(files.sort()).toEqual(Object.keys(PRIVACY_POLICY_ARCHIVE).sort());
-    expect(Object.keys(archivedPrivacyPolicy).sort()).toEqual(files.sort());
     for (const version of files) {
       const data = readFileSync(join(archive, `${version}.md`));
       expect(data.includes(0x0d), `${version} tem CR`).toBe(false);
@@ -61,8 +62,10 @@ describe("Política de privacidade arquivada (#428)", () => {
       expect(
         PRIVACY_POLICY_ARCHIVE[version]!.effective >= PRIVACY_POLICY_ARCHIVE[version]!.since,
       ).toBe(true);
-      expect(archivedPrivacyPolicy[version]).toBe(data.toString("utf8"));
-      expect(() => termsBlocks(archivedPrivacyPolicy[version]!)).not.toThrow();
+      expect(() => termsBlocks(data.toString("utf8"))).not.toThrow();
+      // The versions replaced long ago are not in the code (`archived-text.test.tsx`).
+      if (version in archivedPrivacyPolicy)
+        expect(archivedPrivacyPolicy[version]).toBe(data.toString("utf8"));
     }
     expect(PRIVACY_POLICY_ARCHIVE).toHaveProperty(PRIVACY_POLICY_VERSION);
   });
@@ -176,7 +179,9 @@ describe("Textos legais públicos (#428)", () => {
       const [year, month, day] = entry.effective.split("-").map(Number);
       const written = `${day} de ${months[month! - 1]} de ${year}`;
       if (entry.effective !== entry.since)
-        expect(archivedPrivacyPolicy[version], version).toContain(`vigente a partir de ${written}`);
+        expect(readFileSync(join(archive, `${version}.md`), "utf8"), version).toContain(
+          `vigente a partir de ${written}`,
+        );
     }
   });
 
