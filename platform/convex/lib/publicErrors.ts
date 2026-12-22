@@ -43,6 +43,9 @@ const messages: Record<string, string> = {
   // ADR 0009, §3: its own code since 8.0.0, no longer SCOPE_DENIED.
   ORGANIZATION_ARCHIVED:
     "Organização em arquivo econômico: dados fiscais e novas operações ficam indisponíveis até a reativação. Um proprietário ou administrador pede a reativação ou a exportação assistida à Freecorps.",
+  // #1040: the company, not the organization (ADR 0009).
+  COMPANY_ARCHIVED:
+    "A empresa está arquivada e não recebe operações novas. Consultas, downloads, exportações e cancelamentos continuam disponíveis.",
   // NFS-e issuance (docs/plataforma/ISSUANCE.md).
   ISSUANCE_PRODUCTION_DISABLED: "A emissão em produção não está liberada para esta empresa.",
   ISSUANCE_DEMONSTRATION_DENIED: "Empresa de demonstração não emite NFS-e.",

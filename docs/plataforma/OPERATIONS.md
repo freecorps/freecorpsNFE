@@ -50,6 +50,27 @@ revogação após `beginEffect` pausa o trabalho. As provas de ambas as entradas
 estão em `platform/convex/imports.test.ts`, em
 `platform/convex/importsUpload.test.ts` e no recorte importação XML.
 
+### Empresa arquivada
+
+O backend já trata uma empresa com `companies.archivedAt`, mas nenhum comando
+nem tela grava esse campo ainda (#1040). A regra fica em
+`lib/companyArchive.ts` e separa duas perguntas:
+
+- **Admitir trabalho novo.** `reserve` recusa com `COMPANY_ARCHIVED` (409),
+  depois do acesso e da resposta idempotente. Passam a importação cujo lote já
+  foi aceito, o cancelamento de NFS-e e NF-e e a inutilização, que têm prazo
+  fiscal, e a conferência de uma ciência incerta.
+- **Concluir efeito já ocorrido.** A retomada de operação pausada passa quando
+  ela está incerta (só reconcilia), em `response` ou `checkpoint`, ou publica
+  um documento já recebido. Pausada em `ready` sem incerteza, nada saiu, e a
+  retomada é recusada. Sem essa separação, uma nota autorizada ficaria sem
+  documento.
+
+Os helpers de acesso e a execução não consultam o arquivamento: leitura e
+trabalho aceito continuam (prova: `platform/convex/issuanceDocument.test.ts` ›
+"empresa arquivada: a nota autorizada antes é publicada e ainda se cancela
+(#1040)").
+
 Pessoas usam Better Auth e `humanAccess`/`memberAccess`, sem concessão de
 projeto. Consultam operações de qualquer projeto da empresa, mas só pausam e
 retomam as do projeto do console; a operação de uma integração responde

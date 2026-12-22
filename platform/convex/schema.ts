@@ -333,15 +333,24 @@ export default defineSchema({
     declaredAt: v.number(),
     fieldSources: v.object({ name: fieldSource, address: fieldSource }),
     version: v.number(),
+    // Absent means active (#1040): an archived company keeps its history and takes no new work.
+    archivedAt: v.optional(v.number()),
+    archivedBy: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
     .index("by_organizationId_and_cnpj", ["organizationId", "cnpj"])
     .index("by_organizationId", ["organizationId"])
+    // The active companies are the rows of `archivedAt: undefined`, older rows included (#1040).
+    .index("by_organizationId_and_archivedAt", ["organizationId", "archivedAt"])
+    .index("by_organizationId_and_archivedAt_and_cnpj", ["organizationId", "archivedAt", "cnpj"])
     // The Freecorps capture workflows find a company by its CNPJ across organizations (#424).
     .index("by_cnpj", ["cnpj"])
     // The invitation's choice finds a company by name among hundreds (#649).
-    .searchIndex("search_name", { searchField: "name", filterFields: ["organizationId"] }),
+    .searchIndex("search_name", {
+      searchField: "name",
+      filterFields: ["organizationId", "archivedAt"],
+    }),
   companyGrants: defineTable({
     organizationId: v.id("organizations"),
     companyId: v.id("companies"),

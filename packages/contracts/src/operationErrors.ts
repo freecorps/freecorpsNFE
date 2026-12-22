@@ -42,6 +42,8 @@ type ErrorSpec = { add?: readonly PublicErrorCode[]; omit?: readonly PublicError
 const custody: ErrorSpec = { omit: ["ORGANIZATION_ARCHIVED"] };
 const paged: ErrorSpec = { add: ["INVALID_CURSOR"] };
 const idempotent: ErrorSpec = { add: ["IDEMPOTENCY_CONFLICT"] };
+/** New work an archived company refuses (#1040); its reads, exports and cancellations go on. */
+const work = (...codes: PublicErrorCode[]): ErrorSpec => ({ add: [...codes, "COMPANY_ARCHIVED"] });
 /** The webhook writes read at most 8 KiB of body (`webhookRest.ts`); past it, 413. */
 const webhookWrite = (...codes: PublicErrorCode[]): ErrorSpec => ({
   add: [...codes, "FILE_TOO_LARGE"],
@@ -65,10 +67,16 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
       "OPERATION_CONFLICT",
       "CAPTURE_PAUSED",
       "SOURCE_COOLDOWN",
+      "COMPANY_ARCHIVED",
     ],
   },
   recoverCapture: {
-    add: ["CAPTURE_DEMONSTRATION_DENIED", "CERTIFICATE_UNAVAILABLE", "IDEMPOTENCY_CONFLICT"],
+    add: [
+      "CAPTURE_DEMONSTRATION_DENIED",
+      "CERTIFICATE_UNAVAILABLE",
+      "IDEMPOTENCY_CONFLICT",
+      "COMPANY_ARCHIVED",
+    ],
   },
   getCapture: {},
   controlCteCapture: {
@@ -79,12 +87,13 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
       "STREAM_CONFLICT",
       "OPERATION_CONFLICT",
       "CAPTURE_PAUSED",
+      "COMPANY_ARCHIVED",
     ],
   },
   getCteCapture: {},
   getRegistry: {},
   // A restricted CNPJ uses the same NOT_FOUND already declared by the path selector.
-  refreshRegistry: idempotent,
+  refreshRegistry: work("IDEMPOTENCY_CONFLICT"),
   listMunicipalities: paged,
   getMunicipality: {},
   listNcm: paged,
@@ -101,11 +110,11 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
   // `rest.ts` checks `limit` with its own pattern after the contract (`+5` passes one, not both).
   listCompanies: { add: ["INVALID_CURSOR", "INVALID_PAGINATION"], omit: custody.omit },
   getCompany: { add: ["INVALID_CURSOR", "INVALID_PAGINATION"], omit: custody.omit },
-  reserveImport: idempotent,
+  reserveImport: work("IDEMPOTENCY_CONFLICT"),
   getImport: {},
   createUpload: { add: ["UPLOAD_EXPIRED"] },
   confirmImport: { add: ["UPLOAD_EXPIRED", "INVALID_FILE"] },
-  reprocessImport: { add: ["OPERATION_CONFLICT", "IDEMPOTENCY_CONFLICT"] },
+  reprocessImport: work("OPERATION_CONFLICT", "IDEMPOTENCY_CONFLICT"),
   importHistory: {},
   getOperation: {},
   pauseOperation: { add: ["OPERATION_CONFLICT"] },
@@ -116,6 +125,7 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
       "RECOVERY_BUDGET_EXHAUSTED",
       "RECONCILIATION_REQUIRED",
       "ATTEMPTS_EXHAUSTED",
+      "COMPANY_ARCHIVED",
     ],
   },
   listDocuments: paged,
@@ -127,9 +137,10 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
   documentFiles: paged,
   listArtifacts: paged,
   // The document routes read at most 1 KiB of body (`documentRest.ts`); past it, 413.
-  reprocessDocument: { add: ["IDEMPOTENCY_CONFLICT", "FILE_TOO_LARGE"] },
+  reprocessDocument: work("IDEMPOTENCY_CONFLICT", "FILE_TOO_LARGE"),
   createIssuance: {
     add: [
+      "COMPANY_ARCHIVED",
       "ISSUANCE_PRODUCTION_DISABLED",
       "ISSUANCE_DEMONSTRATION_DENIED",
       "NFSE_PROFILE_REQUIRED",
@@ -178,6 +189,7 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
   },
   createNfeIssuance: {
     add: [
+      "COMPANY_ARCHIVED",
       "NFE_ISSUANCE_PRODUCTION_UNAVAILABLE",
       "ISSUANCE_DEMONSTRATION_DENIED",
       "NFE_PROFILE_REQUIRED",
@@ -232,8 +244,13 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
   },
   listWebhookEndpoints: custody,
   getWebhookEndpoint: {},
-  createWebhookEndpoint: webhookWrite("IDEMPOTENCY_CONFLICT", "ENDPOINT_CHANGED", "ENDPOINT_LIMIT"),
-  editWebhookEndpoint: webhookWrite("ENDPOINT_CHANGED", "ENDPOINT_LIMIT"),
+  createWebhookEndpoint: webhookWrite(
+    "IDEMPOTENCY_CONFLICT",
+    "ENDPOINT_CHANGED",
+    "ENDPOINT_LIMIT",
+    "COMPANY_ARCHIVED",
+  ),
+  editWebhookEndpoint: webhookWrite("ENDPOINT_CHANGED", "ENDPOINT_LIMIT", "COMPANY_ARCHIVED"),
   // Rotating the secret stays allowed in cold custody (`webhookRest.ts`).
   rotateWebhookSecret: {
     ...webhookWrite("ENDPOINT_CHANGED", "ROTATION_IN_PROGRESS"),

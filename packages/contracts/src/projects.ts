@@ -61,4 +61,5 @@ export interface RestCompany {
   kind: "declared" | "demonstration";
   registryStatus: "not-consulted";
   fiscalAccess: "not-configured";
+  archived: boolean;
 }

@@ -6,6 +6,7 @@ import { ISSUANCE_TERMS_SHA256, ISSUANCE_TERMS_VERSION } from "./lib/issuanceTer
 import { PLATFORM_PLANS } from "./lib/planCatalog";
 import {
   SYNTHETIC_ISSUER_CNPJ,
+  archiveCompany,
   loginAgain,
   person,
   stubBuildSha,
@@ -336,6 +337,21 @@ describe("emissão, retirada e emergência", () => {
       `issuance.fiscal_withdrawn:member:${f.member.membershipId}`,
     ]);
     expect(await code(f.disable())).toBe("ISSUANCE_RELEASE_NOT_RELEASED");
+  });
+
+  it("arquivada com a liberação retirada: a recusa diz o arquivamento, e a nota ainda se cancela (#1040)", async () => {
+    const f = await released();
+    await f.enable();
+    await f.newKey();
+    const issuance = await issue(f, "antes-de-arquivar");
+    await f.disable();
+    await archiveCompany(f.t, f.ids.companyId);
+    expect(await code(f.request("depois-de-arquivar"))).toBe("COMPANY_ARCHIVED");
+    const fake = authority(f);
+    fake.track(issuance.id);
+    await f.cancel("cancela-arquivada", issuance.id);
+    const [cancellation] = (await f.rows()).cancellations;
+    expect(await f.drive(cancellation!.operationId)).toMatchObject({ state: "succeeded" });
   });
 
   it("no plano Sandbox, a empresa liberada não emite em produção até ter um plano pago (#708)", async () => {

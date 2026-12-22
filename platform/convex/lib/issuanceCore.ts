@@ -216,6 +216,10 @@ export type ProductionPurpose = "issue" | "cancel";
  * stock, the quotas and the rate depends on the request and the moment, and stays out.
  */
 export const ISSUANCE_BLOCKERS = {
+  COMPANY_ARCHIVED: {
+    refusal: "COMPANY_ARCHIVED",
+    message: "A empresa está arquivada e não recebe emissões novas.",
+  },
   PRODUCTION_NOT_RELEASED: {
     refusal: "ISSUANCE_PRODUCTION_DISABLED",
     message:

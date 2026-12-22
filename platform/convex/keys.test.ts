@@ -7,6 +7,7 @@ import { apiUsageExpiresAt } from "./lib/apiUsageRetention";
 import { armRetention } from "./lib/operationalRetention";
 import { signApiRequest } from "../auth-transport";
 import {
+  archiveCompany,
   platformTest,
   type PlatformTest,
   signedIn,
@@ -425,6 +426,7 @@ it("authenticates real HTTP handlers, returns public DTOs and writes partitionab
       kind: "declared",
       registryStatus: "not-consulted",
       fiscalAccess: "not-configured",
+      archived: false,
     },
   ]);
   const detail = await rest(t, key.secretOnce, `/v1/companies/${scope.companyId}`);
@@ -655,6 +657,18 @@ it("bounds pagination and refuses a cursor copied from another project key", asy
   expect(first.body.data).toHaveLength(1);
   const path = `/v1/companies?limit=1&cursor=${encodeURIComponent(first.body.nextCursor)}`;
   expect((await rest(t, key.secretOnce, path)).body.data[0].id).toBe(second.companyId);
+  // An archived company leaves the list, not the cursor: its page is empty and the next one is
+  // still there; the read by id says it is archived (#1040).
+  await archiveCompany(t, scope.companyId);
+  const empty = await rest(t, key.secretOnce, "/v1/companies?limit=1");
+  expect(empty.body).toMatchObject({ data: [], nextCursor: first.body.nextCursor });
+  expect((await rest(t, key.secretOnce, "/v1/companies")).body).toMatchObject({
+    data: [{ id: second.companyId, archived: false }],
+    nextCursor: null,
+  });
+  expect(
+    (await rest(t, key.secretOnce, `/v1/companies/${scope.companyId}`)).body.data,
+  ).toMatchObject({ id: scope.companyId, archived: true });
   expect((await rest(t, other.secretOnce, path)).response.status).toBe(400);
   for (const query of [
     "limit=0",

@@ -355,3 +355,7 @@ export function nfseProfile(
     }),
   );
 }
+
+/** Archives a company straight in the database: no command does it yet (#1040). */
+export const archiveCompany = (t: PlatformTest, companyId: Id<"companies">) =>
+  t.run((ctx) => ctx.db.patch("companies", companyId, { archivedAt: Date.now() }));

@@ -14,6 +14,7 @@ import {
 } from "./_generated/server";
 import { decodeBoundCursor, nextBoundCursor } from "./lib/boundCursor";
 import { checkCapacity, reserveCapacity } from "./lib/capacityCore";
+import { refuseArchived } from "./lib/companyArchive";
 import { issuanceCertificate, type CompanyIssuanceScope } from "./lib/issuanceCore";
 import {
   canonicalJson,
@@ -119,6 +120,8 @@ export async function requestNfeIssuance(
   }
   const company = await ctx.db.get("companies", scope.companyId);
   if (!company) return deny("NOT_FOUND");
+  // `reserve` refuses it too, but only after the plan and the profile would hide the cause.
+  refuseArchived(company);
   await checkCapacity(ctx, scope.organizationId, "filesBytes", 1);
   await checkCapacity(ctx, scope.organizationId, "databaseBytes", 1);
   await requireProductionPlan(ctx, scope.organizationId, scope.environment);

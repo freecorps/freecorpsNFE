@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import {
+  archiveCompany,
   ISSUANCE_SCOPES,
   issuerScope,
   nfseProfile,
@@ -11,6 +12,7 @@ import {
   usePlatformEnvironment,
   type PlatformTest,
 } from "../../tests/helpers/platform";
+import { claimOperation } from "../../tests/helpers/issuance";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { routes } from "../../packages/contracts/src/external";
 import type { WebhookEnvelope } from "../../packages/contracts/src/webhooks";
@@ -86,8 +88,10 @@ async function issueAndPublish(f: Issuer) {
   expect((await drive(f.t, artifact.processingOperationId!)).state).toBe("succeeded");
   return { issuance, artifact };
 }
-/** Issues one NFS-e and runs its operation, leaving the publication it continues queued. */
-async function issue(f: Issuer) {
+/**
+ * Issues one NFS-e and runs its operation (`run`), leaving the publication it continues queued.
+ */
+async function issue(f: Issuer, run = (id: Id<"operations">) => drive(f.t, id)) {
   const response = await f.call("/v1/issuances", {
     method: "POST",
     key: "nfse-documento-1",
@@ -117,7 +121,7 @@ async function issue(f: Issuer) {
   });
   expect(response.status).toBe(202);
   const { data } = routes.createIssuance.output.parse(await response.json());
-  await drive(f.t, data.issuance.operationId as Id<"operations">);
+  await run(data.issuance.operationId as Id<"operations">);
   const issuance = (await f.t.run((ctx) =>
     ctx.db.get("issuances", data.issuance.id as Id<"issuances">),
   ))!;
@@ -594,5 +598,41 @@ describe("NFS-e emitida em documents/1", () => {
     expect(state.issuance.state).toBe("cancelled");
     expect(state.history).toEqual([expect.objectContaining({ code: "ADN_UNAVAILABLE" })]);
     expect(state.artifacts).not.toContain("cancel-event");
+  });
+});
+
+it("empresa arquivada: a nota autorizada antes é publicada e ainda se cancela (#1040)", async () => {
+  const t = platformTest();
+  const f = await issuer(t);
+  const operation = async (id: Id<"operations">) =>
+    (await t.run((ctx) => ctx.db.get("operations", id)))!;
+  const control = async (id: Id<"operations">, action: "pause" | "retry") => {
+    const response = await f.call(`/v1/operations/${id}/${action}`, {
+      method: "POST",
+      body: { expectedGeneration: (await operation(id)).generation },
+    });
+    expect(response.status).toBe(200);
+  };
+  const { issuance, artifact } = await issue(f, async (id) => {
+    // The authority answered and the worker stopped before the checkpoint.
+    const claim = await claimOperation(t, id);
+    const { request } = await operation(id);
+    const outcome = await t.action(internal.issuanceWorker.issue, { ...claim, request });
+    expect(await t.mutation(internal.operations.recordOutcome, { ...claim, outcome })).toBe(true);
+    await control(id, "pause");
+    expect(await operation(id)).toMatchObject({ stage: "response", uncertain: false });
+    await archiveCompany(t, f.scope.companyId);
+    await control(id, "retry");
+    return drive(t, id);
+  });
+  // The publication is an operation of its own, still in `ready`: it resumes too.
+  await control(artifact.processingOperationId!, "pause");
+  await control(artifact.processingOperationId!, "retry");
+  expect((await drive(t, artifact.processingOperationId!)).state).toBe("succeeded");
+  expect(await t.run((ctx) => ctx.db.query("issuanceSimulations").collect())).toHaveLength(1);
+
+  await cancel(f, issuance);
+  expect(await t.run((ctx) => ctx.db.get("issuances", issuance._id))).toMatchObject({
+    state: "cancelled",
   });
 });

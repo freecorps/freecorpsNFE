@@ -129,6 +129,7 @@ import type * as lib_coldArchiveRehydration from "../lib/coldArchiveRehydration.
 import type * as lib_coldArchiveSchema from "../lib/coldArchiveSchema.js";
 import type * as lib_coldObjects from "../lib/coldObjects.js";
 import type * as lib_companyAccess from "../lib/companyAccess.js";
+import type * as lib_companyArchive from "../lib/companyArchive.js";
 import type * as lib_companyCore from "../lib/companyCore.js";
 import type * as lib_companyValues from "../lib/companyValues.js";
 import type * as lib_consoleTasks from "../lib/consoleTasks.js";
@@ -465,6 +466,7 @@ declare const fullApi: ApiFromModules<{
   "lib/coldArchiveSchema": typeof lib_coldArchiveSchema;
   "lib/coldObjects": typeof lib_coldObjects;
   "lib/companyAccess": typeof lib_companyAccess;
+  "lib/companyArchive": typeof lib_companyArchive;
   "lib/companyCore": typeof lib_companyCore;
   "lib/companyValues": typeof lib_companyValues;
   "lib/consoleTasks": typeof lib_consoleTasks;

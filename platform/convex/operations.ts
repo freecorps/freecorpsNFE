@@ -51,6 +51,7 @@ import { isSiteCaptureQuery, siteCapturePin } from "./lib/siteCapture";
 import { isCaptureProcessing } from "./lib/captureValues";
 import { isCapturedReprocess } from "./lib/importValues";
 import { isManifestTask } from "./lib/manifestationValues";
+import { admittedWhenArchived, concludesEffect, refuseArchived } from "./lib/companyArchive";
 import { manifestManager, reservesCheck } from "./lib/manifestation";
 // Usage keys use the operation's first ID (ADR 0009, §5, item 5): the same after a rehydration.
 import { firstId } from "./lib/coldArchiveOrigin";
@@ -146,6 +147,10 @@ export const reserve = internalMutation({
     // Confirming an upload already reserved its commercial units. New commands require an active plan.
     // Checking an awareness of unknown result finishes a command already accepted (#590).
     const checking = isManifestTask(args.task) && (await reservesCheck(ctx, args));
+    // Read here, the company conflicts with an archiving in the same instant: either the operation
+    // was accepted before it and finishes, or it is refused (#1040).
+    if (!checking && !admittedWhenArchived(args.task))
+      refuseArchived((await ctx.db.get("companies", args.companyId))!);
     if (args.task.name !== "documents.import" && !checking)
       await requireActivePlan(ctx, args.organizationId);
     // Past the effect of new terms of use, an organization that has not accepted them creates no
@@ -677,6 +682,7 @@ export async function controlOperation(
   }
   if (op.state !== "paused") deny("OPERATION_CONFLICT");
   if (!(await executionAllowed(ctx, op))) deny("ACCESS_REVOKED");
+  if (!concludesEffect(op)) refuseArchived((await ctx.db.get("companies", op.companyId))!);
   if ((op.recoveryAttempts ?? 0) >= 12) deny("RECOVERY_BUDGET_EXHAUSTED");
   if (op.uncertain && !op.task.reconciler) deny("RECONCILIATION_REQUIRED");
   // A manual retry neither resets the budget nor bypasses a persisted fiscal window.

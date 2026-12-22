@@ -4,6 +4,7 @@ import type { Doc } from "./_generated/dataModel";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
 import {
+  archiveCompany,
   ISSUANCE_SCOPES,
   issuerScope,
   nfseProfile,
@@ -462,6 +463,16 @@ describe("organização: plano, capacidade e termos", () => {
     expect(reading).toBe(posted);
     expect(reading).toMatch(/^4\d\d:/);
     expect(await f.t.run((ctx) => ctx.db.query("issuances").collect())).toEqual([]);
+  });
+
+  it("empresa arquivada: é o primeiro motivo e a recusa do pedido, que não reserva nada (#1040)", async () => {
+    const f = await sandbox({ profile: false });
+    await archiveCompany(f.t, f.scope.companyId);
+    expect(await pair(f)).toEqual([
+      "COMPANY_ARCHIVED/COMPANY_ARCHIVED,NFSE_PROFILE_REQUIRED/PROFILE_MISSING",
+      "409:COMPANY_ARCHIVED",
+    ]);
+    expect(await f.t.run((ctx) => ctx.db.query("operations").collect())).toEqual([]);
   });
 
   it("termos de uso em vigor sem aceite: a leitura e o pedido recusam", async () => {
