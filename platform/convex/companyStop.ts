@@ -1,9 +1,9 @@
-import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
-import { withdrawCapture } from "../captureRelease";
-import { withdrawIssuance } from "../issuanceFiscal";
-import { withdrawNfseCapture } from "../nfseCaptureRelease";
-import { stopCompanyCaptures } from "./captureStop";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
+import { withdrawCapture } from "./captureRelease";
+import { withdrawIssuance } from "./issuanceFiscal";
+import { withdrawNfseCapture } from "./nfseCaptureRelease";
+import { stopCompanyCaptures } from "./lib/captureStop";
 
 const REASON = "Empresa arquivada no painel";
 

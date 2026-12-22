@@ -76,12 +76,12 @@ nem tela grava esse campo ainda (#1040). A regra fica em
   a busca do XML depois da ciência (`openXmlSearch`) não abre, com a ciência
   registrada. A próxima consulta da captura não confere nada, porque arquivar
   pausa os streams.
-- **Desligar o que rodaria sozinho.** `stopCompany` (`lib/companyStop.ts`), que o
+- **Desligar o que rodaria sozinho.** `stopCompany` (`companyStop.ts`), que o
   comando de arquivar vai chamar na mesma transação, retira as três liberações
   fiscais e pausa todos os streams da empresa. O critério é a liberação gravada,
   não a que vale na hora: num corte geral ela já lê como retirada, e deixá-la
   gravada religaria a arquivada na volta da chave (prova:
-  `platform/convex/lib/companyStop.test.ts` › "com as chaves gerais desligadas,
+  `platform/convex/companyStop.test.ts` › "com as chaves gerais desligadas,
   a retirada grava, e a volta das chaves não religa").
 - **Concluir trabalho aceito.** A retomada de operação pausada passa quando ela
   está em `response` ou `checkpoint`, quando está incerta e quando a carga é

@@ -1,22 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { api, internal } from "../_generated/api";
-import type { Doc, Id } from "../_generated/dataModel";
-import { consoleProjectFor } from "../../../tests/helpers/console";
-import { claim, fixture, human, moveStream, persist } from "../../../tests/helpers/captures";
-import { distributionXml, nsu } from "../../../tests/helpers/distribution";
-import { fixture as corpus } from "../../../tests/helpers/nfe-corpus";
+import { api, internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { consoleProjectFor } from "../../tests/helpers/console";
+import { claim, fixture, human, moveStream, persist } from "../../tests/helpers/captures";
+import { distributionXml, nsu } from "../../tests/helpers/distribution";
+import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
 import {
   archiveCompany,
   person,
   siblingCompany,
   stubBuildSha,
   type PlatformTest,
-} from "../../../tests/helpers/platform";
-import { development, pick, siteFixture, stub } from "../../../tests/helpers/siteCapture";
+} from "../../tests/helpers/platform";
+import { development, pick, siteFixture, stub } from "../../tests/helpers/siteCapture";
 import { stopCompany } from "./companyStop";
-import { captureReleaseState } from "./fiscalCaptureRelease";
-import { issuanceReleaseState } from "./issuanceRelease";
-import { nfseCaptureReleaseState } from "./nfseCaptureRelease";
+import { captureReleaseState } from "./lib/fiscalCaptureRelease";
+import { issuanceReleaseState } from "./lib/issuanceRelease";
+import { nfseCaptureReleaseState } from "./lib/nfseCaptureRelease";
 
 /**
  * What archiving a company turns off (#1040): the three fiscal releases, by what is recorded, and
