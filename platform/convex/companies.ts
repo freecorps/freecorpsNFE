@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { companyCapabilities, normalizeCnpj } from "@freecorps/contracts";
 import { query, mutation } from "./_generated/server";
 import type { Doc } from "./_generated/dataModel";
+import { companyArchived, refuseArchived } from "./lib/companyArchive";
 import { purger } from "./lib/purge";
 import {
   boundedPagination,
@@ -164,7 +165,12 @@ export const create = mutation({
       }),
     ),
   },
-  returns: v.object({ companyId: v.id("companies"), reused: v.boolean() }),
+  returns: v.object({
+    companyId: v.id("companies"),
+    reused: v.boolean(),
+    /** Only when the existing company is archived: nothing was written (#1040). */
+    archived: v.optional(v.literal(true)),
+  }),
   handler: async (ctx, args) => {
     const { user, membership } = await requireMembership(ctx, args.organizationId);
     requireManager(membership);
@@ -197,6 +203,9 @@ export const create = mutation({
         name: company.name,
         address: company.address,
       });
+    // The first steps never point to an archived company; only its page reactivates it.
+    if (companyArchived(company))
+      return { companyId: company._id, reused, archived: true as const };
     const onboarding = await onboardingState(ctx, args.organizationId);
     if (!onboarding)
       await ctx.db.insert("onboarding", {
@@ -222,6 +231,7 @@ export const update = mutation({
   handler: async (ctx, { organizationId, companyId, name, address, expectedVersion }) => {
     const { user, company } = await requireCompany(ctx, organizationId, companyId, true);
     if (company.kind === "demonstration") deny("DEMONSTRATION_READ_ONLY");
+    refuseArchived(company);
     if (company.version !== expectedVersion) deny("COMPANY_CHANGED");
     const fields = declaredFields(name, address);
     await ctx.db.patch("companies", companyId, {

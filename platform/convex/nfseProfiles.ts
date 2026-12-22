@@ -1,5 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
+import { refuseArchived } from "./lib/companyArchive";
 import { companyAudit, requireCompany } from "./lib/companyAccess";
 import { deny } from "./lib/organizationAccess";
 import { environment } from "./lib/projectValues";
@@ -42,6 +43,7 @@ export const save = mutation({
   handler: async (ctx, { organizationId, companyId, expectedVersion, ...input }) => {
     const { user, company } = await requireCompany(ctx, organizationId, companyId, true);
     if (company.kind === "demonstration") return deny("DEMONSTRATION_READ_ONLY");
+    refuseArchived(company);
     const current = await nfseProfileOf(ctx, companyId);
     if ((current?.version ?? 0) !== expectedVersion) return deny("NFSE_PROFILE_CHANGED");
     const fields = normalizeNfseProfile(input, company.address.state);
@@ -135,6 +137,7 @@ export const setDpsStart = mutation({
   handler: async (ctx, { organizationId, companyId, environment: env, series, start }) => {
     const { user, company } = await requireCompany(ctx, organizationId, companyId, true);
     if (company.kind === "demonstration") return deny("DEMONSTRATION_READ_ONLY");
+    refuseArchived(company);
     const profile = await nfseProfileOf(ctx, companyId);
     if (!profile) return deny("NFSE_PROFILE_REQUIRED");
     const normalized = /^\d{1,5}$/.test(series.trim()) ? String(Number(series.trim())) : "";

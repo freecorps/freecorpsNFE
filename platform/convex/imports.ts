@@ -1,3 +1,4 @@
+import { refuseArchived } from "./lib/companyArchive";
 import { denyIdempotencyKey } from "./lib/publicErrors";
 import {
   ensureCapacityReady,
@@ -144,6 +145,10 @@ export async function reserveImport(
         .eq("key", args.key),
     )
     .unique();
+  // Only its own accepted batch is a repetition: the key's namespace is the project's, and one used
+  // by another company must not change the refusal of an archived one (#1040).
+  if (existing?.companyId !== args.companyId || existing.environment !== args.environment)
+    refuseArchived((await ctx.db.get("companies", args.companyId))!);
   if (existing) {
     await importAccess(ctx, existing, keyHash);
     if (existing.requestHash !== requestHash) deny("IDEMPOTENCY_CONFLICT");

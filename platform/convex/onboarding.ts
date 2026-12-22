@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { companyCapabilities, demonstrationCompany } from "@freecorps/contracts";
 import { query, mutation } from "./_generated/server";
+import { refuseArchived } from "./lib/companyArchive";
 import {
   deny,
   limitOrganizationAction,
@@ -94,6 +95,7 @@ export const selectCompany = mutation({
     requireManager(membership);
     const selected = await findCompany(ctx, membership, companyId);
     if (!selected) return deny();
+    refuseArchived(selected.company);
     const previous = await onboardingState(ctx, organizationId);
     if (previous?.companyId === companyId) return null;
     if ((previous?.version ?? 0) !== expectedVersion) deny("ONBOARDING_CHANGED");

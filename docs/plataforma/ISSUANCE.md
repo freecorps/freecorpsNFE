@@ -1196,7 +1196,9 @@ certificado de cliente, e o caminho não foi confirmado.
 [#16](https://github.com/freecorps/freecorpsNFE/issues/16): lê, com o A1 da
 empresa, o OpenAPI da API de contribuintes e a fila de DF-e por NSU, em que a
 empresa figura como emitente, tomadora ou intermediária. Usa a política, o
-histórico e a auditoria do probe de produção. Não há sincronização: nada é
+histórico e a auditoria do probe de produção. Na empresa arquivada (#1040), só
+esta leitura é recusada, com `COMPANY_ARCHIVED` no histórico; a sonda de conexão
+e a conferência de nota emitida continuam. Não há sincronização: nada é
 gravado além do histórico. Ler não consome a fila: a releitura da primeira
 página devolveu os mesmos NSU e XMLs em 18/12/2026
 ([evidência](../v1.0/evidence/16/2026-12-18/README.md)).

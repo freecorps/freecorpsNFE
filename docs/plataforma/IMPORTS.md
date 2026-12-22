@@ -46,6 +46,11 @@ conexão; o painel não lhes dá prazo. O navegador não guarda XML nem token:
 depois de recarregar, o arquivo reservado precisa ser escolhido de novo e só é
 enviado se nome e SHA-256 conferirem com a reserva.
 
+Empresa arquivada (#1040) recusa lote novo com `COMPANY_ARCHIVED`. O lote
+reservado antes responde à repetição e termina: envio, confirmação e
+processamento não conferem o arquivamento
+([OPERATIONS.md](OPERATIONS.md#empresa-arquivada)).
+
 Cancelar um envio pendente expira a reserva e remove seu blob. Cancelar um
 arquivo já aceito recebe `ALREADY_ACCEPTED`; não desfaz processamento. No
 painel, "Cancelar envios pendentes" encerra a sequência antes de ouvir o

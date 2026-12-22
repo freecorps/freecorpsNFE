@@ -59,7 +59,13 @@ nem tela grava esse campo ainda (#1040). A regra fica em
 - **Admitir trabalho novo.** `reserve` recusa com `COMPANY_ARCHIVED` (409),
   depois do acesso e da resposta idempotente. Passam a importação cujo lote já
   foi aceito, o cancelamento de NFS-e e NF-e e a inutilização, que têm prazo
-  fiscal, e a conferência de uma ciência incerta.
+  fiscal, e a conferência de uma ciência incerta. As escritas que não passam
+  por `reserve` (cadastro, certificado, perfis e numeração, primeiros passos,
+  reserva de importação, leitura do documento refeita a pedido e leitura da
+  distribuição pelo operador) chamam `refuseArchived` depois do próprio acesso,
+  para quem não alcança a empresa receber a mesma resposta de antes (prova:
+  `platform/convex/archivedCompanyDoors.test.ts` › "REST: lote novo recebe 409,
+  e chave de outra organização ou projeto não descobre o estado").
 - **Concluir trabalho aceito.** A retomada de operação pausada passa quando ela
   está em `response` ou `checkpoint`, quando está incerta e quando a carga é
   `import`, que só lê originais guardados: o reprocessamento de recusas espera

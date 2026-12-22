@@ -1,4 +1,5 @@
 import { ConvexError, v, type Infer } from "convex/values";
+import { refuseArchived } from "./lib/companyArchive";
 import { syncNfseBatch } from "./lib/unclassifiedArtifacts";
 import { internalAction, internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -286,16 +287,23 @@ async function allowed(run: () => Promise<unknown>) {
     await run();
     return true;
   } catch (error) {
-    if (error instanceof ConvexError && ["NOT_FOUND", "SCOPE_DENIED"].includes(error.data?.code))
+    if (
+      error instanceof ConvexError &&
+      ["NOT_FOUND", "SCOPE_DENIED", "COMPANY_ARCHIVED"].includes(error.data?.code)
+    )
       return false;
     throw error;
   }
 }
-/** Whether `request` would admit this person: the same access check, for the console. */
+/** Whether `request` would take a new run of this person, for the console. */
 export const canRequest = query({
   args: companyScopeFields,
   returns: v.boolean(),
-  handler: (ctx, args) => allowed(() => memberAccess(ctx, { ...args, task: refusalTask }, true)),
+  handler: (ctx, args) =>
+    allowed(async () => {
+      await memberAccess(ctx, { ...args, task: refusalTask }, true);
+      refuseArchived((await ctx.db.get("companies", args.companyId))!);
+    }),
 });
 /** Whether `status` would admit this person (owner, admin, operator or viewer of the company). */
 export const canRead = query({
