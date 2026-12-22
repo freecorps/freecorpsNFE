@@ -311,8 +311,9 @@ deduplicando os eventos, para nenhum pagamento se perder:
 
 Completar e tentar de novo são recusados com `COMPANY_ARCHIVED` antes de mexer
 no evento. Se a recusa viesse só da emissão, a nova tentativa de uma nota
-rejeitada já teria subido `attempt` e perdido o vínculo com ela. Editar e
-desligar a conexão seguem permitidos.
+rejeitada já teria subido `attempt` e perdido o vínculo com ela. O primeiro
+segredo de assinatura também é recusado, porque é ele que abre o recebimento.
+Editar, trocar o segredo e desligar a conexão seguem permitidos.
 
 ### Um pagamento, uma nota
 

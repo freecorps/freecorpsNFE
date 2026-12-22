@@ -1849,6 +1849,14 @@ it("REST: a empresa arquivada responde à criação repetida, recusa destino nov
   expect(await errorCode(await edit(off!, 1, true))).toBe("409 COMPANY_ARCHIVED");
   // Saved under an old grant: `active` in storage, but saving is what would make it deliver.
   expect(await errorCode(await edit(stale!, 1, true))).toBe("409 COMPANY_ARCHIVED");
+  // Another event would start deliveries this destination never made.
+  const another = await f.rest(`/v1/webhook-endpoints/${first.endpoint.id}`, "PATCH", {
+    ...body,
+    events: [...body.events, "import.completed"],
+    active: true,
+    expectedVersion: 1,
+  });
+  expect(await errorCode(another)).toBe("409 COMPANY_ARCHIVED");
   expect(await rows()).toEqual(before);
   expect((await edit(first.endpoint.id, 1, true)).status).toBe(200);
   expect((await edit(first.endpoint.id, 2, false)).status).toBe(200);

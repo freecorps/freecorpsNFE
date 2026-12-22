@@ -459,7 +459,9 @@ export const setSigningSecret = mutation({
     const connection = await ctx.db.get("stripeConnections", args.connectionId);
     if (!connection) return deny("NOT_FOUND");
     await requireInsider(ctx, connection.organizationId);
-    const { user, project } = await manageAccess(ctx, connection, connection.config);
+    const { user, project, company } = await manageAccess(ctx, connection, connection.config);
+    // The first secret is what starts receiving payments; replacing one keeps it (#1040).
+    if (!connection.secret) refuseArchived(company);
     const secret = args.secret.trim();
     if (!/^whsec_[A-Za-z0-9+/=_-]{16,200}$/.test(secret)) deny("STRIPE_SECRET_INVALID");
     const now = Date.now();

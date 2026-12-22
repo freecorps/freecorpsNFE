@@ -2728,6 +2728,23 @@ describe("conexão Stripe", () => {
       );
     });
 
+    it("o primeiro segredo começaria a receber pagamentos e é recusado; trocar um existente vale", async () => {
+      const f = await fixture();
+      const { id } = await f.owner.mutation(api.stripe.createConnection, {
+        ...f.where,
+        name: "Loja Exemplo",
+        config: config(),
+      });
+      const save = (secret: string) =>
+        code(f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret }));
+      await archiveCompany(f.t, f.scope.companyId);
+      expect(await save(SECRET)).toBe("COMPANY_ARCHIVED");
+      await reactivate(f);
+      expect(await save(SECRET)).toBe("OK");
+      await archiveCompany(f.t, f.scope.companyId);
+      expect(await save(`${SECRET}2`)).toBe("OK");
+    });
+
     it("completar e tentar de novo recusam antes de gravar, e valem depois de reativar", async () => {
       const f = await fixture();
       const id = await connect(f);

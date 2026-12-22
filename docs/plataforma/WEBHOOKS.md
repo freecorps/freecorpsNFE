@@ -247,8 +247,8 @@ nenhum comando grava ainda (#1040), destino novo é recusado com
 `COMPANY_ARCHIVED` (409), depois da resposta à criação repetida. Salvar com
 `active: true` um destino que não está entregando também é, e isso inclui o que
 espera confirmação: o `active` gravado já é `true`, mas salvar é o que o faria
-entregar. Editar um destino que entrega, desligar, trocar o segredo, testar,
-reenviar e excluir seguem, porque a integração ainda recebe o fim do trabalho
+entregar. Assinar mais um evento também é. O resto da edição de um destino que
+entrega, desligar, trocar o segredo, testar, reenviar e excluir seguem, porque a integração ainda recebe o fim do trabalho
 já aceito.
 
 Há um limite de destinos ativos e outro de destinos não excluídos (ativos ou
