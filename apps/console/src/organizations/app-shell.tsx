@@ -28,7 +28,7 @@ import {
 } from "./organization-navigation";
 import type { ShortcutSection } from "./shortcuts-help";
 import { AlertsBell, SidebarTools } from "./sidebar-tools";
-import { useKeyBindings } from "../ui/shortcuts";
+import { modalOpen, useKeyBindings } from "../ui/shortcuts";
 import { Icon } from "../ui/icons";
 import { IconButton } from "../ui/button";
 import { EnvironmentStamp } from "../lib/environment-stamp";
@@ -105,12 +105,12 @@ export function EnvironmentBadge({
   const selectable = (deployment?.confirmed ?? true) && !!offered && offered.length > 1;
   function select(next: ProductEnvironment, chosen?: () => void) {
     if (next === environment) return;
+    const root = sectionRoot(pathname);
     leaveForm(() => {
       choose(next);
-      const root = sectionRoot(pathname);
       if (root) void navigate({ href: root });
       chosen?.();
-    });
+    }, root === pathname);
   }
   if (!selectable)
     return (
@@ -780,12 +780,13 @@ export function AppShell({
         !event.isComposing
       ) {
         event.preventDefault();
-        setPalette((open) => !open);
+        // Over another layer, a command would leave the question it asks without an answer.
+        if (palette || !modalOpen()) setPalette(!palette);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [palette]);
 
   const shortcut = isMac() ? "⌘K" : "Ctrl K";
   const title = organization?.org.name ?? "Freecorps Fiscal";

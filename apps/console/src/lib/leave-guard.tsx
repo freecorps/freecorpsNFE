@@ -3,7 +3,14 @@ import { useBlocker } from "@tanstack/react-router";
 import { ConfirmDialog } from "../ui/dialog";
 
 /** An exit waiting for the person's answer. */
-type Exit = { go: () => void; stay: () => void };
+type Exit = {
+  go: () => void;
+  stay: () => void;
+  /** The form left the screen before the answer. */
+  drop: () => void;
+  /** It ends on this same page, without its query. */
+  samePage?: boolean;
+};
 
 /** The form on screen that may ask before an exit; one at a time, `null` without one. */
 let current: ((exit: Exit) => void) | null = null;
@@ -11,10 +18,13 @@ let current: ((exit: Exit) => void) | null = null;
 /**
  * Runs an exit that changes something before (or without) navigating: another organization or
  * environment, the logout, "Descartar". The router's blocker only sees the navigation, too late
- * for them. Without an altered form on screen, it runs at once.
+ * for them. Without an altered form on screen, it runs at once. With `samePage`, it ends on the page
+ * already open, without its query: a form that stays there loses nothing and is not asked about.
  */
-export function leaveForm(run: () => void) {
-  if (current) current({ go: run, stay: () => undefined });
+export function leaveForm(run: () => void, samePage = false) {
+  // Never run without the answer: a form that leaves the screen first takes the question with it.
+  const nothing = () => undefined;
+  if (current) current({ go: run, stay: nothing, drop: nothing, samePage });
   else run();
 }
 
@@ -34,8 +44,9 @@ function same(a: unknown, b: unknown): boolean {
  * (the router's blocker), on the exits of `leaveForm`, and, by the browser's own notice, on
  * closing or reloading the tab. Only with `value` different from what the form opened with.
  *
- * A form that leaves by itself (the session ended, the connection dropped) asks nothing: an exit
- * still waiting for the answer goes on, since there is nothing left to lose.
+ * A form that leaves by itself (the session ended, the connection dropped) asks nothing. A
+ * navigation still waiting for the answer goes on, or the address and the page would disagree; an
+ * exit of `leaveForm` is dropped.
  */
 export function useLeaveGuard<T>({
   value,
@@ -58,6 +69,8 @@ export function useLeaveGuard<T>({
    * left or was leaving, so the form must not take them elsewhere.
    */
   finish: (value: T) => boolean;
+  /** `value` may go without asking, until it changes; an exit already waiting keeps waiting. */
+  release: (value: T) => void;
 } {
   const [initial] = useState(value);
   const [open, setOpen] = useState(false);
@@ -75,7 +88,8 @@ export function useLeaveGuard<T>({
     return !same(now, initial) && !(released.current && same(now, released.current.value));
   }
   function ask(exit: Exit) {
-    if (!altered()) return exit.go();
+    const stays = exit.samePage && latest.current.stays({});
+    if (!altered() || stays) return exit.go();
     // A newer exit (Back pressed twice) takes the place of the one waiting.
     waiting.current = exit;
     setOpen(true);
@@ -104,7 +118,11 @@ export function useLeaveGuard<T>({
         return false;
       }
       return new Promise<boolean>((resolve) =>
-        ask({ go: () => resolve(false), stay: () => resolve(true) }),
+        ask({
+          go: () => resolve(false),
+          stay: () => resolve(true),
+          drop: () => resolve(false),
+        }),
       );
     },
   });
@@ -121,13 +139,17 @@ export function useLeaveGuard<T>({
       gone.current = true;
       const exit = waiting.current;
       waiting.current = null;
-      exit?.go();
+      exit?.drop();
     };
   }, []);
 
+  function release(kept: T) {
+    released.current = { value: kept };
+  }
   return {
+    release,
     finish(kept) {
-      released.current = { value: kept };
+      release(kept);
       if (waiting.current) answer(true);
       return !gone.current;
     },

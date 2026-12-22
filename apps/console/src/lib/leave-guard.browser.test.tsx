@@ -5,7 +5,9 @@ import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render, type Rendered } from "../../test/render";
 import { Companies } from "../companies/companies";
 import { Issuances } from "../issuance/issuances";
+import { EnvironmentBadge } from "../organizations/app-shell";
 import type { Organization } from "../organizations/organizations";
+import { ProductEnvironmentProvider } from "./product-environment";
 
 /**
  * Leaving the two forms whose content is not kept (#1026), with the browser's real history: Back
@@ -72,6 +74,7 @@ const profile = {
 function server() {
   const convex = new FakeConvex();
   convex.answer(api.deployment.current, { environment: "sandbox" });
+  convex.answer(api.deployment.environments, ["sandbox", "production"]);
   convex.answer(api.companies.list, rows([ipe, jatoba]));
   convex.answer(api.consoleCompany.context, ipe);
   convex.answer(api.consoleCompany.context, jatoba, { companyId: jatoba.id });
@@ -82,11 +85,13 @@ function server() {
   return convex;
 }
 
+const deployment = { environment: "sandbox", confirmed: true } as const;
 /** The pages around the forms: each address shows its own, as the router's tree does. */
 function Console() {
   const path = useRouterState({ select: (state) => state.location.pathname });
   return (
-    <>
+    <ProductEnvironmentProvider organizationId={owner.id} deployment={deployment} enabled>
+      <EnvironmentBadge version="abcdef1234" deployment={deployment} />
       <nav>
         <Link to={"/app/equipe/documents" as "/"}>Documentos</Link>
         <Link to={"/app/equipe/companies" as "/"}>Empresas</Link>
@@ -98,7 +103,7 @@ function Console() {
       ) : (
         <h1>Outra página</h1>
       )}
-    </>
+    </ProductEnvironmentProvider>
   );
 }
 const question = page.getByRole("alertdialog");
@@ -122,6 +127,7 @@ const address = (screen: Rendered) => screen.router.state.location;
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   vi.useFakeTimers({ toFake: ["Date"] });
 });
 afterEach(() => vi.useRealTimers());
@@ -226,6 +232,51 @@ describe("pedido de emissão NFS-e", () => {
     await discard();
     await expect.element(list).toBeVisible();
     expect(new URLSearchParams(window.location.search).get("view")).toBeNull();
+  });
+
+  it("Voltar duas vezes e ficar repõe o endereço do formulário", async () => {
+    const { path, ...options } = at();
+    await using screen = await render(<Console />, { ...options, path: "/app/equipe/documents" });
+    await screen.router.navigate({ href: path });
+    await openForm();
+    await taker.fill("Tomador Sintético Ltda");
+    const { href } = window.location;
+    window.history.back();
+    await asks();
+    window.history.back();
+    await expect.poll(() => window.history.state.__TSR_index).toBe(0);
+    await stay();
+    await expect.poll(() => window.location.href).toBe(href);
+    expect(window.history.state.__TSR_index).toBe(2);
+    expect(address(screen).search).toEqual({ company: ipe.id, view: "new" });
+    await expect.element(taker).toHaveValue("Tomador Sintético Ltda");
+  });
+
+  it("alterado, trocar de ambiente pergunta e só troca depois da confirmação", async () => {
+    await using _screen = await render(<Console />, at());
+    await openForm();
+    await taker.fill("Tomador Sintético Ltda");
+    const production = page.getByRole("radio", { name: "Produção" });
+    await production.click();
+    await stay();
+    await expect.element(production).not.toBeChecked();
+    await expect.element(taker).toHaveValue("Tomador Sintético Ltda");
+    await production.click();
+    await discard();
+    await expect.element(production).toBeChecked();
+    await expect.element(taker).not.toBeInTheDocument();
+  });
+
+  it("se o formulário some com a pergunta aberta, a navegação pedida segue", async () => {
+    const convex = server();
+    await using screen = await render(<Console />, at(convex));
+    await openForm();
+    await taker.fill("Tomador Sintético Ltda");
+    await page.getByRole("link", { name: "Documentos" }).click();
+    await asks();
+    convex.answer(api.issuanceConsole.context, { ...issuanceContext, canIssue: false });
+    await expect.element(other).toBeVisible();
+    expect(address(screen).pathname).toBe("/app/equipe/documents");
   });
 
   async function fillValid() {
@@ -351,6 +402,14 @@ describe("cadastro de empresa", () => {
     }
     await using screen = await render(<Console />, at(convex));
     await openForm();
+    await fillValid();
+    await page.getByRole("button", { name: "Salvar empresa" }).click();
+    await expect.poll(() => address(screen).pathname).toBe("/app/equipe/companies/c9");
+    await expect.element(question).not.toBeInTheDocument();
+    expect(closingAsks()).toBe(false);
+  });
+
+  async function fillValid() {
     await cnpj.fill("11.222.333/0001-81");
     await page.getByRole("button", { name: "Preencher manualmente" }).click();
     const fields: Array<[string | RegExp, string]> = [
@@ -363,9 +422,51 @@ describe("cadastro de empresa", () => {
       ["CEP", "13010-000"],
     ];
     for (const [label, value] of fields) await page.getByLabelText(label).fill(value);
+  }
+
+  it("empresa já existente não responde pela pessoa a saída que esperava", async () => {
+    const convex = server();
+    let accept: () => void = () => undefined;
+    const answered = new Promise((resolve) => {
+      accept = () => resolve({ companyId: "c2", reused: true });
+    });
+    convex.handle(api.companies.create, () => answered);
+    await using screen = await render(<Console />, at(convex));
+    await openForm();
+    await fillValid();
+    await page.getByRole("button", { name: "Salvar empresa" }).click();
+    await page.getByRole("link", { name: "Documentos" }).click();
+    await asks();
+    accept();
+    const existing = page.getByRole("link", { name: "Ver empresa cadastrada" });
+    await expect.element(existing).toBeInTheDocument();
+    await stay();
+    expect(address(screen).pathname).toBe("/app/equipe/companies");
+    // What was typed was answered by the existing company; a field changed after that was not.
+    expect(closingAsks()).toBe(false);
+    const name = page.getByLabelText("Nome da empresa");
+    await name.fill("Outro nome");
+    expect(closingAsks()).toBe(true);
+    await name.fill("Jatobá Software Ltda");
+    await existing.click();
+    await expect.poll(() => address(screen).pathname).toBe("/app/equipe/companies/c2");
+    await expect.element(question).not.toBeInTheDocument();
+  });
+
+  it("trocar de ambiente mantém o cadastro aberto: não pergunta, e ele continua protegido", async () => {
+    const convex = server();
+    convex.handle(api.companies.create, () => ({ companyId: "c9", reused: false }));
+    await using screen = await render(<Console />, at(convex));
+    await openForm();
+    await fillValid();
+    await page.getByRole("radio", { name: "Produção" }).click();
+    await expect.element(question).not.toBeInTheDocument();
+    await expect.element(page.getByRole("button", { name: "Entendi" })).toBeVisible();
+    vi.setSystemTime(Date.now() + 500);
+    await page.getByRole("button", { name: "Entendi" }).click();
+    await expect.element(cnpj).toHaveValue("11.222.333/0001-81");
+    expect(closingAsks()).toBe(true);
     await page.getByRole("button", { name: "Salvar empresa" }).click();
     await expect.poll(() => address(screen).pathname).toBe("/app/equipe/companies/c9");
-    await expect.element(question).not.toBeInTheDocument();
-    expect(closingAsks()).toBe(false);
   });
 });

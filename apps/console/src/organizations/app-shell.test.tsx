@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState, useSyncExternalStore } from "react";
 import { getFunctionName } from "convex/server";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -285,7 +285,12 @@ describe("shell do console", () => {
 /** A page with a form the console does not keep (#1026). */
 function UnsavedForm() {
   const [text, setText] = useState("");
-  const { dialog } = useLeaveGuard({ value: text, description: "O que você preencheu se perde." });
+  const { dialog } = useLeaveGuard({
+    value: text,
+    description: "O que você preencheu se perde.",
+    // As the issuance form: the environment switch goes to the page's list.
+    stays: () => false,
+  });
   return (
     <>
       <input aria-label="Tomador" value={text} onChange={(event) => setText(event.target.value)} />
@@ -301,8 +306,9 @@ describe("formulário alterado na troca de organização e de ambiente (#1026)",
     vi.useFakeTimers({ toFake: ["Date"] });
     onOrganizationPage("/app/equipe/issuances", "issuances");
     state.environments = ["sandbox", "production"];
-    renderShell(<UnsavedForm />);
+    view = render(shell(<UnsavedForm />));
   });
+  let view: ReturnType<typeof render>;
   afterEach(() => vi.useRealTimers());
   /** Past the dialog's settling time, then the answer. */
   function answer(name: string) {
@@ -347,6 +353,36 @@ describe("formulário alterado na troca de organização e de ambiente (#1026)",
       "true",
     );
     expect(state.navigate).toHaveBeenCalledWith({ href: "/app/equipe/issuances" });
+  });
+
+  it("se o formulário some com a pergunta aberta, a troca sem resposta não acontece", () => {
+    fill();
+    chooseOther();
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    view.rerender(shell(<h1>Sem conexão</h1>));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(state.navigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ })).toBeTruthy();
+  });
+
+  it("Ctrl+K só abre a paleta depois da resposta", async () => {
+    await import("./shell-palette");
+    fill();
+    chooseOther();
+    // Inside `act`, the palette's chunk, already loaded, reaches the screen.
+    const press = () =>
+      act(async () => {
+        fireEvent.keyDown(document.activeElement!, { key: "k", ctrlKey: true });
+      });
+    await press();
+    expect(screen.queryByRole("dialog", { name: "Buscar ou ir para" })).toBeNull();
+    answer("Continuar preenchendo");
+    expect(screen.queryByRole("dialog", { name: "Buscar ou ir para" })).toBeNull();
+    await press();
+    expect(screen.getByRole("dialog", { name: "Buscar ou ir para" })).toBeTruthy();
+    // The palette is a modal layer too, and the same keys close it.
+    await press();
+    expect(screen.queryByRole("dialog", { name: "Buscar ou ir para" })).toBeNull();
   });
 
   it("intacto, troca sem perguntar", () => {

@@ -28,7 +28,7 @@ export function isTypingTarget(target: EventTarget | null) {
 }
 
 /** Com uma camada modal aberta (paleta, diálogo, confirmação), o teclado é dela. */
-function modalOpen() {
+export function modalOpen() {
   return (
     !!document.getElementById("root")?.hasAttribute("inert") ||
     !!document.querySelector('[aria-modal="true"]')

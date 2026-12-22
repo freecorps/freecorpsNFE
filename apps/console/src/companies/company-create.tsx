@@ -460,9 +460,10 @@ export function CreateCompany({
       create({ organizationId: org.id, ...input, ...(registry && { registry }) }),
     );
     setUnconfirmed(!saved.ok && !(saved.error instanceof ConvexError));
-    // The existing company answers for the CNPJ, which leaves the guarded value with it.
-    const here = saved.ok && guard.finish({ cnpj: saved.value.reused ? "" : cnpj, typed });
     if (saved.ok && saved.value.reused) {
+      // Nothing typed was saved, so an exit waiting for the answer still waits. The way on is the
+      // existing company, which takes the CNPJ out of the guarded value.
+      guard.release({ cnpj: "", typed });
       form.setBusy(false);
       setExistingCompanyId(saved.value.companyId);
       setNotice(existingText);
@@ -470,7 +471,7 @@ export function CreateCompany({
       requestAnimationFrame(() => existingRef.current?.querySelector("a")?.focus());
       return;
     }
-    if (saved.ok && !here) return form.setBusy(false);
+    if (saved.ok && !guard.finish({ cnpj, typed })) return form.setBusy(false);
     const companyId = saved.ok ? saved.value.companyId : null;
     const outcome = companyId
       ? await settle(() =>
