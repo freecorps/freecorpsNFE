@@ -360,7 +360,7 @@ function CompanySearch({
   // answer stays on screen while the next one loads, so the list does not blink at each key, but
   // only for display (`busy`): an answer kept from an earlier search of the same text is not
   // chosen until the subscription answers again.
-  const fresh = wanted && wanted === typed ? found : undefined;
+  const fresh = wanted !== "" && wanted === typed ? found : undefined;
   const [last, setLast] = useState<{ org: string; answer: NonNullable<typeof found> } | null>(null);
   if (found !== undefined && (last?.org !== org.id || last.answer !== found))
     setLast({ org: org.id, answer: found });
@@ -375,7 +375,7 @@ function CompanySearch({
   const status = !wanted
     ? listComplete
       ? null
-      : "Digite o nome ou o início do CNPJ para buscar entre todas as empresas."
+      : "Digite o nome ou o início do CNPJ para buscar."
     : !fresh
       ? "Buscando empresas…"
       : fresh.partial

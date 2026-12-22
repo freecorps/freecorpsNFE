@@ -467,8 +467,8 @@ e cortaria a resposta antes de achar as dele. O CNPJ inteiro vai também ao
 índice, conferido por `findCompany`, e alcança a empresa além da 200ª
 concessão. `more` diz que a resposta parou no limite de 20 (o campo pede para
 refinar); `partial`, que a varredura não leu todas as concessões (o campo diz
-isso em vez de "nenhuma encontrada"). Uma resposta só é escolhida junto do
-texto que a pediu. `companies.search` continua só de gestor, para o convite.
+isso em vez de "nenhuma encontrada"). Só se escolhe a resposta que a
+assinatura do texto atual deu; a anterior fica só à vista. `companies.search` continua só de gestor, para o convite.
 
 As mensagens dizem o que falta: nenhuma empresa liberada, empresa da URL sem
 acesso ou papel sem permissão, com o papel necessário. Registros criados pela
@@ -518,8 +518,9 @@ espera. Uma lista paginada volta à primeira página. O cache é só memória.
 Trocar de organização, perder ou mudar o membership, desconectar ou sair
 desmonta o cache e fecha todas as assinaturas na hora.
 
-O shell, a lista de organizações, a conta e `organizations.context` ficam fora
-dele, em `convex/react`. Mutations e actions não passam pelo cache; segredos de
+O shell, a lista de organizações, a conta, `organizations.context` e a busca
+do seletor de empresa ficam fora dele, em `convex/react`: o cache devolveria a
+resposta guardada de um texto já buscado como se fosse a atual. Mutations e actions não passam pelo cache; segredos de
 API key e de webhook chegam só na resposta da action ou mutation que os gera,
 nunca numa consulta, então o cache não guarda segredo. Um padrão que depende do
 relógio (como o período da auditoria) anda por hora, para a mesma consulta

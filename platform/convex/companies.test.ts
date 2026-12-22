@@ -1407,7 +1407,7 @@ it("o início de um CNPJ alfanumérico só com letras também busca pelo CNPJ", 
     });
   expect((await search("ab")).companies.map((company) => company.id)).toEqual([zeta]);
   // Sem concessão, o operador não a acha; com ela, acha pelas mesmas letras.
-  expect((await search("ab.12", operator.client)).companies).toEqual([]);
+  expect((await search("ab", operator.client)).companies).toEqual([]);
   await owner.client.mutation(api.companies.setGrant, {
     organizationId: scope.organizationId,
     companyId: zeta,
@@ -1416,7 +1416,7 @@ it("o início de um CNPJ alfanumérico só com letras também busca pelo CNPJ", 
     expectedMembershipVersion: 1,
     expectedGrantVersion: 0,
   });
-  expect((await search("ab.12", operator.client)).companies.map((company) => company.id)).toEqual([
+  expect((await search("ab", operator.client)).companies.map((company) => company.id)).toEqual([
     zeta,
   ]);
   // O nome continua buscado junto.
