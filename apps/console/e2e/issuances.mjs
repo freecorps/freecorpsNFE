@@ -91,10 +91,8 @@ await withLocalBrowser(root, "issuances", async () => {
   }
   // Rows of the issuance list; on the phone the same rows are shown as cards.
   const issuanceRows = () => page.getByRole("table", { name: "Emissões" }).locator("tbody tr");
-  const status = (label) =>
-    page.locator("[data-issuance-status]").filter({ hasText: label }).waitFor({
-      timeout: 60_000,
-    });
+  const status = (label, timeout = 60_000) =>
+    page.locator("[data-issuance-status]").filter({ hasText: label }).waitFor({ timeout });
 
   try {
     browser = await chromium.launch({ headless: true });
@@ -329,7 +327,9 @@ await withLocalBrowser(root, "issuances", async () => {
       await capture("9-reconciliacao");
       report.scenarios.push("reconciliation-shown-without-success");
     }
-    await status("Autorizada");
+    // The reconciliation waits the issuance backoff on purpose (`ISSUANCE_BACKOFF_BASE_MS`: 30 s
+    // doubled after the first attempt, plus up to 25 % jitter, so 60 to 75 s); 90 s covers it.
+    await status("Autorizada", 90_000);
     report.scenarios.push(
       reconciling ? "reconciliation-resolved" : "timeout-resolved-before-capture",
     );
