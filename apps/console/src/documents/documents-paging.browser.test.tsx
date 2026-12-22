@@ -74,7 +74,10 @@ function server() {
 }
 const documents = (
   <FixedProductEnvironment environment="sandbox">
-    <Documents org={org} contextKey="test" />
+    {/* The shell's frame, where "Pular para o conteúdo" leaves the focus. */}
+    <main id="main" tabIndex={-1}>
+      <Documents org={org} contextKey="test" />
+    </main>
   </FixedProductEnvironment>
 );
 const path = "/app/equipe/documents?company=company";
@@ -96,6 +99,18 @@ describe.each(Object.entries(pagers))("foco ao trocar de página, paginador %s",
       issuer: (page: number) => screen.getByText(`Fornecedor da página ${page}`),
     };
   };
+  /**
+   * Another answer for page 2. React runs the effects of the page's arrival before it draws this
+   * one, so an assertion that the focus did not move comes after they had their chance.
+   */
+  async function update(screen: Rendered) {
+    screen.convex.answer(
+      api.documents.list,
+      { ...pager.answer(2), page: [{ ...row(2), issuer: "Fornecedor atualizado" }] },
+      pager.asked(2),
+    );
+    await expect.element(screen.getByText("Fornecedor atualizado")).toBeVisible();
+  }
 
   it("vai à página atual quando a nova chega, e também com ela já em cache", async () => {
     await using screen = await render(documents, { convex: opened(), path });
@@ -119,28 +134,41 @@ describe.each(Object.entries(pagers))("foco ao trocar de página, paginador %s",
     await expect.element(list.marker(1)).toHaveFocus();
   });
 
-  it("não tira o foco de onde a pessoa o levou enquanto a página carregava", async () => {
+  it.each([
+    ["um campo", "#documents-filter-key"],
+    ["o conteúdo, por Pular para o conteúdo", "#main"],
+  ])("não tira o foco que a pessoa levou durante a carga para %s", async (_name, target) => {
     await using screen = await render(documents, { convex: opened(), path });
     const list = parts(screen);
     (list.next.element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
     await expect.element(list.pages).not.toBeInTheDocument();
-    const key = screen.getByLabelText("Identidade do documento");
-    (key.element() as HTMLElement).focus();
+    const chosen = screen.container.querySelector<HTMLElement>(target)!;
+    chosen.focus();
+    expect(document.activeElement).toBe(chosen);
     arrive(screen.convex, 2);
     await expect.element(list.issuer(2)).toBeVisible();
-    await expect.element(key).toHaveFocus();
+    await expect.element(list.marker(2)).toBeVisible();
+    await update(screen);
+    expect(document.activeElement).toBe(chosen);
   });
 
-  it("outros filtros antes de a página chegar não levam o foco ao paginador", async () => {
+  it("outros filtros descartam a troca, mesmo voltando a ela antes de a página chegar", async () => {
     await using screen = await render(documents, { convex: opened(), path });
     const list = parts(screen);
     (list.next.element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
     await expect.element(list.pages).not.toBeInTheDocument();
-    // As the browser's back would: another list, not the page that was asked for.
+    // Another list, still loading when the browser goes back to the one with the pending page.
+    screen.convex.answer(api.documents.list, undefined, { status: "authorized" });
+    const status = screen.getByLabelText("Situação fiscal");
     screen.router.history.push(`${path}&status=authorized`);
-    await expect.element(list.issuer(1)).toBeVisible();
+    await expect.element(status).toHaveValue("authorized");
+    screen.router.history.back();
+    await expect.element(status).toHaveValue("");
+    arrive(screen.convex, 2);
+    await expect.element(list.marker(2)).toBeVisible();
+    await update(screen);
     expect(document.activeElement).toBe(document.body);
   });
 
@@ -152,12 +180,7 @@ describe.each(Object.entries(pagers))("foco ao trocar de página, paginador %s",
     arrive(screen.convex, 2);
     await expect.element(list.marker(2)).toHaveFocus();
     (document.activeElement as HTMLElement).blur();
-    screen.convex.answer(
-      api.documents.list,
-      { ...pager.answer(2), page: [{ ...row(2), issuer: "Fornecedor atualizado" }] },
-      pager.asked(2),
-    );
-    await expect.element(screen.getByText("Fornecedor atualizado")).toBeVisible();
+    await update(screen);
     expect(document.activeElement).toBe(document.body);
   });
 });

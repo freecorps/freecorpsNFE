@@ -541,10 +541,21 @@ function DocumentList({
   };
   useEffect(() => {
     const turn = turned.current;
-    if (!turn || !result) return;
+    if (!turn) return;
+    // Other filters are another list: they drop the turn at once, before their answer, so coming
+    // back to this one does not bring it back.
+    const dropped = turn.filters !== filters;
+    if (!dropped && !result) return;
     turned.current = null;
-    // Other filters are another list, and a person who moved the focus meanwhile keeps it.
-    if (turn.filters !== filters || !(focusLost() || document.activeElement === turn.from)) return;
+    if (dropped) return;
+    // A person who moved the focus meanwhile keeps it. `focusLost` also counts the content's
+    // frame, which "Pular para o conteúdo" focuses on purpose.
+    const active = document.activeElement;
+    const left =
+      turn.by === "pager"
+        ? !active || active === document.body || active === turn.from
+        : focusLost();
+    if (!left) return;
     const find = (selector: string) => listed.current?.querySelector<HTMLElement>(selector);
     const number = turn.by === "pager" ? find('nav [aria-current="page"]') : null;
     (number ?? find("[data-continue-search], [data-document-row], [data-empty-clear]"))?.focus({
