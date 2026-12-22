@@ -987,7 +987,7 @@ export const issuance = object({
   documentId: id
     .optional()
     .describe(
-      "Documento fiscal da NFS-e emitida, para GET /v1/documents/{documentId}, que exige documents:read. Presente só depois de o documento ser publicado, o que acontece logo após a autorização; ausente antes disso, inclusive numa emissão authorized cujo documento ainda não foi publicado.",
+      "Documento fiscal da NFS-e emitida, para GET /v1/documents/{documentId}, que exige documents:read. Presente só depois de o documento ser publicado, o que acontece logo após a autorização; ausente enquanto não há documento publicado, mesmo numa emissão authorized. Se o cancelamento for publicado antes da nota, o documento abre com payload.kind service-invoice-event até a nota completá-lo, no mesmo ID.",
     ),
   code: nullableText,
   rejections: z.array(rejection),

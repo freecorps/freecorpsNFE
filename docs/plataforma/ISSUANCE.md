@@ -278,10 +278,16 @@ cancelamento, um pedido em andamento ou já registrado também volta como
 `documentId` leva ao documento da nota em `GET /v1/documents/{documentId}`, que
 exige `documents:read`. Como `originalId`, o campo só aparece onde se aplica: a
 partir da publicação do documento, uma continuação que roda depois da
-autorização. Uma emissão `authorized` ainda sem ele não falhou; antes da
-publicação o documento responderia `404`. As autorizadas antes da #980 ficam sem
-o campo até a [#985](https://github.com/freecorps/freecorpsNFE/issues/985). A NF-e segue a mesma condição, mas
-manda `documentId: null`. A lista filtrada por `state` lê um índice com o
+autorização. A ausência não desfaz a autorização; sem publicação o documento
+responderia `404`. As autorizadas antes da #980, e aquelas cuja publicação
+terminou sem versão, ficam sem o campo até a
+[#985](https://github.com/freecorps/freecorpsNFE/issues/985). A busca por
+`GET /v1/documents?key=` também não as acha, porque exige a mesma publicação:
+o XML e o DANFSe delas saem pelos artefatos da emissão. O ID indica a primeira
+versão consultável, que pode ser só a do cancelamento, se ele for publicado
+antes da nota: `payload.kind` é então `service-invoice-event`, e passa a
+`service-invoice` no mesmo ID quando a nota é publicada. A NF-e segue a mesma
+condição, mas manda `documentId: null`. A lista filtrada por `state` lê um índice com o
 estado, então uma página só lê emissões naquele estado. O download confere
 acesso, a emissão no escopo da chave e o artefato daquela emissão, e confere
 de novo depois de ler os bytes; outra emissão, empresa, projeto ou organização

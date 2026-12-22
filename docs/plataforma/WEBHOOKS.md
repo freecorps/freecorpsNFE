@@ -53,12 +53,12 @@ checkpoint ou reconciliar não cria outro evento. `resource.version` é a
 `version` da emissão naquele momento. Emissão aceita (`processing`) não gera
 evento; acompanhe pela consulta. O envelope continua só com identificadores.
 
-`resource.documentId` é o documento da NFS-e emitida e só vai no evento que
-nasce depois da publicação dele (#1042): os de cancelamento, em geral.
-`issuance.authorized` nunca o traz, porque a transação que o cria só enfileira
-a publicação, e o evento não espera por ela. Para chegar ao documento da nota
-autorizada, assine `document.received` ou consulte a emissão até ela trazer
-`documentId`. O corpo gravado não ganha o campo depois, nem no reenvio. O
+`resource.documentId` é o documento da NFS-e emitida e vai se ele já estava
+publicado quando o evento nasceu (#1042). `issuance.authorized` em geral nasce
+antes, porque a transação que o cria só enfileira a publicação, e o evento não
+espera por ela: o receptor não deve depender do campo ali. Para chegar ao
+documento da nota autorizada, assine `document.received` ou consulte a
+[emissão](ISSUANCE.md#api-rest). O corpo gravado não ganha o campo depois, nem no reenvio. O
 envelope continua na versão `1`: `verifyWebhook` recusa com `BODY_INVALID` um
 valor que não seja texto ou vazio, e um verificador anterior ignora o campo.
 

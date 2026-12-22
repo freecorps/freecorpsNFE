@@ -21,7 +21,7 @@ export async function emitEvent(
     resourceId: string;
     /** The first ID of a rehydrated resource (ADR 0009, §6); only when it differs from `resourceId`. */
     originalId?: string;
-    /** Only `issuance.*`: the issued document, when it was already published. */
+    /** Only `issuance.*`: the issued document, when it was already published as the event is created. */
     documentId?: string;
     resourceVersion: number;
     endpointId?: Id<"webhookEndpoints">;

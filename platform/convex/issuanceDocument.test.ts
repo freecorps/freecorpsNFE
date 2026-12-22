@@ -281,6 +281,8 @@ describe("NFS-e emitida em documents/1", () => {
     expect(await read(id)).not.toHaveProperty("documentId");
     expect((await listed())[0]).not.toHaveProperty("documentId");
     expect((await f.call(`/v1/documents/${issuance.documentId}?${company}`)).status).toBe(404);
+    const byKey = await f.call(`/v1/documents?${company}&key=${issuance.accessKey}`);
+    expect(routes.listDocuments.output.parse(await byKey.json()).data.page).toEqual([]);
     const [authorized] = await webhooks();
     expect(authorized!.type).toBe("issuance.authorized");
     expect(resourceOf(authorized!)).not.toHaveProperty("documentId");
@@ -429,9 +431,18 @@ describe("NFS-e emitida em documents/1", () => {
       completeness: "event-only",
       fiscalStatus: "cancelled",
     });
+    // The issuance already names the document, whose payload is only the event until the note (#1042).
+    const opened = async () => {
+      const read = await f.call(`/v1/issuances/${issuance._id}?companyId=${f.scope.companyId}`);
+      const id = routes.getIssuance.output.parse(await read.json()).data.documentId;
+      const detail = await f.call(`/v1/documents/${id}?companyId=${f.scope.companyId}`);
+      return { id, kind: routes.getDocument.output.parse(await detail.json()).data.payload.kind };
+    };
+    expect(await opened()).toEqual({ id: documentId, kind: "service-invoice-event" });
 
     expect((await drive(t, artifact.processingOperationId!)).state).toBe("succeeded");
     await project(t, documentId);
+    expect(await opened()).toEqual({ id: documentId, kind: "service-invoice" });
     const late = await f.call(
       `/v1/documents?companyId=${f.scope.companyId}&key=${issuance.accessKey}`,
     );

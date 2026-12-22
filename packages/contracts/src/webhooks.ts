@@ -110,9 +110,9 @@ export interface WebhookEnvelope {
      */
     originalId?: string;
     /**
-     * Only in `issuance.*`: the document of the issued NFS-e, when it was already published at the
-     * moment of the event. `issuance.authorized` precedes the publication and never has it; read the
-     * issuance, or receive `document.received`.
+     * Only in `issuance.*`: the document of the issued NFS-e, when it was already published as the
+     * event was created. `issuance.authorized` usually precedes the publication, so do not rely on
+     * it there; read the issuance, or receive `document.received`.
      */
     documentId?: string;
     version: number;

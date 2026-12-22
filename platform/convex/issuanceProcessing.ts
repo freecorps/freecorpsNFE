@@ -81,8 +81,8 @@ async function artifactOf(
  * Webhook of a persisted transition, in the same transaction. The logical key makes a replayed
  * checkpoint or reconciliation reuse the first event; only the project that requested the
  * issuance receives it, and the envelope carries ids only. The document goes only if it was
- * already published (#1042): never in `issuance.authorized`, whose checkpoint only queues the
- * publication, and `document.received` announces it.
+ * already published when the event is created (#1042). `issuance.authorized` usually precedes
+ * that: its checkpoint only queues the publication, which a `document.*` event announces.
  */
 async function issuanceWebhook(
   ctx: MutationCtx,

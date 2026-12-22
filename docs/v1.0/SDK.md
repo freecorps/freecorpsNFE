@@ -49,8 +49,9 @@ O 10.0.0 também traz `documentId` na emissão NFS-e (#1042), só depois de o
 documento ser publicado
 ([ISSUANCE.md](../plataforma/ISSUANCE.md#api-rest)). A 0.3.0 descarta o campo e
 lê a emissão. A 0.2.0 recusa com `INVALID_RESPONSE` toda emissão que o traz,
-também na lista e na resposta do cancelamento, que o servidor já aceitou; antes
-da publicação, como no `202` de uma emissão nova, ela continua lendo. No
+também na lista, na resposta do cancelamento, que o servidor já aceitou, e na de
+`createIssuance` repetido com a mesma chave; antes da publicação, como no `202`
+de uma emissão nova, ela continua lendo. No
 webhook, `resource.documentId` não muda o envelope, e as duas o ignoram.
 
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
