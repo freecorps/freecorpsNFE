@@ -38,7 +38,7 @@ describe("erros de página", () => {
     let mounts = 0;
     function Counted() {
       useState(() => ++mounts);
-      return <Page code="NOT_FOUND" />;
+      return <Page code="UNAVAILABLE" />;
     }
     const view = render(
       <ErrorBoundary resetKey="/app/equipe/documents">

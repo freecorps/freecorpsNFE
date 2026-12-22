@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { AuthLayout } from "../session/auth-layout";
 import { formatBrasiliaInstant } from "../lib/format";
+import { focusLost, pageHeading } from "../lib/screen";
+import { Button } from "../ui/button";
 import {
   Callout,
   Card,
@@ -35,6 +37,11 @@ const componentNames: Record<ComponentId, string> = {
 const STATUS_URL = "/status.json";
 // Back to the tab reads again at most once a minute; the Worker may still answer its edge copy.
 const MIN_RELOAD_MS = 60_000;
+// A retry that fails at once (no network, the edge's copy of the failure) still holds the button
+// this long, so repeated clicks do not become a burst of requests.
+export const MIN_RETRY_MS = 2_000;
+// Past the Worker's own limit (10 s): without it a request that hangs would hold the button.
+const READ_TIMEOUT_MS = 20_000;
 
 type Load =
   | { state: "loading" }
@@ -44,7 +51,10 @@ type Load =
 
 async function readStatus(): Promise<Load> {
   try {
-    const response = await fetch(STATUS_URL, { headers: { accept: "application/json" } });
+    const response = await fetch(STATUS_URL, {
+      headers: { accept: "application/json" },
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    });
     if (response.status === 404) return { state: "unconfigured" };
     if (!response.ok) return { state: "unavailable" };
     return { state: "ready", status: (await response.json()) as ServiceStatus, readAt: Date.now() };
@@ -243,6 +253,14 @@ function Incidents({ incidents, now }: { incidents: Incident[]; now: number }) {
   );
 }
 
+/** What a reading found, for the screen reader: the button that asked may have left the page. */
+function announcementOf(load: Load): string {
+  if (load.state === "ready")
+    return `Status atualizado: ${headlineOf(overviewOf(load.status, load.readAt)).title}.`;
+  if (load.state === "unconfigured") return "Esta instalação não publica status.";
+  return "Não conseguimos ler o status.";
+}
+
 /**
  * `/status`: whether the API, the panel and the login answer, the fiscal authorities (#900) and
  * the incidents (#821). Public.
@@ -250,19 +268,47 @@ function Incidents({ incidents, now }: { incidents: Incident[]; now: number }) {
 export function StatusPage() {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [now, setNow] = useState(() => Date.now());
+  const [retrying, setRetrying] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  // The reading in progress, automatic or asked: one request at a time.
+  const reading = useRef<Promise<Load> | null>(null);
+  const askedAt = useRef(0);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  // The focus is, or was until the button got disabled, on the button.
+  const holdsFocus = useRef(false);
 
+  function read() {
+    if (reading.current) return reading.current;
+    askedAt.current = Date.now();
+    const landing = readStatus().then((next) => {
+      reading.current = null;
+      if (retryButton.current && document.activeElement === retryButton.current)
+        holdsFocus.current = true;
+      setLoad(next);
+      setNow(Date.now());
+      // An automatic reading speaks only when it changes what the page says.
+      const found = announcementOf(next);
+      if (load.state !== "loading" && found !== announcementOf(load)) setAnnouncement(found);
+      return next;
+    });
+    reading.current = landing;
+    return landing;
+  }
+  /** A click during an automatic reading follows that one, without asking again. */
+  async function retry() {
+    holdsFocus.current = true;
+    setRetrying(true);
+    setAnnouncement("Lendo o status…");
+    const held = new Promise((resolve) => setTimeout(resolve, MIN_RETRY_MS));
+    const next = await read();
+    if (next.state === "unavailable") await held;
+    setRetrying(false);
+    setAnnouncement(announcementOf(next));
+  }
+  const refresh = useEffectEvent(() => {
+    if (Date.now() - askedAt.current >= MIN_RELOAD_MS) void read();
+  });
   useEffect(() => {
-    let active = true;
-    let readAt = 0;
-    const refresh = () => {
-      if (Date.now() - readAt < MIN_RELOAD_MS) return;
-      readAt = Date.now();
-      void readStatus().then((next) => {
-        if (!active) return;
-        setLoad(next);
-        setNow(Date.now());
-      });
-    };
     refresh();
     // Back to the tab: read again, at most once a minute. No timer: an open tab in the background
     // does not need it, and the visitor who keeps it in front can reload.
@@ -270,11 +316,14 @@ export function StatusPage() {
       if (document.visibilityState === "visible") refresh();
     };
     document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      active = false;
-      document.removeEventListener("visibilitychange", onVisible);
-    };
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
+  // The button leaves with the notice when the status arrives: its focus goes to the page's title.
+  useEffect(() => {
+    if (load.state !== "unavailable" && holdsFocus.current && focusLost())
+      pageHeading()?.focus({ preventScroll: true });
+    holdsFocus.current = false;
+  }, [load]);
 
   return (
     <AuthLayout>
@@ -288,10 +337,30 @@ export function StatusPage() {
             nossa infraestrutura. Uma queda abre um incidente aqui sem ninguém precisar publicá-lo.
           </p>
         </header>
+        <p className="ui-visually-hidden" role="status">
+          {announcement}
+        </p>
         {load.state === "loading" && <SkeletonBlock label="Carregando o status" />}
         {load.state === "unavailable" && (
-          <Callout tone="warning" title="Não conseguimos ler o status agora" headingLevel={2}>
-            <p>O histórico do monitor não respondeu. Tente de novo em um minuto.</p>
+          <Callout
+            tone="warning"
+            title="Não conseguimos ler o status agora"
+            headingLevel={2}
+            actions={
+              <Button
+                ref={retryButton}
+                loading={retrying}
+                loadingLabel="Lendo o status…"
+                onClick={() => void retry()}
+              >
+                Tentar novamente
+              </Button>
+            }
+          >
+            <p>
+              O histórico do monitor não respondeu. Quando ele voltar, a leitura pode levar até um
+              minuto para mostrar.
+            </p>
           </Callout>
         )}
         {load.state === "unconfigured" && (

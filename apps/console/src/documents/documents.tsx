@@ -30,6 +30,8 @@ import { environmentNames, useDeployment, type ProductEnvironment } from "../lib
 import { useProductEnvironment } from "../lib/product-environment";
 import { companyScope } from "../lib/page-queries";
 import { brasiliaDayEnd, brasiliaDayStart } from "../lib/format";
+import { errorCode } from "../lib/errors";
+import { ErrorBoundary, RecordNotice } from "../lib/route-errors";
 import { focusLost, pageHeading, personActed, useRecordTitle } from "../lib/screen";
 import { Reprocess } from "./document-reprocess";
 import { AwarenessPanel } from "./awareness";
@@ -350,17 +352,48 @@ function DocumentScope({
         </div>
       ) : null}
       {detail ? (
-        <DocumentDetail
+        <ErrorBoundary
           // Another document or version is another record: its tabs, pages and readings start over.
-          key={`${search.document}:${search.version ?? ""}`}
-          org={org}
-          scope={scope}
-          companyName={companyName}
-          search={search}
-          change={change}
-        />
+          // So is the same id in another company or environment, where it may exist.
+          key={`${scope.companyId}:${scope.environment}:${search.document}:${search.version ?? ""}`}
+          fallback={(error) => {
+            // Any other failure goes on to the page's error, which can be retried.
+            if (errorCode(error) !== "NOT_FOUND") throw error;
+            return <MissingDocument environment={scope.environment} version={!!search.version} />;
+          }}
+        >
+          <DocumentDetail
+            org={org}
+            scope={scope}
+            companyName={companyName}
+            search={search}
+            change={change}
+          />
+        </ErrorBoundary>
       ) : null}
     </>
+  );
+}
+/**
+ * In the place of a document that does not exist here or that the person no longer reads; the
+ * page's "Voltar à lista de documentos" stays above it.
+ */
+function MissingDocument({
+  environment,
+  version,
+}: {
+  environment: ProductEnvironment;
+  version: boolean;
+}) {
+  // The row or the version button that opened it left the screen: as in a document that opens.
+  useEffect(() => {
+    if (personActed() && focusLost()) pageHeading()?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <RecordNotice title="Documento indisponível">
+      {version ? "Esta versão do documento" : "Ele"} não existe nesta empresa em{" "}
+      {environmentNames[environment]}, ou seu acesso à empresa mudou.
+    </RecordNotice>
   );
 }
 const listSources = ["imported-xml", "distribution-xml", "issued-xml"] as const;
