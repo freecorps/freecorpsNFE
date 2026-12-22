@@ -8,6 +8,9 @@ import { plural } from "./format";
  * lista, porque uma página tem mais de uma, e o leitor de tela ouve com quantos itens ela ficou. A
  * região de status existe vazia desde o início, porque o leitor pode ignorar a que já nasce com
  * texto, e continua depois que o botão some, para anunciar também a última página.
+ *
+ * Onde o filtro ou o escopo muda sem remontar a tela, passe-o em `key`: uma consulta em cache volta
+ * sem passar por `LoadingFirstPage`, e o pedido e o aviso da anterior ficariam nesta.
  */
 export function More({
   list,

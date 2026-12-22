@@ -466,11 +466,11 @@ function ExportRow({
   const state = stateOf(job, clock);
   const available = state === "succeeded";
   const { title, detail } = describeExport(job, org.name);
-  // The company and the key tell apart two notes exported in the same minute. The organization's
-  // detail has only its name and that same time.
+  // The company, the key and the environment tell apart two exports of the same minute. The
+  // organization's detail has only its name and that same time.
   const what =
     job.selection.kind === "organization" ? title : `${title}, ${detail.replace(/\.$/, "")}`;
-  const about = `${what}, solicitada em ${formatDateTime(job.createdAt)}`;
+  const about = `${what}, ${environmentNames[job.environment]}, solicitada em ${formatDateTime(job.createdAt)}`;
   return (
     // The row takes the focus back when the revoked export loses its buttons.
     <li ref={row} tabIndex={-1} className="fiscal-export">

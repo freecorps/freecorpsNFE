@@ -4,12 +4,15 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { StripeConnections } from "./stripe";
+import { EventList } from "./stripe-events";
 import { SetupGuide } from "./stripe-setup";
 import type { Connection, StripeEvent } from "./stripe-shared";
 
 const state = vi.hoisted(() => ({
   queries: {} as Record<string, unknown>,
   events: [] as unknown[],
+  /** The status of the events of each situation; "" is the list without a filter. */
+  eventStatus: {} as Record<string, string>,
   mutate: vi.fn(),
 }));
 vi.mock("convex/react", () => ({
@@ -18,7 +21,11 @@ vi.mock("convex/react", () => ({
     args === "skip" ? undefined : state.queries[getFunctionName(fn)],
   useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
     state.mutate(getFunctionName(fn), args),
-  usePaginatedQuery: () => ({ results: state.events, status: "Exhausted", loadMore: vi.fn() }),
+  usePaginatedQuery: (_fn: unknown, args: { state?: string }) => ({
+    results: state.events,
+    status: state.eventStatus[args.state ?? ""] ?? "Exhausted",
+    loadMore: vi.fn(),
+  }),
 }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -42,6 +49,7 @@ afterEach(() => {
   vi.resetAllMocks();
   state.queries = {};
   state.events = [];
+  state.eventStatus = {};
 });
 
 type Props = Parameters<typeof StripeConnections>[0];
@@ -445,4 +453,16 @@ describe("eventos recebidos", () => {
     expect(screen.queryByText(/Sem validade fiscal/)).toBeNull();
     expect(screen.getByText("Autorizada")).toBeTruthy();
   });
+});
+
+it("outra situação dos eventos, já em cache, não herda o pedido da anterior (#1027)", () => {
+  state.eventStatus = { "": "CanLoadMore", failed: "CanLoadMore" };
+  const page = () => <EventList org={org} connection={connection} />;
+  const view = render(page());
+  fireEvent.click(screen.getByRole("button", { name: "Carregar mais eventos" }));
+  state.eventStatus[""] = "LoadingMore";
+  view.rerender(page());
+  fireEvent.change(screen.getByLabelText("Situação"), { target: { value: "failed" } });
+  expect(screen.getByRole("button", { name: "Carregar mais eventos" })).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("");
 });

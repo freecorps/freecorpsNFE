@@ -191,7 +191,7 @@ export function EventList({ org, connection }: { org: Organization; connection: 
         />
       )}
       <div className="gestao-footer">
-        <More list="eventos" status={status} results={results} loadMore={loadMore} />
+        <More key={state} list="eventos" status={status} results={results} loadMore={loadMore} />
       </div>
     </Card>
   );
