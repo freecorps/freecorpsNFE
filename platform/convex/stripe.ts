@@ -993,8 +993,8 @@ async function settleReversal(
   return { eventId, next: code === "CANCEL_QUEUED" ? "cancel" : null };
 }
 
-/** Charge states that still issue, or issued, the payment's NFS-e. */
 const ISSUED: readonly Doc<"stripeEvents">["state"][] = ["issued"];
+/** Charge states that still issue, or issued, the payment's NFS-e. */
 const LIVE: readonly Doc<"stripeEvents">["state"][] = [
   "issued",
   "pending_data",
