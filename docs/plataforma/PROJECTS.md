@@ -101,6 +101,13 @@ Produção retirada dela, ou de uma concessão removida, só volta com a captura
 liberada. Na chave nova, Produção fica desativada enquanto nenhuma empresa
 concedida a oferece.
 
+A aba de webhooks não decide Produção por `offeredEnvironments`, que diz só o
+que uma concessão nova pode nomear: depois de retirada a emissão, os destinos
+de Produção continuam listados e entregues, e depois de retirada a captura,
+não. Ela segue o campo `webhookProduction` de `projects.companies`, calculado
+por `environmentServed`, que também diz o motivo quando Produção não é servida
+(#1012).
+
 O servidor confere a chave de produção no site: criar uma exige a captura
 fiscal liberada em cada empresa da chave (`environmentOffered`), senão
 `ENVIRONMENT_DENIED`; a rotação só exige que a empresa ainda seja atendida em
