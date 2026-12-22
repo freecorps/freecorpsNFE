@@ -52,6 +52,12 @@ export const concludesEffect = (op: Pick<Doc<"operations">, "uncertain" | "stage
   op.stage === "checkpoint" ||
   admittedWhenArchived(op.task);
 
+/** The rule of `controlOperation`, which `observability.operation` tells the panel. */
+export const resumeRefused = (
+  op: Parameters<typeof concludesEffect>[0],
+  company: Pick<Doc<"companies">, "archivedAt">,
+) => companyArchived(company) && !concludesEffect(op);
+
 /**
  * Refuses a request to an archived company unless it repeats its own accepted one, which `reserve`
  * answers. The key's namespace is the project's, so `record` may name an operation of another

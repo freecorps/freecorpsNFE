@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import {
+  everything,
+  recordReleases,
+  snapshot,
+  states,
+  switches,
+} from "../../tests/helpers/archivedCompany";
 import { consoleProjectFor } from "../../tests/helpers/console";
 import { claim, fixture, human, moveStream, persist } from "../../tests/helpers/captures";
 import { distributionXml, nsu } from "../../tests/helpers/distribution";
@@ -14,14 +21,11 @@ import {
 } from "../../tests/helpers/platform";
 import { development, pick, siteFixture, stub } from "../../tests/helpers/siteCapture";
 import { stopCompany } from "./companyStop";
-import { captureReleaseState } from "./lib/fiscalCaptureRelease";
-import { issuanceReleaseState } from "./lib/issuanceRelease";
-import { nfseCaptureReleaseState } from "./lib/nfseCaptureRelease";
 
 /**
  * What archiving a company turns off (#1040): the three fiscal releases, by what is recorded, and
- * every capture. No command calls it yet. Synthetic companies; nothing here reaches a tax
- * authority.
+ * every capture and monitor. The command that calls it is in `companyArchive.test.ts`. Synthetic
+ * companies; nothing here reaches a tax authority.
  */
 stubBuildSha("a".repeat(40));
 beforeEach(() => {
@@ -33,134 +37,12 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const SWITCHES = [
-  "FNFE_CAPTURE_FISCAL",
-  "FNFE_CAPTURE_NFSE_FISCAL",
-  "FNFE_ISSUANCE_FISCAL",
-] as const;
-const switches = (on: boolean) => {
-  for (const name of SWITCHES) vi.stubEnv(name, on ? "enabled" : undefined);
-};
-
 const stop = (t: PlatformTest, companyId: Id<"companies">, membershipId: Id<"memberships">) =>
   t.run(async (ctx) => stopCompany(ctx, (await ctx.db.get("companies", companyId))!, membershipId));
-const NOTHING = { capture: null, nfseCapture: null, issuance: null, streams: 0 };
-
-/** The recorded NFS-e capture and issuance releases of a company, as each `enable` leaves them. */
-const recordReleases = (
-  t: PlatformTest,
-  company: { organizationId: Id<"organizations">; companyId: Id<"companies"> },
-  state: { on: boolean; blocked: boolean } = { on: true, blocked: false },
-) =>
-  t.run(async (ctx) => {
-    const common = {
-      ...company,
-      blocked: state.blocked,
-      actor: "member:synthetic",
-      reason: "Liberação sintética",
-      version: 1,
-    };
-    const eventId = await ctx.db.insert("nfseCaptureReleaseEvents", {
-      ...company,
-      version: 1,
-      kind: "console_release",
-      previous: null,
-      released: state.on,
-      blocked: state.blocked,
-      minIntervalHours: 3,
-      reason: common.reason,
-      buildSha: null,
-      deployment: "",
-      createdAt: Date.now(),
-    });
-    await ctx.db.insert("nfseCaptureReleases", {
-      ...common,
-      released: state.on,
-      releasedBefore: true,
-      minIntervalHours: 3,
-      updatedAt: Date.now(),
-      eventId,
-    });
-    await ctx.db.insert("issuanceGates", {
-      ...common,
-      production: state.on,
-      releasedBefore: true,
-      updatedAt: Date.now(),
-    });
-  });
-const states = (t: PlatformTest, companyId: Id<"companies">) =>
-  t.run(async (ctx) => {
-    const company = (await ctx.db.get("companies", companyId))!;
-    return [
-      await captureReleaseState(ctx, company),
-      await nfseCaptureReleaseState(ctx, company),
-      await issuanceReleaseState(ctx, company),
-    ];
-  });
-/** Everything the stop may write, to prove that a call wrote nothing. */
-const snapshot = (t: PlatformTest) =>
-  t.run(async (ctx) => ({
-    releases: [
-      await ctx.db.query("captureReleases").collect(),
-      await ctx.db.query("nfseCaptureReleases").collect(),
-      await ctx.db.query("issuanceGates").collect(),
-    ],
-    events: [
-      await ctx.db.query("captureReleaseEvents").collect(),
-      await ctx.db.query("nfseCaptureReleaseEvents").collect(),
-      await ctx.db.query("issuanceGateEvents").collect(),
-    ],
-    streams: await ctx.db.query("captureStreams").collect(),
-    operations: await ctx.db.query("operations").collect(),
-    audit: await ctx.db.query("operationalAudit").collect(),
-    captureAudit: await ctx.db.query("captureAudit").collect(),
-    outbox: await ctx.db.query("outboxEvents").collect(),
-    scheduled: (await ctx.db.system.query("_scheduled_functions").collect()).length,
-  }));
-
-/**
- * A company on the site with the three releases, an integration's production NF-e capture, and
- * the other three captures a company can have, each running its own queued operation.
- */
-async function everything() {
-  const f = await siteFixture();
-  switches(true);
-  const owner = await person(f.t, f.scope.organizationId, "owner");
-  const ids = { organizationId: f.scope.organizationId, companyId: f.scope.companyId };
-  await recordReleases(f.t, ids);
-  const production = (await f.command("production", "activate")).id;
-  const others = await f.t.run(async (ctx) => {
-    const stream = (await ctx.db.get("captureStreams", production))!;
-    const op = (await ctx.db.get("operations", stream.operationId!))!;
-    const { workId: _w, ...base } = pick(op);
-    const made: Id<"captureStreams">[] = [];
-    for (const [environment, service, state] of [
-      ["sandbox", "nfe-distribution", "active"],
-      ["sandbox", "cte-distribution", "attention"],
-      ["production", "cte-distribution", "active"],
-    ] as const) {
-      const id = await ctx.db.insert("captureStreams", {
-        ...pick(stream),
-        environment,
-        service,
-        state,
-        operationId: undefined,
-      });
-      const operationId = await ctx.db.insert("operations", {
-        ...base,
-        environment,
-        request: JSON.stringify({ streamId: id, version: stream.version }),
-      });
-      await ctx.db.patch("captureStreams", id, { operationId });
-      made.push(id);
-    }
-    return made;
-  });
-  return { f, owner, ids, production, others };
-}
+const NOTHING = { capture: null, nfseCapture: null, issuance: null, streams: 0, monitors: 0 };
 
 describe("retirada das liberações ao arquivar (#1040)", () => {
-  it("retira as três e pausa as quatro capturas, com a pessoa e o motivo; repetir não grava nada", async () => {
+  it("retira as três, pausa as quatro capturas e o monitor, com a pessoa e o motivo; repetir não grava nada", async () => {
     const { f, owner, ids, production, others } = await everything();
     expect(await states(f.t, ids.companyId)).toEqual(["released", "released", "released"]);
     expect(await stop(f.t, ids.companyId, owner.membershipId)).toEqual({
@@ -169,6 +51,7 @@ describe("retirada das liberações ao arquivar (#1040)", () => {
       issuance: 2,
       // The production NF-e capture stopped with its release.
       streams: 3,
+      monitors: 1,
     });
     expect(await states(f.t, ids.companyId)).toEqual(["withdrawn", "withdrawn", "withdrawn"]);
     const after = await snapshot(f.t);
@@ -204,6 +87,11 @@ describe("retirada das liberações ao arquivar (#1040)", () => {
         actor: `member:${owner.membershipId}`,
         code: "COMPANY_ARCHIVED",
       });
+    // At once, not at the next evaluation: the company may come back before it.
+    expect(after.monitors).toMatchObject([
+      { enabled: false, generation: 2, stopped: { code: "COMPANY_ARCHIVED" } },
+    ]);
+    expect(after.monitorRuns).toEqual([]);
 
     expect(await stop(f.t, ids.companyId, owner.membershipId)).toEqual(NOTHING);
     expect(await snapshot(f.t)).toEqual(after);
@@ -241,7 +129,14 @@ describe("retirada das liberações ao arquivar (#1040)", () => {
       const before = await snapshot(f.t);
       const result = await stop(f.t, ids.companyId, owner.membershipId);
       const after = await snapshot(f.t);
-      if (on) expect(result).toEqual({ capture: 2, nfseCapture: 2, issuance: 2, streams: 0 });
+      if (on)
+        expect(result).toEqual({
+          capture: 2,
+          nfseCapture: 2,
+          issuance: 2,
+          streams: 0,
+          monitors: 0,
+        });
       else {
         expect(result).toEqual(NOTHING);
         expect(after).toEqual(before);
@@ -314,7 +209,7 @@ describe("a captura parada não volta sozinha (#1040)", () => {
   type Fixture = Awaited<ReturnType<typeof fixture>>;
   const operation = (f: Fixture, id: Id<"operations">) =>
     f.t.run(async (ctx) => (await ctx.db.get("operations", id))!);
-  /** Stops the company and records it as archived, as the command will. */
+  /** Stops the company and records it as archived, as the command does. */
   async function archive(f: Fixture, membershipId: Id<"memberships">) {
     await stop(f.t, f.scope.companyId, membershipId);
     await archiveCompany(f.t, f.scope.companyId);

@@ -34,7 +34,7 @@ import {
 } from "../../tests/helpers/manifestation";
 import { distributionXml } from "../../tests/helpers/distribution";
 import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
-import { archiveCompany, person, stubBuildSha } from "../../tests/helpers/platform";
+import { archiveCompany, companyCommand, person, stubBuildSha } from "../../tests/helpers/platform";
 import { development, stub } from "../../tests/helpers/siteCapture";
 
 /**
@@ -701,6 +701,22 @@ describe("XML completo depois da ciência", () => {
     await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { archivedAt: undefined }));
     expect(await code(owner.mutation(api.manifestations.fetchXml, f.note))).toBe("OK");
     expect(await recoveries()).toHaveLength(1);
+  });
+
+  it("arquivada pelo comando durante o envio: a ciência fica, e o XML espera reativar e liberar (#1040)", async () => {
+    const f = await awarenessFixture();
+    authority(meanwhile(() => companyCommand(f.t, f.scope.companyId, "archive"), processed("135")));
+    await runToEnd(f, await ask(f));
+    expect(await outcome(f)).toMatchObject({ state: "registered", protocol: PROTOCOL });
+    expect(await search(f)).toBeNull();
+    const owner = await manager(f);
+    const fetchXml = () => code(owner.mutation(api.manifestations.fetchXml, f.note));
+    expect(await fetchXml()).not.toBe("OK");
+    await companyCommand(f.t, f.scope.companyId, "reactivate");
+    expect(await fetchXml()).not.toBe("OK");
+    expect(await search(f)).toBeNull();
+    await f.setRelease(true);
+    expect(await fetchXml()).toBe("OK");
   });
 
   it("dar ciência na empresa arquivada recusa sem gravar pedido (#1040)", async () => {

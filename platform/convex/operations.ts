@@ -51,7 +51,7 @@ import { isSiteCaptureQuery, siteCapturePin } from "./lib/siteCapture";
 import { isCaptureProcessing } from "./lib/captureValues";
 import { isCapturedReprocess } from "./lib/importValues";
 import { isManifestTask } from "./lib/manifestationValues";
-import { admittedWhenArchived, concludesEffect, refuseArchived } from "./lib/companyArchive";
+import { admittedWhenArchived, refuseArchived, resumeRefused } from "./lib/companyArchive";
 import { manifestManager, reservesCheck } from "./lib/manifestation";
 // Usage keys use the operation's first ID (ADR 0009, §5, item 5): the same after a rehydration.
 import { firstId } from "./lib/coldArchiveOrigin";
@@ -682,7 +682,7 @@ export async function controlOperation(
   }
   if (op.state !== "paused") deny("OPERATION_CONFLICT");
   if (!(await executionAllowed(ctx, op))) deny("ACCESS_REVOKED");
-  if (!concludesEffect(op)) refuseArchived((await ctx.db.get("companies", op.companyId))!);
+  if (resumeRefused(op, (await ctx.db.get("companies", op.companyId))!)) deny("COMPANY_ARCHIVED");
   if ((op.recoveryAttempts ?? 0) >= 12) deny("RECOVERY_BUDGET_EXHAUSTED");
   if (op.uncertain && !op.task.reconciler) deny("RECONCILIATION_REQUIRED");
   // A manual retry neither resets the budget nor bypasses a persisted fiscal window.

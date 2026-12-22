@@ -1619,7 +1619,11 @@ it("primeiros passos, empresa única e concessão a projeto ignoram a arquivada 
   expect((await granted())[0]).not.toHaveProperty("archived");
   expect(await steps()).toMatchObject({ company: { id: companyId } });
 
-  await t.run((ctx) => ctx.db.patch("companies", companyId, { archivedAt: 5 }));
+  await owner.client.mutation(api.companyArchive.archive, {
+    organizationId,
+    companyId,
+    expectedVersion: 1,
+  });
   for (const { client } of [owner, viewer]) expect(await sole(client)).toBeNull();
   expect(await candidates()).toEqual([]);
   // The grant that exists stays in the project, marked, to be read and revoked.

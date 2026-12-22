@@ -26,7 +26,7 @@ import {
   type StripeConnectionConfig,
 } from "./lib/stripeValues";
 import {
-  archiveCompany,
+  companyCommand,
   platformTest,
   type PlatformTest,
   person,
@@ -2640,8 +2640,19 @@ describe("conexão Stripe", () => {
   });
 
   describe("empresa arquivada (#1040)", () => {
-    const reactivate = (f: Fixture) =>
-      f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { archivedAt: undefined }));
+    const archive = (f: Fixture) => companyCommand(f.t, f.scope.companyId, "archive");
+    const reactivate = (f: Fixture) => companyCommand(f.t, f.scope.companyId, "reactivate");
+    /** Turns a connection on again, as a person saves it in the panel. */
+    const turnOn = async (f: Fixture, id: Id<"stripeConnections">, client = f.owner) => {
+      const connection = (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!;
+      await client.mutation(api.stripe.updateConnection, {
+        connectionId: id,
+        expectedVersion: connection.version,
+        name: connection.name,
+        config: connection.config,
+        active: true,
+      });
+    };
     const taker = {
       kind: "foreign" as const,
       nifAbsence: 2 as const,
@@ -2666,7 +2677,7 @@ describe("conexão Stripe", () => {
       const [issued] = await issuances(f);
       await drive(f.t, issued!.operationId);
       expect(await issuances(f)).toMatchObject([{ state: "authorized" }]);
-      await archiveCompany(f.t, f.scope.companyId);
+      await archive(f);
 
       const row = async (stripeEventId: string) =>
         (await events(f)).find((e) => e.stripeEventId === stripeEventId)!;
@@ -2728,6 +2739,36 @@ describe("conexão Stripe", () => {
       );
     });
 
+    it("reativada, a conexão volta desligada: nada sai até alguém ligá-la e tentar de novo", async () => {
+      const f = await fixture();
+      const id = await connect(f);
+      // Accepted before the archiving: it ends.
+      await deliver(f, id, invoicePaid());
+      await archive(f);
+      const [accepted] = await issuances(f);
+      await drive(f.t, accepted!.operationId);
+      expect(await issuances(f)).toMatchObject([{ state: "authorized" }]);
+      const paid = (n: number) =>
+        deliver(f, id, invoicePaid({ id: `in_${n}`, payment_intent: `pi_${n}` }, `evt_${n}`));
+      const event = async (n: number) =>
+        (await events(f)).find((e) => e.stripeEventId === `evt_${n}`)!;
+      await paid(8);
+      expect(await event(8)).toMatchObject({ state: "failed", code: "COMPANY_ARCHIVED" });
+      await reactivate(f);
+      expect(await f.t.run((ctx) => ctx.db.get("stripeConnections", id))).toMatchObject({
+        active: false,
+      });
+      await paid(9);
+      expect(await event(9)).toMatchObject({ state: "ignored", code: "CONNECTION_DISABLED" });
+      expect(await issuances(f)).toHaveLength(1);
+      const owner = await person(f.t, f.scope.organizationId, "owner");
+      await turnOn(f, id, owner);
+      await owner.mutation(api.stripe.retryEvent, { eventId: (await event(8))._id });
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect(await event(8)).toMatchObject({ state: "issued" });
+      expect(await issuances(f)).toHaveLength(2);
+    });
+
     it("o primeiro segredo começaria a receber pagamentos e é recusado; trocar um existente vale", async () => {
       const f = await fixture();
       const { id } = await f.owner.mutation(api.stripe.createConnection, {
@@ -2737,11 +2778,11 @@ describe("conexão Stripe", () => {
       });
       const save = (secret: string) =>
         code(f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret }));
-      await archiveCompany(f.t, f.scope.companyId);
+      await archive(f);
       expect(await save(SECRET)).toBe("COMPANY_ARCHIVED");
       await reactivate(f);
       expect(await save(SECRET)).toBe("OK");
-      await archiveCompany(f.t, f.scope.companyId);
+      await archive(f);
       expect(await save(`${SECRET}2`)).toBe("OK");
     });
 
@@ -2785,7 +2826,7 @@ describe("conexão Stripe", () => {
       };
       const active = await answers();
       expect(active).not.toContain("OK");
-      await archiveCompany(f.t, f.scope.companyId);
+      await archive(f);
       expect(await answers()).toEqual(active);
       const before = await events(f);
       for (const client of [owner, admin, operator]) {

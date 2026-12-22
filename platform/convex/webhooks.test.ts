@@ -14,7 +14,7 @@ import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
 import type { Id } from "./_generated/dataModel";
 import { modules } from "../../tests/helpers/convex-modules";
-import { archiveCompany, person, platformTest } from "../../tests/helpers/platform";
+import { archiveCompany, companyCommand, person, platformTest } from "../../tests/helpers/platform";
 const post = vi.hoisted(() => vi.fn());
 vi.mock("./lib/webhookNetwork", () => ({
   postWebhook: post,
@@ -277,6 +277,20 @@ it("persists encrypted secrets once, deduplicates the synthetic event and signs 
     attempts: 1,
     httpStatus: 204,
   });
+});
+it("a entrega aceita antes de arquivar a empresa sai uma vez, e reativar não a repete (#1040)", async () => {
+  const f = await fixture(),
+    e = await f.create(),
+    d = await f.event(e.endpoint.id);
+  // The commands refuse the demonstration, which the proof seed is.
+  await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { kind: "declared" }));
+  await companyCommand(f.t, f.scope.companyId, "archive");
+  await f.run(d._id);
+  expect(await f.inspect(d._id)).toMatchObject({ state: "delivered", attempts: 1 });
+  await companyCommand(f.t, f.scope.companyId, "reactivate");
+  await f.run(d._id);
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(await f.t.run((ctx) => ctx.db.query("webhookDeliveries").collect())).toHaveLength(1);
 });
 it.each([400, 302])("does not automatically repeat HTTP %s", async (status) => {
   const f = await fixture(),

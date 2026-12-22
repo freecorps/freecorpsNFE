@@ -3,7 +3,7 @@ import { v, type Infer } from "convex/values";
 import { query, mutation, internalMutation, type QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { companyArchived, refuseArchived } from "./lib/companyArchive";
+import { companyArchived, refuseArchived, resumeRefused } from "./lib/companyArchive";
 import {
   deny,
   findMembership,
@@ -37,6 +37,7 @@ import {
   cancelPending,
   monitorRun,
   scheduleEvaluation,
+  stopMonitor,
   stopMonitorChain,
 } from "./lib/monitorChain";
 
@@ -47,14 +48,18 @@ async function manager(ctx: QueryCtx, organizationId: Id<"organizations">) {
 }
 export const operation = query({
   args: { organizationId: v.id("organizations"), operationId: v.id("operations") },
-  returns: operationSummary.omit("result"),
+  returns: operationSummary.omit("result").extend({
+    /** Resuming it would be refused: the company is archived and this would be new work (#1040). */
+    resumeRefused: v.boolean(),
+  }),
   handler: async (ctx, a) => {
     const access = await manager(ctx, a.organizationId);
     const op = await ctx.db.get("operations", a.operationId);
     if (!op || op.organizationId !== a.organizationId) return deny("NOT_FOUND");
     await humanAccess(ctx, op, false, access);
     const { result: _result, ...safe } = summary(op);
-    return safe;
+    const company = (await ctx.db.get("companies", op.companyId))!;
+    return { ...safe, resumeRefused: resumeRefused(op, company) };
   },
 });
 export const audit = query({
@@ -595,20 +600,7 @@ export const evaluateMonitor = internalMutation({
             (await captureReleaseState(ctx, company)) !== "released"
           ? "CAPTURE_RELEASE_WITHDRAWN"
           : "ACCESS_REVOKED";
-      await stopMonitorChain(ctx, monitor);
-      await ctx.db.patch("operationalMonitors", monitor._id, {
-        enabled: false,
-        generation: monitor.generation + 1,
-        scheduledId: undefined,
-        stopped: { code, at: Date.now() },
-      });
-      await recordAudit(ctx, {
-        organizationId: monitor.organizationId,
-        actor: "system",
-        action: "monitor.access_revoked",
-        target: monitor._id,
-        code,
-      });
+      await stopMonitor(ctx, monitor, code, "system");
       return "stopped";
     }
     const now = a.now,
