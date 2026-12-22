@@ -285,25 +285,22 @@ it("a term in force holds the annual card until it ends", () => {
   expect(screen.getByText(/só pode ser assinado depois que ele terminar/)).toBeTruthy();
 });
 
-it("a fatura recusada de uma organização inadimplente não promete a volta do plano nem a guarda dos documentos (#1041)", () => {
-  state.data = {
-    ...subscribed({
-      openInvoice: { id: "in_1", amountDueCents: 14_900, url: "https://invoice.stripe.com/i/1" },
-    }),
-    plan: null,
-  };
-  const view = show();
-  expect(view.container.textContent).toContain("Os documentos continuam guardados");
-  view.rerender(
-    <PlanBilling
-      org={{ ...owner, delinquency: { canAct: true, dueAt: NOV_10, closeAt: NOV_10, covered: [] } }}
-      contextKey="test"
-    />,
-  );
-  expect(view.container.textContent).toContain("não reativa o plano");
-  expect(view.container.textContent).not.toContain("volta quando o pagamento for aprovado");
-  expect(view.container.textContent).not.toContain("Os documentos continuam guardados");
-  expect(screen.getByRole("link", { name: "Pagar fatura no Stripe" }).getAttribute("href")).toBe(
-    "https://invoice.stripe.com/i/1",
-  );
+it("a fatura recusada não promete que pagar reativa o plano, mesmo com a assinatura cancelada (#1041)", () => {
+  const openInvoice = { id: "in_1", amountDueCents: 14_900, url: "https://invoice.stripe.com/i/1" };
+  const active = subscribed({ openInvoice });
+  const canceled = subscribed({
+    openInvoice,
+    subscription: { ...active.account!.subscription!, status: "canceled" },
+  });
+  for (const data of [active, { ...canceled, plan: null }]) {
+    state.data = data;
+    const { container } = show();
+    expect(container.textContent).toContain("o plano vence no fim do mês pago");
+    expect(container.textContent).toContain("fica em análise e não reativa o plano");
+    expect(container.textContent).not.toContain("volta quando o pagamento for aprovado");
+    expect(screen.getByRole("link", { name: "Pagar fatura no Stripe" }).getAttribute("href")).toBe(
+      openInvoice.url,
+    );
+    cleanup();
+  }
 });

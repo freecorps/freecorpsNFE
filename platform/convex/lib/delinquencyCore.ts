@@ -1,14 +1,20 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { termsEnd } from "./planTerms";
+import { activeTerm, termsEnd } from "./planTerms";
 import { planFor } from "./usageCore";
 import { planEnded, planInForce } from "./usageValues";
 
+/** Whether a plan in force or a paid term covers `now`, which ends a delinquency. */
+export async function recovered(ctx: QueryCtx, organizationId: Id<"organizations">, now: number) {
+  const plan = await planFor(ctx, organizationId);
+  return (plan && planInForce(plan, now)) || !!(await activeTerm(ctx, organizationId, now));
+}
+
 /**
- * When the organization is covered, among the plans and paid terms not yet ended at `since`: the
- * term of its plan, and up to the end of its last annual term, which counts from the payment, even
- * before it starts.
+ * The instants at which `recovered` holds, for the console, among the plans and paid terms not yet
+ * ended at `since`: the term of the plan, and up to the end of the last annual term, which counts
+ * from the payment, even before it starts.
  */
 async function coverage(ctx: QueryCtx, organizationId: Id<"organizations">, since: number) {
   const plan = await planFor(ctx, organizationId);
@@ -18,10 +24,6 @@ async function coverage(ctx: QueryCtx, organizationId: Id<"organizations">, sinc
     ...(term === null ? [] : [{ startsAt: 0, endsAt: term }]),
   ];
 }
-
-/** Whether a plan in force or a paid term covers `now`, which ends a delinquency. */
-export const recovered = async (ctx: QueryCtx, organizationId: Id<"organizations">, now: number) =>
-  (await coverage(ctx, organizationId, now)).some((term) => planInForce(term, now));
 
 /**
  * The open delinquency as the console tells it (#1041). Owners and admins, who read billing and
