@@ -101,6 +101,17 @@ Encerrar a organização, revogar a concessão ou desativar o destino continuam
 cortando. O corte geral por variável não emite o evento: nenhuma transação
 retira a liberação.
 
+Como esse evento ainda sai, o destino continua podendo ser desligado (nome, URL
+e eventos iguais) e excluído depois da retirada, no console e na REST, e a
+criação repetida com a mesma `Idempotency-Key` ainda responde o destino e o
+segredo dele, que o receptor usa para conferir a assinatura (#1040; prova:
+`platform/convex/withdrawnReleaseOff.test.ts` › "o console desliga e exclui, sem
+renovar épocas nem agendar trabalho"). Só o ambiente é conferido com menos
+(`SWITCH_OFF`): papel, projeto, concessão e escopos são os de sempre. Listar,
+ler, criar, ligar, editar, trocar o segredo, testar e reenviar continuam
+`NOT_FOUND` até uma nova liberação. O Painel não lista os destinos nesse estado
+([PROJECTS.md](PROJECTS.md)), então ali a ação ainda não aparece.
+
 `connection.history_limited` (contrato 8.0.0, #442) sai quando o Proprietário
 aceita no console a perda de um trecho que a Receita não tem mais, numa
 captura ativada por uma integração
@@ -229,6 +240,8 @@ outra organização já recebia `NOT_FOUND`.
 Após redução das concessões, a edição remove da seleção os eventos que não
 podem mais ser assinados. Desativar exige gestão do webhook, sem exigir a
 permissão de receber os eventos antigos quando a seleção permanece igual.
+Desativar sem mudar mais nada não atualiza as épocas gravadas; quem as atualiza é
+a edição que religa.
 Qualquer mudança da seleção, mesmo inativa, e toda reativação conferem as
 permissões dos eventos solicitados.
 

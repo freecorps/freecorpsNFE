@@ -309,8 +309,9 @@ em sequência, e o stream segue. A perda fica em `captureAudit` como
 `history_limited`, com o intervalo, a pessoa, a versão confirmada, o motivo e
 a hora; o console a mostra depois. O log operacional registra
 `capture.history_limited` com a pessoa, sem o motivo: ele nunca guarda texto
-livre. Repetir a mesma confirmação devolve o stream como está, sem segundo
-efeito, mesmo com outro motivo; vale o da primeira.
+livre. Repetir a última confirmação aceita devolve o stream como está, sem
+segundo efeito, mesmo com outro motivo; vale o da primeira. A repetição responde
+também depois de retirada a liberação (#1040); uma perda nova, não.
 
 A API e o SDK não expõem a ação nem as lacunas: aceitar perda fiscal é
 decisão de uma pessoa com papel, auditável a ela, e uma chave de API não tem
@@ -538,11 +539,11 @@ nas da Freecorps. Retenção em
 
 **Efeito** (`lib/environmentAccess.ts` e `lib/fiscalCaptureRelease.ts`):
 
-| Estado da empresa                                | `production` no site                                                                                                                 |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Nunca liberada (mesmo se bloqueada)              | Não existe                                                                                                                           |
-| Liberada                                         | Captura, documentos, exportações, webhooks e monitores                                                                               |
-| Desligada, retirada ou sem a chave do deployment | Só leitura: empresa, documentos, exportação e consulta da captura; o que já foi recebido ainda vira documento; nada novo é capturado |
+| Estado da empresa                                | `production` no site                                                                                                                                                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Nunca liberada (mesmo se bloqueada)              | Não existe                                                                                                                                                                                                         |
+| Liberada                                         | Captura, documentos, exportações, webhooks e monitores                                                                                                                                                             |
+| Desligada, retirada ou sem a chave do deployment | Só leitura: empresa, documentos, exportação e consulta da captura; o que já foi recebido ainda vira documento; nada novo é capturado. Webhook e monitor que já existem só podem ser desligados e excluídos (#1040) |
 
 Importação, emissão, cadastro, referências, certificados e alteração da
 empresa nunca rodam em `production` no site. Empresa de demonstração nunca é

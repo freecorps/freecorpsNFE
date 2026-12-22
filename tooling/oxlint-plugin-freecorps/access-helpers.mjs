@@ -104,7 +104,7 @@ export const utilities = {
     "isConsoleProject",
   ],
   "lib/stripeAccess": [],
-  "lib/webhookAccess": ["validateEndpoint"],
+  "lib/webhookAccess": ["validateEndpoint", "endpointUrl"],
 };
 
 /** Funções fora dos `*Access.ts` que conferem o acesso antes de ler. */

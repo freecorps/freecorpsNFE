@@ -690,6 +690,26 @@ export const control = mutation({
       service,
     ),
 });
+/** The stream's last accepted loss is exactly this confirmation: the request is its retry. */
+async function acceptedAlready(
+  ctx: QueryCtx,
+  stream: Doc<"captureStreams">,
+  given: { from: string; to: string; confirmedVersion: number },
+) {
+  if (stream.version === given.confirmedVersion) return false;
+  const last = await ctx.db
+    .query("captureAudit")
+    .withIndex("by_streamId_and_action_and_createdAt", (q) =>
+      q.eq("streamId", stream._id).eq("action", HISTORY_LIMITED),
+    )
+    .order("desc")
+    .first();
+  return (
+    last?.lost?.from === given.from &&
+    last.lost.to === given.to &&
+    last.lost.confirmedVersion === given.confirmedVersion
+  );
+}
 /**
  * "Aceitar a perda e continuar" (#419): the owner of the organization, with access to
  * the company, accepts that the bottom of a gap the source no longer has is lost (NT 2014.002
@@ -700,7 +720,8 @@ export const control = mutation({
  * are admitted in order, and the stream goes on: `consNSU` while something above is still
  * missing, `distNSU` from the source cursor afterwards. The loss stays in the stream's audit as
  * `history_limited`, with the range, the person, the time and the reason. Retrying the same
- * confirmation answers the stream as it is, without a second effect. Console only: a decision
+ * confirmation answers the stream as it is, without a second effect, also after the release is
+ * withdrawn (#1040): that answer is a reading, which the withdrawn release keeps. Console only: a decision
  * with a fiscal loss belongs to the organization's owner, with a written reason, never to an
  * administrator or an API key (owner's decision of 26/10/2026, ADR 0008).
  *
@@ -725,27 +746,19 @@ export const acceptGap = mutation({
     requireOwner(membership);
     const reason = gapReason(given);
     const actor = `member:${membership._id}`;
-    await captureAccess(ctx, args, true);
+    await captureAccess(ctx, args, false);
     const stream = await scopedStream(ctx, args, service);
+    if (
+      stream &&
+      captureServiceOpen(stream) &&
+      (await acceptedAlready(ctx, stream, { from, to, confirmedVersion: expectedVersion }))
+    )
+      return captureView(ctx, stream);
+    await captureAccess(ctx, args, true);
     if (!stream) return deny("NOT_FOUND");
     // Accepting a loss restarts the stream: never a CT-e one outside the Sandbox (#542).
     if (!captureServiceOpen(stream)) return deny("ENVIRONMENT_DENIED");
-    if (stream.version !== expectedVersion) {
-      const last = await ctx.db
-        .query("captureAudit")
-        .withIndex("by_streamId_and_action_and_createdAt", (q) =>
-          q.eq("streamId", stream._id).eq("action", HISTORY_LIMITED),
-        )
-        .order("desc")
-        .first();
-      if (
-        last?.lost?.from === from &&
-        last.lost.to === to &&
-        last.lost.confirmedVersion === expectedVersion
-      )
-        return captureView(ctx, stream);
-      return deny("OPERATION_CONFLICT");
-    }
+    if (stream.version !== expectedVersion) return deny("OPERATION_CONFLICT");
     // Accepting starts a new query, and an integration's one does not go through `reserve` (#1040).
     refuseArchived((await ctx.db.get("companies", args.companyId))!);
     const lost = await lostRange(ctx, stream);

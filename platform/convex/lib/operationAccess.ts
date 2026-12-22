@@ -61,14 +61,27 @@ export function environmentPurpose(op: TaskScope): EnvironmentPurpose {
     : requiredScope(op.task);
 }
 /**
+ * What the environment is checked for when a call only switches off something that already exists
+ * or repeats a request already accepted (#1040). A withdrawn capture release takes
+ * `webhooks:manage` and `observability` away from Produção, but still serves this reading. Only
+ * the environment is asked for less: the grant, the key and the project are checked for the
+ * task's own scope, and a company never released is still not served.
+ */
+export const SWITCH_OFF = "companies:read" satisfies EnvironmentPurpose;
+/**
  * What any actor needs before its own rule: a company of the organization, an environment the
  * deployment serves for that company and task (`environmentServed`; demonstration only in
  * sandbox), a known task and an open organization.
  */
-async function companyScopeAccess(ctx: QueryCtx, op: CompanyScope) {
+async function companyScopeAccess(ctx: QueryCtx, op: CompanyScope, purpose: EnvironmentPurpose) {
   requirePlatformEnvironment();
   await assertOrganizationHot(ctx, op.organizationId);
-  const company = await companyServed(ctx, await ctx.db.get("companies", op.companyId), op);
+  const company = await companyServed(
+    ctx,
+    await ctx.db.get("companies", op.companyId),
+    op,
+    purpose,
+  );
   // Closing an organization stops every operation at once, before its projects are disabled.
   if (await closureOf(ctx, op.organizationId)) deny("NOT_FOUND");
   return company;
@@ -78,12 +91,13 @@ async function companyServed(
   ctx: QueryCtx,
   company: Doc<"companies"> | null,
   op: CompanyScope,
+  purpose: EnvironmentPurpose = environmentPurpose(op),
 ): Promise<Doc<"companies">> {
   if (
     !company ||
     company._id !== op.companyId ||
     company.organizationId !== op.organizationId ||
-    !(await environmentServed(ctx, company, op.environment, environmentPurpose(op)))
+    !(await environmentServed(ctx, company, op.environment, purpose))
   )
     return deny("NOT_FOUND");
   return company;
@@ -96,8 +110,9 @@ async function companyServed(
 export async function projectAccess(
   ctx: QueryCtx,
   op: Scope,
+  purpose: EnvironmentPurpose = environmentPurpose(op),
 ): Promise<{ project: Doc<"projects">; grant: Pick<Doc<"projectCompanies">, "accessEpoch"> }> {
-  await companyScopeAccess(ctx, op);
+  await companyScopeAccess(ctx, op, purpose);
   const project = await ctx.db.get("projects", op.projectId);
   if (!project || project.organizationId !== op.organizationId || project.state !== "active")
     return deny("NOT_FOUND");
@@ -188,15 +203,29 @@ export async function keyInForce(
   if (options.archived !== "allowed") await assertOrganizationHot(ctx, key.organizationId);
   return key;
 }
-export async function keyAccess(ctx: QueryCtx, keyHash: string, op: Scope) {
+export async function keyAccess(
+  ctx: QueryCtx,
+  keyHash: string,
+  op: Scope,
+  purpose: EnvironmentPurpose = environmentPurpose(op),
+) {
   const key = await authenticateKey(ctx, keyHash);
   if (key.organizationId !== op.organizationId || key.projectId !== op.projectId) deny("NOT_FOUND");
-  const { project, grant } = await projectAccess(ctx, op);
+  const { project, grant } = await projectAccess(ctx, op, purpose);
   if (key.projectEpoch !== project.accessEpoch) deny("INVALID_API_KEY");
   const index = key.companyIds.indexOf(op.companyId);
   if (index < 0 || key.grantEpochs[index] !== grant.accessEpoch) deny("NOT_FOUND");
-  if (key.environment !== op.environment) deny("ENVIRONMENT_DENIED");
-  if (!key.scopes.includes(requiredScope(op.task))) deny("SCOPE_DENIED");
+  const denial =
+    key.environment !== op.environment
+      ? "ENVIRONMENT_DENIED"
+      : key.scopes.includes(requiredScope(op.task))
+        ? null
+        : "SCOPE_DENIED";
+  if (denial) {
+    // A refused key hears what the task itself answers, the unserved environment included.
+    await projectAccess(ctx, op);
+    deny(denial);
+  }
   return key;
 }
 /**

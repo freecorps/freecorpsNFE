@@ -17,6 +17,7 @@ import {
 } from "./lib/webhookValues";
 import {
   endpointAccess,
+  endpointUrl,
   keptEndpointAccess,
   keptWebhookAccess,
   webhookAccess,
@@ -24,7 +25,12 @@ import {
   validateEndpoint,
   type WebhookScope,
 } from "./lib/webhookAccess";
-import { integrationState, integrationStateOf, projectAccess } from "./lib/operationAccess";
+import {
+  SWITCH_OFF,
+  integrationState,
+  integrationStateOf,
+  projectAccess,
+} from "./lib/operationAccess";
 import { integrationAudit } from "./lib/projectAccess";
 import { deny, limitOrganizationAction, boundedPagination } from "./lib/organizationAccess";
 import { decryptSecret, encryptSecret, newWebhookSecret } from "./lib/webhookSecrets";
@@ -76,7 +82,9 @@ async function activeEndpoints(ctx: QueryCtx, scope: WebhookScope) {
  * project: the same key and request answer the destination already created, with the secret of
  * that creation, as long as it was neither rotated nor deleted (`ENDPOINT_CHANGED` then: the
  * secret of a later rotation never comes out of a repeated creation); the same key with another
- * request answers `IDEMPOTENCY_CONFLICT`. A repetition revalidates the current access first.
+ * request answers `IDEMPOTENCY_CONFLICT`. A repetition revalidates the current access first; only
+ * the identical one is still answered after the capture release was withdrawn (`SWITCH_OFF`): the
+ * receiver needs that secret to verify the `connection.release_withdrawn` it still gets.
  */
 export async function createEndpoint(
   ctx: MutationCtx,
@@ -85,38 +93,42 @@ export async function createEndpoint(
   keyHash?: string,
   idempotencyKey = "",
 ) {
-  const actor = await webhookAccess(ctx, scope, keyHash);
+  // Everything but the unserved environment is checked here; what is not an identical repetition
+  // is checked for `webhooks:manage` below, before anything of `prior` is answered.
+  const actor = await webhookAccess(ctx, scope, keyHash, idempotencyKey ? SWITCH_OFF : undefined);
+  // The request's identity: the events are a set, and name and URL are compared normalized.
+  const requestHash = idempotencyKey
+    ? await hashApiKey(
+        JSON.stringify([
+          scope.companyId,
+          scope.environment,
+          input.name.trim(),
+          endpointUrl(input.url),
+          [...input.events].sort(),
+        ]),
+      )
+    : undefined;
+  const prior = idempotencyKey
+    ? await ctx.db
+        .query("webhookEndpoints")
+        .withIndex("by_projectId_and_idempotencyKey", (q) =>
+          q.eq("projectId", scope.projectId).eq("idempotencyKey", idempotencyKey),
+        )
+        .unique()
+    : null;
+  const purpose = prior && prior.requestHash === requestHash ? SWITCH_OFF : undefined;
+  if (idempotencyKey && !purpose) await webhookAccess(ctx, scope, keyHash);
   if (idempotencyKey && !/^[A-Za-z0-9_-]{8,128}$/.test(idempotencyKey))
     return denyIdempotencyKey(idempotencyKey);
   const fields = validateEndpoint(input);
-  await subscribedAccess(ctx, scope, fields.events, keyHash);
-  let requestHash: string | undefined;
-  if (idempotencyKey) {
-    // The request's identity: the events are a set, and name and URL are compared normalized.
-    requestHash = await hashApiKey(
-      JSON.stringify([
-        scope.companyId,
-        scope.environment,
-        fields.name,
-        fields.url,
-        [...fields.events].sort(),
-      ]),
-    );
-    const prior = await ctx.db
-      .query("webhookEndpoints")
-      .withIndex("by_projectId_and_idempotencyKey", (q) =>
-        q.eq("projectId", scope.projectId).eq("idempotencyKey", idempotencyKey),
-      )
-      .unique();
-    if (prior) {
-      if (prior.requestHash !== requestHash) return deny("IDEMPOTENCY_CONFLICT");
-      if (prior.deletedAt !== undefined || prior.secretVersion !== 1)
-        return deny("ENDPOINT_CHANGED");
-      return {
-        endpoint: summarizeEndpoint(prior),
-        secret: await decryptSecret(prior.secret, `${prior._id}:1`),
-      };
-    }
+  await subscribedAccess(ctx, scope, fields.events, keyHash, purpose);
+  if (prior) {
+    if (prior.requestHash !== requestHash) return deny("IDEMPOTENCY_CONFLICT");
+    if (prior.deletedAt !== undefined || prior.secretVersion !== 1) return deny("ENDPOINT_CHANGED");
+    return {
+      endpoint: summarizeEndpoint(prior),
+      secret: await decryptSecret(prior.secret, `${prior._id}:1`),
+    };
   }
   refuseArchived((await ctx.db.get("companies", scope.companyId))!);
   await limitOrganizationAction(ctx, "webhook-create", scope.projectId);
@@ -202,27 +214,23 @@ export const editArgs = {
   ...endpointInput,
   active: v.boolean(),
 };
+type EndpointEdit = { [K in keyof typeof editArgs]: Infer<(typeof editArgs)[K]> };
+/** The edit leaves the destination off with the same name, URL and events: it changes nothing else. */
+function switchesOff(endpoint: Doc<"webhookEndpoints">, args: EndpointEdit) {
+  return (
+    !args.active &&
+    args.name.trim() === endpoint.name &&
+    endpointUrl(args.url) === endpoint.url &&
+    args.events.length === endpoint.events.length &&
+    endpoint.events.every((event) => args.events.includes(event))
+  );
+}
 /**
- * The only edit kept in cold custody (ADR 0009, §§2-3): switching the endpoint off. Name, URL and
- * events must stay as they are and `active` must be false; anything else is refused with
- * `ORGANIZATION_ARCHIVED`. The epochs stay: the endpoint is off and only sends again after an
- * edit outside custody, which pins them again.
+ * The only edit kept in cold custody (ADR 0009, §§2-3) and after the capture release is withdrawn
+ * (#1040). The epochs stay: the endpoint is off and only sends again after an edit that turns it
+ * on, which pins them again.
  */
-async function disableInCustody(
-  ctx: MutationCtx,
-  endpoint: Doc<"webhookEndpoints">,
-  fields: { name: string; url: string; events: Doc<"webhookEndpoints">["events"] },
-  active: boolean,
-  actor: string,
-) {
-  if (
-    active ||
-    fields.name !== endpoint.name ||
-    fields.url !== endpoint.url ||
-    fields.events.length !== endpoint.events.length ||
-    fields.events.some((event) => !endpoint.events.includes(event))
-  )
-    await assertOrganizationHot(ctx, endpoint.organizationId);
+async function switchOff(ctx: MutationCtx, endpoint: Doc<"webhookEndpoints">, actor: string) {
   await limitOrganizationAction(ctx, "webhook-edit", endpoint._id);
   await ctx.db.patch("webhookEndpoints", endpoint._id, {
     active: false,
@@ -238,15 +246,20 @@ async function disableInCustody(
   );
   return summarizeEndpoint((await ctx.db.get("webhookEndpoints", endpoint._id))!);
 }
-export async function editEndpoint(
-  ctx: MutationCtx,
-  args: { [K in keyof typeof editArgs]: Infer<(typeof editArgs)[K]> },
-  keyHash?: string,
-) {
-  const { endpoint, actor, custody } = await keptEndpointAccess(ctx, args.endpointId, keyHash);
+export async function editEndpoint(ctx: MutationCtx, args: EndpointEdit, keyHash?: string) {
+  // Read before the access only to choose what the environment is checked for.
+  const stored = await ctx.db.get("webhookEndpoints", args.endpointId);
+  const off = stored !== null && switchesOff(stored, args);
+  const { endpoint, actor, custody } = await keptEndpointAccess(
+    ctx,
+    args.endpointId,
+    keyHash,
+    off ? SWITCH_OFF : undefined,
+  );
   if (endpoint.version !== args.expectedVersion) return deny("ENDPOINT_CHANGED");
   const fields = validateEndpoint(args);
-  if (custody) return disableInCustody(ctx, endpoint, fields, args.active, actor);
+  if (off) return switchOff(ctx, endpoint, actor);
+  if (custody) await assertOrganizationHot(ctx, endpoint.organizationId);
   const eventsChanged =
     fields.events.length !== endpoint.events.length ||
     fields.events.some((event) => !endpoint.events.includes(event));
@@ -346,7 +359,8 @@ export const removeArgs = { endpointId: v.id("webhookEndpoints"), expectedVersio
  * attempts and audit that point at it, until the organization's closure (RETENTION.md, class
  * `closure`). A pending delivery never goes out: the claim and the check before sending refuse an
  * inactive destination, and the new version fences an attempt already running. Repeating the
- * deletion answers the deleted destination again. Refused in cold custody, which keeps only
+ * deletion answers the deleted destination again. Both still work after the capture release is
+ * withdrawn (`SWITCH_OFF`). Refused in cold custody, which keeps only
  * listing, switching off and rotating (ADR 0009, §2).
  */
 export async function removeEndpoint(
@@ -356,6 +370,7 @@ export async function removeEndpoint(
 ) {
   const { endpoint, actor } = await endpointAccess(ctx, args.endpointId, keyHash, {
     deleted: "kept",
+    purpose: SWITCH_OFF,
   });
   if (endpoint.deletedAt !== undefined) return summarizeEndpoint(endpoint);
   if (endpoint.version !== args.expectedVersion) return deny("ENDPOINT_CHANGED");
