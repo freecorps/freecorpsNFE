@@ -214,6 +214,8 @@ export const issuanceEventKind = v.union(
   v.literal("cancel_submitted"),
   v.literal("cancelled"),
   v.literal("cancel_rejected"),
+  /** "Evento já registrado" and the read of the events did not serve it (#1001). */
+  v.literal("cancel_event_unread"),
 );
 
 /** The first ID of a rehydrated issuance or artifact (ADR 0009, §6); absent otherwise. */

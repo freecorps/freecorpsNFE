@@ -157,6 +157,11 @@ export interface NfseEventSummary {
   sequence: number;
   /** `dhProc`, data e hora do registro pelo ambiente gerador, como o fisco escreveu. */
   processedAt: string;
+  /**
+   * O XML `evento` descompactado, como o fisco o devolveu: o original que a plataforma preserva
+   * quando o envio respondeu "evento já registrado" sem o evento (#1001).
+   */
+  xml: string;
 }
 
 export type NfseEventsOutcome =
@@ -814,7 +819,7 @@ function eventSummary(xml: string, chaveAcesso: string): NfseEventSummary | null
     groups.length !== 1
   )
     return null;
-  return { type: groups[0]!.localName!.slice(1), sequence: Number(sequence), processedAt };
+  return { type: groups[0]!.localName!.slice(1), sequence: Number(sequence), processedAt, xml };
 }
 
 /**

@@ -429,7 +429,8 @@ pode vir de uma rota inexistente ou de um proxy e vira `uncertain`
 `consultEvents` lê os eventos registrados na NFS-e
 (`GET {base}{nfsePath}/{chave}/eventos`, só leitura). Com eventos, devolve
 `found` e, de cada XML `evento`, o tipo (`101101`, cancelamento), o
-`nSeqEvento` e o `dhProc`. A nota sem evento é `none`: 404 com o JSON do fisco
+`nSeqEvento`, o `dhProc` e o próprio XML descompactado, que a plataforma
+preserva quando o cancelamento voltou como "evento já registrado". A nota sem evento é `none`: 404 com o JSON do fisco
 ou uma resposta com `eventos` vazio. O manual dos contribuintes dá o caminho,
 mas não o corpo da lista: a leitura procura o campo `eventoXmlGZipB64`, o mesmo
 do registro, no objeto ou em listas dentro dele. Resposta sem esse campo,

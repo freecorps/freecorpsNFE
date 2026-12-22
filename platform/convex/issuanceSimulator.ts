@@ -24,6 +24,8 @@ import { claimFields } from "./lib/operationValues";
  *   resend gets "DPS já existe" (uncertain) and the next consultation finds it.
  * - Cancellation `[simular:rejeicao]`: rejection `SIM200`; `[simular:timeout]`: registered, answer
  *   lost. A second cancellation of the same invoice answers "evento já registrado".
+ * - Cancellation `[simular:eventos-indisponivel]`: the first read of the events
+ *   (`GET /nfse/{key}/eventos`) answers 503 (transient); later reads serve the registered event.
  */
 const marker = (text: string, name: string) => text.toLowerCase().includes(`[simular:${name}]`);
 
@@ -252,6 +254,16 @@ export const exchange = internalMutation({
             { field: "nfseXmlGZipB64", xml: state.nfseXml! },
           )
         : absent();
+    if (key && nfse?.[2] && method === "GET") {
+      if (state?.accessKey !== key) return absent();
+      const eventReads = (state.eventReads ?? 0) + 1;
+      await ctx.db.patch("issuanceSimulations", state._id, { eventReads });
+      if (eventReads === 1 && cancellation && marker(cancellation.reason, "eventos-indisponivel"))
+        return json(503, {});
+      return state.eventXml
+        ? json(200, { tipoAmbiente: 2 }, { field: "eventoXmlGZipB64", xml: state.eventXml })
+        : absent();
+    }
     if (key && nfse?.[2] && method === "POST" && cancellation) {
       if (state?.accessKey !== key || !xml)
         return json(400, rejection("E0002", "NFS-e não encontrada para o evento."));
@@ -271,10 +283,15 @@ export const exchange = internalMutation({
           ),
         );
       }
-      await ctx.db.patch("issuanceSimulations", state._id, { eventPosts, cancelled: true });
+      const eventXml = syntheticEvent(key, xml);
+      await ctx.db.patch("issuanceSimulations", state._id, {
+        eventPosts,
+        cancelled: true,
+        eventXml,
+      });
       if (eventPosts === 1 && marker(cancellation.reason, "timeout"))
         return { kind: "lost" as const };
-      return json(201, {}, { field: "eventoXmlGZipB64", xml: syntheticEvent(key, xml) });
+      return json(201, {}, { field: "eventoXmlGZipB64", xml: eventXml });
     }
     return json(404, {});
   },

@@ -915,7 +915,13 @@ No cancelamento, o pedido de evento assinado também é persistido antes do
 envio. O Id do evento é determinístico (`PRE` + chave + `101101`) e o fisco
 responde a um evento repetido com "evento já registrado", que o adaptador
 trata como sucesso. Por isso a reconciliação do cancelamento reenvia o mesmo
-pedido em vez de consultar.
+pedido em vez de consultar. Essa resposta não traz o XML do evento; a mesma
+tentativa o lê na consulta de eventos da NFS-e, pelo mesmo transporte e pela
+mesma liberação, e preserva o `101101` como `cancel-event`. Falha transitória
+da leitura repete a tentativa, que reenvia o pedido e lê de novo, até a
+última: o fisco já confirmou o cancelamento, e a leitura não o segura. Nesse
+caso, ou numa resposta que não traz esse evento (nenhum evento, ilegível,
+outro tipo), o cancelamento fica registrado sem o XML.
 
 ## Documento emitido, artefatos, uso e auditoria
 
@@ -939,9 +945,14 @@ pedido em vez de consultar.
   a chave que só cancela publique o próprio evento. O evento chega como
   `service-invoice-event` e a situação passa a `cancelled`, na ordem em que as
   duas continuações rodarem. Quando o ADN responde "evento já registrado" (a
-  resposta do primeiro envio se perdeu), não há XML do evento: a emissão fica
-  `cancelled` e o documento mantém a situação que tinha, porque a regra só lê
-  XML preservado ([#1001](https://github.com/freecorps/freecorpsNFE/issues/1001)).
+  resposta do primeiro envio se perdeu), o XML vem da consulta de eventos e
+  segue o mesmo caminho ([#1001](https://github.com/freecorps/freecorpsNFE/issues/1001)).
+  Se a consulta não o devolve, a emissão fica `cancelled` sem artefato
+  `cancel-event` e o documento mantém a situação que tinha, porque a regra só
+  lê XML preservado; o detalhe da emissão no painel avisa disso, e o histórico
+  registra o motivo (`cancel_event_unread`, com o código da consulta). Não há nova
+  leitura depois: a REST mostra o mesmo pela ausência do `cancel-event` em
+  `artifacts`.
 - **Artefatos.** Cada XML e o DANFSe ficam em `issuanceArtifacts` com SHA-256.
   O download conta em `downloadsBytes` antes de entregar o arquivo, como o do
   original de documento ([USAGE.md](USAGE.md#estoque-e-tráfego)).
@@ -1031,7 +1042,9 @@ integração:
 | `[simular:duplicada]`    | Como `timeout`, mas a primeira consulta ainda dá 404; o reenvio recebe "DPS já existe" e a consulta seguinte encontra |
 
 No motivo do cancelamento, `[simular:rejeicao]` rejeita com `SIM200` e
-`[simular:timeout]` registra o evento e perde a resposta. O simulador
+`[simular:timeout]` registra o evento e perde a resposta;
+`[simular:eventos-indisponivel]` responde 503 à primeira consulta de eventos.
+O simulador
 responde à DPS ausente com o envelope do fisco, e a uma rota desconhecida com
 404 vazio.
 
@@ -1322,9 +1335,10 @@ os locais são definitivos e nada é transmitido.
   operação (`operationState: reconciling`), não transição da nota, e repetiria
   a cada tentativa. Em troca existe `issuance.cancellation_rejected`, porque a
   rejeição de um cancelamento muda o que o integrador pode fazer.
-- **Reconciliação do cancelamento.** A ADR prevê consulta da NFS-e. O pacote não
-  tem consulta de eventos; a reconciliação reenvia o pedido persistido, cujo Id
-  é determinístico e cuja repetição volta como "evento já registrado".
+- **Reconciliação do cancelamento.** A ADR prevê consulta da NFS-e. A
+  reconciliação reenvia o pedido persistido, cujo Id é determinístico e cuja
+  repetição volta como "evento já registrado"; a consulta de eventos só entra
+  depois dessa resposta, para buscar o XML do evento.
 - **Envio de XML persistido.** O adaptador `nacional` ganhou `submitDps` e
   `submitCancelEvent`, que enviam um XML já montado e assinado. `issue` e
   `cancel` continuam montando, assinando e chamando esses métodos.
