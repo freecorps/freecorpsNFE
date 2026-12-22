@@ -152,7 +152,7 @@ export const dispatch = internalMutation({
         ctx,
         id,
         args.keyHash,
-        args.method === "PATCH" ? SWITCH_OFF : undefined,
+        args.method === "PATCH" && !endpointMatch[2] ? SWITCH_OFF : undefined,
       );
       if (args.method === "GET" && !endpointMatch[2] && !args.search)
         return JSON.stringify(summarizeEndpoint(endpoint));

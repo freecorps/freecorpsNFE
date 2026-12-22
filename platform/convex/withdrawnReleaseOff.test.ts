@@ -53,12 +53,17 @@ async function rest(
   method: "GET" | "POST" | "PATCH",
   path: string,
   body: Record<string, unknown> = {},
-  options: { keyHash?: string; key?: string; search?: string } = {},
+  options: {
+    keyHash?: string;
+    key?: string;
+    search?: string;
+    environment?: "sandbox" | "production";
+  } = {},
 ) {
   return JSON.parse(
     await f.t.mutation(internal.webhookRest.dispatch, {
       keyHash: options.keyHash ?? f.keyHash,
-      environment: "production",
+      environment: options.environment ?? "production",
       path: `/v1/webhook-endpoints${path}`,
       search: options.search ?? "",
       method,
@@ -303,6 +308,18 @@ describe("webhook com a captura retirada (#1040)", () => {
       await expect(createRest(f)).rejects.toThrow(code);
       await restore();
     }
+    // A Sandbox key of the same project does not learn that the Produção destination exists.
+    await f.t.run((ctx) => ctx.db.patch("apiKeys", keyId, { environment: "sandbox" }));
+    await expect(
+      rest(
+        f,
+        "PATCH",
+        `/${endpoint.id}`,
+        { ...destination, active: false, expectedVersion: 1 },
+        { environment: "sandbox" },
+      ),
+    ).rejects.toThrow("NOT_FOUND");
+    await f.t.run((ctx) => ctx.db.patch("apiKeys", keyId, { environment: key.environment }));
     // With everything back, the same calls answer: the refusals came from each cut.
     await expect(createRest(f)).resolves.toMatchObject({ endpoint: { id: endpoint.id } });
   });
@@ -378,10 +395,19 @@ describe("monitor com a captura retirada (#1040)", () => {
     await owner.mutation(api.observability.configure, { ...args, enabled: false });
     expect(await row()).toMatchObject({ enabled: false, generation: 2 });
     expect(await pending()).toEqual([]);
+    // Pausing one that had already stopped keeps why it stopped.
+    const stopped = { code: "CAPTURE_RELEASE_WITHDRAWN" as const, at: Date.now() };
+    await f.t.run((ctx) => ctx.db.patch("operationalMonitors", id, { stopped }));
+    await owner.mutation(api.observability.configure, {
+      ...args,
+      enabled: false,
+      expectedGeneration: 2,
+    });
+    expect(await row()).toMatchObject({ enabled: false, generation: 3, stopped });
     await owner.mutation(api.observability.remove, {
       organizationId: args.organizationId,
       monitorId: id,
-      expectedGeneration: 2,
+      expectedGeneration: 3,
     });
     expect(await row()).toBeNull();
   });

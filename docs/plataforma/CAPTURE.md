@@ -309,9 +309,9 @@ em sequência, e o stream segue. A perda fica em `captureAudit` como
 `history_limited`, com o intervalo, a pessoa, a versão confirmada, o motivo e
 a hora; o console a mostra depois. O log operacional registra
 `capture.history_limited` com a pessoa, sem o motivo: ele nunca guarda texto
-livre. Repetir a mesma confirmação devolve o stream como está, sem segundo
-efeito, mesmo com outro motivo; vale o da primeira. A repetição responde também
-depois de retirada a liberação (#1040); uma perda nova, não.
+livre. Repetir a última confirmação aceita devolve o stream como está, sem
+segundo efeito, mesmo com outro motivo; vale o da primeira. A repetição responde
+também depois de retirada a liberação (#1040); uma perda nova, não.
 
 A API e o SDK não expõem a ação nem as lacunas: aceitar perda fiscal é
 decisão de uma pessoa com papel, auditável a ela, e uma chave de API não tem

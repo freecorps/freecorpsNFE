@@ -457,7 +457,8 @@ export const configure = mutation({
         ...fields,
         generation,
         scheduledId: undefined,
-        stopped: undefined,
+        // Pausing one that already stopped keeps the reason the panel shows.
+        stopped: pauses ? existing.stopped : undefined,
       });
     if (a.enabled) {
       await scheduleEvaluation(

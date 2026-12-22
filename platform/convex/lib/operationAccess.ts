@@ -215,11 +215,16 @@ export async function keyAccess(
   if (key.projectEpoch !== project.accessEpoch) deny("INVALID_API_KEY");
   const index = key.companyIds.indexOf(op.companyId);
   if (index < 0 || key.grantEpochs[index] !== grant.accessEpoch) deny("NOT_FOUND");
-  if (key.environment !== op.environment) deny("ENVIRONMENT_DENIED");
-  if (!key.scopes.includes(requiredScope(op.task))) {
-    // A key without the scope hears what the task itself answers, the unserved environment included.
+  const denial =
+    key.environment !== op.environment
+      ? "ENVIRONMENT_DENIED"
+      : key.scopes.includes(requiredScope(op.task))
+        ? null
+        : "SCOPE_DENIED";
+  if (denial) {
+    // A refused key hears what the task itself answers, the unserved environment included.
     await projectAccess(ctx, op);
-    deny("SCOPE_DENIED");
+    deny(denial);
   }
   return key;
 }
