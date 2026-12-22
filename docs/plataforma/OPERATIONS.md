@@ -60,11 +60,22 @@ nem tela grava esse campo ainda (#1040). A regra fica em
   depois do acesso e da resposta idempotente. Passam a importação cujo lote já
   foi aceito, o cancelamento de NFS-e e NF-e e a inutilização, que têm prazo
   fiscal, e a conferência de uma ciência incerta.
-- **Concluir efeito já ocorrido.** A retomada de operação pausada passa quando
-  ela está incerta (só reconcilia), em `response` ou `checkpoint`, ou publica
-  um documento já recebido. Pausada em `ready` sem incerteza, nada saiu, e a
-  retomada é recusada. Sem essa separação, uma nota autorizada ficaria sem
-  documento.
+- **Concluir trabalho aceito.** A retomada de operação pausada passa quando ela
+  está em `response` ou `checkpoint`, quando publica um documento já recebido e
+  quando está incerta. Pausada em `ready` sem incerteza, não há efeito a
+  concluir, e a retomada é recusada. Sem essa separação, uma nota autorizada
+  ficaria sem documento.
+
+A operação incerta consulta antes de tudo e, se a consulta provar a ausência,
+pode reenviar os mesmos bytes: é o fim do pedido já aceito, não um pedido novo.
+Isso vale no sandbox e na homologação. Em `production`, reenviar uma emissão
+NFS-e exige a liberação valendo; retirada, a operação só consulta (prova:
+`platform/convex/lib/issuanceProductionReconciliation.test.ts` › "timeout e gate
+desligado: a consulta não acha e nada é reenviado até religar").
+
+A resposta idempotente de `reserve` não dispensa o que cada domínio confere
+antes dela: repetir um pedido de NFS-e em `production` com a liberação retirada
+continua respondendo `ISSUANCE_PRODUCTION_DISABLED`, arquivada ou não.
 
 Os helpers de acesso e a execução não consultam o arquivamento: leitura e
 trabalho aceito continuam (prova: `platform/convex/issuanceDocument.test.ts` ›

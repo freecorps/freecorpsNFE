@@ -9773,7 +9773,7 @@
       "get": {
         "operationId": "getCompany",
         "summary": "Consultar empresa",
-        "description": "Devolve a empresa se ela estiver concedida ao projeto da chave; caso contrário, `NOT_FOUND`, sem revelar se ela existe. `archived` diz se ela está arquivada: as leituras seguem, e as operações novas respondem `COMPANY_ARCHIVED`.",
+        "description": "Devolve a empresa se ela estiver concedida ao projeto da chave; caso contrário, `NOT_FOUND`, sem revelar se ela existe. `archived` diz se ela está arquivada: as leituras seguem, e as operações novas respondem `COMPANY_ARCHIVED`, menos cancelar NFS-e ou NF-e e inutilizar número. Estado reservado: a plataforma ainda não arquiva empresas, e `archived` é sempre `false`.",
         "tags": ["Empresas"],
         "parameters": [
           {
@@ -30248,7 +30248,7 @@
                 },
                 "archived": {
                   "type": "boolean",
-                  "description": "true quando a empresa está arquivada: as leituras seguem e as operações novas respondem COMPANY_ARCHIVED. A lista de empresas omite as arquivadas."
+                  "description": "true quando a empresa está arquivada: as leituras seguem e as operações novas respondem COMPANY_ARCHIVED, menos cancelar NFS-e ou NF-e e inutilizar número. A lista de empresas omite as arquivadas. Estado reservado: ainda não ocorre, e o valor é sempre false."
                 }
               },
               "required": [
@@ -30345,7 +30345,7 @@
               },
               "archived": {
                 "type": "boolean",
-                "description": "true quando a empresa está arquivada: as leituras seguem e as operações novas respondem COMPANY_ARCHIVED. A lista de empresas omite as arquivadas."
+                "description": "true quando a empresa está arquivada: as leituras seguem e as operações novas respondem COMPANY_ARCHIVED, menos cancelar NFS-e ou NF-e e inutilizar número. A lista de empresas omite as arquivadas. Estado reservado: ainda não ocorre, e o valor é sempre false."
               }
             },
             "required": [

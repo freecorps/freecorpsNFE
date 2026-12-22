@@ -700,7 +700,7 @@ const company = object({
   archived: z
     .boolean()
     .describe(
-      "true quando a empresa está arquivada: as leituras seguem e as operações novas respondem COMPANY_ARCHIVED. A lista de empresas omite as arquivadas.",
+      "true quando a empresa está arquivada: as leituras seguem e as operações novas respondem COMPANY_ARCHIVED, menos cancelar NFS-e ou NF-e e inutilizar número. A lista de empresas omite as arquivadas. Estado reservado: ainda não ocorre, e o valor é sempre false.",
     ),
 });
 

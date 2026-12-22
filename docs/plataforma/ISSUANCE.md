@@ -200,12 +200,14 @@ termos; o nome de quem aceitou só para proprietários e administradores.
 
 Emitir e cancelar em `production` conferem, nesta ordem: o acesso do chamador
 (`issuanceAccess`), que só serve `production` à empresa liberada ao menos uma
-vez; na emissão nova, a empresa arquivada (`COMPANY_ARCHIVED`), que cancelar não
-confere; a base do deployment (`NOT_FOUND` fora do site); e o estado da liberação
-(`ISSUANCE_PRODUCTION_DISABLED`). Tudo acontece antes de reservar número. Quem
-não tem acesso recebe a mesma resposta com a liberação valendo, retirada ou
-cortada; `ISSUANCE_PRODUCTION_DISABLED` só chega a quem poderia emitir ou
-cancelar na empresa.
+vez; na emissão nova, a empresa arquivada (`COMPANY_ARCHIVED`), que cancelar e
+repetir um pedido não conferem; a base do deployment (`NOT_FOUND` fora do
+site); e o estado da liberação (`ISSUANCE_PRODUCTION_DISABLED`). Tudo acontece
+antes de reservar número. Repetir um pedido aceito passa pela mesma liberação:
+retirada, a repetição recebe `ISSUANCE_PRODUCTION_DISABLED`, sem emitir de
+novo. Quem não tem acesso recebe a mesma resposta com a liberação valendo,
+retirada ou cortada; `ISSUANCE_PRODUCTION_DISABLED` só chega a quem poderia
+emitir ou cancelar na empresa.
 
 Criar ou reativar uma conexão Stripe em `production` exige a liberação
 valendo (`ISSUANCE_PRODUCTION_DISABLED`): ligada com a liberação retirada ou

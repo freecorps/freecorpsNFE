@@ -957,7 +957,7 @@ describe("empresa arquivada (#1040)", () => {
     expect((await retry(f, paused.generation)).status).toBe(200);
   });
 
-  it("retomada de envio incerto só reconcilia", async () => {
+  it("retomada de envio incerto volta como reconciliação, não como execução", async () => {
     const { f, paused } = await pausedAt("calling");
     expect(paused.uncertain).toBe(true);
     expect((await retry(f, paused.generation)).status).toBe(200);

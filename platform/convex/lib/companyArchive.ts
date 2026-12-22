@@ -43,10 +43,12 @@ const publications: ReadonlySet<string> = new Set([
   captureProcessingTask.name,
 ]);
 /**
- * Whether resuming a paused operation only concludes an effect that already happened, or may have:
- * an uncertain one goes to the reconciler, and `response` and `checkpoint` never call the executor
- * again. Refusing these would leave an authorized invoice without its document. A paused operation
- * still in `ready` sent nothing, so resuming it is new work.
+ * Whether resuming a paused operation concludes accepted work whose effect happened, or may have.
+ * `response` and `checkpoint` never call the executor again; refusing them would leave an
+ * authorized invoice without its document. An uncertain one goes to the reconciler, which consults
+ * first and, once the consultation proves the absence, may send the same bytes again. A production
+ * issuance only does so while its release holds (`productionResendAllowed`). A paused operation in
+ * `ready` without uncertainty has nothing to conclude, so resuming it is new work.
  */
 export const concludesEffect = (
   op: Pick<Doc<"operations">, "uncertain" | "stage"> & { task: Task },
