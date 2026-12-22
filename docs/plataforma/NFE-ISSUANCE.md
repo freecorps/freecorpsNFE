@@ -280,9 +280,39 @@ homologação, com o mesmo gate de três leituras da autorização. O que muda:
   seguir; senão espera, como na autorização.
 
 A operação incerta pausa depois das tentativas, com o número ou a nota
-retidos; retomar reconsulta antes de qualquer reenvio. Uma ação para liberar
-241, 256, `NFE_VOIDING_REJECTED_AFTER_RESEND` e `NFE_EVENT_MISMATCH` por
-decisão do operador ainda não existe.
+retidos; retomar reconsulta antes de qualquer reenvio.
+
+### Encerrar uma retenção (#919)
+
+241 e 256 (`NFE_VOIDING_CONFLICT`), `NFE_VOIDING_REJECTED_AFTER_RESEND` e
+`NFE_EVENT_MISMATCH` nunca se resolvem sozinhos: cada nova tentativa repete o
+impasse. O worker guarda no pedido o código e a resposta do autorizador
+(`hold`), e o painel mostra o pedido retido e o motivo. Proprietário ou
+Administrador encerram a retenção (`nfeIssuanceConsole.releaseHold`) com a
+evidência que conferiram no autorizador. Decisões que o código não mostra:
+
+- **Só pessoa, só com a operação pausada.** A chave de API não encerra: a
+  decisão desfaz a recusa da plataforma de adivinhar, e por isso fica com o
+  papel que já pede a faixa (ADR 0016, §8). Com a operação ainda tentando, a
+  decisão correria com uma tentativa; o painel pede para aguardar ou pausar em
+  Operações.
+- **Fecha como rejeição, sem tocar no fisco.** O pedido vira `rejected` com
+  `NFE_HOLD_RELEASED`, a operação termina `failed` com o mesmo código e sem
+  incerteza (senão o arquivamento a frio esperaria para sempre), a nota segue
+  `authorized` ou os números voltam a `rejected` sem `voidingId`, e sai o
+  webhook de rejeição de sempre. O app consumidor já trata esse desfecho, e a
+  REST e o SDK não mudam. Nada se reenvia, e o XML assinado, as respostas e as
+  tentativas ficam.
+- **A evidência fica no pedido.** Quem decidiu, quando, o texto da evidência e
+  o código retido ficam em `release`; a auditoria operacional não guarda texto
+  livre e registra só o ator, a ação e o código retido. Repetir a decisão
+  responde `reused`, sem segunda auditoria nem webhook.
+- **Encerrar não prova o que o fisco tem.** Num `NFE_EVENT_MISMATCH` a nota
+  pode estar cancelada no autorizador por outro evento; o painel continua
+  mostrando `authorized` até um cancelamento registrado aqui.
+
+Prova: `platform/convex/nfeEventsHomologation.test.ts` › "encerramento da
+retenção por decisão (#919)".
 
 O autorizador simulado lê os marcadores na justificativa:
 `[simular:rejeicao]`, `[simular:indisponivel]`, `[simular:timeout]` (resposta

@@ -6,7 +6,12 @@ import { originalId } from "./lib/coldArchiveOrigin";
 import { boundedRejections } from "./lib/issuanceCore";
 import { PROCESSOR_VERSION } from "./lib/importValues";
 import { nfeIssuanceEvent, nfeTransportServed, type NfeSnapshot } from "./lib/nfeIssuanceCore";
-import { nfeCancelDocumentTask, nfeProtocolFields, rejectionItem } from "./lib/nfeIssuanceValues";
+import {
+  nfeCancelDocumentTask,
+  nfeEventHold,
+  nfeProtocolFields,
+  rejectionItem,
+} from "./lib/nfeIssuanceValues";
 import { recordAudit } from "./lib/operationalAudit";
 import {
   abandonBeforeEffect,
@@ -113,7 +118,12 @@ async function claimedCancellation(ctx: MutationCtx, claim: Claim) {
     : null;
   return cancellation && issuance ? { op, cancellation, issuance } : null;
 }
-type FoundCancellation = NonNullable<Awaited<ReturnType<typeof claimedCancellation>>>;
+export type FoundCancellation = {
+  op: Doc<"operations">;
+  cancellation: Doc<"nfeCancellations">;
+  issuance: Doc<"nfeIssuances">;
+};
+type Release = NonNullable<Doc<"nfeCancellations">["release"]>;
 async function cancelEventOf(ctx: MutationCtx, cancellation: Doc<"nfeCancellations">) {
   // By the request: an earlier, rejected request's event has the same Id (nSeqEvento 1).
   return (
@@ -283,6 +293,30 @@ export const recordCancelProtocol = internalMutation({
   },
 });
 
+/**
+ * The answer that holds the request (#919), kept for the person who may end the hold. The latest
+ * one wins; a later protocol still registers the request as usual.
+ */
+const holdArgs = {
+  ...claimFields,
+  code: nfeEventHold.fields.code,
+  rejections: v.array(rejectionItem),
+};
+export const holdCancel = internalMutation({
+  args: holdArgs,
+  returns: v.null(),
+  handler: async (ctx, { code, rejections, ...claim }) => {
+    const found = await claimedCancellation(ctx, claim);
+    if (!found || found.cancellation.state !== "processing" || found.cancellation.protocol)
+      return null;
+    await ctx.db.patch("nfeCancellations", found.cancellation._id, {
+      hold: { code, rejections: boundedRejections(rejections), at: Date.now() },
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
 export const rejectCancel = internalMutation({
   args: { ...claimFields, code: v.string(), rejections: v.array(rejectionItem) },
   returns: v.boolean(),
@@ -294,29 +328,41 @@ export const rejectCancel = internalMutation({
     return true;
   },
 });
-/** The invoice stays authorized; a new request may follow. */
-async function rejectCancellation(
+/**
+ * The invoice stays authorized; a new request may follow. With `release`, a person ended a hold
+ * (#919): the same closing, with their decision kept on the request and in the audit.
+ */
+export async function rejectCancellation(
   ctx: MutationCtx,
   found: FoundCancellation,
   code: string,
   rejections: Array<{ code: string | null; message: string }>,
+  release?: Release,
 ) {
   const { cancellation, issuance, op } = found;
   await ctx.db.patch("nfeCancellations", cancellation._id, {
     state: "rejected",
     code,
     rejections: boundedRejections(rejections),
+    ...(release ? { release } : {}),
     updatedAt: Date.now(),
   });
   await bump(ctx, issuance, {});
-  await nfeIssuanceEvent(ctx, issuance, "cancel_rejected", code, op._id);
+  await nfeIssuanceEvent(
+    ctx,
+    issuance,
+    release ? "cancel_released" : "cancel_rejected",
+    code,
+    op._id,
+  );
   await recordAudit(ctx, {
     ...scopeOf(issuance),
-    actor: "system",
-    action: "nfe_issuance.cancel_rejected",
+    actor: release?.actor ?? "system",
+    action: release ? "nfe_issuance.cancel_released" : "nfe_issuance.cancel_rejected",
     target: issuance._id,
     operationId: op._id,
-    code,
+    // The audit keeps no free text: the reason held; the evidence stays on the request.
+    code: release?.heldCode ?? code,
   });
   await webhook(
     ctx,
@@ -398,7 +444,7 @@ async function claimedVoiding(ctx: MutationCtx, claim: Claim) {
     .unique();
   return voiding ? { op, voiding } : null;
 }
-type FoundVoiding = NonNullable<Awaited<ReturnType<typeof claimedVoiding>>>;
+export type FoundVoiding = { op: Doc<"operations">; voiding: Doc<"nfeVoidings"> };
 async function voidArtifactOf(
   ctx: MutationCtx,
   voidingId: Id<"nfeVoidings">,
@@ -563,6 +609,20 @@ export const recordVoidProtocol = internalMutation({
   },
 });
 
+export const holdVoid = internalMutation({
+  args: holdArgs,
+  returns: v.null(),
+  handler: async (ctx, { code, rejections, ...claim }) => {
+    const found = await claimedVoiding(ctx, claim);
+    if (!found || found.voiding.state !== "processing" || found.voiding.protocol) return null;
+    await ctx.db.patch("nfeVoidings", found.voiding._id, {
+      hold: { code, rejections: boundedRejections(rejections), at: Date.now() },
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
 export const rejectVoid = internalMutation({
   args: { ...claimFields, code: v.string(), rejections: v.array(rejectionItem) },
   returns: v.boolean(),
@@ -573,12 +633,16 @@ export const rejectVoid = internalMutation({
     return true;
   },
 });
-/** Nothing was voided: the numbers are freed for another request and stay `rejected`. */
-async function rejectVoiding(
+/**
+ * Nothing was voided here: the numbers are freed for another request and stay `rejected`. With
+ * `release`, a person ended a hold (#919), as in `rejectCancellation`.
+ */
+export async function rejectVoiding(
   ctx: MutationCtx,
   found: FoundVoiding,
   code: string,
   rejections: Array<{ code: string | null; message: string }>,
+  release?: Release,
 ) {
   const { voiding, op } = found;
   const covered = await coveredIssuances(ctx, voiding);
@@ -586,12 +650,19 @@ async function rejectVoiding(
     state: "rejected",
     code,
     rejections: boundedRejections(rejections),
+    ...(release ? { release } : {}),
     updatedAt: Date.now(),
   });
   for (const id of covered) {
     const issuance = (await ctx.db.get("nfeIssuances", id))!;
     await bump(ctx, issuance, { voidingId: undefined });
-    await nfeIssuanceEvent(ctx, issuance, "void_rejected", code, op._id);
+    await nfeIssuanceEvent(
+      ctx,
+      issuance,
+      release ? "void_released" : "void_rejected",
+      code,
+      op._id,
+    );
     await webhook(
       ctx,
       id,
@@ -602,11 +673,12 @@ async function rejectVoiding(
   }
   await recordAudit(ctx, {
     ...scopeOf(voiding),
-    actor: "system",
-    action: "nfe_voiding.rejected",
+    actor: release?.actor ?? "system",
+    action: release ? "nfe_voiding.released" : "nfe_voiding.rejected",
     target: voiding._id,
     operationId: op._id,
-    code,
+    // The audit keeps no free text: the reason held; the evidence stays on the request.
+    code: release?.heldCode ?? code,
   });
 }
 

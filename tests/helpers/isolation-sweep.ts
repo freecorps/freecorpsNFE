@@ -416,6 +416,10 @@ const textSelectorsByFunction: Record<string, Record<string, string>> = {
   "documentDownloads:ticket": { artifactId: "documentArtifacts" },
   "issuanceConsole:artifactTicket": { artifactId: "issuanceArtifacts" },
   "nfeIssuanceConsole:detail": { issuanceId: "nfeIssuances" },
+  "nfeIssuanceConsole:releaseHold": {
+    cancellationId: "nfeCancellations",
+    voidingId: "nfeVoidings",
+  },
   "observability:investigate": { reference: "operations" },
   // O slug de criação é o nome pedido, não um seletor; a disponibilidade dele é pública.
   "organizations:create": { slug: "" },
@@ -449,6 +453,8 @@ export const plainText = new Set([
   "dpsSeries",
   "email",
   "endCursor",
+  // What a person declares they checked at the authority (#919): stored, never looked up.
+  "evidence",
   "exportActivityCode",
   "externalReference",
   "from",

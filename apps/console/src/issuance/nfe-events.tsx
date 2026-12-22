@@ -23,6 +23,7 @@ import type { NfeScope } from "./nfe-profile";
 type View = FunctionReturnType<typeof api.nfeIssuanceConsole.detail>;
 type Cancellation = View["cancellations"][number];
 type Voiding = FunctionReturnType<typeof api.nfeIssuanceConsole.voidings>[number];
+type Decision = Voiding["decision"];
 
 /** Mirrors `NFE_CANCEL_DEADLINE_MS` of the server: 24 hours from the authorization protocol. */
 const CANCEL_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -34,9 +35,14 @@ const eventStates: Record<Cancellation["state"], [string, "neutral" | "success" 
   registered: ["Registrado", "success"],
   rejected: ["Rejeitado", "danger"],
 };
-const EventState = ({ state }: { state: Cancellation["state"] }) => (
-  <StatusBadge tone={eventStates[state][1]}>{eventStates[state][0]}</StatusBadge>
-);
+/** `NFE_HOLD_RELEASED`: closed by a person's decision (#919), not refused by the authority. */
+const RELEASED = "NFE_HOLD_RELEASED";
+const EventState = ({ state, code }: { state: Cancellation["state"]; code?: string | null }) =>
+  state === "rejected" && code === RELEASED ? (
+    <StatusBadge tone="neutral">Encerrado por decisão</StatusBadge>
+  ) : (
+    <StatusBadge tone={eventStates[state][1]}>{eventStates[state][0]}</StatusBadge>
+  );
 
 /** Owner, admin or operator ask for one cancellation or voiding; the server checks it again. */
 export const canRequestNfeEvents = (org: Pick<Organization, "role">) =>
@@ -67,6 +73,11 @@ const eventMessages: Record<string, string> = {
   NFE_VOIDING_RANGE_MIXED:
     "A faixa mistura emitentes ou autorizadores diferentes. Peça cada parte separadamente.",
   SCOPE_DENIED: "Seu papel não permite este pedido.",
+  NFE_RELEASE_EVIDENCE_INVALID:
+    "Descreva a evidência conferida no autorizador com 20 a 1000 caracteres.",
+  NFE_EVENT_NOT_HELD: "Este pedido não está retido: o estado dele mudou. Recarregue a página.",
+  NFE_HOLD_NOT_PAUSED:
+    "A operação deste pedido ainda está tentando reconciliar. Aguarde ela pausar ou pause-a em Operações.",
   RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
 };
 export function nfeEventError(error: unknown, what: string) {
@@ -203,6 +214,166 @@ function JustificationForm({
   );
 }
 
+/** Owner or admin end a hold (#919); the server checks it again. */
+export const canReleaseNfeHold = (org: Pick<Organization, "role">) =>
+  org.role === "owner" || org.role === "admin";
+
+const holdReasons: Record<NonNullable<Decision["hold"]>["code"], string> = {
+  NFE_EVENT_MISMATCH:
+    "A consulta ao autorizador achou um cancelamento desta chave com outro conteúdo, que não é o evento deste pedido. A plataforma não registra o evento de outro pedido nem reenvia o deste.",
+  NFE_VOIDING_CONFLICT:
+    "O autorizador respondeu que parte da faixa já foi usada ou já tem outra inutilização. A plataforma não libera os números sem saber qual dos dois aconteceu.",
+  NFE_VOIDING_REJECTED_AFTER_RESEND:
+    "O reenvio foi rejeitado, mas o primeiro envio pode ter inutilizado a faixa, e a inutilização não tem consulta. A plataforma mantém os números retidos.",
+};
+
+/**
+ * A request the worker holds without a decision (#919): why, what the authority said and, for the
+ * owner or admin once its operation paused, the form that ends the hold with the evidence they
+ * checked. After the release, who decided, when and on what evidence.
+ */
+function HoldDecision({
+  decision,
+  title,
+  freed,
+  org,
+  release,
+}: {
+  decision: Decision;
+  title: string;
+  freed: string;
+  org: Pick<Organization, "role">;
+  release: (evidence: string) => Promise<string>;
+}) {
+  const [open, setOpen] = useState(false);
+  const focus = useReturnFocus();
+  if (decision.release)
+    return (
+      <p className="company-row__meta">
+        Retenção encerrada por {decision.release.name} em {formatDateTime(decision.release.at)}, sem
+        envio ao autorizador. Evidência declarada: {decision.release.evidence}
+      </p>
+    );
+  if (!decision.hold) return null;
+  const hold = decision.hold;
+  return (
+    <Callout tone="warning" title={title}>
+      <p>{holdReasons[hold.code]}</p>
+      {hold.rejections.length ? (
+        <p>
+          Resposta do autorizador:{" "}
+          <span className="ui-mono">
+            {hold.rejections.map((r) => `${r.code ?? ""} ${r.message}`.trim()).join("; ")}
+          </span>
+        </p>
+      ) : null}
+      <p>
+        Confira o número ou o evento no portal do autorizador. Encerrar a retenção fecha este pedido
+        sem registro aqui e deixa {freed} livre para um novo pedido. Nada é enviado ao fisco, e o
+        XML assinado e as tentativas continuam guardados.
+      </p>
+      {!decision.paused ? (
+        <p>
+          A operação ainda tenta reconciliar. O encerramento fica disponível quando ela pausar, ou
+          depois de pausá-la em Operações.
+        </p>
+      ) : !canReleaseNfeHold(org) ? (
+        <p>Só proprietário ou administrador encerram a retenção.</p>
+      ) : open ? (
+        <EvidenceForm
+          release={release}
+          onClose={() => {
+            setOpen(false);
+            focus.restore();
+          }}
+        />
+      ) : (
+        <div className="ui-actions">
+          <Button ref={focus.opener} onClick={() => setOpen(true)}>
+            Encerrar a retenção
+          </Button>
+        </div>
+      )}
+    </Callout>
+  );
+}
+
+function EvidenceForm({
+  release,
+  onClose,
+}: {
+  release: (evidence: string) => Promise<string>;
+  onClose: () => void;
+}) {
+  const [evidence, setEvidence] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  // Opened by its button: the field takes the focus the button had.
+  useEffect(() => field.current?.focus(), []);
+  const length = collapse(evidence).length;
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    if (length < 20 || length > 1000) {
+      setError("Descreva a evidência com 20 a 1000 caracteres.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    const failure = await release(collapse(evidence));
+    setBusy(false);
+    if (failure) setError(failure);
+    else onClose();
+  }
+  return (
+    <form onSubmit={submit} aria-busy={busy} className="ui-form" noValidate>
+      <fieldset className="fiscal-fieldset" disabled={busy}>
+        <legend className="fiscal-legend">Encerrar a retenção</legend>
+        <FormField
+          id="nfe-hold-evidence"
+          label="Evidência conferida no autorizador"
+          help={
+            <>
+              <span className="fiscal-num">{length}/1000</span> caracteres, mínimo 20. Diga o que
+              consultou, quando e o que o autorizador mostrou.
+            </>
+          }
+        >
+          <Textarea
+            ref={field}
+            id="nfe-hold-evidence"
+            value={evidence}
+            onChange={(e) => setEvidence(e.target.value)}
+            maxLength={1000}
+            rows={3}
+            aria-describedby="nfe-hold-evidence-help"
+          />
+        </FormField>
+      </fieldset>
+      {error && (
+        <Callout tone="danger" role="alert">
+          <p>{error}</p>
+        </Callout>
+      )}
+      <div className="ui-actions">
+        <Button
+          type="submit"
+          variant="danger"
+          loading={busy}
+          loadingLabel="Encerrando…"
+          disabled={busy}
+        >
+          Confirmar encerramento
+        </Button>
+        <Button disabled={busy} onClick={onClose}>
+          Voltar
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function protocolText(protocol: Cancellation["protocol"]) {
   if (!protocol) return "—";
   return [
@@ -213,6 +384,9 @@ function protocolText(protocol: Cancellation["protocol"]) {
     .filter(Boolean)
     .join(" · ");
 }
+
+const decisionOf = (view: View, cancellationId: string) =>
+  view.cancellationDecisions.find((item) => item.cancellationId === cancellationId) ?? null;
 
 /** The cancellation requests of an issuance and, while allowed, the form of a new one. */
 export function NfeCancellationCard({
@@ -225,6 +399,7 @@ export function NfeCancellationCard({
   view: View;
 }) {
   const cancel = useMutation(api.nfeIssuanceConsole.cancel);
+  const releaseHold = useMutation(api.nfeIssuanceConsole.releaseHold);
   const [open, setOpen] = useState(false);
   const focus = useReturnFocus();
   const pending = view.cancellations.some((c) => c.state === "processing");
@@ -243,7 +418,7 @@ export function NfeCancellationCard({
             {view.cancellations.map((item) => (
               <li key={item.id}>
                 <p className="company-row__title">
-                  Pedido {item.sequence} <EventState state={item.state} />
+                  Pedido {item.sequence} <EventState state={item.state} code={item.code} />
                 </p>
                 <p className="company-row__meta">
                   {formatDateTime(item.createdAt)} · {item.justification}
@@ -257,11 +432,31 @@ export function NfeCancellationCard({
                     sem reenviar.
                   </p>
                 ) : null}
-                {item.state === "rejected" ? (
+                {item.state === "rejected" && item.code !== RELEASED ? (
                   <p className="company-row__meta">
                     {item.code ? rejectionLabel(item.code) : null}{" "}
                     {item.rejections.map((r) => `${r.code ?? ""} ${r.message}`.trim()).join("; ")}
                   </p>
+                ) : null}
+                {decisionOf(view, item.id) ? (
+                  <HoldDecision
+                    decision={decisionOf(view, item.id)!}
+                    title="Cancelamento retido"
+                    freed="a NF-e"
+                    org={org}
+                    release={async (evidence) => {
+                      try {
+                        await releaseHold({
+                          ...scope,
+                          target: { cancellationId: item.id },
+                          evidence,
+                        });
+                        return "";
+                      } catch (failure) {
+                        return nfeEventError(failure, "encerramento");
+                      }
+                    }}
+                  />
                 ) : null}
               </li>
             ))}
@@ -431,6 +626,7 @@ export function NfeVoidings({
 }) {
   const rows = useQuery(api.nfeIssuanceConsole.voidings, scope);
   const voidNumbers = useMutation(api.nfeIssuanceConsole.voidNumbers);
+  const releaseHold = useMutation(api.nfeIssuanceConsole.releaseHold);
   const [open, setOpen] = useState(false);
   const focus = useReturnFocus();
   const [series, setSeries] = useState("1");
@@ -447,7 +643,7 @@ export function NfeVoidings({
             {rows.map((row) => (
               <li key={row.id}>
                 <p className="company-row__title">
-                  {rangeOf(row)} <EventState state={row.state} />
+                  {rangeOf(row)} <EventState state={row.state} code={row.code} />
                 </p>
                 <p className="company-row__meta">
                   {formatDateTime(row.createdAt)} · {row.justification}
@@ -458,12 +654,26 @@ export function NfeVoidings({
                     {row.duplicate ? " · o autorizador já tinha a faixa" : ""}
                   </p>
                 ) : null}
-                {row.state === "rejected" ? (
+                {row.state === "rejected" && row.code !== RELEASED ? (
                   <p className="company-row__meta">
                     {row.code ? rejectionLabel(row.code) : null}{" "}
                     {row.rejections.map((r) => `${r.code ?? ""} ${r.message}`.trim()).join("; ")}
                   </p>
                 ) : null}
+                <HoldDecision
+                  decision={row.decision}
+                  title="Inutilização retida"
+                  freed={row.first === row.last ? "o número" : "os números"}
+                  org={org}
+                  release={async (evidence) => {
+                    try {
+                      await releaseHold({ ...scope, target: { voidingId: row.id }, evidence });
+                      return "";
+                    } catch (failure) {
+                      return nfeEventError(failure, "encerramento");
+                    }
+                  }}
+                />
                 {row.artifacts.map((artifact) => (
                   <p key={artifact.id} className="company-row__meta">
                     {artifact.kind === "void-request"

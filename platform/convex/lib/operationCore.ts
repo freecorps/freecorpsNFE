@@ -406,6 +406,30 @@ export async function endManifestOperation(
   await auditOperation(ctx, { ...op, code }, state === "succeeded" ? "succeeded" : code, actor);
 }
 /**
+ * Ends a paused operation by a person's decision about its domain (the release of a held NF-e
+ * event, #919): `failed` with the decision's code, the generation moved so nothing scheduled
+ * finds its claim, and no uncertainty left, since the decision closed it. The attempts and their
+ * codes stay as they were; the caller writes the domain's side in the same transaction.
+ */
+export async function endPausedOperation(
+  ctx: MutationCtx,
+  op: Doc<"operations">,
+  code: string,
+  actor: string,
+) {
+  if (op.state !== "paused") throw new Error(`endPausedOperation: operation is ${op.state}`);
+  await ctx.db.patch("operations", op._id, {
+    state: "failed",
+    generation: op.generation + 1,
+    leaseUntil: 0,
+    recoveryAt: undefined,
+    uncertain: false,
+    code,
+    updatedAt: Date.now(),
+  });
+  await auditOperation(ctx, { ...op, code }, code, actor);
+}
+/**
  * Pause of an attempt that the caller proves sent nothing: a gate, the usage limit, the vault or
  * a lost access refused it after `beginEffect` and before the request. The stage goes back to
  * `ready` first, since `pauseOperation` reads `calling` as an effect that may have left; the

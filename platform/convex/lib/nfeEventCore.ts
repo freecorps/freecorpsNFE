@@ -2,6 +2,18 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { originalId } from "./coldArchiveOrigin";
 
+/** The hold of a request, its release and whether a release is accepted now (#919). */
+export function eventDecision(
+  row: Doc<"nfeCancellations"> | Doc<"nfeVoidings">,
+  op: Doc<"operations"> | null,
+) {
+  return {
+    hold: row.state === "processing" || row.release ? (row.hold ?? null) : null,
+    release: row.release ?? null,
+    paused: op?.state === "paused",
+  };
+}
+
 /** A voiding request as the console shows it (#595), with its preserved XML. */
 export async function nfeVoidingView(ctx: QueryCtx, voiding: Doc<"nfeVoidings">) {
   const op = await ctx.db.get("operations", voiding.operationId);
@@ -23,6 +35,7 @@ export async function nfeVoidingView(ctx: QueryCtx, voiding: Doc<"nfeVoidings">)
     duplicate: voiding.duplicate ?? false,
     code: voiding.code ?? null,
     rejections: voiding.rejections ?? [],
+    decision: eventDecision(voiding, op),
     artifacts: artifacts
       .filter((row) => row.organizationId === voiding.organizationId)
       .flatMap((row) =>
