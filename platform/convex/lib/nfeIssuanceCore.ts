@@ -14,7 +14,9 @@ import {
   type IssuanceScope,
 } from "./issuanceCore";
 import { authenticateKey, keyAccess, memberAccess } from "./operationAccess";
+import type { OriginalSource } from "./documentValues";
 import { deny, requireMembership } from "./organizationAccess";
+import { servedOriginal } from "./originalStore";
 import { projectGrant } from "./projectAccess";
 import {
   MAX_NFE_NUMBER,
@@ -80,11 +82,11 @@ export async function nfeIssuanceAccess(
       environment: scope.environment,
       task: { scope: taskScope as typeof NFE_ISSUE_SCOPE },
     });
-    return { actor: `key:${checked._id}`, company: null, role: null };
+    return { actor: `key:${checked._id}`, company: null, role: null, member: null };
   }
   await requireMembership(ctx, scope.organizationId);
   refuseProduction(scope.environment);
-  const { user, company, membership } = await memberAccess(
+  const member = await memberAccess(
     ctx,
     {
       organizationId: scope.organizationId,
@@ -94,7 +96,8 @@ export async function nfeIssuanceAccess(
     },
     action !== "read",
   );
-  return { actor: `user:${user._id}`, company, role: membership.role };
+  const { user, company, membership } = member;
+  return { actor: `user:${user._id}`, company, role: membership.role, member };
 }
 
 /**
@@ -427,6 +430,45 @@ export async function cancellationOriginals(ctx: QueryCtx, issuance: Doc<"nfeIss
       found.push({ cancellation: row, original });
   }
   return { cancellations, found };
+}
+
+/**
+ * One preserved XML of the issuance, by an id its view lists: the authorized `nfeProc` and the
+ * registered `procEventoNFe` among the documents' originals, or a file of the issuance. The REST
+ * and the console ticket share it; the caller already proved access to the issuance.
+ */
+export async function nfeIssuanceArtifact(
+  ctx: QueryCtx,
+  issuance: Doc<"nfeIssuances">,
+  artifactId: string,
+): Promise<{
+  id: Id<"documentArtifacts"> | Id<"nfeIssuanceArtifacts">;
+  source: OriginalSource;
+  kind: NfeIssuanceView["artifacts"][number]["kind"];
+}> {
+  const authorized = await authorizedOriginal(ctx, issuance);
+  if (authorized && authorized._id === artifactId)
+    return { id: authorized._id, source: await servedOriginal(ctx, authorized), kind: "nfe-proc" };
+  const { found } = await cancellationOriginals(ctx, issuance);
+  const cancelProc = found.find(({ original }) => original._id === artifactId)?.original;
+  if (cancelProc)
+    return {
+      id: cancelProc._id,
+      source: await servedOriginal(ctx, cancelProc),
+      kind: "cancel-proc",
+    };
+  const row = await currentRow(ctx, issuance.organizationId, "nfeIssuanceArtifacts", artifactId);
+  if (!row || row.organizationId !== issuance.organizationId) return deny("NOT_FOUND");
+  // The voiding's XML may name other projects' numbers: only the issuance's own voiding serves it.
+  const voidXml = row.kind === "void-request" || row.kind === "void-proc";
+  const own = voidXml ? await ownVoiding(ctx, issuance) : null;
+  if (voidXml ? !own || row.voidingId !== own._id : row.nfeIssuanceId !== issuance._id)
+    return deny("NOT_FOUND");
+  return {
+    id: row._id,
+    source: { storageId: row.storageId, sha256: row.sha256, size: row.size },
+    kind: row.kind,
+  };
 }
 
 /** The console list's row (`nfeIssuanceListView`): the fields of `nfeIssuanceView` its table shows. */

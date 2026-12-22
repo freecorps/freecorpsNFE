@@ -83,7 +83,13 @@ export const documentTables = {
     projectId: v.id("projects"),
     environment,
     /** Imported original or, from the console issuance, a preserved XML of the issuance. */
-    artifactId: v.union(v.id("documentArtifacts"), v.id("issuanceArtifacts")),
+    artifactId: v.union(
+      v.id("documentArtifacts"),
+      v.id("issuanceArtifacts"),
+      v.id("nfeIssuanceArtifacts"),
+    ),
+    /** The NF-e issuance `artifactId` was listed in: the download proves it is still its XML. */
+    nfeIssuanceId: v.optional(v.id("nfeIssuances")),
     /** The DANFE of the NF-e of `artifactId` instead of its bytes (`documentDanfe.ts`). */
     danfe: v.optional(v.literal(true)),
     membershipId: v.id("memberships"),

@@ -416,6 +416,10 @@ const textSelectorsByFunction: Record<string, Record<string, string>> = {
   "documentDownloads:ticket": { artifactId: "documentArtifacts" },
   "issuanceConsole:artifactTicket": { artifactId: "issuanceArtifacts" },
   "nfeIssuanceConsole:detail": { issuanceId: "nfeIssuances" },
+  "nfeIssuanceConsole:artifactTicket": {
+    issuanceId: "nfeIssuances",
+    artifactId: "nfeIssuanceArtifacts",
+  },
   "nfeIssuanceConsole:releaseHold": {
     cancellationId: "nfeCancellations",
     voidingId: "nfeVoidings",

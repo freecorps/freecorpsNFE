@@ -3,15 +3,12 @@ import type { RequestOf } from "@freecorps/contracts/external";
 import { internal } from "./_generated/api";
 import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
 import { chargeOriginal } from "./documentDownloads";
-import { currentRow } from "./lib/coldArchiveCurrent";
 import { originalBody } from "./lib/documentOriginalRead";
 import { originalSource } from "./lib/documentValues";
 import { jsonRoute } from "./lib/externalHttp";
 import {
-  authorizedOriginal,
-  cancellationOriginals,
-  ownVoiding,
   nfeIssuanceAccess,
+  nfeIssuanceArtifact,
   nfeIssuanceView,
   scopedNfeIssuance,
   type NfeScope,
@@ -25,7 +22,6 @@ import {
 } from "./lib/nfeIssuanceValues";
 import { authenticateKey } from "./lib/operationAccess";
 import { deny } from "./lib/organizationAccess";
-import { servedOriginal } from "./lib/originalStore";
 import { denyIdempotencyKey } from "./lib/publicErrors";
 import { listNfeIssuancePage, requestNfeIssuance } from "./nfeIssuance";
 import { requestNfeCancellation, requestNfeVoiding } from "./nfeEvents";
@@ -170,36 +166,9 @@ export const artifact = internalMutation({
     const scope = await keyScope(ctx, args);
     await nfeIssuanceAccess(ctx, scope, "read", args.keyHash);
     const issuance = await scopedNfeIssuance(ctx, scope, args.issuanceId);
-    const authorized = await authorizedOriginal(ctx, issuance);
-    if (authorized && authorized._id === args.artifactId) {
-      const source = await servedOriginal(ctx, authorized);
-      if (args.transferKey)
-        await chargeOriginal(ctx, scope.organizationId, source, args.transferKey);
-      return { source, kind: "nfe-proc" };
-    }
-    const { found } = await cancellationOriginals(ctx, issuance);
-    const cancelProc = found.find(({ original }) => original._id === args.artifactId)?.original;
-    if (cancelProc) {
-      const source = await servedOriginal(ctx, cancelProc);
-      if (args.transferKey)
-        await chargeOriginal(ctx, scope.organizationId, source, args.transferKey);
-      return { source, kind: "cancel-proc" };
-    }
-    const row = await currentRow(
-      ctx,
-      scope.organizationId,
-      "nfeIssuanceArtifacts",
-      args.artifactId,
-    );
-    if (!row || row.organizationId !== scope.organizationId) return deny("NOT_FOUND");
-    // The voiding's XML may name other projects' numbers: only the issuance's own voiding serves it.
-    const voidXml = row.kind === "void-request" || row.kind === "void-proc";
-    const own = voidXml ? await ownVoiding(ctx, issuance) : null;
-    if (voidXml ? !own || row.voidingId !== own._id : row.nfeIssuanceId !== issuance._id)
-      return deny("NOT_FOUND");
-    const source = { storageId: row.storageId, sha256: row.sha256, size: row.size };
+    const { source, kind } = await nfeIssuanceArtifact(ctx, issuance, args.artifactId);
     if (args.transferKey) await chargeOriginal(ctx, scope.organizationId, source, args.transferKey);
-    return { source, kind: row.kind };
+    return { source, kind };
   },
 });
 

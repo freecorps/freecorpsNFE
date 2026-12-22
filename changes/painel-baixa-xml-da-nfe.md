@@ -1,0 +1,1 @@
+- O detalhe da emissão de NF-e no painel baixa cada XML preservado: a NF-e assinada, o `nfeProc` e os XML do cancelamento e da inutilização que a emissão lista. Antes, só a API os entregava (#1043).

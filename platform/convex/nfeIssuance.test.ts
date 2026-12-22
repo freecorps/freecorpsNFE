@@ -9,6 +9,8 @@ import {
   signedIn,
   usePlatformEnvironment,
 } from "../../tests/helpers/platform";
+import { capacityTotal } from "./lib/capacityCore";
+import { hashApiKey } from "./lib/apiKeyCrypto";
 import { code, drive } from "../../tests/helpers/issuance";
 import { nfeIssuanceStatus } from "../../apps/console/src/issuance/nfe-issuance-status";
 import {
@@ -298,6 +300,18 @@ describe("permissões e isolamento", () => {
   });
 });
 
+/** An authorized issuance requested by the integration, and the panel's selectors of its company. */
+async function issuedForPanel() {
+  const f = await nfeFixture();
+  const done = await settle(f, (await nfeRequest(f, "nfe-xml")).issuance.id);
+  const mine = { organizationId: f.where.organizationId, companyId: f.where.companyId };
+  return { f, done, mine };
+}
+const redeem = (f: NfeFixture, token: string) =>
+  f.t.fetch("/v1/document-download", {
+    headers: { Origin: "http://localhost:5199", "X-Download-Token": token },
+  });
+
 describe("painel", () => {
   it("o painel isola organizações e empresas", async () => {
     const t = platformTest();
@@ -337,6 +351,115 @@ describe("painel", () => {
     expect(
       await code(operator.query(api.nfeIssuanceConsole.list, { ...mine, cursor: null, limit: 20 })),
     ).not.toBe("OK");
+  });
+
+  it("baixa cada XML preservado da emissão, byte a byte, cobrado e auditado", async () => {
+    const { f, mine, done } = await issuedForPanel();
+    // The viewer of the company reads an issuance that an integration requested.
+    const viewer = await person(f.t, mine.organizationId, "viewer", { companyId: mine.companyId });
+    expect(done.artifacts.map((a) => a.kind).sort()).toEqual(["nfe", "nfe-proc"]);
+    for (const artifact of done.artifacts) {
+      const { token } = await viewer.mutation(api.nfeIssuanceConsole.artifactTicket, {
+        ...mine,
+        issuanceId: done.id,
+        artifactId: artifact.id,
+      });
+      const response = await redeem(f, token);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      expect(createHash("sha256").update(bytes).digest("hex")).toBe(artifact.sha256);
+      expect(bytes.byteLength).toBe(artifact.size);
+    }
+    const { downloads, audits } = await f.t.run(async (ctx) => ({
+      downloads: await capacityTotal(ctx, mine.organizationId, "downloadsBytes", Date.now()),
+      audits: (await ctx.db.query("operationalAudit").collect()).filter(
+        (row) => row.action === "http.documentDownload",
+      ),
+    }));
+    expect(downloads).toMatchObject({
+      committed: done.artifacts.reduce((sum, artifact) => sum + artifact.size, 0),
+      reserved: 0,
+    });
+    expect(audits.map((row) => row.target).sort()).toEqual(done.artifacts.map((a) => a.id).sort());
+  });
+
+  it("recusa o ticket do XML sem acesso ou de outra emissão, empresa ou organização", async () => {
+    const { f, mine, done } = await issuedForPanel();
+    const other = await nfeFixture(f.t);
+    const foreign = await settle(other, (await nfeRequest(other, "nfe-outra")).issuance.id);
+    const sibling = await settle(f, (await nfeRequest(f, "nfe-irma")).issuance.id);
+    const ticket = (
+      client: NfeFixture["owner"] | Awaited<ReturnType<typeof signedIn>>["client"],
+      where: typeof mine,
+      issuanceId: string,
+      artifactId: string,
+    ) =>
+      code(
+        client.mutation(api.nfeIssuanceConsole.artifactTicket, {
+          ...where,
+          issuanceId,
+          artifactId,
+        }),
+      );
+    const theirs = { organizationId: other.where.organizationId, companyId: other.where.companyId };
+    for (const { id } of done.artifacts) {
+      expect(await ticket(f.owner, mine, done.id, id)).toBe("OK");
+      // The XML is the issuance's: another issuance, of the same company or not, never serves it.
+      expect(await ticket(f.owner, mine, sibling.id, id)).toBe("NOT_FOUND");
+      expect(await ticket(other.owner, theirs, foreign.id, id)).toBe("NOT_FOUND");
+      expect(await ticket(other.owner, theirs, done.id, id)).toBe("NOT_FOUND");
+      expect(await ticket(other.owner, mine, done.id, id)).toBe("ACCESS_DENIED");
+    }
+    const xml = done.artifacts[0]!.id;
+    // Another company of the same organization does not reach the issuance.
+    const secondCompany = await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...company } = (await ctx.db.get("companies", mine.companyId))!;
+      return ctx.db.insert("companies", { ...company, cnpj: "11444777000161" });
+    });
+    expect(await ticket(f.owner, { ...mine, companyId: secondCompany }, done.id, xml)).toBe(
+      "NOT_FOUND",
+    );
+    const developer = await person(f.t, mine.organizationId, "developer", {
+      companyId: mine.companyId,
+    });
+    expect(await ticket(developer, mine, done.id, xml)).toBe("SCOPE_DENIED");
+    const ungranted = await person(f.t, mine.organizationId, "operator");
+    expect(await ticket(ungranted, mine, done.id, xml)).toBe("NOT_FOUND");
+    const { client: stranger } = await signedIn(f.t);
+    expect(await ticket(stranger, mine, done.id, xml)).toBe("ACCESS_DENIED");
+  });
+
+  it("o acesso retirado depois do ticket recusa o download, antes e depois de ler o arquivo", async () => {
+    const { f, mine, done } = await issuedForPanel();
+    const operator = await person(f.t, mine.organizationId, "operator", {
+      companyId: mine.companyId,
+    });
+    const { token } = await operator.mutation(api.nfeIssuanceConsole.artifactTicket, {
+      ...mine,
+      issuanceId: done.id,
+      artifactId: done.artifacts[0]!.id,
+    });
+    const authorize = async (requestId?: string) =>
+      code(
+        f.t.mutation(internal.documentDownloads.authorize, {
+          tokenHash: await hashApiKey(token),
+          ...(requestId ? { requestId } : {}),
+        }),
+      );
+    expect(await authorize()).toBe("OK");
+    await f.t.run(async (ctx) => {
+      const grant = (await ctx.db
+        .query("companyGrants")
+        .withIndex("by_companyId_and_membershipId", (q) =>
+          q.eq("companyId", mine.companyId).eq("membershipId", operator.membershipId),
+        )
+        .unique())!;
+      await ctx.db.patch("companyGrants", grant._id, { active: false, version: 2 });
+    });
+    // The route's second check, after the bytes were read, and a new request.
+    expect(await authorize("req-depois-da-leitura")).toBe("NOT_FOUND");
+    expect((await redeem(f, token)).status).toBe(404);
   });
 
   it("cada linha da lista diz o que o detalhe diz da emissão", async () => {

@@ -88,7 +88,9 @@ primeiras, com corpus e certificado sintéticos (`packages/fiscal-nfe/issuance.t
 
 Entradas: `POST /v1/nfe-issuances` (REST e `client.nfes` no SDK), leitura e
 lista pela REST e pelo painel, em Emissões NF-e. O painel mostra o perfil, a
-numeração e as emissões, mas não emite. Decisões que o código não mostra:
+numeração e as emissões, mas não emite. O detalhe baixa cada XML que a emissão
+lista, com o mesmo ticket dos originais ([DOCUMENTS.md](DOCUMENTS.md)).
+Decisões que o código não mostra:
 
 - **Escopos próprios.** `nfe:issue` emite e lê; `nfe:cancel` cancela,
   inutiliza e lê. `documents:issue` e `documents:cancel` são da NFS-e e não
@@ -236,9 +238,10 @@ pedido cujo transporte o deployment não serve mais à empresa é recusado
   cobrir emissões de vários projetos da empresa. Por isso a emissão lista e
   baixa os XML da inutilização só quando todos os números dela são do mesmo
   projeto; numa faixa entre projetos, cada emissão mostra só o estado e o
-  protocolo, e a faixa, a justificativa e os hashes dos XML ficam na lista do
-  painel, que ainda não baixa XML. Cada projeto recebe o webhook da sua
-  emissão.
+  protocolo, no painel e na API. A faixa, a justificativa e os hashes dos XML
+  ficam na lista de inutilizações do painel, que ainda não baixa XML; os XML
+  de uma faixa entre projetos, portanto, não têm download. Cada projeto recebe
+  o webhook da sua emissão.
 - **Reenvio da inutilização.** O `inutNFe` não tem consulta. O reenvio leva os
   mesmos bytes, e 563 com a faixa e o protocolo da primeira homologação
   conclui sem segundo efeito (`duplicate`). 241 e 256 (faixa já usada ou com

@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -120,6 +121,28 @@ async function cancelled(
   const accepted = await cancelAsKey(f, issuanceId, key, justification);
   return settle(f, issuanceId, accepted.issuance.cancellations[0]!.operationId);
 }
+const panelTicket = (f: NfeFixture, issuanceId: string, artifactId: string) =>
+  f.owner.mutation(api.nfeIssuanceConsole.artifactTicket, {
+    organizationId: f.where.organizationId,
+    companyId: f.where.companyId,
+    issuanceId,
+    artifactId,
+  });
+/** Each XML the panel's detail lists, downloaded by ticket, against the preserved SHA-256. */
+async function downloadsAll(
+  f: NfeFixture,
+  view: { id: string; artifacts: { id: string; sha256: string }[] },
+) {
+  for (const artifact of view.artifacts) {
+    const { token } = await panelTicket(f, view.id, artifact.id);
+    const response = await f.t.fetch("/v1/document-download", {
+      headers: { Origin: "http://localhost:5199", "X-Download-Token": token },
+    });
+    expect(response.status).toBe(200);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(artifact.sha256);
+  }
+}
 async function webhookTypes(f: NfeFixture) {
   return f.t.run(async (ctx) =>
     (await ctx.db.query("outboxEvents").collect())
@@ -164,6 +187,7 @@ describe("cancelamento 110111 no sandbox simulado", () => {
       "nfe",
       "nfe-proc",
     ]);
+    await downloadsAll(f, view);
     // O evento sai com nSeqEvento 1 e o protocolo da autorização (MOC P15-10).
     const [event] = await storedXml(f, "cancel-event");
     expect(event).toContain("<nSeqEvento>1</nSeqEvento>");
@@ -298,6 +322,7 @@ describe("inutilização no sandbox simulado", () => {
     expect(view.voiding).toMatchObject({ state: "registered", protocol: { status: "102" } });
     // A inutilização cobre só o número deste projeto: os XML dela são da emissão.
     expect(view.artifacts.map((a) => a.kind).sort()).toEqual(["nfe", "void-proc", "void-request"]);
+    await downloadsAll(f, view);
     const [request] = await storedXml(f, "void-request");
     expect(request).toContain("<nNFIni>1</nNFIni><nNFFin>1</nNFFin>");
     expect(await storedXml(f, "void-proc")).toHaveLength(1);
@@ -455,6 +480,10 @@ describe("inutilização no sandbox simulado", () => {
         })
       ).state,
     ).toBe("voided");
+    // Nem o painel baixa os XML da faixa pela emissão, de um projeto ou do outro.
+    for (const artifact of registered!.artifacts)
+      for (const issuanceId of [byKey.id, byConsole.issuance.id])
+        expect(await code(panelTicket(f, issuanceId, artifact.id))).toBe("NOT_FOUND");
     // Cada projeto recebe só o aviso da própria emissão.
     const voided = (await webhookTypes(f)).filter((type) => type.startsWith("nfe_issuance.voided"));
     expect(voided.sort()).toEqual(
