@@ -190,10 +190,12 @@ mudou e a fonte de cada mudança:
 Cada versão é um arquivo `arquivo/termos-de-uso-AAAA-MM-DD.md`, imutável, no
 subconjunto aceito pelo console, e o servidor guarda a versão, o SHA-256 e a
 data em que entrou no console em `TERMS_OF_USE_ARCHIVE`
-(`platform/convex/lib/termsOfUseArchive.ts`). O console importa o arquivo sem
-transformar e o mostra no aceite e nas páginas públicas, sem login, `/termos`
+(`platform/convex/lib/termsOfUseArchive.ts`). O console importa a versão atual sem
+transformar e a mostra no aceite e nas páginas públicas, sem login, `/termos`
 (a versão em vigor) e `/termos/uso/<versão>`, com a versão, a data, o hash e
-as outras versões. O build do console grava um HTML de cada uma dessas
+as outras versões. As substituídas ficam fora do código, como arquivos em
+`/assets/`: a página busca o texto ao abrir e só o mostra se o SHA-256 for o
+registrado (`apps/console/src/terms/archived-text.tsx`). O build do console grava um HTML de cada uma dessas
 páginas, com título, descrição e o texto, e só `/termos` entra na busca
 ([PUBLIC.md](../plataforma/PUBLIC.md#indexação-e-publicação)); versão nova
 entra sozinha, sem passo extra. `apps/console/src/terms/terms-of-use.test.tsx` falha nas mesmas
@@ -217,6 +219,9 @@ Para publicar uma versão nova:
    29/10/2026 (#428) tirá-la ([e-mail de contas](../operacao/email.md)).
 4. Acrescentar a versão, o hash e a data (`since`) a `TERMS_OF_USE_ARCHIVE`
    e trocar `TERMS_OF_USE_VERSION`, no mesmo PR, e a linha da tabela acima.
+   Trocar também o nome do arquivo nos dois `import.meta.glob`
+   (`terms-of-use.tsx` e `archived-text.tsx`), que põem no código só a versão
+   atual; `archived-text.test.tsx` falha sem isso.
 5. Publicar a plataforma no mesmo dia. O aviso por e-mail aos proprietários e
    administradores, que a seção 11 dos termos promete, sai sozinho depois da
    publicação (#594), descrito abaixo.
@@ -281,7 +286,11 @@ serviu de aviso. Até a #753, o aviso automático cobria só os termos de uso.
    `arquivo/politica-de-privacidade-AAAA-MM-DD.md`, no subconjunto do console.
 2. Acrescentar a versão, o hash, a data de publicação (`since`) e a de
    vigência (`effective`) a `PRIVACY_POLICY_ARCHIVE` e trocar
-   `PRIVACY_POLICY_VERSION`, com a linha da tabela acima. `effective` fica
+   `PRIVACY_POLICY_VERSION`, com a linha da tabela acima. Os dois
+   `import.meta.glob` (`public-texts.tsx` e `archived-text.tsx`) passam a
+   dizer as versões que ficam no código: a que vale no dia da publicação e as
+   anunciadas, para que a virada de uma para outra não dependa de deploy nem
+   de busca; `archived-text.test.tsx` diz quais são. `effective` fica
    pelo menos 30 dias depois de `since`; uma mudança exigida por lei ou
    segurança pode valer antes, com o motivo em `shortNotice`, e o e-mail sai
    no dia da publicação.

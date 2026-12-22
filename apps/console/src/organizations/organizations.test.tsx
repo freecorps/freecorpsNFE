@@ -2,6 +2,11 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
+import {
+  TERMS_OF_USE_ARCHIVE,
+  TERMS_OF_USE_VERSION,
+} from "../../../../platform/convex/lib/termsOfUseArchive";
+import { formatIsoDate } from "../lib/format";
 import { OrganizationFrame } from "./organization-layout";
 import { OrganizationHome } from "./organization-list";
 import { OrganizationSettingsRoute } from "./organization-settings";
@@ -126,11 +131,11 @@ describe("termos de uso baixados sob demanda (#566)", () => {
   // The chunk is the module itself here: imported once, before the clock of `findBy` starts.
   beforeAll(() => import("../terms/terms-of-use"));
   const pending = { version: "termos-de-uso-2026-12-10", effectiveAt: Date.UTC(2027, 0, 9, 3) };
-  // A version whose text this page has: without it the box stays disabled (see `TermsOfUseText`).
-  const archived = { version: "termos-de-uso-2026-12-12" };
+  // The version whose text this page has: without it the box stays disabled (see `TermsOfUseText`).
+  const current = { version: TERMS_OF_USE_VERSION! };
 
   it("a criação de organização mostra o aceite da versão vigente", async () => {
-    state.terms = archived;
+    state.terms = current;
     render(<OrganizationHome />);
     expect(
       await screen.findByRole("checkbox", { name: /Li e aceito os termos de uso/ }),
@@ -141,7 +146,8 @@ describe("termos de uso baixados sob demanda (#566)", () => {
       "Criar organização",
     ]);
     expect(screen.queryByRole("heading", { name: "Cláusula de operadora" })).toBeNull();
-    expect(screen.getByText("Termos de uso de 12/12/2026")).toBeTruthy();
+    const { since } = TERMS_OF_USE_ARCHIVE[current.version]!;
+    expect(screen.getByText(`Termos de uso de ${formatIsoDate(since)}`)).toBeTruthy();
     const send = screen.getByRole("button", { name: "Criar organização" }) as HTMLButtonElement;
     expect(send.disabled).toBe(false);
     fireEvent.change(screen.getByRole("textbox", { name: "Nome da organização" }), {
@@ -160,8 +166,11 @@ describe("termos de uso baixados sob demanda (#566)", () => {
     expect(box.getAttribute("aria-invalid")).toBeNull();
   });
 
-  it("sem o texto da versão, pede para recarregar em vez de marcar a caixa (#658)", async () => {
-    state.terms = pending;
+  it.each([
+    ["que a página não conhece", pending.version],
+    ["substituída, que só abre na página dela", "termos-de-uso-2026-12-12"],
+  ])("sem o texto da versão %s, pede para recarregar (#658)", async (_, version) => {
+    state.terms = { version };
     render(<OrganizationHome />);
     const box = await screen.findByRole("checkbox", { name: /Li e aceito os termos de uso/ });
     expect((box as HTMLInputElement).disabled).toBe(true);

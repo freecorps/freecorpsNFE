@@ -15,17 +15,21 @@ import { Callout } from "../ui/layout";
 import { Icon } from "../ui/icons";
 
 /**
- * The terms of use as archived (#586), operator clause included: `docs/termos/arquivo/<version>.md`
- * is the only copy of each text, and the console shows those bytes, like the capture terms. The
+ * The terms in effect as archived (#586), operator clause included: `docs/termos/arquivo/<version>.md`
+ * is the only copy of each text, and the console shows those bytes, like the capture terms. Only
+ * the version a person accepts is in the code; the replaced ones open from `archived-text.tsx`. The
  * server keeps the SHA-256 of each version (`TERMS_OF_USE_ARCHIVE`) and records it with the
  * acceptance; `terms-of-use.test.tsx` fails if a file and its hash part ways. Until D06 no version
  * exists, and nothing here is shown.
  */
-const files = import.meta.glob<string>("../../../../docs/termos/arquivo/termos-de-uso-*.md", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
+const files = import.meta.glob<string>(
+  "../../../../docs/termos/arquivo/termos-de-uso-2026-12-13.md",
+  {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  },
+);
 export const archivedTermsOfUse: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(files).map(([path, text]) => [path.slice(path.lastIndexOf("/") + 1, -3), text]),
 );

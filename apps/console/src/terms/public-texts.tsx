@@ -11,18 +11,26 @@ import {
 import { AuthLayout } from "../session/auth-layout";
 import { BackLink, TermsText } from "./capture-terms";
 import { formatIsoDate, todayInBrasilia } from "../lib/format";
+import { ArchivedText, archivedTextUrls } from "./archived-text";
 import { archivedTermsOfUse } from "./terms-of-use";
 import { CopyButton } from "../ui/copy-button";
-import { privacyPolicyDescription, termsOfUseDescription } from "./legal-pages";
+import {
+  isPrivacyPolicyVersion,
+  isTermsOfUseVersion,
+  privacyPolicyDescription,
+  termsOfUseDescription,
+} from "./legal-pages";
 import { Card, DescriptionList } from "../ui/layout";
 
 /**
  * The privacy policy as archived (#428): `docs/termos/arquivo/<version>.md` is the only copy of
- * each text, and this page shows those bytes. `privacy-policy.test.tsx` fails if a file and its
+ * each text, and this page shows those bytes. The versions in force or announced on the day the
+ * newest was published are in the code, so the turn from one to the next needs no other read; the
+ * ones replaced before that open from `archived-text.tsx`. `privacy-policy.test.tsx` fails if a file and its
  * hash (`PRIVACY_POLICY_ARCHIVE`) part ways.
  */
 const files = import.meta.glob<string>(
-  "../../../../docs/termos/arquivo/politica-de-privacidade-*.md",
+  "../../../../docs/termos/arquivo/politica-de-privacidade-2026-{11-09,12-*}.md",
   {
     query: "?raw",
     import: "default",
@@ -128,7 +136,8 @@ function PublicText({
 }: {
   title: string;
   description: string;
-  text: string;
+  /** The text the code carries; undefined for a replaced version, read from its file. */
+  text: string | undefined;
   version: string;
   situationOf: (version: string) => Situation;
   archive: Archive;
@@ -152,7 +161,11 @@ function PublicText({
           </nav>
         </header>
         <Card>
-          <TermsText text={text} />
+          {text === undefined ? (
+            <ArchivedText key={version} url={archivedTextUrls[version]!} sha256={archived.sha256} />
+          ) : (
+            <TermsText text={text} />
+          )}
         </Card>
         <Card title="Identificação do texto" headingLevel={2}>
           <div className="ui-stack">
@@ -228,8 +241,7 @@ const policyHref = (version: string) =>
 
 /** One version of the terms of use, operator clause included, public. */
 export function TermsOfUseVersion({ version, voltar }: { version: string; voltar?: string }) {
-  const text = archivedTermsOfUse[version];
-  if (text === undefined || TERMS_OF_USE_ARCHIVE[version] === undefined)
+  if (!isTermsOfUseVersion(version))
     return (
       <Missing
         what="dos termos de uso"
@@ -247,7 +259,7 @@ export function TermsOfUseVersion({ version, voltar }: { version: string; voltar
     <PublicText
       title="Termos de uso"
       description={termsOfUseDescription(version)}
-      text={text}
+      text={archivedTermsOfUse[version]}
       version={version}
       situationOf={(name) => termsOfUseSituation(name, today)}
       archive={TERMS_OF_USE_ARCHIVE}
@@ -264,8 +276,7 @@ export function TermsOfUseVersion({ version, voltar }: { version: string; voltar
 
 /** One version of the privacy policy, public. */
 export function PrivacyPolicyVersion({ version }: { version: string }) {
-  const text = archivedPrivacyPolicy[version];
-  if (text === undefined || PRIVACY_POLICY_ARCHIVE[version] === undefined)
+  if (!isPrivacyPolicyVersion(version))
     return (
       <Missing
         what="da política de privacidade"
@@ -283,7 +294,7 @@ export function PrivacyPolicyVersion({ version }: { version: string }) {
     <PublicText
       title="Política de privacidade"
       description={privacyPolicyDescription(version)}
-      text={text}
+      text={archivedPrivacyPolicy[version]}
       version={version}
       situationOf={(name) => privacyPolicySituation(name, today)}
       archive={PRIVACY_POLICY_ARCHIVE}

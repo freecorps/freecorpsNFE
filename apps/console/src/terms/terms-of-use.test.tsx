@@ -79,7 +79,6 @@ describe("Termos de uso arquivados (#586)", () => {
       .filter((name) => name.startsWith("termos-de-uso-"))
       .map((name) => name.slice(0, -3));
     expect(files.sort()).toEqual(Object.keys(TERMS_OF_USE_ARCHIVE).sort());
-    expect(Object.keys(archivedTermsOfUse).sort()).toEqual(files.sort());
     for (const version of files) {
       const data = readFileSync(join(archive, `${version}.md`));
       expect(data.includes(0x0d), `${version} tem CR`).toBe(false);
@@ -88,8 +87,10 @@ describe("Termos de uso arquivados (#586)", () => {
         TERMS_OF_USE_ARCHIVE[version]?.sha256,
       );
       expect(TERMS_OF_USE_ARCHIVE[version]?.since, version).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-      expect(archivedTermsOfUse[version]).toBe(data.toString("utf8"));
-      expect(() => termsBlocks(archivedTermsOfUse[version]!)).not.toThrow();
+      expect(() => termsBlocks(data.toString("utf8"))).not.toThrow();
+      // The replaced versions are not in the code (`archived-text.test.tsx`).
+      if (version === TERMS_OF_USE_VERSION)
+        expect(archivedTermsOfUse[version]).toBe(data.toString("utf8"));
     }
     if (TERMS_OF_USE_VERSION !== null)
       expect(TERMS_OF_USE_ARCHIVE).toHaveProperty(TERMS_OF_USE_VERSION);
