@@ -70,6 +70,61 @@ const states: Record<Delivery["state"], [Tone, string]> = {
   failed: ["danger", "Falha"],
   paused: ["neutral", "Pausada"],
 };
+/**
+ * O servidor grava `HTTP_<status>` em toda resposta, inclusive 2xx; numa entrega aceita o código
+ * é só um dado. Os demais códigos viram, aqui, a causa e o que fazer (#1013).
+ */
+const deliveryCodes: Record<string, [attempt: string, cause: string]> = {
+  NETWORK_ERROR: [
+    "Sem resposta do destino",
+    "O destino não respondeu: falha de conexão, DNS, TLS ou tempo esgotado. Confira se o seu sistema está no ar.",
+  ],
+  DESTINATION_DENIED: [
+    "Destino não permitido",
+    "A URL aponta para um endereço que não aceitamos, como rede privada, porta diferente de 443 ou parâmetros na URL. Altere o destino.",
+  ],
+  SIGNING_UNAVAILABLE: [
+    "Assinatura indisponível",
+    "A entrega não foi assinada e não saiu. Reenvie; se repetir, fale com o suporte citando a referência.",
+  ],
+  DELIVERY_UNCERTAIN: [
+    "Resultado incerto",
+    "Não há confirmação de que o destino recebeu a entrega. Seu sistema deve ignorar o evento repetido pelo id do evento.",
+  ],
+  ATTEMPTS_EXHAUSTED: [
+    "Tentativas esgotadas",
+    "As tentativas automáticas acabaram. Confira o destino e reenvie a entrega.",
+  ],
+  ACCESS_REVOKED: [
+    "Acesso retirado",
+    "Destino ou concessão desativados. Confira o acesso antes de reenviar.",
+  ],
+};
+function httpStatusOf(code: string | null) {
+  const match = /^HTTP_(\d{3})$/.exec(code ?? "");
+  return match ? Number(match[1]) : null;
+}
+function httpCause(status: number) {
+  if (status === 429) return "O destino pediu para esperar (HTTP 429).";
+  if (status >= 500) return `O destino respondeu HTTP ${status}, um erro no seu sistema.`;
+  if (status >= 300 && status < 400)
+    return `O destino respondeu HTTP ${status}, um redirecionamento, que não é seguido. Cadastre a URL final.`;
+  return `O destino recusou a entrega com HTTP ${status}. Confira a URL e a verificação da assinatura no seu sistema e reenvie.`;
+}
+function deliveryCause(code: string, state: Delivery["state"]) {
+  const status = httpStatusOf(code);
+  const cause = status !== null ? httpCause(status) : (deliveryCodes[code]?.[1] ?? code);
+  if (state === "retry_wait") return `${cause} Uma nova tentativa automática está agendada.`;
+  if (state === "failed" && (status === 429 || (status ?? 0) >= 500))
+    return `${cause} As tentativas automáticas acabaram; reenvie quando o destino voltar.`;
+  return cause;
+}
+function attemptLabel(code: string | null) {
+  if (code === null) return "Em andamento";
+  const status = httpStatusOf(code);
+  if (status === null) return deliveryCodes[code]?.[0] ?? code;
+  return status >= 200 && status < 300 ? `Aceita (HTTP ${status})` : `Falhou (HTTP ${status})`;
+}
 /** Com segundos: tentativas do mesmo minuto ficam em ordem legível. */
 function date(value: number | null) {
   return value === null ? "—" : formatDateTimeSeconds(value);
@@ -840,7 +895,7 @@ function DeliveryHistory({
     </Card>
   );
 }
-function DeliveryRow({ org, delivery: d }: { org: Organization; delivery: Delivery }) {
+export function DeliveryRow({ org, delivery: d }: { org: Organization; delivery: Delivery }) {
   const retry = useMutation(api.webhooks.retry);
   const [expanded, setExpanded] = useState(false),
     [confirm, setConfirm] = useState(false);
@@ -884,6 +939,7 @@ function DeliveryRow({ org, delivery: d }: { org: Organization; delivery: Delive
         {d.attempts} {plural(d.attempts, "tentativa", "tentativas")} · {date(d.createdAt)} · Versão{" "}
         {d.resourceVersion} · Próxima tentativa: {date(d.nextAttemptAt)}
         {d.durationMs !== null ? ` · Duração ${d.durationMs} ms` : ""}
+        {d.httpStatus !== null ? ` · HTTP ${d.httpStatus}` : ""}
       </p>
       <p className="gestao-meta">
         Evento <code>{d.eventId}</code> · Referência de suporte <code>{d.id}</code>
@@ -895,19 +951,15 @@ function DeliveryRow({ org, delivery: d }: { org: Organization; delivery: Delive
         </Callout>
       ) : isUsageCode(d.code) ? (
         <UsageErrorNotice tone="warning" code={d.code} org={org} />
-      ) : d.code ? (
-        <Callout tone="warning">
-          {d.code === "ACCESS_REVOKED"
-            ? "Destino ou concessão desativados. Confira o acesso antes de reenviar."
-            : (d.response ?? d.code)}
-        </Callout>
+      ) : d.code && d.state !== "delivered" ? (
+        <Callout tone="warning">{deliveryCause(d.code, d.state)}</Callout>
       ) : null}
       {expanded ? (
         attempts ? (
           <ol className="gestao-list" aria-label="Tentativas">
             {attempts.map((a) => (
               <li key={a.number} className="gestao-meta">
-                Tentativa {a.number} · {date(a.startedAt)} · {a.code ?? "Em andamento"}
+                Tentativa {a.number} · {date(a.startedAt)} · {attemptLabel(a.code)}
                 {a.durationMs !== null ? ` · ${a.durationMs} ms` : ""}
               </li>
             ))}

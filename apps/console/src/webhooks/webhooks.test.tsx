@@ -2,11 +2,12 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ConvexError } from "convex/values";
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { EndpointDetail, EndpointForm, Rotation, urlRefused } from "./webhooks";
+import { DeliveryRow, EndpointDetail, EndpointForm, Rotation, urlRefused } from "./webhooks";
 
 const server = vi.hoisted(() => ({
   refusal: {} as Record<string, string>,
   calls: [] as unknown[],
+  attempts: undefined as unknown,
 }));
 vi.mock("convex/react", () => ({
   useMutation: () => (args: unknown) => {
@@ -17,10 +18,13 @@ vi.mock("convex/react", () => ({
   },
 }));
 vi.mock("../lib/convex-query", () => ({
-  useQuery: () => undefined,
+  useQuery: () => server.attempts,
   usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: () => {} }),
 }));
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  server.attempts = undefined;
+});
 
 type Props = Parameters<typeof EndpointForm>[0];
 const scope = {
@@ -134,4 +138,101 @@ it("a exclusão recusada fica no diálogo e a lista volta ao destino", async () 
   await confirmRemoval();
   expect(onRemoval.mock.calls.at(-1)).toEqual([null]);
   expect(screen.getByRole("alertdialog").textContent).toContain("O destino mudou.");
+});
+
+type Row = Parameters<typeof DeliveryRow>[0];
+function delivery(fields: Partial<Row["delivery"]>) {
+  const d = {
+    id: "d1",
+    eventId: "evt_1",
+    type: "webhook.test",
+    resourceVersion: 1,
+    state: "delivered",
+    attempts: 1,
+    resends: 0,
+    generation: 1,
+    nextAttemptAt: null,
+    code: null,
+    httpStatus: null,
+    durationMs: 120,
+    response: null,
+    createdAt: 0,
+    canRetry: false,
+    ...fields,
+  } as Row["delivery"];
+  render(
+    <ul>
+      <DeliveryRow org={{ _id: "org" } as unknown as Row["org"]} delivery={d} />
+    </ul>,
+  );
+  return screen.getByRole("listitem");
+}
+
+it("entrega aceita com 2xx mostra o código HTTP como dado, sem aviso (#1013)", () => {
+  server.attempts = [
+    { number: 1, startedAt: 0, finishedAt: 1, code: "HTTP_204", httpStatus: 204, durationMs: 9 },
+  ];
+  const row = delivery({
+    code: "HTTP_204",
+    httpStatus: 204,
+    response: "HTTP 204. Corpo remoto omitido.",
+  });
+  expect(row.querySelector(".ui-callout")).toBeNull();
+  expect(row.textContent).toContain("HTTP 204");
+  expect(row.textContent).not.toContain("Corpo remoto omitido");
+  fireEvent.click(screen.getByRole("button", { name: "Ver tentativas" }));
+  expect(screen.getByRole("list", { name: "Tentativas" }).textContent).toContain(
+    "Aceita (HTTP 204)",
+  );
+  expect(screen.getByRole("list", { name: "Tentativas" }).textContent).not.toContain("HTTP_204");
+});
+
+it("entrega em falha diz a causa em pt-BR e o que fazer, em cada código operacional (#1013)", () => {
+  const causes: [Partial<Row["delivery"]>, string][] = [
+    [
+      { state: "failed", code: "HTTP_404", httpStatus: 404 },
+      "O destino recusou a entrega com HTTP 404",
+    ],
+    [{ state: "retry_wait", code: "HTTP_503", httpStatus: 503 }, "nova tentativa automática"],
+    [{ state: "failed", code: "HTTP_503", httpStatus: 503 }, "As tentativas automáticas acabaram"],
+    [
+      { state: "retry_wait", code: "HTTP_429", httpStatus: 429 },
+      "O destino pediu para esperar (HTTP 429)",
+    ],
+    [{ state: "failed", code: "HTTP_301", httpStatus: 301 }, "redirecionamento"],
+    [{ state: "retry_wait", code: "NETWORK_ERROR" }, "O destino não respondeu"],
+    [{ state: "failed", code: "DESTINATION_DENIED" }, "endereço que não aceitamos"],
+    [{ state: "failed", code: "SIGNING_UNAVAILABLE" }, "não foi assinada"],
+    [{ state: "retry_wait", code: "DELIVERY_UNCERTAIN" }, "Não há confirmação"],
+    [{ state: "failed", code: "ATTEMPTS_EXHAUSTED" }, "As tentativas automáticas acabaram"],
+  ];
+  for (const [fields, cause] of causes) {
+    const row = delivery(fields);
+    const callout = row.querySelector(".ui-callout");
+    expect(callout?.textContent, fields.code!).toContain(cause);
+    expect(callout?.textContent, fields.code!).not.toContain(fields.code!);
+    cleanup();
+  }
+});
+
+it("tentativas em falha e em andamento aparecem traduzidas", () => {
+  server.attempts = [
+    {
+      number: 1,
+      startedAt: 0,
+      finishedAt: 1,
+      code: "NETWORK_ERROR",
+      httpStatus: null,
+      durationMs: 9,
+    },
+    { number: 2, startedAt: 2, finishedAt: 3, code: "HTTP_500", httpStatus: 500, durationMs: 9 },
+    { number: 3, startedAt: 4, finishedAt: null, code: null, httpStatus: null, durationMs: null },
+  ];
+  delivery({ state: "running" });
+  fireEvent.click(screen.getByRole("button", { name: "Ver tentativas" }));
+  const list = screen.getByRole("list", { name: "Tentativas" }).textContent;
+  expect(list).toContain("Sem resposta do destino");
+  expect(list).toContain("Falhou (HTTP 500)");
+  expect(list).toContain("Em andamento");
+  expect(list).not.toContain("NETWORK_ERROR");
 });
