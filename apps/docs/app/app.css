@@ -654,8 +654,11 @@ figure.shiki pre {
   font-size: 13px;
   line-height: 1.7;
 }
+/* In dark, --faint barely reaches 4.5:1 on the page and falls short on the
+   lighter surfaces, so text over the code block and the XML viewer panels
+   uses --muted. */
 figure.shiki button {
-  color: var(--faint);
+  color: var(--muted);
 }
 figure.shiki button:hover {
   color: var(--text);
@@ -1277,7 +1280,7 @@ figure.shiki button:hover {
   font-weight: 600;
 }
 .xml-viewer__count {
-  color: var(--faint);
+  color: var(--muted);
   font: 400 13px/1 var(--font-mono);
 }
 .xml-viewer__parties {
