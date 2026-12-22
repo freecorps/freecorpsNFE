@@ -418,8 +418,8 @@ export const rebuild = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const { doc } = await loadDocument(ctx, args, args.documentId);
-    await memberAccess(ctx, { ...args, task: importTask }, true);
-    refuseArchived((await ctx.db.get("companies", args.companyId))!);
+    const { company } = await memberAccess(ctx, { ...args, task: importTask }, true);
+    refuseArchived(company);
     await limitOrganizationAction(ctx, "documents-rebuild", args.organizationId, 10);
     await requestProjection(ctx, doc._id, true);
     return null;
@@ -446,8 +446,8 @@ export const canProcess = query({
     // Without a key, `documentAccess` answers the member it checked (#570).
     const read = await documentAccess(ctx, args);
     return admits(async () => {
-      await memberAccess(ctx, { ...args, task: importTask }, true, read?.member);
-      refuseArchived((await ctx.db.get("companies", args.companyId))!);
+      const access = await memberAccess(ctx, { ...args, task: importTask }, true, read?.member);
+      refuseArchived(access.company);
     });
   },
 });

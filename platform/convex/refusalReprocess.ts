@@ -301,8 +301,8 @@ export const canRequest = query({
   returns: v.boolean(),
   handler: (ctx, args) =>
     allowed(async () => {
-      await memberAccess(ctx, { ...args, task: refusalTask }, true);
-      refuseArchived((await ctx.db.get("companies", args.companyId))!);
+      const { company } = await memberAccess(ctx, { ...args, task: refusalTask }, true);
+      refuseArchived(company);
     }),
 });
 /** Whether `status` would admit this person (owner, admin, operator or viewer of the company). */
