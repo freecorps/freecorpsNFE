@@ -1,3 +1,4 @@
+import { companyArchived, refuseArchived } from "./lib/companyArchive";
 import { denyIdempotencyKey } from "./lib/publicErrors";
 import { v, type Infer } from "convex/values";
 import { mutation, query, type MutationCtx } from "./_generated/server";
@@ -95,6 +96,7 @@ export const apply = mutation({
   handler: async (ctx, args) => {
     const { company, user } = await requireCompany(ctx, args.organizationId, args.companyId, true);
     if (company.kind === "demonstration") deny("DEMONSTRATION_READ_ONLY");
+    refuseArchived(company);
     if (company.version !== args.expectedCompanyVersion) deny("COMPANY_CHANGED");
     const cache = await consultedCache(ctx, company.cnpj, args.expectedCacheVersion);
     const fields = registryFields(args.fields);
@@ -126,7 +128,12 @@ const LOOKUP_LEASE = 30_000;
 export const lookup = mutation({
   args: { organizationId: v.id("organizations"), cnpj: v.string(), key: v.string() },
   returns: v.union(
-    v.object({ kind: v.literal("existing"), companyId: v.id("companies") }),
+    v.object({
+      kind: v.literal("existing"),
+      companyId: v.id("companies"),
+      /** Only when it is archived (#1040). */
+      archived: v.optional(v.literal(true)),
+    }),
     v.object({
       kind: v.literal("lookup"),
       lookupId: v.id("registryLookups"),
@@ -150,7 +157,12 @@ export const lookup = mutation({
       return { kind: "lookup" as const, lookupId: prior._id, reused: true };
     }
     const company = await companyByCnpj(ctx, args.organizationId, cnpj);
-    if (company) return { kind: "existing" as const, companyId: company._id };
+    if (company)
+      return {
+        kind: "existing" as const,
+        companyId: company._id,
+        ...(companyArchived(company) ? { archived: true as const } : {}),
+      };
     await limitOrganizationAction(ctx, "registry-refresh", args.organizationId, 10);
     const now = Date.now();
     const lookupId = await ctx.db.insert("registryLookups", {

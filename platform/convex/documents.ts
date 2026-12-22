@@ -1,6 +1,7 @@
 import { v, ConvexError } from "convex/values";
 import { documentModelOfKey, nfseNationalKeyPattern } from "@freecorps/contracts";
 import { query, type QueryCtx } from "./_generated/server";
+import { refuseArchived } from "./lib/companyArchive";
 import { companyScopeFields } from "./lib/operationValues";
 import {
   documentAccess,
@@ -417,26 +418,37 @@ export const rebuild = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const { doc } = await loadDocument(ctx, args, args.documentId);
-    await memberAccess(ctx, { ...args, task: importTask }, true);
+    const { company } = await memberAccess(ctx, { ...args, task: importTask }, true);
+    refuseArchived(company);
     await limitOrganizationAction(ctx, "documents-rebuild", args.organizationId, 10);
     await requestProjection(ctx, doc._id, true);
     return null;
   },
 });
+/** Whether `check` admits the person: the refusals of access and of an archived company answer no. */
+async function admits(check: () => Promise<unknown>) {
+  try {
+    await check();
+    return true;
+  } catch (error) {
+    if (
+      error instanceof ConvexError &&
+      ["NOT_FOUND", "SCOPE_DENIED", "COMPANY_ARCHIVED"].includes(error.data?.code)
+    )
+      return false;
+    throw error;
+  }
+}
 export const canProcess = query({
   args: companyScopeFields,
   returns: v.boolean(),
   handler: async (ctx, args) => {
     // Without a key, `documentAccess` answers the member it checked (#570).
     const read = await documentAccess(ctx, args);
-    try {
-      await memberAccess(ctx, { ...args, task: importTask }, true, read?.member);
-      return true;
-    } catch (error) {
-      if (error instanceof ConvexError && ["NOT_FOUND", "SCOPE_DENIED"].includes(error.data?.code))
-        return false;
-      throw error;
-    }
+    return admits(async () => {
+      const access = await memberAccess(ctx, { ...args, task: importTask }, true, read?.member);
+      refuseArchived(access.company);
+    });
   },
 });
 /**
@@ -526,19 +538,15 @@ export const reprocess = mutation({
     });
   },
 });
-/** Whether `reprocess` would admit this person for this document: the same access check. */
+/** Whether `reprocess` would take a new request of this person for this document. */
 export const canReprocess = query({
   args: { ...companyScopeFields, documentId: v.string() },
   returns: v.boolean(),
   handler: async (ctx, args) => {
-    try {
+    return admits(async () => {
       await reprocessTarget(ctx, args);
-      return true;
-    } catch (error) {
-      if (error instanceof ConvexError && ["NOT_FOUND", "SCOPE_DENIED"].includes(error.data?.code))
-        return false;
-      throw error;
-    }
+      refuseArchived((await ctx.db.get("companies", args.companyId))!);
+    });
   },
 });
 export const unclassifiedValue = v.object({

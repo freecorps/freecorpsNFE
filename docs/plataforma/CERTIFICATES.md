@@ -42,6 +42,9 @@ curto e seu envelope removido. Expiração materializa `expired`; desativação 
 substituídos ficam retidos até desativação explícita. Backups anteriores
 conservam cópias conforme a retenção operacional.
 
+Empresa arquivada (#1040) recusa envio novo com `COMPANY_ARCHIVED`. Um envio já
+reservado termina a validação, e desativar e reempacotar continuam permitidos.
+
 ## Operações e transporte
 
 Operações consumidoras passam `certificate: { id, version }` à reserva B05.

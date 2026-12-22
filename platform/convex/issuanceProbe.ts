@@ -924,7 +924,7 @@ export const distribution = internalAction({
       throw new ConvexError({ code: "INVALID_REQUEST" });
     const answer: Granted | { denied: string } = await ctx.runMutation(
       internal.certificateUse.authorizeProbe,
-      { ...scopeOf(args), kind: "probe", environment: "producao" },
+      { ...scopeOf(args), kind: "probe", environment: "producao", distribution: true },
     );
     if ("denied" in answer) throw new ConvexError({ code: answer.denied });
     const granted = answer;

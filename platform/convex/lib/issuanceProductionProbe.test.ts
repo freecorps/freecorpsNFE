@@ -5,7 +5,7 @@ import * as certificateTransport from "./certificateTransport";
 // Same source module the platform resolves under test, so the XSD catalog is registered once.
 import * as fiscalNfse from "../../../packages/fiscal-nfse/src/index";
 import { gzipB64 } from "../../../packages/fiscal-nfse/src/index";
-import { usePlatformEnvironment } from "../../../tests/helpers/platform";
+import { archiveCompany, usePlatformEnvironment } from "../../../tests/helpers/platform";
 import {
   target50,
   stub,
@@ -759,6 +759,22 @@ describe("emissão em production", () => {
       expect((await history(f)).map((row) => `${row.result}:${row.code ?? ""}`)).toEqual([
         "denied:ISSUANCE_PROBE_DISABLED",
       ]);
+    });
+
+    it("empresa arquivada: a fila é recusada e registrada; conexão e nota emitida ainda se conferem (#1040)", async () => {
+      const f = await fixture();
+      const issuance = await authorized(f);
+      await archiveCompany(f.t, f.scope.companyId);
+      const fake = adn(() => empty);
+      const past = (await history(f)).length;
+      expect(await code(distribution(f))).toBe("COMPANY_ARCHIVED");
+      expect(fake).not.toHaveBeenCalled();
+      expect(
+        (await history(f)).slice(past).map((row) => `${row.kind}:${row.result}:${row.code}`),
+      ).toEqual(["probe:denied:COMPANY_ARCHIVED"]);
+      productionAuthority();
+      expect(await code(probe(f))).toBe("OK");
+      expect(await code(verifyIssued(f, issuance.id))).toBe("OK");
     });
 
     it("acesso negado e falha de rede ficam no resultado e no histórico", async () => {

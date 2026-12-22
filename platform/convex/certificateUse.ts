@@ -3,6 +3,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { buildSha } from "./buildInfo";
 import schema from "./schema";
+import { companyArchived } from "./lib/companyArchive";
 import { claimFields } from "./lib/operationValues";
 import { activeClaim, executionAllowed, markEffectSent, type Claim } from "./lib/operationCore";
 import { certificateAudit, certificateHead, certificateUsable } from "./lib/certificateAccess";
@@ -301,6 +302,8 @@ type ProbeRequest = {
   issuanceId?: Id<"issuances">;
   /** The world a `probe` reads; `verify-issued` reads the world that authorized the issuance. */
   environment?: "producao-restrita" | "producao";
+  /** A `probe` that reads the company's document queue (`issuanceProbe.distribution`). */
+  distribution?: boolean;
 };
 
 /**
@@ -328,6 +331,9 @@ async function probePolicy(ctx: MutationCtx, args: ProbeRequest) {
   const company = await ctx.db.get("companies", args.companyId);
   if (!company || company.organizationId !== args.organizationId) return denied("NOT_FOUND");
   if (company.kind === "demonstration") return denied("ISSUANCE_DEMONSTRATION_DENIED");
+  // Reading the queue of an archived company is new work (#1040); proving the connection and
+  // checking an issued invoice are not.
+  if (args.distribution && companyArchived(company)) return denied("COMPANY_ARCHIVED");
   let issuance: Doc<"issuances"> | null = null;
   if (args.kind === "verify-issued") {
     issuance = args.issuanceId ? await ctx.db.get("issuances", args.issuanceId) : null;
@@ -381,6 +387,7 @@ export const authorizeProbe = internalMutation({
     kind: probeKind,
     issuanceId: v.optional(v.id("issuances")),
     environment: v.optional(probeEnvironment),
+    distribution: v.optional(v.boolean()),
   },
   returns: v.union(
     v.object({

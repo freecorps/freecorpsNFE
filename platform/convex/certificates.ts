@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { query, mutation, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import schema from "./schema";
+import { refuseArchived } from "./lib/companyArchive";
 import { requireCompany } from "./lib/companyAccess";
 import {
   deny,
@@ -45,6 +46,7 @@ export const reserve = internalMutation({
       true,
     );
     if (company.kind === "demonstration") return deny("DEMONSTRATION_READ_ONLY");
+    refuseArchived(company);
     await requireRecentLogin(ctx);
     await limitOrganizationAction(ctx, "certificate-upload", args.organizationId, 5);
     const head = await certificateHead(ctx, company._id),

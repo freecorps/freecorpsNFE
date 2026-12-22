@@ -2,6 +2,7 @@ import { v, type Infer } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { issueTicket } from "./documentDownloads";
+import { refuseArchived } from "./lib/companyArchive";
 import { companyAudit, requireCompany } from "./lib/companyAccess";
 import { eventDecision, nfeVoidingView } from "./lib/nfeEventCore";
 import {
@@ -67,6 +68,7 @@ export const saveProfile = mutation({
   handler: async (ctx, { organizationId, companyId, expectedVersion, ...input }) => {
     const { user, company } = await requireCompany(ctx, organizationId, companyId, true);
     if (company.kind === "demonstration") return deny("DEMONSTRATION_READ_ONLY");
+    refuseArchived(company);
     const current = await nfeProfileOf(ctx, companyId);
     if ((current?.version ?? 0) !== expectedVersion) return deny("NFE_PROFILE_CHANGED");
     const fields = normalizeNfeProfile(input, company.address.state);
@@ -157,6 +159,7 @@ export const setStart = mutation({
   handler: async (ctx, { organizationId, companyId, series, start }) => {
     const { user, company } = await requireCompany(ctx, organizationId, companyId, true);
     if (company.kind === "demonstration") return deny("DEMONSTRATION_READ_ONLY");
+    refuseArchived(company);
     const current = await nfeProfileOf(ctx, companyId);
     if (!current) return deny("NFE_PROFILE_REQUIRED");
     const normalized = canonicalSeries(series);
