@@ -357,6 +357,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                 org={org}
                 contextKey={contextKey}
                 existing={editing === "new" ? undefined : editing}
+                archivedCompanies={overview.archivedCompanies}
                 defaults={overview.defaults}
                 onClose={() => setEditing(null)}
               />
@@ -1152,12 +1153,14 @@ function MonitorForm({
   org,
   contextKey,
   existing,
+  archivedCompanies,
   defaults,
   onClose,
 }: {
   org: Organization;
   contextKey: string;
   existing?: Doc<"operationalMonitors">;
+  archivedCompanies: Id<"companies">[];
   defaults: Doc<"operationalMonitors">["thresholds"];
   onClose: () => void;
 }) {
@@ -1185,8 +1188,10 @@ function MonitorForm({
     (c) => !c.archived && c.environments.includes(environment),
   );
   const current = companies.results.find((c) => c.companyId === companyId);
-  // An archived company (#1040) keeps the monitor it has, and none is turned on for it.
-  const staysOff = !!current?.archived && !existing?.enabled;
+  // An archived company (#1040) keeps the monitor it has, and none is turned on for it. The server
+  // says which are, since the project's companies come in pages and may not have this one yet.
+  const archived = companyId !== "" && archivedCompanies.includes(companyId);
+  const staysOff = archived && !existing?.enabled;
   const owners = members.results.filter((m) => ["owner", "admin"].includes(m.role));
   const configure = useMutation(api.observability.configure);
   const [busy, setBusy] = useState(false),
@@ -1299,7 +1304,7 @@ function MonitorForm({
                 {companyId && !offeredCompanies.some((c) => c.companyId === companyId) ? (
                   <option value={companyId}>
                     {current?.name ?? "Empresa atual"}
-                    {current?.archived ? " · arquivada" : ""}
+                    {archived || current?.archived ? " · arquivada" : ""}
                   </option>
                 ) : null}
                 {offeredCompanies.map((c) => (

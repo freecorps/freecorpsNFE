@@ -122,6 +122,7 @@ beforeEach(() => {
   state.pages = {};
   state.queries = {
     "observability:overview": {
+      archivedCompanies: [],
       monitors: [
         {
           _id: "mon1",
@@ -458,7 +459,13 @@ describe("monitor de empresa arquivada (#1040)", () => {
           stopped: { at: Date.UTC(2026, 9, 9, 12), code: "COMPANY_ARCHIVED" },
         },
       ],
+      archivedCompanies: ["c1"],
     };
+    // The company is past the page of the project's companies the form loaded.
+    state.pages["projects:companies"] = () => ({
+      results: [company("c2", "Oficina Sintética")],
+      status: "CanLoadMore",
+    });
     render(<Operations org={org} contextKey="ctx" />);
     expect(screen.getByText("Monitor parado: empresa arquivada")).toBeTruthy();
     expect(screen.queryByText(/acesso revogado|captura fiscal retirada/)).toBeNull();

@@ -344,6 +344,8 @@ export const overview = query({
     monitors: v.array(schema.doc("operationalMonitors")),
     alerts: v.array(schema.doc("operationalAlerts")),
     notifications: v.array(schema.doc("operationalNotifications")),
+    /** The archived companies of the monitors that are off, which cannot be turned on (#1040). */
+    archivedCompanies: v.array(v.id("companies")),
     defaults: thresholds,
   }),
   handler: async (ctx, a) => {
@@ -365,7 +367,10 @@ export const overview = query({
         .order("desc")
         .take(20),
     ]);
-    return { monitors, alerts, notifications, defaults: defaultThresholds };
+    const off = new Set(monitors.filter((m) => !m.enabled).map((m) => m.companyId));
+    const companies = await Promise.all([...off].map((id) => ctx.db.get("companies", id)));
+    const archivedCompanies = companies.flatMap((c) => (c && companyArchived(c) ? [c._id] : []));
+    return { monitors, alerts, notifications, archivedCompanies, defaults: defaultThresholds };
   },
 });
 export const configure = mutation({

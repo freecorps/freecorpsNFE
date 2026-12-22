@@ -782,7 +782,17 @@ describe("integrações", () => {
       generation: generation + 1,
       stopped: { code: "COMPANY_ARCHIVED" },
     });
+    // The console locks the switch by this list, whatever page of companies it has loaded.
+    const archivedCompanies = async () =>
+      (
+        await f.owner.query(api.observability.overview, {
+          organizationId: f.scope.organizationId,
+          contextKey: "k",
+        })
+      ).archivedCompanies;
+    expect(await archivedCompanies()).toEqual([f.scope.companyId]);
     await reactivate(f.t, f.scope.companyId);
+    expect(await archivedCompanies()).toEqual([]);
     await evaluate();
     expect(await f.monitor()).toEqual(stopped);
     await configureMonitor(f, f.owner, true);
