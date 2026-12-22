@@ -84,8 +84,9 @@ const activitySpan: Record<(typeof activityFields)[number]["key"], number> = {
   ibsCIndOp: 2,
   ibsCst: 2,
   ibsCClassTrib: 2,
-  approxTaxFederal: 3,
-  approxTaxState: 3,
+  approxTaxFederal: 2,
+  approxTaxState: 2,
+  approxTaxMunicipal: 2,
 };
 const draftScope = (org: Organization, company: Company): DraftScope => ({
   membershipId: org.membershipId,
@@ -899,7 +900,8 @@ function ProfileSummary({ profile, municipality }: { profile: Profile; municipal
               {activity.approxTaxRates && (
                 <p className="company-row__meta">
                   Tributos aproximados: federais {formatRate(activity.approxTaxRates.federal)} ·
-                  estaduais {formatRate(activity.approxTaxRates.state)}
+                  estaduais {formatRate(activity.approxTaxRates.state)} · municipais{" "}
+                  {formatRate(activity.approxTaxRates.municipal ?? "0.00")}
                 </p>
               )}
               {activity.pisCofins && (

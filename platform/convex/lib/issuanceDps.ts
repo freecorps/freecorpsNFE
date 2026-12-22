@@ -102,10 +102,12 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
   // on 2026-12-06).
   const layout =
     !campinas && snapshot.tpAmb === 2 ? ("nfse-1.01-prodrest-20261124" as const) : undefined;
-  // Approximate federal and state taxes come from the frozen activity's percentages, over the
-  // `vServ` in reals (after the exchange, on an export); a snapshot frozen before #476, or an
-  // activity without them, keeps 0.00.
+  // Approximate taxes come from the frozen activity's percentages, over the `vServ` in reals
+  // (after the exchange, on an export); a snapshot frozen before #476, or an activity without
+  // them, keeps 0.00. The municipal one stands in only for an ISS the note does not compute (the
+  // Simples without withholding, a special regime); an export owes no ISS and keeps 0.00.
   const approx = snapshot.activity.approxTaxRates;
+  const approxMunicipal = exported ? undefined : approx?.municipal;
   return {
     ...(layout ? { layout } : {}),
     tpAmb: snapshot.tpAmb,
@@ -167,7 +169,8 @@ export function dpsInputOf(snapshot: FrozenSnapshot, brlAmount: string | null): 
         : {}),
       vTotTribFed: approx ? approxTaxAmount(vServ, approx.federal) : "0.00",
       vTotTribEst: approx ? approxTaxAmount(vServ, approx.state) : "0.00",
-      vTotTribMun: snapshot.iss.amount ?? "0.00",
+      vTotTribMun:
+        snapshot.iss.amount ?? (approxMunicipal ? approxTaxAmount(vServ, approxMunicipal) : "0.00"),
     },
     ...(ibsCbs
       ? {

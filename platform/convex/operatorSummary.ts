@@ -11,6 +11,7 @@ import { captureFiscalHalted } from "./lib/fiscalCaptureRelease";
 import { issuanceRelease, issuanceReleaseState } from "./lib/issuanceRelease";
 import { dpsSequencesOf, nfseProfileOf, sequenceView } from "./lib/nfseProfile";
 import {
+  approxTaxRates,
   comExtChoice,
   ibsCbsClassification,
   opSimpNac,
@@ -76,7 +77,7 @@ const summary = v.object({
           cPaisPrestacaoFromTaker: v.optional(v.boolean()),
           cPaisResultOmitted: v.optional(v.boolean()),
           ibsCbs: v.optional(ibsCbsClassification),
-          approxTaxRates: v.optional(v.object({ federal: v.string(), state: v.string() })),
+          approxTaxRates: v.optional(approxTaxRates),
           comExt: v.optional(comExtChoice),
           pisCofins: v.optional(pisCofinsClassification),
         }),

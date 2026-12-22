@@ -358,8 +358,9 @@ no Stripe. As regras que o validador não explica sozinho:
   ficam como antes do campo.
 - **Alíquota.** Texto com até 4 casas, a 3ª e a 4ª só zero: a DPS leva 2
   (`TSDec1V2`) e o valor nunca é arredondado. O ISS da DPS (`vTotTribMun`) é
-  valor × alíquota, exato, arredondado em 2 casas half-up. Nenhum valor passa
-  por ponto flutuante.
+  valor × alíquota, exato, arredondado em 2 casas half-up; sem alíquota, vale o
+  [percentual municipal da atividade](#campos-configuráveis-da-dps). Nenhum
+  valor passa por ponto flutuante.
 - **ISS por regime e canal.** Na Sefin Nacional, com regime especial
   (`regEspTrib` diferente de zero), a Sefin recusa alíquota (E0604) e retenção
   (E0588): omita `issRate` e envie `issWithheld: false`. No canal de Campinas,
@@ -691,15 +692,15 @@ com o motivo. O padrão de cada campo continua o de antes, e o snapshot
 congelado no aceite guarda a atividade inteira: uma emissão aceita antes de
 uma opção existir, ou antes de a empresa marcá-la, monta a mesma DPS.
 
-| Campo                                               | Onde se configura                                   | Padrão                        |
-| --------------------------------------------------- | --------------------------------------------------- | ----------------------------- |
-| `cTribMun` na Sefin Nacional                        | Atividade do perfil (`cTribMunAtSefin`)             | Só o canal de Campinas recebe |
-| `xCpl` do tomador                                   | Pedido (`taker.address.complement`)                 | Ausente                       |
-| Local da prestação no país do tomador               | Atividade do perfil (`cPaisPrestacaoFromTaker`)     | Município do prestador        |
-| `cPaisResult` omitido                               | Atividade do perfil (`cPaisResultOmitted`)          | Enviado com o país do tomador |
-| Tributos aproximados (`vTotTribFed`, `vTotTribEst`) | Atividade do perfil (`approxTaxRates`, percentuais) | 0.00                          |
-| Grupo `comExt` (exportação)                         | Atividade do perfil (`comExt`)                      | `COM_EXT_DEFAULTS`            |
-| `tribFed/piscofins`                                 | Atividade do perfil (`pisCofins`)                   | Sem `tribFed`                 |
+| Campo                                 | Onde se configura                                   | Padrão                        |
+| ------------------------------------- | --------------------------------------------------- | ----------------------------- |
+| `cTribMun` na Sefin Nacional          | Atividade do perfil (`cTribMunAtSefin`)             | Só o canal de Campinas recebe |
+| `xCpl` do tomador                     | Pedido (`taker.address.complement`)                 | Ausente                       |
+| Local da prestação no país do tomador | Atividade do perfil (`cPaisPrestacaoFromTaker`)     | Município do prestador        |
+| `cPaisResult` omitido                 | Atividade do perfil (`cPaisResultOmitted`)          | Enviado com o país do tomador |
+| Tributos aproximados (`vTotTrib`)     | Atividade do perfil (`approxTaxRates`, percentuais) | 0.00                          |
+| Grupo `comExt` (exportação)           | Atividade do perfil (`comExt`)                      | `COM_EXT_DEFAULTS`            |
+| `tribFed/piscofins`                   | Atividade do perfil (`pisCofins`)                   | Sem `tribFed`                 |
 
 Cada opção nasceu de uma divergência com a nota de exportação do contador
 ([evidência](../v1.0/evidence/6/2026-12-08/README.md#o-que-diverge)). Toda DPS
@@ -716,8 +717,11 @@ contabilidade. O que não aparece no código:
   contador é a regra ou acaso depende da confirmação da contabilidade; por isso
   a opção começa desligada.
 - **Tributos aproximados (Lei 12.741/2012, #476).** Percentual de `vServ` em
-  reais, depois do câmbio, com a regra de arredondamento do ISS; a plataforma
-  não envia `pTotTrib`, `pTotTribSN` nem `indTotTrib`.
+  reais, depois do câmbio, com a regra de arredondamento do ISS. O municipal
+  (`vTotTribMun`) só usa o percentual na nota nacional sem alíquota (Simples
+  sem retenção, regime especial na Sefin); com alíquota vale o ISS calculado,
+  e a exportação leva 0.00, porque o ISS não incide. A plataforma não envia
+  `pTotTrib`, `pTotTribSN` nem `indTotTrib`.
 - **`comExt`.** O perfil só aceita códigos das enumerações dos dois XSD, sem
   os de "desconhecido", reservados ao compartilhamento de nota pelo município
   com o ADN, e sem o `mdPrestacao` 5, que só a produção restrita conhece e pede
@@ -728,6 +732,8 @@ contabilidade. O que não aparece no código:
   `2`). Bases, alíquotas, valores e as retenções federais ficam fora: só fazem
   sentido com retenção, que exige valores por nota que a plataforma não
   declara. Se um CST tributável sem base é aceito pelo fisco não está provado.
+  O padrão é não enviar o grupo, porque o CST é uma declaração da contabilidade;
+  o formulário de emissão mostra o que a atividade envia.
 
 ### Campos que seguem fixos
 
@@ -798,7 +804,8 @@ snapshot: emissões aceitas sem ela continuam sem `<IM>`, sem migração.
 
 **Alíquota.** Campinas segue a regra nacional: não optante e retenção informam
 `issRate`; optante do Simples sem retenção não informa (E0625), e a DPS sai sem
-`pAliq` e com `vTotTribMun` 0.00. A prova é a homologação da IMA em
+`pAliq`, com `vTotTribMun` 0.00 ou o do percentual municipal da atividade, que
+nenhuma homologação provou. A prova é a homologação da IMA em
 09/10/2026 (#197), com prestador Simples ME/EPP no 01.05: com `pAliq`, a IMA
 respondeu L0006 (alíquota não confere com a regra municipal), com e sem `<IM>`;
 com retenção, L0009 (o serviço não está sujeito a retenção); a mesma nota sem

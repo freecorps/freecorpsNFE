@@ -26,6 +26,7 @@ import {
 } from "../../../../packages/fiscal-nfse/src/pisCofins";
 import { formerSimplesApplies, type TaxRegime } from "../../../../packages/fiscal-nfse/src/route";
 import type { FieldErrors } from "../lib/field";
+import { formatRate } from "../lib/format";
 import { exchangeRuleIn, type ExchangeRule, type FullExchangeRule } from "./exchange-rule";
 import { decimalText } from "./issuance-draft";
 
@@ -54,6 +55,8 @@ export type Activity = {
   /** Approximate tax percentages (Lei 12.741), as typed: "3,45". Blank is zero. */
   approxTaxFederal: string;
   approxTaxState: string;
+  /** Only for a domestic note without an ISS rate; elsewhere the DPS ignores it. */
+  approxTaxMunicipal: string;
   /** CST of the PIS/COFINS (`tribFed/piscofins`); empty sends no group. */
   pisCofinsCst: string;
   /** Retention type of the PIS/COFINS, only those without retention; empty leaves it out. */
@@ -115,6 +118,8 @@ export const profileMessages: Record<string, string> = {
     "O percentual de tributos federais vai de 0 a 100, com até duas casas decimais, como 3,45.",
   INVALID_APPROX_TAX_STATE:
     "O percentual de tributos estaduais vai de 0 a 100, com até duas casas decimais, como 3,45.",
+  INVALID_APPROX_TAX_MUNICIPAL:
+    "O percentual de tributos municipais vai de 0 a 100, com até duas casas decimais, como 2,01.",
   CTRIBMUN_REQUIRED:
     "Informe o código de tributação municipal para enviá-lo também à Sefin Nacional.",
   NFSE_MUNICIPAL_CODE_UNKNOWN:
@@ -189,6 +194,7 @@ export const emptyActivity: Activity = {
   ibsCClassTrib: "",
   approxTaxFederal: "",
   approxTaxState: "",
+  approxTaxMunicipal: "",
   ...COM_EXT_DEFAULT_CODES,
   pisCofinsCst: "",
   pisCofinsRetention: "",
@@ -237,6 +243,7 @@ export function draftOf(profile: Profile | null): Draft {
         ibsCClassTrib: ibsCbs?.cClassTrib ?? "",
         approxTaxFederal: typedRate(approxTaxRates?.federal),
         approxTaxState: typedRate(approxTaxRates?.state),
+        approxTaxMunicipal: typedRate(approxTaxRates?.municipal),
         pisCofinsCst: pisCofins?.cst ?? "",
         pisCofinsRetention: pisCofins?.tpRetPisCofins ?? "",
         description: a.description ?? "",
@@ -279,6 +286,7 @@ export function argsOf(draft: Draft) {
         ibsCClassTrib,
         approxTaxFederal,
         approxTaxState,
+        approxTaxMunicipal,
         pisCofinsCst,
         pisCofinsRetention,
         description,
@@ -301,12 +309,15 @@ export function argsOf(draft: Draft) {
         ...(ibsCIndOp.trim() || ibsCst.trim() || ibsCClassTrib.trim()
           ? { ibsCbs: { cIndOp: ibsCIndOp, cst: ibsCst, cClassTrib: ibsCClassTrib } }
           : {}),
-        // Either percentage sends both, a blank one as zero; the server drops the pair at zero.
-        ...(approxTaxFederal.trim() || approxTaxState.trim()
+        // Any percentage sends the group, a blank one as zero; the server drops it all at zero.
+        ...(approxTaxFederal.trim() || approxTaxState.trim() || approxTaxMunicipal.trim()
           ? {
               approxTaxRates: {
                 federal: decimalText(approxTaxFederal) || "0",
                 state: decimalText(approxTaxState) || "0",
+                ...(approxTaxMunicipal.trim()
+                  ? { municipal: decimalText(approxTaxMunicipal) }
+                  : {}),
               },
             }
           : {}),
@@ -427,6 +438,15 @@ export const activityFields: Array<{
     decimal: true,
     optional: true,
   },
+  {
+    key: "approxTaxMunicipal",
+    label: "Tributos municipais aproximados, em % (opcional)",
+    help: "Lei 12.741: só para nota nacional sem alíquota de ISS, como a do Simples sem retenção. Com alíquota, vale o ISS calculado. Em branco, 0.",
+    max: 6,
+    numeric: true,
+    decimal: true,
+    optional: true,
+  },
 ];
 
 /**
@@ -522,6 +542,23 @@ export const pisCofinsFields = {
 /** "CST 00 · PIS/COFINS Não Retidos", as the profile summary shows it. */
 export function pisCofinsText(cst: string, retention: string) {
   return `CST ${cst}${retention ? ` · ${PIS_COFINS_RETENTION[retention] ?? retention}` : ""}`;
+}
+/**
+ * What the DPS will carry of the activity's approximate taxes and PIS/COFINS, for the issuance
+ * form. `municipal` says where `vTotTribMun` comes from, as `issuanceDps.ts` decides it: the ISS
+ * of the request, nothing (export), the profile's percentage, or not known yet.
+ */
+export function activityTaxText(
+  { approxTaxRates: rates, pisCofins }: Profile["activities"][number],
+  municipal: "iss" | "none" | "profile" | "pending",
+) {
+  const municipalText = {
+    iss: "pelo ISS calculado",
+    none: formatRate("0.00"),
+    profile: formatRate(rates?.municipal ?? "0.00"),
+    pending: "conforme o destino da nota",
+  }[municipal];
+  return `Tributos aproximados, sobre o valor do serviço: federais ${formatRate(rates?.federal ?? "0.00")} · estaduais ${formatRate(rates?.state ?? "0.00")} · municipais ${municipalText}. PIS/COFINS: ${pisCofins ? pisCofinsText(pisCofins.cst, pisCofins.tpRetPisCofins ?? "") : "não informado"}. Para mudar, edite a atividade no perfil NFS-e.`;
 }
 const profileFieldLabels: Array<[id: string, label: string]> = [
   ["nfse-municipality", "Código IBGE do município"],
@@ -638,6 +675,7 @@ export function validateProfile(draft: Draft, companyState: string): FieldErrors
     for (const [key, code] of [
       ["approxTaxFederal", "INVALID_APPROX_TAX_FEDERAL"],
       ["approxTaxState", "INVALID_APPROX_TAX_STATE"],
+      ["approxTaxMunicipal", "INVALID_APPROX_TAX_MUNICIPAL"],
     ] as const) {
       const rate = decimalText(activity[key]);
       if (rate && !approxTaxRate(rate)) set(key, profileMessages[code]!);
@@ -685,6 +723,7 @@ const activityTargets: Record<string, keyof Activity> = {
   INVALID_IBSCBS: "ibsCIndOp",
   INVALID_APPROX_TAX_FEDERAL: "approxTaxFederal",
   INVALID_APPROX_TAX_STATE: "approxTaxState",
+  INVALID_APPROX_TAX_MUNICIPAL: "approxTaxMunicipal",
   INVALID_COMEXT: "mdPrestacao",
   INVALID_PISCOFINS_CST: "pisCofinsCst",
   INVALID_PISCOFINS_RETENTION: "pisCofinsRetention",
