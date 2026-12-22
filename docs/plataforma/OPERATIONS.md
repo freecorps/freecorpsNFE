@@ -65,8 +65,8 @@ nem tela grava esse campo ainda (#1040). A regra fica em
   `import`, que só lê originais guardados: o reprocessamento de recusas espera
   em `ready` entre páginas, com cursor e filhos já gravados. Consulta à fonte ou
   emissão pausada em `ready` sem incerteza sairia pela primeira vez, e a
-  retomada é recusada. Uma tarefa nova que chame serviço externo não pode usar a
-  carga `import`.
+  retomada é recusada. Uma tarefa nova que consulte a fonte ou o fisco não pode
+  usar a carga `import`; ler o original já guardado, inclusive no R2, pode.
 
 A operação incerta consulta antes de tudo e, se a consulta provar a ausência,
 pode reenviar os mesmos bytes: é o fim do pedido já aceito, não um pedido novo.
