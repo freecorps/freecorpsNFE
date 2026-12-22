@@ -433,6 +433,27 @@ das origens ficam, porque outras skills delas continuam no catálogo. As
 seções anteriores registram o estado de cada importação e não foram
 reescritas.
 
+### Atualização das skills de Emil Kowalski em 21/12/2026
+
+As 13 skills de `emilkowalski/skills` que seguem no catálogo passaram para o
+[commit `82d613b20ae1ef6e8c1951232d8f8edabf784f95`](https://github.com/emilkowalski/skills/tree/82d613b20ae1ef6e8c1951232d8f8edabf784f95).
+A origem só reescreveu texto: a resposta inicial deixou de travar o agente
+quando a skill chega com um pedido, ênfases como `REQUIRED`, `ONE` e `MUST`
+saíram, `improve-animations` passou a dividir a auditoria entre subagentes só
+quando o código é grande demais para uma passada, e cada `SKILL.md` termina
+com o link da página em aiforui.dev. `improve-animations/PLAN-TEMPLATE.md`
+perdeu os caracteres invisíveis antes das cercas de código.
+
+O catálogo continua com 99 skills. As skills removidas em 17/12 não voltaram,
+e as novas da origem, `interrupt-ui` e `ui-research`, ficaram de fora, como
+`gestures` e `ask-emil`. As quatro correções locais já registradas foram
+reaplicadas sobre a cópia nova: `animate-expo` e `choreograph` apontam para
+`emil-design-eng` em vez de `animate`, e o exemplo de reduced-motion de
+`review-animations/STANDARDS.md` e `improve-animations/AUDIT.md` usa
+`animation-name: fade`. O `skills-lock.json` recebe o commit e os hashes da
+origem só nessas 13 entradas, calculados como o instalador `skills` 1.12.1
+calcula.
+
 ## Adaptações ao freecorpsNFE
 
 - **Arquitetura e domínio:** use `docs/ARQUITETURA.md`, `docs/plataforma/`,
