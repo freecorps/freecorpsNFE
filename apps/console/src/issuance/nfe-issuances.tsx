@@ -230,6 +230,7 @@ export function NfeIssuanceWork({
   // Closing an issuance gives the focus back to its row, or to the page's title when the row is
   // not on the page shown (#657).
   const listRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
   const shown = useRef(search.issuance);
   useEffect(() => {
     const closed = shown.current;
@@ -258,7 +259,7 @@ export function NfeIssuanceWork({
       {search.issuance ? (
         <>
           <nav className="fiscal-back" aria-label="Voltar">
-            <Button variant="link" icon="arrowLeft" onClick={back}>
+            <Button ref={backRef} variant="link" icon="arrowLeft" onClick={back}>
               Voltar à lista de emissões NF-e
             </Button>
           </nav>
@@ -310,6 +311,7 @@ export function NfeIssuanceWork({
                     scope={scope}
                     demonstration={demonstration}
                     hidden={detail}
+                    onInterrupted={() => backRef.current?.focus({ preventScroll: true })}
                   />
                 </Boundary>
                 {setup}

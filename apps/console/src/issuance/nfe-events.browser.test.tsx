@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-import { useSearch } from "@tanstack/react-router";
+import { useRouter, useSearch } from "@tanstack/react-router";
 import { ConvexError } from "convex/values";
 import { api } from "../../../../platform/convex/_generated/api";
-import { FakeConvex, render } from "../../test/render";
+import { FakeConvex, render, type Rendered } from "../../test/render";
 import { NfeCancellationCard, NfeVoidings } from "./nfe-events";
 import { NfeIssuanceWork, type NfeIssuanceSearch } from "./nfe-issuances";
 import type { NfeScope } from "./nfe-profile";
@@ -190,8 +190,8 @@ it("faixa: a resposta perdida reenvia a mesma chave quando o alvo é o mesmo, es
   expect(keys[3]).not.toBe(keys[0]);
 });
 
-it("faixa: avançar para o detalhe fecha a confirmação; voltar acha a página e o que foi digitado", async () => {
-  const convex = new FakeConvex();
+/** The company's screen on the real router, with a list of two pages. */
+function companyScreen(convex: FakeConvex) {
   const row = (number: number) => ({
     id: `nfe-${number}`,
     state: "rejected",
@@ -222,20 +222,27 @@ it("faixa: avançar para o detalhe fecha a confirmação; voltar acha a página 
   );
   function Screen() {
     const search = useSearch({ strict: false }) as NfeIssuanceSearch;
+    const { history } = useRouter();
     return (
       <NfeIssuanceWork
         org={{ ...org, id: "org", slug: "equipe" } as unknown as Organization}
         company={{ name: "Empresa Fictícia", kind: "declared", canManage: false }}
         scope={scope}
         search={search}
-        change={() => {}}
+        change={(next) => history.push(`/?${new URLSearchParams(next).toString()}`)}
       />
     );
   }
-  await using screen = await render(<Screen />, { convex, path: "/?company=company" });
+  return <Screen />;
+}
+/** The list's second page with a valid range typed and its confirmation open, the detail ahead. */
+async function reviewRange(screen: Rendered) {
   const { history } = screen.router;
-  history.push("/?company=company&issuance=nfe-9");
-  await expect.element(screen.getByText("Carregando a emissão NF-e…")).toBeInTheDocument();
+  const back = screen.getByRole("button", { name: "Voltar à lista de emissões NF-e" });
+  await screen.getByRole("button", { name: "NF-e série 1 nº 9" }).click();
+  await expect.element(back).toBeVisible();
+  // Opening by the row leaves the focus as it always did; only the confirmation moves it.
+  await expect.element(back).not.toHaveFocus();
   history.back();
   await screen.getByRole("button", { name: "Próxima página" }).click();
   await expect.element(screen.getByText("NF-e série 1 nº 6")).toBeVisible();
@@ -243,12 +250,18 @@ it("faixa: avançar para o detalhe fecha a confirmação; voltar acha a página 
   await screen.getByLabelText("Número inicial").fill("6");
   await screen.getByLabelText("Justificativa").fill("Faixa rejeitada pelo autorizador");
   await screen.getByRole("button", { name: "Revisar inutilização" }).click();
-  const dialog = page.getByRole("alertdialog");
-  await expect.element(dialog).toBeVisible();
+  await expect.element(page.getByRole("alertdialog")).toBeVisible();
+  return { history, back };
+}
 
+it("faixa: avançar para o detalhe fecha a confirmação; voltar acha a página e o que foi digitado", async () => {
+  const convex = new FakeConvex();
+  await using screen = await render(companyScreen(convex), { convex, path: "/?company=company" });
+  const { history, back } = await reviewRange(screen);
+  const dialog = page.getByRole("alertdialog");
   history.forward();
-  await expect.element(screen.getByText("Carregando a emissão NF-e…")).toBeInTheDocument();
   await expect.element(dialog).not.toBeInTheDocument();
+  await expect.element(back).toHaveFocus();
 
   history.back();
   await expect.element(screen.getByText("NF-e série 1 nº 6")).toBeVisible();
@@ -258,4 +271,79 @@ it("faixa: avançar para o detalhe fecha a confirmação; voltar acha a página 
     .toHaveValue("Faixa rejeitada pelo autorizador");
   await expect.element(dialog).not.toBeInTheDocument();
   expect(convex.calls).toEqual([]);
+});
+
+it("faixa: avançar durante o envio mantém o formulário travado até a resposta, com um envio só", async () => {
+  const convex = new FakeConvex();
+  let accept: (value: unknown) => void, refuse: (error: unknown) => void;
+  convex.handle(
+    api.nfeIssuanceConsole.voidNumbers,
+    () =>
+      new Promise((resolve, reject) => {
+        accept = resolve;
+        refuse = reject;
+      }) as unknown,
+  );
+  await using screen = await render(companyScreen(convex), { convex, path: "/?company=company" });
+  const { history, back } = await reviewRange(screen);
+  const dialog = page.getByRole("alertdialog"),
+    first = screen.getByLabelText("Número inicial"),
+    reason = screen.getByLabelText("Justificativa"),
+    review = screen.getByRole("button", { name: "Revisar inutilização" }),
+    leave = screen.getByRole("button", { name: "Voltar", exact: true }),
+    confirm = page.getByRole("button", { name: "Confirmar inutilização" });
+  const keys = () =>
+    convex.calls.map(({ args }) => (args as { idempotencyKey: string }).idempotencyKey);
+  async function sendAndLeave() {
+    settle();
+    // Two clicks in the same task, before the button is disabled: still one request.
+    const button = confirm.element() as HTMLButtonElement;
+    button.click();
+    button.click();
+    history.forward();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(back).toHaveFocus();
+  }
+  async function locked() {
+    await expect.element(first).toBeDisabled();
+    await expect.element(reason).toBeDisabled();
+    await expect.element(review).toBeDisabled();
+    await expect.element(leave).toBeDisabled();
+    await expect.element(screen.getByText(/Aguardando o servidor aceitar o pedido/)).toBeVisible();
+  }
+
+  // Refused with the list still hidden: the detail keeps the focus.
+  await sendAndLeave();
+  refuse!(new ConvexError({ code: "NFE_VOIDING_NUMBER_PENDING", field: "number:6" }));
+  await expect.element(first).toHaveAttribute("aria-invalid", "true");
+  await expect.element(back).toHaveFocus();
+  history.back();
+  await expect.element(first).toBeEnabled();
+  await expect.element(first).toHaveValue("6");
+  await expect.element(first).toHaveAccessibleDescription(/Primeiro número recusado: 6\./);
+
+  // Lost with the list shown again: locked until then, and the same attempt afterwards.
+  await review.click();
+  await expect.element(confirm).toBeEnabled();
+  await expect.element(dialog.getByRole("alert")).not.toBeInTheDocument();
+  await sendAndLeave();
+  history.back();
+  await locked();
+  refuse!(new Error("resposta perdida"));
+  await expect.element(review).toBeEnabled();
+  await expect
+    .element(screen.getByRole("alert"))
+    .toMatchTextContent(/a mesma tentativa não gera dois pedidos/);
+  await expect.element(reason).toHaveValue("Faixa rejeitada pelo autorizador");
+
+  await review.click();
+  await expect.element(confirm).toBeEnabled();
+  await sendAndLeave();
+  history.back();
+  await locked();
+  accept!({ reused: false, voidingId: "v1" });
+  await expect.element(screen.getByRole("button", { name: "Inutilizar uma faixa" })).toBeVisible();
+  await expect.element(reason).not.toBeInTheDocument();
+  expect(keys()).toHaveLength(3);
+  expect(new Set(keys()).size).toBe(1);
 });

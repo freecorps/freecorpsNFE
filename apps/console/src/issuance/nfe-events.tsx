@@ -156,6 +156,7 @@ function JustificationForm({
   onClose,
   returnFocusTo,
   hidden = false,
+  onInterrupted,
 }: {
   id: string;
   what: "cancelamento" | "inutilização";
@@ -174,11 +175,22 @@ function JustificationForm({
   returnFocusTo: () => HTMLElement | null;
   /** The screen hid the form without closing it: the dialog, outside it in the page, closes. */
   hidden?: boolean;
+  /** The dialog closed that way, and the focus it had needs a place on the screen now shown. */
+  onInterrupted?: () => void;
 }) {
   const [justification, setJustification] = useState("");
   const [refusal, setRefusal] = useState<Refusal>({ errors: {}, general: "", request: 0 });
   const [confirming, setConfirming] = useState(false);
-  if (hidden && confirming) setConfirming(false);
+  const [interrupted, setInterrupted] = useState(0);
+  if (hidden && confirming) {
+    setConfirming(false);
+    setInterrupted(interrupted + 1);
+  }
+  useFocusOnRequest(interrupted, () => onInterrupted?.());
+  // The request outlives the dialog when the screen hides the form: until the answer, the form
+  // stays locked, so that nobody edits or closes it under a request still in flight.
+  const [sending, setSending] = useState(false);
+  const inFlight = useRef<Promise<string> | null>(null);
   const attempt = useRef<{ key: string; payload: string } | null>(null);
   const form = useRef<HTMLFormElement>(null);
   // Opened by its button: the first field takes the focus the button had.
@@ -208,19 +220,24 @@ function JustificationForm({
     );
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (confirming) return;
+    if (confirming || sending) return;
     const found = { ...fields?.check() };
     if (!validJustification(text)) found[field] = eventMessages.NFE_JUSTIFICATION_INVALID!;
     if (Object.keys(found).length) return refuse(found);
     setRefusal((current) => ({ ...current, errors: {}, general: "" }));
     setConfirming(true);
   }
-  async function confirm() {
+  // Two clicks can arrive before the button is drawn disabled: both wait for the same request.
+  const confirm = () => (inFlight.current ??= sendAttempt());
+  async function sendAttempt() {
+    setSending(true);
     const current = JSON.stringify({ ...payload, text });
     if (attempt.current?.payload !== current)
       attempt.current = { key: `console-${id}-${crypto.randomUUID()}`, payload: current };
     try {
       await send(attempt.current.key, text);
+      inFlight.current = null;
+      setSending(false);
       onClose();
     } catch (error) {
       const message = nfeEventError(error, what);
@@ -228,6 +245,8 @@ function JustificationForm({
         errorCode(error) === "NFE_JUSTIFICATION_INVALID"
           ? { [field]: message }
           : (fields?.refused(error) ?? null);
+      inFlight.current = null;
+      setSending(false);
       // The refusal belongs to the form: the dialog closes, and the focus goes to what to fix.
       setConfirming(false);
       if (found) refuse(found);
@@ -246,7 +265,13 @@ function JustificationForm({
     </>
   );
   return (
-    <form ref={form} onSubmit={submit} className="ui-form fiscal-cancel-form" noValidate>
+    <form
+      ref={form}
+      onSubmit={submit}
+      aria-busy={sending}
+      className="ui-form fiscal-cancel-form"
+      noValidate
+    >
       <ErrorSummary
         id={`${id}-errors`}
         title={
@@ -261,7 +286,7 @@ function JustificationForm({
         general={general}
         focusKey={general ? request : 0}
       />
-      <fieldset className="fiscal-fieldset">
+      <fieldset className="fiscal-fieldset" disabled={sending}>
         <legend className="fiscal-legend">{legend}</legend>
         {fields?.render(errors, edited)}
         <FormField id={field} label="Justificativa" help={hint} error={errors[field]}>
@@ -277,11 +302,18 @@ function JustificationForm({
         </FormField>
       </fieldset>
       <div className="ui-actions">
-        <Button type="submit" variant="danger">
+        <Button type="submit" variant="danger" disabled={sending}>
           Revisar {what}
         </Button>
-        <Button onClick={onClose}>Voltar</Button>
+        <Button disabled={sending} onClick={onClose}>
+          Voltar
+        </Button>
       </div>
+      {sending ? (
+        <p className="ui-help" role="status">
+          Aguardando o servidor aceitar o pedido. Os campos ficam travados até a resposta.
+        </p>
+      ) : null}
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
@@ -783,12 +815,15 @@ export function NfeVoidings({
   scope,
   demonstration,
   hidden,
+  onInterrupted,
 }: {
   org: Pick<Organization, "role">;
   scope: NfeScope;
   demonstration: boolean;
   /** Mounted but not shown, under an open issuance. */
   hidden?: boolean;
+  /** The issuance opened over the confirmation, which closed: the focus is the screen's to place. */
+  onInterrupted?: () => void;
 }) {
   const rows = useQuery(api.nfeIssuanceConsole.voidings, scope);
   const voidNumbers = useMutation(api.nfeIssuanceConsole.voidNumbers);
@@ -959,6 +994,7 @@ export function NfeVoidings({
               }}
               returnFocusTo={() => focus.title.current}
               hidden={hidden}
+              onInterrupted={onInterrupted}
             />
           ) : (
             <div className="ui-actions">
