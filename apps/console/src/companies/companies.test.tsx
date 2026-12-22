@@ -472,7 +472,7 @@ describe("arquivar e reativar (#1040)", () => {
     expect(confirm().disabled).toBe(false);
     expect(dialog().textContent).toMatch(/Cancelar notas e inutilizar números/);
     expect(dialog().textContent).toMatch(/mesma vaga no plano/);
-    expect(dialog().textContent).not.toMatch(/Produção|Stripe|90 dias|Não volta sozinho/);
+    expect(dialog().textContent).not.toMatch(/Produção|Stripe|90 dias|O que não volta sozinho/);
     state.effects = everything;
     rerender(page());
     expect(dialog().textContent).toMatch(/captura de NF-e em Produção/);
@@ -481,6 +481,14 @@ describe("arquivar e reativar (#1040)", () => {
     expect(dialog().textContent).toMatch(/90 dias.*só o Proprietário/);
     expect(dialog().textContent).toMatch(/revoga as chaves de Produção.*outras empresas/);
     expect(dialog().textContent).toMatch(/conclua a transferência antes/);
+    // The release leaves with it, so an unsent note is refused: no promise that all of it ends.
+    expect(dialog().textContent).toMatch(/ainda não enviada é recusada/);
+    expect(dialog().textContent).not.toMatch(/O que já foi aceito termina/);
+    expect(
+      within(dialog())
+        .getAllByText(/^O que /, { selector: "strong" })
+        .map((title) => title.textContent),
+    ).toEqual(["O que para", "O que continua", "O que não volta sozinho"]);
   });
 
   it("arquiva com a versão lida; a recusa fica no diálogo, e o foco vai para o aviso", async () => {
@@ -501,12 +509,12 @@ describe("arquivar e reativar (#1040)", () => {
     expect(document.activeElement?.textContent).toMatch(/^Empresa arquivada/);
   });
 
-  it("reativada, a página diz o que continua desligado e onde ligar, com o foco no aviso", async () => {
+  it("reativada, a página diz o que falta ligar ou confirmar e onde, com o foco no aviso", async () => {
     state.company = { ...declared(), archived: true, archivedAt: Date.UTC(2026, 10, 20) };
     state.effects = everything;
     const { rerender } = render(page());
     fireEvent.click(button("Reativar empresa"));
-    expect(dialog().textContent).toMatch(/Continua desligado.*aba Captura.*Emissões NFS-e/);
+    expect(dialog().textContent).toMatch(/Falta ligar ou confirmar.*aba Captura.*Emissões NFS-e/);
     state.mutate.mockImplementation(async () => {
       // The subscription brings the active company, and what is on, before the answer.
       state.company = { ...declared(), version: 5 };
@@ -524,6 +532,15 @@ describe("arquivar e reativar (#1040)", () => {
         .map((link) => link.textContent),
     ).toEqual(["aba Captura", "Emissões NFS-e", "Operação e suporte", "Projetos"]);
     expect(notice.parentElement).toBe(document.activeElement);
+  });
+
+  it("sem registro do que ela desligou, o aviso não afirma que nada estava ligado", () => {
+    state.company = { ...declared(), archived: true, archivedAt: 1 };
+    state.effects = nothing;
+    render(page());
+    fireEvent.click(button("Reativar empresa"));
+    expect(dialog().textContent).toMatch(/Confira a captura e a emissão antes/);
+    expect(dialog().textContent).not.toMatch(/Nada estava/);
   });
 
   it("a exclusão recusada por histórico indica o arquivamento, e na arquivada não", () => {

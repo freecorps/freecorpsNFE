@@ -48,6 +48,7 @@ const actions: Record<string, string> = {
   "stripe.nif_exception_added": "Dispensa de NIF confirmada no Stripe",
   "stripe.nif_exception_removed": "Dispensa de NIF revogada no Stripe",
   "stripe.connection_disabled": "Conexão com o Stripe desativada",
+  "stripe.connection_held": "Conexão com o Stripe à espera de confirmação",
   "stripe.secret_set": "Segredo do Stripe configurado",
   "webhook.created": "Webhook criado",
   "webhook.updated": "Webhook atualizado",

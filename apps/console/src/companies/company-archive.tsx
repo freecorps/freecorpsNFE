@@ -96,12 +96,13 @@ export function ArchiveCompany(props: Props & { onDone: (on: Effects) => void })
           return (
             <>
               <Group
-                title="Para agora"
+                title="O que para"
                 items={[
                   "Importações, emissões e consultas novas",
                   on.capture && "A captura de NF-e em Produção",
                   on.nfseCapture && "A captura de NFS-e em Produção",
-                  on.issuance && "A emissão de NFS-e em Produção",
+                  on.issuance &&
+                    "A emissão de NFS-e em Produção. A nota já pedida e ainda não enviada é recusada e precisa de um novo pedido",
                   on.streams > 0 &&
                     `${on.streams} ${on.capture || on.nfseCapture ? plural(on.streams, "outra captura", "outras capturas") : plural(on.streams, "captura em andamento", "capturas em andamento")}`,
                   on.monitors > 0 &&
@@ -109,9 +110,9 @@ export function ArchiveCompany(props: Props & { onDone: (on: Effects) => void })
                 ]}
               />
               <Group
-                title="Continua"
+                title="O que continua"
                 items={[
-                  "O que já foi aceito termina",
+                  on.issuance ? "O resto já aceito termina" : "O que já foi aceito termina",
                   "Consulta, download e exportação do histórico",
                   "Cancelar notas e inutilizar números",
                   on.connections > 0 &&
@@ -121,9 +122,12 @@ export function ArchiveCompany(props: Props & { onDone: (on: Effects) => void })
               />
               {automatic || on.connections > 0 ? (
                 <Group
-                  title="Não volta sozinho"
+                  title="O que não volta sozinho"
                   items={[
-                    "Ao reativar, tudo o que era automático fica desligado até alguém ligar de novo.",
+                    automatic &&
+                      "Ao reativar, tudo o que para aqui fica desligado até alguém ligar de novo.",
+                    on.connections > 0 &&
+                      "As conexões com o Stripe esperam um Proprietário ou Administrador confirmar cada uma antes de emitir.",
                     on.capture &&
                       "A Receita guarda cada nota por até 90 dias. Uma parada longa pode perder notas, e só o Proprietário aceita essa perda para retomar.",
                     on.capture &&
@@ -149,7 +153,7 @@ export function ArchiveCompany(props: Props & { onDone: (on: Effects) => void })
   );
 }
 
-/** What stays off after reactivating, and where each one is turned on again. */
+/** What waits for a person after reactivating, and where. */
 function TurnOn({
   org,
   company,
@@ -204,15 +208,15 @@ function TurnOn({
             {text}
           </Link>
         ))}
-        . Pagamento recebido com a conexão desligada não gera nota. Os que chegaram com a empresa
-        arquivada esperam alguém tentar de novo.
+        . Elas registram pagamentos e reembolsos, mas só emitem depois que um Proprietário ou
+        Administrador salvar cada uma. Aí tente de novo as cobranças em espera.
       </>
     ),
   ];
   return items.some(Boolean) ? (
-    <Group title="Continua desligado, até alguém ligar" items={items} />
+    <Group title="Falta ligar ou confirmar" items={items} />
   ) : (
-    <p className="ui-help">Nada estava ligado quando ela foi arquivada.</p>
+    <p className="ui-help">Confira a captura e a emissão antes de voltar a usá-la.</p>
   );
 }
 
