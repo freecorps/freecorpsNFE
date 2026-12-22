@@ -63,6 +63,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("o que fica no código e o que se busca", () => {
@@ -181,7 +182,25 @@ describe("carregamento e erro", () => {
     fireEvent.click(retry());
     await waitFor(() => expect(screen.getByText("Texto carregado.")).toBeTruthy());
     expect(screen.queryByRole("alert")).toBeNull();
+    // The body holds the text too: the focus has to be on the text's own region.
+    expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement!.querySelector(".capture-terms")).not.toBeNull();
+  });
+
+  it("uma busca que não termina vira erro pelo limite de tempo", async () => {
+    const limit = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+    read.mockImplementation(
+      (_, init) =>
+        new Promise((_resolve, reject) =>
+          init.signal?.addEventListener("abort", () => reject(new Error("timeout"))),
+        ),
+    );
+    page(OLD);
+    expect(screen.queryByRole("alert")).toBeNull();
+    limit.abort();
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(FAILED));
+    expect(retry()).toBeTruthy();
   });
 
   it("uma versão que não existe não busca nada", () => {

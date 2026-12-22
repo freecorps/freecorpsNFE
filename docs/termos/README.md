@@ -221,7 +221,9 @@ Para publicar uma versão nova:
    e trocar `TERMS_OF_USE_VERSION`, no mesmo PR, e a linha da tabela acima.
    Trocar também o nome do arquivo nos dois `import.meta.glob`
    (`terms-of-use.tsx` e `archived-text.tsx`), que põem no código só a versão
-   atual; `archived-text.test.tsx` falha sem isso.
+   atual; `archived-text.test.tsx` falha sem isso. Ao reverter uma versão, o
+   servidor volta antes do painel: até o painel voltar também, ninguém aceita
+   os termos nem cria organização, e recarregar a página não resolve.
 5. Publicar a plataforma no mesmo dia. O aviso por e-mail aos proprietários e
    administradores, que a seção 11 dos termos promete, sai sozinho depois da
    publicação (#594), descrito abaixo.

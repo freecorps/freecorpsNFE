@@ -6,7 +6,8 @@ import { TermsText } from "./terms-text";
  * The text of a legal page inside the static HTML (#711), in place of "Carregando o painel…": the
  * console's scripts sit under /assets/, which robots.txt keeps from crawlers, so a search engine
  * reads only this markup. Whoever opens the page reads the text while the panel downloads; the
- * panel's first render replaces it with the full page (`public-texts.tsx`).
+ * panel's first render replaces it with the full page (`public-texts.tsx`), which for a replaced
+ * version reads the text again (`archived-text.tsx`).
  */
 export function legalPageMarkup(page: LegalPage, text: string) {
   return renderToStaticMarkup(
