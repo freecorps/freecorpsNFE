@@ -440,8 +440,9 @@ As 13 skills de `emilkowalski/skills` que seguem no catálogo passaram para o
 A origem só reescreveu texto: a resposta inicial deixou de travar o agente
 quando a skill chega com um pedido, ênfases como `REQUIRED`, `ONE` e `MUST`
 saíram, `improve-animations` passou a dividir a auditoria entre subagentes só
-quando o código é grande demais para uma passada, e cada `SKILL.md` termina
-com o link da página em aiforui.dev. `improve-animations/PLAN-TEMPLATE.md`
+quando o código é grande demais para uma passada, e cada `SKILL.md`, menos o
+de `write-swift`, que a origem deixou sem página, termina com o link da
+página em aiforui.dev. `improve-animations/PLAN-TEMPLATE.md`
 perdeu os caracteres invisíveis antes das cercas de código.
 
 O catálogo continua com 99 skills. As skills removidas em 17/12 não voltaram,
