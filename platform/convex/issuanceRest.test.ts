@@ -937,6 +937,8 @@ describe("webhooks de emissão", () => {
         synthetic: false,
         resource: { type: "issuance" },
       });
+      // Nothing published the document here, so no event names it (#1042).
+      expect(event.body.resource).not.toHaveProperty("documentId");
       // Ids only: no XML, taker, reason or secret in the envelope.
       expect(Object.keys(event.body).sort()).toEqual([
         "companyId",

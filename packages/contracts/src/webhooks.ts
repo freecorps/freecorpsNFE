@@ -109,6 +109,12 @@ export interface WebhookEnvelope {
      * §6); absent otherwise. A receiver that deduplicates by ID recognizes the resource by it.
      */
     originalId?: string;
+    /**
+     * Only in `issuance.*`: the document of the issued NFS-e, when it was already published as the
+     * event was created. `issuance.authorized` usually precedes the publication, so do not rely on
+     * it there; read the issuance, or receive `document.received`.
+     */
+    documentId?: string;
     version: number;
   };
   synthetic: boolean;
@@ -290,6 +296,8 @@ export async function verifyWebhook(input: {
         (typeof e.resource.originalId !== "string" ||
           !e.resource.originalId ||
           e.resource.originalId === e.resource.id)) ||
+      (e.resource.documentId !== undefined &&
+        (typeof e.resource.documentId !== "string" || !e.resource.documentId)) ||
       ![...webhookEvents, "webhook.test"].includes(e.type!) ||
       !["sandbox", "production"].includes(e.environment!) ||
       typeof e.companyId !== "string" ||

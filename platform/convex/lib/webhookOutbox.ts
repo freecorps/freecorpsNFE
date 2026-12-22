@@ -21,6 +21,8 @@ export async function emitEvent(
     resourceId: string;
     /** The first ID of a rehydrated resource (ADR 0009, §6); only when it differs from `resourceId`. */
     originalId?: string;
+    /** Only `issuance.*`: the issued document, when it was already published as the event is created. */
+    documentId?: string;
     resourceVersion: number;
     endpointId?: Id<"webhookEndpoints">;
     operationIds?: Id<"operations">[];
@@ -33,7 +35,7 @@ export async function emitEvent(
     .withIndex("by_logicalKey", (q) => q.eq("logicalKey", input.logicalKey))
     .unique();
   if (existing) return existing._id;
-  const { endpointId, operationIds = [], data, originalId: first, ...fields } = input;
+  const { endpointId, operationIds = [], data, originalId: first, documentId, ...fields } = input;
   const eventId = crypto.randomUUID(),
     createdAt = Date.now();
   const body: WebhookEnvelope = {
@@ -47,6 +49,7 @@ export async function emitEvent(
       type: input.resourceType,
       id: input.resourceId,
       ...(first !== undefined && first !== input.resourceId ? { originalId: first } : {}),
+      ...(documentId !== undefined ? { documentId } : {}),
       version: input.resourceVersion,
     },
     synthetic: input.type === "webhook.test",

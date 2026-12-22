@@ -9,8 +9,9 @@ Implementação em `platform/convex/webhooks.ts`, `webhookRest.ts`,
 O contrato editável está em `packages/contracts/src/webhooks.ts`. O payload
 contém apenas `eventId`, `type`, `version`, `occurredAt`, `environment`,
 `companyId`, `resource: { type, id, version }` e `synthetic`, mais `data` só
-em `connection.history_limited` (abaixo) e `resource.originalId` só num
-recurso que voltou do arquivo econômico ([abaixo](#organização-arquivada)). Não contém XML,
+em `connection.history_limited` (abaixo), `resource.originalId` só num
+recurso que voltou do arquivo econômico ([abaixo](#organização-arquivada)) e
+`resource.documentId` só em `issuance.*` (abaixo). Não contém XML,
 dados de destinatários ou credenciais. Consulte o recurso pela API autenticada.
 
 | Evento                    | Momento de criação                                                                                         | Escopo                                                                                  |
@@ -51,6 +52,15 @@ por emissão (e por pedido de cancelamento, na rejeição dele): reprocessar o
 checkpoint ou reconciliar não cria outro evento. `resource.version` é a
 `version` da emissão naquele momento. Emissão aceita (`processing`) não gera
 evento; acompanhe pela consulta. O envelope continua só com identificadores.
+
+`resource.documentId` é o documento da NFS-e emitida e vai se ele já estava
+publicado quando o evento nasceu (#1042). `issuance.authorized` em geral nasce
+antes, porque a transação que o cria só enfileira a publicação, e o evento não
+espera por ela: o receptor não deve depender do campo ali. Para chegar ao
+documento da nota autorizada, assine `document.received` ou consulte a
+[emissão](ISSUANCE.md#api-rest). O corpo gravado não ganha o campo depois, nem no reenvio. O
+envelope continua na versão `1`: `verifyWebhook` recusa com `BODY_INVALID` um
+valor que não seja texto ou vazio, e um verificador anterior ignora o campo.
 
 `connection.attention_required` é emitido pela [captura](CAPTURE.md) quando
 o stream entra em atenção. Usa recurso `connection` e fica restrito ao

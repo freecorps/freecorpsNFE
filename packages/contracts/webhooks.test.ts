@@ -119,6 +119,25 @@ it("matches independent Node HMAC over original UTF-8 bytes and the exact header
     secretVersion: 1,
   });
 });
+it("reads the published document of an issuance event and refuses an empty one (#1042)", async () => {
+  const verify = async (documentId?: unknown) => {
+    const envelope = {
+      ...event,
+      type: "issuance.cancelled",
+      resource: { type: "issuance", id: "issuance-73", version: 2, documentId },
+    };
+    const bytes = new TextEncoder().encode(JSON.stringify(envelope));
+    const signed = await signWebhook(bytes, headers, secrets, timestamp);
+    return verifyWebhook({ body: bytes, headers: { ...signed }, secrets, now: timestamp });
+  };
+  expect(await verify("document-73")).toMatchObject({
+    ok: true,
+    event: { resource: { documentId: "document-73" } },
+  });
+  expect(await verify()).toMatchObject({ ok: true });
+  for (const documentId of ["", null, 73])
+    expect(await verify(documentId)).toEqual({ ok: false, code: "BODY_INVALID" });
+});
 it("rejects byte changes, header changes, wrong secrets and timestamps on either side of tolerance", async () => {
   const signed = await signWebhook(body, headers, secrets, timestamp);
   const verify = (overrides: Partial<Parameters<typeof verifyWebhook>[0]>) =>

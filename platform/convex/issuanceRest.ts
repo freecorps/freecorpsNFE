@@ -15,6 +15,7 @@ import {
 import {
   issuanceAccess,
   issuanceView,
+  publishedDocumentId,
   scopedIssuance,
   type IssuanceScope,
 } from "./lib/issuanceCore";
@@ -58,26 +59,24 @@ const idempotencyKey = (key: string) =>
   /^[\x21-\x7e]{1,128}$/.test(key) ? key : denyIdempotencyKey(key);
 
 /**
- * Public DTO: no organization id, and no link to a document outside `documents/1` yet. The exchange
- * rule and the invoice date (#381) go only where they apply, like `originalId`: an issuance in
- * reais stays readable by an SDK generated before contract 9.0.0, whose response objects are strict.
+ * Public DTO: no organization id. The exchange rule, the invoice date (#381) and the published
+ * document (#1042) go only where they apply, like `originalId`: an SDK generated before contract
+ * 9.0.0 has strict response objects, and it still reads an issuance that carries none of them, such
+ * as the acceptance in `processing`.
  */
-function publicIssuance(view: IssuanceView) {
-  const {
-    organizationId: _organization,
-    documentId: _document,
-    exchangeRule,
-    invoiceDate,
-    ...rest
-  } = view;
+async function publicIssuance(ctx: QueryCtx, view: IssuanceView) {
+  const { organizationId: _organization, documentId: _document, ...fields } = view;
+  const { exchangeRule, invoiceDate, ...rest } = fields;
+  const documentId = await publishedDocumentId(ctx, view);
   return {
     ...rest,
+    ...(documentId ? { documentId } : {}),
     ...(exchangeRule ? { exchangeRule } : {}),
     ...(invoiceDate ? { invoiceDate } : {}),
   };
 }
-const accepted = (result: { reused: boolean; issuance: IssuanceView }) =>
-  JSON.stringify({ reused: result.reused, issuance: publicIssuance(result.issuance) });
+const accepted = async (ctx: QueryCtx, result: { reused: boolean; issuance: IssuanceView }) =>
+  JSON.stringify({ reused: result.reused, issuance: await publicIssuance(ctx, result.issuance) });
 
 export const issue = internalMutation({
   args: { ...keyFields, key: v.string(), input: issuanceInput },
@@ -85,6 +84,7 @@ export const issue = internalMutation({
   handler: async (ctx, args) => {
     const scope = await keyScope(ctx, args);
     return accepted(
+      ctx,
       await requestIssuance(ctx, scope, idempotencyKey(args.key), args.input, args.keyHash),
     );
   },
@@ -102,6 +102,7 @@ export const cancel = internalMutation({
   handler: async (ctx, args) => {
     const scope = await keyScope(ctx, args);
     return accepted(
+      ctx,
       await requestCancellation(
         ctx,
         scope,
@@ -127,7 +128,7 @@ export const read = internalQuery({
     if (args.issuanceId !== null) {
       await issuanceAccess(ctx, scope, "read", args.keyHash);
       const view = await issuanceView(ctx, await scopedIssuance(ctx, scope, args.issuanceId));
-      return JSON.stringify(publicIssuance(view));
+      return JSON.stringify(await publicIssuance(ctx, view));
     }
     const state = args.state;
     if (state !== null && !(states as readonly string[]).includes(state))
@@ -142,7 +143,8 @@ export const read = internalQuery({
       },
       args.keyHash,
     );
-    return JSON.stringify({ page: result.page.map(publicIssuance), nextCursor: result.nextCursor });
+    const page = await Promise.all(result.page.map((view) => publicIssuance(ctx, view)));
+    return JSON.stringify({ page, nextCursor: result.nextCursor });
   },
 });
 

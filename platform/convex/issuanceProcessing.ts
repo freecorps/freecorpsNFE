@@ -8,6 +8,7 @@ import {
   issuanceEvent,
   productionResendAllowed,
   productionTransportAllowed,
+  publishedDocumentId,
   transportModeFor,
   type ProductionPurpose,
   type IssuanceSnapshot,
@@ -79,7 +80,9 @@ async function artifactOf(
 /**
  * Webhook of a persisted transition, in the same transaction. The logical key makes a replayed
  * checkpoint or reconciliation reuse the first event; only the project that requested the
- * issuance receives it, and the envelope carries ids only.
+ * issuance receives it, and the envelope carries ids only. The document goes only if it was
+ * already published when the event is created (#1042). `issuance.authorized` usually precedes
+ * that: its checkpoint only queues the publication, which a `document.*` event announces.
  */
 async function issuanceWebhook(
   ctx: MutationCtx,
@@ -93,6 +96,7 @@ async function issuanceWebhook(
   operationId: Id<"operations">,
 ) {
   const current = (await ctx.db.get("issuances", issuanceId))!;
+  const documentId = await publishedDocumentId(ctx, current);
   await emitEvent(ctx, {
     organizationId: current.organizationId,
     projectId: current.projectId,
@@ -103,6 +107,7 @@ async function issuanceWebhook(
     resourceType: "issuance",
     resourceId: current._id,
     ...originalId(current),
+    ...(documentId ? { documentId } : {}),
     resourceVersion: current.version,
     operationIds: [operationId],
   });
