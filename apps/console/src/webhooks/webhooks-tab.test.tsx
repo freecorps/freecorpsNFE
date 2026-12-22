@@ -94,7 +94,7 @@ it("continua listando os destinos de Produção depois de a emissão ser retirad
 
 it("diz que a captura foi retirada, sem abrir a lista nem apontar para o acesso do projeto (#1012)", () => {
   tab(grant({ webhookProduction: "capture_withdrawn", offeredEnvironments: ["sandbox"] }));
-  expect(screen.getByText(/a captura fiscal foi retirada/)).toBeTruthy();
+  expect(screen.getByText(/a captura fiscal dela não está liberada/)).toBeTruthy();
   expect(screen.queryByText(/nunca/)).toBeNull();
   expect(screen.queryByText("ERP de produção")).toBeNull();
   expect(state.requested).not.toContain("webhooks:list");
@@ -127,7 +127,7 @@ it("projeto desativado explica o estado e aponta a reativação, sem pedir a lis
 });
 
 type Row = Parameters<typeof DeliveryRow>[0];
-function row(fields: Partial<Row["delivery"]>, endpointActive: boolean) {
+function row(fields: Partial<Row["delivery"]>, endpointState: Row["endpointState"]) {
   const d = {
     id: "d1",
     eventId: "evt_1",
@@ -148,25 +148,31 @@ function row(fields: Partial<Row["delivery"]>, endpointActive: boolean) {
   } as Row["delivery"];
   render(
     <ul>
-      <DeliveryRow org={org} delivery={d} endpointActive={endpointActive} />
+      <DeliveryRow org={org} delivery={d} endpointState={endpointState} />
     </ul>,
   );
 }
 
 it("entrega de destino desativado não oferece reenvio e diz por quê (#1010)", () => {
-  row({ canRetry: false }, false);
+  row({ canRetry: false }, "disabled");
   expect(screen.queryByRole("button", { name: "Reenviar entrega" })).toBeNull();
   expect(screen.getByText("Ative o destino para reenviar esta entrega.")).toBeTruthy();
 });
 
-it("entrega com os reenvios gastos diz o limite, não o destino (#1010)", () => {
-  row({ canRetry: false, resends: 3 }, true);
+it("entrega de destino que precisa de confirmação pede a confirmação (#1010)", () => {
+  row({ canRetry: false }, "needs_confirmation");
+  expect(screen.queryByRole("button", { name: "Reenviar entrega" })).toBeNull();
+  expect(screen.getByText("Confirme o destino para reenviar esta entrega.")).toBeTruthy();
+});
+
+it("entrega com os reenvios gastos diz o limite, mesmo com o destino desativado (#1010)", () => {
+  row({ canRetry: false, resends: 3 }, "disabled");
   expect(screen.queryByRole("button", { name: "Reenviar entrega" })).toBeNull();
   expect(screen.getByText("Os 3 reenvios desta entrega já foram usados.")).toBeTruthy();
 });
 
 it("entrega que o servidor reenvia mostra o botão, sem motivo de bloqueio", () => {
-  row({ canRetry: true }, true);
+  row({ canRetry: true }, "active");
   expect(screen.getByRole("button", { name: "Reenviar entrega" })).toBeTruthy();
   expect(screen.queryByText(/Ative o destino|reenvios desta entrega/)).toBeNull();
 });

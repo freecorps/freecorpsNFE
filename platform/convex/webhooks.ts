@@ -428,25 +428,32 @@ export const deliverySummary = v.object({
   canRetry: v.boolean(),
 });
 /**
- * The rule `retryDelivery` applies, so `canRetry` never offers a resend it refuses (#1010): a
- * delivery of a destination switched off or deleted (deletion also switches it off) is not resent.
+ * Whether the destination delivers now: on, not deleted, and under the epochs it was saved with
+ * (`integrationStateOf`). A resend to one that does not would spend a resend and only pause.
+ * Read once per destination, by the caller that already checked access to it.
  */
-function canRetryDelivery(
-  d: Doc<"webhookDeliveries">,
-  endpoint: Pick<Doc<"webhookEndpoints">, "active" | "deletedAt">,
-) {
+export async function endpointDelivers(ctx: QueryCtx, endpoint: Doc<"webhookEndpoints">) {
   return (
-    endpoint.active &&
     endpoint.deletedAt === undefined &&
+    (await integrationStateOf(ctx, endpoint, "webhooks:manage")) === "active"
+  );
+}
+/**
+ * The rule `retryDelivery` applies, so `canRetry` never offers a resend it refuses (#1010): not to
+ * a destination switched off, deleted or waiting for confirmation (`endpointDelivers`).
+ */
+function canRetryDelivery(d: Doc<"webhookDeliveries">, delivers: boolean) {
+  return (
+    delivers &&
     ["retry_wait", "failed", "paused", "delivered"].includes(d.state) &&
     d.resends < MAX_RESENDS
   );
 }
-/** `endpoint` is the delivery's own, already read under the caller's access check. */
+/** `delivers` is `endpointDelivers` of the delivery's own destination. */
 export async function summarizeDelivery(
   ctx: QueryCtx,
   d: Doc<"webhookDeliveries">,
-  endpoint: Doc<"webhookEndpoints">,
+  delivers: boolean,
 ) {
   const event = (await ctx.db.get("outboxEvents", d.eventId))!;
   return {
@@ -464,7 +471,7 @@ export async function summarizeDelivery(
     durationMs: d.durationMs ?? null,
     response: d.response ?? null,
     createdAt: d.createdAt,
-    canRetry: canRetryDelivery(d, endpoint),
+    canRetry: canRetryDelivery(d, delivers),
   };
 }
 export const deliveries = query({
@@ -480,9 +487,10 @@ export const deliveries = query({
       .withIndex("by_endpointId", (q) => q.eq("endpointId", args.endpointId))
       .order("desc")
       .paginate(boundedPagination(args.paginationOpts));
+    const delivers = await endpointDelivers(ctx, endpoint);
     return {
       ...page,
-      page: await Promise.all(page.page.map((d) => summarizeDelivery(ctx, d, endpoint))),
+      page: await Promise.all(page.page.map((d) => summarizeDelivery(ctx, d, delivers))),
     };
   },
 });
@@ -532,8 +540,9 @@ export async function retryDelivery(
   // A delivery of a deleted destination is listed but not resent: it is inactive (conflict).
   const { endpoint, actor } = await endpointAccess(ctx, d.endpointId, keyHash, { deleted: "kept" });
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) return denyIdempotencyKey(key);
-  if (d.lastRetryKey === key) return summarizeDelivery(ctx, d, endpoint);
-  if (d.generation !== expectedGeneration || !canRetryDelivery(d, endpoint))
+  const delivers = await endpointDelivers(ctx, endpoint);
+  if (d.lastRetryKey === key) return summarizeDelivery(ctx, d, delivers);
+  if (d.generation !== expectedGeneration || !canRetryDelivery(d, delivers))
     return deny("OPERATION_CONFLICT");
   await limitOrganizationAction(ctx, "webhook-retry", endpoint._id, 5);
   const generation = d.generation + 1;
@@ -565,7 +574,7 @@ export async function retryDelivery(
     "webhook.retried",
     id,
   );
-  return summarizeDelivery(ctx, (await ctx.db.get("webhookDeliveries", id))!, endpoint);
+  return summarizeDelivery(ctx, (await ctx.db.get("webhookDeliveries", id))!, delivers);
 }
 export const retry = mutation({
   args: { deliveryId: v.id("webhookDeliveries"), expectedGeneration: v.number(), key: v.string() },

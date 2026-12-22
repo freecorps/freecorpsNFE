@@ -24,6 +24,8 @@ não determina o enquadramento do contribuinte em regime ou benefício.
 Em webhooks, o Painel, a REST e o SDK permitem [reenviar uma entrega em
 espera](../plataforma/WEBHOOKS.md) (`retry_wait`). O novo ciclo substitui
 a tentativa agendada e conta no limite de três reenvios por entrega (#809).
+O reenvio exige destino ativo e confirmado, e `canRetry` já diz isso
+(#1010).
 Das quatro vagas globais de webhook, cada destino pode ocupar até duas
 (#810). Com dois envios sem resposta para um único destino, a entrega a outra
 organização tem prova em `platform/convex/webhooks.test.ts` com relógio e

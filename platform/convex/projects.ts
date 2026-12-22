@@ -9,7 +9,11 @@ import { cleanText, findCompany, reachableCompaniesPage } from "./lib/companyAcc
 import { companyKind } from "./lib/companyValues";
 import { environment, integrationScope, projectState, projectSummary } from "./lib/projectValues";
 import { baseEnvironment, environmentOffered, environmentServed } from "./lib/environmentAccess";
-import { captureReleaseState } from "./lib/fiscalCaptureRelease";
+import {
+  captureRelease,
+  captureReleaseState,
+  captureReleaseStateOf,
+} from "./lib/fiscalCaptureRelease";
 import { issuanceReleaseState } from "./lib/issuanceRelease";
 import {
   canManageProject,
@@ -209,11 +213,12 @@ async function webhookProductionOf(
   ctx: QueryCtx,
   company: Doc<"companies">,
 ): Promise<Infer<typeof webhookProduction>> {
-  if (await environmentServed(ctx, company, "production", "webhooks:manage")) return "served";
+  // One read of the capture release for both questions.
+  const release = await captureRelease(ctx, company);
+  if (await environmentServed(ctx, company, "production", "webhooks:manage", release))
+    return "served";
   if (company.kind === "demonstration") return "demonstration";
-  return (await captureReleaseState(ctx, company)) === "withdrawn"
-    ? "capture_withdrawn"
-    : "never_released";
+  return captureReleaseStateOf(release) === "withdrawn" ? "capture_withdrawn" : "never_released";
 }
 export const companyGrant = query({
   args: { ...scope, companyId: v.id("companies"), contextKey: v.string() },

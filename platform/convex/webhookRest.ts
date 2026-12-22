@@ -17,6 +17,7 @@ import {
   retryDelivery,
   listEndpoints,
   summarizeDelivery,
+  endpointDelivers,
   summarizeEndpoint,
 } from "./webhooks";
 function fields(body: Record<string, unknown>, names: string[]) {
@@ -113,6 +114,7 @@ export const dispatch = internalMutation({
       if (!endpointId) return deny("NOT_FOUND");
       // The history of a deleted destination stays readable.
       const { endpoint } = await endpointAccess(ctx, endpointId, args.keyHash, { deleted: "kept" });
+      const delivers = await endpointDelivers(ctx, endpoint);
       const limit = Number(params.get("limit") ?? 20);
       if (!Number.isInteger(limit) || limit < 1 || limit > 50) return deny("INVALID_PAGINATION");
       const page = await ctx.db
@@ -122,7 +124,7 @@ export const dispatch = internalMutation({
         .paginate({ numItems: limit, cursor: params.get("cursor"), maximumRowsRead: 50 })
         .catch((error: unknown) => handleCursorError(params.get("cursor"), error));
       return JSON.stringify({
-        items: await Promise.all(page.page.map((d) => summarizeDelivery(ctx, d, endpoint))),
+        items: await Promise.all(page.page.map((d) => summarizeDelivery(ctx, d, delivers))),
         nextCursor: page.isDone ? null : page.continueCursor,
       });
     }

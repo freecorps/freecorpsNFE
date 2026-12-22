@@ -194,7 +194,7 @@ export function webhookError(error: unknown, action: WebhookAction) {
 const productionBlockers: Record<Exclude<Grant["webhookProduction"], "served">, string> = {
   demonstration: "A empresa de demonstração só tem Sandbox.",
   capture_withdrawn:
-    "Esta empresa não tem mais webhooks em Produção: a captura fiscal foi retirada. Os destinos voltam se ela for liberada de novo.",
+    "Esta empresa não tem mais webhooks em Produção: a captura fiscal dela não está liberada. Os destinos voltam com uma nova liberação.",
   never_released:
     "Esta empresa não tem Produção: nem a captura fiscal nem a emissão de NFS-e foram liberadas para ela.",
 };
@@ -884,7 +884,7 @@ export function EndpointDetail({
         onConfirm={removeEndpoint}
         returnFocusTo={() => area.current}
       />
-      <DeliveryHistory org={org} endpointId={endpoint.id} endpointActive={endpoint.active} />
+      <DeliveryHistory org={org} endpointId={endpoint.id} endpointState={endpoint.state} />
     </div>
   );
 }
@@ -954,11 +954,11 @@ export function Rotation({ endpoint, close }: { endpoint: Endpoint; close: () =>
 function DeliveryHistory({
   org,
   endpointId,
-  endpointActive,
+  endpointState,
 }: {
   org: Organization;
   endpointId: Id<"webhookEndpoints">;
-  endpointActive: boolean;
+  endpointState: Endpoint["state"];
 }) {
   const { results, status, loadMore } = usePaginatedQuery(
     api.webhooks.deliveries,
@@ -978,7 +978,7 @@ function DeliveryHistory({
       ) : results.length ? (
         <ul className="gestao-list">
           {results.map((d) => (
-            <DeliveryRow key={d.id} org={org} delivery={d} endpointActive={endpointActive} />
+            <DeliveryRow key={d.id} org={org} delivery={d} endpointState={endpointState} />
           ))}
         </ul>
       ) : (
@@ -999,20 +999,23 @@ function DeliveryHistory({
  * Why a delivery the server would otherwise resend is not offered (#1010). `canRetry` already
  * decides, with the destination's switch; this only names the cause.
  */
-function retryBlocker(d: Delivery, endpointActive: boolean) {
+function retryBlocker(d: Delivery, endpointState: Endpoint["state"]) {
   if (d.canRetry || !["retry_wait", "failed", "paused", "delivered"].includes(d.state)) return "";
-  if (!endpointActive) return "Ative o destino para reenviar esta entrega.";
+  // The limit first: switching the destination on does not bring a spent resend back.
   if (d.resends >= MAX_RESENDS) return `Os ${MAX_RESENDS} reenvios desta entrega já foram usados.`;
+  if (endpointState === "disabled") return "Ative o destino para reenviar esta entrega.";
+  if (endpointState === "needs_confirmation")
+    return "Confirme o destino para reenviar esta entrega.";
   return "";
 }
 export function DeliveryRow({
   org,
   delivery: d,
-  endpointActive,
+  endpointState,
 }: {
   org: Organization;
   delivery: Delivery;
-  endpointActive: boolean;
+  endpointState: Endpoint["state"];
 }) {
   const retry = useMutation(api.webhooks.retry);
   const [expanded, setExpanded] = useState(false),
@@ -1028,7 +1031,7 @@ export function DeliveryRow({
     }
   }
   const [tone, state] = states[d.state];
-  const blocked = retryBlocker(d, endpointActive);
+  const blocked = retryBlocker(d, endpointState);
   return (
     <li ref={row} tabIndex={-1}>
       <div className="gestao-row">
