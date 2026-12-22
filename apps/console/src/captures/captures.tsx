@@ -1089,7 +1089,7 @@ function ReceiveTransfer({
   /** The refusal's notice, next to the button. */
   children: ReactNode;
 }) {
-  const fields = useFieldErrors();
+  const fields = useFieldErrors(busy);
   return (
     <Disclosure summary="Recebendo uma captura de outra organização?">
       <form
@@ -1124,6 +1124,7 @@ function ReceiveTransfer({
                 type="password"
                 autoComplete="off"
                 required
+                disabled={busy}
               />
             </FormField>
           </div>

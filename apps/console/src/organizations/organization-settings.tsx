@@ -686,7 +686,18 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
       >
         <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting} {...fields.props}>
           <ShortDraftNotices
-            draft={draft}
+            draft={{
+              ...draft,
+              // The fields get other values without a change of their own.
+              discard: () => {
+                fields.refuse({});
+                draft.discard();
+              },
+              takeTheirs: () => {
+                fields.refuse({});
+                draft.takeTheirs();
+              },
+            }}
             subject="o nome da organização"
             field={{ key: "name", label: "Nome da organização" }}
             waiting={waiting ? "Aguardando o servidor salvar o nome da organização." : null}

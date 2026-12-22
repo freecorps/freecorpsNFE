@@ -215,7 +215,14 @@ function ProjectList({ org, contextKey, section }: Props & { section: string }) 
         <Card title="Criar projeto" description="Um projeto por sistema que chama a API.">
           <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting} {...fields.props}>
             <ShortDraftNotices
-              draft={draft}
+              draft={{
+                ...draft,
+                // The fields get other values without a change of their own.
+                discard: () => {
+                  fields.refuse({});
+                  draft.discard();
+                },
+              }}
               waiting={waiting ? "Aguardando o servidor confirmar a criação do projeto." : null}
             />
             <FormField
@@ -499,7 +506,18 @@ function ProjectSettings({ org, project }: { org: Organization; project: Project
       <Card title="Configuração do projeto">
         <form className="ui-form" onSubmit={rename} aria-busy={busy || waiting} {...fields.props}>
           <ShortDraftNotices
-            draft={draft}
+            draft={{
+              ...draft,
+              // The fields get other values without a change of their own.
+              discard: () => {
+                fields.refuse({});
+                draft.discard();
+              },
+              takeTheirs: () => {
+                fields.refuse({});
+                draft.takeTheirs();
+              },
+            }}
             subject="o nome do projeto"
             field={{ key: "name", label: "Nome do projeto" }}
             waiting={waiting ? "Aguardando o servidor salvar o nome do projeto." : null}

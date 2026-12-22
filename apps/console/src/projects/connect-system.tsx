@@ -585,7 +585,14 @@ function ProjectStep({ org }: { org: Organization }) {
     >
       <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting} {...fields.props}>
         <ShortDraftNotices
-          draft={draft}
+          draft={{
+            ...draft,
+            // The fields get other values without a change of their own.
+            discard: () => {
+              fields.refuse({});
+              draft.discard();
+            },
+          }}
           waiting={waiting ? "Aguardando o servidor confirmar a criação do projeto." : null}
         />
         <FormField id="connect-name" label="Nome do projeto" error={fields.errors["connect-name"]}>
