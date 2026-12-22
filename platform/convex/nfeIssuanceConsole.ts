@@ -2,7 +2,7 @@ import { v, type Infer } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { companyAudit, requireCompany } from "./lib/companyAccess";
-import { nfeVoidingView } from "./lib/nfeEventCore";
+import { eventDecision, nfeVoidingView } from "./lib/nfeEventCore";
 import {
   canonicalSeries,
   nfeIssuanceListRow,
@@ -11,6 +11,7 @@ import {
 } from "./lib/nfeIssuanceCore";
 import {
   MAX_NFE_NUMBER,
+  nfeEventDecisionView,
   nfeIssuanceListView,
   nfeIssuanceState,
   nfeIssuanceView,
@@ -21,7 +22,7 @@ import {
 } from "./lib/nfeIssuanceValues";
 import { deny, requireMembership } from "./lib/organizationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
-import { requestNfeCancellation, requestNfeVoiding } from "./nfeEvents";
+import { releaseNfeEventHold, requestNfeCancellation, requestNfeVoiding } from "./nfeEvents";
 import { getNfeIssuance, nfeIssuanceRows } from "./nfeIssuance";
 
 /**
@@ -219,11 +220,36 @@ export async function listConsoleNfeIssuances(
   return { page: await Promise.all(rows.map((row) => nfeIssuanceListRow(ctx, row))), nextCursor };
 }
 
+/**
+ * The issuance as the REST serves it, plus what only the console shows (#919): the hold of each
+ * cancellation request and its release, kept out of the public view.
+ */
 export const detail = query({
   args: { ...scope, issuanceId: v.string() },
-  returns: nfeIssuanceView,
-  handler: (ctx, { organizationId, companyId, issuanceId }) =>
-    getNfeIssuance(ctx, { organizationId, companyId, environment: "sandbox" }, issuanceId),
+  returns: v.object({
+    ...nfeIssuanceView.fields,
+    cancellationDecisions: v.array(
+      v.object({ cancellationId: v.id("nfeCancellations"), ...nfeEventDecisionView.fields }),
+    ),
+  }),
+  handler: async (ctx, { organizationId, companyId, issuanceId }) => {
+    const view = await getNfeIssuance(
+      ctx,
+      { organizationId, companyId, environment: "sandbox" },
+      issuanceId,
+    );
+    const cancellationDecisions = [];
+    for (const item of view.cancellations) {
+      const row = (await ctx.db.get("nfeCancellations", item.id))!;
+      if (!row.hold && !row.release) continue;
+      const op = await ctx.db.get("operations", row.operationId);
+      cancellationDecisions.push({
+        cancellationId: row._id,
+        ...(await eventDecision(ctx, row, op)),
+      });
+    }
+    return { ...view, cancellationDecisions };
+  },
 });
 
 /** The console's requests run under the organization's console project, in the sandbox. */
@@ -276,6 +302,22 @@ export const voidNumbers = mutation({
     });
     return { reused: result.reused, voidingId: result.voidingId };
   },
+});
+
+/**
+ * Ends a held cancellation or voiding by the decision of an owner or admin who checked the
+ * authority (#919): the evidence is kept on the request, nothing is sent, and the invoice or the
+ * numbers are free for a new request. Repeating it answers `reused`.
+ */
+export const releaseHold = mutation({
+  args: {
+    ...scope,
+    target: v.union(v.object({ cancellationId: v.string() }), v.object({ voidingId: v.string() })),
+    evidence: v.string(),
+  },
+  returns: v.object({ reused: v.boolean() }),
+  handler: async (ctx, { target, evidence, ...where }) =>
+    releaseNfeEventHold(ctx, await consoleScope(ctx, where), { ...target, evidence }),
 });
 
 /** The company's voidings in the sandbox, newest first, with their range and preserved XML. */

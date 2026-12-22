@@ -17,6 +17,7 @@ export const codes: Record<string, string> = {
   RECONCILIATION_INCOMPLETE: "Reconciliação incompleta",
   ATTEMPTS_EXHAUSTED: "Pausada: tentativas esgotadas",
   RECOVERY_BUDGET_EXHAUSTED: "Pausada: recuperações esgotadas",
+  NFE_HOLD_RELEASED: "Encerrada por decisão no painel, sem envio ao autorizador",
   EXECUTION_LOST: "Execução interrompida; será recuperada",
   ACCESS_REVOKED: "Interrompida por perda de acesso",
   FISCAL_TRANSPORT_DISABLED: "Transporte fiscal desligado neste ambiente",

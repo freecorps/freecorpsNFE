@@ -4,6 +4,8 @@ import { archiveOriginFields } from "./coldArchiveSchema";
 import { environment } from "./projectValues";
 import {
   nfeArtifactKind,
+  nfeEventHold,
+  nfeEventRelease,
   nfeEventState,
   nfeIssuanceEventKind,
   nfeIssuanceState,
@@ -166,6 +168,10 @@ export const nfeIssuanceTables = {
     recoveredByConsult: v.optional(v.boolean()),
     code: v.optional(v.string()),
     rejections: v.optional(v.array(rejectionItem)),
+    /** The authority's answer that holds the request without a decision (#919). */
+    hold: v.optional(nfeEventHold),
+    /** The person's decision that ended the hold; the request is then `rejected`. */
+    release: v.optional(nfeEventRelease),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -197,6 +203,10 @@ export const nfeIssuanceTables = {
     duplicate: v.optional(v.boolean()),
     code: v.optional(v.string()),
     rejections: v.optional(v.array(rejectionItem)),
+    /** The authority's answer that holds the request without a decision (#919). */
+    hold: v.optional(nfeEventHold),
+    /** The person's decision that ended the hold; the request is then `rejected`. */
+    release: v.optional(nfeEventRelease),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

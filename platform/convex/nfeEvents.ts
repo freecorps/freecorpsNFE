@@ -7,7 +7,7 @@ import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
-import { checkCapacity, reserveCapacity } from "./lib/capacityCore";
+import { checkCapacity, releaseCapacity, reserveCapacity } from "./lib/capacityCore";
 import { issuanceCertificate } from "./lib/issuanceCore";
 import {
   canonicalJson,
@@ -22,6 +22,7 @@ import {
 import {
   MAX_NFE_VOIDING_RANGE,
   NFE_CANCEL_DEADLINE_MS,
+  NFE_HOLD_RELEASED,
   NFE_HOMOLOGATION_TRANSPORT,
   nfeCancelTask,
   nfeIssuanceView as nfeIssuanceViewValidator,
@@ -29,10 +30,12 @@ import {
   nfeVoidingView as nfeVoidingViewValidator,
   type NfeIssuanceView,
 } from "./lib/nfeIssuanceValues";
-import { coveredIssuances, nfeVoidingView } from "./lib/nfeEventCore";
+import { coveredIssuances, holdIsCurrent, nfeVoidingView } from "./lib/nfeEventCore";
 import { recordAudit } from "./lib/operationalAudit";
+import { endPausedOperation } from "./lib/operationCore";
 import { scopeFields } from "./lib/operationValues";
 import { deny } from "./lib/organizationAccess";
+import { rejectCancellation, rejectVoiding } from "./nfeEventProcessing";
 
 /**
  * Cancellation (event 110111) and voiding (inutilização) of the NF-e 55 issued in the sandbox,
@@ -391,6 +394,108 @@ export async function requestNfeVoiding(
     operationId: reserved.operationId,
   });
   return { reused: false, voidingId, issuanceIds: rows.map((row) => row._id) };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Release of a held request (#919)
+
+/** What the person declares they checked at the authority: 20 to 1000 characters, one line. */
+const EVIDENCE_MIN = 20;
+const EVIDENCE_MAX = 1000;
+function evidenceOf(raw: string) {
+  const text = raw.trim().replace(/\s+/g, " ");
+  if (text.length < EVIDENCE_MIN || text.length > EVIDENCE_MAX)
+    throw new ConvexError({ code: "NFE_RELEASE_EVIDENCE_INVALID", field: "evidence" });
+  return text;
+}
+
+/**
+ * Who may end a hold: only a member, never a key. The decision overrides the platform's own
+ * refusal to guess, so it is the owner's or the admin's, as the range voiding (ADR 0016, §8),
+ * with the company's `nfe:cancel` access.
+ */
+async function releaseActor(ctx: MutationCtx, scope: NfeScope) {
+  const { actor, role } = await nfeIssuanceAccess(ctx, scope, "cancel");
+  if (role !== "owner" && role !== "admin") return deny("SCOPE_DENIED");
+  return actor;
+}
+/** The request is a selector: one of another organization, company or environment is not found. */
+function inScope<T extends Doc<"nfeCancellations"> | Doc<"nfeVoidings">>(
+  scope: NfeScope,
+  row: T | null,
+): T {
+  if (
+    !row ||
+    row.organizationId !== scope.organizationId ||
+    row.companyId !== scope.companyId ||
+    row.environment !== scope.environment
+  )
+    return deny("NOT_FOUND");
+  return row;
+}
+
+/**
+ * Whether the request is held and may be released now: still `processing`, with no protocol,
+ * a hold the worker recorded, its operation paused, so no attempt runs or is due, and the hold
+ * still what the last attempt answered (`holdIsCurrent`): a pause that cut a resend, or a later
+ * attempt that ended otherwise, needs another reconciliation first. A request already released
+ * answers `reused`, so a repeated decision is no second effect.
+ */
+async function releasable(
+  ctx: MutationCtx,
+  row: Doc<"nfeCancellations"> | Doc<"nfeVoidings">,
+): Promise<{ op: Doc<"operations">; hold: NonNullable<typeof row.hold> } | "reused"> {
+  if (row.release) return "reused";
+  if (row.state !== "processing" || row.protocol || !row.hold) return deny("NFE_EVENT_NOT_HELD");
+  const op = await ctx.db.get("operations", row.operationId);
+  if (!op || op.state !== "paused") return deny("NFE_HOLD_NOT_PAUSED");
+  if (!(await holdIsCurrent(ctx, row))) return deny("NFE_HOLD_STALE");
+  return { op, hold: row.hold };
+}
+
+/**
+ * Ends a held request by a person's decision (#919): the request closes as `rejected` with
+ * `NFE_HOLD_RELEASED` and the decision (who, when, the evidence and the hold's code), its
+ * operation ends, and the invoice or the numbers are free for a new request. Nothing goes to the
+ * authority, and nothing stored is removed: the signed XML, the answers and the attempts stay.
+ */
+export async function releaseNfeEventHold(
+  ctx: MutationCtx,
+  scope: NfeScope,
+  args: { cancellationId: string; evidence: string } | { voidingId: string; evidence: string },
+): Promise<{ reused: boolean }> {
+  const actor = await releaseActor(ctx, scope);
+  const evidence = evidenceOf(args.evidence);
+  if ("cancellationId" in args) {
+    const id = ctx.db.normalizeId("nfeCancellations", args.cancellationId);
+    const cancellation = inScope(scope, id ? await ctx.db.get("nfeCancellations", id) : null);
+    const ready = await releasable(ctx, cancellation);
+    if (ready === "reused") return { reused: true };
+    const issuance = (await ctx.db.get("nfeIssuances", cancellation.nfeIssuanceId))!;
+    await endPausedOperation(ctx, ready.op, NFE_HOLD_RELEASED, actor);
+    await releaseCapacity(ctx, scope.organizationId, "filesBytes", `issuance:${ready.op._id}`);
+    await rejectCancellation(
+      ctx,
+      { op: ready.op, cancellation, issuance },
+      NFE_HOLD_RELEASED,
+      ready.hold.rejections,
+      { actor, evidence, heldCode: ready.hold.code, at: Date.now() },
+    );
+    return { reused: false };
+  }
+  const id = ctx.db.normalizeId("nfeVoidings", args.voidingId);
+  const voiding = inScope(scope, id ? await ctx.db.get("nfeVoidings", id) : null);
+  const ready = await releasable(ctx, voiding);
+  if (ready === "reused") return { reused: true };
+  await endPausedOperation(ctx, ready.op, NFE_HOLD_RELEASED, actor);
+  await releaseCapacity(ctx, scope.organizationId, "filesBytes", `issuance:${ready.op._id}`);
+  await rejectVoiding(ctx, { op: ready.op, voiding }, NFE_HOLD_RELEASED, ready.hold.rejections, {
+    actor,
+    evidence,
+    heldCode: ready.hold.code,
+    at: Date.now(),
+  });
+  return { reused: false };
 }
 
 const keyArgs = { ...scopeFields, keyHash: v.optional(v.string()) };

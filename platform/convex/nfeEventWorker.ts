@@ -298,6 +298,28 @@ async function loadXml(ctx: ActionCtx, stored: { storageId: Id<"_storage">; sha2
   const xml = blob ? await blob.text() : null;
   return xml !== null && sha256HexSync(xml) === stored.sha256 ? xml : null;
 }
+type HeldCode = "NFE_EVENT_MISMATCH" | "NFE_VOIDING_CONFLICT" | "NFE_VOIDING_REJECTED_AFTER_RESEND";
+/**
+ * An answer that neither registers nor frees the request (#919): kept on it with the authority's
+ * words, for the person who may end the hold once they checked the authority. Still uncertain:
+ * the next attempt reconciles as before, and nothing here is ever sent again because of it.
+ */
+async function held(
+  ctx: ActionCtx,
+  claim: Claim,
+  request: "cancel" | "void",
+  code: HeldCode,
+  rejections: Rejection[] = [],
+): Promise<Outcome> {
+  await ctx.runMutation(
+    request === "cancel"
+      ? internal.nfeEventProcessing.holdCancel
+      : internal.nfeEventProcessing.holdVoid,
+    { ...claim, code, rejections },
+  );
+  return { kind: "uncertain", code };
+}
+
 const reasonOf = (error: unknown) =>
   error instanceof NfeError
     ? [{ code: null, message: error.field ? `Campo ${error.field}.` : error.message }]
@@ -341,7 +363,7 @@ async function rejectionOf(
   if (found.kind === "absent")
     return rejectCancel(ctx, claim, "NFE_AUTHORITY_REJECTED", [rejection]);
   if (found.kind !== "found") return { kind: "uncertain", code: found.code };
-  if (found.eventDigest !== target.digest) return { kind: "uncertain", code: "NFE_EVENT_MISMATCH" };
+  if (found.eventDigest !== target.digest) return held(ctx, claim, "cancel", "NFE_EVENT_MISMATCH");
   return decideCancel(ctx, claim, io, target, found.replyXml, true, false);
 }
 
@@ -489,7 +511,7 @@ async function attemptCancel(
     if (found.kind === "found") {
       // A registration of another event (another request's bytes) never closes this one.
       if (found.eventDigest !== target.digest)
-        return { kind: "uncertain", code: "NFE_EVENT_MISMATCH" };
+        return held(ctx, claim, "cancel", "NFE_EVENT_MISMATCH");
       return decideCancel(ctx, claim, io, target, found.replyXml, true, false);
     }
     if (found.kind !== "absent") return { kind: "uncertain", code: found.code };
@@ -624,16 +646,19 @@ async function attemptVoid(
       throw error;
     }
     // 241 or 256: the authority knows something else about these numbers; nothing is freed.
-    if (reply.kind === "conflict") return { kind: "uncertain", code: "NFE_VOIDING_CONFLICT" };
+    if (reply.kind === "conflict")
+      return held(ctx, claim, "void", "NFE_VOIDING_CONFLICT", [
+        { code: reply.status, message: reply.reason ?? "Resposta do autorizador." },
+      ]);
   }
   if (!reply || reply.kind === "rejected") {
     // After a resend, the first submission may have voided the range, and this rejection does
     // not say otherwise: the numbers stay held until a 102 or a 563 with the range proves it.
-    if (resend) return { kind: "uncertain", code: "NFE_VOIDING_REJECTED_AFTER_RESEND" };
     const rejection =
       result.kind === "rejected"
         ? { code: result.code, message: result.message }
         : { code: reply!.status, message: reply!.reason ?? "Rejeição do autorizador." };
+    if (resend) return held(ctx, claim, "void", "NFE_VOIDING_REJECTED_AFTER_RESEND", [rejection]);
     return rejectVoid(ctx, claim, "NFE_AUTHORITY_REJECTED", [rejection]);
   }
   if (result.kind !== "reply") return { kind: "uncertain", code: "NFE_VOIDING_REPLY_INVALID" };

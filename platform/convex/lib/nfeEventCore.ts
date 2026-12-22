@@ -1,6 +1,54 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { originalId } from "./coldArchiveOrigin";
+import { findMembership } from "./organizationAccess";
+
+/**
+ * Whether the hold is what the operation last answered (#919): its latest closed attempt ended
+ * with the hold's code. A pause in the middle of a resend closes that attempt as
+ * `PAUSED_BY_USER`, and an attempt after the hold may have ended otherwise (a timeout, an
+ * unreadable answer); in both the hold no longer describes what may have reached the authority.
+ */
+export async function holdIsCurrent(
+  ctx: QueryCtx,
+  row: Doc<"nfeCancellations"> | Doc<"nfeVoidings">,
+) {
+  if (!row.hold) return false;
+  const last = await ctx.db
+    .query("operationAttempts")
+    .withIndex("by_operationId_and_generation_and_fence", (q) =>
+      q.eq("operationId", row.operationId),
+    )
+    .order("desc")
+    .first();
+  return last?.finishedAt !== undefined && last.code === row.hold.code;
+}
+
+/** The hold of a request, its release and whether a release is accepted now (#919). */
+export async function eventDecision(
+  ctx: QueryCtx,
+  row: Doc<"nfeCancellations"> | Doc<"nfeVoidings">,
+  op: Doc<"operations"> | null,
+) {
+  const release = row.release
+    ? {
+        evidence: row.release.evidence,
+        heldCode: row.release.heldCode,
+        at: row.release.at,
+        decidedBy: row.release.actor.startsWith("user:")
+          ? ((await findMembership(ctx, row.organizationId, row.release.actor.slice(5)))?.name ??
+            null)
+          : null,
+      }
+    : null;
+  const held = row.state === "processing" && !row.protocol;
+  return {
+    hold: held || row.release ? (row.hold ?? null) : null,
+    release,
+    paused: op?.state === "paused",
+    current: held && (await holdIsCurrent(ctx, row)),
+  };
+}
 
 /** A voiding request as the console shows it (#595), with its preserved XML. */
 export async function nfeVoidingView(ctx: QueryCtx, voiding: Doc<"nfeVoidings">) {
@@ -23,6 +71,7 @@ export async function nfeVoidingView(ctx: QueryCtx, voiding: Doc<"nfeVoidings">)
     duplicate: voiding.duplicate ?? false,
     code: voiding.code ?? null,
     rejections: voiding.rejections ?? [],
+    decision: await eventDecision(ctx, voiding, op),
     artifacts: artifacts
       .filter((row) => row.organizationId === voiding.organizationId)
       .flatMap((row) =>

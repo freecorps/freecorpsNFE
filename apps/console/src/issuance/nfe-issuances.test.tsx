@@ -83,6 +83,7 @@ const issuance = {
   code: null,
   rejections: [],
   cancellations: [],
+  cancellationDecisions: [],
   voiding: null,
   artifacts: [],
   version: 1,
@@ -545,6 +546,7 @@ it("a faixa é de proprietário e administrador; a lista mostra protocolo e XML 
       duplicate: true,
       code: null,
       rejections: [],
+      decision: { hold: null, release: null, paused: false, current: false },
       artifacts: [
         { id: "a1", kind: "void-request", sha256: "cd".repeat(32), size: 900, createdAt: 1 },
       ],
@@ -573,6 +575,108 @@ it("a faixa é de proprietário e administrador; a lista mostra protocolo e XML 
     expect.objectContaining({ target: { series: "1", first: 6, last: 8 } }),
   );
   expect(screen.getByRole("alert").textContent).toContain("denegado");
+});
+
+it("inutilização retida mostra o motivo; só proprietário ou administrador encerra, com evidência", async () => {
+  const held = {
+    id: "v2",
+    operationId: "op-v2",
+    operationState: "paused",
+    series: "1",
+    first: 9,
+    last: 9,
+    state: "processing",
+    justification: "Numero rejeitado pelo autorizador",
+    protocol: null,
+    duplicate: false,
+    code: null,
+    rejections: [],
+    decision: {
+      hold: {
+        code: "NFE_VOIDING_CONFLICT",
+        rejections: [{ code: "241", message: "Um numero da faixa ja foi utilizado" }],
+        at: 1,
+      },
+      release: null,
+      paused: true,
+      current: true,
+    },
+    artifacts: [],
+    createdAt: issuance.createdAt,
+    updatedAt: issuance.createdAt,
+  };
+  state.queries["nfeIssuanceConsole:voidings"] = [held];
+  const props = { company: company(false), scope, search: { company: "company" }, change: vi.fn() };
+  const operator = render(<NfeIssuanceWork org={withRole("operator")} {...props} />);
+  expect(screen.getByText("Inutilização retida")).toBeTruthy();
+  expect(screen.getByText(/241 Um numero da faixa ja foi utilizado/)).toBeTruthy();
+  expect(screen.getByText(/Só proprietário ou administrador/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Encerrar a retenção" })).toBeNull();
+  operator.unmount();
+
+  // Ainda reconciliando: nenhum papel encerra.
+  state.queries["nfeIssuanceConsole:voidings"] = [
+    { ...held, decision: { ...held.decision, paused: false } },
+  ];
+  const running = render(<NfeIssuanceWork org={withRole("owner")} {...props} />);
+  expect(screen.getByText(/ainda tenta reconciliar/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Encerrar a retenção" })).toBeNull();
+  running.unmount();
+
+  // Pausada no meio de um envio: a retenção não descreve mais a última tentativa.
+  state.queries["nfeIssuanceConsole:voidings"] = [
+    { ...held, decision: { ...held.decision, current: false } },
+  ];
+  const stale = render(<NfeIssuanceWork org={withRole("owner")} {...props} />);
+  expect(screen.getByText(/Retome a operação em Operações/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Encerrar a retenção" })).toBeNull();
+  stale.unmount();
+
+  state.queries["nfeIssuanceConsole:voidings"] = [held];
+  const owner = render(<NfeIssuanceWork org={withRole("owner")} {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Encerrar a retenção" }));
+  fill("Evidência conferida no autorizador", "curta");
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar encerramento" }));
+  });
+  expect(state.mutate).not.toHaveBeenCalled();
+  expect(screen.getByRole("alert").textContent).toContain("20 a 1000");
+  fill("Evidência conferida no autorizador", "Consulta no portal da SEFAZ-SP: numero livre");
+  state.mutate.mockResolvedValueOnce({ reused: false });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar encerramento" }));
+  });
+  expect(state.mutate).toHaveBeenCalledWith("nfeIssuanceConsole:releaseHold", {
+    ...scope,
+    target: { voidingId: "v2" },
+    evidence: "Consulta no portal da SEFAZ-SP: numero livre",
+  });
+  owner.unmount();
+
+  // Encerrado: o estado persistido diz quem decidiu e com qual evidência, sem parecer rejeição.
+  state.queries["nfeIssuanceConsole:voidings"] = [
+    {
+      ...held,
+      state: "rejected",
+      code: "NFE_HOLD_RELEASED",
+      decision: {
+        hold: held.decision.hold,
+        release: {
+          decidedBy: "Pessoa Fictícia",
+          evidence: "Consulta no portal da SEFAZ-SP: numero livre",
+          heldCode: "NFE_VOIDING_CONFLICT",
+          at: issuance.createdAt,
+        },
+        paused: false,
+        current: false,
+      },
+    },
+  ];
+  render(<NfeIssuanceWork org={withRole("owner")} {...props} />);
+  expect(screen.getByText("Encerrado por decisão")).toBeTruthy();
+  expect(screen.getByText(/encerrada por Pessoa Fictícia/)).toBeTruthy();
+  expect(screen.queryByText("Rejeitado")).toBeNull();
+  expect(screen.queryByText("Inutilização retida")).toBeNull();
 });
 
 it("a emissão da homologação oferece o cancelamento e diz quem registrou", () => {

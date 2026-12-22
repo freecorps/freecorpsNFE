@@ -174,8 +174,54 @@ export const nfeIssuanceEventKind = v.union(
   v.literal("void_submitted"),
   v.literal("voided"),
   v.literal("void_rejected"),
+  v.literal("cancel_released"),
+  v.literal("void_released"),
 );
 export const rejectionItem = v.object({ code: v.union(v.string(), v.null()), message: v.string() });
+/**
+ * Why a request is held without a decision (#919): the authority answered something that neither
+ * registers nor frees it, and only a person who checked the authority can end it. Written by the
+ * worker with the answer; the operation keeps reconciling until it pauses.
+ */
+export const nfeEventHold = v.object({
+  code: v.union(
+    v.literal("NFE_EVENT_MISMATCH"),
+    v.literal("NFE_VOIDING_CONFLICT"),
+    v.literal("NFE_VOIDING_REJECTED_AFTER_RESEND"),
+  ),
+  rejections: v.array(rejectionItem),
+  at: v.number(),
+});
+/**
+ * The person's decision that ended a hold, with the evidence they declared (#919). Only the
+ * actor's reference: the name is resolved from the membership when read, never copied here.
+ */
+export const nfeEventRelease = v.object({
+  actor: v.string(),
+  evidence: v.string(),
+  heldCode: v.string(),
+  at: v.number(),
+});
+/** The `code` of a request closed by a release: nothing registered here, a new request may follow. */
+export const NFE_HOLD_RELEASED = "NFE_HOLD_RELEASED";
+/** What the console shows of a hold and of its release; the REST views stay as they were. */
+export const nfeEventDecisionView = v.object({
+  hold: v.union(nfeEventHold, v.null()),
+  release: v.union(
+    v.object({
+      evidence: v.string(),
+      heldCode: v.string(),
+      at: v.number(),
+      /** The member who decided, while they still belong to the organization. */
+      decidedBy: v.union(v.string(), v.null()),
+    }),
+    v.null(),
+  ),
+  /** The request's operation is paused. */
+  paused: v.boolean(),
+  /** Its last attempt ended on this hold: with `paused`, the only case a release accepts. */
+  current: v.boolean(),
+});
 export const nfeProtocolFields = v.object({
   status: v.string(),
   number: v.union(v.string(), v.null()),
@@ -360,6 +406,7 @@ export const nfeVoidingView = v.object({
   duplicate: v.boolean(),
   code: v.union(v.string(), v.null()),
   rejections: v.array(rejectionItem),
+  decision: nfeEventDecisionView,
   artifacts: v.array(
     v.object({
       id: v.string(),

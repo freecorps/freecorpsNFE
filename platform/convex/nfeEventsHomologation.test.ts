@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { eventReplyXml, voidingReplyXml } from "@freecorps/fiscal-nfe/issuance";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { usePlatformEnvironment } from "../../tests/helpers/platform";
+import { person, usePlatformEnvironment } from "../../tests/helpers/platform";
+import { nfeFixture } from "../../tests/helpers/nfeIssuance";
 import { claimOperation, code, drive } from "../../tests/helpers/issuance";
 import { nfeRequest, nfeView, type NfeFixture } from "../../tests/helpers/nfeIssuance";
 import {
@@ -533,5 +534,205 @@ describe("cofre do A1 nos eventos", () => {
     expect(pinned?.certificate).toBeUndefined();
     const simulatedToken = await claimOperation(f.t, cancelOp);
     expect(await f.t.mutation(internal.certificateUse.authorize, simulatedToken)).toBeNull();
+  });
+});
+
+describe("encerramento da retenção por decisão (#919)", () => {
+  const rejectedAuthorization = (s: Sent, d: string) =>
+    ret("retEnviNFe", "104", protocol(s.key!, d, "225"));
+  const EVIDENCE = "Consulta da faixa no portal da SEFAZ-SP em 20/12: nada inutilizado";
+  const release = (
+    client: NfeFixture["owner"],
+    where: { organizationId: Id<"organizations">; companyId: Id<"companies"> },
+    target: { voidingId: string } | { cancellationId: string },
+    evidence = EVIDENCE,
+  ) => client.mutation(api.nfeIssuanceConsole.releaseHold, { ...where, target, evidence });
+  const panel = (f: NfeFixture) => ({
+    organizationId: f.where.organizationId,
+    companyId: f.where.companyId,
+  });
+  const rowsOf = (f: NfeFixture) =>
+    f.t.run(async (ctx) => ({
+      audit: (await ctx.db.query("operationalAudit").collect()).filter((r) =>
+        r.action.endsWith("released"),
+      ),
+      webhooks: (await ctx.db.query("outboxEvents").collect()).map((r) => r.type),
+      attempts: (await ctx.db.query("operationAttempts").collect()).length,
+    }));
+
+  it("241 retido: só proprietário ou administrador encerra, com evidência, uma vez, e o número volta a ser inutilizável", async () => {
+    const f = await homologationFixture();
+    const network = authority({
+      authorize: rejectedAuthorization,
+      voiding: (sent) => retInut(sent.body, "241"),
+    });
+    const refused = await issued(f, "conflito");
+    const accepted = await voidAsKey(f, refused.id, "void");
+    const operationId = accepted.voiding.operationId as Id<"operations">;
+    const voidingId = accepted.voiding.id;
+
+    // Retido e ainda reconciliando: o painel mostra o motivo, mas não encerra.
+    const reconciling = await drive(f.t, operationId, 1);
+    expect(reconciling.state).toBe("reconciling");
+    const [held] = await f.owner.query(api.nfeIssuanceConsole.voidings, panel(f));
+    expect(held!.decision).toMatchObject({
+      hold: { code: "NFE_VOIDING_CONFLICT", rejections: [{ code: "241", message: "Motivo 241" }] },
+      release: null,
+      paused: false,
+      current: true,
+    });
+    expect(await code(release(f.owner, panel(f), { voidingId }))).toBe("NFE_HOLD_NOT_PAUSED");
+
+    const paused = await drive(f.t, operationId, 20);
+    expect(paused.state).toBe("paused");
+    const sends = network.sent.length;
+    const earlier = await rowsOf(f);
+
+    // Negados: operador, desenvolvedor e leitor da empresa, outra organização, evidência curta.
+    const member = (role: "operator" | "developer" | "viewer" | "admin") =>
+      person(f.t, f.where.organizationId, role, { companyId: f.where.companyId });
+    for (const role of ["operator", "developer", "viewer"] as const)
+      expect(await code(release(await member(role), panel(f), { voidingId })), role).toBe(
+        "SCOPE_DENIED",
+      );
+    const other = await nfeFixture(f.t);
+    expect(await code(release(other.owner, panel(other), { voidingId }))).toBe("NOT_FOUND");
+    expect(await code(release(other.owner, panel(f), { voidingId }))).toBe("ACCESS_DENIED");
+    expect(await code(release(f.owner, panel(f), { voidingId }, "curta"))).toBe(
+      "NFE_RELEASE_EVIDENCE_INVALID",
+    );
+    expect((await f.t.run((ctx) => ctx.db.get("operations", operationId)))!.state).toBe("paused");
+
+    // O administrador encerra; o proprietário repetindo a decisão não gera outro efeito.
+    expect(await release(await member("admin"), panel(f), { voidingId })).toEqual({
+      reused: false,
+    });
+    expect(await release(f.owner, panel(f), { voidingId })).toEqual({ reused: true });
+
+    const [closed] = await f.owner.query(api.nfeIssuanceConsole.voidings, panel(f));
+    expect(closed).toMatchObject({ state: "rejected", code: "NFE_HOLD_RELEASED" });
+    expect(closed!.decision.release).toMatchObject({
+      evidence: EVIDENCE,
+      heldCode: "NFE_VOIDING_CONFLICT",
+    });
+    expect(closed!.decision.release!.decidedBy).toEqual(expect.any(String));
+    // O XML assinado e as tentativas ficam; nada foi enviado ao autorizador.
+    expect(closed!.artifacts.map((a) => a.kind)).toEqual(["void-request"]);
+    expect(network.sent.length).toBe(sends);
+    const later = await rowsOf(f);
+    expect(later.attempts).toBe(earlier.attempts);
+    expect(later.audit).toHaveLength(1);
+    expect(later.audit[0]).toMatchObject({
+      action: "nfe_voiding.released",
+      code: "NFE_VOIDING_CONFLICT",
+    });
+    expect(later.audit[0]!.actor).toMatch(/^user:/);
+    expect(later.webhooks.filter((t) => t === "nfe_issuance.voiding_rejected")).toHaveLength(1);
+    const op = (await f.t.run((ctx) => ctx.db.get("operations", operationId)))!;
+    expect(op).toMatchObject({ state: "failed", code: "NFE_HOLD_RELEASED", uncertain: false });
+
+    // O número está livre: um novo pedido é aceito.
+    expect((await nfeView(f, refused.id)).voiding).toBeNull();
+    const again = await voidAsKey(f, refused.id, "void-2");
+    expect(again.reused).toBe(false);
+  });
+
+  it("cancelamento de outro digest: encerrado, a NF-e segue autorizada e aceita um novo pedido", async () => {
+    const f = await homologationFixture();
+    let auth = "";
+    const network = authority({
+      authorize: (s, d) => ((auth = d), authorizedReply(s.key!, d)),
+      event: () => new Error("CERTIFICATE_TIMEOUT"),
+      consult: (s) => {
+        const event = eventOf(eventSends(network.sent)[0]!.body);
+        return consultWith(s.key!, auth, event.replace(digestOf(event), "b3V0cm8gZXZlbnRv"));
+      },
+    });
+    const done = await issued(f, "outro-digest");
+    const { op } = await cancelled(f, done.id, "cancel", 30);
+    expect(op).toMatchObject({ state: "paused" });
+    const detail = () =>
+      f.owner.query(api.nfeIssuanceConsole.detail, { ...panel(f), issuanceId: done.id });
+    const held = await detail();
+    const cancellationId = held.cancellations[0]!.id;
+    expect(held.cancellationDecisions).toEqual([
+      {
+        cancellationId,
+        hold: { code: "NFE_EVENT_MISMATCH", rejections: [], at: expect.any(Number) },
+        release: null,
+        paused: true,
+        current: true,
+      },
+    ]);
+    // A REST continua com a mesma forma: a decisão é só do painel.
+    expect(Object.keys(await nfeView(f, done.id))).not.toContain("cancellationDecisions");
+
+    expect(await release(f.owner, panel(f), { cancellationId })).toEqual({ reused: false });
+    expect(await release(f.owner, panel(f), { cancellationId })).toEqual({ reused: true });
+    const closed = await detail();
+    expect(closed).toMatchObject({ state: "authorized" });
+    expect(closed.cancellations[0]).toMatchObject({ state: "rejected", code: "NFE_HOLD_RELEASED" });
+    expect(closed.cancellationDecisions[0]!.release).toMatchObject({
+      heldCode: "NFE_EVENT_MISMATCH",
+    });
+    expect(closed.artifacts.some((a) => a.kind === "cancel-event")).toBe(true);
+    const again = await cancelAsKey(f, done.id, "cancel-2");
+    expect(again.issuance.cancellations[0]).toMatchObject({ sequence: 2, state: "processing" });
+  });
+
+  it("retenção que a última tentativa não repetiu não se encerra até reconciliar de novo", async () => {
+    // 241 na primeira; depois o envio fica sem resposta até a operação pausar.
+    const f = await homologationFixture();
+    authority({
+      authorize: rejectedAuthorization,
+      voiding: (sent, n) =>
+        n === 1 ? retInut(sent.body, "241") : new Error("CERTIFICATE_TIMEOUT"),
+    });
+    const refused = await issued(f, "vencida");
+    const accepted = await voidAsKey(f, refused.id, "void");
+    const paused = await drive(f.t, accepted.voiding.operationId as Id<"operations">, 20);
+    expect(paused.state).toBe("paused");
+    const [held] = await f.owner.query(api.nfeIssuanceConsole.voidings, panel(f));
+    expect(held!.decision).toMatchObject({
+      hold: { code: "NFE_VOIDING_CONFLICT" },
+      paused: true,
+      current: false,
+    });
+    expect(await code(release(f.owner, panel(f), { voidingId: accepted.voiding.id }))).toBe(
+      "NFE_HOLD_STALE",
+    );
+    expect((await nfeView(f, refused.id)).voiding).toMatchObject({ state: "processing" });
+  });
+
+  it("rejeição depois do reenvio guarda a resposta e se encerra; pedido sem retenção não", async () => {
+    const f = await homologationFixture();
+    authority({
+      authorize: rejectedAuthorization,
+      voiding: (sent, n) =>
+        n === 1 ? new Error("CERTIFICATE_TIMEOUT") : retInut(sent.body, "252"),
+    });
+    const refused = await issued(f, "reenvio");
+    const accepted = await voidAsKey(f, refused.id, "void");
+    await drive(f.t, accepted.voiding.operationId as Id<"operations">, 2);
+    const [held] = await f.owner.query(api.nfeIssuanceConsole.voidings, panel(f));
+    expect(held!.decision.hold).toMatchObject({
+      code: "NFE_VOIDING_REJECTED_AFTER_RESEND",
+      rejections: [{ code: "252", message: "Motivo 252" }],
+    });
+    await drive(f.t, accepted.voiding.operationId as Id<"operations">, 20);
+    expect(await release(f.owner, panel(f), { voidingId: accepted.voiding.id })).toEqual({
+      reused: false,
+    });
+    expect((await nfeView(f, refused.id)).voiding).toBeNull();
+
+    vi.restoreAllMocks();
+    const g = await homologationFixture();
+    authority({ authorize: rejectedAuthorization, voiding: (sent) => retInut(sent.body, "102") });
+    const other = await issued(g, "homologada");
+    const voided = await voidAsKey(g, other.id, "void");
+    await drive(g.t, voided.voiding.operationId as Id<"operations">, 6);
+    expect(await code(release(g.owner, panel(g), { voidingId: voided.voiding.id }))).toBe(
+      "NFE_EVENT_NOT_HELD",
+    );
   });
 });

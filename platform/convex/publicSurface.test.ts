@@ -202,6 +202,8 @@ const unreachedFromA: Record<string, string> = {
     "exige o snapshot completo da emissão; issuanceConsole.test.ts, 'isola organizações e empresas'",
   "nfeIssuanceConsole:cancel":
     "exige emissão de NF-e autorizada; nfeEvents.test.ts, 'escopo, papel, membership, chave revogada, outra organização e produção'",
+  "nfeIssuanceConsole:releaseHold":
+    "exige pedido retido com a operação pausada; nfeEventsHomologation.test.ts, '241 retido: só proprietário ou administrador encerra, com evidência, uma vez, e o número volta a ser inutilizável'",
   "nfeIssuanceConsole:voidNumbers":
     "exige emissão de NF-e rejeitada; nfeEvents.test.ts, 'escopo, papel, membership, chave revogada, outra organização e produção'",
 };
