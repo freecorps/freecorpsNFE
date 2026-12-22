@@ -1,3 +1,4 @@
+import { refuseArchived } from "./lib/companyArchive";
 import { denyIdempotencyKey } from "./lib/publicErrors";
 import { v, type Infer } from "convex/values";
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
@@ -117,6 +118,7 @@ export async function createEndpoint(
       };
     }
   }
+  refuseArchived((await ctx.db.get("companies", scope.companyId))!);
   await limitOrganizationAction(ctx, "webhook-create", scope.projectId);
   if ((await activeEndpoints(ctx, scope)).length >= MAX_ENDPOINTS) return deny("ENDPOINT_LIMIT");
   const kept = await ctx.db
@@ -249,6 +251,15 @@ export async function editEndpoint(
     fields.events.length !== endpoint.events.length ||
     fields.events.some((event) => !endpoint.events.includes(event));
   if (args.active || eventsChanged) await subscribedAccess(ctx, endpoint, fields.events, keyHash);
+  // Saving pins the epochs again, so a destination off or waiting for confirmation would deliver
+  // from here on: for an archived company that is turning on (#1040), as is subscribing to another
+  // event. One that delivers is edited.
+  if (
+    args.active &&
+    (fields.events.some((event) => !endpoint.events.includes(event)) ||
+      (await integrationStateOf(ctx, endpoint, "webhooks:manage")) !== "active")
+  )
+    refuseArchived((await ctx.db.get("companies", endpoint.companyId))!);
   await limitOrganizationAction(ctx, "webhook-edit", endpoint._id);
   // Reactivating takes a place among the active destinations, as a creation does.
   if (

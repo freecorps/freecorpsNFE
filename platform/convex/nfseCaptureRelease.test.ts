@@ -8,6 +8,7 @@ import { nfseCaptureFiscalHalted, nfseCaptureReleaseState } from "./lib/nfseCapt
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import * as nfseCaptureReleaseModule from "./nfseCaptureRelease";
 import {
+  archiveCompany,
   loginAgain,
   person,
   signedIn,
@@ -260,6 +261,24 @@ describe("liberação pelo console", () => {
       await expect(f.disable(), role).rejects.toThrow("SCOPE_DENIED");
       expect((await f.history()).events, role).toEqual([]);
     }
+  });
+
+  it("empresa arquivada: ninguém liga, o papel é conferido antes, e desligar e cortar continuam possíveis (#1040)", async () => {
+    const operatorRole = await released({ role: "operator" });
+    await archiveCompany(operatorRole.t, operatorRole.ids.companyId);
+    await expect(operatorRole.enable()).rejects.toThrow("SCOPE_DENIED");
+    const f = await released();
+    await archiveCompany(f.t, f.ids.companyId);
+    await expect(f.enable()).rejects.toThrow("COMPANY_ARCHIVED");
+    expect((await f.history()).events).toEqual([]);
+    await f.t.run((ctx) => ctx.db.patch("companies", f.ids.companyId, { archivedAt: undefined }));
+    expect(await f.enable()).toEqual({ version: 1 });
+    await archiveCompany(f.t, f.ids.companyId);
+    expect(await f.disable()).toEqual({ version: 2 });
+    expect((await f.states()).nfseCapture).toBe("withdrawn");
+    await expect(f.enable()).rejects.toThrow("COMPANY_ARCHIVED");
+    expect(await f.freecorps("emergency_withdraw")).toMatchObject({ blocked: true });
+    expect(await f.freecorps("unblock")).toMatchObject({ released: false, blocked: false });
   });
 
   it("login sem membership e membro de outra organização não leem nem mudam a liberação", async () => {

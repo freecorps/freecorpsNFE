@@ -4,13 +4,17 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { hashApiKey } from "./lib/apiKeyCrypto";
+import { defaultThresholds } from "./lib/operationalMetrics";
+import type { StripeConnectionConfig } from "./lib/stripeValues";
 import { syntheticCertificate } from "../../tests/helpers/certificates";
 import { documentsFixture } from "../../tests/helpers/documents";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import {
   archiveCompany,
+  issuerScope,
   person,
   platformTest,
+  projectGrant,
   signedIn,
   siblingCompany,
   softwareLicense,
@@ -485,5 +489,303 @@ describe("documentos", () => {
     );
     expect(await f.reserve()).toEqual({ ...accepted, reused: true });
     expect(await f.t.run((ctx) => ctx.db.query("imports").collect())).toHaveLength(2);
+  });
+});
+
+describe("integrações", () => {
+  const config: StripeConnectionConfig = {
+    market: "both",
+    domesticActivityCode: softwareLicense.code,
+    exportActivityCode: softwareLicense.code,
+    description: "{itens}",
+    issRate: "2.5",
+    invoices: true,
+    checkouts: true,
+    foreignWithoutNif: "not_required",
+    refundPolicy: "notify",
+  };
+  const destination = {
+    name: "Destino sintético",
+    url: "https://receiver.example.com/webhook",
+    events: ["import.completed" as const],
+  };
+  async function fixture() {
+    vi.stubEnv("FNFE_WEBHOOK_MASTER_KEY", "ab".repeat(32));
+    const t = platformTest();
+    const scope = await issuerScope(t, {
+      keyHash: await hashApiKey(syntheticApiKey()),
+      kind: "declared",
+      grantScopes: ["documents:issue", "documents:read"],
+      keyScopes: [],
+    });
+    const { organizationId, projectId, companyId } = scope;
+    const owner = await person(t, organizationId, "owner");
+    await owner.mutation(api.nfseProfiles.save, {
+      organizationId,
+      companyId,
+      municipalityCode: "3547809",
+      issuerEmail: "fiscal@prestador.example",
+      opSimpNac: 1,
+      regEspTrib: 0,
+      dpsSeries: "1",
+      activities: [softwareLicense],
+      expectedVersion: 0,
+    });
+    const project = { organizationId, projectId };
+    const target = { ...project, companyId };
+    const where = { ...target, environment: "sandbox" as const };
+    const only = <T>(rows: T[]) => rows[0]!;
+    const endpoint = () =>
+      t.run(async (ctx) => only(await ctx.db.query("webhookEndpoints").collect()));
+    const connection = () =>
+      t.run(async (ctx) => only(await ctx.db.query("stripeConnections").collect()));
+    const monitor = () =>
+      t.run(async (ctx) => (await ctx.db.query("operationalMonitors").collect())[0] ?? null);
+    const written = () =>
+      t.run(async (ctx) => ({
+        grants: await ctx.db.query("projectCompanies").collect(),
+        keys: await ctx.db.query("apiKeys").collect(),
+        endpoints: await ctx.db.query("webhookEndpoints").collect(),
+        connections: await ctx.db.query("stripeConnections").collect(),
+        monitors: await ctx.db.query("operationalMonitors").collect(),
+        audit: await ctx.db.query("operationalAudit").collect(),
+      }));
+    return { t, owner, scope, project, target, where, endpoint, connection, monitor, written };
+  }
+  type Fixture = Awaited<ReturnType<typeof fixture>>;
+  type Door = (f: Fixture, client: Client) => Promise<unknown>;
+
+  const grant: Door = async (f, client) => {
+    const { version, scopes } = await projectGrant(f.t, f.scope.projectId, f.scope.companyId);
+    return client.mutation(api.projects.grantCompany, {
+      ...f.target,
+      scopes,
+      environments: ["sandbox"],
+      expectedVersion: version,
+    });
+  };
+  const revoke: Door = async (f, client) =>
+    client.mutation(api.projects.revokeCompany, {
+      ...f.target,
+      expectedVersion: (await projectGrant(f.t, f.scope.projectId, f.scope.companyId)).version,
+    });
+  /** Revoked and granted again: what was saved before waits for someone to confirm it. */
+  const regrant = async (f: Fixture) => {
+    await revoke(f, f.owner);
+    await grant(f, f.owner);
+  };
+  const createKey = (f: Fixture, client: Client) =>
+    client.action(api.keys.create, {
+      ...f.project,
+      name: "Chave sintética",
+      companyIds: [f.scope.companyId],
+      scopes: ["documents:import"],
+      environment: "sandbox",
+      expiresAt: Date.now() + 86_400_000,
+    });
+  const createEndpoint: Door = (f, client) =>
+    client.mutation(api.webhooks.create, { ...f.where, ...destination });
+  const editEndpoint = async (f: Fixture, client: Client, active: boolean, name = "Outro nome") => {
+    const { _id, version } = await f.endpoint();
+    return client.mutation(api.webhooks.update, {
+      ...destination,
+      name,
+      endpointId: _id,
+      expectedVersion: version,
+      active,
+    });
+  };
+  const createConnection: Door = (f, client) =>
+    client.mutation(api.stripe.createConnection, { ...f.where, name: "Loja sintética", config });
+  const editConnection = async (f: Fixture, client: Client, active: boolean) => {
+    const { _id, version } = await f.connection();
+    return client.mutation(api.stripe.updateConnection, {
+      connectionId: _id,
+      expectedVersion: version,
+      name: "Outro nome",
+      config,
+      active,
+    });
+  };
+  const configureMonitor = async (f: Fixture, client: Client, enabled: boolean) =>
+    client.mutation(api.observability.configure, {
+      ...f.where,
+      ownerMembershipId: f.owner.membershipId,
+      enabled,
+      notify: false,
+      thresholds: defaultThresholds,
+      expectedGeneration: (await f.monitor())?.generation ?? 0,
+    });
+
+  const doors: [string, Door, ((f: Fixture) => Promise<unknown>)?][] = [
+    ["editar o acesso do projeto", grant],
+    ["conceder de novo o acesso revogado", grant, (f) => revoke(f, f.owner)],
+    ["criar chave", createKey],
+    ["criar destino de webhook", createEndpoint],
+    [
+      "religar destino desligado",
+      (f, client) => editEndpoint(f, client, true),
+      async (f) => {
+        await createEndpoint(f, f.owner);
+        await editEndpoint(f, f.owner, false);
+      },
+    ],
+    [
+      "confirmar destino que espera confirmação",
+      (f, client) => editEndpoint(f, client, true),
+      async (f) => {
+        await createEndpoint(f, f.owner);
+        await regrant(f);
+      },
+    ],
+    ["criar conexão Stripe", createConnection],
+    [
+      "religar conexão Stripe desligada",
+      (f, client) => editConnection(f, client, true),
+      async (f) => {
+        await createConnection(f, f.owner);
+        await editConnection(f, f.owner, false);
+      },
+    ],
+    [
+      "confirmar conexão Stripe que espera confirmação",
+      (f, client) => editConnection(f, client, true),
+      async (f) => {
+        await createConnection(f, f.owner);
+        await regrant(f);
+      },
+    ],
+    ["ligar o monitor", (f, client) => configureMonitor(f, client, true)],
+  ];
+  it.each(doors)(
+    "%s: recusa na arquivada sem gravar, e aceita na ativa",
+    async (_, door, prepare) => {
+      const f = await fixture();
+      await prepare?.(f);
+      const { organizationId, companyId } = f.scope;
+      const admin = await person(f.t, organizationId, "admin");
+      const foreign = await f.t.mutation(internal.testing.operationProof.prepare, {
+        keyHash: "other-organization",
+        suffix: "other-organization",
+      });
+      const { client: stranger } = await signedIn(f.t);
+      const denied: Client[] = [
+        await person(f.t, organizationId, "operator", { companyId }),
+        // Reaches the company, but manages only the projects of their own creation.
+        await person(f.t, organizationId, "developer", { companyId }),
+        await person(f.t, organizationId, "viewer", { companyId }),
+        await person(f.t, foreign.organizationId, "owner"),
+        stranger,
+      ];
+      const answers = async () => {
+        const codes = [];
+        for (const client of denied) codes.push(await answer(door(f, client)));
+        return codes;
+      };
+      const active = await answers();
+      expect(active).not.toContain("OK");
+      expect(active).not.toContain("ERROR");
+      await archiveCompany(f.t, companyId);
+      expect(await answers()).toEqual(active);
+      const before = await f.written();
+      for (const client of [f.owner, admin])
+        expect(await answer(door(f, client))).toBe("COMPANY_ARCHIVED");
+      expect(await f.written()).toEqual(before);
+      await reactivate(f.t, companyId);
+      expect(await answer(door(f, f.owner))).toBe("OK");
+    },
+  );
+
+  it("criar chave recusa quando uma das empresas está arquivada, e aceita só com as ativas", async () => {
+    const f = await fixture();
+    const sibling = await siblingCompany(f.t, f.scope);
+    await archiveCompany(f.t, sibling);
+    const create = (companyIds: Id<"companies">[]) =>
+      answer(
+        f.owner.action(api.keys.create, {
+          ...f.project,
+          name: "Chave sintética",
+          companyIds,
+          scopes: ["documents:import"],
+          environment: "sandbox",
+          expiresAt: Date.now() + 86_400_000,
+        }),
+      );
+    expect(await create([f.scope.companyId, sibling])).toBe("COMPANY_ARCHIVED");
+    expect(await create([f.scope.companyId])).toBe("OK");
+  });
+
+  it("o que mantém ou encerra uma integração segue permitido na arquivada", async () => {
+    const f = await fixture();
+    const key = await createKey(f, f.owner);
+    await createEndpoint(f, f.owner);
+    await createConnection(f, f.owner);
+    await configureMonitor(f, f.owner, true);
+    await archiveCompany(f.t, f.scope.companyId);
+
+    const rotated = await f.owner.action(api.keys.rotate, {
+      ...f.project,
+      keyId: key.keyId,
+      overlapMs: 0,
+      name: "Chave sintética",
+      companyIds: [f.scope.companyId],
+      scopes: ["documents:import"],
+      environment: "sandbox",
+      expiresAt: Date.now() + 3_600_000,
+    });
+    await f.owner.mutation(api.keys.revoke, { ...f.project, keyId: rotated.keyId });
+
+    expect(await editEndpoint(f, f.owner, true)).toMatchObject({
+      active: true,
+      name: "Outro nome",
+    });
+    const { _id: endpointId } = await f.endpoint();
+    await f.owner.mutation(api.webhooks.test, { endpointId, key: "teste-arquivada" });
+    await f.owner.mutation(api.webhooks.rotate, {
+      endpointId,
+      expectedVersion: (await f.endpoint()).version,
+      overlapMs: 0,
+    });
+    expect(await editEndpoint(f, f.owner, false)).toMatchObject({ active: false });
+    // Off, its fields are still editable: only turning it on is refused.
+    expect(await editEndpoint(f, f.owner, false, "Desligado")).toMatchObject({ name: "Desligado" });
+    await f.owner.mutation(api.webhooks.remove, {
+      endpointId,
+      expectedVersion: (await f.endpoint()).version,
+    });
+
+    expect(await editConnection(f, f.owner, true)).toMatchObject({ active: true });
+    expect(await editConnection(f, f.owner, false)).toMatchObject({ active: false });
+
+    await configureMonitor(f, f.owner, false);
+    await f.owner.mutation(api.observability.remove, {
+      organizationId: f.scope.organizationId,
+      monitorId: (await f.monitor())!._id,
+      expectedGeneration: (await f.monitor())!.generation,
+    });
+    expect(await f.monitor()).toBeNull();
+    await revoke(f, f.owner);
+  });
+
+  it("o monitor ligado para na próxima avaliação, diz por quê e não volta com a reativação", async () => {
+    const f = await fixture();
+    await configureMonitor(f, f.owner, true);
+    const { _id: monitorId, generation } = (await f.monitor())!;
+    const evaluate = () => f.t.mutation(internal.observability.evaluate, { monitorId, generation });
+    await evaluate();
+    expect(await f.monitor()).toMatchObject({ enabled: true, generation });
+    await archiveCompany(f.t, f.scope.companyId);
+    await evaluate();
+    const stopped = (await f.monitor())!;
+    expect(stopped).toMatchObject({
+      enabled: false,
+      generation: generation + 1,
+      stopped: { code: "COMPANY_ARCHIVED" },
+    });
+    await reactivate(f.t, f.scope.companyId);
+    await evaluate();
+    expect(await f.monitor()).toEqual(stopped);
+    await configureMonitor(f, f.owner, true);
+    expect((await f.monitor())!.stopped).toBeUndefined();
   });
 });

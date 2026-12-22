@@ -61,11 +61,20 @@ nem tela grava esse campo ainda (#1040). A regra fica em
   foi aceito, o cancelamento de NFS-e e NF-e e a inutilização, que têm prazo
   fiscal, e a conferência de uma ciência incerta. As escritas que não passam
   por `reserve` (cadastro, certificado, perfis e numeração, primeiros passos,
-  reserva de importação, leitura do documento refeita a pedido e leitura da
-  distribuição pelo operador) chamam `refuseArchived` depois do próprio acesso,
+  reserva de importação, leitura do documento refeita a pedido, leitura da
+  distribuição pelo operador, acesso do projeto, chave, destino de webhook,
+  conexão e pagamento Stripe, monitor, liberação fiscal, transferência recebida
+  e perda aceita na captura) chamam `refuseArchived` depois do próprio acesso,
   para quem não alcança a empresa receber a mesma resposta de antes (prova:
   `platform/convex/archivedCompanyDoors.test.ts` › "REST: lote novo recebe 409,
-  e chave de outra organização ou projeto não descobre o estado").
+  e chave de outra organização ou projeto não descobre o estado"). Ligar é
+  recusado; desligar, revogar, retirar uma liberação e o corte da Freecorps
+  passam sempre.
+- **Continuar sem `reserve`.** `continueOperation` não confere o arquivamento,
+  porque publica o que já foi aceito. Quem a usa para consultar a fonte confere
+  antes: a perda aceita na captura de uma integração (`acceptGap`) é recusada, e
+  a busca do XML depois da ciência (`openXmlSearch`) não abre, com a ciência
+  registrada. A próxima consulta da captura ativa ainda não confere (#1040).
 - **Concluir trabalho aceito.** A retomada de operação pausada passa quando ela
   está em `response` ou `checkpoint`, quando está incerta e quando a carga é
   `import`, que só lê originais guardados: o reprocessamento de recusas espera

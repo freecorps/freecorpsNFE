@@ -10,6 +10,7 @@ import {
 import { buildSha } from "./buildInfo";
 import { requirePlatformEnvironment } from "./environment";
 import { findCompany } from "./lib/companyAccess";
+import { refuseArchived } from "./lib/companyArchive";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { activeOwnCertificate } from "./lib/captureCore";
 import { FREECORPS_OPERATOR, gateRequest } from "./lib/issuanceGate";
@@ -192,6 +193,7 @@ export const enable = mutation({
     const { membership, company } = await memberCompany(ctx, args);
     if (!manager(membership)) return deny("SCOPE_DENIED");
     await requireRecentLogin(ctx);
+    refuseArchived(company);
     await limitOrganizationAction(ctx, "nfse-capture-release", args.organizationId);
     if (baseEnvironment() !== "sandbox" || !fiscalNfseCaptureEnabled())
       return deny("NFSE_CAPTURE_RELEASE_UNAVAILABLE");

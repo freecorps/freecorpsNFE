@@ -1,5 +1,6 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v, type Infer } from "convex/values";
+import { refuseArchived } from "./lib/companyArchive";
 import { requireEntitySlot } from "./lib/planCore";
 import { grantableScopes } from "@freecorps/contracts";
 import { query, mutation, type QueryCtx } from "./_generated/server";
@@ -325,6 +326,7 @@ export const grantCompany = mutation({
     if (project.state !== "active") deny("PROJECT_DISABLED");
     const company = await requireGrantableCompany(ctx, membership, args.companyId);
     validateScopes(membership, args.scopes);
+    refuseArchived(company);
     if (
       !args.environments.length ||
       new Set(args.environments).size !== args.environments.length ||

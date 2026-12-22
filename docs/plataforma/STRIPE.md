@@ -79,7 +79,9 @@ listagem calcula o estado pelas épocas (`integrationStateOf`) e o Painel mostra
 "Sem acesso" ou "Precisa confirmar" em vez de "Ativa" (#1008). Salvar só o
 segredo não fixa as épocas. Em `production` no site, criar ou reativar a
 conexão exige a liberação da emissão valendo
-(`ISSUANCE_PRODUCTION_DISABLED`, [ISSUANCE.md](ISSUANCE.md)).
+(`ISSUANCE_PRODUCTION_DISABLED`, [ISSUANCE.md](ISSUANCE.md)). Na
+[empresa arquivada](#empresa-arquivada), criar e reativar são recusados em
+qualquer ambiente.
 
 ### Início da emissão e migração
 
@@ -291,6 +293,27 @@ O que os códigos não dizem sozinhos:
 - Com a nota ainda em processamento, o cancelamento espera a autorização
   (`CANCEL_WAITING`). Recusado o cancelamento, a nota segue válida até alguém
   cancelá-la pela emissão.
+
+### Empresa arquivada
+
+Nenhum comando arquiva empresa ainda (#1040), mas a conexão já trata o estado
+([OPERATIONS.md](OPERATIONS.md#empresa-arquivada)). Ela continua recebendo e
+deduplicando os eventos, para nenhum pagamento se perder:
+
+| Pagamento                    | Resultado                                           | Depois de reativar a empresa           |
+| ---------------------------- | --------------------------------------------------- | -------------------------------------- |
+| Repetido                     | A linha que já existe, sem efeito novo              | Igual                                  |
+| Fora das regras da conexão   | `ignored`, com o código de sempre                   | Continua ignorado                      |
+| Pronto para emitir           | `failed` com `COMPANY_ARCHIVED`, sem gastar número  | Uma pessoa tenta de novo; não sai só   |
+| Com dado faltando            | `pending_data`, com o que falta                     | Uma pessoa completa                    |
+| Reembolsado antes da nota    | `ignored` com `CHARGE_REVERSED`                     | Nunca emite (`STRIPE_CHARGE_REVERSED`) |
+| Reembolsado com nota emitida | Cancela ou sugere cancelar, conforme `refundPolicy` | Igual                                  |
+
+Completar e tentar de novo são recusados com `COMPANY_ARCHIVED` antes de mexer
+no evento. Se a recusa viesse só da emissão, a nova tentativa de uma nota
+rejeitada já teria subido `attempt` e perdido o vínculo com ela. O primeiro
+segredo de assinatura também é recusado, porque é ele que abre o recebimento.
+Editar, trocar o segredo e desligar a conexão seguem permitidos.
 
 ### Um pagamento, uma nota
 

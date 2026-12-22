@@ -11,6 +11,7 @@ import {
 import { buildSha } from "./buildInfo";
 import { findCompany } from "./lib/companyAccess";
 import { requirePlatformEnvironment } from "./environment";
+import { refuseArchived } from "./lib/companyArchive";
 import { baseEnvironment } from "./lib/environmentAccess";
 import {
   CAPTURE_TERMS_SHA256,
@@ -337,6 +338,7 @@ export const enable = mutation({
   handler: async (ctx, args) => {
     const { membership, company } = await managedCompany(ctx, args);
     if (!manager(membership)) return deny("SCOPE_DENIED");
+    refuseArchived(company);
     await limitOrganizationAction(ctx, "capture-release", args.organizationId);
     if (baseEnvironment() !== "sandbox" || !fiscalCaptureEnabled())
       return deny("CAPTURE_RELEASE_UNAVAILABLE");

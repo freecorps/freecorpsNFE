@@ -61,6 +61,10 @@ production; o deployment de validação atende somente sandbox e mantém
   expiração anterior. A substituta preserva ou reduz validade,
   empresas e escopos. Duas rotações concorrentes não criam duas substitutas.
   Para renovar a validade, crie uma chave nova e revogue a anterior.
+- Com uma [empresa arquivada](OPERATIONS.md#empresa-arquivada) (#1040), conceder
+  ou editar o acesso dela e criar chave que a inclua são recusados com
+  `COMPANY_ARCHIVED`. A rotação passa, para a integração não perder a leitura do
+  histórico, e revogar também.
 
 O painel descarta o segredo ao fechar, navegar, trocar organização, desconectar
 ou perder o contexto autorizado. Respostas atrasadas não recuperam um segredo

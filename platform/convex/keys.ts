@@ -5,6 +5,7 @@ import { action, internalMutation, mutation, query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { generateApiKeySecret, hashApiKey } from "./lib/apiKeyCrypto";
+import { refuseArchived } from "./lib/companyArchive";
 import { keyInput, keySummary, secretOnce } from "./lib/projectValues";
 import {
   boundedPagination,
@@ -129,6 +130,8 @@ export const store = internalMutation({
         (company.kind === "demonstration" && args.environment !== "sandbox")
       )
         deny("GRANT_DENIED");
+      // Rotating keeps an integration's reads alive; a new key would start an integration (#1040).
+      if (!args.rotation) refuseArchived(company);
       // A new production key on the hosted site needs the company's fiscal capture released;
       // a rotation keeps what a withdrawn release still serves (reading what was captured).
       if (

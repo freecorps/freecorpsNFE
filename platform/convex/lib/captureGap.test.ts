@@ -16,6 +16,7 @@ import * as webhookNetwork from "./webhookNetwork";
 import { encryptSecret } from "./webhookSecrets";
 import { verifyWebhook } from "../../../packages/contracts/src/webhooks";
 import {
+  archiveCompany,
   capturePlan,
   person,
   platformTest,
@@ -548,6 +549,28 @@ describe("Aceitar a perda e continuar: quem pode e quando", () => {
     expect(await historyEvents(f)).toEqual([]);
   });
 
+  it("empresa arquivada: recusa sem auditoria nem avanço, e a repetição da aceita responde (#1040)", async () => {
+    const { f, id, stuck, args } = await stuckGap();
+    const owner = await person(f.t, f.scope.organizationId, "owner");
+    const admin = await person(f.t, f.scope.organizationId, "admin");
+    await archiveCompany(f.t, f.scope.companyId);
+    await expect(admin.mutation(api.captures.acceptGap, args)).rejects.toThrow("ACCESS_DENIED");
+    await expect(owner.mutation(api.captures.acceptGap, args)).rejects.toThrow("COMPANY_ARCHIVED");
+    expect(await f.stream(id)).toEqual(stuck);
+    const losses = () =>
+      f.t.run(async (ctx) =>
+        (await ctx.db.query("captureAudit").collect()).filter(
+          (r) => r.action === "history_limited",
+        ),
+      );
+    expect(await losses()).toEqual([]);
+    await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { archivedAt: undefined }));
+    const accepted = await owner.mutation(api.captures.acceptGap, args);
+    await archiveCompany(f.t, f.scope.companyId);
+    expect(await owner.mutation(api.captures.acceptGap, args)).toEqual(accepted);
+    expect(await losses()).toHaveLength(1);
+  });
+
   it("admin é recusado, mesmo com a empresa concedida", async () => {
     const { f, id, stuck, args } = await stuckGap();
     const member = await person(f.t, f.scope.organizationId, "admin", {
@@ -786,6 +809,26 @@ describe("captura de integração em lacuna irrecuperável (#442)", () => {
     expect(
       queued.filter((op) => op.task.name === "connections.sync" && op.state === "queued"),
     ).toEqual([]);
+  });
+
+  it("empresa arquivada: nada é aceito nem consultado, e a repetição da aceita responde (#1040)", async () => {
+    const f = await siteFixture();
+    const { id, stuck, args } = await integrationStuck(f);
+    const owner = await f.manager();
+    const operations = () =>
+      f.t.run(async (ctx) => (await ctx.db.query("operations").collect()).length);
+    const before = await operations();
+    await archiveCompany(f.t, f.scope.companyId);
+    await expect(owner.mutation(api.captures.acceptGap, args)).rejects.toThrow("COMPANY_ARCHIVED");
+    await unchanged(f, id, stuck.version);
+    expect(await operations()).toBe(before);
+    await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { archivedAt: undefined }));
+    const accepted = await owner.mutation(api.captures.acceptGap, args);
+    const after = await operations();
+    await archiveCompany(f.t, f.scope.companyId);
+    expect(await owner.mutation(api.captures.acceptGap, args)).toEqual(accepted);
+    expect(await operations()).toBe(after);
+    expect(await historyEvents(f)).toHaveLength(1);
   });
 
   it("é idempotente na retentativa: um só registro e uma só consulta nova", async () => {

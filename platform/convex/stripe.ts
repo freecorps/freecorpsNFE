@@ -12,6 +12,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { requestCancellation, requestIssuance } from "./issuance";
+import { refuseArchived } from "./lib/companyArchive";
 import { normalizeIssuanceInput } from "./lib/issuanceCore";
 import { hasControl } from "./lib/nfseProfileRules";
 import { CANCEL_SCOPE, ISSUE_SCOPE, issuanceState, issuanceTaker } from "./lib/issuanceValues";
@@ -121,7 +122,7 @@ async function manageAccess(ctx: QueryCtx, scope: Scope, config: StripeConnectio
     await projectAccess(ctx, { ...scope, task: { scope: CANCEL_SCOPE } }).catch(() =>
       deny("STRIPE_CANCEL_SCOPE_REQUIRED"),
     );
-  return { user, project, grant };
+  return { user, project, grant, company };
 }
 
 /**
@@ -316,7 +317,8 @@ export const createConnection = mutation({
       environment: args.environment,
     };
     // Access first: whoever lacks it learns nothing about the configuration rules.
-    const { user, project, grant } = await manageAccess(ctx, scope, args.config);
+    const { user, project, grant, company } = await manageAccess(ctx, scope, args.config);
+    refuseArchived(company);
     await requireIssuanceReleased(ctx, scope);
     const fields = await validateConfig(ctx, args.companyId, args.name, args.config);
     await limitOrganizationAction(ctx, "stripe-connection", args.projectId);
@@ -413,7 +415,7 @@ export const updateConnection = mutation({
     if (await inCustody(ctx, connection.organizationId))
       return disableInCustody(ctx, connection, args);
     // Access first: whoever lacks it learns nothing about the configuration rules.
-    const { user, project, grant } = await manageAccess(ctx, connection, args.config);
+    const { user, project, grant, company } = await manageAccess(ctx, connection, args.config);
     const fields = await validateConfig(ctx, connection.companyId, args.name, args.config);
     // A stale draft is a conflict first: `on` describes a connection its author has not seen.
     if (connection.version !== args.expectedVersion) deny("STRIPE_CONNECTION_CHANGED");
@@ -424,7 +426,10 @@ export const updateConnection = mutation({
       connection.active &&
       connection.projectEpoch === project.accessEpoch &&
       connection.grantEpoch === grant.accessEpoch;
-    if (args.active && !on) await requireIssuanceReleased(ctx, connection);
+    if (args.active && !on) {
+      refuseArchived(company);
+      await requireIssuanceReleased(ctx, connection);
+    }
     // Saving re-pins the grant in force: whoever saves vouches for the connection again.
     await ctx.db.patch("stripeConnections", connection._id, {
       ...fields,
@@ -454,7 +459,9 @@ export const setSigningSecret = mutation({
     const connection = await ctx.db.get("stripeConnections", args.connectionId);
     if (!connection) return deny("NOT_FOUND");
     await requireInsider(ctx, connection.organizationId);
-    const { user, project } = await manageAccess(ctx, connection, connection.config);
+    const { user, project, company } = await manageAccess(ctx, connection, connection.config);
+    // The first secret is what starts receiving payments; replacing one keeps it (#1040).
+    if (!connection.secret) refuseArchived(company);
     const secret = args.secret.trim();
     if (!/^whsec_[A-Za-z0-9+/=_-]{16,200}$/.test(secret)) deny("STRIPE_SECRET_INVALID");
     const now = Date.now();
@@ -588,7 +595,13 @@ async function releaseAccess(ctx: MutationCtx, eventId: Id<"stripeEvents">) {
   const event = await ctx.db.get("stripeEvents", eventId);
   if (!event) return deny("NOT_FOUND");
   await requireInsider(ctx, event.organizationId);
-  const { user } = await memberAccess(ctx, { ...event, task: { scope: ISSUE_SCOPE } }, true);
+  const { user, company } = await memberAccess(
+    ctx,
+    { ...event, task: { scope: ISSUE_SCOPE } },
+    true,
+  );
+  // Here, not only in the step: the release itself moves the event to a new attempt (#1040).
+  refuseArchived(company);
   if (!event.charge) deny("STRIPE_EVENT_NOT_RELEASABLE");
   // A refunded or lost charge is never issued, whoever releases it.
   if (await reversed(ctx, event)) deny("STRIPE_CHARGE_REVERSED");
