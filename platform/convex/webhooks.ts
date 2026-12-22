@@ -23,7 +23,7 @@ import {
   validateEndpoint,
   type WebhookScope,
 } from "./lib/webhookAccess";
-import { projectAccess } from "./lib/operationAccess";
+import { integrationState, integrationStateOf, projectAccess } from "./lib/operationAccess";
 import { integrationAudit } from "./lib/projectAccess";
 import { deny, limitOrganizationAction, boundedPagination } from "./lib/organizationAccess";
 import { decryptSecret, encryptSecret, newWebhookSecret } from "./lib/webhookSecrets";
@@ -160,16 +160,30 @@ export const create = mutation({
   returns: created,
   handler: (ctx, args) => createEndpoint(ctx, args, args),
 });
+/**
+ * The console's listing also says whether each destination delivers now (`integrationStateOf`,
+ * the epochs `endpointAllowed` checks). The REST shape keeps the stored `active`: adding the
+ * field there is a contract major.
+ */
 export const list = query({
   args: { ...scopeFields },
-  returns: v.array(endpointSummary),
+  returns: v.array(v.object({ ...endpointSummary.fields, state: integrationState })),
   handler: async (ctx, args) => {
     await keptWebhookAccess(ctx, args);
-    return listEndpoints(ctx, args);
+    const rows = await endpointRows(ctx, args);
+    return Promise.all(
+      rows.map(async (e) => ({
+        ...summarizeEndpoint(e),
+        state: await integrationStateOf(ctx, e, "webhooks:manage"),
+      })),
+    );
   },
 });
 export async function listEndpoints(ctx: QueryCtx, scope: WebhookScope) {
-  const endpoints = await ctx.db
+  return (await endpointRows(ctx, scope)).map(summarizeEndpoint);
+}
+async function endpointRows(ctx: QueryCtx, scope: WebhookScope) {
+  return ctx.db
     .query("webhookEndpoints")
     .withIndex("by_projectId_and_companyId_and_environment_and_deletedAt_active", (q) =>
       q
@@ -179,7 +193,6 @@ export async function listEndpoints(ctx: QueryCtx, scope: WebhookScope) {
         .eq("deletedAt", undefined),
     )
     .take(MAX_KEPT_ENDPOINTS);
-  return endpoints.map(summarizeEndpoint);
 }
 export const editArgs = {
   endpointId: v.id("webhookEndpoints"),

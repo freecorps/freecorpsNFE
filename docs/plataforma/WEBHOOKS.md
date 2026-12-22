@@ -224,8 +224,13 @@ permissões dos eventos solicitados.
 
 Projetos, empresas, ambientes e épocas de concessão são conferidos novamente
 antes de cada envio. Revogar e conceder novamente não ressuscita um destino
-antigo automaticamente; a edição autorizada atualiza suas concessões. Um envio
-já em trânsito não pode ser recolhido depois de uma revogação.
+antigo automaticamente; a edição autorizada atualiza suas concessões. O
+`active` gravado continua `true` nesse intervalo, então a listagem do console
+calcula no servidor o estado de entrega (`integrationStateOf`, o mesmo teste
+de épocas do envio) e o Painel mostra "Precisa confirmar" com a ação que
+salva o destino de novo (#1008). A REST devolve o `active` gravado: expor o
+estado ali muda o schema do contrato publicado. Um envio já em trânsito não
+pode ser recolhido depois de uma revogação.
 
 Há um limite de destinos ativos e outro de destinos não excluídos (ativos ou
 desativados) por empresa e ambiente; passar de um deles, no cadastro ou ao

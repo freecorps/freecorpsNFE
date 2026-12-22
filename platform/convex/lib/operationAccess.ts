@@ -112,6 +112,37 @@ export async function projectAccess(
     return deny("NOT_FOUND");
   return { project, grant };
 }
+export const integrationState = v.union(
+  v.literal("active"),
+  v.literal("disabled"),
+  v.literal("access_revoked"),
+  v.literal("needs_confirmation"),
+);
+/**
+ * What a saved integration (webhook endpoint, Stripe connection) does now, by the rule that runs
+ * it (#1008). It acts only under the project and grant epochs it was saved with: revoking and
+ * granting again, or disabling and enabling the project, leaves it `active` in storage but off
+ * until someone saves it again (ADR 0006). The listing shows this, not the stored flag.
+ */
+export async function integrationStateOf(
+  ctx: QueryCtx,
+  row: Pick<
+    Doc<"webhookEndpoints">,
+    "active" | "organizationId" | "projectId" | "companyId" | "environment"
+  > & { projectEpoch: number; grantEpoch: number },
+  scope: Task["scope"],
+): Promise<Infer<typeof integrationState>> {
+  if (!row.active) return "disabled";
+  try {
+    const { project, grant } = await projectAccess(ctx, { ...row, task: { scope } });
+    return project.accessEpoch === row.projectEpoch && grant.accessEpoch === row.grantEpoch
+      ? "active"
+      : "needs_confirmation";
+  } catch (error) {
+    if (error instanceof ConvexError) return "access_revoked";
+    throw error;
+  }
+}
 /**
  * The single key rule. `archived: "allowed"` only for what a key keeps in cold custody (ADR 0009,
  * §2): admission, the non-fiscal reads and switching off or rotating a webhook endpoint. Fiscal

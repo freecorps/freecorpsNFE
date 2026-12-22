@@ -2652,6 +2652,64 @@ describe("conexão Stripe", () => {
     expect(await issuances(f)).toHaveLength(0);
   });
 
+  it("a lista mostra a conexão parada depois de revogar e conceder de novo, e salvar a retoma (#1008)", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    const listed = async () =>
+      (
+        await f.owner.query(api.stripe.listConnections, {
+          organizationId: f.where.organizationId,
+          projectId: f.where.projectId,
+        })
+      )[0]!;
+    expect(await listed()).toMatchObject({ active: true, state: "active" });
+    const before = (await f.t.run((ctx) =>
+      ctx.db
+        .query("projectCompanies")
+        .withIndex("by_projectId_and_companyId", (q) =>
+          q.eq("projectId", f.where.projectId).eq("companyId", f.where.companyId),
+        )
+        .unique(),
+    ))!;
+    const target = {
+      organizationId: f.where.organizationId,
+      projectId: f.where.projectId,
+      companyId: f.where.companyId,
+    };
+    await f.owner.mutation(api.projects.revokeCompany, {
+      ...target,
+      expectedVersion: before.version,
+    });
+    expect(await listed()).toMatchObject({ active: true, state: "access_revoked" });
+    await f.owner.mutation(api.projects.grantCompany, {
+      ...target,
+      scopes: before.scopes,
+      environments: before.environments,
+      expectedVersion: before.version + 1,
+    });
+    const stale = await listed();
+    expect(stale).toMatchObject({ active: true, state: "needs_confirmation" });
+    // The server still refuses it, as the listing says.
+    await deliver(f, id, invoicePaid());
+    expect(await issuances(f)).toHaveLength(0);
+    await f.owner.mutation(api.stripe.updateConnection, {
+      connectionId: id,
+      expectedVersion: stale.version,
+      name: stale.name,
+      config: stale.config,
+      active: true,
+    });
+    expect(await listed()).toMatchObject({ active: true, state: "active" });
+    await f.owner.mutation(api.stripe.updateConnection, {
+      connectionId: id,
+      expectedVersion: stale.version + 1,
+      name: stale.name,
+      config: stale.config,
+      active: false,
+    });
+    expect(await listed()).toMatchObject({ active: false, state: "disabled" });
+  });
+
   it("em produção no site, emite pela Sefin só com a emissão liberada e a chave geral ligada", async () => {
     const f = await fixture();
     const id = await connect(f);

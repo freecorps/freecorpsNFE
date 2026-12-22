@@ -39,7 +39,10 @@ const endpoint = {
   url: "https://receiver.example.com/webhook",
   events: ["document.received"],
   active: true,
+  state: "active",
   version: 1,
+  secretVersion: 1,
+  previousUntil: null,
 } as unknown as Props["endpoint"];
 const flushFrames = () => act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
 
@@ -107,6 +110,39 @@ function detail(onRemoval = vi.fn()) {
   );
   return onRemoval;
 }
+it("destino parado pela concessão revogada e concedida de novo não aparece como ativo e se confirma (#1008)", async () => {
+  server.refusal = {};
+  server.calls = [];
+  render(
+    <EndpointDetail
+      org={{ id: "org", slug: "org" } as unknown as Parameters<typeof EndpointDetail>[0]["org"]}
+      endpoint={{ ...endpoint!, state: "needs_confirmation" }}
+      scope={scope}
+      available={["document.received"]}
+      onRemoval={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("Precisa confirmar")).toBeTruthy();
+  expect(screen.queryByText("Ativo")).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "Enviar teste sintético" }).hasAttribute("disabled"),
+  ).toBe(true);
+  expect(screen.getByText("Confirme o destino para enviar um teste.")).toBeTruthy();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar destino" }));
+  });
+  expect(server.calls).toEqual([
+    {
+      endpointId: "e1",
+      expectedVersion: 1,
+      active: true,
+      name: "ERP",
+      url: "https://receiver.example.com/webhook",
+      events: ["document.received"],
+    },
+  ]);
+  expect(screen.getByRole("status").textContent).toContain("Destino confirmado.");
+});
 async function confirmRemoval() {
   fireEvent.click(screen.getByRole("button", { name: "Excluir destino" }));
   const dialog = screen.getByRole("alertdialog", { name: "Excluir ERP?" });

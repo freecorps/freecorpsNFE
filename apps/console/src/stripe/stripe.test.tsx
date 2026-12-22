@@ -62,6 +62,7 @@ const connection = {
   environment: "sandbox",
   name: "Stripe Loja Exemplo",
   active: true,
+  state: "active",
   config: {
     market: "domestic",
     domesticActivityCode: "licenca",
@@ -157,14 +158,24 @@ describe("passo a passo do Stripe", () => {
     expect(screen.getByRole("button", { name: "Trocar segredo" })).toBeTruthy();
     expect(screen.queryByRole("checkbox")).toBeNull();
     rerender(
-      <SetupGuide companyName="Loja Exemplo" connection={{ ...live, active: false }} manager />,
+      <SetupGuide
+        companyName="Loja Exemplo"
+        connection={{ ...live, active: false, state: "disabled" }}
+        manager
+      />,
     );
     expect(screen.queryByRole("checkbox")).toBeNull();
   });
 
   it("renova a confirmação a cada tentativa de reativar Produção com segredo", async () => {
     state.mutate.mockResolvedValue({});
-    page([], org, { ...connection, environment: "production", active: false, secretSet: true });
+    page([], org, {
+      ...connection,
+      environment: "production",
+      active: false,
+      state: "disabled",
+      secretSet: true,
+    });
     const active = screen.getByLabelText(/Conexão ativa/);
     const save = screen.getByRole("button", { name: "Salvar configuração" });
     fireEvent.click(active);
@@ -183,6 +194,32 @@ describe("passo a passo do Stripe", () => {
       "stripe:updateConnection",
       expect.objectContaining({ active: true }),
     );
+  });
+});
+
+describe("conexão parada pela concessão revogada e concedida de novo (#1008)", () => {
+  it("não aparece como ativa e pede para salvar de novo", () => {
+    page([], org, { ...connection, state: "needs_confirmation" });
+    expect(screen.queryByText("Ativa")).toBeNull();
+    expect(screen.getAllByText("Precisa confirmar").length).toBeGreaterThan(0);
+    expect(screen.getByText("Conexão parada")).toBeTruthy();
+    expect(screen.getByText(/você conferir a configuração abaixo e salvá-la/)).toBeTruthy();
+  });
+
+  it("em Produção, salvar com a conexão ativa pede a confirmação da reativação", () => {
+    page([], org, {
+      ...connection,
+      environment: "production",
+      secretSet: true,
+      state: "needs_confirmation",
+    });
+    expect(screen.getByLabelText(/Entendo que reativar/)).toBeTruthy();
+  });
+
+  it("sem acesso à empresa, a situação diz por que não emite", () => {
+    page([], org, { ...connection, state: "access_revoked" });
+    expect(screen.queryByText("Ativa")).toBeNull();
+    expect(screen.getAllByText(/Sem acesso/).length).toBeGreaterThan(0);
   });
 });
 

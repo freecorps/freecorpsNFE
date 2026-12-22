@@ -17,7 +17,13 @@ import { hasControl } from "./lib/nfseProfileRules";
 import { CANCEL_SCOPE, ISSUE_SCOPE, issuanceState, issuanceTaker } from "./lib/issuanceValues";
 import { exchangeRuleIn, nfseProfileOf } from "./lib/nfseProfile";
 import { municipalityState } from "./lib/nfseProfileRules";
-import { humanAccess, memberAccess, projectAccess } from "./lib/operationAccess";
+import {
+  humanAccess,
+  integrationState,
+  integrationStateOf,
+  memberAccess,
+  projectAccess,
+} from "./lib/operationAccess";
 import {
   boundedPagination,
   deny,
@@ -235,9 +241,10 @@ async function confirmNifExceptions(
   return keys.length ? after : undefined;
 }
 
+/** The listing also says whether each connection issues now (`integrationStateOf`, #1008). */
 export const listConnections = query({
   args: { organizationId: v.id("organizations"), projectId: v.id("projects") },
-  returns: v.array(connectionView),
+  returns: v.array(v.object({ ...connectionView.fields, state: integrationState })),
   handler: async (ctx, args) => {
     const { membership } = await requireProject(ctx, args.organizationId, args.projectId, {
       archived: "allowed",
@@ -255,7 +262,7 @@ export const listConnections = query({
         c.organizationId === args.organizationId &&
         (await findCompany(ctx, membership, c.companyId))
       )
-        visible.push(view(c));
+        visible.push({ ...view(c), state: await integrationStateOf(ctx, c, ISSUE_SCOPE) });
     return visible;
   },
 });

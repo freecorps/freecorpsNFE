@@ -18,6 +18,7 @@ import {
   EmptyState,
   SkeletonBlock,
   StatusBadge,
+  type Tone,
 } from "../ui/layout";
 import {
   connectionStatus,
@@ -39,6 +40,13 @@ import { EventList } from "./stripe-events";
 
 type Grant = FunctionReturnType<typeof api.projects.companies>["page"][number];
 const MANAGERS: readonly string[] = ["owner", "admin"];
+// The configuration's switch as the server issues by it, not as stored (#1008).
+const configurationStates: Record<Connection["state"], { tone: Tone; label: string }> = {
+  active: { tone: "success", label: "Ativa" },
+  disabled: { tone: "neutral", label: "Desativada" },
+  needs_confirmation: { tone: "warning", label: "Precisa confirmar" },
+  access_revoked: { tone: "warning", label: "Sem acesso" },
+};
 
 // ---------------------------------------------------------------------------------------------
 
@@ -301,11 +309,20 @@ function ConnectionDetail({
         title="Configuração"
         description={`${grant?.name ?? "Empresa sem concessão"} · ${environmentLabels[connection.environment]}`}
         actions={
-          <StatusBadge tone={connection.active ? "success" : "neutral"}>
-            {connection.active ? "Ativa" : "Desativada"}
+          <StatusBadge tone={configurationStates[connection.state].tone}>
+            {configurationStates[connection.state].label}
           </StatusBadge>
         }
       >
+        {connection.state === "needs_confirmation" ? (
+          <Callout tone="warning" title="Conexão parada">
+            O acesso do projeto a esta empresa foi revogado e concedido de novo, ou o projeto foi
+            desativado e reativado. Nenhuma nota sai até{" "}
+            {manager
+              ? "você conferir a configuração abaixo e salvá-la com a conexão ativa."
+              : "um proprietário ou administrador conferir a configuração e salvá-la de novo."}
+          </Callout>
+        ) : null}
         <ErrorBoundary
           resetKey={`${connection.id}:${connection.version}`}
           fallback={<Feedback error="Não foi possível carregar o perfil NFS-e da empresa." />}
