@@ -45,6 +45,14 @@ NF-e, CT-e e NFS-e ABRASF não mudam de forma. A 0.3.0 descarta `companyRole`,
 mas recusa com `INVALID_RESPONSE` o documento e a página que trazem essa NFS-e,
 porque a chave de 50 dígitos e o código nulo não cabem nos tipos dela.
 
+O 10.0.0 também traz `documentId` na emissão NFS-e (#1042), só depois de o
+documento ser publicado
+([ISSUANCE.md](../plataforma/ISSUANCE.md#api-rest)). A 0.3.0 descarta o campo e
+lê a emissão. A 0.2.0 recusa com `INVALID_RESPONSE` toda emissão que o traz,
+também na lista e na resposta do cancelamento, que o servidor já aceitou; antes
+da publicação, como no `202` de uma emissão nova, ela continua lendo. No
+webhook, `resource.documentId` não muda o envelope, e as duas o ignoram.
+
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os
 tipos TypeScript. `documents.ts` conserva a projeção explícita do modelo fiscal,

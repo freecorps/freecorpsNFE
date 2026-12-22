@@ -801,6 +801,16 @@ it("issues with a required idempotency key, retries the same bytes and expects 2
     sdk.call("createIssuance", issuanceInput, { idempotencyKey: "nota-3" }),
   ).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
 });
+it("reads the document of an issued NFS-e when the API sends it (#1042)", async () => {
+  const published = { ...issuanceView, state: "authorized", documentId: "document" };
+  const send = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ data: published, requestId }))
+    .mockResolvedValueOnce(Response.json({ data: issuanceView, requestId }));
+  const read = () => client(send).issuances.get("issuance", { companyId: "company" });
+  expect((await read()).data.documentId).toBe("document");
+  expect((await read()).data).not.toHaveProperty("documentId");
+});
 it("exposes the rejected field of an issuance error and does not retry it", async () => {
   const send = vi.fn<typeof fetch>().mockResolvedValue(
     Response.json(

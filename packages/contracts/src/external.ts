@@ -984,6 +984,11 @@ export const issuance = object({
     .regex(/^\d{50}$/)
     .nullable(),
   nfseNumber: nullableText,
+  documentId: id
+    .optional()
+    .describe(
+      "Documento fiscal da NFS-e emitida, para GET /v1/documents/{documentId}, que exige documents:read. Presente só depois de o documento ser publicado, o que acontece logo após a autorização; ausente antes disso, inclusive numa emissão authorized cujo documento ainda não foi publicado.",
+    ),
   code: nullableText,
   rejections: z.array(rejection),
   artifacts: z.array(issuanceArtifact),

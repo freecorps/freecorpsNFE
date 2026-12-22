@@ -999,6 +999,21 @@ export async function processingOperationState(
     : null;
 }
 
+/**
+ * The issued document once a version is published, which is when `GET /v1/documents/{id}` opens
+ * it. `issuances.documentId` exists from the authorization on, before that publication.
+ */
+export async function publishedDocumentId(
+  ctx: QueryCtx,
+  issuance: { organizationId: Id<"organizations">; documentId?: Id<"fiscalDocuments"> | null },
+) {
+  if (!issuance.documentId) return null;
+  const document = await ctx.db.get("fiscalDocuments", issuance.documentId);
+  return document?.publishedVersionId && document.organizationId === issuance.organizationId
+    ? document._id
+    : null;
+}
+
 export async function issuanceView(
   ctx: QueryCtx,
   issuance: Doc<"issuances">,

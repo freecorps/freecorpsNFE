@@ -156,7 +156,8 @@ A versão atual é a <ContractVersion />, embutida na 0.3.0. A 0.4.0, ainda não
 - `documents.get`, `documents.json` e as versões de toda NF-e, que ganharam as informações de pagamento (`payment`, `null` nas versões processadas antes delas);
 - toda página de `documents.items` de NF-e, porque cada item ganhou o GTIN (`gtin`);
 - o documento, as versões, os eventos e a página da lista que trazem uma NFC-e (modelo `65`) ou um CT-e (modelos `57` e `67`), modelos novos;
-- toda emissão em moeda estrangeira, inclusive as antigas, que passam a trazer a regra de câmbio (`exchangeRule`), e a página da lista de emissões que traz uma delas.
+- toda emissão em moeda estrangeira, inclusive as antigas, que passam a trazer a regra de câmbio (`exchangeRule`), e a página da lista de emissões que traz uma delas;
+- toda emissão NFS-e cujo documento já foi publicado, que passa a trazer `documentId`, na consulta, na lista e na resposta do cancelamento.
 
 A 0.2.0 também recusa antes do envio, com `INVALID_REQUEST`, a data da fatura (`invoiceDate`) e o complemento do endereço do tomador na emissão, e não tem os métodos das tabelas novas de CFOP e do IBS/CBS. Nenhuma rota nem campo antigo mudou de significado: a 0.3.0 embute a versão atual e lê todas essas respostas. O <a href="/developer/SDK.md">guia completo do SDK</a> detalha cada mudança.
 

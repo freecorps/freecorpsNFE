@@ -551,6 +551,7 @@ const issuance = {
   exchange: null,
   accessKey: v.nfseAccessKey,
   nfseNumber: "42",
+  documentId: ids.document,
   code: null,
   rejections: [],
   artifacts: [
@@ -568,8 +569,9 @@ const issuance = {
   createdAt: v.now,
   updatedAt: v.now + 3000,
 };
+const { documentId: _published, ...unpublishedIssuance } = issuance;
 const processingIssuance = {
-  ...issuance,
+  ...unpublishedIssuance,
   operationState: "queued" as const,
   state: "processing" as const,
   accessKey: null,
@@ -1399,7 +1401,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   getIssuance: {
     summary: "Consultar emissão",
     description:
-      "Devolve a emissão com estado, numeração da DPS, valores, câmbio congelado (na exportação), rejeições, artefatos preservados e cancelamento. `processing` ainda aguarda o fisco; não trate como autorizada.",
+      "Devolve a emissão com estado, numeração da DPS, valores, câmbio congelado (na exportação), rejeições, artefatos preservados e cancelamento. `processing` ainda aguarda o fisco; não trate como autorizada. Publicado o documento fiscal da nota, logo depois da autorização, a emissão traz `documentId`.",
     example: {
       request: { path: { issuanceId: ids.issuance }, query: company, body: none },
       response: ok(issuance),

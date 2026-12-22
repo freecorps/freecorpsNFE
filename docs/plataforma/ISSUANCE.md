@@ -275,8 +275,13 @@ sem reservar outro número; com outro pedido, `409 IDEMPOTENCY_CONFLICT`. No
 cancelamento, um pedido em andamento ou já registrado também volta como
 `reused`.
 
-O DTO público ainda não leva `documentId`; a nota emitida se acha pela chave em
-`GET /v1/documents?key=`. A lista filtrada por `state` lê um índice com o
+`documentId` leva ao documento da nota em `GET /v1/documents/{documentId}`, que
+exige `documents:read`. Como `originalId`, o campo só aparece onde se aplica: a
+partir da publicação do documento, uma continuação que roda depois da
+autorização. Uma emissão `authorized` ainda sem ele não falhou; antes da
+publicação o documento responderia `404`. As autorizadas antes da #980 ficam sem
+o campo até a [#985](https://github.com/freecorps/freecorpsNFE/issues/985). A NF-e segue a mesma condição, mas
+manda `documentId: null`. A lista filtrada por `state` lê um índice com o
 estado, então uma página só lê emissões naquele estado. O download confere
 acesso, a emissão no escopo da chave e o artefato daquela emissão, e confere
 de novo depois de ler os bytes; outra emissão, empresa, projeto ou organização
@@ -396,7 +401,9 @@ perfil depois não altera a emissão. Um snapshot de antes da #369 ou da #381
 converte pela regra de então, a data da emissão (`exchangeRuleOf`), e o
 reenvio monta a mesma DPS. Na REST, `exchangeRule` e `invoiceDate` só aparecem
 onde se aplicam, como `originalId`, para que uma emissão em reais continue
-legível pelo SDK 0.2.0, cujos objetos de resposta são estritos. A
+legível pelo SDK 0.2.0, cujos objetos de resposta são estritos. Desde o
+contrato 10.0.0 isso vale só até o documento ser publicado, quando a emissão
+ganha `documentId` ([SDK.md](../v1.0/SDK.md#fonte-e-atualização)). A
 [emissão automática do Stripe](STRIPE.md#data-da-fatura) manda a data da
 fatura só quando a regra a usa.
 
@@ -422,8 +429,9 @@ O evento entra na outbox na mesma transação da transição, com chave lógica
 `issuance:{id}:{transição}` (na rejeição do cancelamento, por pedido): um
 checkpoint repetido ou uma reconciliação não cria outro. Só destinos do projeto
 que pediu a emissão, na mesma empresa e ambiente, recebem. O envelope leva a
-`version` da emissão e nenhum XML, tomador, motivo ou segredo. Veja
-[WEBHOOKS.md](WEBHOOKS.md).
+`version` da emissão e nenhum XML, tomador, motivo ou segredo. O documento da
+nota vai em `resource.documentId` só se já estava publicado quando o evento
+nasceu ([WEBHOOKS.md](WEBHOOKS.md#eventos-e-identidade)).
 
 ## Estados
 

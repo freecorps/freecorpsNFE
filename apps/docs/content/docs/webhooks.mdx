@@ -66,6 +66,8 @@ Para ler o conteúdo, consulte o recurso pela API com a sua chave. Assim a autor
 
 Um documento, importação ou emissão que voltou do arquivo econômico com ID novo traz também `resource.originalId`, o primeiro ID do recurso. Deduplique por `originalId ?? id`. Os outros recursos não têm o campo.
 
+Um evento `issuance.*` traz `resource.documentId`, o documento fiscal da NFS-e, se ele já estava publicado quando o evento foi criado. `issuance.authorized` nunca o traz, porque a publicação vem depois da autorização: espere `document.received` ou consulte a emissão por <Op id="getIssuance" />.
+
 Cada entrega leva estes headers:
 
 ```http title="Headers da entrega"

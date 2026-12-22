@@ -13,6 +13,7 @@ import {
 } from "../../tests/helpers/platform";
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import { routes } from "../../packages/contracts/src/external";
+import type { WebhookEnvelope } from "../../packages/contracts/src/webhooks";
 
 /**
  * The NFS-e the site issues, published in `documents/1` with the national key (ADR 0018, §5;
@@ -131,7 +132,7 @@ async function issue(f: Issuer) {
   expect(artifact.processingOperationId).toBeDefined();
   return { issuance, artifact };
 }
-/** Cancels the issuance and runs the cancellation, leaving the publication of its event queued. */
+/** Cancels the issuance and runs its latest cancellation, leaving the publication of its event queued. */
 async function cancel(
   f: Issuer,
   issuance: { _id: Id<"issuances">; documentId?: unknown },
@@ -147,7 +148,8 @@ async function cancel(
     ctx.db
       .query("issuanceCancellations")
       .withIndex("by_issuanceId", (q) => q.eq("issuanceId", issuance._id))
-      .unique(),
+      .order("desc")
+      .first(),
   );
   expect((await drive(f.t, cancellation!.operationId)).state).toBe("succeeded");
   const documentId = issuance.documentId as Id<"fiscalDocuments">;
@@ -253,6 +255,77 @@ describe("NFS-e emitida em documents/1", () => {
       versions: (await ctx.db.query("documentVersions").collect()).length,
     }));
     expect(after).toEqual({ artifacts: 1, operations: 2, versions: 1 });
+  });
+
+  it("a emissão traz documentId na REST e nos webhooks só depois de o documento ser publicado (#1042)", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const company = `companyId=${f.scope.companyId}`;
+    const read = async (id: string) =>
+      routes.getIssuance.output.parse(await (await f.call(`/v1/issuances/${id}?${company}`)).json())
+        .data;
+    const listed = async () =>
+      routes.listIssuances.output.parse(await (await f.call(`/v1/issuances?${company}`)).json())
+        .data.page;
+    const webhooks = async () =>
+      (await t.run((ctx) => ctx.db.query("outboxEvents").collect())).filter((e) =>
+        e.type.startsWith("issuance."),
+      );
+    const resourceOf = (event: { body: string }) =>
+      (JSON.parse(event.body) as WebhookEnvelope).resource;
+
+    // Authorized, with the publication still queued: the document would answer 404.
+    const { issuance, artifact } = await issue(f);
+    const id = issuance._id;
+    expect(await read(id)).toMatchObject({ state: "authorized" });
+    expect(await read(id)).not.toHaveProperty("documentId");
+    expect((await listed())[0]).not.toHaveProperty("documentId");
+    expect((await f.call(`/v1/documents/${issuance.documentId}?${company}`)).status).toBe(404);
+    const [authorized] = await webhooks();
+    expect(authorized!.type).toBe("issuance.authorized");
+    expect(resourceOf(authorized!)).not.toHaveProperty("documentId");
+
+    expect((await drive(t, artifact.processingOperationId!)).state).toBe("succeeded");
+    const { documentId } = await read(id);
+    expect(documentId).toBeDefined();
+    expect((await listed())[0]).toMatchObject({ id, documentId });
+    const opened = await f.call(`/v1/documents/${documentId}?${company}`);
+    expect(opened.status).toBe(200);
+    expect(routes.getDocument.output.parse(await opened.json()).data.payload).toMatchObject({
+      key: issuance.accessKey,
+    });
+
+    // Another organization's key gets neither the issuance nor its document.
+    const other = await issuer(t);
+    for (const companyId of [f.scope.companyId, other.scope.companyId]) {
+      const denied = await other.call(`/v1/issuances/${id}?companyId=${companyId}`);
+      expect(denied.status).toBe(404);
+      expect(await denied.text()).not.toContain(documentId);
+    }
+
+    // The cancellation's answer and both of its events come after the publication.
+    const rejected = await f.call(`/v1/issuances/${id}/cancellation`, {
+      method: "POST",
+      key: "cancelar-rejeitado",
+      body: {
+        companyId: f.scope.companyId,
+        reasonCode: "9",
+        reason: "Teste de rejeição sintética [simular:rejeicao]",
+      },
+    });
+    const pending = routes.cancelIssuance.output.parse(await rejected.json()).data.issuance;
+    expect(pending.documentId).toBe(documentId);
+    await drive(t, pending.cancellation!.operationId as Id<"operations">);
+    await cancel(f, issuance);
+    expect(await read(id)).toMatchObject({ state: "cancelled", documentId });
+    const events = await webhooks();
+    expect(events.map((e) => [e.type, resourceOf(e).documentId])).toEqual([
+      ["issuance.authorized", undefined],
+      ["issuance.cancellation_rejected", documentId],
+      ["issuance.cancelled", documentId],
+    ]);
+    // The body persisted at the authorization, which every delivery and resend sends, is the same.
+    expect(events[0]!.body).toBe(authorized!.body);
   });
 
   it("não aparece para outra organização nem para chave sem documents:read", async () => {

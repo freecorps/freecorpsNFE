@@ -16586,6 +16586,7 @@
                         "exchange": null,
                         "accessKey": "35503081211222333000181000000000004226121234567895",
                         "nfseNumber": "42",
+                        "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
                         "code": null,
                         "rejections": [],
                         "artifacts": [
@@ -16816,7 +16817,7 @@
       "get": {
         "operationId": "getIssuance",
         "summary": "Consultar emissão",
-        "description": "Devolve a emissão com estado, numeração da DPS, valores, câmbio congelado (na exportação), rejeições, artefatos preservados e cancelamento. `processing` ainda aguarda o fisco; não trate como autorizada.",
+        "description": "Devolve a emissão com estado, numeração da DPS, valores, câmbio congelado (na exportação), rejeições, artefatos preservados e cancelamento. `processing` ainda aguarda o fisco; não trate como autorizada. Publicado o documento fiscal da nota, logo depois da autorização, a emissão traz `documentId`.",
         "tags": ["Emissão NFS-e"],
         "parameters": [
           {
@@ -16904,6 +16905,7 @@
                     "exchange": null,
                     "accessKey": "35503081211222333000181000000000004226121234567895",
                     "nfseNumber": "42",
+                    "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
                     "code": null,
                     "rejections": [],
                     "artifacts": [
@@ -18258,6 +18260,7 @@
                       "exchange": null,
                       "accessKey": "35503081211222333000181000000000004226121234567895",
                       "nfseNumber": "42",
+                      "documentId": "jd74q1w5e8r2t6y9u3i7o0p4a8s1d5f9",
                       "code": null,
                       "rejections": [],
                       "artifacts": [
@@ -41477,6 +41480,12 @@
                   "nfseNumber": {
                     "type": ["string", "null"]
                   },
+                  "documentId": {
+                    "description": "Documento fiscal da NFS-e emitida, para GET /v1/documents/{documentId}, que exige documents:read. Presente só depois de o documento ser publicado, o que acontece logo após a autorização; ausente antes disso, inclusive numa emissão authorized cujo documento ainda não foi publicado.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
                   "code": {
                     "type": ["string", "null"]
                   },
@@ -41926,6 +41935,12 @@
                     "nfseNumber": {
                       "type": ["string", "null"]
                     },
+                    "documentId": {
+                      "description": "Documento fiscal da NFS-e emitida, para GET /v1/documents/{documentId}, que exige documents:read. Presente só depois de o documento ser publicado, o que acontece logo após a autorização; ausente antes disso, inclusive numa emissão authorized cujo documento ainda não foi publicado.",
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
                     "code": {
                       "type": ["string", "null"]
                     },
@@ -42367,6 +42382,12 @@
               },
               "nfseNumber": {
                 "type": ["string", "null"]
+              },
+              "documentId": {
+                "description": "Documento fiscal da NFS-e emitida, para GET /v1/documents/{documentId}, que exige documents:read. Presente só depois de o documento ser publicado, o que acontece logo após a autorização; ausente antes disso, inclusive numa emissão authorized cujo documento ainda não foi publicado.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
               },
               "code": {
                 "type": ["string", "null"]
@@ -44000,6 +44021,12 @@
                   },
                   "nfseNumber": {
                     "type": ["string", "null"]
+                  },
+                  "documentId": {
+                    "description": "Documento fiscal da NFS-e emitida, para GET /v1/documents/{documentId}, que exige documents:read. Presente só depois de o documento ser publicado, o que acontece logo após a autorização; ausente antes disso, inclusive numa emissão authorized cujo documento ainda não foi publicado.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
                   },
                   "code": {
                     "type": ["string", "null"]

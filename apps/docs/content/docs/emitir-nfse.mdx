@@ -143,6 +143,8 @@ Acompanhe por <Op id="getIssuance" />, com `companyId` na query, ou pelos webhoo
 
 Com a emissão autorizada, `issuance.artifacts` lista os arquivos, cada um com `kind`, `sha256` e `size`. Baixe por <Op id="downloadIssuanceArtifact" />: `nfse` é o XML da nota e `danfse` é o PDF.
 
+Logo depois da autorização, a nota é publicada também como documento fiscal, e a emissão passa a trazer `documentId`. Use-o em <Op id="getDocument" />, com uma chave que tenha `documents:read`, para ler a nota normalizada, os eventos e a situação. Enquanto o campo não aparece, o documento ainda não foi publicado: consulte a emissão de novo ou espere o webhook `document.received`. O SDK lê o campo desde a 0.4.0, ainda não publicada.
+
 Para o fechamento contábil, o painel exporta de uma vez os XMLs das notas de uma competência: em Emissões NFS-e, escolha a empresa e o ambiente e use "Exportar XMLs da competência". O mês é o da competência da nota, não o da emissão nem o do pagamento. O pacote fica em Exportações por 24 horas, com um ZIP dos XMLs originais, sem alteração (as autorizadas em `autorizadas/`; as canceladas e seus eventos em `canceladas/`), e um relatório `.csv` de conferência: cada nota com situação, valores em reais e, na exportação, moeda e valor de origem, as somas por moeda e as pendências. O lote só sai pelo painel; a API não tem essa rota.
 
 ## Cancelar [#cancelar]
