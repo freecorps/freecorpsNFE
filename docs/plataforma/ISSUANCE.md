@@ -941,7 +941,7 @@ pedido em vez de consultar.
   duas continuações rodarem. Quando o ADN responde "evento já registrado" (a
   resposta do primeiro envio se perdeu), não há XML do evento: a emissão fica
   `cancelled` e o documento mantém a situação que tinha, porque a regra só lê
-  XML preservado.
+  XML preservado ([#1001](https://github.com/freecorps/freecorpsNFE/issues/1001)).
 - **Artefatos.** Cada XML e o DANFSe ficam em `issuanceArtifacts` com SHA-256.
   O download conta em `downloadsBytes` antes de entregar o arquivo, como o do
   original de documento ([USAGE.md](USAGE.md#estoque-e-tráfego)).
