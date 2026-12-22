@@ -35,6 +35,7 @@ import {
   plural,
 } from "../lib/format";
 import { messageForError } from "../lib/errors";
+import { More } from "../lib/load-more";
 import { usageAudience, usageMessagesFor, type UsageAudience } from "../billing/usage-messages";
 
 /**
@@ -382,9 +383,7 @@ export function Exports({ org }: { org: Organization }) {
           </ul>
           {status === "CanLoadMore" || status === "LoadingMore" ? (
             <div>
-              <Button loading={status === "LoadingMore"} onClick={() => loadMore(10)}>
-                Carregar mais
-              </Button>
+              <More status={status} loadMore={loadMore} count={10} />
             </div>
           ) : null}
         </div>
@@ -630,9 +629,7 @@ function Parts({ exportId }: { exportId: Id<"documentExports"> }) {
         </ul>
         {status === "CanLoadMore" || status === "LoadingMore" ? (
           <div>
-            <Button size="sm" loading={status === "LoadingMore"} onClick={() => loadMore(20)}>
-              Mais arquivos
-            </Button>
+            <More status={status} loadMore={loadMore} />
           </div>
         ) : null}
       </div>
@@ -677,7 +674,7 @@ function downloadError(failure: unknown) {
           NOT_FOUND: "O prazo desta exportação terminou ou seu acesso mudou. Recarregue a página.",
           RATE_LIMITED: "Muitos downloads em sequência. Aguarde um minuto e tente novamente.",
         },
-        "Download indisponível. O prazo ou seu acesso pode ter mudado. Tente novamente para obter um novo ticket.",
+        "Download indisponível. O prazo ou seu acesso pode ter mudado. Tente novamente para obter um novo link de download.",
       );
 }
 /** Leaving the screen aborts the transfer and drops its result. */

@@ -8,7 +8,7 @@ import { errorCode } from "../lib/errors";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatBRL, formatCnpj, formatDateTime, formatIsoDate, groupKey } from "../lib/format";
 import { CopyButton, useListPosition } from "../lib/product-components";
-import { focusLost, pageHeading } from "../lib/screen";
+import { focusLost, pageHeading, useRecordTitle } from "../lib/screen";
 import {
   CompanyContext,
   useCompanyChoice,
@@ -34,6 +34,7 @@ import { CursorPager, firstPage, type PageCursor } from "../ui/pagination";
 import { NfeCancellationCard, NfeVoidingCard, NfeVoidings, rejectionLabel } from "./nfe-events";
 import { NfeNumbering, NfeProfileCard, type NfeScope } from "./nfe-profile";
 import { Rejections } from "./rejections";
+import { formatBytes } from "../billing/usage-format";
 import { nfeIssuanceStatus } from "./nfe-issuance-status";
 
 export type NfeIssuanceSearch = { company?: string; issuance?: string; state?: string };
@@ -105,7 +106,7 @@ export function NfeIssuances({ org, contextKey }: { org: Organization; contextKe
       {detail ? null : (
         <PageHeader
           eyebrow="Emissões / Sandbox"
-          title="Emissão de NF-e"
+          title="Emissões NF-e"
           description="Acompanhe as NF-e modelo 55 que seu sistema pede pela API e configure o perfil de emissão da empresa."
         />
       )}
@@ -448,6 +449,7 @@ export function NfeIssuanceDetail({
   companyName?: string;
 }) {
   const view = useQuery(api.nfeIssuanceConsole.detail, { ...scope, issuanceId });
+  useRecordTitle(view ? nfeLabel(view) : null);
   if (view === undefined) return <SkeletonBlock label="Carregando a emissão NF-e…" lines={4} />;
   const status = nfeIssuanceStatus(view);
   const processing = view.state === "processing";
@@ -497,7 +499,7 @@ export function NfeIssuanceDetail({
       term: "Operação",
       value: (
         <span className="fiscal-key">
-          <span>{operationLabels[view.operationState] ?? view.operationState}</span>
+          <span>{operationLabels[view.operationState] ?? "Situação não reconhecida"}</span>
           {processing && view.code ? (
             <span className="fiscal-note">{codeLabel(view.code)}</span>
           ) : null}
@@ -604,7 +606,7 @@ export function NfeIssuanceDetail({
                 <li key={artifact.id}>
                   <p className="company-row__title">{artifactLabels[artifact.kind]}</p>
                   <p className="company-row__meta">
-                    {formatDateTime(artifact.createdAt)} · {artifact.size} bytes
+                    {formatDateTime(artifact.createdAt)} · {formatBytes(artifact.size)}
                   </p>
                   <p className="company-row__meta ui-mono">SHA-256 {artifact.sha256}</p>
                 </li>

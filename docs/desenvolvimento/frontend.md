@@ -128,7 +128,10 @@ estreita e o CNPJ mudava a quebra de linha quando a fonte chegava.
 
 Cada rota que mostra uma página declara o nome da tela em `staticData.title`,
 que a aba do navegador mostra (`lib/screen.tsx`, #657); rota nova sem título
-quebra `navigation.test.tsx`. Depois de uma navegação para outro caminho, o
+quebra `navigation.test.tsx`. O detalhe cujo registro chega com os dados
+(empresa, documento, emissão) o nomeia com `useRecordTitle`, que antepõe o nome
+ao da tela; passe o nome do cabeçalho, nunca chave de acesso, CNPJ ou valor,
+porque o título fica no histórico do navegador. Depois de uma navegação para outro caminho, o
 foco vai ao `h1` da página nova, como o leitor de tela leria uma página
 carregada. O foco fica onde está na carga a frio (para o primeiro Tab ainda
 chegar a "Pular para o conteúdo"), numa troca só de parâmetros de busca e

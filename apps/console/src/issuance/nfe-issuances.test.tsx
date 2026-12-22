@@ -334,6 +334,7 @@ it("o detalhe mostra chave, protocolo, consulta, XML preservados e o documento p
   expect(screen.getByText("10/12/2026 10:00:05")).toBeTruthy();
   expect(screen.getByText("Recuperada pela consulta")).toBeTruthy();
   expect(screen.getByText("NF-e assinada (enviada ao autorizador)")).toBeTruthy();
+  expect(screen.getByText(/ · 2 KB$/)).toBeTruthy();
   const link = screen.getByRole("link", { name: /Abrir o documento publicado/ });
   expect(link.getAttribute("href")).toContain("document=doc-1");
   expect(screen.getAllByText("Autorizada").length).toBeGreaterThan(0);

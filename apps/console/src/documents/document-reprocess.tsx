@@ -70,7 +70,7 @@ export function Reprocess({
       </Button>
       {operation ? (
         <p role="status" className="ui-help">
-          Reprocessamento: {labels[operation.state] ?? operation.state}.
+          Reprocessamento: {labels[operation.state] ?? "situação não reconhecida"}.
         </p>
       ) : null}
       {error ? (

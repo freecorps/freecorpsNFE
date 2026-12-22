@@ -163,7 +163,7 @@ it("navegar entre páginas da organização mantém o shell, o seletor e o conte
   expect(state.contexts).toBe(1);
 
   for (const [path, heading, item] of [
-    ["/app/equipe/issuances", "Emissão de NFS-e", "Emissões NFS-e"],
+    ["/app/equipe/issuances", "Emissões NFS-e", "Emissões NFS-e"],
     ["/app/equipe/imports?company=c1", "Importar XML", "Importar XML"],
     ["/app/equipe/documents?company=c1&status=cancelled", "Documentos fiscais", "Documentos"],
     ["/app/equipe/settings/members", "Membros", "Membros"],
@@ -260,7 +260,7 @@ it("trocar de tela pela lateral leva o foco ao título da tela nova (#657)", asy
   const nav = screen.getByRole("navigation", { name: "Navegação da organização" });
   for (const [item, heading] of [
     ["Membros", "Membros"],
-    ["Emissões NFS-e", "Emissão de NFS-e"],
+    ["Emissões NFS-e", "Emissões NFS-e"],
   ] as const) {
     const link = within(nav).getByRole("link", { name: item });
     link.focus();

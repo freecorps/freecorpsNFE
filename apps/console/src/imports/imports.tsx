@@ -1693,7 +1693,7 @@ function ProcessingActions({
       {writable && choice.reason ? <p className="ui-help">{choice.reason}</p> : null}
       {operation ? (
         <p role="status" className="ui-help">
-          Reprocessamento: {operationStates[operation.state] ?? operation.state}.
+          Reprocessamento: {operationStates[operation.state] ?? "situação não reconhecida"}.
         </p>
       ) : null}
       {error ? (

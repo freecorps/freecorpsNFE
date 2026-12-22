@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { ErrorBoundary } from "../lib/route-errors";
 import { errorCode, messageForError } from "../lib/errors";
 import { useMutation } from "convex/react";
+import { useRecordTitle } from "../lib/screen";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { ConvexError } from "convex/values";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
@@ -150,6 +151,8 @@ const artifactLabels: Record<View["artifacts"][number]["kind"], string> = {
   danfse: "DANFSe (PDF)",
 };
 export const cancelReasons = { "1": "Erro na emissão", "2": "Serviço não prestado", "9": "Outros" };
+const issuanceName = (view: { nfseNumber?: string | null; number: string | number }) =>
+  view.nfseNumber ? `NFS-e ${view.nfseNumber}` : `DPS ${view.number}`;
 const targetShort: Record<string, string> = {
   "sefin-nacional": "Sefin Nacional",
   "campinas-adn": "Campinas (IMA)",
@@ -316,7 +319,7 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
         <>
           <PageHeader
             eyebrow={`Emissões / ${environmentNames[environment]}`}
-            title="Emissão de NFS-e"
+            title="Emissões NFS-e"
             description="Peça a emissão de notas de serviço, acompanhe a resposta do fisco e cancele quando necessário."
             actions={<span className="fiscal-header-actions" ref={setActions} />}
           />
@@ -570,7 +573,7 @@ export function IssuanceWork({
                       {siteProduction && release?.state !== "released" ? (
                         <p>A emissão real não está ativa para esta empresa.</p>
                       ) : deployment.environment === "production" ? (
-                        <p>Este deployment de produção não emite NFS-e.</p>
+                        <p>Este painel não emite NFS-e em Produção.</p>
                       ) : (
                         <p>
                           Seu papel não permite emitir NFS-e. Emitir exige papel de Operador,
@@ -760,7 +763,7 @@ function IssuanceList({
           <span className="fiscal-note">
             {row.nfseNumber ? `DPS série ${row.series} nº ${row.number} · ` : ""}
             {row.market === "export" ? "Exportação" : "Mercado interno"} ·{" "}
-            {targetShort[row.target] ?? row.target}
+            {targetShort[row.target] ?? "Outro destino"}
           </span>
           {integrationNote(row.origin) ? (
             <span className="fiscal-note">{integrationNote(row.origin)}</span>
@@ -925,6 +928,7 @@ export function IssuanceDetail({
   const detail = useQuery(api.issuanceConsole.detail, { ...scope, issuanceId });
   useFiscalRead(scope.organizationId, detail !== undefined);
   const { organizationSlug = "" } = useParams({ strict: false });
+  useRecordTitle(detail ? issuanceName(detail.issuance) : null);
   if (detail === undefined) return <SkeletonBlock label="Carregando a emissão…" lines={4} />;
   const { issuance: view, snapshot } = detail;
   const status = issuanceStatus(view);
@@ -1010,7 +1014,7 @@ export function IssuanceDetail({
       <div className="fiscal-stack">
         <PageHeader
           eyebrow={`Emissões · ${dpsLabel}${companyName ? ` · ${companyName}` : ""}`}
-          title={view.nfseNumber ? `NFS-e ${view.nfseNumber}` : `DPS ${view.number}`}
+          title={issuanceName(view)}
           description={
             <span className="fiscal-meta">
               <span data-issuance-status>

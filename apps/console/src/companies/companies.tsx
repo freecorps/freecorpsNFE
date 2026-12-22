@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
+import { useRecordTitle } from "../lib/screen";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import type { FunctionReturnType } from "convex/server";
 import { formatCnpj, type CompanyAddress } from "@freecorps/contracts/companies";
@@ -683,6 +684,7 @@ function DeleteCompany({ org, company, contextKey }: ScopeProps & { company: Com
 
 function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Company }) {
   const certificates = useCertificatePage(org, company, contextKey);
+  useRecordTitle(company.name);
   const navigate = useNavigate();
   const search: { aba?: unknown; recuperacao?: unknown } = useSearch({ strict: false });
   const tabs = companyTabs(company, org.role);
