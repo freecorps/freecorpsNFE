@@ -419,7 +419,8 @@ export function ConfigForm({
           ) : null}
           {connection?.environment === "production" &&
           connection.secretSet &&
-          !connection.active &&
+          // Saving a connection stopped by a revoked access turns it back on, like a reactivation.
+          connection.state !== "active" &&
           draft.active ? (
             <Checkbox
               required

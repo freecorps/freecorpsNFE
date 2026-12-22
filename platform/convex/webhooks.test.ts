@@ -664,6 +664,98 @@ it("refuses a company removed from the key and pauses queued delivery after gran
   });
   expect(post).not.toHaveBeenCalled();
 });
+it("lista o destino parado depois de revogar e conceder de novo, e confirmar o retoma sem duplicar o reenvio (#1008)", async () => {
+  const f = await fixture(),
+    e = await f.create(),
+    d = await f.event(e.endpoint.id),
+    owner = await person(f.t, f.scope.organizationId, "owner");
+  const where = {
+    organizationId: f.scope.organizationId,
+    projectId: f.scope.projectId,
+    companyId: f.scope.companyId,
+    environment: "sandbox" as const,
+  };
+  const listed = async () => (await owner.query(api.webhooks.list, where))[0]!;
+  expect(await listed()).toMatchObject({ active: true, state: "active" });
+  const grant = () =>
+    f.t.run(
+      async (ctx) =>
+        (await ctx.db
+          .query("projectCompanies")
+          .withIndex("by_projectId_and_companyId", (q) =>
+            q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+          )
+          .unique())!,
+    );
+  const before = await grant();
+  await owner.mutation(api.projects.revokeCompany, {
+    organizationId: where.organizationId,
+    projectId: where.projectId,
+    companyId: where.companyId,
+    expectedVersion: before.version,
+  });
+  await owner.mutation(api.projects.grantCompany, {
+    organizationId: where.organizationId,
+    projectId: where.projectId,
+    companyId: where.companyId,
+    scopes: before.scopes,
+    environments: before.environments,
+    expectedVersion: before.version + 1,
+  });
+  // The stored switch stays on; the listing says what the server does with it.
+  const stale = await listed();
+  expect(stale).toMatchObject({ active: true, state: "needs_confirmation" });
+  await f.run(d._id);
+  expect(await f.inspect(d._id)).toMatchObject({ state: "paused", code: "ACCESS_REVOKED" });
+  expect(post).not.toHaveBeenCalled();
+  const confirm = (version: number) =>
+    owner.mutation(api.webhooks.update, {
+      endpointId: e.endpoint.id,
+      expectedVersion: version,
+      name: stale.name,
+      url: stale.url,
+      events: stale.events,
+      active: true,
+    });
+  await confirm(stale.version);
+  expect(await listed()).toMatchObject({ active: true, state: "active" });
+  // Resending the paused delivery twice with the same key is one delivery.
+  const paused = await f.inspect(d._id);
+  for (let i = 0; i < 2; i++)
+    await owner.mutation(api.webhooks.retry, {
+      deliveryId: d._id,
+      expectedGeneration: paused.generation,
+      key: "resend-after-confirm",
+    });
+  await f.run(d._id);
+  expect(await f.inspect(d._id)).toMatchObject({ state: "delivered", resends: 1 });
+  expect(post).toHaveBeenCalledTimes(1);
+  // Disabling and enabling the project stops it the same way.
+  for (const state of ["disabled", "active"] as const) {
+    const project = (await f.t.run((ctx) => ctx.db.get("projects", where.projectId)))!;
+    await owner.mutation(api.projects.update, {
+      organizationId: where.organizationId,
+      projectId: where.projectId,
+      name: project.name,
+      state,
+      expectedVersion: project.version,
+    });
+  }
+  const again = await listed();
+  expect(again).toMatchObject({ active: true, state: "needs_confirmation" });
+  await confirm(again.version);
+  expect(await listed()).toMatchObject({ state: "active" });
+  // A destination switched off is shown off, whatever the epochs.
+  await owner.mutation(api.webhooks.update, {
+    endpointId: e.endpoint.id,
+    expectedVersion: (await listed()).version,
+    name: stale.name,
+    url: stale.url,
+    events: stale.events,
+    active: false,
+  });
+  expect(await listed()).toMatchObject({ active: false, state: "disabled" });
+});
 it("clears an earlier HTTP response when a subsequent attempt fails before receiving headers", async () => {
   const f = await fixture(),
     e = await f.create(),

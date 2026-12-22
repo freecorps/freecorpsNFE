@@ -74,8 +74,11 @@ Passos no console (Projeto → Stripe):
 
 Salvar a conexão grava as épocas do projeto e da concessão em vigor. Revogar a
 concessão ou desativar o projeto para a conexão; conceder de novo só a reativa
-quando um owner ou admin salvar de novo. Em `production` no site, criar ou
-reativar a conexão exige a liberação da emissão valendo
+quando um owner ou admin salvar de novo. Como o `active` gravado não muda, a
+listagem calcula o estado pelas épocas (`integrationStateOf`) e o Painel mostra
+"Sem acesso" ou "Precisa confirmar" em vez de "Ativa" (#1008). Salvar só o
+segredo não fixa as épocas. Em `production` no site, criar ou reativar a
+conexão exige a liberação da emissão valendo
 (`ISSUANCE_PRODUCTION_DISABLED`, [ISSUANCE.md](ISSUANCE.md)).
 
 ### Início da emissão e migração

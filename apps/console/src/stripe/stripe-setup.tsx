@@ -175,7 +175,8 @@ export function SetupGuide({
 
 function SecretForm({ connection, manager }: { connection: Connection; manager: boolean }) {
   const production = connection.environment === "production";
-  const activating = production && connection.active && !connection.secretSet;
+  // The secret alone never re-pins the access: a connection stopped by it stays stopped (#1008).
+  const activating = production && connection.state === "active" && !connection.secretSet;
   const setSecret = useMutation(api.stripe.setSigningSecret);
   const [value, setValue] = useState(""),
     [notice, setNotice] = useState("");
@@ -188,11 +189,13 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
       done: () => {
         setValue("");
         setNotice(
-          !connection.active
+          connection.state === "disabled"
             ? "Segredo salvo. A conexão continua desativada."
-            : production
-              ? "Segredo salvo. Confira a próxima cobrança real em Eventos recebidos."
-              : "Segredo salvo. Faça uma cobrança de teste para conferir a simulação.",
+            : connection.state !== "active"
+              ? "Segredo salvo. A conexão continua parada e não emite até alguém salvar a configuração."
+              : production
+                ? "Segredo salvo. Confira a próxima cobrança real em Eventos recebidos."
+                : "Segredo salvo. Faça uma cobrança de teste para conferir a simulação.",
         );
       },
     });

@@ -85,18 +85,34 @@ const signatureHints: Record<string, string> = {
 export function connectionStatus(
   c: Pick<
     Connection,
-    "active" | "secretSet" | "secretSetAt" | "lastEventAt" | "lastFailureAt" | "lastFailureCode"
+    "state" | "secretSet" | "secretSetAt" | "lastEventAt" | "lastFailureAt" | "lastFailureCode"
   >,
 ): {
   tone: Tone;
   label: string;
   detail: string;
 } {
-  if (!c.active)
+  // The state the server issues by (#1008): a connection left on through a revoked and
+  // granted-again access, or a disabled and enabled project, issues nothing until saved again.
+  if (c.state === "disabled")
     return {
       tone: "neutral",
       label: "Conexão desativada",
       detail: "Eventos novos ficam registrados como ignorados, sem emitir nota.",
+    };
+  if (c.state === "access_revoked")
+    return {
+      tone: "warning",
+      label: "Sem acesso à empresa",
+      detail:
+        "Nenhuma nota sai: a concessão desta empresa ao projeto foi retirada, ou a organização está arquivada ou encerrada. Confira o acesso em Empresas e acesso.",
+    };
+  if (c.state === "needs_confirmation")
+    return {
+      tone: "warning",
+      label: "Precisa confirmar",
+      detail:
+        "O acesso do projeto a esta empresa foi revogado e concedido de novo, ou o projeto foi desativado e reativado. Nenhuma nota sai até um proprietário ou administrador salvar a configuração de novo.",
     };
   if (!c.secretSet)
     return {

@@ -66,6 +66,9 @@ export const utilities = {
   "lib/operationAccess": [
     "requiredScope",
     "environmentPurpose",
+    // Reads the state of a row the caller already authorized; it catches denials, so it proves
+    // nothing.
+    "integrationStateOf",
     "requireConsoleRecord",
     "originOf",
     "originsForPage",

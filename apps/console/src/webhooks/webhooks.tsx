@@ -42,6 +42,18 @@ function formText(form: FormData, name: string) {
 }
 type Endpoint = FunctionReturnType<typeof api.webhooks.list>[number];
 type Delivery = FunctionReturnType<typeof api.webhooks.deliveries>["page"][number];
+// The state the server delivers by, not the stored switch: a destination kept on through a revoked
+// and granted-again access (or a disabled and enabled project) sends nothing until confirmed.
+const endpointStates: Record<Endpoint["state"], { tone: Tone; label: string }> = {
+  active: { tone: "success", label: "Ativo" },
+  disabled: { tone: "neutral", label: "Desativado" },
+  needs_confirmation: { tone: "warning", label: "Precisa confirmar" },
+  access_revoked: { tone: "warning", label: "Sem acesso" },
+};
+function EndpointState({ endpoint }: { endpoint: Pick<Endpoint, "state"> }) {
+  const { tone, label } = endpointStates[endpoint.state];
+  return <StatusBadge tone={tone}>{label}</StatusBadge>;
+}
 const labels: Record<WebhookEventType, string> = {
   "connection.attention_required": "Captura precisa de aten\u00e7\u00e3o",
   "connection.release_withdrawn": "Captura fiscal retirada",
@@ -368,11 +380,7 @@ function EndpointList({
     {
       key: "state",
       header: "Situação",
-      cell: (e) => (
-        <StatusBadge tone={e.active ? "success" : "neutral"}>
-          {e.active ? "Ativo" : "Desativado"}
-        </StatusBadge>
-      ),
+      cell: (e) => <EndpointState endpoint={e} />,
     },
   ];
   return (
@@ -640,7 +648,7 @@ export function EndpointDetail({
     webhookError(failure, acting.current),
   );
   const area = useRef<HTMLDivElement>(null);
-  function act(kind: "test" | "toggle") {
+  function act(kind: "test" | "toggle" | "confirm") {
     setNotice("");
     acting.current = kind === "test" ? "test" : "save";
     if (kind === "test")
@@ -650,18 +658,30 @@ export function EndpointDetail({
             `Teste sintético enfileirado. Evento ${result.eventId}. Acompanhe o resultado abaixo.`,
           ),
       });
+    // Saving the destination as it is pins the access in force again (the server's rule).
+    const active = kind === "confirm" || !endpoint.active;
     // The confirmation shows its own failure; the page shows the others.
     return run(
       () =>
         update({
           endpointId: endpoint.id,
           expectedVersion: endpoint.version,
-          active: !endpoint.active,
+          active,
           name: endpoint.name,
           url: endpoint.url,
           events: endpoint.events,
         }),
-      { quiet: endpoint.active !== false },
+      {
+        quiet: !active,
+        ...(kind === "confirm"
+          ? {
+              done: () =>
+                setNotice(
+                  "Destino confirmado. Os eventos novos voltam a ser entregues; reenvie no histórico as entregas pausadas que ainda interessam.",
+                ),
+            }
+          : {}),
+      },
     );
   }
   /**
@@ -683,19 +703,47 @@ export function EndpointDetail({
     if (failure) onRemoval(null);
     return failure;
   }
-  const testReason = endpoint.active ? "" : "Ative o destino para enviar um teste.";
+  const testReason =
+    endpoint.state === "active"
+      ? ""
+      : endpoint.state === "disabled"
+        ? "Ative o destino para enviar um teste."
+        : endpoint.state === "needs_confirmation"
+          ? "Confirme o destino para enviar um teste."
+          : "O projeto não tem acesso a esta empresa para entregar eventos.";
   return (
     <div ref={area} tabIndex={-1} className="gestao-stack">
       <Card
         title={endpoint.name}
         label="Detalhe do destino"
-        actions={
-          <StatusBadge tone={endpoint.active ? "success" : "neutral"}>
-            {endpoint.active ? "Ativo" : "Desativado"}
-          </StatusBadge>
-        }
+        actions={<EndpointState endpoint={endpoint} />}
       >
         <div className="ui-stack">
+          {endpoint.state === "needs_confirmation" ? (
+            <Callout
+              tone="warning"
+              title="Destino parado"
+              actions={
+                <Button variant="primary" disabled={busy} onClick={() => void act("confirm")}>
+                  Confirmar destino
+                </Button>
+              }
+            >
+              O acesso do projeto a esta empresa foi revogado e concedido de novo, ou o projeto foi
+              desativado e reativado. O destino não recebe eventos até alguém confirmá-lo.
+            </Callout>
+          ) : endpoint.state === "access_revoked" ? (
+            <Callout tone="warning">
+              {/* Out of cold custody the listing itself is refused without this access, so this
+                  shows mostly for an archived or closing organization: the text names both. */}
+              Este destino não recebe eventos: o acesso do projeto a esta empresa foi retirado, ou a
+              organização está arquivada ou encerrada. Confira o acesso em{" "}
+              <SectionLink org={org} projectId={scope.projectId} section="projects">
+                Empresas e acesso
+              </SectionLink>
+              .
+            </Callout>
+          ) : null}
           <DescriptionList
             items={[
               { term: "URL", value: <span className="ui-mono">{endpoint.url}</span> },
