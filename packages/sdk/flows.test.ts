@@ -55,7 +55,6 @@ describe("paginate", () => {
     kind: "demonstration",
     registryStatus: "not-consulted",
     fiscalAccess: "not-configured",
-    archived: false,
   });
   const delivery = (n: number) => ({
     id: `delivery-${n}`,

@@ -1061,7 +1061,6 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
             kind: "declared",
             registryStatus: "not-consulted",
             fiscalAccess: "not-configured",
-            archived: false,
           },
         ],
         nextCursor: null,
@@ -1072,7 +1071,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   getCompany: {
     summary: "Consultar empresa",
     description:
-      "Devolve a empresa se ela estiver concedida ao projeto da chave; caso contrário, `NOT_FOUND`, sem revelar se ela existe. `archived` diz se ela está arquivada: as leituras seguem, e as operações novas respondem `COMPANY_ARCHIVED`, menos cancelar NFS-e ou NF-e e inutilizar número. Estado reservado: a plataforma ainda não arquiva empresas, e `archived` é sempre `false`.",
+      "Devolve a empresa se ela estiver concedida ao projeto da chave; caso contrário, `NOT_FOUND`, sem revelar se ela existe. `archived: true` só vem na empresa arquivada; sem o campo, ela está ativa. Com a empresa arquivada, as leituras seguem, e as operações novas respondem `COMPANY_ARCHIVED`, menos cancelar NFS-e ou NF-e e inutilizar número. Estado reservado: a plataforma ainda não arquiva empresas.",
     example: {
       request: { path: { companyId: v.companyId }, query: none, body: none },
       response: ok({
@@ -1082,7 +1081,6 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
         kind: "declared",
         registryStatus: "not-consulted",
         fiscalAccess: "not-configured",
-        archived: false,
       }),
     },
   },

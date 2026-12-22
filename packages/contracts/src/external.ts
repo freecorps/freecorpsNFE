@@ -698,9 +698,10 @@ const company = object({
   registryStatus: z.literal("not-consulted"),
   fiscalAccess: z.literal("not-configured"),
   archived: z
-    .boolean()
+    .literal(true)
+    .optional()
     .describe(
-      "true quando a empresa está arquivada: as leituras seguem e as operações novas respondem COMPANY_ARCHIVED, menos cancelar NFS-e ou NF-e e inutilizar número. A lista de empresas omite as arquivadas. Estado reservado: ainda não ocorre, e o valor é sempre false.",
+      "Só vem, com true, na empresa arquivada; ausente quer dizer empresa ativa. Com a empresa arquivada, as leituras seguem e as operações novas respondem COMPANY_ARCHIVED, menos cancelar NFS-e ou NF-e e inutilizar número. A lista de empresas omite as arquivadas. Estado reservado: a plataforma ainda não arquiva empresas.",
     ),
 });
 

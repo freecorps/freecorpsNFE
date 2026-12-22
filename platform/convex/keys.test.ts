@@ -426,7 +426,6 @@ it("authenticates real HTTP handlers, returns public DTOs and writes partitionab
       kind: "declared",
       registryStatus: "not-consulted",
       fiscalAccess: "not-configured",
-      archived: false,
     },
   ]);
   const detail = await rest(t, key.secretOnce, `/v1/companies/${scope.companyId}`);
@@ -662,10 +661,9 @@ it("bounds pagination and refuses a cursor copied from another project key", asy
   await archiveCompany(t, scope.companyId);
   const empty = await rest(t, key.secretOnce, "/v1/companies?limit=1");
   expect(empty.body).toMatchObject({ data: [], nextCursor: first.body.nextCursor });
-  expect((await rest(t, key.secretOnce, "/v1/companies")).body).toMatchObject({
-    data: [{ id: second.companyId, archived: false }],
-    nextCursor: null,
-  });
+  const active = (await rest(t, key.secretOnce, "/v1/companies")).body;
+  expect(active).toMatchObject({ data: [{ id: second.companyId }], nextCursor: null });
+  expect(active.data[0]).not.toHaveProperty("archived");
   expect(
     (await rest(t, key.secretOnce, `/v1/companies/${scope.companyId}`)).body.data,
   ).toMatchObject({ id: scope.companyId, archived: true });

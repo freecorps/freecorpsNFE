@@ -9606,8 +9606,7 @@
                       "cnpj": "11222333000181",
                       "kind": "declared",
                       "registryStatus": "not-consulted",
-                      "fiscalAccess": "not-configured",
-                      "archived": false
+                      "fiscalAccess": "not-configured"
                     }
                   ],
                   "nextCursor": null,
@@ -9773,7 +9772,7 @@
       "get": {
         "operationId": "getCompany",
         "summary": "Consultar empresa",
-        "description": "Devolve a empresa se ela estiver concedida ao projeto da chave; caso contrário, `NOT_FOUND`, sem revelar se ela existe. `archived` diz se ela está arquivada: as leituras seguem, e as operações novas respondem `COMPANY_ARCHIVED`, menos cancelar NFS-e ou NF-e e inutilizar número. Estado reservado: a plataforma ainda não arquiva empresas, e `archived` é sempre `false`.",
+        "description": "Devolve a empresa se ela estiver concedida ao projeto da chave; caso contrário, `NOT_FOUND`, sem revelar se ela existe. `archived: true` só vem na empresa arquivada; sem o campo, ela está ativa. Com a empresa arquivada, as leituras seguem, e as operações novas respondem `COMPANY_ARCHIVED`, menos cancelar NFS-e ou NF-e e inutilizar número. Estado reservado: a plataforma ainda não arquiva empresas.",
         "tags": ["Empresas"],
         "parameters": [
           {
@@ -9852,8 +9851,7 @@
                     "cnpj": "11222333000181",
                     "kind": "declared",
                     "registryStatus": "not-consulted",
-                    "fiscalAccess": "not-configured",
-                    "archived": false
+                    "fiscalAccess": "not-configured"
                   },
                   "requestId": "req_7f3a9c2e1b5d4068"
                 }
@@ -30247,19 +30245,12 @@
                   "const": "not-configured"
                 },
                 "archived": {
+                  "description": "Só vem, com true, na empresa arquivada; ausente quer dizer empresa ativa. Com a empresa arquivada, as leituras seguem e as operações novas respondem COMPANY_ARCHIVED, menos cancelar NFS-e ou NF-e e inutilizar número. A lista de empresas omite as arquivadas. Estado reservado: a plataforma ainda não arquiva empresas.",
                   "type": "boolean",
-                  "description": "true quando a empresa está arquivada: as leituras seguem e as operações novas respondem COMPANY_ARCHIVED, menos cancelar NFS-e ou NF-e e inutilizar número. A lista de empresas omite as arquivadas. Estado reservado: ainda não ocorre, e o valor é sempre false."
+                  "const": true
                 }
               },
-              "required": [
-                "id",
-                "name",
-                "cnpj",
-                "kind",
-                "registryStatus",
-                "fiscalAccess",
-                "archived"
-              ],
+              "required": ["id", "name", "cnpj", "kind", "registryStatus", "fiscalAccess"],
               "additionalProperties": false
             }
           },
@@ -30344,19 +30335,12 @@
                 "const": "not-configured"
               },
               "archived": {
+                "description": "Só vem, com true, na empresa arquivada; ausente quer dizer empresa ativa. Com a empresa arquivada, as leituras seguem e as operações novas respondem COMPANY_ARCHIVED, menos cancelar NFS-e ou NF-e e inutilizar número. A lista de empresas omite as arquivadas. Estado reservado: a plataforma ainda não arquiva empresas.",
                 "type": "boolean",
-                "description": "true quando a empresa está arquivada: as leituras seguem e as operações novas respondem COMPANY_ARCHIVED, menos cancelar NFS-e ou NF-e e inutilizar número. A lista de empresas omite as arquivadas. Estado reservado: ainda não ocorre, e o valor é sempre false."
+                "const": true
               }
             },
-            "required": [
-              "id",
-              "name",
-              "cnpj",
-              "kind",
-              "registryStatus",
-              "fiscalAccess",
-              "archived"
-            ],
+            "required": ["id", "name", "cnpj", "kind", "registryStatus", "fiscalAccess"],
             "additionalProperties": false
           },
           "requestId": {

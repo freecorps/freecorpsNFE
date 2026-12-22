@@ -397,7 +397,8 @@ export async function requestCancellation(
  * the error the request would answer. Each blocker comes from the same predicate the request calls,
  * in its order: the archived company, the production gate, the capacity admission of the
  * organization (plan, term and inventory, before any volume is counted), the production plan, the
- * company and its profile, the A1 of a real transport, then what `operations.reserve` checks (plan term, terms of use). Route,
+ * company and its profile, the A1 of a real transport, then what `operations.reserve` checks
+ * (plan term, terms of use). Route,
  * IBS/CBS, Campinas fields, dates and amounts depend on the request; whether the volume fits the
  * stock, the quotas and the rate depends on it and on the moment: only the request checks them.
  * It also lists the profile's activities with what a request needs from them. Access is the

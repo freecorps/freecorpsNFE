@@ -21,7 +21,7 @@ const companyValue = v.object({
   kind: v.union(v.literal("declared"), v.literal("demonstration")),
   registryStatus: v.literal("not-consulted"),
   fiscalAccess: v.literal("not-configured"),
-  archived: v.boolean(),
+  archived: v.optional(v.literal(true)),
 });
 async function visibleCompany(ctx: MutationCtx, key: Doc<"apiKeys">, id: string) {
   const index = key.companyIds.indexOf(id as Doc<"companies">["_id"]);
@@ -50,7 +50,8 @@ async function visibleCompany(ctx: MutationCtx, key: Doc<"apiKeys">, id: string)
     kind: company.kind,
     registryStatus: "not-consulted" as const,
     fiscalAccess: "not-configured" as const,
-    archived: companyArchived(company),
+    // Absent on an active company, so its answer keeps the shape older SDKs read (#1040).
+    ...(companyArchived(company) ? { archived: true as const } : {}),
   };
 }
 export const companies = internalMutation({

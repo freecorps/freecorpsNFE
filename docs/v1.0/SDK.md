@@ -56,12 +56,13 @@ webhook, `resource.documentId` não muda o envelope, e as duas o ignoram.
 
 O 10.0.0 também reserva o estado de empresa arquivada (#1040): o erro
 `COMPANY_ARCHIVED` (409) e o campo `archived` no recurso empresa. A plataforma
-ainda não arquiva empresas, então `archived` é sempre `false` e o erro não
-ocorre. Quando existir, `listCompanies` omite a arquivada e `getCompany` a
-devolve. Uma página da lista pode vir vazia com `nextCursor`: siga até
-`nextCursor: null`. A 0.3.0 descarta `archived` e lê `COMPANY_ARCHIVED` como
-`INVALID_RESPONSE`, com status 409. A 0.2.0 recusa com `INVALID_RESPONSE` toda
-resposta de `listCompanies` e `getCompany`, porque o campo vem sempre.
+ainda não arquiva empresas, então nenhum dos dois ocorre. `archived` só vem na
+empresa arquivada, com `true`; ausente quer dizer ativa. Quando o estado
+existir, `listCompanies` omite a arquivada e `getCompany` a devolve. Uma página
+da lista pode vir vazia com `nextCursor`: siga até `nextCursor: null`. A 0.3.0
+descarta `archived` e lê `COMPANY_ARCHIVED` (409) como `INVALID_RESPONSE`. A
+0.2.0 continua lendo a empresa ativa e recusa com `INVALID_RESPONSE` só a
+resposta que traz uma arquivada.
 
 `packages/contracts/src/external.ts` é a única definição editável das estruturas
 REST. Os schemas Zod 4.6.0 validam a borda HTTP e o cliente; `z.infer` deriva os
