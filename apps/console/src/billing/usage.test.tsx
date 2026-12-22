@@ -266,7 +266,7 @@ it("vindo do aviso de inadimplência, rola até Plano e cobrança quando a seç�
   Object.defineProperty(Element.prototype, "scrollIntoView", {
     configurable: true,
     value(this: Element) {
-      scrolled(this.getAttribute("aria-labelledby"));
+      scrolled(this.id);
     },
   });
   window.location.hash = "#usage-plans";

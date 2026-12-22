@@ -545,6 +545,10 @@
     --env-banner-h: calc(28px + env(safe-area-inset-top));
     padding-top: var(--env-banner-h);
   }
+  /* Destino de um link com âncora: para abaixo do que fica fixo no topo. */
+  .app-anchor {
+    scroll-margin-top: calc(var(--env-banner-h, 0px) + var(--app-topbar-h, 0px) + var(--space-4));
+  }
   .app-env-banner {
     position: fixed;
     inset: 0 0 auto;
@@ -902,6 +906,7 @@
      * a barra crescia e descia, e voltava ao lugar quando o dado chegava (#565).
      */
     .app-shell {
+      --app-topbar-h: 56px;
       grid-template-columns: minmax(0, 1fr);
       align-content: start;
     }
@@ -912,7 +917,7 @@
       display: flex;
       align-items: center;
       gap: var(--space-2);
-      min-height: 56px;
+      min-height: var(--app-topbar-h);
       padding: env(safe-area-inset-top) max(var(--space-3), env(safe-area-inset-right)) 0
         max(var(--space-3), env(safe-area-inset-left));
       border-bottom: 1px solid var(--color-border-subtle);
