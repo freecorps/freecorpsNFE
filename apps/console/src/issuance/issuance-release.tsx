@@ -104,10 +104,13 @@ export function IssuanceRelease({
   organizationId,
   companyId,
   status,
+  archived = false,
 }: {
   organizationId: Id<"organizations">;
   companyId: Id<"companies">;
   status: IssuanceReleaseStatus;
+  /** Archived company (#1040): the release is not turned on. */
+  archived?: boolean;
 }) {
   const enable = useMutation(api.issuanceFiscal.enable),
     disable = useMutation(api.issuanceFiscal.disable);
@@ -220,6 +223,14 @@ export function IssuanceRelease({
         <Callout tone="info" title="Emissão real indisponível">
           Este site ainda não oferece a emissão de NFS-e com validade fiscal. No Sandbox, a emissão
           continua simulada.
+        </Callout>
+      )
+    );
+  if (archived)
+    return (
+      off ?? (
+        <Callout tone="info" title="Emissão real não ativada">
+          Uma empresa arquivada não ativa a emissão de NFS-e com validade fiscal.
         </Callout>
       )
     );

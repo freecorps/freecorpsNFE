@@ -349,3 +349,10 @@ describe("rascunho do perfil (#31)", () => {
     expect(saveButton().disabled).toBe(false);
   });
 });
+
+it("empresa arquivada só lê o perfil, também para quem gerencia (#1040)", () => {
+  state.profile = saved;
+  render(<NfseProfile org={org} company={{ ...company(true), archived: true }} contextKey="k" />);
+  expect(screen.getByText("O perfil de uma empresa arquivada não pode ser alterado.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /editar|criar|definir|salvar/i })).toBeNull();
+});

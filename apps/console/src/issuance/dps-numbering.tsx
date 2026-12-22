@@ -119,17 +119,23 @@ export function DpsNumbering({
               <p className="company-row__meta">
                 Começa em {row.start} · próximo número {row.next}
               </p>
-              <p className="ui-help">
-                {row.locked
-                  ? "Travado: a plataforma já reservou um número nesta série e ambiente."
-                  : "Pode mudar até a primeira emissão nesta série e ambiente."}
-              </p>
+              {row.locked || !company.archived ? (
+                <p className="ui-help">
+                  {row.locked
+                    ? "Travado: a plataforma já reservou um número nesta série e ambiente."
+                    : "Pode mudar até a primeira emissão nesta série e ambiente."}
+                </p>
+              ) : null}
             </li>
           ))}
         </ul>
       )}
       {!manage ? (
-        <p className="ui-help">Somente proprietários e administradores definem o número inicial.</p>
+        <p className="ui-help">
+          {company.archived
+            ? "O número inicial de uma empresa arquivada não pode ser alterado."
+            : "Somente proprietários e administradores definem o número inicial."}
+        </p>
       ) : rows.length > 0 && open.length === 0 ? (
         <p className="ui-help">
           Todas as séries já têm número reservado nos dois ambientes, então o número inicial não

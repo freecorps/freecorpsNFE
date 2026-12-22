@@ -3,6 +3,22 @@ import { Button } from "../ui/button";
 import { plural } from "./format";
 
 /**
+ * A paginated list the server filters after reading each page (`companies.list` leaves the archived
+ * companies out, #1040) may answer an empty page with more to read. That is not an empty list: it
+ * reads on, as still loading, until something arrives or the list ends.
+ */
+export function useFilledPage<
+  L extends { results: readonly unknown[]; status: string; loadMore: (n: number) => void },
+>(list: L): L {
+  const { status, loadMore } = list;
+  const empty = !list.results.length && status !== "Exhausted";
+  useEffect(() => {
+    if (empty && status === "CanLoadMore") loadMore(20);
+  }, [empty, status, loadMore]);
+  return empty ? { ...list, status: "LoadingFirstPage" } : list;
+}
+
+/**
  * "Carregar mais" de uma assinatura paginada (`usePaginatedQuery`). É um botão comum, então não
  * envia o formulário em que estiver; some quando não há mais páginas. O nome acessível diz a
  * lista, porque uma página tem mais de uma, e o leitor de tela ouve com quantos itens ela ficou. A

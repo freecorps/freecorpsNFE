@@ -50,6 +50,17 @@ it("troca de organização usa a empresa lembrada da nova organização", () => 
   expect(screen.getByLabelText("Empresa da consulta")).toBeTruthy();
 });
 
+it("a lembrada que foi arquivada não abre a consulta e é esquecida (#1040)", () => {
+  localStorage.setItem("fnfe:console-company:a", "empresa-a");
+  state.answers = {
+    "deployment:current": { environment: "sandbox" },
+    "consoleCompany:context": { ...company, archived: true },
+  };
+  render(<References org={org("a")} contextKey="k" />);
+  expect(screen.queryByLabelText(/Data de referência/)).toBeNull();
+  expect(localStorage.getItem("fnfe:console-company:a")).toBeNull();
+});
+
 it("a data de referência nasce no dia de Brasília, não no de UTC", () => {
   // 22:30 de 09/12 em Brasília já é 10/12 em UTC.
   vi.useFakeTimers({ toFake: ["Date"] });

@@ -296,3 +296,17 @@ describe("novos termos para quem já liberou (#428)", () => {
     vi.setSystemTime(new Date("2026-06-15T15:00:00Z"));
   });
 });
+
+describe("empresa arquivada (#1040)", () => {
+  it("não oferece ativar a captura fiscal nem aceitar termos novos", () => {
+    show({}, { archived: true });
+    expect(screen.getByText("Uma empresa arquivada não ativa a captura fiscal.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ativar captura fiscal" })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("a que ficou liberada continua com a retirada", () => {
+    show({ state: "released", updatedAt: 1 }, { archived: true });
+    expect(screen.getByRole("button", { name: /Retirar|Desativar/ })).toBeTruthy();
+  });
+});

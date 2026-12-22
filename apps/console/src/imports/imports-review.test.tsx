@@ -738,3 +738,11 @@ describe("importar o XML de exemplo (#510)", () => {
     },
   );
 });
+
+it("empresa arquivada não recebe importação nova e mantém as anteriores (#1040)", () => {
+  state.batch = undefined;
+  render(<ImportFlow scope={scope} writable archived organizationSlug="organization" />);
+  expect(screen.getByText(/Uma empresa arquivada não recebe importações novas/)).toBeTruthy();
+  expect(screen.queryByLabelText("Arraste os XMLs aqui ou escolha os arquivos")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Importar|Nova importação/ })).toBeNull();
+});

@@ -491,8 +491,15 @@ Listas, buscas e `sole` respondem só as empresas ativas; `archived: true` em
 ([OPERATIONS.md](../plataforma/OPERATIONS.md#empresa-arquivada)). Quem não é
 gestor lista pelas concessões, que não guardam o arquivamento: uma página pode
 vir vazia com mais por carregar, e a tela só pode dizer que não há empresa
-depois da última. A empresa arquivada ainda abre pela URL, com `archived` na
-resposta.
+depois da última. `useFilledPage` (`lib/load-more.tsx`) cuida disso: passe por
+ele toda assinatura de `companies.list` que tenha estado vazio. Pelo mesmo
+motivo, `sole` fica assinado até a lista terminar, enquanto nada foi escolhido.
+
+A empresa arquivada ainda abre pela URL, com `archived` na resposta e um aviso
+acima da tela, mas não é lembrada nem vira a padrão, e a lembrada que foi
+arquivada é esquecida. A tela só deixa de oferecer o que o servidor recusa com
+`COMPANY_ARCHIVED`; uma ação nova sobre a empresa decide também esse caso.
+Cancelar, inutilizar, exportar, revogar e desligar continuam oferecidos.
 
 As mensagens dizem o que falta: nenhuma empresa liberada, empresa da URL sem
 acesso ou papel sem permissão, com o papel necessário. Registros criados pela

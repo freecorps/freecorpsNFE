@@ -52,8 +52,8 @@ estão em `platform/convex/imports.test.ts`, em
 
 ### Empresa arquivada
 
-O backend já trata uma empresa com `companies.archivedAt`, mas nenhum comando
-nem tela grava esse campo ainda (#1040). A regra fica em
+O backend e o painel já tratam uma empresa com `companies.archivedAt`, mas
+nenhum comando nem tela grava esse campo ainda (#1040). A regra fica em
 `lib/companyArchive.ts` e separa duas perguntas:
 
 - **Admitir trabalho novo.** `reserve` recusa com `COMPANY_ARCHIVED` (409),
@@ -110,7 +110,9 @@ As listas e buscas de empresas do painel deixam a arquivada de fora, menos
 `projects.companies`, que a devolve com `archived` para dar para revogar o
 acesso; plano, encerramento, exportação e custódia leem todas. Um leitor novo de `companies`
 por organização escolhe o índice por essa pergunta: `by_organizationId` para
-todas, `by_organizationId_and_archivedAt` para as ativas.
+todas, `by_organizationId_and_archivedAt` para as ativas. O que as telas fazem
+com a arquivada está em
+[frontend.md](../desenvolvimento/frontend.md#contexto-de-empresa).
 
 Os helpers de acesso e a execução não consultam o arquivamento: leitura e
 trabalho aceito continuam (prova: `platform/convex/issuanceDocument.test.ts` ›

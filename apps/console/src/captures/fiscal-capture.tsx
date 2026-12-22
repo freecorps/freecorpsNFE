@@ -84,6 +84,7 @@ export function FiscalCapture({
   onEnabled,
   title,
   hasStream = false,
+  archived = false,
   onEditingChange,
 }: {
   organizationId: Id<"organizations">;
@@ -91,6 +92,8 @@ export function FiscalCapture({
   status: ReleaseStatus;
   /** A production capture to read below: turning it on again is then a collapsed block. */
   hasStream?: boolean;
+  /** Archived company (#1040): the capture is turned off here, never on. */
+  archived?: boolean;
   /** The release went through: the panel below takes the focus to "Iniciar captura fiscal". */
   onEnabled: () => void;
   /** The card's title, where the focus goes once "Desativar" left with the release. */
@@ -163,7 +166,7 @@ export function FiscalCapture({
         onDisable={() => setDisabling(true)}
         onEditingChange={onEditingChange}
       >
-        {status.termsUpdate ? (
+        {status.termsUpdate && !archived ? (
           <TermsUpdate
             organizationId={organizationId}
             companyId={companyId}
@@ -189,6 +192,15 @@ export function FiscalCapture({
     status.state === "withdrawn" ? (
       <ReleaseLine label="Captura fiscal desativada" note={KEPT} />
     ) : null;
+  if (archived)
+    return (
+      off ?? (
+        <ReleaseLine
+          label="Captura fiscal não ativada"
+          note="Uma empresa arquivada não ativa a captura fiscal."
+        />
+      )
+    );
   if (!status.canManage)
     return (
       <div className="ui-stack">

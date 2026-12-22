@@ -313,3 +313,27 @@ describe("falhas de ação", () => {
     expect(focusedFailure().textContent).toBe(notice.textContent);
   });
 });
+
+describe("empresa arquivada (#1040)", () => {
+  function archived(value: unknown, org = manager) {
+    state.queries["captures:get:sandbox"] = value;
+    state.queries["captureRelease:status"] = release("none", { available: false });
+    render(<Captures org={org} companyId={"company" as never} archived />);
+  }
+
+  it("a captura ativa só pausa: não sincroniza nem recupera por chave", () => {
+    archived(stream({ nextAllowedAt: 0 }));
+    expect(screen.getByRole("button", { name: "Pausar captura" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Sincronizar|Retomar/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Recuperar/ })).toBeNull();
+  });
+
+  it("a pausada não volta e a que não existe não começa", () => {
+    archived(stream({ state: "paused" }));
+    expect(screen.queryByRole("button", { name: /Retomar|Sincronizar|Pausar/ })).toBeNull();
+    cleanup();
+    archived(null);
+    expect(screen.getByText("Uma empresa arquivada não inicia captura.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Ativar|Iniciar/ })).toBeNull();
+  });
+});

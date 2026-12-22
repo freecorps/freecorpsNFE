@@ -65,7 +65,9 @@ tentativas de certificado rejeitadas com sua trilha, perfil NFS-e, sugestões
 cadastrais aplicadas e o gate da empresa; a seleção do onboarding que apontava
 para ela fica vazia. O CNPJ volta a ficar livre na organização. A trilha
 operacional da organização registra `company.deleted`. Uma empresa com
-histórico continua cadastrada; arquivamento ainda não existe.
+histórico continua cadastrada; o painel já mostra a
+[empresa arquivada](OPERATIONS.md#empresa-arquivada), mas ainda não há comando
+para arquivar (#1040).
 
 O tipo `CompanySuggestion` preparou B08 com nome/URL da fonte, data da consulta,
 data de atualização da fonte quando conhecida e campos sugeridos. A

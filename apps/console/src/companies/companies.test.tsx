@@ -11,6 +11,10 @@ const state = vi.hoisted(() => ({
   company: null as Record<string, unknown> | null,
   members: [] as Array<Record<string, unknown>>,
   list: [] as Array<Record<string, unknown>>,
+  /** `companies.list` with `archived: true`. */
+  archivedList: [] as Array<Record<string, unknown>>,
+  listStatus: "Exhausted",
+  loadMore: vi.fn(),
   onboarding: null as Record<string, unknown> | null,
   release: undefined as Record<string, unknown> | undefined,
   asked: [] as string[],
@@ -24,14 +28,18 @@ vi.mock("@tanstack/react-router", () => ({
     search,
     hash,
     className,
+    "aria-current": current,
   }: {
     children: React.ReactNode;
     search?: Record<string, string>;
     hash?: string;
     className?: string;
+    "aria-current"?: "page";
   }) => (
     <a
       className={className}
+      aria-current={current}
+      data-ver={search?.ver ?? ""}
       href={`#${hash ?? ""}${search?.aba ? `?aba=${search.aba}` : ""}`}
       data-aba={search?.aba ?? ""}
       data-company={search?.company ?? ""}
@@ -51,15 +59,17 @@ vi.mock("convex/react", () => ({
     if (name === "nfseProfiles:get") return null;
     return undefined;
   },
-  usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0]) => ({
+  usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0], args: { archived?: boolean }) => ({
     results:
       getFunctionName(fn) === "companies:members"
         ? state.members
         : getFunctionName(fn) === "companies:list"
-          ? state.list
+          ? args.archived
+            ? state.archivedList
+            : state.list
           : [],
-    status: "Exhausted",
-    loadMore: vi.fn(),
+    status: getFunctionName(fn) === "companies:list" ? state.listStatus : "Exhausted",
+    loadMore: state.loadMore,
   }),
   useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
     state.mutate(getFunctionName(fn), args),
@@ -118,6 +128,8 @@ beforeEach(() => {
   state.company = declared();
   state.members = [];
   state.list = [];
+  state.archivedList = [];
+  state.listStatus = "Exhausted";
   state.release = undefined;
   state.asked = [];
 });
@@ -266,5 +278,90 @@ describe("acesso à empresa", () => {
       expectedGrantVersion: 2,
     });
     expect(screen.getByRole("status").textContent).toBe("Acesso revogado.");
+  });
+});
+
+describe("empresas arquivadas (#1040)", () => {
+  const list = () => render(<Companies org={org()} contextKey="k" />);
+  const kept = () => ({
+    ...declared(),
+    id: "c2",
+    name: "Padaria Encerrada",
+    archived: true,
+    archivedAt: Date.UTC(2026, 10, 20, 15),
+  });
+
+  it("sem arquivada, a lista não ganha abas", () => {
+    state.list = [declared()];
+    list();
+    expect(screen.queryByRole("link", { name: "Arquivadas" })).toBeNull();
+  });
+
+  it("com arquivada, a aba leva às arquivadas e cada lista mostra só as suas", () => {
+    state.list = [declared()];
+    state.archivedList = [kept()];
+    list();
+    expect(screen.getByText("Oficina Sintética")).toBeTruthy();
+    expect(screen.queryByText("Padaria Encerrada")).toBeNull();
+    expect(screen.getByRole("link", { name: "Ativas" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Arquivadas" }).getAttribute("data-ver")).toBe(
+      "arquivadas",
+    );
+    cleanup();
+    state.search = { ver: "arquivadas" };
+    list();
+    expect(screen.queryByText("Oficina Sintética")).toBeNull();
+    const row = screen.getByText("Padaria Encerrada").closest("tr")!;
+    expect(within(row).getByText("Arquivada")).toBeTruthy();
+  });
+
+  it("a rota direta das arquivadas, sem nenhuma, diz isso e mantém a volta", () => {
+    state.search = { ver: "arquivadas" };
+    state.list = [declared()];
+    list();
+    expect(screen.getByText("Nenhuma empresa arquivada")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ativas" })).toBeTruthy();
+  });
+
+  it("página vazia com mais por carregar segue carregando, sem dizer que não há empresa", () => {
+    state.listStatus = "CanLoadMore";
+    list();
+    expect(state.loadMore).toHaveBeenCalled();
+    expect(screen.getByText("Carregando empresas…")).toBeTruthy();
+    expect(screen.queryByText(/Nenhuma empresa/)).toBeNull();
+  });
+
+  it("a página da arquivada diz a data e o que continua, sem edição nem pendência", () => {
+    state.company = kept();
+    renderCompany();
+    const notice = screen.getByText("Empresa arquivada").closest(".ui-callout")!;
+    expect(notice.textContent).toContain("Arquivada em 20/11/2026");
+    expect(notice.textContent).toMatch(/cancelar notas e inutilizar números/);
+    expect(screen.queryByRole("button", { name: "Editar cadastro" })).toBeNull();
+    expect(
+      screen.getByText("O cadastro de uma empresa arquivada não pode ser alterado."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Consultar CNPJ|Enviar certificado|Configurar perfil/)).toBeNull();
+    // No command archives or reactivates yet, so nothing is offered.
+    expect(screen.queryByRole("button", { name: /arquivar|reativar/i })).toBeNull();
+  });
+
+  it("o acesso de membros continua sendo revogado na arquivada", () => {
+    state.company = kept();
+    state.search = { aba: "acesso" };
+    state.members = [
+      {
+        membershipId: "m2",
+        membershipVersion: 1,
+        grantVersion: 2,
+        name: "Operadora Sintética",
+        email: "op@development.invalid",
+        role: "operator",
+        inherited: false,
+        granted: true,
+      },
+    ];
+    render(<Companies org={org()} contextKey="k" companyId="c2" />);
+    expect(screen.getByRole("button", { name: /^Revogar acesso de/ })).toBeTruthy();
   });
 });

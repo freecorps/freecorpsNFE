@@ -102,12 +102,18 @@ export function Registry({
               { term: "Próxima atualização externa permitida", value: date(result.refreshAfter) },
             ]}
           />
-          <p className="ui-help">
-            Consultar o cache não chama o provedor. Atualizações externas são gratuitas, limitadas e
-            reutilizam o cache por 24 horas. Cadastros ausentes podem ainda não constar na base
-            publicada.
-          </p>
-          {org.capabilities.operateDocuments ? (
+          {company.archived ? null : (
+            <p className="ui-help">
+              Consultar o cache não chama o provedor. Atualizações externas são gratuitas, limitadas
+              e reutilizam o cache por 24 horas. Cadastros ausentes podem ainda não constar na base
+              publicada.
+            </p>
+          )}
+          {company.archived ? (
+            <p className="ui-help">
+              A empresa está arquivada: o resultado salvo continua disponível, sem novas consultas.
+            </p>
+          ) : org.capabilities.operateDocuments ? (
             <Refresh org={org} company={company} refreshAfter={result.refreshAfter} />
           ) : (
             <p className="ui-help">
@@ -159,6 +165,7 @@ export function Registry({
         </Card>
       ) : null}
       {company.capabilities.manage &&
+      !company.archived &&
       result.data &&
       result.status === "found" &&
       result.freshness === "fresh" ? (

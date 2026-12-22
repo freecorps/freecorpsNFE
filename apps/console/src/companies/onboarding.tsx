@@ -22,6 +22,7 @@ import {
 import { Loading, More, errorText } from "./company-feedback";
 import { CREATE_ANCHOR } from "./company-form";
 import { onboardingArgs } from "../lib/page-queries";
+import { useFilledPage } from "../lib/load-more";
 
 // First steps of the organization: how to start, the company followed and the first import.
 
@@ -74,10 +75,12 @@ function OnboardingSteps({ org, contextKey, state }: ScopeProps & { state: Onboa
     navigate = useNavigate();
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const { results, status, loadMore } = usePaginatedQuery(
-    api.companies.list,
-    { organizationId: org.id, contextKey },
-    { initialNumItems: 20 },
+  const { results, status, loadMore } = useFilledPage(
+    usePaginatedQuery(
+      api.companies.list,
+      { organizationId: org.id, contextKey },
+      { initialNumItems: 20 },
+    ),
   );
   const text = onboardingStatus(state);
   const createLink = {

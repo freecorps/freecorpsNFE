@@ -214,7 +214,7 @@ export function NfeIssuanceWork({
   change,
 }: {
   org: Organization;
-  company: Pick<ConsoleCompany, "name" | "kind" | "canManage">;
+  company: Pick<ConsoleCompany, "name" | "kind" | "canManage" | "archived">;
   scope: NfeScope;
   search: NfeIssuanceSearch;
   change: (search: NfeIssuanceSearch, options?: { resetScroll?: boolean }) => void;
@@ -243,13 +243,24 @@ export function NfeIssuanceWork({
   }, [search.issuance]);
   const demonstration = company.kind === "demonstration";
   // Owner or admin; the server checks it again on every change.
-  const manage = company.canManage;
+  const manage = company.canManage,
+    archived = company.archived;
   const profile = useQuery(api.nfeIssuanceConsole.profile, scope);
   const resetKey = JSON.stringify(search);
   const setup = (
     <>
-      <NfeProfileCard scope={scope} manage={manage} demonstration={demonstration} />
-      <NfeNumbering scope={scope} manage={manage} demonstration={demonstration} />
+      <NfeProfileCard
+        scope={scope}
+        manage={manage}
+        demonstration={demonstration}
+        archived={archived}
+      />
+      <NfeNumbering
+        scope={scope}
+        manage={manage}
+        demonstration={demonstration}
+        archived={archived}
+      />
     </>
   );
   // Without a profile the API refuses every issuance: the setup comes first then.
