@@ -12,6 +12,7 @@ import { buildSha } from "./buildInfo";
 import { requirePlatformEnvironment } from "./environment";
 import { certificateHead } from "./lib/certificateAccess";
 import { findCompany } from "./lib/companyAccess";
+import { refuseArchived } from "./lib/companyArchive";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { ownCertificate } from "./lib/fiscalCaptureRelease";
 import { FREECORPS_OPERATOR, gateRequest } from "./lib/issuanceGate";
@@ -274,6 +275,7 @@ export const enable = mutation({
     const { membership, company } = await memberCompany(ctx, args);
     if (!manager(membership)) return deny("SCOPE_DENIED");
     await requireRecentLogin(ctx);
+    refuseArchived(company);
     await limitOrganizationAction(ctx, "issuance-release", args.organizationId);
     if (baseEnvironment() !== "sandbox" || !fiscalIssuanceEnabled())
       return deny("ISSUANCE_RELEASE_UNAVAILABLE");

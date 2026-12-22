@@ -305,6 +305,28 @@ describe("liberação pelo console", () => {
   });
 });
 
+describe("liberação de empresa arquivada (#1040)", () => {
+  it("ninguém a libera, o papel é conferido antes, e retirar e cortar continuam possíveis", async () => {
+    const operatorRole = await released({ role: "operator" });
+    await archiveCompany(operatorRole.t, operatorRole.ids.companyId);
+    expect(await code(operatorRole.enable())).toBe("SCOPE_DENIED");
+    const f = await released();
+    await archiveCompany(f.t, f.ids.companyId);
+    expect(await code(f.enable())).toBe("COMPANY_ARCHIVED");
+    expect((await f.history()).events).toEqual([]);
+    const reactivate = () =>
+      f.t.run((ctx) => ctx.db.patch("companies", f.ids.companyId, { archivedAt: undefined }));
+    await reactivate();
+    expect(await code(f.enable())).toBe("OK");
+    await archiveCompany(f.t, f.ids.companyId);
+    expect(await code(f.disable())).toBe("OK");
+    expect((await f.status()).state).toBe("withdrawn");
+    expect(await code(f.enable())).toBe("COMPANY_ARCHIVED");
+    expect(await f.freecorps("emergency_withdraw")).toMatchObject({ blocked: true });
+    expect(await f.freecorps("unblock")).toMatchObject({ production: false, blocked: false });
+  });
+});
+
 describe("emissão, retirada e emergência", () => {
   it("liberada, emite em produção; retirada, só cancela", async () => {
     const f = await released();

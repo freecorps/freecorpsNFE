@@ -4,6 +4,7 @@ import type { Doc } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { captureKeyTask } from "./lib/captureValues";
 import { certificateAudit } from "./lib/certificateAccess";
+import { companyArchived } from "./lib/companyArchive";
 import { originalSource } from "./lib/documentValues";
 import {
   MANIFEST_ACTION,
@@ -405,6 +406,9 @@ export const openXmlSearch = internalMutation({
       ctx.db.get("operations", args.operationId),
     ]);
     if (!row || !parent || row.xmlOperationId) return null;
+    // The search is a new query, and it does not go through `reserve` (#1040). The awareness stays
+    // registered, and a person asks for the XML once the company is active again.
+    if (companyArchived((await ctx.db.get("companies", row.companyId))!)) return null;
     const note = await noteForAwareness(ctx, row);
     // A key query belongs to the stream's own project (`captureKeyProcessing`): an integration's
     // stream brings the XML at its next query, and the console says so.

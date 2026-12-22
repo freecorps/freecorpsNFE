@@ -5,7 +5,7 @@ import { consoleProjectFor } from "../../tests/helpers/console";
 import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
 import type { Id } from "./_generated/dataModel";
 import { human, fixture, claim, persist, moveStream } from "../../tests/helpers/captures";
-import { stubBuildSha } from "../../tests/helpers/platform";
+import { archiveCompany, stubBuildSha } from "../../tests/helpers/platform";
 import { laneSums } from "../../tests/helpers/capacityLanes";
 
 /**
@@ -238,6 +238,47 @@ it("transfers only with both managers, once, preserving checkpoint/window and is
   expect(
     (await f.t.run((ctx) => ctx.db.get("certificates", operation!.certificate!.id)))?.companyId,
   ).toBe(other.scope.companyId);
+});
+
+it("empresa arquivada autoriza a saída da captura, mas não recebe a de outra organização (#1040)", async () => {
+  const f = await fixture(),
+    other = await fixture(f.t);
+  const { version } = await f.command("activate");
+  await moveStream(f, await consoleProjectFor(f.t, f.scope.organizationId));
+  const owner = await human(f.t, f.scope.organizationId, "owner");
+  const recipient = await human(f.t, other.scope.organizationId, "owner");
+  const operator = await human(f.t, other.scope.organizationId, "operator");
+  const environment = "sandbox" as const;
+  await archiveCompany(f.t, f.scope.companyId);
+  const { token } = await owner.client.mutation(api.captures.release, {
+    organizationId: f.scope.organizationId,
+    companyId: f.scope.companyId,
+    environment,
+    expectedVersion: version,
+  });
+  const rows = () =>
+    f.t.run(async (ctx) => ({
+      streams: await ctx.db.query("captureStreams").collect(),
+      audit: await ctx.db.query("captureAudit").collect(),
+    }));
+  const before = await rows();
+  const receive = (client: typeof owner.client, transferToken = token) =>
+    client.mutation(api.captures.activate, {
+      organizationId: other.scope.organizationId,
+      companyId: other.scope.companyId,
+      environment,
+      transferToken,
+    });
+  await archiveCompany(f.t, other.scope.companyId);
+  await expect(receive(operator.client)).rejects.toThrow("NOT_FOUND");
+  await expect(receive(recipient.client, "wrong")).rejects.toThrow("STREAM_CONFLICT");
+  await expect(receive(recipient.client)).rejects.toThrow("COMPANY_ARCHIVED");
+  expect(await rows()).toEqual(before);
+  // The refusal does not spend the code: active again, the company receives the capture.
+  await f.t.run((ctx) =>
+    ctx.db.patch("companies", other.scope.companyId, { archivedAt: undefined }),
+  );
+  expect(await receive(recipient.client)).toMatchObject({ state: "paused" });
 });
 
 it("blocks transfer during uncertain IO and rejects an expired authorization", async () => {

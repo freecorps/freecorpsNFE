@@ -25,7 +25,12 @@ import {
   type StripeCharge,
   type StripeConnectionConfig,
 } from "./lib/stripeValues";
-import { platformTest, type PlatformTest, person } from "../../tests/helpers/platform";
+import {
+  archiveCompany,
+  platformTest,
+  type PlatformTest,
+  person,
+} from "../../tests/helpers/platform";
 import { chunked } from "../../tests/helpers/http";
 import { PRODREST, xmlOf } from "../../tests/helpers/issuance";
 // Same source module the platform resolves under test, so the XSD catalog is registered once.
@@ -2632,6 +2637,153 @@ describe("conexão Stripe", () => {
     ]);
     expect(rows[1]!.code).not.toBe("CANCEL_QUEUED");
     expect(await f.t.run((ctx) => ctx.db.query("issuanceCancellations").collect())).toHaveLength(0);
+  });
+
+  describe("empresa arquivada (#1040)", () => {
+    const reactivate = (f: Fixture) =>
+      f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { archivedAt: undefined }));
+    const taker = {
+      kind: "foreign" as const,
+      nifAbsence: 2 as const,
+      name: "Sem Endereço Inc.",
+      address: {
+        country: "CA",
+        city: "Toronto",
+        postalCode: "M5V 2T6",
+        state: "ON",
+        street: "King St W",
+        number: "100",
+        district: "N/A",
+      },
+    };
+    const incomplete = () =>
+      checkout({ customer_details: { name: "Sem Endereço", address: { country: "CA" } } });
+
+    it("cada pagamento recebido: repetido, fora das regras, elegível, incompleto e reembolsado", async () => {
+      const f = await fixture();
+      const id = await connect(f, { refundPolicy: "cancel" });
+      await deliver(f, id, invoicePaid());
+      const [issued] = await issuances(f);
+      await drive(f.t, issued!.operationId);
+      expect(await issuances(f)).toMatchObject([{ state: "authorized" }]);
+      await archiveCompany(f.t, f.scope.companyId);
+
+      const row = async (stripeEventId: string) =>
+        (await events(f)).find((e) => e.stripeEventId === stripeEventId)!;
+      // Repeated: the same row, nothing new.
+      const [first] = await events(f);
+      expect((await deliver(f, id, invoicePaid())).status).toBe(200);
+      expect(await events(f)).toEqual([first]);
+      // Outside the connection's rules: today's code, not the archiving.
+      await deliver(
+        f,
+        id,
+        invoicePaid({ id: "in_old", payment_intent: "pi_old", amount_paid: 0 }, "evt_nothing_paid"),
+      );
+      const outside = await row("evt_nothing_paid");
+      expect(outside.state).toBe("ignored");
+      expect(outside.code).not.toBe("COMPANY_ARCHIVED");
+      // Eligible: recorded and refused, with no number spent.
+      const eligible = invoicePaid({ id: "in_9", payment_intent: "pi_9" }, "evt_eligible");
+      expect((await deliver(f, id, eligible)).status).toBe(200);
+      const refused = await row("evt_eligible");
+      expect(refused).toMatchObject({ state: "failed", code: "COMPANY_ARCHIVED" });
+      expect(refused.issuanceId).toBeUndefined();
+      // Incomplete: says what is missing.
+      await deliver(f, id, incomplete());
+      expect(await row("evt_checkout_1")).toMatchObject({ state: "pending_data" });
+      // Refunded before the invoice: never issues.
+      const refundOf = (paymentIntent: string, eventId: string) => {
+        const event = refund(true, eventId);
+        return {
+          ...event,
+          data: {
+            object: { ...event.data.object, id: `ch_${eventId}`, payment_intent: paymentIntent },
+          },
+        };
+      };
+      await deliver(f, id, refundOf("pi_9", "evt_refund_9"));
+      expect(await row("evt_eligible")).toMatchObject({
+        state: "ignored",
+        code: "CHARGE_REVERSED",
+      });
+      expect(await issuances(f)).toHaveLength(1);
+      // Refunded with the invoice authorized: the cancellation goes out as before.
+      await deliver(f, id, refund());
+      expect(await row("evt_refund_1")).toMatchObject({ code: "CANCEL_REQUESTED" });
+      const cancellation = await f.t.run(async (ctx) =>
+        (await ctx.db.query("operations").collect()).filter(
+          (op) => op.task.name === "documents.cancel",
+        ),
+      );
+      expect(cancellation).toHaveLength(1);
+      await drive(f.t, cancellation[0]!._id);
+      expect(await issuances(f)).toMatchObject([{ state: "cancelled" }]);
+      // Active again, nothing goes out by itself, and the refunded one still never issues.
+      await reactivate(f);
+      await f.t.finishAllScheduledFunctions(vi.runAllTimers);
+      expect(await issuances(f)).toHaveLength(1);
+      expect(await code(f.owner.mutation(api.stripe.retryEvent, { eventId: refused._id }))).toBe(
+        "STRIPE_CHARGE_REVERSED",
+      );
+    });
+
+    it("completar e tentar de novo recusam antes de gravar, e valem depois de reativar", async () => {
+      const f = await fixture();
+      const id = await connect(f);
+      await deliver(
+        f,
+        id,
+        invoicePaid({ lines: { data: [{ description: "Teste [simular:rejeicao]" }] } }),
+      );
+      await drive(f.t, (await issuances(f))[0]!.operationId);
+      expect(await issuances(f)).toMatchObject([{ state: "rejected" }]);
+      await deliver(f, id, incomplete());
+      const [rejected, held] = await events(f);
+      const organizationId = f.scope.organizationId;
+      // The rejection above took days of the clock: the first owner's session is over.
+      const owner = await person(f.t, organizationId, "owner");
+      const admin = await person(f.t, organizationId, "admin");
+      const operator = await person(f.t, organizationId, "operator", {
+        companyId: f.scope.companyId,
+      });
+      const foreign = await f.t.mutation(internal.testing.operationProof.prepare, {
+        keyHash: "other-organization",
+        suffix: "other-organization",
+      });
+      const denied = [
+        await person(f.t, organizationId, "operator"),
+        await person(f.t, organizationId, "viewer", { companyId: f.scope.companyId }),
+        await person(f.t, foreign.organizationId, "owner"),
+      ];
+      type Person = typeof f.owner;
+      const retry = (client: Person) =>
+        code(client.mutation(api.stripe.retryEvent, { eventId: rejected!._id }));
+      const complete = (client: Person) =>
+        code(client.mutation(api.stripe.completeEvent, { eventId: held!._id, taker }));
+      const answers = async () => {
+        const codes = [];
+        for (const client of denied) codes.push(await retry(client), await complete(client));
+        return codes;
+      };
+      const active = await answers();
+      expect(active).not.toContain("OK");
+      await archiveCompany(f.t, f.scope.companyId);
+      expect(await answers()).toEqual(active);
+      const before = await events(f);
+      for (const client of [owner, admin, operator]) {
+        expect(await retry(client)).toBe("COMPANY_ARCHIVED");
+        expect(await complete(client)).toBe("COMPANY_ARCHIVED");
+      }
+      // The rejected attempt keeps its number and its invoice.
+      expect(await events(f)).toEqual(before);
+      expect(before[0]!.issuanceId).toBeDefined();
+      expect(before[0]!.attempt).toBeUndefined();
+      await reactivate(f);
+      expect(await retry(operator)).toBe("OK");
+      expect(await complete(operator)).toBe("OK");
+      expect((await events(f)).map((e) => e.state)).toEqual(["queued", "queued"]);
+    });
   });
 
   it("para de emitir quando a concessão é revogada, e conceder de novo não reativa", async () => {

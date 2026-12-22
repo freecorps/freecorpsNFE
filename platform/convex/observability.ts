@@ -3,6 +3,7 @@ import { v, type Infer } from "convex/values";
 import { query, mutation, internalMutation, type QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { companyArchived, refuseArchived } from "./lib/companyArchive";
 import {
   deny,
   findMembership,
@@ -398,6 +399,7 @@ export const configure = mutation({
       !(await environmentServed(ctx, company, a.environment, "observability"))
     )
       deny("NOT_FOUND");
+    if (a.enabled) refuseArchived(company);
     if (
       Object.values(a.thresholds).some((n) => !Number.isSafeInteger(n) || n < 1) ||
       a.thresholds.lease > 100 ||
@@ -554,8 +556,10 @@ export const evaluateMonitor = internalMutation({
     const project = await ctx.db.get("projects", monitor.projectId);
     const grant = await projectGrant(ctx, monitor.projectId, monitor.companyId);
     const company = await ctx.db.get("companies", monitor.companyId);
+    const archived = !!company && companyArchived(company);
     if (
       !company ||
+      archived ||
       !(await environmentServed(ctx, company, monitor.environment, "observability")) ||
       !owner ||
       owner.state !== "active" ||
@@ -567,11 +571,13 @@ export const evaluateMonitor = internalMutation({
     ) {
       // The panel says why the monitor stopped (#422): a production monitor of a company whose
       // fiscal capture was withdrawn stops with the release, any other loss of access is revoked.
-      const code =
-        company &&
-        monitor.environment === "production" &&
-        baseEnvironment() === "sandbox" &&
-        (await captureReleaseState(ctx, company)) !== "released"
+      // Archiving comes first: it withdraws the release too, and that would hide the cause (#1040).
+      const code = archived
+        ? "COMPANY_ARCHIVED"
+        : company &&
+            monitor.environment === "production" &&
+            baseEnvironment() === "sandbox" &&
+            (await captureReleaseState(ctx, company)) !== "released"
           ? "CAPTURE_RELEASE_WITHDRAWN"
           : "ACCESS_REVOKED";
       await stopMonitorChain(ctx, monitor);

@@ -14,7 +14,7 @@ import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
 import type { Id } from "./_generated/dataModel";
 import { modules } from "../../tests/helpers/convex-modules";
-import { person, platformTest } from "../../tests/helpers/platform";
+import { archiveCompany, person, platformTest } from "../../tests/helpers/platform";
 const post = vi.hoisted(() => vi.fn());
 vi.mock("./lib/webhookNetwork", () => ({
   postWebhook: post,
@@ -1813,6 +1813,47 @@ it("criação com Idempotency-Key devolve o mesmo destino e segredo, recusa outr
       await f.rest("/v1/webhook-endpoints", "POST", { companyId: f.scope.companyId, ...body }, key),
     ),
   ).toBe("409 ENDPOINT_CHANGED");
+});
+it("REST: a empresa arquivada responde à criação repetida, recusa destino novo e religar, e deixa editar e desligar (#1040)", async () => {
+  const f = await fixture(),
+    other = await fixture(f.t),
+    key = "archived-key-01";
+  const first = await created(f.rest, f.scope.companyId, key);
+  const [off] = await copies(f, first.endpoint.id, 1, false);
+  const [stale] = await copies(f, first.endpoint.id, 1, true);
+  await f.t.run((ctx) => ctx.db.patch("webhookEndpoints", stale!, { grantEpoch: 7 }));
+  const edit = (id: Id<"webhookEndpoints">, expectedVersion: number, active: boolean, by = f) =>
+    by.rest(`/v1/webhook-endpoints/${id}`, "PATCH", { ...body, active, expectedVersion });
+  const create = (idempotencyKey: string, by = f, name = body.name) =>
+    by.rest(
+      "/v1/webhook-endpoints",
+      "POST",
+      { companyId: f.scope.companyId, ...body, name },
+      idempotencyKey,
+    );
+  await archiveCompany(f.t, f.scope.companyId);
+  const rows = () => f.t.run((ctx) => ctx.db.query("webhookEndpoints").collect());
+  const before = await rows();
+  // Another organization's key learns nothing; without the scope, the scope is what is missing.
+  expect(await errorCode(await create("foreign-key-01", other))).toBe("404 NOT_FOUND");
+  expect(await errorCode(await edit(off!, 1, true, other))).toBe("404 NOT_FOUND");
+  const { scopes } = (await f.t.run((ctx) => ctx.db.get("apiKeys", f.scope.keyId)))!;
+  await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes: ["documents:read"] }));
+  expect(await errorCode(await create("archived-key-02"))).toBe("403 SCOPE_DENIED");
+  expect(await errorCode(await edit(off!, 1, true))).toBe("403 SCOPE_DENIED");
+  await f.t.run((ctx) => ctx.db.patch("apiKeys", f.scope.keyId, { scopes }));
+
+  expect(await created(f.rest, f.scope.companyId, key)).toEqual(first);
+  expect(await errorCode(await create(key, f, "Outro destino"))).toBe("409 IDEMPOTENCY_CONFLICT");
+  expect(await errorCode(await create("archived-key-02"))).toBe("409 COMPANY_ARCHIVED");
+  expect(await errorCode(await edit(off!, 1, true))).toBe("409 COMPANY_ARCHIVED");
+  // Saved under an old grant: `active` in storage, but saving is what would make it deliver.
+  expect(await errorCode(await edit(stale!, 1, true))).toBe("409 COMPANY_ARCHIVED");
+  expect(await rows()).toEqual(before);
+  expect((await edit(first.endpoint.id, 1, true)).status).toBe(200);
+  expect((await edit(first.endpoint.id, 2, false)).status).toBe(200);
+  expect(await errorCode(await edit(first.endpoint.id, 3, true))).toBe("409 COMPANY_ARCHIVED");
+  expect((await edit(stale!, 1, false)).status).toBe(200);
 });
 it("a métrica de webhook do monitor vê o destino ativo mesmo atrás de muitos desativados", async () => {
   const f = await fixture(),

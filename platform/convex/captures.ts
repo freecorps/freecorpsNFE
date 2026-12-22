@@ -10,6 +10,7 @@ import {
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { requirePlatformEnvironment } from "./environment";
+import { refuseArchived } from "./lib/companyArchive";
 import { companyScopeFields } from "./lib/operationValues";
 import {
   captureKeyTask,
@@ -119,6 +120,8 @@ export async function startCapture(
       (await hashApiKey(transferToken)) !== existing.transferHash
     )
       return deny("STREAM_CONFLICT");
+    // The one activation that does not go through `reserve`, which refuses the others (#1040).
+    refuseArchived(company);
     // Opened before the stream changes hands, for the same reason as a new stream (#309). The
     // received stream carries no stock: its batches' files and records stay counted in the
     // origin organization (`capacityFiles`, `capacityRecords`), so the check is exact here.
@@ -743,6 +746,8 @@ export const acceptGap = mutation({
         return captureView(ctx, stream);
       return deny("OPERATION_CONFLICT");
     }
+    // Accepting starts a new query, and an integration's one does not go through `reserve` (#1040).
+    refuseArchived((await ctx.db.get("companies", args.companyId))!);
     const lost = await lostRange(ctx, stream);
     if (!lost) return deny("GAP_NOT_ACCEPTABLE");
     if (lost.from !== from || lost.to !== to) return deny("GAP_CONFIRMATION_MISMATCH");

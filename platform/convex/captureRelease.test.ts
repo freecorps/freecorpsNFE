@@ -15,6 +15,7 @@ import {
 } from "./lib/fiscalCaptureRelease";
 import { fiscalCaptureOf } from "./lib/captureCore";
 import {
+  archiveCompany,
   person,
   platformTest,
   syntheticApiKey,
@@ -343,6 +344,33 @@ describe("captura fiscal pelo console", () => {
       }),
     );
     await expect(s.enable()).rejects.toThrow();
+  });
+});
+
+describe("empresa arquivada (#1040)", () => {
+  it("ninguém a libera, o papel é conferido antes, e o corte da Freecorps continua possível", async () => {
+    const s = await scope();
+    await archiveCompany(s.t, s.companyId);
+    await expect(s.enable()).rejects.toThrow("COMPANY_ARCHIVED");
+    const operator = await scope({ role: "operator" });
+    await archiveCompany(operator.t, operator.companyId);
+    await expect(operator.enable()).rejects.toThrow("SCOPE_DENIED");
+    expect(await s.t.run((ctx) => ctx.db.query("captureReleaseEvents").collect())).toEqual([]);
+    expect(await s.freecorps("emergency_withdraw")).toMatchObject({
+      released: false,
+      blocked: true,
+    });
+    expect(await s.freecorps("unblock")).toMatchObject({ released: false, blocked: false });
+    await s.t.run((ctx) => ctx.db.patch("companies", s.companyId, { archivedAt: undefined }));
+    expect(await s.enable()).toMatchObject({ revokedKeys: 0 });
+  });
+  it("com a liberação ainda valendo, a pessoa retira", async () => {
+    const s = await scope();
+    await s.enable();
+    await archiveCompany(s.t, s.companyId);
+    expect(await s.disable()).toEqual({ version: 2 });
+    expect(await s.served("connections:write")).toBe(false);
+    await expect(s.enable()).rejects.toThrow("COMPANY_ARCHIVED");
   });
 });
 

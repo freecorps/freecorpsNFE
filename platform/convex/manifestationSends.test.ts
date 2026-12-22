@@ -34,7 +34,7 @@ import {
 } from "../../tests/helpers/manifestation";
 import { distributionXml } from "../../tests/helpers/distribution";
 import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
-import { person, stubBuildSha } from "../../tests/helpers/platform";
+import { archiveCompany, person, stubBuildSha } from "../../tests/helpers/platform";
 import { development, stub } from "../../tests/helpers/siteCapture";
 
 /**
@@ -619,6 +619,36 @@ describe("XML completo depois da ciência", () => {
     expect((await admin.mutation(api.manifestations.fetchXml, f.note)).operationId).toBe(
       asked.operationId,
     );
+  });
+
+  it("arquivada enquanto a ciência é enviada: ela fica registrada e nenhuma consulta nova sai (#1040)", async () => {
+    const f = await awarenessFixture();
+    authority(meanwhile(() => archiveCompany(f.t, f.scope.companyId), processed("135")));
+    await runToEnd(f, await ask(f));
+    expect(await outcome(f)).toMatchObject({ state: "registered", protocol: PROTOCOL });
+    expect(await search(f)).toBeNull();
+    const recoveries = () =>
+      f.t.run(async (ctx) =>
+        (await ctx.db.query("operations").collect()).filter(
+          (op) => op.task.name === "connections.recover",
+        ),
+      );
+    const owner = await manager(f);
+    expect(await code(owner.mutation(api.manifestations.fetchXml, f.note))).toBe(
+      "COMPANY_ARCHIVED",
+    );
+    expect(await recoveries()).toEqual([]);
+    await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { archivedAt: undefined }));
+    expect(await code(owner.mutation(api.manifestations.fetchXml, f.note))).toBe("OK");
+    expect(await recoveries()).toHaveLength(1);
+  });
+
+  it("dar ciência na empresa arquivada recusa sem gravar pedido (#1040)", async () => {
+    const f = await awarenessFixture();
+    await archiveCompany(f.t, f.scope.companyId);
+    const owner = await manager(f);
+    expect(await code(owner.mutation(api.manifestations.request, f.note))).toBe("COMPANY_ARCHIVED");
+    expect(await rowOf(f)).toBeFalsy();
   });
 
   it("na captura de uma integração a ciência é enviada e o XML fica com a próxima consulta dela", async () => {
