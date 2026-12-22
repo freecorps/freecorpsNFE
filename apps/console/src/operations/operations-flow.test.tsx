@@ -11,6 +11,11 @@ const state = vi.hoisted(() => ({
   calls: [] as { name: string; args: unknown }[],
   paginated: [] as { name: string; args: unknown }[],
   mutate: vi.fn(),
+  /** The page of a paginated query, by name; `more` counts the pages the person asked for. */
+  pages: {} as Record<
+    string,
+    (args: never, more: number) => { results: unknown[]; status: string }
+  >,
 }));
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => state.navigate,
@@ -33,22 +38,28 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
 }));
-vi.mock("convex/react", () => ({
-  useMutation: () => state.mutate,
-  useQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
-    const name = getFunctionName(fn);
-    state.calls.push({ name, args });
-    return args === "skip" ? undefined : state.queries[name];
-  },
-  usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
-    state.paginated.push({ name: getFunctionName(fn), args });
-    return {
-      results: getFunctionName(fn) === "observability:audit" ? auditRows : [],
-      status: "Exhausted",
-      loadMore: vi.fn(),
-    };
-  },
-}));
+vi.mock("convex/react", async () => {
+  const { useState } = await import("react");
+  return {
+    useMutation: () => state.mutate,
+    useQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
+      const name = getFunctionName(fn);
+      state.calls.push({ name, args });
+      return args === "skip" ? undefined : state.queries[name];
+    },
+    usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
+      const name = getFunctionName(fn);
+      const [more, setMore] = useState(0);
+      state.paginated.push({ name, args });
+      return {
+        results: name === "observability:audit" ? auditRows : [],
+        status: "Exhausted",
+        ...(args === "skip" ? {} : state.pages[name]?.(args as never, more)),
+        loadMore: () => setMore(more + 1),
+      };
+    },
+  };
+});
 const org = { id: "org", slug: "equipe", name: "Equipe" } as unknown as Parameters<
   typeof Operations
 >[0]["org"];
@@ -108,6 +119,7 @@ beforeEach(() => {
   state.search = {};
   state.calls = [];
   state.paginated = [];
+  state.pages = {};
   state.queries = {
     "observability:overview": {
       monitors: [
@@ -117,6 +129,7 @@ beforeEach(() => {
           projectId: "p1",
           ownerMembershipId: "m1",
           enabled: true,
+          environment: "sandbox",
           generation: 1,
           metrics: [],
           thresholds: {},
@@ -200,7 +213,9 @@ it("remover um monitor pausado pede confirmação antes de apagar (#732)", async
   state.mutate.mockReset();
   state.mutate.mockResolvedValue(null);
   render(<Operations org={org} contextKey="ctx" />);
-  fireEvent.click(screen.getByRole("button", { name: "Remover monitor pausado" }));
+  const monitor = "de Padaria Sintética no projeto ERP Sintético, Sandbox";
+  expect(screen.getByRole("button", { name: `Editar monitor ${monitor}` })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: `Remover monitor pausado ${monitor}` }));
   // Nada sai antes da confirmação.
   expect(state.mutate).not.toHaveBeenCalled();
   const dialog = screen.getByRole("alertdialog");
@@ -346,4 +361,70 @@ it("leituras da API: totais por chave e rota no período da auditoria, vazio, ca
   state.queries["observability:readTotals"] = undefined;
   render(<Operations org={org} contextKey="ctx" />);
   expect(screen.getByText("Carregando leituras da API…")).toBeTruthy();
+});
+
+it("outro filtro da auditoria, já em cache, não herda o pedido nem o aviso do anterior (#1027)", () => {
+  const status: Record<string, string> = { "a.um": "CanLoadMore", "a.dois": "CanLoadMore" };
+  state.pages["observability:audit"] = ({ action }: { action: string }) => ({
+    results: auditRows,
+    status: status[action]!,
+  });
+  const page = (action: string) => {
+    state.search = { action, from: "2026-10-01", until: "2026-10-09" };
+    return <Operations org={org} contextKey="ctx" />;
+  };
+  const said = () => screen.queryByText(/^Lista de registros da auditoria agora com/);
+  const ask = () =>
+    fireEvent.click(screen.getByRole("button", { name: "Carregar mais registros da auditoria" }));
+  const view = render(page("a.um"));
+  ask();
+  status["a.um"] = "LoadingMore";
+  view.rerender(page("a.um"));
+  view.rerender(page("a.dois"));
+  expect(said()).toBeNull();
+  ask();
+  status["a.dois"] = "Exhausted";
+  view.rerender(page("a.dois"));
+  expect(said()).not.toBeNull();
+  status["a.um"] = "CanLoadMore";
+  view.rerender(page("a.um"));
+  expect(said()).toBeNull();
+});
+
+it("no monitor, o aviso conta só o que o seletor oferece, e outro projeto recomeça (#1027)", () => {
+  const company = (id: string, environment: string) => ({
+    companyId: id,
+    name: `Empresa ${id}`,
+    environments: [environment],
+  });
+  const member = (id: string, role: string) => ({ id, name: `Pessoa ${id}`, role });
+  const companies = [company("c1", "sandbox"), company("c2", "production")];
+  const moreCompanies = [company("c3", "sandbox"), company("c4", "production")];
+  const members = [member("m1", "owner"), member("m2", "viewer")];
+  const moreMembers = [member("m3", "admin"), member("m4", "developer")];
+  state.pages["projects:list"] = () => ({
+    results: ["p1", "p2"].map((id) => ({ id, name: `Projeto ${id}` })),
+    status: "Exhausted",
+  });
+  state.pages["projects:companies"] = (_args, more) => ({
+    results: more ? [...companies, ...moreCompanies] : companies,
+    status: "CanLoadMore",
+  });
+  state.pages["organizations:members"] = (_args, more) => ({
+    results: more ? [...members, ...moreMembers] : members,
+    status: "CanLoadMore",
+  });
+  render(<Operations org={org} contextKey="ctx" />);
+  fireEvent.click(screen.getByRole("button", { name: "Configurar monitoramento" }));
+  const project = screen.getByLabelText("Projeto");
+  fireEvent.change(project, { target: { value: "p1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Carregar mais empresas" }));
+  fireEvent.click(screen.getByRole("button", { name: "Carregar mais responsáveis" }));
+  expect(screen.getByText("Lista de empresas agora com 2 itens.")).toBeTruthy();
+  expect(screen.getByText("Lista de responsáveis agora com 2 itens.")).toBeTruthy();
+  expect(within(screen.getByLabelText("Empresa")).getAllByRole("option")).toHaveLength(3);
+  // The companies of another project, already in cache, are another list; the people are the same.
+  fireEvent.change(project, { target: { value: "p2" } });
+  expect(screen.queryByText(/^Lista de empresas agora com/)).toBeNull();
+  expect(screen.getByText("Lista de responsáveis agora com 2 itens.")).toBeTruthy();
 });

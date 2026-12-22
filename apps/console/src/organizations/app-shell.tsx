@@ -387,7 +387,14 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
         )}
         {(status === "CanLoadMore" || status === "LoadingMore") && (
           <MenuItem keepOpen disabled={status === "LoadingMore"} onSelect={() => loadMore(20)}>
-            {status === "LoadingMore" ? "Carregando…" : "Carregar mais"}
+            {status === "LoadingMore" ? (
+              "Carregando…"
+            ) : (
+              <>
+                {"Carregar mais "}
+                <span className="ui-visually-hidden">organizações</span>
+              </>
+            )}
           </MenuItem>
         )}
       </MenuGroup>

@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -34,6 +34,7 @@ import {
 import { Feedback, RoleOptions, failure, textField, labels } from "./organization-forms";
 import type { Organization } from "./organizations";
 import { MEMBERS_PAGE_SIZE, membersArgs } from "../lib/page-queries";
+import { focusLost } from "../lib/screen";
 import { organizationDraftScope, sendDraft, textVersion, useFormDraft } from "../lib/form-drafts";
 import { ShortDraftNotices } from "../lib/short-draft-notices";
 /** `/app/$organizationSlug/settings/$section`: members and the organization's settings. */
@@ -70,16 +71,21 @@ export function OrganizationSettingsRoute() {
   );
 }
 type Member = FunctionReturnType<typeof api.organizations.members>["page"][number];
+/** The person in the accessible names: two members may share a name, never the e-mail. */
+const personOf = (member: Member) => `${member.name}, ${member.email}`;
 function MemberActions({
   member,
   org,
+  onSave,
   onRemove,
 }: {
   member: Member;
   org: Organization;
+  /** The page changes the role and announces it: a success remounts this row. */
+  onSave: (role: MembershipRole) => Promise<void>;
   onRemove: () => void;
 }) {
-  const changeRole = useMutation(api.organizations.changeRole);
+  const person = personOf(member);
   const [role, setRole] = useState(member.role),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -87,12 +93,7 @@ function MemberActions({
     setBusy(true);
     setError("");
     try {
-      await changeRole({
-        organizationId: org.id,
-        membershipId: member.id,
-        expectedVersion: member.version,
-        role,
-      });
+      await onSave(role);
     } catch (error) {
       setError(failure(error));
     } finally {
@@ -103,7 +104,7 @@ function MemberActions({
     <div className="ui-stack">
       <div className="ui-actions">
         <label className="ui-visually-hidden" htmlFor={`role-${member.id}`}>
-          Papel de {member.name}
+          Papel de {person}
         </label>
         <Select
           id={`role-${member.id}`}
@@ -121,10 +122,12 @@ function MemberActions({
           disabled={role === member.role}
           onClick={() => void save()}
         >
-          Salvar papel
+          {"Salvar papel "}
+          <span className="ui-visually-hidden">de {person}</span>
         </Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={onRemove}>
-          Remover membro
+          {"Remover membro "}
+          <span className="ui-visually-hidden">{person}</span>
         </Button>
       </div>
       <Feedback error={error} />
@@ -137,6 +140,7 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
     membersArgs({ org, contextKey }),
     { initialNumItems: MEMBERS_PAGE_SIZE },
   );
+  const changeRole = useMutation(api.organizations.changeRole);
   const removeMember = useMutation(api.organizations.removeMember);
   // The invitation code only reaches the person by e-mail (#538): without account e-mail the
   // panel does not offer to send invitations. `undefined` while the answer has not arrived.
@@ -144,6 +148,35 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
   // The dialog and its focus target live here: on success the member's row disappears.
   const [removing, setRemoving] = useState<Member | null>(null);
   const list = useRef<HTMLDivElement>(null);
+  // The announcement and the way back of the focus live here too: the new version of the member
+  // remounts the row, and with it the control the person had just used.
+  const [saved, setSaved] = useState("");
+  const saving = useRef<Member | null>(null);
+  async function saveRole(member: Member, role: MembershipRole) {
+    saving.current = member;
+    setSaved("");
+    try {
+      await changeRole({
+        organizationId: org.id,
+        membershipId: member.id,
+        expectedVersion: member.version,
+        role,
+      });
+      setSaved(`Papel atualizado: ${personOf(member)}, agora ${labels[role]}.`);
+    } catch (error) {
+      // Another row may be saving too, and its focus is still due.
+      if (saving.current?.id === member.id) saving.current = null;
+      throw error;
+    }
+  }
+  useEffect(() => {
+    const before = saving.current;
+    const now = before && results.find((member) => member.id === before.id);
+    if (!now || now.version === before.version) return;
+    saving.current = null;
+    if (focusLost())
+      (document.getElementById(`role-${now.id}`) ?? list.current)?.focus({ preventScroll: true });
+  }, [results]);
   async function remove(member: Member) {
     try {
       await removeMember({
@@ -235,6 +268,7 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
             key={`${member.id}:${member.version}`}
             member={member}
             org={org}
+            onSave={(role) => saveRole(member, role)}
             onRemove={() => setRemoving(member)}
           />
         ) : (
@@ -253,6 +287,9 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
         title="Membros"
         description="Quem acessa a organização, com qual papel, e os convites em aberto. A equipe precisa manter pelo menos um proprietário."
       />
+      <p role="status" className="ui-visually-hidden">
+        {saved}
+      </p>
       <div ref={list} tabIndex={-1}>
         <Card title="Pessoas com acesso" flush>
           <DataTable
@@ -265,7 +302,7 @@ function Members({ org, contextKey }: { org: Organization; contextKey: string })
             }
           />
           <div className="gestao-footer">
-            <More status={status} loadMore={loadMore} />
+            <More list="membros" status={status} results={results} loadMore={loadMore} />
           </div>
         </Card>
       </div>
@@ -494,7 +531,8 @@ function Invitations({
       cell: (i) =>
         (i.status === "pending" || i.status === "sending") && canManageRole(org.role, i.role) ? (
           <Button size="sm" variant="ghost" onClick={() => setRevoking(i)}>
-            Revogar convite
+            {"Revogar convite "}
+            <span className="ui-visually-hidden">de {i.email || "conta excluída"}</span>
           </Button>
         ) : (
           <span className="gestao-meta">—</span>
@@ -533,7 +571,7 @@ function Invitations({
           />
         )}
         <div className="gestao-footer">
-          <More status={status} loadMore={loadMore} />
+          <More list="convites" status={status} results={results} loadMore={loadMore} />
         </div>
       </Card>
       <ConfirmDialog
@@ -693,7 +731,12 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
           <EmptyState icon="inbox" headingLevel={3} title="Nenhuma atividade registrada" />
         )}
         <div className="gestao-footer">
-          <More status={status} loadMore={loadMore} />
+          <More
+            list="registros de atividade"
+            status={status}
+            results={results}
+            loadMore={loadMore}
+          />
         </div>
       </Card>
       {org.role === "owner" && <CloseOrganization org={org} />}

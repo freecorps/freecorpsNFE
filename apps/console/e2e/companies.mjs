@@ -418,7 +418,7 @@ await withLocalBrowser(root, "companies", async () => {
       const row = owner.page
         .getByRole("row")
         .filter({ has: owner.page.getByText(operator.email, { exact: true }) });
-      await row.getByRole("button", { name: "Conceder acesso", exact: true }).click();
+      await row.getByRole("button", { name: "Conceder acesso" }).click();
       await operator.page
         .getByRole("heading", { name: "Empresa Ipê Atualizada", exact: true })
         .waitFor();
@@ -482,7 +482,7 @@ await withLocalBrowser(root, "companies", async () => {
         .waitFor();
       await delay(1000);
       // Revoking asks for confirmation in a dialog first.
-      await row.getByRole("button", { name: "Revogar acesso", exact: true }).click();
+      await row.getByRole("button", { name: "Revogar acesso" }).click();
       await owner.page
         .getByRole("alertdialog")
         .getByRole("button", { name: "Confirmar revogação", exact: true })

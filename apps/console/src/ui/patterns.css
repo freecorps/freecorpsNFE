@@ -77,8 +77,11 @@
     padding: var(--space-3) var(--space-6);
     border-top: 1px solid var(--color-border-subtle);
   }
-  .gestao-footer:empty {
-    display: none;
+  /* Sem botão nem paginação, some da tela sem sair da árvore: o aviso da última página de
+     "Carregar mais" ainda precisa ser lido. */
+  .gestao-footer:not(:has(> :not(.ui-visually-hidden))) {
+    padding: 0;
+    border: 0;
   }
   .gestao-footer > .ui-pagination,
   .gestao-footer > .ui-button {

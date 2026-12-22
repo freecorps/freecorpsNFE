@@ -53,7 +53,10 @@ function GrantAction({
       {member.inherited ? null : member.granted ? (
         <>
           <Button size="sm" onClick={() => setConfirming(true)}>
-            Revogar acesso
+            {"Revogar acesso "}
+            <span className="ui-visually-hidden">
+              de {member.name}, {member.email}
+            </span>
           </Button>
           <ConfirmDialog
             open={confirming}
@@ -79,7 +82,10 @@ function GrantAction({
             setError(failure);
           }}
         >
-          Conceder acesso
+          {"Conceder acesso "}
+          <span className="ui-visually-hidden">
+            a {member.name}, {member.email}
+          </span>
         </Button>
       )}
       {busy && (

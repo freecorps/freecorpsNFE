@@ -251,7 +251,7 @@ await withLocalBrowser(root, "organizations", async () => {
       .filter({ has: owner.page.getByText(viewer.email, { exact: true }) })
       .first();
     await viewerRow.getByLabel(`Papel de ${viewer.name}`).selectOption("operator");
-    await viewerRow.getByRole("button", { name: "Salvar papel", exact: true }).click();
+    await viewerRow.getByRole("button", { name: "Salvar papel" }).click();
     await viewerRow.locator(".ui-badge").filter({ hasText: "Operador" }).waitFor();
     report.scenarios.push("owner-changes-member-role-through-ui");
     report.scenarios.push(
@@ -283,7 +283,7 @@ await withLocalBrowser(root, "organizations", async () => {
       .getByRole("row")
       .filter({ has: owner.page.getByText(admin.email, { exact: true }) })
       .first();
-    await row.getByRole("button", { name: "Remover membro", exact: true }).click();
+    await row.getByRole("button", { name: "Remover membro" }).click();
     await owner.page
       .getByRole("alertdialog", { name: `Remover ${admin.name}?` })
       .getByRole("button", { name: "Confirmar remoção" })

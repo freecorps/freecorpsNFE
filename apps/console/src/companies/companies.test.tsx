@@ -248,7 +248,11 @@ describe("acesso à empresa", () => {
     state.members = [member];
     state.mutate.mockResolvedValue(null);
     renderCompany();
-    fireEvent.click(screen.getByRole("button", { name: "Revogar acesso" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Revogar acesso de Operadora Sintética, op@development.invalid",
+      }),
+    );
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Confirmar revogação" }));
     });

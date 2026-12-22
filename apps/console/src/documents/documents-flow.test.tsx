@@ -499,13 +499,23 @@ describe("evento da NFS-e nacional (#986)", () => {
     expect(screen.getByText("2 · Serviço não prestado ao tomador")).toBeTruthy();
     expect(screen.getByText("2026-10-09T09:00:02-03:00")).toBeTruthy();
     state.queries["documents:versions"] = {
-      page: [{ version: { ...version, publishedAt: Date.UTC(2026, 9, 9, 12) }, payload: event }],
+      page: ["1", "2"].map((sequence) => ({
+        version: { ...version, id: `v${sequence}`, publishedAt: Date.UTC(2026, 9, 9, 12) },
+        payload: { ...event, sequence },
+      })),
       nextCursor: null,
     };
     fireEvent.click(screen.getByRole("tab", { name: "Eventos" }));
     expect(
       screen.getByText("Evento 101101, sequência 1, ocorrido em 2026-10-09T09:00:00-03:00."),
     ).toBeTruthy();
+    // Two events processed in the same minute differ only by the event itself (#1027).
+    for (const sequence of ["1", "2"])
+      expect(
+        screen.getByRole("button", {
+          name: new RegExp(`^Consultar esta versão .*, evento 101101, sequência ${sequence}, `),
+        }),
+      ).toBeTruthy();
     expect(state.args["documents:versions"]).toMatchObject({ kind: "event" });
   });
 });

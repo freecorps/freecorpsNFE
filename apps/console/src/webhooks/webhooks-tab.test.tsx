@@ -155,24 +155,26 @@ function row(fields: Partial<Row["delivery"]>, endpointState: Row["endpointState
 
 it("entrega de destino desativado não oferece reenvio e diz por quê (#1010)", () => {
   row({ canRetry: false }, "disabled");
-  expect(screen.queryByRole("button", { name: "Reenviar entrega" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Reenviar entrega/ })).toBeNull();
   expect(screen.getByText("Ative o destino para reenviar esta entrega.")).toBeTruthy();
 });
 
 it("entrega de destino que precisa de confirmação pede a confirmação (#1010)", () => {
   row({ canRetry: false }, "needs_confirmation");
-  expect(screen.queryByRole("button", { name: "Reenviar entrega" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Reenviar entrega/ })).toBeNull();
   expect(screen.getByText("Confirme o destino para reenviar esta entrega.")).toBeTruthy();
 });
 
 it("entrega com os reenvios gastos diz o limite, mesmo com o destino desativado (#1010)", () => {
   row({ canRetry: false, resends: 3 }, "disabled");
-  expect(screen.queryByRole("button", { name: "Reenviar entrega" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Reenviar entrega/ })).toBeNull();
   expect(screen.getByText("Os 3 reenvios desta entrega já foram usados.")).toBeTruthy();
 });
 
 it("entrega que o servidor reenvia mostra o botão, sem motivo de bloqueio", () => {
   row({ canRetry: true }, "active");
-  expect(screen.getByRole("button", { name: "Reenviar entrega" })).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: /^Reenviar entrega de Teste sintético, .+, evento evt_1$/ }),
+  ).toBeTruthy();
   expect(screen.queryByText(/Ative o destino|reenvios desta entrega/)).toBeNull();
 });

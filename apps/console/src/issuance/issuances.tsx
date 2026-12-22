@@ -68,6 +68,7 @@ import {
   formatRate,
   groupKey,
 } from "../lib/format";
+import { More } from "../lib/load-more";
 import { Button, buttonClass } from "../ui/button";
 import { Icon } from "../ui/icons";
 import { DataTable, type Column } from "../ui/data-table";
@@ -203,20 +204,6 @@ export function issuanceAction(
       "Nenhuma por enquanto: aguarde a resposta do fisco. Não peça outra emissão com os mesmos dados.",
     cancel: false,
   };
-}
-
-function More({ status, loadMore }: { status: string; loadMore: (n: number) => void }) {
-  return status === "CanLoadMore" || status === "LoadingMore" ? (
-    <div className="ui-actions">
-      <Button
-        loading={status === "LoadingMore"}
-        loadingLabel="Carregando…"
-        onClick={() => loadMore(20)}
-      >
-        Carregar mais
-      </Button>
-    </div>
-  ) : null;
 }
 
 /**
@@ -893,7 +880,11 @@ function IssuanceList({
           />
         </div>
       )}
-      {invalid ? null : <More {...list} />}
+      {invalid ? null : (
+        <div className="ui-actions">
+          <More key={JSON.stringify(filters)} list="emissões" {...list} />
+        </div>
+      )}
     </>
   );
 }

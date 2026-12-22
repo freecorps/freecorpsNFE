@@ -2044,55 +2044,67 @@ function Versions({
           <>
             {versions.page.length ? (
               <ul className="fiscal-list">
-                {versions.page.map(({ version, payload }) => (
-                  <li key={version.id} className="fiscal-item">
-                    <div className="fiscal-item__head">
-                      <h3 className="fiscal-item__title">
-                        {kindLabels[payload.kind]} · {version.processorVersion}
-                      </h3>
-                      <Button size="sm" onClick={() => select(version.id)}>
-                        Consultar esta versão
-                      </Button>
-                    </div>
-                    <DescriptionList
-                      items={[
-                        {
-                          key: "published",
-                          term: "Publicado em",
-                          value: formatDateTime(version.publishedAt),
-                        },
-                        {
-                          key: "code",
-                          term: "Resultado",
-                          value: <span className="ui-mono">{version.code}</span>,
-                        },
-                        {
-                          key: "sha",
-                          term: "SHA-256",
-                          value: <code className="ui-mono">{version.sha256}</code>,
-                        },
-                      ]}
-                    />
-                    {payload.kind === "event" ||
+                {versions.page.map(({ version, payload }) => {
+                  const event =
+                    payload.kind === "event" ||
                     payload.kind === "event-summary" ||
                     payload.kind === "transport-event" ||
-                    payload.kind === "service-invoice-event" ? (
-                      <p>
-                        Evento {payload.type}, sequência {payload.sequence}, ocorrido em{" "}
-                        {payload.occurredAt}.
-                      </p>
-                    ) : null}
-                    {!events ? (
-                      <Original
-                        scope={scope}
-                        artifactId={version.artifactId}
-                        available={version.originalAvailable}
-                        kind={payload.kind}
-                        source={version.source}
+                    payload.kind === "service-invoice-event"
+                      ? payload
+                      : null;
+                  return (
+                    <li key={version.id} className="fiscal-item">
+                      <div className="fiscal-item__head">
+                        <h3 className="fiscal-item__title">
+                          {kindLabels[payload.kind]} · {version.processorVersion}
+                        </h3>
+                        <Button size="sm" onClick={() => select(version.id)}>
+                          {"Consultar esta versão "}
+                          <span className="ui-visually-hidden">
+                            de {kindLabels[payload.kind]},{" "}
+                            {event ? `evento ${event.type}, sequência ${event.sequence}, ` : null}
+                            {version.processorVersion}, publicada em{" "}
+                            {formatDateTime(version.publishedAt)}
+                          </span>
+                        </Button>
+                      </div>
+                      <DescriptionList
+                        items={[
+                          {
+                            key: "published",
+                            term: "Publicado em",
+                            value: formatDateTime(version.publishedAt),
+                          },
+                          {
+                            key: "code",
+                            term: "Resultado",
+                            value: <span className="ui-mono">{version.code}</span>,
+                          },
+                          {
+                            key: "sha",
+                            term: "SHA-256",
+                            value: <code className="ui-mono">{version.sha256}</code>,
+                          },
+                        ]}
                       />
-                    ) : null}
-                  </li>
-                ))}
+                      {event ? (
+                        <p>
+                          Evento {event.type}, sequência {event.sequence}, ocorrido em{" "}
+                          {event.occurredAt}.
+                        </p>
+                      ) : null}
+                      {!events ? (
+                        <Original
+                          scope={scope}
+                          artifactId={version.artifactId}
+                          available={version.originalAvailable}
+                          kind={payload.kind}
+                          source={version.source}
+                        />
+                      ) : null}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="ui-help">Nenhum registro nesta página.</p>

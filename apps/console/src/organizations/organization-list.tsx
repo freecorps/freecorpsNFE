@@ -195,7 +195,7 @@ function OrganizationList() {
             />
           )}
           <div className="gestao-footer">
-            <More status={status} loadMore={loadMore} />
+            <More list="organizações" status={status} results={results} loadMore={loadMore} />
           </div>
         </Card>
         <Card

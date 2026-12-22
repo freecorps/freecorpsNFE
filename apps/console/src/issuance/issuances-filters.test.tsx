@@ -43,12 +43,17 @@ const authorized: Row = {
   rejections: [],
   origin: { kind: "console", integration: null },
 };
-const rows = vi.hoisted(() => ({ page: [] as unknown[] }));
+const rows = vi.hoisted(() => ({
+  page: [] as unknown[],
+  /** The status of the list of each situation; without one, everything is loaded. */
+  status: {} as Record<string, string>,
+}));
 vi.mock("../lib/convex-query", () => ({
   useQuery: (fn: Fn, args: unknown) => lookup(fn, args),
   usePaginatedQuery: (fn: Fn, args: unknown) => {
     lookup(fn, args);
-    return { results: rows.page, status: "Exhausted", loadMore: vi.fn(), isLoading: false };
+    const status = rows.status[(args as { state?: string }).state ?? ""] ?? "Exhausted";
+    return { results: rows.page, status, loadMore: vi.fn(), isLoading: false };
   },
 }));
 vi.mock("convex/react", () => ({
@@ -65,6 +70,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 beforeEach(() => {
   rows.page = [authorized];
+  rows.status = {};
   window.scrollTo = vi.fn() as typeof window.scrollTo;
   state.queries = {
     "deployment:current": { environment: "sandbox" },
@@ -93,17 +99,18 @@ const scope = {
   companyId: "company",
   environment: "sandbox",
 } as unknown as IssuanceScope;
+const page = (search: IssuanceSearch, change = vi.fn()) => (
+  <IssuanceWork
+    org={org}
+    contextKey="k"
+    scope={scope}
+    search={search}
+    change={change}
+    actions={null}
+  />
+);
 const work = (search: IssuanceSearch, change = vi.fn()) => {
-  render(
-    <IssuanceWork
-      org={org}
-      contextKey="k"
-      scope={scope}
-      search={search}
-      change={change}
-      actions={null}
-    />,
-  );
+  render(page(search, change));
   return change;
 };
 const listArgs = () => state.asked.findLast((each) => each.name === "issuanceConsole:list")?.args;
@@ -170,4 +177,26 @@ it("a tabela mostra o primeiro código do fisco na emissão rejeitada", () => {
   expect(within(table).getByText("E0312")).toBeTruthy();
   // Without a code from the tax authority, the platform's own code, by its label.
   expect(within(table).getByText("DPS fora do XSD oficial, não enviada")).toBeTruthy();
+});
+
+it("carregar mais anuncia o total, e outro filtro já em cache não herda o aviso (#1027)", () => {
+  rows.status = { "": "CanLoadMore", rejected: "CanLoadMore" };
+  const said = () => screen.queryByText(/^Lista de emissões agora com/)?.textContent;
+  const ask = () => fireEvent.click(screen.getByRole("button", { name: "Carregar mais emissões" }));
+  const all = { company: "company" };
+  const rejected = { company: "company", state: "rejected" } as const;
+  const view = render(page(all));
+  ask();
+  rows.status[""] = "LoadingMore";
+  view.rerender(page(all));
+  view.rerender(page(rejected));
+  expect(said()).toBeUndefined();
+  ask();
+  rows.page = [authorized, { ...authorized, id: "issuance-2", number: 8 }];
+  rows.status.rejected = "Exhausted";
+  view.rerender(page(rejected));
+  expect(said()).toBe("Lista de emissões agora com 2 itens. Não há mais itens.");
+  rows.status[""] = "CanLoadMore";
+  view.rerender(page(all));
+  expect(said()).toBeUndefined();
 });

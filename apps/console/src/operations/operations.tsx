@@ -265,6 +265,11 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
     );
   const monitorName = (m: Doc<"operationalMonitors">) =>
     names.company(m.companyId) ?? "Empresa sem nome disponível";
+  const monitorAbout = (m: Doc<"operationalMonitors">) =>
+    `de ${monitorName(m)} no projeto ${names.project(m.projectId) ?? "sem nome disponível"}`;
+  // The same company and project may have a monitor per environment, which the card does not show.
+  const monitorRow = (m: Doc<"operationalMonitors">) =>
+    `${monitorAbout(m)}, ${environmentNames[m.environment]}`;
   return (
     <Page>
       {header}
@@ -356,11 +361,13 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                       {m.enabled ? "Monitor ativo" : "Monitor pausado"}
                     </StatusBadge>
                     <Button size="sm" onClick={() => setEditing(m)}>
-                      Editar monitor
+                      {"Editar monitor "}
+                      <span className="ui-visually-hidden">{monitorRow(m)}</span>
                     </Button>
                     {!m.enabled ? (
                       <Button size="sm" variant="ghost" onClick={() => setRemoving(m)}>
-                        Remover monitor pausado
+                        {"Remover monitor pausado "}
+                        <span className="ui-visually-hidden">{monitorRow(m)}</span>
                       </Button>
                     ) : null}
                   </>
@@ -411,14 +418,15 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                           <InvestigateLink
                             org={org}
                             reference={a.target}
-                            about={`${labels[a.kind]} · ${monitorName(m)}`}
+                            about={`${labels[a.kind]} ${monitorRow(m)}`}
                           />
                           <Link
                             className="ui-link"
                             to="/app/$organizationSlug/companies/$companyId"
                             params={{ organizationSlug: org.slug, companyId: m.companyId }}
                           >
-                            Abrir empresa, certificado e captura
+                            {"Abrir empresa, certificado e captura "}
+                            <span className="ui-visually-hidden">de {monitorName(m)}</span>
                           </Link>
                           <Link
                             className="ui-link"
@@ -429,7 +437,8 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                               projectId: m.projectId,
                             }}
                           >
-                            Abrir projeto e webhooks
+                            {"Abrir projeto e webhooks "}
+                            <span className="ui-visually-hidden">{monitorRow(m)}</span>
                           </Link>
                         </div>
                         <Copy text={a.target} />
@@ -456,9 +465,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
             if (!open) setRemoving(null);
           }}
           title={
-            removing
-              ? `Remover o monitor de ${monitorName(removing)} no projeto ${names.project(removing.projectId) ?? "sem nome disponível"}?`
-              : "Remover este monitor?"
+            removing ? `Remover o monitor ${monitorAbout(removing)}?` : "Remover este monitor?"
           }
           description="O monitor pausado sai da lista e os alertas abertos dele somem. As notificações já enviadas e a trilha de ações continuam. Para voltar a monitorar, configure o monitoramento de novo."
           confirmLabel="Confirmar remoção"
@@ -978,7 +985,7 @@ function Audit({
         )}
       </div>
       <div className="gestao-footer">
-        <More {...page} />
+        <More key={JSON.stringify(filters)} list="registros da auditoria" {...page} />
       </div>
     </Card>
   );
@@ -1123,6 +1130,9 @@ function MonitorForm({
     projectId ? { organizationId: org.id, projectId, contextKey } : "skip",
     { initialNumItems: 20 },
   );
+  // What the selectors offer is also what "Carregar mais" counts.
+  const offeredCompanies = companies.results.filter((c) => c.environments.includes(environment));
+  const owners = members.results.filter((m) => ["owner", "admin"].includes(m.role));
   const configure = useMutation(api.observability.configure);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -1195,7 +1205,7 @@ function MonitorForm({
               </Select>
             </FormField>
             <div>
-              <More {...projects} />
+              <More list="projetos" {...projects} />
             </div>
           </div>
           <div className="ui-stack">
@@ -1208,20 +1218,18 @@ function MonitorForm({
                 onChange={(e) => setCompanyId(e.target.value as Id<"companies">)}
               >
                 <option value="">Selecione</option>
-                {companyId && !companies.results.some((c) => c.companyId === companyId) ? (
+                {companyId && !offeredCompanies.some((c) => c.companyId === companyId) ? (
                   <option value={companyId}>Empresa atual</option>
                 ) : null}
-                {companies.results
-                  .filter((c) => c.environments.includes(environment))
-                  .map((c) => (
-                    <option key={c.companyId} value={c.companyId}>
-                      {c.name}
-                    </option>
-                  ))}
+                {offeredCompanies.map((c) => (
+                  <option key={c.companyId} value={c.companyId}>
+                    {c.name}
+                  </option>
+                ))}
               </Select>
             </FormField>
             <div>
-              <More {...companies} />
+              <More key={projectId} list="empresas" {...companies} results={offeredCompanies} />
             </div>
           </div>
           <div className="ui-stack">
@@ -1233,22 +1241,18 @@ function MonitorForm({
                 onChange={(e) => setOwnerId(e.target.value as Id<"memberships">)}
                 required
               >
-                {!members.results.some(
-                  (m) => m.id === ownerId && ["owner", "admin"].includes(m.role),
-                ) ? (
+                {!owners.some((m) => m.id === ownerId) ? (
                   <option value={ownerId}>Responsável atual</option>
                 ) : null}
-                {members.results
-                  .filter((m) => ["owner", "admin"].includes(m.role))
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
+                {owners.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
               </Select>
             </FormField>
             <div>
-              <More {...members} />
+              <More list="responsáveis" {...members} results={owners} />
             </div>
           </div>
         </div>

@@ -557,11 +557,15 @@ describe("convites", () => {
       </OpenedEntry>,
     );
     expect(screen.getByRole("heading", { level: 1, name: "Membros" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Revogar convite" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Revogar convite de convidada@development.invalid" }),
+    );
     expect(revoke).not.toHaveBeenCalled();
     expect(screen.getByText(/Revogar o convite de convidada@development.invalid\?/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
-    fireEvent.click(screen.getByRole("button", { name: "Revogar convite" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Revogar convite de convidada@development.invalid" }),
+    );
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Confirmar revogação" }));
     });
