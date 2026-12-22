@@ -22,6 +22,8 @@ export const companySummary = v.object({
   name: v.string(),
   kind: companyKind,
   version: v.number(),
+  /** Only on an archived company (#1040). */
+  archived: v.optional(v.literal(true)),
 });
 export const companyCapabilitiesValue = v.object({
   read: v.boolean(),

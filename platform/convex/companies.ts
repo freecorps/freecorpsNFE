@@ -62,22 +62,25 @@ export const list = query({
     organizationId: v.id("organizations"),
     contextKey: v.string(),
     paginationOpts: paginationOptsValidator,
+    /** Only the archived companies instead of the active ones (#1040). */
+    archived: v.optional(v.boolean()),
   },
   returns: paginationResultValidator(listedCompany),
-  handler: async (ctx, { organizationId, paginationOpts }) => {
+  handler: async (ctx, { organizationId, paginationOpts, archived }) => {
     const { membership } = await requireMembership(ctx, organizationId, { archived: "allowed" });
     const listed = async (company: Doc<"companies">) => ({
       ...summary(company),
       ...(await fiscalCaptureOf(ctx, membership, company)),
     });
-    const result = await reachableCompaniesPage(ctx, membership, paginationOpts);
+    const result = await reachableCompaniesPage(ctx, membership, paginationOpts, archived);
     return { ...result, page: await Promise.all(result.page.map(listed)) };
   },
 });
 /**
  * Companies of the organization by name or by the start of the CNPJ, for the invitation's choice
  * (#649). Only an owner or admin chooses the companies of an invitation, and they reach every
- * company, so the search reads the whole organization. The answer stops at `companySearchLimit`.
+ * company, so the search reads the whole organization. An archived company is not offered (#1040).
+ * The answer stops at `companySearchLimit`.
  */
 export const search = query({
   args: { organizationId: v.id("organizations"), contextKey: v.string(), text: v.string() },
@@ -93,18 +96,29 @@ export const search = query({
  * The company picker of the fiscal screens: by name or by the start of the CNPJ, only among the
  * companies the member reaches (`searchReachableCompanies`), for every role. `more` when the
  * answer stopped at its limit (the screen asks to refine); `partial` when the member's grants
- * were not all read (the screen says so and points to the full list).
+ * were not all read (the screen says so and points to the full list). Active companies, or only
+ * the archived ones with `archived` (#1040).
  */
 export const searchReachable = query({
-  args: { organizationId: v.id("organizations"), contextKey: v.string(), text: v.string() },
+  args: {
+    organizationId: v.id("organizations"),
+    contextKey: v.string(),
+    text: v.string(),
+    archived: v.optional(v.boolean()),
+  },
   returns: v.object({
     companies: v.array(companySummary.pick("id", "cnpj", "name")),
     more: v.boolean(),
     partial: v.boolean(),
   }),
-  handler: async (ctx, { organizationId, text }) => {
+  handler: async (ctx, { organizationId, text, archived }) => {
     const { membership } = await requireMembership(ctx, organizationId, { archived: "allowed" });
-    const { companies, more, partial } = await searchReachableCompanies(ctx, membership, text);
+    const { companies, more, partial } = await searchReachableCompanies(
+      ctx,
+      membership,
+      text,
+      archived,
+    );
     return {
       companies: companies.map(({ _id, cnpj, name }) => ({ id: _id, cnpj, name })),
       more,
@@ -117,6 +131,8 @@ export const get = query({
   returns: v.union(
     v.null(),
     listedCompany.extend({
+      /** When it was archived, only on an archived company (#1040). */
+      archivedAt: v.optional(v.number()),
       address: companyAddress,
       declaredAt: v.number(),
       accessVersion: v.string(),
@@ -137,6 +153,7 @@ export const get = query({
     return {
       ...summary(company),
       ...(await fiscalCaptureOf(ctx, membership, company)),
+      archivedAt: company.archivedAt,
       address: company.address,
       declaredAt: company.declaredAt,
       fieldSources: company.fieldSources,

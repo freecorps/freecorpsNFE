@@ -486,6 +486,14 @@ refinar); `partial`, que a varredura não leu todas as concessões (o campo diz
 isso em vez de "nenhuma encontrada"). Só se escolhe a resposta que a
 assinatura do texto atual deu; a anterior fica só à vista. `companies.search` continua só de gestor, para o convite.
 
+Listas, buscas e `sole` respondem só as empresas ativas; `archived: true` em
+`companies.list` e `companies.searchReachable` responde só as arquivadas
+([OPERATIONS.md](../plataforma/OPERATIONS.md#empresa-arquivada)). Quem não é
+gestor lista pelas concessões, que não guardam o arquivamento: uma página pode
+vir vazia com mais por carregar, e a tela só pode dizer que não há empresa
+depois da última. A empresa arquivada ainda abre pela URL, com `archived` na
+resposta.
+
 As mensagens dizem o que falta: nenhuma empresa liberada, empresa da URL sem
 acesso ou papel sem permissão, com o papel necessário. Registros criados pela
 API de um projeto mostram a origem (`recordOrigin`), e a tela não oferece as

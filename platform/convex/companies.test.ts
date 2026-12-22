@@ -1424,3 +1424,232 @@ it("o início de um CNPJ alfanumérico só com letras também busca pelo CNPJ", 
     zeta,
   ]);
 });
+
+/** Copies of the fixture's company, with fictitious names and CNPJs, in the order given. */
+const copies = (
+  t: PlatformTest,
+  companyId: Id<"companies">,
+  rows: Array<{ name: string; cnpj: string; archived?: boolean }>,
+) =>
+  t.run(async (ctx) => {
+    const { _id, _creationTime, ...base } = (await ctx.db.get("companies", companyId))!;
+    const ids: Id<"companies">[] = [];
+    for (const { archived, ...row } of rows)
+      ids.push(
+        await ctx.db.insert("companies", {
+          ...base,
+          ...row,
+          ...(archived ? { archivedAt: 5 } : {}),
+        }),
+      );
+    return ids;
+  });
+/** Live grants written directly, in the order given: the order of the member's list. */
+const grantAll = (
+  t: PlatformTest,
+  organizationId: Id<"organizations">,
+  membershipId: Id<"memberships">,
+  companies: Id<"companies">[],
+) =>
+  t.run(async (ctx) => {
+    for (const companyId of companies)
+      await ctx.db.insert("companyGrants", {
+        organizationId,
+        companyId,
+        membershipId,
+        membershipEpoch: 0,
+        active: true,
+        version: 1,
+        updatedAt: 0,
+      });
+  });
+type PersonClient = Awaited<ReturnType<typeof signedIn>>["client"];
+
+it("empresa arquivada sai da lista e da busca de cada papel, e volta quando pedida (#1040)", async () => {
+  const { t, owner, scope } = await fixture();
+  const { organizationId } = scope;
+  const [sul, norte] = await copies(t, scope.companyId, [
+    { name: "Farol Sul", cnpj: "12345678000195", archived: true },
+    { name: "Farol Norte", cnpj: "12345678000200" },
+  ]);
+  const people: Array<readonly [string, PersonClient]> = [["owner", owner.client]];
+  for (const role of ["admin", "operator", "viewer", "developer"] as const) {
+    const person = await member(t, organizationId, role);
+    if (role !== "admin")
+      await grantAll(t, organizationId, person.membershipId, [scope.companyId, sul!, norte!]);
+    people.push([role, person.client]);
+  }
+  for (const [role, client] of people) {
+    const list = async (archived?: boolean) =>
+      (
+        await client.query(api.companies.list, {
+          organizationId,
+          contextKey,
+          paginationOpts,
+          ...(archived === undefined ? {} : { archived }),
+        })
+      ).page;
+    const search = async (text: string, archived?: boolean) =>
+      (
+        await client.query(api.companies.searchReachable, {
+          organizationId,
+          contextKey,
+          text,
+          ...(archived === undefined ? {} : { archived }),
+        })
+      ).companies.map(({ id }) => id);
+    const active = await list();
+    expect(
+      active.map(({ id }) => id),
+      role,
+    ).toEqual([scope.companyId, norte]);
+    // The answer for an active company is the one from before the state existed.
+    for (const company of active) expect(company, role).not.toHaveProperty("archived");
+    expect(await list(false), role).toEqual(active);
+    expect(await list(true), role).toMatchObject([{ id: sul, archived: true }]);
+    // By name, by the start of the CNPJ and by the whole CNPJ.
+    expect(await search("farol"), role).toEqual([norte]);
+    expect(await search("12.345"), role).toEqual([norte]);
+    expect(await search("12345678000195"), role).toEqual([]);
+    for (const text of ["farol", "12.345", "12345678000195"])
+      expect(await search(text, true), `${role}: ${text}`).toEqual([sul]);
+    // Its own address still opens it.
+    expect(
+      await client.query(api.companies.get, { organizationId, companyId: sul!, contextKey }),
+      role,
+    ).toMatchObject({ id: sul, archived: true, archivedAt: 5 });
+    expect(
+      await client.query(api.consoleCompany.context, { organizationId, company: sul!, contextKey }),
+      role,
+    ).toMatchObject({ id: sul, archived: true });
+  }
+
+  // Another organization neither lists nor finds it, and sees only its own archived companies.
+  const stranger = await signedIn(t);
+  const other = await stranger.client.mutation(api.organizations.create, {
+    name: "Equipe de fora",
+    slug: `org-${crypto.randomUUID()}`,
+  });
+  const own = { organizationId: other.organizationId, contextKey, archived: true };
+  expect(
+    (await stranger.client.query(api.companies.list, { ...own, paginationOpts })).page,
+  ).toEqual([]);
+  expect(
+    (await stranger.client.query(api.companies.searchReachable, { ...own, text: "farol" }))
+      .companies,
+  ).toEqual([]);
+  await expect(
+    stranger.client.query(api.companies.list, { ...own, organizationId, paginationOpts }),
+  ).rejects.toThrow("ACCESS_DENIED");
+  // A member without a grant asks for the archived ones and gets none.
+  const viewer = await member(t, organizationId, "viewer");
+  const none = { organizationId, contextKey, archived: true };
+  expect((await viewer.client.query(api.companies.list, { ...none, paginationOpts })).page).toEqual(
+    [],
+  );
+  expect(
+    (await viewer.client.query(api.companies.searchReachable, { ...none, text: "12345678000195" }))
+      .companies,
+  ).toEqual([]);
+});
+it("página só de concessões arquivadas vem vazia com mais por carregar, sem mudar o cursor (#1040)", async () => {
+  const { t, scope } = await fixture();
+  const { organizationId } = scope;
+  const viewer = await member(t, organizationId, "viewer");
+  const ids = await copies(t, scope.companyId, [
+    { name: "Loja 1", cnpj: "12345678000195" },
+    { name: "Loja 2", cnpj: "12345678000200" },
+    { name: "Loja 3", cnpj: "12345678000300" },
+  ]);
+  await grantAll(t, organizationId, viewer.membershipId, ids);
+  const page = (cursor: string | null) =>
+    viewer.client.query(api.companies.list, {
+      organizationId,
+      contextKey,
+      paginationOpts: { numItems: 2, cursor },
+    });
+  const before = await page(null);
+  await t.run(async (ctx) => {
+    for (const id of ids.slice(0, 2)) await ctx.db.patch("companies", id, { archivedAt: 5 });
+  });
+  const empty = await page(null);
+  expect(empty).toMatchObject({ page: [], isDone: false });
+  expect(empty.continueCursor).toBe(before.continueCursor);
+  expect((await page(empty.continueCursor)).page.map(({ id }) => id)).toEqual([ids[2]]);
+});
+it("primeiros passos, empresa única e concessão a projeto ignoram a arquivada (#1040)", async () => {
+  const { t, owner, scope } = await fixture();
+  const { organizationId, companyId } = scope;
+  // More archived grants than a page of the picker, all before the only active one.
+  const archived = await copies(
+    t,
+    companyId,
+    Array.from({ length: 25 }, (_, i) => ({
+      name: `Antiga ${i}`,
+      cnpj: `2233344400${String(i).padStart(2, "0")}00`,
+      archived: true,
+    })),
+  );
+  const viewer = await member(t, organizationId, "viewer");
+  await grantAll(t, organizationId, viewer.membershipId, [...archived, companyId]);
+  const sole = (client: PersonClient) =>
+    client.query(api.consoleCompany.sole, { organizationId, contextKey });
+  for (const { client } of [owner, viewer])
+    expect(await sole(client)).toMatchObject({ id: companyId });
+
+  const { projectId } = await owner.client.mutation(api.projects.create, {
+    organizationId,
+    name: "ERP",
+    externalReference: "erp",
+  });
+  await owner.client.mutation(api.projects.grantCompany, {
+    organizationId,
+    projectId,
+    companyId,
+    scopes: ["documents:read"],
+    environments: ["sandbox"],
+    expectedVersion: 0,
+  });
+  const project = { organizationId, projectId, contextKey, paginationOpts };
+  const candidates = async () =>
+    (await owner.client.query(api.projects.grantCandidates, project)).page.map((c) => c.companyId);
+  const granted = async () => (await owner.client.query(api.projects.companies, project)).page;
+  const steps = () => owner.client.query(api.onboarding.get, { organizationId, contextKey });
+  expect(await candidates()).toEqual([companyId]);
+  expect((await granted())[0]).not.toHaveProperty("archived");
+  expect(await steps()).toMatchObject({ company: { id: companyId } });
+
+  await t.run((ctx) => ctx.db.patch("companies", companyId, { archivedAt: 5 }));
+  for (const { client } of [owner, viewer]) expect(await sole(client)).toBeNull();
+  expect(await candidates()).toEqual([]);
+  // The grant that exists stays in the project, marked, to be read and revoked.
+  expect(await granted()).toMatchObject([{ companyId, archived: true }]);
+  expect(await steps()).toMatchObject({ company: null, firstDocument: "pending-import" });
+});
+it("busca das arquivadas lê até o limite da varredura e avisa quando não cobriu todas (#1040)", async () => {
+  const { t, owner, scope } = await fixture();
+  await copies(
+    t,
+    scope.companyId,
+    Array.from({ length: 200 }, (_, i) => ({
+      name: `Loja ${i}`,
+      cnpj: `3300000000${String(i).padStart(4, "0")}`,
+      archived: true,
+    })),
+  );
+  const [farol] = await copies(t, scope.companyId, [
+    { name: "Farol Azul", cnpj: "12345678000195", archived: true },
+  ]);
+  const search = (text: string) =>
+    owner.client.query(api.companies.searchReachable, {
+      organizationId: scope.organizationId,
+      contextKey,
+      text,
+      archived: true,
+    });
+  expect(await search("farol")).toEqual({ companies: [], more: false, partial: true });
+  expect(await search("12345678000195")).toMatchObject({
+    companies: [{ id: farol }],
+    partial: false,
+  });
+});

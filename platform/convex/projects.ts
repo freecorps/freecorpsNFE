@@ -1,6 +1,6 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v, type Infer } from "convex/values";
-import { refuseArchived } from "./lib/companyArchive";
+import { companyArchived, refuseArchived } from "./lib/companyArchive";
 import { requireEntitySlot } from "./lib/planCore";
 import { grantableScopes } from "@freecorps/contracts";
 import { query, mutation, type QueryCtx } from "./_generated/server";
@@ -174,6 +174,8 @@ export const companies = query({
       /** Whether the webhooks tab reaches Produção for the company, and why not (#1012). */
       webhookProduction,
       version: v.number(),
+      /** Only on an archived company (#1040): its access is only read or revoked. */
+      archived: v.optional(v.literal(true)),
     }),
   ),
   handler: async (ctx, args) => {
@@ -200,6 +202,7 @@ export const companies = query({
           offeredEnvironments: await companyEnvironments(ctx, company.company),
           webhookProduction: await webhookProductionOf(ctx, company.company),
           version: grant.version,
+          ...(companyArchived(company.company) ? { archived: true as const } : {}),
         });
     }
     return { ...result, page };
@@ -271,7 +274,8 @@ export const productionReleases = query({
  * The companies the caller may grant to the project, a page at a time, with what a guided
  * setup needs to propose a grant without one subscription per company (#512): the environments
  * a new grant may name (`offeredEnvironments`) and the version a save must name, also for a
- * grant removed before (0 when there was none). Same companies as `companies.list`.
+ * grant removed before (0 when there was none). Same companies as `companies.list`: the active
+ * ones, because `grantCompany` refuses an archived one.
  */
 export const grantCandidates = query({
   args: { ...scope, contextKey: v.string(), paginationOpts: paginationOptsValidator },

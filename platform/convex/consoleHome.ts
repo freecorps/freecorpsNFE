@@ -13,7 +13,7 @@ import {
 import { stoppedByCut } from "./lib/captureAttention";
 import { currentBatch, sourceEnd } from "./lib/captureCore";
 import { certificateHead } from "./lib/certificateAccess";
-import { reachableCompanies } from "./lib/companyAccess";
+import { companySearchScan, reachableCompanies } from "./lib/companyAccess";
 import { consoleTasks, tasksValue, type DeclaredFacts } from "./lib/consoleTasks";
 import { importFileState } from "./lib/importCore";
 import { importFileOutcome, needsAttention } from "./lib/importOutcome";
@@ -101,7 +101,7 @@ const pendingItemValue = v.object({
 type PendingItem = Infer<typeof pendingItemValue>;
 const summaryValue = v.object({
   environment: v.union(v.literal("sandbox"), v.literal("production")),
-  /** Companies the member reaches, up to the limit. */
+  /** Active companies the member reaches, up to the limit. */
   companies: v.object({ count: v.number(), truncated: v.boolean() }),
   /** `null` for a role that does not read fiscal work in the console (developer). */
   month: v.union(
@@ -125,6 +125,13 @@ const summaryValue = v.object({
   /** Readiness by task (#510), in `lib/consoleTasks.ts`. */
   tasks: tasksValue,
 });
+
+/**
+ * The active companies of the Início. The grants of archived ones (#1040) stay live, so the scan
+ * goes past the limit: ten of them would otherwise hide every active company.
+ */
+const homeCompanies = (ctx: QueryCtx, membership: Doc<"memberships">) =>
+  reachableCompanies(ctx, membership, MAX_COMPANIES, { scan: companySearchScan });
 
 const urgent = (kind: PendingKind) => kind.startsWith("certificate") || kind.startsWith("capture");
 
@@ -190,7 +197,7 @@ export const summary = query({
     const { membership } = await requireMembership(ctx, organizationId);
     if (!validClock(monthStart, asOf)) return deny("INVALID_REQUEST");
     const environment = baseEnvironment();
-    const { companies, truncated } = await reachableCompanies(ctx, membership, MAX_COMPANIES);
+    const { companies, truncated } = await homeCompanies(ctx, membership);
     const integrationFacts = await integrationState(ctx, membership, asOf);
     const base = {
       environment: environment as "sandbox" | "production",
@@ -582,7 +589,7 @@ export const alerts = query({
     if (!READ_ROLES.includes(membership.role))
       return { pending: [], total: 0, failedImports: 0, partial: false };
     const environment = baseEnvironment() as BaseEnvironment;
-    const { companies, truncated } = await reachableCompanies(ctx, membership, MAX_COMPANIES);
+    const { companies, truncated } = await homeCompanies(ctx, membership);
     let partial = truncated,
       failedImports = 0;
     const pending: PendingItem[] = [];
