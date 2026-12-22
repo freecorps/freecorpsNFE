@@ -276,7 +276,15 @@ export default defineSchema({
     creatorMembershipId: v.id("memberships"),
   })
     .index("by_keyHash", ["keyHash"])
-    .index("by_projectId", ["projectId"]),
+    .index("by_projectId", ["projectId"])
+    // The keys of the project's current epoch still unrevoked, by expiry (`consoleHome`, #1011):
+    // revoked and expired keys are never deleted, so a window of the history misses a new one.
+    .index("by_projectId_and_projectEpoch_and_revokedAt_and_expiresAt", [
+      "projectId",
+      "projectEpoch",
+      "revokedAt",
+      "expiresAt",
+    ]),
   integrationAudit: defineTable({
     organizationId: v.id("organizations"),
     projectId: v.id("projects"),

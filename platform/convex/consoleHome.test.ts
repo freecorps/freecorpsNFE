@@ -1082,3 +1082,190 @@ describe("captura em Produção no Início", () => {
     ]);
   });
 });
+
+/**
+ * #1011: the key step follows the rule a REST call meets (`keyReachesCompany`), not the stored
+ * fields: a key without a current company grant does not count, and a new key is seen after any
+ * number of old ones. Every change goes through the console's own mutations, there and back.
+ */
+describe("chave da tarefa de integração", () => {
+  it("só conta a chave que a REST aceitaria, e volta a contar depois de conceder e criar outra", async () => {
+    const s = await setup();
+    const organizationId = s.a.organizationId;
+    const keyStep = async () =>
+      (await tasksOf(s.owner, organizationId)).integrate?.steps.find((item) => item.key === "key")
+        ?.state;
+    const { projectId } = await s.owner.client.mutation(api.projects.create, {
+      organizationId,
+      name: "Integração sintética",
+      externalReference: "erp",
+    });
+    const project = { organizationId, projectId };
+    const grant = (expectedVersion: number) =>
+      s.owner.client.mutation(api.projects.grantCompany, {
+        ...project,
+        companyId: s.a.first,
+        scopes: ["documents:read"],
+        environments: ["sandbox"],
+        expectedVersion,
+      });
+    const createKey = () =>
+      s.owner.client.action(api.keys.create, {
+        ...project,
+        name: "Chave sintética",
+        scopes: ["documents:read"],
+        environment: "sandbox",
+        companyIds: [s.a.first],
+        expiresAt: NOW + 30 * DAY,
+      });
+    await grant(0);
+    expect(await keyStep()).toBe("todo");
+    await createKey();
+    expect(await keyStep()).toBe("done");
+
+    // Case A: the grant revoked, the key reaches no company.
+    await s.owner.client.mutation(api.projects.revokeCompany, {
+      ...project,
+      companyId: s.a.first,
+      expectedVersion: 1,
+    });
+    expect(await keyStep()).toBe("todo");
+    // Granted again, the old key stays off (new grant epoch); a new key turns the step done.
+    await grant(2);
+    expect(await keyStep()).toBe("todo");
+    const second = await createKey();
+    expect(await keyStep()).toBe("done");
+    // The key revoked, and the expiry seen from the client clock.
+    await s.owner.client.mutation(api.keys.revoke, { ...project, keyId: second.keyId });
+    expect(await keyStep()).toBe("todo");
+    await createKey();
+    expect(await keyStep()).toBe("done");
+    // Expired by the client clock, the key no longer counts.
+    const late = NOW + 31 * DAY;
+    const lateTasks = await s.owner.client.query(api.consoleHome.summary, {
+      ...args(organizationId),
+      monthStart: late - DAY,
+      asOf: late,
+    });
+    expect(lateTasks.tasks.integrate?.steps.find((item) => item.key === "key")?.state).toBe("todo");
+    // A project disabled and enabled again leaves its keys off (new project epoch).
+    await s.owner.client.mutation(api.projects.update, {
+      ...project,
+      name: "Integração sintética",
+      state: "disabled",
+      expectedVersion: 1,
+    });
+    expect(steps((await tasksOf(s.owner, organizationId)).integrate)).toEqual([
+      ["project", "todo", null, null],
+      ["key", "blocked", null, "previous"],
+    ]);
+    await s.owner.client.mutation(api.projects.update, {
+      ...project,
+      name: "Integração sintética",
+      state: "active",
+      expectedVersion: 2,
+    });
+    expect(await keyStep()).toBe("todo");
+  });
+
+  it("vê a chave válida criada depois de mais de 20 chaves vencidas ou revogadas", async () => {
+    const s = await setup();
+    const organizationId = s.a.organizationId;
+    const { projectId } = await s.owner.client.mutation(api.projects.create, {
+      organizationId,
+      name: "Integração sintética",
+      externalReference: "erp",
+    });
+    const project = { organizationId, projectId };
+    await s.owner.client.mutation(api.projects.grantCompany, {
+      ...project,
+      companyId: s.a.first,
+      scopes: ["documents:read"],
+      environments: ["sandbox"],
+      expectedVersion: 0,
+    });
+    // Case B: 25 old keys of the project, half expired and half revoked, never deleted.
+    await s.t.run(async (ctx) => {
+      const grant = await ctx.db
+        .query("projectCompanies")
+        .withIndex("by_projectId_and_companyId", (q) =>
+          q.eq("projectId", projectId).eq("companyId", s.a.first),
+        )
+        .unique();
+      for (let index = 0; index < 25; index++)
+        await ctx.db.insert("apiKeys", {
+          organizationId,
+          projectId,
+          projectEpoch: 0,
+          name: `Antiga ${index}`,
+          keyHash: `synthetic-${index}`,
+          prefix: "fnfe_synthet",
+          scopes: ["documents:read"],
+          environment: "sandbox",
+          companyIds: [s.a.first],
+          grantEpochs: [grant!.accessEpoch],
+          expiresAt: index % 2 ? NOW - DAY : NOW + DAY,
+          revokedAt: index % 2 ? null : NOW - DAY,
+          rotatedAt: null,
+          createdAt: NOW - 2 * DAY,
+          creatorMembershipId: s.owner.membershipId,
+        });
+    });
+    const keyStep = async () =>
+      (await tasksOf(s.owner, organizationId)).integrate?.steps.find((item) => item.key === "key")
+        ?.state;
+    expect(await keyStep()).toBe("todo");
+    await s.owner.client.action(api.keys.create, {
+      ...project,
+      name: "Nova",
+      scopes: ["documents:read"],
+      environment: "sandbox",
+      companyIds: [s.a.first],
+      expiresAt: NOW + 30 * DAY,
+    });
+    expect(await keyStep()).toBe("done");
+    // Another organization's owner, with its own Início, does not see this project's key.
+    expect(
+      (await tasksOf(s.otherOwner, s.b.organizationId)).integrate?.steps.map((item) => item.state),
+    ).toEqual(["todo", "blocked"]);
+  });
+
+  it("vê o projeto ativo criado depois de mais de 20 projetos desativados", async () => {
+    const s = await setup();
+    const organizationId = s.a.organizationId;
+    const { projectId } = await s.t.run(async (ctx) => {
+      const project = (index: number, state: "active" | "disabled") =>
+        ctx.db.insert("projects", {
+          organizationId,
+          name: `Projeto ${index}`,
+          externalReference: `projeto-${index}`,
+          state,
+          version: 1,
+          accessEpoch: 0,
+          creatorMembershipId: s.owner.membershipId,
+          creatorEpoch: 0,
+          createdAt: NOW,
+        });
+      for (let index = 0; index < 25; index++) await project(index, "disabled");
+      return { projectId: await project(25, "active") };
+    });
+    await s.owner.client.mutation(api.projects.grantCompany, {
+      organizationId,
+      projectId,
+      companyId: s.a.first,
+      scopes: ["documents:read"],
+      environments: ["sandbox"],
+      expectedVersion: 0,
+    });
+    await s.owner.client.action(api.keys.create, {
+      organizationId,
+      projectId,
+      name: "Chave sintética",
+      scopes: ["documents:read"],
+      environment: "sandbox",
+      companyIds: [s.a.first],
+      expiresAt: NOW + 30 * DAY,
+    });
+    expect((await tasksOf(s.owner, organizationId)).integrate?.complete).toBe(true);
+  });
+});

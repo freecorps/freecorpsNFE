@@ -199,6 +199,49 @@ export async function keyAccess(ctx: QueryCtx, keyHash: string, op: Scope) {
   if (!key.scopes.includes(requiredScope(op.task))) deny("SCOPE_DENIED");
   return key;
 }
+/**
+ * Whether a key answers some call now, by the rule of `keyAccess` (#1011): in force
+ * (`keyInForce`) and, for at least one of its companies and one of its scopes, under the grant
+ * epoch it was issued with. A query has no clock (`clockOf`), so the caller's `asOf` stands for
+ * the admission's. Revoking a grant and granting it again bumps its epoch: the old key stays off.
+ *
+ * `grants` are the project's active grants when the caller already read them: a company whose
+ * grant cannot match (epoch, environment, scopes) is skipped in memory, and `projectAccess`, a
+ * handful of reads, runs only for the ones that can, so a key of many revoked companies stays cheap.
+ */
+export async function keyReachesCompany(
+  ctx: QueryCtx,
+  key: Doc<"apiKeys">,
+  asOf: number,
+  grants?: ReadonlyMap<Doc<"companies">["_id"], Doc<"projectCompanies">>,
+) {
+  // A refusal of the rule is an answer here; anything else is a fault and propagates.
+  const refused = (error: unknown): null => {
+    if (error instanceof ConvexError) return null;
+    throw error;
+  };
+  if (key.expiresAt <= asOf) return false;
+  if (!(await keyInForce(ctx, key).then(Boolean, refused))) return false;
+  for (const [index, companyId] of key.companyIds.entries()) {
+    const grant = grants
+      ? grants.get(companyId)
+      : await projectGrant(ctx, key.projectId, companyId);
+    if (
+      !grant?.active ||
+      grant.accessEpoch !== key.grantEpochs[index] ||
+      !grant.environments.includes(key.environment)
+    )
+      continue;
+    for (const scope of key.scopes.filter((s) => grant.scopes.includes(s))) {
+      const access = await projectAccess(ctx, { ...key, companyId, task: { scope } }).then(
+        (found) => found.grant,
+        refused,
+      );
+      if (access?.accessEpoch === key.grantEpochs[index]) return true;
+    }
+  }
+  return false;
+}
 /** Roles that read the company's fiscal work in the console, and those that also change it. */
 export const READ_ROLES: readonly string[] = ["owner", "admin", "operator", "viewer"];
 export const WRITE_ROLES: readonly string[] = ["owner", "admin", "operator"];
