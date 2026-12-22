@@ -30,6 +30,8 @@ import { environmentNames, useDeployment, type ProductEnvironment } from "../lib
 import { useProductEnvironment } from "../lib/product-environment";
 import { companyScope } from "../lib/page-queries";
 import { brasiliaDayEnd, brasiliaDayStart } from "../lib/format";
+import { errorCode } from "../lib/errors";
+import { ErrorBoundary, RecordNotice } from "../lib/route-errors";
 import { focusLost, pageHeading, personActed, useRecordTitle } from "../lib/screen";
 import { Reprocess } from "./document-reprocess";
 import { AwarenessPanel } from "./awareness";
@@ -350,15 +352,42 @@ function DocumentScope({
         </div>
       ) : null}
       {detail ? (
-        <DocumentDetail
+        <ErrorBoundary
           // Another document or version is another record: its tabs, pages and readings start over.
           key={`${search.document}:${search.version ?? ""}`}
-          org={org}
-          scope={scope}
-          companyName={companyName}
-          search={search}
-          change={change}
-        />
+          fallback={(error) => {
+            // Any other failure goes on to the page's error, which can be retried.
+            if (errorCode(error) !== "NOT_FOUND") throw error;
+            return (
+              <RecordNotice
+                title="Documento indisponível"
+                action={
+                  <Button
+                    onClick={() =>
+                      change(
+                        { ...search, document: undefined, version: undefined },
+                        { resetScroll: false },
+                      )
+                    }
+                  >
+                    Voltar à lista
+                  </Button>
+                }
+              >
+                {search.version ? "Esta versão do documento" : "Ele"} não existe nesta empresa em{" "}
+                {environmentNames[scope.environment]}, ou seu acesso à empresa mudou.
+              </RecordNotice>
+            );
+          }}
+        >
+          <DocumentDetail
+            org={org}
+            scope={scope}
+            companyName={companyName}
+            search={search}
+            change={change}
+          />
+        </ErrorBoundary>
       ) : null}
     </>
   );

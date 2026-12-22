@@ -2,7 +2,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { Documents } from "./documents";
+import { ErrorBoundary } from "../lib/route-errors";
 
 const state = vi.hoisted(() => ({
   navigate: vi.fn(),
@@ -77,7 +79,10 @@ vi.mock("convex/react", () => ({
         : null;
     const name = getFunctionName(fn);
     state.args[name] = args;
-    if (name in state.queries) return state.queries[name];
+    if (name in state.queries) {
+      if (state.queries[name] instanceof Error) throw state.queries[name];
+      return state.queries[name];
+    }
     return { page: [], nextCursor: null };
   },
 }));
@@ -502,5 +507,50 @@ describe("evento da NFS-e nacional (#986)", () => {
       screen.getByText("Evento 101101, sequência 1, ocorrido em 2026-10-09T09:00:00-03:00."),
     ).toBeTruthy();
     expect(state.args["documents:versions"]).toMatchObject({ kind: "event" });
+  });
+});
+
+describe("documento que não abre (#1029)", () => {
+  const open = (failure: Error) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    state.queries["documents:detail"] = failure;
+    state.queries["documents:canProcess"] = false;
+    state.queries["documents:canReprocess"] = false;
+    state.search = {
+      company: "company",
+      document: "document",
+      version: "version",
+      status: "cancelled",
+    };
+    // The page's own boundary, as the route has it.
+    render(
+      <ErrorBoundary>
+        <Documents org={org} contextKey="test" />
+      </ErrorBoundary>,
+    );
+  };
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("inexistente ou sem acesso, volta à lista com a empresa, o ambiente e os filtros", () => {
+    open(new ConvexError({ code: "NOT_FOUND" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Documento indisponível" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar à lista" }));
+    const { search } = state.navigate.mock.lastCall![0] as { search: Record<string, unknown> };
+    // Without the keys left undefined, which the address does not carry.
+    expect(JSON.parse(JSON.stringify(search))).toEqual({
+      company: "company",
+      env: "sandbox",
+      status: "cancelled",
+    });
+  });
+
+  it("falha transitória continua com a nova tentativa, que lê o documento de novo", () => {
+    open(new Error("Connection lost"));
+    expect(screen.queryByText("Documento indisponível")).toBeNull();
+    // Answered on the next reading: still loading, no longer the error.
+    state.queries["documents:detail"] = undefined;
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(screen.getByText("Carregando o documento…")).toBeTruthy();
   });
 });

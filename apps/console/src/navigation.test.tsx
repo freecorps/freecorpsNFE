@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { RouterProvider } from "@tanstack/react-router";
 import { homeDestination } from "../e2e/m0-headings.mjs";
 import { organizationDestinations } from "./organizations/organization-navigation";
@@ -17,6 +18,8 @@ const state = vi.hoisted(() => ({
   asked: [] as string[],
   /** Queries the route loaders asked ahead (`convex.prewarmQuery`), with their arguments. */
   prewarmed: [] as Array<{ name: string; args: Record<string, unknown> }>,
+  /** Answers that replace the default ones, by query; an `Error` is thrown, as Convex does. */
+  answers: {} as Record<string, unknown>,
 }));
 // Better Auth holds the session the transport was opened with.
 vi.mock("./session/auth", () => ({
@@ -66,6 +69,10 @@ vi.mock("convex/react", async (original) =>
       if (args === "skip") return undefined;
       const name = getFunctionName(reference);
       state.asked.push(name);
+      if (Object.hasOwn(state.answers, name)) {
+        if (state.answers[name] instanceof Error) throw state.answers[name];
+        return state.answers[name];
+      }
       if (name === "access:session")
         return { name: "Ana Sintética", email: "a@x.invalid", role: null };
       if (name === "account:profile") return { name: "Ana Sintética" };
@@ -137,6 +144,7 @@ beforeEach(() => {
   state.contexts = 0;
   state.asked = [];
   state.prewarmed = [];
+  state.answers = {};
 });
 afterEach(cleanup);
 
@@ -297,4 +305,59 @@ it("só o destino da tela leva aria-current, nunca o link para a rota acima dela
     );
     expect({ path, marked }).toEqual({ path, marked: current ? [current] : [] });
   }
+}, 60_000);
+
+it("registro que não existe ou sem acesso leva de volta à lista, sem nova tentativa (#1029)", async () => {
+  // React reports each caught error on the console.
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const gone = new ConvexError({ code: "NOT_FOUND" });
+  render(<RouterProvider router={router} />);
+  for (const { path, answers, heading, link, href } of [
+    // The record itself: the server answers `null`, missing or not allowed.
+    {
+      path: "/app/equipe/companies/c9",
+      answers: { "companies:get": null },
+      heading: "Empresa indisponível",
+      link: "Voltar às empresas",
+      href: "/app/equipe/companies",
+    },
+    {
+      path: "/app/equipe/developer/keys/p9",
+      answers: { "projects:get": null },
+      heading: "Projeto indisponível",
+      link: "Ver os projetos",
+      href: "/app/equipe/developer/projects",
+    },
+    // A reading of the page refused because the access went away meanwhile.
+    {
+      path: "/app/equipe/companies/c8",
+      answers: { "companies:get": gone },
+      heading: "Registro não encontrado",
+      link: "Voltar às empresas",
+      href: "/app/equipe/companies",
+    },
+    {
+      path: "/app/equipe/developer/projects/p8",
+      answers: { "projects:get": gone },
+      heading: "Registro não encontrado",
+      link: "Ver os projetos",
+      href: "/app/equipe/developer/projects",
+    },
+  ]) {
+    state.answers = answers;
+    await go(path);
+    await screen.findByRole("heading", { level: 1, name: heading });
+    expect(screen.getByRole("link", { name: link }).getAttribute("href")).toBe(href);
+    expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
+  }
+  // Without an answer from the domain, the same page can be asked again where it is.
+  state.answers = { "companies:get": new Error("Connection lost") };
+  await go("/app/equipe/companies/c7");
+  await screen.findByRole("heading", { level: 1, name: "Não foi possível carregar esta página" });
+  state.answers = {};
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+  });
+  await screen.findByRole("heading", { level: 1, name: "Oficina Sintética" });
+  quiet.mockRestore();
 }, 60_000);

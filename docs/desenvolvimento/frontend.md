@@ -247,9 +247,12 @@ Um erro de página fica no lugar da página, com o shell em volta. Só as recusa
 de sessão e acesso (`UNAUTHENTICATED`, `EMAIL_UNVERIFIED`, `ACCESS_DENIED`)
 mostram "Não foi possível confirmar o acesso" com "Verificar sessão
 novamente"; `NOT_FOUND` (registro removido ou fora das organizações da
-pessoa, que o servidor não distingue) mostra "Registro não encontrado"; os
-demais mostram "Não foi possível carregar esta página". Mudar de endereço ou de
-sessão esquece o erro (`route-errors.tsx`).
+pessoa, que o servidor não distingue) mostra "Registro não encontrado" com o
+caminho de volta à lista, sem nova tentativa; os demais mostram "Não foi
+possível carregar esta página" com "Tentar novamente". Mudar de endereço ou de
+sessão esquece o erro (`route-errors.tsx`). Um registro aberto pela consulta da
+URL (`document`, `issuance`) trata o `NOT_FOUND` na própria tela, porque só ela
+sabe voltar à lista com a empresa, o ambiente e os filtros.
 
 ### Sem conexão ou servidor fora
 
