@@ -309,4 +309,85 @@ export const captureTables = {
     deployment: v.string(),
     createdAt: v.number(),
   }).index("by_version", ["version"]),
+  /**
+   * Current NFS-e capture release per company (ADR 0018, §2), derived from its last
+   * `nfseCaptureReleaseEvents` row in the same transaction, like `captureReleases` for the NF-e.
+   * A record of its own: the NF-e capture release, the issuance gate and this one never write
+   * each other. `blocked` is the Freecorps emergency, until Freecorps unblocks it.
+   */
+  nfseCaptureReleases: defineTable({
+    organizationId: v.id("organizations"),
+    companyId: v.id("companies"),
+    released: v.boolean(),
+    /** Released at least once: only then is a withdrawn company read as `withdrawn`. */
+    releasedBefore: v.boolean(),
+    blocked: v.boolean(),
+    /** Minimum hours between queries after the end of the queue (404 `E2220`), 1 to 24. */
+    minIntervalHours: v.number(),
+    /** `member:<membershipId>` for the company's manager, `operator:freecorps` for Freecorps. */
+    actor: v.string(),
+    reason: v.string(),
+    version: v.number(),
+    updatedAt: v.number(),
+    eventId: v.id("nfseCaptureReleaseEvents"),
+  })
+    .index("by_companyId", ["companyId"])
+    .index("by_organizationId", ["organizationId"]),
+  /**
+   * Append-only history of the NFS-e capture release: the manager who released or withdrew it in
+   * the console, with the accepted terms and the SHA-256 of their text, or the Freecorps person
+   * who withdrew or unblocked it by workflow, with run and attempt; the state before and after.
+   * Retention class `commercial`, like `captureReleaseEvents`.
+   */
+  nfseCaptureReleaseEvents: defineTable({
+    organizationId: v.id("organizations"),
+    companyId: v.id("companies"),
+    version: v.number(),
+    kind: v.union(
+      v.literal("console_release"),
+      v.literal("console_withdraw"),
+      v.literal("emergency_withdraw"),
+      v.literal("unblock"),
+    ),
+    /** The state before this event: `null` for the first one of the company. */
+    previous: v.union(
+      v.object({ released: v.boolean(), blocked: v.boolean(), minIntervalHours: v.number() }),
+      v.null(),
+    ),
+    released: v.boolean(),
+    blocked: v.boolean(),
+    minIntervalHours: v.number(),
+    membershipId: v.optional(v.id("memberships")),
+    terms: v.optional(v.string()),
+    termsSha256: v.optional(v.string()),
+    /** Workflow changes: GitHub logins, run and attempt. */
+    operator: v.optional(v.string()),
+    actor: v.optional(v.string()),
+    reason: v.string(),
+    runId: v.optional(v.string()),
+    runAttempt: v.optional(v.number()),
+    buildSha: v.union(v.string(), v.null()),
+    deployment: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_companyId_and_version", ["companyId", "version"])
+    .index("by_organizationId", ["organizationId"]),
+  /**
+   * General stop of the NFS-e capture, persisted (ADR 0018, §2): append-only, the last row
+   * decides, like `captureFiscalHalts` and apart from it. Only the Freecorps workflow writes it
+   * (retention class `control`).
+   */
+  nfseCaptureFiscalHalts: defineTable({
+    version: v.number(),
+    kind: v.union(v.literal("halt"), v.literal("resume")),
+    halted: v.boolean(),
+    operator: v.string(),
+    actor: v.optional(v.string()),
+    reason: v.string(),
+    runId: v.string(),
+    runAttempt: v.number(),
+    buildSha: v.union(v.string(), v.null()),
+    deployment: v.string(),
+    createdAt: v.number(),
+  }).index("by_version", ["version"]),
 };

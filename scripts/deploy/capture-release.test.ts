@@ -217,6 +217,43 @@ describe("run, aprovação e chamada", () => {
     });
     expect(code(() => captureCall("release", { reason: "x" }, run))).toBe("ACTION_INVALID");
   });
+  it("as operações nfse_ chamam só a liberação e a parada da captura NFS-e, com o mesmo tipo", () => {
+    const person = {
+      operator: "ana-freecorps",
+      reason: reason.GATE_REASON,
+      runId: "4242",
+      runAttempt: 1,
+    };
+    for (const kind of ["emergency_withdraw", "unblock"] as const) {
+      const action = `nfse_${kind}` as const;
+      const inputs = captureInputs({ ...ids, ...reason }, action);
+      expect(captureCall(action, inputs, verify(action))).toEqual({
+        type: "mutation",
+        path: "nfseCaptureRelease:set",
+        args: {
+          organizationId: ids.GATE_ORGANIZATION_ID,
+          companyId: ids.GATE_COMPANY,
+          kind,
+          ...person,
+        },
+      });
+    }
+    for (const kind of ["halt", "resume"] as const) {
+      const action = `nfse_${kind}` as const;
+      expect(captureCall(action, captureInputs({ ...reason }, action), verify(action))).toEqual({
+        type: "mutation",
+        path: "nfseCaptureRelease:setHalt",
+        args: { kind, ...person },
+      });
+      // A company given to the NFS-e stop is refused, pointing to the NFS-e company operations.
+      expect(code(() => captureInputs({ ...ids, ...reason }, action))).toBe("INPUT_UNEXPECTED");
+    }
+    // The stops go on with a warning when the site is not confirmed; unblock and resume refuse.
+    expect(healthGate("nfse_emergency_withdraw", {}).verified).toBe(false);
+    expect(healthGate("nfse_halt", {}).verified).toBe(false);
+    expect(code(() => healthGate("nfse_unblock", {}))).toBe("DEPLOYMENT_NOT_SITE");
+    expect(code(() => healthGate("nfse_resume", {}))).toBe("DEPLOYMENT_NOT_SITE");
+  });
   it("o teste do e-mail só passa com o envio confirmado pelo provedor", () => {
     const sent = { alertDestination: "email", recipients: 2, delivery: "sent", sentAt: 0 };
     expect(captureSummary("alert_test", sent)).toEqual({

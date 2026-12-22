@@ -35,6 +35,9 @@ muda nada.
 | `halt`               | Para a captura de todas as empresas | `reason`                                        |
 | `resume`             | Desfaz a parada geral               | `reason`                                        |
 
+As mesmas quatro mudanças existem para a [captura NFS-e](#captura-nfs-e),
+com o prefixo `nfse_`.
+
 ## Preparar o deployment
 
 Para montar a captura num deployment do site do zero (já feito no site atual):
@@ -570,6 +573,25 @@ Para acompanhar, só leitura no painel do Convex do site: o `captureStreams`
 de `production` da empresa (`mode`, `checkpoint`, `recovery`) e, em
 `captureAudit`, as linhas `history_limited` e `checkpoint_committed`. Não
 edite cursor, modo nem `recovery`.
+
+## Captura NFS-e
+
+A captura NFS-e ([ADR 0018](../adr/0018-captura-nfse-no-site.md)) tem
+liberação, corte e parada próprios. Nada do que está acima a liga ou desliga,
+e nada daqui toca a captura de NF-e. Por enquanto só existe a liberação: o
+stream que consulta o ADN chega com a
+[#1004](https://github.com/freecorps/freecorpsNFE/issues/1004) e os termos,
+com a [#982](https://github.com/freecorps/freecorpsNFE/issues/982). Até lá,
+nenhuma empresa consegue ligar.
+
+- **Corte geral:** `FNFE_CAPTURE_NFSE_FISCAL=enabled`. Sem o valor, nenhuma
+  empresa liga e as ligadas valem como desligadas. Não está gravado no site.
+- **Uma empresa:** `nfse_emergency_withdraw` desliga e bloqueia, e
+  `nfse_unblock` só tira o bloqueio, recusado
+  (`NFSE_CAPTURE_RELEASE_NOT_BLOCKED`) para empresa não bloqueada. As
+  entradas são as de `emergency_withdraw`.
+- **Todas:** `nfse_halt` para e `nfse_resume` desfaz, recusado
+  (`NFSE_CAPTURE_FISCAL_NOT_HALTED`) sem parada. Só `reason`.
 
 ## Ensaio dos workflows
 

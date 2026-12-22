@@ -440,6 +440,23 @@ export async function seedGuarded(f: Fixture, environment: "sandbox" | "producti
       deployment: "https://brave-otter-123.convex.cloud",
       createdAt: now,
     });
+    await ctx.db.insert("nfseCaptureReleaseEvents", {
+      organizationId,
+      companyId,
+      version: 1,
+      kind: "emergency_withdraw",
+      previous: null,
+      released: false,
+      blocked: true,
+      minIntervalHours: 1,
+      operator: "operador-freecorps",
+      reason: "Linha sintética do histórico da liberação NFS-e",
+      runId: "4244",
+      runAttempt: 1,
+      buildSha: null,
+      deployment: "https://brave-otter-123.convex.cloud",
+      createdAt: now,
+    });
     await ctx.db.insert("issuanceSimulations", {
       organizationId,
       companyId,

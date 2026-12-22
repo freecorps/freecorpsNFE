@@ -14,6 +14,7 @@ import {
   captureFiscalHalted,
   captureReleaseState,
   captureTermsDeadline,
+  ownCertificate,
 } from "./fiscalCaptureRelease";
 
 /** The source confirms that the probed next NSU does not exist. A known
@@ -268,4 +269,14 @@ export async function fiscalCaptureOf(
     fiscalCapture: halted ? "halted" : termsPending ? "terms" : state,
     fiscalCaptureTermsDeadline: termsDeadline,
   };
+}
+
+/**
+ * The active certificate of the company, if it is the company's own A1: what releasing a site
+ * capture asks, NF-e (ADR 0007) and NFS-e (ADR 0018) alike.
+ */
+export async function activeOwnCertificate(ctx: QueryCtx, company: Doc<"companies">) {
+  const head = await certificateHead(ctx, company._id);
+  const cert = head?.activeId ? await ctx.db.get("certificates", head.activeId) : null;
+  return !!cert && ownCertificate(company, cert, clockOf(ctx));
 }

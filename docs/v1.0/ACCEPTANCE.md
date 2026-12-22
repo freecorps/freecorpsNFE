@@ -30,6 +30,12 @@ organização tem prova em `platform/convex/webhooks.test.ts` com relógio e
 transporte simulados. Dois destinos podem ocupar as quatro vagas, mesmo
 quando pertencem à mesma organização.
 
+A [liberação da captura NFS-e](../plataforma/CAPTURE.md#liberação-da-captura-nfs-e-adr-0018)
+existe só no backend. Nenhuma empresa liga enquanto não houver versão dos termos
+(#982), e a liberação ainda não abre Produção nem consulta o ADN (#1004).
+`nfseCaptureRelease.test.ts` prova papéis, isolamento, corte, emergência,
+parada e que as três liberações fiscais não ligam nem retiram umas às outras.
+
 A [consulta pública de cobertura da NFS-e](https://nfe.freecorps.com.br/docs/cobertura-nfse)
 mostra a previsão por município na data da planilha. A aceitação usa a
 [leitura do ADN](../plataforma/ISSUANCE.md#cobertura-de-municípios).
@@ -43,9 +49,9 @@ com banco em memória e relógio controlado. Isso não comprova a publicação
 da regra no site hospedado. O contrato está em
 [Organizações](../plataforma/ORGANIZATIONS.md).
 
-Ativar a emissão real, criar ou rotacionar chave de API e enviar A1 exigem login
-por senha nos últimos 15 minutos; `keys.test.ts`, `certificates.test.ts` e
-`issuanceFiscal.test.ts` provam a recusa sem efeito, e
+Ativar a emissão real ou a captura NFS-e, criar ou rotacionar chave de API e
+enviar A1 exigem login por senha nos últimos 15 minutos; `keys.test.ts`,
+`certificates.test.ts`, `issuanceFiscal.test.ts` e `nfseCaptureRelease.test.ts` provam a recusa sem efeito, e
 `apps/console/src/session/recent-login.test.tsx` prova o pedido de senha e a
 repetição no console. A troca de token do Convex depois do novo login não tem
 prova automatizada no navegador.

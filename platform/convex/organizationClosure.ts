@@ -210,13 +210,17 @@ async function operatorClosureRefusal(ctx: MutationCtx, organizationId: Id<"orga
   if (companies.length > OPERATOR_CLOSURE_LIMIT || probes.length > OPERATOR_CLOSURE_LIMIT)
     return "OPERATOR_CLOSURE_LIMIT";
   for (const { _id: companyId } of companies) {
-    const [gate, release, ...found] = await Promise.all([
+    const [gate, release, nfseRelease, ...found] = await Promise.all([
       ctx.db
         .query("issuanceGates")
         .withIndex("by_companyId", (q) => q.eq("companyId", companyId))
         .unique(),
       ctx.db
         .query("captureReleases")
+        .withIndex("by_companyId", (q) => q.eq("companyId", companyId))
+        .unique(),
+      ctx.db
+        .query("nfseCaptureReleases")
         .withIndex("by_companyId", (q) => q.eq("companyId", companyId))
         .unique(),
       ctx.db
@@ -266,7 +270,13 @@ async function operatorClosureRefusal(ctx: MutationCtx, organizationId: Id<"orga
         )
         .first(),
     ]);
-    if (gate?.production || release?.released || release?.releasedBefore || found.some(Boolean))
+    if (
+      gate?.production ||
+      release?.released ||
+      release?.releasedBefore ||
+      nfseRelease?.releasedBefore ||
+      found.some(Boolean)
+    )
       return "PRODUCTION_DATA";
   }
   return null;
@@ -634,6 +644,15 @@ async function purgeBatch(ctx: MutationCtx, organizationId: Id<"organizations">,
                   .withIndex("by_companyId", (q) => q.eq("companyId", company._id))
                   .take(n),
               del("captureReleases"),
+            ),
+          () =>
+            drain<"nfseCaptureReleases">(
+              (n) =>
+                ctx.db
+                  .query("nfseCaptureReleases")
+                  .withIndex("by_companyId", (q) => q.eq("companyId", company._id))
+                  .take(n),
+              del("nfseCaptureReleases"),
             ),
           () =>
             drain<"captureSupervision">(

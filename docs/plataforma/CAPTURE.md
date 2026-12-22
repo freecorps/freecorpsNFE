@@ -670,6 +670,34 @@ Nada dentro do Convex prova que a chamada veio do workflow: quem tem a deploy
 key ou o painel do deployment consegue chamar a função interna. O controle é
 operacional.
 
+### Liberação da captura NFS-e (ADR 0018)
+
+A captura NFS-e do ADN tem liberação própria
+([ADR 0018, §2](../adr/0018-captura-nfse-no-site.md#2-liberação-própria-pela-empresa-no-console)),
+em `nfseCaptureRelease.ts`, com registro, histórico, corte geral
+(`FNFE_CAPTURE_NFSE_FISCAL`) e parada (`nfseCaptureFiscalHalts`) separados dos
+da NF-e. O que um mantenedor precisa saber e o código não mostra:
+
+- **Nenhuma liberação lê a outra.** Captura de NF-e, emissão NFS-e e captura
+  NFS-e têm três tabelas e três variáveis, e nenhuma função de uma escreve nas
+  outras (prova: `platform/convex/nfseCaptureRelease.test.ts` › "ligar,
+  retirar, bloquear e cortar uma não liga nem retira as outras"). Não junte
+  as três num campo `service`: o corte de uma precisa continuar sem efeito nas
+  outras.
+- **Ligar não revoga chave de API**, ao contrário da NF-e: revogar quebraria a
+  integração de emissão NFS-e da empresa.
+- **Sem termos, ninguém liga.** O arquivo de versões
+  (`lib/nfseCaptureTerms.ts`) começa vazio e `enable` recusa com
+  `NFSE_CAPTURE_TERMS_UNAVAILABLE` até o texto entrar, com a aprovação do
+  dono, na [#982](https://github.com/freecorps/freecorpsNFE/issues/982).
+- **Ainda não abre Produção.** A liberação só registra e informa. O stream que
+  consulta o ADN, a leitura dos documentos capturados em `production` e o
+  efeito da parada chegam com a
+  [#1004](https://github.com/freecorps/freecorpsNFE/issues/1004).
+
+A emergência, o desbloqueio e a parada saem do mesmo workflow da NF-e, nas
+operações `nfse_*` ([runbook](../operacao/captura-fiscal.md#captura-nfs-e)).
+
 ### Ciência da Operação (#590)
 
 Uma nota recebida que está só com o resumo pode ganhar a Ciência da Operação

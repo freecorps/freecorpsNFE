@@ -144,7 +144,8 @@ const domains: [name: string, modules: string[]][] = [
       "lib/unclassifiedArtifacts",
     ],
   ],
-  ["capture", ["capture*", "lib/capture*", "lib/siteCapture"]],
+  // The NFS-e capture (ADR 0018) is its own connector over the same infrastructure.
+  ["capture", ["capture*", "nfseCapture*", "lib/capture*", "lib/nfseCapture*", "lib/siteCapture"]],
   [
     "issuance",
     [
