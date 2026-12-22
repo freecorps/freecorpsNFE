@@ -49,9 +49,9 @@ com banco em memória e relógio controlado. Isso não comprova a publicação
 da regra no site hospedado. O contrato está em
 [Organizações](../plataforma/ORGANIZATIONS.md).
 
-Ativar a emissão real, criar ou rotacionar chave de API e enviar A1 exigem login
-por senha nos últimos 15 minutos; `keys.test.ts`, `certificates.test.ts` e
-`issuanceFiscal.test.ts` provam a recusa sem efeito, e
+Ativar a emissão real ou a captura NFS-e, criar ou rotacionar chave de API e
+enviar A1 exigem login por senha nos últimos 15 minutos; `keys.test.ts`,
+`certificates.test.ts`, `issuanceFiscal.test.ts` e `nfseCaptureRelease.test.ts` provam a recusa sem efeito, e
 `apps/console/src/session/recent-login.test.tsx` prova o pedido de senha e a
 repetição no console. A troca de token do Convex depois do novo login não tem
 prova automatizada no navegador.

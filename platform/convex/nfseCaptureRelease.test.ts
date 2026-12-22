@@ -8,6 +8,7 @@ import { nfseCaptureFiscalHalted, nfseCaptureReleaseState } from "./lib/nfseCapt
 import { hashApiKey } from "./lib/apiKeyCrypto";
 import * as nfseCaptureReleaseModule from "./nfseCaptureRelease";
 import {
+  loginAgain,
   person,
   signedIn,
   syntheticApiKey,
@@ -227,6 +228,26 @@ describe("liberação pelo console", () => {
     ]);
     // Withdrawn by the company, it releases again.
     expect(await f.enable({ minIntervalHours: 24 })).toEqual({ version: 3 });
+  });
+
+  it("ligar pede login recente; sem ele nada muda, e desligar não pede", async () => {
+    const f = await released();
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+    await expect(f.enable()).rejects.toThrow("RECENT_LOGIN_REQUIRED");
+    expect((await f.history()).events).toEqual([]);
+    const userId = (await f.t.run((ctx) => ctx.db.get("memberships", f.member.membershipId)))!
+      .authUserId;
+    const again = await loginAgain(f.t, userId);
+    expect(
+      await again.mutation(api.nfseCaptureRelease.enable, {
+        ...f.ids,
+        minIntervalHours: 6,
+        terms: "captura-nfse-sintetica",
+      }),
+    ).toEqual({ version: 1 });
+    // Turning it off never waits for a new login: stopping is always at hand.
+    vi.setSystemTime(Date.now() + 16 * 60_000);
+    expect(await f.disable()).toEqual({ version: 2 });
   });
 
   it("o administrador liga; desenvolvedor, operador e leitura são recusados ao ligar e desligar", async () => {

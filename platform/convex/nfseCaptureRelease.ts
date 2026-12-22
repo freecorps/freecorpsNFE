@@ -25,6 +25,7 @@ import {
   deny,
   limitOrganizationAction,
   requireMembership,
+  requireRecentLogin,
   type CustodyOption,
 } from "./lib/organizationAccess";
 import { closureOf } from "./lib/organizationClosure";
@@ -179,7 +180,9 @@ export const status = query({
  * The company's owner or admin releases its NFS-e capture in the console (ADR 0018, §2). Requires
  * the deployment's cut open, a declared company of an open organization, its own active A1 with
  * the full CNPJ, the current terms and the minimum interval (1 to 24 hours), and no Freecorps
- * block. Records the version of the terms and the SHA-256 of their archived text. While no terms
+ * block, and a password login of the last minutes, as for the issuance (ADR 0013): releasing
+ * opens production reading with the company's A1. Records the version of the terms and the
+ * SHA-256 of their archived text. While no terms
  * version exists (#982), it is refused with `NFSE_CAPTURE_TERMS_UNAVAILABLE`.
  */
 export const enable = mutation({
@@ -188,6 +191,7 @@ export const enable = mutation({
   handler: async (ctx, args) => {
     const { membership, company } = await memberCompany(ctx, args);
     if (!manager(membership)) return deny("SCOPE_DENIED");
+    await requireRecentLogin(ctx);
     await limitOrganizationAction(ctx, "nfse-capture-release", args.organizationId);
     if (baseEnvironment() !== "sandbox" || !fiscalNfseCaptureEnabled())
       return deny("NFSE_CAPTURE_RELEASE_UNAVAILABLE");
