@@ -24,6 +24,8 @@ export const commonMessages: Readonly<Record<string, string>> = {
   ACCESS_DENIED: "Seu acesso mudou ou esta ação não está disponível para seu papel.",
   ORGANIZATION_ARCHIVED:
     "A organização está em arquivo econômico: novas operações ficam paradas até a reativação. O aviso no alto da página diz o que fazer.",
+  COMPANY_ARCHIVED:
+    "Esta empresa está arquivada e não recebe operações novas. O histórico continua disponível.",
   ORGANIZATION_CLOSED:
     "Esta organização foi encerrada. Só a exportação dos dados continua disponível.",
   RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",

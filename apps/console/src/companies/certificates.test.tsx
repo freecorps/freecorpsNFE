@@ -85,3 +85,16 @@ it("desativar sem resposta fala da conexão, não do acesso", async () => {
   });
   expect(screen.getByRole("alertdialog").textContent).toContain("Confira sua conexão");
 });
+
+it("empresa arquivada não recebe certificado novo e ainda desativa o que tem (#1040)", () => {
+  render(
+    <Certificates
+      org={org}
+      company={{ ...company, archived: true }}
+      certificates={page([active])}
+    />,
+  );
+  expect(screen.getByText("Uma empresa arquivada não recebe certificado novo.")).toBeTruthy();
+  expect(document.querySelector('input[type="file"]')).toBeNull();
+  expect(screen.getByRole("button", { name: /^Desativar/ })).toBeTruthy();
+});

@@ -1,14 +1,17 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
 import { CompanyContext, rememberedCompany } from "./company-context";
 
-type Company = { id: string; name: string; cnpj: string };
+type Company = { id: string; name: string; cnpj: string; archived?: true };
 const state = vi.hoisted(() => ({
   companies: [] as Company[],
   loading: false,
+  /** The list still has pages to read; an empty page among them is not an empty list. */
+  more: false,
+  loadMore: vi.fn(),
   /** consoleCompany.context answers by id; absent ids are inaccessible (`null`). */
   access: {} as Record<
     string,
@@ -31,9 +34,10 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("convex/react", () => ({
   usePaginatedQuery: () => ({
-    results: state.loading ? [] : state.companies,
-    status: state.loading ? "LoadingFirstPage" : "Exhausted",
-    loadMore: vi.fn(),
+    // As the server answers: the archived companies are not in the list.
+    results: state.loading ? [] : state.companies.filter((row) => !row.archived),
+    status: state.loading ? "LoadingFirstPage" : state.more ? "CanLoadMore" : "Exhausted",
+    loadMore: state.loadMore,
   }),
   useQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
     if (getFunctionName(fn) === "deployment:current") return state.deployment;
@@ -46,7 +50,7 @@ vi.mock("convex/react", () => ({
       state.askedSole++;
       if (state.solePending) return undefined;
       // The server's answer: the only company the member can open, else nothing.
-      const open = state.companies.filter((row) => state.access[row.id]);
+      const open = state.companies.filter((row) => state.access[row.id] && !row.archived);
       return open.length === 1
         ? { ...open[0]!, kind: "declared", ...state.access[open[0]!.id] }
         : null;
@@ -95,6 +99,8 @@ beforeEach(() => {
   localStorage.clear();
   state.companies = [a, b];
   state.loading = false;
+  state.more = false;
+  state.loadMore.mockReset();
   state.access = { a: full, b: full };
   state.asked = [];
   state.solePending = false;
@@ -280,4 +286,85 @@ it("busca que não cobriu todas as concessões não diz que a empresa não exist
   expect(screen.getByRole("status").textContent).toBe(
     "Nenhuma empresa encontrada entre as consultadas. Digite o CNPJ inteiro ou apague a busca e percorra a lista.",
   );
+});
+
+describe("empresa arquivada (#1040)", () => {
+  const archived = { ...b, archived: true as const };
+
+  it("a lembrada que foi arquivada é esquecida e não vira a empresa padrão", () => {
+    localStorage.setItem("fnfe:console-company:org", "b");
+    state.companies = [a, { id: "c", name: "Empresa C", cnpj: "00000000000191" }, archived];
+    state.access = { a: full, b: full, c: full };
+    view();
+    expect(rememberedCompany("org")).toBe("");
+    expect(screen.queryByText(/Trabalhando em/)).toBeNull();
+    expect(screen.queryByText("Empresa arquivada")).toBeNull();
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Empresa" }), { key: "ArrowDown" });
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Empresa A11.222.333/0001-81",
+      "Empresa C00.000.000/0001-91",
+    ]);
+  });
+
+  it("esquecida a arquivada, a única ativa abre no lugar dela", () => {
+    localStorage.setItem("fnfe:console-company:org", "b");
+    state.companies = [a, archived];
+    view();
+    expect(screen.getByText("Trabalhando em Empresa A (a, sandbox)")).toBeTruthy();
+    expect(rememberedCompany("org")).toBe("a");
+  });
+
+  it("a rota direta abre a arquivada, avisa e não troca a empresa lembrada", () => {
+    localStorage.setItem("fnfe:console-company:org", "a");
+    state.companies = [a, archived];
+    view(manager, "b");
+    expect(screen.getByText("Trabalhando em Empresa B (b, sandbox)")).toBeTruthy();
+    expect(screen.getByText("Empresa arquivada")).toBeTruthy();
+    expect(rememberedCompany("org")).toBe("a");
+  });
+
+  it("a rota direta da própria lembrada abre a arquivada e a esquece", () => {
+    localStorage.setItem("fnfe:console-company:org", "b");
+    state.companies = [a, archived];
+    view(manager, "b");
+    expect(screen.getByText("Trabalhando em Empresa B (b, sandbox)")).toBeTruthy();
+    expect(rememberedCompany("org")).toBe("");
+  });
+
+  it("sem acesso, a rota direta da arquivada não conta que ela existe", () => {
+    state.companies = [a, archived];
+    state.access = { a: full };
+    view(role("operator"), "b");
+    expect(screen.getByRole("heading", { name: "Empresa indisponível" })).toBeTruthy();
+    expect(screen.queryByText(/arquivada/)).toBeNull();
+  });
+});
+
+describe("lista lida em partes (#1040)", () => {
+  it("página vazia com mais por carregar lê a próxima e não diz que não há empresa", () => {
+    state.companies = [];
+    state.more = true;
+    state.solePending = true;
+    view(role("operator"));
+    expect(state.loadMore).toHaveBeenCalled();
+    expect(screen.getByText("Carregando empresas disponíveis…")).toBeTruthy();
+    expect(screen.queryByText(/Nenhuma empresa/)).toBeNull();
+  });
+
+  it("mantém `sole` assinado enquanto há páginas e nada foi escolhido, e abre a única", () => {
+    state.companies = [a];
+    state.more = true;
+    view(role("operator"));
+    expect(state.askedSole).toBeGreaterThan(0);
+    expect(screen.getByText("Trabalhando em Empresa A (a, sandbox)")).toBeTruthy();
+  });
+
+  it("com a lista completa ou uma empresa escolhida, não pergunta por `sole`", () => {
+    view();
+    expect(state.askedSole).toBe(0);
+    cleanup();
+    state.more = true;
+    view(manager, "a");
+    expect(state.askedSole).toBe(0);
+  });
 });

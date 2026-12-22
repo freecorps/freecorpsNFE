@@ -941,7 +941,7 @@ function ProfileContent({
         <SkeletonBlock label="Carregando perfil de emissão…" />
       </Card>
     );
-  const manage = company.capabilities.manage;
+  const manage = company.capabilities.manage && !company.archived;
   const close = (text: string) => {
     setEditing(false);
     setMessage(text);
@@ -969,9 +969,11 @@ function ProfileContent({
             ? "Os campos só mudam no servidor quando você salvar. O servidor confere as mesmas regras de novo."
             : profile
               ? `Versão ${profile.version}, atualizada em ${formatDateTime(profile.updatedAt)}.`
-              : manage
-                ? "Nenhum perfil configurado. Crie o perfil para liberar a emissão desta empresa."
-                : "Nenhum perfil configurado. Um proprietário ou administrador pode criá-lo."
+              : company.archived
+                ? "Nenhum perfil configurado."
+                : manage
+                  ? "Nenhum perfil configurado. Crie o perfil para liberar a emissão desta empresa."
+                  : "Nenhum perfil configurado. Um proprietário ou administrador pode criá-lo."
         }
         actions={!editing && manage ? open : null}
       >
@@ -1017,7 +1019,9 @@ function ProfileContent({
           )}
           {!manage && (
             <p className="ui-help">
-              Somente leitura: apenas proprietários e administradores alteram o perfil de emissão.
+              {company.archived
+                ? "O perfil de uma empresa arquivada não pode ser alterado."
+                : "Somente leitura: apenas proprietários e administradores alteram o perfil de emissão."}
             </p>
           )}
         </div>
@@ -1038,6 +1042,8 @@ function ProfileContent({
             contextKey={contextKey}
             manage={manage}
           />
+        ) : company.archived ? (
+          <p className="ui-help">Sem perfil de emissão, não há numeração.</p>
         ) : (
           <p className="ui-help">
             Disponível depois de salvar o perfil. Nele, quem administra a empresa define o primeiro
@@ -1055,13 +1061,16 @@ export function NfseProfile(props: { org: Organization; company: Company; contex
   const [attempt, setAttempt] = useState(0);
   return (
     <>
-      <div role="note">
-        <Callout tone="info" title="Salvar o perfil não emite nada">
-          Este perfil guarda os dados fiscais que a emissão usa; salvar não emite nem envia nada ao
-          fisco. A emissão em sandbox, com o simulador no lugar do fisco e sem validade fiscal, fica
-          na tela Emissão NFS-e do menu. Produção fica desligada até ser liberada para a empresa.
-        </Callout>
-      </div>
+      {props.company.archived ? null : (
+        <div role="note">
+          <Callout tone="info" title="Salvar o perfil não emite nada">
+            Este perfil guarda os dados fiscais que a emissão usa; salvar não emite nem envia nada
+            ao fisco. A emissão em sandbox, com o simulador no lugar do fisco e sem validade fiscal,
+            fica na tela Emissão NFS-e do menu. Produção fica desligada até ser liberada para a
+            empresa.
+          </Callout>
+        </div>
+      )}
       <ErrorBoundary
         key={attempt}
         fallback={

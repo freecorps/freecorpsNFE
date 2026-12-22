@@ -746,7 +746,9 @@ período, a incerteza não fecha. Sem incerteza, cada tentativa assina de novo.
 (`endManifestOperation`): a incerteza mora na nota, e uma operação incerta ou
 pausada travaria o arquivo econômico. "Conferir resultado" e um novo pedido são
 operações novas. Conferir dispensa plano ativo e termos de uso, porque termina
-um comando já aceito.
+um comando já aceito, e por isso a empresa arquivada ainda confere (#1040); a
+liberação e o A1 continuam exigidos. Uma resposta guardada e não lida é só lida,
+sem envio, e se oferece mesmo com a captura retirada.
 
 **Esperas e limite do serviço.** A NT 2018.002, §2.2, bloqueia com `656`, por
 até uma hora, o CNPJ que passa de 20 rejeições iguais do mesmo evento, e
@@ -765,7 +767,8 @@ plataforma não envia; os termos dizem isso.
 **XML completo.** Registrada a ciência, a mesma transação abre uma
 [recuperação por chave](#recuperação-de-uma-nf-e-pela-chave-548), uma por nota,
 em subtransação: se ela não puder abrir, a ciência continua registrada e a nota
-oferece a busca. Na captura de uma integração a busca não abre, e o XML depende
+oferece a busca, salvo com a empresa arquivada ou a captura retirada, que não
+recebem consulta nova. Na captura de uma integração a busca não abre, e o XML depende
 da próxima consulta dela.
 
 **TLS do host.** `www.nfe.fazenda.gov.br` não envia um elo da própria cadeia, e

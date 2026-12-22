@@ -12,6 +12,8 @@ import type { Organization } from "../organizations/organizations";
 import { useDeployment, type ProductEnvironment } from "../lib/deployment";
 import { projectName } from "../lib/product-components";
 import { formatCnpj, plural } from "../lib/format";
+import { useFilledPage } from "../lib/load-more";
+import { ArchivedNotice } from "./archived-notice";
 import { Button, buttonClass } from "../ui/button";
 import { Combobox } from "../ui/combobox";
 import { FormField } from "../ui/form";
@@ -98,35 +100,39 @@ export function RoleNotice({
  * A screen that shows the company elsewhere (the steps above the picker) resolves it once and
  * hands the same choice to `CompanyContext`.
  *
- * With nothing chosen and the list not yet loaded, `consoleCompany.sole` asks the server for the
- * only company in the same round trip as the list, instead of waiting for the whole list first;
+ * With nothing chosen and the list not read to its end, `consoleCompany.sole` asks the server for
+ * the only company in the same round trip as the list, instead of waiting for the whole list first;
  * `context` follows for the company found, with the same arguments the remembered choice will use
  * on the next render, so the subscription carries on.
+ *
+ * An archived company (#1040) opens by its URL and is never the default: the remembered one is
+ * forgotten once archived, and the one from the URL is not remembered.
  */
 export function useCompanyChoice(org: Organization, contextKey: string, selected: string) {
   const scope = { org, contextKey };
-  const companies = usePaginatedQuery(api.companies.list, companiesListArgs(scope), {
+  const pages = usePaginatedQuery(api.companies.list, companiesListArgs(scope), {
     initialNumItems: COMPANIES_PAGE_SIZE,
   });
+  const companies = useFilledPage(pages);
   // The remembered company is read from `localStorage` once per organization and kept in state:
   // read during the render, the React Compiler would keep the first answer for the organization
-  // and miss the company forgotten below (#166). The effect below changes both together.
-  const [memory, setMemory] = useState(() => ({ org: org.id, company: rememberedCompany(org.id) }));
-  let remembered = memory.company;
-  if (memory.org !== org.id) {
-    remembered = rememberedCompany(org.id);
-    setMemory({ org: org.id, company: remembered });
+  // and miss the company forgotten below (#166). The effect below changes both together. `chosen`
+  // tells the person's choice (kept by the browser or in the URL) from the only company, found here.
+  const recall = () => {
+    const company = rememberedCompany(org.id);
+    return { org: org.id, company, chosen: !!company };
+  };
+  const [stored, setMemory] = useState(recall);
+  let memory = stored;
+  if (stored.org !== org.id) {
+    memory = recall();
+    setMemory(memory);
   }
-  // Only when this screen opened with nothing remembered and the list still on its way (a list
-  // already in the organization's cache answers at once). A company remembered later, by this
-  // same hook, or forgotten (inaccessible) goes on through `context` and the list, as before.
-  const [askSole] = useState(() => !remembered && companies.status === "LoadingFirstPage");
-  // Once the list answered it says whether there is a single company: `sole` is released then.
+  const remembered = memory.company;
+  // Only the end of the list says whether there is a single company; until then, `sole` does.
   const sole = useQuery(
     api.consoleCompany.sole,
-    askSole && !selected && companies.status === "LoadingFirstPage"
-      ? soleCompanyArgs(scope)
-      : "skip",
+    !selected && !memory.chosen && pages.status !== "Exhausted" ? soleCompanyArgs(scope) : "skip",
   );
   const only =
     companies.status === "Exhausted" && companies.results.length === 1
@@ -138,24 +144,33 @@ export function useCompanyChoice(org: Organization, contextKey: string, selected
     candidate ? companyContextArgs(scope, candidate) : "skip",
   );
   // The only company is already confirmed by `sole`, with the same answer as `context`.
-  const company =
+  const found =
     confirmed === undefined && !selected && sole && sole.id === candidate ? sole : confirmed;
   const fromUrl = !!selected && candidate === selected;
+  const archived = !!found?.archived;
   useEffect(() => {
-    // A remembered company that is gone or no longer accessible is forgotten silently.
-    const next = company
-      ? company.id
-      : company === null && !fromUrl && candidate === remembered
-        ? ""
-        : null;
+    // A remembered company that is gone, no longer accessible or archived is forgotten silently.
+    const next =
+      found && !archived
+        ? found.id
+        : (found === null && !fromUrl && candidate === remembered) ||
+            (archived && candidate === remembered)
+          ? ""
+          : null;
     if (next === null) return;
     remember(org.id, next || null);
     setMemory((current) =>
-      current.org === org.id && current.company === next ? current : { org: org.id, company: next },
+      current.org === org.id && current.company === next
+        ? current
+        : { org: org.id, company: next, chosen: !!next && fromUrl },
     );
-  }, [company, fromUrl, candidate, remembered, org.id]);
-  // `sole` never holds the screen: once the list answered, it already says whether there is one.
-  const loading = companies.status === "LoadingFirstPage" || (!!candidate && company === undefined);
+  }, [found, archived, fromUrl, candidate, remembered, org.id]);
+  // Until the effect above forgets it, an archived default is an answer still on its way.
+  const company = archived && !fromUrl ? undefined : found;
+  // `sole` never holds the screen, nor does an empty page of the list once there is a candidate.
+  const loading =
+    (candidate ? pages : companies).status === "LoadingFirstPage" ||
+    (!!candidate && company === undefined);
   return { companies, candidate, company: candidate ? company : null, fromUrl, loading };
 }
 export type CompanyChoice = ReturnType<typeof useCompanyChoice>;
@@ -315,13 +330,16 @@ function CompanyPicker({
           </p>
         </Callout>
       ) : open ? (
-        children(open, companyScope(org.id, open.id, deployment.environment))
+        <>
+          {open.archived ? <ArchivedNotice /> : null}
+          {children(open, companyScope(org.id, open.id, deployment.environment))}
+        </>
       ) : null}
     </>
   );
 }
 
-type PickedCompany = { id: string; name: string; cnpj: string };
+type PickedCompany = { id: string; name: string; cnpj: string; archived?: true };
 /**
  * The company field of the fiscal screens: the loaded page of the list, or, as the person types,
  * the server's search by name or by the start of the CNPJ among the companies the member reaches
@@ -366,7 +384,7 @@ function CompanySearch({
     setLast({ org: org.id, answer: found });
   const shown = fresh ?? (last?.org === org.id ? last.answer : undefined);
   const busy = !!wanted && !fresh;
-  const listed = wanted
+  const listed: PickedCompany[] = wanted
     ? (shown?.companies ?? [])
     : current && !companies.some((row) => row.id === current.id)
       ? [current, ...companies]
@@ -395,7 +413,7 @@ function CompanySearch({
       options={listed.map((company) => ({
         id: company.id,
         label: company.name,
-        detail: formatCnpj(company.cnpj),
+        detail: `${formatCnpj(company.cnpj)}${company.archived ? " · arquivada" : ""}`,
       }))}
       selectedId={current?.id}
       selectedLabel={current ? `${current.name} · ${formatCnpj(current.cnpj)}` : ""}

@@ -32,6 +32,9 @@ import {
 import { COMPANIES_PAGE_SIZE, companiesListArgs, companyArgs } from "../lib/page-queries";
 import { captureSituation } from "../../../../platform/convex/lib/captureMessages";
 import { useNow } from "../lib/product-components";
+import { useFilledPage } from "../lib/load-more";
+import { TabNav, tabLinkClass } from "../ui/tabs";
+import { ArchivedBadge, ArchivedNotice } from "./archived-notice";
 import { Feedback, Loading, More, errorText } from "./company-feedback";
 import {
   CREATE_ANCHOR,
@@ -84,11 +87,18 @@ function FiscalCaptureBadge({
   return <StatusBadge tone={badge.tone}>{badge.fiscal}</StatusBadge>;
 }
 function CompanyList({ org, contextKey }: ScopeProps) {
-  const { results, status, loadMore } = usePaginatedQuery(
-    api.companies.list,
-    companiesListArgs({ org, contextKey }),
-    { initialNumItems: COMPANIES_PAGE_SIZE },
+  const search: { ver?: unknown } = useSearch({ strict: false });
+  const archived = search.ver === "arquivadas";
+  const args = companiesListArgs({ org, contextKey }),
+    page = { initialNumItems: COMPANIES_PAGE_SIZE };
+  const active = useFilledPage(usePaginatedQuery(api.companies.list, args, page), !archived);
+  // While the active ones show, only the first page is read, to know whether to offer the tabs. An
+  // empty one with more to read may hide an archived company, so it offers them too.
+  const kept = useFilledPage(
+    usePaginatedQuery(api.companies.list, { ...args, archived: true }, page),
+    archived,
   );
+  const { results, status, loadMore } = archived ? kept : active;
   const openRef = useRef<HTMLButtonElement>(null),
     createRef = useRef<HTMLHeadingElement>(null);
   const manager = org.capabilities.manageOrganization;
@@ -126,14 +136,39 @@ function CompanyList({ org, contextKey }: ScopeProps) {
           }}
         />
       )}
+      {archived || kept.results.length || kept.status.endsWith("More") ? (
+        <TabNav label="Situação das empresas">
+          {[false, true].map((tab) => (
+            <li key={String(tab)}>
+              <Link
+                className={tabLinkClass}
+                to="/app/$organizationSlug/companies"
+                params={{ organizationSlug: org.slug }}
+                search={tab ? { ver: "arquivadas" } : {}}
+                // Exact: by default the address without `ver` also matches the one with it.
+                activeOptions={{ exact: true }}
+                aria-current={tab === archived ? "page" : undefined}
+              >
+                {tab ? "Arquivadas" : "Ativas"}
+              </Link>
+            </li>
+          ))}
+        </TabNav>
+      ) : null}
       {status === "LoadingFirstPage" ? (
         <Card label="Empresas">
           <Loading label="Carregando empresas…" />
         </Card>
+      ) : archived && !results.length ? (
+        <EmptyState
+          icon="building"
+          title="Nenhuma empresa arquivada"
+          description="As empresas arquivadas disponíveis para seu acesso aparecem aqui."
+        />
       ) : (
         <div className="ui-stack fiscal-doc-table">
           <DataTable
-            label="Empresas"
+            label={archived ? "Empresas arquivadas" : "Empresas"}
             rowKey={(company) => company.id}
             rows={results}
             empty={
@@ -172,6 +207,7 @@ function CompanyList({ org, contextKey }: ScopeProps) {
                     >
                       {company.name}
                     </Link>
+                    {archived ? <ArchivedBadge /> : null}
                     {/* Only the demonstration is marked: every other row is a declared company. */}
                     {company.kind === "demonstration" ? (
                       <StatusBadge tone="info">{kindLabel(company.kind)}</StatusBadge>
@@ -265,10 +301,12 @@ function CompanySelector({
   tab,
 }: ScopeProps & { company: Company; tab: CompanyTab }) {
   const navigate = useNavigate();
-  const { results, status, loadMore } = usePaginatedQuery(
-    api.companies.list,
-    { organizationId: org.id, contextKey },
-    { initialNumItems: 20 },
+  const { results, status, loadMore } = useFilledPage(
+    usePaginatedQuery(
+      api.companies.list,
+      { organizationId: org.id, contextKey },
+      { initialNumItems: 20 },
+    ),
   );
   return (
     <div className="company-switcher">
@@ -456,7 +494,7 @@ function CompanyRegistration({ org, company }: { org: Organization; company: Com
     ),
     [message, setMessage] = useState("");
   const editRef = useRef<HTMLButtonElement>(null);
-  const manage = company.capabilities.manage && company.kind === "declared";
+  const manage = company.capabilities.manage && company.kind === "declared" && !company.archived;
   function close(text: string) {
     setEditing(false);
     setMessage(text);
@@ -531,7 +569,11 @@ function CompanyRegistration({ org, company }: { org: Organization; company: Com
           ]}
         />
         {!manage && company.kind === "declared" ? (
-          <p className="ui-help">Somente proprietários e administradores alteram o cadastro.</p>
+          <p className="ui-help">
+            {company.archived
+              ? "O cadastro de uma empresa arquivada não pode ser alterado."
+              : "Somente proprietários e administradores alteram o cadastro."}
+          </p>
         ) : null}
       </div>
     </Card>
@@ -555,6 +597,8 @@ function Activity({ org, company, contextKey }: ScopeProps & { company: Company 
     "company.nfe_profile_created": "Perfil NF-e cadastrado",
     "company.nfe_profile_updated": "Perfil NF-e alterado",
     "company.nfe_start_set": "Número inicial da NF-e definido",
+    "company.archived": "Empresa arquivada",
+    "company.reactivated": "Empresa reativada",
   };
   return (
     <section className="ui-section" aria-labelledby="empresa-historico-titulo">
@@ -761,6 +805,7 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
               key={`capture:${company.id}:${contextKey}`}
               org={org}
               companyId={company.id}
+              archived={company.archived}
               recovery={search.recuperacao}
               onRecovery={(recuperacao) =>
                 void navigate({
@@ -775,6 +820,7 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
               key={`capture-cte:${company.id}:${contextKey}`}
               org={org}
               companyId={company.id}
+              archived={company.archived}
             />
           </>
         );
@@ -827,11 +873,13 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
               {company.kind === "demonstration" ? (
                 <StatusBadge tone="info">Demonstração sandbox</StatusBadge>
               ) : null}
+              {company.archived ? <ArchivedBadge /> : null}
               <FiscalCaptureBadge company={company} />
             </span>
           }
         />
       </div>
+      {company.archived ? <ArchivedNotice at={company.archivedAt} /> : null}
       <div className="company-body">
         {tabs.length > 1 && (
           <div

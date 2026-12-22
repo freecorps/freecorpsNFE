@@ -194,7 +194,7 @@ export function webhookError(error: unknown, action: WebhookAction) {
 const productionBlockers: Record<Exclude<Grant["webhookProduction"], "served">, string> = {
   demonstration: "A empresa de demonstração só tem Sandbox.",
   capture_withdrawn:
-    "Esta empresa não tem mais webhooks em Produção: a captura fiscal dela não está liberada. Os destinos voltam com uma nova liberação.",
+    "Esta empresa não tem mais webhooks em Produção: a captura fiscal dela não está liberada. Os destinos voltam com uma nova liberação; até lá, eles só podem ser desativados ou excluídos.",
   never_released:
     "Esta empresa não tem Produção: nem a captura fiscal nem a emissão de NFS-e foram liberadas para ela.",
 };
@@ -243,12 +243,22 @@ export function Webhooks({
   const environment = deployment.environment === "production" ? "production" : chosen;
   const blockerOf = (g: Grant) =>
     webhookProductionBlocker(g, environment) || webhookCompanyBlocker(g, environment);
-  // Every granted company is listed; the ones that cannot hold destinations say why.
+  // Every granted company is listed; the ones that cannot hold destinations say why. An archived
+  // one (#1040) comes last and only by choice: its destinations are only switched off or deleted.
+  const active = grants.filter((g) => !g.archived),
+    listed = [...active, ...grants.filter((g) => g.archived)];
   const selected = company
     ? grants.find((g) => g.companyId === company)
-    : (grants.find((g) => !blockerOf(g)) ?? grants[0]);
+    : (active.find((g) => !blockerOf(g)) ?? active[0]);
   const productionBlocker = selected ? webhookProductionBlocker(selected, environment) : "";
-  const blocker = selected ? blockerOf(selected) : "";
+  const withdrawn = !!productionBlocker && selected?.webhookProduction === "capture_withdrawn";
+  const accessBlocker = selected ? webhookCompanyBlocker(selected, environment) : "";
+  // Either way the server still lists the destinations (`webhooks.list`) and takes both actions.
+  const offOnly = (withdrawn || (!!selected?.archived && !productionBlocker)) && !accessBlocker;
+  const blocker =
+    selected?.archived && offOnly
+      ? "Esta empresa está arquivada: os destinos dela só podem ser desativados ou excluídos."
+      : productionBlocker || accessBlocker;
   // A disabled project serves no webhook query (`projectAccess`, #1009): the tab says so instead
   // of opening a listing the server refuses.
   if (!projectActive)
@@ -295,9 +305,10 @@ export function Webhooks({
                 }
               >
                 {selected ? null : <option value="">Selecione uma empresa</option>}
-                {grants.map((g) => (
+                {listed.map((g) => (
                   <option key={g.companyId} value={g.companyId}>
                     {g.name}
+                    {g.archived ? " · arquivada" : ""}
                     {webhookProductionBlocker(g, environment)
                       ? ` · sem webhooks em ${environmentNames[environment]}`
                       : webhookCompanyBlocker(g, environment)
@@ -307,16 +318,22 @@ export function Webhooks({
                 ))}
               </Select>
             </FormField>
-            {!selected ? (
+            {!selected && !company ? (
+              <p className="ui-help">
+                As empresas deste projeto estão arquivadas. Escolha uma para desativar ou excluir os
+                destinos dela.
+              </p>
+            ) : !selected ? (
               <Callout tone="warning" role="alert">
                 Empresa indisponível neste projeto. Escolha uma empresa concedida.
               </Callout>
             ) : blocker ? (
               <div id="webhook-company-blocker">
-                <Callout tone="warning">
+                <Callout tone={selected.archived && offOnly ? "info" : "warning"}>
                   {blocker}
-                  {/* The release of Produção is the company's, not the project's access. */}
-                  {productionBlocker ? null : (
+                  {/* The release of Produção is the company's, not the project's access; and the
+                      access of an archived company is not edited. */}
+                  {productionBlocker || selected.archived ? null : (
                     <>
                       {" "}
                       <SectionLink org={org} projectId={projectId} section="projects">
@@ -341,13 +358,16 @@ export function Webhooks({
           />
         )}
       </Card>
-      {selected && !blocker ? (
+      {selected && (!blocker || offOnly) ? (
         <EndpointList
           key={`${selected.companyId}:${selected.version}:${environment}`}
           org={org}
           projectId={projectId}
           grant={selected}
           environment={environment}
+          offOnly={offOnly}
+          // The server refuses the deliveries of a withdrawn Produção.
+          history={!withdrawn}
         />
       ) : null}
     </>
@@ -358,11 +378,17 @@ function EndpointList({
   projectId,
   grant,
   environment,
+  offOnly,
+  history,
 }: {
   org: Organization;
   projectId: Id<"projects">;
   grant: Grant;
   environment: ProductEnvironment;
+  /** The destinations are only switched off and deleted (#1040). */
+  offOnly: boolean;
+  /** The server serves the deliveries of this company and environment. */
+  history: boolean;
 }) {
   const { confirmed, environment: deploymentEnvironment } = useDeployment();
   const scope = {
@@ -404,7 +430,7 @@ function EndpointList({
   const endpoint = endpoints?.find((e) => e.id === selected);
   // Same rule the server applies when the endpoint is saved and before each delivery.
   const available = webhookEvents.filter((e) => grant.scopes.includes(webhookEventScope(e)));
-  const eventsBlocker = webhookEventsBlocker(available);
+  const eventsBlocker = offOnly ? "" : webhookEventsBlocker(available);
   if (!endpoints) return <SkeletonBlock label="Carregando destinos…" />;
   const columns: Array<Column<Endpoint>> = [
     {
@@ -439,19 +465,21 @@ function EndpointList({
         title="Destinos"
         description={`URLs HTTPS que recebem os eventos de ${grant.name}.`}
         actions={
-          <Button
-            variant="primary"
-            icon="plus"
-            disabled={creating || Boolean(eventsBlocker)}
-            aria-describedby={eventsBlocker ? "webhook-events-blocker" : undefined}
-            onClick={() => {
-              setSelected();
-              setRemoval(null);
-              setCreating(true);
-            }}
-          >
-            Novo destino
-          </Button>
+          offOnly ? null : (
+            <Button
+              variant="primary"
+              icon="plus"
+              disabled={creating || Boolean(eventsBlocker)}
+              aria-describedby={eventsBlocker ? "webhook-events-blocker" : undefined}
+              onClick={() => {
+                setSelected();
+                setRemoval(null);
+                setCreating(true);
+              }}
+            >
+              Novo destino
+            </Button>
+          )
         }
         flush
       >
@@ -483,12 +511,16 @@ function EndpointList({
               icon="layers"
               headingLevel={3}
               title="Nenhum destino cadastrado para esta empresa"
-              description="Cadastre a URL que recebe os eventos e envie um teste sintético."
+              description={
+                offOnly
+                  ? undefined
+                  : "Cadastre a URL que recebe os eventos e envie um teste sintético."
+              }
             />
           }
         />
       </Card>
-      {creating ? (
+      {creating && !offOnly ? (
         <EndpointForm
           key="create"
           scope={scope}
@@ -508,6 +540,8 @@ function EndpointList({
           endpoint={endpoint}
           scope={scope}
           available={available}
+          offOnly={offOnly}
+          history={history}
           onRemoval={onRemoval}
         />
       ) : null}
@@ -679,12 +713,16 @@ export function EndpointDetail({
   endpoint,
   scope,
   available,
+  offOnly = false,
+  history = true,
   onRemoval,
 }: {
   org: Organization;
   endpoint: Endpoint;
   scope: Scope;
   available: readonly WebhookEventType[];
+  offOnly?: boolean;
+  history?: boolean;
   onRemoval: (removal: Removal | null) => void;
 }) {
   const test = useMutation(api.webhooks.test),
@@ -757,7 +795,7 @@ export function EndpointDetail({
     return failure;
   }
   const testReason =
-    endpoint.state === "active"
+    offOnly || endpoint.state === "active"
       ? ""
       : endpoint.state === "disabled"
         ? "Ative o destino para enviar um teste."
@@ -772,7 +810,8 @@ export function EndpointDetail({
         actions={<EndpointState endpoint={endpoint} />}
       >
         <div className="ui-stack">
-          {endpoint.state === "needs_confirmation" ? (
+          {/* `offOnly`: the company's card above already says why it stopped. */}
+          {offOnly ? null : endpoint.state === "needs_confirmation" ? (
             <Callout
               tone="warning"
               title="Destino parado"
@@ -808,31 +847,45 @@ export function EndpointDetail({
             ]}
           />
           <div className="ui-actions">
-            <Button
-              variant="primary"
-              disabled={busy || Boolean(testReason)}
-              aria-describedby={testReason ? `test-${endpoint.id}` : undefined}
-              onClick={() => void act("test")}
-            >
-              Enviar teste sintético
-            </Button>
-            <Button disabled={busy} aria-expanded={editing} onClick={() => setEditing(!editing)}>
-              Editar destino
-            </Button>
-            <Button disabled={busy} aria-expanded={rotating} onClick={() => setRotating(!rotating)}>
-              Rotacionar segredo
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={() => {
-                clearError();
-                if (endpoint.active) setConfirmOff(true);
-                else void act("toggle");
-              }}
-            >
-              {endpoint.active ? "Desativar destino" : "Ativar destino"}
-            </Button>
+            {offOnly ? null : (
+              <>
+                <Button
+                  variant="primary"
+                  disabled={busy || Boolean(testReason)}
+                  aria-describedby={testReason ? `test-${endpoint.id}` : undefined}
+                  onClick={() => void act("test")}
+                >
+                  Enviar teste sintético
+                </Button>
+                <Button
+                  disabled={busy}
+                  aria-expanded={editing}
+                  onClick={() => setEditing(!editing)}
+                >
+                  Editar destino
+                </Button>
+                <Button
+                  disabled={busy}
+                  aria-expanded={rotating}
+                  onClick={() => setRotating(!rotating)}
+                >
+                  Rotacionar segredo
+                </Button>
+              </>
+            )}
+            {offOnly && !endpoint.active ? null : (
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  clearError();
+                  if (endpoint.active) setConfirmOff(true);
+                  else void act("toggle");
+                }}
+              >
+                {endpoint.active ? "Desativar destino" : "Ativar destino"}
+              </Button>
+            )}
             <Button
               variant="ghost"
               disabled={busy}
@@ -853,7 +906,7 @@ export function EndpointDetail({
               {notice}
             </Callout>
           ) : null}
-          {editing ? (
+          {editing && !offOnly ? (
             <EndpointForm
               nested
               scope={scope}
@@ -862,14 +915,16 @@ export function EndpointDetail({
               close={() => setEditing(false)}
             />
           ) : null}
-          {rotating ? <Rotation endpoint={endpoint} close={() => setRotating(false)} /> : null}
+          {rotating && !offOnly ? (
+            <Rotation endpoint={endpoint} close={() => setRotating(false)} />
+          ) : null}
         </div>
       </Card>
       <ConfirmDialog
         open={confirmOff}
         onOpenChange={setConfirmOff}
         title={`Desativar ${endpoint.name}?`}
-        description="As entregas pendentes ficam pausadas e novos eventos não são enviados a este destino até você ativá-lo de novo."
+        description={`As entregas pendentes ficam pausadas e novos eventos não são enviados a este destino até ${offOnly ? "ele ser ativado" : "você ativá-lo"} de novo.`}
         confirmLabel="Desativar destino"
         cancelLabel="Manter ativo"
         busyLabel="Desativando…"
@@ -887,7 +942,14 @@ export function EndpointDetail({
         onConfirm={removeEndpoint}
         returnFocusTo={() => area.current}
       />
-      <DeliveryHistory org={org} endpointId={endpoint.id} endpointState={endpoint.state} />
+      {history ? (
+        <DeliveryHistory
+          org={org}
+          endpointId={endpoint.id}
+          endpointState={endpoint.state}
+          offOnly={offOnly}
+        />
+      ) : null}
     </div>
   );
 }
@@ -958,10 +1020,12 @@ function DeliveryHistory({
   org,
   endpointId,
   endpointState,
+  offOnly,
 }: {
   org: Organization;
   endpointId: Id<"webhookEndpoints">;
   endpointState: Endpoint["state"];
+  offOnly: boolean;
 }) {
   const { results, status, loadMore } = usePaginatedQuery(
     api.webhooks.deliveries,
@@ -981,7 +1045,13 @@ function DeliveryHistory({
       ) : results.length ? (
         <ul className="gestao-list">
           {results.map((d) => (
-            <DeliveryRow key={d.id} org={org} delivery={d} endpointState={endpointState} />
+            <DeliveryRow
+              key={d.id}
+              org={org}
+              delivery={d}
+              endpointState={endpointState}
+              offOnly={offOnly}
+            />
           ))}
         </ul>
       ) : (
@@ -989,7 +1059,7 @@ function DeliveryHistory({
           icon="inbox"
           headingLevel={3}
           title="Nenhuma entrega"
-          description="Envie um teste sintético para conferir o destino."
+          description={offOnly ? undefined : "Envie um teste sintético para conferir o destino."}
         />
       )}
       <div className="gestao-footer">
@@ -1015,10 +1085,13 @@ export function DeliveryRow({
   org,
   delivery: d,
   endpointState,
+  offOnly = false,
 }: {
   org: Organization;
   delivery: Delivery;
   endpointState: Endpoint["state"];
+  /** No resend is offered (#1040). */
+  offOnly?: boolean;
 }) {
   const retry = useMutation(api.webhooks.retry);
   const [expanded, setExpanded] = useState(false),
@@ -1034,7 +1107,7 @@ export function DeliveryRow({
     }
   }
   const [tone, state] = states[d.state];
-  const blocked = retryBlocker(d, endpointState);
+  const blocked = offOnly ? "" : retryBlocker(d, endpointState);
   const kind = d.type === "webhook.test" ? "Teste sintético" : labels[d.type as WebhookEventType];
   // Two deliveries may share the type and the second they were created; never the event.
   const about = `${kind}, ${date(d.createdAt)}, evento ${d.eventId}`;
@@ -1055,7 +1128,7 @@ export function DeliveryRow({
             {expanded ? "Ocultar tentativas " : "Ver tentativas "}
             <span className="ui-visually-hidden">de {about}</span>
           </Button>
-          {d.canRetry ? (
+          {d.canRetry && !offOnly ? (
             <Button size="sm" onClick={() => setConfirm(true)}>
               {"Reenviar entrega "}
               <span className="ui-visually-hidden">de {about}</span>

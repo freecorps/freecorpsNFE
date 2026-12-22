@@ -118,6 +118,8 @@ const addressKeys = Object.keys(emptyCompany().address) as Array<keyof CompanyAd
 const cnpjKey = (value: string) => value.replace(/[^0-9a-z]/gi, "").toUpperCase();
 const existingText =
   "Empresa já cadastrada nesta organização. Os dados existentes foram preservados.";
+const archivedText =
+  "Esta empresa já está cadastrada nesta organização e está arquivada. Os dados e o histórico dela foram preservados.";
 const incompleteText = "A fonte devolveu um endereço incompleto. Preencha o endereço manualmente.";
 /** The consulted address passes the same checks as a typed one. */
 const completeAddress = (data: CompanyValues) =>
@@ -214,7 +216,8 @@ export function CreateCompany({
   const [consulting, setConsulting] = useState(false);
   const [lookupId, setLookupId] = useState<Id<"registryLookups"> | null>(null);
   const [lookupError, setLookupError] = useState<{ text: string; retry: boolean } | null>(null);
-  const [existingCompanyId, setExistingCompanyId] = useState<Id<"companies"> | null>(null);
+  const [existingCompanyId, setExistingCompanyId] = useState<Id<"companies"> | null>(null),
+    [existingNote, setExistingNote] = useState("");
   /**
    * What the person typed; a field without a ticked, current consulted value shows this. With it,
    * the address subfields copied from the consulted address when the person edited one of them,
@@ -361,8 +364,7 @@ export function CreateCompany({
       if (stale()) return;
       if (result.kind === "existing") {
         revert();
-        setExistingCompanyId(result.companyId);
-        setNotice(existingText);
+        showExisting(result);
       } else setLookupId(result.lookupId);
       return;
     }
@@ -392,6 +394,13 @@ export function CreateCompany({
   function consultAgain() {
     document.getElementById("company-cnpj")?.focus();
     void consult();
+  }
+  /** The CNPJ is of a company already here: the way on is its page. */
+  function showExisting(company: { companyId: Id<"companies">; archived?: true }) {
+    const text = company.archived ? archivedText : existingText;
+    setExistingCompanyId(company.companyId);
+    setExistingNote(text);
+    setNotice(text);
   }
   function choose(field: Field, checked: boolean) {
     setUse((u) => ({ ...u, [field]: checked }));
@@ -465,8 +474,7 @@ export function CreateCompany({
       // existing company, which takes the CNPJ out of the guarded value.
       guard.release({ cnpj: "", typed });
       form.setBusy(false);
-      setExistingCompanyId(saved.value.companyId);
-      setNotice(existingText);
+      showExisting(saved.value);
       // The save button leaves; the focus goes to the company that already exists.
       requestAnimationFrame(() => existingRef.current?.querySelector("a")?.focus());
       return;
@@ -617,7 +625,7 @@ export function CreateCompany({
                 </Link>
               }
             >
-              {existingText}
+              {existingNote}
             </Callout>
           </div>
         )}

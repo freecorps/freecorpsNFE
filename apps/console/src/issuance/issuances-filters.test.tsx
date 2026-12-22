@@ -200,3 +200,35 @@ it("carregar mais anuncia o total, e outro filtro já em cache não herda o avis
   view.rerender(page(all));
   expect(said()).toBeUndefined();
 });
+
+it("empresa arquivada lista e abre o que emitiu, sem oferecer nota nova (#1040)", () => {
+  const operator = { ...org, role: "owner", capabilities: { operateDocuments: true } };
+  const work = (archived: boolean, search: IssuanceSearch = {}) =>
+    render(
+      <IssuanceWork
+        org={operator as unknown as Organization}
+        contextKey="k"
+        scope={scope}
+        search={search}
+        change={vi.fn()}
+        actions={document.body.appendChild(document.createElement("span"))}
+        archived={archived}
+      />,
+    );
+  state.queries["issuanceConsole:context"] = {
+    ...(state.queries["issuanceConsole:context"] as object),
+    canIssue: true,
+  };
+  state.queries["nfseProfiles:get"] = { version: 1, activities: [] };
+  work(false);
+  expect(screen.getByRole("button", { name: "Nova emissão" })).toBeTruthy();
+  cleanup();
+  work(true);
+  expect(screen.queryByRole("button", { name: "Nova emissão" })).toBeNull();
+  expect(screen.getByText("Tomador Fictício")).toBeTruthy();
+  cleanup();
+  // The direct address of the form says why instead of opening it.
+  work(true, { view: "new" });
+  expect(screen.getByText("Uma empresa arquivada não emite notas novas.")).toBeTruthy();
+  expect(screen.queryByText(/Seu papel não permite/)).toBeNull();
+});

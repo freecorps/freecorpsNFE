@@ -47,8 +47,15 @@ function datetime(ms: number) {
   return new Date(ms - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 /** Why "Criar chave" is unavailable. */
-export function createKeyBlocker(input: { projectActive: boolean; grants: number }) {
+export function createKeyBlocker(input: {
+  projectActive: boolean;
+  /** Companies a new key may reach: an archived one (#1040) takes no new key. */
+  grants: number;
+  archived?: number;
+}) {
   if (!input.projectActive) return "Reative o projeto em Empresas e acesso para criar chaves.";
+  if (!input.grants && input.archived)
+    return "As empresas deste projeto estão arquivadas. Conceda uma empresa ativa em Empresas e acesso antes.";
   if (!input.grants) return "Conceda uma empresa ao projeto em Empresas e acesso antes.";
   return "";
 }
@@ -69,7 +76,8 @@ export function Keys({
   const revoke = useMutation(api.keys.revoke);
   const blocker = createKeyBlocker({
     projectActive: project.state === "active",
-    grants: grants.length,
+    grants: grants.filter((g) => !g.archived).length,
+    archived: grants.filter((g) => g.archived).length,
   });
   const [now, setNow] = useState(Date.now);
   // Re-render when the next key expires, so the badge and the rotation reason follow the clock.
@@ -297,10 +305,11 @@ export function KeyForm({
     rotate = useAction(api.keys.rotate);
   const { guard, dialog } = useRecentLogin();
   const { secret, discard, receive } = useSecretOnce();
-  // Rotation keeps the same companies at most; a new key lists every granted company.
+  // Rotation keeps the same companies at most, the archived ones included; a new key lists every
+  // granted company that is not archived (#1040).
   const listed = previous
     ? grants.filter((g) => previous.companyIds.includes(g.companyId))
-    : grants;
+    : grants.filter((g) => !g.archived);
   function companyReason(g: Grant, env: IntegrationEnvironment) {
     if (!g.environments.includes(env))
       return `Sem acesso em ${environmentLabel[env]} neste projeto.`;

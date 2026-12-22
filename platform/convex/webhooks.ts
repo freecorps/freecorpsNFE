@@ -177,13 +177,14 @@ export const create = mutation({
 /**
  * The console's listing also says whether each destination delivers now (`integrationStateOf`,
  * the epochs `endpointAllowed` checks). The REST shape keeps the stored `active`: adding the
- * field there is a contract major.
+ * field there is a contract major. It is still served after the capture release is withdrawn
+ * (`SWITCH_OFF`): the destinations left on are switched off and deleted from here (#1040).
  */
 export const list = query({
   args: { ...scopeFields },
   returns: v.array(v.object({ ...endpointSummary.fields, state: integrationState })),
   handler: async (ctx, args) => {
-    await keptWebhookAccess(ctx, args);
+    await keptWebhookAccess(ctx, args, undefined, SWITCH_OFF);
     const rows = await endpointRows(ctx, args);
     return Promise.all(
       rows.map(async (e) => ({

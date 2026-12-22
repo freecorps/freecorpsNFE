@@ -337,3 +337,15 @@ describe("Conectar meu sistema no console", () => {
     await waitFor(() => expect(document.activeElement?.textContent).toBe("4. Primeira chamada"));
   });
 });
+
+it("conectar sistema não oferece a empresa arquivada, já concedida ou não (#1040)", () => {
+  resume({
+    candidates: [demo],
+    grants: [
+      grant("c1", importScopes),
+      { ...grant("c2", importScopes), name: "Padaria Encerrada", archived: true },
+    ],
+  });
+  expect(screen.getAllByText(/Empresa Demonstração/).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/Padaria Encerrada/)).toBeNull();
+});

@@ -146,3 +146,23 @@ it("libera Produção na concessão da empresa com a captura fiscal ativada", ()
   expect(production).toHaveProperty("disabled", false);
   expect(screen.getByText(/A empresa ativou a Captura fiscal \(Produção\)/)).toBeTruthy();
 });
+
+it("a empresa arquivada fica na lista, marcada, só para revogar o acesso (#1040)", () => {
+  state.existing = { version: 3, active: true };
+  render(
+    <CompanyGrants
+      org={org}
+      contextKey="k"
+      project={project}
+      grants={[
+        saved,
+        { ...saved, companyId: "c2", name: "Padaria Encerrada", archived: true } as typeof saved,
+      ]}
+      selection={selection}
+    />,
+  );
+  expect(screen.getByText("Arquivada")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Revogar acesso a Padaria Encerrada" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Editar acesso a Padaria Encerrada" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Editar acesso a Empresa sintética" })).toBeTruthy();
+});

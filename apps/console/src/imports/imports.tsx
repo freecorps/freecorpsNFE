@@ -411,6 +411,7 @@ export function Imports({ org, contextKey }: { org: Organization; contextKey: st
               scope={scope}
               writable={company.canWrite}
               demonstration={company.kind === "demonstration"}
+              archived={company.archived}
               org={org}
             />
           </>
@@ -425,12 +426,15 @@ export function ImportFlow({
   organizationSlug,
   org,
   demonstration = false,
+  archived = false,
 }: {
   scope: Scope;
   writable: boolean;
   organizationSlug: string;
   /** The demonstration company: its synthetic example can be imported in one step. */
   demonstration?: boolean;
+  /** Archived company (#1040): only the uploads of a batch already accepted are finished here. */
+  archived?: boolean;
   /** Who reads the quota notice: managers get the link to Uso e plano, the others a manager. */
   org?: UsageOrg;
 }) {
@@ -546,7 +550,7 @@ export function ImportFlow({
                     ? `Para retomar, selecione de novo o XML original de ${unchosen[0]}.`
                     : unchosen.length
                       ? `Para retomar, selecione de uma vez os XMLs originais de ${listNames(unchosen)}; uma nova escolha substitui a anterior.`
-                      : "O servidor não aceita mais o envio nem a confirmação dos arquivos pendentes. Use “Nova importação” para enviá-los de novo."
+                      : `O servidor não aceita mais o envio nem a confirmação dos arquivos pendentes. ${archived ? "Cancele os envios pendentes." : "Use “Nova importação” para enviá-los de novo."}`
                   : "";
   // A blocked drop area says why in place of its limits, on the same line, so nothing below
   // moves. Reading and sending are its own waits; any other block repeats the reason under the
@@ -979,7 +983,7 @@ export function ImportFlow({
     <>
       <Card title="Enviar arquivos">
         <div ref={sendArea} className="fiscal-stack">
-          {writable ? (
+          {writable && (!archived || cancelable) ? (
             <>
               <div
                 className="fiscal-dropzone"
@@ -1068,27 +1072,29 @@ export function ImportFlow({
                     Cancelar envios pendentes
                   </Button>
                 ) : null}
-                <Button
-                  variant="ghost"
-                  icon="plus"
-                  disabled={busy || cancelling || navigating}
-                  onClick={() => {
-                    setImportId(null, () => {
-                      setFiles([]);
-                      setStuck(new Set());
-                      setExampleChosen(false);
-                      setConflicted(false);
-                      intents.current.clear();
-                      setIntent(crypto.randomUUID());
-                      setProgress({});
-                      setError("");
-                      setExampleFailure(null);
-                      setCancelOutcome(null);
-                    });
-                  }}
-                >
-                  Nova importação
-                </Button>
+                {archived ? null : (
+                  <Button
+                    variant="ghost"
+                    icon="plus"
+                    disabled={busy || cancelling || navigating}
+                    onClick={() => {
+                      setImportId(null, () => {
+                        setFiles([]);
+                        setStuck(new Set());
+                        setExampleChosen(false);
+                        setConflicted(false);
+                        intents.current.clear();
+                        setIntent(crypto.randomUUID());
+                        setProgress({});
+                        setError("");
+                        setExampleFailure(null);
+                        setCancelOutcome(null);
+                      });
+                    }}
+                  >
+                    Nova importação
+                  </Button>
+                )}
               </div>
               {submitReason ? (
                 <DisabledReason id="import-submit-reason">{submitReason}</DisabledReason>
@@ -1100,60 +1106,65 @@ export function ImportFlow({
                 </p>
               ) : null}
               {/* Secondary to sending one's own files: the synthetic example, for a first try. */}
-              <div className="fiscal-import-example">
-                {demonstration && !integrationBatch ? (
-                  <div className="fiscal-stack">
-                    <div className="ui-actions">
-                      {/* Never natively disabled: the button keeps the focus through the attempt,
+              {archived ? null : (
+                <div className="fiscal-import-example">
+                  {demonstration && !integrationBatch ? (
+                    <div className="fiscal-stack">
+                      <div className="ui-actions">
+                        {/* Never natively disabled: the button keeps the focus through the attempt,
                           its failure and the batch it opens; the handler refuses what is blocked. */}
-                      <Button
-                        icon={exampleRunning ? undefined : "document"}
-                        aria-disabled={exampleBlocked || undefined}
-                        aria-busy={exampleRunning || undefined}
-                        aria-describedby={exampleReason ? "import-example-reason" : undefined}
-                        onClick={() => void importExample()}
-                      >
-                        {exampleRunning ? <span className="ui-spinner" aria-hidden="true" /> : null}
-                        Importar o XML de exemplo
-                      </Button>
+                        <Button
+                          icon={exampleRunning ? undefined : "document"}
+                          aria-disabled={exampleBlocked || undefined}
+                          aria-busy={exampleRunning || undefined}
+                          aria-describedby={exampleReason ? "import-example-reason" : undefined}
+                          onClick={() => void importExample()}
+                        >
+                          {exampleRunning ? (
+                            <span className="ui-spinner" aria-hidden="true" />
+                          ) : null}
+                          Importar o XML de exemplo
+                        </Button>
+                      </div>
+                      <p className="ui-help">
+                        A NF-e sintética desta empresa passa pelo mesmo envio de qualquer XML e
+                        conta no uso. Se preferir,{" "}
+                        <a className="ui-link" href={EXAMPLE_PATH} download>
+                          baixe o XML sintético
+                        </a>
+                        .
+                      </p>
+                      {exampleReason ? (
+                        <DisabledReason id="import-example-reason">{exampleReason}</DisabledReason>
+                      ) : null}
+                      {exampleFailure ? (
+                        <Callout tone="danger">
+                          {/* A new node per failure: each one is announced, the Callout stays. */}
+                          <span key={exampleFailure.count} role="alert">
+                            {exampleFailure.content
+                              ? "O arquivo de exemplo não veio como esperado. Nada foi enviado; baixe o XML sintético pelo link acima."
+                              : "Não foi possível carregar o XML de exemplo. Nada foi enviado; confira a conexão e use “Importar o XML de exemplo” de novo."}
+                          </span>
+                        </Callout>
+                      ) : null}
                     </div>
+                  ) : (
                     <p className="ui-help">
-                      A NF-e sintética desta empresa passa pelo mesmo envio de qualquer XML e conta
-                      no uso. Se preferir,{" "}
                       <a className="ui-link" href={EXAMPLE_PATH} download>
-                        baixe o XML sintético
+                        Baixar XML sintético de demonstração
                       </a>
-                      .
+                      . Use com a Empresa de demonstração, CNPJ{" "}
+                      <span className="ui-mono">12ABC34501DE35</span>.
                     </p>
-                    {exampleReason ? (
-                      <DisabledReason id="import-example-reason">{exampleReason}</DisabledReason>
-                    ) : null}
-                    {exampleFailure ? (
-                      <Callout tone="danger">
-                        {/* A new node per failure: each one is announced, the Callout stays. */}
-                        <span key={exampleFailure.count} role="alert">
-                          {exampleFailure.content
-                            ? "O arquivo de exemplo não veio como esperado. Nada foi enviado; baixe o XML sintético pelo link acima."
-                            : "Não foi possível carregar o XML de exemplo. Nada foi enviado; confira a conexão e use “Importar o XML de exemplo” de novo."}
-                        </span>
-                      </Callout>
-                    ) : null}
-                  </div>
-                ) : (
-                  <p className="ui-help">
-                    <a className="ui-link" href={EXAMPLE_PATH} download>
-                      Baixar XML sintético de demonstração
-                    </a>
-                    . Use com a Empresa de demonstração, CNPJ{" "}
-                    <span className="ui-mono">12ABC34501DE35</span>.
-                  </p>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </>
           ) : (
             <p className="ui-help">
-              Seu perfil permite acompanhar importações. Solicite a um operador o envio dos
-              arquivos.
+              {archived
+                ? "Uma empresa arquivada não recebe importações novas. As anteriores continuam abaixo."
+                : "Seu perfil permite acompanhar importações. Solicite a um operador o envio dos arquivos."}
             </p>
           )}
           <p className="ui-help fiscal-import-privacy">
@@ -1211,6 +1222,7 @@ export function ImportFlow({
           stuck={stuck}
           busy={busy || cancelling}
           writable={writable}
+          archived={archived}
           disabled={controlsBlocked}
           scope={scope}
           organizationSlug={organizationSlug}
@@ -1340,6 +1352,7 @@ function ImportResults({
   stuck,
   busy,
   writable,
+  archived,
   disabled,
   scope,
   organizationSlug,
@@ -1354,6 +1367,7 @@ function ImportResults({
   /** Sending or cancelling: "Retomar … envia" would describe a button that is not there. */
   busy: boolean;
   writable: boolean;
+  archived: boolean;
   disabled: boolean;
   scope: Scope;
   organizationSlug: string;
@@ -1472,6 +1486,7 @@ function ImportResults({
                   }
                   outcome={outcome}
                   writable={writable && result.origin.kind === "console"}
+                  archived={archived}
                   currentProcessor={result.currentProcessor}
                   disabled={disabled}
                   org={org}
@@ -1599,6 +1614,7 @@ function ProcessingActions({
   detail,
   outcome,
   writable,
+  archived,
   currentProcessor,
   disabled,
   org,
@@ -1609,6 +1625,8 @@ function ProcessingActions({
   outcome: FileOutcome;
   /** Role that writes, on a batch of the console. */
   writable: boolean;
+  /** Archived company: a paused file still finishes, none is processed again. */
+  archived: boolean;
   currentProcessor: string;
   disabled: boolean;
   org?: UsageOrg;
@@ -1670,7 +1688,7 @@ function ProcessingActions({
     }
   }
   const resumable = writable && file.state === "paused";
-  const reprocessable = writable && choice.offer;
+  const reprocessable = writable && !archived && choice.offer;
   return (
     <>
       {resumable || reprocessable ? (
@@ -1691,7 +1709,7 @@ function ProcessingActions({
           ) : null}
         </div>
       ) : null}
-      {writable && choice.reason ? <p className="ui-help">{choice.reason}</p> : null}
+      {writable && !archived && choice.reason ? <p className="ui-help">{choice.reason}</p> : null}
       {operation ? (
         <p role="status" className="ui-help">
           Reprocessamento: {operationStates[operation.state] ?? "situação não reconhecida"}.

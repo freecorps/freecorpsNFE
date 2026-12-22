@@ -146,6 +146,29 @@ describe("cadastro com consulta do CNPJ", () => {
       "/empresa/c1",
     );
     expect(screen.queryByRole("button", { name: "Salvar empresa" })).toBeNull();
+    expect(screen.queryByText(/arquivada/)).toBeNull();
+  });
+
+  it("CNPJ de empresa arquivada diz isso, pela consulta e pelo cadastro (#1040)", async () => {
+    mutations({
+      "registry:lookup": () => ({ kind: "existing", companyId: "c1", archived: true }),
+    });
+    renderCreate();
+    await consult();
+    const text = /já está cadastrada nesta organização e está arquivada/;
+    expect(screen.getAllByText(text).length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: "Ver empresa cadastrada" })).toBeTruthy();
+    cleanup();
+    state.queries["registry:lookupStatus"] = preview("found");
+    mutations({
+      "registry:lookup": () => ({ kind: "lookup", lookupId: "l1", reused: false }),
+      "companies:create": () => ({ companyId: "c1", reused: true, archived: true }),
+    });
+    renderCreate();
+    await consult();
+    await save();
+    expect(calls("companies:create")).toHaveLength(1);
+    expect(screen.getAllByText(text).length).toBeGreaterThan(0);
   });
 
   it("REGISTRY_CHANGED explica, volta ao digitado e salva com a nova consulta revisada", async () => {

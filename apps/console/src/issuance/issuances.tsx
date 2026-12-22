@@ -337,6 +337,7 @@ export function Issuances({ org, contextKey }: { org: Organization; contextKey: 
             org={org}
             contextKey={contextKey}
             scope={{ ...scope, environment }}
+            archived={company.archived}
             search={search}
             change={change}
             actions={actions}
@@ -410,6 +411,7 @@ export function IssuanceWork({
   org,
   contextKey,
   scope,
+  archived = false,
   search,
   change,
   actions,
@@ -418,6 +420,8 @@ export function IssuanceWork({
   /** The organization's entry key, shared by the company's NFS-e profile everywhere (#567). */
   contextKey: string;
   scope: IssuanceScope;
+  /** Archived company (#1040): it cancels what it issued and issues nothing new. */
+  archived?: boolean;
   search: IssuanceSearch;
   change: (search: IssuanceSearch, options?: { resetScroll?: boolean }) => void;
   /** Action area of the list's page header. */
@@ -431,7 +435,7 @@ export function IssuanceWork({
   const setFilters = (next: IssuanceFilters) =>
     change({ company: scope.companyId, ...filterSearch(next) }, { resetScroll: false });
   const [correction, setCorrection] = useState<{ issuanceId: string; label: string } | null>(null);
-  const canIssue = selection?.canIssue ?? false;
+  const canIssue = !archived && (selection?.canIssue ?? false);
   const deployment = useDeployment();
   // Produção on the site: the company's release (ADR 0013), read by every member. Before the
   // first release there is nothing to list, and the server refuses reading that environment.
@@ -449,7 +453,7 @@ export function IssuanceWork({
   // The profile is asked together with the selection when the role can issue (same rule as the
   // server's `canIssue`), instead of after it; any member with access to the company may read
   // it, and the screen only uses it once the server confirmed `canIssue`.
-  const mayIssue = selection ? selection.canIssue : org.capabilities.operateDocuments;
+  const mayIssue = selection ? canIssue : !archived && org.capabilities.operateDocuments;
   const profile = useQuery(
     api.nfseProfiles.get,
     mayIssue ? nfseProfileArgs({ org, contextKey }, scope.companyId) : "skip",
@@ -492,6 +496,7 @@ export function IssuanceWork({
           organizationId={scope.organizationId}
           companyId={scope.companyId}
           status={release}
+          archived={archived}
         />
       ) : null}
       {transport === "producao" && release?.state === "released" ? <ProductionNote /> : null}
@@ -560,7 +565,9 @@ export function IssuanceWork({
                 <>
                   {search.view === "new" && (
                     <Callout tone="warning" role="alert">
-                      {siteProduction && release?.state !== "released" ? (
+                      {archived ? (
+                        <p>Uma empresa arquivada não emite notas novas.</p>
+                      ) : siteProduction && release?.state !== "released" ? (
                         <p>A emissão real não está ativa para esta empresa.</p>
                       ) : deployment.environment === "production" ? (
                         <p>Este painel não emite NFS-e em Produção.</p>
@@ -576,7 +583,7 @@ export function IssuanceWork({
                     org={org}
                     scope={scope}
                     canIssue={canIssue}
-                    readOnlyRole={!canIssue && !selection.company?.demonstration}
+                    readOnlyRole={!canIssue && !archived && !selection.company?.demonstration}
                     productionClosed={productionClosed}
                     profileMissing={canIssue && profile === null}
                     profileLoading={canIssue && profile === undefined}

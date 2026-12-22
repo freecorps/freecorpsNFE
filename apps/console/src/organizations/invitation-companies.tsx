@@ -13,7 +13,7 @@ import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { plural } from "../lib/format";
 import { useSettled } from "../lib/product-components";
-import { More } from "../lib/load-more";
+import { More, useFilledPage } from "../lib/load-more";
 import { Checkbox, FormField, Input } from "../ui/form";
 import { Callout, Skeleton, SkeletonBlock, SkeletonText } from "../ui/layout";
 
@@ -95,10 +95,10 @@ export function InvitationCompanyPicker({
   disabled: boolean;
 }) {
   const needs = needsCompanyGrants(role);
-  const { results, status, loadMore } = usePaginatedQuery(
-    api.companies.list,
-    needs ? { organizationId, contextKey } : "skip",
-    { initialNumItems: 50 },
+  const { results, status, loadMore } = useFilledPage(
+    usePaginatedQuery(api.companies.list, needs ? { organizationId, contextKey } : "skip", {
+      initialNumItems: 50,
+    }),
   );
   const searchId = useId();
   const [text, setText] = useState("");

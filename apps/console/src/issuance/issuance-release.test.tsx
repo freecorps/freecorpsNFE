@@ -154,3 +154,26 @@ describe("liberação da emissão real", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 });
+
+describe("empresa arquivada (#1040)", () => {
+  const archived = (status: Partial<IssuanceReleaseStatus>) =>
+    render(<IssuanceRelease {...ids} status={{ ...base, ...status }} archived />).container;
+
+  it("não oferece ativar a emissão real, nem depois de retirada", () => {
+    for (const status of [{ state: "none" }, { state: "withdrawn" }] as const) {
+      archived(status);
+      expect(screen.queryByRole("button", { name: /Ativar/ })).toBeNull();
+      expect(screen.queryByRole("checkbox")).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("a que ficou liberada continua com a retirada", () => {
+    archived({
+      state: "released",
+      updatedAt: 1,
+      acceptedTerms: { version: ISSUANCE_TERMS_VERSION, acceptedAt: 1, acceptedBy: null },
+    });
+    expect(screen.getByRole("button", { name: /Retirar|Desativar/ })).toBeTruthy();
+  });
+});

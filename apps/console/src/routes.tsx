@@ -476,6 +476,9 @@ const companiesRoute = createRoute({
   getParentRoute: () => organizationRoute,
   path: "companies",
   ...view("companies", "Empresas"),
+  // The archived companies (#1040); an unknown value shows the active ones.
+  validateSearch: (search: Record<string, unknown>): { ver?: "arquivadas" } =>
+    search.ver === "arquivadas" ? { ver: "arquivadas" } : {},
   component: companiesPage,
   loader: organizationLoader((scope) =>
     prewarm(api.companies.list, firstPageArgs(companiesListArgs(scope), COMPANIES_PAGE_SIZE)),

@@ -64,20 +64,25 @@ export function NfeProfileCard({
   scope,
   manage,
   demonstration,
+  archived = false,
 }: {
   scope: NfeScope;
   /** Owner or admin of the organization, as `consoleCompany.context` answered. */
   manage: boolean;
   demonstration: boolean;
+  /** Archived company (#1040): the profile is only read. */
+  archived?: boolean;
 }) {
   const profile = useQuery(api.nfeIssuanceConsole.profile, scope);
   const [editing, setEditing] = useState(false);
-  const editable = manage && !demonstration;
+  const editable = manage && !demonstration && !archived;
   const who = demonstration
     ? "A empresa de demonstração não tem perfil NF-e."
-    : manage
-      ? null
-      : "Somente proprietários e administradores alteram o perfil NF-e.";
+    : archived
+      ? "O perfil NF-e de uma empresa arquivada não pode ser alterado."
+      : manage
+        ? null
+        : "Somente proprietários e administradores alteram o perfil NF-e.";
   return (
     <Card
       title="Perfil NF-e"
@@ -312,10 +317,12 @@ export function NfeNumbering({
   scope,
   manage,
   demonstration,
+  archived = false,
 }: {
   scope: NfeScope;
   manage: boolean;
   demonstration: boolean;
+  archived?: boolean;
 }) {
   const rows = useQuery(api.nfeIssuanceConsole.sequences, scope);
   const setStart = useMutation(api.nfeIssuanceConsole.setStart);
@@ -366,7 +373,11 @@ export function NfeNumbering({
     return (
       <div className="ui-stack">
         {rows.length === 0 ? (
-          <p className="ui-help">Salve o perfil NF-e para ver a numeração da série.</p>
+          <p className="ui-help">
+            {archived
+              ? "Sem perfil NF-e, não há numeração."
+              : "Salve o perfil NF-e para ver a numeração da série."}
+          </p>
         ) : (
           <ul className="company-rows company-rows--inset">
             {rows.map((row: Sequence) => (
@@ -385,9 +396,11 @@ export function NfeNumbering({
             ))}
           </ul>
         )}
-        {demonstration ? null : !manage ? (
+        {demonstration ? null : !manage || archived ? (
           <p className="ui-help">
-            Somente proprietários e administradores definem o número inicial.
+            {archived
+              ? "O número inicial de uma empresa arquivada não pode ser alterado."
+              : "Somente proprietários e administradores definem o número inicial."}
           </p>
         ) : rows.length > 0 && open.length === 0 ? (
           <p className="ui-help">

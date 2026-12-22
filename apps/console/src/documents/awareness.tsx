@@ -58,6 +58,7 @@ const awarenessMessages: Readonly<Record<string, string>> = {
   CERTIFICATE_NETWORK_ERROR: "Não foi possível falar com o serviço do fisco.",
   CAPTURE_FISCAL_DENIED:
     "A captura fiscal desta empresa não está ativa, ou o certificado A1 não é do mesmo CNPJ ou venceu. Confira a captura e o certificado na página da empresa.",
+  COMPANY_ARCHIVED: "A empresa está arquivada e não registra ciência nova.",
   CAPTURE_FISCAL_HALTED:
     "A Freecorps pausou a comunicação com o fisco para todas as empresas. Tente mais tarde.",
   CAPTURE_TERMS_PENDING:
@@ -170,7 +171,7 @@ export function awarenessStatus(
     return {
       tone: "warning",
       label: "Resultado incerto",
-      text: "O envio pode ter chegado ao fisco, mas não há resposta que diga se a ciência foi registrada. Conferir o resultado pode enviar o mesmo evento de novo. Se o anterior não chegou, o fisco pode registrar a ciência agora; nunca uma segunda.",
+      text: `O envio pode ter chegado ao fisco, mas não há resposta que diga se a ciência foi registrada.${m.checkAt === null ? "" : " Conferir o resultado pode enviar o mesmo evento de novo. Se o anterior não chegou, o fisco pode registrar a ciência agora; nunca uma segunda."}`,
     };
   return {
     tone: "warning",
@@ -355,9 +356,13 @@ function Panel({ org, scope, documentId, issuer, receivedAt }: Props) {
         {scope.environment === "sandbox" ? (
           <p className="ui-help">Simulação local: nada é enviado ao fisco.</p>
         ) : null}
-        {m?.checkAt != null && !view.available ? (
+        {m?.checkRefusal ? (
           <Callout tone="info">
-            <p>O envio está desligado agora, e o resultado não pode ser conferido pelo painel.</p>
+            <p>
+              {view.available
+                ? `O resultado não pode ser conferido agora. ${messageOf(m.checkRefusal)}`
+                : "O envio está desligado agora, e o resultado não pode ser conferido pelo painel."}
+            </p>
           </Callout>
         ) : null}
         {open && view.refusal ? (
@@ -388,7 +393,7 @@ function Panel({ org, scope, documentId, issuer, receivedAt }: Props) {
                 {m ? "Pedir de novo" : "Dar ciência"}
               </Button>
             ) : null}
-            {m?.checkAt != null && view.canManage && view.available ? (
+            {m?.checkAt != null && view.canManage ? (
               <Button
                 variant="primary"
                 disabled={early || busy !== null}
@@ -490,6 +495,8 @@ function Xml({ state }: { state: Awareness["xml"] }) {
     offered:
       "O XML completo ainda não chegou. O fisco pode demorar para liberá-lo; a captura também o recebe se ele vier numa consulta seguinte.",
     integration: awarenessMessages.INTEGRATION_RECORD,
+    withheld:
+      "O XML completo não chegou e não pode ser buscado agora: a empresa está arquivada ou a captura fiscal dela não está ativa.",
     none: null,
   }[state];
   return text ? <p className="ui-help">{text}</p> : null;

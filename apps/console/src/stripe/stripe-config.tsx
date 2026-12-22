@@ -133,6 +133,7 @@ export function ConfigForm({
   connection,
   grantScopes,
   editable,
+  archived = false,
   submitLabel,
   onSubmit,
 }: {
@@ -142,11 +143,18 @@ export function ConfigForm({
   connection?: Connection;
   grantScopes: readonly string[];
   editable: boolean;
+  /** Archived company (#1040): a connection that is off is not turned on. */
+  archived?: boolean;
   submitLabel: string;
   onSubmit: (draft: ConfigDraft) => Promise<void>;
 }) {
   const profile = useQuery(api.nfseProfiles.get, nfseProfileArgs({ org, contextKey }, companyId));
-  const [draft, setDraft] = useState(() => draftOf(connection)),
+  const staysOff = archived && connection?.state !== "active";
+  const [draft, setDraft] = useState(() => ({
+      ...draftOf(connection),
+      // Stored on but stopped (a revoked access): saving it as on would turn it on again.
+      ...(staysOff ? { active: false } : {}),
+    })),
     [notice, setNotice] = useState("");
   const id = connection ? `stripe-edit-${connection.id}` : "stripe-create";
   const { busy, error, run } = useAsyncAction((failure) => {
@@ -453,8 +461,13 @@ export function ConfigForm({
           {connection ? (
             <Checkbox
               label="Conexão ativa"
-              help="Desativada, os eventos ficam registrados como ignorados e nenhuma nota sai."
+              help={
+                staysOff
+                  ? "A conexão de uma empresa arquivada não pode ser ativada."
+                  : "Desativada, os eventos ficam registrados como ignorados e nenhuma nota sai."
+              }
               checked={draft.active}
+              disabled={staysOff}
               onChange={(e) => set("active", e.target.checked)}
             />
           ) : null}

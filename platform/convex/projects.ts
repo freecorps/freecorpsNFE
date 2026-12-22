@@ -211,7 +211,8 @@ export const companies = query({
 /**
  * The webhooks of Produção follow what the server serves (`environmentServed`), not what a new
  * grant may name (`offeredEnvironments`): after the issuance is withdrawn its destinations are
- * still listed and delivered, and after the capture is withdrawn they are not, by its release.
+ * still listed and delivered. After the capture is withdrawn nothing is delivered nor saved, and
+ * `webhooks.list` still answers, only to turn a destination off or delete it (#1040).
  */
 async function webhookProductionOf(
   ctx: QueryCtx,

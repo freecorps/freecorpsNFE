@@ -78,8 +78,14 @@ function NfseProfileLine({
     <StatusLine
       shortcut={
         profile === undefined ? null : (
-          <Shortcut org={org} company={company} tabs={tabs} tab="fiscal" todo={!profile}>
-            {profile ? "Ver perfil fiscal" : "Configurar perfil fiscal"}
+          <Shortcut
+            org={org}
+            company={company}
+            tabs={tabs}
+            tab="fiscal"
+            todo={!profile && !company.archived}
+          >
+            {profile || company.archived ? "Ver perfil fiscal" : "Configurar perfil fiscal"}
           </Shortcut>
         )
       }
@@ -183,11 +189,13 @@ function IssuanceReleaseLine({ org, company }: { org: Organization; company: Com
   return (
     <StatusLine>
       <StatusBadge>Não ativada</StatusBadge>
-      <span className="ui-help">
-        {status.available
-          ? "Ative em Emissão NFS-e, no ambiente Produção."
-          : "Emissão e consultas usam somente o sandbox."}
-      </span>
+      {company.archived ? null : (
+        <span className="ui-help">
+          {status.available
+            ? "Ative em Emissão NFS-e, no ambiente Produção."
+            : "Emissão e consultas usam somente o sandbox."}
+        </span>
+      )}
     </StatusLine>
   );
 }
@@ -203,6 +211,8 @@ export function CompanyStatus({
   tabs: Array<{ id: CompanyTab }>;
 }) {
   const demonstration = company.kind === "demonstration";
+  // An archived company (#1040) has nothing left to set up: the shortcuts only open what it has.
+  const archived = !!company.archived;
   const shortcut = { org, company, tabs };
   const certificate = certificateStatus(certificates.results, certificates.status);
   const certificateReady = certificate.tone === "success";
@@ -241,16 +251,22 @@ export function CompanyStatus({
   return (
     <Card
       title="Situação"
-      description="Importar XML não exige certificado. Certificado e perfil de emissão não ligam a produção, que depende de liberação para a empresa."
+      description={
+        archived
+          ? undefined
+          : "Importar XML não exige certificado. Certificado e perfil de emissão não ligam a produção, que depende de liberação para a empresa."
+      }
     >
-      <ErrorBoundary fallback={null}>
-        <Readiness
-          org={org}
-          company={company}
-          contextKey={contextKey}
-          certificateReady={certificateReady}
-        />
-      </ErrorBoundary>
+      {archived ? null : (
+        <ErrorBoundary fallback={null}>
+          <Readiness
+            org={org}
+            company={company}
+            contextKey={contextKey}
+            certificateReady={certificateReady}
+          />
+        </ErrorBoundary>
+      )}
       <DescriptionList
         items={[
           {
@@ -258,8 +274,8 @@ export function CompanyStatus({
             value: (
               <StatusLine
                 shortcut={
-                  <Shortcut {...shortcut} tab="consulta" todo={!registryReady}>
-                    {registryReady ? "Ver consulta CNPJ" : "Consultar CNPJ"}
+                  <Shortcut {...shortcut} tab="consulta" todo={!registryReady && !archived}>
+                    {registryReady || archived ? "Ver consulta CNPJ" : "Consultar CNPJ"}
                   </Shortcut>
                 }
               >
@@ -275,8 +291,8 @@ export function CompanyStatus({
               <StatusLine
                 shortcut={
                   certificates.status === "LoadingFirstPage" ? null : (
-                    <Shortcut {...shortcut} tab="certificado" todo={!certificateReady}>
-                      {certificateReady ? "Ver certificado" : "Enviar certificado"}
+                    <Shortcut {...shortcut} tab="certificado" todo={!certificateReady && !archived}>
+                      {certificateReady || archived ? "Ver certificado" : "Enviar certificado"}
                     </Shortcut>
                   )
                 }

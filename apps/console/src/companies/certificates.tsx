@@ -340,11 +340,15 @@ export function Certificates({
   if (company.kind === "demonstration") return null;
   return (
     <>
-      <Callout tone="info">
-        Enviar um certificado não ativa a captura nem comprova autorização fiscal. A conexão será
-        configurada separadamente.
-      </Callout>
-      {company.capabilities.manage ? (
+      {company.archived ? null : (
+        <Callout tone="info">
+          Enviar um certificado não ativa a captura nem comprova autorização fiscal. A conexão será
+          configurada separadamente.
+        </Callout>
+      )}
+      {company.archived ? (
+        <p className="ui-help">Uma empresa arquivada não recebe certificado novo.</p>
+      ) : company.capabilities.manage ? (
         <Upload org={org} company={company} />
       ) : (
         <p className="ui-help">Somente proprietários e administradores enviam o certificado.</p>
@@ -362,7 +366,11 @@ export function Certificates({
           <EmptyState
             icon="document"
             title="Nenhum certificado enviado para esta empresa"
-            description="Envie o arquivo A1 acima. A versão aparece aqui enquanto o servidor valida."
+            description={
+              company.archived
+                ? undefined
+                : "Envie o arquivo A1 acima. A versão aparece aqui enquanto o servidor valida."
+            }
           />
         ) : (
           <ul className="company-rows">

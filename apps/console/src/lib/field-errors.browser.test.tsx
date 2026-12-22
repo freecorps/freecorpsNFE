@@ -107,6 +107,7 @@ function server() {
     monitors: [],
     alerts: [],
     notifications: [],
+    archivedCompanies: [],
     defaults: thresholds,
   });
   convex.answer(api.observability.audit, list([]));

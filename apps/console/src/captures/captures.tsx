@@ -120,9 +120,11 @@ export function queryInFlight(
  */
 export function queueStatus(
   stream: Pick<Stream, "checkpoint" | "sourceMaxNsu" | "state"> & Partial<Pick<Stream, "origin">>,
+  archived = false,
 ): string | null {
   if (!stream.sourceMaxNsu) return null;
   if (stream.checkpoint >= stream.sourceMaxNsu) return "Em dia";
+  if (archived) return "Ainda há documentos na fonte. Uma empresa arquivada não os recebe.";
   // Only the integration resumes its capture (#607).
   if (stream.state === "paused")
     return stream.origin && stream.origin.kind !== "console"
@@ -307,6 +309,7 @@ function Capture({
   owner,
   org,
   off,
+  archived = false,
   focusStart = false,
   onStartFocused,
   quiet = false,
@@ -328,6 +331,11 @@ function Capture({
    * offered by the deployment): the release line above says why and what stays.
    */
   off?: boolean;
+  /**
+   * Archived company (#1040): nothing that queries the source is offered. Pausing and handing the
+   * capture to another organization stay.
+   */
+  archived?: boolean;
   /** Right after the release (#432): "Iniciar captura fiscal" takes the focus. */
   focusStart?: boolean;
   onStartFocused?: () => void;
@@ -459,7 +467,7 @@ function Capture({
           headingLevel={3}
           title={
             production
-              ? writable
+              ? writable && !archived
                 ? "Falta um passo: Iniciar captura fiscal"
                 : "A captura fiscal está ativada, mas ainda não começou"
               : cte
@@ -467,18 +475,20 @@ function Capture({
                 : "A captura ainda não foi ativada para esta empresa"
           }
           description={
-            writable
-              ? production
-                ? "Ao iniciar, a captura consulta a Receita com o certificado A1 da empresa e lê as NF-e destinadas a ela. A Receita guarda cada nota por 90 dias: as mais antigas podem não chegar. O resultado da primeira consulta aparece aqui quando a Receita responder."
-                : cte
-                  ? "Ative a consulta de CT-e no sandbox. A empresa precisa de um certificado A1 ativo e da UF no endereço."
-                  : "Ative a consulta no sandbox. A empresa precisa de um certificado A1 ativo."
-              : production
-                ? "Quem opera documentos (Operador, Administrador ou Proprietário) inicia a captura."
-                : "Quem opera documentos (Operador, Administrador ou Proprietário) ativa a captura."
+            archived
+              ? "Uma empresa arquivada não inicia captura."
+              : writable
+                ? production
+                  ? "Ao iniciar, a captura consulta a Receita com o certificado A1 da empresa e lê as NF-e destinadas a ela. A Receita guarda cada nota por 90 dias: as mais antigas podem não chegar. O resultado da primeira consulta aparece aqui quando a Receita responder."
+                  : cte
+                    ? "Ative a consulta de CT-e no sandbox. A empresa precisa de um certificado A1 ativo e da UF no endereço."
+                    : "Ative a consulta no sandbox. A empresa precisa de um certificado A1 ativo."
+                : production
+                  ? "Quem opera documentos (Operador, Administrador ou Proprietário) inicia a captura."
+                  : "Quem opera documentos (Operador, Administrador ou Proprietário) ativa a captura."
           }
           actions={
-            writable ? (
+            writable && !archived ? (
               <Button
                 ref={start}
                 variant={main}
@@ -499,7 +509,7 @@ function Capture({
           {notice(failure)}
         </ActionFailure>
         {/* The transfer between organizations stays with the NF-e capture for now (#542). */}
-        {manager && !cte && (
+        {manager && !cte && !archived && (
           <ReceiveTransfer
             id={`${id}-transfer`}
             busy={busy}
@@ -514,12 +524,12 @@ function Capture({
   // A stream activated by an integration is followed here and controlled by the integration.
   const controlled = stream.origin.kind === "console";
   const blocked = syncBlock(stream, now);
-  const queue = queueStatus(stream);
+  const queue = queueStatus(stream, archived);
   // Part of a gap the source no longer has, waiting for the owner's decision (#419, #442).
   const lost = stream.state === "attention" ? (stream.gap?.lost ?? null) : null;
   // The loss is the owner's decision, also on an integration's capture (#442): the one action
   // the console offers there; the rest stays with the integration.
-  const decides = !!lost && owner;
+  const decides = !!lost && owner && !archived;
   const reasonLength = reason.trim().length;
   const reasonError =
     reasonLength > GAP_REASON_MAX
@@ -559,24 +569,27 @@ function Capture({
           lost={lost}
           owner={owner}
           controlled={controlled}
+          archived={archived}
         />
       </div>
       {stream.gap?.accepted.length ? <AcceptedGaps accepted={stream.gap.accepted} /> : null}
       {writable && !controlled && !decides ? (
         <Callout tone="info">{integrationCapture(stream.origin)}</Callout>
       ) : null}
-      {writable && (controlled || decides) && (
+      {writable && (controlled || decides) && (!archived || stream.state === "active") && (
         <div ref={actions} className="ui-actions">
           {stream.state === "active" ? (
             <>
-              <Button
-                variant={main}
-                disabled={busy || !!blocked}
-                aria-describedby={blocked ? `${id}-sync-reason` : undefined}
-                onClick={() => void act("sync")}
-              >
-                Sincronizar
-              </Button>
+              {archived ? null : (
+                <Button
+                  variant={main}
+                  disabled={busy || !!blocked}
+                  aria-describedby={blocked ? `${id}-sync-reason` : undefined}
+                  onClick={() => void act("sync")}
+                >
+                  Sincronizar
+                </Button>
+              )}
               <Button disabled={busy} onClick={() => setPausing(true)}>
                 Pausar captura
               </Button>
@@ -618,10 +631,10 @@ function Capture({
           )}
         </div>
       )}
-      {writable && controlled && stream.state === "active" && blocked ? (
+      {writable && controlled && !archived && stream.state === "active" && blocked ? (
         <DisabledReason id={`${id}-sync-reason`}>{blocked}</DisabledReason>
       ) : null}
-      {writable && controlled && resume === "later" ? (
+      {writable && controlled && !archived && resume === "later" ? (
         <DisabledReason id={`${id}-resume-reason`}>
           {`A Receita só aceita uma nova consulta deste CNPJ a partir de ${formatShortDateTime(stream.nextAllowedAt, now)}. O botão é liberado nesse horário.`}
         </DisabledReason>
@@ -697,12 +710,12 @@ function Capture({
         {/* Only the console's capture asks by key (`INTEGRATION_RECORD` on an integration's); a
             followed recovery is read by anyone the server lets read it. */}
         {/* The CT-e distribution has no query by key (NT 2015.002). */}
-        {!cte && ((writable && controlled) || followed) ? (
+        {!cte && ((writable && controlled && !archived) || followed) ? (
           <CaptureGroup title="Recuperar NF-e pela chave" className="capture-recovery">
             <KeyRecovery
               scope={scope}
               org={org}
-              writable={writable && controlled}
+              writable={writable && controlled && !archived}
               notes={!!stream.countsNotes}
               followed={followed}
               onFollow={onFollow}
@@ -979,6 +992,7 @@ function SituationNotice({
   lost,
   owner,
   controlled,
+  archived,
 }: {
   stream: Stream;
   production: boolean;
@@ -987,6 +1001,7 @@ function SituationNotice({
   lost: LostGap | null;
   owner: boolean;
   controlled: boolean;
+  archived: boolean;
 }) {
   // The release line above already says why the capture is off and what stays: one notice (#424).
   // Neither the pause's notice, which would ask to resume, nor the stream's code repeats it.
@@ -997,16 +1012,18 @@ function SituationNotice({
         lost={lost}
         production={production}
         todo={
-          !owner
-            ? "Somente o Proprietário decide aceitar a perda e continuar."
-            : controlled
-              ? "Se não há outro jeito de receber essas notas, aceite a perda para a captura continuar."
-              : `Esta captura é do ${integrationName(stream.origin)}. Se não há outro jeito de receber essas notas, aceite a perda: a captura continua no projeto, com a chave dele.`
+          archived
+            ? "Uma empresa arquivada não continua a captura, então a perda não é decidida agora."
+            : !owner
+              ? "Somente o Proprietário decide aceitar a perda e continuar."
+              : controlled
+                ? "Se não há outro jeito de receber essas notas, aceite a perda para a captura continuar."
+                : `Esta captura é do ${integrationName(stream.origin)}. Se não há outro jeito de receber essas notas, aceite a perda: a captura continua no projeto, com a chave dele.`
         }
       />
     );
   if (stream.state === "paused") {
-    if (stream.code === "TRANSFERRED")
+    if (stream.code === "TRANSFERRED" && !archived)
       return (
         <Explained
           tone="info"
@@ -1025,7 +1042,9 @@ function SituationNotice({
   }
   if (stream.state !== "attention") return null;
   // On an integration's capture, the integration resumes (#607).
-  const message = forOrigin(attentionMessage(stream, production), stream.origin);
+  const explained = forOrigin(attentionMessage(stream, production), stream.origin);
+  // What to do would be to fix it and resume, which an archived company does not.
+  const message = archived ? { ...explained, todo: undefined } : explained;
   // Quota and plan: the reason by the person's role, with the way to Uso e plano.
   return (
     <Explained
@@ -1402,11 +1421,13 @@ function useStreamClock(stream: Stream | null | undefined): Stream | null | unde
 export function Captures({
   org,
   companyId,
+  archived = false,
   recovery,
   onRecovery,
 }: {
   org: Organization;
   companyId: Id<"companies">;
+  archived?: boolean;
   /** `?recuperacao=` of the address (#549): the key recovery followed, with its environment. */
   recovery?: unknown;
   onRecovery?: (value: string | null) => void;
@@ -1503,6 +1524,7 @@ export function Captures({
       org={org}
       companyId={companyId}
       release={release}
+      archived={archived}
       stream={productionStream ?? null}
       justEnabled={justEnabled}
       onEnabled={() => setJustEnabled(true)}
@@ -1540,7 +1562,7 @@ export function Captures({
       </p>
       {elsewhere}
       {/* Produção offered and never used: it is released inside Produção, never from here. */}
-      {production && !used && offered?.includes("production") ? (
+      {production && !used && !archived && offered?.includes("production") ? (
         <Callout
           tone="info"
           title="Captura fiscal em Produção"
@@ -1563,6 +1585,7 @@ export function Captures({
           manager={org.capabilities.manageOrganization}
           owner={org.role === "owner"}
           org={org}
+          archived={archived}
           {...follow("sandbox")}
         />
       </Card>
@@ -1574,7 +1597,15 @@ export function Captures({
  * The CT-e and CT-e OS of the company (#542), beside the NF-e capture: its own stream, in the
  * Sandbox only, since the CT-e has no production release yet. In Produção it says so.
  */
-export function CteCaptures({ org, companyId }: { org: Organization; companyId: Id<"companies"> }) {
+export function CteCaptures({
+  org,
+  companyId,
+  archived = false,
+}: {
+  org: Organization;
+  companyId: Id<"companies">;
+  archived?: boolean;
+}) {
   const canRead = org.role !== "developer";
   const deployment = useDeployment();
   const { environment: chosen } = useProductEnvironment();
@@ -1622,6 +1653,7 @@ export function CteCaptures({ org, companyId }: { org: Organization; companyId: 
           manager={org.capabilities.manageOrganization}
           owner={org.role === "owner"}
           org={org}
+          archived={archived}
           quiet
           cte
         />
@@ -1638,6 +1670,7 @@ function ProductionCard({
   org,
   companyId,
   release,
+  archived,
   stream,
   justEnabled,
   onEnabled,
@@ -1648,6 +1681,7 @@ function ProductionCard({
   org: Organization;
   companyId: Id<"companies">;
   release: ReleaseStatus;
+  archived: boolean;
   stream: Stream | null;
   justEnabled: boolean;
   onEnabled: () => void;
@@ -1673,6 +1707,7 @@ function ProductionCard({
           onEnabled={onEnabled}
           title={title}
           hasStream={!!stream}
+          archived={archived}
           onEditingChange={setEditing}
         />
         {/* Turned off and never started, there is nothing to read: the line above says it. */}
@@ -1687,6 +1722,7 @@ function ProductionCard({
               owner={released && org.role === "owner"}
               org={org}
               off={!released}
+              archived={archived}
               focusStart={justEnabled}
               onStartFocused={onStartFocused}
               quiet={editing}

@@ -110,9 +110,15 @@ async function custodyAccess(
  * `webhookAccess` for what custody keeps: a hot organization (or one in its notice) takes the
  * usual path; one in custody, `custodyAccess`.
  */
-export async function keptWebhookAccess(ctx: QueryCtx, scope: WebhookScope, keyHash?: string) {
-  if (!(await inCustody(ctx, scope.organizationId))) return webhookAccess(ctx, scope, keyHash);
-  return custodyAccess(ctx, scope, keyHash);
+export async function keptWebhookAccess(
+  ctx: QueryCtx,
+  scope: WebhookScope,
+  keyHash?: string,
+  purpose?: EnvironmentPurpose,
+) {
+  if (!(await inCustody(ctx, scope.organizationId)))
+    return webhookAccess(ctx, scope, keyHash, purpose);
+  return custodyAccess(ctx, scope, keyHash, purpose);
 }
 /** `endpointAccess` for switching off and rotating, which custody keeps; `custody` says which. */
 export async function keptEndpointAccess(

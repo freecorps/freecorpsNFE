@@ -145,3 +145,8 @@ it("título de código gravado pela operação ou pela atenção da captura", ()
   expect(actionTitle("capture.nova_etapa")).toBeUndefined();
   expect(actionTitle("custom.unknown_action")).toBeUndefined();
 });
+
+it("arquivar e reativar a empresa têm título próprio na auditoria (#1040)", () => {
+  expect(actionTitle("company.archived")).toBe("Empresa arquivada");
+  expect(actionTitle("company.reactivated")).toBe("Empresa reativada");
+});

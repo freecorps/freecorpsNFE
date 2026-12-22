@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { Keys } from "./project-keys";
 
 const state = vi.hoisted(() => ({ keys: [] as unknown[] }));
@@ -47,4 +47,51 @@ it("conta as empresas de cada chave no singular e no plural (#732)", () => {
   expect(screen.getByText(/· 1 empresa$/)).toBeTruthy();
   expect(screen.getByText(/· 2 empresas$/)).toBeTruthy();
   expect(document.body.textContent).not.toContain("empresa(s)");
+});
+
+describe("empresa arquivada (#1040)", () => {
+  const grant = (companyId: string, name: string, archived?: true) => ({
+    companyId,
+    name,
+    scopes: ["documents:read"],
+    environments: ["sandbox"],
+    offeredEnvironments: ["sandbox"],
+    version: 1,
+    ...(archived ? { archived } : {}),
+  });
+  const keys = (grants: unknown[]) =>
+    render(
+      <Keys
+        org={{ id: "org", slug: "org", role: "owner" } as unknown as Props["org"]}
+        contextKey="ctx"
+        project={
+          {
+            id: "p1",
+            name: "ERP",
+            state: "active",
+            grantableScopes: ["documents:read"],
+          } as unknown as Props["project"]
+        }
+        grants={grants as Props["grants"]}
+      />,
+    );
+  const create = () =>
+    screen.getAllByRole<HTMLButtonElement>("button", { name: /Criar chave|Nova chave/ })[0]!;
+
+  it("a chave nova só oferece as ativas", () => {
+    state.keys = [];
+    keys([grant("c1", "Oficina Sintética"), grant("c2", "Padaria Encerrada", true)]);
+    fireEvent.click(create());
+    expect(screen.getByRole("checkbox", { name: /Oficina Sintética/ })).toBeTruthy();
+    expect(screen.queryByText(/Padaria Encerrada/)).toBeNull();
+  });
+
+  it("só com arquivadas, a criação diz o que falta", () => {
+    state.keys = [];
+    keys([grant("c2", "Padaria Encerrada", true)]);
+    expect(create().disabled).toBe(true);
+    expect(
+      screen.getAllByText(/As empresas deste projeto estão arquivadas/).length,
+    ).toBeGreaterThan(0);
+  });
 });

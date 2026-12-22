@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { getFunctionName } from "convex/server";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { FixedProductEnvironment } from "../lib/product-environment";
 import { DeliveryRow, Webhooks } from "./webhooks";
 
@@ -9,6 +9,8 @@ import { DeliveryRow, Webhooks } from "./webhooks";
 const state = vi.hoisted(() => ({
   queries: {} as Record<string, unknown>,
   requested: [] as string[],
+  search: {} as Record<string, unknown>,
+  mutate: vi.fn(),
 }));
 function answer(fn: Parameters<typeof getFunctionName>[0], args?: unknown) {
   if (args === "skip") return undefined;
@@ -16,13 +18,20 @@ function answer(fn: Parameters<typeof getFunctionName>[0], args?: unknown) {
   state.requested.push(name);
   return state.queries[name];
 }
-vi.mock("convex/react", () => ({ useQuery: answer, useMutation: () => vi.fn() }));
+vi.mock("convex/react", () => ({
+  useQuery: answer,
+  useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
+    state.mutate(getFunctionName(fn), args),
+}));
 vi.mock("../lib/convex-query", () => ({
   useQuery: answer,
-  usePaginatedQuery: () => ({ results: [], status: "Exhausted", loadMore: () => {} }),
+  usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0]) => {
+    state.requested.push(getFunctionName(fn));
+    return { results: [], status: "Exhausted", loadMore: () => {} };
+  },
 }));
 vi.mock("@tanstack/react-router", () => ({
-  useSearch: () => ({}),
+  useSearch: () => state.search,
   useNavigate: () => vi.fn(),
   Link: (props: { params: { developerSection: string }; children: React.ReactNode }) => (
     <a href={`#${props.params.developerSection}`}>{props.children}</a>
@@ -32,6 +41,8 @@ afterEach(() => {
   cleanup();
   state.queries = {};
   state.requested = [];
+  state.search = {};
+  state.mutate.mockReset();
 });
 
 type Props = Parameters<typeof Webhooks>[0];
@@ -62,7 +73,7 @@ const endpoint = {
   createdAt: 0,
 };
 function tab(
-  g: Props["grants"][number],
+  g: Props["grants"][number] | Props["grants"],
   { environment = "production", projectActive = true } = {},
 ) {
   state.queries["deployment:current"] = { environment: "sandbox" };
@@ -73,7 +84,7 @@ function tab(
         org={org}
         projectId={"p1" as Props["projectId"]}
         projectActive={projectActive}
-        grants={[g]}
+        grants={Array.isArray(g) ? g : [g as Props["grants"][number]]}
       />
     </FixedProductEnvironment>,
   );
@@ -92,12 +103,39 @@ it("continua listando os destinos de Produção depois de a emissão ser retirad
   expect(screen.queryByText(/nunca foi ativada/)).toBeNull();
 });
 
-it("diz que a captura foi retirada, sem abrir a lista nem apontar para o acesso do projeto (#1012)", () => {
+/** Only switching off and deleting are offered: nothing that creates, changes or delivers. */
+async function onlySwitchesOff() {
+  expect(screen.queryByRole("button", { name: "Novo destino" })).toBeNull();
+  expect(
+    screen.queryByRole("button", { name: /teste|Editar|Rotacionar|^Ativar|Confirmar/ }),
+  ).toBeNull();
+  expect(screen.getByRole("button", { name: /Excluir/ })).toBeTruthy();
+  state.mutate.mockResolvedValue({});
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.UTC(2026, 5, 15, 15));
+  fireEvent.click(screen.getByRole("button", { name: "Desativar destino" }));
+  // Past the dialog's settle time, when a click is a decision.
+  vi.setSystemTime(Date.UTC(2026, 5, 15, 15, 0, 1));
+  await act(async () => {
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: /Desativar/ }),
+    );
+  });
+  vi.useRealTimers();
+  expect(state.mutate).toHaveBeenCalledWith(
+    "webhooks:update",
+    expect.objectContaining({ endpointId: "e1", active: false }),
+  );
+}
+
+it("com a captura retirada, lista os destinos só para desativar e excluir (#1012, #1040)", async () => {
+  state.search = { endpoint: "e1" };
   tab(grant({ webhookProduction: "capture_withdrawn", offeredEnvironments: ["sandbox"] }));
   expect(screen.getByText(/a captura fiscal dela não está liberada/)).toBeTruthy();
   expect(screen.queryByText(/nunca/)).toBeNull();
-  expect(screen.queryByText("ERP de produção")).toBeNull();
-  expect(state.requested).not.toContain("webhooks:list");
+  await onlySwitchesOff();
+  // The deliveries stay refused by the server, so they are not asked for.
+  expect(state.requested).not.toContain("webhooks:deliveries");
   expect(screen.queryByText("Editar o acesso em Empresas e acesso")).toBeNull();
   expect(screen.getByRole("option").textContent).toContain("sem webhooks em Produção");
 });
@@ -108,6 +146,49 @@ it("diz que nada foi liberado para a empresa sem captura nem emissão (#1012)", 
     screen.getByText(/nem a captura fiscal nem a emissão de NFS-e foram liberadas/),
   ).toBeTruthy();
   expect(state.requested).not.toContain("webhooks:list");
+});
+
+describe("empresa arquivada (#1040)", () => {
+  const archived = grant({ companyId: "c2" as never, name: "Padaria Encerrada", archived: true });
+
+  it("lista os destinos só para desativar e excluir, com as entregas para leitura", async () => {
+    state.search = { company: "c2", endpoint: "e1" };
+    tab(archived, { environment: "sandbox" });
+    expect(screen.getByText(/está arquivada: os destinos dela só podem/)).toBeTruthy();
+    expect(screen.queryByText("Editar o acesso em Empresas e acesso")).toBeNull();
+    await onlySwitchesOff();
+    expect(state.requested).toContain("webhooks:deliveries");
+    expect(screen.queryByText(/Envie um teste/)).toBeNull();
+  });
+
+  it("nunca é a empresa que a aba abre sozinha", () => {
+    tab([archived, grant({})], { environment: "sandbox" });
+    expect(screen.getByLabelText<HTMLSelectElement>("Empresa do destino").value).toBe("c1");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Empresa Sintética",
+      "Padaria Encerrada · arquivada",
+    ]);
+    cleanup();
+    state.requested = [];
+    tab(archived, { environment: "sandbox" });
+    expect(state.requested).not.toContain("webhooks:list");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(/As empresas deste projeto estão arquivadas/)).toBeTruthy();
+  });
+
+  it("sem o escopo de webhooks, não manda editar um acesso que o servidor não deixa editar", () => {
+    state.search = { company: "c2" };
+    tab({ ...archived, scopes: ["documents:read"] } as typeof archived, { environment: "sandbox" });
+    expect(screen.getByText(/não tem o escopo Webhooks/)).toBeTruthy();
+    expect(screen.queryByText("Editar o acesso em Empresas e acesso")).toBeNull();
+    expect(state.requested).not.toContain("webhooks:list");
+  });
+
+  it("nunca liberada em Produção, continua sem lista", () => {
+    state.search = { company: "c2" };
+    tab({ ...archived, webhookProduction: "never_released" } as typeof archived);
+    expect(state.requested).not.toContain("webhooks:list");
+  });
 });
 
 it("em Sandbox ignora a disponibilidade de Produção e lista os destinos", () => {

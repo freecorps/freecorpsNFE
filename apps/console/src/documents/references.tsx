@@ -12,7 +12,7 @@ import type {
 } from "@freecorps/contracts/references";
 import { formatRate, todayInBrasilia } from "../lib/format";
 import type { Organization } from "../organizations/organizations";
-import { CompanyContext, rememberedCompany } from "../companies/company-context";
+import { CompanyContext } from "../companies/company-context";
 import {
   Button,
   Callout,
@@ -295,12 +295,9 @@ function ReferenceError({
 export function References({ org, contextKey }: { org: Organization; contextKey: string }) {
   // No company in this route's URL: the choice stays in the screen and in the remembered context.
   // The choice belongs to one organization: another organization starts from its own memory,
-  // even if this screen is not remounted.
-  const [choice, setChoice] = useState(() => ({
-    organizationId: org.id,
-    companyId: rememberedCompany(org.id),
-  }));
-  const companyId = choice.organizationId === org.id ? choice.companyId : rememberedCompany(org.id);
+  // even if this screen is not remounted. `CompanyContext` reads that memory.
+  const [choice, setChoice] = useState({ organizationId: org.id, companyId: "" });
+  const companyId = choice.organizationId === org.id ? choice.companyId : "";
   const setCompanyId = (id: string) => setChoice({ organizationId: org.id, companyId: id });
   return (
     <Page>
