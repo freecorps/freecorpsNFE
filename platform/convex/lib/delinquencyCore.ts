@@ -1,47 +1,47 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { closureOf } from "./organizationClosure";
-import { activeTerm } from "./planTerms";
+import { termsEnd } from "./planTerms";
 import { planFor } from "./usageCore";
-import { planEnded } from "./usageValues";
+import { planEnded, planInForce } from "./usageValues";
 
 /**
- * How the delinquency ended, or null while it holds: the organization closed or gone, or a plan
- * in force or a paid term that covers now.
+ * When the organization is covered, among the plans and paid terms not yet ended at `since`: the
+ * term of its plan, and up to the end of its last annual term, which counts from the payment, even
+ * before it starts.
  */
-export async function delinquencyEnd(
-  ctx: QueryCtx,
-  organizationId: Id<"organizations">,
-  now: number,
-) {
-  const closure = await closureOf(ctx, organizationId);
-  if (closure) return { state: "closed" as const, closureId: closure._id };
-  if (!(await ctx.db.get("organizations", organizationId))) return { state: "closed" as const };
+async function coverage(ctx: QueryCtx, organizationId: Id<"organizations">, since: number) {
   const plan = await planFor(ctx, organizationId);
-  if (
-    (plan && plan.startsAt <= now && !planEnded(plan, now)) ||
-    (await activeTerm(ctx, organizationId, now))
-  )
-    return { state: "recovered" as const };
-  return null;
+  const term = await termsEnd(ctx, organizationId, since);
+  return [
+    ...(plan && !planEnded(plan, since) ? [{ startsAt: plan.startsAt, endsAt: plan.endsAt }] : []),
+    ...(term === null ? [] : [{ startsAt: 0, endsAt: term }]),
+  ];
 }
+
+/** Whether a plan in force or a paid term covers `now`, which ends a delinquency. */
+export const recovered = async (ctx: QueryCtx, organizationId: Id<"organizations">, now: number) =>
+  (await coverage(ctx, organizationId, now)).some((term) => planInForce(term, now));
 
 /**
  * The open delinquency as the console tells it (#1041). Owners and admins, who read billing and
  * get the e-mails, see the dates; the other roles only learn that the plan is out of force, which
  * every refused operation already says (`PLAN_INACTIVE`), and whom to ask.
+ *
+ * A plan bought or assigned since leaves the row `open` until its next check, up to a week later,
+ * and may start or end with no write. A query has no clock (#45), so `covered` brings when the
+ * notice does not hold, and the console hides it then. Every role needs it; it is empty while
+ * nothing was bought, and never carries the due or the close date.
  */
+const covered = v.array(v.object({ startsAt: v.number(), endsAt: v.union(v.number(), v.null()) }));
 export const delinquencyStanding = v.union(
-  v.object({ canAct: v.literal(true), dueAt: v.number(), closeAt: v.number() }),
-  v.object({ canAct: v.literal(false) }),
+  v.object({ canAct: v.literal(true), dueAt: v.number(), closeAt: v.number(), covered }),
+  v.object({ canAct: v.literal(false), covered }),
 );
 
 /**
- * The standing of the organization, or null without an open delinquency. The caller proved the
- * active membership. A payment leaves the row `open` until its next check, up to a week later, so
- * the rule of the closure is asked here too. A query has no clock (#45): the instant is the last
- * write of the row or of the plan, and the end of a plan writes the plan (`plans:refreshExpiry`).
+ * The standing of an organization not closed, or null without an open delinquency. The caller
+ * proved the active membership and read the closure.
  */
 export async function delinquencyStandingOf(
   ctx: QueryCtx,
@@ -56,10 +56,8 @@ export async function delinquencyStandingOf(
     .order("desc")
     .first();
   if (!row) return null;
-  const plan = await planFor(ctx, organizationId);
-  const known = Math.max(row.updatedAt, plan?.updatedAt ?? 0);
-  if (await delinquencyEnd(ctx, organizationId, known)) return null;
+  const covered = await coverage(ctx, organizationId, row.dueAt);
   return role === "owner" || role === "admin"
-    ? { canAct: true, dueAt: row.dueAt, closeAt: row.closeAt }
-    : { canAct: false };
+    ? { canAct: true, dueAt: row.dueAt, closeAt: row.closeAt, covered }
+    : { canAct: false, covered };
 }

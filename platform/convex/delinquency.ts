@@ -12,7 +12,7 @@ import { sendNoticeMail, STUCK_LIST } from "./archiveNotice";
 import { paidPlanInForce, requestClosure } from "./organizationClosure";
 import { brasiliaDate } from "./termsOfUseNotice";
 import { archiveNoticeMailState } from "./lib/coldArchiveSchema";
-import { delinquencyEnd } from "./lib/delinquencyCore";
+import { recovered } from "./lib/delinquencyCore";
 import { FREECORPS_OPERATOR } from "./lib/issuanceGate";
 import { DAY } from "./lib/operationalAudit";
 import { closureOf } from "./lib/organizationClosure";
@@ -59,6 +59,17 @@ const PAID_TIERS = new Set(["essential", "intermediate", "large"]);
 const mails = ["due", "reminder"] as const;
 type Mail = (typeof mails)[number];
 const mailField = { due: "dueMail", reminder: "reminderMail" } as const;
+
+/**
+ * How the delinquency ended, or null while it holds: the organization closed or gone, or a plan
+ * in force or a paid term that covers now.
+ */
+async function delinquencyEnd(ctx: QueryCtx, organizationId: Id<"organizations">, now: number) {
+  const closure = await closureOf(ctx, organizationId);
+  if (closure) return { state: "closed" as const, closureId: closure._id };
+  if (!(await ctx.db.get("organizations", organizationId))) return { state: "closed" as const };
+  return (await recovered(ctx, organizationId, now)) ? { state: "recovered" as const } : null;
+}
 
 async function arm(ctx: MutationCtx, row: Doc<"delinquencies">, at: number) {
   const now = Date.now();

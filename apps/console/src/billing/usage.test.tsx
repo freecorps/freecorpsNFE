@@ -250,6 +250,7 @@ it("plano vencido sem pagamento tem um aviso só, o do topo da organização (#1
     canAct: true as const,
     dueAt: ended.plan.endsAt,
     closeAt: Date.UTC(2100, 0, 1),
+    covered: [],
   };
   view.rerender(<Usage org={{ ...org, delinquency }} contextKey="test" />);
   expect(screen.queryByRole("alert")).toBeNull();

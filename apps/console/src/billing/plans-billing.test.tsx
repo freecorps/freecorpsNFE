@@ -285,7 +285,7 @@ it("a term in force holds the annual card until it ends", () => {
   expect(screen.getByText(/só pode ser assinado depois que ele terminar/)).toBeTruthy();
 });
 
-it("a fatura recusada de uma organização inadimplente não promete guardar os documentos (#1041)", () => {
+it("a fatura recusada de uma organização inadimplente não promete a volta do plano nem a guarda dos documentos (#1041)", () => {
   state.data = {
     ...subscribed({
       openInvoice: { id: "in_1", amountDueCents: 14_900, url: "https://invoice.stripe.com/i/1" },
@@ -296,11 +296,12 @@ it("a fatura recusada de uma organização inadimplente não promete guardar os 
   expect(view.container.textContent).toContain("Os documentos continuam guardados");
   view.rerender(
     <PlanBilling
-      org={{ ...owner, delinquency: { canAct: true, dueAt: NOV_10, closeAt: NOV_10 } }}
+      org={{ ...owner, delinquency: { canAct: true, dueAt: NOV_10, closeAt: NOV_10, covered: [] } }}
       contextKey="test"
     />,
   );
-  expect(view.container.textContent).toContain("O prazo para regularizar está no aviso no topo");
+  expect(view.container.textContent).toContain("não reativa o plano");
+  expect(view.container.textContent).not.toContain("volta quando o pagamento for aprovado");
   expect(view.container.textContent).not.toContain("Os documentos continuam guardados");
   expect(screen.getByRole("link", { name: "Pagar fatura no Stripe" }).getAttribute("href")).toBe(
     "https://invoice.stripe.com/i/1",
