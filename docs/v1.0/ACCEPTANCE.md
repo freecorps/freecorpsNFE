@@ -212,7 +212,6 @@ lacuna ou a condição de saída.
 | Lacuna                                                                                                                                                      | Condição de saída                                                                                                                                               | Issue                                                      |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
 | Revisão humana das telas novas de F04, F07, F08 e F09: totais e finalidade, valores líquidos, Uso e limites por ambiente, termos aceitos e perda com motivo | O mantenedor revisa as telas numa versão publicada, com roteiro e capturas preparados pela engenharia; a divulgação cita só o que foi aceito e está disponível. | [#4](https://github.com/freecorps/freecorpsNFE/issues/4)   |
-| Expurgo real das organizações encerradas (D01)                                                                                                              | Prova depois da expiração dos 16 encerramentos, prevista até 04/12/2026, sem antecipar exclusão.                                                                | [#3](https://github.com/freecorps/freecorpsNFE/issues/3)   |
 | Atendimento de privacidade pelo substituto                                                                                                                  | O substituto recebe, lê e responde um atendimento sintético com conta verificada; o ensaio do responsável principal não comprova essa autonomia.                | [#36](https://github.com/freecorps/freecorpsNFE/issues/36) |
 | Retomada da captura num deployment restaurado que substitui o site                                                                                          | Origem parada e comprovada, retomada no destino sem duplicação nem duas origens operando; o limite aceito em 28/10 não substitui o ensaio.                      | [#37](https://github.com/freecorps/freecorpsNFE/issues/37) |
 | Reprocessamento das recusas técnicas da captura de 22/10                                                                                                    | Decidir se ainda é necessário e, se for, executar no escopo autorizado; a implementação já existe.                                                              | [#38](https://github.com/freecorps/freecorpsNFE/issues/38) |
@@ -246,6 +245,13 @@ Alguns deixam uma decisão que continua valendo:
   [decisão 12](EVIDENCE.md#decisões-do-mantenedor-de-2629102026); a disputa entre
   ambientes fica só em `convex-test`, e a soma observada igual não é prova de
   conservação.
+- [#3](https://github.com/freecorps/freecorpsNFE/issues/3): expurgo real das
+  organizações encerradas (D01) aceito em 08/12/2026. Os 16 encerramentos
+  foram expurgados dentro do prazo, conferidos na produção só por consulta. As
+  4 organizações com nota recebida sem `tpAmb` seguem a guarda até 31/12/2031
+  (#108, sem preenchimento retroativo). A prova não conferiu os arquivos em
+  `_storage` um a um, e a cópia dos logs de expurgo para o registro restrito de
+  D02 fica com o operador.
 
 A importação de lotes NFS-e ABRASF (#141) foi retirada em 02/11/2026: Campinas
 passou o Simples Nacional para o Emissor Nacional em 01/11/2026 (#199), e os

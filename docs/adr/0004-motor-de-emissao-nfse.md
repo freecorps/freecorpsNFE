@@ -62,6 +62,8 @@ recusa valor que não caiba na escala do leiaute em vez de truncar em silêncio.
 Divergência a resolver na Fase 1: `fiscal-core` ainda não tem multiplicação
 exata, necessária para `valor × PTAX` e `base × alíquota`. A Fase 1 acrescenta
 `multiply` ao `fiscal-core`, com testes, em vez de calcular por fora.
+(Nota posterior: resolvida; `fiscal-nfse` multiplica com o `multiply` do
+`fiscal-core`.)
 
 ### 3. Interface de provedor e transporte injetado
 
