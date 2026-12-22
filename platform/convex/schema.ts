@@ -340,11 +340,18 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_organizationId_and_cnpj", ["organizationId", "cnpj"])
+    // Every company, archived or not: plan, closure and export.
     .index("by_organizationId", ["organizationId"])
+    // The lists and pickers read the active ones, in the order of registration (#1040).
+    .index("by_organizationId_and_archivedAt", ["organizationId", "archivedAt"])
+    .index("by_organizationId_and_archivedAt_and_cnpj", ["organizationId", "archivedAt", "cnpj"])
     // The Freecorps capture workflows find a company by its CNPJ across organizations (#424).
     .index("by_cnpj", ["cnpj"])
     // The invitation's choice finds a company by name among hundreds (#649).
-    .searchIndex("search_name", { searchField: "name", filterFields: ["organizationId"] }),
+    .searchIndex("search_name", {
+      searchField: "name",
+      filterFields: ["organizationId", "archivedAt"],
+    }),
   companyGrants: defineTable({
     organizationId: v.id("organizations"),
     companyId: v.id("companies"),

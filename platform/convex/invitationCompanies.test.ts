@@ -3,7 +3,12 @@ import type { MembershipRole } from "../../packages/contracts/src/organizations"
 import { invitationCompanyLimit } from "../../packages/contracts/src/companies";
 import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { platformTest, type PlatformTest, signedIn } from "../../tests/helpers/platform";
+import {
+  archiveCompany,
+  platformTest,
+  type PlatformTest,
+  signedIn,
+} from "../../tests/helpers/platform";
 
 // #32: the companies chosen in an invitation, revalidated and granted on acceptance.
 
@@ -312,4 +317,54 @@ it("accepting twice neither duplicates nor widens the grants", async () => {
   expect(grants[0]).toMatchObject({ companyId: org.companies.alfa, active: true, version: 1 });
   expect(await grantAudits(t)).toHaveLength(1);
   expect(await visible(recipient, org)).toEqual(["Empresa Alfa"]);
+});
+
+it("an archived company is not offered to an invitation, and one already chosen is still granted (#1040)", async () => {
+  const t = platformTest();
+  const org = await organization(t);
+  const person = await actor(t);
+  const { token } = await invite(t, org.owner, org, person, "viewer", [
+    org.companies.alfa,
+    org.companies.beta,
+  ]);
+  await archiveCompany(t, org.companies.beta);
+  const admin = await join(t, org, "admin");
+  for (const { client } of [org.owner, admin]) {
+    const found = await client.query(api.companies.search, {
+      organizationId: org.organizationId,
+      contextKey,
+      text: "empresa",
+    });
+    expect(found.map((company) => company.name).sort()).toEqual(["Empresa Alfa", "Empresa Gama"]);
+    for (const text of ["11222333", "11222333000181"])
+      expect(
+        await client.query(api.companies.search, {
+          organizationId: org.organizationId,
+          contextKey,
+          text,
+        }),
+      ).toEqual([]);
+  }
+  expect(await visible(org.owner, org)).toEqual(["Empresa Alfa", "Empresa Gama"]);
+  for (const role of ["operator", "viewer", "developer"] as const) {
+    const { client } = await join(t, org, role);
+    await expect(
+      client.query(api.companies.search, {
+        organizationId: org.organizationId,
+        contextKey,
+        text: "empresa",
+      }),
+    ).rejects.toThrow("ACCESS_DENIED");
+  }
+  // The earlier intent stands: the grant opens the history, and the pickers still leave it out.
+  const accepted = await person.client.action(api.invitations.accept, { token });
+  expect(accepted.granted.map(({ name }) => name)).toEqual(["Empresa Alfa", "Empresa Beta"]);
+  expect(await visible(person, org)).toEqual(["Empresa Alfa"]);
+  expect(
+    await person.client.query(api.companies.get, {
+      organizationId: org.organizationId,
+      companyId: org.companies.beta,
+      contextKey,
+    }),
+  ).toMatchObject({ name: "Empresa Beta", archived: true });
 });

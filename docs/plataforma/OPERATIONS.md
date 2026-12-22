@@ -106,6 +106,12 @@ A resposta idempotente de `reserve` não dispensa o que cada domínio confere
 antes dela: repetir um pedido de NFS-e em `production` com a liberação retirada
 continua respondendo `ISSUANCE_PRODUCTION_DISABLED`, arquivada ou não.
 
+As listas e buscas de empresas do painel deixam a arquivada de fora, menos
+`projects.companies`, que a devolve com `archived` para dar para revogar o
+acesso; plano, encerramento, exportação e custódia leem todas. Um leitor novo de `companies`
+por organização escolhe o índice por essa pergunta: `by_organizationId` para
+todas, `by_organizationId_and_archivedAt` para as ativas.
+
 Os helpers de acesso e a execução não consultam o arquivamento: leitura e
 trabalho aceito continuam (prova: `platform/convex/issuanceDocument.test.ts` ›
 "empresa arquivada: a nota autorizada antes é publicada e ainda se cancela

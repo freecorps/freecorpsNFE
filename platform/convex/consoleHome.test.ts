@@ -1269,3 +1269,72 @@ describe("chave da tarefa de integração", () => {
     expect((await tasksOf(s.owner, organizationId)).integrate?.complete).toBe(true);
   });
 });
+
+describe("empresa arquivada no Início (#1040)", () => {
+  it("dez concessões arquivadas não escondem as ativas, e nada delas entra no resumo", async () => {
+    const t = platformTest();
+    const org = await organization(t, "arquivadas");
+    const { archived, worked } = await t.run(async (ctx) => {
+      const { _id, _creationTime, ...base } = (await ctx.db.get("companies", org.first))!;
+      const archived: Id<"companies">[] = [];
+      for (let i = 0; i < 11; i++)
+        archived.push(
+          await ctx.db.insert("companies", {
+            ...base,
+            name: `Antiga ${i}`,
+            cnpj: validCnpj(`3344455500${String(i).padStart(2, "0")}`),
+          }),
+        );
+      return { archived, worked: archived[0]! };
+    });
+    const grants = [...archived, org.first, org.second];
+    const people = {
+      owner: await member(t, org.organizationId, "owner"),
+      admin: await member(t, org.organizationId, "admin"),
+      operator: await member(t, org.organizationId, "operator", grants),
+      viewer: await member(t, org.organizationId, "viewer", grants),
+      developer: await member(t, org.organizationId, "developer", grants),
+    };
+    await work(t, org.organizationId, worked, people.owner.membershipId, { certificateDays: 5 });
+    const args = {
+      organizationId: org.organizationId,
+      monthStart: MONTH_START,
+      asOf: NOW,
+      contextKey,
+    };
+    // Before: the first ten are the ones about to be archived, and their work shows.
+    const before = await people.viewer.client.query(api.consoleHome.alerts, args);
+    expect(before.pending.map((item) => item.companyId)).toContain(worked);
+
+    await t.run(async (ctx) => {
+      for (const id of archived) await ctx.db.patch("companies", id, { archivedAt: NOW });
+    });
+    for (const [role, { client }] of Object.entries(people)) {
+      const summary = await client.query(api.consoleHome.summary, args);
+      expect(summary.companies, role).toEqual({ count: 2, truncated: false });
+      if (role !== "developer")
+        expect(summary.month, role).toMatchObject({
+          issuances: { authorized: 0, processing: 0, rejected: 0, cancelled: 0 },
+          received: 0,
+          partial: false,
+        });
+      expect(await client.query(api.consoleHome.alerts, args), role).toEqual({
+        pending: [],
+        total: 0,
+        failedImports: 0,
+        partial: false,
+      });
+    }
+    // Another organization's archived companies change nothing here, nor the reverse.
+    const other = await organization(t, "vizinha");
+    const neighbour = await member(t, other.organizationId, "owner");
+    expect(
+      (
+        await neighbour.client.query(api.consoleHome.summary, {
+          ...args,
+          organizationId: other.organizationId,
+        })
+      ).companies,
+    ).toEqual({ count: 2, truncated: false });
+  });
+});

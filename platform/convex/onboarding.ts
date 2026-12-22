@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { companyCapabilities, demonstrationCompany } from "@freecorps/contracts";
 import { query, mutation } from "./_generated/server";
-import { refuseArchived } from "./lib/companyArchive";
+import { companyArchived, refuseArchived } from "./lib/companyArchive";
 import {
   deny,
   limitOrganizationAction,
@@ -26,7 +26,9 @@ export const get = query({
   handler: async (ctx, { organizationId }) => {
     const { membership } = await requireMembership(ctx, organizationId);
     const state = await onboardingState(ctx, organizationId);
-    const permitted = state?.companyId ? await findCompany(ctx, membership, state.companyId) : null;
+    const chosen = state?.companyId ? await findCompany(ctx, membership, state.companyId) : null;
+    // The first steps never follow an archived company (#1040): the person chooses another.
+    const permitted = chosen && !companyArchived(chosen.company) ? chosen : null;
     const document = permitted
       ? await ctx.db
           .query("fiscalDocuments")

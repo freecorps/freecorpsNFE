@@ -2,7 +2,8 @@ import { companyCapabilities } from "@freecorps/contracts";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { query } from "./_generated/server";
-import { findCompany, reachableCompanies } from "./lib/companyAccess";
+import { companySearchScan, findCompany, reachableCompanies } from "./lib/companyAccess";
+import { companyArchived } from "./lib/companyArchive";
 import { READ_ROLES, WRITE_ROLES } from "./lib/operationAccess";
 import { requireMembership } from "./lib/organizationAccess";
 
@@ -19,6 +20,8 @@ const consoleCompany = v.union(
     canWrite: v.boolean(),
     /** Owner or admin: manages the company and who has access to it. */
     canManage: v.boolean(),
+    /** Only on an archived company (#1040): it opens by its URL and takes no new work. */
+    archived: v.optional(v.literal(true)),
   }),
 );
 
@@ -32,6 +35,7 @@ function answer(company: Doc<"companies">, membership: Doc<"memberships">) {
     canRead: READ_ROLES.includes(membership.role),
     canWrite: WRITE_ROLES.includes(membership.role),
     canManage: companyCapabilities(membership.role).manage,
+    ...(companyArchived(company) ? { archived: true as const } : {}),
   };
 }
 
@@ -56,16 +60,14 @@ export const context = query({
   },
 });
 
-/** As many rows as the first page of the console's company picker (`companies.list`). */
-const SOLE_SCAN = 20;
-
 /**
- * The only company the member can open in the organization, for the fiscal screens when neither
+ * The only active company the member can open in the organization, for the fiscal screens when neither
  * the URL nor this browser chose one. Same answer as `context` for that company; `null` when the
  * member can open none or more than one. It answers in the same round trip as `companies.list`,
- * instead of the screen waiting for the whole list before asking `context`. Bounded like the
- * picker's first page: past `SOLE_SCAN` grants it is `null` and the person chooses. Every grant
- * found goes through `findCompany` (`reachableCompanies`), the same check as `context`.
+ * instead of the screen waiting for the whole list before asking `context`. It stops at the second
+ * active company; grants of archived ones (#1040) are skipped up to `companySearchScan`, and past
+ * it the answer is `null` and the person chooses. Every grant found goes through `findCompany`
+ * (`reachableCompanies`), the same check as `context`.
  */
 export const sole = query({
   args: { organizationId: v.id("organizations"), contextKey: v.string() },
@@ -74,7 +76,9 @@ export const sole = query({
     const { membership } = await requireMembership(ctx, args.organizationId, {
       archived: "allowed",
     });
-    const { companies, truncated } = await reachableCompanies(ctx, membership, 1, SOLE_SCAN);
+    const { companies, truncated } = await reachableCompanies(ctx, membership, 1, {
+      scan: companySearchScan,
+    });
     return companies.length === 1 && !truncated ? answer(companies[0]!, membership) : null;
   },
 });
