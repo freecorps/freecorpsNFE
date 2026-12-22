@@ -825,8 +825,8 @@ async function recordEvent(
     // A full refund or lost dispute that came before the link found no NFS-e: settle it now.
     // One settles the charge; a second one (refund and lost dispute) stays `NO_ISSUANCE`. A lost
     // dispute of part of the charge becomes `DISPUTE_PARTIAL` and lets the next one settle (#392).
-    const waiting = (await chargeRowsOf(ctx, connection._id, r.paymentIntentId)).filter(
-      (e) => e.state === "refund" && e.code === "NO_ISSUANCE" && e.reversal?.total === true,
+    const waiting = (await totalReversalsOf(ctx, connection._id, r.paymentIntentId)).filter(
+      (e) => e.code === "NO_ISSUANCE",
     );
     for (const row of waiting) {
       let written = "";
@@ -885,7 +885,7 @@ async function recordEvent(
     const first =
       live(earlier) ??
       (charge.paymentIntentId
-        ? live(await chargeRowsOf(ctx, connection._id, charge.paymentIntentId))
+        ? live(await chargeRowsOf(ctx, connection._id, charge.paymentIntentId, LIVE))
         : undefined);
     if (first)
       return ignore("DUPLICATE_CHARGE", {
@@ -945,7 +945,7 @@ async function settleReversal(
   write: (code: string, extra?: Partial<Doc<"stripeEvents">>) => Promise<Id<"stripeEvents">>,
 ): Promise<{ eventId: Id<"stripeEvents">; next: "cancel" | null }> {
   const rows = reversal.paymentIntentId
-    ? await chargeRowsOf(ctx, connection._id, reversal.paymentIntentId)
+    ? await chargeRowsOf(ctx, connection._id, reversal.paymentIntentId, LIVE)
     : [];
   const charged = rows.find((e) => e.state === "issued" && e.issuanceId);
   // The charge may still be held (missing data, refused, or on its way).
@@ -993,16 +993,60 @@ async function settleReversal(
   return { eventId, next: code === "CANCEL_QUEUED" ? "cancel" : null };
 }
 
-/** Rows of the connection that share the PaymentIntent: the charge and its reversals. */
-function chargeRowsOf(
+const ISSUED: readonly Doc<"stripeEvents">["state"][] = ["issued"];
+/** Charge states that still issue, or issued, the payment's NFS-e. */
+const LIVE: readonly Doc<"stripeEvents">["state"][] = [
+  "issued",
+  "pending_data",
+  "failed",
+  "queued",
+];
+
+/**
+ * Charge rows of the connection that share the PaymentIntent, in one of `states`. Read state by
+ * state and never as a window of the payment's rows, which partial refunds grow without bound
+ * (#1007). `recordEvent` keeps one live charge row per payment.
+ */
+async function chargeRowsOf(
+  ctx: QueryCtx,
+  connectionId: Id<"stripeConnections">,
+  paymentIntentId: string,
+  states: readonly Doc<"stripeEvents">["state"][],
+) {
+  const rows: Doc<"stripeEvents">[] = [];
+  for (const state of states)
+    rows.push(
+      ...(await ctx.db
+        .query("stripeEvents")
+        .withIndex("by_connectionId_and_paymentIntentId_and_state_and_reversal_total", (q) =>
+          q
+            .eq("connectionId", connectionId)
+            .eq("paymentIntentId", paymentIntentId)
+            .eq("state", state),
+        )
+        .take(20)),
+    );
+  return rows;
+}
+
+/**
+ * Full refunds and lost disputes of the payment, apart from its partial refunds (#1007). A charge
+ * is refunded in full once and disputed once, so a few rows at most. A lost dispute of part of the
+ * charge is recorded with `total: false` and stays out.
+ */
+function totalReversalsOf(
   ctx: QueryCtx,
   connectionId: Id<"stripeConnections">,
   paymentIntentId: string,
 ) {
   return ctx.db
     .query("stripeEvents")
-    .withIndex("by_connectionId_and_paymentIntentId", (q) =>
-      q.eq("connectionId", connectionId).eq("paymentIntentId", paymentIntentId),
+    .withIndex("by_connectionId_and_paymentIntentId_and_state_and_reversal_total", (q) =>
+      q
+        .eq("connectionId", connectionId)
+        .eq("paymentIntentId", paymentIntentId)
+        .eq("state", "refund")
+        .eq("reversal.total", true),
     )
     .take(20);
 }
@@ -1011,8 +1055,8 @@ function chargeRowsOf(
 async function reversed(ctx: QueryCtx, event: Doc<"stripeEvents">) {
   const charge = event.charge;
   if (!charge?.paymentIntentId) return false;
-  return (await chargeRowsOf(ctx, event.connectionId, charge.paymentIntentId)).some(
-    (e) => e.state === "refund" && !!e.reversal && coversCharge(e.reversal, charge),
+  return (await totalReversalsOf(ctx, event.connectionId, charge.paymentIntentId)).some(
+    (e) => !!e.reversal && coversCharge(e.reversal, charge),
   );
 }
 
@@ -1058,7 +1102,7 @@ async function issuedElsewhere(
     if (await holds(rows)) return true;
     if (
       charge.paymentIntentId &&
-      (await holds(await chargeRowsOf(ctx, other._id, charge.paymentIntentId)))
+      (await holds(await chargeRowsOf(ctx, other._id, charge.paymentIntentId, ISSUED)))
     )
       return true;
     // The checkout's invoice issued there, or there a checkout that created this invoice.

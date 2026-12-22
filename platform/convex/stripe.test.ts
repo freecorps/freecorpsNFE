@@ -2544,6 +2544,68 @@ describe("conexão Stripe", () => {
     }
   });
 
+  it("estorno total depois de mais de 20 eventos do pagamento ainda impede reemissão, cobrança tardia e ligação tardia (#1007)", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    const write = (event: object) => deliver(f, id, event);
+    // 20 partial refunds, then the one that completes the amount: the full refund is the 21st
+    // reversal of the payment, past any window of its oldest rows.
+    const refunds = async (pi: string) => {
+      for (let n = 0; n <= 20; n++) {
+        const event = refund(n === 20, `evt_${pi}_refund_${n}`);
+        await write({ ...event, data: { object: { ...event.data.object, payment_intent: pi } } });
+      }
+    };
+    const row = async (stripeEventId: string) =>
+      (await events(f)).find((e) => e.stripeEventId === stripeEventId)!;
+
+    // Rejected by the tax authority, then fully refunded: no new issuance.
+    await write(
+      invoicePaid({
+        payment_intent: "pi_1",
+        lines: { data: [{ description: "Teste [simular:rejeicao]" }] },
+      }),
+    );
+    await drive(f.t, (await issuances(f))[0]!.operationId);
+    await refunds("pi_1");
+    expect((await issuances(f)).map((i) => i.state)).toEqual(["rejected"]);
+    expect(await row("evt_pi_1_refund_20")).toMatchObject({ code: "ISSUANCE_REJECTED" });
+    // The deliveries moved the clock past the owner's session: a fresh one releases.
+    const owner = await person(f.t, f.scope.organizationId, "owner");
+    expect(
+      await code(
+        owner.mutation(api.stripe.retryEvent, { eventId: (await row("evt_invoice_1"))._id }),
+      ),
+    ).toBe("STRIPE_CHARGE_REVERSED");
+
+    // Fully refunded before the charge arrives: the charge never issues.
+    await refunds("pi_2");
+    expect(await row("evt_pi_2_refund_20")).toMatchObject({ code: "NO_ISSUANCE" });
+    await write(checkout({ payment_intent: "pi_2" }));
+    expect(await row("evt_checkout_1")).toMatchObject({
+      state: "ignored",
+      code: "CHARGE_REVERSED",
+    });
+
+    // An invoice issued without its PaymentIntent, refunded, then linked: the refund settles.
+    await write(invoicePaid({ id: "in_3", payment_intent: undefined }, "evt_invoice_3"));
+    await drive(f.t, (await issuances(f))[1]!.operationId);
+    await refunds("pi_3");
+    await write({
+      ...invoicePaymentPaid("evt_link_3"),
+      data: {
+        object: {
+          ...invoicePaymentPaid().data.object,
+          invoice: "in_3",
+          payment: { type: "payment_intent", payment_intent: "pi_3" },
+        },
+      },
+    });
+    expect(await row("evt_pi_3_refund_20")).toMatchObject({ code: "CANCEL_SUGGESTED" });
+    expect(await row("evt_invoice_3")).toMatchObject({ refundAction: "suggested" });
+    expect(await issuances(f)).toHaveLength(2);
+  });
+
   it("cancelamento recusado marca a falha nas duas linhas", async () => {
     const f = await fixture();
     const id = await connect(f, { refundPolicy: "cancel" });
