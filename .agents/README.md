@@ -96,6 +96,10 @@ Na mesma data saíram 17 skills que quase não foram usadas nas sessões do
 projeto, levando o catálogo a 99. Consulte
 [essa remoção](skills/EXTERNAS.md#remoção-por-pouco-uso-em-17122026).
 
+Em 21/12/2026, as 13 skills de Emil Kowalski que ficaram no catálogo foram
+atualizadas para a revisão atual da origem, sem skill nova. Consulte
+[essa atualização](skills/EXTERNAS.md#atualização-das-skills-de-emil-kowalski-em-21122026).
+
 Os diretórios vindos do projeto de origem preservam seu conteúdo e arquivos de apoio,
 salvo as adaptações documentadas; as importações seguintes seguem o fluxo local.
 Consulte [origem e adaptações](skills/EXTERNAS.md) antes de aplicar as convenções
