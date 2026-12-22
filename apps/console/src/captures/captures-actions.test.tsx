@@ -226,8 +226,8 @@ describe("transferir", () => {
 });
 
 describe("sem captura", () => {
-  it("a recusa da transferência aparece junto do botão de receber, com o foco", async () => {
-    state.mutate.mockRejectedValue(new ConvexError({ code: "STREAM_CONFLICT" }));
+  async function receive(code: string) {
+    state.mutate.mockRejectedValue(new ConvexError({ code }));
     sandbox(null, manager);
     const block = summary("Recebendo uma captura de outra organização?");
     fireEvent.click(within(block).getByText("Recebendo uma captura de outra organização?"));
@@ -243,14 +243,32 @@ describe("sem captura", () => {
       environment: "sandbox",
       transferToken: "codigo-vencido",
     });
+    return block;
+  }
+  it("código de transferência recusado: o campo mostra o motivo e recebe o foco", async () => {
+    const block = await receive("STREAM_CONFLICT");
+    const field = within(block).getByLabelText("Código de transferência");
+    expect(document.activeElement).toBe(field);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    // Every reason the server has for this code, none of them stated as certain (#1028).
+    const reason =
+      /O código não foi aceito: pode estar incorreto ou vencido, ou a organização de origem retomou a captura/;
+    expect(screen.getAllByText(reason)).toHaveLength(1);
+    expect(document.getElementById(`${field.id}-error`)?.textContent).toMatch(reason);
+    expect(screen.queryByText(/Outra organização já captura/)).toBeNull();
+    fireEvent.change(field, { target: { value: "codigo-novo" } });
+    expect(field.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("as demais recusas da transferência ficam no aviso junto do botão, com o foco", async () => {
+    const block = await receive("TRANSFER_NOT_FOUND");
     const notice = focusedFailure();
     // In plain words (#432).
-    expect(notice.textContent).toBe(
-      "Outra organização já captura esta empresa. Peça a ela um código de transferência.",
-    );
+    expect(notice.textContent).toMatch(/^Nenhuma outra organização tem uma captura desta empresa/);
     expect(block.contains(notice)).toBe(true);
     // Only there: the start button above has no notice of its own.
-    expect(screen.getAllByText(/Peça a ela um código de transferência/)).toHaveLength(1);
+    expect(screen.getAllByText(/Nenhuma outra organização tem uma captura/)).toHaveLength(1);
+    expect(block.querySelector("[aria-invalid]")).toBeNull();
   });
 
   it("suspensa pela Freecorps ou fora do ambiente, não manda reativar", () => {

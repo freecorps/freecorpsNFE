@@ -114,6 +114,19 @@ describe("liberação da emissão real", () => {
     expect(document.body.textContent).not.toContain("ISSUANCE_RELEASE");
   });
 
+  it("termos que o servidor não aceita mais: a recusa aparece na caixa do aceite", async () => {
+    state.mutate.mockRejectedValue(new ConvexError({ code: "ISSUANCE_RELEASE_TERMS_REQUIRED" }));
+    show();
+    const box = screen.getByLabelText("Li e aceito os termos da emissão fiscal");
+    fireEvent.click(box);
+    await act(async () => {
+      fireEvent.submit(box.closest("form")!);
+    });
+    expect(document.getElementById(`${box.id}-error`)?.textContent).toMatch(/mudaram/);
+    expect(screen.getAllByText(/Os termos da emissão fiscal mudaram/)).toHaveLength(1);
+    expect(document.activeElement).toBe(box);
+  });
+
   it("sem o texto da versão pedida, não deixa aceitar", () => {
     show({ terms: "emissao-fiscal-2099-01-01" });
     expect(document.body.textContent).toContain("Esta página não tem o texto da versão");

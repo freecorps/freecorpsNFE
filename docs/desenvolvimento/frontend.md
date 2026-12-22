@@ -808,8 +808,8 @@ consulta deve esquecer a falha, um `resetKey`.
   (#658). Sem o balão do navegador, que segue o idioma dele: `useFieldErrors` e
   `invalidFields` de `ui/form.tsx` leem as regras do próprio controle
   (`required`, `min`), põem a mensagem no campo e levam o foco ao primeiro. A
-  recusa do servidor sobre um campo vai para o campo; as outras ficam no aviso
-  geral. A tela não recusa o que o servidor aceita: `type="email"` é mais
+  recusa do servidor sobre um campo vai para o campo, com o foco só se a pessoa
+  não passou a outro formulário; as outras ficam no aviso geral. A tela não recusa o que o servidor aceita: `type="email"` é mais
   rígido que ele, e o e-mail passa pela regra do domínio (#1028).
 - Cores forçadas (alto contraste do Windows) apagam `box-shadow` e fundos: o
   botão ganha borda `ButtonText`, e o item e a aba atuais ganham

@@ -219,6 +219,54 @@ function MonitorStopped({
     </Callout>
   );
 }
+/** Remounted for each reference of the URL, so an error never outlives the value it was about. */
+function ReferenceForm({
+  reference,
+  investigate,
+}: {
+  reference: string;
+  investigate: (reference: string) => void;
+}) {
+  const fields = useFieldErrors();
+  return (
+    <form
+      className="gestao-inline-form"
+      {...fields.props}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const missing = { "support-reference": "Informe a referência que quer investigar." };
+        if (fields.refuse(invalidFields(e.currentTarget, missing))) return;
+        investigate(field(new FormData(e.currentTarget), "reference").trim());
+      }}
+    >
+      <FormField
+        id="support-reference"
+        label="Referência da solicitação, operação ou evento"
+        error={fields.errors["support-reference"]}
+      >
+        <Input
+          {...fields.control("support-reference")}
+          name="reference"
+          className="ui-mono"
+          maxLength={120}
+          required
+          defaultValue={reference}
+          placeholder="Cole a referência ou abra pelo link de outra tela"
+        />
+      </FormField>
+      <div className="ui-actions">
+        <Button type="submit" variant="primary" icon="search">
+          Investigar
+        </Button>
+        {reference ? (
+          <Button variant="ghost" onClick={() => investigate("")}>
+            Limpar investigação
+          </Button>
+        ) : null}
+      </div>
+    </form>
+  );
+}
 export function Operations({ org, contextKey }: { org: Organization; contextKey: string }) {
   const { environment } = useDeployment();
   const overview = useQuery(
@@ -234,7 +282,6 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
   const [removing, setRemoving] = useState<Doc<"operationalMonitors"> | null>(null);
   const monitorList = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  const fields = useFieldErrors();
   const [editing, setEditing] = useState<Doc<"operationalMonitors"> | "new" | null>(null);
   const monitors = overview?.monitors ?? [];
   const names = useNames(org, contextKey, {
@@ -279,43 +326,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
         className="ui-card--split"
         description="Cole a referência de uma solicitação, operação ou evento, ou abra pelo link de outra tela. Compartilhe apenas a referência com o suporte."
       >
-        <form
-          key={reference}
-          className="gestao-inline-form"
-          {...fields.props}
-          onSubmit={(e) => {
-            e.preventDefault();
-            const missing = { "support-reference": "Informe a referência que quer investigar." };
-            if (fields.refuse(invalidFields(e.currentTarget, missing))) return;
-            investigate(field(new FormData(e.currentTarget), "reference").trim());
-          }}
-        >
-          <FormField
-            id="support-reference"
-            label="Referência da solicitação, operação ou evento"
-            error={fields.errors["support-reference"]}
-          >
-            <Input
-              {...fields.control("support-reference")}
-              name="reference"
-              className="ui-mono"
-              maxLength={120}
-              required
-              defaultValue={reference}
-              placeholder="Cole a referência ou abra pelo link de outra tela"
-            />
-          </FormField>
-          <div className="ui-actions">
-            <Button type="submit" variant="primary" icon="search">
-              Investigar
-            </Button>
-            {reference ? (
-              <Button variant="ghost" onClick={() => investigate("")}>
-                Limpar investigação
-              </Button>
-            ) : null}
-          </div>
-        </form>
+        <ReferenceForm key={reference} reference={reference} investigate={investigate} />
       </Card>
       {reference ? (
         <Investigation key={reference} org={org} contextKey={contextKey} reference={reference} />

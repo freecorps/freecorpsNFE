@@ -152,6 +152,27 @@ describe("Captura fiscal (Produção): a liberação", () => {
     expect((await screen.findByText(/certificado A1 da própria empresa/)).textContent).toBeTruthy();
     expect(onEnabled).not.toHaveBeenCalled();
   });
+  it("termos que o servidor não aceita mais: a recusa aparece na caixa do aceite", async () => {
+    state.mutate.mockRejectedValue(new ConvexError({ code: "CAPTURE_RELEASE_TERMS_REQUIRED" }));
+    const { rerender, props } = show();
+    const refused = async (name: string, send: string) => {
+      const box = screen.getByRole("checkbox", { name });
+      fireEvent.click(box);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: send }));
+      });
+      expect(document.getElementById(`${box.id}-error`)?.textContent).toMatch(
+        /Leia e aceite os termos atuais/,
+      );
+      expect(screen.getAllByText(/Leia e aceite os termos atuais/)).toHaveLength(1);
+      expect(document.activeElement).toBe(box);
+    };
+    await refused("Li e aceito os termos da captura fiscal", "Ativar captura fiscal");
+    const termsUpdate = { version: "captura-fiscal-2026-10-22", deadline: Date.UTC(2026, 10, 21) };
+    const released = status({ state: "released", termsUpdate }) as never;
+    rerender(<FiscalCapture {...props} status={released} />);
+    await refused("Li e aceito os novos termos da captura fiscal", "Aceitar os novos termos");
+  });
   it("sem o texto da versão que o servidor pede, não deixa aceitar", () => {
     show({ terms: "captura-fiscal-2099-01-01" });
     expect(screen.getByText(/Recarregue a página para ler os termos antes de ativar/)).toBeTruthy();

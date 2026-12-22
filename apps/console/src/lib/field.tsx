@@ -8,6 +8,7 @@ import {
   type SetStateAction,
 } from "react";
 import { Icon } from "../ui/icons";
+import { focusLost } from "./screen";
 
 /** A edição dos campos não deve roubar o foco após uma recusa. */
 export function useFocusOnRequest(request: number | null, focus: () => void) {
@@ -60,28 +61,30 @@ export function invalidFields(form: HTMLFormElement, messages: FieldErrors): Fie
 /**
  * The field errors of a form that sends and says what is missing, instead of the browser's bubble
  * (#1028). `props` goes on the `<form>`: changing a field forgets its own error. A refusal takes
- * the focus to its first field, once the form is enabled again (`busy`).
+ * the focus to its first field, once the form is enabled again (`busy`); one that comes from the
+ * server (`place`) leaves the focus alone when the person has moved on to something else.
  */
 export function useFieldErrors(busy = false) {
   const [state, setState] = useState(noFieldErrors);
-  useFocusOnRequest(busy ? null : state.request, () => focusFirst(state.errors));
+  useFocusOnRequest(busy ? null : state.request, () => focusFirst(state));
   return fieldErrors(state.errors, setState);
 }
 /** The first in the order of the page, whatever the order of the checks. */
-function focusFirst(errors: FieldErrors) {
+function focusFirst({ errors, late }: typeof noFieldErrors) {
   const controls = document.querySelectorAll("[aria-invalid]");
   const first = [...controls].find(({ id }) => errors[id]);
-  if (first) focusField(first.id);
+  if (first && (!late || focusLost() || first.closest("form")?.contains(document.activeElement)))
+    focusField(first.id);
 }
-const noFieldErrors = { errors: {} as FieldErrors, request: 0 };
+const noFieldErrors = { errors: {} as FieldErrors, request: 0, late: false };
 /** Out of the hook, so the React Compiler does not grow the chunk every page downloads. */
 function fieldErrors(
   errors: FieldErrors,
   setState: Dispatch<SetStateAction<typeof noFieldErrors>>,
 ) {
   /** Shows what the screen refuses, or clears the errors; `true` when there is nothing to send. */
-  const refuse = (next: FieldErrors) => {
-    setState(({ request }) => ({ errors: next, request: request + 1 }));
+  const refuse = (next: FieldErrors, late = false) => {
+    setState(({ request }) => ({ errors: next, request: request + 1, late }));
     return Object.keys(next).length > 0;
   };
   /** For a field filled by the change of another one; the field's own change does it alone. */
@@ -99,7 +102,7 @@ function fieldErrors(
      * general notice: nothing, or the whole message when the refusal names no field.
      */
     place: (id: string | undefined, message: string) =>
-      id && refuse({ [id]: message }) ? "" : message,
+      id && refuse({ [id]: message }, true) ? "" : message,
     props: {
       noValidate: true,
       onChange: ({ target }: FormEvent<HTMLFormElement>) => forget((target as HTMLElement).id),

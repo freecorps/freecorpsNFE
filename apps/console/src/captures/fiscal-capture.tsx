@@ -124,7 +124,11 @@ export function FiscalCapture({
       setAccepted(false);
       onEnabled();
     } catch (e) {
-      setFailure({ message: errorMessage(e) });
+      const message = fields.place(
+        errorCode(e) === "CAPTURE_RELEASE_TERMS_REQUIRED" ? "fiscal-capture-terms" : undefined,
+        errorMessage(e),
+      );
+      if (message) setFailure({ message });
     } finally {
       setBusy(false);
     }
@@ -337,7 +341,11 @@ function TermsUpdate({
     try {
       await accept({ organizationId, companyId, terms: update.version });
     } catch (e) {
-      setFailure({ message: errorMessage(e) });
+      const message = fields.place(
+        errorCode(e) === "CAPTURE_RELEASE_TERMS_REQUIRED" ? "fiscal-capture-new-terms" : undefined,
+        errorMessage(e),
+      );
+      if (message) setFailure({ message });
     } finally {
       setBusy(false);
     }

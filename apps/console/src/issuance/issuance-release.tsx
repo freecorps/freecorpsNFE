@@ -1,4 +1,4 @@
-import { commonMessages, messageForError } from "../lib/errors";
+import { commonMessages, errorCode, messageForError } from "../lib/errors";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -132,7 +132,11 @@ export function IssuanceRelease({
       await guard(() => enable({ organizationId, companyId, terms: status.terms }));
       setAccepted(false);
     } catch (e) {
-      setFailure({ message: errorMessage(e) });
+      const message = fields.place(
+        errorCode(e) === "ISSUANCE_RELEASE_TERMS_REQUIRED" ? "issuance-release-terms" : undefined,
+        errorMessage(e),
+      );
+      if (message) setFailure({ message });
     } finally {
       setBusy(false);
     }

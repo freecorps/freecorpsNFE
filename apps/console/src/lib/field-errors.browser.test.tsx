@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ConvexError } from "convex/values";
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render } from "../../test/render";
 import { Captures } from "../captures/captures";
@@ -491,4 +491,57 @@ it("tomador do Stripe: trocar o tipo esquece os erros, sem mover o foco", async 
   await expect.element(abroad).toBeChecked();
   await expect.poll(() => screen.container.querySelectorAll("[aria-invalid]").length).toBe(0);
   await expect.element(abroad).toHaveFocus();
+});
+
+it("investigação: a referência vinda do histórico esquece o erro do envio vazio", async () => {
+  await using screen = await render(operations, { convex: server() });
+  const field = page.getByLabelText("Referência da solicitação, operação ou evento");
+  await page.getByRole("button", { name: "Investigar", exact: true }).click();
+  await expect.element(field).toHaveAttribute("aria-invalid", "true");
+  await screen.router.navigate({ to: "/", search: { ref: "ref-de-teste" } } as never);
+  await expect.element(field).toHaveValue("ref-de-teste");
+  await expect.element(field).not.toHaveAttribute("aria-invalid");
+});
+
+it("a recusa que chega depois não tira a pessoa do outro formulário", async () => {
+  const convex = server();
+  let refuse = () => {};
+  convex.handle(
+    api.account.requestEmailChange,
+    () =>
+      new Promise((_, reject) => {
+        refuse = () => reject(new ConvexError({ code: "EMAIL_UNCHANGED" }));
+      }),
+  );
+  await using _screen = await render(<AccountSettings />, { convex });
+  const email = page.getByLabelText("Novo e-mail");
+  await email.fill("ana@exemplo.invalid");
+  await page.getByRole("button", { name: "Enviar código" }).click();
+  const name = page.getByRole("textbox", { name: "Nome", exact: true });
+  await name.fill("Ana");
+  refuse();
+  await expect.element(email).toHaveAttribute("aria-invalid", "true");
+  await expect.element(email).toBeEnabled();
+  await userEvent.keyboard(" Maria");
+  await expect.element(name).toHaveValue("Ana Maria");
+  await expect.element(name).toHaveFocus();
+});
+
+it("a recusa que chega depois leva ao campo quem ficou no formulário", async () => {
+  const convex = server();
+  let refuse = () => {};
+  convex.handle(
+    api.account.requestEmailChange,
+    () =>
+      new Promise((_, reject) => {
+        refuse = () => reject(new ConvexError({ code: "EMAIL_UNCHANGED" }));
+      }),
+  );
+  await using _screen = await render(<AccountSettings />, { convex });
+  const email = page.getByLabelText("Novo e-mail");
+  await email.fill("ana@exemplo.invalid");
+  await page.getByRole("button", { name: "Enviar código" }).click();
+  await expect.element(email).toBeDisabled();
+  refuse();
+  await expect.element(email).toHaveFocus();
 });

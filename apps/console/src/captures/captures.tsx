@@ -92,6 +92,12 @@ type Scope = {
 type DirectAction = "activate" | "sync" | "resume";
 /** A refusal of a direct action, and whether it came from the transfer form. */
 type Failure = { error: unknown; transfer: boolean };
+/**
+ * `STREAM_CONFLICT` when sending a code (`startCapture`): another code, an expired one, or a
+ * capture the origin did not leave paused. The server does not say which.
+ */
+const transferRefused =
+  "O código não foi aceito: pode estar incorreto ou vencido, ou a organização de origem retomou a captura. Peça a ela um código novo.";
 type Stream = NonNullable<FunctionReturnType<typeof api.captures.get>>;
 const running = (operationState: string | null) =>
   !!operationState && !["succeeded", "failed", "paused"].includes(operationState);
@@ -398,14 +404,19 @@ function Capture({
   /**
    * A direct action: its buttons wait, and a refusal shows next to them, with the focus. The
    * error itself is kept: a quota or plan refusal becomes the notice for the person's role.
+   * `placed` says that the refusal already shows on a field.
    */
-  async function act(action: DirectAction, transferToken?: string) {
+  async function act(
+    action: DirectAction,
+    transferToken?: string,
+    placed?: (error: unknown) => boolean,
+  ) {
     setBusy(true);
     const seen = stream?.version ?? -1;
     const error = await run(action, transferToken);
     if (!error && action !== "sync") refocus.current = seen;
     setBusy(false);
-    if (error) setFailure({ error, transfer: transferToken !== undefined });
+    if (error && !placed?.(error)) setFailure({ error, transfer: transferToken !== undefined });
   }
   /** A confirmed action: the dialog waits for the server and keeps a refusal inside it. */
   async function confirm(action: "pause" | "release") {
@@ -1070,7 +1081,11 @@ function ReceiveTransfer({
   id: string;
   busy: boolean;
   failure: Failure | null;
-  act: (action: "activate", transferToken: string) => Promise<void>;
+  act: (
+    action: "activate",
+    transferToken: string,
+    placed: (error: unknown) => boolean,
+  ) => Promise<void>;
   /** The refusal's notice, next to the button. */
   children: ReactNode;
 }) {
@@ -1088,7 +1103,11 @@ function ReceiveTransfer({
           const input = new FormData(form).get("transfer");
           const value = typeof input === "string" ? input : "";
           form.reset();
-          void act("activate", value);
+          void act(
+            "activate",
+            value,
+            (error) => errorCode(error) === "STREAM_CONFLICT" && !fields.place(id, transferRefused),
+          );
         }}
       >
         <div className="company-form-grid">
