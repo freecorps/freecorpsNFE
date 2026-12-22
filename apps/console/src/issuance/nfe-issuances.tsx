@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useMutation } from "convex/react";
 import { api } from "../../../../platform/convex/_generated/api";
 import { formatIsoDateTime } from "../../../../packages/fiscal-core/src/display";
 import { useQuery } from "../lib/convex-query";
 import { errorCode } from "../lib/errors";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatBRL, formatCnpj, formatDateTime, formatIsoDate, groupKey } from "../lib/format";
-import { CopyButton, useListPosition } from "../lib/product-components";
+import {
+  CopyButton,
+  DownloadFeedback,
+  useListPosition,
+  useTicketDownload,
+} from "../lib/product-components";
 import { focusLost, pageHeading, useRecordTitle } from "../lib/screen";
 import {
   CompanyContext,
@@ -437,6 +443,40 @@ function NfeIssuanceList({
   );
 }
 
+/** Downloads one preserved XML. The button keeps its name; the progress and the error follow it. */
+function ArtifactDownload({
+  scope,
+  issuanceId,
+  artifact,
+  name,
+}: {
+  scope: NfeScope;
+  issuanceId: string;
+  artifact: View["artifacts"][number];
+  name: string;
+}) {
+  const ticket = useMutation(api.nfeIssuanceConsole.artifactTicket);
+  const download = useTicketDownload();
+  const start = () =>
+    void download.start(() => ticket({ ...scope, issuanceId, artifactId: artifact.id }), {
+      name,
+      label: "XML",
+    });
+  return (
+    <div className="fiscal-download">
+      <Button
+        icon="download"
+        aria-label={`Baixar XML: ${artifactLabels[artifact.kind]}`}
+        disabled={download.busy}
+        onClick={start}
+      >
+        Baixar XML
+      </Button>
+      <DownloadFeedback state={download.state} onRetry={start} />
+    </div>
+  );
+}
+
 export function NfeIssuanceDetail({
   org,
   scope,
@@ -603,12 +643,20 @@ export function NfeIssuanceDetail({
           {view.artifacts.length ? (
             <ul className="company-rows company-rows--inset">
               {view.artifacts.map((artifact) => (
-                <li key={artifact.id}>
-                  <p className="company-row__title">{artifactLabels[artifact.kind]}</p>
-                  <p className="company-row__meta">
-                    {formatDateTime(artifact.createdAt)} · {formatBytes(artifact.size)}
-                  </p>
-                  <p className="company-row__meta ui-mono">SHA-256 {artifact.sha256}</p>
+                <li key={artifact.id} className="fiscal-artifact">
+                  <div className="fiscal-artifact__text">
+                    <p className="company-row__title">{artifactLabels[artifact.kind]}</p>
+                    <p className="company-row__meta">
+                      {formatDateTime(artifact.createdAt)} · {formatBytes(artifact.size)}
+                    </p>
+                    <p className="company-row__meta ui-mono">SHA-256 {artifact.sha256}</p>
+                  </div>
+                  <ArtifactDownload
+                    scope={scope}
+                    issuanceId={view.id}
+                    artifact={artifact}
+                    name={`${artifact.kind}-${view.series}-${view.number}.xml`}
+                  />
                 </li>
               ))}
             </ul>
@@ -617,13 +665,6 @@ export function NfeIssuanceDetail({
               {processing ? "Nenhum XML preservado ainda." : "Esta emissão não preservou XML."}
             </p>
           )}
-          <p className="ui-help">
-            O download dos XML é pela API:{" "}
-            <code className="ui-mono">
-              GET /v1/nfe-issuances/{"{id}"}/artifacts/{"{artifactId}"}
-            </code>
-            .
-          </p>
           {view.documentId ? (
             <p>
               <Link

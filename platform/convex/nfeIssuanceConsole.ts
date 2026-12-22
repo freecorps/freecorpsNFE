@@ -1,13 +1,17 @@
 import { v, type Infer } from "convex/values";
 import type { Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { issueTicket } from "./documentDownloads";
 import { companyAudit, requireCompany } from "./lib/companyAccess";
 import { eventDecision, nfeVoidingView } from "./lib/nfeEventCore";
 import {
   canonicalSeries,
+  nfeIssuanceAccess,
+  nfeIssuanceArtifact,
   nfeIssuanceListRow,
   nfeProfileOf,
   normalizeNfeProfile,
+  scopedNfeIssuance,
 } from "./lib/nfeIssuanceCore";
 import {
   MAX_NFE_NUMBER,
@@ -249,6 +253,24 @@ export const detail = query({
       });
     }
     return { ...view, cancellationDecisions };
+  },
+});
+
+/**
+ * One-minute download ticket for a preserved XML of the issuance, redeemed at
+ * `/v1/document-download` like the imported originals; `documentDownloads.authorize` checks the
+ * member, its company access and the XML again. The voiding of a range across projects is not the
+ * issuance's XML (`ownVoiding`), here as in the REST.
+ */
+export const artifactTicket = mutation({
+  args: { ...scope, issuanceId: v.string(), artifactId: v.string() },
+  returns: v.object({ token: v.string(), expiresAt: v.number() }),
+  handler: async (ctx, { issuanceId, artifactId, ...where }) => {
+    const sandbox = { ...where, environment: "sandbox" as const };
+    const { member } = await nfeIssuanceAccess(ctx, sandbox, "read");
+    const issuance = await scopedNfeIssuance(ctx, sandbox, issuanceId);
+    const artifact = await nfeIssuanceArtifact(ctx, issuance, artifactId);
+    return issueTicket(ctx, sandbox, member!, artifact.id, { nfeIssuanceId: issuance._id });
   },
 });
 

@@ -21,6 +21,8 @@ import { hashApiKey } from "./lib/apiKeyCrypto";
 import { publicError } from "./lib/publicErrors";
 import type { Doc, Id } from "./_generated/dataModel";
 import { issuanceReadTask } from "./lib/issuanceCore";
+import { nfeIssuanceArtifact, scopedNfeIssuance } from "./lib/nfeIssuanceCore";
+import { nfeIssueTask } from "./lib/nfeIssuanceValues";
 import { currentRow } from "./lib/coldArchiveCurrent";
 import { auditDanfe, danfeHeaders, resolveDanfe, serveDanfe } from "./documentDanfe";
 import { danfeResolution } from "./lib/danfeValues";
@@ -69,13 +71,14 @@ export async function artifactAccess(
     return deny("NOT_FOUND");
   return artifact;
 }
+type Ticket = Doc<"documentDownloads">;
 /** Console ticket: the member's company access, recorded under the console project. */
-async function issueTicket(
+export async function issueTicket(
   ctx: MutationCtx,
   args: DocumentScope,
   access: NonNullable<Awaited<ReturnType<typeof documentAccess>>>,
-  artifactId: Id<"documentArtifacts"> | Id<"issuanceArtifacts">,
-  danfe?: true,
+  artifactId: Ticket["artifactId"],
+  only: Pick<Ticket, "danfe" | "nfeIssuanceId"> = {},
 ) {
   const projectId = await ensureConsoleProject(ctx, access.membership);
   await limitOrganizationAction(
@@ -92,7 +95,7 @@ async function issueTicket(
     projectId,
     environment: args.environment,
     artifactId,
-    ...(danfe ? { danfe } : {}),
+    ...only,
     membershipId: access.membership._id,
     accessVersion: access.accessVersion,
     // The console project has no grant; the membership and its company access carry the check.
@@ -124,7 +127,7 @@ export const danfeTicket = mutation({
     const access = (await documentAccess(ctx, args))!;
     const { doc, version } = await loadScopedDocument(ctx, args, args.documentId);
     if (!modelHasDanfe[doc.model] || version.kind !== "invoice") return deny("DANFE_UNAVAILABLE");
-    return issueTicket(ctx, args, access, version.artifactId, true);
+    return issueTicket(ctx, args, access, version.artifactId, { danfe: true });
   },
 });
 export const expire = internalMutation({
@@ -136,7 +139,6 @@ export const expire = internalMutation({
     return null;
   },
 });
-type Ticket = Doc<"documentDownloads">;
 async function documentArtifact(ctx: QueryCtx, ticket: Ticket) {
   const id = ctx.db.normalizeId("documentArtifacts", ticket.artifactId);
   const artifact = id ? await ctx.db.get("documentArtifacts", id) : null;
@@ -184,6 +186,23 @@ async function issuanceArtifact(
   };
 }
 /**
+ * An XML of the NF-e issuance the ticket names, resolved as the REST does. Only the console issues
+ * these tickets, and it reads the issuances of every project of the company.
+ */
+async function nfeArtifact(ctx: QueryCtx, ticket: Ticket, issuanceId: Id<"nfeIssuances">) {
+  const issuance = await scopedNfeIssuance(
+    ctx,
+    {
+      organizationId: ticket.organizationId,
+      companyId: ticket.companyId,
+      environment: ticket.environment,
+    },
+    issuanceId,
+  );
+  const { id, source } = await nfeIssuanceArtifact(ctx, issuance, ticket.artifactId);
+  return { id, file: source, operationId: issuance.operationId };
+}
+/**
  * The ticket's file, checked before and after it is read. A DANFE ticket answers with the DANFE
  * resolution (`documentDanfe.resolveDanfe`) instead: `transferKey` charges a ready PDF and the
  * call with `requestId` is the recheck after reading, which also records the audit.
@@ -219,19 +238,24 @@ export const authorize = internalMutation({
       ...ticket,
       task: issuanceArtifactId
         ? await issuanceReadTask(ctx, ticket.projectId, ticket.companyId)
-        : readTask,
+        : ticket.nfeIssuanceId
+          ? nfeIssueTask
+          : readTask,
     });
     if (
       !access ||
       access.accessVersion !== ticket.accessVersion ||
       project.accessEpoch !== ticket.projectEpoch ||
       grant.accessEpoch !== ticket.grantEpoch ||
-      (membership.role === "developer" && !canManageProject(membership, project))
+      (membership.role === "developer" && !canManageProject(membership, project)) ||
+      (ticket.nfeIssuanceId && !isConsoleProject(project))
     )
       return deny("NOT_FOUND");
     const found = issuanceArtifactId
       ? await issuanceArtifact(ctx, ticket, issuanceArtifactId, isConsoleProject(project))
-      : await documentArtifact(ctx, ticket);
+      : ticket.nfeIssuanceId
+        ? await nfeArtifact(ctx, ticket, ticket.nfeIssuanceId)
+        : await documentArtifact(ctx, ticket);
     if (!found) return deny("NOT_FOUND");
     let result:
       | Infer<typeof danfeResolution>

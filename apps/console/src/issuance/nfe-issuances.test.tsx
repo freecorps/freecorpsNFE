@@ -366,6 +366,79 @@ const authorized = {
     reason: "Autorizado o uso da NF-e",
   },
 };
+
+it("baixa cada XML preservado e mostra a espera, o erro e a nova tentativa junto da ação", async () => {
+  const artifact = (id: string, kind: string) => ({
+    id,
+    kind,
+    cancellationId: null,
+    sha256: "a".repeat(64),
+    size: 2048,
+    createdAt: issuance.createdAt,
+  });
+  state.queries["nfeIssuanceConsole:detail"] = {
+    ...authorized,
+    artifacts: [artifact("x1", "nfe"), artifact("x2", "nfe-proc")],
+  };
+  let ready: (ticket: { token: string }) => void = () => {};
+  state.mutate.mockResolvedValue({ token: "t" });
+  state.mutate.mockReturnValueOnce(new Promise((resolve) => (ready = resolve)));
+  const fetchMock = vi.fn(async () => new Response("<nfeProc/>"));
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static override createObjectURL = () => "blob:xml";
+      static override revokeObjectURL = () => {};
+    },
+  );
+  const files: string[] = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    files.push(this.download);
+  });
+  try {
+    render(<NfeIssuanceDetail org={org} scope={scope} issuanceId="nfe-1" />);
+    expect(screen.queryByText(/pela API/)).toBeNull();
+    const signed = screen.getByRole("button", {
+      name: "Baixar XML: NF-e assinada (enviada ao autorizador)",
+    });
+    const proc = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Baixar XML: nfeProc (NF-e com o protocolo do autorizador)",
+    });
+    const row = within(proc.closest("li")!);
+    fireEvent.click(proc);
+    expect(row.getByRole("status").textContent).toBe("Preparando o download…");
+    expect(proc.disabled).toBe(true);
+    expect(files).toEqual([]);
+    await act(async () => ready({ token: "t" }));
+    expect(state.mutate).toHaveBeenCalledWith("nfeIssuanceConsole:artifactTicket", {
+      ...scope,
+      issuanceId: "nfe-1",
+      artifactId: "x2",
+    });
+    expect(files).toEqual(["nfe-proc-1-7.xml"]);
+    expect(row.getByRole("status").textContent).toContain("Download de nfe-proc-1-7.xml iniciado");
+
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    await act(async () => {
+      fireEvent.click(proc);
+    });
+    expect(row.getByRole("alert").textContent).toContain("XML indisponível ou seu acesso mudou.");
+    expect(files).toHaveLength(1);
+    await act(async () => {
+      fireEvent.click(row.getByRole("button", { name: "Tentar novamente" }));
+    });
+    await act(async () => {
+      fireEvent.click(signed);
+    });
+    expect(files).toEqual(["nfe-proc-1-7.xml", "nfe-proc-1-7.xml", "nfe-1-7.xml"]);
+  } finally {
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
 const withRole = (role: string) => ({ ...org, role }) as unknown as Organization;
 const fill = (label: RegExp | string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });

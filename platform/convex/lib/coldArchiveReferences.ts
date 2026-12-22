@@ -161,6 +161,7 @@ export const ARCHIVE_ID_REFERENCES = {
   "operationProofDocuments.operationId": "rewritten",
   // Hot rows of the organization (closure, commercial and control classes) pointing into the archive.
   "documentDownloads.artifactId": "rewritten",
+  "documentDownloads.nfeIssuanceId": "rewritten",
   // The DANFE cache stays hot; its document is rewritten, its PDF is not in the package.
   "documentDanfes.documentId": "rewritten",
   "documentDanfes.storageId": "kept",
