@@ -221,6 +221,7 @@ const answersWithoutA: Record<string, string> = {
   "account:profile": "perfil de quem chama",
   "billing:overview": "cobrança desligada no ambiente da varredura",
   "captureRelease:status": flag,
+  "nfseCaptureRelease:status": flag,
   "captures:history":
     "o fluxo gerado não tem histórico; capturesHistory.test.ts, 'the history obeys the capture's access and the stream's organization (#433)'",
   "companies:deletion": flag,

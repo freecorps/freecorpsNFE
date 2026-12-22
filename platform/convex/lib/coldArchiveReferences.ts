@@ -300,6 +300,7 @@ export const ARCHIVE_TEXT_UNRELATED = [
   "nfeManifestations.accessKey",
   // The voiding's range Id (UF, year, CNPJ, series and numbers), with no Convex ID.
   "nfeVoidings.rangeId",
+  "nfseCaptureReleaseEvents.runId",
   "operationAttempts.diagnostic.body",
   "operationalAlerts.target",
   "operationalAudit.eventId",

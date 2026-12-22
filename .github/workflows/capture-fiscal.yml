@@ -18,6 +18,9 @@ run-name: "Fiscal capture: ${{ inputs.operation }}"
 #   postpones each one by an hour, with no attention or webhook for the customer. reason only.
 # - resume: lifts the general stop; each stream queries again at its next check, within an hour.
 #   It opens nothing by itself and is refused when the capture is not stopped. reason only.
+# - nfse_emergency_withdraw, nfse_unblock, nfse_halt, nfse_resume: the same four over the NFS-e
+#   capture (ADR 0018), its own release per company and its own general stop
+#   (`nfseCaptureRelease`); they never touch the NF-e capture, nor the NF-e ones the NFS-e.
 # Without approval, and only a person in authorizedActors of deploy/issuance-gate.json may trigger
 # it. The Convex call of each operation is fixed in scripts/lib/capture-release.mjs; the runner
 # refuses an input the chosen operation does not take, so a company id never reaches halt. The
@@ -30,7 +33,7 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: "list or alert_test: no other input. emergency_withdraw or unblock: one company, with company and reason. halt or resume: every company, with reason only."
+        description: "list or alert_test: no other input. emergency_withdraw or unblock (nfse_ for the NFS-e capture): one company, with company and reason. halt or resume (nfse_ too): every company, with reason only."
         required: true
         type: choice
         # The read-only view first, as the default: a dispatch without a choice changes nothing.
@@ -42,12 +45,16 @@ on:
           - unblock
           - halt
           - resume
+          - nfse_emergency_withdraw
+          - nfse_unblock
+          - nfse_halt
+          - nfse_resume
       company:
-        description: "emergency_withdraw and unblock only: Convex id of the company (not its CNPJ, the inputs of a run are public)"
+        description: "emergency_withdraw and unblock (and their nfse_) only: Convex id of the company (not its CNPJ, the inputs of a run are public)"
         required: false
         type: string
       organization_id:
-        description: "emergency_withdraw and unblock only, optional: Convex id of the organization, to cross-check the company"
+        description: "emergency_withdraw and unblock (and their nfse_) only, optional: Convex id of the organization, to cross-check the company"
         required: false
         type: string
       reason:

@@ -519,6 +519,16 @@ async function expireBatch(
       ),
     async () =>
       keepCommercial ||
+      drain<"nfseCaptureReleaseEvents">(
+        (n) =>
+          ctx.db
+            .query("nfseCaptureReleaseEvents")
+            .withIndex("by_organizationId", (q) => q.eq("organizationId", organizationId))
+            .take(n),
+        del("nfseCaptureReleaseEvents"),
+      ),
+    async () =>
+      keepCommercial ||
       drain<"nfeManifestationTerms">(
         (n) =>
           ctx.db
@@ -898,9 +908,13 @@ async function neverProduction(ctx: QueryCtx, organizationId: Id<"organizations"
   if (found.some((row) => row !== null) || (await realDocument(ctx, organizationId))) return false;
   const org = (q: { eq(f: "organizationId", v: Id<"organizations">): IndexRange }) =>
     q.eq("organizationId", organizationId);
-  const [released, gated, probed] = await Promise.all([
+  const [released, nfseReleased, gated, probed] = await Promise.all([
     ctx.db
       .query("captureReleaseEvents")
+      .withIndex("by_organizationId", org)
+      .take(EVENTS + 1),
+    ctx.db
+      .query("nfseCaptureReleaseEvents")
       .withIndex("by_organizationId", org)
       .take(EVENTS + 1),
     ctx.db
@@ -912,9 +926,10 @@ async function neverProduction(ctx: QueryCtx, organizationId: Id<"organizations"
       .withIndex("by_organizationId", org)
       .take(EVENTS + 1),
   ]);
-  if ([released, gated, probed].some((rows) => rows.length > EVENTS)) return false;
+  if ([released, nfseReleased, gated, probed].some((rows) => rows.length > EVENTS)) return false;
   return !(
     released.some((row) => row.released) ||
+    nfseReleased.some((row) => row.released) ||
     gated.some((row) => row.production) ||
     probed.some((row) => row.environment === "producao")
   );

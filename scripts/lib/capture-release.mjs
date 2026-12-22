@@ -3,7 +3,8 @@
 // withdraws it from one company in an emergency, blocking a new release, and unblocks it later;
 // and stops it for every company at once (`halt`), lifting the stop later (`resume`); lists
 // the companies with their capture, for the internal view (`list`, #422); and sends a test of the
-// alert e-mail (`alert_test`, #463). All by an authorized
+// alert e-mail (`alert_test`, #463). The NFS-e capture (ADR 0018) has the same four changes over
+// its own release and stop, prefixed `nfse_`. All by an authorized
 // person, without approval. Pure functions: the runner in
 // `scripts/deploy/capture-release.mjs` reads the files, the environment and the GitHub API and hands
 // them here. The run checks are the NFS-e gate's (`verifiedRun`), with this file's workflows.
@@ -58,6 +59,36 @@ export const CAPTURE_WORKFLOWS = {
     environment: "capture-fiscal-emergency",
     scope: "alert",
     stops: false,
+  },
+  // The NFS-e capture (ADR 0018, §2): the same four operations over its own release and stop,
+  // never the NF-e capture's. `nfse` names the Convex module; the kind drops the prefix.
+  nfse_emergency_withdraw: {
+    file: CAPTURE_WORKFLOW,
+    environment: "capture-fiscal-emergency",
+    scope: "company",
+    stops: true,
+    nfse: true,
+  },
+  nfse_unblock: {
+    file: CAPTURE_WORKFLOW,
+    environment: "capture-fiscal-emergency",
+    scope: "company",
+    stops: false,
+    nfse: true,
+  },
+  nfse_halt: {
+    file: CAPTURE_WORKFLOW,
+    environment: "capture-fiscal-emergency",
+    scope: "deployment",
+    stops: true,
+    nfse: true,
+  },
+  nfse_resume: {
+    file: CAPTURE_WORKFLOW,
+    environment: "capture-fiscal-emergency",
+    scope: "deployment",
+    stops: false,
+    nfse: true,
   },
 };
 
@@ -145,7 +176,7 @@ export function captureInputs(env, action) {
   if (workflow.scope !== "company" && (given("GATE_COMPANY") || given("GATE_ORGANIZATION_ID")))
     refuse(
       "INPUT_UNEXPECTED",
-      `${action} não recebe company nem organization_id; para uma empresa, use emergency_withdraw ou unblock.`,
+      `${action} não recebe company nem organization_id; para uma empresa, use ${workflow.nfse ? "nfse_emergency_withdraw ou nfse_unblock" : "emergency_withdraw ou unblock"}.`,
     );
   if (workflow.scope === "read" || workflow.scope === "alert") {
     if (given("GATE_REASON")) refuse("INPUT_UNEXPECTED", `${action} não recebe reason.`);
@@ -199,15 +230,17 @@ export function captureCall(action, inputs, run) {
     runId: run.runId,
     runAttempt: run.runAttempt,
   };
+  const module = workflow.nfse ? "nfseCaptureRelease" : "captureRelease";
+  const kind = workflow.nfse ? action.slice("nfse_".length) : action;
   if (workflow.scope === "deployment")
-    return { type: "mutation", path: "captureRelease:setHalt", args: { kind: action, ...person } };
+    return { type: "mutation", path: `${module}:setHalt`, args: { kind, ...person } };
   return {
     type: "mutation",
-    path: "captureRelease:set",
+    path: `${module}:set`,
     args: {
       ...(inputs.organizationId ? { organizationId: inputs.organizationId } : {}),
       companyId: inputs.companyId,
-      kind: action,
+      kind,
       ...person,
     },
   };
@@ -220,6 +253,9 @@ export const CONVEX_REFUSALS = {
   CAPTURE_RELEASE_CNPJ_INVALID: "O CNPJ informado não é válido.",
   CAPTURE_RELEASE_NOT_BLOCKED: "A empresa não está bloqueada; nada a desbloquear.",
   CAPTURE_FISCAL_NOT_HALTED: "A captura fiscal não está parada; nada a religar.",
+  NFSE_CAPTURE_RELEASE_NOT_BLOCKED:
+    "A captura NFS-e da empresa não está bloqueada; nada a desbloquear.",
+  NFSE_CAPTURE_FISCAL_NOT_HALTED: "A captura NFS-e não está parada; nada a religar.",
   NOT_FOUND: "Nenhuma empresa com esse id ou CNPJ (na organização informada).",
 };
 

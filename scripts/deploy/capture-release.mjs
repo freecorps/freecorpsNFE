@@ -1,7 +1,8 @@
 // Runner of the Freecorps workflows over the fiscal capture of the hosted site (ADR 0007,
 // amendment of 22/10/2026, and #424): `emergency_withdraw` and `unblock` for one company, `halt`
 // and `resume` for the whole deployment, `list`, the internal view of every company (#422), and
-// `alert_test`, one test of the alert e-mail (#463). The checks are in `scripts/lib/capture-release.mjs`
+// `alert_test`, one test of the alert e-mail (#463); the same four changes for the NFS-e capture,
+// prefixed `nfse_` (ADR 0018). The checks are in `scripts/lib/capture-release.mjs`
 // and, for the run, `scripts/lib/issuance-gate.mjs`. Order, each step closed before the next: the
 // versioned plan of the site, the dispatch inputs, the run read from the GitHub API, the deploy
 // key of the site, its summary (`operatorSummary:deployment`) as the hosted site, and only then
@@ -84,7 +85,7 @@ try {
   if (!Object.hasOwn(CAPTURE_WORKFLOWS, action))
     throw new GateRefusal(
       "ACTION_INVALID",
-      "Use: capture-release.mjs emergency_withdraw|unblock|halt|resume|list|alert_test",
+      `Use: capture-release.mjs ${Object.keys(CAPTURE_WORKFLOWS).join("|")}`,
     );
   const target = siteTarget(read("deploy/platform-release.json"));
   // The same people who operate the NFS-e gate (deploy/issuance-gate.json).

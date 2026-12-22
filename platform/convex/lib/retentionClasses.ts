@@ -85,6 +85,7 @@ export const retentionClass = {
   nfeProfiles: "closure",
   issuanceGates: "closure",
   captureReleases: "closure",
+  nfseCaptureReleases: "closure",
   captureSupervision: "closure",
   captureAlerts: "closure",
   webhookEndpoints: "closure",
@@ -161,6 +162,7 @@ export const retentionClass = {
   operationalRetention: "commercial",
   issuanceGateEvents: "commercial",
   captureReleaseEvents: "commercial",
+  nfseCaptureReleaseEvents: "commercial",
   nfeManifestationTerms: "commercial",
   issuanceProbeEvents: "commercial",
   termsOfUseAcceptances: "commercial",
@@ -174,6 +176,7 @@ export const retentionClass = {
   // Public parameters of a municipality (#814), of no organization; replaced in place.
   municipalAdhesions: "cache",
   captureFiscalHalts: "control",
+  nfseCaptureFiscalHalts: "control",
   registryRestrictions: "control",
   accessRetention: "control",
   emailChanges: "control",

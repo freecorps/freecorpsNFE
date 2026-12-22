@@ -9,7 +9,6 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { buildSha } from "./buildInfo";
-import { certificateHead } from "./lib/certificateAccess";
 import { findCompany } from "./lib/companyAccess";
 import { requirePlatformEnvironment } from "./environment";
 import { baseEnvironment } from "./lib/environmentAccess";
@@ -20,7 +19,6 @@ import {
   captureRelease,
   captureReleaseState,
   fiscalCaptureEnabled,
-  ownCertificate,
   termsEvent,
   termsStanding,
 } from "./lib/fiscalCaptureRelease";
@@ -34,12 +32,11 @@ import {
 } from "./lib/organizationAccess";
 import { closureOf } from "./lib/organizationClosure";
 import { pauseOperation } from "./lib/operationCore";
-import { captureAudit } from "./lib/captureCore";
+import { activeOwnCertificate, captureAudit } from "./lib/captureCore";
 import { CAPTURE_HOUR, releaseIntervalHours } from "./lib/captureValues";
 import { superviseCompany } from "./lib/captureSupervision";
 import { RELEASE_WITHDRAWN_EVENT } from "./lib/webhookAccess";
 import { emitEvent } from "./lib/webhookOutbox";
-import { clockOf } from "./lib/clock";
 
 const MAX_PROJECTS = 200;
 const MAX_KEYS_PER_PROJECT = 500;
@@ -47,13 +44,6 @@ const scope = { organizationId: v.id("organizations"), companyId: v.id("companie
 const manager = (m: Doc<"memberships">) => m.role === "owner" || m.role === "admin";
 /** Minimum hours between queries at the end of the queue: a whole number from 1 to 24. */
 const validInterval = (hours: number) => Number.isSafeInteger(hours) && hours >= 1 && hours <= 24;
-
-/** The active certificate of the company, if it is the company's own A1. */
-async function activeOwnCertificate(ctx: QueryCtx, company: Doc<"companies">) {
-  const head = await certificateHead(ctx, company._id);
-  const cert = head?.activeId ? await ctx.db.get("certificates", head.activeId) : null;
-  return !!cert && ownCertificate(company, cert, clockOf(ctx));
-}
 
 /**
  * Revokes every production key of the organization that reaches the company, so that a key

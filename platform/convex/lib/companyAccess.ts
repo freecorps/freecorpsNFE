@@ -383,6 +383,10 @@ export async function companyHistory(ctx: QueryCtx, company: Doc<"companies">) {
       .withIndex("by_companyId_and_version", (q) => q.eq("companyId", companyId))
       .first(),
     ctx.db
+      .query("nfseCaptureReleaseEvents")
+      .withIndex("by_companyId_and_version", (q) => q.eq("companyId", companyId))
+      .first(),
+    ctx.db
       .query("nfeManifestationTerms")
       .withIndex("by_companyId_and_version", (q) => q.eq("companyId", companyId))
       .first(),

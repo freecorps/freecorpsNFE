@@ -176,6 +176,15 @@ export function requirePlatformEnvironment() {
      */
     captureSwitch:
       process.env.FNFE_CAPTURE_FISCAL === "enabled" ? ("enabled" as const) : ("disabled" as const),
+    /**
+     * `FNFE_CAPTURE_NFSE_FISCAL=enabled`: companies may release the NFS-e capture, and released
+     * ones read as released (`lib/nfseCaptureRelease.ts`, ADR 0018). Any other value is its
+     * general cut; the NF-e capture and the issuance switches never reach it.
+     */
+    nfseCaptureSwitch:
+      process.env.FNFE_CAPTURE_NFSE_FISCAL === "enabled"
+        ? ("enabled" as const)
+        : ("disabled" as const),
     /** `FNFE_CAPTURE_TRANSPORT=sefaz`: the real capture adapter answers; anything else refuses. */
     captureTransport:
       process.env.FNFE_CAPTURE_TRANSPORT === "sefaz" ? ("sefaz" as const) : ("disabled" as const),

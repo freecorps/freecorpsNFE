@@ -30,6 +30,12 @@ organização tem prova em `platform/convex/webhooks.test.ts` com relógio e
 transporte simulados. Dois destinos podem ocupar as quatro vagas, mesmo
 quando pertencem à mesma organização.
 
+A [liberação da captura NFS-e](../plataforma/CAPTURE.md#liberação-da-captura-nfs-e-adr-0018)
+existe só no backend. Nenhuma empresa liga enquanto não houver versão dos termos
+(#982), e a liberação ainda não abre Produção nem consulta o ADN (#1004).
+`nfseCaptureRelease.test.ts` prova papéis, isolamento, corte, emergência,
+parada e que as três liberações fiscais não ligam nem retiram umas às outras.
+
 A [consulta pública de cobertura da NFS-e](https://nfe.freecorps.com.br/docs/cobertura-nfse)
 mostra a previsão por município na data da planilha. A aceitação usa a
 [leitura do ADN](../plataforma/ISSUANCE.md#cobertura-de-municípios).
