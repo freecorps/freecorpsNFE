@@ -89,7 +89,14 @@ export const stripeTables = {
   })
     .index("by_connectionId_and_stripeEventId", ["connectionId", "stripeEventId"])
     .index("by_connectionId_and_chargeId", ["connectionId", "chargeId"])
-    .index("by_connectionId_and_paymentIntentId", ["connectionId", "paymentIntentId"])
+    // A payment's rows by state, and its full reversals: each partial refund adds a row without
+    // bound, so no read of the payment may depend on a window of its rows (#1007).
+    .index("by_connectionId_and_paymentIntentId_and_state_and_reversal_total", [
+      "connectionId",
+      "paymentIntentId",
+      "state",
+      "reversal.total",
+    ])
     // A checkout row by the invoice its session created: the same payment under `in_…` (#811).
     .index("by_connectionId_and_charge_invoiceId", ["connectionId", "charge.invoiceId"])
     .index("by_connectionId_and_receivedAt", ["connectionId", "receivedAt"])
