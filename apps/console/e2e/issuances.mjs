@@ -169,7 +169,7 @@ await withLocalBrowser(root, "issuances", async () => {
     // Entry through the menu, then the company.
     await page.goto(`${site}/app/${slug}`);
     await page.getByRole("link", { name: "Emissões NFS-e", exact: true }).click();
-    await page.getByRole("heading", { name: "Emissão de NFS-e" }).waitFor();
+    await page.getByRole("heading", { name: "Emissões NFS-e" }).waitFor();
     await chooseCompany(page, "Empresa prestadora", companyId);
     await page.getByText("Ambiente simulado.").waitFor();
     await page.getByRole("heading", { name: "Nenhuma emissão desta empresa" }).waitFor();

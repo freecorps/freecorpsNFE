@@ -30,13 +30,13 @@ import { environmentNames, useDeployment, type ProductEnvironment } from "../lib
 import { useProductEnvironment } from "../lib/product-environment";
 import { companyScope } from "../lib/page-queries";
 import { brasiliaDayEnd, brasiliaDayStart } from "../lib/format";
-import { focusLost, pageHeading, personActed } from "../lib/screen";
+import { focusLost, pageHeading, personActed, useRecordTitle } from "../lib/screen";
 import { Reprocess } from "./document-reprocess";
 import { AwarenessPanel } from "./awareness";
 import { documentError } from "./document-errors";
 import { useFiscalRead } from "./fiscal-read";
 import { kindLabels, Original } from "./document-original";
-import { documentName, FiscalStatusLabel, statusLabels } from "./document-labels";
+import { documentName, FiscalStatusLabel, modelLabels, statusLabels } from "./document-labels";
 import { RefusedFiles, RefusedNotice } from "../imports/refused-files";
 import {
   CopyButton,
@@ -941,6 +941,14 @@ function DocumentDetail({
   // document's name, which a screen reader then reads (#657).
   const heading = useRef<HTMLHeadingElement>(null);
   const loaded = detail !== undefined;
+  // Without a number the heading names the issuer; the tab keeps only the model.
+  useRecordTitle(
+    detail
+      ? detail.summary.number
+        ? documentName(detail.summary)
+        : modelLabels[detail.summary.model]
+      : null,
+  );
   useEffect(() => {
     if (loaded && personActed() && focusLost()) heading.current?.focus({ preventScroll: true });
   }, [loaded]);

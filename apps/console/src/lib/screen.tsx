@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useRouterState } from "@tanstack/react-router";
 
 /**
@@ -29,6 +29,34 @@ export function screenTitle(matches: readonly TitledMatch[]): string {
   return notFoundTitle;
 }
 export const documentTitle = (screen: string) => `${screen} · ${productName}`;
+
+/**
+ * The record a detail screen shows (a company, a document, an issuance) arrives with its data,
+ * not with the address: the detail names it here while mounted, and the tab reads
+ * "<record> · <screen>". Pass the heading's name, never an access key, CNPJ or value: the tab
+ * title stays in the browser history.
+ */
+let recordName: string | null = null;
+const recordListeners = new Set<() => void>();
+function setRecordName(name: string | null) {
+  recordName = name;
+  for (const listener of recordListeners) listener();
+}
+function subscribeRecordName(listener: () => void) {
+  recordListeners.add(listener);
+  return () => {
+    recordListeners.delete(listener);
+  };
+}
+export function useRecordTitle(name: string | null | undefined) {
+  useEffect(() => {
+    if (!name) return;
+    setRecordName(name);
+    return () => setRecordName(null);
+  }, [name]);
+}
+export const recordScreenTitle = (screen: string, record: string | null) =>
+  record ? `${record} · ${screen}` : screen;
 
 /**
  * Whether the person already pressed a key or a pointer on this page. The redirects of a cold
@@ -69,7 +97,9 @@ export function pageHeading(): HTMLElement | null {
  * already reached) or when the person moved it elsewhere meanwhile.
  */
 export function ScreenAnnouncer() {
-  const title = useRouterState({ select: (state) => screenTitle(state.matches) });
+  const screen = useRouterState({ select: (state) => screenTitle(state.matches) });
+  const record = useSyncExternalStore(subscribeRecordName, () => recordName);
+  const title = recordScreenTitle(screen, record);
   useEffect(() => {
     document.title = documentTitle(title);
   }, [title]);
