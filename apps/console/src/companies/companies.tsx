@@ -91,10 +91,12 @@ function CompanyList({ org, contextKey }: ScopeProps) {
   const archived = search.ver === "arquivadas";
   const args = companiesListArgs({ org, contextKey }),
     page = { initialNumItems: COMPANIES_PAGE_SIZE };
-  const active = useFilledPage(usePaginatedQuery(api.companies.list, args, page));
-  // Also read while the active ones show: the tabs appear only once there is an archived company.
+  const active = useFilledPage(usePaginatedQuery(api.companies.list, args, page), !archived);
+  // While the active ones show, only the first page is read, to know whether to offer the tabs. An
+  // empty one with more to read may hide an archived company, so it offers them too.
   const kept = useFilledPage(
     usePaginatedQuery(api.companies.list, { ...args, archived: true }, page),
+    archived,
   );
   const { results, status, loadMore } = archived ? kept : active;
   const openRef = useRef<HTMLButtonElement>(null),
@@ -134,7 +136,7 @@ function CompanyList({ org, contextKey }: ScopeProps) {
           }}
         />
       )}
-      {archived || kept.results.length ? (
+      {archived || kept.results.length || kept.status.endsWith("More") ? (
         <TabNav label="Situação das empresas">
           {[false, true].map((tab) => (
             <li key={String(tab)}>

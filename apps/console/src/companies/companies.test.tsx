@@ -15,6 +15,9 @@ const state = vi.hoisted(() => ({
   archivedList: [] as Array<Record<string, unknown>>,
   listStatus: "Exhausted",
   loadMore: vi.fn(),
+  /** Empty pages before each list ends, and how many each one asked for after its first. */
+  emptyPages: { active: 0, archived: 0 },
+  loaded: { active: 0, archived: 0 },
   onboarding: null as Record<string, unknown> | null,
   release: undefined as Record<string, unknown> | undefined,
   asked: [] as string[],
@@ -48,32 +51,47 @@ vi.mock("@tanstack/react-router", () => ({
     </a>
   ),
 }));
-vi.mock("convex/react", () => ({
-  useQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
-    if (args === "skip") return undefined;
-    const name = getFunctionName(fn);
-    state.asked.push(name);
-    if (name === "issuanceFiscal:status") return state.release;
-    if (name === "companies:get") return state.company;
-    if (name === "onboarding:get") return state.onboarding;
-    if (name === "nfseProfiles:get") return null;
-    return undefined;
-  },
-  usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0], args: { archived?: boolean }) => ({
-    results:
-      getFunctionName(fn) === "companies:members"
-        ? state.members
-        : getFunctionName(fn) === "companies:list"
-          ? args.archived
-            ? state.archivedList
-            : state.list
-          : [],
-    status: getFunctionName(fn) === "companies:list" ? state.listStatus : "Exhausted",
-    loadMore: state.loadMore,
-  }),
-  useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
-    state.mutate(getFunctionName(fn), args),
-}));
+vi.mock("convex/react", async () => {
+  const { useCallback, useState } = await import("react");
+  /** `companies.list` answering `emptyPages` empty pages, one subscription each, as Convex does. */
+  function useEmptyPages(list: "active" | "archived") {
+    const [pages, setPages] = useState(1);
+    // Convex hands a new `loadMore` with each page.
+    const loadMore = useCallback(() => {
+      state.loaded[list]++;
+      setPages(pages + 1);
+    }, [list, pages]);
+    const status = pages < state.emptyPages[list] ? "CanLoadMore" : "Exhausted";
+    return state.emptyPages[list] ? { results: [], status, loadMore } : null;
+  }
+  return {
+    useQuery: (fn: Parameters<typeof getFunctionName>[0], args: unknown) => {
+      if (args === "skip") return undefined;
+      const name = getFunctionName(fn);
+      state.asked.push(name);
+      if (name === "issuanceFiscal:status") return state.release;
+      if (name === "companies:get") return state.company;
+      if (name === "onboarding:get") return state.onboarding;
+      if (name === "nfseProfiles:get") return null;
+      return undefined;
+    },
+    usePaginatedQuery: (fn: Parameters<typeof getFunctionName>[0], args: { archived?: boolean }) =>
+      useEmptyPages(args.archived ? "archived" : "active") ?? {
+        results:
+          getFunctionName(fn) === "companies:members"
+            ? state.members
+            : getFunctionName(fn) === "companies:list"
+              ? args.archived
+                ? state.archivedList
+                : state.list
+              : [],
+        status: getFunctionName(fn) === "companies:list" ? state.listStatus : "Exhausted",
+        loadMore: state.loadMore,
+      },
+    useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
+      state.mutate(getFunctionName(fn), args),
+  };
+});
 vi.mock("./registry", () => ({
   registryLabels: { "not-consulted": "Ainda não consultada" },
   Registry: () => <section>Consulta stub</section>,
@@ -130,6 +148,8 @@ beforeEach(() => {
   state.list = [];
   state.archivedList = [];
   state.listStatus = "Exhausted";
+  state.emptyPages = { active: 0, archived: 0 };
+  state.loaded = { active: 0, archived: 0 };
   state.release = undefined;
   state.asked = [];
 });
@@ -321,6 +341,24 @@ describe("empresas arquivadas (#1040)", () => {
     list();
     expect(screen.getByText("Nenhuma empresa arquivada")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ativas" })).toBeTruthy();
+  });
+
+  it("páginas vazias em sequência só são lidas na aba aberta", () => {
+    // Who is not a manager lists by grants, filtered afterwards: 120 of them with nothing archived
+    // are six empty pages. On the active tab only the first one is subscribed.
+    state.list = [declared()];
+    state.emptyPages.archived = 6;
+    list();
+    expect(state.loaded).toEqual({ active: 0, archived: 0 });
+    expect(screen.getByText("Oficina Sintética")).toBeTruthy();
+    // Something archived may be further on, so the way to look for it is offered.
+    expect(screen.getByRole("link", { name: "Arquivadas" })).toBeTruthy();
+    cleanup();
+    state.search = { ver: "arquivadas" };
+    state.emptyPages = { active: 6, archived: 6 };
+    list();
+    expect(state.loaded).toEqual({ active: 0, archived: 5 });
+    expect(screen.getByText("Nenhuma empresa arquivada")).toBeTruthy();
   });
 
   it("página vazia com mais por carregar segue carregando, sem dizer que não há empresa", () => {

@@ -5,13 +5,14 @@ import { plural } from "./format";
 /**
  * A paginated list the server filters after reading each page (`companies.list` leaves the archived
  * companies out, #1040) may answer an empty page with more to read. That is not an empty list: it
- * reads on, as still loading, until something arrives or the list ends.
+ * reads on, as still loading, until something arrives or the list ends. Each page read is a call and
+ * a subscription, so a list that is not on screen passes `fill` as false and stays as it came.
  */
 export function useFilledPage<
   L extends { results: readonly unknown[]; status: string; loadMore: (n: number) => void },
->(list: L): L {
+>(list: L, fill = true): L {
   const { status, loadMore } = list;
-  const empty = !list.results.length && status !== "Exhausted";
+  const empty = fill && !list.results.length && status !== "Exhausted";
   useEffect(() => {
     if (empty && status === "CanLoadMore") loadMore(20);
   }, [empty, status, loadMore]);
