@@ -385,6 +385,66 @@ describe("o retorno pertence ao envio", () => {
     expect(await outcome(f)).toMatchObject({ state: "registered", protocol: PROTOCOL });
     expect(fisco.spy).not.toHaveBeenCalled();
   });
+
+  it("a resposta guardada e não lida continua oferecida com a captura retirada e a empresa arquivada (#1040)", async () => {
+    const { f, id, fisco } = await unreadFixture();
+    await pause(f, id);
+    await f.setRelease(false);
+    await archiveCompany(f.t, f.scope.companyId);
+    expect((await look(f)).manifestation).toMatchObject({ checkAt: 0, checkRefusal: null });
+    expect(await check(f)).toEqual({ operationId: id, reused: true });
+    await settle(f);
+    expect(await outcome(f)).toMatchObject({ state: "registered", protocol: PROTOCOL });
+    expect(fisco.spy).not.toHaveBeenCalled();
+  });
+});
+
+describe("o que a nota oferece com a empresa parada (#1040)", () => {
+  /** An uncertain awareness whose operation ended, past the wait of the last send. */
+  async function uncertainFixture() {
+    const f = await awarenessFixture();
+    const fisco = authority(timeout, timeout, timeout, timeout, timeout, processed("573"));
+    await runToEnd(f, await ask(f));
+    vi.setSystemTime(Date.now() + 2 * HOUR);
+    expect((await look(f)).manifestation).toMatchObject({
+      outcome: { state: "uncertain" },
+      checkAt: expect.any(Number),
+      checkRefusal: null,
+    });
+    return { f, fisco };
+  }
+  const fetchXml = async (f: Awareness) =>
+    code((await manager(f)).mutation(api.manifestations.fetchXml, f.note));
+
+  it("captura retirada: nem conferir nem buscar o XML, que o servidor recusa", async () => {
+    const { f } = await uncertainFixture();
+    expect((await look(f)).xml).toBe("offered");
+    await f.setRelease(false);
+    expect(await look(f)).toMatchObject({
+      refusal: "CAPTURE_FISCAL_DENIED",
+      manifestation: { checkAt: null, checkRefusal: "CAPTURE_FISCAL_DENIED" },
+      xml: "withheld",
+    });
+    expect(await code(check(f))).toBe("CAPTURE_FISCAL_DENIED");
+    expect(await fetchXml(f)).toBe("NOT_FOUND");
+  });
+
+  it("arquivada: o XML não se busca, e o resultado incerto ainda se confere", async () => {
+    const { f, fisco } = await uncertainFixture();
+    await archiveCompany(f.t, f.scope.companyId);
+    expect(await look(f)).toMatchObject({
+      refusal: "COMPANY_ARCHIVED",
+      manifestation: { checkAt: expect.any(Number), checkRefusal: null },
+      xml: "withheld",
+    });
+    expect(await fetchXml(f)).toBe("COMPANY_ARCHIVED");
+    const sent = fisco.sent.length;
+    const { operationId, reused } = await check(f);
+    expect(reused).toBe(false);
+    await runToEnd(f, operationId!);
+    expect(fisco.sent).toHaveLength(sent + 1);
+    expect(await outcome(f)).toEqual({ state: "already-registered", code: "573" });
+  });
 });
 
 describe("repetição", () => {

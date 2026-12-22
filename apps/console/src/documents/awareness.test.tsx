@@ -47,6 +47,7 @@ const asked = (over: Partial<NonNullable<Awareness["manifestation"]>> = {}) => (
   operation: null,
   checkAt: null,
   retryAt: null,
+  checkRefusal: null,
   ...over,
 });
 const working = (over: object = {}) =>
@@ -219,7 +220,8 @@ describe("Ciência da Operação na página da nota (#590)", () => {
   });
 
   it("com o envio desligado depois, o resultado continua à vista, sem novo envio", () => {
-    const manifestation = asked({ outcome: { state: "uncertain", code: null }, checkAt: 0 });
+    const checkRefusal = "MANIFESTATION_DISABLED";
+    const manifestation = asked({ outcome: { state: "uncertain", code: null }, checkRefusal });
     show(view({ available: false, refusal: "MANIFESTATION_DISABLED", manifestation }));
     expect(screen.getByText("Resultado incerto")).toBeDefined();
     expect(screen.getByText(/O envio está desligado agora/)).toBeDefined();
@@ -230,6 +232,27 @@ describe("Ciência da Operação na página da nota (#590)", () => {
     expect(awarenessStatus(asked({ operation: working() }), NOW, false).label).toBe(
       "Envio desligado",
     );
+  });
+
+  it("sem conferir nem buscar o XML quando o servidor recusaria, e diz por quê (#1040)", () => {
+    const outcome = { state: "uncertain" as const, code: null };
+    const manifestation = asked({ outcome, checkRefusal: "CAPTURE_FISCAL_DENIED" });
+    show(view({ refusal: "CAPTURE_FISCAL_DENIED", manifestation, xml: "withheld" }));
+    expect(screen.queryAllByRole("button")).toEqual([]);
+    expect(screen.getByText(/O resultado não pode ser conferido agora/)).toBeDefined();
+    expect(screen.getByText(/não pode ser buscado agora/)).toBeDefined();
+    expect(screen.queryByText(/Conferir o resultado pode enviar/)).toBeNull();
+    cleanup();
+    show(view({ refusal: "COMPANY_ARCHIVED" }));
+    expect(button("Dar ciência")).toBeNull();
+    expect(screen.getByText(/A empresa está arquivada/)).toBeDefined();
+  });
+
+  it("a resposta guardada e não lida se confere mesmo com a recusa da empresa ou o envio desligado", async () => {
+    const manifestation = asked({ outcome: { state: "uncertain", code: null }, checkAt: 0 });
+    show(view({ available: false, refusal: "MANIFESTATION_DISABLED", manifestation }));
+    await press("Conferir resultado");
+    expect(state.calls).toEqual(["manifestations:check"]);
   });
 
   it("só diz registrada com a resposta do fisco", () => {

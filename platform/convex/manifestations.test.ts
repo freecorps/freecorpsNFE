@@ -29,7 +29,7 @@ import {
 import { fixture as captureFixture } from "../../tests/helpers/captures";
 import { distributionXml } from "../../tests/helpers/distribution";
 import { fixture as corpus } from "../../tests/helpers/nfe-corpus";
-import { person, signedIn, stubBuildSha } from "../../tests/helpers/platform";
+import { archiveCompany, person, signedIn, stubBuildSha } from "../../tests/helpers/platform";
 import { development, stub } from "../../tests/helpers/siteCapture";
 
 /**
@@ -516,6 +516,13 @@ describe("simulação local", () => {
       available: true,
       refusal: null,
     });
+    // The simulation has no release to check, and `reserve` refuses the archived company all the same.
+    await archiveCompany(f.t, f.scope.companyId);
+    expect(await owner.query(api.manifestations.get, note)).toMatchObject({
+      available: true,
+      refusal: "COMPANY_ARCHIVED",
+    });
+    await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { archivedAt: undefined }));
     await owner.mutation(api.manifestations.acceptTerms, {
       ...note,
       terms: MANIFEST_TERMS_VERSION,

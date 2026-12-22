@@ -4,9 +4,12 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { reserveKeyRecovery } from "./captures";
 import { certificateHead } from "./lib/certificateAccess";
+import { captureKeyTask } from "./lib/captureValues";
 import { clockOf } from "./lib/clock";
+import { companyArchived } from "./lib/companyArchive";
 import { firstId } from "./lib/coldArchiveOrigin";
 import { loadScopedDocument, readTask, type DocumentScope } from "./lib/documentCore";
+import { environmentServed } from "./lib/environmentAccess";
 import {
   ROW_SENDS,
   acceptedManifestTerms,
@@ -86,6 +89,9 @@ async function companyRefusal(ctx: QueryCtx, scope: DocumentScope) {
   return siteCompanyRefusal(ctx, scope, head.activeId, now);
 }
 
+/** A send whose answer is kept and was never read: the result is known without sending again. */
+const isUnread = (send: Doc<"nfeManifestationSends">) =>
+  send.answeredAt !== undefined && send.readAt === undefined;
 const isLive = (op: Doc<"operations"> | null) =>
   !!op && !["succeeded", "failed", "paused"].includes(op.state);
 
@@ -123,17 +129,21 @@ const view = v.object({
       /** From when an uncertain result can be checked or a new event asked; `null` when neither. */
       checkAt: v.union(v.number(), v.null()),
       retryAt: v.union(v.number(), v.null()),
+      /** Why an uncertain result cannot be checked now, when the company is what prevents it. */
+      checkRefusal: v.union(v.string(), v.null()),
     }),
   ),
   /**
    * The full XML: already here, being searched by key, offered as a search, or brought by the
-   * integration that owns the capture; `none` before the awareness allows it.
+   * integration that owns the capture; `withheld` while the company takes no new query, and `none`
+   * before the awareness allows it.
    */
   xml: v.union(
     v.literal("available"),
     v.literal("searching"),
     v.literal("offered"),
     v.literal("integration"),
+    v.literal("withheld"),
     v.literal("none"),
   ),
 });
@@ -167,6 +177,19 @@ async function xmlState(
   return project && !isConsoleProject(project) ? ("integration" as const) : ("offered" as const);
 }
 
+/**
+ * Whether `fetchXml` would be refused for the company itself: archived (#1040), or with the capture
+ * withdrawn, which keeps the reading of the note and not a new query. Only `get` asks: the mutation
+ * answers with the refusal's own code.
+ */
+const xmlWithheld = async (
+  ctx: QueryCtx,
+  company: Doc<"companies">,
+  { environment }: DocumentScope,
+) =>
+  companyArchived(company) ||
+  !(await environmentServed(ctx, company, environment, captureKeyTask.scope));
+
 const requested = {
   operationId: v.union(v.id("operations"), v.null()),
   reused: v.boolean(),
@@ -179,7 +202,7 @@ export const get = query({
   args: noteArgs,
   returns: view,
   handler: async (ctx, args) => {
-    const { membership, scope, doc, row } = await noteAccess(ctx, args, false);
+    const { membership, company, scope, doc, row } = await noteAccess(ctx, args, false);
     const canManage = manages(membership);
     const nameOf = async (id: Id<"memberships">) => {
       const person = canManage ? await ctx.db.get("memberships", id) : null;
@@ -201,6 +224,11 @@ export const get = query({
       await companyBlock(ctx, scope, 0),
     );
     const full = sends.length >= ROW_SENDS;
+    const refused = await companyRefusal(ctx, scope);
+    const uncertain = outcome?.state === "uncertain" && !live;
+    // `check` reads a kept answer before any refusal or wait, since nothing is sent.
+    const unread = sends.some(isUnread);
+    const xml = await xmlState(ctx, doc, row, outcome);
     return {
       available: manifestProfile(scope.environment) !== null,
       canManage,
@@ -211,7 +239,9 @@ export const get = query({
           acceptedBy: await nameOf(accepted.membershipId),
         },
       },
-      refusal: note.code ?? (await companyRefusal(ctx, scope)),
+      // An archived company takes no new event under any profile (`operations.reserve`), and still
+      // checks the one it sent.
+      refusal: note.code ?? (companyArchived(company) ? "COMPANY_ARCHIVED" : refused),
       manifestation:
         row && outcome
           ? {
@@ -226,14 +256,16 @@ export const get = query({
                 nextAttemptAt: op.nextAttemptAt,
                 code: op.code ?? null,
               },
-              checkAt: outcome.state === "uncertain" && !live && !full ? waitUntil : null,
+              checkAt: !uncertain ? null : unread ? 0 : refused || full ? null : waitUntil,
               retryAt:
                 ["not-sent", "not-processed"].includes(outcome.state) && !live && !full
                   ? waitUntil
                   : null,
+              checkRefusal: uncertain && !unread ? refused : null,
             }
           : null,
-      xml: await xmlState(ctx, doc, row, outcome),
+      xml:
+        xml === "offered" && (await xmlWithheld(ctx, company, scope)) ? ("withheld" as const) : xml,
     };
   },
 });
@@ -363,7 +395,7 @@ export const check = mutation({
     if (isLive(op) || outcomeOf(sends).state !== "uncertain")
       return { operationId: op?._id ?? null, reused: true };
     await limitOrganizationAction(ctx, "manifestation", scope.organizationId, 30);
-    const unread = sends.findLast((s) => s.answeredAt !== undefined && s.readAt === undefined);
+    const unread = sends.findLast(isUnread);
     if (unread) {
       await ctx.scheduler.runAfter(0, internal.manifestationWorker.read, { sendId: unread._id });
       return { operationId: op?._id ?? null, reused: true };
