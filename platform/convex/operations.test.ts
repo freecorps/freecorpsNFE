@@ -1,4 +1,4 @@
-import { beforeEach, afterEach, it, expect, vi } from "vite-plus/test";
+import { beforeEach, afterEach, describe, it, expect, vi } from "vite-plus/test";
 import { ConvexError } from "convex/values";
 import { internal, api } from "./_generated/api";
 import { hashApiKey } from "./lib/apiKeyCrypto";
@@ -10,7 +10,7 @@ import {
   RESPONSE_LIMIT_BYTES,
   setResult,
 } from "./lib/operationCore";
-import { platformTest, signedIn } from "../../tests/helpers/platform";
+import { archiveCompany, platformTest, signedIn } from "../../tests/helpers/platform";
 beforeEach(() => {
   vi.useFakeTimers();
   for (const [k, value] of Object.entries({
@@ -823,4 +823,169 @@ it("patchOperationDomain grava só na tentativa em execução", async () => {
     ),
   ).rejects.toThrow("operation is paused");
   expect((await inspect(f)).operation?.refusalSweep).toEqual(sweep);
+});
+
+describe("empresa arquivada (#1040)", () => {
+  const retry = (f: Awaited<ReturnType<typeof fixture>>, generation: number, secret = f.secret) =>
+    f.t.fetch(`/v1/operations/${f.operationId}/retry`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        "X-Environment": "sandbox",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ expectedGeneration: generation }),
+    });
+  /** Takes the operation to `stage` as the worker would, and pauses it there. */
+  async function pausedAt(stage: "ready" | "calling" | "response" | "checkpoint") {
+    const f = await fixture();
+    const token = await claim(f);
+    if (stage !== "ready") await f.t.mutation(internal.operations.beginEffect, token);
+    if (stage === "response" || stage === "checkpoint")
+      await f.t.mutation(internal.operations.recordOutcome, {
+        ...token,
+        outcome: { kind: "success", response: '{"synthetic":true}' },
+      });
+    if (stage === "checkpoint") await f.t.mutation(internal.operations.checkpoint, token);
+    await f.t.mutation(internal.operationRest.control, {
+      keyHash: f.args.keyHash,
+      environment: "sandbox",
+      id: f.operationId,
+      action: "pause",
+      expectedGeneration: token.generation,
+    });
+    await archiveCompany(f.t, f.scope.companyId);
+    return { f, paused: (await inspect(f)).operation! };
+  }
+
+  it("recusa operação nova, responde a repetição e termina a que já foi aceita", async () => {
+    const f = await fixture();
+    await archiveCompany(f.t, f.scope.companyId);
+    const fresh = { ...f.args, key: "depois-de-arquivar" };
+    await expect(f.t.mutation(internal.operations.reserve, fresh)).rejects.toThrow(
+      "COMPANY_ARCHIVED",
+    );
+    expect(await f.t.mutation(internal.operations.reserve, f.args)).toEqual({
+      operationId: f.operationId,
+      reused: true,
+    });
+    await expect(
+      f.t.mutation(internal.operations.reserve, { ...f.args, request: '{"a":2}' }),
+    ).rejects.toThrow("IDEMPOTENCY_CONFLICT");
+    expect(await f.t.run((ctx) => ctx.db.query("operations").collect())).toHaveLength(1);
+    const token = await claim(f);
+    await f.t.mutation(internal.operations.beginEffect, token);
+    await f.t.mutation(internal.operations.recordOutcome, {
+      ...token,
+      outcome: { kind: "success", response: '{"synthetic":true}' },
+    });
+    await f.t.mutation(internal.operations.checkpoint, token);
+    expect(await f.t.mutation(internal.operations.publish, token)).toBe(true);
+    expect((await inspect(f)).operation?.state).toBe("succeeded");
+    // Active again, the refused key is a new request: the refusal reserved nothing.
+    await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { archivedAt: undefined }));
+    expect(await f.t.mutation(internal.operations.reserve, fresh)).toMatchObject({ reused: false });
+  });
+
+  it("não revela o arquivamento a chave de outro projeto ou organização", async () => {
+    const f = await fixture();
+    await archiveCompany(f.t, f.scope.companyId);
+    const keyHash = await hashApiKey(`fnfe_${"b".repeat(43)}`);
+    const { keyId: _, ...other } = await f.t.mutation(internal.testing.operationProof.prepare, {
+      keyHash,
+      suffix: "other",
+    });
+    const sibling = await hashApiKey(`fnfe_${"c".repeat(43)}`);
+    const projectId = await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...project } = (await ctx.db.get("projects", f.scope.projectId))!;
+      const id = await ctx.db.insert("projects", { ...project, externalReference: "irmao" });
+      const { _id: _k, _creationTime: _c, ...key } = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+      // The key names the company, but its project has no grant for it.
+      await ctx.db.insert("apiKeys", { ...key, projectId: id, keyHash: sibling });
+      return id;
+    });
+    for (const args of [
+      { ...f.args, key: "outra", keyHash },
+      { ...f.args, ...other, companyId: f.scope.companyId, key: "outra", keyHash },
+      { ...f.args, key: "outra", projectId, keyHash: sibling },
+    ])
+      await expect(f.t.mutation(internal.operations.reserve, args)).rejects.toThrow("NOT_FOUND");
+    // Its own company, in the other organization, is active and takes the operation.
+    expect(
+      await f.t.mutation(internal.operations.reserve, { ...f.args, ...other, keyHash }),
+    ).toMatchObject({ reused: false });
+  });
+
+  it.each([
+    ["documents.import", true],
+    ["documents.cancel", true],
+    ["nfe.cancel", true],
+    ["nfe.void", true],
+    ["documents.issue", false],
+    ["nfe.issue", false],
+    ["documents.reprocess", false],
+    ["connections.sync", false],
+    ["registry.lookup", false],
+  ])("reserva de %s aceita com a empresa arquivada: %s", async (name, accepted) => {
+    const f = await fixture();
+    await archiveCompany(f.t, f.scope.companyId);
+    const reserved = f.t.mutation(internal.operations.reserve, {
+      ...f.args,
+      task: { ...task, name },
+    });
+    if (accepted) expect(await reserved).toMatchObject({ reused: false });
+    else await expect(reserved).rejects.toThrow("COMPANY_ARCHIVED");
+  });
+
+  it("retomada antes do envio é recusada, sem mudar a operação, e volta com a empresa ativa", async () => {
+    const { f } = await pausedAt("ready");
+    // The proof task only reads stored files; a query to the source is what would leave.
+    await f.t.run((ctx) =>
+      ctx.db.patch("operations", f.operationId, {
+        task: { ...task, name: "connections.sync", workload: "capture" },
+      }),
+    );
+    const paused = (await inspect(f)).operation!;
+    expect(paused).toMatchObject({ state: "paused", stage: "ready", uncertain: false });
+    const refused = await retry(f, paused.generation);
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error).toMatchObject({
+      code: "COMPANY_ARCHIVED",
+      retryable: false,
+    });
+    const other = `fnfe_${"b".repeat(43)}`;
+    await f.t.mutation(internal.testing.operationProof.prepare, {
+      keyHash: await hashApiKey(other),
+      suffix: "other",
+    });
+    expect((await retry(f, paused.generation, other)).status).toBe(404);
+    expect((await inspect(f)).operation).toEqual(paused);
+    await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { archivedAt: undefined }));
+    expect((await retry(f, paused.generation)).status).toBe(200);
+  });
+
+  it("retomada de envio incerto volta como reconciliação, não como execução", async () => {
+    const { f, paused } = await pausedAt("calling");
+    expect(paused.uncertain).toBe(true);
+    expect((await retry(f, paused.generation)).status).toBe(200);
+    expect((await inspect(f)).operation).toMatchObject({ state: "reconciling", uncertain: true });
+  });
+
+  it.each(["response", "checkpoint"] as const)(
+    "retomada em %s conclui o efeito que já ocorreu, sem nova chamada",
+    async (stage) => {
+      const { f, paused } = await pausedAt(stage);
+      expect(paused).toMatchObject({ stage, uncertain: false, attempts: 1 });
+      expect((await retry(f, paused.generation)).status).toBe(200);
+      const op = (await inspect(f)).operation!;
+      vi.setSystemTime(op.nextAttemptAt);
+      await f.t.action(internal.operationWorker.run, {
+        operationId: f.operationId,
+        generation: op.generation,
+      });
+      const done = await inspect(f);
+      expect(done.operation).toMatchObject({ state: "succeeded", attempts: 1 });
+      expect(done.documents).toHaveLength(1);
+    },
+  );
 });

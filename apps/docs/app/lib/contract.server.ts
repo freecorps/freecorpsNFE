@@ -119,6 +119,10 @@ const errorMeaning: { [K in Code]: [(typeof External.publicErrorStatus)[K], stri
     409,
     "Organização em arquivo econômico: dados fiscais e novas operações esperam a reativação. Não é falta de permissão.",
   ],
+  COMPANY_ARCHIVED: [
+    409,
+    "Empresa arquivada: não recebe operações novas; leituras, exportações, cancelamentos e inutilizações seguem. Código reservado: a plataforma ainda não arquiva empresas.",
+  ],
   STREAM_CONFLICT: [409, "A captura desta empresa e ambiente já tem outro responsável."],
   CAPTURE_PAUSED: [409, "A captura está pausada."],
   SOURCE_COOLDOWN: [

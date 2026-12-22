@@ -1049,7 +1049,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   listCompanies: {
     summary: "Listar empresas",
     description:
-      "Lista as empresas que o projeto da chave alcança no ambiente pedido. Formato de paginação próprio desta rota: `data` é a lista e `nextCursor` fica ao lado de `data`, não dentro dele. `registryStatus` e `fiscalAccess` são marcadores fixos do contrato; o cadastro CNPJ vem de `getRegistry`.",
+      "Lista as empresas que o projeto da chave alcança no ambiente pedido. Formato de paginação próprio desta rota: `data` é a lista e `nextCursor` fica ao lado de `data`, não dentro dele. Empresa arquivada não entra na lista; `getCompany` ainda a devolve, com `archived: true`. A paginação percorre as empresas da chave, então uma página pode vir vazia com `nextCursor`: só `nextCursor: null` indica o fim. `registryStatus` e `fiscalAccess` são marcadores fixos do contrato; o cadastro CNPJ vem de `getRegistry`.",
     example: {
       request: { path: none, query: { limit: 20 }, body: none },
       response: {
@@ -1071,7 +1071,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   getCompany: {
     summary: "Consultar empresa",
     description:
-      "Devolve a empresa se ela estiver concedida ao projeto da chave; caso contrário, `NOT_FOUND`, sem revelar se ela existe.",
+      "Devolve a empresa se ela estiver concedida ao projeto da chave; caso contrário, `NOT_FOUND`, sem revelar se ela existe. `archived: true` só vem na empresa arquivada; sem o campo, ela está ativa. Com a empresa arquivada, as leituras seguem, e as operações novas respondem `COMPANY_ARCHIVED`, menos cancelar NFS-e ou NF-e e inutilizar número. Estado reservado: a plataforma ainda não arquiva empresas.",
     example: {
       request: { path: { companyId: v.companyId }, query: none, body: none },
       response: ok({
@@ -1410,7 +1410,7 @@ export const operationDocs: { [K in RouteName]: RouteDoc<K> } = {
   getIssuanceReadiness: {
     summary: "Consultar prontidão da emissão",
     description:
-      "Diz se a empresa pode emitir NFS-e no ambiente da chave antes do pedido. `ready` é `false` quando alguma verificação que não depende do pedido o recusaria; `blockers` traz cada uma na ordem em que o `createIssuance` recusa, com o código de erro que ele responderia e uma causa estável: produção não liberada, bloqueada ou com a emissão fiscal desligada na instalação, plano ausente, fora da vigência ou sem produção, inventário de capacidade pendente, empresa de demonstração, perfil NFS-e ausente, município sem adesão ao Emissor Nacional na leitura do ADN das últimas 24 horas (não optante do Simples), certificado A1 ausente, vencido ou inutilizável, termos de uso pendentes. `transport` e `fiscalValidity` dizem se a nota teria validade fiscal: no sandbox ela é simulada. `profile` lista as atividades do perfil (até 50), cujo `code` vai em `activityCode`, e diz se o pedido precisa de `issuerEmail`, quando leva `issRate` e se a exportação exige `invoiceDate`. Atividade, rota, IBS/CBS, datas, valores, a alíquota e o `cTribMun` contra os parâmetros municipais e o volume contra estoque, cotas e taxa dependem do pedido e só ele confere. Sem plano sob a política de capacidade, ou com a organização arquivada, a própria leitura é recusada, como toda chamada REST da organização. Exige `documents:issue`.",
+      "Diz se a empresa pode emitir NFS-e no ambiente da chave antes do pedido. `ready` é `false` quando alguma verificação que não depende do pedido o recusaria; `blockers` traz cada uma na ordem em que o `createIssuance` recusa, com o código de erro que ele responderia e uma causa estável: empresa arquivada, produção não liberada, bloqueada ou com a emissão fiscal desligada na instalação, plano ausente, fora da vigência ou sem produção, inventário de capacidade pendente, empresa de demonstração, perfil NFS-e ausente, município sem adesão ao Emissor Nacional na leitura do ADN das últimas 24 horas (não optante do Simples), certificado A1 ausente, vencido ou inutilizável, termos de uso pendentes. `transport` e `fiscalValidity` dizem se a nota teria validade fiscal: no sandbox ela é simulada. `profile` lista as atividades do perfil (até 50), cujo `code` vai em `activityCode`, e diz se o pedido precisa de `issuerEmail`, quando leva `issRate` e se a exportação exige `invoiceDate`. Atividade, rota, IBS/CBS, datas, valores, a alíquota e o `cTribMun` contra os parâmetros municipais e o volume contra estoque, cotas e taxa dependem do pedido e só ele confere. Sem plano sob a política de capacidade, ou com a organização arquivada, a própria leitura é recusada, como toda chamada REST da organização. Exige `documents:issue`.",
     example: {
       request: { path: none, query: company, body: none },
       response: ok({

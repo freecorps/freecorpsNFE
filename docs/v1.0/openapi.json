@@ -3086,7 +3086,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `STREAM_CONFLICT`, `CAPTURE_PAUSED`, `SOURCE_COOLDOWN`, `CERTIFICATE_UNAVAILABLE`, `OPERATION_CONFLICT`, `ORGANIZATION_ARCHIVED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `STREAM_CONFLICT`, `CAPTURE_PAUSED`, `SOURCE_COOLDOWN`, `CERTIFICATE_UNAVAILABLE`, `OPERATION_CONFLICT`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -3661,7 +3661,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `CERTIFICATE_UNAVAILABLE`, `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `CERTIFICATE_UNAVAILABLE`, `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -3967,7 +3967,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `STREAM_CONFLICT`, `CAPTURE_PAUSED`, `CERTIFICATE_UNAVAILABLE`, `OPERATION_CONFLICT`, `ORGANIZATION_ARCHIVED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `STREAM_CONFLICT`, `CAPTURE_PAUSED`, `CERTIFICATE_UNAVAILABLE`, `OPERATION_CONFLICT`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -4846,7 +4846,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -9537,7 +9537,7 @@
       "get": {
         "operationId": "listCompanies",
         "summary": "Listar empresas",
-        "description": "Lista as empresas que o projeto da chave alcança no ambiente pedido. Formato de paginação próprio desta rota: `data` é a lista e `nextCursor` fica ao lado de `data`, não dentro dele. `registryStatus` e `fiscalAccess` são marcadores fixos do contrato; o cadastro CNPJ vem de `getRegistry`.",
+        "description": "Lista as empresas que o projeto da chave alcança no ambiente pedido. Formato de paginação próprio desta rota: `data` é a lista e `nextCursor` fica ao lado de `data`, não dentro dele. Empresa arquivada não entra na lista; `getCompany` ainda a devolve, com `archived: true`. A paginação percorre as empresas da chave, então uma página pode vir vazia com `nextCursor`: só `nextCursor: null` indica o fim. `registryStatus` e `fiscalAccess` são marcadores fixos do contrato; o cadastro CNPJ vem de `getRegistry`.",
         "tags": ["Empresas"],
         "parameters": [
           {
@@ -9772,7 +9772,7 @@
       "get": {
         "operationId": "getCompany",
         "summary": "Consultar empresa",
-        "description": "Devolve a empresa se ela estiver concedida ao projeto da chave; caso contrário, `NOT_FOUND`, sem revelar se ela existe.",
+        "description": "Devolve a empresa se ela estiver concedida ao projeto da chave; caso contrário, `NOT_FOUND`, sem revelar se ela existe. `archived: true` só vem na empresa arquivada; sem o campo, ela está ativa. Com a empresa arquivada, as leituras seguem, e as operações novas respondem `COMPANY_ARCHIVED`, menos cancelar NFS-e ou NF-e e inutilizar número. Estado reservado: a plataforma ainda não arquiva empresas.",
         "tags": ["Empresas"],
         "parameters": [
           {
@@ -10253,7 +10253,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -11427,7 +11427,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `OPERATION_CONFLICT`, `ORGANIZATION_ARCHIVED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `OPERATION_CONFLICT`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -12572,7 +12572,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `OPERATION_CONFLICT`, `RECONCILIATION_REQUIRED`, `ATTEMPTS_EXHAUSTED`, `RECOVERY_BUDGET_EXHAUSTED`, `ACCESS_REVOKED`, `ORGANIZATION_ARCHIVED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `OPERATION_CONFLICT`, `RECONCILIATION_REQUIRED`, `ATTEMPTS_EXHAUSTED`, `RECOVERY_BUDGET_EXHAUSTED`, `ACCESS_REVOKED`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -15774,7 +15774,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -16369,7 +16369,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `CERTIFICATE_UNAVAILABLE`, `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `NFSE_PROFILE_REQUIRED`, `NFSE_ROUTE_UNSUPPORTED`, `NFSE_ROUTE_PROFILE_INCOMPLETE`, `DPS_NUMBER_EXHAUSTED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `CERTIFICATE_UNAVAILABLE`, `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`, `NFSE_PROFILE_REQUIRED`, `NFSE_ROUTE_UNSUPPORTED`, `NFSE_ROUTE_PROFILE_INCOMPLETE`, `DPS_NUMBER_EXHAUSTED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -17133,7 +17133,7 @@
       "get": {
         "operationId": "getIssuanceReadiness",
         "summary": "Consultar prontidão da emissão",
-        "description": "Diz se a empresa pode emitir NFS-e no ambiente da chave antes do pedido. `ready` é `false` quando alguma verificação que não depende do pedido o recusaria; `blockers` traz cada uma na ordem em que o `createIssuance` recusa, com o código de erro que ele responderia e uma causa estável: produção não liberada, bloqueada ou com a emissão fiscal desligada na instalação, plano ausente, fora da vigência ou sem produção, inventário de capacidade pendente, empresa de demonstração, perfil NFS-e ausente, município sem adesão ao Emissor Nacional na leitura do ADN das últimas 24 horas (não optante do Simples), certificado A1 ausente, vencido ou inutilizável, termos de uso pendentes. `transport` e `fiscalValidity` dizem se a nota teria validade fiscal: no sandbox ela é simulada. `profile` lista as atividades do perfil (até 50), cujo `code` vai em `activityCode`, e diz se o pedido precisa de `issuerEmail`, quando leva `issRate` e se a exportação exige `invoiceDate`. Atividade, rota, IBS/CBS, datas, valores, a alíquota e o `cTribMun` contra os parâmetros municipais e o volume contra estoque, cotas e taxa dependem do pedido e só ele confere. Sem plano sob a política de capacidade, ou com a organização arquivada, a própria leitura é recusada, como toda chamada REST da organização. Exige `documents:issue`.",
+        "description": "Diz se a empresa pode emitir NFS-e no ambiente da chave antes do pedido. `ready` é `false` quando alguma verificação que não depende do pedido o recusaria; `blockers` traz cada uma na ordem em que o `createIssuance` recusa, com o código de erro que ele responderia e uma causa estável: empresa arquivada, produção não liberada, bloqueada ou com a emissão fiscal desligada na instalação, plano ausente, fora da vigência ou sem produção, inventário de capacidade pendente, empresa de demonstração, perfil NFS-e ausente, município sem adesão ao Emissor Nacional na leitura do ADN das últimas 24 horas (não optante do Simples), certificado A1 ausente, vencido ou inutilizável, termos de uso pendentes. `transport` e `fiscalValidity` dizem se a nota teria validade fiscal: no sandbox ela é simulada. `profile` lista as atividades do perfil (até 50), cujo `code` vai em `activityCode`, e diz se o pedido precisa de `issuerEmail`, quando leva `issRate` e se a exportação exige `invoiceDate`. Atividade, rota, IBS/CBS, datas, valores, a alíquota e o `cTribMun` contra os parâmetros municipais e o volume contra estoque, cotas e taxa dependem do pedido e só ele confere. Sem plano sob a política de capacidade, ou com a organização arquivada, a própria leitura é recusada, como toda chamada REST da organização. Exige `documents:issue`.",
         "tags": ["Emissão NFS-e"],
         "parameters": [
           {
@@ -19257,7 +19257,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `CERTIFICATE_UNAVAILABLE`, `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `NFE_PROFILE_REQUIRED`, `NFE_PROFILE_INVALID`, `NFE_AUTHORIZER_UF_UNSUPPORTED`, `NFE_NUMBER_EXHAUSTED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `CERTIFICATE_UNAVAILABLE`, `IDEMPOTENCY_CONFLICT`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`, `NFE_PROFILE_REQUIRED`, `NFE_PROFILE_INVALID`, `NFE_AUTHORIZER_UF_UNSUPPORTED`, `NFE_NUMBER_EXHAUSTED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -20507,7 +20507,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ENDPOINT_LIMIT`, `ENDPOINT_CHANGED`, `ORGANIZATION_ARCHIVED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `IDEMPOTENCY_CONFLICT`, `ENDPOINT_LIMIT`, `ENDPOINT_CHANGED`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -21141,7 +21141,7 @@
             }
           },
           "409": {
-            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `ENDPOINT_LIMIT`, `ENDPOINT_CHANGED`, `ORGANIZATION_ARCHIVED`.",
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `ENDPOINT_LIMIT`, `ENDPOINT_CHANGED`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`.",
             "headers": {
               "X-Request-Id": {
                 "schema": {
@@ -23172,6 +23172,7 @@
                   "ENDPOINT_CHANGED",
                   "ROTATION_IN_PROGRESS",
                   "ORGANIZATION_ARCHIVED",
+                  "COMPANY_ARCHIVED",
                   "ISSUANCE_PRODUCTION_DISABLED",
                   "ISSUANCE_DEMONSTRATION_DENIED",
                   "NFSE_PROFILE_REQUIRED",
@@ -30242,6 +30243,11 @@
                 "fiscalAccess": {
                   "type": "string",
                   "const": "not-configured"
+                },
+                "archived": {
+                  "description": "Só vem, com true, na empresa arquivada; ausente quer dizer empresa ativa. Com a empresa arquivada, as leituras seguem e as operações novas respondem COMPANY_ARCHIVED, menos cancelar NFS-e ou NF-e e inutilizar número. A lista de empresas omite as arquivadas. Estado reservado: a plataforma ainda não arquiva empresas.",
+                  "type": "boolean",
+                  "const": true
                 }
               },
               "required": ["id", "name", "cnpj", "kind", "registryStatus", "fiscalAccess"],
@@ -30327,6 +30333,11 @@
               "fiscalAccess": {
                 "type": "string",
                 "const": "not-configured"
+              },
+              "archived": {
+                "description": "Só vem, com true, na empresa arquivada; ausente quer dizer empresa ativa. Com a empresa arquivada, as leituras seguem e as operações novas respondem COMPANY_ARCHIVED, menos cancelar NFS-e ou NF-e e inutilizar número. A lista de empresas omite as arquivadas. Estado reservado: a plataforma ainda não arquiva empresas.",
+                "type": "boolean",
+                "const": true
               }
             },
             "required": ["id", "name", "cnpj", "kind", "registryStatus", "fiscalAccess"],
@@ -42653,11 +42664,11 @@
                   "properties": {
                     "code": {
                       "type": "string",
-                      "description": "Código de erro que o POST /v1/issuances responderia por este motivo: ISSUANCE_PRODUCTION_DISABLED, SCOPE_DENIED (plano, vigência, inventário de capacidade ou termos de uso), ISSUANCE_DEMONSTRATION_DENIED, NFSE_PROFILE_REQUIRED, NFSE_ROUTE_UNSUPPORTED ou CERTIFICATE_UNAVAILABLE."
+                      "description": "Código de erro que o POST /v1/issuances responderia por este motivo: COMPANY_ARCHIVED, ISSUANCE_PRODUCTION_DISABLED, SCOPE_DENIED (plano, vigência, inventário de capacidade ou termos de uso), ISSUANCE_DEMONSTRATION_DENIED, NFSE_PROFILE_REQUIRED, NFSE_ROUTE_UNSUPPORTED ou CERTIFICATE_UNAVAILABLE."
                     },
                     "cause": {
                       "type": "string",
-                      "description": "Causa estável: PRODUCTION_NOT_RELEASED, PRODUCTION_BLOCKED, FISCAL_ISSUANCE_DISABLED, PLAN_REQUIRED, PLAN_INACTIVE, CAPACITY_INVENTORY_REQUIRED, PLAN_WITHOUT_PRODUCTION, DEMONSTRATION_COMPANY, PROFILE_MISSING, MUNICIPALITY_NOT_ADHERENT, CERTIFICATE_MISSING, CERTIFICATE_EXPIRED, CERTIFICATE_UNUSABLE ou TERMS_OF_USE_REQUIRED."
+                      "description": "Causa estável: COMPANY_ARCHIVED, PRODUCTION_NOT_RELEASED, PRODUCTION_BLOCKED, FISCAL_ISSUANCE_DISABLED, PLAN_REQUIRED, PLAN_INACTIVE, CAPACITY_INVENTORY_REQUIRED, PLAN_WITHOUT_PRODUCTION, DEMONSTRATION_COMPANY, PROFILE_MISSING, MUNICIPALITY_NOT_ADHERENT, CERTIFICATE_MISSING, CERTIFICATE_EXPIRED, CERTIFICATE_UNUSABLE ou TERMS_OF_USE_REQUIRED."
                     },
                     "message": {
                       "type": "string"

@@ -697,6 +697,12 @@ const company = object({
   kind: z.enum(["declared", "demonstration"]),
   registryStatus: z.literal("not-consulted"),
   fiscalAccess: z.literal("not-configured"),
+  archived: z
+    .literal(true)
+    .optional()
+    .describe(
+      "Só vem, com true, na empresa arquivada; ausente quer dizer empresa ativa. Com a empresa arquivada, as leituras seguem e as operações novas respondem COMPANY_ARCHIVED, menos cancelar NFS-e ou NF-e e inutilizar número. A lista de empresas omite as arquivadas. Estado reservado: a plataforma ainda não arquiva empresas.",
+    ),
 });
 
 export const errorResponse = object({
@@ -1020,10 +1026,10 @@ export const issuanceReadiness = object({
     .array(
       object({
         code: text.describe(
-          "Código de erro que o POST /v1/issuances responderia por este motivo: ISSUANCE_PRODUCTION_DISABLED, SCOPE_DENIED (plano, vigência, inventário de capacidade ou termos de uso), ISSUANCE_DEMONSTRATION_DENIED, NFSE_PROFILE_REQUIRED, NFSE_ROUTE_UNSUPPORTED ou CERTIFICATE_UNAVAILABLE.",
+          "Código de erro que o POST /v1/issuances responderia por este motivo: COMPANY_ARCHIVED, ISSUANCE_PRODUCTION_DISABLED, SCOPE_DENIED (plano, vigência, inventário de capacidade ou termos de uso), ISSUANCE_DEMONSTRATION_DENIED, NFSE_PROFILE_REQUIRED, NFSE_ROUTE_UNSUPPORTED ou CERTIFICATE_UNAVAILABLE.",
         ),
         cause: text.describe(
-          "Causa estável: PRODUCTION_NOT_RELEASED, PRODUCTION_BLOCKED, FISCAL_ISSUANCE_DISABLED, PLAN_REQUIRED, PLAN_INACTIVE, CAPACITY_INVENTORY_REQUIRED, PLAN_WITHOUT_PRODUCTION, DEMONSTRATION_COMPANY, PROFILE_MISSING, MUNICIPALITY_NOT_ADHERENT, CERTIFICATE_MISSING, CERTIFICATE_EXPIRED, CERTIFICATE_UNUSABLE ou TERMS_OF_USE_REQUIRED.",
+          "Causa estável: COMPANY_ARCHIVED, PRODUCTION_NOT_RELEASED, PRODUCTION_BLOCKED, FISCAL_ISSUANCE_DISABLED, PLAN_REQUIRED, PLAN_INACTIVE, CAPACITY_INVENTORY_REQUIRED, PLAN_WITHOUT_PRODUCTION, DEMONSTRATION_COMPANY, PROFILE_MISSING, MUNICIPALITY_NOT_ADHERENT, CERTIFICATE_MISSING, CERTIFICATE_EXPIRED, CERTIFICATE_UNUSABLE ou TERMS_OF_USE_REQUIRED.",
         ),
         message: text,
       }),

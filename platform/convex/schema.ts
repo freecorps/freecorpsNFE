@@ -333,6 +333,9 @@ export default defineSchema({
     declaredAt: v.number(),
     fieldSources: v.object({ name: fieldSource, address: fieldSource }),
     version: v.number(),
+    // Absent means active (#1040): an archived company keeps its history and takes no new work.
+    archivedAt: v.optional(v.number()),
+    archivedBy: v.optional(v.string()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

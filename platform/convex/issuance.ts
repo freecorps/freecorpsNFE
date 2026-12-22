@@ -9,6 +9,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
+import { companyArchived, refuseArchivedRequest } from "./lib/companyArchive";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { capacityAdmission, checkCapacity, reserveCapacity } from "./lib/capacityCore";
 import { activePlanRefusal, productionPlanMissing, requireProductionPlan } from "./lib/usageCore";
@@ -153,9 +154,13 @@ export async function requestIssuance(
 ): Promise<{ reused: boolean; issuance: IssuanceView }> {
   const scope = scopeOf(scopeArgs);
   const actor = await issuanceAccess(ctx, scope, "issue", keyHash, connectionId);
+  const previous = await existingOperation(ctx, scope, issueTask.name, idempotencyKey);
+  const company = await ctx.db.get("companies", scope.companyId);
+  // Before the gate: archiving withdraws the release, and the gate would hide the cause (#1040).
+  if (company) await refuseArchivedRequest(ctx, company, scope.environment, previous);
   await requireProductionGate(ctx, scope, "issue");
   const request = JSON.stringify(normalizeIssuanceInput(input));
-  if (await existingOperation(ctx, scope, issueTask.name, idempotencyKey)) {
+  if (previous) {
     const replay: { operationId: Id<"operations">; reused: boolean } = await ctx.runMutation(
       internal.operations.reserve,
       { ...scope, ...keyArg(keyHash, connectionId), key: idempotencyKey, request, task: issueTask },
@@ -163,7 +168,6 @@ export async function requestIssuance(
     const issuance = await issuanceOfOperation(ctx, replay.operationId);
     return { reused: true, issuance: await issuanceView(ctx, issuance) };
   }
-  const company = await ctx.db.get("companies", scope.companyId);
   // New fiscal work needs available stock. Previously admitted requests still reconcile above.
   await checkCapacity(ctx, scope.organizationId, "filesBytes", 1);
   await checkCapacity(ctx, scope.organizationId, "databaseBytes", 1);
@@ -391,9 +395,10 @@ export async function requestCancellation(
  * a request for the company and environment would get past the checks that do not depend on the
  * request, and, when not, every blocker in the order the request meets them, so the first one is
  * the error the request would answer. Each blocker comes from the same predicate the request calls,
- * in its order: the production gate, the capacity admission of the organization (plan, term and
- * inventory, before any volume is counted), the production plan, the company and its profile, the
- * A1 of a real transport, then what `operations.reserve` checks (plan term, terms of use). Route,
+ * in its order: the archived company, the production gate, the capacity admission of the
+ * organization (plan, term and inventory, before any volume is counted), the production plan, the
+ * company and its profile, the A1 of a real transport, then what `operations.reserve` checks
+ * (plan term, terms of use). Route,
  * IBS/CBS, Campinas fields, dates and amounts depend on the request; whether the volume fits the
  * stock, the quotas and the rate depends on it and on the moment: only the request checks them.
  * It also lists the profile's activities with what a request needs from them. Access is the
@@ -421,6 +426,7 @@ export async function issuanceReadiness(
   const certificate = transport === "simulated" ? null : await issuanceCertificate(ctx, scope, now);
   const target = profile && profileTarget(profile, now);
   const causes = new Set<IssuanceBlockerCause>([
+    ...(companyArchived(company) ? (["COMPANY_ARCHIVED"] as const) : []),
     ...(gate ? [gate] : []),
     ...(capacity ? [capacity] : []),
     ...((await productionPlanMissing(ctx, scope.organizationId, scope.environment))

@@ -5,6 +5,7 @@ import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { PARSER_VERSION } from "../../packages/fiscal-nfe/src/index";
 import type { Id } from "./_generated/dataModel";
 import { actor, documentsFixture } from "../../tests/helpers/documents";
+import { archiveCompany } from "../../tests/helpers/platform";
 
 /** Reprocessing technical refusals of an older parser into the NF-e history (#499). */
 beforeEach(() => {
@@ -304,6 +305,57 @@ it("resumes the sweep from the persisted cursor after a lost lease, page by page
   );
   expect(JSON.parse(done.response!)).toEqual({ requested: 4 });
   expect(done.refusalSweep?.requested).toBe(4);
+});
+
+it("finishes an accepted sweep and its children after the company is archived (#1040)", async () => {
+  const f = await documentsFixture();
+  await f.importXml(xmlFixture("invoice-authorized"));
+  await olderRefusal(f, "event-112150");
+  await olderRefusal(f, "event-summary-112150", { capture: true });
+  await olderRefusal(f, "event-112150", { keep: true });
+  const owner = await actor(f.t, f.scope.organizationId, "owner");
+  const operation = async (id: Id<"operations">) =>
+    (await f.t.run((ctx) => ctx.db.get("operations", id)))!;
+  const control = async (operationId: Id<"operations">, action: "pause" | "retry") =>
+    owner.client.mutation(api.operations.control, {
+      operationId,
+      action,
+      expectedGeneration: (await operation(operationId)).generation,
+    });
+  const { operationId: run } = await owner.client.mutation(
+    api.refusalReprocess.request,
+    f.queryScope,
+  );
+  const op = (await f.t.mutation(internal.operations.claim, { operationId: run, generation: 1 }))!;
+  const claim = { operationId: run, generation: op.generation, fence: op.fence };
+  await f.t.mutation(internal.operations.beginEffect, claim);
+  // Two of the three originals already have a child; the last one is still to be read.
+  for (const pageSize of [1, 1])
+    expect(
+      await f.t.mutation(internal.refusalReprocess.sweep, { ...claim, pageSize }),
+    ).toMatchObject({ kind: "page", done: false });
+  await f.t.mutation(internal.operations.recordOutcome, {
+    ...claim,
+    outcome: { kind: "wait", code: "SWEEP_CONTINUES", notBefore: Date.now() + 1_000 },
+  });
+  const children = await refusalChildren(f, run);
+  const tasks = await Promise.all(
+    children.map(async (child) => (await operation(child.operationId)).task.name),
+  );
+  expect(new Set(tasks)).toEqual(new Set(["documents.reprocess", "documents.capture"]));
+  const accepted = [run, ...children.map((child) => child.operationId)];
+  for (const id of accepted) await control(id, "pause");
+  expect(await operation(run)).toMatchObject({ stage: "ready", uncertain: false });
+  await archiveCompany(f.t, f.scope.companyId);
+  for (const id of accepted) await control(id, "retry");
+  expect((await drive(f, run)).state).toBe("succeeded");
+  expect((await driveChildren(f, run)).map((task) => task.state)).toEqual(
+    Array.from({ length: 3 }, () => "succeeded"),
+  );
+  // A new run is a new request.
+  await expect(owner.client.mutation(api.refusalReprocess.request, f.queryScope)).rejects.toThrow(
+    "COMPANY_ARCHIVED",
+  );
 });
 
 it("lets only owner, admin and operator of the company ask for the reprocessing (#499)", async () => {

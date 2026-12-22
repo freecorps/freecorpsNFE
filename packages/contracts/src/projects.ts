@@ -61,4 +61,6 @@ export interface RestCompany {
   kind: "declared" | "demonstration";
   registryStatus: "not-consulted";
   fiscalAccess: "not-configured";
+  /** Only on an archived company; absent means active (#1040). */
+  archived?: true;
 }

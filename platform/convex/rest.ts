@@ -8,6 +8,7 @@ import { internal } from "./_generated/api";
 import { requirePlatformEnvironment } from "./environment";
 import { environmentServed, keyEnvironmentServed } from "./lib/environmentAccess";
 import { projectGrant } from "./lib/projectAccess";
+import { companyArchived } from "./lib/companyArchive";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { armRetention } from "./lib/operationalRetention";
@@ -20,6 +21,7 @@ const companyValue = v.object({
   kind: v.union(v.literal("declared"), v.literal("demonstration")),
   registryStatus: v.literal("not-consulted"),
   fiscalAccess: v.literal("not-configured"),
+  archived: v.optional(v.literal(true)),
 });
 async function visibleCompany(ctx: MutationCtx, key: Doc<"apiKeys">, id: string) {
   const index = key.companyIds.indexOf(id as Doc<"companies">["_id"]);
@@ -48,6 +50,8 @@ async function visibleCompany(ctx: MutationCtx, key: Doc<"apiKeys">, id: string)
     kind: company.kind,
     registryStatus: "not-consulted" as const,
     fiscalAccess: "not-configured" as const,
+    // Absent on an active company, so its answer keeps the shape older SDKs read (#1040).
+    ...(companyArchived(company) ? { archived: true as const } : {}),
   };
 }
 export const companies = internalMutation({
@@ -111,8 +115,10 @@ export const companies = internalMutation({
       args.companyId === null
         ? key.companyIds.slice(offset, offset + args.limit)
         : [args.companyId];
+    // The list leaves the archived ones out; the read by id says `archived` (#1040). The cursor
+    // counts the key's companies, not the visible ones, so a page may come empty before the last.
     const visible = (await Promise.all(selected.map((id) => visibleCompany(ctx, key, id)))).flatMap(
-      (c) => (c ? [c] : []),
+      (c) => (c && (args.companyId !== null || !c.archived) ? [c] : []),
     );
     if (args.companyId !== null && !visible.length) return deny("NOT_FOUND");
     const nextOffset = offset + args.limit;

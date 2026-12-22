@@ -102,6 +102,9 @@ Decisões que o código não mostra:
   sai logo depois de identificar o chamador, antes de olhar a empresa, e o
   `environmentServed` não atende os escopos NF-e fora do sandbox. Nada aqui lê
   `FNFE_ISSUANCE_FISCAL` nem as liberações da NFS-e e da captura.
+- **Empresa arquivada recusa antes do perfil.** `COMPANY_ARCHIVED` só vale para
+  pedido novo: a repetição é respondida, e cancelar e inutilizar continuam
+  ([OPERATIONS.md](OPERATIONS.md#empresa-arquivada)).
 - **Idempotência pelo hash.** A operação guarda só o SHA-256 do pedido
   canônico, porque o pedido inteiro (até 256 KiB, 990 itens) passaria do
   limite de 32 KiB da operação; o pedido inteiro fica no snapshot da emissão.

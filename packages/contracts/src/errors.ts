@@ -43,6 +43,8 @@ export const publicErrorStatus = {
   // The organization is in cold custody (ADR 0009, §3): its fiscal data and admissions wait for
   // the reactivation. A conflict with the organization's state, never a missing permission.
   ORGANIZATION_ARCHIVED: 409,
+  // The company is archived (#1040): it keeps its reads and refuses new operations.
+  COMPANY_ARCHIVED: 409,
   // NFS-e issuance (docs/plataforma/ISSUANCE.md). Request fields: 400; company/profile state: 409.
   ISSUANCE_PRODUCTION_DISABLED: 403,
   ISSUANCE_DEMONSTRATION_DENIED: 400,

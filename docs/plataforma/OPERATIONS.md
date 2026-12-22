@@ -50,6 +50,44 @@ revogação após `beginEffect` pausa o trabalho. As provas de ambas as entradas
 estão em `platform/convex/imports.test.ts`, em
 `platform/convex/importsUpload.test.ts` e no recorte importação XML.
 
+### Empresa arquivada
+
+O backend já trata uma empresa com `companies.archivedAt`, mas nenhum comando
+nem tela grava esse campo ainda (#1040). A regra fica em
+`lib/companyArchive.ts` e separa duas perguntas:
+
+- **Admitir trabalho novo.** `reserve` recusa com `COMPANY_ARCHIVED` (409),
+  depois do acesso e da resposta idempotente. Passam a importação cujo lote já
+  foi aceito, o cancelamento de NFS-e e NF-e e a inutilização, que têm prazo
+  fiscal, e a conferência de uma ciência incerta.
+- **Concluir trabalho aceito.** A retomada de operação pausada passa quando ela
+  está em `response` ou `checkpoint`, quando está incerta e quando a carga é
+  `import`, que só lê originais guardados: o reprocessamento de recusas espera
+  em `ready` entre páginas, com cursor e filhos já gravados. Consulta à fonte ou
+  emissão pausada em `ready` sem incerteza sairia pela primeira vez, e a
+  retomada é recusada. Uma tarefa nova que consulte a fonte ou o fisco não pode
+  usar a carga `import`; ler o original já guardado, inclusive no R2, pode.
+
+A operação incerta consulta antes de tudo e, se a consulta provar a ausência,
+pode reenviar os mesmos bytes: é o fim do pedido já aceito, não um pedido novo.
+Isso vale no sandbox e na homologação. Em `production`, reenviar uma emissão
+NFS-e exige a liberação valendo; retirada, a operação só consulta (prova:
+`platform/convex/lib/issuanceProductionReconciliation.test.ts` › "timeout e gate
+desligado: a consulta não acha e nada é reenviado até religar").
+
+A chave de idempotência é do projeto. Na emissão, só conta como repetição a
+operação da mesma empresa e ambiente; a chave usada por outra empresa recebe
+`COMPANY_ARCHIVED`, como uma chave nova.
+
+A resposta idempotente de `reserve` não dispensa o que cada domínio confere
+antes dela: repetir um pedido de NFS-e em `production` com a liberação retirada
+continua respondendo `ISSUANCE_PRODUCTION_DISABLED`, arquivada ou não.
+
+Os helpers de acesso e a execução não consultam o arquivamento: leitura e
+trabalho aceito continuam (prova: `platform/convex/issuanceDocument.test.ts` ›
+"empresa arquivada: a nota autorizada antes é publicada e ainda se cancela
+(#1040)").
+
 Pessoas usam Better Auth e `humanAccess`/`memberAccess`, sem concessão de
 projeto. Consultam operações de qualquer projeto da empresa, mas só pausam e
 retomam as do projeto do console; a operação de uma integração responde
