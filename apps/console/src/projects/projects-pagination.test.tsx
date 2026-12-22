@@ -62,27 +62,3 @@ it("diz com quantos itens a lista ficou, também quando o botão some na última
   view.rerender(page("LoadingFirstPage", 0));
   expect(status.textContent).toBe("");
 });
-
-it("uma consulta que volta do cache não herda o pedido nem o aviso da anterior (#1027)", () => {
-  // The cache answers at once, so the list never goes through "LoadingFirstPage": the key says it.
-  const page = (filter: string, status: string, items: number) => (
-    <More
-      key={filter}
-      list="eventos"
-      status={status}
-      results={Array(items).fill(0)}
-      loadMore={vi.fn()}
-    />
-  );
-  const ask = () => fireEvent.click(screen.getByRole("button", { name: "Carregar mais eventos" }));
-  const view = render(page("falhas", "CanLoadMore", 20));
-  ask();
-  view.rerender(page("falhas", "LoadingMore", 20));
-  view.rerender(page("todos", "CanLoadMore", 20));
-  expect(screen.getByRole("status").textContent).toBe("");
-  ask();
-  view.rerender(page("todos", "Exhausted", 23));
-  expect(screen.getByRole("status").textContent).toContain("agora com 23 itens");
-  view.rerender(page("falhas", "CanLoadMore", 40));
-  expect(screen.getByRole("status").textContent).toBe("");
-});

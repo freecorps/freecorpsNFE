@@ -418,7 +418,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
                           <InvestigateLink
                             org={org}
                             reference={a.target}
-                            about={`${labels[a.kind]} · ${monitorName(m)}`}
+                            about={`${labels[a.kind]} ${monitorRow(m)}`}
                           />
                           <Link
                             className="ui-link"
