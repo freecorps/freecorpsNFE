@@ -571,6 +571,56 @@ describe("Aceitar a perda e continuar: quem pode e quando", () => {
     expect(await losses()).toHaveLength(1);
   });
 
+  it("captura retirada: a repetição responde sem outro efeito e a perda nova é recusada (#1040)", async () => {
+    const { f, id, args } = await stuckGap();
+    const owner = await person(f.t, f.scope.organizationId, "owner");
+    const release = { organizationId: args.organizationId, companyId: args.companyId };
+    const accepted = await owner.mutation(api.captures.acceptGap, args);
+    await owner.mutation(api.captureRelease.disable, release);
+    const paused = await f.stream(id);
+    expect(paused).toMatchObject({ state: "paused", code: "CAPTURE_RELEASE_WITHDRAWN" });
+    const effects = () =>
+      f.t.run(async (ctx) => ({
+        operations: (await ctx.db.query("operations").collect()).length,
+        audit: (await ctx.db.query("captureAudit").collect()).length,
+      }));
+    const before = await effects();
+    // The stream as it is now: paused by the withdrawal, at the checkpoint the acceptance gave.
+    expect(await owner.mutation(api.captures.acceptGap, args)).toMatchObject({
+      id: accepted.id,
+      checkpoint: accepted.checkpoint,
+      state: "paused",
+      version: paused.version,
+    });
+    for (const change of [
+      { expectedVersion: paused.version },
+      { expectedVersion: args.expectedVersion - 1 },
+      { to: nsu(39) },
+    ])
+      await expect(owner.mutation(api.captures.acceptGap, { ...args, ...change })).rejects.toThrow(
+        "NOT_FOUND",
+      );
+    const admin = await person(f.t, f.scope.organizationId, "admin");
+    await expect(admin.mutation(api.captures.acceptGap, args)).rejects.toThrow("ACCESS_DENIED");
+    expect(await f.stream(id)).toEqual(paused);
+    expect(await effects()).toEqual(before);
+  });
+
+  it("captura retirada antes de aceitar: a perda é recusada, sem auditoria (#1040)", async () => {
+    const { f, id, args } = await stuckGap();
+    const owner = await person(f.t, f.scope.organizationId, "owner");
+    await owner.mutation(api.captureRelease.disable, {
+      organizationId: args.organizationId,
+      companyId: args.companyId,
+    });
+    const paused = await f.stream(id);
+    for (const expectedVersion of [args.expectedVersion, paused.version])
+      await expect(
+        owner.mutation(api.captures.acceptGap, { ...args, expectedVersion }),
+      ).rejects.toThrow("NOT_FOUND");
+    expect(await f.stream(id)).toEqual(paused);
+  });
+
   it("admin é recusado, mesmo com a empresa concedida", async () => {
     const { f, id, stuck, args } = await stuckGap();
     const member = await person(f.t, f.scope.organizationId, "admin", {

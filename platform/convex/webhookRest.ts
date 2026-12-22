@@ -3,7 +3,7 @@ import { handleCursorError } from "./lib/boundCursor";
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
-import { authenticateKey } from "./lib/operationAccess";
+import { SWITCH_OFF, authenticateKey } from "./lib/operationAccess";
 import { endpointAccess, keptEndpointAccess, keptWebhookAccess } from "./lib/webhookAccess";
 import { assertOrganizationHot } from "./lib/coldArchiveCore";
 import { deny } from "./lib/organizationAccess";
@@ -146,7 +146,14 @@ export const dispatch = internalMutation({
           ),
         );
       }
-      const { endpoint } = await keptEndpointAccess(ctx, id, args.keyHash);
+      // `editEndpoint` checks a PATCH again, by what it changes: only switching off gets through
+      // with the capture release withdrawn.
+      const { endpoint } = await keptEndpointAccess(
+        ctx,
+        id,
+        args.keyHash,
+        args.method === "PATCH" ? SWITCH_OFF : undefined,
+      );
       if (args.method === "GET" && !endpointMatch[2] && !args.search)
         return JSON.stringify(summarizeEndpoint(endpoint));
       if (args.method === "PATCH" && !endpointMatch[2]) {

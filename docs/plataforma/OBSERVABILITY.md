@@ -158,7 +158,9 @@ responsável, projeto ou concessão desativa o monitor, e o painel diz por quê
 porque arquivar também retira a captura), `CAPTURE_RELEASE_WITHDRAWN` quando um
 monitor de `production` parou porque a captura fiscal da empresa foi retirada e
 `ACCESS_REVOKED` nas demais perdas de acesso. O monitor não volta sozinho; salvar a configuração de novo limpa o
-aviso, e em `production` isso exige a captura liberada outra vez. Crons da
+aviso, e em `production` isso exige a captura liberada outra vez. Com ela
+retirada, só dá para pausar um monitor sem mudar responsável, aviso nem limiar, e
+remover o pausado (#1040). Crons da
 plataforma continuam vazios; agendamentos explícitos de um monitor ativo são
 trabalho persistido e retomam quando o backend local reinicia.
 

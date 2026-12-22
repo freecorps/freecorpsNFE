@@ -26,7 +26,7 @@ import { addRestRead } from "./lib/restReadTotals";
 import { projectGrant } from "./lib/projectAccess";
 import { baseEnvironment, environmentServed } from "./lib/environmentAccess";
 import { captureReleaseState } from "./lib/fiscalCaptureRelease";
-import { humanAccess, keyInForce } from "./lib/operationAccess";
+import { SWITCH_OFF, humanAccess, keyInForce } from "./lib/operationAccess";
 import { operationSummary } from "./lib/operationValues";
 import { summary } from "./lib/operationCore";
 import { armRetention } from "./lib/operationalRetention";
@@ -381,12 +381,30 @@ export const configure = mutation({
   handler: async (ctx, a) => {
     const { user } = await manager(ctx, a.organizationId);
     await limitOrganizationAction(ctx, "monitor-configure", a.organizationId);
-    const [owner, project, company, grant] = await Promise.all([
+    const [owner, project, company, grant, existing] = await Promise.all([
       ctx.db.get("memberships", a.ownerMembershipId),
       ctx.db.get("projects", a.projectId),
       ctx.db.get("companies", a.companyId),
       projectGrant(ctx, a.projectId, a.companyId),
+      ctx.db
+        .query("operationalMonitors")
+        .withIndex("by_projectId_and_companyId_and_environment", (q) =>
+          q
+            .eq("projectId", a.projectId)
+            .eq("companyId", a.companyId)
+            .eq("environment", a.environment),
+        )
+        .unique(),
     ]);
+    // Pausing the monitor as it is still works after the capture release is withdrawn (#1040).
+    const pauses =
+      existing !== null &&
+      !a.enabled &&
+      a.ownerMembershipId === existing.ownerMembershipId &&
+      a.notify === existing.notify &&
+      (Object.keys(a.thresholds) as Array<keyof typeof a.thresholds>).every(
+        (kind) => a.thresholds[kind] === existing.thresholds[kind],
+      );
     if (
       !owner ||
       owner.organizationId !== a.organizationId ||
@@ -396,7 +414,7 @@ export const configure = mutation({
       company?.organizationId !== a.organizationId ||
       !grant?.active ||
       !grant.environments.includes(a.environment) ||
-      !(await environmentServed(ctx, company, a.environment, "observability"))
+      !(await environmentServed(ctx, company, a.environment, pauses ? SWITCH_OFF : "observability"))
     )
       deny("NOT_FOUND");
     if (a.enabled) refuseArchived(company);
@@ -412,15 +430,6 @@ export const configure = mutation({
       ].some((n) => n > 365 * DAY)
     )
       deny("INVALID_REQUEST");
-    const existing = await ctx.db
-      .query("operationalMonitors")
-      .withIndex("by_projectId_and_companyId_and_environment", (q) =>
-        q
-          .eq("projectId", a.projectId)
-          .eq("companyId", a.companyId)
-          .eq("environment", a.environment),
-      )
-      .unique();
     if ((existing?.generation ?? 0) !== a.expectedGeneration) deny("OPERATION_CONFLICT");
     if (
       !existing &&

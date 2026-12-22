@@ -3,7 +3,7 @@ import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { authenticateKey, keyAccess, projectAccess } from "./operationAccess";
 import { inCustody } from "./coldArchiveCore";
-import { environmentServed } from "./environmentAccess";
+import { environmentServed, type EnvironmentPurpose } from "./environmentAccess";
 import {
   isConsoleProject,
   projectGrant,
@@ -17,14 +17,21 @@ export type WebhookScope = Pick<
   Doc<"webhookEndpoints">,
   "organizationId" | "projectId" | "companyId" | "environment"
 >;
-export async function webhookAccess(ctx: QueryCtx, scope: WebhookScope, keyHash?: string) {
+/** `purpose` is what the environment is checked for; the callers that only switch off pass `SWITCH_OFF`. */
+export async function webhookAccess(
+  ctx: QueryCtx,
+  scope: WebhookScope,
+  keyHash?: string,
+  purpose: EnvironmentPurpose = "webhooks:manage",
+) {
+  const op = { ...scope, task: { scope: "webhooks:manage" as const } };
   if (keyHash) {
-    const key = await keyAccess(ctx, keyHash, { ...scope, task: { scope: "webhooks:manage" } });
+    const key = await keyAccess(ctx, keyHash, op, purpose);
     return `key:${key._id}`;
   }
   const { membership, user } = await requireProject(ctx, scope.organizationId, scope.projectId);
   await requireGrantableCompany(ctx, membership, scope.companyId);
-  await projectAccess(ctx, { ...scope, task: { scope: "webhooks:manage" } });
+  await projectAccess(ctx, op, purpose);
   return user._id;
 }
 /**
@@ -32,17 +39,17 @@ export async function webhookAccess(ctx: QueryCtx, scope: WebhookScope, keyHash?
  * repeated deletion answers the same result. Every other caller sees a deleted destination as
  * `NOT_FOUND`, after the access checks, so only who could manage it learns it is gone.
  */
-type DeletedEndpoint = { deleted?: "kept" };
+type EndpointOptions = { deleted?: "kept"; purpose?: EnvironmentPurpose };
 export async function endpointAccess(
   ctx: QueryCtx,
   id: Id<"webhookEndpoints">,
   keyHash?: string,
-  options: DeletedEndpoint = {},
+  options: EndpointOptions = {},
 ) {
   const endpoint = await ctx.db.get("webhookEndpoints", id);
   if (!endpoint) return deny("NOT_FOUND");
   if (!keyHash) await requireInsider(ctx, endpoint.organizationId);
-  const actor = await webhookAccess(ctx, endpoint, keyHash);
+  const actor = await webhookAccess(ctx, endpoint, keyHash, options.purpose);
   if (endpoint.deletedAt !== undefined && options.deleted !== "kept") return deny("NOT_FOUND");
   return { endpoint, actor };
 }
@@ -54,7 +61,12 @@ export async function endpointAccess(
  * fiscal data. `companyScopeAccess` keeps that refusal for everything else, idempotent
  * repetitions included.
  */
-async function custodyAccess(ctx: QueryCtx, scope: WebhookScope, keyHash?: string) {
+async function custodyAccess(
+  ctx: QueryCtx,
+  scope: WebhookScope,
+  keyHash?: string,
+  purpose: EnvironmentPurpose = "webhooks:manage",
+) {
   let actor: string;
   let grantEpoch: number | null = null;
   if (keyHash) {
@@ -80,7 +92,7 @@ async function custodyAccess(ctx: QueryCtx, scope: WebhookScope, keyHash?: strin
   if (
     !company ||
     company.organizationId !== scope.organizationId ||
-    !(await environmentServed(ctx, company, scope.environment, "webhooks:manage")) ||
+    !(await environmentServed(ctx, company, scope.environment, purpose)) ||
     !project ||
     project.organizationId !== scope.organizationId ||
     project.state !== "active" ||
@@ -107,14 +119,15 @@ export async function keptEndpointAccess(
   ctx: QueryCtx,
   id: Id<"webhookEndpoints">,
   keyHash?: string,
+  purpose?: EnvironmentPurpose,
 ) {
   const endpoint = await ctx.db.get("webhookEndpoints", id);
   if (!endpoint) return deny("NOT_FOUND");
   // Before the custody state, which an outsider must not learn either.
   if (!keyHash) await requireInsider(ctx, endpoint.organizationId);
   if (!(await inCustody(ctx, endpoint.organizationId)))
-    return { ...(await endpointAccess(ctx, id, keyHash)), custody: false };
-  const actor = await custodyAccess(ctx, endpoint, keyHash);
+    return { ...(await endpointAccess(ctx, id, keyHash, { purpose })), custody: false };
+  const actor = await custodyAccess(ctx, endpoint, keyHash, purpose);
   if (endpoint.deletedAt !== undefined) return deny("NOT_FOUND");
   return { endpoint, actor, custody: true };
 }
@@ -123,12 +136,13 @@ export async function subscribedAccess(
   endpoint: WebhookScope,
   events: readonly string[],
   keyHash?: string,
+  purpose?: EnvironmentPurpose,
 ) {
   const required = new Set(events.map((e) => webhookEventScope(e as WebhookEventType)));
   for (const scope of required) {
     const op = { ...endpoint, task: { scope } };
-    if (keyHash) await keyAccess(ctx, keyHash, op);
-    else await projectAccess(ctx, op);
+    if (keyHash) await keyAccess(ctx, keyHash, op, purpose);
+    else await projectAccess(ctx, op, purpose);
   }
 }
 /**
@@ -183,7 +197,7 @@ export function validateEndpoint(input: { name: string; url: string; events: Web
  * The normalized destination: https:// with a public DNS name, port 443, no IP literal,
  * credentials, query or fragment. Null when any of these fails.
  */
-function endpointUrl(value: string) {
+export function endpointUrl(value: string) {
   if (value.length > 2048) return null;
   try {
     if (new URL(value).hash) return null;
