@@ -216,6 +216,23 @@ describe("conexão parada pela concessão revogada e concedida de novo (#1008)",
     expect(screen.getByLabelText(/Entendo que reativar/)).toBeTruthy();
   });
 
+  it("salvar só o segredo não promete emissão de uma conexão parada", async () => {
+    state.mutate.mockResolvedValue({});
+    render(
+      <SetupGuide
+        connection={{ ...connection, environment: "production", state: "needs_confirmation" }}
+        manager
+        companyName="Loja Exemplo"
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Salvar e ativar" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Signing secret"), { target: { value: "exemplo" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Salvar segredo" }));
+    });
+    expect(screen.getByText(/Segredo salvo\. A conexão continua parada/)).toBeTruthy();
+  });
+
   it("sem acesso à empresa, a situação diz por que não emite", () => {
     page([], org, { ...connection, state: "access_revoked" });
     expect(screen.queryByText("Ativa")).toBeNull();

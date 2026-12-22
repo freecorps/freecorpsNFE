@@ -734,12 +734,14 @@ export function EndpointDetail({
             </Callout>
           ) : endpoint.state === "access_revoked" ? (
             <Callout tone="warning">
-              Este destino não recebe eventos: o projeto não tem agora o acesso a esta empresa e
-              ambiente que ele usa. Confira o acesso em{" "}
+              {/* Out of cold custody the listing itself is refused without this access, so this
+                  shows mostly for an archived or closing organization: the text names both. */}
+              Este destino não recebe eventos: o acesso do projeto a esta empresa foi retirado, ou a
+              organização está arquivada ou encerrada. Confira o acesso em{" "}
               <SectionLink org={org} projectId={scope.projectId} section="projects">
                 Empresas e acesso
               </SectionLink>
-              ; se for concedido de novo, confirme o destino aqui.
+              .
             </Callout>
           ) : null}
           <DescriptionList

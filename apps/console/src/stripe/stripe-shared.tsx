@@ -105,7 +105,7 @@ export function connectionStatus(
       tone: "warning",
       label: "Sem acesso à empresa",
       detail:
-        "O projeto não tem agora o acesso a esta empresa e ambiente que a conexão usa, e nenhuma nota sai. Se o acesso for concedido de novo, um proprietário ou administrador salva a configuração para retomá-la.",
+        "Nenhuma nota sai: a concessão desta empresa ao projeto foi retirada, ou a organização está arquivada ou encerrada. Confira o acesso em Empresas e acesso.",
     };
   if (c.state === "needs_confirmation")
     return {
