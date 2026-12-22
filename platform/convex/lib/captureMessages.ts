@@ -164,6 +164,11 @@ function messages(
       reason: "Uma pessoa da organização pausou a captura.",
       todo: "Retome a captura para voltar a receber documentos.",
     },
+    COMPANY_ARCHIVED: {
+      action: "resume",
+      reason: "A empresa foi arquivada; os documentos recebidos continuam disponíveis.",
+      todo: "Com a empresa ativa de novo, retome a captura para voltar a receber documentos.",
+    },
     CAPTURE_RELEASE_WITHDRAWN: {
       action: "release",
       reason: "A captura fiscal foi desativada; os documentos recebidos continuam disponíveis.",

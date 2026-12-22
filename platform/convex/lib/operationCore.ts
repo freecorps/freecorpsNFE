@@ -342,8 +342,8 @@ export async function recordSourceFailure(ctx: MutationCtx, op: Doc<"operations"
   });
   await armRetention(ctx, op.organizationId, Date.now() + 7 * 86_400_000);
 }
-/** Pauses decided by a person or by the release: the stream says paused, never attention. */
-const DECIDED_PAUSES = ["PAUSED_BY_USER", "CAPTURE_RELEASE_WITHDRAWN"];
+/** Pauses decided by a person, the release or the archiving of the company: the stream says paused, never attention. */
+const DECIDED_PAUSES = ["PAUSED_BY_USER", "CAPTURE_RELEASE_WITHDRAWN", "COMPANY_ARCHIVED"];
 export async function pauseOperation(
   ctx: MutationCtx,
   op: Doc<"operations">,

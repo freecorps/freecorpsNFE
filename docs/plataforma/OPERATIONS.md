@@ -74,7 +74,15 @@ nem tela grava esse campo ainda (#1040). A regra fica em
   porque publica o que já foi aceito. Quem a usa para consultar a fonte confere
   antes: a perda aceita na captura de uma integração (`acceptGap`) é recusada, e
   a busca do XML depois da ciência (`openXmlSearch`) não abre, com a ciência
-  registrada. A próxima consulta da captura ativa ainda não confere (#1040).
+  registrada. A próxima consulta da captura não confere nada, porque arquivar
+  pausa os streams.
+- **Desligar o que rodaria sozinho.** `stopCompany` (`lib/companyStop.ts`), que o
+  comando de arquivar vai chamar na mesma transação, retira as três liberações
+  fiscais e pausa todos os streams da empresa. O critério é a liberação gravada,
+  não a que vale na hora: num corte geral ela já lê como retirada, e deixá-la
+  gravada religaria a arquivada na volta da chave (prova:
+  `platform/convex/lib/companyStop.test.ts` › "com as chaves gerais desligadas,
+  a retirada grava, e a volta das chaves não religa").
 - **Concluir trabalho aceito.** A retomada de operação pausada passa quando ela
   está em `response` ou `checkpoint`, quando está incerta e quando a carga é
   `import`, que só lê originais guardados: o reprocessamento de recusas espera
@@ -404,7 +412,7 @@ sem defeito na operação. Na primeira varredura depois do deploy da #667, as
 operações que esperavam desde antes viram uma rajada de `operation_stalled`,
 contida pelo teto de e-mail.
 
-Pausas decididas por alguém (`PAUSED_BY_USER`, liberação retirada), acesso
+Pausas decididas por alguém (`PAUSED_BY_USER`, liberação retirada, empresa arquivada), acesso
 perdido (`ACCESS_REVOKED`) e gates do domínio (uso, certificado, política de
 prova) não avisam a Freecorps: são do cliente, que os vê no console. A
 captura de produção do site já avisa pela atenção do stream e não repete o
