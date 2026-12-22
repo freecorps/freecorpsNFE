@@ -192,10 +192,12 @@ export const nfeEventHold = v.object({
   rejections: v.array(rejectionItem),
   at: v.number(),
 });
-/** The person's decision that ended a hold, with the evidence they declared (#919). */
+/**
+ * The person's decision that ended a hold, with the evidence they declared (#919). Only the
+ * actor's reference: the name is resolved from the membership when read, never copied here.
+ */
 export const nfeEventRelease = v.object({
   actor: v.string(),
-  name: v.string(),
   evidence: v.string(),
   heldCode: v.string(),
   at: v.number(),
@@ -205,9 +207,20 @@ export const NFE_HOLD_RELEASED = "NFE_HOLD_RELEASED";
 /** What the console shows of a hold and of its release; the REST views stay as they were. */
 export const nfeEventDecisionView = v.object({
   hold: v.union(nfeEventHold, v.null()),
-  release: v.union(nfeEventRelease, v.null()),
-  /** The request's operation is paused: the only state a release accepts. */
+  release: v.union(
+    v.object({
+      evidence: v.string(),
+      heldCode: v.string(),
+      at: v.number(),
+      /** The member who decided, while they still belong to the organization. */
+      decidedBy: v.union(v.string(), v.null()),
+    }),
+    v.null(),
+  ),
+  /** The request's operation is paused. */
   paused: v.boolean(),
+  /** Its last attempt ended on this hold: with `paused`, the only case a release accepts. */
+  current: v.boolean(),
 });
 export const nfeProtocolFields = v.object({
   status: v.string(),

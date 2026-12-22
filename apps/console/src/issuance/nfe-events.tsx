@@ -75,9 +75,12 @@ const eventMessages: Record<string, string> = {
   SCOPE_DENIED: "Seu papel não permite este pedido.",
   NFE_RELEASE_EVIDENCE_INVALID:
     "Descreva a evidência conferida no autorizador com 20 a 1000 caracteres.",
-  NFE_EVENT_NOT_HELD: "Este pedido não está retido: o estado dele mudou. Recarregue a página.",
+  NFE_EVENT_NOT_HELD:
+    "Este pedido não está mais retido: ele foi registrado ou encerrado. O estado atual aparece acima.",
   NFE_HOLD_NOT_PAUSED:
     "A operação deste pedido ainda está tentando reconciliar. Aguarde ela pausar ou pause-a em Operações.",
+  NFE_HOLD_STALE:
+    "A última tentativa não terminou nesta retenção. Retome a operação em Operações para reconciliar de novo antes de encerrar.",
   RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
 };
 export function nfeEventError(error: unknown, what: string) {
@@ -233,12 +236,14 @@ const holdReasons: Record<NonNullable<Decision["hold"]>["code"], string> = {
  * checked. After the release, who decided, when and on what evidence.
  */
 function HoldDecision({
+  id,
   decision,
   title,
   freed,
   org,
   release,
 }: {
+  id: string;
   decision: Decision;
   title: string;
   freed: string;
@@ -250,8 +255,9 @@ function HoldDecision({
   if (decision.release)
     return (
       <p className="company-row__meta">
-        Retenção encerrada por {decision.release.name} em {formatDateTime(decision.release.at)}, sem
-        envio ao autorizador. Evidência declarada: {decision.release.evidence}
+        Retenção encerrada por {decision.release.decidedBy ?? "uma pessoa que não é mais membro"} em{" "}
+        {formatDateTime(decision.release.at)}, sem envio ao autorizador. Evidência declarada:{" "}
+        {decision.release.evidence}
       </p>
     );
   if (!decision.hold) return null;
@@ -277,10 +283,17 @@ function HoldDecision({
           A operação ainda tenta reconciliar. O encerramento fica disponível quando ela pausar, ou
           depois de pausá-la em Operações.
         </p>
+      ) : !decision.current ? (
+        <p>
+          A última tentativa não terminou nesta retenção, por exemplo porque a operação foi pausada
+          no meio de um envio. Retome a operação em Operações para reconciliar de novo antes de
+          encerrar.
+        </p>
       ) : !canReleaseNfeHold(org) ? (
         <p>Só proprietário ou administrador encerram a retenção.</p>
       ) : open ? (
         <EvidenceForm
+          id={id}
           release={release}
           onClose={() => {
             setOpen(false);
@@ -299,9 +312,11 @@ function HoldDecision({
 }
 
 function EvidenceForm({
+  id,
   release,
   onClose,
 }: {
+  id: string;
   release: (evidence: string) => Promise<string>;
   onClose: () => void;
 }) {
@@ -331,7 +346,7 @@ function EvidenceForm({
       <fieldset className="fiscal-fieldset" disabled={busy}>
         <legend className="fiscal-legend">Encerrar a retenção</legend>
         <FormField
-          id="nfe-hold-evidence"
+          id={`${id}-evidence`}
           label="Evidência conferida no autorizador"
           help={
             <>
@@ -342,12 +357,12 @@ function EvidenceForm({
         >
           <Textarea
             ref={field}
-            id="nfe-hold-evidence"
+            id={`${id}-evidence`}
             value={evidence}
             onChange={(e) => setEvidence(e.target.value)}
             maxLength={1000}
             rows={3}
-            aria-describedby="nfe-hold-evidence-help"
+            aria-describedby={`${id}-evidence-help`}
           />
         </FormField>
       </fieldset>
@@ -440,6 +455,7 @@ export function NfeCancellationCard({
                 ) : null}
                 {decisionOf(view, item.id) ? (
                   <HoldDecision
+                    id={`nfe-hold-${item.id}`}
                     decision={decisionOf(view, item.id)!}
                     title="Cancelamento retido"
                     freed="a NF-e"
@@ -661,6 +677,7 @@ export function NfeVoidings({
                   </p>
                 ) : null}
                 <HoldDecision
+                  id={`nfe-hold-${row.id}`}
                   decision={row.decision}
                   title="Inutilização retida"
                   freed={row.first === row.last ? "o número" : "os números"}

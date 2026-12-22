@@ -20,7 +20,7 @@ import {
   nfeSequenceView,
   nfeVoidingView as nfeVoidingViewValidator,
 } from "./lib/nfeIssuanceValues";
-import { deny, requireMembership, requireUser } from "./lib/organizationAccess";
+import { deny, requireMembership } from "./lib/organizationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { releaseNfeEventHold, requestNfeCancellation, requestNfeVoiding } from "./nfeEvents";
 import { getNfeIssuance, nfeIssuanceRows } from "./nfeIssuance";
@@ -243,7 +243,10 @@ export const detail = query({
       const row = (await ctx.db.get("nfeCancellations", item.id))!;
       if (!row.hold && !row.release) continue;
       const op = await ctx.db.get("operations", row.operationId);
-      cancellationDecisions.push({ cancellationId: row._id, ...eventDecision(row, op) });
+      cancellationDecisions.push({
+        cancellationId: row._id,
+        ...(await eventDecision(ctx, row, op)),
+      });
     }
     return { ...view, cancellationDecisions };
   },
@@ -313,15 +316,8 @@ export const releaseHold = mutation({
     evidence: v.string(),
   },
   returns: v.object({ reused: v.boolean() }),
-  handler: async (ctx, { target, evidence, ...where }) => {
-    const user = await requireUser(ctx);
-    return releaseNfeEventHold(
-      ctx,
-      await consoleScope(ctx, where),
-      { name: user.name || user.email },
-      { ...target, evidence },
-    );
-  },
+  handler: async (ctx, { target, evidence, ...where }) =>
+    releaseNfeEventHold(ctx, await consoleScope(ctx, where), { ...target, evidence }),
 });
 
 /** The company's voidings in the sandbox, newest first, with their range and preserved XML. */

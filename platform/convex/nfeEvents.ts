@@ -30,7 +30,7 @@ import {
   nfeVoidingView as nfeVoidingViewValidator,
   type NfeIssuanceView,
 } from "./lib/nfeIssuanceValues";
-import { coveredIssuances, nfeVoidingView } from "./lib/nfeEventCore";
+import { coveredIssuances, holdIsCurrent, nfeVoidingView } from "./lib/nfeEventCore";
 import { recordAudit } from "./lib/operationalAudit";
 import { endPausedOperation } from "./lib/operationCore";
 import { scopeFields } from "./lib/operationValues";
@@ -436,8 +436,10 @@ function inScope<T extends Doc<"nfeCancellations"> | Doc<"nfeVoidings">>(
 
 /**
  * Whether the request is held and may be released now: still `processing`, with no protocol,
- * a hold the worker recorded and its operation paused, so no attempt runs or is due. A request
- * already released answers `reused`, so a repeated decision is no second effect.
+ * a hold the worker recorded, its operation paused, so no attempt runs or is due, and the hold
+ * still what the last attempt answered (`holdIsCurrent`): a pause that cut a resend, or a later
+ * attempt that ended otherwise, needs another reconciliation first. A request already released
+ * answers `reused`, so a repeated decision is no second effect.
  */
 async function releasable(
   ctx: MutationCtx,
@@ -447,6 +449,7 @@ async function releasable(
   if (row.state !== "processing" || row.protocol || !row.hold) return deny("NFE_EVENT_NOT_HELD");
   const op = await ctx.db.get("operations", row.operationId);
   if (!op || op.state !== "paused") return deny("NFE_HOLD_NOT_PAUSED");
+  if (!(await holdIsCurrent(ctx, row))) return deny("NFE_HOLD_STALE");
   return { op, hold: row.hold };
 }
 
@@ -459,7 +462,6 @@ async function releasable(
 export async function releaseNfeEventHold(
   ctx: MutationCtx,
   scope: NfeScope,
-  user: { name: string },
   args: { cancellationId: string; evidence: string } | { voidingId: string; evidence: string },
 ): Promise<{ reused: boolean }> {
   const actor = await releaseActor(ctx, scope);
@@ -477,7 +479,7 @@ export async function releaseNfeEventHold(
       { op: ready.op, cancellation, issuance },
       NFE_HOLD_RELEASED,
       ready.hold.rejections,
-      { actor, name: user.name, evidence, heldCode: ready.hold.code, at: Date.now() },
+      { actor, evidence, heldCode: ready.hold.code, at: Date.now() },
     );
     return { reused: false };
   }
@@ -489,7 +491,6 @@ export async function releaseNfeEventHold(
   await releaseCapacity(ctx, scope.organizationId, "filesBytes", `issuance:${ready.op._id}`);
   await rejectVoiding(ctx, { op: ready.op, voiding }, NFE_HOLD_RELEASED, ready.hold.rejections, {
     actor,
-    name: user.name,
     evidence,
     heldCode: ready.hold.code,
     at: Date.now(),

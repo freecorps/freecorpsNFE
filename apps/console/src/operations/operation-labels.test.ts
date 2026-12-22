@@ -62,7 +62,7 @@ function backendActions() {
     const source = readFileSync(file, "utf8");
     for (const name of fullWriters)
       for (const args of callArguments(source, name))
-        for (const [, action] of args.join(",").matchAll(/"([a-z]+(?:\.[a-zA-Z_-]+)+)"/g))
+        for (const [, action] of args.join(",").matchAll(/"([a-z_]+(?:\.[a-zA-Z_-]+)+)"/g))
           found.add(action!);
     // Só o literal que é o próprio argumento ou um ramo de `?:`, não o de uma comparação.
     for (const { name, index, family } of familyWriters)
@@ -119,6 +119,7 @@ it("toda ação gravada pelo backend tem título no painel (#648)", () => {
     "capture.recovery_deferred",
     "certificate.upload",
     "operation.accepted",
+    "nfe_issuance.cancelled",
   ])
     expect(found, action).toContain(action);
   expect(found).not.toContain("capture.consNSU");

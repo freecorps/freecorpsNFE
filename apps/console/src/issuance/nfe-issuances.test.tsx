@@ -546,7 +546,7 @@ it("a faixa é de proprietário e administrador; a lista mostra protocolo e XML 
       duplicate: true,
       code: null,
       rejections: [],
-      decision: { hold: null, release: null, paused: false },
+      decision: { hold: null, release: null, paused: false, current: false },
       artifacts: [
         { id: "a1", kind: "void-request", sha256: "cd".repeat(32), size: 900, createdAt: 1 },
       ],
@@ -599,6 +599,7 @@ it("inutilização retida mostra o motivo; só proprietário ou administrador en
       },
       release: null,
       paused: true,
+      current: true,
     },
     artifacts: [],
     createdAt: issuance.createdAt,
@@ -621,6 +622,15 @@ it("inutilização retida mostra o motivo; só proprietário ou administrador en
   expect(screen.getByText(/ainda tenta reconciliar/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Encerrar a retenção" })).toBeNull();
   running.unmount();
+
+  // Pausada no meio de um envio: a retenção não descreve mais a última tentativa.
+  state.queries["nfeIssuanceConsole:voidings"] = [
+    { ...held, decision: { ...held.decision, current: false } },
+  ];
+  const stale = render(<NfeIssuanceWork org={withRole("owner")} {...props} />);
+  expect(screen.getByText(/Retome a operação em Operações/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Encerrar a retenção" })).toBeNull();
+  stale.unmount();
 
   state.queries["nfeIssuanceConsole:voidings"] = [held];
   const owner = render(<NfeIssuanceWork org={withRole("owner")} {...props} />);
@@ -652,13 +662,13 @@ it("inutilização retida mostra o motivo; só proprietário ou administrador en
       decision: {
         hold: held.decision.hold,
         release: {
-          actor: "user:u1",
-          name: "Pessoa Fictícia",
+          decidedBy: "Pessoa Fictícia",
           evidence: "Consulta no portal da SEFAZ-SP: numero livre",
           heldCode: "NFE_VOIDING_CONFLICT",
           at: issuance.createdAt,
         },
         paused: false,
+        current: false,
       },
     },
   ];
