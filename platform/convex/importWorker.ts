@@ -15,7 +15,15 @@ import {
   processCte,
   type ProcessedCte,
 } from "@freecorps/fiscal-nfe/cte";
-import { NFSE_PARSER_VERSION, parseNfse, type ParsedNfse } from "@freecorps/fiscal-nfse";
+import {
+  NFSE_PARSER_VERSION,
+  nfseEvidence,
+  nfseEvidenceIdentity,
+  parseNfse,
+  parseNfseEvent,
+  type ParsedNfse,
+  type ParsedNfseEvent,
+} from "@freecorps/fiscal-nfse";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
@@ -49,7 +57,11 @@ export const execute = internalAction({
     if (input.artifact.source === "issued-xml") {
       const nfse = parseNfse(bytes, input.company.cnpj);
       if (nfse.ok || nfse.code !== "XML_NAMESPACE_UNSUPPORTED")
-        return importNfse(ctx, claim, input, nfse);
+        return importNfse(ctx, claim, input, bytes, nfse);
+      // The registered event of a cancellation the site asked for (#986).
+      const event = parseNfseEvent(bytes);
+      if (event.ok || event.code !== "XML_NAMESPACE_UNSUPPORTED")
+        return importNfse(ctx, claim, input, bytes, event);
     }
     const options = { source: input.artifact.source, evaluatedAt: input.evaluatedAt };
     const processed = processNfe(bytes, options);
@@ -280,25 +292,47 @@ async function importCte(
   };
 }
 /**
- * The national NFS-e issued by the site (ADR 0018, §5), staged as `service-invoice` without items
- * nor fiscal evidence: its situation is not rebuilt (`documentProjection.projectsSituation`). The
- * company must be the issuer (`emit`) and the DPS must declare the `tpAmb` of the transport that
- * sent it, recorded on the original; any other XML is refused and stays preserved.
+ * The national NFS-e issued by the site and its registered events (ADR 0018, §5), staged without
+ * items: `service-invoice` and `service-invoice-event`, each with its evidence for the situation
+ * (`nfse-status/1`). The company must be the issuer (`emit`) of the NFS-e, or the author of the
+ * event or hold its NFS-e; the XML must declare the `tpAmb` of the transport that sent it, recorded
+ * on the original. Any other XML is refused and stays preserved.
  */
 async function importNfse(
   ctx: ActionCtx,
   claim: { operationId: Id<"operations">; generation: number; fence: number },
-  input: { artifact: Doc<"documentArtifacts">; processorVersion: string },
-  parsed: ParsedNfse,
+  input: {
+    artifact: Doc<"documentArtifacts">;
+    company: Doc<"companies">;
+    processorVersion: string;
+  },
+  bytes: Uint8Array,
+  parsed: ParsedNfse | ParsedNfseEvent,
 ): Promise<Infer<typeof outcome>> {
+  const document = parsed.ok ? parsed.document : null;
+  const tpAmb =
+    document?.kind === "service-invoice-event"
+      ? document.environment
+      : parsed.ok && "tpAmb" in parsed
+        ? parsed.tpAmb
+        : null;
+  const concerns = !parsed.ok
+    ? false
+    : "roles" in parsed
+      ? parsed.roles.includes("issuer")
+      : parsed.document.author.document === input.company.cnpj ||
+        (await ctx.runMutation(internal.importProcessing.holdsDocument, {
+          ...claim,
+          fiscalKey: parsed.document.key,
+        }));
   const code = !parsed.ok
     ? parsed.code
-    : !parsed.roles.includes("issuer")
+    : !concerns
       ? "COMPANY_MISMATCH"
-      : parsed.tpAmb !== input.artifact.tpAmb
+      : tpAmb !== input.artifact.tpAmb
         ? "IDENTITY_INVALID"
         : "IMPORTED";
-  const accepted = parsed.ok && code === "IMPORTED";
+  const accepted = document !== null && code === "IMPORTED";
   // No signature evaluation and no date: the same XML gives the same `result`, so a reprocessing
   // that changes nothing keeps `publicHash` and sends no `document.updated`.
   const result = JSON.stringify({
@@ -306,23 +340,32 @@ async function importNfse(
       source: input.artifact.source,
       versions: { parser: NFSE_PARSER_VERSION, normalizer: null, schema: null },
     },
-    document: accepted ? parsed.document : null,
-    ...(accepted ? { companyRole: "issuer" as const, tpAmb: parsed.tpAmb } : {}),
+    document: accepted ? document : null,
+    // The role is the invoice's: an event carries none of its own.
+    ...(accepted && document.kind === "service-invoice" ? { companyRole: "issuer" as const } : {}),
+    ...(accepted ? { tpAmb } : {}),
   });
   if (Buffer.byteLength(result) > 128_000)
     return { kind: "definitive" as const, code: "RESULT_TOO_LARGE" };
+  const evidence = accepted ? nfseEvidence(bytes, input.artifact.sha256) : null;
   const staged = await ctx.runMutation(internal.importProcessing.stage, {
     ...claim,
     artifactId: input.artifact._id,
-    fiscalKey: accepted ? parsed.document.key : null,
+    fiscalKey: accepted ? document.key : null,
     code,
-    kind: accepted ? "service-invoice" : "unknown",
-    completeness: accepted ? 2 : -1,
+    kind: accepted ? document.kind : "unknown",
+    completeness: !accepted ? -1 : document.kind === "service-invoice" ? 2 : 0,
     schema: null,
     parserVersion: NFSE_PARSER_VERSION,
     normalizerVersion: null,
     processorVersion: input.processorVersion,
     result,
+    ...(evidence
+      ? {
+          fiscalEvidence: JSON.stringify(evidence),
+          fiscalFingerprint: sha256HexSync(nfseEvidenceIdentity(evidence)),
+        }
+      : {}),
     outputHash: sha256HexSync(JSON.stringify({ result, items: [] })),
     publicHash: sha256HexSync(
       JSON.stringify({ processorVersion: input.processorVersion, result, items: [] }),

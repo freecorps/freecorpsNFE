@@ -3,7 +3,7 @@
  * válidos, sem relação com clientes; o certificado é autoassinado em memória.
  */
 import { syntheticCertificate } from "../../../tests/helpers/certificates";
-import { COM_EXT_DEFAULTS, type DpsInput, type SignerKeys } from "../src/index";
+import { COM_EXT_DEFAULTS, buildDps, type DpsInput, type SignerKeys } from "../src/index";
 
 export const PRESTADOR_CNPJ = "11222333000181";
 export const TOMADOR_CNPJ = "11444777000161";
@@ -128,3 +128,46 @@ export const exportInput: DpsInput = {
     vTotTribMun: "0",
   },
 };
+
+/**
+ * NFS-e sintética no formato do ADN: infNFSe com emit, valores e a DPS embutida. Chave, nomes e
+ * valores são fictícios; nada aqui foi autorizado.
+ */
+export const CHAVE = "35503082112223330001810000000000000042260800000001";
+export function nfseXml(dps: DpsInput, emit = `<CNPJ>${dps.prest.cnpj}</CNPJ><IM>12345</IM>`) {
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${CHAVE}">` +
+    `<xLocEmi>São Paulo</xLocEmi><nNFSe>42</nNFSe><cStat>100</cStat>` +
+    `<dhProc>2026-08-29T10:00:05-03:00</dhProc>` +
+    `<emit>${emit}<xNome>Prestador Sintético Ltda</xNome></emit>` +
+    `<valores><vBC>67.6</vBC><pAliqAplic>2.00</pAliqAplic><vISSQN>1.35</vISSQN>` +
+    `<vLiq>67.6</vLiq></valores>` +
+    `${buildDps(dps).xml}</infNFSe></NFSe>`
+  );
+}
+/**
+ * Evento registrado sintético (TCEvento): o pedido de cancelamento da plataforma dentro do
+ * `infEvento` que o ADN devolveria. Sem assinatura e sem validade.
+ */
+export function eventXml(
+  options: { key?: string; group?: string; sequence?: string; registeredAt?: string } = {},
+) {
+  const key = options.key ?? CHAVE;
+  const group =
+    options.group ??
+    `<e101101><xDesc>Cancelamento de NFS-e</xDesc><cMotivo>1</cMotivo>` +
+      `<xMotivo>Erro na emissão da nota sintética</xMotivo></e101101>`;
+  const type = /^<e(\d{6})>/.exec(group)![1];
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00">` +
+    `<infEvento Id="EVT${key}${type}001"><verAplic>ADN-sintetico</verAplic><ambGer>2</ambGer>` +
+    `<nSeqEvento>${options.sequence ?? "1"}</nSeqEvento>` +
+    `<dhProc>${options.registeredAt ?? "2026-08-30T09:00:02-03:00"}</dhProc><nDFSe>7</nDFSe>` +
+    `<pedRegEvento versao="1.00"><infPedReg Id="PRE${key}${type}"><tpAmb>2</tpAmb>` +
+    `<verAplic>freecorpsNFE/1</verAplic><dhEvento>2026-08-30T09:00:00-03:00</dhEvento>` +
+    `<CNPJAutor>${PRESTADOR_CNPJ}</CNPJAutor><chNFSe>${key}</chNFSe>${group}</infPedReg>` +
+    `</pedRegEvento></infEvento></evento>`
+  );
+}

@@ -1,24 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import { buildDps, parseNfse, type DpsInput } from "./src/index";
-import { PRESTADOR_CNPJ, nationalInput } from "./tests/inputs";
-
-/**
- * NFS-e sintética no formato do ADN: infNFSe com emit, valores e a DPS embutida. Chave, nomes e
- * valores são fictícios; nada aqui foi autorizado.
- */
-const CHAVE = "35503082112223330001810000000000000042260800000001";
-function nfseXml(dps: DpsInput, emit = `<CNPJ>${dps.prest.cnpj}</CNPJ><IM>12345</IM>`) {
-  return (
-    `<?xml version="1.0" encoding="UTF-8"?>` +
-    `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01"><infNFSe Id="NFS${CHAVE}">` +
-    `<xLocEmi>São Paulo</xLocEmi><nNFSe>42</nNFSe><cStat>100</cStat>` +
-    `<dhProc>2026-08-29T10:00:05-03:00</dhProc>` +
-    `<emit>${emit}<xNome>Prestador Sintético Ltda</xNome></emit>` +
-    `<valores><vBC>67.6</vBC><pAliqAplic>2.00</pAliqAplic><vISSQN>1.35</vISSQN>` +
-    `<vLiq>67.6</vLiq></valores>` +
-    `${buildDps(dps).xml}</infNFSe></NFSe>`
-  );
-}
+import { parseNfse, parseNfseEvent } from "./src/index";
+import { CHAVE, PRESTADOR_CNPJ, eventXml, nationalInput, nfseXml } from "./tests/inputs";
 
 describe("parseNfse", () => {
   it("lê a NFS-e nacional no formato service-invoice, com valores declarados", () => {
@@ -78,5 +60,62 @@ describe("parseNfse", () => {
       xml.replace("<vLiq>67.6</vLiq>", "<vLiq>67,6</vLiq>"),
     ])
       expect(parseNfse(broken, PRESTADOR_CNPJ)).toEqual({ ok: false, code: "NFSE_INVALID" });
+  });
+});
+
+describe("parseNfseEvent", () => {
+  it("lê o evento registrado no formato service-invoice-event", () => {
+    const parsed = parseNfseEvent(new TextEncoder().encode(eventXml()));
+    expect(parsed).toEqual({
+      ok: true,
+      document: {
+        kind: "service-invoice-event",
+        key: CHAVE,
+        environment: "2",
+        author: { kind: "CNPJ", document: PRESTADOR_CNPJ, name: null, stateRegistration: null },
+        type: "101101",
+        sequence: "1",
+        occurredAt: "2026-08-30T09:00:00-03:00",
+        registeredAt: "2026-08-30T09:00:02-03:00",
+        description: "Cancelamento de NFS-e",
+        reason: { code: "1", text: "Erro na emissão da nota sintética" },
+        replacementKey: null,
+      },
+    });
+    const other = `35503082112223330001810000000000000043260800000002`;
+    const substitution = parseNfseEvent(
+      eventXml({
+        group:
+          `<e105102><xDesc>Cancelamento de NFS-e por Substituição</xDesc><cMotivo>01</cMotivo>` +
+          `<chSubstituta>${other}</chSubstituta></e105102>`,
+      }),
+    );
+    if (!substitution.ok) throw new Error(substitution.code);
+    expect(substitution.document).toMatchObject({
+      type: "105102",
+      reason: { code: "01", text: null },
+      replacementKey: other,
+    });
+  });
+
+  it("separa nota de evento e recusa o evento incompleto", () => {
+    expect(parseNfse(eventXml(), PRESTADOR_CNPJ)).toEqual({
+      ok: false,
+      code: "XML_NAMESPACE_UNSUPPORTED",
+    });
+    expect(parseNfseEvent(nfseXml(nationalInput))).toEqual({
+      ok: false,
+      code: "XML_NAMESPACE_UNSUPPORTED",
+    });
+    expect(parseNfseEvent("<evento")).toEqual({ ok: false, code: "XML_INVALID" });
+    const xml = eventXml();
+    for (const broken of [
+      xml.replace(/<dhProc>[^<]+<\/dhProc>/, ""),
+      xml.replace(`<chNFSe>${CHAVE}</chNFSe>`, "<chNFSe>123</chNFSe>"),
+      xml.replace("<tpAmb>2</tpAmb>", "<tpAmb>3</tpAmb>"),
+      xml.replace("</e101101>", "</e101101><e101103><xDesc>Outro</xDesc></e101103>"),
+      xml.replace(`<CNPJAutor>${PRESTADOR_CNPJ}</CNPJAutor>`, ""),
+    ])
+      expect(parseNfseEvent(broken)).toEqual({ ok: false, code: "NFSE_EVENT_INVALID" });
   });
 });

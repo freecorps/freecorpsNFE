@@ -67,12 +67,19 @@ function syntheticNfse(accessKey: string, dpsXml: string, issuer: { cnpj: string
     `${dps}</infNFSe></NFSe>`
   );
 }
+/**
+ * The registered event in the TCEvento layout (`tiposEventos_v1.01.xsd`), so the documents read it
+ * as they will read the authority's (#986). `verAplic` names the simulator, the stand-in for the
+ * text "sem validade fiscal" the layout has no field for; `dhProc` repeats the request's
+ * `dhEvento`, so a replay answers the same bytes. Unsigned.
+ */
 function syntheticEvent(accessKey: string, requestXml: string) {
   const request = requestXml.replace(/^<\?xml[^>]*\?>/, "");
+  const dhEvento = /<dhEvento>([^<]+)<\/dhEvento>/.exec(request)?.[1] ?? "";
   return (
     `<evento xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00"><infEvento Id="EVT${accessKey}101101001">` +
-    `<xLocEmi>Sandbox freecorpsNFE</xLocEmi><cStat>135</cStat>` +
-    `<xMotivo>Evento simulado pelo sandbox da freecorpsNFE, sem validade fiscal.</xMotivo>` +
+    `<verAplic>sandbox-freecorpsNFE</verAplic><ambGer>2</ambGer><nSeqEvento>1</nSeqEvento>` +
+    `<dhProc>${dhEvento}</dhProc><nDFSe>1</nDFSe>` +
     `${request}</infEvento></evento>`
   );
 }

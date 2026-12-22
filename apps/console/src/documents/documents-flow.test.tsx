@@ -451,3 +451,56 @@ describe("uma página vazia do filtro de resumos que ainda tem próxima", () => 
     expect(screen.queryByRole("button", { name: "Continuar a busca" })).toBeNull();
   });
 });
+
+describe("evento da NFS-e nacional (#986)", () => {
+  const key = "35503082112223330001810000000000000042260800000001";
+  const event = {
+    kind: "service-invoice-event",
+    key,
+    environment: "2",
+    author: { kind: "CNPJ", document: "11222333000181", name: null, stateRegistration: null },
+    type: "101101",
+    sequence: "1",
+    occurredAt: "2026-10-09T09:00:00-03:00",
+    registeredAt: "2026-10-09T09:00:02-03:00",
+    description: "Cancelamento de NFS-e",
+    reason: { code: "2", text: "Serviço não prestado ao tomador" },
+    replacementKey: null,
+  };
+  const version = { ...detailFixture.version, source: "issued-xml", kind: "service-invoice-event" };
+  beforeEach(() => {
+    state.search = { ...state.search, document: "document" };
+    state.queries["documents:canProcess"] = false;
+    state.queries["documents:detail"] = {
+      ...detailFixture,
+      model: "nfse",
+      summary: {
+        ...captured,
+        model: "nfse",
+        key,
+        kind: "service-invoice-event",
+        completeness: "event-only",
+        source: "issued-xml",
+        fiscalStatus: "cancelled",
+      },
+      payload: event,
+      version,
+    };
+  });
+  it("mostra o evento, o motivo declarado e o registro, e o lista entre os eventos", () => {
+    render(<Documents org={org} contextKey="test" />);
+    expect(screen.getAllByText(/Evento da NFS-e/).length).toBeGreaterThan(0);
+    expect(screen.getByText("Cancelamento de NFS-e")).toBeTruthy();
+    expect(screen.getByText("2 · Serviço não prestado ao tomador")).toBeTruthy();
+    expect(screen.getByText("2026-10-09T09:00:02-03:00")).toBeTruthy();
+    state.queries["documents:versions"] = {
+      page: [{ version: { ...version, publishedAt: Date.UTC(2026, 9, 9, 12) }, payload: event }],
+      nextCursor: null,
+    };
+    fireEvent.click(screen.getByRole("tab", { name: "Eventos" }));
+    expect(
+      screen.getByText("Evento 101101, sequência 1, ocorrido em 2026-10-09T09:00:00-03:00."),
+    ).toBeTruthy();
+    expect(state.args["documents:versions"]).toMatchObject({ kind: "event" });
+  });
+});

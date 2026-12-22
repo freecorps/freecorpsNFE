@@ -159,6 +159,20 @@ export const nfsePayload = v.object({
   description: v.string(),
   values: v.array(v.object({ name: v.string(), value: v.string() })),
 });
+/** An event of a national NFS-e (ADR 0018, §5), as `projectNfseEventPayload` answers it. */
+export const nfseEventPayload = v.object({
+  kind: v.literal("service-invoice-event"),
+  key: v.string(),
+  environment: v.union(v.literal("1"), v.literal("2")),
+  author: party,
+  type: v.string(),
+  sequence: v.string(),
+  occurredAt: v.string(),
+  registeredAt: v.string(),
+  description: v.string(),
+  reason: v.union(v.null(), v.object({ code: textOrNull, text: textOrNull })),
+  replacementKey: textOrNull,
+});
 const ctePlace = v.union(
   v.null(),
   v.object({ municipalityCode: v.string(), municipality: v.string(), state: v.string() }),
@@ -265,7 +279,7 @@ export const ctePayload = v.union(
     ),
   }),
 );
-export const documentPayload = v.union(nfePayload, nfsePayload, ctePayload);
+export const documentPayload = v.union(nfePayload, nfsePayload, nfseEventPayload, ctePayload);
 export const documentModel = v.union(...documentModels.map((model) => v.literal(model)));
 export const nfeItem = v.object({
   item: v.string(),
@@ -306,11 +320,12 @@ export const projectionState = v.union(
 export const fiscalView = v.object({
   reportedStatus: fiscalStatus,
   // Stored situations keep the rule that produced them; nfe-status/2 since #395, cte-status/1 is
-  // the CT-e's (#560).
+  // the CT-e's (#560), nfse-status/1 the national NFS-e's (ADR 0018).
   ruleVersion: v.union(
     v.literal("nfe-status/1"),
     v.literal("nfe-status/2"),
     v.literal("cte-status/1"),
+    v.literal("nfse-status/1"),
   ),
   basis: v.literal("preserved-claims"),
   assurance: v.literal("unverified-origin"),

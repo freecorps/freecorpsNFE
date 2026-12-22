@@ -11,6 +11,7 @@ import type {
   unclassifiedArtifact,
   nfePayload,
   nfsePayload,
+  nfseEventPayload,
   ctePayload,
   nfeItem,
   documentModel,
@@ -605,13 +606,58 @@ export function projectNfsePayload(value: unknown): PublicNfsePayload {
     }),
   };
 }
+/**
+ * A stored event of a national NFS-e (ADR 0018, §5): what `nfseEventPayload` of `external.ts`
+ * accepts, without zod, as `projectNfsePayload`.
+ */
+export function projectNfseEventPayload(value: unknown): PublicNfseEventPayload {
+  const doc = strict(value, [
+    "kind",
+    "key",
+    "environment",
+    "author",
+    "type",
+    "sequence",
+    "occurredAt",
+    "registeredAt",
+    "description",
+    "reason",
+    "replacementKey",
+  ]);
+  const long = (field: unknown) => text(field, Infinity);
+  const longOrNull = (field: unknown) => (field === null ? null : long(field));
+  const author = strict(doc.author, ["kind", "document", "name", "stateRegistration"]);
+  const reason = doc.reason === null ? null : strict(doc.reason, ["code", "text"]);
+  return {
+    kind: choice(doc.kind, ["service-invoice-event"]),
+    key: matching(doc.key, nfseNationalKeyPattern),
+    environment: choice(doc.environment, ["1", "2"]),
+    author: {
+      kind: choice(author.kind, ["CPF", "CNPJ"]),
+      document: long(author.document),
+      name: longOrNull(author.name),
+      stateRegistration: longOrNull(author.stateRegistration),
+    },
+    type: long(doc.type),
+    sequence: long(doc.sequence),
+    occurredAt: long(doc.occurredAt),
+    registeredAt: long(doc.registeredAt),
+    description: long(doc.description),
+    reason:
+      reason === null ? null : { code: longOrNull(reason.code), text: longOrNull(reason.text) },
+    replacementKey:
+      doc.replacementKey === null ? null : matching(doc.replacementKey, nfseNationalKeyPattern),
+  };
+}
 export function projectDocumentPayload(value: unknown) {
   const kind = object(value).kind;
   if (kind === "service-invoice") return projectNfsePayload(value);
+  if (kind === "service-invoice-event") return projectNfseEventPayload(value);
   if (kind === "transport" || kind === "transport-event") return projectCtePayload(value);
   return projectNfePayload(value);
 }
 export type PublicNfsePayload = z.infer<typeof nfsePayload>;
+export type PublicNfseEventPayload = z.infer<typeof nfseEventPayload>;
 export type PublicCtePayload = z.infer<typeof ctePayload>;
 export type PublicNfePayload = z.infer<typeof nfePayload>;
 export type PublicNfeItem = z.infer<typeof nfeItem>;

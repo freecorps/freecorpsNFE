@@ -927,12 +927,21 @@ pedido em vez de consultar.
   processa pela importação. O processamento recusa, sem perder o original, o
   XML cujo `emit` não é a empresa ou cuja DPS declara outro `tpAmb` que o do
   transporte. O documento aparece na lista, no detalhe, nos downloads e no
-  `document.received`, com `companyRole: "issuer"` e situação `unknown` até a
-  [#986](https://github.com/freecorps/freecorpsNFE/issues/986); não conta nota
-  ([USAGE.md](USAGE.md)) nem a tarefa de primeira importação do Início. As
+  `document.received`, com `companyRole: "issuer"` e a situação da regra
+  `nfse-status/1` ([DOCUMENTS.md](DOCUMENTS.md#campos-projetados-e-omitidos)); não conta
+  nota ([USAGE.md](USAGE.md)) nem a tarefa de primeira importação do Início. As
   emissões autorizadas antes disso, ou cuja continuação terminou sem versão,
   ganham a versão pela
   [#985](https://github.com/freecorps/freecorpsNFE/issues/985).
+- **Cancelamento no documento.** O `checkpointCancel` faz o mesmo com o XML do
+  evento que o ADN devolve: vira outro original `issued-xml` do documento,
+  processado por `documents.cancel_document`, sob `documents:cancel` para que
+  a chave que só cancela publique o próprio evento. O evento chega como
+  `service-invoice-event` e a situação passa a `cancelled`, na ordem em que as
+  duas continuações rodarem. Quando o ADN responde "evento já registrado" (a
+  resposta do primeiro envio se perdeu), não há XML do evento: a emissão fica
+  `cancelled` e o documento mantém a situação que tinha, porque a regra só lê
+  XML preservado ([#1001](https://github.com/freecorps/freecorpsNFE/issues/1001)).
 - **Artefatos.** Cada XML e o DANFSe ficam em `issuanceArtifacts` com SHA-256.
   O download conta em `downloadsBytes` antes de entregar o arquivo, como o do
   original de documento ([USAGE.md](USAGE.md#estoque-e-tráfego)).

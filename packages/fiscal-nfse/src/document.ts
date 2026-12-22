@@ -1,6 +1,7 @@
 /**
- * Leitura do XML da NFS-e nacional autorizada (`NFSe/infNFSe`, leiaute 1.01) para o documento
- * `service-invoice` do contrato `documents/1` (ADR 0018, §5). Só lê: não valida o XSD, não
+ * Leitura do XML da NFS-e nacional autorizada (`NFSe/infNFSe`, leiaute 1.01) e dos seus eventos
+ * registrados (`evento`) para os documentos `service-invoice` e `service-invoice-event` do
+ * contrato `documents/1` (ADR 0018, §5). Só lê: não valida o XSD, não
  * confere assinatura e não consulta o fisco. Valores saem do texto declarado, sem ponto
  * flutuante.
  */
@@ -44,6 +45,37 @@ export type ParsedNfse =
       roles: NfseRole[];
     }
   | { ok: false; code: "XML_INVALID" | "XML_NAMESPACE_UNSUPPORTED" | "NFSE_INVALID" };
+
+/**
+ * O payload `service-invoice-event`: um evento registrado da NFS-e nacional (`evento`, TCEvento
+ * de `tiposEventos_v1.01.xsd`), lido do pedido que ele carrega e do registro do ambiente gerador.
+ */
+export interface NationalNfseEvent {
+  kind: "service-invoice-event";
+  /** `chNFSe`, a chave da NFS-e a que o evento pertence. */
+  key: string;
+  /** `infPedReg/tpAmb`: 1 produção, 2 produção restrita (e o simulador). */
+  environment: "1" | "2";
+  /** `CNPJAutor` ou `CPFAutor`; o pedido não traz nome. */
+  author: NfseParty;
+  /** Código do tipo, do grupo `e{tipo}` (`101101`, cancelamento pelo emitente). */
+  type: string;
+  /** `nSeqEvento`, como declarado. */
+  sequence: string;
+  /** `dhEvento`, quando o autor pediu. */
+  occurredAt: string;
+  /** `dhProc`, quando o ambiente gerador registrou. */
+  registeredAt: string;
+  /** `xDesc` do grupo do tipo. */
+  description: string;
+  /** `cMotivo` e `xMotivo` do grupo, quando o tipo os tem; cada um pode faltar. */
+  reason: { code: string | null; text: string | null } | null;
+  /** `chSubstituta` do cancelamento por substituição (105102); null nos demais. */
+  replacementKey: string | null;
+}
+export type ParsedNfseEvent =
+  | { ok: true; document: NationalNfseEvent }
+  | { ok: false; code: "XML_INVALID" | "XML_NAMESPACE_UNSUPPORTED" | "NFSE_EVENT_INVALID" };
 
 type El = {
   getElementsByTagNameNS(ns: string, name: string): ArrayLike<El>;
@@ -99,7 +131,14 @@ function party(scope: El | null): NfseParty | null {
  * os campos que o contrato exige; o original fica preservado de qualquer forma.
  */
 export function parseNfse(bytes: Uint8Array | string, cnpj: string): ParsedNfse {
-  let root: El;
+  const root = parseRoot(bytes);
+  if (typeof root === "string") return { ok: false, code: root };
+  if (root.namespaceURI !== NFSE_NS || root.localName !== "NFSe")
+    return { ok: false, code: "XML_NAMESPACE_UNSUPPORTED" };
+  return readNfse(root, cnpj);
+}
+/** The document element of the XML, or why it has none. */
+function parseRoot(bytes: Uint8Array | string): El | "XML_INVALID" {
   try {
     const xml =
       typeof bytes === "string" ? bytes : new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -114,13 +153,12 @@ export function parseNfse(bytes: Uint8Array | string, cnpj: string): ParsedNfse 
         },
       },
     }).parseFromString(xml, "text/xml") as unknown as { documentElement: El | null };
-    if (!doc.documentElement) return { ok: false, code: "XML_INVALID" };
-    root = doc.documentElement;
+    return doc.documentElement ?? "XML_INVALID";
   } catch {
-    return { ok: false, code: "XML_INVALID" };
+    return "XML_INVALID";
   }
-  if (root.namespaceURI !== NFSE_NS || root.localName !== "NFSe")
-    return { ok: false, code: "XML_NAMESPACE_UNSUPPORTED" };
+}
+function readNfse(root: El, cnpj: string): ParsedNfse {
   const inf = child(root, "infNFSe");
   const infDps = path(inf, "DPS", "infDPS");
   const key = /^NFS(\d{50})$/.exec(inf?.getAttribute("Id") ?? "")?.[1];
@@ -184,6 +222,77 @@ export function parseNfse(bytes: Uint8Array | string, cnpj: string): ParsedNfse 
       serviceCode: fields.serviceCode!,
       description: fields.description!,
       values,
+    },
+  };
+}
+
+/** `TSDateTimeUTC`: data e hora com fuso, como o fisco escreve. */
+const DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,7})?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * Lê um evento registrado da NFS-e nacional: `evento/infEvento` com `nSeqEvento`, `dhProc` e o
+ * `pedRegEvento`, cujo `infPedReg` traz ambiente, autor, chave e um único grupo `e{tipo}`. Recusa
+ * a forma incompleta; o original fica preservado de qualquer forma. Não confere assinatura.
+ */
+export function parseNfseEvent(bytes: Uint8Array | string): ParsedNfseEvent {
+  const root = parseRoot(bytes);
+  if (typeof root === "string") return { ok: false, code: root };
+  if (root.namespaceURI !== NFSE_NS || root.localName !== "evento")
+    return { ok: false, code: "XML_NAMESPACE_UNSUPPORTED" };
+  const info = child(root, "infEvento");
+  const request = path(info, "pedRegEvento", "infPedReg");
+  const groups: El[] = [];
+  for (let i = 0; i < (request?.childNodes.length ?? 0); i++) {
+    const node = request!.childNodes[i] as unknown as El & { nodeType: number };
+    if (node.nodeType === 1 && node.namespaceURI === NFSE_NS && /^e\d{6}$/.test(node.localName!))
+      groups.push(node);
+  }
+  const group = groups.length === 1 ? groups[0]! : null;
+  const environment = own(request, "tpAmb");
+  const cnpj = own(request, "CNPJAutor"),
+    cpf = own(request, "CPFAutor");
+  const author: NfseParty | null =
+    cnpj && /^\d{14}$/.test(cnpj)
+      ? { kind: "CNPJ", document: cnpj, name: null, stateRegistration: null }
+      : cpf && /^\d{11}$/.test(cpf)
+        ? { kind: "CPF", document: cpf, name: null, stateRegistration: null }
+        : null;
+  const fields = {
+    key: own(request, "chNFSe"),
+    sequence: own(info, "nSeqEvento"),
+    occurredAt: own(request, "dhEvento"),
+    registeredAt: own(info, "dhProc"),
+    description: own(group, "xDesc"),
+  };
+  const replacementKey = own(group, "chSubstituta");
+  if (
+    !group ||
+    !author ||
+    (environment !== "1" && environment !== "2") ||
+    Object.values(fields).some((value) => value === null) ||
+    !/^\d{50}$/.test(fields.key!) ||
+    !/^\d{1,3}$/.test(fields.sequence!) ||
+    !DATE_TIME.test(fields.occurredAt!) ||
+    !DATE_TIME.test(fields.registeredAt!) ||
+    (replacementKey !== null && !/^\d{50}$/.test(replacementKey))
+  )
+    return { ok: false, code: "NFSE_EVENT_INVALID" };
+  const code = own(group, "cMotivo"),
+    text = own(group, "xMotivo");
+  return {
+    ok: true,
+    document: {
+      kind: "service-invoice-event",
+      key: fields.key!,
+      environment,
+      author,
+      type: group.localName!.slice(1),
+      sequence: fields.sequence!,
+      occurredAt: fields.occurredAt!,
+      registeredAt: fields.registeredAt!,
+      description: fields.description!,
+      reason: code === null && text === null ? null : { code, text },
+      replacementKey,
     },
   };
 }

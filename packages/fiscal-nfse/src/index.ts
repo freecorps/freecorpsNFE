@@ -103,11 +103,22 @@ export {
 export {
   NFSE_PARSER_VERSION,
   parseNfse,
+  parseNfseEvent,
   type NationalNfse,
+  type NationalNfseEvent,
   type NfseParty,
   type NfseRole,
   type ParsedNfse,
+  type ParsedNfseEvent,
 } from "./document.js";
+export {
+  NFSE_RULE_VERSION,
+  deriveNfseSituation,
+  nfseEvidence,
+  nfseEvidenceIdentity,
+  type NfseEvidence,
+  type NfseFiscalSituation,
+} from "./status.js";
 export {
   EMPTY_QUEUE_CODES,
   distributionPath,

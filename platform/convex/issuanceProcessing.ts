@@ -13,7 +13,7 @@ import {
   type IssuanceSnapshot,
 } from "./lib/issuanceCore";
 import { exchangeRuleOf } from "./lib/issuanceExchange";
-import { nfseDocumentTask, rejectionItem } from "./lib/issuanceValues";
+import { nfseCancelDocumentTask, nfseDocumentTask, rejectionItem } from "./lib/issuanceValues";
 import { PROCESSOR_VERSION } from "./lib/importValues";
 import { insertOriginal, linkOriginal } from "./lib/originalStore";
 import { recordAudit } from "./lib/operationalAudit";
@@ -786,11 +786,41 @@ export const checkpointCancel = internalMutation({
     if (!cancellation || cancellation.state === "registered") return null;
     if (cancellation.state !== "processing") throw new Error("CANCELLATION_NOT_REGISTERED");
     const issuance = (await ctx.db.get("issuances", cancellation.issuanceId))!;
+    const now = Date.now();
     await ctx.db.patch("issuanceCancellations", cancellation._id, {
       state: "registered",
-      updatedAt: Date.now(),
+      updatedAt: now,
     });
     await bump(ctx, issuance, { state: "cancelled" });
+    // The registered event becomes an original of the issued document, as the authorized XML in
+    // `checkpointIssue`, and its processing marks the document cancelled (`nfse-status/1`, #986).
+    // A reply of "evento já registrado" brings no event XML: the document keeps its situation.
+    const event = await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id);
+    if (event && issuance.documentId) {
+      const op = (await ctx.db.get("operations", operationId))!;
+      const artifactId = await insertOriginal(ctx, {
+        organizationId: issuance.organizationId,
+        projectId: issuance.projectId,
+        companyId: issuance.companyId,
+        environment: issuance.environment,
+        documentId: issuance.documentId,
+        source: "issued-xml",
+        storageId: event.storageId,
+        sha256: event.sha256,
+        size: event.size,
+        tpAmb: issuance.transport === "producao" ? "1" : "2",
+        importedAt: now,
+      });
+      const processing = await continueOperation(
+        ctx,
+        op,
+        nfseCancelDocumentTask,
+        JSON.stringify({ artifactId, processorVersion: PROCESSOR_VERSION }),
+        now,
+        false,
+      );
+      await linkOriginal(ctx, artifactId, { processingOperationId: processing });
+    }
     await issuanceEvent(ctx, issuance, "cancelled", undefined, operationId);
     await recordAudit(ctx, {
       organizationId: issuance.organizationId,

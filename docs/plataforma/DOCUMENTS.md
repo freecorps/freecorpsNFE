@@ -163,10 +163,20 @@ verificação. O emitente é o grupo `emit` da NFS-e, o município é o `cLocEmi
 DPS e o total é o `vServ` declarado. Tomador no exterior, identificado por NIF,
 sai como `recipient: null` e fica no XML original. O resumo e o envelope ganham
 `companyRole` (`issuer`, `taker` ou `intermediary`), lido do XML e ausente nos
-demais documentos para que a forma deles não mude. A situação fiscal ainda é
-`unknown`, até a regra `nfse-status/1` da
-[#986](https://github.com/freecorps/freecorpsNFE/issues/986). A chave com CNPJ
+demais documentos para que a forma deles não mude. A chave com CNPJ
 alfanumérico da NT 009 ainda não é aceita.
+
+Os eventos registrados da NFS-e nacional são versões
+`payload.kind: "service-invoice-event"` do mesmo documento, e a situação fiscal
+segue a regra `nfse-status/1` (`packages/fiscal-nfse/src/status.ts`): a NFS-e
+preservada autoriza, porque o leiaute nacional só gera a nota autorizada, e um
+evento de cancelamento (101101, 105102, 105104 ou 305101) cancela. Diferente de
+`nfe-status/*` e `cte-status/1`, a regra não confere a assinatura: o XML
+nacional só entra pelo transporte do próprio servidor com o ADN, e a
+importação manual de NFS-e continua fechada. Quem abrir uma porta de entrada
+de XML nacional enviado por terceiros precisa trazer a conferência junto. As
+evidências ficam em `documentFiscalEvidence` sob a mesma chave
+`ruleVersion: "nfe-status/1"` das NF-e e dos CT-e, que é só o nome da tabela.
 
 ### Totais e finalidade da NF-e
 

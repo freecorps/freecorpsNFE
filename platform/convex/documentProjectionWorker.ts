@@ -14,6 +14,12 @@ import {
   processCte,
   type ProcessedCte,
 } from "@freecorps/fiscal-nfe/cte";
+import {
+  deriveNfseSituation,
+  nfseEvidence,
+  nfseEvidenceIdentity,
+  type NfseEvidence,
+} from "@freecorps/fiscal-nfse";
 import type { DocumentModel } from "@freecorps/contracts";
 import { internalAction, type ActionCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
@@ -38,14 +44,32 @@ function compact(value: ProcessedNfe): ProcessedNfe {
       : null,
   };
 }
+type Evidence = ProcessedNfe | ProcessedCte | NfseEvidence;
 /** CT-e 57 and CT-e OS 67 (#560) have their own parser and situation rule (`cte-status/1`). */
 const isCte = (model: DocumentModel) => model === "57" || model === "67";
+/**
+ * The national NFS-e (ADR 0018) too (`nfse-status/1`); only it reaches here as `nfse`, since the
+ * ABRASF NFS-e has no projection (`documentProjection.projectsSituation`).
+ */
+const isNfse = (model: DocumentModel) => model === "nfse";
 /** The interpretation of an original by the current code, with its snapshot and fingerprint. */
 function interpret(
   model: DocumentModel,
   bytes: Uint8Array,
-  options: { source: Doc<"documentArtifacts">["source"]; evaluatedAt: string },
+  options: {
+    source: Doc<"documentArtifacts">["source"];
+    evaluatedAt: string;
+    originalSha256: string;
+  },
 ) {
+  if (isNfse(model)) {
+    const processed = nfseEvidence(bytes, options.originalSha256);
+    return {
+      processed,
+      snapshot: JSON.stringify(processed),
+      fingerprint: sha256HexSync(nfseEvidenceIdentity(processed)),
+    };
+  }
   if (isCte(model)) {
     const processed = processCte(bytes, options);
     return {
@@ -72,12 +96,18 @@ async function original(
   const bytes = source ? await readOriginal(ctx.storage, source) : null;
   if (!artifact || !bytes) throw new Error("ORIGINAL_UNAVAILABLE");
   if (sha256HexSync(bytes) !== artifact.sha256) throw new Error("ORIGINAL_HASH_MISMATCH");
-  const preserved = JSON.parse((await versionContent(ctx.storage, version)).result) as {
-    signature: { evaluatedAt: string };
-  };
+  // The NFS-e reading evaluates no signature, so it has no evaluation date to keep.
+  const evaluatedAt = isNfse(model)
+    ? ""
+    : (
+        JSON.parse((await versionContent(ctx.storage, version)).result) as {
+          signature: { evaluatedAt: string };
+        }
+      ).signature.evaluatedAt;
   return interpret(model, bytes, {
     source: artifact.source,
-    evaluatedAt: preserved.signature.evaluatedAt,
+    evaluatedAt,
+    originalSha256: artifact.sha256,
   });
 }
 const identity = { documentId: v.id("fiscalDocuments"), generation: v.number() };
@@ -86,7 +116,7 @@ export const rebuild = internalAction({
   returns: v.null(),
   handler: async (ctx, args) => {
     const target = { documentId: args.documentId, generation: args.generation };
-    const variants = new Map<string, Map<string, ProcessedNfe | ProcessedCte>>();
+    const variants = new Map<string, Map<string, Evidence>>();
     let model: DocumentModel = "55";
     // One stored version per original, to reread its bytes when interpretations differ.
     const sources = new Map<
@@ -96,9 +126,9 @@ export const rebuild = internalAction({
     let count = 0,
       cursor: string | null = null;
     const add = (snapshot: string, fingerprint: string) => {
-      const evidence = JSON.parse(snapshot) as ProcessedNfe | ProcessedCte;
+      const evidence = JSON.parse(snapshot) as Evidence;
       const id = evidence.metadata!.originalSha256;
-      const group = variants.get(id) ?? new Map<string, ProcessedNfe | ProcessedCte>();
+      const group = variants.get(id) ?? new Map<string, Evidence>();
       if (!group.has(fingerprint)) count++;
       group.set(fingerprint, evidence);
       variants.set(id, group);
@@ -157,8 +187,9 @@ export const rebuild = internalAction({
       // replaces a variant that an older schema catalog refused only at the XSD step. Compact
       // snapshots lack items and totals, so the full current interpretation does the comparison;
       // both rows stay in documentFiscalEvidence and in the version history.
-      // The CT-e has one pinned catalog: none of its interpretations replaces another.
-      for (const [id, group] of isCte(model) ? [] : variants) {
+      // The CT-e has one pinned catalog, and the NFS-e reading checks no schema: none of their
+      // interpretations replaces another.
+      for (const [id, group] of isCte(model) || isNfse(model) ? [] : variants) {
         const source = group.size > 1 ? sources.get(id) : undefined;
         if (!source) continue;
         const current = await original(ctx, source.artifact, source.version, model).catch(
@@ -183,9 +214,11 @@ export const rebuild = internalAction({
       const single = [...variants.values()]
         .filter((group) => group.size === 1)
         .map((group) => group.values().next().value!);
-      const situation = isCte(model)
-        ? deriveCteSituation(single as ProcessedCte[])
-        : deriveFiscalSituation(single as ProcessedNfe[]);
+      const situation = isNfse(model)
+        ? deriveNfseSituation(single as NfseEvidence[])
+        : isCte(model)
+          ? deriveCteSituation(single as ProcessedCte[])
+          : deriveFiscalSituation(single as ProcessedNfe[]);
       situation.conflicts = [...new Set([...situation.conflicts, ...disagreements])].sort();
       if (situation.conflicts.length) situation.reportedStatus = "conflict";
       await ctx.runMutation(internal.documentProjection.finish, {
