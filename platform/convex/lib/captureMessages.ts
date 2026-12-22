@@ -168,6 +168,8 @@ function messages(
       action: "resume",
       reason: "A empresa foi arquivada; os documentos recebidos continuam disponíveis.",
       todo: "Com a empresa ativa de novo, retome a captura para voltar a receber documentos.",
+      beforeResume: "Reative a empresa.",
+      actionTodo: "Reative a empresa e tente de novo.",
     },
     CAPTURE_RELEASE_WITHDRAWN: {
       action: "release",

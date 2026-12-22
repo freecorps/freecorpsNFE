@@ -1,6 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { captureAudit } from "./captureAttention";
+import { captureService } from "./captureValues";
 import { pauseOperation } from "./operationCore";
 
 /**
@@ -24,7 +25,7 @@ export async function pauseStream(ctx: MutationCtx, stream: Doc<"captureStreams"
  * `startCapture` creates or receives a stream only when the CNPJ has none in that pair, and a
  * company never changes its CNPJ.
  */
-const COMPANY_STREAMS = 4;
+const COMPANY_STREAMS = 2 * captureService.members.length;
 
 /**
  * Pauses every capture of a company being archived (#1040), whatever environment, service or
