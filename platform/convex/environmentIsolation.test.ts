@@ -638,6 +638,92 @@ describe("project grants and keys", () => {
     expect(await releases()).toEqual({ capture: true, issuance: false });
     // Isolation between organizations and company grants: publicSurface.test.ts sweeps it.
   });
+
+  it("says whether the webhooks of Produção are served and why not, by the server's rule (#1012)", async () => {
+    const f = await fixture();
+    stub({ ...hostedIssuance, FNFE_CAPTURE_FISCAL: "enabled" });
+    const owner = await actor(f);
+    const project = { organizationId: f.scope.organizationId, projectId: f.scope.projectId };
+    await f.t.run(async (ctx) => {
+      const grant = (await ctx.db
+        .query("projectCompanies")
+        .withIndex("by_projectId_and_companyId", (q) =>
+          q.eq("projectId", f.scope.projectId).eq("companyId", f.scope.companyId),
+        )
+        .unique())!;
+      await ctx.db.patch("projectCompanies", grant._id, {
+        environments: ["sandbox", "production"],
+        scopes: [...new Set([...grant.scopes, "companies:read", "webhooks:manage"] as const)],
+      });
+    });
+    const availability = async () =>
+      (
+        await owner.client.query(api.projects.companies, {
+          ...project,
+          contextKey: "test",
+          paginationOpts: { numItems: 10, cursor: null },
+        })
+      ).page[0]!.webhookProduction;
+    const webhooks = () =>
+      owner.client.query(api.webhooks.list, {
+        ...project,
+        companyId: f.scope.companyId,
+        environment: "production",
+      });
+    const issuance = (production: boolean) =>
+      f.t.run(async (ctx) => {
+        const prior = await ctx.db
+          .query("issuanceGates")
+          .withIndex("by_companyId", (q) => q.eq("companyId", f.scope.companyId))
+          .unique();
+        if (prior) await ctx.db.patch("issuanceGates", prior._id, { production });
+        else
+          await ctx.db.insert("issuanceGates", {
+            organizationId: f.scope.organizationId,
+            companyId: f.scope.companyId,
+            production,
+            releasedBefore: true,
+            actor: "operator:freecorps",
+            reason: "Liberação sintética da emissão",
+            version: 1,
+            updatedAt: Date.now(),
+          });
+      });
+    // Each answer is the listing's own: "served" lists, anything else is refused.
+    const expectServed = async (served: boolean) =>
+      served
+        ? expect(await webhooks()).toEqual([])
+        : await expect(webhooks()).rejects.toThrow("NOT_FOUND");
+    expect(await availability()).toBe("demonstration");
+    await expectServed(false);
+    await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { kind: "declared" }));
+    expect(await availability()).toBe("never_released");
+    await expectServed(false);
+    await release(f, true);
+    expect(await availability()).toBe("served");
+    await expectServed(true);
+    // The withdrawn capture keeps reading what it captured, not the webhooks.
+    await release(f, false);
+    expect(await availability()).toBe("capture_withdrawn");
+    await expectServed(false);
+    // Issuance without capture, and after it is withdrawn or cut: still served, though no longer
+    // offered to a new grant.
+    await issuance(true);
+    expect(await availability()).toBe("served");
+    await expectServed(true);
+    await issuance(false);
+    expect(await availability()).toBe("served");
+    await expectServed(true);
+    expect(
+      await owner.client.query(api.projects.offeredEnvironments, {
+        ...project,
+        companyId: f.scope.companyId,
+      }),
+    ).toEqual(["sandbox"]);
+    vi.stubEnv("FNFE_ISSUANCE_FISCAL", "disabled");
+    expect(await availability()).toBe("served");
+    await expectServed(true);
+  });
 });
 
 describe("CT-e capture (#542)", () => {

@@ -17,6 +17,7 @@ import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { More } from "../lib/load-more";
+import { MAX_RESENDS } from "../../../../platform/convex/lib/webhookValues";
 import { formatDateTimeSeconds, plural } from "../lib/format";
 import { Feedback, SectionLink } from "../projects/project-sections";
 import { OneTimeSecret, scopeLabels } from "../projects/integration-controls";
@@ -177,12 +178,33 @@ export function webhookError(error: unknown, action: WebhookAction) {
       ROTATION_IN_PROGRESS: "Aguarde o fim da coexistência antes de uma nova rotação.",
       RATE_LIMITED: "Muitas tentativas. Aguarde um minuto e tente novamente.",
       INVALID_REQUEST: invalidRequest[action],
-      OPERATION_CONFLICT: "A entrega mudou ou atingiu o limite de reenvios. Confira o histórico.",
+      OPERATION_CONFLICT:
+        "A entrega mudou, o destino foi desativado ou os reenvios acabaram. Confira o histórico.",
       NOT_FOUND: "Este destino ou entrega não está mais disponível. Recarregue a página.",
     },
     "Não foi possível concluir. Confira sua conexão e tente novamente.",
     "Não foi possível concluir. Confira seu acesso e tente novamente.",
   );
+}
+/**
+ * Why the webhooks of Produção are not served for the company (#1012), by the server's rule
+ * (`webhookProduction`), not by the environments a new grant may name: after the issuance is
+ * withdrawn the destinations are still listed and delivered.
+ */
+const productionBlockers: Record<Exclude<Grant["webhookProduction"], "served">, string> = {
+  demonstration: "A empresa de demonstração só tem Sandbox.",
+  capture_withdrawn:
+    "Esta empresa não tem mais webhooks em Produção: a captura fiscal dela não está liberada. Os destinos voltam com uma nova liberação.",
+  never_released:
+    "Esta empresa não tem Produção: nem a captura fiscal nem a emissão de NFS-e foram liberadas para ela.",
+};
+export function webhookProductionBlocker(
+  grant: Pick<Grant, "webhookProduction">,
+  environment: ProductEnvironment,
+) {
+  return environment === "production" && grant.webhookProduction !== "served"
+    ? productionBlockers[grant.webhookProduction]
+    : "";
 }
 /** Why a granted company cannot hold webhook destinations; the list filters by the same rule. */
 export function webhookCompanyBlocker(
@@ -204,10 +226,12 @@ export function webhookEventsBlocker(available: readonly WebhookEventType[]) {
 export function Webhooks({
   org,
   projectId,
+  projectActive,
   grants,
 }: {
   org: Organization;
   projectId: Id<"projects">;
+  projectActive: boolean;
   grants: Grant[];
 }) {
   const search = useSearch({ strict: false }),
@@ -215,19 +239,35 @@ export function Webhooks({
   const deployment = useDeployment();
   const chosen = useProductEnvironment().environment;
   const company = search.company;
+  // The environment chosen in the shell (ADR 0007, §1).
+  const environment = deployment.environment === "production" ? "production" : chosen;
+  const blockerOf = (g: Grant) =>
+    webhookProductionBlocker(g, environment) || webhookCompanyBlocker(g, environment);
   // Every granted company is listed; the ones that cannot hold destinations say why.
   const selected = company
     ? grants.find((g) => g.companyId === company)
-    : (grants.find((g) => !webhookCompanyBlocker(g, deployment.environment)) ?? grants[0]);
-  // The environment chosen in the shell (ADR 0007, §1); Produção exists for a company with the
-  // fiscal capture released.
-  const offered = selected?.offeredEnvironments ?? [deployment.environment];
-  const environment = deployment.environment === "production" ? "production" : chosen;
-  const blocker = !selected
-    ? ""
-    : offered.includes(environment)
-      ? webhookCompanyBlocker(selected, environment)
-      : `Esta empresa não tem ${environmentNames[environment]}: a captura fiscal nunca foi ativada para ela.`;
+    : (grants.find((g) => !blockerOf(g)) ?? grants[0]);
+  const productionBlocker = selected ? webhookProductionBlocker(selected, environment) : "";
+  const blocker = selected ? blockerOf(selected) : "";
+  // A disabled project serves no webhook query (`projectAccess`, #1009): the tab says so instead
+  // of opening a listing the server refuses.
+  if (!projectActive)
+    return (
+      <Card title="Webhooks">
+        <Callout
+          tone="warning"
+          title="Projeto desativado"
+          actions={
+            <SectionLink org={org} projectId={projectId} section="projects">
+              Reativar em Empresas e acesso
+            </SectionLink>
+          }
+        >
+          Os destinos deste projeto não recebem eventos nem podem ser alterados. Ao reativar,
+          confirme cada destino para que volte a receber eventos.
+        </Callout>
+      </Card>
+    );
   return (
     <>
       <Card
@@ -258,7 +298,11 @@ export function Webhooks({
                 {grants.map((g) => (
                   <option key={g.companyId} value={g.companyId}>
                     {g.name}
-                    {webhookCompanyBlocker(g, environment) ? " · sem permissão de webhooks" : ""}
+                    {webhookProductionBlocker(g, environment)
+                      ? ` · sem webhooks em ${environmentNames[environment]}`
+                      : webhookCompanyBlocker(g, environment)
+                        ? " · sem permissão de webhooks"
+                        : ""}
                   </option>
                 ))}
               </Select>
@@ -270,10 +314,16 @@ export function Webhooks({
             ) : blocker ? (
               <div id="webhook-company-blocker">
                 <Callout tone="warning">
-                  {blocker}{" "}
-                  <SectionLink org={org} projectId={projectId} section="projects">
-                    Editar o acesso em Empresas e acesso
-                  </SectionLink>
+                  {blocker}
+                  {/* The release of Produção is the company's, not the project's access. */}
+                  {productionBlocker ? null : (
+                    <>
+                      {" "}
+                      <SectionLink org={org} projectId={projectId} section="projects">
+                        Editar o acesso em Empresas e acesso
+                      </SectionLink>
+                    </>
+                  )}
                 </Callout>
               </div>
             ) : null}
@@ -834,7 +884,7 @@ export function EndpointDetail({
         onConfirm={removeEndpoint}
         returnFocusTo={() => area.current}
       />
-      <DeliveryHistory org={org} endpointId={endpoint.id} />
+      <DeliveryHistory org={org} endpointId={endpoint.id} endpointState={endpoint.state} />
     </div>
   );
 }
@@ -904,9 +954,11 @@ export function Rotation({ endpoint, close }: { endpoint: Endpoint; close: () =>
 function DeliveryHistory({
   org,
   endpointId,
+  endpointState,
 }: {
   org: Organization;
   endpointId: Id<"webhookEndpoints">;
+  endpointState: Endpoint["state"];
 }) {
   const { results, status, loadMore } = usePaginatedQuery(
     api.webhooks.deliveries,
@@ -926,7 +978,7 @@ function DeliveryHistory({
       ) : results.length ? (
         <ul className="gestao-list">
           {results.map((d) => (
-            <DeliveryRow key={d.id} org={org} delivery={d} />
+            <DeliveryRow key={d.id} org={org} delivery={d} endpointState={endpointState} />
           ))}
         </ul>
       ) : (
@@ -943,7 +995,28 @@ function DeliveryHistory({
     </Card>
   );
 }
-export function DeliveryRow({ org, delivery: d }: { org: Organization; delivery: Delivery }) {
+/**
+ * Why a delivery the server would otherwise resend is not offered (#1010). `canRetry` already
+ * decides, with the destination's switch; this only names the cause.
+ */
+function retryBlocker(d: Delivery, endpointState: Endpoint["state"]) {
+  if (d.canRetry || !["retry_wait", "failed", "paused", "delivered"].includes(d.state)) return "";
+  // The limit first: switching the destination on does not bring a spent resend back.
+  if (d.resends >= MAX_RESENDS) return `Os ${MAX_RESENDS} reenvios desta entrega já foram usados.`;
+  if (endpointState === "disabled") return "Ative o destino para reenviar esta entrega.";
+  if (endpointState === "needs_confirmation")
+    return "Confirme o destino para reenviar esta entrega.";
+  return "";
+}
+export function DeliveryRow({
+  org,
+  delivery: d,
+  endpointState,
+}: {
+  org: Organization;
+  delivery: Delivery;
+  endpointState: Endpoint["state"];
+}) {
   const retry = useMutation(api.webhooks.retry);
   const [expanded, setExpanded] = useState(false),
     [confirm, setConfirm] = useState(false);
@@ -958,6 +1031,7 @@ export function DeliveryRow({ org, delivery: d }: { org: Organization; delivery:
     }
   }
   const [tone, state] = states[d.state];
+  const blocked = retryBlocker(d, endpointState);
   return (
     <li ref={row} tabIndex={-1}>
       <div className="gestao-row">
@@ -992,6 +1066,7 @@ export function DeliveryRow({ org, delivery: d }: { org: Organization; delivery:
       <p className="gestao-meta">
         Evento <code>{d.eventId}</code> · Referência de suporte <code>{d.id}</code>
       </p>
+      {blocked ? <DisabledReason>{blocked}</DisabledReason> : null}
       {d.code === "DELIVERY_DISABLED" ? (
         <Callout tone="info">
           O envio está desativado neste ambiente. O teste foi registrado e pode ser reenviado quando

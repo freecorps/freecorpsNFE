@@ -664,6 +664,143 @@ it("refuses a company removed from the key and pauses queued delivery after gran
   });
   expect(post).not.toHaveBeenCalled();
 });
+it("não oferece nem aceita reenvio para destino desativado ou excluído, e reativar devolve o reenvio (#1010)", async () => {
+  const f = await fixture(),
+    e = await f.create(),
+    d = await f.event(e.endpoint.id),
+    owner = await person(f.t, f.scope.organizationId, "owner");
+  post.mockResolvedValueOnce({ status: 500 });
+  await f.run(d._id);
+  vi.setSystemTime((await f.inspect(d._id)).nextAttemptAt);
+  const offered = async () => {
+    const listed = await owner.query(api.webhooks.deliveries, {
+      endpointId: e.endpoint.id,
+      paginationOpts: { numItems: 10, cursor: null },
+    });
+    const response = await f.rest(`/v1/webhook-deliveries?endpointId=${e.endpoint.id}`);
+    expect(response.status).toBe(200);
+    const rest = (await response.json()).data.items as { canRetry: boolean }[];
+    return [listed.page[0]!.canRetry, rest[0]!.canRetry];
+  };
+  const edit = async (active: boolean) => {
+    const current = (await f.t.run((ctx) => ctx.db.get("webhookEndpoints", e.endpoint.id)))!;
+    await owner.mutation(api.webhooks.update, {
+      endpointId: e.endpoint.id,
+      expectedVersion: current.version,
+      name: current.name,
+      url: current.url,
+      events: current.events,
+      active,
+    });
+  };
+  const resend = async (key: string) =>
+    f.rest(
+      `/v1/webhook-deliveries/${d._id}/retry`,
+      "POST",
+      { expectedGeneration: (await f.inspect(d._id)).generation },
+      key,
+    );
+  const retried = () =>
+    f.t.run(async (ctx) =>
+      (
+        await ctx.db
+          .query("integrationAudit")
+          .withIndex("by_projectId", (q) => q.eq("projectId", f.scope.projectId))
+          .collect()
+      ).filter((a) => a.action === "webhook.retried"),
+    );
+  expect(await f.inspect(d._id)).toMatchObject({ state: "retry_wait" });
+  expect(await offered()).toEqual([true, true]);
+  await edit(false);
+  expect(await offered()).toEqual([false, false]);
+  const before = await f.inspect(d._id);
+  expect((await resend("resend-while-off")).status).toBe(409);
+  await expect(
+    owner.mutation(api.webhooks.retry, {
+      deliveryId: d._id,
+      expectedGeneration: before.generation,
+      key: "resend-while-off-console",
+    }),
+  ).rejects.toThrow("OPERATION_CONFLICT");
+  expect(await f.inspect(d._id)).toMatchObject({
+    generation: before.generation,
+    resends: before.resends,
+  });
+  expect(await retried()).toHaveLength(0);
+  // Back on, the same delivery is offered and resent once, whatever the repetitions.
+  await edit(true);
+  expect(await offered()).toEqual([true, true]);
+  expect((await resend("resend-after-on")).status).toBe(200);
+  expect((await resend("resend-after-on")).status).toBe(200);
+  expect(await f.inspect(d._id)).toMatchObject({ resends: 1 });
+  expect(await retried()).toHaveLength(1);
+  // Deleted: the history stays readable, without a resend.
+  await f.run(d._id);
+  const current = (await f.t.run((ctx) => ctx.db.get("webhookEndpoints", e.endpoint.id)))!;
+  await owner.mutation(api.webhooks.remove, {
+    endpointId: e.endpoint.id,
+    expectedVersion: current.version,
+  });
+  expect(await offered()).toEqual([false, false]);
+  expect((await resend("resend-after-delete")).status).toBe(409);
+  expect(await f.inspect(d._id)).toMatchObject({ resends: 1 });
+});
+it("destino que precisa de confirmação não oferece nem aceita reenvio até ser confirmado (#1010)", async () => {
+  const f = await fixture(),
+    e = await f.create(),
+    d = await f.event(e.endpoint.id),
+    owner = await person(f.t, f.scope.organizationId, "owner");
+  await f.run(d._id);
+  // Disabling and enabling the project leaves the destination on but under an old epoch: a resend
+  // would spend one of the three and only pause (`endpointAllowed`). The key dies with the epoch,
+  // so this is the console's path.
+  for (const state of ["disabled", "active"] as const) {
+    const project = (await f.t.run((ctx) => ctx.db.get("projects", f.scope.projectId)))!;
+    await owner.mutation(api.projects.update, {
+      organizationId: f.scope.organizationId,
+      projectId: f.scope.projectId,
+      name: project.name,
+      state,
+      expectedVersion: project.version,
+    });
+  }
+  const offered = async () =>
+    (
+      await owner.query(api.webhooks.deliveries, {
+        endpointId: e.endpoint.id,
+        paginationOpts: { numItems: 10, cursor: null },
+      })
+    ).page[0]!.canRetry;
+  const resend = async () =>
+    owner.mutation(api.webhooks.retry, {
+      deliveryId: d._id,
+      expectedGeneration: (await f.inspect(d._id)).generation,
+      key: crypto.randomUUID(),
+    });
+  expect(await offered()).toBe(false);
+  await expect(resend()).rejects.toThrow("OPERATION_CONFLICT");
+  expect(await f.inspect(d._id)).toMatchObject({ state: "delivered", resends: 0 });
+  const endpoint = (
+    await owner.query(api.webhooks.list, {
+      organizationId: f.scope.organizationId,
+      projectId: f.scope.projectId,
+      companyId: f.scope.companyId,
+      environment: "sandbox",
+    })
+  )[0]!;
+  expect(endpoint.state).toBe("needs_confirmation");
+  await owner.mutation(api.webhooks.update, {
+    endpointId: e.endpoint.id,
+    expectedVersion: endpoint.version,
+    name: endpoint.name,
+    url: endpoint.url,
+    events: endpoint.events,
+    active: true,
+  });
+  expect(await offered()).toBe(true);
+  await resend();
+  expect(await f.inspect(d._id)).toMatchObject({ state: "queued", resends: 1 });
+});
 it("lista o destino parado depois de revogar e conceder de novo, e confirmar o retoma sem duplicar o reenvio (#1008)", async () => {
   const f = await fixture(),
     e = await f.create(),

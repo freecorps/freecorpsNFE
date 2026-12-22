@@ -198,7 +198,11 @@ function delivery(fields: Partial<Row["delivery"]>) {
   } as Row["delivery"];
   render(
     <ul>
-      <DeliveryRow org={{ _id: "org" } as unknown as Row["org"]} delivery={d} />
+      <DeliveryRow
+        org={{ _id: "org" } as unknown as Row["org"]}
+        delivery={d}
+        endpointState="active"
+      />
     </ul>,
   );
   return screen.getByRole("listitem");

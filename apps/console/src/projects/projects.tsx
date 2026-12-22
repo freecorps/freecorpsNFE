@@ -400,7 +400,12 @@ function ProjectDetail({
         ) : section === "keys" ? (
           <Keys org={org} contextKey={contextKey} project={project} grants={grants.results} />
         ) : section === "webhooks" ? (
-          <Webhooks org={org} projectId={project.id} grants={grants.results} />
+          <Webhooks
+            org={org}
+            projectId={project.id}
+            projectActive={active}
+            grants={grants.results}
+          />
         ) : section === "stripe" ? (
           <StripeConnections
             org={org}

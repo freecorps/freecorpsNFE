@@ -427,12 +427,34 @@ export const deliverySummary = v.object({
   createdAt: v.number(),
   canRetry: v.boolean(),
 });
-function canRetryDelivery(d: Doc<"webhookDeliveries">) {
+/**
+ * Whether the destination delivers now: on, not deleted, and under the epochs it was saved with
+ * (`integrationStateOf`). A resend to one that does not would spend a resend and only pause.
+ * Read once per destination, by the caller that already checked access to it.
+ */
+export async function endpointDelivers(ctx: QueryCtx, endpoint: Doc<"webhookEndpoints">) {
   return (
-    ["retry_wait", "failed", "paused", "delivered"].includes(d.state) && d.resends < MAX_RESENDS
+    endpoint.deletedAt === undefined &&
+    (await integrationStateOf(ctx, endpoint, "webhooks:manage")) === "active"
   );
 }
-export async function summarizeDelivery(ctx: QueryCtx, d: Doc<"webhookDeliveries">) {
+/**
+ * The rule `retryDelivery` applies, so `canRetry` never offers a resend it refuses (#1010): not to
+ * a destination switched off, deleted or waiting for confirmation (`endpointDelivers`).
+ */
+function canRetryDelivery(d: Doc<"webhookDeliveries">, delivers: boolean) {
+  return (
+    delivers &&
+    ["retry_wait", "failed", "paused", "delivered"].includes(d.state) &&
+    d.resends < MAX_RESENDS
+  );
+}
+/** `delivers` is `endpointDelivers` of the delivery's own destination. */
+export async function summarizeDelivery(
+  ctx: QueryCtx,
+  d: Doc<"webhookDeliveries">,
+  delivers: boolean,
+) {
   const event = (await ctx.db.get("outboxEvents", d.eventId))!;
   return {
     id: d._id,
@@ -449,7 +471,7 @@ export async function summarizeDelivery(ctx: QueryCtx, d: Doc<"webhookDeliveries
     durationMs: d.durationMs ?? null,
     response: d.response ?? null,
     createdAt: d.createdAt,
-    canRetry: canRetryDelivery(d),
+    canRetry: canRetryDelivery(d, delivers),
   };
 }
 export const deliveries = query({
@@ -457,13 +479,19 @@ export const deliveries = query({
   returns: paginationResultValidator(deliverySummary),
   handler: async (ctx, args) => {
     // The history of a deleted destination stays readable.
-    await endpointAccess(ctx, args.endpointId, undefined, { deleted: "kept" });
+    const { endpoint } = await endpointAccess(ctx, args.endpointId, undefined, {
+      deleted: "kept",
+    });
     const page = await ctx.db
       .query("webhookDeliveries")
       .withIndex("by_endpointId", (q) => q.eq("endpointId", args.endpointId))
       .order("desc")
       .paginate(boundedPagination(args.paginationOpts));
-    return { ...page, page: await Promise.all(page.page.map((d) => summarizeDelivery(ctx, d))) };
+    const delivers = await endpointDelivers(ctx, endpoint);
+    return {
+      ...page,
+      page: await Promise.all(page.page.map((d) => summarizeDelivery(ctx, d, delivers))),
+    };
   },
 });
 export const attempts = query({
@@ -512,8 +540,9 @@ export async function retryDelivery(
   // A delivery of a deleted destination is listed but not resent: it is inactive (conflict).
   const { endpoint, actor } = await endpointAccess(ctx, d.endpointId, keyHash, { deleted: "kept" });
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) return denyIdempotencyKey(key);
-  if (d.lastRetryKey === key) return summarizeDelivery(ctx, d);
-  if (d.generation !== expectedGeneration || !endpoint.active || !canRetryDelivery(d))
+  const delivers = await endpointDelivers(ctx, endpoint);
+  if (d.lastRetryKey === key) return summarizeDelivery(ctx, d, delivers);
+  if (d.generation !== expectedGeneration || !canRetryDelivery(d, delivers))
     return deny("OPERATION_CONFLICT");
   await limitOrganizationAction(ctx, "webhook-retry", endpoint._id, 5);
   const generation = d.generation + 1;
@@ -545,7 +574,7 @@ export async function retryDelivery(
     "webhook.retried",
     id,
   );
-  return summarizeDelivery(ctx, (await ctx.db.get("webhookDeliveries", id))!);
+  return summarizeDelivery(ctx, (await ctx.db.get("webhookDeliveries", id))!, delivers);
 }
 export const retry = mutation({
   args: { deliveryId: v.id("webhookDeliveries"), expectedGeneration: v.number(), key: v.string() },

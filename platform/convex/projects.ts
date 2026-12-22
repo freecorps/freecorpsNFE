@@ -1,5 +1,5 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import { requireEntitySlot } from "./lib/planCore";
 import { grantableScopes } from "@freecorps/contracts";
 import { query, mutation, type QueryCtx } from "./_generated/server";
@@ -8,8 +8,12 @@ import { boundedPagination, deny, limitOrganizationAction } from "./lib/organiza
 import { cleanText, findCompany, reachableCompaniesPage } from "./lib/companyAccess";
 import { companyKind } from "./lib/companyValues";
 import { environment, integrationScope, projectState, projectSummary } from "./lib/projectValues";
-import { baseEnvironment, environmentOffered } from "./lib/environmentAccess";
-import { captureReleaseState } from "./lib/fiscalCaptureRelease";
+import { baseEnvironment, environmentOffered, environmentServed } from "./lib/environmentAccess";
+import {
+  captureRelease,
+  captureReleaseState,
+  captureReleaseStateOf,
+} from "./lib/fiscalCaptureRelease";
 import { issuanceReleaseState } from "./lib/issuanceRelease";
 import {
   canManageProject,
@@ -148,6 +152,12 @@ export const update = mutation({
     return null;
   },
 });
+const webhookProduction = v.union(
+  v.literal("served"),
+  v.literal("demonstration"),
+  v.literal("capture_withdrawn"),
+  v.literal("never_released"),
+);
 export const companies = query({
   args: { ...scope, contextKey: v.string(), paginationOpts: paginationOptsValidator },
   returns: paginationResultValidator(
@@ -160,6 +170,8 @@ export const companies = query({
       environments: v.array(environment),
       /** Environments a new grant or key may name for the company (`offeredEnvironments`). */
       offeredEnvironments: v.array(environment),
+      /** Whether the webhooks tab reaches Produção for the company, and why not (#1012). */
+      webhookProduction,
       version: v.number(),
     }),
   ),
@@ -185,12 +197,29 @@ export const companies = query({
           scopes: grant.scopes,
           environments: grant.environments,
           offeredEnvironments: await companyEnvironments(ctx, company.company),
+          webhookProduction: await webhookProductionOf(ctx, company.company),
           version: grant.version,
         });
     }
     return { ...result, page };
   },
 });
+/**
+ * The webhooks of Produção follow what the server serves (`environmentServed`), not what a new
+ * grant may name (`offeredEnvironments`): after the issuance is withdrawn its destinations are
+ * still listed and delivered, and after the capture is withdrawn they are not, by its release.
+ */
+async function webhookProductionOf(
+  ctx: QueryCtx,
+  company: Doc<"companies">,
+): Promise<Infer<typeof webhookProduction>> {
+  // One read of the capture release for both questions.
+  const release = await captureRelease(ctx, company);
+  if (await environmentServed(ctx, company, "production", "webhooks:manage", release))
+    return "served";
+  if (company.kind === "demonstration") return "demonstration";
+  return captureReleaseStateOf(release) === "withdrawn" ? "capture_withdrawn" : "never_released";
+}
 export const companyGrant = query({
   args: { ...scope, companyId: v.id("companies"), contextKey: v.string() },
   returns: v.union(v.null(), v.object({ version: v.number(), active: v.boolean() })),
