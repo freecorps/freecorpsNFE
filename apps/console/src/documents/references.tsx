@@ -378,6 +378,8 @@ function Search(scope: Scope) {
                 setDataset(e.target.value as ReferenceDataset);
                 setSearch({ ...search, text: "", exact: false });
                 setCursor(undefined);
+                // The form is drawn again, with the last date searched.
+                fields.forget("reference-date");
               }}
             >
               {Object.entries(tables).map(([value, table]) => (

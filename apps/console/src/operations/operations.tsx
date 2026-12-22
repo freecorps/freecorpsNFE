@@ -1,5 +1,5 @@
 import { environmentNames, useDeployment } from "../lib/deployment";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -852,6 +852,7 @@ function Audit({
   // written in place, without remounting the form, so the focus stays on "Filtrar auditoria".
   const form = useRef<HTMLFormElement>(null);
   const { actor, action, from, until } = filters;
+  const forget = useEffectEvent(errors.forget);
   // The one exception: the default period moving with the clock (`useAudit`), with the same
   // actor and action, is not a change of the URL. It moves only the dates still showing the
   // previous default, so an actor, an action or a date being typed stays as typed.
@@ -876,6 +877,7 @@ function Audit({
       if (!(field instanceof HTMLInputElement)) continue;
       if (clockTurn && field.value !== previous.values[name]) continue;
       field.value = value;
+      forget(field.id);
     }
     shown.current = { values, defaultPeriod };
   }, [actor, action, from, until, defaultPeriod]);
@@ -957,6 +959,12 @@ function Audit({
                 type="date"
                 required
                 defaultValue={todayInBrasilia(filters.from)}
+                // The error of the period is on the other date; an empty one keeps its own.
+                onChange={({ target }) => {
+                  const other = target.form?.elements.namedItem("until");
+                  if (other instanceof HTMLInputElement && other.value)
+                    errors.forget("audit-until");
+                }}
               />
             </FormField>
           </div>

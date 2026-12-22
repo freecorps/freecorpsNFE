@@ -11,6 +11,7 @@ import { OrganizationScopeProvider } from "../organizations/organization-scope";
 import { OrganizationSettingsRoute } from "../organizations/organization-settings";
 import type { Organization } from "../organizations/organizations";
 import { ConnectSystem } from "../projects/connect-system";
+import { CompanyGrants } from "../projects/project-grants";
 import { KeyForm } from "../projects/project-keys";
 import { Projects } from "../projects/projects";
 import { AccountSettings } from "../session/account-settings";
@@ -389,4 +390,105 @@ it("a recusa do servidor sobre um campo marca o campo; corrigir tira a marca", a
   expect(screen.container.querySelector('[role="alert"]')).toBeNull();
   await field.fill("01001000");
   await expect.element(field).not.toHaveAttribute("aria-invalid");
+});
+
+const grants = (
+  <CompanyGrants
+    org={org}
+    contextKey="k"
+    project={
+      {
+        id: "p1",
+        name: "ERP",
+        state: "active",
+        grantableScopes: ["companies:read"],
+        deploymentEnvironment: "sandbox",
+      } as never
+    }
+    grants={[]}
+    selection={{ companyId: "", select: () => {}, saved: "", setSaved: () => {} }}
+  />
+);
+const saveGrant = () => page.getByRole("button", { name: "Salvar concessão" });
+
+it("acesso do projeto: sem escolher a empresa, o envio aponta o campo", async () => {
+  const convex = server();
+  convex.answer(api.companies.list, list([company, { ...company, id: "c2", name: "Outra" }]));
+  await using screen = await render(grants, { convex });
+  await saveGrant().click();
+  const field = page.getByLabelText("Empresa", { exact: true });
+  await expect.element(field).toHaveFocus();
+  await expect.element(field).toHaveAccessibleDescription("Escolha uma empresa.");
+  expect(screen.convex.calls).toEqual([]);
+});
+
+it("acesso do projeto: carregando ou sem empresa, o botão espera e diz por quê", async () => {
+  const convex = server();
+  convex.answer(api.companies.list, undefined);
+  await using _screen = await render(grants, { convex });
+  await expect.element(saveGrant()).toBeDisabled();
+  await expect.element(saveGrant()).toHaveAccessibleDescription("Carregando as empresas…");
+  convex.answer(api.companies.list, list([]));
+  await expect
+    .element(saveGrant())
+    .toHaveAccessibleDescription("Nenhuma empresa disponível para conceder.");
+  await expect.element(saveGrant()).toBeDisabled();
+});
+
+it("auditoria: mudar qualquer data tira o erro de período; a data vazia continua apontada", async () => {
+  await using _screen = await render(operations, { convex: server() });
+  const from = page.getByLabelText("De, no horário de Brasília");
+  const until = page.getByLabelText("Até, no horário de Brasília");
+  const send = page.getByRole("button", { name: "Filtrar auditoria" });
+  await from.fill("2026-05-10");
+  await until.fill("2026-05-01");
+  await send.click();
+  await expect.element(until).toHaveAccessibleDescription(/até 366 dias/);
+  await from.fill("2026-04-10");
+  await expect.element(until).not.toHaveAttribute("aria-invalid");
+  await until.fill("");
+  await send.click();
+  await from.fill("2026-04-11");
+  await expect.element(until).toHaveAccessibleDescription("Informe a data final.");
+});
+
+it("auditoria: os campos reescritos pelo endereço esquecem o erro, sem mover o foco", async () => {
+  await using screen = await render(operations, { convex: server() });
+  const actor = page.getByLabelText("Ator", { exact: true });
+  await actor.fill("com espaço");
+  await page.getByRole("button", { name: "Filtrar auditoria" }).click();
+  await expect.element(actor).toHaveAttribute("aria-invalid", "true");
+  const until = page.getByLabelText("Até, no horário de Brasília");
+  await until.click();
+  await screen.router.navigate({ to: "/", search: { actor: "system" } } as never);
+  await expect.element(actor).toHaveValue("system");
+  await expect.element(actor).not.toHaveAttribute("aria-invalid");
+  await expect.element(until).toHaveFocus();
+});
+
+it("tabelas de referência: trocar a tabela esquece o erro da data, que volta preenchida", async () => {
+  localStorage.setItem("fnfe:console-company:org", "c1");
+  await using _screen = await render(<References org={org} contextKey="k" />, {
+    convex: server(),
+  });
+  const date = page.getByLabelText("Data de referência");
+  await date.fill("");
+  await page.getByRole("button", { name: "Pesquisar" }).click();
+  await expect.element(date).toHaveAttribute("aria-invalid", "true");
+  await page.getByLabelText("Tabela", { exact: true }).selectOptions("NCM");
+  await expect.element(date).not.toHaveValue("");
+  await expect.element(date).not.toHaveAttribute("aria-invalid");
+});
+
+it("tomador do Stripe: trocar o tipo esquece os erros, sem mover o foco", async () => {
+  await using screen = await render(taker, { convex: server() });
+  await page.getByRole("button", { name: "Liberar a emissão" }).click();
+  await expect
+    .element(page.getByLabelText("CPF ou CNPJ", { exact: true }))
+    .toHaveAttribute("aria-invalid", "true");
+  const abroad = page.getByLabelText("Tomador no exterior");
+  await abroad.click();
+  await expect.element(abroad).toBeChecked();
+  await expect.poll(() => screen.container.querySelectorAll("[aria-invalid]").length).toBe(0);
+  await expect.element(abroad).toHaveFocus();
 });

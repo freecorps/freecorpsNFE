@@ -110,6 +110,12 @@ export function FiscalCapture({
   const released = status.state === "released";
   const ready = status.requirements.declared && status.requirements.certificate;
   const termsShown = archivedTerms[status.terms] !== undefined;
+  // Terms that change while the box is ticked must be accepted again.
+  const [acceptedTerms, setAcceptedTerms] = useState(status.terms);
+  if (acceptedTerms !== status.terms) {
+    setAcceptedTerms(status.terms);
+    setAccepted(false);
+  }
   async function activate() {
     setBusy(true);
     setFailure(null);
@@ -315,6 +321,12 @@ function TermsUpdate({
     [failure, setFailure] = useState<{ message: string } | null>(null);
   const fields = useFieldErrors(busy);
   const termsShown = archivedTerms[update.version] !== undefined;
+  // As in the activation: a newer version must be accepted again.
+  const [acceptedTerms, setAcceptedTerms] = useState(update.version);
+  if (acceptedTerms !== update.version) {
+    setAcceptedTerms(update.version);
+    setAccepted(false);
+  }
   // The deadline is the midnight in Brasília that ends its last day, whatever the reader's zone.
   const deadline = formatBrasiliaDate(update.deadline - 1);
   // The server returns the deadline, not whether it passed: its query never reads the clock.

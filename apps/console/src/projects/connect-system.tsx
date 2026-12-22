@@ -400,11 +400,14 @@ function useNow() {
 /** Projects just created (false) or reopened (true) in this tab, read once after navigating. */
 const arrivals = new Map<string, boolean>();
 
-/** Failure of a step: plan and quota refusals get the usage notice, others the console text. */
-function useStepAction(org: Organization) {
+/**
+ * Failure of a step: plan and quota refusals get the usage notice, others the console text.
+ * `conflictField` receives the refusal of a reference already in use.
+ */
+function useStepAction(org: Organization, conflictField?: string) {
   const action = useAsyncAction((failure) =>
     fields.place(
-      errorCode(failure) === "PROJECT_CONFLICT" ? "connect-reference" : undefined,
+      errorCode(failure) === "PROJECT_CONFLICT" ? conflictField : undefined,
       errorText(failure),
     ),
   );
@@ -534,7 +537,7 @@ const noProject: DraftValues<"connect-project"> = {
 function ProjectStep({ org }: { org: Organization }) {
   const create = useMutation(api.projects.create),
     navigate = useNavigate();
-  const { busy, run, notice, fields } = useStepAction(org);
+  const { busy, run, notice, fields } = useStepAction(org, "connect-reference");
   // What the person typed survives a drop that unmounts the step (#673), only in this tab. The
   // reference follows the suggestion from the name until the person edits it.
   const draft = useFormDraft("connect-project", organizationDraftScope(org), {

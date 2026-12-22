@@ -278,15 +278,17 @@ export function TakerForm({
             <Checkbox
               label="Tomador no exterior"
               checked={!national}
-              onChange={(e) =>
+              onChange={(e) => {
+                // Each kind asks for other fields.
+                fields.refuse({});
                 setDraft((current) =>
                   withKind(
                     current,
                     e.target.checked ? "foreign" : "national",
                     event.charge?.customer.line2 ?? "",
                   ),
-                )
-              }
+                );
+              }}
             />
           </div>
           <div className="gestao-grid gestao-grid--even">

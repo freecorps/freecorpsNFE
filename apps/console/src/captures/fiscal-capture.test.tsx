@@ -17,6 +17,12 @@ vi.mock("convex/react", () => ({
   useMutation: (fn: Parameters<typeof getFunctionName>[0]) => (args: unknown) =>
     state.mutate(getFunctionName(fn), args),
 }));
+/** The archive has one version; a change of terms needs a second one with its text. */
+const olderTerms = vi.hoisted(() => "captura-fiscal-2026-10-01");
+vi.mock("../terms/capture-terms", async (original) => {
+  const terms = await original<typeof import("../terms/capture-terms")>();
+  return { ...terms, archivedTerms: { ...terms.archivedTerms, [olderTerms]: "Texto anterior." } };
+});
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
   // The router's location is the address bar's here.
@@ -118,6 +124,23 @@ describe("Captura fiscal (Produção): a liberação", () => {
     // Turning it on does not start the capture: that is the panel's last step (#432).
     expect(state.mutate).toHaveBeenCalledTimes(1);
     expect(onEnabled).toHaveBeenCalledTimes(1);
+  });
+  it("termos novos com a caixa marcada pedem outro aceite", async () => {
+    const { rerender, props } = show({ terms: olderTerms });
+    const box = () =>
+      screen.getByRole<HTMLInputElement>("checkbox", {
+        name: "Li e aceito os termos da captura fiscal",
+      });
+    fireEvent.click(box());
+    expect(box().checked).toBe(true);
+    rerender(<FiscalCapture {...props} status={status() as never} />);
+    expect(box().checked).toBe(false);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Ativar captura fiscal" }));
+    });
+    expect(state.mutate).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(box());
+    expect(box().getAttribute("aria-invalid")).toBe("true");
   });
   it("mostra a recusa do servidor em português, sem passar ao passo seguinte", async () => {
     state.mutate.mockRejectedValue(
@@ -225,6 +248,27 @@ describe("novos termos para quem já liberou (#428)", () => {
       ...(ids as object),
       terms: "captura-fiscal-2026-10-22",
     });
+  });
+  it("uma versão mais nova com a caixa marcada pede outro aceite", async () => {
+    const { rerender, props } = show({
+      state: "released",
+      termsUpdate: { version: olderTerms, deadline },
+    });
+    fireEvent.click(screen.getByText("Ler e aceitar os novos termos"));
+    const box = () =>
+      screen.getByRole<HTMLInputElement>("checkbox", {
+        name: "Li e aceito os novos termos da captura fiscal",
+      });
+    fireEvent.click(box());
+    expect(box().checked).toBe(true);
+    rerender(<FiscalCapture {...props} status={status(update()) as never} />);
+    expect(box().checked).toBe(false);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Aceitar os novos termos" }));
+    });
+    expect(state.mutate).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(box());
+    expect(box().getAttribute("aria-invalid")).toBe("true");
   });
   afterEach(() => {
     vi.useRealTimers();
