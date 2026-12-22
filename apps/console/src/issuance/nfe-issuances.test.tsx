@@ -551,7 +551,15 @@ it("cancelar: a recusa da justificativa marca o campo; a resposta perdida fica n
   state.queries["nfeIssuanceConsole:detail"] = authorized;
   render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
   fireEvent.click(screen.getByRole("button", { name: "Cancelar esta NF-e" }));
+  // A quote pasted from an e-mail is outside the layout's characters: refused before the dialog.
   fill("Justificativa", "Pedido cancelado “pelo comprador”");
+  fireEvent.click(screen.getByRole("button", { name: "Revisar cancelamento" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.getByLabelText("Justificativa").getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByRole("alert").textContent).toContain("caracteres especiais");
+  // The limit is of the normalized text: a paste that only fits without its extra spaces is kept.
+  expect(screen.getByLabelText("Justificativa").hasAttribute("maxlength")).toBe(false);
+  fill("Justificativa", `Pedido${" ".repeat(300)}recusado pelo servidor`);
   state.mutate.mockRejectedValueOnce(
     new ConvexError({ code: "NFE_JUSTIFICATION_INVALID", field: "justification" }),
   );
@@ -749,6 +757,19 @@ it("a faixa é de proprietário e administrador; a lista mostra protocolo e XML 
     expect(screen.queryByRole("alertdialog")).toBeNull();
   }
   expect(state.mutate).not.toHaveBeenCalled();
+  // Fixing the start clears the end's error only when it was about both.
+  const lastInvalid = () => screen.getByLabelText("Número final").getAttribute("aria-invalid");
+  for (const [last, still] of [
+    ["0", "true"],
+    ["5", null],
+  ] as const) {
+    fill("Número inicial", "6");
+    fill("Número final", last);
+    fireEvent.click(screen.getByRole("button", { name: "Revisar inutilização" }));
+    expect(lastInvalid()).toBe("true");
+    fill("Número inicial", "4");
+    expect(lastInvalid()).toBe(still);
+  }
   fill("Série", "1");
   fill("Número inicial", "6");
   fill("Número final", "8");

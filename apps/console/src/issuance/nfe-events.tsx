@@ -3,6 +3,7 @@ import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import { formatIsoDateTime } from "../../../../packages/fiscal-core/src/display";
+import { checkJustification } from "../../../../packages/fiscal-nfe/src/issuance/justification";
 import { useQuery } from "../lib/convex-query";
 import { errorCode, messageForError } from "../lib/errors";
 import {
@@ -101,6 +102,14 @@ export function nfeEventError(error: unknown, what: string) {
 }
 
 const collapse = (text: string) => text.trim().replace(/\s+/g, " ");
+/** The server's own check (length and characters of `xJust`), before the dialog opens. */
+function validJustification(text: string) {
+  try {
+    return !!checkJustification(text);
+  } catch {
+    return false;
+  }
+}
 
 /** The authority's own rejection reasons follow; the internal code is not for the user. */
 export const rejectionLabel = (code: string) =>
@@ -146,6 +155,7 @@ function JustificationForm({
   send,
   onClose,
   returnFocusTo,
+  hidden = false,
 }: {
   id: string;
   what: "cancelamento" | "inutilização";
@@ -162,10 +172,13 @@ function JustificationForm({
   onClose: () => void;
   /** Where the focus goes if the form leaves with the dialog open, as when the deadline passes. */
   returnFocusTo: () => HTMLElement | null;
+  /** The screen hid the form without closing it: the dialog, outside it in the page, closes. */
+  hidden?: boolean;
 }) {
   const [justification, setJustification] = useState("");
   const [refusal, setRefusal] = useState<Refusal>({ errors: {}, general: "", request: 0 });
   const [confirming, setConfirming] = useState(false);
+  if (hidden && confirming) setConfirming(false);
   const attempt = useRef<{ key: string; payload: string } | null>(null);
   const form = useRef<HTMLFormElement>(null);
   // Opened by its button: the first field takes the focus the button had.
@@ -197,8 +210,7 @@ function JustificationForm({
     event.preventDefault();
     if (confirming) return;
     const found = { ...fields?.check() };
-    if (text.length < 15 || text.length > 255)
-      found[field] = "Descreva a justificativa com 15 a 255 caracteres.";
+    if (!validJustification(text)) found[field] = eventMessages.NFE_JUSTIFICATION_INVALID!;
     if (Object.keys(found).length) return refuse(found);
     setRefusal((current) => ({ ...current, errors: {}, general: "" }));
     setConfirming(true);
@@ -260,7 +272,6 @@ function JustificationForm({
               setJustification(e.target.value);
               edited(field);
             }}
-            maxLength={255}
             rows={3}
           />
         </FormField>
@@ -293,13 +304,11 @@ function JustificationForm({
   );
 }
 
-/** Where the event goes, said in the confirmation: only Produção has legal effect. */
-const destination = (view: Pick<View, "environment" | "transport">) =>
-  view.environment === "production"
-    ? "Produção, com efeito fiscal"
-    : view.transport === "sefaz-homologacao"
-      ? "Sandbox, na homologação da SEFAZ, sem validade fiscal"
-      : "Sandbox, no autorizador simulado, sem validade fiscal";
+/** Where the event goes, said in the confirmation; the NF-e has no Produção here. */
+const destination = (view: Pick<View, "transport">) =>
+  view.transport === "sefaz-homologacao"
+    ? "Sandbox, na homologação da SEFAZ, sem validade fiscal"
+    : "Sandbox, no autorizador simulado, sem validade fiscal";
 
 const integer = (text: string) => (/^\d{1,9}$/.test(text.trim()) ? Number(text) : 0);
 /** The refusals of a range that name one of its numbers (`field: "number:7"`). */
@@ -773,10 +782,13 @@ export function NfeVoidings({
   org,
   scope,
   demonstration,
+  hidden,
 }: {
   org: Pick<Organization, "role">;
   scope: NfeScope;
   demonstration: boolean;
+  /** Mounted but not shown, under an open issuance. */
+  hidden?: boolean;
 }) {
   const rows = useQuery(api.nfeIssuanceConsole.voidings, scope);
   const voidNumbers = useMutation(api.nfeIssuanceConsole.voidNumbers);
@@ -787,8 +799,15 @@ export function NfeVoidings({
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const range = canVoidNfeRange(org) && !demonstration;
-  const from = integer(first),
-    to = last.trim() ? integer(last) : from;
+  // What is asked, however it was typed ("006", or an empty end): the attempt's key, the
+  // confirmation and the request all read it from here.
+  const from = integer(first);
+  const target = {
+    series: series.trim(),
+    first: from,
+    last: last.trim() ? integer(last) : from,
+  };
+  const count = target.last - target.first + 1;
   return (
     <Card title="Inutilizações" titleRef={focus.title}>
       <div className="fiscal-stack">
@@ -855,7 +874,7 @@ export function NfeVoidings({
               what="inutilização"
               legend="Inutilizar uma faixa de números rejeitados"
               help={`Até ${MAX_RANGE} números, todos de emissões rejeitadas desta empresa. A inutilização não pode ser desfeita.`}
-              payload={{ series, first, last }}
+              payload={target}
               fields={{
                 labels: [
                   [SERIES, "Série"],
@@ -863,7 +882,7 @@ export function NfeVoidings({
                   [LAST, "Número final"],
                 ],
                 check: () => rangeErrors(series, first, last),
-                refused: (error) => refusedRange(error, from),
+                refused: (error) => refusedRange(error, target.first),
                 render: (errors, edited) => (
                   <div className="company-form-grid">
                     <div data-span={2}>
@@ -887,8 +906,9 @@ export function NfeVoidings({
                           value={first}
                           onChange={(e) => {
                             setFirst(e.target.value);
-                            // The error of the end may be about both.
-                            edited(FIRST, LAST);
+                            // An end valid by itself was refused because of the start too.
+                            if (!last.trim() || integer(last)) edited(FIRST, LAST);
+                            else edited(FIRST);
                           }}
                         />
                       </FormField>
@@ -910,13 +930,13 @@ export function NfeVoidings({
                 ),
               }}
               confirmation={{
-                title: from === to ? "Inutilizar este número?" : "Inutilizar esta faixa?",
+                title: count === 1 ? "Inutilizar este número?" : "Inutilizar esta faixa?",
                 description:
                   "A inutilização não pode ser desfeita. Registrada pelo autorizador, nenhum número da faixa serve mais para uma NF-e.",
                 items: [
                   {
-                    term: from === to ? "Número" : "Faixa",
-                    value: `${rangeOf({ series: series.trim(), first: from, last: to })}${from === to ? "" : ` (${to - from + 1} números)`}`,
+                    term: count === 1 ? "Número" : "Faixa",
+                    value: `${rangeOf(target)}${count === 1 ? "" : ` (${count} números)`}`,
                   },
                   {
                     term: "Ambiente",
@@ -928,7 +948,7 @@ export function NfeVoidings({
               send={(idempotencyKey, justification) =>
                 voidNumbers({
                   ...scope,
-                  target: { series: series.trim(), first: from, last: to },
+                  target,
                   justification,
                   idempotencyKey,
                 })
@@ -938,6 +958,7 @@ export function NfeVoidings({
                 focus.restore();
               }}
               returnFocusTo={() => focus.title.current}
+              hidden={hidden}
             />
           ) : (
             <div className="ui-actions">

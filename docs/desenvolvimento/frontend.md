@@ -699,7 +699,8 @@ Ficam aqui as regras que a tela não deixa ver:
   valida; só o `ConfirmDialog` envia, também no Sandbox, porque o evento não se
   desfaz. A recusa fecha o diálogo e volta ao formulário: a de um campo o marca
   e recebe o foco, e as demais ficam no resumo, que recebe o foco. Fechar o
-  diálogo preserva o que foi digitado.
+  diálogo preserva o que foi digitado, inclusive quando o navegador avança para
+  uma emissão e esconde a lista com a confirmação da faixa aberta.
 - **Recusa sem diálogo.** A recusa de uma ação sem diálogo aparece junto dos
   botões e recebe o foco (`ActionFailure`); se o botão sumiu com a ação, o foco
   vai ao item anterior.

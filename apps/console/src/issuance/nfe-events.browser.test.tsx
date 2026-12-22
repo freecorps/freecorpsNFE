@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
+import { useSearch } from "@tanstack/react-router";
 import { ConvexError } from "convex/values";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render } from "../../test/render";
 import { NfeCancellationCard, NfeVoidings } from "./nfe-events";
+import { NfeIssuanceWork, type NfeIssuanceSearch } from "./nfe-issuances";
 import type { NfeScope } from "./nfe-profile";
+import type { Organization } from "../organizations/organizations";
 
 /** Cancelar e inutilizar a NF-e (#1030): o foco e o diálogo, com evento e foco reais. */
 const org = { role: "owner" } as const;
@@ -56,7 +59,7 @@ it("cancelar: o erro fica no campo com o foco; só a confirmação do diálogo e
   await expect.element(reason).toHaveAttribute("aria-invalid", "true");
   await expect
     .element(reason)
-    .toHaveAccessibleDescription(/Descreva a justificativa com 15 a 255 caracteres\./);
+    .toHaveAccessibleDescription(/Descreva a justificativa com 15 a 255 caracteres/);
   await expect.element(screen.getByRole("alert")).toMatchTextContent(/Justificativa: Descreva/);
   await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
   expect(convex.calls).toEqual([]);
@@ -142,4 +145,117 @@ it("inutilizar uma faixa: cada erro no seu campo e o foco no primeiro; confirmar
   await page.getByRole("button", { name: "Confirmar inutilização" }).click();
   await expect.element(screen.getByRole("button", { name: "Inutilizar uma faixa" })).toHaveFocus();
   expect(convex.calls).toHaveLength(2);
+});
+
+it("faixa: a resposta perdida reenvia a mesma chave quando o alvo é o mesmo, escrito de outro jeito", async () => {
+  const convex = new FakeConvex();
+  convex.answer(api.nfeIssuanceConsole.voidings, []);
+  convex.handle(api.nfeIssuanceConsole.voidNumbers, () => {
+    throw new Error("resposta perdida");
+  });
+  await using screen = await render(<NfeVoidings org={org} scope={scope} demonstration={false} />, {
+    convex,
+  });
+  await screen.getByRole("button", { name: "Inutilizar uma faixa" }).click();
+  const first = screen.getByLabelText("Número inicial"),
+    last = screen.getByLabelText("Número final");
+  async function send() {
+    await screen.getByRole("button", { name: "Revisar inutilização" }).click();
+    settle();
+    await page.getByRole("button", { name: "Confirmar inutilização" }).click();
+    await expect.element(screen.getByRole("alert")).toHaveFocus();
+    await expect
+      .element(screen.getByRole("alert"))
+      .toMatchTextContent(/a mesma tentativa não gera dois pedidos/);
+    await expect.element(page.getByRole("alertdialog")).not.toBeInTheDocument();
+  }
+  await first.fill("006");
+  await screen.getByLabelText("Justificativa").fill("Faixa rejeitada pelo autorizador");
+  await send();
+  await first.fill("6");
+  await send();
+  await last.fill("6");
+  await send();
+  await last.fill("7");
+  await send();
+  const sent = convex.calls.map(({ args }) => args as { idempotencyKey: string; target: unknown });
+  expect(sent.map(({ target }) => target)).toEqual([
+    { series: "1", first: 6, last: 6 },
+    { series: "1", first: 6, last: 6 },
+    { series: "1", first: 6, last: 6 },
+    { series: "1", first: 6, last: 7 },
+  ]);
+  const keys = sent.map(({ idempotencyKey }) => idempotencyKey);
+  expect(new Set(keys.slice(0, 3)).size).toBe(1);
+  expect(keys[3]).not.toBe(keys[0]);
+});
+
+it("faixa: avançar para o detalhe fecha a confirmação; voltar acha a página e o que foi digitado", async () => {
+  const convex = new FakeConvex();
+  const row = (number: number) => ({
+    id: `nfe-${number}`,
+    state: "rejected",
+    operationState: "succeeded",
+    series: "1",
+    number,
+    issuedAt: "2026-12-10T10:00:00-03:00",
+    recipient: { cnpj: "11444777000161", name: "Destinatário Fictício" },
+    invoiceAmount: "1234.50",
+    rejections: [],
+  });
+  convex.answer(api.nfeIssuanceConsole.voidings, []);
+  convex.answer(api.nfeIssuanceConsole.profile, {
+    stateRegistration: "123456789",
+    taxRegime: "3",
+    series: "1",
+    cityCode: "3550308",
+    phone: null,
+    version: 1,
+    updatedAt: NOW,
+  });
+  convex.answer(api.nfeIssuanceConsole.sequences, []);
+  convex.answer(api.nfeIssuanceConsole.list, { page: [row(9)], nextCursor: "p2" });
+  convex.answer(
+    api.nfeIssuanceConsole.list,
+    { page: [row(6)], nextCursor: null },
+    { cursor: "p2" },
+  );
+  function Screen() {
+    const search = useSearch({ strict: false }) as NfeIssuanceSearch;
+    return (
+      <NfeIssuanceWork
+        org={{ ...org, id: "org", slug: "equipe" } as unknown as Organization}
+        company={{ name: "Empresa Fictícia", kind: "declared", canManage: false }}
+        scope={scope}
+        search={search}
+        change={() => {}}
+      />
+    );
+  }
+  await using screen = await render(<Screen />, { convex, path: "/?company=company" });
+  const { history } = screen.router;
+  history.push("/?company=company&issuance=nfe-9");
+  await expect.element(screen.getByText("Carregando a emissão NF-e…")).toBeInTheDocument();
+  history.back();
+  await screen.getByRole("button", { name: "Próxima página" }).click();
+  await expect.element(screen.getByText("NF-e série 1 nº 6")).toBeVisible();
+  await screen.getByRole("button", { name: "Inutilizar uma faixa" }).click();
+  await screen.getByLabelText("Número inicial").fill("6");
+  await screen.getByLabelText("Justificativa").fill("Faixa rejeitada pelo autorizador");
+  await screen.getByRole("button", { name: "Revisar inutilização" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect.element(dialog).toBeVisible();
+
+  history.forward();
+  await expect.element(screen.getByText("Carregando a emissão NF-e…")).toBeInTheDocument();
+  await expect.element(dialog).not.toBeInTheDocument();
+
+  history.back();
+  await expect.element(screen.getByText("NF-e série 1 nº 6")).toBeVisible();
+  await expect.element(screen.getByLabelText("Número inicial")).toHaveValue("6");
+  await expect
+    .element(screen.getByLabelText("Justificativa"))
+    .toHaveValue("Faixa rejeitada pelo autorizador");
+  await expect.element(dialog).not.toBeInTheDocument();
+  expect(convex.calls).toEqual([]);
 });

@@ -305,7 +305,12 @@ export function NfeIssuanceWork({
             {setupFirst ? null : (
               <>
                 <Boundary resetKey={resetKey}>
-                  <NfeVoidings org={org} scope={scope} demonstration={demonstration} />
+                  <NfeVoidings
+                    org={org}
+                    scope={scope}
+                    demonstration={demonstration}
+                    hidden={detail}
+                  />
                 </Boundary>
                 {setup}
               </>
