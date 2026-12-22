@@ -128,6 +128,30 @@ async function record(
   return version;
 }
 
+/**
+ * Withdraws the company's NFS-e capture release in the caller's transaction, after its access check, and
+ * returns the new version, or `null` with nothing recorded when no release is recorded as on. It
+ * reads the record, never the effective state: a release under the general cut is still withdrawn,
+ * so the end of the cut does not bring it back. A Freecorps block stays.
+ */
+export async function withdrawNfseCapture(
+  ctx: MutationCtx,
+  company: Doc<"companies">,
+  by: { membershipId: Id<"memberships">; reason: string },
+) {
+  const current = await nfseCaptureRelease(ctx, company);
+  if (!current?.released) return null;
+  return await record(ctx, company, current, {
+    kind: "console_withdraw",
+    released: false,
+    blocked: current.blocked,
+    minIntervalHours: current.minIntervalHours,
+    actor: `member:${by.membershipId}`,
+    reason: by.reason,
+    person: { membershipId: by.membershipId },
+  });
+}
+
 /** The company of a member with access to it, and the membership. */
 async function memberCompany(
   ctx: QueryCtx,
@@ -237,17 +261,11 @@ export const disable = mutation({
     const { membership, company } = await memberCompany(ctx, args, { archived: "allowed" });
     if (!manager(membership)) return deny("SCOPE_DENIED");
     await limitOrganizationAction(ctx, "nfse-capture-release", args.organizationId);
-    const current = await nfseCaptureRelease(ctx, company);
-    if (!current?.released) return deny("NFSE_CAPTURE_RELEASE_NOT_RELEASED");
-    const version = await record(ctx, company, current, {
-      kind: "console_withdraw",
-      released: false,
-      blocked: current.blocked,
-      minIntervalHours: current.minIntervalHours,
-      actor: `member:${membership._id}`,
+    const version = await withdrawNfseCapture(ctx, company, {
+      membershipId: membership._id,
       reason: "Captura NFS-e retirada no console pela empresa",
-      person: { membershipId: membership._id },
     });
+    if (version === null) return deny("NFSE_CAPTURE_RELEASE_NOT_RELEASED");
     return { version };
   },
 });

@@ -781,8 +781,9 @@ Uma captura de produção no site não para em silêncio (#418).
 
 **Toda pausa vira atenção.** Quando a operação de uma captura de produção do
 site pausa por qualquer motivo que não seja decisão de alguém (a pausa
-pedida no console, `PAUSED_BY_USER`, ou a retirada da liberação,
-`CAPTURE_RELEASE_WITHDRAWN`, que deixam o stream pausado), o stream que ela
+pedida no console, `PAUSED_BY_USER`, a retirada da liberação,
+`CAPTURE_RELEASE_WITHDRAWN`, ou a empresa arquivada, `COMPANY_ARCHIVED`, que
+deixam o stream pausado), o stream que ela
 executa vai para `attention` com o código da pausa e emite um
 `connection.attention_required` pela outbox, em qualquer etapa. A transição é
 única por versão do stream: um dispatch atrasado ou o watchdog da tentativa

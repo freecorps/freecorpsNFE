@@ -168,6 +168,30 @@ async function record(
   return version;
 }
 
+/**
+ * Withdraws the company's NFS-e issuance release in the caller's transaction, after its access check, and
+ * returns the new version, or `null` with nothing recorded when no release is recorded as on. It
+ * reads the record, never the effective state: a release under the general cut is still withdrawn,
+ * so the end of the cut does not bring it back. A Freecorps block stays.
+ */
+export async function withdrawIssuance(
+  ctx: MutationCtx,
+  company: Doc<"companies">,
+  by: { membershipId: Id<"memberships">; reason: string },
+) {
+  const current = await issuanceRelease(ctx, company);
+  if (!current?.production) return null;
+  return await record(ctx, company, current, {
+    kind: "console_withdraw",
+    production: false,
+    blocked: current.blocked ?? false,
+    actor: `member:${by.membershipId}`,
+    reason: by.reason,
+    revokedKeys: 0,
+    person: { membershipId: by.membershipId },
+  });
+}
+
 /** The company of a member with access to it. */
 async function memberCompany(
   ctx: QueryCtx,
@@ -320,17 +344,11 @@ export const disable = mutation({
     const { membership, company } = await memberCompany(ctx, args, { archived: "allowed" });
     if (!manager(membership)) return deny("SCOPE_DENIED");
     await limitOrganizationAction(ctx, "issuance-release", args.organizationId);
-    const current = await issuanceRelease(ctx, company);
-    if (!current?.production) return deny("ISSUANCE_RELEASE_NOT_RELEASED");
-    const version = await record(ctx, company, current, {
-      kind: "console_withdraw",
-      production: false,
-      blocked: current.blocked ?? false,
-      actor: `member:${membership._id}`,
+    const version = await withdrawIssuance(ctx, company, {
+      membershipId: membership._id,
       reason: "Retirada no console pela empresa",
-      revokedKeys: 0,
-      person: { membershipId: membership._id },
     });
+    if (version === null) return deny("ISSUANCE_RELEASE_NOT_RELEASED");
     return { version };
   },
 });

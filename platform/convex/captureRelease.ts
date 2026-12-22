@@ -32,7 +32,7 @@ import {
   type CustodyOption,
 } from "./lib/organizationAccess";
 import { closureOf } from "./lib/organizationClosure";
-import { pauseOperation } from "./lib/operationCore";
+import { pauseStream } from "./lib/captureStop";
 import { activeOwnCertificate, captureAudit } from "./lib/captureCore";
 import { CAPTURE_HOUR, releaseIntervalHours } from "./lib/captureValues";
 import { superviseCompany } from "./lib/captureSupervision";
@@ -105,14 +105,7 @@ async function stopProductionStream(
     .first();
   if (!stream || stream.organizationId !== company.organizationId) return;
   if (stream.state !== "paused") {
-    const op = stream.operationId ? await ctx.db.get("operations", stream.operationId) : null;
-    if (op && !["succeeded", "failed", "paused"].includes(op.state))
-      await pauseOperation(ctx, op, code);
-    await ctx.db.patch("captureStreams", stream._id, {
-      state: "paused",
-      version: stream.version + 1,
-      code,
-    });
+    await pauseStream(ctx, stream, code);
     await captureAudit(ctx, stream, "release_withdrawn");
   } else if (withdrawn !== null)
     // Already paused (by the company, or since an earlier withdrawal): the event is still a new
@@ -221,6 +214,31 @@ async function record(
   // A released company is supervised from now on (#422); the check stops once withdrawn.
   if (change.released) await superviseCompany(ctx, company);
   return version;
+}
+
+/**
+ * Withdraws the company's NF-e capture release in the caller's transaction, after its access check, and
+ * returns the new version, or `null` with nothing recorded when no release is recorded as on. It
+ * reads the record, never the effective state: a release under the general cut is still withdrawn,
+ * so the end of the cut does not bring it back. A Freecorps block stays.
+ */
+export async function withdrawCapture(
+  ctx: MutationCtx,
+  company: Doc<"companies">,
+  by: { membershipId: Id<"memberships">; reason: string },
+) {
+  const current = await captureRelease(ctx, company);
+  if (!current?.released) return null;
+  return await record(ctx, company, current, {
+    kind: "console_withdraw",
+    released: false,
+    blocked: current.blocked,
+    minIntervalHours: current.minIntervalHours,
+    actor: `member:${by.membershipId}`,
+    reason: by.reason,
+    revokedKeys: 0,
+    person: { membershipId: by.membershipId },
+  });
 }
 
 /** The company of a manager (owner or admin) with access to it, on a sandbox-based deployment. */
@@ -499,18 +517,11 @@ export const disable = mutation({
     const { membership, company } = await managedCompany(ctx, args, { archived: "allowed" });
     if (!manager(membership)) return deny("SCOPE_DENIED");
     await limitOrganizationAction(ctx, "capture-release", args.organizationId);
-    const current = await captureRelease(ctx, company);
-    if (!current?.released) return deny("CAPTURE_RELEASE_NOT_RELEASED");
-    const version = await record(ctx, company, current, {
-      kind: "console_withdraw",
-      released: false,
-      blocked: current.blocked,
-      minIntervalHours: current.minIntervalHours,
-      actor: `member:${membership._id}`,
+    const version = await withdrawCapture(ctx, company, {
+      membershipId: membership._id,
       reason: "Retirada no console pela empresa",
-      revokedKeys: 0,
-      person: { membershipId: membership._id },
     });
+    if (version === null) return deny("CAPTURE_RELEASE_NOT_RELEASED");
     return { version };
   },
 });

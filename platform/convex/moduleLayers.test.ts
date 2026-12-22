@@ -201,10 +201,12 @@ const domains: [name: string, modules: string[]][] = [
       "lib/coldArchiveRehydration",
     ],
   ],
-  // Encerramento de organização e recuperação da guarda, que atravessam os domínios acima.
+  // Encerramento de organização, parada da empresa arquivada (#1040) e recuperação da guarda, que
+  // atravessam os domínios acima.
   [
     "closure",
     [
+      "companyStop",
       "delinquency",
       "legacyClosures",
       "organizationClosure",

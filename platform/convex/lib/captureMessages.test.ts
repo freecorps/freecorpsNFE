@@ -53,6 +53,7 @@ const streamCodes = [
   "SITE_CAPTURE_HOURLY_LIMIT",
   // pauses
   "PAUSED_BY_USER",
+  "COMPANY_ARCHIVED",
   "CAPTURE_RELEASE_WITHDRAWN",
   "ATTEMPTS_EXHAUSTED",
   "RECOVERY_BUDGET_EXHAUSTED",
@@ -294,6 +295,7 @@ describe("mensagens da captura (#432)", () => {
       ATTEMPTS_EXHAUSTED: "resume",
       TASK_FAILED: "resume",
       PAUSED_BY_USER: "resume",
+      COMPANY_ARCHIVED: "resume",
       TRANSFERRED: "resume",
       CAPTURE_PAUSED: "resume",
       SOURCE_CURSOR_REGRESSION: "support",
