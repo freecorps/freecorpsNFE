@@ -60,8 +60,71 @@ it("uma falha imediata segura o botão por um instante, e cliques seguidos viram
 
   await settle(1);
   expect(button()!.disabled).toBe(false);
-  expect(screen.getByRole("status").textContent).toBe("Ainda não conseguimos ler o status.");
+  expect(screen.getByRole("status").textContent).toBe("Não conseguimos ler o status.");
   // Nothing asks again by itself.
   await settle(600_000);
   expect(request).toHaveBeenCalledTimes(2);
+});
+
+/** The page on "unavailable", back to the tab after a minute, with that reading still pending. */
+async function rereading() {
+  request.mockResolvedValueOnce(unavailable());
+  render(<StatusPage />);
+  await settle();
+  await settle(60_000);
+  let answer!: (response: Response) => void;
+  request.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  fireEvent(document, new Event("visibilitychange"));
+  expect(request).toHaveBeenCalledTimes(2);
+  return async (response: Response) => {
+    await act(async () => answer(response));
+    await settle();
+  };
+}
+
+it("um clique durante a releitura automática a acompanha, sem abrir outro pedido", async () => {
+  const answer = await rereading();
+  fireEvent.click(button()!);
+  expect(waiting().disabled).toBe(true);
+  expect(screen.getByRole("status").textContent).toBe("Lendo o status…");
+  await answer(healthy());
+  expect(screen.getByRole("status").textContent).toBe(
+    "Status atualizado: Todos os sistemas operando.",
+  );
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+it("a releitura automática que não muda nada não anuncia nada nem mexe no botão", async () => {
+  const answer = await rereading();
+  button()!.focus();
+  await answer(unavailable());
+  expect(screen.getByRole("status").textContent).toBe("");
+  expect(document.activeElement).toBe(button());
+});
+
+it("a releitura automática que traz o status troca o anúncio da falha e leva o foco do botão ao título", async () => {
+  request.mockImplementation(async () => unavailable());
+  render(<StatusPage />);
+  await settle();
+  fireEvent.click(button()!);
+  await settle(MIN_RETRY_MS);
+  expect(screen.getByRole("status").textContent).toBe("Não conseguimos ler o status.");
+  button()!.focus();
+  await settle(60_000);
+  request.mockImplementation(async () => healthy());
+  fireEvent(document, new Event("visibilitychange"));
+  await settle();
+  expect(screen.getByRole("status").textContent).toBe(
+    "Status atualizado: Todos os sistemas operando.",
+  );
+  expect(document.activeElement).toBe(
+    screen.getByRole("heading", { level: 1, name: "Status do serviço" }),
+  );
+});
+
+it("a releitura automática não tira o foco de onde ele não estava no botão", async () => {
+  const answer = await rereading();
+  await answer(healthy());
+  expect(button()).toBeNull();
+  expect(document.activeElement).toBe(document.body);
 });

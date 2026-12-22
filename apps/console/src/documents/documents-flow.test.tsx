@@ -535,7 +535,7 @@ describe("documento que não abre (#1029)", () => {
     open(new ConvexError({ code: "NOT_FOUND" }));
     expect(screen.getByRole("heading", { level: 1, name: "Documento indisponível" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Tentar novamente" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Voltar à lista" }));
+    fireEvent.click(screen.getByRole("button", { name: "Voltar à lista de documentos" }));
     const { search } = state.navigate.mock.lastCall![0] as { search: Record<string, unknown> };
     // Without the keys left undefined, which the address does not carry.
     expect(JSON.parse(JSON.stringify(search))).toEqual({
@@ -543,6 +543,60 @@ describe("documento que não abre (#1029)", () => {
       env: "sandbox",
       status: "cancelled",
     });
+  });
+
+  it("o aviso é do ambiente em que o documento falta: no outro, o mesmo endereço abre a nota", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    state.queries["captureRelease:status"] = { state: "released" };
+    state.queries["documents:canProcess"] = false;
+    state.queries["documents:canReprocess"] = false;
+    state.queries["documents:detail"] = new ConvexError({ code: "NOT_FOUND" });
+    // Without `env`, the address follows the environment chosen in the shell.
+    state.search = { company: "company", document: "document" };
+    const view = render(<Documents org={org} contextKey="test" />);
+    expect(screen.getByRole("heading", { name: "Documento indisponível" })).toBeTruthy();
+    state.environment = "production";
+    state.queries["documents:detail"] = detailFixture;
+    view.rerender(<Documents org={org} contextKey="test" />);
+    expect(screen.queryByText("Documento indisponível")).toBeNull();
+    expect(screen.getByRole("button", { name: "Exportar documento e histórico" })).toBeTruthy();
+  });
+
+  it("leva o foco perdido ao título do aviso só depois de uma ação da pessoa", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    state.queries["documents:canProcess"] = false;
+    state.queries["documents:canReprocess"] = false;
+    state.queries["documents:detail"] = new ConvexError({ code: "NOT_FOUND" });
+    state.search = { company: "company", document: "document", version: "version" };
+    const tree = (
+      <>
+        <button type="button">Fora do documento</button>
+        <Documents org={org} contextKey="test" />
+      </>
+    );
+    // An address opened directly: nobody pressed anything yet, the focus stays where it is.
+    render(tree);
+    expect(document.activeElement).toBe(document.body);
+    cleanup();
+
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    render(tree);
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { level: 1, name: "Documento indisponível" }),
+    );
+
+    // The focus the person holds somewhere else is not taken.
+    cleanup();
+    // The same button in the same place, before the document opens beside it.
+    const view = render(
+      <>
+        <button type="button">Fora do documento</button>
+        {null}
+      </>,
+    );
+    screen.getByRole("button", { name: "Fora do documento" }).focus();
+    view.rerender(tree);
+    expect(document.activeElement?.textContent).toBe("Fora do documento");
   });
 
   it("falha transitória continua com a nova tentativa, que lê o documento de novo", () => {

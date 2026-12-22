@@ -253,12 +253,12 @@ function Incidents({ incidents, now }: { incidents: Incident[]; now: number }) {
   );
 }
 
-/** What a retry found, for the screen reader: the button that asked may have left the page. */
+/** What a reading found, for the screen reader: the button that asked may have left the page. */
 function announcementOf(load: Load): string {
   if (load.state === "ready")
     return `Status atualizado: ${headlineOf(overviewOf(load.status, load.readAt)).title}.`;
   if (load.state === "unconfigured") return "Esta instalação não publica status.";
-  return "Ainda não conseguimos ler o status.";
+  return "Não conseguimos ler o status.";
 }
 
 /**
@@ -270,30 +270,43 @@ export function StatusPage() {
   const [now, setNow] = useState(() => Date.now());
   const [retrying, setRetrying] = useState(false);
   const [announcement, setAnnouncement] = useState("");
-  // Shared by the automatic reading and the button: one request at a time.
-  const reading = useRef(false);
+  // The reading in progress, automatic or asked: one request at a time.
+  const reading = useRef<Promise<Load> | null>(null);
   const askedAt = useRef(0);
+  const retryButton = useRef<HTMLButtonElement>(null);
+  // The focus is, or was until the button got disabled, on the button.
+  const holdsFocus = useRef(false);
 
-  async function read(settle?: Promise<void>) {
-    reading.current = true;
+  function read() {
+    if (reading.current) return reading.current;
     askedAt.current = Date.now();
-    const next = await readStatus();
-    if (next.state === "unavailable") await settle;
-    reading.current = false;
-    setLoad(next);
-    setNow(Date.now());
-    return next;
+    const landing = readStatus().then((next) => {
+      reading.current = null;
+      if (retryButton.current && document.activeElement === retryButton.current)
+        holdsFocus.current = true;
+      setLoad(next);
+      setNow(Date.now());
+      // An automatic reading speaks only when it changes what the page says.
+      const found = announcementOf(next);
+      if (load.state !== "loading" && found !== announcementOf(load)) setAnnouncement(found);
+      return next;
+    });
+    reading.current = landing;
+    return landing;
   }
+  /** A click during an automatic reading follows that one, without asking again. */
   async function retry() {
-    if (reading.current) return;
+    holdsFocus.current = true;
     setRetrying(true);
     setAnnouncement("Lendo o status…");
-    const next = await read(new Promise((resolve) => setTimeout(resolve, MIN_RETRY_MS)));
+    const held = new Promise((resolve) => setTimeout(resolve, MIN_RETRY_MS));
+    const next = await read();
+    if (next.state === "unavailable") await held;
     setRetrying(false);
     setAnnouncement(announcementOf(next));
   }
   const refresh = useEffectEvent(() => {
-    if (!reading.current && Date.now() - askedAt.current >= MIN_RELOAD_MS) void read();
+    if (Date.now() - askedAt.current >= MIN_RELOAD_MS) void read();
   });
   useEffect(() => {
     refresh();
@@ -305,11 +318,12 @@ export function StatusPage() {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
-  // The button leaves with the notice when the status arrives: the focus goes to the page's title.
-  const answered = announcement !== "" && load.state !== "unavailable";
+  // The button leaves with the notice when the status arrives: its focus goes to the page's title.
   useEffect(() => {
-    if (answered && focusLost()) pageHeading()?.focus({ preventScroll: true });
-  }, [answered]);
+    if (load.state !== "unavailable" && holdsFocus.current && focusLost())
+      pageHeading()?.focus({ preventScroll: true });
+    holdsFocus.current = false;
+  }, [load]);
 
   return (
     <AuthLayout>
@@ -334,6 +348,7 @@ export function StatusPage() {
             headingLevel={2}
             actions={
               <Button
+                ref={retryButton}
                 loading={retrying}
                 loadingLabel="Lendo o status…"
                 onClick={() => void retry()}
