@@ -318,6 +318,54 @@ describe("situação e detalhe", () => {
     expect(screen.queryByRole("button", { name: /Cancelar NFS-e/ })).toBeNull();
   });
 
+  it("cancelamento por 'evento já registrado' sem o evento diz que o documento não mudou (#1001)", () => {
+    const artifact = (id: string, kind: string) => ({
+      id,
+      kind,
+      signed: true,
+      size: 10,
+      sha256: "a".repeat(64),
+      createdAt: NOW,
+    });
+    const cancelled = (artifacts: Array<ReturnType<typeof artifact>>) => ({
+      issuance: {
+        ...view,
+        state: "cancelled",
+        code: null,
+        artifacts,
+        cancellation: {
+          id: "c1",
+          operationId: "o2",
+          state: "registered",
+          sequence: 1,
+          reasonCode: "2",
+          reason: "Serviço não prestado ao tomador sintético",
+          code: null,
+          rejections: [],
+          alreadyRegistered: true,
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      },
+      snapshot,
+      events: [],
+      canCancel: false,
+    });
+    state.queries["issuanceConsole:detail"] = cancelled([artifact("a1", "cancel-request")]);
+    const { unmount } = render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
+    expect(screen.getByText("Registrado (o fisco já tinha o evento)")).toBeTruthy();
+    expect(screen.getByText("Evento de cancelamento não lido do fisco")).toBeTruthy();
+    unmount();
+
+    state.queries["issuanceConsole:detail"] = cancelled([
+      artifact("a1", "cancel-request"),
+      artifact("a2", "cancel-event"),
+    ]);
+    render(<IssuanceDetail scope={scope} issuanceId="i1" onBack={() => {}} />);
+    expect(screen.getByText("Registrado (o fisco já tinha o evento)")).toBeTruthy();
+    expect(screen.queryByText("Evento de cancelamento não lido do fisco")).toBeNull();
+  });
+
   it("oferece o DANFSe como PDF e os demais artefatos como XML", async () => {
     const artifact = (id: string, kind: string, signed: boolean) => ({
       id,

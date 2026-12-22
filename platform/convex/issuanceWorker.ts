@@ -531,16 +531,53 @@ async function rejectCancel(
   return { kind: "definitive", code };
 }
 
-async function settleCancel(ctx: ActionCtx, claim: Claim, result: CancelOutcome) {
+/**
+ * The event XML of a cancellation the authority answered with "evento já registrado" (#1001): that
+ * reply brings none, so the registered events of the invoice are read, through the same transport
+ * and gate as the resend just made. Only our own request (`101101`, the only one this cancellation
+ * sends) is preserved. A transient failure of the read retries the attempt, which resends the same
+ * request and reads again, but not past the last attempt: the authority already confirmed the
+ * cancellation, and a read that keeps failing must not hold it. That, or an answer that is not
+ * that event (none, unreadable, another type), settles the cancellation without the XML, and the
+ * document keeps the situation it had, as the issuance shows; `unread` says why, in its history.
+ */
+async function registeredCancelEvent(
+  accessKey: string,
+  io: Io,
+  lastAttempt: boolean,
+): Promise<{ xml: string; unread: null } | { xml: null; unread: string } | Outcome> {
+  const read = await nacional.consultEvents(accessKey, io);
+  if (read.kind === "transient")
+    return lastAttempt ? { xml: null, unread: read.code } : { kind: "transient", code: read.code };
+  if (read.kind === "uncertain") return { xml: null, unread: read.code };
+  if (read.kind === "none") return { xml: null, unread: "NFSE_EVENT_NONE" };
+  const xml = read.events.find((item) => item.type === "101101")?.xml;
+  return xml ? { xml, unread: null } : { xml: null, unread: "NFSE_EVENT_NOT_FOUND" };
+}
+
+async function settleCancel(
+  ctx: ActionCtx,
+  claim: Claim,
+  result: CancelOutcome,
+  prep: { accessKey: string; lastAttempt: boolean },
+  io: Io,
+) {
   if (result.kind === "definitive") return rejectCancel(ctx, claim, result.code, result.rejections);
   if (result.kind !== "success") return { kind: result.kind, code: result.code } satisfies Outcome;
-  const event = result.eventXml ? await storeXml(ctx, result.eventXml) : null;
-  if (result.eventXml && !event)
-    return { kind: "uncertain", code: "NFSE_XML_LIMIT" } satisfies Outcome;
+  let eventXml = result.eventXml,
+    unread: string | null = null;
+  if (eventXml === null && result.alreadyRegistered) {
+    const read = await registeredCancelEvent(prep.accessKey, io, prep.lastAttempt);
+    if ("kind" in read) return read;
+    ({ xml: eventXml, unread } = read);
+  }
+  const event = eventXml ? await storeXml(ctx, eventXml) : null;
+  if (eventXml && !event) return { kind: "uncertain", code: "NFSE_XML_LIMIT" } satisfies Outcome;
   const saved = await ctx.runMutation(internal.issuanceProcessing.recordCancelEvent, {
     ...claim,
     event,
     alreadyRegistered: result.alreadyRegistered,
+    ...(unread ? { unread } : {}),
   });
   if (!saved) {
     if (event) await ctx.storage.delete(event.storageId);
@@ -612,7 +649,7 @@ async function runCancel(ctx: ActionCtx, claim: Claim): Promise<Outcome> {
       { eventId, chNFSe: prep.accessKey, signedEventXml: xml },
       io,
     );
-    return settleCancel(ctx, claim, result);
+    return settleCancel(ctx, claim, result, prep, io);
   });
 }
 

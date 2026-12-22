@@ -132,15 +132,15 @@ async function issue(f: Issuer) {
   return { issuance, artifact };
 }
 /** Cancels the issuance and runs the cancellation, leaving the publication of its event queued. */
-async function cancel(f: Issuer, issuance: { _id: Id<"issuances">; documentId?: unknown }) {
+async function cancel(
+  f: Issuer,
+  issuance: { _id: Id<"issuances">; documentId?: unknown },
+  reason = "Serviço não prestado ao tomador sintético",
+) {
   const response = await f.call(`/v1/issuances/${issuance._id}/cancellation`, {
     method: "POST",
     key: `cancelar-${issuance._id}`,
-    body: {
-      companyId: f.scope.companyId,
-      reasonCode: "2",
-      reason: "Serviço não prestado ao tomador sintético",
-    },
+    body: { companyId: f.scope.companyId, reasonCode: "2", reason },
   });
   expect(response.status).toBe(202);
   const cancellation = await f.t.run((ctx) =>
@@ -379,5 +379,136 @@ describe("NFS-e emitida em documents/1", () => {
       response: "{}",
     });
     expect(await originals(t, documentId)).toHaveLength(before);
+  });
+  it("cancelamento confirmado por 'evento já registrado' lê o evento do fisco e cancela o documento (#1001)", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    // The note's publication waits: the event arrives first, then the note, then both repeat.
+    const { issuance, artifact } = await issue(f);
+    const documentId = issuance.documentId!;
+    const { event } = await cancel(
+      f,
+      issuance,
+      "Pedido sintético [simular:timeout] [simular:eventos-indisponivel]",
+    );
+    const state = await t.run(async (ctx) => ({
+      cancellation: (await ctx.db.query("issuanceCancellations").first())!,
+      simulation: (await ctx.db.query("issuanceSimulations").first())!,
+      attempts: (await ctx.db.query("operationAttempts").collect()).map((row) => row.code),
+      artifacts: (await ctx.db.query("issuanceArtifacts").collect()).map((row) => row.kind),
+    }));
+    // Lost answer, then "já registrado" with the read unavailable, then "já registrado" and read.
+    expect(state.cancellation).toMatchObject({
+      state: "registered",
+      alreadyRegistered: true,
+      submissions: 3,
+    });
+    expect(state.simulation).toMatchObject({ eventPosts: 1, eventReads: 2 });
+    expect(state.attempts).toEqual(expect.arrayContaining(["ADN_UNAVAILABLE"]));
+    expect(state.artifacts.filter((kind) => kind === "cancel-event")).toHaveLength(1);
+
+    expect((await drive(t, event.processingOperationId!)).state).toBe("succeeded");
+    expect((await drive(t, artifact.processingOperationId!)).state).toBe("succeeded");
+    await project(t, documentId);
+    const cancellation = state.cancellation;
+    await t.mutation(internal.issuanceProcessing.checkpointCancel, {
+      operationId: cancellation.operationId,
+      response: "{}",
+    });
+    expect(await originals(t, documentId)).toHaveLength(2);
+
+    const detail = await f.call(`/v1/documents/${documentId}?companyId=${f.scope.companyId}`);
+    expect(routes.getDocument.output.parse(await detail.json()).data).toMatchObject({
+      summary: { kind: "service-invoice", fiscalStatus: "cancelled" },
+      fiscalSituation: { ruleVersion: "nfse-status/1", reportedStatus: "cancelled" },
+    });
+    const webhooks = await t.run(async (ctx) =>
+      (await ctx.db.query("outboxEvents").collect()).map((e) => e.type),
+    );
+    expect(webhooks.filter((type) => type === "issuance.cancelled")).toHaveLength(1);
+    expect(webhooks.filter((type) => type === "document.event_received")).toHaveLength(1);
+  });
+
+  it("sem o evento na consulta, a emissão fica cancelada e o documento mantém a situação (#1001)", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const { issuance } = await issueAndPublish(f);
+    const documentId = issuance.documentId!;
+    await project(t, documentId);
+    const response = await f.call(`/v1/issuances/${issuance._id}/cancellation`, {
+      method: "POST",
+      key: "cancelar-sem-evento",
+      body: {
+        companyId: f.scope.companyId,
+        reasonCode: "2",
+        reason: "Pedido sintético [simular:timeout]",
+      },
+    });
+    expect(response.status).toBe(202);
+    const cancellation = (await t.run((ctx) => ctx.db.query("issuanceCancellations").first()))!;
+    await t.action(internal.operationWorker.run, {
+      operationId: cancellation.operationId,
+      generation: 1,
+    });
+    const lost = (await t.run((ctx) => ctx.db.get("operations", cancellation.operationId)))!;
+    expect(lost).toMatchObject({ state: "reconciling", code: "TRANSPORT_UNCERTAIN" });
+    // The authority keeps the registration but no longer serves the event: the read finds none.
+    await t.run(async (ctx) => {
+      const simulation = (await ctx.db.query("issuanceSimulations").first())!;
+      await ctx.db.patch("issuanceSimulations", simulation._id, { eventXml: undefined });
+    });
+    expect((await drive(t, cancellation.operationId)).state).toBe("succeeded");
+
+    const view = await f.call(`/v1/issuances/${issuance._id}?companyId=${f.scope.companyId}`);
+    const body = (await view.json()) as {
+      data: { state: string; cancellation: unknown; artifacts: Array<{ kind: string }> };
+    };
+    expect(body.data).toMatchObject({
+      state: "cancelled",
+      cancellation: { state: "registered", alreadyRegistered: true },
+    });
+    expect(body.data.artifacts.map((a) => a.kind)).not.toContain("cancel-event");
+    const history = await t.run((ctx) => ctx.db.query("issuanceEvents").collect());
+    expect(history.filter((e) => e.kind === "cancel_event_unread")).toEqual([
+      expect.objectContaining({ code: "NFSE_EVENT_NONE", operationId: cancellation.operationId }),
+    ]);
+    expect(await originals(t, documentId)).toHaveLength(1);
+    const detail = await f.call(`/v1/documents/${documentId}?companyId=${f.scope.companyId}`);
+    expect(routes.getDocument.output.parse(await detail.json()).data).toMatchObject({
+      fiscalSituation: { reportedStatus: "authorized" },
+    });
+  });
+  it("leitura que falha até a última tentativa não segura o cancelamento confirmado (#1001)", async () => {
+    const t = platformTest();
+    const f = await issuer(t);
+    const { issuance } = await issueAndPublish(f);
+    const response = await f.call(`/v1/issuances/${issuance._id}/cancellation`, {
+      method: "POST",
+      key: "cancelar-ultima-tentativa",
+      body: {
+        companyId: f.scope.companyId,
+        reasonCode: "2",
+        reason: "Pedido sintético [simular:timeout] [simular:eventos-indisponivel]",
+      },
+    });
+    expect(response.status).toBe(202);
+    const cancellation = (await t.run((ctx) => ctx.db.query("issuanceCancellations").first()))!;
+    await t.action(internal.operationWorker.run, {
+      operationId: cancellation.operationId,
+      generation: 1,
+    });
+    // The resend is the last attempt: its read answers 503 and no retry would follow.
+    await t.run((ctx) => ctx.db.patch("operations", cancellation.operationId, { maxAttempts: 2 }));
+    expect((await drive(t, cancellation.operationId)).state).toBe("succeeded");
+    const state = await t.run(async (ctx) => ({
+      issuance: (await ctx.db.get("issuances", issuance._id))!,
+      history: (await ctx.db.query("issuanceEvents").collect()).filter(
+        (e) => e.kind === "cancel_event_unread",
+      ),
+      artifacts: (await ctx.db.query("issuanceArtifacts").collect()).map((row) => row.kind),
+    }));
+    expect(state.issuance.state).toBe("cancelled");
+    expect(state.history).toEqual([expect.objectContaining({ code: "ADN_UNAVAILABLE" })]);
+    expect(state.artifacts).not.toContain("cancel-event");
   });
 });

@@ -599,6 +599,8 @@ const preparedCancel = v.object({
   code: v.union(v.string(), v.null()),
   submissions: v.number(),
   event: v.union(v.null(), stored),
+  /** No retry follows this attempt (`retryOperation` pauses at `maxAttempts`). */
+  lastAttempt: v.boolean(),
 });
 
 export const prepareCancel = internalMutation({
@@ -624,6 +626,7 @@ export const prepareCancel = internalMutation({
       code: cancellation.code ?? null,
       submissions: cancellation.submissions,
       event: event ? { storageId: event.storageId, sha256: event.sha256, size: event.size } : null,
+      lastAttempt: found.op.attempts >= found.op.maxAttempts,
     };
   },
 });
@@ -699,9 +702,11 @@ export const recordCancelEvent = internalMutation({
     ...claimFields,
     event: v.union(v.null(), stored),
     alreadyRegistered: v.boolean(),
+    /** Why the read after "evento já registrado" did not serve the event (#1001). */
+    unread: v.optional(v.string()),
   },
   returns: v.boolean(),
-  handler: async (ctx, { event, alreadyRegistered, ...claim }) => {
+  handler: async (ctx, { event, alreadyRegistered, unread, ...claim }) => {
     const found = await claimedCancellation(ctx, claim);
     if (!found) return false;
     const { cancellation, issuance } = found;
@@ -726,6 +731,7 @@ export const recordCancelEvent = internalMutation({
       alreadyRegistered,
       updatedAt: Date.now(),
     });
+    if (unread) await issuanceEvent(ctx, issuance, "cancel_event_unread", unread, found.op._id);
     return true;
   },
 });
@@ -794,7 +800,9 @@ export const checkpointCancel = internalMutation({
     await bump(ctx, issuance, { state: "cancelled" });
     // The registered event becomes an original of the issued document, as the authorized XML in
     // `checkpointIssue`, and its processing marks the document cancelled (`nfse-status/1`, #986).
-    // A reply of "evento já registrado" brings no event XML: the document keeps its situation.
+    // After "evento já registrado" the event comes from the read of the invoice's events
+    // (`issuanceWorker.registeredCancelEvent`, #1001); when that read did not serve it, there is
+    // no artifact and the document keeps its situation.
     const event = await artifactOf(ctx, issuance._id, "cancel-event", cancellation._id);
     if (event && issuance.documentId) {
       const op = (await ctx.db.get("operations", operationId))!;

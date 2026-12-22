@@ -127,6 +127,8 @@ const codeLabels: Record<string, string> = {
   EVENT_SCHEMA_INVALID: "Pedido de cancelamento fora do XSD oficial, não enviado",
   DPS_ID_MISMATCH: "Identificador da DPS divergente",
   ENVIRONMENT_MISMATCH: "Ambiente divergente",
+  NFSE_EVENT_NONE: "O fisco respondeu que a NFS-e não tem eventos",
+  NFSE_EVENT_NOT_FOUND: "O fisco não listou o evento de cancelamento",
 };
 const codeLabel = (code: string) => codeLabels[code] ?? code;
 const eventLabels: Record<Detail["events"][number]["kind"], string> = {
@@ -140,6 +142,7 @@ const eventLabels: Record<Detail["events"][number]["kind"], string> = {
   cancel_submitted: "Pedido de cancelamento enviado",
   cancelled: "Cancelamento registrado",
   cancel_rejected: "Cancelamento rejeitado",
+  cancel_event_unread: "Evento de cancelamento não lido do fisco",
   danfse_saved: "DANFSe gerado",
   danfse_failed: "DANFSe não gerado",
 };
@@ -1337,6 +1340,16 @@ function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail 
                 ["Motivo", `${cancelReasons[cancellation.reasonCode]}: ${cancellation.reason}`],
               ])}
             />
+            {cancellation.state === "registered" &&
+              !detail.issuance.artifacts.some((artifact) => artifact.kind === "cancel-event") && (
+                // "Evento já registrado" without the event served by the read (#1001).
+                <Callout tone="warning" title="Evento de cancelamento não lido do fisco">
+                  <p>
+                    O fisco confirmou o cancelamento, mas não devolveu o XML do evento. Sem ele, o
+                    documento fiscal desta NFS-e continua com a situação anterior em Documentos.
+                  </p>
+                </Callout>
+              )}
             {cancellation.state === "rejected" && (
               <Callout tone="danger" title="Cancelamento rejeitado">
                 {cancellation.code && <p>{codeLabel(cancellation.code)}</p>}

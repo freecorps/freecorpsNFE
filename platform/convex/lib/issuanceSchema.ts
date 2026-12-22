@@ -345,6 +345,10 @@ export const issuanceTables = {
     nfseXml: v.optional(v.string()),
     cancelled: v.boolean(),
     eventPosts: v.number(),
+    /** The registered cancellation event, served by `GET /nfse/{key}/eventos` (#1001). */
+    eventXml: v.optional(v.string()),
+    /** Reads of the events (scenario `eventos-indisponivel`). */
+    eventReads: v.optional(v.number()),
   })
     .index("by_companyId_and_environment_and_dpsId", ["companyId", "environment", "dpsId"])
     .index("by_organizationId", ["organizationId"])

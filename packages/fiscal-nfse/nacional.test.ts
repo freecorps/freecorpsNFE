@@ -620,7 +620,14 @@ describe("consultEvents", () => {
     expect(await nacional.consultEvents(CHAVE, { transport, target: SEFIN })).toEqual({
       kind: "found",
       chaveAcesso: CHAVE,
-      events: [{ type: "101101", sequence: 1, processedAt: "2026-12-08T14:05:00-03:00" }],
+      events: [
+        {
+          type: "101101",
+          sequence: 1,
+          processedAt: "2026-12-08T14:05:00-03:00",
+          xml: eventoXml(),
+        },
+      ],
       httpStatus: 200,
     });
     expect(requests[0]).toMatchObject({
