@@ -526,21 +526,31 @@ function DocumentList({
   useFiscalRead(scope.organizationId, result !== undefined);
   // The new page starts at its first row, not where the last one was scrolled.
   const toTop = () => tableTop.current?.scrollIntoView?.({ block: "start" });
-  // "Continuar a busca" leaves with the page it was on: when the next one arrives, the focus goes
-  // to its own "Continuar a busca", to the first document found or, at the end with none, to the
-  // empty state's "Limpar filtros".
+  // The control that turned the page leaves with it while the next one loads, or stops taking the
+  // focus (the last page's "Próxima", the number now current). When the page arrives, the focus
+  // goes to its number in the pager (#1033), which a screen reader then reads: the same place
+  // whether the page was cached or not. After "Continuar a busca", it goes to the page's own
+  // "Continuar a busca", to the first document found or, at the end with none, to the empty
+  // state's "Limpar filtros"; so does a turn whose new page has no pager.
   const listed = useRef<HTMLDivElement>(null);
-  const continued = useRef(false);
+  const turned = useRef<{ by: "pager" | "search"; from: Element | null; filters: string } | null>(
+    null,
+  );
+  const turnPage = (by: "pager" | "search") => {
+    turned.current = { by, from: document.activeElement, filters };
+  };
   useEffect(() => {
-    if (!continued.current || !result) return;
-    continued.current = false;
-    if (!focusLost()) return;
-    listed.current
-      ?.querySelector<HTMLElement>(
-        "[data-continue-search], [data-document-row], [data-empty-clear]",
-      )
-      ?.focus({ preventScroll: true });
-  }, [result]);
+    const turn = turned.current;
+    if (!turn || !result) return;
+    turned.current = null;
+    // Other filters are another list, and a person who moved the focus meanwhile keeps it.
+    if (turn.filters !== filters || !(focusLost() || document.activeElement === turn.from)) return;
+    const find = (selector: string) => listed.current?.querySelector<HTMLElement>(selector);
+    const number = turn.by === "pager" ? find('nav [aria-current="page"]') : null;
+    (number ?? find("[data-continue-search], [data-document-row], [data-empty-clear]"))?.focus({
+      preventScroll: true,
+    });
+  }, [result, filters]);
   const perPageChoice = (
     <>
       <label htmlFor="documents-per-page">Por página</label>
@@ -712,7 +722,7 @@ function DocumentList({
                     variant="primary"
                     data-continue-search
                     onClick={() => {
-                      continued.current = true;
+                      turnPage("search");
                       setCursor({
                         current: result.nextCursor,
                         previous: [...cursor.previous, cursor.current],
@@ -864,6 +874,7 @@ function DocumentList({
               page={result.position.page}
               pageCount={Math.ceil(result.position.total / perPage)}
               onChange={(page) => {
+                turnPage("pager");
                 setPage(page);
                 toTop();
               }}
@@ -877,6 +888,7 @@ function DocumentList({
               cursor={cursor}
               nextCursor={result.nextCursor}
               onChange={(next) => {
+                turnPage("pager");
                 setCursor(next);
                 toTop();
               }}

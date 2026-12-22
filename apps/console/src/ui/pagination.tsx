@@ -11,7 +11,8 @@ type PageItem = number | "gap";
 
 /**
  * The numbered pages: the current one marked (`aria-current`), each other one a button that opens
- * it, and `…` where pages are hidden (`more`: past the last one shown).
+ * it, and `…` where pages are hidden (`more`: past the last one shown). The current one can take
+ * the focus from the screen after a page turn (Documentos, #1033), never by Tab.
  */
 function PageNumbers({
   pages,
@@ -37,7 +38,7 @@ function PageNumbers({
         ) : (
           <li key={page}>
             {page === current ? (
-              <span className="ui-pagination__page" aria-current="page">
+              <span className="ui-pagination__page" aria-current="page" tabIndex={-1}>
                 <span className="ui-visually-hidden">Página </span>
                 {page}
                 {of ? <span className="ui-visually-hidden"> de {of}</span> : null}
