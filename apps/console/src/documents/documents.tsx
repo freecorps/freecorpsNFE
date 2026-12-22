@@ -4,6 +4,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ChangeEvent,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -547,6 +548,12 @@ function DocumentList({
       perPage: search.perPage,
     });
   }
+  // A choice in a list applies at once by submitting the whole form, so a key or dates already
+  // typed go along with it, as with "Aplicar filtros". Typing alone never filters: a half-typed key
+  // or day waits for the button or for the next choice.
+  function applyChoice(event: ChangeEvent<HTMLSelectElement>) {
+    event.currentTarget.form?.requestSubmit();
+  }
   return (
     // Filters, the refused notice and the table are separate blocks: the system's space between.
     <div className="fiscal-stack fiscal-stack--loose">
@@ -568,7 +575,12 @@ function DocumentList({
             </FormField>
           </div>
           <FormField id="documents-filter-status" label="Situação fiscal">
-            <Select id="documents-filter-status" name="status" defaultValue={status ?? ""}>
+            <Select
+              id="documents-filter-status"
+              name="status"
+              defaultValue={status ?? ""}
+              onChange={applyChoice}
+            >
               <option value="">Todas</option>
               {fiscalStatuses.map((value) => (
                 <option value={value} key={value}>
@@ -602,6 +614,7 @@ function DocumentList({
                   id="documents-filter-source"
                   name="source"
                   defaultValue={search.source ?? ""}
+                  onChange={applyChoice}
                 >
                   <option value="">Todas</option>
                   <option value="imported-xml">{sourceDescriptions["imported-xml"]}</option>
@@ -614,6 +627,7 @@ function DocumentList({
                   id="documents-filter-completeness"
                   name="completeness"
                   defaultValue={search.completeness ?? ""}
+                  onChange={applyChoice}
                 >
                   <option value="">Todos</option>
                   <option value="summary">Só resumo, sem itens</option>

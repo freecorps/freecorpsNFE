@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -7,7 +7,8 @@ import { useQuery } from "../lib/convex-query";
 import { errorCode } from "../lib/errors";
 import { ErrorBoundary } from "../lib/route-errors";
 import { formatBRL, formatCnpj, formatDateTime, formatIsoDate, groupKey } from "../lib/format";
-import { CopyButton } from "../lib/product-components";
+import { CopyButton, useListPosition } from "../lib/product-components";
+import { focusLost, pageHeading } from "../lib/screen";
 import {
   CompanyContext,
   useCompanyChoice,
@@ -205,31 +206,30 @@ export function NfeIssuanceWork({
 }) {
   const state = stateFrom(search.state);
   const kept = state ? { state } : {};
-  const back = () => change({ company: scope.companyId, ...kept });
+  const detail = !!search.issuance;
+  // The list stays mounted (hidden) under an open issuance, so its page, filter and scroll are
+  // there when the person comes back, as in the NFS-e and in Documentos. Another company or
+  // filter remounts it (`key`) and starts at the first page.
+  const list = useListPosition(!detail);
+  const back = () => change({ company: scope.companyId, ...kept }, { resetScroll: false });
+  // Closing an issuance gives the focus back to its row, or to the page's title when the row is
+  // not on the page shown (#657).
+  const listRef = useRef<HTMLDivElement>(null);
+  const shown = useRef(search.issuance);
+  useEffect(() => {
+    const closed = shown.current;
+    shown.current = search.issuance;
+    if (!closed || search.issuance || !focusLost()) return;
+    const row = listRef.current?.querySelector<HTMLElement>(
+      `[data-nfe-issuance-row="${CSS.escape(closed)}"]`,
+    );
+    (row ?? pageHeading())?.focus({ preventScroll: true });
+  }, [search.issuance]);
   const demonstration = company.kind === "demonstration";
   // Owner or admin; the server checks it again on every change.
   const manage = company.canManage;
   const profile = useQuery(api.nfeIssuanceConsole.profile, scope);
   const resetKey = JSON.stringify(search);
-  if (search.issuance)
-    return (
-      <>
-        <nav className="fiscal-back" aria-label="Voltar">
-          <Button variant="link" icon="arrowLeft" onClick={back}>
-            Voltar à lista de emissões NF-e
-          </Button>
-        </nav>
-        <Boundary resetKey={resetKey} onBack={back}>
-          <NfeIssuanceDetail
-            key={search.issuance}
-            org={org}
-            scope={scope}
-            issuanceId={search.issuance}
-            companyName={company.name}
-          />
-        </Boundary>
-      </>
-    );
   const setup = (
     <>
       <NfeProfileCard scope={scope} manage={manage} demonstration={demonstration} />
@@ -239,39 +239,66 @@ export function NfeIssuanceWork({
   // Without a profile the API refuses every issuance: the setup comes first then.
   const setupFirst = profile === null;
   return (
-    <div className="fiscal-stack fiscal-stack--loose">
-      <SandboxNotice />
-      {demonstration ? (
-        <div role="note">
-          <Callout tone="warning">
-            <p>A empresa de demonstração não emite NF-e. Escolha uma empresa declarada.</p>
-          </Callout>
+    <>
+      {search.issuance ? (
+        <>
+          <nav className="fiscal-back" aria-label="Voltar">
+            <Button variant="link" icon="arrowLeft" onClick={back}>
+              Voltar à lista de emissões NF-e
+            </Button>
+          </nav>
+          <Boundary resetKey={resetKey} onBack={back}>
+            <NfeIssuanceDetail
+              key={search.issuance}
+              org={org}
+              scope={scope}
+              issuanceId={search.issuance}
+              companyName={company.name}
+            />
+          </Boundary>
+        </>
+      ) : null}
+      {list.mounted ? (
+        <div hidden={detail} ref={listRef}>
+          <div className="fiscal-stack fiscal-stack--loose">
+            <SandboxNotice />
+            {demonstration ? (
+              <div role="note">
+                <Callout tone="warning">
+                  <p>A empresa de demonstração não emite NF-e. Escolha uma empresa declarada.</p>
+                </Callout>
+              </div>
+            ) : null}
+            {setupFirst ? setup : null}
+            <Boundary resetKey={resetKey}>
+              <NfeIssuanceList
+                key={state}
+                scope={scope}
+                state={state}
+                setState={(next) =>
+                  change(
+                    { company: scope.companyId, ...(next ? { state: next } : {}) },
+                    { resetScroll: false },
+                  )
+                }
+                open={(issuance) => {
+                  list.leave();
+                  change({ company: scope.companyId, issuance, ...kept });
+                }}
+              />
+            </Boundary>
+            {setupFirst ? null : (
+              <>
+                <Boundary resetKey={resetKey}>
+                  <NfeVoidings org={org} scope={scope} demonstration={demonstration} />
+                </Boundary>
+                {setup}
+              </>
+            )}
+          </div>
         </div>
       ) : null}
-      {setupFirst ? setup : null}
-      <Boundary resetKey={resetKey}>
-        <NfeIssuanceList
-          key={state}
-          scope={scope}
-          state={state}
-          setState={(next) =>
-            change(
-              { company: scope.companyId, ...(next ? { state: next } : {}) },
-              { resetScroll: false },
-            )
-          }
-          open={(issuance) => change({ company: scope.companyId, issuance, ...kept })}
-        />
-      </Boundary>
-      {setupFirst ? null : (
-        <>
-          <Boundary resetKey={resetKey}>
-            <NfeVoidings org={org} scope={scope} demonstration={demonstration} />
-          </Boundary>
-          {setup}
-        </>
-      )}
-    </div>
+    </>
   );
 }
 
@@ -301,7 +328,12 @@ function NfeIssuanceList({
       header: "NF-e",
       primary: true,
       cell: (row) => (
-        <Button variant="link" className="fiscal-row-link" onClick={() => open(row.id)}>
+        <Button
+          variant="link"
+          className="fiscal-row-link"
+          data-nfe-issuance-row={row.id}
+          onClick={() => open(row.id)}
+        >
           {nfeLabel(row)}
         </Button>
       ),

@@ -15,6 +15,7 @@ import { readLocalConfig, localUrls } from "../../../scripts/lib/worktree/deploy
 import { currentLocalSiteUrl } from "../../../scripts/lib/worktree/env-file.mjs";
 import { assertLinkedWorktree } from "../../../scripts/lib/worktree/state.mjs";
 import { currentOrganization } from "./shell.mjs";
+import { chooseCompany } from "./company-picker.mjs";
 
 /**
  * NFS-e issuance journey in the console, against the local worktree with the simulated sandbox
@@ -171,7 +172,7 @@ await withLocalBrowser(root, "issuances", async () => {
     await page.goto(`${site}/app/${slug}`);
     await page.getByRole("link", { name: "Emissões NFS-e", exact: true }).click();
     await page.getByRole("heading", { name: "Emissão de NFS-e" }).waitFor();
-    await page.getByLabel("Empresa prestadora").selectOption(companyId);
+    await chooseCompany(page, "Empresa prestadora", companyId);
     await page.getByText("Ambiente simulado.").waitFor();
     await page.getByRole("heading", { name: "Nenhuma emissão desta empresa" }).waitFor();
     await capture("1-lista-vazia");

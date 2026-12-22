@@ -1,16 +1,20 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useState, type ReactNode } from "react";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { ConvexError } from "convex/values";
+import { useQuery as useLiveQuery } from "convex/react";
 import { Link } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
 import { membershipRoleLabels } from "@freecorps/contracts/organizations";
+import { companySearchMaxLength } from "@freecorps/contracts/companies";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
 import type { Organization } from "../organizations/organizations";
 import { useDeployment, type ProductEnvironment } from "../lib/deployment";
 import { projectName } from "../lib/product-components";
+import { formatCnpj, plural } from "../lib/format";
 import { Button, buttonClass } from "../ui/button";
-import { FormField, Select } from "../ui/form";
+import { Combobox } from "../ui/combobox";
+import { FormField } from "../ui/form";
 import { Callout, EmptyState, SkeletonBlock } from "../ui/layout";
 import {
   COMPANIES_PAGE_SIZE,
@@ -202,6 +206,7 @@ function OwnCompanyContext(props: CompanyContextProps) {
 }
 function CompanyPicker({
   org,
+  contextKey,
   onSelect,
   id,
   label,
@@ -220,26 +225,16 @@ function CompanyPicker({
       {picker ? (
         <div className="fiscal-context">
           <FormField id={id} label={label}>
-            <Select
+            <CompanySearch
               id={id}
+              org={org}
+              contextKey={contextKey}
+              companies={companies.results}
+              listComplete={companies.status === "Exhausted"}
+              current={current}
               disabled={loading}
-              value={current?.id ?? ""}
-              onChange={(event) => {
-                if (event.target.value) onSelect(event.target.value as Id<"companies">);
-              }}
-            >
-              <option value="">Selecione uma empresa</option>
-              {current && !companies.results.some((row) => row.id === current.id) ? (
-                <option value={current.id}>
-                  {current.name} · {current.cnpj}
-                </option>
-              ) : null}
-              {companies.results.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.name} · {row.cnpj}
-                </option>
-              ))}
-            </Select>
+              onSelect={onSelect}
+            />
           </FormField>
           {companies.status === "CanLoadMore" || (current && manager) ? (
             <div className="fiscal-context__aside">
@@ -323,5 +318,98 @@ function CompanyPicker({
         children(open, companyScope(org.id, open.id, deployment.environment))
       ) : null}
     </>
+  );
+}
+
+type PickedCompany = { id: string; name: string; cnpj: string };
+/**
+ * The company field of the fiscal screens: the loaded page of the list, or, as the person types,
+ * the server's search by name or by the start of the CNPJ among the companies the member reaches
+ * (`companies.searchReachable`). Whoever manages dozens of companies finds one without paging.
+ */
+function CompanySearch({
+  id,
+  org,
+  contextKey,
+  companies,
+  listComplete,
+  current,
+  disabled,
+  onSelect,
+}: {
+  id: string;
+  org: Organization;
+  contextKey: string;
+  companies: PickedCompany[];
+  /** Whether `companies` is the whole list, with no page left to load. */
+  listComplete: boolean;
+  current: PickedCompany | null;
+  disabled: boolean;
+  onSelect: (companyId: Id<"companies">) => void;
+}) {
+  const [text, setText] = useState("");
+  const wanted = text.trim();
+  const typed = useDeferredValue(wanted);
+  // Straight from `convex/react`, outside the organization's query cache: each text typed is its
+  // own subscription, and keeping them idle would fill the cache the pages share.
+  const found = useLiveQuery(
+    api.companies.searchReachable,
+    typed ? { organizationId: org.id, contextKey, text: typed } : "skip",
+  );
+  // Only the answer to the text in the field, as the server gave it now, is chosen. The last
+  // answer stays on screen while the next one loads, so the list does not blink at each key, but
+  // only for display (`busy`): an answer kept from an earlier search of the same text is not
+  // chosen until the subscription answers again.
+  const fresh = wanted !== "" && wanted === typed ? found : undefined;
+  const [last, setLast] = useState<{ org: string; answer: NonNullable<typeof found> } | null>(null);
+  if (found !== undefined && (last?.org !== org.id || last.answer !== found))
+    setLast({ org: org.id, answer: found });
+  const shown = fresh ?? (last?.org === org.id ? last.answer : undefined);
+  const busy = !!wanted && !fresh;
+  const listed = wanted
+    ? (shown?.companies ?? [])
+    : current && !companies.some((row) => row.id === current.id)
+      ? [current, ...companies]
+      : companies;
+  const count = `${listed.length} ${plural(listed.length, "empresa encontrada", "empresas encontradas")}.`;
+  const status = !wanted
+    ? listComplete
+      ? null
+      : "Digite o nome ou o início do CNPJ para buscar."
+    : !fresh
+      ? "Buscando empresas…"
+      : fresh.partial
+        ? listed.length
+          ? `${count} A busca não leu todas as empresas liberadas para você: digite o CNPJ inteiro para achar outra.`
+          : "Nenhuma empresa encontrada entre as consultadas. Digite o CNPJ inteiro ou apague a busca e percorra a lista."
+        : !listed.length
+          ? "Nenhuma empresa encontrada com esse nome ou CNPJ."
+          : fresh.more
+            ? `Mostrando ${plural(listed.length, "a primeira", `as ${listed.length} primeiras`)}. Refine a busca para achar outra.`
+            : null;
+  // Read out once the answer came, not at each key while it loads.
+  const announcement = busy ? "" : (status ?? (wanted ? count : undefined));
+  return (
+    <Combobox
+      id={id}
+      options={listed.map((company) => ({
+        id: company.id,
+        label: company.name,
+        detail: formatCnpj(company.cnpj),
+      }))}
+      selectedId={current?.id}
+      selectedLabel={current ? `${current.name} · ${formatCnpj(current.cnpj)}` : ""}
+      query={text}
+      onQueryChange={setText}
+      onSelect={(companyId) => onSelect(companyId as Id<"companies">)}
+      busy={busy}
+      status={status}
+      announcement={announcement}
+      disabled={disabled}
+      placeholder="Buscar por nome ou CNPJ"
+      maxLength={companySearchMaxLength}
+      listLabel="Empresas"
+      toggleLabel="Mostrar empresas"
+    />
   );
 }

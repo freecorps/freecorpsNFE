@@ -457,6 +457,19 @@ servidor e devolve `canRead`, `canWrite` e `canManage`, que orientam a tela;
 cada função confere o acesso de novo. `contextKey` entra nos argumentos sem ser
 lido, para que cada contexto abra uma assinatura nova.
 
+O campo da empresa é um `Combobox` (`ui/combobox.tsx`): sem texto, lista a
+página carregada de `companies.list`; com texto, mostra
+`companies.searchReachable`, por nome ou início do CNPJ, só entre as empresas
+que o membro alcança. Para gestor, a busca usa os índices da organização; para
+os demais papéis, a query lê até 200 concessões vivas e compara na memória,
+porque o índice de texto da organização devolveria empresas fora da concessão
+e cortaria a resposta antes de achar as dele. O CNPJ inteiro vai também ao
+índice, conferido por `findCompany`, e alcança a empresa além da 200ª
+concessão. `more` diz que a resposta parou no limite de 20 (o campo pede para
+refinar); `partial`, que a varredura não leu todas as concessões (o campo diz
+isso em vez de "nenhuma encontrada"). Só se escolhe a resposta que a
+assinatura do texto atual deu; a anterior fica só à vista. `companies.search` continua só de gestor, para o convite.
+
 As mensagens dizem o que falta: nenhuma empresa liberada, empresa da URL sem
 acesso ou papel sem permissão, com o papel necessário. Registros criados pela
 API de um projeto mostram a origem (`recordOrigin`), e a tela não oferece as
@@ -505,8 +518,9 @@ espera. Uma lista paginada volta à primeira página. O cache é só memória.
 Trocar de organização, perder ou mudar o membership, desconectar ou sair
 desmonta o cache e fecha todas as assinaturas na hora.
 
-O shell, a lista de organizações, a conta e `organizations.context` ficam fora
-dele, em `convex/react`. Mutations e actions não passam pelo cache; segredos de
+O shell, a lista de organizações, a conta, `organizations.context` e a busca
+do seletor de empresa ficam fora dele, em `convex/react`: o cache devolveria a
+resposta guardada de um texto já buscado como se fosse a atual. Mutations e actions não passam pelo cache; segredos de
 API key e de webhook chegam só na resposta da action ou mutation que os gera,
 nunca numa consulta, então o cache não guarda segredo. Um padrão que depende do
 relógio (como o período da auditoria) anda por hora, para a mesma consulta

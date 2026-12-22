@@ -135,6 +135,30 @@ it("cuts the \"Recebido\" days at Brasília's midnight, not UTC's", () => {
   );
 });
 
+it("a choice of situation applies at once; the typed key waits for the button or goes along", () => {
+  render(<Documents org={org} contextKey="test" />);
+  const key = screen.getByLabelText("Identidade do documento");
+  fireEvent.change(key, { target: { value: "35261011222333000181550010000000071000000079" } });
+  // Typing alone does not filter.
+  expect(state.navigate).not.toHaveBeenCalled();
+  fireEvent.change(screen.getByLabelText("Situação fiscal"), { target: { value: "authorized" } });
+  expect(state.navigate).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      search: expect.objectContaining({
+        company: "company",
+        status: "authorized",
+        key: "35261011222333000181550010000000071000000079",
+      }),
+    }),
+  );
+  fireEvent.change(screen.getByLabelText("Origem"), { target: { value: "imported-xml" } });
+  expect(state.navigate).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      search: expect.objectContaining({ status: "authorized", source: "imported-xml" }),
+    }),
+  );
+});
+
 const captured = {
   id: "document",
   model: "55",
