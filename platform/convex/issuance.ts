@@ -9,7 +9,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { companyArchived, refuseArchived } from "./lib/companyArchive";
+import { companyArchived, refuseArchivedRequest } from "./lib/companyArchive";
 import { baseEnvironment } from "./lib/environmentAccess";
 import { capacityAdmission, checkCapacity, reserveCapacity } from "./lib/capacityCore";
 import { activePlanRefusal, productionPlanMissing, requireProductionPlan } from "./lib/usageCore";
@@ -157,7 +157,7 @@ export async function requestIssuance(
   const previous = await existingOperation(ctx, scope, issueTask.name, idempotencyKey);
   const company = await ctx.db.get("companies", scope.companyId);
   // Before the gate: archiving withdraws the release, and the gate would hide the cause (#1040).
-  if (company && !previous) refuseArchived(company);
+  if (company) await refuseArchivedRequest(ctx, company, scope.environment, previous);
   await requireProductionGate(ctx, scope, "issue");
   const request = JSON.stringify(normalizeIssuanceInput(input));
   if (previous) {

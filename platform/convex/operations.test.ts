@@ -938,7 +938,14 @@ describe("empresa arquivada (#1040)", () => {
   });
 
   it("retomada antes do envio é recusada, sem mudar a operação, e volta com a empresa ativa", async () => {
-    const { f, paused } = await pausedAt("ready");
+    const { f } = await pausedAt("ready");
+    // The proof task only reads stored files; a query to the source is what would leave.
+    await f.t.run((ctx) =>
+      ctx.db.patch("operations", f.operationId, {
+        task: { ...task, name: "connections.sync", workload: "capture" },
+      }),
+    );
+    const paused = (await inspect(f)).operation!;
     expect(paused).toMatchObject({ state: "paused", stage: "ready", uncertain: false });
     const refused = await retry(f, paused.generation);
     expect(refused.status).toBe(409);

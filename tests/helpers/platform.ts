@@ -359,3 +359,30 @@ export function nfseProfile(
 /** Archives a company straight in the database: no command does it yet (#1040). */
 export const archiveCompany = (t: PlatformTest, companyId: Id<"companies">) =>
   t.run((ctx) => ctx.db.patch("companies", companyId, { archivedAt: Date.now() }));
+
+/** A second company under the same project grant and the same API key: one idempotency namespace. */
+export const siblingCompany = (
+  t: PlatformTest,
+  scope: { companyId: Id<"companies">; projectId: Id<"projects">; keyId: Id<"apiKeys"> },
+) =>
+  t.run(async (ctx) => {
+    const { _id, _creationTime, ...company } = (await ctx.db.get("companies", scope.companyId))!;
+    const companyId = await ctx.db.insert("companies", { ...company, cnpj: "11444777000161" });
+    const {
+      _id: _g,
+      _creationTime: _c,
+      ...grant
+    } = (await ctx.db
+      .query("projectCompanies")
+      .withIndex("by_projectId_and_companyId", (q) =>
+        q.eq("projectId", scope.projectId).eq("companyId", scope.companyId),
+      )
+      .unique())!;
+    await ctx.db.insert("projectCompanies", { ...grant, companyId });
+    const key = (await ctx.db.get("apiKeys", scope.keyId))!;
+    await ctx.db.patch("apiKeys", key._id, {
+      companyIds: [...key.companyIds, companyId],
+      grantEpochs: [...key.grantEpochs, grant.accessEpoch],
+    });
+    return companyId;
+  });

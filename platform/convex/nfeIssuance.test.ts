@@ -7,6 +7,7 @@ import {
   archiveCompany,
   person,
   platformTest,
+  siblingCompany,
   signedIn,
   usePlatformEnvironment,
 } from "../../tests/helpers/platform";
@@ -121,6 +122,18 @@ describe("emissão de NF-e no sandbox simulado", () => {
     expect(await code(nfeRequest(f, "nfe-depois"))).toBe("COMPANY_ARCHIVED");
     const again = await nfeRequest(f, "nfe-antes");
     expect(again).toMatchObject({ reused: true, issuance: { id: first.issuance.id } });
+    expect(await f.t.run((ctx) => ctx.db.query("nfeIssuances").collect())).toHaveLength(1);
+  });
+
+  it("empresa arquivada recusa a chave usada por outra empresa como recusa uma nova (#1040)", async () => {
+    const f = await nfeFixture();
+    await nfeRequest(f, "nfe-compartilhada");
+    const companyId = await siblingCompany(f.t, f.scope);
+    const sibling = { ...f, keyWhere: { ...f.keyWhere, companyId } };
+    expect(await code(nfeRequest(sibling, "nfe-compartilhada"))).toBe("IDEMPOTENCY_CONFLICT");
+    await archiveCompany(f.t, companyId);
+    expect(await code(nfeRequest(sibling, "nfe-compartilhada"))).toBe("COMPANY_ARCHIVED");
+    expect(await code(nfeRequest(sibling, "nfe-nunca-usada"))).toBe("COMPANY_ARCHIVED");
     expect(await f.t.run((ctx) => ctx.db.query("nfeIssuances").collect())).toHaveLength(1);
   });
 

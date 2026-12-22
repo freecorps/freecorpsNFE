@@ -61,10 +61,12 @@ nem tela grava esse campo ainda (#1040). A regra fica em
   foi aceito, o cancelamento de NFS-e e NF-e e a inutilização, que têm prazo
   fiscal, e a conferência de uma ciência incerta.
 - **Concluir trabalho aceito.** A retomada de operação pausada passa quando ela
-  está em `response` ou `checkpoint`, quando publica um documento já recebido e
-  quando está incerta. Pausada em `ready` sem incerteza, não há efeito a
-  concluir, e a retomada é recusada. Sem essa separação, uma nota autorizada
-  ficaria sem documento.
+  está em `response` ou `checkpoint`, quando está incerta e quando a carga é
+  `import`, que só lê originais guardados: o reprocessamento de recusas espera
+  em `ready` entre páginas, com cursor e filhos já gravados. Consulta à fonte ou
+  emissão pausada em `ready` sem incerteza sairia pela primeira vez, e a
+  retomada é recusada. Uma tarefa nova que chame serviço externo não pode usar a
+  carga `import`.
 
 A operação incerta consulta antes de tudo e, se a consulta provar a ausência,
 pode reenviar os mesmos bytes: é o fim do pedido já aceito, não um pedido novo.
@@ -72,6 +74,10 @@ Isso vale no sandbox e na homologação. Em `production`, reenviar uma emissão
 NFS-e exige a liberação valendo; retirada, a operação só consulta (prova:
 `platform/convex/lib/issuanceProductionReconciliation.test.ts` › "timeout e gate
 desligado: a consulta não acha e nada é reenviado até religar").
+
+A chave de idempotência é do projeto. Na emissão, só conta como repetição a
+operação da mesma empresa e ambiente; a chave usada por outra empresa recebe
+`COMPANY_ARCHIVED`, como uma chave nova.
 
 A resposta idempotente de `reserve` não dispensa o que cada domínio confere
 antes dela: repetir um pedido de NFS-e em `production` com a liberação retirada

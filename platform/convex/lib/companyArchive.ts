@@ -1,13 +1,8 @@
 import type { Doc } from "../_generated/dataModel";
-import { captureProcessingTask } from "./captureValues";
+import type { QueryCtx } from "../_generated/server";
 import { importTask } from "./importValues";
-import { cancelTask, nfseCancelDocumentTask, nfseDocumentTask } from "./issuanceValues";
-import {
-  nfeCancelDocumentTask,
-  nfeCancelTask,
-  nfeDocumentTask,
-  nfeVoidTask,
-} from "./nfeIssuanceValues";
+import { cancelTask } from "./issuanceValues";
+import { nfeCancelTask, nfeVoidTask } from "./nfeIssuanceValues";
 import { deny } from "./organizationAccess";
 
 /**
@@ -34,27 +29,41 @@ const admitted: ReadonlySet<string> = new Set([
 ]);
 export const admittedWhenArchived = (task: Task) => admitted.has(task.name);
 
-/** Local publication of what the tax authority already answered: nothing leaves the platform. */
-const publications: ReadonlySet<string> = new Set([
-  nfseDocumentTask.name,
-  nfseCancelDocumentTask.name,
-  nfeDocumentTask.name,
-  nfeCancelDocumentTask.name,
-  captureProcessingTask.name,
-]);
 /**
- * Whether resuming a paused operation concludes accepted work whose effect happened, or may have.
- * `response` and `checkpoint` never call the executor again; refusing them would leave an
- * authorized invoice without its document. An uncertain one goes to the reconciler, which consults
- * first and, once the consultation proves the absence, may send the same bytes again. A production
- * issuance only does so while its release holds (`productionResendAllowed`). A paused operation in
- * `ready` without uncertainty has nothing to conclude, so resuming it is new work.
+ * Whether resuming a paused operation concludes accepted work instead of starting new work.
+ *
+ * - The `import` workload is local: it reads originals already stored and never calls a source nor
+ *   a tax authority. All of it was accepted before, by `reserve` or as a continuation, and may have
+ *   progress to finish: a sweep waits in `ready` between pages with its cursor and children written
+ *   (`refusalSweep`), and a child or a publication is born in `ready`.
+ * - `response` and `checkpoint` never call the executor again; refusing them would leave an
+ *   authorized invoice without its document.
+ * - An uncertain one goes to the reconciler, which consults first and, once the consultation proves
+ *   the absence, may send the same bytes again. A production issuance only does so while its
+ *   release holds (`productionResendAllowed`).
+ *
+ * Any other workload paused in `ready` without uncertainty would send something for the first time,
+ * so resuming it is new work.
  */
-export const concludesEffect = (
-  op: Pick<Doc<"operations">, "uncertain" | "stage"> & { task: Task },
-) =>
+export const concludesEffect = (op: Pick<Doc<"operations">, "uncertain" | "stage" | "task">) =>
+  op.task.workload === "import" ||
   op.uncertain ||
   op.stage === "response" ||
   op.stage === "checkpoint" ||
-  publications.has(op.task.name) ||
   admittedWhenArchived(op.task);
+
+/**
+ * Refuses a request to an archived company unless it repeats its own accepted one, which `reserve`
+ * answers. The key's namespace is the project's, so `record` may name an operation of another
+ * company or environment: taking that as a repetition would let a used key change the refusal.
+ */
+export async function refuseArchivedRequest(
+  ctx: QueryCtx,
+  company: Doc<"companies">,
+  environment: Doc<"operations">["environment"],
+  record: Pick<Doc<"idempotencyRecords">, "operationId"> | null,
+) {
+  if (!companyArchived(company)) return;
+  const op = record && (await ctx.db.get("operations", record.operationId));
+  if (op?.companyId !== company._id || op.environment !== environment) refuseArchived(company);
+}

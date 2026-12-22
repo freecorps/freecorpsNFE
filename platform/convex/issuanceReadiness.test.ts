@@ -5,6 +5,7 @@ import { hashApiKey } from "./lib/apiKeyCrypto";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
 import {
   archiveCompany,
+  siblingCompany,
   ISSUANCE_SCOPES,
   issuerScope,
   nfseProfile,
@@ -473,6 +474,49 @@ describe("organização: plano, capacidade e termos", () => {
       "409:COMPANY_ARCHIVED",
     ]);
     expect(await f.t.run((ctx) => ctx.db.query("operations").collect())).toEqual([]);
+  });
+
+  it("empresa arquivada: a chave usada por outra empresa ou ambiente não muda a recusa (#1040)", async () => {
+    const f = await sandbox();
+    const sibling = await siblingCompany(f.t, f.scope);
+    const ask = async (companyId: string, key: string) =>
+      status(await f.call("/v1/issuances", { method: "POST", key, body: request(companyId) }));
+    expect(await ask(f.scope.companyId, "compartilhada")).toBe("202");
+    // Active, the project's key already names another request.
+    expect(await ask(sibling, "compartilhada")).toBe("409:IDEMPOTENCY_CONFLICT");
+    await archiveCompany(f.t, sibling);
+    expect(await ask(sibling, "compartilhada")).toBe("409:COMPANY_ARCHIVED");
+    expect(await ask(sibling, "nunca-usada")).toBe("409:COMPANY_ARCHIVED");
+    // Its own request is still a repetition; the same key in another environment is not.
+    await archiveCompany(f.t, f.scope.companyId);
+    expect(await ask(f.scope.companyId, "compartilhada")).toBe("202");
+    await f.t.run(async (ctx) => {
+      const [op] = await ctx.db.query("operations").collect();
+      await ctx.db.patch("operations", op!._id, { environment: "production" });
+    });
+    expect(await ask(f.scope.companyId, "compartilhada")).toBe("409:COMPANY_ARCHIVED");
+    expect(await f.t.run((ctx) => ctx.db.query("issuances").collect())).toHaveLength(1);
+  });
+
+  it("empresa arquivada: a emissão pausada antes do envio não é retomada (#1040)", async () => {
+    const f = await sandbox();
+    expect(await status(await f.post())).toBe("202");
+    const operation = () =>
+      f.t.run(async (ctx) => (await ctx.db.query("operations").collect())[0]!);
+    const control = async (action: "pause" | "retry") => {
+      const { _id, generation } = await operation();
+      return status(
+        await f.call(`/v1/operations/${_id}/${action}`, {
+          method: "POST",
+          body: { expectedGeneration: generation },
+        }),
+      );
+    };
+    expect(await control("pause")).toBe("200");
+    await archiveCompany(f.t, f.scope.companyId);
+    const paused = await operation();
+    expect(await control("retry")).toBe("409:COMPANY_ARCHIVED");
+    expect(await operation()).toEqual(paused);
   });
 
   it("termos de uso em vigor sem aceite: a leitura e o pedido recusam", async () => {

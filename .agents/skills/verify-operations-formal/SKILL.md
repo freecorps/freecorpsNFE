@@ -111,7 +111,8 @@ consulta mantendo a deduplicação e confere a regra da consulta em si.
   qualquer pausa (pessoa, acesso, certificado, gate) pode ocorrer em qualquer
   estado não terminal e não pausado; a retomada pode ocorrer sempre que o
   protocolo a aceita, e o código ainda a recusa por acesso revogado ou por
-  empresa arquivada com a operação em `ready` sem incerteza (#1040). A recusa
+  empresa arquivada com a operação em `ready` sem incerteza, fora da carga
+  `import` (#1040). A recusa
   não grava nada: só tira caminhos dos que o modelo já percorre.
 - **Contrato dos adaptadores**: no protocolo genérico, `transient` só quando
   o adaptador prova que a requisição não chegou (o modelo a descarta). A
