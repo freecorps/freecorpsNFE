@@ -134,7 +134,7 @@ type ExtraFields = {
   labels: Array<[id: string, label: string]>;
   check: () => FieldErrors;
   /** The field a server refusal is about, with its message; null when it is about none of them. */
-  refused: (error: unknown) => FieldErrors | null;
+  refused: (error: unknown, message: string) => FieldErrors | null;
   render: (errors: FieldErrors, edited: (...ids: string[]) => void) => ReactNode;
 };
 
@@ -244,7 +244,7 @@ function JustificationForm({
       const found =
         errorCode(error) === "NFE_JUSTIFICATION_INVALID"
           ? { [field]: message }
-          : (fields?.refused(error) ?? null);
+          : (fields?.refused(error, message) ?? null);
       inFlight.current = null;
       setSending(false);
       // The refusal belongs to the form: the dialog closes, and the focus goes to what to fix.
@@ -265,13 +265,7 @@ function JustificationForm({
     </>
   );
   return (
-    <form
-      ref={form}
-      onSubmit={submit}
-      aria-busy={sending}
-      className="ui-form fiscal-cancel-form"
-      noValidate
-    >
+    <form ref={form} onSubmit={submit} className="ui-form fiscal-cancel-form" noValidate>
       <ErrorSummary
         id={`${id}-errors`}
         title={
@@ -286,7 +280,7 @@ function JustificationForm({
         general={general}
         focusKey={general ? request : 0}
       />
-      <fieldset className="fiscal-fieldset" disabled={sending}>
+      <fieldset className="fiscal-fieldset" disabled={sending} aria-busy={sending}>
         <legend className="fiscal-legend">{legend}</legend>
         {fields?.render(errors, edited)}
         <FormField id={field} label="Justificativa" help={hint} error={errors[field]}>
@@ -309,11 +303,12 @@ function JustificationForm({
           Voltar
         </Button>
       </div>
-      {sending ? (
-        <p className="ui-help" role="status">
-          Aguardando o servidor aceitar o pedido. Os campos ficam travados até a resposta.
-        </p>
-      ) : null}
+      {/* Always there and outside the busy fields: a reader may skip a region born under them. */}
+      <p className={sending ? "ui-help" : "ui-visually-hidden"} role="status">
+        {sending
+          ? "Aguardando o servidor aceitar o pedido. Os campos ficam travados até a resposta."
+          : ""}
+      </p>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
@@ -369,9 +364,8 @@ function rangeErrors(series: string, first: string, last: string): FieldErrors {
 }
 
 /** The end of the range the server refused, with the number it named. */
-function refusedRange(error: unknown, first: number): FieldErrors | null {
+function refusedRange(error: unknown, message: string, first: number): FieldErrors | null {
   const code = errorCode(error);
-  const message = nfeEventError(error, "inutilização");
   if (code === "NFE_VOIDING_RANGE_TOO_LARGE") return { [LAST]: message };
   if (!NUMBER_REFUSALS.has(code)) return null;
   const number = /^number:(\d+)$/.exec(refusedField(error))?.[1];
@@ -917,7 +911,7 @@ export function NfeVoidings({
                   [LAST, "Número final"],
                 ],
                 check: () => rangeErrors(series, first, last),
-                refused: (error) => refusedRange(error, target.first),
+                refused: (error, message) => refusedRange(error, message, target.first),
                 render: (errors, edited) => (
                   <div className="company-form-grid">
                     <div data-span={2}>
