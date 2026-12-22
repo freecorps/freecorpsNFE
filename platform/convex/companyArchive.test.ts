@@ -388,9 +388,10 @@ describe("reativar", () => {
     const after = await snapshot(f.t);
     expect({ streams: after.streams, monitors: after.monitors }).toEqual({ streams, monitors });
     expect(await syncs(f.t)).toHaveLength(queries);
-    // Left on, it would issue by itself at the next payment.
+    // Still receiving, but it issues nothing new until a person confirms it.
     expect(await f.t.run((ctx) => ctx.db.get("stripeConnections", linked))).toMatchObject({
-      active: false,
+      active: true,
+      awaitingConfirmationAt: expect.any(Number),
       version: 2,
     });
     expect(await effects(owner, ids)).toEqual({
@@ -399,7 +400,7 @@ describe("reativar", () => {
       issuance: false,
       streams: 0,
       monitors: 0,
-      connections: 0,
+      connections: 1,
     });
     expect(await trail(f.t, ids.companyId)).toEqual({
       company: ["company.archived", "company.reactivated"],
@@ -414,6 +415,44 @@ describe("reativar", () => {
       expectedVersion: 0,
     });
     expect(request).toBeNull();
+  });
+
+  it("bloqueio e desbloqueio da Freecorps enquanto arquivada não escondem o que ela desligou", async () => {
+    const { f, owner, ids } = await everything();
+    await archive(owner, ids);
+    const operator = {
+      operator: "operador-sintetico",
+      reason: "Bloqueio sintético",
+      runId: "1",
+      runAttempt: 1,
+    };
+    for (const kind of ["emergency_withdraw", "unblock"] as const) {
+      for (const set of [
+        internal.captureRelease.set,
+        internal.nfseCaptureRelease.set,
+        internal.issuanceFiscal.set,
+      ])
+        await f.t.mutation(set, { ...ids, kind, ...operator });
+      expect(await effects(owner, ids)).toMatchObject({
+        capture: true,
+        nfseCapture: true,
+        issuance: true,
+      });
+    }
+  });
+
+  it("o que já estava desligado antes de arquivar não aparece como desligado por ela", async () => {
+    const f = await siteFixture({ released: false });
+    const ids = { organizationId: f.scope.organizationId, companyId: f.scope.companyId };
+    switches(true);
+    const owner = await person(f.t, ids.organizationId, "owner");
+    await recordReleases(f.t, ids, { on: false, blocked: false });
+    await archive(owner, ids);
+    expect(await effects(owner, ids)).toMatchObject({
+      capture: false,
+      nfseCapture: false,
+      issuance: false,
+    });
   });
 
   it("em sequência, a repetição atrasada do arquivamento não arquiva de novo", async () => {

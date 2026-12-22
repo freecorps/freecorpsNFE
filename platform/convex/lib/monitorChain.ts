@@ -48,6 +48,9 @@ export async function stopMonitor(
   });
   await recordAudit(ctx, {
     organizationId: monitor.organizationId,
+    projectId: monitor.projectId,
+    companyId: monitor.companyId,
+    environment: monitor.environment,
     actor,
     action: "monitor.access_revoked",
     target: monitor._id,

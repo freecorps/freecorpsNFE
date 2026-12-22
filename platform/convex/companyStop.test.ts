@@ -92,6 +92,14 @@ describe("retirada das liberações ao arquivar (#1040)", () => {
       { enabled: false, generation: 2, stopped: { code: "COMPANY_ARCHIVED" } },
     ]);
     expect(after.monitorRuns).toEqual([]);
+    // With the scope: the audit filtered by company finds it.
+    const [monitor] = after.monitors;
+    expect(after.audit.filter((row) => row.target === monitor!._id).at(-1)).toMatchObject({
+      actor: `member:${owner.membershipId}`,
+      companyId: ids.companyId,
+      projectId: monitor!.projectId,
+      environment: "sandbox",
+    });
 
     expect(await stop(f.t, ids.companyId, owner.membershipId)).toEqual(NOTHING);
     expect(await snapshot(f.t)).toEqual(after);

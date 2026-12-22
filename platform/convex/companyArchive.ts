@@ -11,6 +11,7 @@ import { issuanceRelease } from "./lib/issuanceRelease";
 import { nfseCaptureRelease } from "./lib/nfseCaptureRelease";
 import { deny, limitOrganizationAction } from "./lib/organizationAccess";
 import { integrationAudit } from "./lib/projectAccess";
+import { awaitsConfirmation } from "./lib/stripeAccess";
 
 /**
  * Archiving and reactivating a company (#1040), in the panel only: no API key does either. Apart
@@ -31,10 +32,20 @@ const connectionsOn = async (ctx: QueryCtx, company: Doc<"companies">) => {
   return on;
 };
 
+/** Events read back; past them the answer is `false`, and the notice then claims nothing. */
+const HISTORY = 20;
+/** Whether the release has been off since an archiving withdrew it; `events` newest first. */
+function offByArchive(events: { released?: boolean; production?: boolean; reason: string }[]) {
+  const on = (event: (typeof events)[number]) => event.released || event.production;
+  const latest = events.find((event) => on(event) || event.reason === ARCHIVE_REASON);
+  return !!latest && !on(latest);
+}
+
 /**
  * What the two dialogs name: on an active company, what archiving turns off; on an archived one,
- * what it turned off and reactivating does not bring back. The releases go by the record, like
- * `stopCompany`. `streams` leaves out the production NF-e capture, which belongs to `capture`.
+ * what it turned off and reactivating does not bring back. An archived company's releases go by
+ * their history, because a Freecorps block meanwhile rewrites the current reason. `streams` leaves
+ * out the production NF-e capture, which belongs to `capture`.
  */
 export const effects = query({
   args: { ...scope, contextKey: v.string() },
@@ -44,7 +55,7 @@ export const effects = query({
     issuance: v.boolean(),
     streams: v.number(),
     monitors: v.number(),
-    /** Stripe connections still on: archiving keeps them receiving, reactivating turns them off. */
+    /** Stripe connections on: they keep receiving, and after reactivating wait for confirmation. */
     connections: v.number(),
   }),
   handler: async (ctx, { organizationId, companyId }) => {
@@ -58,13 +69,37 @@ export const effects = query({
       companyMonitors(ctx, company),
       connectionsOn(ctx, company),
     ]);
-    const release = (on: boolean | undefined, reason: string | undefined) =>
-      archived ? !on && reason === ARCHIVE_REASON : !!on;
-    const captureOn = release(capture?.released, capture?.reason);
+    const captureOn = archived
+      ? offByArchive(
+          await ctx.db
+            .query("captureReleaseEvents")
+            .withIndex("by_companyId_and_version", (q) => q.eq("companyId", company._id))
+            .order("desc")
+            .take(HISTORY),
+        )
+      : !!capture?.released;
+    const nfseCaptureOn = archived
+      ? offByArchive(
+          await ctx.db
+            .query("nfseCaptureReleaseEvents")
+            .withIndex("by_companyId_and_version", (q) => q.eq("companyId", company._id))
+            .order("desc")
+            .take(HISTORY),
+        )
+      : !!nfseCapture?.released;
+    const issuanceOn = archived
+      ? offByArchive(
+          await ctx.db
+            .query("issuanceGateEvents")
+            .withIndex("by_companyId_and_version", (q) => q.eq("companyId", company._id))
+            .order("desc")
+            .take(HISTORY),
+        )
+      : !!issuance?.production;
     return {
       capture: captureOn,
-      nfseCapture: release(nfseCapture?.released, nfseCapture?.reason),
-      issuance: release(issuance?.production, issuance?.reason),
+      nfseCapture: nfseCaptureOn,
+      issuance: issuanceOn,
       streams: streams.filter((stream) =>
         archived
           ? stream.code === "COMPANY_ARCHIVED"
@@ -132,11 +167,12 @@ export const archive = mutation({
 });
 
 /**
- * Takes a company back to work with everything automatic off, until a person turns each one on.
- * The plan is not consulted: an archived company never left its slot.
+ * Takes a company back to work with nothing issuing or querying by itself, until a person turns
+ * each one on. The plan is not consulted: an archived company never left its slot.
  *
- * The Stripe connections go off here, not when archiving: meanwhile they keep recording payments
- * and cancelling the refunded ones, and left on they would issue again by themselves.
+ * The Stripe connections wait for confirmation instead of going off (`awaitsConfirmation`): off,
+ * they would drop payments and refunds and lose the authority that lets accepted work end. One
+ * already waiting keeps waiting, whatever the number of cycles.
  */
 export const reactivate = mutation({
   args: change,
@@ -148,20 +184,15 @@ export const reactivate = mutation({
     await limitOrganizationAction(ctx, "company-archive", user._id);
     const now = Date.now();
     for (const connection of await connectionsOn(ctx, company)) {
+      if (awaitsConfirmation(connection)) continue;
       await ctx.db.patch("stripeConnections", connection._id, {
-        active: false,
+        awaitingConfirmationAt: now,
         version: connection.version + 1,
         updatedAt: now,
       });
       const project = await ctx.db.get("projects", connection.projectId);
       if (project)
-        await integrationAudit(
-          ctx,
-          project,
-          user._id,
-          "stripe.connection_disabled",
-          connection._id,
-        );
+        await integrationAudit(ctx, project, user._id, "stripe.connection_held", connection._id);
     }
     await ctx.db.patch("companies", company._id, {
       archivedAt: undefined,

@@ -81,7 +81,8 @@ segredo não fixa as épocas. Em `production` no site, criar ou reativar a
 conexão exige a liberação da emissão valendo
 (`ISSUANCE_PRODUCTION_DISABLED`, [ISSUANCE.md](ISSUANCE.md)). Na
 [empresa arquivada](#empresa-arquivada), criar e reativar são recusados em
-qualquer ambiente.
+qualquer ambiente. "Precisa confirmar" também aparece depois de reativar a
+empresa, mas por outro campo, que não tira a autoridade da conexão.
 
 ### Início da emissão e migração
 
@@ -309,12 +310,25 @@ se perder:
 | Reembolsado antes da nota    | `ignored` com `CHARGE_REVERSED`                     | Nunca emite (`STRIPE_CHARGE_REVERSED`) |
 | Reembolsado com nota emitida | Cancela ou sugere cancelar, conforme `refundPolicy` | Igual                                  |
 
-Reativar a empresa desliga as conexões dela, com `stripe.connection_disabled` na
-auditoria: ligadas, voltariam a emitir sem ninguém decidir. Entre reativar e
-ligar a conexão, um pagamento novo fica `ignored` com `CONNECTION_DISABLED` e não
-gera nota, e o painel avisa. Tentar de novo os que esperavam também exige a
-conexão ligada (prova: `platform/convex/stripe.test.ts` › "reativada, a conexão
-volta desligada: nada sai até alguém ligá-la e tentar de novo").
+Reativar a empresa deixa as conexões dela à espera de confirmação
+(`awaitingConfirmationAt`), com `stripe.connection_held` na auditoria. Elas não
+são desligadas: `active` também é o que deixa terminar a emissão e o
+cancelamento já aceitos e o que registra um reembolso. Desligada, a operação na
+fila ficaria presa, e um reembolso perdido deixaria emitir uma cobrança já
+devolvida. Até a confirmação:
+
+- o pagamento pronto para emitir fica `failed` com
+  `STRIPE_CONNECTION_UNCONFIRMED`, sem gastar número, e completar ou tentar de
+  novo é recusado com o mesmo código;
+- depois dela, nada sai sozinho: uma pessoa tenta de novo cada cobrança (prova:
+  `platform/convex/stripe.test.ts` › "reativada, a cobrança nova espera a
+  confirmação e sai depois dela, sem se perder");
+- o reembolso segue `refundPolicy`, como sempre.
+
+Confirmar é um Proprietário ou Administrador salvar a conexão ativa; em
+`production`, com a emissão liberada antes. Arquivar e reativar de novo mantém a
+espera, e salvar com a empresa arquivada só edita. Desligar à mão continua
+descartando os pagamentos seguintes, com `CONNECTION_DISABLED`.
 
 Completar e tentar de novo são recusados com `COMPANY_ARCHIVED` antes de mexer
 no evento. Se a recusa viesse só da emissão, a nova tentativa de uma nota

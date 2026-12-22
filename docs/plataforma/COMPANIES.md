@@ -93,10 +93,17 @@ e o que continua está em
   `platform/convex/companyArchive.test.ts` › "em sequência, a repetição atrasada do arquivamento não arquiva de novo").
 - **Nada volta sozinho.** Arquivar retira as liberações, pausa as capturas e
   para os monitores; reativar não religa nenhum deles, nem com a volta de uma
-  chave geral. As conexões Stripe seguem o caminho inverso: ficam ligadas na
-  arquivada, para registrar os pagamentos, e é reativar que as desliga
-  ([STRIPE.md](STRIPE.md#empresa-arquivada)). O diálogo lista o que está ligado,
-  e o aviso depois de reativar diz onde ligar cada coisa.
+  chave geral. As conexões Stripe nunca são desligadas, para registrar
+  pagamentos e reembolsos; depois de reativar, só emitem quando alguém confirma
+  cada uma ([STRIPE.md](STRIPE.md#empresa-arquivada)). O diálogo lista o que
+  está ligado, e o aviso depois de reativar diz onde ligar ou confirmar.
+- **O aviso lê o histórico das liberações.** Um bloqueio da Freecorps durante o
+  arquivamento regrava o motivo da liberação, e só os eventos dizem o que o
+  arquivamento desligou (prova: `platform/convex/companyArchive.test.ts` ›
+  "bloqueio e desbloqueio da Freecorps enquanto arquivada não escondem o que ela desligou").
+- **Nem todo aceito termina.** A NFS-e de Produção ainda não enviada é recusada
+  com `ISSUANCE_TRANSPORT_DISABLED`, porque a liberação sai junto; é preciso um
+  pedido novo.
 - **A vaga do plano continua ocupada.** Por isso reativar não confere limite nem
   plano ativo, e nunca fica impossível por causa deles.
 - **Ligar de novo custa caro.** Uma parada longa pode perder notas, e liberar de

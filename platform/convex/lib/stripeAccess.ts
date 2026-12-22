@@ -12,6 +12,15 @@ type Scope = Pick<
 };
 
 /**
+ * Its company was reactivated and nobody confirmed the connection yet (#1040). Not a reason to
+ * refuse in `connectionAccess` or `executionAllowed`, which also let accepted work end and a refund
+ * cancel its NFS-e: only a new issuance is refused, where it would be asked for (`stripe.ts`).
+ */
+export const awaitsConfirmation = (
+  connection: Pick<Doc<"stripeConnections">, "active" | "awaitingConfirmationAt">,
+) => connection.active && connection.awaitingConfirmationAt !== undefined;
+
+/**
  * A Stripe connection acting as the source of an operation (ADR 0006). Like an API key, it acts
  * only for its own project, company and environment, under the project's active grant with the
  * task's scope, and only with the epochs it was saved under: a revoked grant or project stops
