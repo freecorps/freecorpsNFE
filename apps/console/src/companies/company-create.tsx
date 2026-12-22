@@ -13,6 +13,7 @@ import { UsageGuidance } from "../billing/usage-errors";
 import { formatCep, formatDate, formatDateTime } from "../lib/format";
 import { companyMessages, errorText } from "./company-feedback";
 import { errorCode } from "../lib/errors";
+import { leaveForm, useLeaveGuard } from "../lib/leave-guard";
 import {
   CREATE_ANCHOR,
   CompanyFields,
@@ -229,6 +230,18 @@ export function CreateCompany({
     notice: string;
   }>(() => ({ typed: emptyCompany(), copied: null, reverted: "", notice: "" }));
   const { typed, reverted, notice } = entry;
+  /** A registration whose answer was lost: the server may have saved the company. */
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const guard = useLeaveGuard({
+    // A CNPJ already registered is no longer something to lose: the form points to its company.
+    value: { cnpj: existingCompanyId ? "" : cnpj, typed },
+    sent: form.busy || unconfirmed,
+    description: form.busy
+      ? "O cadastro já foi enviado, e sair não o cancela. Se o servidor o aceitar, a empresa aparece em Empresas."
+      : unconfirmed
+        ? "Um envio ficou sem resposta, e sair não o cancela. Confira em Empresas se o cadastro foi salvo."
+        : "Os dados do cadastro não ficam guardados. Ao sair, o que você preencheu se perde.",
+  });
   const setNotice = (text: string) => setEntry((e) => ({ ...e, notice: text }));
   const setReverted = (text: string) => setEntry((e) => ({ ...e, reverted: text }));
   const [use, setUse] = useState<Record<Field, boolean>>({ name: false, address: false });
@@ -446,7 +459,11 @@ export function CreateCompany({
     const saved = await settle(() =>
       create({ organizationId: org.id, ...input, ...(registry && { registry }) }),
     );
+    setUnconfirmed(!saved.ok && !(saved.error instanceof ConvexError));
     if (saved.ok && saved.value.reused) {
+      // Nothing typed was saved, so an exit waiting for the answer still waits. The way on is the
+      // existing company, which takes the CNPJ out of the guarded value.
+      guard.release({ cnpj: "", typed });
       form.setBusy(false);
       setExistingCompanyId(saved.value.companyId);
       setNotice(existingText);
@@ -454,6 +471,7 @@ export function CreateCompany({
       requestAnimationFrame(() => existingRef.current?.querySelector("a")?.focus());
       return;
     }
+    if (saved.ok && !guard.finish({ cnpj, typed })) return form.setBusy(false);
     const companyId = saved.ok ? saved.value.companyId : null;
     const outcome = companyId
       ? await settle(() =>
@@ -662,7 +680,7 @@ export function CreateCompany({
             Você pode começar sem certificado. O cadastro não concede acesso fiscal.
           </p>
           <div className="ui-actions">
-            <Button disabled={form.busy} onClick={onCancel}>
+            <Button disabled={form.busy} onClick={() => leaveForm(onCancel)}>
               Cancelar
             </Button>
             {manual && !existingCompanyId ? (
@@ -678,6 +696,7 @@ export function CreateCompany({
             ) : null}
           </div>
         </div>
+        {guard.dialog}
       </form>
     </Card>
   );

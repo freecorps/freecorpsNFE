@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState, useSyncExternalStore } from "react";
 import { getFunctionName } from "convex/server";
 import { beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -43,7 +43,8 @@ const state = vi.hoisted(() => ({
     partial: boolean;
   },
 }));
-vi.mock("@tanstack/react-router", () => ({
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  trimPathRight: (await importOriginal<typeof import("@tanstack/react-router")>()).trimPathRight,
   Link: ({
     children,
     to,
@@ -78,6 +79,7 @@ vi.mock("@tanstack/react-router", () => ({
     );
   },
   useNavigate: () => state.navigate,
+  useBlocker: () => undefined,
   useRouter: () => state.router,
   useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) =>
     select({ location: { pathname: state.pathname } }),
@@ -128,6 +130,7 @@ vi.mock("convex/react", () => ({
 
 import { AppShell, sectionRoot } from "./app-shell";
 import type { Organization } from "./organizations";
+import { useLeaveGuard } from "../lib/leave-guard";
 
 const org = {
   id: "org",
@@ -277,6 +280,116 @@ describe("shell do console", () => {
     state.environments = ["sandbox"];
     renderShell(<h1>Página</h1>);
     expect(document.querySelector(".app-shell")?.getAttribute("data-environment")).toBe("sandbox");
+  });
+});
+
+/** A page with a form the console does not keep (#1026). */
+function UnsavedForm() {
+  const [text, setText] = useState("");
+  const { dialog } = useLeaveGuard({
+    value: text,
+    description: "O que você preencheu se perde.",
+    // As the issuance form: the environment switch goes to the page's list.
+    stays: () => false,
+  });
+  return (
+    <>
+      <input aria-label="Tomador" value={text} onChange={(event) => setText(event.target.value)} />
+      {dialog}
+    </>
+  );
+}
+describe("formulário alterado na troca de organização e de ambiente (#1026)", () => {
+  const typed = () => (screen.getByLabelText("Tomador") as HTMLInputElement).value;
+  const fill = () =>
+    fireEvent.change(screen.getByLabelText("Tomador"), { target: { value: "Ipê" } });
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onOrganizationPage("/app/equipe/issuances", "issuances");
+    state.environments = ["sandbox", "production"];
+    view = render(shell(<UnsavedForm />));
+  });
+  let view: ReturnType<typeof render>;
+  afterEach(() => vi.useRealTimers());
+  /** Past the dialog's settling time, then the answer. */
+  function answer(name: string) {
+    vi.setSystemTime(Date.now() + 400);
+    fireEvent.click(screen.getByRole("button", { name }));
+  }
+  const chooseOther = () => {
+    fireEvent.click(screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /Jatobá Serviços/ }));
+  };
+
+  it("trocar de organização só solta a atual depois da confirmação", () => {
+    fill();
+    chooseOther();
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    answer("Continuar preenchendo");
+    expect(typed()).toBe("Ipê");
+    expect(state.navigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ })).toBeTruthy();
+    chooseOther();
+    answer("Descartar e sair");
+    expect(screen.queryByRole("button", { name: /^Organização atual:/ })).toBeNull();
+    expect(state.navigate).toHaveBeenCalledWith({
+      to: "/app/$organizationSlug",
+      params: { organizationSlug: "jatoba" },
+    });
+  });
+
+  it("trocar de ambiente mantém o atual, e o foco nele, até a confirmação", () => {
+    fill();
+    const sandbox = screen.getByRole("radio", { name: "Sandbox" });
+    sandbox.focus();
+    fireEvent.keyDown(sandbox, { key: "ArrowRight" });
+    answer("Continuar preenchendo");
+    expect(sandbox.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(sandbox);
+    expect(typed()).toBe("Ipê");
+    expect(state.navigate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "Produção" }));
+    answer("Descartar e sair");
+    expect(screen.getByRole("radio", { name: "Produção" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
+    expect(state.navigate).toHaveBeenCalledWith({ href: "/app/equipe/issuances" });
+  });
+
+  it("se o formulário some com a pergunta aberta, a troca sem resposta não acontece", () => {
+    fill();
+    chooseOther();
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    view.rerender(shell(<h1>Sem conexão</h1>));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(state.navigate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /^Organização atual: Equipe Ipê/ })).toBeTruthy();
+  });
+
+  it("Ctrl+K só abre a paleta depois da resposta", async () => {
+    await import("./shell-palette");
+    fill();
+    chooseOther();
+    // Inside `act`, the palette's chunk, already loaded, reaches the screen.
+    const press = () =>
+      act(async () => {
+        fireEvent.keyDown(document.activeElement!, { key: "k", ctrlKey: true });
+      });
+    await press();
+    expect(screen.queryByRole("dialog", { name: "Buscar ou ir para" })).toBeNull();
+    answer("Continuar preenchendo");
+    expect(screen.queryByRole("dialog", { name: "Buscar ou ir para" })).toBeNull();
+    await press();
+    expect(screen.getByRole("dialog", { name: "Buscar ou ir para" })).toBeTruthy();
+    // The palette is a modal layer too, and the same keys close it.
+    await press();
+    expect(screen.queryByRole("dialog", { name: "Buscar ou ir para" })).toBeNull();
+  });
+
+  it("intacto, troca sem perguntar", () => {
+    chooseOther();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(state.navigate).toHaveBeenCalledTimes(1);
   });
 });
 

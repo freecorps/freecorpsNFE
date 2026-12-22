@@ -13,6 +13,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
+import { holdPopup } from "./focus";
 import { usePresence } from "./presence";
 
 type Placement = "bottom-start" | "bottom-end" | "top-start" | "top-end";
@@ -74,6 +75,7 @@ export function Menu({
     setOpen(false);
     if (returnFocus) button.current?.focus();
   }, []);
+  useEffect(() => (open ? holdPopup(close) : undefined), [open, close]);
   function show(target: "first" | "last") {
     setFocusOnOpen(target);
     setOpen(true);

@@ -448,6 +448,13 @@ Os demais ficam de fora:
 | Convite, papel e concessões                               | Uma escolha ou o e-mail de terceiros com listas de acesso; o convite é uma action, que a queda recusa   |
 | Número inicial da DPS (`dps-numbering.tsx`)               | Um número que trava na primeira emissão; o servidor confere a série e a versão                          |
 
+O pedido de emissão e o cadastro de empresa nova, que não guardam rascunho,
+pedem confirmação antes de sair quando a pessoa alterou algo (#1026,
+`lib/leave-guard.tsx`). O bloqueio do router só vê a navegação: uma saída que
+muda algo antes de navegar (trocar de organização ou de ambiente, sair da
+conta, "Descartar") passa por `leaveForm`, ou o formulário some antes da
+pergunta.
+
 Uploads não entram no rascunho: a importação retoma pelo estado persistido do
 lote, e só quando a pessoa pede ([IMPORTS.md](../plataforma/IMPORTS.md)). A
 jornada `apps/console/e2e/connection.mjs` prova a queda no navegador

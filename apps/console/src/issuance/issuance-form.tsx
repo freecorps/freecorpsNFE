@@ -5,6 +5,7 @@ import { useQuery } from "../lib/convex-query";
 import { nfseProfileArgs } from "../lib/page-queries";
 import { Link, useParams } from "@tanstack/react-router";
 import type { FunctionReturnType } from "convex/server";
+import { ConvexError } from "convex/values";
 import { isCalendarDate } from "../../../../packages/fiscal-nfse/src/dates";
 import type { RouteResult } from "../../../../packages/fiscal-nfse/src/route";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -45,6 +46,7 @@ import { exchangeRuleIn, exchangeRuleText } from "./exchange-rule";
 import { activityTaxText } from "./nfse-profile-draft";
 import { Callout, Card, DescriptionList, SkeletonBlock } from "../ui/layout";
 import { ConfirmDialog } from "../ui/dialog";
+import { leaveForm, useLeaveGuard } from "../lib/leave-guard";
 import { ProductionSummary, productionClosedNote, productionSummary } from "./issuance-production";
 import { UsageGuidance, isUsageCode, usageErrorCode, type UsageOrg } from "../billing/usage-errors";
 
@@ -129,7 +131,7 @@ export function IssuanceForm({
   contextKey: string;
   transport: Transport;
   onCreated: (issuanceId: string) => void;
-  /** Leaves the form without asking anything ("Descartar"). */
+  /** Leaves the form; an altered one asks before calling it ("Descartar"). */
   onCancel: () => void;
   /** A rejected issuance whose request fills the form, to be corrected and asked again. */
   correction?: { issuanceId: string; label: string } | null;
@@ -278,6 +280,22 @@ function DraftForm({
   // One idempotency key per attempt: a double click or a resend of the same data after a lost
   // answer reuses it, so the server returns the same issuance instead of issuing twice.
   const attempt = useRef<{ key: string; payload: string } | null>(null);
+  /** Key of the attempt whose answer was lost: the server may have accepted it. */
+  const [unconfirmed, setUnconfirmed] = useState("");
+  const guard = useLeaveGuard({
+    value: draft,
+    sent: busy || !!unconfirmed,
+    description: busy
+      ? "O pedido já foi enviado, e sair não o cancela. Se o servidor o aceitar, a emissão aparece na lista de emissões da empresa."
+      : unconfirmed
+        ? "Um envio ficou sem resposta, e sair não o cancela. Antes de pedir de novo, confira na lista de emissões se ele foi aceito, para não emitir duas vezes."
+        : "Os dados do pedido de emissão não ficam guardados. Ao sair, o que você preencheu se perde.",
+    // "Nova emissão" of the palette opens this same form, without the company in the address.
+    stays: (search) =>
+      search.view === "new" &&
+      !search.issuance &&
+      (!search.company || search.company === scope.companyId),
+  });
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
   const setTaker = <M extends "national" | "foreign">(
@@ -346,11 +364,14 @@ function DraftForm({
     const payload = JSON.stringify({ scope, input });
     if (attempt.current?.payload !== payload)
       attempt.current = { key: `console-${crypto.randomUUID()}`, payload };
+    const { key } = attempt.current;
     setBusy(true);
     try {
-      const result = await request({ ...scope, idempotencyKey: attempt.current.key, input });
-      onCreated(result.issuanceId);
+      const result = await request({ ...scope, idempotencyKey: key, input });
+      if (guard.finish(draft)) onCreated(result.issuanceId);
     } catch (error) {
+      if (!(error instanceof ConvexError)) setUnconfirmed(key);
+      else setUnconfirmed((lost) => (lost === key ? "" : lost));
       const usage = usageErrorCode(error);
       if (isUsageCode(usage)) {
         setFailure(
@@ -1054,7 +1075,7 @@ function DraftForm({
             {production ? "Revisar pedido" : "Pedir emissão"}
           </Button>
           {/* "Descartar", not "Cancelar": cancelling is the fiscal event of an authorized NFS-e. */}
-          <Button disabled={busy} onClick={onCancel}>
+          <Button disabled={busy} onClick={() => leaveForm(onCancel)}>
             Descartar
           </Button>
         </div>
@@ -1081,6 +1102,7 @@ function DraftForm({
           </p>
         ) : null}
       </div>
+      {guard.dialog}
       {production && (
         <ConfirmDialog
           open={confirming}

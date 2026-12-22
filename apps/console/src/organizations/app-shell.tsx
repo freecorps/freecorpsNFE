@@ -28,7 +28,7 @@ import {
 } from "./organization-navigation";
 import type { ShortcutSection } from "./shortcuts-help";
 import { AlertsBell, SidebarTools } from "./sidebar-tools";
-import { useKeyBindings } from "../ui/shortcuts";
+import { modalOpen, useKeyBindings } from "../ui/shortcuts";
 import { Icon } from "../ui/icons";
 import { IconButton } from "../ui/button";
 import { EnvironmentStamp } from "../lib/environment-stamp";
@@ -38,10 +38,11 @@ import { Skeleton } from "../ui/layout";
 import { QUERY_CACHE_EXPIRATION_MS } from "../lib/convex-query";
 import { Menu, MenuGroup, MenuHeader, MenuItem, MenuRadioItem, MenuSeparator } from "../ui/menu";
 import { themeLabels, useTheme } from "../ui/theme";
-import { focusableIn, lockDocumentScroll, trapTab } from "../ui/focus";
+import { focusableIn, holdPopup, lockDocumentScroll, trapTab } from "../ui/focus";
 import { HomeLink } from "./home-link";
 import { themeIcon } from "../ui/theme-icons";
 import { preloadInTurn, preloadWhenIdle } from "../lib/when-idle";
+import { leaveForm, samePath } from "../lib/leave-guard";
 import { menuPageChunks } from "./menu-preload";
 
 /**
@@ -102,11 +103,17 @@ export function EnvironmentBadge({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const release = `Versão ${version.slice(0, 7)}`;
   const selectable = (deployment?.confirmed ?? true) && !!offered && offered.length > 1;
-  function select(next: ProductEnvironment) {
+  function select(next: ProductEnvironment, chosen?: () => void) {
     if (next === environment) return;
-    choose(next);
     const root = sectionRoot(pathname);
-    if (root) void navigate({ href: root });
+    leaveForm(
+      () => {
+        choose(next);
+        if (root) void navigate({ href: root });
+        chosen?.();
+      },
+      !!root && samePath(root, pathname),
+    );
   }
   if (!selectable)
     return (
@@ -139,9 +146,8 @@ export function EnvironmentBadge({
           event.preventDefault();
           const next = offered[(index + step + offered.length) % offered.length];
           if (!next) return;
-          select(next);
           const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button");
-          buttons[offered.indexOf(next)]?.focus();
+          select(next, () => buttons[offered.indexOf(next)]?.focus());
         }}
       >
         <span className="app-env-toggle__thumb" aria-hidden="true" />
@@ -361,13 +367,15 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
             value={item.slug}
             meta={membershipRoleLabels[item.role]}
             detail={`endereço ${item.slug}`}
-            onSelect={() => {
-              onSwitch();
-              void navigate({
-                to: "/app/$organizationSlug",
-                params: { organizationSlug: item.slug },
-              });
-            }}
+            onSelect={() =>
+              leaveForm(() => {
+                onSwitch();
+                void navigate({
+                  to: "/app/$organizationSlug",
+                  params: { organizationSlug: item.slug },
+                });
+              })
+            }
           >
             {item.name}
           </MenuRadioItem>
@@ -386,10 +394,12 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
       <MenuSeparator />
       <MenuItem
         icon="layers"
-        onSelect={() => {
-          onSwitch();
-          void navigate({ to: "/app" });
-        }}
+        onSelect={() =>
+          leaveForm(() => {
+            onSwitch();
+            void navigate({ to: "/app" });
+          })
+        }
       >
         Todas as organizações
       </MenuItem>
@@ -642,6 +652,7 @@ export function AppShell({
   const closure = organization?.org.closure ?? null;
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
+  useEffect(() => (palette ? holdPopup(() => setPalette(false)) : undefined), [palette]);
   // A paleta continua montada depois de fechar, até a saída terminar (`onExited`).
   const [paletteMounted, setPaletteMounted] = useState(false);
   if (palette && !paletteMounted) setPaletteMounted(true);
@@ -773,12 +784,13 @@ export function AppShell({
         !event.isComposing
       ) {
         event.preventDefault();
-        setPalette((open) => !open);
+        // Over another layer, a command would leave the question it asks without an answer.
+        if (palette || !modalOpen()) setPalette(!palette);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [palette]);
 
   const shortcut = isMac() ? "⌘K" : "Ctrl K";
   const title = organization?.org.name ?? "Freecorps Fiscal";
