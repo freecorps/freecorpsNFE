@@ -486,3 +486,27 @@ describe("monitor de empresa arquivada (#1040)", () => {
     expect(options.map((option) => option.textContent).join()).not.toContain("Padaria");
   });
 });
+
+it("a retomada que a empresa arquivada recusaria não é oferecida, e a que conclui é (#1040)", () => {
+  state.search = { ref: "op1" };
+  for (const resumeRefused of [true, false]) {
+    state.queries["observability:operation"] = {
+      id: "op1",
+      state: "paused",
+      attempts: 1,
+      nextAttemptAt: null,
+      code: null,
+      uncertain: !resumeRefused,
+      generation: 2,
+      resumeRefused,
+    };
+    render(<Operations org={org} contextKey="ctx" />);
+    expect(screen.queryAllByRole("button", { name: "Retomar operação" })).toHaveLength(
+      resumeRefused ? 0 : 1,
+    );
+    expect(screen.queryAllByText(/Reative a empresa para retomar/)).toHaveLength(
+      resumeRefused ? 1 : 0,
+    );
+    cleanup();
+  }
+});

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { getFunctionName } from "convex/server";
+import { ConvexError } from "convex/values";
 import { Companies } from "./companies";
 import { discardDrafts } from "../lib/form-drafts";
 
@@ -20,6 +21,9 @@ const state = vi.hoisted(() => ({
   loaded: { active: 0, archived: 0 },
   onboarding: null as Record<string, unknown> | null,
   release: undefined as Record<string, unknown> | undefined,
+  /** `companyArchive.effects`; undefined while the server has not answered. */
+  effects: undefined as Record<string, unknown> | undefined,
+  deletable: undefined as boolean | undefined,
   asked: [] as string[],
   mutate: vi.fn(),
 }));
@@ -71,6 +75,9 @@ vi.mock("convex/react", async () => {
       state.asked.push(name);
       if (name === "issuanceFiscal:status") return state.release;
       if (name === "companies:get") return state.company;
+      if (name === "companyArchive:effects") return state.effects;
+      if (name === "companies:deletion")
+        return state.deletable === undefined ? undefined : { allowed: state.deletable };
       if (name === "onboarding:get") return state.onboarding;
       if (name === "nfseProfiles:get") return null;
       return undefined;
@@ -380,8 +387,10 @@ describe("empresas arquivadas (#1040)", () => {
       screen.getByText("O cadastro de uma empresa arquivada não pode ser alterado."),
     ).toBeTruthy();
     expect(screen.queryByText(/Consultar CNPJ|Enviar certificado|Configurar perfil/)).toBeNull();
-    // No command archives or reactivates yet, so nothing is offered.
-    expect(screen.queryByRole("button", { name: /arquivar|reativar/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Arquivar empresa" })).toBeNull();
+    expect(
+      within(notice as HTMLElement).getByRole("button", { name: "Reativar empresa" }),
+    ).toBeTruthy();
   });
 
   it("o acesso de membros continua sendo revogado na arquivada", () => {
@@ -401,5 +410,129 @@ describe("empresas arquivadas (#1040)", () => {
     ];
     render(<Companies org={org()} contextKey="k" companyId="c2" />);
     expect(screen.getByRole("button", { name: /^Revogar acesso de/ })).toBeTruthy();
+  });
+});
+
+describe("arquivar e reativar (#1040)", () => {
+  const nothing = {
+    capture: false,
+    nfseCapture: false,
+    issuance: false,
+    streams: 0,
+    monitors: 0,
+    connections: 0,
+  };
+  const everything = {
+    capture: true,
+    nfseCapture: true,
+    issuance: true,
+    streams: 1,
+    monitors: 2,
+    connections: 1,
+  };
+  const page = (role = "owner") => <Companies org={org(role)} contextKey="k" companyId="c1" />;
+  const button = (name: string) => screen.getByRole("button", { name });
+  const dialog = () => screen.getByRole("alertdialog");
+  beforeEach(() => {
+    state.search = {};
+    state.company = declared();
+    state.effects = nothing;
+    state.deletable = false;
+    state.mutate.mockReset().mockResolvedValue({ changed: true });
+  });
+  afterEach(() => {
+    state.effects = undefined;
+    state.deletable = undefined;
+  });
+
+  it("só quem gere vê os comandos, e a demonstração não se arquiva", () => {
+    for (const [company, role] of [
+      [declared(false), "operator"],
+      [{ ...declared(false), archived: true, archivedAt: 1 }, "viewer"],
+      [{ ...declared(), kind: "demonstration" }, "owner"],
+    ] as const) {
+      state.company = company;
+      render(page(role));
+      expect(screen.queryByRole("button", { name: /Arquivar|Reativar/ })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it("o diálogo só confirma depois de ler o que está ligado, e nomeia só isso", async () => {
+    state.effects = undefined;
+    const { rerender } = render(page());
+    expect(state.asked).not.toContain("companyArchive:effects");
+    fireEvent.click(button("Arquivar empresa"));
+    expect(within(dialog()).getByText("Conferindo o que está ligado…")).toBeTruthy();
+    const confirm = () =>
+      within(dialog()).getByRole<HTMLButtonElement>("button", { name: "Arquivar empresa" });
+    expect(confirm().disabled).toBe(true);
+    state.effects = nothing;
+    rerender(page());
+    expect(confirm().disabled).toBe(false);
+    expect(dialog().textContent).toMatch(/Cancelar notas e inutilizar números/);
+    expect(dialog().textContent).toMatch(/mesma vaga no plano/);
+    expect(dialog().textContent).not.toMatch(/Produção|Stripe|90 dias|Não volta sozinho/);
+    state.effects = everything;
+    rerender(page());
+    expect(dialog().textContent).toMatch(/captura de NF-e em Produção/);
+    expect(dialog().textContent).toMatch(/1 outra captura/);
+    expect(dialog().textContent).toMatch(/2 monitores/);
+    expect(dialog().textContent).toMatch(/90 dias.*só o Proprietário/);
+    expect(dialog().textContent).toMatch(/revoga as chaves de Produção.*outras empresas/);
+    expect(dialog().textContent).toMatch(/conclua a transferência antes/);
+  });
+
+  it("arquiva com a versão lida; a recusa fica no diálogo, e o foco vai para o aviso", async () => {
+    state.mutate.mockRejectedValueOnce(new ConvexError({ code: "COMPANY_CHANGED" }));
+    const { rerender } = render(page());
+    fireEvent.click(button("Arquivar empresa"));
+    const confirm = () => within(dialog()).getByRole("button", { name: "Arquivar empresa" });
+    await act(async () => fireEvent.click(confirm()));
+    expect(within(dialog()).getByRole("alert").textContent).toMatch(/O cadastro mudou/);
+    await act(async () => fireEvent.click(confirm()));
+    expect(state.mutate).toHaveBeenLastCalledWith("companyArchive:archive", {
+      organizationId: "org",
+      companyId: "c1",
+      expectedVersion: 3,
+    });
+    state.company = { ...declared(), archived: true, archivedAt: 1 };
+    rerender(page());
+    expect(document.activeElement?.textContent).toMatch(/^Empresa arquivada/);
+  });
+
+  it("reativada, a página diz o que continua desligado e onde ligar, com o foco no aviso", async () => {
+    state.company = { ...declared(), archived: true, archivedAt: Date.UTC(2026, 10, 20) };
+    state.effects = everything;
+    const { rerender } = render(page());
+    fireEvent.click(button("Reativar empresa"));
+    expect(dialog().textContent).toMatch(/Continua desligado.*aba Captura.*Emissões NFS-e/);
+    state.mutate.mockImplementation(async () => {
+      // The subscription brings the active company, and what is on, before the answer.
+      state.company = { ...declared(), version: 5 };
+      state.effects = nothing;
+      return { changed: true };
+    });
+    await act(async () =>
+      fireEvent.click(within(dialog()).getByRole("button", { name: "Reativar empresa" })),
+    );
+    rerender(page());
+    const notice = screen.getByText("Empresa reativada").closest<HTMLElement>(".ui-callout")!;
+    expect(
+      within(notice)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["aba Captura", "Emissões NFS-e", "Operação e suporte", "Projetos"]);
+    expect(notice.parentElement).toBe(document.activeElement);
+  });
+
+  it("a exclusão recusada por histórico indica o arquivamento, e na arquivada não", () => {
+    render(page());
+    fireEvent.click(screen.getByText("Excluir empresa", { selector: "summary, summary *" }));
+    expect(screen.getByText(/não pode ser excluída.*arquive a empresa/)).toBeTruthy();
+    cleanup();
+    state.company = { ...declared(), archived: true, archivedAt: 1 };
+    render(page());
+    expect(screen.queryByText(/arquive a empresa/)).toBeNull();
   });
 });
