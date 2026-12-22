@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { ConvexProvider, type ConvexReactClient } from "convex/react";
 import {
   RouterProvider,
+  createBrowserHistory,
   createMemoryHistory,
   createRootRoute,
   createRouter,
@@ -225,17 +226,28 @@ export async function render(
   {
     convex = new FakeConvex(),
     path = "/",
+    browserHistory = false,
   }: {
     /** O servidor simulado; crie antes para responder já no primeiro desenho. */
     convex?: FakeConvex;
     /** O endereço inicial, com a consulta (`/app/equipe?tarefa=importar`). */
     path?: string;
+    /**
+     * A história do navegador no lugar da em memória, para o que só ela faz: o Voltar passar pelo
+     * bloqueio do router e o aviso ao fechar a aba. O endereço da página volta ao desmontar.
+     */
+    browserHistory?: boolean;
   } = {},
 ): Promise<Rendered> {
+  const address = window.location.href;
+  if (browserHistory) window.history.replaceState(null, "", path);
+  const history = browserHistory
+    ? createBrowserHistory()
+    : createMemoryHistory({ initialEntries: [path] });
   // Toda rota cai na raiz, que desenha a tela; nenhuma página de "não encontrado".
   const router = createRouter({
     routeTree: createRootRoute({ component: () => ui, notFoundComponent: () => null }),
-    history: createMemoryHistory({ initialEntries: [path] }),
+    history,
   });
   await router.load();
   const container = document.body.appendChild(document.createElement("div"));
@@ -264,6 +276,9 @@ export async function render(
     async [Symbol.asyncDispose]() {
       await acting(() => root.unmount());
       container.remove();
+      if (!browserHistory) return;
+      history.destroy();
+      window.history.replaceState(null, "", address);
     },
   };
 }

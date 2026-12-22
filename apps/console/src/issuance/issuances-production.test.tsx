@@ -28,6 +28,7 @@ vi.mock("convex/react", () => ({
 }));
 vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ organizationSlug: "equipe" }),
+  useBlocker: () => undefined,
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
   ),

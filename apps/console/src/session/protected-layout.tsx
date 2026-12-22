@@ -25,6 +25,7 @@ import { useDeployment } from "../lib/deployment";
 import { deploymentLabel, local, version } from "../lib/environment";
 import { Button, buttonClass } from "../ui/button";
 import { discardDrafts } from "../lib/form-drafts";
+import { leaveForm } from "../lib/leave-guard";
 import { Pending, SessionMessage } from "./session-layout";
 type Profile = FunctionReturnType<typeof api.account.profile>;
 
@@ -160,7 +161,7 @@ export function ProtectedLayout() {
     environment: deploymentLabel,
     deployment,
     version,
-    onSignOut: () => void signOut("/"),
+    onSignOut: () => leaveForm(() => void signOut("/")),
     signingOut,
   };
   // With a session in this browser the wait happens inside the shell's frame, without any private

@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => state.navigate,
   useSearch: () => ({}),
+  useBlocker: () => undefined,
   Link: (props: { params: { companyId?: string }; children: React.ReactNode }) => (
     <a href={`/empresa/${props.params.companyId ?? ""}`}>{props.children}</a>
   ),

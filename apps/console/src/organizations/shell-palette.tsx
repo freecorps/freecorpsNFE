@@ -8,6 +8,7 @@ import { CommandPalette, type Command } from "../ui/command-palette";
 import { themeLabels, useTheme } from "../ui/theme";
 import type { ShellActions, ShellOrganization } from "./app-shell";
 import { themeIcon } from "../ui/theme-icons";
+import { leaveForm } from "../lib/leave-guard";
 
 /**
  * Comandos da paleta: os mesmos destinos da lateral, com o atalho de cada um, as ações rápidas,
@@ -49,13 +50,14 @@ export function ShellPalette({
               keywords: `organização trocar ${membershipRoleLabels[item.role]} ${item.slug}`,
               // O endereço separa organizações de mesmo nome (#649).
               hint: `${membershipRoleLabels[item.role]} · endereço ${item.slug}`,
-              run: () => {
-                organization.onSwitch();
-                void navigate({
-                  to: "/app/$organizationSlug",
-                  params: { organizationSlug: item.slug },
-                });
-              },
+              run: () =>
+                leaveForm(() => {
+                  organization.onSwitch();
+                  void navigate({
+                    to: "/app/$organizationSlug",
+                    params: { organizationSlug: item.slug },
+                  });
+                }),
             }))
         : [],
     [organization, results, navigate],
@@ -134,10 +136,11 @@ function useCommands(
         group: "Painel",
         icon: "layers",
         keywords: "trocar organização lista",
-        run: () => {
-          organization?.onSwitch();
-          void navigate({ to: "/app" });
-        },
+        run: () =>
+          leaveForm(() => {
+            organization?.onSwitch();
+            void navigate({ to: "/app" });
+          }),
       },
       ...(invitations
         ? [

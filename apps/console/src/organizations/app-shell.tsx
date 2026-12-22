@@ -42,6 +42,7 @@ import { focusableIn, lockDocumentScroll, trapTab } from "../ui/focus";
 import { HomeLink } from "./home-link";
 import { themeIcon } from "../ui/theme-icons";
 import { preloadInTurn, preloadWhenIdle } from "../lib/when-idle";
+import { leaveForm } from "../lib/leave-guard";
 import { menuPageChunks } from "./menu-preload";
 
 /**
@@ -102,11 +103,14 @@ export function EnvironmentBadge({
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const release = `Versão ${version.slice(0, 7)}`;
   const selectable = (deployment?.confirmed ?? true) && !!offered && offered.length > 1;
-  function select(next: ProductEnvironment) {
+  function select(next: ProductEnvironment, chosen?: () => void) {
     if (next === environment) return;
-    choose(next);
-    const root = sectionRoot(pathname);
-    if (root) void navigate({ href: root });
+    leaveForm(() => {
+      choose(next);
+      const root = sectionRoot(pathname);
+      if (root) void navigate({ href: root });
+      chosen?.();
+    });
   }
   if (!selectable)
     return (
@@ -139,9 +143,8 @@ export function EnvironmentBadge({
           event.preventDefault();
           const next = offered[(index + step + offered.length) % offered.length];
           if (!next) return;
-          select(next);
           const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button");
-          buttons[offered.indexOf(next)]?.focus();
+          select(next, () => buttons[offered.indexOf(next)]?.focus());
         }}
       >
         <span className="app-env-toggle__thumb" aria-hidden="true" />
@@ -361,13 +364,15 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
             value={item.slug}
             meta={membershipRoleLabels[item.role]}
             detail={`endereço ${item.slug}`}
-            onSelect={() => {
-              onSwitch();
-              void navigate({
-                to: "/app/$organizationSlug",
-                params: { organizationSlug: item.slug },
-              });
-            }}
+            onSelect={() =>
+              leaveForm(() => {
+                onSwitch();
+                void navigate({
+                  to: "/app/$organizationSlug",
+                  params: { organizationSlug: item.slug },
+                });
+              })
+            }
           >
             {item.name}
           </MenuRadioItem>
@@ -386,10 +391,12 @@ function OrganizationSwitcher({ value }: { value: ShellOrganization }) {
       <MenuSeparator />
       <MenuItem
         icon="layers"
-        onSelect={() => {
-          onSwitch();
-          void navigate({ to: "/app" });
-        }}
+        onSelect={() =>
+          leaveForm(() => {
+            onSwitch();
+            void navigate({ to: "/app" });
+          })
+        }
       >
         Todas as organizações
       </MenuItem>

@@ -83,7 +83,8 @@ export function lockDocumentScroll() {
 
 /**
  * Devolve o foco a quem abriu, se ainda estiver na página. O Safari não foca o botão no clique:
- * quem abriu fica sendo o `body`, e o foco vai para `fallback`, como se o botão tivesse saído.
+ * quem abriu fica sendo o `body`, e o foco vai para `fallback`, como se o botão tivesse saído. O
+ * mesmo vale para quem abriu e ficou escondido, como o link da gaveta que fechou.
  */
 export function restoreFocus(target: Element | null, fallback?: HTMLElement | null) {
   const element =
@@ -91,4 +92,5 @@ export function restoreFocus(target: Element | null, fallback?: HTMLElement | nu
       ? target
       : fallback;
   element?.focus({ preventScroll: true });
+  if (fallback && document.activeElement !== element) fallback.focus({ preventScroll: true });
 }
