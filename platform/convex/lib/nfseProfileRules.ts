@@ -79,8 +79,8 @@ export const cTribNacMatchesItem = (cTribNac: string, item: string) =>
 export const campinasSeries = (series: string) =>
   /^\d{5}$/.test(series) && series >= "10001" && series <= "49999";
 /**
- * Approximate tax percentage of an activity (Lei 12.741/2012), federal or state: 0 to 100 with
- * at most two decimal places (`pTotTrib` is TSDec3V2 in the DPS 1.01), dot as the separator.
+ * Approximate tax percentage of an activity (Lei 12.741/2012), federal, state or municipal: 0
+ * to 100 with at most two decimal places (`pTotTrib` is TSDec3V2 in the DPS 1.01), dot as the separator.
  * Returns it with exactly two places (`"3"` → `"3.00"`), or `null` when out of the rule.
  */
 export function approxTaxRate(value: string) {

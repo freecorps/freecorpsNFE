@@ -331,7 +331,8 @@ describe("grupo IBSCBS pelo Ato Conjunto 4/2026", () => {
 
 /**
  * Approximate taxes (Lei 12.741, #476): federal and state percentages of the activity, turned
- * into `vTotTribFed` and `vTotTribEst` over `vServ`. The percentages are synthetic.
+ * into `vTotTribFed` and `vTotTribEst` over `vServ`; the municipal one becomes `vTotTribMun` only
+ * in a domestic note without an ISS amount. The percentages are synthetic.
  */
 describe("tributos aproximados pelo percentual da atividade", () => {
   const snapshotOf = (f: Fixture, id: string) =>
@@ -340,7 +341,10 @@ describe("tributos aproximados pelo percentual da atividade", () => {
       return JSON.parse(row!.snapshot) as FrozenSnapshot;
     });
 
-  const withRates = { ...softwareLicense, approxTaxRates: { federal: "3.45", state: "1.10" } };
+  const withRates = {
+    ...softwareLicense,
+    approxTaxRates: { federal: "3.45", state: "1.10", municipal: "2.01" },
+  };
   const totals = (fed: string, est: string, mun: string) =>
     `<vTotTrib><vTotTribFed>${fed}</vTotTribFed><vTotTribEst>${est}</vTotTribEst><vTotTribMun>${mun}</vTotTribMun></vTotTrib>`;
 
@@ -380,6 +384,22 @@ describe("tributos aproximados pelo percentual da atividade", () => {
       expect(production.xml, key).toContain(expected);
       expect(validateDpsXml(production.xml), key).toEqual({ valid: true });
     }
+  });
+
+  it("leva o percentual municipal quando a nota nacional do Simples não tem alíquota de ISS", async () => {
+    const f = await fixture(platformTest(), {
+      profile: { opSimpNac: 3, regApTribSN: 1, activities: [withRates] },
+    });
+    const accepted = await request(f, "simples", domestic({ issRate: undefined }));
+    await drive(f.t, accepted.issuance.operationId);
+    const [dps] = await xmlOf(f.t, accepted.issuance.id as Id<"issuances">, "dps");
+    expect(dps).toContain(totals("34.50", "11.00", "20.10"));
+    expect(dps).not.toContain("<pAliq>");
+    expect(validateDpsXml(dps!, PRODREST)).toEqual({ valid: true });
+    // An ISS that rounds to zero is still the ISS of the note.
+    const frozen = await snapshotOf(f, accepted.issuance.id);
+    const zeroIss = { ...frozen, iss: { ...frozen.iss, rate: "0.0100", amount: "0.00" } };
+    expect(dpsInputOf(zeroIss, null).valores.vTotTribMun).toBe("0.00");
   });
 });
 

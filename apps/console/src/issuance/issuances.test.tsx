@@ -181,6 +181,38 @@ describe("formulário de emissão", () => {
     expect(keys[1]).not.toBe(keys[0]);
   });
 
+  it("mostra os tributos que a nota levará conforme a alíquota, a retenção e o mercado", () => {
+    state.queries["nfseProfiles:get"] = {
+      opSimpNac: 3,
+      activities: [
+        {
+          ...activity,
+          approxTaxRates: { federal: "3.45", state: "0.00", municipal: "2.01" },
+          pisCofins: { cst: "00" },
+        },
+      ],
+      version: 1,
+    };
+    render(
+      <IssuanceForm
+        contextKey="k"
+        scope={scope}
+        transport="simulated"
+        onCreated={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    const text = () => screen.getByText(/^Tributos aproximados, sobre/).textContent;
+    expect(text()).toContain("municipais 2,01%. PIS/COFINS: CST 00.");
+    fireEvent.change(screen.getByLabelText("CPF ou CNPJ do tomador"), {
+      target: { value: "11.222.333/0001-81" },
+    });
+    fireEvent.click(screen.getByLabelText("ISS retido pelo tomador"));
+    expect(text()).toContain("municipais pelo ISS calculado");
+    fireEvent.click(screen.getByRole("radio", { name: /Exportação/ }));
+    expect(text()).toContain("municipais 0,00%");
+  });
+
   it("não envia nada com erro de validação e aponta os campos", async () => {
     state.queries["nfseProfiles:get"] = { ...profile(1), version: 1 };
     render(

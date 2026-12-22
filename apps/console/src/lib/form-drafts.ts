@@ -43,6 +43,7 @@ const nfseActivity = [
   "ibsCClassTrib",
   "approxTaxFederal",
   "approxTaxState",
+  "approxTaxMunicipal",
   "mdPrestacao",
   "vincPrest",
   "mecAFComexP",

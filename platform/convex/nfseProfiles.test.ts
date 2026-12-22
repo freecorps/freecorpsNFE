@@ -349,6 +349,14 @@ const invalid: Array<[string, Record<string, unknown>]> = [
     "INVALID_APPROX_TAX_FEDERAL",
     { activities: [{ ...activity, approxTaxRates: { federal: "3.456", state: "0" } }] },
   ],
+  [
+    "INVALID_APPROX_TAX_MUNICIPAL",
+    {
+      activities: [
+        { ...activity, approxTaxRates: { federal: "0", state: "0", municipal: "100.01" } },
+      ],
+    },
+  ],
   // PIS/COFINS: codes of the XSD tables, exactly; retention only among the unwithheld types.
   [
     "INVALID_PISCOFINS_RETENTION",
@@ -544,13 +552,13 @@ it("recusa o cTribMun que a leitura de produção diz não parametrizado e apont
   expect(await code(save("003", 2))).toBe("OK");
 });
 
-it("guarda os tributos aproximados com duas casas e trata o par zerado como ausente", async () => {
+it("guarda os tributos aproximados com duas casas e trata os zerados como ausentes", async () => {
   const { t, owner, scope } = await fixture();
-  const save = (federal: string, state: string, expectedVersion: number) =>
+  const save = (federal: string, state: string, expectedVersion: number, municipal?: string) =>
     owner.client.mutation(api.nfseProfiles.save, {
       ...scope,
       ...profile,
-      activities: [{ ...activity, approxTaxRates: { federal, state } }],
+      activities: [{ ...activity, approxTaxRates: { federal, state, municipal } }],
       expectedVersion,
     });
   await save("3", "0", 0);
@@ -559,10 +567,18 @@ it("guarda os tributos aproximados com duas casas e trata o par zerado como ause
   });
   // The same percentages, typed another way, are the same profile.
   expect(await save("3.0", "0.00", 1)).toMatchObject({ version: 1, changed: false });
-  // Both at zero is the default: stored as absent, like a profile saved before #476.
-  await save("0", "0.00", 1);
+  // A zero municipal percentage is the profile without it; alone above zero, it is kept.
+  expect(await save("3", "0", 1, "0")).toMatchObject({ version: 1, changed: false });
+  await save("0", "0", 1, "2.01");
+  expect((await rows(t))[0]!.activities[0]!.approxTaxRates).toEqual({
+    federal: "0.00",
+    state: "0.00",
+    municipal: "2.01",
+  });
+  // All at zero is the default: stored as absent, like a profile saved before #476.
+  await save("0", "0.00", 2, "0");
   const [row] = await rows(t);
-  expect(row!.version).toBe(2);
+  expect(row!.version).toBe(3);
   expect(row!.activities[0]).not.toHaveProperty("approxTaxRates");
 });
 

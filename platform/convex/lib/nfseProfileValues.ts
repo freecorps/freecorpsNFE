@@ -55,6 +55,11 @@ export const pisCofinsClassification = v.object({
   cst: v.string(),
   tpRetPisCofins: v.optional(v.string()),
 });
+export const approxTaxRates = v.object({
+  federal: v.string(),
+  state: v.string(),
+  municipal: v.optional(v.string()),
+});
 export const nfseActivity = v.object({
   /** Internal code the integrator uses to pick the activity; unique in the profile. */
   code: v.string(),
@@ -95,12 +100,12 @@ export const nfseActivity = v.object({
    */
   ibsCbs: v.optional(ibsCbsClassification),
   /**
-   * Approximate federal and state tax percentages of the service (Lei 12.741/2012, #476), as
-   * decimal text from 0 to 100 with two places. The DPS writes `vTotTribFed` and `vTotTribEst`
-   * as these percentages of `vServ`. Stored only when one of them is above zero; absent, both
-   * go as 0.00.
+   * Approximate tax percentages of the service (Lei 12.741/2012, #476), as decimal text from 0 to
+   * 100 with two places. The DPS writes `vTotTribFed` and `vTotTribEst` as these percentages of
+   * `vServ`, and `vTotTribMun` too when a domestic note states no ISS rate. Stored only when one
+   * of them is above zero, `municipal` only when it is; absent, they go as 0.00.
    */
-  approxTaxRates: v.optional(v.object({ federal: v.string(), state: v.string() })),
+  approxTaxRates: v.optional(approxTaxRates),
   /**
    * Export group `comExt` of the activity (#370): only an export DPS carries it. Absent means
    * `COM_EXT_DEFAULTS`, and it is stored only when it differs, like a profile saved before.

@@ -44,7 +44,12 @@ async function company() {
     profile: {
       municipalRegistration: "998877",
       issuerEmail: "fiscal@prestador.example",
-      activities: [{ ...softwareLicense, approxTaxRates: { federal: "3.45", state: "0.00" } }],
+      activities: [
+        {
+          ...softwareLicense,
+          approxTaxRates: { federal: "3.45", state: "0.00", municipal: "2.01" },
+        },
+      ],
     },
   });
   const ids = { organizationId: f.scope.organizationId, companyId: f.scope.companyId };

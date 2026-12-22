@@ -188,16 +188,28 @@ it("envia os tributos aproximados com vírgula como ponto, o vazio como zero, e 
     "de 0 a 100",
   );
   fireEvent.change(federal, { target: { value: "3,45" } });
+  fireEvent.change(screen.getByLabelText("Tributos municipais aproximados, em % (opcional)"), {
+    target: { value: "2,01" },
+  });
   await submit(/Salvar perfil/);
   const args = state.mutate.mock.calls[0]![1] as { activities: Array<Record<string, unknown>> };
-  expect(args.activities[0]).toMatchObject({ approxTaxRates: { federal: "3.45", state: "0" } });
+  expect(args.activities[0]).toMatchObject({
+    approxTaxRates: { federal: "3.45", state: "0", municipal: "2.01" },
+  });
   unmount();
   state.profile = {
     ...saved,
-    activities: [{ ...saved.activities[0]!, approxTaxRates: { federal: "3.45", state: "0.00" } }],
+    activities: [
+      {
+        ...saved.activities[0]!,
+        approxTaxRates: { federal: "3.45", state: "0.00", municipal: "2.01" },
+      },
+    ],
   };
   render(<NfseProfile org={org} company={company(true)} contextKey="k" />);
-  expect(screen.getByText(/Tributos aproximados: federais 3,45% · estaduais 0,00%/)).toBeTruthy();
+  expect(
+    screen.getByText(/Tributos aproximados: federais 3,45% · estaduais 0,00% · municipais 2,01%/),
+  ).toBeTruthy();
 });
 
 it("envia o PIS/COFINS só com o CST, oferece só retenções sem retenção e o resumo mostra", async () => {

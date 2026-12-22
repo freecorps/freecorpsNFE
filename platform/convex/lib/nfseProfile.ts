@@ -76,11 +76,16 @@ function activity(input: NfseActivity, index: number): NfseActivity {
     invalid("INVALID_IBSCBS", index);
   const federal = input.approxTaxRates && approxTaxRate(input.approxTaxRates.federal);
   const state = input.approxTaxRates && approxTaxRate(input.approxTaxRates.state);
+  const municipal = approxTaxRate(input.approxTaxRates?.municipal ?? "0");
   if (input.approxTaxRates && !federal) invalid("INVALID_APPROX_TAX_FEDERAL", index);
   if (input.approxTaxRates && !state) invalid("INVALID_APPROX_TAX_STATE", index);
-  // Both at zero is the default, so a profile saved before #476 and one that types 0 are equal.
+  if (!municipal) invalid("INVALID_APPROX_TAX_MUNICIPAL", index);
+  // All at zero is the default, so a profile saved before #476 and one that types 0 are equal;
+  // likewise, a zero municipal percentage is stored as the profiles saved before it.
   const approxTaxRates =
-    federal && state && (federal !== "0.00" || state !== "0.00") ? { federal, state } : undefined;
+    federal && state && [federal, state, municipal].some((rate) => rate !== "0.00")
+      ? { federal, state, ...(municipal !== "0.00" ? { municipal } : {}) }
+      : undefined;
   const comExt = storedComExt(input.comExt, index);
   // Exact codes of the XSD tables, not digits to normalize: "0" is no CST, "00" is.
   const pisCofins = input.pisCofins && {

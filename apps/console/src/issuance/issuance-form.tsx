@@ -42,6 +42,7 @@ import {
   type Transport,
 } from "./issuance-draft";
 import { exchangeRuleIn, exchangeRuleText } from "./exchange-rule";
+import { activityTaxText } from "./nfse-profile-draft";
 import { Callout, Card, DescriptionList, SkeletonBlock } from "../ui/layout";
 import { ConfirmDialog } from "../ui/dialog";
 import { ProductionSummary, productionClosedNote, productionSummary } from "./issuance-production";
@@ -1014,6 +1015,20 @@ function DraftForm({
             <p className="ui-help">
               Exportação de serviço: não incide ISS (LC 116/2003, art. 2º, I), sem alíquota nem
               retenção.
+            </p>
+          )}
+          {activity && (
+            <p className="ui-help">
+              {activityTaxText(
+                activity,
+                draft.market === "export"
+                  ? "none"
+                  : issRule === "pending"
+                    ? "pending"
+                    : showRate
+                      ? "iss"
+                      : "profile",
+              )}
             </p>
           )}
         </fieldset>
