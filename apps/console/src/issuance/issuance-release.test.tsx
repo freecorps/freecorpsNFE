@@ -75,9 +75,21 @@ describe("liberação da emissão real", () => {
     expect(view.textContent).toContain("Notas com validade fiscal");
     expect(view.textContent).toContain("assine com o certificado A1 da empresa");
     const button = screen.getByRole("button", { name: "Ativar emissão real" });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText("Li e aceito os termos da emissão fiscal"));
-    expect((button as HTMLButtonElement).disabled).toBe(false);
+    const accept = screen.getByRole("checkbox", {
+      name: "Li e aceito os termos da emissão fiscal",
+      description: "",
+    });
+    // Without the acceptance, the submit points at the box and asks nothing of the server (#1028).
+    fireEvent.click(button);
+    expect(state.mutate).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(accept);
+    expect(
+      screen.getByRole("checkbox", {
+        description: "Marque o aceite dos termos para ativar a emissão real.",
+      }),
+    ).toBe(accept);
+    fireEvent.click(accept);
+    expect(accept.getAttribute("aria-invalid")).toBeNull();
     await act(async () => {
       fireEvent.submit(button.closest("form")!);
     });
@@ -109,6 +121,13 @@ describe("liberação da emissão real", () => {
       (screen.getByLabelText("Li e aceito os termos da emissão fiscal") as HTMLInputElement)
         .disabled,
     ).toBe(true);
+    const button = screen.getByRole("button", {
+      name: "Ativar emissão real",
+      description: /Recarregue a página para ler os termos/,
+    }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.submit(button.closest("form")!);
+    expect(state.mutate).not.toHaveBeenCalled();
   });
 
   it("bloqueio da Freecorps, corte geral e site sem a emissão real dizem o que continua", () => {

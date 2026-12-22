@@ -89,7 +89,14 @@ describe("Captura fiscal (Produção): a liberação", () => {
     state.mutate.mockResolvedValue({ version: 1, revokedKeys: 0 });
     const { onEnabled } = show();
     const button = screen.getByRole("button", { name: "Ativar captura fiscal" });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    // Without the acceptance, the submit points at the box and asks nothing of the server (#1028).
+    fireEvent.click(button);
+    expect(state.mutate).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(
+      screen.getByRole("checkbox", {
+        description: "Marque o aceite dos termos para ativar a captura fiscal.",
+      }),
+    );
     fireEvent.change(screen.getByLabelText("Intervalo mínimo entre consultas"), {
       target: { value: "4" },
     });
@@ -128,9 +135,13 @@ describe("Captura fiscal (Produção): a liberação", () => {
     const accept = screen.getByLabelText("Li e aceito os termos da captura fiscal");
     expect((accept as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(accept);
-    expect(
-      (screen.getByRole("button", { name: "Ativar captura fiscal" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
+    const button = screen.getByRole("button", {
+      name: "Ativar captura fiscal",
+      description: /Recarregue a página para ler os termos/,
+    }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.submit(button.closest("form")!);
+    expect(state.mutate).not.toHaveBeenCalled();
   });
   it("Esc e Cancelar fecham sem desativar; uma recusa fica no diálogo", async () => {
     show({ state: "released" });
@@ -199,9 +210,14 @@ describe("novos termos para quem já liberou (#428)", () => {
     fireEvent.click(screen.getByText("Ler e aceitar os novos termos"));
     const button = screen.getByRole("button", {
       name: "Aceitar os novos termos",
-    }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText("Li e aceito os novos termos da captura fiscal"));
+    });
+    fireEvent.click(button);
+    expect(state.mutate).not.toHaveBeenCalled();
+    const accept = screen.getByRole("checkbox", {
+      description: "Marque o aceite para continuar com os novos termos.",
+    });
+    expect(document.activeElement).toBe(accept);
+    fireEvent.click(accept);
     await act(async () => {
       fireEvent.click(button);
     });

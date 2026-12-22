@@ -66,6 +66,7 @@ import {
   SkeletonBlock,
   StatusBadge,
 } from "../ui";
+import { invalidFields, useFieldErrors } from "../ui/form";
 
 /** Failure of an action other than a quota or plan refusal. */
 function actionError(e: unknown, production: boolean) {
@@ -1073,13 +1074,17 @@ function ReceiveTransfer({
   /** The refusal's notice, next to the button. */
   children: ReactNode;
 }) {
+  const fields = useFieldErrors();
   return (
     <Disclosure summary="Recebendo uma captura de outra organização?">
       <form
         className="ui-form"
+        {...fields.props}
         onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
+          const missing = { [id]: "Cole o código de transferência." };
+          if (fields.refuse(invalidFields(form, missing))) return;
           const input = new FormData(form).get("transfer");
           const value = typeof input === "string" ? input : "";
           form.reset();
@@ -1092,14 +1097,14 @@ function ReceiveTransfer({
               id={id}
               label="Código de transferência"
               help="O código que a organização de origem gerou em “Transferir esta captura para outra organização”."
+              error={fields.errors[id]}
             >
               <Input
-                id={id}
+                {...fields.control(id, true)}
                 name="transfer"
                 type="password"
                 autoComplete="off"
                 required
-                aria-describedby={`${id}-help`}
               />
             </FormField>
           </div>

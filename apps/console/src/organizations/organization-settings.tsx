@@ -11,7 +11,9 @@ import { More } from "../lib/load-more";
 import { Button, buttonClass } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
-import { FormField, Input, Select, controlProps } from "../ui/form";
+import { FormField, Input, Select, controlProps, invalidFields, useFieldErrors } from "../ui/form";
+import { errorCode } from "../lib/errors";
+import { checkFields } from "../session/account-validation";
 import {
   Callout,
   Card,
@@ -340,20 +342,31 @@ function InvitationForm({
     [companyIds, setCompanyIds] = useState<Id<"companies">[]>([]),
     // Each invitation sent starts the company choice over, its search included.
     [sent, setSent] = useState(0);
+  const fields = useFieldErrors(busy);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!invitationEmail) return;
     const element = event.currentTarget,
       form = new FormData(element);
-    setBusy(true);
     setError("");
     setMessage("");
+    const email = textField(form, "email"),
+      refused = checkFields({ email }).email;
+    if (
+      fields.refuse(
+        refused
+          ? { "invitation-email": email.trim() ? refused : "Informe o e-mail da pessoa." }
+          : {},
+      )
+    )
+      return;
+    setBusy(true);
     try {
       // The picker only offers companies for roles that need grants; the server checks again.
       const chosen = role === "owner" || role === "admin" ? [] : companyIds;
       const result = await send({
         organizationId: org.id,
-        email: textField(form, "email"),
+        email,
         role,
         companyIds: chosen,
       });
@@ -368,7 +381,14 @@ function InvitationForm({
           "O envio não foi confirmado. O convite não concede acesso. Confira o e-mail e tente enviar novamente.",
         );
     } catch (error) {
-      setError(failure(error));
+      setError(
+        fields.place(
+          ["INVALID_EMAIL", "INVITATION_PENDING", "SELF_INVITATION"].includes(errorCode(error))
+            ? "invitation-email"
+            : undefined,
+          failure(error),
+        ),
+      );
     } finally {
       setBusy(false);
     }
@@ -400,11 +420,15 @@ function InvitationForm({
         </span>
       }
     >
-      <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+      <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
         <div className="gestao-inline-form">
-          <FormField id="invitation-email" label="E-mail da pessoa">
+          <FormField
+            id="invitation-email"
+            label="E-mail da pessoa"
+            error={fields.errors["invitation-email"]}
+          >
             <Input
-              id="invitation-email"
+              {...fields.control("invitation-email")}
               name="email"
               type="email"
               maxLength={254}
@@ -607,6 +631,7 @@ const activityLabels = {
   "invitation.sent": "Convite enviado",
   "invitation.delivery-failed": "Envio não confirmado",
 };
+const NAME_LENGTH = "Informe um nome entre 2 e 80 caracteres.";
 function Settings({ org, contextKey }: { org: Organization; contextKey: string }) {
   const update = useMutation(api.organizations.update);
   const [busy, setBusy] = useState(false),
@@ -624,19 +649,26 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
     values: { name: org.name },
   });
   const waiting = draft.saving && !busy;
+  const fields = useFieldErrors(busy);
   const unchanged = draft.values.name.trim() === org.name.trim();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || draft.saving || draft.conflict || unchanged) return;
     const { name } = draft.values;
-    setBusy(true);
     setError("");
     setMessage("");
+    if (fields.refuse(name.trim().length < 2 ? { "settings-name": NAME_LENGTH } : {})) return;
+    setBusy(true);
     try {
       await sendDraft(draft, () => update({ organizationId: org.id, name }), failure);
       setMessage("Nome da organização atualizado.");
     } catch (error) {
-      setError(failure(error));
+      setError(
+        fields.place(
+          errorCode(error) === "INVALID_NAME" ? "settings-name" : undefined,
+          failure(error),
+        ),
+      );
     } finally {
       setBusy(false);
     }
@@ -652,7 +684,7 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
         description="Aparece no menu, nos convites e nos e-mails da organização."
         className="ui-card--split"
       >
-        <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting}>
+        <form className="ui-form" onSubmit={submit} aria-busy={busy || waiting} {...fields.props}>
           <ShortDraftNotices
             draft={draft}
             subject="o nome da organização"
@@ -660,9 +692,13 @@ function Settings({ org, contextKey }: { org: Organization; contextKey: string }
             waiting={waiting ? "Aguardando o servidor salvar o nome da organização." : null}
           />
           <div className="gestao-inline-form">
-            <FormField id="settings-name" label="Nome da organização">
+            <FormField
+              id="settings-name"
+              label="Nome da organização"
+              error={fields.errors["settings-name"]}
+            >
               <Input
-                {...controlProps("settings-name", undefined, true)}
+                {...fields.control("settings-name", true)}
                 name="name"
                 value={draft.values.name}
                 onChange={(event) => {
@@ -749,16 +785,24 @@ function CloseOrganization({ org }: { org: Organization }) {
   const unguarded = useNow(UNGUARDED_CLOSURE_FROM) >= UNGUARDED_CLOSURE_FROM;
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const fields = useFieldErrors(busy);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    setBusy(true);
     setError("");
+    const missing = { "close-confirmation": "Digite o endereço da organização para confirmar." };
+    if (fields.refuse(invalidFields(event.currentTarget, missing))) return;
+    setBusy(true);
     try {
       // The context subscription shows the closure as soon as it commits.
       await close({ organizationId: org.id, confirmation: textField(form, "confirmation") });
     } catch (error) {
-      setError(failure(error));
+      setError(
+        fields.place(
+          errorCode(error) === "CONFIRMATION_MISMATCH" ? "close-confirmation" : undefined,
+          failure(error),
+        ),
+      );
       setBusy(false);
     }
   }
@@ -768,7 +812,7 @@ function CloseOrganization({ org }: { org: Organization }) {
       className="gestao-danger ui-card--split"
       description="Desativa as operações na hora e abre 30 dias para exportar os dados."
     >
-      <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+      <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
         <p className="gestao-help">
           O encerramento desativa na hora as operações, os projetos, as chaves de API, os webhooks e
           os convites. Durante 30 dias, proprietários e administradores podem exportar os dados.{" "}
@@ -784,9 +828,10 @@ function CloseOrganization({ org }: { org: Organization }) {
               <span className="ui-mono">{org.slug}</span>
             </>
           }
+          error={fields.errors["close-confirmation"]}
         >
           <Input
-            id="close-confirmation"
+            {...fields.control("close-confirmation")}
             name="confirmation"
             className="ui-mono"
             autoComplete="off"

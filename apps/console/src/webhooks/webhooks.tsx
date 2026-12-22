@@ -10,8 +10,7 @@ import {
   webhookEvents,
   type WebhookEventType,
 } from "@freecorps/contracts/webhooks";
-import { ConvexError } from "convex/values";
-import { errorCode, messageForError } from "../lib/errors";
+import { errorCode, errorField, messageForError } from "../lib/errors";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { api } from "../../../../platform/convex/_generated/api";
 import type { Id } from "../../../../platform/convex/_generated/dataModel";
@@ -25,7 +24,15 @@ import { useAsyncAction, useSecretOnce } from "../lib/async-action";
 import { Button } from "../ui/button";
 import { DataTable, type Column } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
-import { Checkbox, FormField, Input, Select, controlProps, focusField } from "../ui/form";
+import {
+  Checkbox,
+  FormField,
+  Input,
+  Select,
+  controlProps,
+  invalidFields,
+  useFieldErrors,
+} from "../ui/form";
 import {
   Callout,
   Card,
@@ -145,13 +152,6 @@ function date(value: number | null) {
 /** The refusal of the destination URL, shown on the URL field instead of above the buttons. */
 export const urlRefused =
   "Use https:// com um nome de domínio público, na porta 443, e até 2048 caracteres. A URL não pode ter IP, localhost, domínio interno, credenciais, parâmetros nem fragmento.";
-/** The request field the server named in its refusal (`field: "url"`, #314), or "". */
-function refusedField(error: unknown) {
-  const data: unknown = error instanceof ConvexError ? error.data : null;
-  return data && typeof data === "object" && "field" in data && typeof data.field === "string"
-    ? data.field
-    : "";
-}
 /**
  * O que `INVALID_REQUEST` recusou em cada ação: no formulário, nome e eventos (a URL tem o
  * próprio texto, pelo `field`); na troca de segredo, a janela de coexistência; no teste, o
@@ -166,7 +166,7 @@ const invalidRequest = {
 } as const;
 type WebhookAction = keyof typeof invalidRequest;
 export function webhookError(error: unknown, action: WebhookAction) {
-  if (errorCode(error) === "INVALID_REQUEST" && refusedField(error) === "url") return urlRefused;
+  if (errorCode(error) === "INVALID_REQUEST" && errorField(error) === "url") return urlRefused;
   // Quota and plan never come from these mutations: they pause the delivery, whose row explains
   // them by role.
   return messageForError(
@@ -542,23 +542,25 @@ export function EndpointForm({
     endpoint ? endpoint.events.filter((event) => available.includes(event)) : [...available],
   );
   const { secret, discard, receive } = useSecretOnce();
-  // The field the last refusal named: state for the placement, a ref for the focus right after
-  // the refusal, before the state is rendered.
-  const [refused, setRefused] = useState(""),
-    refusedNow = useRef("");
-  const { busy, error, run } = useAsyncAction((failure) => {
-    refusedNow.current = refusedField(failure);
-    setRefused(refusedNow.current);
-    return webhookError(failure, "save");
-  });
   const formId = endpoint ? "webhook-edit" : "webhook-create";
-  const urlError = error && refused === "url" ? error : "";
+  const { busy, error, run } = useAsyncAction((failure) =>
+    fields.place(
+      errorField(failure) === "url" ? `${formId}-url` : undefined,
+      webhookError(failure, "save"),
+    ),
+  );
+  const fields = useFieldErrors(busy);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const missing = {
+      [`${formId}-name`]: "Informe o nome do destino.",
+      [`${formId}-url`]: urlRefused,
+    };
+    if (fields.refuse(invalidFields(event.currentTarget, missing))) return;
     const form = new FormData(event.currentTarget),
       input = { name: formText(form, "name"), url: formText(form, "url"), events };
-    const failure = endpoint
-      ? await run(
+    await (endpoint
+      ? run(
           () =>
             update({
               ...input,
@@ -568,10 +570,7 @@ export function EndpointForm({
             }),
           { done: close },
         )
-      : await run(() => receive(async () => (await create({ ...scope, ...input })).secret));
-    // The field is disabled while saving: focus it once it is enabled again.
-    if (failure && refusedNow.current === "url")
-      requestAnimationFrame(() => focusField(`${formId}-url`));
+      : run(() => receive(async () => (await create({ ...scope, ...input })).secret)));
   }
   return (
     <Card
@@ -603,11 +602,15 @@ export function EndpointForm({
           }}
         />
       ) : (
-        <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+        <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
           <div className="gestao-grid gestao-grid--even">
-            <FormField id={`${formId}-name`} label="Nome do destino">
+            <FormField
+              id={`${formId}-name`}
+              label="Nome do destino"
+              error={fields.errors[`${formId}-name`]}
+            >
               <Input
-                id={`${formId}-name`}
+                {...fields.control(`${formId}-name`)}
                 name="name"
                 required
                 maxLength={100}
@@ -619,10 +622,10 @@ export function EndpointForm({
               id={`${formId}-url`}
               label="URL HTTPS"
               help="Porta 443, sem credenciais ou parâmetros. A conexão valida o endereço público a cada tentativa."
-              error={urlError}
+              error={fields.errors[`${formId}-url`]}
             >
               <Input
-                {...controlProps(`${formId}-url`, urlError, true)}
+                {...fields.control(`${formId}-url`, true)}
                 name="url"
                 type="url"
                 required
@@ -650,7 +653,7 @@ export function EndpointForm({
               ))}
             </div>
           </fieldset>
-          <Feedback error={urlError ? "" : error} />
+          <Feedback error={error} />
           <div className="gestao-submit">
             <Button
               type="submit"

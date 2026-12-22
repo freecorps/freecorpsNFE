@@ -9,10 +9,21 @@ import { DEFAULT_DESCRIPTION } from "../../../../platform/convex/lib/stripeValue
 import type { Organization } from "../organizations/organizations";
 import { Feedback } from "../projects/project-sections";
 import { useAsyncAction } from "../lib/async-action";
+import { errorCode } from "../lib/errors";
 import { scopeLabels } from "../projects/integration-controls";
 import { Button } from "../ui/button";
 import { RadioCard } from "../ui/choice";
-import { Checkbox, FormField, Input, Select, Textarea, controlProps } from "../ui/form";
+import {
+  Checkbox,
+  errorText,
+  FormField,
+  Input,
+  Select,
+  Textarea,
+  controlProps,
+  invalidFields,
+  useFieldErrors,
+} from "../ui/form";
 import { Callout, SkeletonBlock } from "../ui/layout";
 import {
   errorMessages,
@@ -104,6 +115,17 @@ export function descriptionPreview(template: string, now = Date.now()) {
   return text || "Serviço";
 }
 
+/** The field each refusal of the server points at; the others stay in the general notice. */
+const refusedFields: Record<string, string> = {
+  INVALID_REQUEST: "name",
+  STRIPE_DOMESTIC_ACTIVITY_INVALID: "domestic",
+  STRIPE_EXPORT_ACTIVITY_INVALID: "export",
+  STRIPE_ISS_RATE_INVALID: "iss",
+  STRIPE_DESCRIPTION_INVALID: "description",
+  STRIPE_INVALID_START: "start",
+  STRIPE_PRODUCTS_INVALID: "products",
+  STRIPE_NIF_EXCEPTIONS_INVALID: "exceptions",
+};
 export function ConfigForm({
   org,
   contextKey,
@@ -126,22 +148,34 @@ export function ConfigForm({
   const profile = useQuery(api.nfseProfiles.get, nfseProfileArgs({ org, contextKey }, companyId));
   const [draft, setDraft] = useState(() => draftOf(connection)),
     [notice, setNotice] = useState("");
-  const { busy, error, run } = useAsyncAction(stripeError);
   const id = connection ? `stripe-edit-${connection.id}` : "stripe-create";
+  const { busy, error, run } = useAsyncAction((failure) => {
+    const field = refusedFields[errorCode(failure)];
+    return fields.place(field && `${id}-${field}`, stripeError(failure));
+  });
+  const fields = useFieldErrors(busy);
   function set<K extends keyof ConfigDraft>(key: K, value: ConfigDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!event.currentTarget.reportValidity()) return;
     setNotice("");
+    const missing = {
+      [`${id}-name`]: "Informe o nome da conexão.",
+      [`${id}-domestic`]: errorMessages.STRIPE_DOMESTIC_ACTIVITY_INVALID!,
+      [`${id}-export`]: errorMessages.STRIPE_EXPORT_ACTIVITY_INVALID!,
+      [`${id}-description`]: "Informe a descrição do serviço na nota.",
+      [`${id}-start`]: errorMessages.STRIPE_INVALID_START!,
+      [`${id}-reactivate`]: "Marque a confirmação para reativar a conexão.",
+    };
+    if (fields.refuse(invalidFields(event.currentTarget, missing))) return;
     await run(() => onSubmit(draft), { done: () => setNotice("Configuração salva.") });
   }
   if (profile === undefined) return <SkeletonBlock label="Carregando perfil NFS-e…" />;
   const domestic = draft.market !== "export";
   const exported = draft.market !== "domestic";
   return (
-    <form className="ui-form" onSubmit={submit} aria-busy={busy}>
+    <form className="ui-form" onSubmit={submit} aria-busy={busy} {...fields.props}>
       {editable ? null : (
         <Callout tone="info">
           Só proprietários e administradores alteram a conexão, porque ela emite nota sozinha. Você
@@ -158,9 +192,9 @@ export function ConfigForm({
         disabled={busy || !editable}
       >
         <div className="ui-stack">
-          <FormField id={`${id}-name`} label="Nome da conexão">
+          <FormField id={`${id}-name`} label="Nome da conexão" error={fields.errors[`${id}-name`]}>
             <Input
-              id={`${id}-name`}
+              {...fields.control(`${id}-name`)}
               required
               maxLength={100}
               value={draft.name}
@@ -201,6 +235,7 @@ export function ConfigForm({
                 id={`${id}-domestic`}
                 label="Atividade das vendas nacionais"
                 profile={profile}
+                error={fields.errors[`${id}-domestic`]}
                 value={draft.domesticActivityCode}
                 onChange={(v) => set("domesticActivityCode", v)}
               />
@@ -210,6 +245,7 @@ export function ConfigForm({
                 id={`${id}-export`}
                 label="Atividade das vendas ao exterior"
                 profile={profile}
+                error={fields.errors[`${id}-export`]}
                 value={draft.exportActivityCode}
                 onChange={(v) => set("exportActivityCode", v)}
               />
@@ -220,9 +256,10 @@ export function ConfigForm({
                 label="Alíquota do ISS (%)"
                 optional
                 help="Deixe em branco no Simples Nacional ou em regime especial na Sefin Nacional. A conexão emite sempre sem ISS retido."
+                error={fields.errors[`${id}-iss`]}
               >
                 <Input
-                  {...controlProps(`${id}-iss`, undefined, true)}
+                  {...fields.control(`${id}-iss`, true)}
                   inputMode="decimal"
                   placeholder="Ex.: 2,5"
                   maxLength={7}
@@ -241,9 +278,10 @@ export function ConfigForm({
                 da fatura ou id do Stripe) e <code>{"{periodo}"}</code> (competência, MM/AAAA).
               </>
             }
+            error={fields.errors[`${id}-description`]}
           >
             <Textarea
-              {...controlProps(`${id}-description`, undefined, true)}
+              {...fields.control(`${id}-description`, true)}
               required
               rows={2}
               maxLength={2000}
@@ -266,9 +304,10 @@ export function ConfigForm({
               label="Emitir para pagamentos a partir de"
               optional
               help="Em branco, vale o momento da criação. Uma data inclui o dia inteiro desde 00h de Brasília. Depois de criar a conexão, o início não pode mudar."
+              error={fields.errors[`${id}-start`]}
             >
               <Input
-                {...controlProps(`${id}-start`, undefined, true)}
+                {...fields.control(`${id}-start`, true)}
                 type="date"
                 value={draft.startDay}
                 onChange={(e) => set("startDay", e.target.value)}
@@ -314,9 +353,10 @@ export function ConfigForm({
                 liberar. Em branco, valem todos os produtos da modalidade escolhida.
               </>
             }
+            error={fields.errors[`${id}-products`]}
           >
             <Textarea
-              {...controlProps(`${id}-products`, undefined, true)}
+              {...fields.control(`${id}-products`, true)}
               rows={2}
               spellCheck={false}
               placeholder="prod_…"
@@ -366,9 +406,10 @@ export function ConfigForm({
                       antes do envio.
                     </>
                   }
+                  error={fields.errors[`${id}-exceptions`]}
                 >
                   <Textarea
-                    {...controlProps(`${id}-exceptions`, undefined, true)}
+                    {...fields.control(`${id}-exceptions`, true)}
                     rows={3}
                     spellCheck={false}
                     placeholder={"cus_ABC real\ncus_DEF teste acct_XYZ"}
@@ -422,10 +463,14 @@ export function ConfigForm({
           // Saving a connection stopped by a revoked access turns it back on, like a reactivation.
           connection.state !== "active" &&
           draft.active ? (
-            <Checkbox
-              required
-              label="Entendo que reativar a conexão permite emitir NFS-e automaticamente para cobranças reais."
-            />
+            <div className="ui-field">
+              <Checkbox
+                {...fields.control(`${id}-reactivate`)}
+                required
+                label="Entendo que reativar a conexão permite emitir NFS-e automaticamente para cobranças reais."
+              />
+              {errorText(`${id}-reactivate`, fields.errors[`${id}-reactivate`])}
+            </div>
           ) : null}
         </div>
       </fieldset>
@@ -449,12 +494,14 @@ export function ConfigForm({
 function ActivitySelect({
   id,
   label,
+  error,
   profile,
   value,
   onChange,
 }: {
   id: string;
   label: string;
+  error?: string;
   profile: Profile | null;
   value: string;
   onChange: (value: string) => void;
@@ -462,9 +509,9 @@ function ActivitySelect({
   const activities = profile?.activities ?? [];
   const known = activities.some((a) => a.code === value);
   return (
-    <FormField id={id} label={label} help="Atividades do perfil NFS-e da empresa.">
+    <FormField id={id} label={label} help="Atividades do perfil NFS-e da empresa." error={error}>
       <Select
-        {...controlProps(id, undefined, true)}
+        {...controlProps(id, error, true)}
         required
         value={value}
         onChange={(e) => onChange(e.target.value)}

@@ -1,13 +1,15 @@
 import { ConvexError } from "convex/values";
 import { usageMessages } from "../billing/usage-messages";
 
-/** Código do `ConvexError` do servidor; "" para outra falha, como rede ou erro inesperado. */
-export function errorCode(error: unknown): string {
+function errorData(error: unknown, key: "code" | "field"): string {
   const data: unknown = error instanceof ConvexError ? error.data : null;
-  return data && typeof data === "object" && "code" in data && typeof data.code === "string"
-    ? data.code
-    : "";
+  const value = data && typeof data === "object" ? (data as Record<string, unknown>)[key] : "";
+  return typeof value === "string" ? value : "";
 }
+/** Código do `ConvexError` do servidor; "" para outra falha, como rede ou erro inesperado. */
+export const errorCode = (error: unknown) => errorData(error, "code");
+/** O campo do pedido que a recusa do servidor nomeou (`field: "url"`, #314), ou "". */
+export const errorField = (error: unknown) => errorData(error, "field");
 
 /**
  * Recusas que valem igual em qualquer tela: sessão (`requireUser`), situação da organização

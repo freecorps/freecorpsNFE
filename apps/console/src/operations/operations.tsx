@@ -33,7 +33,7 @@ import {
 import { useHourClock, useKept } from "../organizations/pending-items";
 import { Button } from "../ui/button";
 import { CopyButton } from "../ui/copy-button";
-import { Checkbox, FormField, Input, Select } from "../ui/form";
+import { Checkbox, FormField, Input, Select, invalidFields, useFieldErrors } from "../ui/form";
 import { DataTable } from "../ui/data-table";
 import { ConfirmDialog } from "../ui/dialog";
 import { Icon } from "../ui/icons";
@@ -234,6 +234,7 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
   const [removing, setRemoving] = useState<Doc<"operationalMonitors"> | null>(null);
   const monitorList = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const fields = useFieldErrors();
   const [editing, setEditing] = useState<Doc<"operationalMonitors"> | "new" | null>(null);
   const monitors = overview?.monitors ?? [];
   const names = useNames(org, contextKey, {
@@ -281,14 +282,21 @@ export function Operations({ org, contextKey }: { org: Organization; contextKey:
         <form
           key={reference}
           className="gestao-inline-form"
+          {...fields.props}
           onSubmit={(e) => {
             e.preventDefault();
+            const missing = { "support-reference": "Informe a referência que quer investigar." };
+            if (fields.refuse(invalidFields(e.currentTarget, missing))) return;
             investigate(field(new FormData(e.currentTarget), "reference").trim());
           }}
         >
-          <FormField id="support-reference" label="Referência da solicitação, operação ou evento">
+          <FormField
+            id="support-reference"
+            label="Referência da solicitação, operação ou evento"
+            error={fields.errors["support-reference"]}
+          >
             <Input
-              id="support-reference"
+              {...fields.control("support-reference")}
               name="reference"
               className="ui-mono"
               maxLength={120}
@@ -836,7 +844,10 @@ function Audit({
   contextKey: string;
   audit: ReturnType<typeof useAudit>;
 }) {
-  const [error, setError] = useState("");
+  const errors = useFieldErrors();
+  /** The filters of code share one help, below the row. */
+  const describedByHelp = (id: string) =>
+    `audit-filter-help${errors.errors[id] ? ` ${id}-error` : ""}`;
   // The fields follow the filters of the URL, also after going back in the history. They are
   // written in place, without remounting the form, so the focus stays on "Filtrar auditoria".
   const form = useRef<HTMLFormElement>(null);
@@ -879,6 +890,7 @@ function Audit({
           className="gestao-inline-form ops-filters"
           aria-label="Filtros da auditoria"
           ref={form}
+          {...errors.props}
           onSubmit={(e) => {
             e.preventDefault();
             const data = new FormData(e.currentTarget);
@@ -888,14 +900,17 @@ function Audit({
               from: field(data, "from"),
               until: field(data, "until"),
             };
-            if (
-              !auditPeriod(next.from, next.until) ||
-              [next.actor, next.action].some((value) => value && !auditReference.test(value))
-            ) {
-              setError("Informe um período de até 366 dias e referências sem espaços nos filtros.");
-              return;
-            }
-            setError("");
+            const refused = invalidFields(e.currentTarget, {
+              "audit-from": "Informe a data inicial.",
+              "audit-until": "Informe a data final.",
+            });
+            for (const name of ["actor", "action"] as const)
+              if (next[name] && !auditReference.test(next[name]))
+                refused[`audit-${name}`] = "Use o código técnico, sem espaços.";
+            if (next.from && next.until && !auditPeriod(next.from, next.until))
+              refused["audit-until"] =
+                "Informe um período de até 366 dias, com o fim depois do início.";
+            if (errors.refuse(refused)) return;
             setFilters({
               ...(next.actor ? { actor: next.actor } : {}),
               ...(next.action ? { action: next.action } : {}),
@@ -904,23 +919,23 @@ function Audit({
             });
           }}
         >
-          <FormField id="audit-actor" label="Ator">
+          <FormField id="audit-actor" label="Ator" error={errors.errors["audit-actor"]}>
             <Input
-              id="audit-actor"
+              {...errors.control("audit-actor")}
               name="actor"
               defaultValue={filters.actor}
               maxLength={120}
-              aria-describedby="audit-filter-help"
+              aria-describedby={describedByHelp("audit-actor")}
             />
           </FormField>
-          <FormField id="audit-action" label="Ação">
+          <FormField id="audit-action" label="Ação" error={errors.errors["audit-action"]}>
             <Input
-              id="audit-action"
+              {...errors.control("audit-action")}
               name="action"
               defaultValue={filters.action}
               maxLength={120}
               list="audit-actions"
-              aria-describedby="audit-filter-help"
+              aria-describedby={describedByHelp("audit-action")}
             />
           </FormField>
           <datalist id="audit-actions">
@@ -931,9 +946,13 @@ function Audit({
             ))}
           </datalist>
           <div className="gestao-narrow">
-            <FormField id="audit-from" label="De, no horário de Brasília">
+            <FormField
+              id="audit-from"
+              label="De, no horário de Brasília"
+              error={errors.errors["audit-from"]}
+            >
               <Input
-                id="audit-from"
+                {...errors.control("audit-from")}
                 name="from"
                 type="date"
                 required
@@ -942,9 +961,13 @@ function Audit({
             </FormField>
           </div>
           <div className="gestao-narrow">
-            <FormField id="audit-until" label="Até, no horário de Brasília">
+            <FormField
+              id="audit-until"
+              label="Até, no horário de Brasília"
+              error={errors.errors["audit-until"]}
+            >
               <Input
-                id="audit-until"
+                {...errors.control("audit-until")}
                 name="until"
                 type="date"
                 required
@@ -962,11 +985,6 @@ function Audit({
             <code>export.requested</code> ou <code>system</code>.
           </p>
         </form>
-        {error ? (
-          <Callout tone="danger" role="alert">
-            {error}
-          </Callout>
-        ) : null}
       </div>
       <div className="gestao-divider">
         {page.status === "LoadingFirstPage" ? (
@@ -1098,6 +1116,11 @@ function ReadTotals({
     </Card>
   );
 }
+/** What one unit typed in an alert limit is worth: a count, a day or a minute. */
+const limitUnit = (kind: keyof typeof labels) =>
+  kind === "lease" || kind === "source" ? 1 : kind === "certificate" ? DAY : 60_000;
+const largestLimit = (kind: keyof typeof labels) =>
+  limitUnit(kind) === 1 ? 100 : (365 * DAY) / limitUnit(kind);
 function MonitorForm({
   org,
   contextKey,
@@ -1136,8 +1159,18 @@ function MonitorForm({
   const configure = useMutation(api.observability.configure);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const fields = useFieldErrors(busy);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const missing: Record<string, string> = {
+      "monitor-project": "Selecione o projeto.",
+      "monitor-company": "Selecione a empresa.",
+      "monitor-owner": "Selecione o responsável.",
+    };
+    for (const kind of Object.keys(labels) as Array<keyof typeof labels>)
+      missing[`monitor-${kind}`] =
+        `Informe um número inteiro de 1 a ${formatInteger(largestLimit(kind))}.`;
+    if (fields.refuse(invalidFields(e.currentTarget, missing))) return;
     // The environment of the monitor is the deployment's, never the build's hint.
     if (!projectId || !companyId || !confirmed) return;
     setBusy(true);
@@ -1171,7 +1204,12 @@ function MonitorForm({
   }
   return (
     <div className="ui-card ui-card--flat">
-      <form className="ui-form" aria-labelledby="monitor-config-title" onSubmit={submit}>
+      <form
+        className="ui-form"
+        aria-labelledby="monitor-config-title"
+        onSubmit={submit}
+        {...fields.props}
+      >
         <h3 id="monitor-config-title" className="ui-card__title">
           Configuração do monitor
         </h3>
@@ -1182,9 +1220,13 @@ function MonitorForm({
         ) : null}
         <div className="gestao-grid gestao-grid--thirds">
           <div className="ui-stack">
-            <FormField id="monitor-project" label="Projeto">
+            <FormField
+              id="monitor-project"
+              label="Projeto"
+              error={fields.errors["monitor-project"]}
+            >
               <Select
-                id="monitor-project"
+                {...fields.control("monitor-project")}
                 required
                 value={projectId}
                 disabled={!!existing}
@@ -1209,9 +1251,13 @@ function MonitorForm({
             </div>
           </div>
           <div className="ui-stack">
-            <FormField id="monitor-company" label="Empresa">
+            <FormField
+              id="monitor-company"
+              label="Empresa"
+              error={fields.errors["monitor-company"]}
+            >
               <Select
-                id="monitor-company"
+                {...fields.control("monitor-company")}
                 required
                 value={companyId}
                 disabled={!!existing || !projectId}
@@ -1233,9 +1279,13 @@ function MonitorForm({
             </div>
           </div>
           <div className="ui-stack">
-            <FormField id="monitor-owner" label="Responsável">
+            <FormField
+              id="monitor-owner"
+              label="Responsável"
+              error={fields.errors["monitor-owner"]}
+            >
               <Select
-                id="monitor-owner"
+                {...fields.control("monitor-owner")}
                 name="owner"
                 value={ownerId}
                 onChange={(e) => setOwnerId(e.target.value as Id<"memberships">)}
@@ -1261,20 +1311,20 @@ function MonitorForm({
           <div className="gestao-grid gestao-grid--thirds">
             {Object.keys(labels).map((key) => {
               const kind = key as keyof typeof labels;
-              const unit =
-                kind === "lease" || kind === "source" ? 1 : kind === "certificate" ? DAY : 60_000;
+              const unit = limitUnit(kind);
               return (
                 <FormField
                   key={kind}
                   id={`monitor-${kind}`}
                   label={`${labels[kind]} ${unit === 1 ? "(quantidade)" : unit === DAY ? "(dias)" : "(minutos)"}`}
+                  error={fields.errors[`monitor-${kind}`]}
                 >
                   <Input
-                    id={`monitor-${kind}`}
+                    {...fields.control(`monitor-${kind}`)}
                     type="number"
                     name={kind}
                     min={1}
-                    max={unit === 1 ? 100 : (365 * DAY) / unit}
+                    max={largestLimit(kind)}
                     step={1}
                     required
                     defaultValue={(existing?.thresholds ?? defaults)[kind] / unit}
