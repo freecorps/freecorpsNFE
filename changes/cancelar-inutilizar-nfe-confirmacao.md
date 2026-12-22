@@ -1,0 +1,1 @@
+- No painel, cancelar e inutilizar NF-e mostram cada erro no próprio campo, com o foco no primeiro, e pedem confirmação num diálogo que resume a nota ou a faixa, o ambiente e a justificativa antes de enviar. A série e os números da faixa são conferidos antes do envio, e a recusa do servidor diz qual número da faixa não entra (#1030).

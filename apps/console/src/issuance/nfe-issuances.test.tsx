@@ -501,6 +501,14 @@ it("cada pedido de cancelamento tem o seu XML com título, botão e arquivo pró
 const withRole = (role: string) => ({ ...org, role }) as unknown as Organization;
 const fill = (label: RegExp | string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
+/** Review in the form, then confirm in the dialog, past the instant it ignores the opening click. */
+async function reviewAndConfirm(what: "cancelamento" | "inutilização") {
+  fireEvent.click(screen.getByRole("button", { name: `Revisar ${what}` }));
+  vi.setSystemTime(Date.now() + 400);
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: `Confirmar ${what}` }));
+  });
+}
 
 it("cancelar: só no prazo e para quem pode; a justificativa curta não sai do formulário", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -515,14 +523,12 @@ it("cancelar: só no prazo e para quem pode; a justificativa curta não sai do f
   expect(screen.getByText(/O prazo de cancelamento termina em/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Cancelar esta NF-e" }));
   fill("Justificativa", "curta");
-  fireEvent.click(screen.getByRole("button", { name: "Confirmar cancelamento" }));
+  fireEvent.click(screen.getByRole("button", { name: "Revisar cancelamento" }));
   expect(screen.getByRole("alert").textContent).toContain("15 a 255");
   expect(state.mutate).not.toHaveBeenCalled();
   state.mutate.mockRejectedValueOnce(new ConvexError({ code: "NFE_CANCEL_DEADLINE_EXPIRED" }));
   fill("Justificativa", "  Pedido   cancelado pelo comprador ");
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar cancelamento" }));
-  });
+  await reviewAndConfirm("cancelamento");
   expect(screen.getByRole("alert").textContent).toContain("24 horas");
   const [name, args] = state.mutate.mock.calls[0]!;
   expect(name).toBe("nfeIssuanceConsole:cancel");
@@ -532,13 +538,47 @@ it("cancelar: só no prazo e para quem pode; a justificativa curta não sai do f
   });
   // Resending the same justification after a refusal reuses the attempt's key.
   state.mutate.mockResolvedValueOnce({ reused: false, issuanceId: "nfe-1" });
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar cancelamento" }));
-  });
+  await reviewAndConfirm("cancelamento");
   expect(state.mutate.mock.calls[1]![1]).toMatchObject({
     idempotencyKey: (args as { idempotencyKey: string }).idempotencyKey,
   });
-  expect(screen.queryByRole("button", { name: "Confirmar cancelamento" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Revisar cancelamento" })).toBeNull();
+});
+
+it("cancelar: a recusa da justificativa marca o campo; a resposta perdida fica no aviso geral", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.parse("2026-12-10T20:00:00-03:00"));
+  state.queries["nfeIssuanceConsole:detail"] = authorized;
+  render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar esta NF-e" }));
+  // A quote pasted from an e-mail is outside the layout's characters: refused before the dialog.
+  fill("Justificativa", "Pedido cancelado “pelo comprador”");
+  fireEvent.click(screen.getByRole("button", { name: "Revisar cancelamento" }));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.getByLabelText("Justificativa").getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByRole("alert").textContent).toContain("caracteres especiais");
+  // The limit is of the normalized text: a paste that only fits without its extra spaces is kept.
+  expect(screen.getByLabelText("Justificativa").hasAttribute("maxlength")).toBe(false);
+  fill("Justificativa", `Pedido${" ".repeat(300)}recusado pelo servidor`);
+  state.mutate.mockRejectedValueOnce(
+    new ConvexError({ code: "NFE_JUSTIFICATION_INVALID", field: "justification" }),
+  );
+  await reviewAndConfirm("cancelamento");
+  expect(screen.getByLabelText("Justificativa").getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByRole("alert").textContent).toContain("caracteres especiais");
+  fill("Justificativa", "Pedido cancelado pelo comprador");
+  state.mutate.mockRejectedValueOnce(new Error("conexão perdida"));
+  await reviewAndConfirm("cancelamento");
+  expect(screen.getByLabelText("Justificativa").getAttribute("aria-invalid")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain("a mesma tentativa não gera dois");
+  state.mutate.mockResolvedValueOnce({ reused: true, issuanceId: "nfe-1" });
+  await reviewAndConfirm("cancelamento");
+  const keys = state.mutate.mock.calls.map(
+    ([, args]) => (args as { idempotencyKey: string }).idempotencyKey,
+  );
+  // Another text is another attempt; the resend after the lost answer replays the same one.
+  expect(keys[1]).not.toBe(keys[0]);
+  expect(keys[2]).toBe(keys[1]);
 });
 
 it("cancelar: fora do prazo não oferece a ação; o pedido em andamento não parece cancelado", () => {
@@ -598,19 +638,20 @@ it("cancelar: o prazo que termina com a página aberta tira o formulário aberto
   state.queries["nfeIssuanceConsole:detail"] = authorized;
   render(<NfeIssuanceDetail org={withRole("owner")} scope={scope} issuanceId="nfe-1" />);
   fireEvent.click(screen.getByRole("button", { name: "Cancelar esta NF-e" }));
-  expect(screen.getByRole("button", { name: "Confirmar cancelamento" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Revisar cancelamento" })).toBeTruthy();
   act(() => {
     vi.advanceTimersByTime(60_000);
   });
-  expect(screen.getByRole("button", { name: "Confirmar cancelamento" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Revisar cancelamento" })).toBeTruthy();
   act(() => {
     vi.advanceTimersByTime(5_100);
   });
-  expect(screen.queryByRole("button", { name: "Confirmar cancelamento" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Revisar cancelamento" })).toBeNull();
   expect(screen.getByText(/prazo de 24 horas para cancelar esta NF-e terminou/)).toBeTruthy();
 });
 
 it("inutilizar: o número rejeitado tem a ação; denegada não; o estado vem do servidor", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
   const rejected = {
     ...issuance,
     state: "rejected",
@@ -641,9 +682,7 @@ it("inutilizar: o número rejeitado tem a ação; denegada não; o estado vem do
   fireEvent.click(screen.getByRole("button", { name: "Inutilizar este número" }));
   fill("Justificativa", "Numero rejeitado pelo autorizador");
   state.mutate.mockResolvedValueOnce({ reused: false, voidingId: "v1" });
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar inutilização" }));
-  });
+  await reviewAndConfirm("inutilização");
   expect(state.mutate).toHaveBeenCalledWith(
     "nfeIssuanceConsole:voidNumbers",
     expect.objectContaining({ target: { issuanceId: "nfe-1" } }),
@@ -660,6 +699,7 @@ it("inutilizar: o número rejeitado tem a ação; denegada não; o estado vem do
 });
 
 it("a faixa é de proprietário e administrador; a lista mostra protocolo e XML preservados", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
   state.queries["nfeIssuanceConsole:voidings"] = [
     {
       id: "v1",
@@ -696,18 +736,54 @@ it("a faixa é de proprietário e administrador; a lista mostra protocolo e XML 
   operator.unmount();
   render(<NfeIssuanceWork org={withRole("admin")} {...props} />);
   fireEvent.click(screen.getByRole("button", { name: "Inutilizar uma faixa" }));
+  fill("Justificativa", "Faixa rejeitada pelo autorizador");
+  // Each invalid range marks its own field and never reaches the dialog.
+  for (const [series, first, last, refused, why] of [
+    ["1000", "6", "8", "Série", "0 a 999"],
+    ["1", "", "", "Número inicial", "a partir de 1"],
+    ["1", "1.000", "", "Número inicial", "a partir de 1"],
+    ["1", "6", "0", "Número final", "a partir de 1"],
+    ["1", "6", "26", "Número final", "mais de 20 números"],
+  ] as const) {
+    fill("Série", series);
+    fill("Número inicial", first);
+    fill("Número final", last);
+    fireEvent.click(screen.getByRole("button", { name: "Revisar inutilização" }));
+    const invalid = ["Série", "Número inicial", "Número final", "Justificativa"].filter(
+      (label) => screen.getByLabelText(label).getAttribute("aria-invalid") === "true",
+    );
+    expect(invalid).toEqual([refused]);
+    expect(screen.getByRole("alert").textContent).toContain(why);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  }
+  expect(state.mutate).not.toHaveBeenCalled();
+  // Fixing the start clears the end's error only when it was about both.
+  const lastInvalid = () => screen.getByLabelText("Número final").getAttribute("aria-invalid");
+  for (const [last, still] of [
+    ["0", "true"],
+    ["5", null],
+  ] as const) {
+    fill("Número inicial", "6");
+    fill("Número final", last);
+    fireEvent.click(screen.getByRole("button", { name: "Revisar inutilização" }));
+    expect(lastInvalid()).toBe("true");
+    fill("Número inicial", "4");
+    expect(lastInvalid()).toBe(still);
+  }
+  fill("Série", "1");
   fill("Número inicial", "6");
   fill("Número final", "8");
-  fill("Justificativa", "Faixa rejeitada pelo autorizador");
-  state.mutate.mockRejectedValueOnce(new ConvexError({ code: "NFE_VOIDING_NUMBER_NOT_VOIDABLE" }));
-  await act(async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Confirmar inutilização" }));
-  });
+  state.mutate.mockRejectedValueOnce(
+    new ConvexError({ code: "NFE_VOIDING_NUMBER_NOT_VOIDABLE", field: "number:7" }),
+  );
+  await reviewAndConfirm("inutilização");
   expect(state.mutate).toHaveBeenCalledWith(
     "nfeIssuanceConsole:voidNumbers",
     expect.objectContaining({ target: { series: "1", first: 6, last: 8 } }),
   );
   expect(screen.getByRole("alert").textContent).toContain("denegado");
+  expect(screen.getByRole("alert").textContent).toContain("Primeiro número recusado: 7.");
+  expect(screen.getByLabelText("Número final").getAttribute("aria-invalid")).toBe("true");
 });
 
 it("inutilização retida mostra o motivo; só proprietário ou administrador encerra, com evidência", async () => {

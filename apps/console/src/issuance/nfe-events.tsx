@@ -1,18 +1,27 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../../../../platform/convex/_generated/api";
 import { formatIsoDateTime } from "../../../../packages/fiscal-core/src/display";
+import { checkJustification } from "../../../../packages/fiscal-nfe/src/issuance/justification";
 import { useQuery } from "../lib/convex-query";
-import { messageForError } from "../lib/errors";
-import { formatDateTime } from "../lib/format";
+import { errorCode, messageForError } from "../lib/errors";
+import {
+  controlProps,
+  ErrorSummary,
+  focusField,
+  useFocusOnRequest,
+  type FieldErrors,
+} from "../lib/field";
+import { formatBRL, formatDateTime } from "../lib/format";
 import { useNow } from "../lib/product-components";
 import { codeLabel } from "../operations/operation-codes";
 import type { Organization } from "../organizations/organizations";
 import { Button } from "../ui/button";
+import { ConfirmDialog } from "../ui/dialog";
 import { FormField, Input, Textarea } from "../ui/form";
 import { Callout, Card, DescriptionList, SkeletonBlock, StatusBadge } from "../ui/layout";
-import type { NfeScope } from "./nfe-profile";
+import { refusedField, type NfeScope } from "./nfe-profile";
 
 /**
  * Cancellation (110111) and voiding (inutilização) of the NF-e 55 in the console (#595). The
@@ -93,6 +102,14 @@ export function nfeEventError(error: unknown, what: string) {
 }
 
 const collapse = (text: string) => text.trim().replace(/\s+/g, " ");
+/** The server's own check (length and characters of `xJust`), before the dialog opens. */
+function validJustification(text: string) {
+  try {
+    return !!checkJustification(text);
+  } catch {
+    return false;
+  }
+}
 
 /** The authority's own rejection reasons follow; the internal code is not for the user. */
 export const rejectionLabel = (code: string) =>
@@ -105,116 +122,257 @@ export const rejectionLabel = (code: string) =>
 function useReturnFocus() {
   const opener = useRef<HTMLButtonElement>(null),
     title = useRef<HTMLHeadingElement>(null);
-  const restore = () => requestAnimationFrame(() => (opener.current ?? title.current)?.focus());
-  return { opener, title, restore };
+  const [closed, setClosed] = useState(0);
+  // An effect, not a frame: it runs after the confirmation dialog frees the inert page.
+  useFocusOnRequest(closed, () => (opener.current ?? title.current)?.focus());
+  return { opener, title, restore: () => setClosed((n) => n + 1) };
 }
 
+type Refusal = { errors: FieldErrors; general: string; request: number };
+/** The fields of an event besides the justification, in form order. */
+type ExtraFields = {
+  labels: Array<[id: string, label: string]>;
+  check: () => FieldErrors;
+  /** The field a server refusal is about, with its message; null when it is about none of them. */
+  refused: (error: unknown, message: string) => FieldErrors | null;
+  render: (errors: FieldErrors, edited: (...ids: string[]) => void) => ReactNode;
+};
+
 /**
- * The justification asked by both events. The key of the attempt stays while the payload is the
- * same, so a resend after a lost answer replays the same request instead of a second one.
+ * The justification asked by both events: the form collects and checks, and only the confirmation
+ * dialog sends, because the authority never undoes the event. The key of the attempt stays while
+ * the payload is the same, so a resend after a lost answer replays the same request instead of a
+ * second one.
  */
 function JustificationForm({
   id,
+  what,
   legend,
-  submitLabel,
   help,
   fields,
   payload,
+  confirmation,
   send,
   onClose,
+  returnFocusTo,
+  hidden = false,
+  onInterrupted,
 }: {
   id: string;
+  what: "cancelamento" | "inutilização";
   legend: string;
-  submitLabel: string;
   help: string;
-  fields?: React.ReactNode;
+  fields?: ExtraFields;
   payload: Record<string, unknown>;
-  send: (idempotencyKey: string, justification: string) => Promise<string>;
+  confirmation: {
+    title: string;
+    description: string;
+    items: Array<{ term: string; value: ReactNode }>;
+  };
+  send: (idempotencyKey: string, justification: string) => Promise<unknown>;
   onClose: () => void;
+  /** Where the focus goes if the form leaves with the dialog open, as when the deadline passes. */
+  returnFocusTo: () => HTMLElement | null;
+  /** The screen hid the form without closing it: the dialog, outside it in the page, closes. */
+  hidden?: boolean;
+  /** The dialog closed that way, and the focus it had needs a place on the screen now shown. */
+  onInterrupted?: () => void;
 }) {
   const [justification, setJustification] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<Refusal>({ errors: {}, general: "", request: 0 });
+  const [confirming, setConfirming] = useState(false);
+  const [interrupted, setInterrupted] = useState(0);
+  if (hidden && confirming) {
+    setConfirming(false);
+    setInterrupted(interrupted + 1);
+  }
+  useFocusOnRequest(interrupted, () => onInterrupted?.());
+  // The request outlives the dialog when the screen hides the form: until the answer, the form
+  // stays locked, so that nobody edits or closes it under a request still in flight.
+  const [sending, setSending] = useState(false);
+  const inFlight = useRef<Promise<string> | null>(null);
   const attempt = useRef<{ key: string; payload: string } | null>(null);
   const form = useRef<HTMLFormElement>(null);
   // Opened by its button: the first field takes the focus the button had.
   useEffect(() => form.current?.querySelector<HTMLElement>("input, textarea")?.focus(), []);
-  const length = collapse(justification).length;
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  const field = `${id}-justification`;
+  const labels: ExtraFields["labels"] = [...(fields?.labels ?? []), [field, "Justificativa"]];
+  const { errors, general, request } = refusal;
+  const invalid = labels.filter(([name]) => errors[name]);
+  const firstInvalid = invalid[0]?.[0];
+  // A refusal without a field focuses the summary instead (`focusKey` below).
+  useFocusOnRequest(firstInvalid ? request : null, () => {
+    if (firstInvalid) focusField(firstInvalid);
+  });
+  const text = collapse(justification);
+  const refuse = (found: FieldErrors, message = "") =>
+    setRefusal((current) => ({ errors: found, general: message, request: current.request + 1 }));
+  const edited = (...ids: string[]) =>
+    setRefusal((current) =>
+      ids.some((name) => current.errors[name])
+        ? {
+            ...current,
+            errors: Object.fromEntries(
+              Object.entries(current.errors).filter(([name]) => !ids.includes(name)),
+            ),
+          }
+        : current,
+    );
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
-    if (length < 15 || length > 255) {
-      setError("Descreva a justificativa com 15 a 255 caracteres.");
-      return;
-    }
-    const text = collapse(justification);
+    if (confirming || sending) return;
+    const found = { ...fields?.check() };
+    if (!validJustification(text)) found[field] = eventMessages.NFE_JUSTIFICATION_INVALID!;
+    if (Object.keys(found).length) return refuse(found);
+    setRefusal((current) => ({ ...current, errors: {}, general: "" }));
+    setConfirming(true);
+  }
+  // Two clicks can arrive before the button is drawn disabled: both wait for the same request.
+  const confirm = () => (inFlight.current ??= sendAttempt());
+  async function sendAttempt() {
+    setSending(true);
     const current = JSON.stringify({ ...payload, text });
     if (attempt.current?.payload !== current)
       attempt.current = { key: `console-${id}-${crypto.randomUUID()}`, payload: current };
-    setBusy(true);
-    setError("");
-    const failure = await send(attempt.current.key, text);
-    setBusy(false);
-    if (failure) setError(failure);
-    else onClose();
+    try {
+      await send(attempt.current.key, text);
+      inFlight.current = null;
+      setSending(false);
+      onClose();
+    } catch (error) {
+      const message = nfeEventError(error, what);
+      const found =
+        errorCode(error) === "NFE_JUSTIFICATION_INVALID"
+          ? { [field]: message }
+          : (fields?.refused(error, message) ?? null);
+      inFlight.current = null;
+      setSending(false);
+      // The refusal belongs to the form: the dialog closes, and the focus goes to what to fix.
+      setConfirming(false);
+      if (found) refuse(found);
+      else refuse({}, message);
+    }
+    return "";
   }
+  const hint = (
+    <>
+      <span className="fiscal-num">{text.length}/255</span> caracteres, mínimo 15. {help}
+      {/* The same tip as the NFS-e form, inline: importing it would pull that form in. */}
+      <small className="fiscal-simulator-tip">
+        <strong>Dica do simulador:</strong> <code>[simular:rejeicao]</code> na justificativa ensaia
+        uma recusa do autorizador simulado. Na homologação da SEFAZ a justificativa vai como está.
+      </small>
+    </>
+  );
   return (
-    <form
-      ref={form}
-      onSubmit={submit}
-      aria-busy={busy}
-      className="ui-form fiscal-cancel-form"
-      noValidate
-    >
-      <fieldset className="fiscal-fieldset" disabled={busy}>
+    <form ref={form} onSubmit={submit} className="ui-form fiscal-cancel-form" noValidate>
+      <ErrorSummary
+        id={`${id}-errors`}
+        title={
+          general
+            ? "O pedido não foi confirmado"
+            : invalid.length === 1
+              ? "Confira o campo antes de pedir"
+              : `Confira os ${invalid.length} campos antes de pedir`
+        }
+        errors={errors}
+        fields={labels}
+        general={general}
+        focusKey={general ? request : 0}
+      />
+      <fieldset className="fiscal-fieldset" disabled={sending} aria-busy={sending}>
         <legend className="fiscal-legend">{legend}</legend>
-        {fields}
-        <FormField
-          id={`${id}-justification`}
-          label="Justificativa"
-          help={
-            <>
-              <span className="fiscal-num">{length}/255</span> caracteres, mínimo 15. {help}
-              {/* The same tip as the NFS-e form, inline: importing it would pull that form in. */}
-              <small className="fiscal-simulator-tip">
-                <strong>Dica do simulador:</strong> <code>[simular:rejeicao]</code> na justificativa
-                ensaia uma recusa do autorizador simulado. Na homologação da SEFAZ a justificativa
-                vai como está.
-              </small>
-            </>
-          }
-        >
+        {fields?.render(errors, edited)}
+        <FormField id={field} label="Justificativa" help={hint} error={errors[field]}>
           <Textarea
-            id={`${id}-justification`}
+            {...controlProps(field, errors[field], hint)}
             value={justification}
-            onChange={(e) => setJustification(e.target.value)}
-            maxLength={255}
+            onChange={(e) => {
+              setJustification(e.target.value);
+              edited(field);
+            }}
             rows={3}
-            aria-describedby={`${id}-justification-help`}
           />
         </FormField>
       </fieldset>
-      {error && (
-        <Callout tone="danger" role="alert">
-          <p>{error}</p>
-        </Callout>
-      )}
       <div className="ui-actions">
-        <Button
-          type="submit"
-          variant="danger"
-          loading={busy}
-          loadingLabel="Enviando…"
-          disabled={busy}
-        >
-          {submitLabel}
+        <Button type="submit" variant="danger" disabled={sending}>
+          Revisar {what}
         </Button>
-        <Button disabled={busy} onClick={onClose}>
+        <Button disabled={sending} onClick={onClose}>
           Voltar
         </Button>
       </div>
+      {/* Always there and outside the busy fields: a reader may skip a region born under them. */}
+      <p className={sending ? "ui-help" : "ui-visually-hidden"} role="status">
+        {sending
+          ? "Aguardando o servidor aceitar o pedido. Os campos ficam travados até a resposta."
+          : ""}
+      </p>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={confirmation.title}
+        description={confirmation.description}
+        confirmLabel={`Confirmar ${what}`}
+        busyLabel="Enviando…"
+        cancelLabel="Revisar"
+        // The second click of a double click on "Revisar…" never decides for the person.
+        settleMs={350}
+        returnFocusTo={returnFocusTo}
+        onConfirm={confirm}
+      >
+        <DescriptionList
+          className="fiscal-summary"
+          items={[...confirmation.items, { term: "Justificativa", value: text }]}
+        />
+      </ConfirmDialog>
     </form>
   );
+}
+
+/** Where the event goes, said in the confirmation; the NF-e has no Produção here. */
+const destination = (view: Pick<View, "transport">) =>
+  view.transport === "sefaz-homologacao"
+    ? "Sandbox, na homologação da SEFAZ, sem validade fiscal"
+    : "Sandbox, no autorizador simulado, sem validade fiscal";
+
+const integer = (text: string) => (/^\d{1,9}$/.test(text.trim()) ? Number(text) : 0);
+/** The refusals of a range that name one of its numbers (`field: "number:7"`). */
+const NUMBER_REFUSALS = new Set([
+  "NFE_VOIDING_NUMBER_UNKNOWN",
+  "NFE_VOIDING_NUMBER_PENDING",
+  "NFE_VOIDING_NUMBER_NOT_VOIDABLE",
+  "NFE_VOIDING_RANGE_MIXED",
+]);
+const SERIES = "nfe-void-series",
+  FIRST = "nfe-void-first",
+  LAST = "nfe-void-last";
+
+/** What the server would refuse in the range (`requestNfeVoiding`), as feedback on each field. */
+function rangeErrors(series: string, first: string, last: string): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!/^(?:0|[1-9]\d{0,2})$/.test(series.trim())) errors[SERIES] = "Informe a série, de 0 a 999.";
+  const from = integer(first),
+    to = last.trim() ? integer(last) : from;
+  if (!from) errors[FIRST] = "Informe um número inteiro a partir de 1.";
+  if (last.trim() && !to) errors[LAST] = "Informe um número inteiro a partir de 1.";
+  else if (from && to < from) errors[LAST] = "Informe um número final maior ou igual ao inicial.";
+  else if (from && to - from + 1 > MAX_RANGE)
+    errors[LAST] = eventMessages.NFE_VOIDING_RANGE_TOO_LARGE!;
+  return errors;
+}
+
+/** The end of the range the server refused, with the number it named. */
+function refusedRange(error: unknown, message: string, first: number): FieldErrors | null {
+  const code = errorCode(error);
+  if (code === "NFE_VOIDING_RANGE_TOO_LARGE") return { [LAST]: message };
+  if (!NUMBER_REFUSALS.has(code)) return null;
+  const number = /^number:(\d+)$/.exec(refusedField(error))?.[1];
+  if (!number) return { [FIRST]: message };
+  return {
+    [Number(number) === first ? FIRST : LAST]: `${message} Primeiro número recusado: ${number}.`,
+  };
 }
 
 /** Owner or admin end a hold (#919); the server checks it again. */
@@ -500,22 +658,32 @@ export function NfeCancellationCard({
           open ? (
             <JustificationForm
               id="nfe-cancel"
+              what="cancelamento"
               legend="Pedir cancelamento"
-              submitLabel="Confirmar cancelamento"
               help="O cancelamento é um evento fiscal e não pode ser desfeito."
               payload={{ issuanceId: view.id }}
-              send={async (idempotencyKey, justification) => {
-                try {
-                  await cancel({ ...scope, issuanceId: view.id, justification, idempotencyKey });
-                  return "";
-                } catch (failure) {
-                  return nfeEventError(failure, "cancelamento");
-                }
+              confirmation={{
+                title: "Cancelar esta NF-e?",
+                description:
+                  "O cancelamento não pode ser desfeito. A NF-e só fica cancelada quando o autorizador registrar o evento.",
+                items: [
+                  { term: "Nota", value: `NF-e série ${view.series} nº ${view.number}` },
+                  { term: "Destinatário", value: view.recipient.name },
+                  {
+                    term: "Valor",
+                    value: <span className="fiscal-num">{formatBRL(view.invoiceAmount)}</span>,
+                  },
+                  { term: "Ambiente", value: destination(view) },
+                ],
               }}
+              send={(idempotencyKey, justification) =>
+                cancel({ ...scope, issuanceId: view.id, justification, idempotencyKey })
+              }
               onClose={() => {
                 setOpen(false);
                 focus.restore();
               }}
+              returnFocusTo={() => focus.title.current}
             />
           ) : (
             <div className="ui-actions">
@@ -590,27 +758,32 @@ export function NfeVoidingCard({
           open ? (
             <JustificationForm
               id="nfe-void"
+              what="inutilização"
               legend="Pedir inutilização do número"
-              submitLabel="Confirmar inutilização"
               help="A inutilização não pode ser desfeita."
               payload={{ issuanceId: view.id }}
-              send={async (idempotencyKey, justification) => {
-                try {
-                  await voidNumbers({
-                    ...scope,
-                    target: { issuanceId: view.id },
-                    justification,
-                    idempotencyKey,
-                  });
-                  return "";
-                } catch (failure) {
-                  return nfeEventError(failure, "inutilização");
-                }
+              confirmation={{
+                title: "Inutilizar este número?",
+                description:
+                  "A inutilização não pode ser desfeita. Registrada pelo autorizador, o número não serve mais para nenhuma NF-e.",
+                items: [
+                  { term: "Número", value: `Série ${view.series} nº ${view.number}` },
+                  { term: "Ambiente", value: destination(view) },
+                ],
               }}
+              send={(idempotencyKey, justification) =>
+                voidNumbers({
+                  ...scope,
+                  target: { issuanceId: view.id },
+                  justification,
+                  idempotencyKey,
+                })
+              }
               onClose={() => {
                 setOpen(false);
                 focus.restore();
               }}
+              returnFocusTo={() => focus.title.current}
             />
           ) : (
             <div className="ui-actions">
@@ -635,10 +808,16 @@ export function NfeVoidings({
   org,
   scope,
   demonstration,
+  hidden,
+  onInterrupted,
 }: {
   org: Pick<Organization, "role">;
   scope: NfeScope;
   demonstration: boolean;
+  /** Mounted but not shown, under an open issuance. */
+  hidden?: boolean;
+  /** The issuance opened over the confirmation, which closed: the focus is the screen's to place. */
+  onInterrupted?: () => void;
 }) {
   const rows = useQuery(api.nfeIssuanceConsole.voidings, scope);
   const voidNumbers = useMutation(api.nfeIssuanceConsole.voidNumbers);
@@ -649,6 +828,15 @@ export function NfeVoidings({
   const [first, setFirst] = useState("");
   const [last, setLast] = useState("");
   const range = canVoidNfeRange(org) && !demonstration;
+  // What is asked, however it was typed ("006", or an empty end): the attempt's key, the
+  // confirmation and the request all read it from here.
+  const from = integer(first);
+  const target = {
+    series: series.trim(),
+    first: from,
+    last: last.trim() ? integer(last) : from,
+  };
+  const count = target.last - target.first + 1;
   return (
     <Card title="Inutilizações" titleRef={focus.title}>
       <div className="fiscal-stack">
@@ -712,59 +900,95 @@ export function NfeVoidings({
           open ? (
             <JustificationForm
               id="nfe-void-range"
+              what="inutilização"
               legend="Inutilizar uma faixa de números rejeitados"
-              submitLabel="Confirmar inutilização"
               help={`Até ${MAX_RANGE} números, todos de emissões rejeitadas desta empresa. A inutilização não pode ser desfeita.`}
-              payload={{ series, first, last }}
-              fields={
-                <div className="fiscal-filters">
-                  <FormField id="nfe-void-series" label="Série">
-                    <Input
-                      id="nfe-void-series"
-                      inputMode="numeric"
-                      value={series}
-                      onChange={(e) => setSeries(e.target.value)}
-                    />
-                  </FormField>
-                  <FormField id="nfe-void-first" label="Número inicial">
-                    <Input
-                      id="nfe-void-first"
-                      inputMode="numeric"
-                      value={first}
-                      onChange={(e) => setFirst(e.target.value)}
-                    />
-                  </FormField>
-                  <FormField id="nfe-void-last" label="Número final">
-                    <Input
-                      id="nfe-void-last"
-                      inputMode="numeric"
-                      value={last}
-                      onChange={(e) => setLast(e.target.value)}
-                    />
-                  </FormField>
-                </div>
-              }
-              send={async (idempotencyKey, justification) => {
-                const from = Number(first),
-                  to = Number(last || first);
-                if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from)
-                  return "Informe o número inicial e o final, com o final maior ou igual ao inicial.";
-                try {
-                  await voidNumbers({
-                    ...scope,
-                    target: { series: series.trim(), first: from, last: to },
-                    justification,
-                    idempotencyKey,
-                  });
-                  return "";
-                } catch (failure) {
-                  return nfeEventError(failure, "inutilização");
-                }
+              payload={target}
+              fields={{
+                labels: [
+                  [SERIES, "Série"],
+                  [FIRST, "Número inicial"],
+                  [LAST, "Número final"],
+                ],
+                check: () => rangeErrors(series, first, last),
+                refused: (error, message) => refusedRange(error, message, target.first),
+                render: (errors, edited) => (
+                  <div className="company-form-grid">
+                    <div data-span={2}>
+                      <FormField id={SERIES} label="Série" error={errors[SERIES]}>
+                        <Input
+                          {...controlProps(SERIES, errors[SERIES])}
+                          inputMode="numeric"
+                          value={series}
+                          onChange={(e) => {
+                            setSeries(e.target.value);
+                            edited(SERIES);
+                          }}
+                        />
+                      </FormField>
+                    </div>
+                    <div data-span={2}>
+                      <FormField id={FIRST} label="Número inicial" error={errors[FIRST]}>
+                        <Input
+                          {...controlProps(FIRST, errors[FIRST])}
+                          inputMode="numeric"
+                          value={first}
+                          onChange={(e) => {
+                            setFirst(e.target.value);
+                            // An end valid by itself was refused because of the start too.
+                            if (!last.trim() || integer(last)) edited(FIRST, LAST);
+                            else edited(FIRST);
+                          }}
+                        />
+                      </FormField>
+                    </div>
+                    <div data-span={2}>
+                      <FormField id={LAST} label="Número final" error={errors[LAST]}>
+                        <Input
+                          {...controlProps(LAST, errors[LAST])}
+                          inputMode="numeric"
+                          value={last}
+                          onChange={(e) => {
+                            setLast(e.target.value);
+                            edited(LAST);
+                          }}
+                        />
+                      </FormField>
+                    </div>
+                  </div>
+                ),
               }}
+              confirmation={{
+                title: count === 1 ? "Inutilizar este número?" : "Inutilizar esta faixa?",
+                description:
+                  "A inutilização não pode ser desfeita. Registrada pelo autorizador, nenhum número da faixa serve mais para uma NF-e.",
+                items: [
+                  {
+                    term: count === 1 ? "Número" : "Faixa",
+                    value: `${rangeOf(target)}${count === 1 ? "" : ` (${count} números)`}`,
+                  },
+                  {
+                    term: "Ambiente",
+                    value:
+                      "Sandbox, no autorizador que decidiu as emissões (simulado ou homologação da SEFAZ), sem validade fiscal",
+                  },
+                ],
+              }}
+              send={(idempotencyKey, justification) =>
+                voidNumbers({
+                  ...scope,
+                  target,
+                  justification,
+                  idempotencyKey,
+                })
+              }
               onClose={() => {
                 setOpen(false);
                 focus.restore();
               }}
+              returnFocusTo={() => focus.title.current}
+              hidden={hidden}
+              onInterrupted={onInterrupted}
             />
           ) : (
             <div className="ui-actions">
