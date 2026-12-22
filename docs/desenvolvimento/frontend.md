@@ -769,8 +769,9 @@ consulta deve esquecer a falha, um `resetKey`.
   filtros o mantém no controle usado. Formulários podem desabilitar campos ou
   um `fieldset` inteiro enquanto enviam: o `FocusKeeper` de
   `lib/focus-keeper.tsx` devolve o foco ao controle quando ele volta a ficar
-  ativo e o foco ainda está no `body`. A paginação de Documentos ainda não
-  devolve o foco.
+  ativo e o foco ainda está no `body`. Trocar de página em Documentos o leva,
+  quando a página chega, ao número dela no paginador, que o leitor de tela lê
+  uma vez (#1033).
 - Página atual (#658): o `Link` do TanStack Router põe `aria-current="page"`
   em todo link cujo destino é prefixo da rota aberta, e o valor passado à mão
   não vence. Link para uma rota acima da tela leva

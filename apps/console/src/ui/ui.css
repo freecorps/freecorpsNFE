@@ -1601,8 +1601,9 @@
   button.ui-pagination__page:active {
     transform: scale(0.97);
   }
-  button.ui-pagination__page:focus-visible {
-    outline: none;
+  .ui-pagination__page:focus-visible {
+    /* Transparente: em cores forçadas a sombra some e o contorno aparece. */
+    outline: 2px solid transparent;
     box-shadow: var(--focus-ring);
   }
   .ui-pagination__page[aria-current="page"] {
