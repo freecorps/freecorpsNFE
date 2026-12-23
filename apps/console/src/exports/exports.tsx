@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { usePaginatedQuery, useQuery } from "../lib/convex-query";
 import { environmentNames } from "../lib/deployment";
-import { downloadParts } from "./download-parts";
+import { downloadParts, ticketInTurn } from "./download-parts";
 import { Refused, downloadFailure } from "../lib/product-components";
 import { useProductEnvironment } from "../lib/product-environment";
 import { api } from "../../../../platform/convex/_generated/api";
@@ -453,8 +453,13 @@ function Parts({ exportId }: { exportId: Id<"documentExports"> }) {
 type Ticket = ReturnType<typeof useMutation<typeof api.exportDownloads.ticket>>;
 type PartFile = { id: Id<"exportParts">; sha256: string; size: number };
 /** Bytes of one part, through a one-minute ticket, after checking its size and SHA-256. */
-async function fetchPart(ticket: Ticket, part: PartFile, signal: AbortSignal) {
-  const grant = await ticket({ partId: part.id });
+async function fetchPart(
+  ticket: Ticket,
+  part: PartFile,
+  signal: AbortSignal,
+  onWait: (waiting: boolean) => void,
+) {
+  const grant = await ticketInTurn(() => ticket({ partId: part.id }), signal, onWait);
   const response = await fetch(`${import.meta.env.VITE_API_URL}/v1/export-download`, {
     headers: { "X-Download-Token": grant.token },
     signal,
@@ -503,10 +508,18 @@ function usePartsDownload() {
     setError("");
     setNotice("");
     let outcome = { error: "", notice: "" };
+    const onWait = (waiting: boolean) => {
+      if (current.current === controller && !controller.signal.aborted)
+        setNotice(
+          waiting
+            ? "Limite de downloads por minuto atingido. O download continua sozinho em até um minuto."
+            : "",
+        );
+    };
     try {
       const place = await downloadParts({
         parts,
-        load: (part, signal) => fetchPart(ticket, part, signal),
+        load: (part, signal) => fetchPart(ticket, part, signal, onWait),
         controller,
         type,
         name,

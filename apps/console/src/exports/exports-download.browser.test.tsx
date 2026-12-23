@@ -1,7 +1,9 @@
+import { ConvexError } from "convex/values";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render } from "../../test/render";
 import type { Organization } from "../organizations/organizations";
+import { TICKET_PAUSE_MS } from "./download-parts";
 import { Exports } from "./exports";
 
 // O download do relatório de conferência, em trechos, no Chromium (#1024): SHA-256 e Blob de
@@ -110,5 +112,31 @@ describe("relatório de conferência em trechos (#1024)", () => {
     await download.click();
     await expect.poll(() => saved.length).toBe(1);
     expect(await saved[0]!.text()).toBe(text.join(""));
+  });
+
+  it("no limite de downloads por minuto, avisa, espera e termina sozinho (#1108)", async () => {
+    const { convex, saved } = await report((sequence) => new Response(text[sequence]));
+    let limited = true;
+    convex.handle(api.exportDownloads.ticket, ({ partId }) => {
+      if (limited && partId === "t2") throw new ConvexError({ code: "RATE_LIMITED" });
+      return { token: partId, expiresAt: 0 };
+    });
+    await using screen = await render(<Exports org={org} />, { convex });
+    await screen.getByRole("button", { name: /Ver arquivos/ }).click();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await screen.getByRole("button", { name: reportButton }).click();
+      const notice = screen.getByText(/O download continua sozinho em até um minuto/);
+      await expect.element(notice).toBeVisible();
+      await expect.element(screen.getByRole("button", { name: "Cancelar download" })).toBeVisible();
+      expect(saved).toEqual([]);
+      limited = false;
+      await vi.advanceTimersByTimeAsync(TICKET_PAUSE_MS);
+      await expect.poll(() => saved.length).toBe(1);
+      expect(await saved[0]!.text()).toBe(text.join(""));
+      await expect.element(notice).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

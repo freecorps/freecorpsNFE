@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { PARTS_AT_ONCE, STREAM_FROM_BYTES, downloadParts } from "./download-parts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { ConvexError } from "convex/values";
+import {
+  PARTS_AT_ONCE,
+  STREAM_FROM_BYTES,
+  TICKET_ATTEMPTS,
+  downloadParts,
+  ticketInTurn,
+} from "./download-parts";
 
 /** Partes de um arquivo grande: o tamanho declarado passa do limite, os bytes são só o número. */
 const parts = Array.from({ length: 12 }, (_, index) => ({ index, size: STREAM_FROM_BYTES / 8 }));
@@ -166,5 +173,92 @@ describe("em memória", () => {
     controller.abort();
     await expect(running).rejects.toMatchObject({ name: "AbortError" });
     expect(saved).not.toHaveBeenCalled();
+  });
+});
+
+describe("limite de tickets por minuto (#1108)", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  /** O limite do servidor: janela fixa de um minuto, 60 tickets em cada uma. */
+  function server() {
+    const used = new Map<number, number>();
+    return vi.fn(async (part: Part) => {
+      const minute = Math.floor(Date.now() / 60_000);
+      const count = used.get(minute) ?? 0;
+      if (count >= 60) throw new ConvexError({ code: "RATE_LIMITED" });
+      used.set(minute, count + 1);
+      return part;
+    });
+  }
+
+  it("um relatório com mais de 60 trechos espera a janela e baixa inteiro, em ordem", async () => {
+    const saved = savedBlobs();
+    const many = Array.from({ length: 150 }, (_, index) => ({ index, size: 1 }));
+    const ask = server();
+    const waits: boolean[] = [];
+    const granted: number[] = [];
+    const running = start(
+      async (part, signal) => {
+        granted.push(
+          (
+            await ticketInTurn(
+              () => ask(part),
+              signal,
+              (w) => waits.push(w),
+            )
+          ).index,
+        );
+        return bytesOf(part);
+      },
+      { parts: many },
+    );
+    await vi.runAllTimersAsync();
+    expect(await running).toBe("downloads");
+    expect(new Uint8Array(await saved.mock.calls[0]![0].arrayBuffer())).toEqual(
+      new Uint8Array(many.map((part) => part.index)),
+    );
+    // Nenhum trecho foi pedido de novo depois de concedido.
+    expect(granted.length).toBe(many.length);
+    expect(waits[0]).toBe(true);
+    expect(waits.at(-1)).toBe(false);
+  });
+
+  it("outra recusa interrompe na hora, sem esperar", async () => {
+    const refused = new ConvexError({ code: "NOT_FOUND" });
+    const ask = vi.fn(async () => Promise.reject(refused));
+    const onWait = vi.fn();
+    await expect(ticketInTurn(ask, new AbortController().signal, onWait)).rejects.toBe(refused);
+    expect(ask).toHaveBeenCalledOnce();
+    expect(onWait).not.toHaveBeenCalled();
+  });
+
+  it("cancelar durante a espera solta o download na hora e não pede outro ticket", async () => {
+    const saved = savedBlobs();
+    const controller = new AbortController();
+    const ask = vi.fn(async () => Promise.reject(new ConvexError({ code: "RATE_LIMITED" })));
+    const waiting = vi.fn();
+    const running = start((_, signal) => ticketInTurn(ask, signal, waiting), {
+      controller,
+      parts: parts.slice(0, 1),
+    });
+    const cancelled = expect(running).rejects.toMatchObject({ name: "AbortError" });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(waiting).toHaveBeenCalledWith(true);
+    controller.abort();
+    await cancelled;
+    await vi.runAllTimersAsync();
+    expect(ask).toHaveBeenCalledOnce();
+    expect(saved).not.toHaveBeenCalled();
+  });
+
+  it("um limite que não cede em duas janelas vira falha", async () => {
+    const refused = new ConvexError({ code: "RATE_LIMITED" });
+    const ask = vi.fn(async () => Promise.reject(refused));
+    const failed = expect(
+      ticketInTurn(ask, new AbortController().signal, () => undefined),
+    ).rejects.toBe(refused);
+    await vi.runAllTimersAsync();
+    await failed;
+    expect(ask).toHaveBeenCalledTimes(TICKET_ATTEMPTS);
   });
 });

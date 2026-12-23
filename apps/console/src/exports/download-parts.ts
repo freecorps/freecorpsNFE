@@ -1,3 +1,4 @@
+import { errorCode } from "../lib/errors";
 import { saveBlob } from "../lib/product-components";
 
 /**
@@ -85,6 +86,52 @@ async function chooseDestination(size: number, type: string, name: string): Prom
     return inMemory(type, name);
   }
   return onDisk(handle);
+}
+
+/** Between two requests of a ticket the server refused for now. */
+export const TICKET_PAUSE_MS = 10_000;
+/** Two windows of the limit (one minute each): past it, something else is spending the tickets. */
+export const TICKET_ATTEMPTS = 13;
+
+/** Waits `ms`, or rejects as soon as the download is aborted. */
+function pause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const stop = () => {
+      clearTimeout(timer);
+      reject(signal.reason as Error);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+  });
+}
+
+/**
+ * A ticket for a part, waiting while the server only refuses for the tickets per minute (#1108): a
+ * report of more parts than that would otherwise fail halfway and start over from the first one.
+ * Any other refusal ends the download at once. `onWait` runs with `true` when a wait starts and
+ * with `false` when the ticket comes.
+ */
+export async function ticketInTurn<Grant>(
+  ask: () => Promise<Grant>,
+  signal: AbortSignal,
+  onWait: (waiting: boolean) => void,
+) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const grant = await ask();
+      if (attempt > 1) onWait(false);
+      return grant;
+    } catch (failure) {
+      if (errorCode(failure) !== "RATE_LIMITED" || attempt === TICKET_ATTEMPTS) throw failure;
+    }
+    signal.throwIfAborted();
+    onWait(true);
+    await pause(TICKET_PAUSE_MS, signal);
+  }
 }
 
 /**

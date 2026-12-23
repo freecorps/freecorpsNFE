@@ -193,8 +193,8 @@ sequência (`exportParts.format`):
 - `csv`: um trecho do relatório de conferência, com decimal de vírgula, sem
   passar por ponto flutuante. O console baixa poucos trechos por vez, confere
   cada SHA-256 e os junta na ordem ([Download no console](#download-no-console));
-  cada trecho gasta um ticket, e um relatório com mais trechos que o limite de
-  tickets por minuto não baixa inteiro: a nova tentativa recomeça do primeiro. O
+  cada trecho gasta um ticket, e o relatório com mais trechos que o limite de
+  tickets por minuto espera a próxima janela e continua de onde parou (#1108). O
   último trecho fecha com o resumo:
   quantidades e somas exatas por situação e moeda e o veredito do lote.
 
