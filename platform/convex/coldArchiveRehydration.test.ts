@@ -2,7 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { platformTest } from "../../tests/helpers/platform";
-import { ARCHIVE_TABLES, assertOrganizationHot } from "./lib/coldArchiveCore";
+import { drive } from "../../tests/helpers/issuance";
+import { nfeFixture, nfeRequest, nfeView } from "../../tests/helpers/nfeIssuance";
+import { ARCHIVE_DAY, ARCHIVE_TABLES, assertOrganizationHot } from "./lib/coldArchiveCore";
 import { archivedIdEntry } from "./lib/coldArchiveIdMap";
 import { firstCreation, firstId } from "./lib/coldArchiveOrigin";
 import {
@@ -16,7 +18,9 @@ import { attemptUsageKey } from "./lib/captureValues";
 import { decodeDocumentContent } from "./lib/documentContent";
 import { retentionClass } from "./lib/retentionClasses";
 import {
+  type Org,
   type Source,
+  type T,
   adapter,
   memoryStore,
   XML_A,
@@ -428,4 +432,89 @@ it("composes usage and idempotency keys with the first ID", () => {
   const op = { _id: "synthetic_new", originId: "synthetic_first", fence: 3 } as Doc<"operations">;
   expect(attemptUsageKey(op)).toBe("synthetic_first:3");
   expect(attemptUsageKey({ ...op, originId: undefined })).toBe("synthetic_new:3");
+});
+
+/** The free plan and a run whose notice is over, for an organization of another fixture. */
+const noticedRun = (t: T, organizationId: Id<"organizations">) =>
+  t.run(async (ctx) => {
+    const old = Date.now() - 31 * ARCHIVE_DAY;
+    await ctx.db.insert("usagePlans", {
+      organizationId,
+      catalogTier: "free",
+      name: "Gratuito",
+      startsAt: 0,
+      endsAt: null,
+      limits: { imports: 100, captures: 0, registry: 0, bytes: 1e8, deliveries: 0 },
+      concurrency: 1,
+      version: 1,
+      updatedAt: old,
+    });
+    return ctx.db.insert("coldArchiveRuns", {
+      organizationId,
+      key: `synthetic-${crypto.randomUUID()}`,
+      reason: "free_inactive",
+      planVersion: 1,
+      state: "notice",
+      version: 1,
+      noticeAt: old,
+      eligibleAt: Date.now() - ARCHIVE_DAY,
+      retainUntil: Date.now() + 6 * 365 * ARCHIVE_DAY,
+      createdAt: old,
+      updatedAt: old,
+      phase: 0,
+      cursor: null,
+      rows: 0,
+      files: 0,
+      bytes: 0,
+      digest: "",
+    });
+  });
+
+it("downloads an NF-e issuance's preserved XML by the IDs from before the reactivation (#1061)", async () => {
+  const t = platformTest();
+  const f = await nfeFixture(t);
+  const stranger = await nfeFixture(t);
+  /** Issues and cancels; returns the issuance and its `nfeProc` and `procEventoNFe`. */
+  const issued = async (of: typeof f) => {
+    const { issuance } = await nfeRequest(of, "nfe-guardada");
+    await drive(t, issuance.operationId as Id<"operations">, 8);
+    const { issuance: asked } = await t.mutation(internal.nfeEvents.cancel, {
+      ...of.keyWhere,
+      keyHash: of.keyHash,
+      idempotencyKey: "cancelamento-guardado",
+      issuanceId: issuance.id,
+      justification: "Pedido cancelado pelo comprador",
+    });
+    await drive(t, asked.cancellations[0]!.operationId as Id<"operations">, 8);
+    for (const original of await t.run((ctx) => ctx.db.query("documentArtifacts").collect()))
+      if (original.organizationId === of.scope.organizationId)
+        await drive(t, original.processingOperationId!, 8);
+    const { artifacts } = await nfeView(of, issuance.id);
+    const idOf = (kind: string) => artifacts.find((artifact) => artifact.kind === kind)!.id;
+    return { id: issuance.id, proc: idOf("nfe-proc"), cancelProc: idOf("cancel-proc") };
+  };
+  const before = await issued(f);
+  const other = await issued(stranger);
+  const download = (artifactId: string) =>
+    t.fetch(
+      `/v1/nfe-issuances/${before.id}/artifacts/${artifactId}?companyId=${f.scope.companyId}`,
+      { headers: { Authorization: `Bearer ${f.secret}`, "X-Environment": "sandbox" } },
+    );
+  const xml = await Promise.all(
+    [before.proc, before.cancelProc].map(async (id) => (await download(id)).text()),
+  );
+
+  await t.finishInProgressScheduledFunctions();
+  const org = { ...f.scope, runId: await noticedRun(t, f.scope.organizationId) } as Org;
+  await rehydrateWith(t, org, await archive(t, org));
+  const after = await nfeView(f, before.id);
+  expect(after.id).not.toBe(before.id);
+  expect(after.artifacts.map((artifact) => artifact.id)).not.toContain(before.proc);
+
+  for (const [index, id] of [before.proc, before.cancelProc].entries()) {
+    const response = await download(id);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(xml[index]);
+  }
+  expect((await download(other.proc)).status).toBe(404);
 });

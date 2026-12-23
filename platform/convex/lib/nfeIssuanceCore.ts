@@ -446,11 +446,13 @@ export async function nfeIssuanceArtifact(
   source: OriginalSource;
   kind: NfeIssuanceView["artifacts"][number]["kind"];
 }> {
+  // The caller may send the ID the original had before a reactivation (#1061).
+  const requested = await currentRow(ctx, issuance.organizationId, "documentArtifacts", artifactId);
   const authorized = await authorizedOriginal(ctx, issuance);
-  if (authorized && authorized._id === artifactId)
+  if (requested && authorized?._id === requested._id)
     return { id: authorized._id, source: await servedOriginal(ctx, authorized), kind: "nfe-proc" };
   const { found } = await cancellationOriginals(ctx, issuance);
-  const cancelProc = found.find(({ original }) => original._id === artifactId)?.original;
+  const cancelProc = found.find(({ original }) => original._id === requested?._id)?.original;
   if (cancelProc)
     return {
       id: cancelProc._id,
