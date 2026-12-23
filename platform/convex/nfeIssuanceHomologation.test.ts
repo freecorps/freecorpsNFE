@@ -25,6 +25,7 @@ import {
   sefaz,
   services,
 } from "../../tests/helpers/nfeSefaz";
+import { controlOperation } from "./operations";
 import { LEASE_MS } from "./lib/operationValues";
 import { NFE_SEFAZ_TIMEOUTS } from "./lib/nfeIssuanceValues";
 import { NFE_AUTHORITY_ROOTS } from "./lib/nfeIssuanceTrust";
@@ -176,6 +177,42 @@ describe("transporte de homologação", () => {
     // The signature is the company's A1 (the synthetic one in the vault), not the sandbox's.
     expect(network.sent[1]!.body).not.toContain("sem validade fiscal");
     expect(await audits(f)).toContain("authorized");
+  });
+
+  it("A1 vencido com a resposta guardada: a retomada publica o documento sem novo envio (#1066)", async () => {
+    const f = await homologationFixture();
+    const network = sefaz((sent, state) =>
+      sent.service === "nfeautorizacao4" ? authorized(sent.key!, state.digest!) : operating(sent)!,
+    );
+    const { issuance } = await nfeRequest(f, "a1-vencido");
+    const operationId = issuance.operationId as Id<"operations">;
+    const op = () => f.t.run(async (ctx) => (await ctx.db.get("operations", operationId))!);
+    const token = await claimOperation(f.t, operationId);
+    const outcome = await f.t.action(internal.nfeIssuanceWorker.issue, {
+      ...token,
+      request: (await op()).request,
+    });
+    expect(outcome.kind).toBe("success");
+    await f.t.mutation(internal.operations.recordOutcome, { ...token, outcome });
+    const control = async (action: "pause" | "retry") => {
+      const row = await op();
+      return code(
+        f.t.run((ctx) => controlOperation(ctx, row, action, row.generation, "synthetic")),
+      );
+    };
+    expect(await control("pause")).toBe("OK");
+    expect(await op()).toMatchObject({ state: "paused", stage: "response" });
+    await f.t.run(async (ctx) => {
+      const { _id, metadata } = (await ctx.db.query("certificates").first())!;
+      await ctx.db.patch("certificates", _id, {
+        metadata: { ...metadata!, notAfter: Date.now() - 1 },
+      });
+    });
+    expect(await control("retry")).toBe("OK");
+    const done = await settle(f, issuance.id);
+    expect(done.state).toBe("authorized");
+    expect(done.documentId).toBeTruthy();
+    expect(services(network.sent)).toEqual(["statusservico", "autorizacao"]);
   });
 
   it("resposta perdida: a consulta acha a nota e nada sai de novo", async () => {
