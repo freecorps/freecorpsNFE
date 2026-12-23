@@ -11,7 +11,13 @@ import { isCapturedReprocess, isRefusalReprocess } from "./importValues";
 import { closureOf } from "./organizationClosure";
 import { clockOf } from "./clock";
 import { assertOrganizationHot } from "./coldArchiveCore";
-import { CANCEL_SCOPE, ISSUE_SCOPE, cancelTask, issueTask } from "./issuanceValues";
+import {
+  CANCEL_SCOPE,
+  ISSUE_SCOPE,
+  cancelEventTask,
+  cancelTask,
+  issueTask,
+} from "./issuanceValues";
 import {
   NFE_CANCEL_SCOPE,
   NFE_ISSUE_SCOPE,
@@ -38,7 +44,7 @@ export type CompanyScope = Pick<Doc<"operations">, "organizationId" | "companyId
 export function requiredScope(task: Scope["task"]): Task["scope"] {
   if (task.workload !== "issuance") return task.scope;
   if (task.name === issueTask.name) return ISSUE_SCOPE;
-  if (task.name === cancelTask.name) return CANCEL_SCOPE;
+  if (task.name === cancelTask.name || task.name === cancelEventTask.name) return CANCEL_SCOPE;
   if (task.name === nfeIssueTask.name) return NFE_ISSUE_SCOPE;
   if (task.name === nfeCancelTask.name || task.name === nfeVoidTask.name) return NFE_CANCEL_SCOPE;
   return deny("NOT_FOUND");

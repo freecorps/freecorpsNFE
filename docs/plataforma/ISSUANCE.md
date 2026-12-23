@@ -973,11 +973,18 @@ outro tipo), o cancelamento fica registrado sem o XML.
   resposta do primeiro envio se perdeu), o XML vem da consulta de eventos e
   segue o mesmo caminho ([#1001](https://github.com/freecorps/freecorpsNFE/issues/1001)).
   Se a consulta não o devolve, a emissão fica `cancelled` sem artefato
-  `cancel-event` e o documento mantém a situação que tinha, porque a regra só
-  lê XML preservado; o detalhe da emissão no painel avisa disso, e o histórico
-  registra o motivo (`cancel_event_unread`, com o código da consulta). Não há nova
-  leitura depois: a REST mostra o mesmo pela ausência do `cancel-event` em
-  `artifacts`.
+  `cancel-event`. A situação do documento não muda, porque a regra só lê XML
+  preservado, mas ele passa a trazer `cancellationUnread: true`
+  ([DOCUMENTS.md](DOCUMENTS.md#campos-projetados-e-omitidos)) e sai em
+  `document.updated`; o histórico da emissão registra o motivo
+  (`cancel_event_unread`, com o código da consulta).
+- **Nova leitura do evento.** O evento que faltou é consultado de novo em
+  rodadas cada vez mais espaçadas (`CANCEL_EVENT_READS`), só com a consulta e
+  sem reenviar o pedido ([#1056](https://github.com/freecorps/freecorpsNFE/issues/1056)).
+  Cada rodada é uma operação nova (`documents.cancel_event`), criada na hora com
+  o A1 e o acesso vigentes, para que um certificado renovado sirva; se eles não
+  permitem, a rodada é pulada. Lido o evento, o documento passa a `cancelled`.
+  Depois da última rodada, a marca permanece.
 - **Artefatos.** Cada XML e o DANFSe ficam em `issuanceArtifacts` com SHA-256.
   O download conta em `downloadsBytes` antes de entregar o arquivo, como o do
   original de documento ([USAGE.md](USAGE.md#estoque-e-tráfego)).

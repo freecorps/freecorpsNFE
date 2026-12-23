@@ -54,6 +54,11 @@ também na lista, na resposta do cancelamento, que o servidor já aceitou, e na 
 de uma emissão nova, ela continua lendo. No
 webhook, `resource.documentId` não muda o envelope, e as duas o ignoram.
 
+O 10.0.0 também traz `cancellationUnread` no resumo do documento (#1056), só com
+`true` e só na NFS-e cujo cancelamento o fisco confirmou sem devolver o evento
+([DOCUMENTS.md](../plataforma/DOCUMENTS.md#campos-projetados-e-omitidos)). As
+versões publicadas não o conhecem: para elas, a nota segue `authorized`.
+
 O 10.0.0 também traz a empresa arquivada (#1040), que um gestor arquiva e
 reativa no painel: o erro `COMPANY_ARCHIVED` (409) e o campo `archived` no
 recurso empresa. `archived` só vem na empresa arquivada, com `true`; ausente quer

@@ -120,12 +120,24 @@ export function summary(
       doc.projectionState === "ready"
         ? (doc.fiscalSituation?.reportedStatus ?? "unknown")
         : "unknown",
+    ...cancellationUnreadOf(doc),
     projectionState: doc.projectionState ?? ("pending" as const),
     versionId: String(version._id),
     resourceVersion: doc.publicVersion ?? 0,
     processing: "complete" as const,
   };
 }
+/**
+ * The cancellation the authority confirmed on the issuance while its event is still unread (#1056).
+ * The situation comes only from preserved XML, so it may still say `authorized`; once the event is
+ * read, it says `cancelled` and this field leaves. Only on such an NFS-e: no other envelope changes.
+ */
+export const cancellationUnreadOf = (
+  doc: Pick<Doc<"fiscalDocuments">, "cancellationUnread" | "fiscalSituation">,
+) =>
+  doc.cancellationUnread && doc.fiscalSituation?.reportedStatus !== "cancelled"
+    ? { cancellationUnread: true as const }
+    : {};
 export type DocumentCard = Pick<
   PublicDocumentSummary,
   "kind" | "issuedAt" | "number" | "issuer" | "total" | "source" | "companyRole"

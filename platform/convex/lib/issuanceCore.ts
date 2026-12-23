@@ -40,6 +40,7 @@ import {
   FOREIGN_CURRENCIES,
   ISSUE_SCOPE,
   SNAPSHOT_VERSION,
+  cancelEventTask,
   cancelTask,
   issueTask,
   type IssuanceInput,
@@ -179,7 +180,8 @@ export async function issuanceCertificateAllowed(ctx: QueryCtx, op: Doc<"operati
       .withIndex("by_operationId", (q) => q.eq("operationId", op._id))
       .unique();
     issuance = cancellation ? await ctx.db.get("issuances", cancellation.issuanceId) : null;
-  }
+  } else if (op.task.name === cancelEventTask.name)
+    issuance = (await cancelEventReadOf(ctx, op))?.issuance ?? null;
   if (
     !issuance ||
     issuance.organizationId !== op.organizationId ||
@@ -193,7 +195,7 @@ export async function issuanceCertificateAllowed(ctx: QueryCtx, op: Doc<"operati
       (await productionTransportAllowed(
         ctx,
         issuance,
-        op.task.name === cancelTask.name ? "cancel" : "issue",
+        op.task.name === issueTask.name ? "issue" : "cancel",
       ))
     );
   return (
@@ -201,6 +203,18 @@ export async function issuanceCertificateAllowed(ctx: QueryCtx, op: Doc<"operati
     issuance.transport === "producao-restrita" &&
     transportModeFor(issuance) === "producao-restrita"
   );
+}
+
+/** The cancellation whose event an operation of `cancelEventTask` reads, named by its request. */
+export async function cancelEventReadOf(ctx: QueryCtx, op: Doc<"operations">) {
+  if (op.task.name !== cancelEventTask.name) return null;
+  const request = JSON.parse(op.request) as { cancellationId: string; round: number };
+  const id = ctx.db.normalizeId("issuanceCancellations", request.cancellationId);
+  const cancellation = id ? await ctx.db.get("issuanceCancellations", id) : null;
+  const issuance = cancellation ? await ctx.db.get("issuances", cancellation.issuanceId) : null;
+  return cancellation && issuance && issuance.organizationId === op.organizationId
+    ? { cancellation, issuance, round: request.round }
+    : null;
 }
 
 /** What a production transport is for: a new invoice, or the cancellation of a real one. */

@@ -19,7 +19,7 @@ import { issuanceReleaseState } from "./lib/issuanceRelease";
 import { fiscalProofAllowed } from "./lib/fiscalProof";
 import { attemptUsageKey, captureTask, deferralAudit, isCaptureKey } from "./lib/captureValues";
 import { requireActivePlan, requireCapturePlan, usageError } from "./lib/usageCore";
-import { cancelTask, issueTask } from "./lib/issuanceValues";
+import { cancelEventTask, cancelTask, issueTask } from "./lib/issuanceValues";
 import { issuanceCertificateAllowed, restrictedTransportAllowed } from "./lib/issuanceCore";
 import { FREECORPS_OPERATOR, operatorAndReason } from "./lib/issuanceGate";
 import { nfeCertificateAllowed } from "./lib/nfeIssuanceCore";
@@ -55,7 +55,7 @@ const isCaptureQuery = (op: Doc<"operations">) =>
   op.task.name === captureTask.name || isCaptureKey(op.task);
 
 const isNfseTask = (op: Doc<"operations">) =>
-  [issueTask, cancelTask].some(
+  [issueTask, cancelTask, cancelEventTask].some(
     (task) =>
       op.task.name === task.name &&
       op.task.executor === task.executor &&

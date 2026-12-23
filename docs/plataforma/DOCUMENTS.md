@@ -184,6 +184,13 @@ de XML nacional enviado por terceiros precisa trazer a conferência junto. As
 evidências ficam em `documentFiscalEvidence` sob a mesma chave
 `ruleVersion: "nfe-status/1"` das NF-e e dos CT-e, que é só o nome da tabela.
 
+O resumo ganha `cancellationUnread: true` quando o fisco confirmou o
+cancelamento da NFS-e emitida pelo site sem devolver o XML do evento
+([ISSUANCE.md](ISSUANCE.md#documento-emitido-artefatos-uso-e-auditoria)).
+`fiscalStatus` continua `authorized`, também no filtro por situação, porque a
+regra só lê XML preservado; quem consome deve tratar a nota como cancelada. O
+campo sai quando o evento é lido.
+
 ### Totais e finalidade da NF-e
 
 `total` é o `ICMSTot/vNF` declarado, na NF-e completa, e o `vNF` do resumo

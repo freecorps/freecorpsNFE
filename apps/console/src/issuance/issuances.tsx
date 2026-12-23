@@ -144,6 +144,7 @@ const eventLabels: Record<Detail["events"][number]["kind"], string> = {
   cancelled: "Cancelamento registrado",
   cancel_rejected: "Cancelamento rejeitado",
   cancel_event_unread: "Evento de cancelamento não lido do fisco",
+  cancel_event_read: "Evento de cancelamento lido do fisco",
   danfse_saved: "DANFSe gerado",
   danfse_failed: "DANFSe não gerado",
 };
@@ -1343,8 +1344,9 @@ function Cancellation({ scope, detail }: { scope: IssuanceScope; detail: Detail 
                 // "Evento já registrado" without the event served by the read (#1001).
                 <Callout tone="warning" title="Evento de cancelamento não lido do fisco">
                   <p>
-                    O fisco confirmou o cancelamento, mas não devolveu o XML do evento. Sem ele, o
-                    documento fiscal desta NFS-e continua com a situação anterior em Documentos.
+                    O fisco confirmou o cancelamento, mas não devolveu o XML do evento. O evento é
+                    consultado de novo automaticamente por até 38 dias. Enquanto ele não é lido, a
+                    nota aparece em Documentos como Cancelamento confirmado.
                   </p>
                 </Callout>
               )}

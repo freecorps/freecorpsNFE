@@ -106,6 +106,9 @@ export const importTables = {
     historyIndexing: v.optional(v.boolean()),
     projectionState: v.optional(projectionState),
     fiscalSituation: v.optional(fiscalView),
+    // The authority confirmed the cancellation of this NFS-e, issued here, without serving its
+    // event (#1056). Kept once written: `cancellationUnreadOf` stops showing it when the event is read.
+    cancellationUnread: v.optional(v.literal(true)),
     completeness: v.number(),
     createdAt: v.number(),
     // ADR 0010, phase C: the passage of the note's content to the cold tier (`coldTier.ts`).

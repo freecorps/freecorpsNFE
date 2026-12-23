@@ -31428,6 +31428,11 @@
                       "type": "string",
                       "enum": ["unknown", "authorized", "cancelled", "denied", "conflict"]
                     },
+                    "cancellationUnread": {
+                      "description": "Presente, com true, só na NFS-e emitida pela plataforma cujo cancelamento o fisco confirmou sem devolver o XML do evento. fiscalStatus vem apenas dos XMLs preservados e pode seguir authorized; trate a nota como cancelada. O campo sai quando o evento é lido e fiscalStatus passa a cancelled.",
+                      "type": "boolean",
+                      "const": true
+                    },
                     "projectionState": {
                       "type": "string",
                       "enum": ["pending", "ready", "unavailable", "limit-exceeded"]
@@ -31630,6 +31635,11 @@
                   "fiscalStatus": {
                     "type": "string",
                     "enum": ["unknown", "authorized", "cancelled", "denied", "conflict"]
+                  },
+                  "cancellationUnread": {
+                    "description": "Presente, com true, só na NFS-e emitida pela plataforma cujo cancelamento o fisco confirmou sem devolver o XML do evento. fiscalStatus vem apenas dos XMLs preservados e pode seguir authorized; trate a nota como cancelada. O campo sai quando o evento é lido e fiscalStatus passa a cancelled.",
+                    "type": "boolean",
+                    "const": true
                   },
                   "projectionState": {
                     "type": "string",
@@ -34064,6 +34074,11 @@
                   "fiscalStatus": {
                     "type": "string",
                     "enum": ["unknown", "authorized", "cancelled", "denied", "conflict"]
+                  },
+                  "cancellationUnread": {
+                    "description": "Presente, com true, só na NFS-e emitida pela plataforma cujo cancelamento o fisco confirmou sem devolver o XML do evento. fiscalStatus vem apenas dos XMLs preservados e pode seguir authorized; trate a nota como cancelada. O campo sai quando o evento é lido e fiscalStatus passa a cancelled.",
+                    "type": "boolean",
+                    "const": true
                   },
                   "projectionState": {
                     "type": "string",

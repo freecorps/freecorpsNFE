@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { importTask } from "./importValues";
-import { cancelTask } from "./issuanceValues";
+import { cancelEventTask, cancelTask } from "./issuanceValues";
 import { nfeCancelTask, nfeVoidTask } from "./nfeIssuanceValues";
 import { deny } from "./organizationAccess";
 
@@ -19,11 +19,13 @@ export function refuseArchived(company: Pick<Doc<"companies">, "archivedAt">) {
 type Task = Pick<Doc<"operations">["task"], "name">;
 /**
  * New operations an archived company still takes: the import whose batch was admitted before, and
- * the cancellation and voiding of numbers already used, which have a legal deadline.
+ * the cancellation and voiding of numbers already used, which have a legal deadline, with the read of
+ * the cancellation event they may still owe (#1056).
  */
 const admitted: ReadonlySet<string> = new Set([
   importTask.name,
   cancelTask.name,
+  cancelEventTask.name,
   nfeCancelTask.name,
   nfeVoidTask.name,
 ]);

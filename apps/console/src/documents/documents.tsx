@@ -848,7 +848,10 @@ function DocumentList({
                     header: "Situação",
                     cell: (doc) => (
                       <>
-                        <FiscalStatusLabel status={doc.fiscalStatus} />
+                        <FiscalStatusLabel
+                          status={doc.fiscalStatus}
+                          cancellationUnread={doc.cancellationUnread}
+                        />
                         {doc.projectionState !== "ready" ? (
                           <span className="fiscal-note" role="status">
                             Conferência{" "}
@@ -1025,13 +1028,24 @@ function DocumentDetail({
           titleRef={heading}
           description={
             <span className="fiscal-meta">
-              <FiscalStatusLabel status={detail.summary.fiscalStatus} />
+              <FiscalStatusLabel
+                status={detail.summary.fiscalStatus}
+                cancellationUnread={detail.summary.cancellationUnread}
+              />
               <span>
                 {kindLabels[detail.payload.kind]} · {sourceDescriptions[detail.summary.source]}
               </span>
             </span>
           }
         />
+        {detail.summary.cancellationUnread && (
+          <Callout tone="warning" title="Cancelamento confirmado pelo fisco" headingLevel={2}>
+            <p>
+              O fisco confirmou o cancelamento desta nota, mas ainda não devolveu o XML do evento.
+              Trate a nota como cancelada. A situação passa a Cancelada quando o evento for lido.
+            </p>
+          </Callout>
+        )}
         {/* The four facts a person checks first, before any tab: who, when, how much. */}
         <dl className="fiscal-facts">
           <div className="fiscal-facts__item fiscal-facts__item--wide">
