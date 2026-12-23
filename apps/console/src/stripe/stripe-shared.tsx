@@ -95,6 +95,7 @@ export function connectionStatus(
     Connection,
     | "state"
     | "reactivated"
+    | "cancelRefused"
     | "secretSet"
     | "secretSetAt"
     | "secretRevision"
@@ -143,6 +144,13 @@ export function connectionStatus(
       tone: "danger",
       label: `Última chamada recusada (${c.lastFailureCode})`,
       detail: `Em ${formatDateTime(c.lastFailureAt ?? 0)}: ${signatureHints[c.lastFailureCode] ?? "confira o segredo e reenvie o evento."}`,
+    };
+  if (c.cancelRefused)
+    return {
+      tone: "warning",
+      label: "Falta permissão para cancelar",
+      detail:
+        "As notas saem, mas o reembolso não as cancela: a concessão desta empresa não tem mais documents:cancel. Veja o que fazer em Configuração.",
     };
   if (c.lastEventAt && c.lastEventAt >= (c.secretSetAt ?? 0))
     return {

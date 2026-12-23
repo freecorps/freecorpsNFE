@@ -3373,6 +3373,20 @@ describe("conexão Stripe", () => {
     expect(await issuances(f)).toHaveLength(0);
   });
 
+  it("a lista avisa quando a política cancela e a concessão perdeu documents:cancel (#1059)", async () => {
+    const f = await fixture();
+    await connect(f, { refundPolicy: "cancel" });
+    const listed = async () => (await connections(f))[0]!;
+    expect(await listed()).toMatchObject({ state: "active", cancelRefused: false });
+    await f.t.run(async (ctx) => {
+      for (const grant of await ctx.db.query("projectCompanies").collect())
+        await ctx.db.patch("projectCompanies", grant._id, {
+          scopes: grant.scopes.filter((scope) => scope !== "documents:cancel"),
+        });
+    });
+    expect(await listed()).toMatchObject({ state: "active", cancelRefused: true });
+  });
+
   it("a lista mostra a conexão parada depois de revogar e conceder de novo, e salvar a retoma (#1008)", async () => {
     const f = await fixture();
     const id = await connect(f);

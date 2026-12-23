@@ -333,9 +333,13 @@ function ConnectionDetail({
         title="Configuração"
         description={`${grant?.name ?? "Empresa sem concessão"} · ${environmentLabels[connection.environment]}`}
         actions={
-          <StatusBadge tone={configurationStates[connection.state].tone}>
-            {configurationStates[connection.state].label}
-          </StatusBadge>
+          connection.cancelRefused ? (
+            <StatusBadge tone="warning">Falta permissão</StatusBadge>
+          ) : (
+            <StatusBadge tone={configurationStates[connection.state].tone}>
+              {configurationStates[connection.state].label}
+            </StatusBadge>
+          )
         }
       >
         {connection.state === "needs_confirmation" && !archived ? (
@@ -344,6 +348,16 @@ function ConnectionDetail({
             {manager
               ? "você conferir a configuração abaixo e salvá-la com a conexão ativa."
               : "um proprietário ou administrador conferir a configuração e salvá-la de novo."}
+          </Callout>
+        ) : null}
+        {connection.cancelRefused ? (
+          <Callout tone="warning" title="O reembolso não cancela a nota">
+            A concessão desta empresa não tem mais {scopeLabels["documents:cancel"]}{" "}
+            (documents:cancel), e o cancelamento automático é recusado. Devolva a permissão em{" "}
+            <SectionLink org={org} projectId={connection.projectId} section="projects">
+              Empresas e acesso
+            </SectionLink>{" "}
+            ou escolha “Só avisar” abaixo e salve.
           </Callout>
         ) : null}
         <ErrorBoundary

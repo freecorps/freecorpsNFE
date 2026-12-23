@@ -81,6 +81,7 @@ const connection = {
   active: true,
   state: "active",
   reactivated: false,
+  cancelRefused: false,
   config: {
     market: "domestic",
     domesticActivityCode: "licenca",
@@ -271,6 +272,14 @@ describe("passo a passo do Stripe", () => {
       expect.objectContaining({ active: true }),
     );
   });
+});
+
+it("reembolso que não cancela por falta de permissão aparece na situação, com o que fazer (#1059)", () => {
+  page([], org, { ...connection, secretSet: true, cancelRefused: true });
+  expect(screen.queryByText("Ativa")).toBeNull();
+  expect(screen.getAllByText("Falta permissão para cancelar").length).toBeGreaterThan(0);
+  expect(screen.getByText("O reembolso não cancela a nota")).toBeTruthy();
+  expect(screen.getByText(/ou escolha “Só avisar” abaixo e salve/)).toBeTruthy();
 });
 
 describe("conexão parada pela concessão revogada e concedida de novo (#1008)", () => {

@@ -67,6 +67,7 @@ const endpoint = {
   events: ["document.received"],
   active: true,
   state: "active",
+  refusedEvents: [],
   version: 1,
   secretVersion: 1,
   previousUntil: null,

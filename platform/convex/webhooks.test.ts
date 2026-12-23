@@ -8,7 +8,11 @@ import { hashApiKey } from "./lib/apiKeyCrypto";
 import { emitEvent } from "./lib/webhookOutbox";
 import { defaultThresholds, operationalMetrics } from "./lib/operationalMetrics";
 import { pools } from "./lib/operationCore";
-import { verifyWebhook, webhookEvents } from "../../packages/contracts/src/webhooks";
+import {
+  verifyWebhook,
+  webhookEvents,
+  webhookEventScope,
+} from "../../packages/contracts/src/webhooks";
 import { FreecorpsClient } from "../../packages/sdk/src/index";
 import { fixture as xmlFixture } from "../../tests/helpers/nfe-corpus";
 import { processNfe } from "../../packages/fiscal-nfe/src/index";
@@ -943,6 +947,45 @@ it("keeps the disabled transport paused without pretending a successful test", a
     attempts: 0,
   });
   expect(post).not.toHaveBeenCalled();
+});
+it("the listing names the subscribed events whose scope the grant lost (#1059)", async () => {
+  const f = await fixture();
+  await f.create();
+  const owner = await person(f.t, f.scope.organizationId, "owner");
+  const where = {
+    organizationId: f.scope.organizationId,
+    projectId: f.scope.projectId,
+    companyId: f.scope.companyId,
+  };
+  const grant = () =>
+    f.t.run(async (ctx) =>
+      (await ctx.db.query("projectCompanies").collect()).find(
+        (g) => g.projectId === where.projectId,
+      )!,
+    );
+  const listed = async () =>
+    (await owner.query(api.webhooks.list, { ...where, environment: "sandbox" }))[0]!;
+  const before = await grant();
+  expect(await listed()).toMatchObject({ state: "active", refusedEvents: [] });
+  const narrow = async (scopes: typeof before.scopes) =>
+    owner.mutation(api.projects.grantCompany, {
+      ...where,
+      scopes,
+      environments: before.environments,
+      expectedVersion: (await grant()).version,
+    });
+  await narrow(before.scopes.filter((scope) => scope !== "documents:read"));
+  // The epoch is the same, so the destination stays on and only these events are refused.
+  expect((await grant()).accessEpoch).toBe(before.accessEpoch);
+  const partial = await listed();
+  expect(partial.state).toBe("active");
+  expect(partial.refusedEvents).toContain("document.received");
+  expect(partial.refusedEvents.map((event) => webhookEventScope(event))).toEqual(
+    partial.refusedEvents.map(() => "documents:read"),
+  );
+  expect(partial.refusedEvents.length).toBeLessThan(partial.events.length);
+  await narrow(before.scopes);
+  expect(await listed()).toMatchObject({ state: "active", refusedEvents: [] });
 });
 it("allows disabling after event access is revoked but rejects reactivation with forbidden subscriptions", async () => {
   const f = await fixture(),

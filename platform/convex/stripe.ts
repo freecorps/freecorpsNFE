@@ -22,6 +22,7 @@ import {
   humanAccess,
   integrationState,
   integrationStateOf,
+  lostScopes,
   memberAccess,
   projectAccess,
 } from "./lib/operationAccess";
@@ -258,7 +259,13 @@ export const listConnections = query({
     paginationOpts: paginationOptsValidator,
   },
   returns: paginationResultValidator(
-    v.object({ ...connectionView.fields, state: integrationState, reactivated: v.boolean() }),
+    v.object({
+      ...connectionView.fields,
+      state: integrationState,
+      reactivated: v.boolean(),
+      /** A refund is set to cancel, and the grant lost `documents:cancel` (#1059). */
+      cancelRefused: v.boolean(),
+    }),
   ),
   handler: async (ctx, args) => {
     const { membership } = await requireProject(ctx, args.organizationId, args.projectId, {
@@ -282,6 +289,10 @@ export const listConnections = query({
           ...view(c),
           state: reactivated ? ("needs_confirmation" as const) : state,
           reactivated,
+          cancelRefused:
+            state === "active" &&
+            c.config.refundPolicy === "cancel" &&
+            (await lostScopes(ctx, c, [CANCEL_SCOPE])).size > 0,
         });
       }
     return { ...rows, page: visible };
