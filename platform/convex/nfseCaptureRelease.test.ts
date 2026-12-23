@@ -183,14 +183,35 @@ describe("liberação pelo console", () => {
       canManage: true,
       requirements: { declared: true, certificate: true },
       terms: "captura-nfse-sintetica",
+      acceptedTerms: null,
     });
     expect(await f.enable()).toEqual({ version: 1 });
-    expect(await f.status()).toMatchObject({ state: "released", minIntervalHours: 6 });
+    expect(await f.status()).toMatchObject({
+      state: "released",
+      minIntervalHours: 6,
+      acceptedTerms: {
+        version: "captura-nfse-sintetica",
+        acceptedAt: expect.any(Number),
+        acceptedBy: expect.any(String),
+      },
+    });
+    // Who accepted is a name only for the roles that see the members.
+    const viewer = await person(f.t, f.ids.organizationId, "viewer", {
+      companyId: f.ids.companyId,
+    });
+    expect(await viewer.query(api.nfseCaptureRelease.status, f.ids)).toMatchObject({
+      canManage: false,
+      acceptedTerms: { version: "captura-nfse-sintetica", acceptedBy: null },
+    });
     // Unlike the NF-e capture, releasing keeps the company's production keys (ADR 0018, §2).
     const key = await f.t.run((ctx) => ctx.db.get("apiKeys", f.scope.keyId));
     expect(key?.revokedAt).toBeNull();
     expect(await f.disable()).toEqual({ version: 2 });
-    expect(await f.status()).toMatchObject({ state: "withdrawn", blocked: false });
+    expect(await f.status()).toMatchObject({
+      state: "withdrawn",
+      blocked: false,
+      acceptedTerms: null,
+    });
     const { events, releases, audit } = await f.history();
     expect(
       events.map((e) => ({

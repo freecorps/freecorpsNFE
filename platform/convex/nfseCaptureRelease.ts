@@ -175,9 +175,32 @@ async function memberCompany(
 }
 
 /**
- * What the console will show about the company's NFS-e capture: whether the deployment offers
+ * The acceptance of the release that holds, from the `console_release` event that recorded it: the
+ * version, when, and the name only for `withName` callers, as in `captureRelease.status`. The state
+ * row names its event; an unblock is refused while released, so that event is the release's.
+ */
+async function acceptedTerms(
+  ctx: QueryCtx,
+  company: Doc<"companies">,
+  release: Doc<"nfseCaptureReleases"> | null,
+  withName: boolean,
+) {
+  if (!release?.released) return null;
+  const event = await ctx.db.get("nfseCaptureReleaseEvents", release.eventId);
+  if (event?.companyId !== company._id || event.terms === undefined) return null;
+  const person =
+    withName && event.membershipId ? await ctx.db.get("memberships", event.membershipId) : null;
+  return {
+    version: event.terms,
+    acceptedAt: event.createdAt,
+    acceptedBy: person?.organizationId === company.organizationId ? person.name : null,
+  };
+}
+
+/**
+ * What the console shows about the company's NFS-e capture: whether the deployment offers
  * it, the state, the Freecorps block, the interval, whether the person can change it, what is
- * missing and the terms to accept (`null` while no version exists). Any member who reads the
+ * missing, the terms to accept (`null` while no version exists) and the acceptance that holds. Any member who reads the
  * company sees it.
  */
 export const status = query({
@@ -191,13 +214,22 @@ export const status = query({
     canManage: v.boolean(),
     requirements: v.object({ declared: v.boolean(), certificate: v.boolean() }),
     terms: v.union(v.string(), v.null()),
+    acceptedTerms: v.union(
+      v.object({
+        version: v.string(),
+        acceptedAt: v.number(),
+        acceptedBy: v.union(v.string(), v.null()),
+      }),
+      v.null(),
+    ),
   }),
   handler: async (ctx, args) => {
     const { membership, company } = await memberCompany(ctx, args, { archived: "allowed" });
     const release = await nfseCaptureRelease(ctx, company);
+    const state = nfseCaptureReleaseStateOf(release);
     return {
       available: baseEnvironment() === "sandbox" && fiscalNfseCaptureEnabled(),
-      state: nfseCaptureReleaseStateOf(release),
+      state,
       blocked: release?.blocked ?? false,
       minIntervalHours: release?.minIntervalHours ?? 1,
       updatedAt: release?.updatedAt ?? null,
@@ -207,6 +239,10 @@ export const status = query({
         certificate: await activeOwnCertificate(ctx, company),
       },
       terms: NFSE_CAPTURE_TERMS_VERSION,
+      acceptedTerms:
+        state === "released"
+          ? await acceptedTerms(ctx, company, release, manager(membership))
+          : null,
     };
   },
 });
@@ -218,7 +254,7 @@ export const status = query({
  * block, and a password login of the last minutes, as for the issuance (ADR 0013): releasing
  * opens production reading with the company's A1. Records the version of the terms and the
  * SHA-256 of their archived text. While no terms
- * version exists (#982), it is refused with `NFSE_CAPTURE_TERMS_UNAVAILABLE`.
+ * version exists, it is refused with `NFSE_CAPTURE_TERMS_UNAVAILABLE`.
  */
 export const enable = mutation({
   args: { ...scope, minIntervalHours: v.number(), terms: v.string() },

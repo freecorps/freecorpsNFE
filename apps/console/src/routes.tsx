@@ -346,6 +346,17 @@ const captureTermsRoute = createRoute({
   },
   component: routeComponent(() => import("./terms/capture-terms"), "CaptureTermsPage"),
 });
+/** The archived text of a version of the NFS-e capture's terms (ADR 0018, §6), as the capture's. */
+const nfseCaptureTermsRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
+  path: "/termos/captura-nfse/$version",
+  ...titled("Termos da captura de NFS-e"),
+  validateSearch: (search: Record<string, unknown>): { voltar?: string } => {
+    const voltar = safeRedirect(search.voltar);
+    return voltar ? { voltar } : {};
+  },
+  component: routeComponent(() => import("./terms/nfse-capture-terms"), "NfseCaptureTermsPage"),
+});
 /** The archived text of a version of the awareness event's terms (#590), as the capture's. */
 const manifestTermsRoute = createRoute({
   getParentRoute: () => authenticatedRoute,
@@ -800,6 +811,7 @@ export const router = createRouter({
       invitationRoute,
       accountRoute,
       captureTermsRoute,
+      nfseCaptureTermsRoute,
       manifestTermsRoute,
       appRoute.addChildren([
         organizationsRoute,

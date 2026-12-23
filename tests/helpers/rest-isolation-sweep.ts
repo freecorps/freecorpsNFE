@@ -299,14 +299,16 @@ async function prepareKeys(t: Awaited<ReturnType<typeof tenantsTest>>["t"], a: T
       for (const table of ["operations", "imports", "captureStreams"] as const)
         for (const id of tenant.ids[table] ?? [])
           await ctx.db.patch(table, id as Id<typeof table>, { projectId });
-      // A CT-e stream beside the NF-e one (#542), so /v1/connections/cte has A's data to leak.
+      // A CT-e (#542) and an NFS-e stream (ADR 0018) beside the NF-e one, so their routes have
+      // A's data to leak.
       for (const id of tenant.ids.captureStreams ?? []) {
         const { _id, _creationTime, ...stream } = (await ctx.db.get(
           "captureStreams",
           id as Id<"captureStreams">,
         ))!;
         if (stream.service === "nfe-distribution")
-          await ctx.db.insert("captureStreams", { ...stream, service: "cte-distribution" });
+          for (const service of ["cte-distribution", "nfse-distribution"] as const)
+            await ctx.db.insert("captureStreams", { ...stream, service });
       }
     }
     const keyId = a.ids.apiKeys![0] as Id<"apiKeys">;

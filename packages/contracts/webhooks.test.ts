@@ -138,6 +138,24 @@ it("reads the published document of an issuance event and refuses an empty one (
   for (const documentId of ["", null, 73])
     expect(await verify(documentId)).toEqual({ ok: false, code: "BODY_INVALID" });
 });
+it("reads the service of a connection event and refuses an empty one (ADR 0018)", async () => {
+  const verify = async (service?: unknown) => {
+    const envelope = {
+      ...event,
+      type: "connection.attention_required",
+      resource: { type: "connection", id: "connection-73", version: 2, service },
+    };
+    const bytes = new TextEncoder().encode(JSON.stringify(envelope));
+    const signed = await signWebhook(bytes, headers, secrets, timestamp);
+    return verifyWebhook({ body: bytes, headers: { ...signed }, secrets, now: timestamp });
+  };
+  // The list may grow: a service this SDK does not know is still a valid event.
+  for (const service of ["nfse", "nfe", "outro"])
+    expect(await verify(service)).toMatchObject({ ok: true, event: { resource: { service } } });
+  expect(await verify()).toMatchObject({ ok: true });
+  for (const service of ["", null, 73])
+    expect(await verify(service)).toEqual({ ok: false, code: "BODY_INVALID" });
+});
 it("rejects byte changes, header changes, wrong secrets and timestamps on either side of tolerance", async () => {
   const signed = await signWebhook(body, headers, secrets, timestamp);
   const verify = (overrides: Partial<Parameters<typeof verifyWebhook>[0]>) =>

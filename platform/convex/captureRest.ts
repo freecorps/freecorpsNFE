@@ -16,7 +16,7 @@ export const dispatch = internalMutation({
       v.union(v.literal("activate"), v.literal("sync"), v.literal("pause"), v.literal("resume")),
     ),
     expectedVersion: v.optional(v.number()),
-    /** The CT-e (#542) or the NFS-e (ADR 0018, whose route is #982); absent, the NF-e. */
+    /** The CT-e (#542) or the NFS-e (ADR 0018); absent, the NF-e. */
     service: v.optional(captureService),
   },
   returns: v.string(),
@@ -66,12 +66,13 @@ const connectionRoute = (service: CaptureService) =>
       environment: input.environment,
       companyId: post ? body.companyId : (input.url.searchParams.get("companyId") ?? ""),
       ...(post ? { action: body.action, expectedVersion: body.expectedVersion } : {}),
-      ...(service === "cte-distribution" ? { service } : {}),
+      ...(service === "nfe-distribution" ? {} : { service }),
     });
     return { data: JSON.parse(data) as unknown };
   });
 export const route = connectionRoute("nfe-distribution");
 export const cteRoute = connectionRoute("cte-distribution");
+export const nfseRoute = connectionRoute("nfse-distribution");
 /** `POST /v1/connections/nfe/recover` (#548): a key recovery of the key's project's stream. */
 export const recover = internalMutation({
   args: {

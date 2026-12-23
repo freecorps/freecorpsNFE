@@ -543,12 +543,14 @@ devolve o ambiente da chave. `limits` vem sempre; `importFiles` e
 `importBytes` valem só onde há `documents.import`.
 
 No site, uma chave de produção só responde enquanto alguma das suas empresas
-tem a captura fiscal liberada ([CAPTURE.md](../plataforma/CAPTURE.md)).
-`models` traz só `55`, a NF-e capturada, e
+tem a captura de NF-e ou a de NFS-e liberada ([CAPTURE.md](../plataforma/CAPTURE.md)).
+`models` traz `55`, a NF-e capturada, e `nfse` com a captura de NFS-e ativada
+(ADR 0018), e
 `capabilities` traz só o que a Produção atende: `companies.read`,
 `documents.read`, `webhooks`, `connections.read` e `connections.write`.
 Importação, emissão, cancelamento, referências e consulta de CNPJ ficam no
-sandbox. Retirada a liberação, ou cortada a captura no deployment, restam
+sandbox. `connections.*` não diz qual das duas capturas a abriu; a rota da outra
+responde `ENVIRONMENT_DENIED`. Retirada a liberação, ou cortada a captura no deployment, restam
 `companies.read`, `documents.read` e `connections.read`, para ler e exportar o
 que já foi capturado. Com várias empresas na chave, uma capacidade aparece
 quando a Produção a atende para ao menos uma delas, a mesma regra da entrada

@@ -17,6 +17,7 @@ import {
   captureSummary,
   captureControl,
   captureService,
+  connectionName,
   ANSWERED_STATUSES,
   cteCompanySupported,
   isCaptureProcessing,
@@ -504,6 +505,7 @@ export const get = query({
   returns: v.union(
     v.object({
       ...captureSummary.fields,
+      service: captureService,
       origin: recordOrigin,
       gap: gapSummary,
       freecorpsCut: v.boolean(),
@@ -532,6 +534,7 @@ export const get = query({
     const view = await captureView(ctx, stream, situation);
     return {
       ...view,
+      service: stream.service,
       termsDeadline: situation.termsDeadline,
       origin: await originOf(ctx, stream),
       gap: await gapView(ctx, stream),
@@ -840,6 +843,7 @@ export const acceptGap = mutation({
         type: HISTORY_LIMITED_EVENT,
         resourceType: "connection",
         resourceId: accepted._id,
+        service: connectionName(accepted.service),
         resourceVersion: accepted.version,
         logicalKey: `connection:${accepted._id}:history_limited:${accepted.version}`,
         operationIds: [operationId],

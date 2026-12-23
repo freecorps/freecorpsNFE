@@ -72,6 +72,7 @@ const tabCode = {
 const NfseProfile = pageSection(tabCode.fiscal, "NfseProfile");
 const Certificates = pageSection(tabCode.certificado, "Certificates");
 const Captures = pageSection(tabCode.captura, "Captures");
+const NfseCaptures = pageSection(tabCode.captura, "NfseCaptures");
 const CteCaptures = pageSection(tabCode.captura, "CteCaptures");
 const codeOf = (tab: string) => Object.entries(tabCode).find(([id]) => id === tab)?.[1];
 
@@ -848,6 +849,12 @@ function CompanyDetail({ org, company, contextKey }: ScopeProps & { company: Com
                   replace: true,
                 })
               }
+            />
+            <NfseCaptures
+              key={`capture-nfse:${company.id}:${contextKey}`}
+              org={org}
+              companyId={company.id}
+              archived={company.archived}
             />
             <CteCaptures
               key={`capture-cte:${company.id}:${contextKey}`}

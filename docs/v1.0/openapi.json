@@ -46,7 +46,7 @@
     },
     {
       "name": "Captura",
-      "description": "Captura da distribuição DF-e, por empresa: NF-e com controle, estado e recuperação pela chave; CT-e com controle e estado, só no sandbox."
+      "description": "Captura da distribuição de documentos, por empresa: NF-e com controle, estado e recuperação pela chave; NFS-e do Ambiente Nacional com controle e estado; CT-e com controle e estado, só no sandbox."
     },
     {
       "name": "Empresas",
@@ -4136,6 +4136,593 @@
                     "checkpoint": "000000000012345",
                     "sourceCursor": "000000000012345",
                     "sourceMaxNsu": "000000000012345",
+                    "nextAllowedAt": 1796907600000,
+                    "lastAttemptAt": 1796904000000,
+                    "lastSuccessAt": 1796904000000,
+                    "code": null,
+                    "received": 12,
+                    "operationId": null,
+                    "operationState": null,
+                    "certificateState": "valid",
+                    "certificateExpiresAt": 1814184000000
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Pedido inválido; `error.reason` e `error.field` dizem a causa e o campo. Códigos: `INVALID_REQUEST`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chave ausente, inválida, revogada ou expirada. Códigos: `INVALID_API_KEY`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A chave, o plano ou o ambiente não permitem a operação. Códigos: `SCOPE_DENIED`, `ENVIRONMENT_DENIED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `ORGANIZATION_ARCHIVED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições ou cota do plano atingidos; `error.retryable` diz se vale repetir. Códigos: `RATE_LIMITED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Segundos até a próxima tentativa, nos limites de requisições por chave, por organização e de tickets. A cota do plano e os limites de uma ação não o enviam."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Indisponibilidade temporária; repita com espera crescente. Códigos: `UNAVAILABLE`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Outro status de erro, como 405 `METHOD_NOT_ALLOWED` de um método que a API não encaminha; o corpo segue o mesmo schema `Error`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/connections/nfse": {
+      "post": {
+        "operationId": "controlNfseCapture",
+        "summary": "Controlar captura de NFS-e",
+        "description": "Comanda a captura das NFS-e do Ambiente de Dados Nacional (ADN) em que a empresa é prestadora, tomadora ou intermediária, num stream próprio. As ações e a conexão são as de `controlCapture`. Em produção, só com a captura de NFS-e ativada para a empresa no painel: a ativação da captura de NF-e e a da emissão não valem para ela. Não há recuperação pela chave.",
+        "tags": ["Captura"],
+        "parameters": [
+          {
+            "name": "X-Environment",
+            "in": "header",
+            "description": "Ambiente da chave: `sandbox` ou `production`. Ausente, desconhecido ou diferente do ambiente da chave, responde `ENVIRONMENT_DENIED`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["sandbox", "production"]
+            },
+            "example": "production"
+          }
+        ],
+        "x-scope": "connections:write",
+        "x-retry-policy": "never",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "companyId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "description": "ID da empresa. Precisa estar entre as empresas concedidas à chave; fora delas, a resposta é `NOT_FOUND`."
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": ["activate", "sync", "pause", "resume"],
+                    "description": "`activate` liga a captura de NFS-e da empresa, `sync` pede uma consulta agora, `pause` pausa e `resume` retoma."
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "Versão da conexão que o seu sistema leu; obrigatória em `sync`, `pause` e `resume`. Se ela mudou, a ação é recusada com `OPERATION_CONFLICT`."
+                  }
+                },
+                "required": ["companyId", "action"],
+                "additionalProperties": false
+              },
+              "example": {
+                "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                "action": "activate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/controlNfseCaptureResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "jk83n4m8q1w5e9r2t6y0u3i7o1p4a8s2",
+                    "organizationId": "jx71m4q2v8c5n3b6z9k0w1e7r4t2y5u8",
+                    "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                    "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1",
+                    "environment": "production",
+                    "state": "active",
+                    "version": 3,
+                    "checkpoint": "000000000012345",
+                    "sourceCursor": "000000000012345",
+                    "sourceMaxNsu": null,
+                    "nextAllowedAt": 1796907600000,
+                    "lastAttemptAt": 1796904000000,
+                    "lastSuccessAt": 1796904000000,
+                    "code": null,
+                    "received": 12,
+                    "operationId": null,
+                    "operationState": null,
+                    "certificateState": "valid",
+                    "certificateExpiresAt": 1814184000000
+                  },
+                  "requestId": "req_7f3a9c2e1b5d4068"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Pedido inválido; `error.reason` e `error.field` dizem a causa e o campo. Códigos: `CAPTURE_DEMONSTRATION_DENIED`, `CAPTURE_COMPANY_UNSUPPORTED`, `INVALID_REQUEST`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Chave ausente, inválida, revogada ou expirada. Códigos: `INVALID_API_KEY`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A chave, o plano ou o ambiente não permitem a operação. Códigos: `SCOPE_DENIED`, `ENVIRONMENT_DENIED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente ou fora do alcance da chave; as duas situações respondem igual. Códigos: `NOT_FOUND`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflito com o estado do recurso, da empresa ou da organização. Códigos: `STREAM_CONFLICT`, `CAPTURE_PAUSED`, `CERTIFICATE_UNAVAILABLE`, `OPERATION_CONFLICT`, `ORGANIZATION_ARCHIVED`, `COMPANY_ARCHIVED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Limite de requisições ou cota do plano atingidos; `error.retryable` diz se vale repetir. Códigos: `RATE_LIMITED`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Segundos até a próxima tentativa, nos limites de requisições por chave, por organização e de tickets. A cota do plano e os limites de uma ação não o enviam."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Indisponibilidade temporária; repita com espera crescente. Códigos: `UNAVAILABLE`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Outro status de erro, como 405 `METHOD_NOT_ALLOWED` de um método que a API não encaminha; o corpo segue o mesmo schema `Error`.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "getNfseCapture",
+        "summary": "Consultar captura de NFS-e",
+        "description": "Devolve a conexão da captura de NFS-e do projeto da chave, no mesmo formato de `getCapture`. O ADN não informa o último NSU da fila: `sourceMaxNsu` é `null`, e `code` igual a `NO_DOCUMENTS` diz que a última consulta chegou ao fim. `data` é `null` quando o projeto não tem captura de NFS-e para a empresa.",
+        "tags": ["Captura"],
+        "parameters": [
+          {
+            "name": "X-Environment",
+            "in": "header",
+            "description": "Ambiente da chave: `sandbox` ou `production`. Ausente, desconhecido ou diferente do ambiente da chave, responde `ENVIRONMENT_DENIED`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": ["sandbox", "production"]
+            },
+            "example": "production"
+          },
+          {
+            "name": "companyId",
+            "in": "query",
+            "description": "ID da empresa. Precisa estar entre as empresas concedidas à chave; fora delas, a resposta é `NOT_FOUND`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "example": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1"
+          }
+        ],
+        "x-scope": "connections:read",
+        "x-retry-policy": "read",
+        "responses": {
+          "200": {
+            "description": "Sucesso",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Referência de suporte, igual ao requestId do corpo."
+              },
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getNfseCaptureResponse"
+                },
+                "example": {
+                  "data": {
+                    "id": "jk83n4m8q1w5e9r2t6y0u3i7o1p4a8s2",
+                    "organizationId": "jx71m4q2v8c5n3b6z9k0w1e7r4t2y5u8",
+                    "companyId": "jc73a8s2d5f9g1h4j7k0l3z6x2c5v8b1",
+                    "projectId": "jp72h6d3s9f1g4k8l2z5x7c0v3b6n9m1",
+                    "environment": "production",
+                    "state": "active",
+                    "version": 3,
+                    "checkpoint": "000000000012345",
+                    "sourceCursor": "000000000012345",
+                    "sourceMaxNsu": null,
                     "nextAllowedAt": 1796907600000,
                     "lastAttemptAt": 1796904000000,
                     "lastSuccessAt": 1796904000000,
@@ -23921,7 +24508,7 @@
                 "type": ["string", "null"]
               },
               "sourceMaxNsu": {
-                "description": "Último NSU informado pela Receita (maxNSU); null até a primeira consulta respondida.",
+                "description": "Último NSU informado pela Receita (maxNSU); null até a primeira consulta respondida. Sempre null na captura de NFS-e: o Ambiente Nacional não o informa.",
                 "type": ["string", "null"]
               },
               "nextAllowedAt": {
@@ -24163,7 +24750,7 @@
                     "type": ["string", "null"]
                   },
                   "sourceMaxNsu": {
-                    "description": "Último NSU informado pela Receita (maxNSU); null até a primeira consulta respondida.",
+                    "description": "Último NSU informado pela Receita (maxNSU); null até a primeira consulta respondida. Sempre null na captura de NFS-e: o Ambiente Nacional não o informa.",
                     "type": ["string", "null"]
                   },
                   "nextAllowedAt": {
@@ -24358,7 +24945,7 @@
                 "type": ["string", "null"]
               },
               "sourceMaxNsu": {
-                "description": "Último NSU informado pela Receita (maxNSU); null até a primeira consulta respondida.",
+                "description": "Último NSU informado pela Receita (maxNSU); null até a primeira consulta respondida. Sempre null na captura de NFS-e: o Ambiente Nacional não o informa.",
                 "type": ["string", "null"]
               },
               "nextAllowedAt": {
@@ -24538,7 +25125,382 @@
                     "type": ["string", "null"]
                   },
                   "sourceMaxNsu": {
-                    "description": "Último NSU informado pela Receita (maxNSU); null até a primeira consulta respondida.",
+                    "description": "Último NSU informado pela Receita (maxNSU); null até a primeira consulta respondida. Sempre null na captura de NFS-e: o Ambiente Nacional não o informa.",
+                    "type": ["string", "null"]
+                  },
+                  "nextAllowedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "lastAttemptAt": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "lastSuccessAt": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "code": {
+                    "type": ["string", "null"]
+                  },
+                  "received": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "operationId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "operationState": {
+                    "type": ["string", "null"]
+                  },
+                  "certificateState": {
+                    "type": "string"
+                  },
+                  "certificateExpiresAt": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "organizationId",
+                  "companyId",
+                  "projectId",
+                  "environment",
+                  "state",
+                  "version",
+                  "checkpoint",
+                  "sourceCursor",
+                  "sourceMaxNsu",
+                  "nextAllowedAt",
+                  "lastAttemptAt",
+                  "lastSuccessAt",
+                  "code",
+                  "received",
+                  "operationId",
+                  "operationState",
+                  "certificateState",
+                  "certificateExpiresAt"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["data", "requestId"],
+        "additionalProperties": false
+      },
+      "controlNfseCaptureRequest": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "query": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "body": {
+            "type": "object",
+            "properties": {
+              "companyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "ID da empresa. Precisa estar entre as empresas concedidas à chave; fora delas, a resposta é `NOT_FOUND`."
+              },
+              "action": {
+                "type": "string",
+                "enum": ["activate", "sync", "pause", "resume"],
+                "description": "`activate` liga a captura de NFS-e da empresa, `sync` pede uma consulta agora, `pause` pausa e `resume` retoma."
+              },
+              "expectedVersion": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991,
+                "description": "Versão da conexão que o seu sistema leu; obrigatória em `sync`, `pause` e `resume`. Se ela mudou, a ação é recusada com `OPERATION_CONFLICT`."
+              }
+            },
+            "required": ["companyId", "action"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["path", "query", "body"],
+        "additionalProperties": false
+      },
+      "controlNfseCaptureResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "organizationId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "companyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "projectId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "environment": {
+                "type": "string",
+                "enum": ["sandbox", "production"]
+              },
+              "state": {
+                "type": "string",
+                "enum": ["active", "paused", "attention"]
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "checkpoint": {
+                "type": "string"
+              },
+              "sourceCursor": {
+                "type": ["string", "null"]
+              },
+              "sourceMaxNsu": {
+                "description": "Último NSU informado pela Receita (maxNSU); null até a primeira consulta respondida. Sempre null na captura de NFS-e: o Ambiente Nacional não o informa.",
+                "type": ["string", "null"]
+              },
+              "nextAllowedAt": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "lastAttemptAt": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lastSuccessAt": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "code": {
+                "type": ["string", "null"]
+              },
+              "received": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "operationId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "operationState": {
+                "type": ["string", "null"]
+              },
+              "certificateState": {
+                "type": "string"
+              },
+              "certificateExpiresAt": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "organizationId",
+              "companyId",
+              "projectId",
+              "environment",
+              "state",
+              "version",
+              "checkpoint",
+              "sourceCursor",
+              "sourceMaxNsu",
+              "nextAllowedAt",
+              "lastAttemptAt",
+              "lastSuccessAt",
+              "code",
+              "received",
+              "operationId",
+              "operationState",
+              "certificateState",
+              "certificateExpiresAt"
+            ],
+            "additionalProperties": false
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": ["data", "requestId"],
+        "additionalProperties": false
+      },
+      "getNfseCaptureRequest": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          "query": {
+            "type": "object",
+            "properties": {
+              "companyId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": ["companyId"],
+            "additionalProperties": false
+          },
+          "body": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          }
+        },
+        "required": ["path", "query", "body"],
+        "additionalProperties": false
+      },
+      "getNfseCaptureResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "organizationId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "companyId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "environment": {
+                    "type": "string",
+                    "enum": ["sandbox", "production"]
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": ["active", "paused", "attention"]
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "checkpoint": {
+                    "type": "string"
+                  },
+                  "sourceCursor": {
+                    "type": ["string", "null"]
+                  },
+                  "sourceMaxNsu": {
+                    "description": "Último NSU informado pela Receita (maxNSU); null até a primeira consulta respondida. Sempre null na captura de NFS-e: o Ambiente Nacional não o informa.",
                     "type": ["string", "null"]
                   },
                   "nextAllowedAt": {

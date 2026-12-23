@@ -91,6 +91,20 @@ export const operationErrors: Record<OperationId, ErrorSpec> = {
     ],
   },
   getCteCapture: {},
+  // No `STREAM_CONFLICT` between organizations: reading does not consume the ADN's queue. Another
+  // project of the same organization still owns the company's only stream.
+  controlNfseCapture: {
+    add: [
+      "CAPTURE_DEMONSTRATION_DENIED",
+      "CAPTURE_COMPANY_UNSUPPORTED",
+      "CERTIFICATE_UNAVAILABLE",
+      "STREAM_CONFLICT",
+      "OPERATION_CONFLICT",
+      "CAPTURE_PAUSED",
+      "COMPANY_ARCHIVED",
+    ],
+  },
+  getNfseCapture: {},
   getRegistry: {},
   // A restricted CNPJ uses the same NOT_FOUND already declared by the path selector.
   refreshRegistry: work("IDEMPOTENCY_CONFLICT"),

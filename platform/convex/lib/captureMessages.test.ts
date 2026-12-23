@@ -10,6 +10,39 @@ import {
   stopMessage,
 } from "./captureMessages";
 
+describe("textos da captura de NFS-e (ADR 0018)", () => {
+  const service = "nfse-distribution";
+  it("em Produção, nenhum texto cita a Receita nem a captura fiscal de NF-e", () => {
+    for (const code of [
+      ...streamCodes.filter(
+        // The 656 and the gap of 90 days are the Receita's alone.
+        (code) => !["SOURCE_CONSUMPTION_BLOCKED", "RECONCILIATION_UNAVAILABLE"].includes(code),
+      ),
+      "CAPTURE_FISCAL_HALTED",
+      "CAPTURE_RELEASE_WITHDRAWN",
+      "CAPTURE_COMPANY_UNSUPPORTED",
+      "ADN_RATE_LIMITED",
+      "ADN_UNAVAILABLE",
+      "ADN_ACCESS_DENIED",
+      "ADN_XML_UNREADABLE",
+    ]) {
+      const said = JSON.stringify(stopMessage({ code, service }, true));
+      if (code !== "CAPTURE_TERMS_PENDING")
+        expect(said, code).not.toMatch(/Receita|captura fiscal/);
+      expect(knownCaptureCode(code, true, service), code).toBe(true);
+    }
+    expect(
+      stopMessage({ code: "ACCESS_REVOKED", freecorpsCut: true, service }, true)?.reason,
+    ).toMatch(/captura de NFS-e de todas as empresas/);
+  });
+  it("a retomada de uma captura de integração cita a rota do serviço dela", () => {
+    const origin = { kind: "integration", integration: "ERP" } as const;
+    const message = captureMessage("PAUSED_BY_USER", true)!;
+    expect(forOrigin(message, origin, service).todo).toContain("POST /v1/connections/nfse.");
+    expect(forOrigin(message, origin).todo).toContain("POST /v1/connections/nfe.");
+  });
+});
+
 /**
  * Codes the server can leave on a capture (`captures.get` shows the stream's code or, without
  * one, its operation's), by where they come from in `platform/convex`: `captureAttention` and the

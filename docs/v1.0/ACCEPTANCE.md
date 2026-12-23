@@ -33,9 +33,9 @@ transporte simulados. Dois destinos podem ocupar as quatro vagas, mesmo
 quando pertencem à mesma organização.
 
 A [liberação da captura NFS-e](../plataforma/CAPTURE.md#liberação-da-captura-nfs-e-adr-0018)
-e a leitura da fila do ADN existem só no backend, provadas com transporte
-simulado (`capturesNfse.test.ts`). Nenhuma empresa liga enquanto não houver
-versão dos termos (#982), e nenhuma consulta real saiu (#983).
+e a leitura da fila do ADN existem no painel, na REST e no SDK, provadas com
+transporte simulado (`capturesNfse.test.ts`, `captures-nfse.test.tsx`). O site não tem
+as variáveis que a abrem: nenhuma empresa ativa, e nenhuma consulta real saiu (#983).
 `nfseCaptureRelease.test.ts` prova papéis, isolamento, corte, emergência,
 parada e que as três liberações fiscais não ligam nem retiram umas às outras.
 

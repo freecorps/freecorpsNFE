@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
@@ -175,6 +175,39 @@ describe("fila no sandbox", () => {
     expect((await f.command()).checkpoint).toBe(nsu(0));
   });
 
+  it("a rota /v1/connections/nfse ativa e lê só o stream de NFS-e, com escopo e ambiente", async () => {
+    const f = await fixture();
+    await f.t.run((ctx) => ctx.db.patch("companies", f.scope.companyId, { cnpj: PRESTADOR_CNPJ }));
+    const call = async (path: string, body?: unknown, environment = "sandbox") => {
+      const response = await f.t.fetch(
+        `/v1/connections/${path}${body ? "" : `?companyId=${f.scope.companyId}`}`,
+        {
+          method: body ? "POST" : "GET",
+          headers: { Authorization: `Bearer ${f.secret}`, "X-Environment": environment },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        },
+      );
+      return { status: response.status, json: (await response.json()) as { data?: View | null } };
+    };
+    const activate = { companyId: f.scope.companyId, action: "activate" };
+    expect(await call("nfse")).toMatchObject({ status: 200, json: { data: null } });
+    expect((await call("nfse", activate, "production")).status).toBe(403);
+    const activated = await call("nfse", activate);
+    expect(activated).toMatchObject({ status: 200, json: { data: { state: "active" } } });
+    expect((await call("nfse")).json.data?.id).toBe(activated.json.data?.id);
+    expect((await call("nfe")).json.data).toBeNull();
+    // The key needs `connections:write` to command and keeps reading without it.
+    await f.t.run(async (ctx) => {
+      const key = (await ctx.db.get("apiKeys", f.scope.keyId))!;
+      await ctx.db.patch("apiKeys", key._id, {
+        scopes: key.scopes.filter((scope) => scope !== "connections:write"),
+      });
+    });
+    const pause = { companyId: f.scope.companyId, action: "pause", expectedVersion: 1 };
+    expect((await call("nfse", pause)).status).toBe(403);
+    expect((await call("nfse")).status).toBe(200);
+  });
+
   it("publica nota e evento da fila, e a mesma nota noutro NSU converge", async () => {
     const f = await sandbox();
     await f.answer(
@@ -313,6 +346,11 @@ describe("fila no sandbox", () => {
     await f.step();
     const stopped = await f.nfse();
     expect(stopped).toMatchObject({ state: "attention", code: "ADN_ACCESS_DENIED" });
+    // The event says which connection stopped, by the name of its route.
+    const events = await f.t.run((ctx) => ctx.db.query("outboxEvents").take(5));
+    expect(events.map((row) => JSON.parse(row.body).resource)).toEqual([
+      { type: "connection", id: stopped.id, version: stopped.version, service: "nfse" },
+    ]);
     expect(await usageOf(f.t, "bytes")).toEqual([]);
     await f.answer(pages(1, 1));
     await f.resume();
@@ -518,6 +556,29 @@ describe("produção no site", () => {
       limit: 10,
     });
     expect(listed.page).toHaveLength(2);
+    // And is still exported, with the XML the ADN delivered.
+    const job = await f.owner.client.mutation(api.exports.create, {
+      organizationId,
+      environment,
+      selection: {
+        kind: "document",
+        companyId,
+        documentId: listed.page[0]!.id as Id<"fiscalDocuments">,
+      },
+      key: "exporta-capturada",
+    });
+    await f.t.action(internal.exportWorker.run, { exportId: job.id, sequence: 0 });
+    const exported = await f.t.run(async (ctx) => {
+      const [part] = await ctx.db.query("exportParts").take(1);
+      return (await ctx.storage.get(part!.storageId))!.arrayBuffer();
+    });
+    const original = gunzipSync(Buffer.from(exported))
+      .toString()
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { type: string; content?: string })
+      .find((row) => row.type === "original");
+    expect(Buffer.from(original!.content!, "base64").toString()).toContain("<NFSe");
     expect((await f.get()).checkpoint).toBe(nsu(2));
     await expect(f.control("resume")).rejects.toThrow();
     expect(f.transport).toHaveBeenCalledTimes(1);
@@ -635,6 +696,21 @@ describe("produção no site", () => {
       });
     await expect(call("activate")).rejects.toThrow();
     await f.enable();
+    // `GET /v1/capabilities` tells the key what this release alone opened.
+    const capabilities = () =>
+      f.t.query(internal.capabilityRest.authorize, {
+        keyHash: f.keyHash,
+        environment: "production",
+      });
+    const opened = await capabilities();
+    expect(opened.models).toContain("nfse");
+    expect(opened.capabilities).toEqual([
+      "companies.read",
+      "documents.read",
+      "webhooks",
+      "connections.read",
+      "connections.write",
+    ]);
     const view = JSON.parse(await call("activate")) as View;
     expect(view.state).toBe("active");
     for (const owner of ["project", "organization"] as const) {
@@ -648,6 +724,11 @@ describe("produção no site", () => {
     await f.disable();
     await expect(call("sync")).rejects.toThrow();
     // The withdrawal keeps the integration's reading of the connection.
+    expect((await capabilities()).capabilities).toEqual([
+      "companies.read",
+      "documents.read",
+      "connections.read",
+    ]);
     expect(JSON.parse(await call())).toMatchObject({ id: view.id, state: "paused" });
   });
 

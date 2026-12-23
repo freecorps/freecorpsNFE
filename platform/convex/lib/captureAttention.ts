@@ -10,7 +10,7 @@ import {
   supervisedStream,
 } from "./captureSupervision";
 import { siteProfileOf } from "./siteCapture";
-import type { CaptureService } from "./captureValues";
+import { connectionName, type CaptureService } from "./captureValues";
 import { requirePlatformEnvironment } from "../environment";
 
 /**
@@ -147,6 +147,7 @@ export async function captureAttention(
     type: "connection.attention_required",
     resourceType: "connection",
     resourceId: stream._id,
+    service: connectionName(stream.service),
     resourceVersion: version,
     logicalKey: `connection:${stream._id}:${version}`,
     operationIds: stream.operationId ? [stream.operationId] : [],

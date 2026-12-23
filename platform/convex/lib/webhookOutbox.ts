@@ -23,6 +23,8 @@ export async function emitEvent(
     originalId?: string;
     /** Only `issuance.*`: the issued document, when it was already published as the event is created. */
     documentId?: string;
+    /** Only `connection.*`: the connection's route segment (`connectionName`). */
+    service?: string;
     resourceVersion: number;
     endpointId?: Id<"webhookEndpoints">;
     operationIds?: Id<"operations">[];
@@ -35,7 +37,15 @@ export async function emitEvent(
     .withIndex("by_logicalKey", (q) => q.eq("logicalKey", input.logicalKey))
     .unique();
   if (existing) return existing._id;
-  const { endpointId, operationIds = [], data, originalId: first, documentId, ...fields } = input;
+  const {
+    endpointId,
+    operationIds = [],
+    data,
+    originalId: first,
+    documentId,
+    service,
+    ...fields
+  } = input;
   const eventId = crypto.randomUUID(),
     createdAt = Date.now();
   const body: WebhookEnvelope = {
@@ -50,6 +60,7 @@ export async function emitEvent(
       id: input.resourceId,
       ...(first !== undefined && first !== input.resourceId ? { originalId: first } : {}),
       ...(documentId !== undefined ? { documentId } : {}),
+      ...(service !== undefined ? { service } : {}),
       version: input.resourceVersion,
     },
     synthetic: input.type === "webhook.test",

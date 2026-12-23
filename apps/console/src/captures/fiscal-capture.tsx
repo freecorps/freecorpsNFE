@@ -25,7 +25,7 @@ import { useRecentLogin } from "../session/recent-login";
 
 export type ReleaseStatus = FunctionReturnType<typeof api.captureRelease.status>;
 /** Sem texto da captura para o código, sessão e plano vêm da tabela comum. */
-const errorMessage = (e: unknown) => {
+export const releaseError = (e: unknown) => {
   const text = releaseFailureText(errorCode(e));
   return text !== releaseFailureText("")
     ? text
@@ -36,8 +36,8 @@ const errorMessage = (e: unknown) => {
         text,
       );
 };
-const intervals = [1, 2, 4, 6, 12, 24];
-const hoursLabel = (hours: number) => (hours === 1 ? "1 hora" : `${hours} horas`);
+export const intervals = [1, 2, 4, 6, 12, 24];
+export const hoursLabel = (hours: number) => (hours === 1 ? "1 hora" : `${hours} horas`);
 /** What the minimum interval means, in the words of the issue (#432). */
 export const intervalMeaning = (hours: number) =>
   `Consulta automática no máximo a cada ${hours} h quando não há documentos pendentes.`;
@@ -66,7 +66,7 @@ export function FiscalCaptureTerms({ version }: { version: string }) {
 }
 
 /** Why a button that needs the terms waits, when this page does not have their text. */
-const TermsMissing = ({ id }: { id: string }) => (
+export const TermsMissing = ({ id }: { id: string }) => (
   <DisabledReason id={id}>
     Recarregue a página para ler os termos: sem o texto, não dá para aceitar.
   </DisabledReason>
@@ -133,7 +133,7 @@ export function FiscalCapture({
     } catch (e) {
       const message = fields.place(
         errorCode(e) === "CAPTURE_RELEASE_TERMS_REQUIRED" ? "fiscal-capture-terms" : undefined,
-        errorMessage(e),
+        releaseError(e),
       );
       if (message) setFailure({ message });
     } finally {
@@ -146,7 +146,7 @@ export function FiscalCapture({
       await disable({ organizationId, companyId });
       return "";
     } catch (e) {
-      return errorMessage(e);
+      return releaseError(e);
     }
   }
   // One notice, in one tone: what happened, what stays and what to do (#424). The capture below
@@ -362,7 +362,7 @@ function TermsUpdate({
     } catch (e) {
       const message = fields.place(
         errorCode(e) === "CAPTURE_RELEASE_TERMS_REQUIRED" ? "fiscal-capture-new-terms" : undefined,
-        errorMessage(e),
+        releaseError(e),
       );
       if (message) setFailure({ message });
     } finally {
@@ -441,9 +441,9 @@ function TermsUpdate({
  * What stays once the fiscal capture is off, said only here: the capture below shows its badge
  * and data, without its own notice (#424). The screen's word is "recebidos".
  */
-const KEPT = "Os documentos já recebidos continuam em Documentos › Produção.";
+export const KEPT = "Os documentos já recebidos continuam em Documentos › Produção.";
 
-function ReleaseLine({ label, note }: { label: string; note?: string }) {
+export function ReleaseLine({ label, note }: { label: string; note?: string }) {
   return (
     <div className="capture-release">
       <p className="capture-release__line">
@@ -515,7 +515,7 @@ function ReleasedLine({
       await update({ organizationId, companyId, minIntervalHours: value });
       close("line");
     } catch (e) {
-      setFailure({ message: errorMessage(e) });
+      setFailure({ message: releaseError(e) });
     } finally {
       setBusy(false);
     }
