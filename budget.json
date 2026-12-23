@@ -68,6 +68,12 @@
       "bigNoteItemTransactions": 4,
       "bigNoteItemBytesRead": 640000
     },
+    "restReads": {
+      "rowsPerRead": 3,
+      "rowsPerReadWithPolicy": 7,
+      "rowsPerReceiptRead": 4,
+      "rowsPerReceiptReadWithPolicy": 8
+    },
     "captureEnvelopes": {
       "appTransactions": 6,
       "envelopeTransactions": 4,
