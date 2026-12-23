@@ -139,7 +139,8 @@ servidor usa em `releasedPurposes`.
 
 Retomar não duplica nem amplia em silêncio. O passo atual sai do servidor
 (`projects.get`, `projects.companies`, `projects.grantCandidates` e
-`keys.list`), e as regras ficam em funções puras de `connect-system.tsx`,
+`keys.usable`, só com as chaves em vigor; o histórico completo é de Chaves de
+API), e as regras ficam em funções puras de `connect-system.tsx`,
 cobertas por `apps/console/src/projects/connect-system.test.tsx`. Como
 `projects.grantCompany` substitui escopos e ambientes, mandar só o preset
 retiraria acesso de outras chaves: a proposta mantém tudo o que a concessão

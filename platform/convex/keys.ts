@@ -1,12 +1,18 @@
 import { paginationOptsValidator, paginationResultValidator } from "convex/server";
 import { v } from "convex/values";
 import { grantableScopes, maxKeyCompanies, maxRotationOverlapMs } from "@freecorps/contracts";
-import { action, internalMutation, mutation, query } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import { action, internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { generateApiKeySecret, hashApiKey } from "./lib/apiKeyCrypto";
 import { refuseArchived } from "./lib/companyArchive";
-import { keyInput, keySummary, secretOnce } from "./lib/projectValues";
+import {
+  environment,
+  integrationScope,
+  keyInput,
+  keySummary,
+  secretOnce,
+} from "./lib/projectValues";
 import {
   boundedPagination,
   deny,
@@ -37,43 +43,127 @@ export const list = query({
       .withIndex("by_projectId", (q) => q.eq("projectId", args.projectId))
       .order("desc")
       .paginate(boundedPagination(args.paginationOpts));
+    const summary = keySummaries(ctx, membership, project);
     const page = [];
     for (const key of result.page) {
-      const companies = await Promise.all(
-        key.companyIds.map((id) => findCompany(ctx, membership, id)),
-      );
-      if (!companies.every(Boolean)) continue;
-      const grants = await Promise.all(
-        key.companyIds.map((id) => projectGrant(ctx, project._id, id)),
-      );
-      const currentCompanyIds = key.companyIds.filter((_, index) => {
-        const grant = grants[index];
-        return (
-          grant?.active &&
-          grant.organizationId === args.organizationId &&
-          grant.accessEpoch === key.grantEpochs[index] &&
-          grant.environments.includes(key.environment)
-        );
-      });
-      page.push({
-        ...summarizeKey(key),
-        projectInvalidated: key.projectEpoch !== project.accessEpoch,
-        currentCompanyIds,
-        rotationAvailable: grants.some(
-          (grant, index) =>
-            currentCompanyIds.includes(key.companyIds[index]!) &&
-            key.scopes.some(
-              (s) => grant?.scopes.includes(s) && grantableScopes(membership.role).includes(s),
-            ),
-        ),
-        concessionsChanged:
-          currentCompanyIds.length !== key.companyIds.length ||
-          grants.some((grant) => key.scopes.some((s) => !grant?.scopes.includes(s))),
-      });
+      const row = await summary(key);
+      if (row) page.push(row);
     }
     return { ...result, page };
   },
 });
+/** Rows of `usable`, and the keys in force it reads to find them. */
+const MAX_USABLE = 20;
+const MAX_LIVE_KEYS = 500;
+/**
+ * The keys an integration can use now as created, newest first, for "Conectar meu sistema"
+ * (#1021): in force, not rotated, with every concession as when they were made. `choice` keeps the
+ * ones that reach all of it. They come from the index of the keys in force, so the revoked and
+ * expired ones, which are never deleted, cost nothing; the whole history is `list`'s. Past
+ * MAX_LIVE_KEYS in force, the ones that expire first are left out: at worst the person makes
+ * another key. `more`: a `choice` not among these rows may still be found by asking for it.
+ */
+export const usable = query({
+  args: {
+    ...scope,
+    contextKey: v.string(),
+    /** The caller's clock, since a query must not read it. */
+    asOf: v.number(),
+    choice: v.optional(
+      v.object({
+        environment,
+        scopes: v.array(integrationScope),
+        companyIds: v.array(v.id("companies")),
+      }),
+    ),
+  },
+  returns: v.object({ keys: v.array(keySummary), more: v.boolean() }),
+  handler: async (ctx, { choice, ...args }) => {
+    const { membership, project } = await requireProject(ctx, args.organizationId, args.projectId, {
+      archived: "allowed",
+    });
+    if (choice && choice.companyIds.length > maxKeyCompanies) deny("INVALID_KEY_COMPANIES");
+    const live = await ctx.db
+      .query("apiKeys")
+      .withIndex("by_projectId_and_projectEpoch_and_revokedAt_and_expiresAt", (q) =>
+        q
+          .eq("projectId", project._id)
+          .eq("projectEpoch", project.accessEpoch)
+          .eq("revokedAt", null)
+          .gt("expiresAt", args.asOf),
+      )
+      .order("desc")
+      .take(MAX_LIVE_KEYS);
+    const candidates = live
+      .filter(
+        (key) =>
+          key.rotatedAt === null &&
+          (!choice ||
+            (key.environment === choice.environment &&
+              choice.scopes.every((s) => key.scopes.includes(s)) &&
+              choice.companyIds.every((id) => key.companyIds.includes(id)))),
+      )
+      .sort((a, b) => b.createdAt - a.createdAt);
+    const summary = keySummaries(ctx, membership, project);
+    const keys = [];
+    for (const key of candidates) {
+      const row = await summary(key);
+      if (!row || row.concessionsChanged) continue;
+      if (keys.length === MAX_USABLE) return { keys, more: true };
+      keys.push(row);
+    }
+    return { keys, more: false };
+  },
+});
+/**
+ * Summarizes the project's keys for one member; `null` for a key of a company the member does not
+ * reach. Keys of a project share its companies, so each company and its concession are read once
+ * (#1021). What was read lives only in the closure of this call: never keep one across queries,
+ * members or projects.
+ */
+function keySummaries(ctx: QueryCtx, membership: Doc<"memberships">, project: Doc<"projects">) {
+  const read = new Map<Id<"companies">, Promise<Doc<"projectCompanies"> | null | undefined>>();
+  /** The concession of a company the member reaches (`null`: none); `undefined`: out of reach. */
+  const reachedGrant = (id: Id<"companies">) => {
+    let grant = read.get(id);
+    if (!grant) {
+      grant = findCompany(ctx, membership, id).then((company) =>
+        company ? projectGrant(ctx, project._id, id) : undefined,
+      );
+      read.set(id, grant);
+    }
+    return grant;
+  };
+  return async (key: Doc<"apiKeys">) => {
+    const reached = await Promise.all(key.companyIds.map(reachedGrant));
+    const grants = reached.filter((grant) => grant !== undefined);
+    if (grants.length !== reached.length) return null;
+    const currentCompanyIds = key.companyIds.filter((_, index) => {
+      const grant = grants[index];
+      return (
+        grant?.active &&
+        grant.organizationId === project.organizationId &&
+        grant.accessEpoch === key.grantEpochs[index] &&
+        grant.environments.includes(key.environment)
+      );
+    });
+    return {
+      ...summarizeKey(key),
+      projectInvalidated: key.projectEpoch !== project.accessEpoch,
+      currentCompanyIds,
+      rotationAvailable: grants.some(
+        (grant, index) =>
+          currentCompanyIds.includes(key.companyIds[index]!) &&
+          key.scopes.some(
+            (s) => grant?.scopes.includes(s) && grantableScopes(membership.role).includes(s),
+          ),
+      ),
+      concessionsChanged:
+        currentCompanyIds.length !== key.companyIds.length ||
+        grants.some((grant) => key.scopes.some((s) => !grant?.scopes.includes(s))),
+    };
+  };
+}
 export const create = action({
   args: keyInput,
   returns: secretOnce,

@@ -414,6 +414,75 @@ it("creates cryptographic secrets once and lists only safe metadata", async () =
   expect(JSON.stringify(list)).not.toContain(stored!.keyHash);
   expect(list.page[0]).not.toHaveProperty("_id");
 });
+it("chaves utilizáveis: só as em vigor que cobrem a escolha, atrás de um histórico longo (#1021)", async () => {
+  const { t, owner, scope, projectScope, key } = await projectFixture();
+  const now = Date.now();
+  const old = (await t.run((ctx) => ctx.db.get("apiKeys", key.keyId)))!;
+  const { _id, _creationTime, ...row } = old;
+  const ids = await t.run(async (ctx) => {
+    const add = (fields: Partial<typeof row>) =>
+      ctx.db.insert("apiKeys", { ...row, createdAt: now + 1, ...fields });
+    for (let i = 0; i < 60; i++) await add({ revokedAt: now });
+    await add({ expiresAt: now - 1 });
+    await add({ rotatedAt: now });
+    await add({ projectEpoch: row.projectEpoch + 1 });
+    await add({ grantEpochs: [row.grantEpochs[0]! + 1] });
+    const others = [];
+    for (let i = 0; i < 25; i++)
+      others.push(await add({ scopes: ["documents:read"], createdAt: now + 10 + i }));
+    return others;
+  });
+  const usable = (
+    choice?: { scopes: Array<"companies:read" | "documents:read">; production?: boolean },
+    client = owner.client,
+  ) =>
+    client.query(api.keys.usable, {
+      ...projectScope,
+      contextKey,
+      asOf: now,
+      ...(choice
+        ? {
+            choice: {
+              environment: choice.production ? ("production" as const) : ("sandbox" as const),
+              scopes: choice.scopes,
+              companyIds: [scope.companyId],
+            },
+          }
+        : {}),
+    });
+  const newest = await usable();
+  expect(newest.keys.map((k) => k.id)).toEqual(ids.slice(-20).reverse());
+  expect(newest.more).toBe(true);
+  // The only one that covers the choice is older than all of them.
+  const found = await usable({ scopes: ["companies:read"] });
+  expect(found).toMatchObject({ keys: [{ id: key.keyId }], more: false });
+  expect(JSON.stringify(found)).not.toContain(old.keyHash);
+  expect((await usable({ scopes: ["companies:read"], production: true })).keys).toEqual([]);
+  expect((await usable({ scopes: ["companies:read", "documents:read"] })).keys).toEqual([]);
+  // A developer who runs the project but lost the company sees none of its keys.
+  const developer = await member(t, scope.organizationId, "developer");
+  await t.run((ctx) =>
+    ctx.db.patch("projects", projectScope.projectId, {
+      creatorMembershipId: developer.membershipId,
+      creatorEpoch: 0,
+    }),
+  );
+  expect(await usable(undefined, developer.client)).toEqual({ keys: [], more: false });
+  await owner.client.mutation(api.companies.setGrant, {
+    ...scope,
+    membershipId: developer.membershipId,
+    allowed: true,
+    expectedMembershipVersion: 1,
+    expectedGrantVersion: 0,
+  });
+  expect((await usable(undefined, developer.client)).keys).toHaveLength(20);
+  await owner.client.mutation(api.projects.revokeCompany, {
+    ...projectScope,
+    companyId: scope.companyId,
+    expectedVersion: 1,
+  });
+  expect((await usable()).keys).toEqual([]);
+});
 it("authenticates real HTTP handlers, returns public DTOs and writes partitionable receipts", async () => {
   const { t, key, scope } = await projectFixture();
   const list = await rest(t, key.secretOnce);
@@ -512,6 +581,9 @@ it("isolates two organizations, projects and companies including forged IDs", as
     ).rejects.toThrow();
     await expect(
       client.query(api.keys.list, { ...f.projectScope, contextKey, paginationOpts }),
+    ).rejects.toThrow();
+    await expect(
+      client.query(api.keys.usable, { ...f.projectScope, contextKey, asOf: Date.now() }),
     ).rejects.toThrow();
     await expect(client.action(api.keys.create, f.keyArgs)).rejects.toThrow();
     await expect(
