@@ -1,7 +1,9 @@
+import { ConvexError } from "convex/values";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { api } from "../../../../platform/convex/_generated/api";
 import { FakeConvex, render } from "../../test/render";
 import type { Organization } from "../organizations/organizations";
+import { TICKET_PAUSE_MS } from "./download-parts";
 import { Exports } from "./exports";
 
 // O download do relatório de conferência, em trechos, no Chromium (#1024): SHA-256 e Blob de
@@ -110,5 +112,48 @@ describe("relatório de conferência em trechos (#1024)", () => {
     await download.click();
     await expect.poll(() => saved.length).toBe(1);
     expect(await saved[0]!.text()).toBe(text.join(""));
+  });
+
+  it("no limite de downloads por minuto, avisa, espera e termina sozinho (#1108)", async () => {
+    const served: number[] = [];
+    const { convex, saved } = await report((sequence) => {
+      served.push(sequence);
+      return new Response(text[sequence]);
+    });
+    const limited = new Set<unknown>(["t1", "t2"]);
+    let grantLate = () => {};
+    const late = new Promise<void>((resolve) => (grantLate = resolve));
+    convex.handle(api.exportDownloads.ticket, async ({ partId }) => {
+      if (limited.has(partId)) throw new ConvexError({ code: "RATE_LIMITED" });
+      if (partId === "t2") await late;
+      return { token: partId, expiresAt: 0 };
+    });
+    await using screen = await render(<Exports org={org} />, { convex });
+    await screen.getByRole("button", { name: /Ver arquivos/ }).click();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await screen.getByRole("button", { name: reportButton }).click();
+      const notice = screen.getByText(/O download continua sozinho em até um minuto/);
+      await expect.element(notice).toBeVisible();
+      await expect.element(screen.getByRole("button", { name: "Cancelar download" })).toBeVisible();
+      expect(saved).toEqual([]);
+      // One part gets its ticket after the other was refused again: the notice stays.
+      limited.delete("t2");
+      await vi.advanceTimersByTimeAsync(TICKET_PAUSE_MS);
+      grantLate();
+      await expect.poll(() => served).toEqual([0, 2]);
+      // The screen had the time to drop the notice, if it were going to.
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      // Looked at once: a retrying matcher advances the fake clock until the next refusal.
+      expect(notice.query()).not.toBeNull();
+      expect(saved).toEqual([]);
+      limited.delete("t1");
+      await vi.advanceTimersByTimeAsync(TICKET_PAUSE_MS);
+      await expect.poll(() => saved.length).toBe(1);
+      expect(await saved[0]!.text()).toBe(text.join(""));
+      await expect.element(notice).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
