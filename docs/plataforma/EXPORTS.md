@@ -191,10 +191,11 @@ sequência (`exportParts.format`):
   processamento e rejeitadas não têm XML no lote. Um lote grande sai em mais de
   um ZIP, cada um completo por si.
 - `csv`: um trecho do relatório de conferência, com decimal de vírgula, sem
-  passar por ponto flutuante. O console baixa os trechos em sequência, confere
-  cada SHA-256 e os junta num arquivo; cada trecho gasta um ticket de download,
-  então um lote com muitos trechos esbarra no limite de tickets e o console
-  pede nova tentativa depois de um minuto. O último trecho fecha com o resumo:
+  passar por ponto flutuante. O console baixa poucos trechos por vez, confere
+  cada SHA-256 e os junta na ordem ([Download no console](#download-no-console));
+  cada trecho gasta um ticket, e um relatório com mais trechos que o limite de
+  tickets por minuto não baixa inteiro: a nova tentativa recomeça do primeiro. O
+  último trecho fecha com o resumo:
   quantidades e somas exatas por situação e moeda e o veredito do lote.
 
 Um XML ausente, grande demais ou com tamanho ou hash divergente não falha o
@@ -205,6 +206,16 @@ ZIP; senão, o resumo e o console o dão como incompleto. A última publicação
 grava o resumo em `documentExports.conference`, que o console mostra na lista,
 sem baixar arquivo. Nenhum arquivo traz ID interno, storage, certificado ou
 chave.
+
+## Download no console
+
+Um arquivo só aparece para a pessoa depois de todas as partes conferidas; falha,
+cancelamento ou saída da tela não deixam arquivo parcial. Um arquivo grande, no
+navegador que tem `showSaveFilePicker` (Chromium), pede o destino antes e vai
+direto ao disco: o navegador escreve num temporário e só o troca pelo definitivo
+no fim. Firefox e Safari não têm o seletor e continuam juntando o arquivo na
+memória. O arquivo pequeno também fica na memória, para não abrir um diálogo à
+toa (`apps/console/src/exports/download-parts.ts`, #1024).
 
 ## Validação
 
