@@ -1,19 +1,24 @@
 import { verifyInstallationPolicy } from "./installation-headers.mjs";
 import { smokeFailure, smokeRequestId } from "./smoke-diagnostic.mjs";
 
+// How long the revision may take to show everywhere after the publication: four deploys failed on
+// 22 and 23/12/2026 because Cloudflare still answered the previous one after 15 seconds.
+export const REVISION_ATTEMPTS = 25;
+const REVISION_PAUSE_MS = 5_000;
+
 export async function smokePlatform(
   sha,
   target,
   query,
   {
     request = fetch,
-    attempts = 6,
+    attempts = REVISION_ATTEMPTS,
     pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   } = {},
 ) {
   if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error("Smoke requires a full revision");
-  if (!Number.isInteger(attempts) || attempts < 1 || attempts > 6)
-    throw new Error("Revision polling requires between one and six attempts");
+  if (!Number.isInteger(attempts) || attempts < 1 || attempts > REVISION_ATTEMPTS)
+    throw new Error(`Revision polling requires between 1 and ${REVISION_ATTEMPTS} attempts`);
   const fail = (context, code) => smokeFailure({ ...context, expectedSha: sha, code });
   const read = async (phase, service, url, kind) => {
     const context = { phase, service };
@@ -86,7 +91,7 @@ export async function smokePlatform(
       throw fail(frontend.context, "ENVIRONMENT_MISMATCH");
     if (!mismatch) break;
     if (attempt + 1 === attempts) throw mismatch;
-    await pause(3_000);
+    await pause(REVISION_PAUSE_MS);
   }
   for (const [phase, path] of [
     ["spa-root", ""],
