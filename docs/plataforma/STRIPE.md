@@ -72,6 +72,14 @@ Passos no console (Projeto → Stripe):
    horário do guia a cada minuto ou com falha mais recente, para que eventos
    simultâneos não disputem o mesmo documento (#396).
 
+   O segredo novo vale a partir do instante em que é salvo (#1046). O evento
+   conferido com o anterior e gravado depois disso fica no histórico sem emitir
+   nem cancelar: a cobrança para em `STRIPE_SECRET_CHANGED` até alguém usar
+   **Tentar novamente**, e o reembolso total no máximo sugere o cancelamento,
+   mesmo com a política automática. O que já estava gravado antes da troca
+   segue. Duas pessoas trocando ao mesmo tempo: a segunda recebe conflito e
+   cola o segredo de novo.
+
 Salvar a conexão grava as épocas do projeto e da concessão em vigor. Revogar a
 concessão ou desativar o projeto para a conexão; conceder de novo só a reativa
 quando um owner ou admin salvar de novo. Como o `active` gravado não muda, a

@@ -6,6 +6,8 @@ import { consoleProjectFor } from "../../tests/helpers/console";
 import { certificateUsable } from "./lib/certificateAccess";
 import { abandonBeforeEffect, executionAllowed } from "./lib/operationCore";
 import { validatePendingCertificate } from "./certificateWorker";
+import { REWRAPS_PER_MINUTE } from "./certificates";
+import { MAX_PASSWORD_BYTES, MAX_PFX_BYTES } from "./lib/certificateValues";
 import { loginAgain, platformTest, signedIn } from "../../tests/helpers/platform";
 const ring = {
   active: "v1",
@@ -264,6 +266,50 @@ it("rewrap preserves certificate identity and records the new master key version
     actor: f.owner.user._id,
   });
   expect(JSON.stringify(events)).not.toContain(f.material.password.toString());
+});
+it("envio vazio ou acima do teto é recusado sem versão, auditoria nem reserva (#1049)", async () => {
+  const f = await fixture();
+  const send = (pfx: ArrayBuffer, password: string) =>
+    f.owner.client.action(api.certificateWorker.upload, { ...f.scope, pfx, password });
+  const valid = Uint8Array.from(f.material.pfx).buffer;
+  // Six refusals, past the five reservations a minute: none of them spends one.
+  for (let i = 0; i < 2; i++) {
+    await expect(send(new ArrayBuffer(0), "x")).rejects.toThrow("CERTIFICATE_SIZE");
+    await expect(send(new ArrayBuffer(MAX_PFX_BYTES + 1), "x")).rejects.toThrow("CERTIFICATE_SIZE");
+    // The limit is in bytes: half as many accented letters already pass it.
+    await expect(send(valid, "é".repeat(MAX_PASSWORD_BYTES / 2 + 1))).rejects.toThrow(
+      "CERTIFICATE_SIZE",
+    );
+  }
+  expect(
+    await f.t.run(async (ctx) => [
+      ...(await ctx.db.query("certificates").collect()),
+      ...(await ctx.db.query("certificateHeads").collect()),
+      ...(await ctx.db.query("certificateAudit").collect()),
+    ]),
+  ).toEqual([]);
+  await f.upload();
+  expect((await f.list()).page[0]).toMatchObject({ state: "validating", version: 1 });
+});
+it("limita a recifragem por organização, sem regravar nem auditar a recusada (#1049)", async () => {
+  const f = await fixture(),
+    id = await f.upload();
+  // The start of a window, so the calls below share one.
+  vi.setSystemTime(Math.ceil(Date.now() / 60_000) * 60_000);
+  const rewrap = () => f.owner.client.action(api.certificateWorker.rewrap, { ...f.scope, id });
+  const state = () =>
+    f.t.run(async (ctx) => ({
+      revision: (await ctx.db.get("certificates", id))!.envelopeRevision,
+      audit: (await ctx.db.query("certificateAudit").collect()).length,
+    }));
+  for (let i = 0; i < REWRAPS_PER_MINUTE; i++) await rewrap();
+  const before = await state();
+  expect(before.revision).toBe(REWRAPS_PER_MINUTE);
+  await expect(rewrap()).rejects.toThrow("RATE_LIMITED");
+  expect(await state()).toEqual(before);
+  vi.setSystemTime(Date.now() + 61_000);
+  await rewrap();
+  expect((await state()).revision).toBe(REWRAPS_PER_MINUTE + 1);
 });
 it("rewrap recusa estranho, sessão ausente, operador sem gestão, certificado de outra empresa e revisão antiga sem regravar nem auditar (#134)", async () => {
   const f = await fixture(),

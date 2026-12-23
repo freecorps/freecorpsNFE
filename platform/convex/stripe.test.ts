@@ -654,12 +654,18 @@ async function connect(
     name: "Loja Exemplo",
     config: config(overrides),
   });
-  await f.owner.mutation(api.stripe.setSigningSecret, {
-    connectionId: connection.id,
-    secret: SECRET,
-  });
+  await setSecret(f, connection.id);
   return connection.id;
 }
+const revisionOf = async (f: Fixture, id: Id<"stripeConnections">) =>
+  (await f.t.run((ctx) => ctx.db.get("stripeConnections", id)))!.endpointRevision;
+/** Saves the secret over the one in force, as the form does. */
+const setSecret = async (f: Fixture, connectionId: Id<"stripeConnections">, secret = SECRET) =>
+  f.owner.mutation(api.stripe.setSigningSecret, {
+    connectionId,
+    expectedRevision: (await revisionOf(f, connectionId)) ?? null,
+    secret,
+  });
 async function deliver(
   f: Fixture,
   connectionId: Id<"stripeConnections">,
@@ -831,6 +837,7 @@ describe("conexão Stripe", () => {
       }),
       client.mutation(api.stripe.setSigningSecret, {
         connectionId: ids.connectionId,
+        expectedRevision: null,
         secret: SECRET,
       }),
       client.query(api.stripe.listEvents, {
@@ -962,7 +969,7 @@ describe("conexão Stripe", () => {
     expect((await listed()).lastEventAt).toBe(NOW + 1_000);
     const secret = `whsec_${"b2".repeat(16)}`;
     vi.setSystemTime(NOW + 10_000);
-    await f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret });
+    await setSecret(f, id, secret);
     const waiting = await listed();
     vi.setSystemTime(NOW + 20_000);
     const event = invoicePaid({ amount_paid: 0 }, eventId);
@@ -975,17 +982,22 @@ describe("conexão Stripe", () => {
   it("salvar o segredo pede login recente e, sem ele, o anterior continua valendo", async () => {
     const f = await fixture();
     const id = await connect(f);
+    const expectedRevision = (await revisionOf(f, id)) ?? null;
     const { user, client } = await signedIn(f.t);
     await membership(f.t, f.scope.organizationId, user, "owner");
     const secret = `whsec_${"c3".repeat(16)}`;
     vi.setSystemTime(NOW + 16 * 60_000);
     const before = await f.t.run((ctx) => ctx.db.get("stripeConnections", id));
     await expect(
-      client.mutation(api.stripe.setSigningSecret, { connectionId: id, secret }),
+      client.mutation(api.stripe.setSigningSecret, { connectionId: id, expectedRevision, secret }),
     ).rejects.toThrow("RECENT_LOGIN_REQUIRED");
     expect(await f.t.run((ctx) => ctx.db.get("stripeConnections", id))).toEqual(before);
     const again = await loginAgain(f.t, user._id);
-    await again.mutation(api.stripe.setSigningSecret, { connectionId: id, secret });
+    await again.mutation(api.stripe.setSigningSecret, {
+      connectionId: id,
+      expectedRevision,
+      secret,
+    });
     expect((await connections(f))[0]!.secretSetAt).toBeGreaterThan(before!.secretSetAt!);
   });
 
@@ -996,7 +1008,7 @@ describe("conexão Stripe", () => {
       async (ctx) => (await ctx.db.get("stripeConnections", id))!.endpointRevision,
     );
     expect(endpointRevision).toBeDefined();
-    await f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret: SECRET });
+    await setSecret(f, id);
     await f.t.mutation(internal.stripe.noteFailure, {
       connectionId: id,
       endpointRevision,
@@ -1013,6 +1025,79 @@ describe("conexão Stripe", () => {
     const [listed] = await connections(f);
     expect(listed).toMatchObject({ lastEventAt: null, lastFailureAt: null, lastFailureCode: null });
     expect(await events(f)).toHaveLength(1);
+  });
+
+  it("cobrança e estorno assinados com o segredo anterior não emitem nem cancelam depois da troca (#1046)", async () => {
+    const f = await fixture();
+    const id = await connect(f, { refundPolicy: "cancel" });
+    const previous = await revisionOf(f, id);
+    // Issued before the swap; its refund and a new charge were verified before it, recorded after.
+    await deliver(f, id, invoicePaid());
+    const [note] = await issuances(f);
+    await drive(f.t, note!.operationId);
+    expect((await issuances(f))[0]!.state).toBe("authorized");
+    const operations = async () =>
+      (await f.t.run((ctx) => ctx.db.query("operations").collect())).length;
+    const before = await operations();
+    await setSecret(f, id, `whsec_${"b2".repeat(16)}`);
+    const late = async (event: object) => {
+      const envelope = readEnvelope(JSON.stringify(event));
+      if (!envelope || envelope === "INVALID") throw new Error("envelope");
+      await f.t.mutation(internal.stripe.record, {
+        connectionId: id,
+        endpointRevision: previous,
+        stripeEventId: envelope.id,
+        type: envelope.type,
+        livemode: envelope.livemode,
+        reading: readCharge(envelope),
+      });
+    };
+    const row = async (eventId: string) =>
+      (await events(f)).find((e) => e.stripeEventId === eventId)!;
+    await late(refund());
+    await late(invoicePaid({ id: "in_2", payment_intent: "pi_2" }, "evt_late"));
+    await late(dispute(30000, "evt_unknown", { id: "dp_9", payment_intent: "pi_9" }));
+    vi.runOnlyPendingTimers();
+    await f.t.finishInProgressScheduledFunctions();
+    expect(await row("evt_refund_1")).toMatchObject({ state: "refund", code: "CANCEL_SUGGESTED" });
+    // Not `NO_ISSUANCE`, which a later link would settle under the connection's policy.
+    expect(await row("evt_unknown")).toMatchObject({
+      state: "refund",
+      code: "STRIPE_SECRET_CHANGED",
+    });
+    const held = await row("evt_late");
+    expect(held).toMatchObject({ state: "failed", code: "STRIPE_SECRET_CHANGED" });
+    expect((await issuances(f)).map((n) => n.state)).toEqual(["authorized"]);
+    expect(await operations()).toBe(before);
+    // A person who checked the payment releases it.
+    await f.owner.mutation(api.stripe.retryEvent, { eventId: held._id });
+    vi.runOnlyPendingTimers();
+    await f.t.finishInProgressScheduledFunctions();
+    expect((await row("evt_late")).state).toBe("issued");
+    expect(await issuances(f)).toHaveLength(2);
+  });
+
+  it("duas trocas a partir do mesmo segredo: a segunda é recusada e a primeira vale (#1046)", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    const [seen] = await connections(f);
+    const first = `whsec_${"b2".repeat(16)}`;
+    const save = (secret: string) =>
+      code(
+        f.owner.mutation(api.stripe.setSigningSecret, {
+          connectionId: id,
+          expectedRevision: seen!.secretRevision,
+          secret,
+        }),
+      );
+    expect(await Promise.all([save(first), save(`whsec_${"c3".repeat(16)}`)])).toEqual([
+      "OK",
+      "STRIPE_CONNECTION_CHANGED",
+    ]);
+    const event = invoicePaid();
+    expect((await deliver(f, id, event, sign(JSON.stringify(event), first))).status).toBe(200);
+    // The settings draft is another version: changing the secret does not discard it.
+    expect((await connections(f))[0]!.version).toBe(seen!.version);
   });
 
   it("grava o último evento no máximo uma vez por minuto, mas logo depois de uma falha (#396)", async () => {
@@ -1067,7 +1152,7 @@ describe("conexão Stripe", () => {
       config: config(),
     });
     const OTHER = `whsec_${"b2".repeat(16)}`;
-    await f.owner.mutation(api.stripe.setSigningSecret, { connectionId: other.id, secret: OTHER });
+    await setSecret(f, other.id, OTHER);
     const body = JSON.stringify(invoicePaid());
     // Each connection proves events with its own secret only, in both directions.
     expect(await deliver(f, id, invoicePaid(), sign(body, OTHER))).toEqual({
@@ -1179,10 +1264,7 @@ describe("conexão Stripe", () => {
     expect(audit[0]!.target).toBe(audit[1]!.target);
     expect(audit[2]!.target).not.toBe(audit[0]!.target);
     expect(JSON.stringify(audit)).not.toContain(customer);
-    const rotated = await f.owner.mutation(api.stripe.setSigningSecret, {
-      connectionId: id,
-      secret: SECRET,
-    });
+    const rotated = await setSecret(f, id);
     expect(rotated.config.nifExceptions).toBeUndefined();
   });
 
@@ -1192,7 +1274,7 @@ describe("conexão Stripe", () => {
       foreignWithoutNif: "hold",
       nifExceptions: ["cus_A0 teste", "cus_A1 teste"],
     });
-    await f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret: SECRET });
+    await setSecret(f, id);
     const rows = await f.t.run((ctx) => ctx.db.query("integrationAudit").collect());
     const targets = (action: string) =>
       new Set(rows.filter((row) => row.action === action).map((row) => row.target));
@@ -2300,6 +2382,7 @@ describe("conexão Stripe", () => {
     ) as StripeEnvelope;
     await f.t.mutation(internal.stripe.record, {
       connectionId: id,
+      endpointRevision: await revisionOf(f, id),
       stripeEventId: envelope.id,
       type: envelope.type,
       livemode: envelope.livemode,
@@ -2326,6 +2409,7 @@ describe("conexão Stripe", () => {
     // The HTTP call dies right after the write: only `record` ran.
     await f.t.mutation(internal.stripe.record, {
       connectionId: id,
+      endpointRevision: await revisionOf(f, id),
       stripeEventId: envelope.id,
       type: envelope.type,
       livemode: envelope.livemode,
@@ -2396,6 +2480,7 @@ describe("conexão Stripe", () => {
       if (!envelope || envelope === "INVALID") throw new Error("envelope");
       await f.t.mutation(internal.stripe.record, {
         connectionId: id,
+        endpointRevision: await revisionOf(f, id),
         stripeEventId: envelope.id,
         type: envelope.type,
         livemode: envelope.livemode,
@@ -2545,6 +2630,7 @@ describe("conexão Stripe", () => {
       if (!envelope || envelope === "INVALID") throw new Error("envelope");
       await f.t.mutation(internal.stripe.record, {
         connectionId: id,
+        endpointRevision: await revisionOf(f, id),
         stripeEventId: envelope.id,
         type: envelope.type,
         livemode: envelope.livemode,
@@ -3112,8 +3198,7 @@ describe("conexão Stripe", () => {
         name: "Loja Exemplo",
         config: config(),
       });
-      const save = (secret: string) =>
-        code(f.owner.mutation(api.stripe.setSigningSecret, { connectionId: id, secret }));
+      const save = (secret: string) => code(setSecret(f, id, secret));
       await archive(f);
       expect(await save(SECRET)).toBe("COMPANY_ARCHIVED");
       await reactivate(f);

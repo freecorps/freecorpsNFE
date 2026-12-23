@@ -97,6 +97,7 @@ export function connectionStatus(
     | "reactivated"
     | "secretSet"
     | "secretSetAt"
+    | "secretRevision"
     | "lastEventAt"
     | "lastFailureAt"
     | "lastFailureCode"

@@ -86,7 +86,11 @@ async function subscribe(rpc, organizationId) {
 
 async function sendInvoice(rpc, site, connectionId) {
   const secret = "whsec_" + randomBytes(32).toString("base64url");
-  await rpc("mutation", "stripe:setSigningSecret", { connectionId, secret });
+  await rpc("mutation", "stripe:setSigningSecret", {
+    connectionId,
+    expectedRevision: null,
+    secret,
+  });
   const now = Math.floor(Date.now() / 1000);
   // Sem NIF de propósito: o evento aguarda dados e não gera uma segunda nota.
   const body = JSON.stringify({

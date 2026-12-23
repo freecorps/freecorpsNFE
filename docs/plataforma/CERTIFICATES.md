@@ -17,7 +17,8 @@ inclusive em assinaturas abertas. Demonstração não recebe credenciais. API
 keys não administram o cofre; operações consumidoras usam suas concessões.
 
 O console envia PFX/senha à action autenticada. O servidor limita o tamanho
-do PFX e da senha e a taxa de reservas por organização, e o envio exige login
+do PFX e da senha antes de reservar a versão, para que a recusa não apareça no
+histórico, e a taxa de reservas por organização. O envio exige login
 por senha recente (`RECENT_LOGIN_REQUIRED`, [Organizações](ORGANIZATIONS.md)).
 Persistência contém apenas envelope cifrado e metadados; nenhuma URL de
 storage expõe PFX. Tarefas agendadas recebem somente IDs. Arquivo/senha saem
@@ -82,7 +83,8 @@ também a versão mestra. Contexto divergente e adulteração são recusados.
 
 Para girar a mestra, adicionar uma versão ao secret, manter as anteriores e
 mudar `active`. `certificateWorker.rewrap`, chamado por gestor autenticado,
-reprotege a chave de dados sem abrir PFX/senha nem mudar a versão fiscal.
+reprotege a chave de dados sem abrir PFX/senha nem mudar a versão fiscal, com
+limite por minuto e organização (`REWRAPS_PER_MINUTE`).
 O commit verifica revisão esperada para não ressuscitar material revogado.
 Substituir o certificado exige novo upload e invalida o vínculo antigo.
 

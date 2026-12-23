@@ -67,7 +67,7 @@ export const stripeEventState = v.union(
 );
 type EventState = Infer<typeof stripeEventState>;
 const transitions: Record<EventState | "initial", readonly EventState[]> = {
-  initial: ["queued", "ignored", "refund"],
+  initial: ["queued", "ignored", "failed", "refund"],
   queued: ["issued", "pending_data", "ignored", "failed"],
   pending_data: ["queued", "ignored"],
   failed: ["queued", "ignored"],
@@ -178,6 +178,8 @@ export const connectionView = v.object({
   paidFrom: v.optional(v.number()),
   secretSet: v.boolean(),
   secretSetAt: v.union(v.number(), v.null()),
+  /** Changes with every secret: replacing it names the one the person saw. */
+  secretRevision: v.union(v.string(), v.null()),
   lastEventAt: v.union(v.number(), v.null()),
   lastFailureAt: v.union(v.number(), v.null()),
   lastFailureCode: v.union(v.string(), v.null()),

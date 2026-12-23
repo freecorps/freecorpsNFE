@@ -492,7 +492,11 @@ try {
   });
   const { version, secret } = await ready;
   report.stripe.listenApiVersion = version;
-  await rpc("mutation", "stripe:setSigningSecret", { connectionId, secret });
+  await rpc("mutation", "stripe:setSigningSecret", {
+    connectionId,
+    expectedRevision: null,
+    secret,
+  });
 
   // 3. Produtos, preços em CAD, cupons e relógio de teste. O relógio começa 45 dias atrás: a
   // renovação cai no passado e a data da fatura nunca fica no futuro (#381).

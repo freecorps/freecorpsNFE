@@ -192,15 +192,23 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
   const setSecret = useMutation(api.stripe.setSigningSecret);
   const { guard, dialog } = useRecentLogin();
   const [value, setValue] = useState(""),
+    // The secret on screen when the person started typing, not the one that arrived since.
+    [revision, setRevision] = useState(connection.secretRevision),
     [notice, setNotice] = useState("");
   const secretId = `stripe-secret-${connection.id}`,
     acceptId = `stripe-accept-${connection.id}`;
-  const { busy, error, run } = useAsyncAction((failure) =>
-    fields.place(
-      errorCode(failure) === "STRIPE_SECRET_INVALID" ? secretId : undefined,
+  const { busy, error, run } = useAsyncAction((failure) => {
+    const code = errorCode(failure);
+    if (code === "STRIPE_CONNECTION_CHANGED") {
+      // Typing again is the new confirmation, now over the secret someone else saved.
+      setValue("");
+      return "Outra pessoa trocou o segredo desta conexão enquanto você preenchia. Confira com ela e, se ainda quiser trocar, cole o segredo de novo.";
+    }
+    return fields.place(
+      code === "STRIPE_SECRET_INVALID" ? secretId : undefined,
       stripeError(failure),
-    ),
-  );
+    );
+  });
   const fields = useFieldErrors(busy);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -210,20 +218,26 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
       [secretId]: errorMessages.STRIPE_SECRET_INVALID!,
     };
     if (fields.refuse(invalidFields(event.currentTarget, missing))) return;
-    await run(() => guard(() => setSecret({ connectionId: connection.id, secret: value })), {
-      done: () => {
-        setValue("");
-        setNotice(
-          connection.state === "disabled"
-            ? "Segredo salvo. A conexão continua desativada."
-            : connection.state !== "active"
-              ? "Segredo salvo. A conexão continua parada e não emite até alguém salvar a configuração."
-              : production
-                ? "Segredo salvo. Confira a próxima cobrança real em Eventos recebidos."
-                : "Segredo salvo. Faça uma cobrança de teste para conferir a simulação.",
-        );
+    await run(
+      () =>
+        guard(() =>
+          setSecret({ connectionId: connection.id, expectedRevision: revision, secret: value }),
+        ),
+      {
+        done: () => {
+          setValue("");
+          setNotice(
+            connection.state === "disabled"
+              ? "Segredo salvo. A conexão continua desativada."
+              : connection.state !== "active"
+                ? "Segredo salvo. A conexão continua parada e não emite até alguém salvar a configuração."
+                : production
+                  ? "Segredo salvo. Confira a próxima cobrança real em Eventos recebidos."
+                  : "Segredo salvo. Faça uma cobrança de teste para conferir a simulação.",
+          );
+        },
       },
-    });
+    );
   }
   const state = connection.secretSetAt
     ? `Configurado em ${formatDateTime(connection.secretSetAt)}.${connection.config.nifExceptions?.length ? " Ao salvar outro segredo, você revoga as dispensas de NIF desta conexão." : ""}`
@@ -269,7 +283,10 @@ function SecretForm({ connection, manager }: { connection: Connection; manager: 
               placeholder="whsec_…"
               required
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={(e) => {
+                if (!value) setRevision(connection.secretRevision);
+                setValue(e.target.value);
+              }}
               disabled={busy}
             />
             <Button type="submit" variant="primary" loading={busy} loadingLabel="Salvando…">
