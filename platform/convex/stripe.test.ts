@@ -676,6 +676,26 @@ async function deliver(
   return { status: response.status, body: (await response.json()) as { code: string } };
 }
 const events = (f: Fixture) => f.t.run((ctx) => ctx.db.query("stripeEvents").collect());
+const connections = async (f: Fixture) =>
+  (
+    await f.owner.query(api.stripe.listConnections, {
+      organizationId: f.where.organizationId,
+      projectId: f.where.projectId,
+      paginationOpts: { numItems: 50, cursor: null },
+    })
+  ).page;
+/** More connections like `connectionId`, past what any plan allows, written straight to the table. */
+const crowd = (
+  f: Fixture,
+  connectionId: Id<"stripeConnections">,
+  count: number,
+  companyId = f.where.companyId,
+) =>
+  f.t.run(async (ctx) => {
+    const { _id, _creationTime, ...row } = (await ctx.db.get("stripeConnections", connectionId))!;
+    for (let i = 0; i < count; i++)
+      await ctx.db.insert("stripeConnections", { ...row, companyId, name: `Loja ${i}` });
+  });
 const issuances = (f: Fixture) => f.t.run((ctx) => ctx.db.query("issuances").collect());
 function code(promise: Promise<unknown>) {
   return promise.then(
@@ -762,10 +782,7 @@ describe("conexão Stripe", () => {
       ),
     ).toBe("STRIPE_ISS_RATE_INVALID");
     const id = await connect(f);
-    const [listed] = await f.owner.query(api.stripe.listConnections, {
-      organizationId: f.where.organizationId,
-      projectId: f.where.projectId,
-    });
+    const [listed] = await connections(f);
     expect(listed).toMatchObject({ id, secretSet: true, active: true });
     expect(JSON.stringify(listed)).not.toContain(SECRET);
     const stored = await f.t.run((ctx) => ctx.db.get("stripeConnections", id));
@@ -908,10 +925,7 @@ describe("conexão Stripe", () => {
     // Reading stops at the cap; the rest of the body is never pulled.
     expect(pulled.bytes).toBeLessThan(MAX_EVENT_BYTES + 2 * 65_536);
     expect(await events(f)).toEqual([]);
-    const [listed] = await f.owner.query(api.stripe.listConnections, {
-      organizationId: f.where.organizationId,
-      projectId: f.where.projectId,
-    });
+    const [listed] = await connections(f);
     expect(listed).toMatchObject({ lastFailureAt: null, lastFailureCode: null });
     // The same path still takes a small event sent in chunks.
     expect((await post(invoicePaid({}, "evt_small"))).status).toBe(200);
@@ -928,10 +942,7 @@ describe("conexão Stripe", () => {
         status: 400,
         body: { code: "SIGNATURE_MISSING" },
       });
-    const [listed] = await f.owner.query(api.stripe.listConnections, {
-      organizationId: f.where.organizationId,
-      projectId: f.where.projectId,
-    });
+    const [listed] = await connections(f);
     expect(listed).toMatchObject({ lastFailureAt: null, lastFailureCode: null });
     expect(listed!.lastEventAt).not.toBeNull();
     expect(await events(f)).toHaveLength(1);
@@ -941,13 +952,7 @@ describe("conexão Stripe", () => {
     const eventId = "evt_novo";
     const f = await fixture();
     const id = await connect(f);
-    const listed = async () =>
-      (
-        await f.owner.query(api.stripe.listConnections, {
-          organizationId: f.where.organizationId,
-          projectId: f.where.projectId,
-        })
-      )[0]!;
+    const listed = async () => (await connections(f))[0]!;
     const original = invoicePaid({ amount_paid: 0 }, "evt_original");
     vi.setSystemTime(NOW + 1_000);
     expect((await deliver(f, id, original)).status).toBe(200);
@@ -985,10 +990,7 @@ describe("conexão Stripe", () => {
       livemode: false,
       reading: { kind: "ignored", code: "ZERO_AMOUNT" },
     });
-    const [listed] = await f.owner.query(api.stripe.listConnections, {
-      organizationId: f.where.organizationId,
-      projectId: f.where.projectId,
-    });
+    const [listed] = await connections(f);
     expect(listed).toMatchObject({ lastEventAt: null, lastFailureAt: null, lastFailureCode: null });
     expect(await events(f)).toHaveLength(1);
   });
@@ -1756,10 +1758,7 @@ describe("conexão Stripe", () => {
     const f = await fixture();
     const id = await connect(f, {}, "2026-10-08");
     const start = Date.UTC(2026, 9, 8, 3);
-    const [created] = await f.owner.query(api.stripe.listConnections, {
-      organizationId: f.where.organizationId,
-      projectId: f.where.projectId,
-    });
+    const [created] = await connections(f);
     expect(created).toMatchObject({ id, paidFrom: start });
     let version = created!.version;
     for (const active of [true, false, true]) {
@@ -1915,6 +1914,143 @@ describe("conexão Stripe", () => {
       ]);
     },
   );
+
+  it.each([
+    ["pelo mesmo id", invoicePaid({ payment_intent: undefined }), invoicePaid({}, "evt_b")],
+    ["pelo PaymentIntent", checkout({ payment_intent: "pi_1" }), invoicePaid()],
+    ["da fatura do Checkout", invoicedCheckout(), invoicePaid({ payment_intent: undefined })],
+    ["do Checkout da fatura", invoicePaid({ payment_intent: undefined }), invoicedCheckout()],
+  ])(
+    "acha a nota de outro projeto %s com mais de 100 conexões na empresa (#1014)",
+    async (_, issued, repeated) => {
+      const f = await fixture();
+      // `b` only takes checkouts when it must issue by one: with invoices on, the invoice would.
+      const b = await connect(f, { invoices: repeated.type === "invoice.paid" });
+      await crowd(f, b, 110);
+      const a = await connect(
+        { ...f, where: { ...f.where, projectId: await otherProject(f) } },
+        { invoices: issued.type === "invoice.paid" },
+      );
+      await deliver(f, a, issued);
+      await deliver(f, b, repeated);
+      expect((await events(f)).map((e) => [e.connectionId, e.state, e.code ?? null])).toEqual([
+        [a, "issued", null],
+        [b, "ignored", "DUPLICATE_CHARGE"],
+      ]);
+      expect(await issuances(f)).toHaveLength(1);
+    },
+  );
+
+  it("passa por mais de 20 notas rejeitadas do pagamento até achar a que vale (#1014)", async () => {
+    const f = await fixture();
+    const b = await connect(f);
+    const a = await connect({ ...f, where: { ...f.where, projectId: await otherProject(f) } });
+    await deliver(f, a, invoicePaid());
+    const standing = (await events(f))[0]!;
+    await f.t.run(async (ctx) => {
+      const {
+        _id: _,
+        _creationTime: __,
+        ...note
+      } = (await ctx.db.get("issuances", standing.issuanceId!))!;
+      const rejected = await ctx.db.insert("issuances", { ...note, state: "rejected" });
+      const { _id, _creationTime, ...row } = standing;
+      // The rejected ones come first in the index; the standing note is the last.
+      await ctx.db.delete("stripeEvents", _id);
+      for (let i = 0; i < 25; i++)
+        await ctx.db.insert("stripeEvents", {
+          ...row,
+          stripeEventId: `evt_rejected_${i}`,
+          issuanceId: rejected,
+        });
+      await ctx.db.insert("stripeEvents", row);
+    });
+    await deliver(f, b, invoicePaid());
+    expect((await events(f)).at(-1)).toMatchObject({
+      connectionId: b,
+      state: "ignored",
+      code: "DUPLICATE_CHARGE",
+    });
+  });
+
+  it("a nota da mesma cobrança em outra empresa ou outro ambiente não impede a emissão (#1014)", async () => {
+    const f = await fixture();
+    const id = await connect(f);
+    const other = await f.t.mutation(internal.testing.operationProof.prepare, {
+      keyHash: await hashApiKey(`fnfe_${crypto.randomUUID().replaceAll("-", "").padEnd(43, "d")}`),
+      suffix: crypto.randomUUID(),
+    });
+    const elsewhere = await connect({
+      ...f,
+      where: { ...f.where, projectId: await otherProject(f) },
+    });
+    await deliver(f, elsewhere, invoicePaid());
+    await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...row } = (await ctx.db.query("stripeEvents").first())!;
+      await ctx.db.patch("stripeEvents", _id, { environment: "production" });
+      await ctx.db.patch("stripeConnections", elsewhere, { environment: "production" });
+      await ctx.db.insert("stripeEvents", {
+        ...row,
+        organizationId: other.organizationId,
+        projectId: other.projectId,
+        companyId: other.companyId,
+      });
+    });
+    await deliver(f, id, invoicePaid());
+    expect((await events(f)).at(-1)).toMatchObject({ connectionId: id, state: "issued" });
+  });
+
+  it("a lista pagina além de 100 conexões, da mais nova à mais antiga, só com as empresas do membro (#1014)", async () => {
+    const f = await fixture();
+    const { organizationId, projectId, companyId } = f.where;
+    const first = await connect(f);
+    const hidden = await f.t.run(async (ctx) => {
+      const { _id, _creationTime, ...company } = (await ctx.db.get("companies", companyId))!;
+      return ctx.db.insert("companies", { ...company, cnpj: "11444777000161" });
+    });
+    await crowd(f, first, 60);
+    await crowd(f, first, 60, hidden);
+    const pages = async (client: Pick<Fixture["owner"], "query">) => {
+      const sizes: number[] = [];
+      const rows = [];
+      for (let cursor: string | null = null, done = false; !done;) {
+        const page: Awaited<ReturnType<typeof ask>> = await ask(client, cursor);
+        sizes.push(page.page.length);
+        rows.push(...page.page);
+        cursor = page.continueCursor;
+        done = page.isDone;
+      }
+      return { sizes, rows };
+    };
+    const ask = (client: Pick<Fixture["owner"], "query">, cursor: string | null) =>
+      client.query(api.stripe.listConnections, {
+        organizationId,
+        projectId,
+        paginationOpts: { numItems: 50, cursor },
+      });
+    const all = await pages(f.owner);
+    expect(all.rows).toHaveLength(121);
+    expect(new Set(all.rows.map((c) => c.id)).size).toBe(121);
+    expect(all.rows.at(-1)!.id).toBe(first);
+    // Whoever reaches one company sees only its connections: the first page has none of them.
+    const developer = await person(f.t, organizationId, "developer", { companyId });
+    await f.t.run((ctx) =>
+      ctx.db.patch("projects", projectId, {
+        creatorMembershipId: developer.membershipId,
+        creatorEpoch: 0,
+      }),
+    );
+    const own = await pages(developer);
+    expect(own.sizes[0]).toBe(0);
+    expect(own.rows).toHaveLength(61);
+    expect(own.rows.every((c) => c.companyId === companyId)).toBe(true);
+    const { organizationId: otherOrganization } = await f.t.mutation(
+      internal.testing.operationProof.prepare,
+      { keyHash: "e".repeat(64), suffix: crypto.randomUUID() },
+    );
+    const outsider = await person(f.t, otherOrganization, "owner");
+    expect(await code(ask(outsider, null))).toBe("ACCESS_DENIED");
+  });
 
   it("só libera nova tentativa na mesma conexão depois da rejeição da NFS-e", async () => {
     const f = await fixture();
@@ -2303,23 +2439,14 @@ describe("conexão Stripe", () => {
     ]);
     expect(rows[0]!.charge!.paymentIntentId).toBe("pi_a");
     expect(rows[4]!.charge!.paymentIntentId).toBe("pi_b");
-    const [view] = await f.owner.query(api.stripe.listConnections, {
-      organizationId: f.where.organizationId,
-      projectId: f.where.projectId,
-    });
+    const [view] = await connections(f);
     expect(view!.paymentLinkMissing).toBe(false);
   });
 
   it("endpoint sem invoice_payment.paid: o console avisa, e o reembolso anterior à ligação cancela quando ela chega", async () => {
     const f = await fixture();
     const id = await connect(f, { refundPolicy: "cancel" });
-    const listed = async () =>
-      (
-        await f.owner.query(api.stripe.listConnections, {
-          organizationId: f.where.organizationId,
-          projectId: f.where.projectId,
-        })
-      )[0]!;
+    const listed = async () => (await connections(f))[0]!;
     // An endpoint created before #389: invoices come without the PaymentIntent and no link.
     await deliver(f, id, invoicePaid({ payment_intent: undefined }));
     expect((await listed()).paymentLinkMissing).toBe(true);
@@ -2895,13 +3022,7 @@ describe("conexão Stripe", () => {
       await archive(f);
       await reactivate(f);
       const held = await connectionOf(f, id);
-      const state = async () =>
-        (
-          await f.owner.query(api.stripe.listConnections, {
-            organizationId,
-            projectId: f.scope.projectId,
-          })
-        ).map((c) => [c.state, c.reactivated]);
+      const state = async () => (await connections(f)).map((c) => [c.state, c.reactivated]);
       expect(await state()).toEqual([["needs_confirmation", true]]);
       for (const role of ["developer", "operator", "viewer"] as const)
         expect(
@@ -3064,13 +3185,7 @@ describe("conexão Stripe", () => {
   it("a lista mostra a conexão parada depois de revogar e conceder de novo, e salvar a retoma (#1008)", async () => {
     const f = await fixture();
     const id = await connect(f);
-    const listed = async () =>
-      (
-        await f.owner.query(api.stripe.listConnections, {
-          organizationId: f.where.organizationId,
-          projectId: f.where.projectId,
-        })
-      )[0]!;
+    const listed = async () => (await connections(f))[0]!;
     expect(await listed()).toMatchObject({ active: true, state: "active" });
     const before = (await f.t.run((ctx) =>
       ctx.db

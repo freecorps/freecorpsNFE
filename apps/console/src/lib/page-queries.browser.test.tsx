@@ -186,7 +186,7 @@ describe("rota direta de um projeto (#1025)", () => {
       accessVersion: "1:1:",
     });
     convex.answer(api.projects.companies, page([]));
-    convex.answer(api.stripe.listConnections, []);
+    convex.answer(api.stripe.listConnections, page([]));
     convex.answer(api.keys.list, page([]));
     return convex;
   }

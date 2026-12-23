@@ -245,11 +245,17 @@ async function confirmNifExceptions(
 
 /**
  * The listing also says whether each connection issues now (`integrationStateOf`, #1008), and
- * whether what stops it is only the confirmation after its company was reactivated (#1040).
+ * whether what stops it is only the confirmation after its company was reactivated (#1040). Newest
+ * first, so one just created is on the first page. The page leaves out, after being read, the
+ * connections of companies the member does not reach: it may come short, or empty with more to read.
  */
 export const listConnections = query({
-  args: { organizationId: v.id("organizations"), projectId: v.id("projects") },
-  returns: v.array(
+  args: {
+    organizationId: v.id("organizations"),
+    projectId: v.id("projects"),
+    paginationOpts: paginationOptsValidator,
+  },
+  returns: paginationResultValidator(
     v.object({ ...connectionView.fields, state: integrationState, reactivated: v.boolean() }),
   ),
   handler: async (ctx, args) => {
@@ -258,13 +264,12 @@ export const listConnections = query({
     });
     const rows = await ctx.db
       .query("stripeConnections")
-      .withIndex("by_projectId_and_companyId_and_environment", (q) =>
-        q.eq("projectId", args.projectId),
-      )
-      .take(100);
+      .withIndex("by_projectId", (q) => q.eq("projectId", args.projectId))
+      .order("desc")
+      .paginate(boundedPagination(args.paginationOpts));
     // Like the project's webhooks: only connections of companies the member reaches.
     const visible = [];
-    for (const c of rows)
+    for (const c of rows.page)
       if (
         c.organizationId === args.organizationId &&
         (await findCompany(ctx, membership, c.companyId))
@@ -277,7 +282,7 @@ export const listConnections = query({
           reactivated,
         });
       }
-    return visible;
+    return { ...rows, page: visible };
   },
 });
 
@@ -1031,7 +1036,6 @@ async function settleReversal(
   return { eventId, next: code === "CANCEL_QUEUED" ? "cancel" : null };
 }
 
-const ISSUED: readonly Doc<"stripeEvents">["state"][] = ["issued"];
 /** Charge states that still issue, or issued, the payment's NFS-e. */
 const LIVE: readonly Doc<"stripeEvents">["state"][] = [
   "issued",
@@ -1105,65 +1109,70 @@ async function reversed(ctx: QueryCtx, event: Doc<"stripeEvents">) {
  * names no PaymentIntent yet (#811). An NFS-e the tax authority rejected does not count: the
  * payment still has no note, and the connection that issues next keeps it.
  *
- * Every issuance runs this in the same transaction that marks its own row `issued`. Each row of
- * the other connection with this charge (recorded when its event arrived) is in the index range
- * read here, so two connections issuing at once conflict and Convex reruns the second one, which
- * then reads the first `issued`.
+ * Read by the payment's identity in the company and environment, never by listing connections: how
+ * many there are depends on the plan (#1014). The index gives only `issued` rows, at most one per
+ * connection, and it goes past the rejected ones until it finds a note that stands.
+ *
+ * Every issuance runs this in the same transaction that marks its own row `issued`, which puts the
+ * row in the index range read here. So two connections issuing at once conflict and Convex reruns
+ * the second one, which then reads the first `issued`.
  */
 async function issuedElsewhere(
   ctx: QueryCtx,
   connection: Doc<"stripeConnections">,
   charge: StripeCharge,
 ) {
-  const holds = async (rows: Doc<"stripeEvents">[]) => {
-    for (const e of rows) {
-      if (e.state !== "issued") continue;
+  const { companyId, environment } = connection;
+  const holds = async (rows: AsyncIterable<Doc<"stripeEvents">>) => {
+    for await (const e of rows) {
+      if (e.connectionId === connection._id) continue;
       const issuance = e.issuanceId ? await ctx.db.get("issuances", e.issuanceId) : null;
       if (issuance?.state !== "rejected") return true;
     }
     return false;
   };
-  const others = await ctx.db
-    .query("stripeConnections")
-    .withIndex("by_companyId_and_environment", (q) =>
-      q.eq("companyId", connection.companyId).eq("environment", connection.environment),
-    )
-    .take(100);
-  for (const other of others) {
-    if (other._id === connection._id) continue;
-    const rows = await ctx.db
+  const issuedAs = (chargeId: string) =>
+    holds(
+      ctx.db
+        .query("stripeEvents")
+        .withIndex("by_companyId_and_environment_and_chargeId_and_state", (q) =>
+          q
+            .eq("companyId", companyId)
+            .eq("environment", environment)
+            .eq("chargeId", chargeId)
+            .eq("state", "issued"),
+        ),
+    );
+  if (await issuedAs(charge.id)) return true;
+  const { paymentIntentId, invoiceId } = charge;
+  if (
+    paymentIntentId &&
+    (await holds(
+      ctx.db
+        .query("stripeEvents")
+        .withIndex("by_companyId_and_environment_and_paymentIntentId_and_state", (q) =>
+          q
+            .eq("companyId", companyId)
+            .eq("environment", environment)
+            .eq("paymentIntentId", paymentIntentId)
+            .eq("state", "issued"),
+        ),
+    ))
+  )
+    return true;
+  // The checkout's invoice issued there, or there a checkout that created this invoice.
+  if (charge.kind === "checkout") return !!invoiceId && issuedAs(invoiceId);
+  return holds(
+    ctx.db
       .query("stripeEvents")
-      .withIndex("by_connectionId_and_chargeId", (q) =>
-        q.eq("connectionId", other._id).eq("chargeId", charge.id),
-      )
-      .take(20);
-    if (await holds(rows)) return true;
-    if (
-      charge.paymentIntentId &&
-      (await holds(await chargeRowsOf(ctx, other._id, charge.paymentIntentId, ISSUED)))
-    )
-      return true;
-    // The checkout's invoice issued there, or there a checkout that created this invoice.
-    const invoiceId = charge.invoiceId;
-    const crossed =
-      charge.kind === "invoice"
-        ? await ctx.db
-            .query("stripeEvents")
-            .withIndex("by_connectionId_and_charge_invoiceId", (q) =>
-              q.eq("connectionId", other._id).eq("charge.invoiceId", charge.id),
-            )
-            .take(20)
-        : invoiceId
-          ? await ctx.db
-              .query("stripeEvents")
-              .withIndex("by_connectionId_and_chargeId", (q) =>
-                q.eq("connectionId", other._id).eq("chargeId", invoiceId),
-              )
-              .take(20)
-          : [];
-    if (await holds(crossed)) return true;
-  }
-  return false;
+      .withIndex("by_companyId_and_environment_and_charge_invoiceId_and_state", (q) =>
+        q
+          .eq("companyId", companyId)
+          .eq("environment", environment)
+          .eq("charge.invoiceId", charge.id)
+          .eq("state", "issued"),
+      ),
+  );
 }
 
 /** IBGE code of a Brazilian customer's city, from the municipalities reference; none if unsure. */

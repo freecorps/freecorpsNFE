@@ -33,6 +33,7 @@ import { type Props, type Project, errorText, Loading } from "./project-common";
 import {
   KEYS_PAGE_SIZE,
   PROJECTS_PAGE_SIZE,
+  STRIPE_CONNECTIONS_PAGE_SIZE,
   firstPageArgs,
   projectArgs,
   projectListArgs,
@@ -393,7 +394,9 @@ function ProjectDetail({
   usePrewarm(api.keys.list, section === "keys" ? firstPageArgs(listArgs, KEYS_PAGE_SIZE) : "skip");
   usePrewarm(
     api.stripe.listConnections,
-    section === "stripe" ? stripeConnectionsArgs({ org }, project.id) : "skip",
+    section === "stripe"
+      ? firstPageArgs(stripeConnectionsArgs({ org }, project.id), STRIPE_CONNECTIONS_PAGE_SIZE)
+      : "skip",
   );
   const active = project.state === "active";
   return (

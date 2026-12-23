@@ -166,6 +166,7 @@ export const projectListArgs = ({ org, contextKey }: Scope, projectId: Id<"proje
 });
 export const KEYS_PAGE_SIZE = 20;
 /** `stripe.listConnections` of a project. */
+export const STRIPE_CONNECTIONS_PAGE_SIZE = 20;
 export const stripeConnectionsArgs = ({ org }: Pick<Scope, "org">, projectId: Id<"projects">) => ({
   organizationId: org.id,
   projectId,
