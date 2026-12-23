@@ -320,6 +320,9 @@ não é definido, para evitar contenção com quatro tarefas lado a lado. O
 timeout só separa um teste travado de um lento; `VITEST_MAX_WORKERS` e
 `VITEST_TEST_TIMEOUT` ajustam os limites sem mudar o resultado.
 `bun run ci:test` roda a suíte inteira num processo só.
+As áreas do CI usam `--silent=passed-only`: o teste aprovado não imprime nada
+no log, e o reprovado sai com a saída dele, a do módulo e a dos hooks do
+arquivo.
 
 Os projetos são `platform` (e `platform-isolated`), `packages`, `console`
 (jsdom), `console-browser` (Chromium), `tooling`, `repository` e `benchmark`.

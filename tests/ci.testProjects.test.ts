@@ -273,6 +273,8 @@ it("runs exactly the area's projects from each CI area task, and every project i
     const options = args!.slice(3);
     // No file filter, changed set or shard: the area's projects and options only.
     expect(options.filter((arg) => /^--(changed|shard)\b/.test(arg))).toEqual([]);
+    // Um run aprovado não enche o log; o teste reprovado ainda mostra a saída dele (#1036).
+    expect(options).toContain("--silent=passed-only");
     const projectNames = options.filter((_, index) => options[index - 1] === "--project");
     expect(options.filter((arg) => !arg.startsWith("--"))).toEqual(projectNames);
     expect(projectNames).toEqual(
