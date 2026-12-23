@@ -41,14 +41,19 @@ export function SearchDialog(props: SharedProps) {
       setFailed(false);
     };
   }, [open, Dialog]);
-  // The dialog closes on Escape by itself; so does the notice in its place.
+  // What the dialog does by itself, for the notice in its place: Escape closes it, and the focus
+  // that was on its button goes back to where the reader was.
   useEffect(() => {
     if (!open || Dialog) return;
+    const opener = document.activeElement;
     const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") onOpenChange(false);
     };
     document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("keydown", escape);
+      if (document.activeElement === document.body && opener instanceof HTMLElement) opener.focus();
+    };
   }, [open, Dialog, onOpenChange]);
   if (Dialog) return <Dialog {...props} />;
   if (!open) return null;
