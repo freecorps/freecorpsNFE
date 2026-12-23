@@ -28,6 +28,7 @@ import { internalAction, type ActionCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
 import { claimFields, outcome } from "./lib/operationValues";
+import { ITEM_BYTES_PER_WRITE, ITEMS_PER_WRITE } from "./lib/importValues";
 import { originalSourceOf, readOriginal } from "./lib/documentOriginalRead";
 import { declaredOf, scannedTpAmb } from "./lib/documentValues";
 
@@ -162,9 +163,9 @@ export const execute = internalAction({
     while (offset < itemData.length) {
       const batch: string[] = [];
       let size = 0;
-      while (offset + batch.length < itemData.length && batch.length < 25) {
+      while (offset + batch.length < itemData.length && batch.length < ITEMS_PER_WRITE) {
         const next = itemData[offset + batch.length]!;
-        if (batch.length && size + Buffer.byteLength(next) > 250_000) break;
+        if (batch.length && size + Buffer.byteLength(next) > ITEM_BYTES_PER_WRITE) break;
         batch.push(next);
         size += Buffer.byteLength(next);
       }
