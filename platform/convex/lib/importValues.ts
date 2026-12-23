@@ -1,6 +1,12 @@
 import { v } from "convex/values";
 export const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 export const MAX_IMPORT_FILES = 20;
+/**
+ * One write of a note's items: the bytes rule, and the count only bounds a note of tiny items,
+ * well under the 4,096 reads a transaction may start (each row costs one, #1017).
+ */
+export const ITEM_BYTES_PER_WRITE = 250_000;
+export const ITEMS_PER_WRITE = 500;
 export const UPLOAD_TTL = 15 * 60_000;
 export const RESERVATION_TTL = 24 * 3600_000;
 export const IMPORT_MIME = "application/vnd.freecorps.import+xml";

@@ -1,7 +1,12 @@
 import { beforeEach, afterEach, expect, it, vi } from "vite-plus/test";
 import { api, internal } from "./_generated/api";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
-import { capacityTotal, getCapacityUsage } from "./lib/capacityCore";
+import {
+  capacityTotal,
+  getCapacityUsage,
+  insertFiscal,
+  insertVersionItems,
+} from "./lib/capacityCore";
 import { fixture, actor } from "../../tests/helpers/export-fixture";
 import type { Doc } from "./_generated/dataModel";
 import { createHash } from "node:crypto";
@@ -238,3 +243,60 @@ it("importação admitida antes do vencimento conclui versões e itens após a v
 // bytes. A batch reserved while the capacity policy was off reserves them only at the upload; with
 // the policy on by then and no plan, the upload answers SCOPE_DENIED (PLAN_REQUIRED), a refusal the
 // contract declares for `uploadImport`.
+
+it("um lote de itens soma ao estoque o mesmo que linha a linha, e recusado não deixa nada (#1017)", async () => {
+  const f = await fixture();
+  const data = ["1", "22", "ação"].map((text) => JSON.stringify({ description: text }));
+  const measure = (offset: number, write: "batch" | "rows") =>
+    f.t.run(async (ctx) => {
+      const version = (await ctx.db.query("documentVersions").first())!;
+      const stock = async () =>
+        (await getCapacityUsage(ctx, f.scope.organizationId)).totals.databaseBytes!.committed;
+      const before = await stock();
+      if (write === "batch") await insertVersionItems(ctx, version, offset, data);
+      else
+        for (const [index, item] of data.entries())
+          await insertFiscal(ctx, "documentItems", {
+            versionId: version._id,
+            position: offset + index,
+            data: item,
+          });
+      const rows = await ctx.db
+        .query("documentItems")
+        .withIndex("by_versionId_and_position", (q) =>
+          q.eq("versionId", version._id).gte("position", offset),
+        )
+        .collect();
+      const sizes = await Promise.all(
+        rows.map(
+          async (row) =>
+            (await ctx.db
+              .query("capacityRecords")
+              .withIndex("by_organizationId_and_key", (q) =>
+                q
+                  .eq("organizationId", f.scope.organizationId)
+                  .eq("key", `documentItems:${row._id}`),
+              )
+              .unique())!.size,
+        ),
+      );
+      return {
+        items: rows.map((row) => [row.position - offset, row.data]),
+        sizes,
+        moved: (await stock()) - before,
+      };
+    });
+  const rows = await measure(1000, "rows");
+  const batch = await measure(2000, "batch");
+  expect(batch).toEqual(rows);
+  expect(batch.items).toEqual(data.map((item, index) => [index, item]));
+  expect(batch.moved).toBe(batch.sizes.reduce((sum, size) => sum + size, 0));
+
+  await activate(f, { databaseBytes: 1 });
+  await expect(measure(3000, "batch")).rejects.toThrow("QUOTA_EXCEEDED");
+  expect(
+    await f.t.run(async (ctx) =>
+      (await ctx.db.query("documentItems").collect()).filter((row) => row.position >= 3000),
+    ),
+  ).toEqual([]);
+});

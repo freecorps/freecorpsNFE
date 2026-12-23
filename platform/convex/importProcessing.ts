@@ -1,4 +1,4 @@
-import { insertFiscal, patchFiscal } from "./lib/capacityCore";
+import { insertFiscal, insertVersionItems, patchFiscal } from "./lib/capacityCore";
 import { linkOriginal } from "./lib/originalStore";
 import { readStoredContent } from "./lib/documentContentRead";
 import { stagedVersionChanged, verifyVersionContent } from "./lib/documentContentCleanup";
@@ -19,7 +19,7 @@ import { claimFields } from "./lib/operationValues";
 import { deny, requireMembership } from "./lib/organizationAccess";
 import { ensureConsoleProject } from "./lib/projectAccess";
 import { getFile } from "./lib/importCore";
-import { PROCESSOR_VERSION, reprocessTask } from "./lib/importValues";
+import { ITEMS_PER_WRITE, PROCESSOR_VERSION, reprocessTask } from "./lib/importValues";
 import { captureService } from "./lib/captureValues";
 import schema from "./schema";
 import { requestProjection, recordEvidence } from "./documentProjection";
@@ -293,16 +293,11 @@ export const items = internalMutation({
       version.operationId !== op._id ||
       version.state !== "staging" ||
       args.offset !== version.writtenItems ||
-      args.items.length > 25 ||
+      args.items.length > ITEMS_PER_WRITE ||
       args.offset + args.items.length > version.itemCount
     )
       return deny("OPERATION_CONFLICT");
-    for (const [index, data] of args.items.entries())
-      await insertFiscal(ctx, "documentItems", {
-        versionId: version._id,
-        position: args.offset + index,
-        data,
-      });
+    await insertVersionItems(ctx, version, args.offset, args.items);
     await patchFiscal(ctx, "documentVersions", version._id, {
       writtenItems: args.offset + args.items.length,
     });

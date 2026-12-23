@@ -63,7 +63,10 @@
       "zeroDeltaWrites": 0,
       "importHottestLane": 11,
       "captureHottestLane": 8,
-      "exportHottestLane": 3
+      "exportHottestLane": 3,
+      "bigNoteAppTransactions": 20,
+      "bigNoteItemTransactions": 4,
+      "bigNoteItemBytesRead": 640000
     },
     "captureEnvelopes": {
       "appTransactions": 6,

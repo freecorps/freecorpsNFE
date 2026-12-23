@@ -1,8 +1,11 @@
 import { appendFileSync } from "node:fs";
 import { expect, it, vi } from "vite-plus/test";
 import { internal } from "./_generated/api";
+import type { MutationCtx } from "./_generated/server";
+import * as importProcessing from "./importProcessing";
 import type { Id } from "./_generated/dataModel";
 import { PLATFORM_PLANS } from "./lib/planCatalog";
+import { nfeWithItems } from "../../tests/helpers/document-footprint";
 import { nfeNumber } from "../../tests/helpers/nfe-numbered";
 import { fixture as importFixture } from "../../tests/helpers/imports";
 import { fixture as exportFixture } from "../../tests/helpers/export-fixture";
@@ -49,6 +52,9 @@ const LIMITS = benchmarkLimits("capacityContention", [
   "importHottestLane",
   "captureHottestLane",
   "exportHottestLane",
+  "bigNoteAppTransactions",
+  "bigNoteItemTransactions",
+  "bigNoteItemBytesRead",
 ] as const);
 stubBuildSha("a".repeat(40));
 usePlatformEnvironment({
@@ -461,6 +467,45 @@ it(`${N} concurrent imports in one organization, capacity policy off and on`, as
   expect(on.totalsWrites).toBeGreaterThanOrEqual(off.totalsWrites);
   for (const result of [off, on])
     expect(result.hottestLane).toBeLessThanOrEqual(LIMITS.importHottestLane);
+}, 120_000);
+
+it("one note of 990 items: the transactions that write them and what each reads (#1017)", async () => {
+  const bytes = nfeWithItems(990).full;
+  const f = await importFixture(bytes);
+  const batch = await f.reserve(bytes, "big");
+  expect((await f.upload(batch, bytes)).status).toBe(200);
+  const op = await f.confirm(batch);
+  const failed = await failedJobs(f.t);
+  const reads: number[] = [];
+  const items = importProcessing.items as unknown as {
+    _handler: (ctx: MutationCtx, args: unknown) => Promise<boolean>;
+  };
+  const real = items._handler;
+  const spy = vi.spyOn(items, "_handler").mockImplementation(async (ctx, args) => {
+    const saved = await real(ctx, args);
+    reads.push((await ctx.meta.getTransactionMetrics()).bytesRead.used);
+    return saved;
+  });
+  const ledger = transactionLedger();
+  try {
+    await f.t.action(internal.operationWorker.run, { operationId: op.operationId, generation: 1 });
+    await settle(f.t);
+    await ledger.finish(f.t);
+    await expectCommitted(f.t, ledger.transactions, failed);
+    const result = {
+      appTransactions: appTransactions(ledger.transactions).length,
+      itemTransactions: reads.length,
+      itemBytesRead: Math.max(...reads),
+    };
+    record({ flow: "bigNote", ...result });
+    expect((await f.result(batch)).files[0]).toMatchObject({ code: "IMPORTED" });
+    expect(result.appTransactions).toBeLessThanOrEqual(LIMITS.bigNoteAppTransactions);
+    expect(result.itemTransactions).toBeLessThanOrEqual(LIMITS.bigNoteItemTransactions);
+    expect(result.itemBytesRead).toBeLessThanOrEqual(LIMITS.bigNoteItemBytesRead);
+  } finally {
+    ledger.stop();
+    spy.mockRestore();
+  }
 }, 120_000);
 
 it("2 concurrent exports in one organization, capacity policy off and on", async () => {

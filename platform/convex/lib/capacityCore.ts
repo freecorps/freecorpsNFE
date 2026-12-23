@@ -780,6 +780,12 @@ const databaseRecord = (
     )
     .unique();
 /** Logical Convex document bytes, including system fields. Excludes indexes, replicas and component storage. */
+const recordSize = (record: Record<string, Value | undefined>) =>
+  getDocumentSize(
+    Object.fromEntries(
+      Object.entries(record).filter((entry): entry is [string, Value] => entry[1] !== undefined),
+    ),
+  );
 export async function trackDatabaseRecord(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
@@ -791,11 +797,7 @@ export async function trackDatabaseRecord(
 ) {
   await assertCapacityWritable(ctx, organizationId, restoringInventory);
   const prior = await databaseRecord(ctx, organizationId, table, id);
-  const size = getDocumentSize(
-    Object.fromEntries(
-      Object.entries(record).filter((entry): entry is [string, Value] => entry[1] !== undefined),
-    ),
-  );
+  const size = recordSize(record);
   const delta = size - (prior?.size ?? 0);
   // Parsing and materialization complete an already admitted original, even after plan expiry.
   if (enforce && delta > 0) await checkCapacity(ctx, organizationId, "databaseBytes", delta, true);
@@ -965,6 +967,40 @@ export async function deleteFiscal<T extends FiscalTable>(ctx: MutationCtx, tabl
   await releaseDatabaseRecord(ctx, await fiscalOwner(ctx, record), table, id);
   await countRowWrite(ctx, table, record, null);
   await ctx.db.delete(table, id);
+}
+/**
+ * `insertFiscal` for consecutive item rows of one version: like `deleteVersionItems`, it finds the
+ * owner once and moves the total once, by the sum. Item by item, `insertFiscal` reads the whole
+ * version, with its inline content, per item, which would put a batch bounded only by the bytes it
+ * writes past the 16 MiB a transaction may read (#1017).
+ */
+export async function insertVersionItems(
+  ctx: MutationCtx,
+  version: Doc<"documentVersions">,
+  offset: number,
+  items: readonly string[],
+) {
+  const organizationId = await fiscalOwner(ctx, version);
+  await assertCapacityWritable(ctx, organizationId);
+  let added = 0;
+  for (const [index, data] of items.entries()) {
+    const id = await ctx.db.insert("documentItems", {
+      versionId: version._id,
+      position: offset + index,
+      data,
+    });
+    const size = recordSize((await ctx.db.get("documentItems", id))!);
+    // A row inserted now has no earlier record to replace.
+    await ctx.db.insert("capacityRecords", {
+      organizationId,
+      key: recordKey("documentItems", id),
+      size,
+    });
+    added += size;
+  }
+  if (!added) return;
+  await checkCapacity(ctx, organizationId, "databaseBytes", added, true);
+  await changeTotal(ctx, organizationId, "databaseBytes", "stock", added, 0);
 }
 /**
  * `deleteFiscal` for item rows of one version, at a cost per item that does not depend on the
