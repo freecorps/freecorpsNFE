@@ -13,7 +13,7 @@ import {
 import fontPreloads from "virtual:font-preloads";
 import { adClickId, withAdClick } from "../../../platform/ad-click.ts";
 import "./app.css";
-import { SearchDialog } from "./components/search.tsx";
+import { SearchDialog, useSearchAhead } from "./components/search-loader.tsx";
 import { ThemeColor } from "./components/theme-choice.tsx";
 import { translations } from "./lib/translations.ts";
 import NotFound from "./routes/not-found.tsx";
@@ -55,6 +55,7 @@ const theme = {
 } as const;
 
 export function Layout({ children }: { children: ReactNode }) {
+  useSearchAhead();
   return (
     // next-themes writes the class and color-scheme on <html> before React hydrates it.
     <html lang="pt-BR" suppressHydrationWarning>

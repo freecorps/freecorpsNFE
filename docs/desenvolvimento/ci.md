@@ -301,7 +301,7 @@ SDK; `xml:check` e o `check` de `fiscal-nfe` e `fiscal-nfse` também ficam no
 `budget.json`, na raiz, guarda dois tipos de teto: o gzip dos chunks
 principais do console (`PRINCIPAL_CHUNKS` em `scripts/lib/budget.mjs`, o que a
 primeira visita carrega, mais `total`, que soma todo JS e CSS de `assets/` e o `theme.js`,
-e o JS que cada rota de `BUDGET_ROUTES` baixa a frio) e
+o JS que cada rota de `BUDGET_ROUTES` baixa a frio e o site de documentação) e
 os limites que os benchmarks da plataforma afirmam. Cada número é um teto:
 maior afrouxa. Os nomes saem sem o hash de conteúdo, e cada nome com hash
 citado no texto vira o nome estável antes do gzip, para que o hash novo de uma
@@ -313,6 +313,10 @@ demanda sai da conta da rota e fica só no `total`: um `import()` novo que a
 tela pede logo ao abrir baixa o número sem aliviar quem espera. As rotas são
 declaradas à mão, e o que `console-entry.ts` ou `routes.tsx` passar a pedir
 para uma delas entra em `BUDGET_ROUTES` na mesma PR.
+
+Do site de documentação (#1023) entram o JS que um guia anuncia ao abrir e
+`docs/total`, que soma `docs/assets/` e pega o peso que só chega depois, como a
+referência da API e a busca.
 
 O teto de cada chunk tem folga (`consoleHeadroom`): `bun run budget:update`
 grava o medido mais a folga, e a faixa aceita vai do teto até duas folgas

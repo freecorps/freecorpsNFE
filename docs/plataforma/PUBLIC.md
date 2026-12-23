@@ -46,7 +46,9 @@ mais de uma forma de autenticação; depois de atualizar a biblioteca, uma regra
 de troca que deixa de casar também falha o build. Numa página de referência
 aberta direto, o módulo da rota espera o chunk da referência antes de hidratar,
 para o React não trocar a página pré-renderizada por um vazio. A busca é
-estática (`/docs/search.json`).
+estática (`/docs/search.json`), e o diálogo dela, com o motor, é um chunk que só
+baixa quando o leitor alcança a busca (`app/components/search-loader.tsx`,
+#1023): importá-lo em outro módulo do site o devolve a toda página.
 
 Os guias também saem em Markdown para agentes de IA (`/docs/llms.txt`,
 `/docs/llms-full.txt`, `/docs/<página>.md` e `/docs/api/<operationId>.md`). Os
@@ -146,7 +148,8 @@ Cache (#574):
   no `_headers`, a regra exata `/` rodou antes de `/*` no Worker publicado (ver
   a indexação, abaixo).
 - Os estáticos de nome fixo (`theme.js`, `/fonts/*`, `/landing/*`, favicons,
-  ícones e manifest) têm `no-cache`, porque são pedidos pelo nome.
+  ícones e manifest) e o índice da busca (`/docs/search.json`, #1023) têm
+  `no-cache`, porque são pedidos pelo nome: sem mudança, custam um 304.
 - O resto fica com o `no-store` de `/*`, inclusive o HTML do painel.
 
 ### Cabeçalhos de segurança

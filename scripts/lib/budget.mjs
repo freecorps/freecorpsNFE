@@ -53,6 +53,9 @@ export const BUDGET_ROUTES = {
   "/app/:org/developer/projects": [...organization, "src/projects/projects.tsx"],
 };
 
+/** O guia que representa os demais no orçamento (#1023): todos abrem com os mesmos módulos. */
+export const BUDGET_GUIDE = "/docs/primeira-chamada";
+
 /** Nome do asset sem o hash de conteúdo do Rolldown (`main-Dq3xLm8f.js` vira `main.js`). */
 export function stableName(file) {
   return file.replace(/-[\w-]{8}(\.\w+)$/, "$1");
@@ -81,18 +84,19 @@ export function withoutRevision(text, sha) {
  * SHA em zeros (`withoutRevision`).
  * @param {string} dist
  * @param {string} [sha]
+ * @param {string} [assets] a pasta dos arquivos com hash: a do painel ou a do site de documentação
  * @returns {Map<string, number>}
  */
-function gzipSizes(dist, sha) {
+function gzipSizes(dist, sha, assets = "assets") {
   if (sha !== undefined && !/^[a-f0-9]{40}$/.test(sha))
     throw new Error("O pacote do console não registra o commit do build");
-  const all = readdirSync(join(dist, "assets"));
+  const all = readdirSync(join(dist, assets));
   const renames = all
     .filter((file) => stableName(file) !== file)
     .map((file) => [file, stableName(file)]);
   const files = [
-    ...all.filter((file) => /\.(js|css)$/.test(file)).map((file) => `assets/${file}`),
-    "theme.js",
+    ...all.filter((file) => /\.(js|css)$/.test(file)).map((file) => `${assets}/${file}`),
+    ...(assets === "assets" ? ["theme.js"] : []),
   ];
   const sizes = new Map();
   for (const path of files) {
@@ -140,8 +144,30 @@ function measureRoutes(dist, sizes) {
 }
 
 /**
+ * O site de documentação: o JS que um guia pede ao abrir, pelos módulos que o HTML anuncia
+ * (`modulepreload`, o fechamento da rota escrito pelo React Router), e `docs/total`, todo JS e
+ * CSS de `docs/assets/`, que pega o que só carrega depois (a referência da API, a busca). Os
+ * scripts que o build tira do HTML, em `inline/`, levam os dados da página e ficam de fora.
+ * @param {string} dist
+ * @param {string} [sha]
+ */
+function measureDocs(dist, sha) {
+  const sizes = gzipSizes(dist, sha, "docs/assets");
+  const html = readFileSync(join(dist, `${BUDGET_GUIDE}.html`), "utf8");
+  const files = new Set(
+    [...html.matchAll(/<link rel="modulepreload" href="\/([^"]+)"/g)].map(([, file]) => file),
+  );
+  if (!files.size) throw new Error(`${BUDGET_GUIDE} não anuncia nenhum módulo`);
+  return {
+    [BUDGET_GUIDE]: [...files].reduce((sum, file) => sum + sizes.get(file), 0),
+    "docs/total": [...sizes.values()].reduce((sum, size) => sum + size, 0),
+  };
+}
+
+/**
  * O gzip dos chunks principais, `total` (todo JS e CSS de `assets/`, inclusive os chunks
- * preguiçosos, mais `theme.js`) e o JS de cada rota de BUDGET_ROUTES.
+ * preguiçosos, mais `theme.js`), o JS de cada rota de BUDGET_ROUTES e o site de documentação,
+ * que fica fora do `total`.
  * @param {string} dist
  * @param {string} [sha]
  * @returns {Record<string, number>}
@@ -160,7 +186,7 @@ export function measureConsole(dist, sha) {
     measured[name] = sizes.get(matches[0]);
   }
   measured.total = [...sizes.values()].reduce((sum, size) => sum + size, 0);
-  return { ...measured, ...measureRoutes(dist, sizes) };
+  return { ...measured, ...measureRoutes(dist, sizes), ...measureDocs(dist, sha) };
 }
 
 /** Folga mínima, em bytes, de um teto do console: protege os chunks pequenos. */

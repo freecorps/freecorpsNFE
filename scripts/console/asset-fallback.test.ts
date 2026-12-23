@@ -234,7 +234,8 @@ describe("configuração dos assets publicados", () => {
       .filter((block) => !block.startsWith("#"));
     // landing.css, the fonts and the poster are cited by their hashed copies under /assets/
     // (#574); the fixed addresses stay for theme.js, the licenses and the share preview.
-    const fixed = ["/theme.js", "/fonts/*", "/landing/*"];
+    // The search index (#1023) too: with the ETag, opening the search again costs a 304.
+    const fixed = ["/theme.js", "/docs/search.json", "/fonts/*", "/landing/*"];
     // Browsers ask for these by name; the home-screen icons and the manifest (#633) too.
     const favicons = [
       "/favicon.ico",
@@ -248,7 +249,7 @@ describe("configuração dos assets publicados", () => {
         `${path}\n  ! Cache-Control\n  Cache-Control: no-cache\n`,
       ]);
     // Só esses e os nomes com hash desligam o no-store de /*: HTML, docs.data,
-    // search.json, robots.txt e os exemplos para baixar continuam sem cópia.
+    // robots.txt e os exemplos para baixar continuam sem cópia.
     expect(
       rules.filter((block) => block.includes("! Cache-Control")).map((b) => b.split("\n")[0]),
     ).toEqual(["/assets/*", "/docs/assets/*", ...fixed, ...favicons]);
