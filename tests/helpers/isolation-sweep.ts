@@ -277,6 +277,11 @@ async function seedTables(ctx: Ctx, tenant: Tenant, tables: string[], into: Tabl
       const value = into[target]?.[0] ?? tenant.ids[target]?.[0];
       if (value) await ctx.db.patch(table, into[table]!.at(-1)!, { [field]: value });
     }
+  // A chave nomeia a empresa do inquilino, que nasce depois dela, na época da concessão gerada
+  // (`accessEpoch` 1): sem empresa, `keys.usable` não teria chave que cobrisse a escolha.
+  for (const key of into.apiKeys ?? [])
+    if (into.companies?.[0])
+      await ctx.db.patch("apiKeys", key, { companyIds: [into.companies[0]], grantEpochs: [1] });
   if (tables.includes("projects")) {
     const project = sample(tableJson("projects"), id, tenant.marker) as object;
     const consoleId = await ctx.db.insert("projects", { ...project, kind: "console" });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useAction, useMutation } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import {
   releasedProductionScopes,
   type IntegrationEnvironment,
@@ -61,7 +61,8 @@ import { useRecentLogin } from "../session/recent-login";
 // derived from what the server already holds, so resuming never creates a second project and a
 // saved grant only changes after the person confirms the exact difference.
 
-type Key = FunctionReturnType<typeof api.keys.list>["page"][number];
+type UsableKeys = FunctionReturnType<typeof api.keys.usable>;
+type Key = UsableKeys["keys"][number];
 type Candidate = FunctionReturnType<typeof api.projects.grantCandidates>["page"][number];
 type Env = IntegrationEnvironment;
 type Scopes = readonly IntegrationScope[];
@@ -271,7 +272,7 @@ export function connectPlan(input: {
   versions: Readonly<Record<string, number | undefined>>;
   confirmed: boolean;
   key: Key | undefined;
-  /** More key pages still to read before saying that no key matches. */
+  /** The server has not said yet whether an older key matches. */
   keysPending: boolean;
   secretShown: boolean;
   /** Companies with an active grant in the project, against the 50-company limit. */
@@ -719,7 +720,10 @@ function ConnectAccess({
   const args = { organizationId: org.id, projectId: project.id, contextKey };
   // At most 50 companies per project: the first page is normally the whole list.
   const grants = usePaginatedQuery(api.projects.companies, args, { initialNumItems: 50 });
-  const keys = usePaginatedQuery(api.keys.list, args, { initialNumItems: 20 });
+  // The hour the page opened: the subscription stays the same, and `keyUsable` follows the clock.
+  const [asOf] = useState(() => Math.floor(Date.now() / 3_600_000) * 3_600_000);
+  const keyArgs = { ...args, asOf };
+  const keys = useQuery(api.keys.usable, keyArgs);
   // One subscription for every company's offer and saved version, never one per company.
   const candidates = usePaginatedQuery(api.projects.grantCandidates, args, {
     initialNumItems: 50,
@@ -733,10 +737,9 @@ function ConnectAccess({
   // never unmount.
   const settled = {
     grants: useSettled(grants),
-    keys: useSettled(keys),
     candidates: useSettled(candidates),
   };
-  if (Object.values(settled).some((list) => list.status === "LoadingFirstPage"))
+  if (!keys || Object.values(settled).some((list) => list.status === "LoadingFirstPage"))
     return <Loading label="Conferindo o que já foi configurado…" />;
   return (
     <ConnectSteps
@@ -745,7 +748,8 @@ function ConnectAccess({
       // An archived company (#1040) takes no grant nor key; it still counts for the limit.
       grants={settled.grants.results.filter((g) => !g.archived)}
       activeGrants={settled.grants.results.length}
-      keys={settled.keys}
+      keys={keys}
+      keyArgs={keyArgs}
       candidates={settled.candidates}
       arrived={arrived}
     />
@@ -758,6 +762,7 @@ function ConnectSteps({
   grants,
   activeGrants,
   keys,
+  keyArgs,
   candidates,
   arrived,
 }: {
@@ -765,7 +770,9 @@ function ConnectSteps({
   project: Project;
   grants: Grant[];
   activeGrants: number;
-  keys: Paged<Key>;
+  /** The newest usable keys of the project. */
+  keys: UsableKeys;
+  keyArgs: Omit<FunctionArgs<typeof api.keys.usable>, "choice">;
   candidates: Paged<Candidate>;
   arrived: boolean;
 }) {
@@ -776,7 +783,7 @@ function ConnectSteps({
   const consoleEnvironment = useProductEnvironment().environment;
   const environment: Env = deployment === "production" ? "production" : consoleEnvironment;
   const [initial] = useState(() =>
-    resumeChoice({ grants, keys: keys.results, grantable, deployment, now, environment }),
+    resumeChoice({ grants, keys: keys.keys, grantable, deployment, now, environment }),
   );
   const [presetId, setPresetId] = useState(initial.presetId),
     [scopes, setScopes] = useState<IntegrationScope[]>(initial.scopes),
@@ -800,11 +807,17 @@ function ConnectSteps({
   const served = servedScopes(deployment, environment, grantable);
   const steps = grantSteps(targets, grants, scopes, environment, (id) => versions[id] ?? 0);
   const signature = JSON.stringify(steps);
-  const key = matchingKey(
-    keys.results,
-    { environment, scopes, companyIds: targets.map((t) => t.companyId) },
-    now,
-  );
+  const choice = { environment, scopes, companyIds: targets.map((t) => t.companyId) };
+  const recent = matchingKey(keys.keys, choice, now);
+  // An older key that already does what was chosen is asked for by name, never by reading pages.
+  const askOlder =
+    !recent &&
+    keys.more &&
+    targets.length > 0 &&
+    scopes.length > 0 &&
+    steps.every((s) => s.kind === "covered");
+  const older = useQuery(api.keys.usable, askOlder ? { ...keyArgs, choice } : "skip");
+  const key = recent ?? (older && matchingKey(older.keys, choice, now));
   const plan = connectPlan({
     projectActive: project.state === "active",
     targets,
@@ -817,17 +830,11 @@ function ConnectSteps({
     versions,
     confirmed: confirmed === signature,
     key,
-    keysPending: keys.status !== "Exhausted",
+    keysPending: askOlder && !older,
     secretShown: Boolean(secret.secret),
     activeGrants,
     companiesSettled: candidates.status === "Exhausted",
   });
-  // Further key pages are read only while no matching key has been found.
-  const { status: keyStatus, loadMore: moreKeys } = keys;
-  const needMoreKeys = !key && keyStatus === "CanLoadMore";
-  useEffect(() => {
-    if (needMoreKeys) moreKeys(50);
-  }, [needMoreKeys, moreKeys]);
   const listed = new Set<string>(candidates.results.map((c) => c.companyId));
   // A chosen company neither list shows stays visible, so it can always be unchecked.
   const missing = targets.filter(
@@ -1076,7 +1083,7 @@ function ConnectSteps({
           environment={environment}
           scopes={scopes}
           chosen={targets}
-          keys={keys.results.filter((k) => keyUsable(k, now))}
+          keys={keys.keys.filter((k) => keyUsable(k, now))}
           matched={key}
           checking={plan.keyChecking}
           blocker={plan.keyBlocker}

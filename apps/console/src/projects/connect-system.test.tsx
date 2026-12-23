@@ -18,6 +18,9 @@ const state = vi.hoisted(() => ({
   pages: {} as Record<string, unknown[]>,
   status: {} as Record<string, string>,
   asked: [] as string[],
+  /** What `keys.usable` was asked for by choice, and its answer (none: still loading). */
+  choices: [] as unknown[],
+  older: undefined as unknown,
   loadMore: vi.fn(),
   call: vi.fn(),
   navigate: vi.fn(),
@@ -36,6 +39,10 @@ const lookup = (fn: Fn, args: unknown) => {
   if (args === "skip") return undefined;
   const name = getFunctionName(fn);
   state.asked.push(name);
+  if (name === "keys:usable" && (args as { choice?: unknown }).choice) {
+    state.choices.push((args as { choice: unknown }).choice);
+    return state.older;
+  }
   return state.queries[name];
 };
 // O useQuery real redesenha a tela pela assinatura; este lê os dados no render. Com o React
@@ -78,6 +85,8 @@ afterEach(() => {
   state.pages = {};
   state.status = {};
   state.asked = [];
+  state.choices = [];
+  state.older = undefined;
   state.loadMore.mockReset();
   state.call.mockReset();
   state.navigate.mockReset();
@@ -164,7 +173,7 @@ function prepare(options: Setup = {}) {
   state.queries["projects:get"] = project(options.project);
   state.pages["projects:grantCandidates"] = options.candidates ?? [demo];
   state.pages["projects:companies"] = options.grants ?? [];
-  state.pages["keys:list"] = options.keys ?? [];
+  state.queries["keys:usable"] = { keys: options.keys ?? [], more: false };
 }
 function resume(options: Setup = {}) {
   prepare(options);
@@ -281,12 +290,35 @@ describe("Conectar meu sistema no console", () => {
     const view = resume({ grants: [grant("c1", importScopes)] });
     const field = screen.getByLabelText("Nome da chave");
     field.focus();
-    state.pages["keys:list"] = [key()];
+    state.queries["keys:usable"] = { keys: [key()], more: false };
     view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
     await waitFor(() =>
       expect(screen.getByText("Etapa 4 de 4 agora: Primeira chamada.")).toBeTruthy(),
     );
     expect(document.activeElement?.textContent).not.toBe("4. Primeira chamada");
+  });
+
+  it("pede ao servidor a chave antiga que já cobre a escolha, sem carregar o histórico (#1021)", async () => {
+    // The newest keys reach only another scope, and the server has more.
+    prepare({ grants: [grant("c1", importScopes)] });
+    const narrow = key({ id: "k2", scopes: ["webhooks:manage"], companyIds: ["c9"], createdAt: 9 });
+    state.queries["keys:usable"] = { keys: [narrow], more: true };
+    const view = open(admin, "p1");
+    expect(screen.getByText("Conferindo as chaves do projeto…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Gerar chave" })).toBeNull();
+    expect(state.choices[0]).toEqual({
+      environment: "sandbox",
+      scopes: importScopes,
+      companyIds: ["c1"],
+    });
+    state.older = { keys: [key({ name: "Chave antiga" })], more: false };
+    view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
+    await waitFor(() => expect(screen.getByText(/A chave Chave antiga já tem/)).toBeTruthy());
+    expect(state.asked).not.toContain("keys:list");
+    // No older key either: the person makes one.
+    state.older = { keys: [], more: false };
+    view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
+    await waitFor(() => expect(button("Gerar chave")).toBeTruthy());
   });
 
   it("concede uma empresa nova com a versão salva e mostra as permissões exatas", async () => {
@@ -331,7 +363,7 @@ describe("Conectar meu sistema no console", () => {
     expect(window.location.href).not.toContain("segredo");
     stored.mockRestore();
     // Once saved, the person's own action leads to the next step's heading.
-    state.pages["keys:list"] = [key()];
+    state.queries["keys:usable"] = { keys: [key()], more: false };
     view.rerender(<Projects org={{ ...admin }} contextKey="k" section="connect" projectId="p1" />);
     fireEvent.click(button("Já guardei o segredo"));
     await waitFor(() => expect(document.activeElement?.textContent).toBe("4. Primeira chamada"));
